@@ -1,5 +1,7 @@
 use super::*;
+use std::os::fd::AsFd;
 use std::process::Stdio;
+use tokio::io::AsyncReadExt;
 use tokio::process::Command;
 use tokio::time::{timeout, Duration};
 
@@ -107,6 +109,28 @@ async fn a_caller_is_known_by_its_process_session_and_signature() {
     let nc_requirement = r#"identifier "com.apple.nc" and anchor apple"#;
     check_signature(caller.token, nc_requirement).unwrap();
     assert!(check_signature(caller.token, CHAT_REQUIREMENT).is_err());
+}
+
+#[tokio::test]
+async fn an_answer_ends_even_while_another_process_holds_the_socket() {
+    let temp = tempfile::tempdir().unwrap();
+    let socket = temp.path().join("chat.sock");
+    let mut listener = Listener::bind(socket.to_str().unwrap()).unwrap();
+    let mut client = UnixStream::connect(&socket).await.unwrap();
+    let connection = timeout(BOUND, listener.accept())
+        .await
+        .expect("the client is accepted")
+        .unwrap();
+    let _inherited = connection.0.as_fd().try_clone_to_owned().unwrap();
+
+    connection.answer(b"the answer").await.unwrap();
+
+    let mut answer = String::new();
+    timeout(BOUND, client.read_to_string(&mut answer))
+        .await
+        .expect("the answer ends")
+        .unwrap();
+    assert_eq!(answer, "the answer");
 }
 
 #[test]
