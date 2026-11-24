@@ -3,7 +3,7 @@ pub mod agent_configuration_service;
 pub mod agent_registration_service;
 pub mod agent_session;
 pub(crate) mod backend_call_retry;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 pub(crate) mod chat_channel_service;
 pub mod deactivation_service;
 pub mod delivery_results;

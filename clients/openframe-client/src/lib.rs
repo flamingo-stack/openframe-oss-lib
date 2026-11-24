@@ -59,7 +59,7 @@ use crate::models::{
 use crate::platform::DirectoryManager;
 use crate::platform::DmgExtractor;
 use crate::services::agent_configuration_service::AgentConfigurationService;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 use crate::services::chat_channel_service::ChatChannelService;
 use crate::services::deactivation_service::DeactivationService;
 use crate::services::delivery_results::DeliveryResults;
@@ -228,7 +228,7 @@ pub struct Client {
     log_key_service: Arc<LogKeyService>,
     remote_access_mode_service: Arc<RemoteAccessModeService>,
     deactivation_service: Arc<DeactivationService>,
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     chat_channel_service: ChatChannelService,
 }
 
@@ -376,7 +376,7 @@ impl Client {
         let installed_tools_service = InstalledToolsService::new(directory_manager.clone())
             .context("Failed to initialize installed tools service")?;
 
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", windows))]
         let chat_channel_service = ChatChannelService::new(
             config_service.clone(),
             initial_configuration_service.clone(),
@@ -788,7 +788,7 @@ impl Client {
             log_key_service,
             remote_access_mode_service,
             deactivation_service,
-            #[cfg(target_os = "macos")]
+            #[cfg(any(target_os = "macos", windows))]
             chat_channel_service,
         })
     }
@@ -800,7 +800,7 @@ impl Client {
         self.deactivation_service
             .start(self.tool_run_manager.clone());
 
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", windows))]
         self.chat_channel_service.start();
 
         if let Err(e) = self

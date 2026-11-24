@@ -158,6 +158,6 @@ impl ChatChannelService {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "macos"))]
 #[path = "chat_channel_service_tests.rs"]
 mod tests;
