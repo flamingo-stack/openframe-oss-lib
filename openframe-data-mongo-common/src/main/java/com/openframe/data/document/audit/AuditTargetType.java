@@ -21,6 +21,7 @@ public enum AuditTargetType {
     BILLING_PLAN("Billing plan"),
     BLOCKED_EMAIL("Blocked email"),
     BLOCKED_EMAIL_DOMAIN("Blocked email domain"),
+    CHAT_ATTACHMENT("Chat attachment"),
     CUSTOMER_USER("End user"),
     DEVICE("Device"),
     DIALOG("AI chat"),
