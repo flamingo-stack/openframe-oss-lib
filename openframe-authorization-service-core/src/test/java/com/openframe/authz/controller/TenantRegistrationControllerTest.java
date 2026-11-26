@@ -10,6 +10,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.web.servlet.MockMvc;
@@ -39,6 +40,8 @@ class TenantRegistrationControllerTest {
     private UserService userService;
     @Mock
     private RegistrationSessionLogin registrationSessionLogin;
+    @Captor
+    private ArgumentCaptor<TenantRegistrationRequest> registration;
 
     private MockMvc mockMvc;
 
@@ -53,7 +56,7 @@ class TenantRegistrationControllerTest {
     @Test
     void register_attributionStartedInDesktop_registersWithTheMarker() throws Exception {
         // setup
-        when(registrationService.registerTenant(any())).thenReturn(tenant("newco", TenantStatus.ACTIVE));
+        when(registrationService.registerTenant(any(TenantRegistrationRequest.class))).thenReturn(tenant("newco", TenantStatus.ACTIVE));
 
         // execution
         mockMvc.perform(post("/oauth/register").contentType(APPLICATION_JSON)
@@ -69,7 +72,7 @@ class TenantRegistrationControllerTest {
     @Test
     void register_attributionWithoutStartedIn_registersWithoutMarker() throws Exception {
         // setup
-        when(registrationService.registerTenant(any())).thenReturn(tenant("newco", TenantStatus.ACTIVE));
+        when(registrationService.registerTenant(any(TenantRegistrationRequest.class))).thenReturn(tenant("newco", TenantStatus.ACTIVE));
 
         // execution
         mockMvc.perform(post("/oauth/register").contentType(APPLICATION_JSON)
@@ -81,9 +84,8 @@ class TenantRegistrationControllerTest {
     }
 
     private Touchpoint registeredAttribution() {
-        ArgumentCaptor<TenantRegistrationRequest> captor = ArgumentCaptor.forClass(TenantRegistrationRequest.class);
-        verify(registrationService).registerTenant(captor.capture());
-        return captor.getValue().getAttribution();
+        verify(registrationService).registerTenant(registration.capture());
+        return registration.getValue().getAttribution();
     }
 
     private static final class BindingOnlyValidator implements Validator {
