@@ -32,6 +32,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.Authentication;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Map;
@@ -57,6 +59,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @ExtendWith(MockitoExtension.class)
 class SsoLoginControllerTest {
@@ -91,9 +95,13 @@ class SsoLoginControllerTest {
 
     private MockHttpServletRequest withLoginCookie() {
         MockHttpServletRequest request = bind(new MockHttpServletRequest("GET", "/oauth/login/sso/complete"));
-        request.setCookies(new Cookie(SsoFlowCookieNames.OF_SSO_LOGIN, codec.encodeLogin(
-                new SsoLoginCookiePayload("s", "google", "/start", false, 1L, inTenMinutes()))));
+        request.setCookies(loginCookie());
         return request;
+    }
+
+    private Cookie loginCookie() {
+        return new Cookie(SsoFlowCookieNames.OF_SSO_LOGIN, codec.encodeLogin(
+                new SsoLoginCookiePayload("s", "google", "/start", false, 1L, inTenMinutes())));
     }
 
     private static void assertStatus(Runnable call, HttpStatus status) {
@@ -171,6 +179,28 @@ class SsoLoginControllerTest {
         assertThat(reg.getValue().isEmailPreVerified()).isTrue();
         assertThat(response.getHeader("Location"))
                 .isEqualTo("https://auth.example.com/oauth/continue?tenantId=newco&redirectTo=%2Fstart");
+    }
+
+    @Test
+    void completeSsoRegistration_startedInQueryParam_registersWithTheMarker() throws Exception {
+        // setup
+        when(registrationService.registerTenant(any())).thenReturn(tenant("newco", TenantStatus.ACTIVE));
+        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
+
+        // execution
+        mockMvc.perform(get("/oauth/login/sso/complete")
+                        .param("tenantName", "NewCo")
+                        .param("tenantDomain", "newco")
+                        .param("startedIn", "desktop")
+                        .param("heardFrom", "search")
+                        .principal(session)
+                        .cookie(loginCookie()))
+                .andExpect(status().isFound());
+
+        // verifications
+        assertThat(registeredRequest().getAttribution())
+                .returns("desktop", Touchpoint::getStartedIn)
+                .returns("search", Touchpoint::getHeardFrom);
     }
 
     @Test
