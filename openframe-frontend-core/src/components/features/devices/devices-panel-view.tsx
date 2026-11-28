@@ -23,7 +23,7 @@ import { useLoadingScope } from '../../ui/loading-scope';
 import { useDeviceStatusDisplay } from './device-status-display';
 import { DevicesFilterToolbar, type DevicesFilterToolbarProps } from './devices-filter-toolbar';
 import { DevicesGrid } from './devices-grid';
-import { DevicesGridFilters } from './devices-grid-filters';
+import { DevicesGridFilters, type DevicesGridFiltersProps } from './devices-grid-filters';
 import { DEVICE_VIEW_MODE_ITEMS } from './devices-panel-header';
 import { DevicesTableBody } from './devices-table-body';
 import { type DeviceFilterColumn, getDeviceFilterColumns } from './devices-table-columns';
@@ -145,18 +145,22 @@ export interface DevicesPanelViewProps<T extends DeviceRow = DeviceRow> {
   pageSize?: number;
 }
 
+/** A list read page after page: the cards' next page and the sentinel that asks for it. */
+interface DevicesTilesScroll {
+  hasNextPage: boolean;
+  isFetchingNextPage: boolean;
+  sentinelRef?: RefObject<HTMLDivElement | null>;
+}
+
 interface DevicesTilesBodyProps<T extends DeviceRow> {
   devices: T[];
   loading: boolean;
-  filterColumns: DeviceFilterColumn[];
-  gridFilters: Record<string, string[]>;
-  onGridFiltersChange: (filters: Record<string, string[]>) => void;
+  /** The filter row's columns, its current values and where a change goes. */
+  filters: Pick<DevicesGridFiltersProps, 'filterColumns' | 'currentFilters' | 'onFilterChange'>;
   totalCount?: number;
   /** The panel's row above the rows, its `loading` already joined with the narrowing. */
   metaRow?: TableMetaRow;
-  hasNextPage: boolean;
-  isFetchingNextPage: boolean;
-  gridSentinelRef?: RefObject<HTMLDivElement | null>;
+  scroll: DevicesTilesScroll;
   emptyMessage: string;
   pageSize?: number;
 }
@@ -169,14 +173,10 @@ interface DevicesTilesBodyProps<T extends DeviceRow> {
 function DevicesTilesBody<T extends DeviceRow>({
   devices,
   loading,
-  filterColumns,
-  gridFilters,
-  onGridFiltersChange,
+  filters,
   totalCount,
   metaRow,
-  hasNextPage,
-  isFetchingNextPage,
-  gridSentinelRef,
+  scroll,
   emptyMessage,
   pageSize,
 }: DevicesTilesBodyProps<T>) {
@@ -191,9 +191,7 @@ function DevicesTilesBody<T extends DeviceRow>({
           count is the query's answer and its tail is absolutely positioned,
           so leaving it out moves nothing. */}
       <DevicesGridFilters
-        filterColumns={filterColumns}
-        currentFilters={gridFilters}
-        onFilterChange={onGridFiltersChange}
+        {...filters}
         totalCount={loading || showTilesMeta ? undefined : totalCount}
         isLoading={loading}
       />
@@ -212,9 +210,9 @@ function DevicesTilesBody<T extends DeviceRow>({
         devices={devices}
         isLoading={loading}
         loadingRegion={false}
-        hasNextPage={!paged && hasNextPage}
-        isFetchingNextPage={!paged && isFetchingNextPage}
-        sentinelRef={paged ? undefined : gridSentinelRef}
+        hasNextPage={!paged && scroll.hasNextPage}
+        isFetchingNextPage={!paged && scroll.isFetchingNextPage}
+        sentinelRef={paged ? undefined : scroll.sentinelRef}
         emptyMessage={loading ? '' : emptyMessage}
         pageSize={pageSize}
       />
@@ -337,14 +335,10 @@ export function DevicesPanelView<T extends DeviceRow = DeviceRow>({
         <DevicesTilesBody
           devices={devices}
           loading={loading}
-          filterColumns={gridColumns}
-          gridFilters={gridFilters}
-          onGridFiltersChange={onGridFiltersChange}
+          filters={{ filterColumns: gridColumns, currentFilters: gridFilters, onFilterChange: onGridFiltersChange }}
           totalCount={totalCount}
           metaRow={metaRow}
-          hasNextPage={hasNextPage}
-          isFetchingNextPage={isFetchingNextPage}
-          gridSentinelRef={gridSentinelRef}
+          scroll={{ hasNextPage, isFetchingNextPage, sentinelRef: gridSentinelRef }}
           emptyMessage={emptyMessage}
           pageSize={pageSize}
         />
