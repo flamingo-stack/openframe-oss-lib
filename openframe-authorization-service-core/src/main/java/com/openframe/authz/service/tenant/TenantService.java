@@ -82,6 +82,14 @@ public class TenantService {
         }
     }
 
+    /**
+     * Whether the id names a tenant that exists and is not deleted. Blocked tenants count: they keep their
+     * data and can be unblocked.
+     */
+    public boolean exists(String tenantId) {
+        return statusOf(tenantId) != TenantStatus.DELETED;
+    }
+
     // A tenant document without a status is ACTIVE (the document default); a blank or unknown id has no tenant.
     private TenantStatus statusOf(String tenantId) {
         if (!hasText(tenantId)) {
