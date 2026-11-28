@@ -145,6 +145,83 @@ export interface DevicesPanelViewProps<T extends DeviceRow = DeviceRow> {
   pageSize?: number;
 }
 
+interface DevicesTilesBodyProps<T extends DeviceRow> {
+  devices: T[];
+  loading: boolean;
+  filterColumns: DeviceFilterColumn[];
+  gridFilters: Record<string, string[]>;
+  onGridFiltersChange: (filters: Record<string, string[]>) => void;
+  totalCount?: number;
+  /** The panel's row above the rows, its `loading` already joined with the narrowing. */
+  metaRow?: TableMetaRow;
+  hasNextPage: boolean;
+  isFetchingNextPage: boolean;
+  gridSentinelRef?: RefObject<HTMLDivElement | null>;
+  emptyMessage: string;
+  pageSize?: number;
+}
+
+/**
+ * The tiles view: the filter row, the row above the cards (on a paged list the range and the pager, or the host's
+ * controls beside the count), then the cards. With that row drawn the filter row leaves its own count out, so the
+ * count is drawn once; a paged list draws no scroll sentinel and no next-page skeleton.
+ */
+function DevicesTilesBody<T extends DeviceRow>({
+  devices,
+  loading,
+  filterColumns,
+  gridFilters,
+  onGridFiltersChange,
+  totalCount,
+  metaRow,
+  hasNextPage,
+  isFetchingNextPage,
+  gridSentinelRef,
+  emptyMessage,
+  pageSize,
+}: DevicesTilesBodyProps<T>) {
+  const paged = metaRow?.pager !== undefined;
+  const { paged: tilesPaged, drawn: showTilesMeta } = tableMetaRowLayout(metaRow, {
+    rowCount: devices.length,
+    loading,
+  });
+  return (
+    <>
+      {/* Loading: the labels are static, so the row holds its height; the
+          count is the query's answer and its tail is absolutely positioned,
+          so leaving it out moves nothing. */}
+      <DevicesGridFilters
+        filterColumns={filterColumns}
+        currentFilters={gridFilters}
+        onFilterChange={onGridFiltersChange}
+        totalCount={loading || showTilesMeta ? undefined : totalCount}
+        isLoading={loading}
+      />
+      {showTilesMeta && (
+        <DataTable.MetaRow
+          metaRow={metaRow}
+          paged={tilesPaged}
+          itemName="device"
+          totalCount={loading ? undefined : totalCount}
+          rowCount={devices.length}
+          loading={loading}
+          count={<DataTable.RowCount itemName="device" totalCount={totalCount} loading={loading} />}
+        />
+      )}
+      <DevicesGrid
+        devices={devices}
+        isLoading={loading}
+        loadingRegion={false}
+        hasNextPage={!paged && hasNextPage}
+        isFetchingNextPage={!paged && isFetchingNextPage}
+        sentinelRef={paged ? undefined : gridSentinelRef}
+        emptyMessage={loading ? '' : emptyMessage}
+        pageSize={pageSize}
+      />
+    </>
+  );
+}
+
 /**
  * The device list as a page: header with the table / grid switch and the
  * actions, the search and tag toolbar, and the rows as a table or as cards.
@@ -203,12 +280,6 @@ export function DevicesPanelView<T extends DeviceRow = DeviceRow>({
   // resolves, the rows on screen are the last answer's, so the pager waits for the new one (the range stays).
   const paged = metaRowGiven?.pager !== undefined;
   const metaRow = metaRowGiven && { ...metaRowGiven, loading: !!metaRowGiven.loading || isNarrowing };
-  // The tiles' own row above the cards: the range and the pager, or the host's controls beside the count. With it,
-  // the filter row leaves its count out, so the count is drawn once.
-  const { paged: tilesPaged, drawn: showTilesMeta } = tableMetaRowLayout(metaRow, {
-    rowCount: devices.length,
-    loading,
-  });
   const gridColumns =
     filterColumns ??
     getDeviceFilterColumns(deviceFilters, { directoryColumns, statusDisplay }).filter(
@@ -263,39 +334,20 @@ export function DevicesPanelView<T extends DeviceRow = DeviceRow>({
           }
         />
       ) : (
-        <>
-          {/* Loading: the labels are static, so the row holds its height; the
-              count is the query's answer and its tail is absolutely positioned,
-              so leaving it out moves nothing. */}
-          <DevicesGridFilters
-            filterColumns={gridColumns}
-            currentFilters={gridFilters}
-            onFilterChange={onGridFiltersChange}
-            totalCount={loading || showTilesMeta ? undefined : totalCount}
-            isLoading={loading}
-          />
-          {showTilesMeta && (
-            <DataTable.MetaRow
-              metaRow={metaRow}
-              paged={tilesPaged}
-              itemName="device"
-              totalCount={loading ? undefined : totalCount}
-              rowCount={devices.length}
-              loading={loading}
-              count={<DataTable.RowCount itemName="device" totalCount={totalCount} loading={loading} />}
-            />
-          )}
-          <DevicesGrid
-            devices={devices}
-            isLoading={loading}
-            loadingRegion={false}
-            hasNextPage={!paged && hasNextPage}
-            isFetchingNextPage={!paged && isFetchingNextPage}
-            sentinelRef={paged ? undefined : gridSentinelRef}
-            emptyMessage={loading ? '' : emptyMessage}
-            pageSize={pageSize}
-          />
-        </>
+        <DevicesTilesBody
+          devices={devices}
+          loading={loading}
+          filterColumns={gridColumns}
+          gridFilters={gridFilters}
+          onGridFiltersChange={onGridFiltersChange}
+          totalCount={totalCount}
+          metaRow={metaRow}
+          hasNextPage={hasNextPage}
+          isFetchingNextPage={isFetchingNextPage}
+          gridSentinelRef={gridSentinelRef}
+          emptyMessage={emptyMessage}
+          pageSize={pageSize}
+        />
       )}
     </div>
   );
