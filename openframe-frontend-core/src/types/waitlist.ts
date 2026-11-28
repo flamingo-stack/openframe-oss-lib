@@ -1,8 +1,12 @@
-export interface WaitlistEntry {
+import type { ContactFields } from '../utils/contact-fields';
+
+/**
+ * A `waitlist` row. Its person fields are the contact contract's (`ContactFields`, `utils/contact-fields`): the same
+ * names every table that holds a person uses.
+ */
+export interface WaitlistEntry extends ContactFields {
   id: string;
   email: string;
-  name?: string;
-  company?: string;
   user_id?: string | null;
   platform_id: string;
   referral_source?: string;
@@ -63,11 +67,9 @@ export interface WaitlistEntry {
   } | null;
 }
 
-export interface CreateWaitlistEntry {
+/** A waitlist signup, as the signup form sends it. */
+export interface CreateWaitlistEntry extends ContactFields {
   email: string;
-  name?: string;
-  company?: string;
-  phone?: string;
   user_id?: string | null;
   platform_id: string;
   referral_source?: string;
@@ -82,6 +84,7 @@ export interface CreateWaitlistEntry {
   utm_campaign?: string;
   utm_content?: string;
   utm_term?: string;
+  rdt_cid?: string;
 }
 
 export interface WaitlistResponse {
