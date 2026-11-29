@@ -55,4 +55,20 @@ class UnifiedEventTypeTest {
         assertThat(severity).isEqualTo(Severity.INFO);
         assertThat(summary).isEqualTo(expectedSummary);
     }
+
+    @ParameterizedTest
+    @CsvSource({
+            "HOST_WIPE_REQUESTED, WARNING, Host wipe requested",
+            "HOST_WIPED, CRITICAL, Host wiped",
+            "HOST_WIPE_FAILED, ERROR, Host wipe failed"
+    })
+    void hostWipeTypes_severityAndSummary(UnifiedEventType type, Severity expectedSeverity, String expectedSummary) {
+        // execution
+        Severity severity = type.getSeverity();
+        String summary = type.getSummary();
+
+        // verifications
+        assertThat(severity).isEqualTo(expectedSeverity);
+        assertThat(summary).isEqualTo(expectedSummary);
+    }
 }
