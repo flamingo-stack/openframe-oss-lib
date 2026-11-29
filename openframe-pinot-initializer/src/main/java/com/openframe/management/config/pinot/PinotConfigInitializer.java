@@ -40,7 +40,7 @@ public class PinotConfigInitializer {
     private final Environment environment;
     private final RestTemplate restTemplate;
     private final ObjectMapper objectMapper;
-    private final List<PinotTableDefinition> tables;
+    private final List<PinotConfig> tables;
 
     @Value("${pinot.controller.url}")
     private String pinotControllerUrl;
@@ -60,12 +60,12 @@ public class PinotConfigInitializer {
     // Two constructors and none marked: Spring would look for a no-arg one and fail.
     @Autowired
     public PinotConfigInitializer(ResourceLoader resourceLoader, Environment environment,
-                                  List<PinotTableDefinition> tables) {
+                                  List<PinotConfig> tables) {
         this(resourceLoader, environment, tables, new RestTemplate());
     }
 
     PinotConfigInitializer(ResourceLoader resourceLoader, Environment environment,
-                           List<PinotTableDefinition> tables, RestTemplate restTemplate) {
+                           List<PinotConfig> tables, RestTemplate restTemplate) {
         this.resourceLoader = resourceLoader;
         this.environment = environment;
         this.tables = tables;
@@ -83,12 +83,12 @@ public class PinotConfigInitializer {
         log.info("Starting Pinot configuration deployment to {}", pinotControllerUrl);
 
         List<String> failed = new ArrayList<>();
-        for (PinotTableDefinition table : tables) {
+        for (PinotConfig config : tables) {
             try {
-                deployPinotConfig(table);
+                deployPinotConfig(config);
             } catch (Exception e) {
-                log.error("Failed to deploy Pinot configuration for {}", table.getName(), e);
-                failed.add(table.getName());
+                log.error("Failed to deploy Pinot configuration for {}", config.getName(), e);
+                failed.add(config.getName());
             }
         }
 
@@ -102,21 +102,23 @@ public class PinotConfigInitializer {
         }
     }
 
-    private void deployPinotConfig(PinotTableDefinition config) {
+    private void deployPinotConfig(PinotConfig config) {
         log.info("Deploying Pinot configuration for: {}", config.getName());
 
         try {
             String schemaConfig = resolvePlaceholders(loadResource(config.getSchemaFile()));
-            String realtimeTableConfig = resolvePlaceholders(loadResource(config.getRealtimeTableConfigFile()));
+            String realtimeTableConfig = resolvePlaceholders(loadResource(config.getTableRealtimeConfigFile()));
 
             AtomicBoolean schemaChanged = new AtomicBoolean();
             deployWithRetry(() -> schemaChanged.set(columnsChange(schemaConfig)), "schema comparison for " + config.getName());
             deployWithRetry(() -> deploySchema(schemaConfig), "schema for " + config.getName());
             deployWithRetry(() -> deployTableConfig(realtimeTableConfig, config.getName()), "realtime table config for " + config.getName());
 
-            if (config.hasOfflineTable()) {
-                String offlineTableConfig = resolvePlaceholders(loadResource(config.getOfflineTableConfigFile()));
+
+            if (config.getTableOfflineConfigFile() != null) {
+                String offlineTableConfig = resolvePlaceholders(loadResource(config.getTableOfflineConfigFile()));
                 deployWithRetry(() -> deployTableConfig(offlineTableConfig, config.getName()), "offline table config for " + config.getName());
+
             }
 
             deployWithRetry(() -> reloadSegments(realtimeTableConfig), "segment reload for " + config.getName());

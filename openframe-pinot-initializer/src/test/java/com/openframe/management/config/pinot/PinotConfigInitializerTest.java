@@ -129,8 +129,8 @@ class PinotConfigInitializerTest {
     void init_onlyDevicesRegistered_leavesOtherTablesUntouched() {
         // setup
         OssPinotTables ossPinotTables = new OssPinotTables();
-        PinotTableDefinition devices = ossPinotTables.devicesPinotTable();
-        List<PinotTableDefinition> onlyDevices = List.of(devices);
+        PinotConfig devices = ossPinotTables.devicesPinotTable();
+        List<PinotConfig> onlyDevices = List.of(devices);
         PinotConfigInitializer devicesOnly = initializerFor(onlyDevices);
 
         // execution
@@ -158,7 +158,7 @@ class PinotConfigInitializerTest {
                 .doesNotContain("Force commit of the consuming segments of devices answered");
     }
 
-    private PinotConfigInitializer initializerFor(List<PinotTableDefinition> tables) {
+    private PinotConfigInitializer initializerFor(List<PinotConfig> tables) {
         DefaultResourceLoader resourceLoader = new DefaultResourceLoader();
         PinotConfigInitializer created = new PinotConfigInitializer(resourceLoader, environment, tables, restTemplate);
         ReflectionTestUtils.setField(created, "pinotControllerUrl", CONTROLLER);
@@ -168,10 +168,10 @@ class PinotConfigInitializerTest {
         return created;
     }
 
-    private static List<PinotTableDefinition> ossTables() {
+    private static List<PinotConfig> ossTables() {
         OssPinotTables ossPinotTables = new OssPinotTables();
-        PinotTableDefinition devices = ossPinotTables.devicesPinotTable();
-        PinotTableDefinition logs = ossPinotTables.logsPinotTable();
+        PinotConfig devices = ossPinotTables.devicesPinotTable();
+        PinotConfig logs = ossPinotTables.logsPinotTable();
         return List.of(devices, logs);
     }
 

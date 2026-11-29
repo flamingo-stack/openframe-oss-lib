@@ -7,12 +7,20 @@ import org.springframework.context.annotation.Configuration;
 public class OssPinotTables {
 
     @Bean
-    public PinotTableDefinition devicesPinotTable() {
-        return new PinotTableDefinition("devices", "schema-devices.json", "table-config-devices.json");
+    public PinotConfig devicesPinotTable() {
+        return PinotConfig.builder()
+                .name("devices")
+                .schemaFile("schema-devices.json")
+                .tableRealtimeConfigFile("table-config-devices.json")
+                .build();
     }
 
     @Bean
-    public PinotTableDefinition logsPinotTable() {
-        return new PinotTableDefinition("logs", "schema-logs.json", "table-config-logs-realtime.json");
+    public PinotConfig logsPinotTable() {
+        return PinotConfig.builder()
+                .name("logs")
+                .schemaFile("schema-logs.json")
+                .tableRealtimeConfigFile("table-config-logs-realtime.json")
+                .build();
     }
 }

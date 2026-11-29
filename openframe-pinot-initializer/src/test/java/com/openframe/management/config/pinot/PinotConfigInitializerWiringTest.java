@@ -26,8 +26,8 @@ class PinotConfigInitializerWiringTest {
     @Test
     void context_registersTheOssTablesAsDefinitions() {
         contextRunner.run(context -> {
-            Map<String, PinotTableDefinition> definitions = context.getBeansOfType(PinotTableDefinition.class);
-            List<String> names = definitions.values().stream().map(PinotTableDefinition::getName).toList();
+            Map<String, PinotConfig> definitions = context.getBeansOfType(PinotConfig.class);
+            List<String> names = definitions.values().stream().map(PinotConfig::getName).toList();
 
             assertThat(names).containsExactlyInAnyOrder("devices", "logs");
         });
