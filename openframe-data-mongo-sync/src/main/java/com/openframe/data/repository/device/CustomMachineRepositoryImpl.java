@@ -964,12 +964,13 @@ public class CustomMachineRepositoryImpl implements CustomMachineRepository {
 
     @Override
     public Optional<Machine> startWipe(String machineId, DeviceWipe pendingWipe, Instant stillInFlightSince) {
-        Criteria noRequestInFlight = new Criteria().orOperator(
-                Criteria.where(WIPE_STATE_FIELD).ne(DeviceWipeState.WIPE_PENDING),
-                Criteria.where(WIPE_REQUESTED_AT_FIELD).lt(stillInFlightSince));
+        Criteria notPending = Criteria.where(WIPE_STATE_FIELD).ne(DeviceWipeState.WIPE_PENDING);
+        Criteria noLongerInFlight = Criteria.where(WIPE_REQUESTED_AT_FIELD).lt(stillInFlightSince);
+        Criteria noRequestInFlight = new Criteria().orOperator(notPending, noLongerInFlight);
         Criteria connectedMachine = Criteria.where(MACHINE_ID_FIELD).is(machineId)
                 .and(STATUS_FIELD).in(DeviceStatus.CONNECTED);
-        Query query = new Query(new Criteria().andOperator(connectedMachine, noRequestInFlight));
+        Criteria wipeable = new Criteria().andOperator(connectedMachine, noRequestInFlight);
+        Query query = new Query(wipeable);
         Instant requestedAt = pendingWipe.getRequestedAt();
         Update update = new Update().set(WIPE_FIELD, pendingWipe).set(UPDATED_AT_FIELD, requestedAt);
         FindAndModifyOptions returnOld = FindAndModifyOptions.options().returnNew(false);
@@ -979,10 +980,12 @@ public class CustomMachineRepositoryImpl implements CustomMachineRepository {
 
     @Override
     public void takeBackWipe(String machineId, String requestId, DeviceWipe previousWipe) {
-        Query query = new Query(Criteria.where(MACHINE_ID_FIELD).is(machineId)
+        Criteria stillThisRequest = Criteria.where(MACHINE_ID_FIELD).is(machineId)
                 .and(WIPE_REQUEST_ID_FIELD).is(requestId)
-                .and(WIPE_STATE_FIELD).is(DeviceWipeState.WIPE_PENDING));
-        Update update = new Update().set(WIPE_FIELD, previousWipe).set(UPDATED_AT_FIELD, Instant.now());
+                .and(WIPE_STATE_FIELD).is(DeviceWipeState.WIPE_PENDING);
+        Query query = new Query(stillThisRequest);
+        Instant now = Instant.now();
+        Update update = new Update().set(WIPE_FIELD, previousWipe).set(UPDATED_AT_FIELD, now);
         mongoTemplate.updateFirst(query, update, Machine.class);
     }
 
