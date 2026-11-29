@@ -295,6 +295,41 @@ export interface DesignDoc {
   lifecycle_status_changed_by?: DesignDocPerson | null;
   /** The stage its sign-offs put it in, as the vocabulary words it, resolved by the hub. */
   readiness?: DesignDocVocabularyDisplay | null;
+  /** The doc this one is a phase of (null = not a phase). One level only: a phase has no phases. */
+  parent_id?: number | null;
+  /** Its place among its parent's phases (1, 2, 3); null when it is not a phase. */
+  phase_order?: number | null;
+  /** The parent, named (a phase's page links it). */
+  parent?: DesignDocPhaseParent | null;
+  /** How many phases this doc has (a parent's list row and badge). */
+  phase_count?: number;
+  /** Every phase in order (a parent's page; the list reads them with `parent=`). */
+  phases?: DesignDocPhaseSummary[];
+  /** A parent's first phase not shipped: what its list row's status, clock and sign-off cells read. */
+  current_phase?: DesignDocPhaseSummary | null;
+}
+
+/** A phase's parent, as a phase names it. */
+export interface DesignDocPhaseParent {
+  id: number;
+  slug: string;
+  title: string;
+  phase_count: number;
+  /** Every phase of the parent, in order (on a phase's page: its Previous and Next). */
+  phases?: DesignDocPhaseSummary[];
+}
+
+/** One phase as its parent lists it. */
+export interface DesignDocPhaseSummary {
+  id: number;
+  slug: string;
+  title: string;
+  phase_order: number;
+  lifecycle_status: DesignDocLifecycleStatus | null;
+  lifecycle?: DesignDocVocabularyDisplay | null;
+  readiness?: DesignDocVocabularyDisplay | null;
+  completion: DesignDocCompletion;
+  author?: EntityAuthor;
 }
 
 // ---------------------------------------------------------------------------
@@ -344,6 +379,10 @@ export interface CreateDesignDocData {
   feature_lead_ids?: string[];
   participants: CreateDesignDocParticipantInput[];
   links: DesignDocLinkInput[];
+  /** Makes the doc a phase of this one (a doc that is not itself a phase). */
+  parent_id?: number | null;
+  /** Its phase number; defaults to the parent's next one. */
+  phase_order?: number | null;
 }
 
 /**
@@ -367,6 +406,10 @@ export interface UpdateDesignDocData {
   links?: DesignDocLinkInput[];
   /** A `lifecycle_status` value, or null to make the doc active again. Anyone who may edit the doc may set it. */
   lifecycle_status?: DesignDocLifecycleStatus | null;
+  /** The doc this one is a phase of; null makes it a doc of its own again (its sections and comments stay). */
+  parent_id?: number | null;
+  /** Its phase number among the parent's phases. */
+  phase_order?: number | null;
   /** OCC token — the `updated_at` the editor seeded from; mismatch → 409. */
   expected_updated_at?: string;
 }
@@ -414,6 +457,8 @@ export interface DesignDocFilters {
   spec_mode?: string;
   search?: string;
   mine?: 'open';
+  /** List this parent's phases (in phase order). Unset, the list shows parents and docs that are not phases. */
+  parent?: number;
   limit?: number;
   offset?: number;
 }
