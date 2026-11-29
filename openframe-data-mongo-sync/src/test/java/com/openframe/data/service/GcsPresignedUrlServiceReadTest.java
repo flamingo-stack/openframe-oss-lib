@@ -15,12 +15,10 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.net.URI;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
-import static java.time.ZoneOffset.UTC;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.never;
@@ -131,10 +129,9 @@ class GcsPresignedUrlServiceReadTest {
     }
 
     @Test
-    void generateUploadUrl_signsCustomTimeTogetherWithTheResponseHeaders() throws Exception {
+    void generateUploadUrl_signsContentTypeAndSizeRange() throws Exception {
         // setup
-        Map<String, String> headers = Map.of("Content-Type", "text/plain", "x-goog-content-length-range", "0,10",
-                "x-goog-custom-time", "2026-11-10T10:00:00Z");
+        Map<String, String> headers = Map.of("Content-Type", "text/plain", "x-goog-content-length-range", "0,10");
         when(storage.signUrl(any(BlobInfo.class), eq(15L), eq(TimeUnit.MINUTES),
                 any(Storage.SignUrlOption[].class))).thenReturn(URI.create("https://storage.example/file").toURL());
 
@@ -148,21 +145,7 @@ class GcsPresignedUrlServiceReadTest {
     }
 
     @Test
-    void writeFileIfAbsent_verifiedDraft_keepsTheLifecycleTimestamp() {
-        // setup
-        byte[] content = "sample".getBytes(UTF_8);
-        Instant createdAt = Instant.parse("2026-11-10T10:00:00Z");
-
-        // execution
-        service.writeFileIfAbsent("draft/file", "text/plain", content, createdAt);
-
-        // verifications
-        verify(storage).create(blobInfoCaptor.capture(), eq(content), eq(Storage.BlobTargetOption.doesNotExist()));
-        assertThat(blobInfoCaptor.getValue().getCustomTimeOffsetDateTime()).isEqualTo(createdAt.atOffset(UTC));
-    }
-
-    @Test
-    void copyImmutableFile_sentFile_usesNewMetadataWithoutCustomTime() {
+    void copyImmutableFile_sentFile_copiesWithoutOverwriting() {
         // setup
         when(storage.copy(any(Storage.CopyRequest.class))).thenReturn(copyWriter);
 
@@ -175,7 +158,6 @@ class GcsPresignedUrlServiceReadTest {
         assertThat(request.getSource().getName()).isEqualTo("tenant/draft/file");
         assertThat(request.getTarget().getName()).isEqualTo("tenant/ready/file");
         assertThat(request.overrideInfo()).isTrue();
-        assertThat(request.getTarget().getCustomTimeOffsetDateTime()).isNull();
         assertThat(request.getTargetOptions()).containsExactly(Storage.BlobTargetOption.doesNotExist());
         verify(copyWriter).getResult();
     }

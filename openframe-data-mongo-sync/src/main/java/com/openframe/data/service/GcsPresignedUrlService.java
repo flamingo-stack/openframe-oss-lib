@@ -14,13 +14,11 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
-import java.time.Instant;
 import java.net.URLEncoder;
 import java.util.Map;
 import java.util.Arrays;
 import java.util.concurrent.TimeUnit;
 import static java.nio.charset.StandardCharsets.UTF_8;
-import static java.time.ZoneOffset.UTC;
 
 /**
  * Service for generating presigned URLs using GCS SDK with ADC.
@@ -34,7 +32,6 @@ import static java.time.ZoneOffset.UTC;
 public class GcsPresignedUrlService {
 
     public static final String CONTENT_LENGTH_RANGE_HEADER = "x-goog-content-length-range";
-    public static final String CUSTOM_TIME_HEADER = "x-goog-custom-time";
     private static final String INLINE_DISPOSITION = "inline";
     private static final String ATTACHMENT_DISPOSITION = "attachment";
     private static final String RESPONSE_CONTENT_DISPOSITION = "response-content-disposition";
@@ -181,18 +178,6 @@ public class GcsPresignedUrlService {
 
     public void writeFileIfAbsent(String path, String contentType, byte[] content) {
         BlobInfo blobInfo = BlobInfo.newBuilder(bucketName, withPrefix(path)).setContentType(contentType).build();
-        writeFileIfAbsent(path, content, blobInfo);
-    }
-
-    public void writeFileIfAbsent(String path, String contentType, byte[] content, Instant customTime) {
-        BlobInfo blobInfo = BlobInfo.newBuilder(bucketName, withPrefix(path))
-                .setContentType(contentType)
-                .setCustomTimeOffsetDateTime(customTime.atOffset(UTC))
-                .build();
-        writeFileIfAbsent(path, content, blobInfo);
-    }
-
-    private void writeFileIfAbsent(String path, byte[] content, BlobInfo blobInfo) {
         try {
             storage.create(blobInfo, content, Storage.BlobTargetOption.doesNotExist());
         } catch (StorageException exception) {
