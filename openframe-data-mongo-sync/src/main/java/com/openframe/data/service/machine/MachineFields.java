@@ -2,7 +2,6 @@ package com.openframe.data.service.machine;
 
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.DeviceType;
-import com.openframe.data.document.device.DeviceWipe;
 import com.openframe.data.document.device.DirectorySource;
 import com.openframe.data.document.device.DirectoryUserLink;
 import com.openframe.data.document.device.Machine;
@@ -45,7 +44,6 @@ public final class MachineFields {
     public static final MachineField<String> USER_ID = field("userId", Machine::setUserId);
     public static final MachineField<String> TIMEZONE = field("timezone", Machine::setTimezone);
     public static final MachineField<Instant> STUCK_NOTIFIED_AT = field("stuckNotifiedAt", Machine::setStuckNotifiedAt);
-    public static final MachineField<DeviceWipe> WIPE = field("wipe", Machine::setWipe);
     public static final MachineField<Instant> PENDING_SINCE = field("pendingSince", Machine::setPendingSince);
     public static final MachineField<Map<PackageManagerType, PackageManagerState>> PACKAGE_MANAGERS =
             field("packageManagers", Machine::setPackageManagers);

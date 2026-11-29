@@ -12,7 +12,6 @@ import java.time.Instant;
 @NoArgsConstructor
 @AllArgsConstructor
 public class DeviceWipe {
-    // names this request, so that a later one is not mistaken for it
     private String requestId;
     private DeviceWipeState state;
     private String requestedBy;
