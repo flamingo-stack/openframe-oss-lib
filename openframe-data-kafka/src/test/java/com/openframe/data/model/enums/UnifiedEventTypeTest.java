@@ -58,7 +58,7 @@ class UnifiedEventTypeTest {
 
     @ParameterizedTest
     @CsvSource({
-            "HOST_WIPE_REQUESTED, WARNING, Host wipe requested",
+            "HOST_WIPE_REQUESTED, CRITICAL, Host wipe requested",
             "HOST_WIPED, CRITICAL, Host wiped",
             "HOST_WIPE_FAILED, ERROR, Host wipe failed"
     })

@@ -161,7 +161,7 @@ public enum UnifiedEventType {
     // Host security events
     HOST_LOCKED(Severity.WARNING, "Host locked"),
     HOST_UNLOCKED(Severity.INFO, "Host unlocked"),
-    HOST_WIPE_REQUESTED(Severity.WARNING, "Host wipe requested"),
+    HOST_WIPE_REQUESTED(Severity.CRITICAL, "Host wipe requested"),
     HOST_WIPED(Severity.CRITICAL, "Host wiped"),
     HOST_WIPE_FAILED(Severity.ERROR, "Host wipe failed"),
 
