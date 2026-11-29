@@ -87,6 +87,7 @@ public class Machine implements TenantScoped {
     private Instant stuckNotifiedAt; // When DEVICE_STUCK event was sent (null = not yet notified)
     private Instant pendingSince;    // When the device last entered PENDING: first registration or latest reinstall
     private String enrollmentId;
+    private DeviceWipe wipe;         // The last wipe requested over Windows MDM; null when none was
 
     @Version
     private Long version;

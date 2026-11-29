@@ -1,6 +1,8 @@
 package com.openframe.data.service.machine;
 
 import com.openframe.data.document.device.DeviceStatus;
+import com.openframe.data.document.device.DeviceWipe;
+import com.openframe.data.document.device.DeviceWipeState;
 import com.openframe.data.document.device.DirectorySource;
 import com.openframe.data.document.device.DirectoryUserLink;
 import com.openframe.data.document.device.Machine;
@@ -16,7 +18,9 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Criteria;
 
+import java.time.Instant;
 import java.util.List;
 
 import static com.openframe.data.service.machine.MachineFields.COMPUTER_NAME;
@@ -28,6 +32,7 @@ import static com.openframe.data.service.machine.MachineFields.MANUFACTURER;
 import static com.openframe.data.service.machine.MachineFields.MODEL;
 import static com.openframe.data.service.machine.MachineFields.OS_UUID;
 import static com.openframe.data.service.machine.MachineFields.SERIAL_NUMBER;
+import static com.openframe.data.service.machine.MachineFields.WIPE;
 import static com.openframe.data.service.machine.MachineUpdate.machineUpdate;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -110,5 +115,32 @@ class MachineWriterRoundTripIT extends BaseMongoIntegrationTest {
         assertThat(stored).extracting(Machine::getComputerName, Machine::getDirectorySources,
                         Machine::getDirectoryUserLink, Machine::getDirectoryUserIds, Machine::getDirectoryUserName)
                 .containsOnlyNulls();
+    }
+
+    @Test
+    void update_wipe_readBackAsWrittenAndFoundByItsRequest() {
+        // setup
+        Instant requestedAt = Instant.parse("2026-11-29T10:15:30Z");
+        DeviceWipe wipe = DeviceWipe.builder()
+                .requestId("wipe-1")
+                .state(DeviceWipeState.WIPE_PENDING)
+                .requestedBy("user-1")
+                .requestedAt(requestedAt)
+                .build();
+        writer.update(MACHINE_ID, machineUpdate().set(WIPE, wipe));
+
+        // execution
+        Criteria otherRequest = Criteria.where("wipe.requestId").is("wipe-0").and("wipe.state").is(DeviceWipeState.WIPE_PENDING);
+        Criteria thisRequest = Criteria.where("wipe.requestId").is("wipe-1").and("wipe.state").is(DeviceWipeState.WIPE_PENDING);
+        boolean otherMatched = writer.update(MACHINE_ID, otherRequest, machineUpdate().set(WIPE, null)).isPresent();
+        Machine stored = repository.findByMachineId(MACHINE_ID).orElseThrow();
+        boolean thisMatched = writer.update(MACHINE_ID, thisRequest, machineUpdate().set(WIPE, null)).isPresent();
+        Machine cleared = repository.findByMachineId(MACHINE_ID).orElseThrow();
+
+        // verifications
+        assertThat(otherMatched).isFalse();
+        assertThat(stored.getWipe()).isEqualTo(wipe);
+        assertThat(thisMatched).isTrue();
+        assertThat(cleared.getWipe()).isNull();
     }
 }
