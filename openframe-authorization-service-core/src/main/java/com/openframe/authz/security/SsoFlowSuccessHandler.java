@@ -55,9 +55,10 @@ public class SsoFlowSuccessHandler extends SavedRequestAwareAuthenticationSucces
                                         HttpServletResponse response,
                                         Authentication authentication) throws IOException, ServletException {
         SsoFlowHandler handler = ownerOf(request);
+        String provider = AuthAudit.providerOf(authentication);
 
         if (handler == null) {
-            SignIn signIn = authAudit.signIn(AuthAudit.providerOf(authentication));
+            SignIn signIn = authAudit.signIn(provider);
             if (flowHandlers.stream().noneMatch(h -> h.isActivated(request))) {
                 try {
                     microsoftLoginEmailGate.require(authentication);
@@ -104,7 +105,7 @@ public class SsoFlowSuccessHandler extends SavedRequestAwareAuthenticationSucces
             AuthStateUtils.clearSsoFlowCookies(response);
             if (handler instanceof LoginSsoHandler) {
                 authErrorResponder.sendSignInFailure(response, request, "sso-flow-finalize", e, REGISTRATION_FAILED,
-                        authAudit.signIn(AuthAudit.providerOf(authentication)));
+                        authAudit.signIn(provider));
                 return;
             }
             authErrorResponder.send(response, request, "sso-flow-finalize", e, REGISTRATION_FAILED);

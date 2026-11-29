@@ -155,12 +155,13 @@ public class AppleNativeDiscoveryController {
         } catch (SsoAlreadyLinkedException e) {
             throw new ResponseStatusException(CONFLICT, "already_linked");
         }
-        if (userService.existsActiveByEmail(email.toLowerCase(ROOT))) {
+        String normalizedEmail = email.toLowerCase(ROOT);
+        if (userService.existsActiveByEmail(normalizedEmail)) {
             throw new ResponseStatusException(CONFLICT, "account_exists");
         }
 
         TenantRegistrationRequest reg = TenantRegistrationRequest.builder()
-                .email(email.toLowerCase(ROOT))
+                .email(normalizedEmail)
                 .firstName(hasText(body.firstName()) ? body.firstName() : "")
                 .lastName(hasText(body.lastName()) ? body.lastName() : "")
                 .password(UUID.randomUUID().toString())
