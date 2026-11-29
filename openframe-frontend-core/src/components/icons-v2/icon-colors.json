@@ -26,6 +26,10 @@
   "brand-logos/google-gemini": {
     "color": "var(--color-text-primary)"
   },
+  "brand-logos/hacker-news-logo": {
+    "color": "var(--social-hacker-news)",
+    "secondaryColor": "var(--social-hacker-news-mark)"
+  },
   "brand-logos/hubspot": {
     "color": "var(--social-hubspot)"
   },
@@ -64,6 +68,9 @@
   },
   "brand-logos/telegram": {
     "color": "var(--color-text-primary)"
+  },
+  "brand-logos/virustotal-logo": {
+    "color": "var(--social-virustotal)"
   },
   "brand-logos/whatsapp": {
     "color": "var(--color-text-primary)"
