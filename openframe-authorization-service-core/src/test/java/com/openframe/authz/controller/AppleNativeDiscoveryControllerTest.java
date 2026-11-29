@@ -1,21 +1,27 @@
 package com.openframe.authz.controller;
 
 import com.openframe.authz.dto.TenantRegistrationRequest;
+import com.openframe.authz.security.AuthAudit;
+import com.openframe.authz.security.AuthAudit.SignIn;
+import com.openframe.authz.security.AuthAudit.Signup;
 import com.openframe.authz.service.sso.SsoAlreadyLinkedException;
 import com.openframe.authz.service.sso.SsoIdentityService;
 import com.openframe.authz.service.sso.apple.AppleNativeTokenVerifier;
 import com.openframe.authz.service.tenant.TenantRegistrationService;
 import com.openframe.authz.service.tenant.TenantService;
 import com.openframe.authz.service.user.UserService;
+import com.openframe.data.document.auth.AuthUser;
 import com.openframe.data.document.auth.SsoIdentity;
 import com.openframe.data.document.tenant.TenantStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Answers;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2Error;
@@ -52,6 +58,12 @@ class AppleNativeDiscoveryControllerTest {
     private TenantRegistrationService registrationService;
     @Mock
     private SsoIdentityService ssoIdentityService;
+    @Mock(answer = Answers.RETURNS_DEEP_STUBS)
+    private AuthAudit authAudit;
+    @Mock
+    private SignIn signIn;
+    @Mock
+    private Signup signup;
     @InjectMocks
     private AppleNativeDiscoveryController controller;
 
@@ -125,6 +137,75 @@ class AppleNativeDiscoveryControllerTest {
         assertStatus(() -> controller.discover(discover()), HttpStatus.FORBIDDEN, "account_inactive");
     }
 
+    private void openSignIn() {
+        when(authAudit.signIn("apple")).thenReturn(signIn);
+        when(signIn.outsideTenants()).thenReturn(signIn);
+    }
+
+    private Jwt verifiedIdentity(Map<String, Object> claims) {
+        Jwt token = identity(claims);
+        when(verifier.verify("id", "nonce")).thenReturn(token);
+        return token;
+    }
+
+    @Test
+    void discover_identityTokenMissing_storesNoFailedSignIn() {
+        openSignIn();
+
+        assertThatThrownBy(() -> controller.discover(new AppleNativeDiscoveryController.AppleNativeDiscoverRequest(" ", "nonce")))
+                .isInstanceOfSatisfying(ResponseStatusException.class, e -> verify(signIn, never()).failed(e))
+                .hasMessageContaining("identityToken is required");
+    }
+
+    @Test
+    void discover_noAccountForToken_storesNoFailedSignIn() {
+        openSignIn();
+        Jwt token = verifiedIdentity(Map.of("email", "x@y.com"));
+        when(ssoIdentityService.findLink("apple", token.getClaims())).thenReturn(Optional.empty());
+        when(userService.findActiveByEmail("x@y.com")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> controller.discover(discover()))
+                .isInstanceOfSatisfying(ResponseStatusException.class, e -> verify(signIn, never()).failed(e))
+                .hasMessageContaining("registration_required");
+    }
+
+    @Test
+    void discover_emailNotVerified_failsSignInByTokenEmail() {
+        openSignIn();
+        verifiedIdentity(Map.of("email", "x@y.com", "email_verified", false));
+
+        assertThatThrownBy(() -> controller.discover(discover()))
+                .isInstanceOfSatisfying(ResponseStatusException.class, e -> verify(signIn).failed(e))
+                .hasMessageContaining("Apple identity token carries no verified email");
+        verify(signIn).setEmail("x@y.com");
+    }
+
+    @Test
+    void discover_tenantBlocked_failsSignInOfTheLinkedAccount() {
+        openSignIn();
+        AuthUser account = activeUser("u-1", "t", "old@x.com");
+        Jwt token = verifiedIdentity(Map.of("email", "relay@privaterelay.appleid.com"));
+        when(ssoIdentityService.findLink("apple", token.getClaims())).thenReturn(Optional.of(SsoIdentity.builder().userId("u-1").build()));
+        when(userService.findActiveById("u-1")).thenReturn(Optional.of(account));
+        when(tenantService.findById("t")).thenReturn(Optional.of(tenant("t", TenantStatus.BLOCKED)));
+
+        assertThatThrownBy(() -> controller.discover(discover()))
+                .isInstanceOfSatisfying(ResponseStatusException.class, e -> verify(signIn).failed(e))
+                .hasMessageContaining("account_inactive");
+        verify(signIn).setAccount(account);
+    }
+
+    @Test
+    void discover_linkLookupBreaks_failsSignIn() {
+        openSignIn();
+        DataAccessResourceFailureException outage = new DataAccessResourceFailureException("Mongo down");
+        Jwt token = verifiedIdentity(Map.of("email", "x@y.com"));
+        when(ssoIdentityService.findLink("apple", token.getClaims())).thenThrow(outage);
+
+        assertThatThrownBy(() -> controller.discover(discover())).isSameAs(outage);
+        verify(signIn).failed(outage);
+    }
+
     private static AppleNativeDiscoveryController.AppleNativeRegisterRequest register(String domain) {
         return new AppleNativeDiscoveryController.AppleNativeRegisterRequest("id", "nonce", "NewCo", domain, "Tim", null);
     }
@@ -155,7 +236,14 @@ class AppleNativeDiscoveryControllerTest {
     }
 
     @Test
-    void shouldRequireRegistrationFields() {
-        assertStatus(() -> controller.register(register(" ")), HttpStatus.BAD_REQUEST, null);
+    void register_identityAlreadyLinked_refusesSignupByTokenEmail() {
+        when(authAudit.signup("NewCo", "acme")).thenReturn(signup);
+        Jwt token = verifiedIdentity(Map.of("email", "tim@newco.com"));
+        doThrow(new SsoAlreadyLinkedException()).when(ssoIdentityService).ensureNotAlreadyLinked("apple", token.getClaims());
+
+        assertThatThrownBy(() -> controller.register(register("acme")))
+                .isInstanceOfSatisfying(ResponseStatusException.class, e -> verify(signup).refused(e))
+                .hasMessageContaining("already_linked");
+        verify(signup).setEmail("tim@newco.com");
     }
 }

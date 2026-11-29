@@ -7,6 +7,7 @@ import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.model.audit.AuditRequestInfo;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
+import org.mapstruct.Named;
 import org.mapstruct.ReportingPolicy;
 
 import java.time.Instant;
@@ -14,6 +15,8 @@ import java.util.Objects;
 
 @Mapper(componentModel = "spring", unmappedTargetPolicy = ReportingPolicy.ERROR)
 public interface AuditEventMapper {
+
+    int MAX_TEXT_LENGTH = 1024;
 
     @Mapping(target = "id", expression = "java(idOf(entry))")
     @Mapping(target = "parentEventId", source = "parentEventId")
@@ -27,6 +30,8 @@ public interface AuditEventMapper {
     @Mapping(target = "actorEmail", source = "actor.email")
     @Mapping(target = "actorRoles", source = "actor.roles")
     @Mapping(target = "sourceIp", source = "requestInfo.ip")
+    @Mapping(target = "userAgent", source = "requestInfo.userAgent", qualifiedByName = "cut")
+    @Mapping(target = "reason", source = "entry.reason", qualifiedByName = "cut")
     @Mapping(target = "correlationId", source = "requestInfo.requestId")
     @Mapping(target = "approverId", source = "actor.approver.id")
     @Mapping(target = "actorName", ignore = true)
@@ -37,5 +42,11 @@ public interface AuditEventMapper {
 
     default String idOf(AuditEntry entry) {
         return Objects.requireNonNullElseGet(entry.getId(), () -> UlidCreator.getUlid().toString());
+    }
+
+    @Named("cut")
+    default String cut(String text) {
+        boolean fits = text == null || text.codePointCount(0, text.length()) <= MAX_TEXT_LENGTH;
+        return fits ? text : text.substring(0, text.offsetByCodePoints(0, MAX_TEXT_LENGTH));
     }
 }

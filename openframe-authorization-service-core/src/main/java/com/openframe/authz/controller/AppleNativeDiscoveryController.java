@@ -1,6 +1,9 @@
 package com.openframe.authz.controller;
 
 import com.openframe.authz.dto.TenantRegistrationRequest;
+import com.openframe.authz.security.AuthAudit;
+import com.openframe.authz.security.AuthAudit.SignIn;
+import com.openframe.authz.security.AuthAudit.Signup;
 import com.openframe.authz.service.sso.SsoAlreadyLinkedException;
 import com.openframe.authz.service.sso.SsoIdentityService;
 import com.openframe.authz.service.sso.apple.AppleNativeTokenVerifier;
@@ -8,8 +11,12 @@ import com.openframe.authz.service.tenant.TenantRegistrationService;
 import com.openframe.authz.service.tenant.TenantService;
 import com.openframe.authz.service.user.UserService;
 import com.openframe.authz.util.OidcUserUtils;
+import com.openframe.core.validation.TenantDomain;
+import com.openframe.core.validation.TenantName;
 import com.openframe.data.document.auth.AuthUser;
 import com.openframe.data.document.tenant.Tenant;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
@@ -48,6 +55,7 @@ public class AppleNativeDiscoveryController {
     private final TenantService tenantService;
     private final TenantRegistrationService registrationService;
     private final SsoIdentityService ssoIdentityService;
+    private final AuthAudit authAudit;
 
     public record AppleNativeDiscoverRequest(String identityToken, String nonce) {}
 
@@ -55,6 +63,24 @@ public class AppleNativeDiscoveryController {
 
     @PostMapping("/discover")
     public AppleNativeDiscoverResponse discover(@RequestBody AppleNativeDiscoverRequest body) {
+        SignIn signIn = authAudit.signIn(APPLE).outsideTenants();
+        try {
+            return discoverTenant(body, signIn);
+        } catch (RuntimeException e) {
+            if (isSignInFailure(e)) {
+                signIn.failed(e);
+            }
+            throw e;
+        }
+    }
+
+    private static boolean isSignInFailure(RuntimeException e) {
+        boolean registerFirstOrBadRequest = e instanceof ResponseStatusException answer
+                && (answer.getStatusCode().isSameCodeAs(NOT_FOUND) || answer.getStatusCode().isSameCodeAs(BAD_REQUEST));
+        return !registerFirstOrBadRequest;
+    }
+
+    private AppleNativeDiscoverResponse discoverTenant(AppleNativeDiscoverRequest body, SignIn signIn) {
         if (!hasText(body.identityToken())) {
             throw new ResponseStatusException(BAD_REQUEST, "identityToken is required");
         }
@@ -66,6 +92,7 @@ public class AppleNativeDiscoveryController {
             throw new ResponseStatusException(UNAUTHORIZED, "Invalid Apple identity token");
         }
         String email = token.getClaimAsString("email");
+        signIn.setEmail(email);
         if (!hasText(email) || !OidcUserUtils.emailVerifiedClaimAllows(token.getClaims())) {
             throw new ResponseStatusException(UNAUTHORIZED, "Apple identity token carries no verified email");
         }
@@ -75,6 +102,7 @@ public class AppleNativeDiscoveryController {
                 .flatMap(link -> userService.findActiveById(link.getUserId()))
                 .or(() -> userService.findActiveByEmail(email.toLowerCase(ROOT)))
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "registration_required"));
+        signIn.setAccount(user);
 
         tenantService.findById(user.getTenantId())
                 .filter(Tenant::isActive)
@@ -83,10 +111,10 @@ public class AppleNativeDiscoveryController {
         return new AppleNativeDiscoverResponse(user.getTenantId());
     }
 
-    public record AppleNativeRegisterRequest(String identityToken,
+    public record AppleNativeRegisterRequest(@NotBlank String identityToken,
                                              String nonce,
-                                             String tenantName,
-                                             String tenantDomain,
+                                             @TenantName String tenantName,
+                                             @TenantDomain String tenantDomain,
                                              String firstName,
                                              String lastName) {}
 
@@ -99,10 +127,17 @@ public class AppleNativeDiscoveryController {
      * only what Apple cannot: org name, domain, and the names Apple hands the app natively.
      */
     @PostMapping("/register")
-    public AppleNativeDiscoverResponse register(@RequestBody AppleNativeRegisterRequest body) {
-        if (!hasText(body.identityToken()) || !hasText(body.tenantName()) || !hasText(body.tenantDomain())) {
-            throw new ResponseStatusException(BAD_REQUEST, "identityToken, tenantName and tenantDomain are required");
+    public AppleNativeDiscoverResponse register(@Valid @RequestBody AppleNativeRegisterRequest body) {
+        Signup signup = authAudit.signup(body.tenantName(), body.tenantDomain());
+        try {
+            return registerTenant(body, signup);
+        } catch (RuntimeException e) {
+            signup.refused(e);
+            throw e;
         }
+    }
+
+    private AppleNativeDiscoverResponse registerTenant(AppleNativeRegisterRequest body, Signup signup) {
         Jwt token;
         try {
             token = tokenVerifier.verify(body.identityToken(), body.nonce());
@@ -111,6 +146,7 @@ public class AppleNativeDiscoveryController {
             throw new ResponseStatusException(UNAUTHORIZED, "Invalid Apple identity token");
         }
         String email = token.getClaimAsString("email");
+        signup.setEmail(email);
         if (!hasText(email)) {
             throw new ResponseStatusException(UNAUTHORIZED, "Apple identity token carries no email");
         }
@@ -134,6 +170,7 @@ public class AppleNativeDiscoveryController {
                 .build();
 
         Tenant tenant = registrationService.registerTenant(reg);
+        signup.setRegistered(true);
         log.info("event=apple-native-register tenant={}", tenant.getId());
         return new AppleNativeDiscoverResponse(tenant.getId());
     }

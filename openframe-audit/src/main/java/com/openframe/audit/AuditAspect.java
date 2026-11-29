@@ -56,7 +56,9 @@ public class AuditAspect {
                 result -> expressions.evaluate(audited.tenantId(), method, arguments, result),
                 result -> expressions.evaluate(audited.targetName(), method, arguments, result),
                 result -> expressions.evaluate(audited.organizationId(), method, arguments, result),
-                result -> expressions.evaluate(audited.deviceId(), method, arguments, result));
+                result -> expressions.evaluate(audited.deviceId(), method, arguments, result),
+                _ -> null,
+                null);
         return auditedMethodRunner.run(auditCall, joinPoint::proceed);
     }
 }

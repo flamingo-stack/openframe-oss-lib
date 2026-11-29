@@ -10,6 +10,7 @@ import com.openframe.data.document.audit.AuditChange;
 import com.openframe.data.document.audit.AuditKind;
 import com.openframe.data.document.audit.AuditOutcome;
 import com.openframe.data.document.audit.AuditTargetType;
+import com.openframe.data.model.audit.AuditActor;
 import com.openframe.data.model.audit.AuditEntry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -19,6 +20,7 @@ import org.bson.types.Decimal128;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
+import org.springframework.util.ClassUtils;
 import org.springframework.util.CollectionUtils;
 import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
@@ -112,6 +114,7 @@ public class AuditedMethodRunner {
         String eventId = UlidCreator.getUlid().toString();
         AuditContext declared = context == null ? null : context.withParentEventId(eventId);
         writer.trackChildrenOf(eventId);
+        String systemJobKey = recorder.systemJobKey();
         R result;
         boolean hasChildren;
         try {
@@ -120,17 +123,25 @@ public class AuditedMethodRunner {
             LoadedTarget after = read(auditCall, rereadCandidates, targetIdBeforeCall);
             Map<String, AuditChange> changes = isVersionConflict(failure)
                     ? null : changesBetween(auditCall, compares, before, after);
-            if (record(auditCall, context, () -> entry(auditCall, targetIdBeforeCall, firstNonNull(after, before),
-                    before, changes, detailsOf(auditCall, null), null, outcomeResolver.ofFailure(failure))
-                    .id(eventId).build())) {
+            ActionOutcome failed = tryGet("outcome", auditCall, () -> outcomeResolver.ofFailure(failure));
+            AuditContext failureContext = withActorOf(auditCall, context, null);
+            Supplier<AuditEntry> failureEntry = () -> entry(auditCall, targetIdBeforeCall,
+                    firstNonNull(after, before), before, changes, detailsOf(auditCall, null), null, failed)
+                    .id(eventId).build();
+            boolean stored = failed != null
+                    && storeFailure(auditCall, failed, failure, systemJobKey, failureContext, failureEntry);
+            if (stored) {
                 RecordedFailures.add(failure);
             }
             throw failure;
         } finally {
-            hasChildren = writer.hadChildren(eventId);
+            hasChildren = writer.stopTrackingChildrenOf(eventId);
         }
         ActionOutcome outcome = outcomeResolver.ofResult(result);
         boolean succeeded = outcome.outcome() == AuditOutcome.SUCCESS;
+        if (succeeded && systemJobKey != null) {
+            recorder.failureResolved(auditCall.action(), systemJobKey);
+        }
         if (succeeded && !hasChildren
                 && Boolean.FALSE.equals(tryGet("condition", auditCall, () -> auditCall.storeIf().test(result)))) {
             return result;
@@ -154,7 +165,7 @@ public class AuditedMethodRunner {
                         () -> auditCall.storeIfUnchanged().test(result)))) {
             return result;
         }
-        boolean stored = record(auditCall, context, () ->
+        boolean stored = record(auditCall, withActorOf(auditCall, context, result), () ->
                 entry(auditCall, targetId, latest, before, changes, details, result, outcome).id(eventId).build());
         if (stored && readKey != null) {
             markSensitiveReadRecorded(readKey);
@@ -165,6 +176,11 @@ public class AuditedMethodRunner {
                 () -> entry(auditCall.withAction(action), targetId, latest, before, null, details, result, outcome)
                         .build()));
         return result;
+    }
+
+    private static AuditContext withActorOf(AuditCall auditCall, AuditContext context, Object result) {
+        AuditActor actor = tryGet("actor", auditCall, () -> auditCall.actorOf().apply(result));
+        return actor == null || context == null ? context : context.withActor(actor);
     }
 
     public boolean isEnabled() {
@@ -310,6 +326,30 @@ public class AuditedMethodRunner {
     private boolean record(AuditCall auditCall, AuditContext context, Supplier<AuditEntry> entry) {
         try {
             return recorder.recordAudited(entry.get(), context);
+        } catch (RuntimeException e) {
+            log.error("Audit event of {} not recorded", auditCall.action().getName(), e);
+            return false;
+        }
+    }
+
+    private boolean storeFailure(AuditCall auditCall, ActionOutcome failed, Throwable failure, String systemJobKey,
+                                 AuditContext context, Supplier<AuditEntry> entry) {
+        boolean oncePerMinute = failed.outcome() == AuditOutcome.REFUSED && auditCall.repeatedRefusalKey() != null;
+        BooleanSupplier store = oncePerMinute
+                ? () -> recordOnce(auditCall, context, entry, failure)
+                : () -> record(auditCall, context, entry);
+        return systemJobKey == null
+                ? store.getAsBoolean()
+                : recorder.storeUnresolvedFailureOnce(auditCall.action(), failed.outcome(), systemJobKey, store);
+    }
+
+    private boolean recordOnce(AuditCall auditCall, AuditContext context, Supplier<AuditEntry> entry,
+                               Throwable refusal) {
+        try {
+            String kind = refusal instanceof HasAuditReason named
+                    ? named.auditReason() : ClassUtils.getShortName(refusal.getClass());
+            String key = auditCall.repeatedRefusalKey() + ":" + kind;
+            return recorder.recordAuditedOnce(entry.get(), key, context);
         } catch (RuntimeException e) {
             log.error("Audit event of {} not recorded", auditCall.action().getName(), e);
             return false;
