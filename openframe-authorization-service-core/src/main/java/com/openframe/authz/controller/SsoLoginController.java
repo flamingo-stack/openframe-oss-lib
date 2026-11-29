@@ -213,12 +213,12 @@ public class SsoLoginController {
         Signup signup = authAudit.signup(tenantName, tenantDomain);
         try {
             OidcUser user = requireSessionOidcUser(authentication);
-            signup.setEmail(OidcUserUtils.resolveEmail(user));
+            String email = OidcUserUtils.resolveEmail(user);
+            signup.setEmail(email);
             SsoLoginCookiePayload payload = requireLoginFlowCookie(httpRequest);
 
             ssoIdentityService.ensureNotAlreadyLinked(payload.provider(), user.getClaims());
 
-            String email = OidcUserUtils.resolveEmail(user);
             if (!hasText(email)) {
                 throw new AuthFlowException(EMAIL_NOT_PROVIDED, "Email not provided by SSO provider.");
             }

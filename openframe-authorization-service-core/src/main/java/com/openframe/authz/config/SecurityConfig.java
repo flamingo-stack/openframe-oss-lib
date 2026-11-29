@@ -146,8 +146,9 @@ public class SecurityConfig {
                                                                   SsoFlowSuccessHandler ssoFlowSuccessHandler) {
         return (HttpServletRequest request, HttpServletResponse response, AuthenticationException exception) -> {
             if (ssoFlowSuccessHandler.isSignIn(request)) {
+                String provider = StringUtils.getFilename(request.getRequestURI());
                 authErrorResponder.sendSignInFailure(response, request, "oauth2-login", exception, SSO_LOGIN_FAILED,
-                        authAudit.ssoSignIn(StringUtils.getFilename(request.getRequestURI())));
+                        authAudit.ssoSignIn(provider));
                 return;
             }
             authErrorResponder.send(response, request, "oauth2-login", exception, SSO_LOGIN_FAILED);

@@ -62,13 +62,13 @@ public class InviteSsoHandler implements SsoFlowHandler {
                 .orElseThrow(() -> new AuthFlowException(SSO_SESSION_INVALID, "SSO session is invalid. Please try again."));
 
         requireEmail(user); // ensure email present even if not directly used
+        String providerEmail = SsoAuthentication.email(authentication);
 
         // Consent gate: a brand-new member confirms the account + accepts Terms first. The flow
         // cookie is KEPT so SsoJoinController can finalize from the same session. Existing members
         // (re-accepting) and unconfigured environments proceed straight through.
         if (StringUtils.hasText(joinConfirmUrl)
-                && invitationRegistrationService.isNewMemberJoin(payload.invitationId(),
-                        SsoAuthentication.email(authentication))) {
+                && invitationRegistrationService.isNewMemberJoin(payload.invitationId(), providerEmail)) {
             // Bind this session to the invitation so only it can finalize (see SsoJoinController).
             request.getSession(true).setAttribute(SESSION_ATTR_JOIN_INVITE_ID, payload.invitationId());
             redirectToJoinConfirm(response, joinConfirmUrl, payload.redirectTo(), payload.authMobile());
@@ -78,7 +78,7 @@ public class InviteSsoHandler implements SsoFlowHandler {
         String[] names = resolveNames(request, authentication, user);
         InvitationRegistrationRequest req = InvitationRegistrationRequest.fromSso(
                 payload.invitationId(), names[0], names[1], resolvePictureUrl(user),
-                Boolean.TRUE.equals(payload.switchTenant()), SsoAuthentication.email(authentication));
+                Boolean.TRUE.equals(payload.switchTenant()), providerEmail);
 
         var userCreated = invitationRegistrationService.registerByInvitation(req);
         String targetTenantId = userCreated.getTenantId();
@@ -86,7 +86,7 @@ public class InviteSsoHandler implements SsoFlowHandler {
         // Sign in as the invited account, which may differ from the IdP email that accepted it.
         sessionPrincipalBinder.bind(authentication, userCreated, request, response);
         authAudit.signIn(AuthAudit.providerOf(authentication))
-                .setEmail(SsoAuthentication.email(authentication))
+                .setEmail(providerEmail)
                 .succeeded(userCreated);
 
         // Clear SSO flow cookie but KEEP session to allow OAuth continue

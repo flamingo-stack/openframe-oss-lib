@@ -120,6 +120,7 @@ public class SsoJoinController {
         }
         String[] names = OidcUserUtils.resolveNames(user);
         String provider = SsoAuthentication.registrationId(authentication);
+        String providerEmail = SsoAuthentication.email(authentication);
 
         Cookie invite = WebUtils.getCookie(request, OF_SSO_INVITE);
         if (invite != null) {
@@ -128,13 +129,13 @@ public class SsoJoinController {
             requireInviteBoundToSession(request, payload.invitationId());
             InvitationRegistrationRequest req = InvitationRegistrationRequest.fromSso(
                     payload.invitationId(), names[0], names[1], resolvePictureUrl(user),
-                    Boolean.TRUE.equals(payload.switchTenant()), SsoAuthentication.email(authentication));
+                    Boolean.TRUE.equals(payload.switchTenant()), providerEmail);
             req.setAgreeTerms(true);
             AuthUser created = invitationRegistrationService.registerByInvitation(req);
             userService.recordSsoLogin(created);
             sessionPrincipalBinder.bind(authentication, created, request, response);
-            authAudit.signIn(AuthAudit.providerOf(authentication))
-                    .setEmail(SsoAuthentication.email(authentication))
+            authAudit.signIn(provider)
+                    .setEmail(providerEmail)
                     .succeeded(created);
             appleWebTokenCapture.captureIfApple(request, authentication);
             clearCookie(response, OF_SSO_INVITE);
@@ -146,8 +147,8 @@ public class SsoJoinController {
         if (login != null) {
             SsoLoginCookiePayload payload = ssoCookieCodec.decodeLogin(login.getValue())
                     .orElseThrow(this::expired);
-            try (ParentSignIn signIn = authAudit.startSignIn(AuthAudit.providerOf(authentication))) {
-                signIn.setEmail(SsoAuthentication.email(authentication));
+            try (ParentSignIn signIn = authAudit.startSignIn(provider)) {
+                signIn.setEmail(providerEmail);
                 AuthUser provisioned = ssoOidcUserService.autoProvisionByGlobalDomain(provider, user)
                         .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "no_auto_provision_tenant"));
                 userService.recordSsoLogin(provisioned);

@@ -45,25 +45,26 @@ public class AuthSuccessHandler extends SavedRequestAwareAuthenticationSuccessHa
                                         HttpServletResponse response,
                                         Authentication authentication) throws IOException, ServletException {
         String provider = AuthAudit.providerOf(authentication);
-        try (AuditScope _ = signInScope(request, authentication, provider)) {
-            stampLastLogin(request, authentication, provider);
+        String email = SsoAuthentication.email(authentication);
+        try (AuditScope _ = signInScope(request, provider, email)) {
+            stampLastLogin(request, authentication, provider, email);
             ssoFlowSuccessHandler.onAuthenticationSuccess(request, response, authentication);
         }
     }
 
-    private AuditScope signInScope(HttpServletRequest request, Authentication authentication, String provider) {
+    private AuditScope signInScope(HttpServletRequest request, String provider, String email) {
         if (!ssoFlowSuccessHandler.isSignIn(request)) {
             return () -> { };
         }
         ParentSignIn signIn = authAudit.startSignIn(provider);
-        signIn.setEmail(SsoAuthentication.email(authentication));
+        signIn.setEmail(email);
         return signIn;
     }
 
-    private void stampLastLogin(HttpServletRequest request, Authentication authentication, String provider) {
+    private void stampLastLogin(HttpServletRequest request, Authentication authentication, String provider,
+                                String email) {
         try {
             String tenantId = TenantContext.getTenantId();
-            String email = SsoAuthentication.email(authentication);
             log.info("Login success email={} tenantId={} provider={} ip={} ua={}", email, tenantId, provider,
                     ClientIp.of(request), request.getHeader(HttpHeaders.USER_AGENT));
             if (tenantId != null && StringUtils.hasText(email)) {

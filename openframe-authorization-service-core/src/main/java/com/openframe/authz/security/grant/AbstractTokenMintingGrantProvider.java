@@ -54,7 +54,8 @@ public abstract class AbstractTokenMintingGrantProvider implements Authenticatio
 
     @Override
     public Authentication authenticate(Authentication authentication) throws AuthenticationException {
-        ParentSignIn signIn = authAudit.startSignIn(signInProvider, UUID.randomUUID().toString());
+        String sessionId = UUID.randomUUID().toString();
+        ParentSignIn signIn = authAudit.startSignIn(signInProvider, sessionId);
         try {
             return authenticate(authentication, signIn);
         } catch (RuntimeException e) {
