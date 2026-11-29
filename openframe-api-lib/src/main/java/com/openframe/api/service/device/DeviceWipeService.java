@@ -39,7 +39,7 @@ import static org.apache.commons.lang3.StringUtils.isNumeric;
 @RequiredArgsConstructor
 public class DeviceWipeService {
 
-    // Longer than the Fleet client's request timeout, so two requests never overlap
+    // Longer than the Fleet client's 30-second request timeout
     private static final Duration FLEET_ANSWER_WINDOW = Duration.ofMinutes(1);
 
     private final DeviceService deviceService;
@@ -66,6 +66,7 @@ public class DeviceWipeService {
         Machine wiping = startWipe(machineId, wipe);
         DeviceWipe previousWipe = wiping.getWipe();
         wiping.setWipe(wipe);
+        wiping.setUpdatedAt(wipe.getRequestedAt());
         requestWipe(fleet, hostId, wiping, previousWipe);
         log.info("Wipe requested for machineId={}, Fleet host {}", machineId, hostId);
         return wiping;
@@ -86,7 +87,7 @@ public class DeviceWipeService {
     private Machine startWipe(String machineId, DeviceWipe wipe) {
         Instant stillInFlightSince = wipe.getRequestedAt().minus(FLEET_ANSWER_WINDOW);
         return machineRepository.startWipe(machineId, wipe, stillInFlightSince)
-                .orElseThrow(() -> new ConflictException("A wipe of this device was requested less than a minute ago"));
+                .orElseThrow(() -> new ConflictException("The device has changed or its wipe was requested less than a minute ago"));
     }
 
     // Only a refusal takes the wipe back: after any other failure Fleet may have queued it

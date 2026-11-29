@@ -84,6 +84,7 @@ class DeviceWipeServiceTest {
         order.verify(fleet).wipeHost(HOST_ID, WindowsWipeType.DO_WIPE_PROTECTED);
         order.verifyNoMoreInteractions();
         assertThat(result.getWipe()).isEqualTo(written.getValue());
+        assertThat(result.getUpdatedAt()).isEqualTo(written.getValue().getRequestedAt());
         assertThat(result.getWipe().getState()).isEqualTo(DeviceWipeState.WIPE_PENDING);
         assertThat(result.getWipe().getRequestedBy()).isEqualTo(USER_ID);
         assertThat(result.getWipe().getRequestedAt()).isCloseTo(Instant.now(), within(1, ChronoUnit.MINUTES));

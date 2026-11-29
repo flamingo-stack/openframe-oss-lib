@@ -967,9 +967,11 @@ public class CustomMachineRepositoryImpl implements CustomMachineRepository {
         Criteria noRequestInFlight = new Criteria().orOperator(
                 Criteria.where(WIPE_STATE_FIELD).ne(DeviceWipeState.WIPE_PENDING),
                 Criteria.where(WIPE_REQUESTED_AT_FIELD).lt(stillInFlightSince));
-        Criteria machine = Criteria.where(MACHINE_ID_FIELD).is(machineId);
-        Query query = new Query(new Criteria().andOperator(machine, noRequestInFlight));
-        Update update = new Update().set(WIPE_FIELD, pendingWipe).set(UPDATED_AT_FIELD, Instant.now());
+        Criteria connectedMachine = Criteria.where(MACHINE_ID_FIELD).is(machineId)
+                .and(STATUS_FIELD).in(DeviceStatus.CONNECTED);
+        Query query = new Query(new Criteria().andOperator(connectedMachine, noRequestInFlight));
+        Instant requestedAt = pendingWipe.getRequestedAt();
+        Update update = new Update().set(WIPE_FIELD, pendingWipe).set(UPDATED_AT_FIELD, requestedAt);
         FindAndModifyOptions returnOld = FindAndModifyOptions.options().returnNew(false);
         Machine before = mongoTemplate.findAndModify(query, update, returnOld, Machine.class);
         return Optional.ofNullable(before);

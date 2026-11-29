@@ -60,7 +60,7 @@ class CustomMachineRepositoryWipeIT extends BaseMongoIntegrationTest {
         assertThat(started.getWipe()).isEqualTo(wipe);
         assertThat(started.getStatus()).isEqualTo(DeviceStatus.MANAGED);
         assertThat(started.getVersion()).isGreaterThan(machine.getVersion());
-        assertThat(started.getUpdatedAt()).isNotNull();
+        assertThat(started.getUpdatedAt()).isEqualTo(REQUESTED_AT);
         assertThat(stored(OTHER_MACHINE_ID).getWipe()).isNull();
     }
 
@@ -110,6 +110,23 @@ class CustomMachineRepositoryWipeIT extends BaseMongoIntegrationTest {
         // verifications
         assertThat(before).map(Machine::getWipe).contains(last);
         assertThat(stored(MACHINE_ID).getWipe()).isEqualTo(next);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = DeviceStatus.class, names = {"PENDING", "PENDING_DELETION", "DELETED", "ARCHIVED"})
+    void startWipe_machineNoLongerConnected_writesNothing(DeviceStatus status) {
+        // setup
+        Machine machine = stored(MACHINE_ID);
+        machine.setStatus(status);
+        mongoTemplate.save(machine);
+        DeviceWipe wipe = wipe("wipe-1", DeviceWipeState.WIPE_PENDING);
+
+        // execution
+        Optional<Machine> before = repository.startWipe(MACHINE_ID, wipe, MINUTE_BEFORE);
+
+        // verifications
+        assertThat(before).isEmpty();
+        assertThat(stored(MACHINE_ID).getWipe()).isNull();
     }
 
     @Test
