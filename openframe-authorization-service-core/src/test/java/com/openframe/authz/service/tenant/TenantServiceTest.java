@@ -8,6 +8,7 @@ import com.openframe.data.repository.tenant.TenantRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
@@ -18,6 +19,7 @@ import java.util.Optional;
 
 import static com.openframe.core.exception.AuthErrorCode.ACCOUNT_BLOCKED;
 import static com.openframe.core.exception.AuthErrorCode.ACCOUNT_INACTIVE;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -85,6 +87,43 @@ class TenantServiceTest {
     @ValueSource(strings = {"", " "})
     void refuseLoginUnlessActive_blankTenantId_isInactiveWithoutLookup(String tenantId) {
         assertThatThrownBy(() -> service.refuseLoginUnlessActive(tenantId)).isInstanceOf(AuthFlowException.class);
+        verify(tenantRepository, never()).findById(anyString());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = TenantStatus.class, names = "DELETED", mode = EnumSource.Mode.EXCLUDE)
+    void exists_tenantNotDeleted_exists(TenantStatus status) {
+        when(tenantRepository.findById(TENANT_ID)).thenReturn(Optional.of(tenant(status)));
+
+        assertThat(service.exists(TENANT_ID)).isTrue();
+    }
+
+    @Test
+    void exists_tenantWithoutStatus_existsAsTheDocumentDefault() {
+        when(tenantRepository.findById(TENANT_ID)).thenReturn(Optional.of(tenant(null)));
+
+        assertThat(service.exists(TENANT_ID)).isTrue();
+    }
+
+    @Test
+    void exists_deletedTenant_doesNotExist() {
+        when(tenantRepository.findById(TENANT_ID)).thenReturn(Optional.of(tenant(TenantStatus.DELETED)));
+
+        assertThat(service.exists(TENANT_ID)).isFalse();
+    }
+
+    @Test
+    void exists_unknownTenant_doesNotExist() {
+        when(tenantRepository.findById(TENANT_ID)).thenReturn(Optional.empty());
+
+        assertThat(service.exists(TENANT_ID)).isFalse();
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", " "})
+    void exists_blankTenantId_doesNotExistWithoutLookup(String tenantId) {
+        assertThat(service.exists(tenantId)).isFalse();
         verify(tenantRepository, never()).findById(anyString());
     }
 
