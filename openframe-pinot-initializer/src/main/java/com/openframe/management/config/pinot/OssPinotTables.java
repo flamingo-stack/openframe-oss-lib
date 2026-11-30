@@ -1,5 +1,6 @@
 package com.openframe.management.config.pinot;
 
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -21,6 +22,16 @@ public class OssPinotTables {
                 .name("logs")
                 .schemaFile("schema-logs.json")
                 .tableRealtimeConfigFile("table-config-logs-realtime.json")
+                .build();
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "openframe.audit.enabled", havingValue = "true")
+    public PinotConfig auditEventsPinotTable() {
+        return PinotConfig.builder()
+                .name("audit_events")
+                .schemaFile("schema-audit-events.json")
+                .tableRealtimeConfigFile("table-config-audit-events-realtime.json")
                 .build();
     }
 }

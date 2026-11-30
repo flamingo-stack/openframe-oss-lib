@@ -9,20 +9,17 @@ import com.openframe.api.dataloader.OsUpdateDeviceCountsKey;
 import com.openframe.api.dto.GenericConnection;
 import com.openframe.api.dto.GenericEdge;
 import com.openframe.api.dto.GenericQueryResult;
-import com.openframe.api.dto.rmm.osupdate.OsUpdateCustomerResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceCounts;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceScope;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceStatus;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateFilterInput;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateResponse;
-import com.openframe.api.dto.rmm.osupdate.OsUpdateSummaryResponse;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.mapper.OsUpdateGraphQLMapper;
 import com.openframe.api.service.rmm.osupdate.OsUpdateDeviceService;
 import com.openframe.api.service.rmm.osupdate.OsUpdateService;
 import com.openframe.data.document.device.Machine;
-import com.openframe.data.document.rmm.osupdate.OsUpdateCustomerStatus;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateFilter;
 import graphql.execution.DataFetcherResult;
 import lombok.RequiredArgsConstructor;
@@ -40,7 +37,6 @@ import java.util.concurrent.CompletableFuture;
 public class OsUpdateDataFetcher {
 
     private static final String DEVICE_COUNTS_DATA_LOADER = "osUpdateDeviceCountsDataLoader";
-    private static final String CUSTOMER_STATUSES_DATA_LOADER = "osUpdateCustomerStatusesDataLoader";
     private static final String MACHINE_DATA_LOADER = "machineDataLoader";
 
     private final OsUpdateService osUpdateService;
@@ -77,23 +73,6 @@ public class OsUpdateDataFetcher {
         GenericQueryResult<OsUpdateDeviceResponse> devices =
                 osUpdateDeviceService.listDevices(osUpdateId, status, organizationIds, pagination);
         return osUpdateGraphQLMapper.toDeviceConnection(devices);
-    }
-
-    @DgsQuery
-    public List<OsUpdateCustomerResponse> osUpdateCustomers(@InputArgument String osUpdateId) {
-        return osUpdateService.listCustomers(osUpdateId);
-    }
-
-    @DgsQuery
-    public OsUpdateSummaryResponse osUpdateSummary(@InputArgument List<String> organizationIds) {
-        return osUpdateDeviceService.getSummary(organizationIds);
-    }
-
-    @DgsData(parentType = "OsUpdate", field = "customerStatuses")
-    public CompletableFuture<List<OsUpdateCustomerStatus>> customerStatuses(DgsDataFetchingEnvironment dfe) {
-        DataLoader<OsUpdateDeviceCountsKey, List<OsUpdateCustomerStatus>> customerStatusesDataLoader =
-                dfe.getDataLoader(CUSTOMER_STATUSES_DATA_LOADER);
-        return customerStatusesDataLoader.load(toDeviceCountsKey(dfe));
     }
 
     @DgsData(parentType = "OsUpdate", field = "pendingDeviceCount")

@@ -19,6 +19,7 @@ import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.RestTemplate;
 
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -40,7 +41,12 @@ class PinotConfigInitializerTest {
     private static final String DEVICES_SCHEMA_URL = "http://" + CONTROLLER + "/schemas/devices";
     private static final String DEVICES_FORCE_COMMIT_URL = "http://" + CONTROLLER + "/tables/devices/forceCommit";
     private static final String LOGS_RELOAD_URL_PREFIX = "http://" + CONTROLLER + "/segments/logs";
+    private static final String AUDIT_EVENTS_RELOAD_URL = "http://" + CONTROLLER + "/segments/audit_events_REALTIME/reload";
     private static final Pattern PLACEHOLDER = Pattern.compile("\\$\\{([^}:]+)(:[^}]*)?}");
+    private static final Map<String, String> TABLE_NAMES = Map.of(
+            "pinot.tables.devices.name", "devices",
+            "pinot.tables.logs.name", "logs",
+            "pinot.tables.audit-events.name", "audit_events");
 
     @Mock
     private RestTemplate restTemplate;
@@ -158,6 +164,20 @@ class PinotConfigInitializerTest {
                 .doesNotContain("Force commit of the consuming segments of devices answered");
     }
 
+    @Test
+    void init_newTableWithNoSegmentsYet_deploymentCompletes(CapturedOutput output) {
+        PinotConfigInitializer auditOnly = initializerFor(List.of(new OssPinotTables().auditEventsPinotTable()));
+        when(restTemplate.exchange(eq(AUDIT_EVENTS_RELOAD_URL), eq(HttpMethod.POST), any(HttpEntity.class), eq(String.class)))
+                .thenThrow(HttpClientErrorException.create(HttpStatus.NOT_FOUND, "Not Found", null,
+                        "{\"code\":404,\"error\":\"Failed to find any segments in table: audit_events_REALTIME on every instance\"}"
+                                .getBytes(), null));
+
+        auditOnly.init();
+
+        assertThat(output).contains("Pinot configuration deployment completed successfully")
+                .doesNotContain("Pinot configuration deployment FAILED");
+    }
+
     private PinotConfigInitializer initializerFor(List<PinotConfig> tables) {
         DefaultResourceLoader resourceLoader = new DefaultResourceLoader();
         PinotConfigInitializer created = new PinotConfigInitializer(resourceLoader, environment, tables, restTemplate);
@@ -192,9 +212,7 @@ class PinotConfigInitializerTest {
         Matcher matcher = PLACEHOLDER.matcher(config);
         StringBuilder resolved = new StringBuilder();
         while (matcher.find()) {
-            String key = matcher.group(1);
-            String value = key.endsWith("devices.name") ? "devices" : key.contains("logs") && key.endsWith(".name") ? "logs" : "1";
-            matcher.appendReplacement(resolved, value);
+            matcher.appendReplacement(resolved, TABLE_NAMES.getOrDefault(matcher.group(1), "1"));
         }
         matcher.appendTail(resolved);
         return resolved.toString();
