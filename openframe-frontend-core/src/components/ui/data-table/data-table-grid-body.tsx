@@ -1,6 +1,6 @@
 'use client';
 
-import { useContext, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { Fragment, useContext, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useIsomorphicLayoutEffect } from '../../../hooks/ui/use-isomorphic-layout-effect';
 import { cn } from '../../../utils/cn';
 import { LoadingFallback } from '../../loading/loading-fallback';
@@ -21,6 +21,7 @@ import {
 import { useGridStructure } from './data-table-grid-prefs';
 import { DataTableGridRow } from './data-table-grid-row';
 import { DataTableLoadMoreContext } from './data-table-load-more';
+import { pendingChildRows, pendingChildRowsTotal } from './data-table-row-tree';
 import { useGridEmptyReserve } from './use-grid-empty-reserve';
 import { DATA_TABLE_SKELETON_ROWS, dataTablePageSize } from './utils';
 
@@ -146,23 +147,35 @@ export function DataTableGridBody<T = unknown>({
     );
   } else {
     // Load-more rows are row slots too, so they count against `minRows`.
-    const padCount = minRows ? Math.max(0, minRows - rows.length - loadMorePageSize) : 0;
+    // An opened row's loading rows are row slots too: the page is the same height before and after its children arrive.
+    const padCount = minRows
+      ? Math.max(0, minRows - rows.length - loadMorePageSize - pendingChildRowsTotal(table, rows))
+      : 0;
     reserve = padCount * GRID_ROW_HEIGHT;
     content = (
       <div className={GRID_STACK_CLASS}>
         {rows.map(row => {
           const item = row.original;
+          // An opened row whose children are still read: loading rows under it (`rowTree`).
+          const pending = pendingChildRows(table, row);
           return (
-            <DataTableGridRow<T>
-              key={row.id}
-              row={row}
-              layout={layout}
-              onClick={onRowClick}
-              href={rowHref?.(item) ?? undefined}
-              selected={row.getIsSelected()}
-              subRow={renderSubRow?.(item)}
-              data-loading-item
-            />
+            <Fragment key={row.id}>
+              <DataTableGridRow<T>
+                row={row}
+                layout={layout}
+                onClick={onRowClick}
+                href={rowHref?.(item) ?? undefined}
+                selected={row.getIsSelected()}
+                expanded={row.getIsExpanded()}
+                subRow={renderSubRow?.(item)}
+                data-loading-item
+              />
+              {pending > 0 && (
+                <LoadingItems count={pending}>
+                  {() => <DataTableGridRow row={null} layout={layout} data-loading-item />}
+                </LoadingItems>
+              )}
+            </Fragment>
           );
         })}
         {loadMorePageSize > 0 && (

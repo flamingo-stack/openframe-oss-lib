@@ -1,7 +1,16 @@
 package com.openframe.authz.security.grant;
 
+import com.openframe.authz.security.AuthAudit;
+import com.openframe.authz.security.AuthAudit.ParentSignIn;
+import com.openframe.authz.security.AuthAudit.SignIn;
+import com.openframe.authz.util.AuthUserPrincipals;
+import com.openframe.data.document.auth.AuthUser;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.AuthenticationProvider;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.OAuth2AccessToken;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
@@ -23,6 +32,7 @@ import org.springframework.security.oauth2.server.authorization.token.OAuth2Toke
 
 import java.security.Principal;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * Shared minting tail for the custom token-endpoint grants (apple-native, signup-ticket): once a
@@ -34,23 +44,40 @@ import java.util.Map;
  * Like the concrete providers: never expose a subclass as a Spring bean — an AuthenticationProvider
  * bean becomes the global AuthenticationManager's only provider and breaks password logins.
  */
+@RequiredArgsConstructor(access = AccessLevel.PROTECTED)
 public abstract class AbstractTokenMintingGrantProvider implements AuthenticationProvider {
 
     private final OAuth2AuthorizationService authorizationService;
     private final OAuth2TokenGenerator<? extends OAuth2Token> tokenGenerator;
+    private final AuthAudit authAudit;
+    private final String signInProvider;
 
-    protected AbstractTokenMintingGrantProvider(OAuth2AuthorizationService authorizationService,
-                                                OAuth2TokenGenerator<? extends OAuth2Token> tokenGenerator) {
-        this.authorizationService = authorizationService;
-        this.tokenGenerator = tokenGenerator;
+    @Override
+    public Authentication authenticate(Authentication authentication) throws AuthenticationException {
+        String sessionId = UUID.randomUUID().toString();
+        ParentSignIn signIn = authAudit.startSignIn(signInProvider, sessionId);
+        try {
+            return authenticate(authentication, signIn);
+        } catch (RuntimeException e) {
+            signIn.failed(e);
+            throw e;
+        } finally {
+            signIn.close();
+        }
     }
+
+    protected abstract Authentication authenticate(Authentication authentication, SignIn signIn);
 
     protected OAuth2AccessTokenAuthenticationToken mintTokens(RegisteredClient registeredClient,
                                                               OAuth2ClientAuthenticationToken clientPrincipal,
-                                                              Authentication userPrincipal,
+                                                              AuthUser user,
                                                               AuthorizationGrantType grantType,
-                                                              Authentication grant) {
+                                                              Authentication grant,
+                                                              SignIn signIn) {
+        Authentication userPrincipal = new UsernamePasswordAuthenticationToken(
+                user.getEmail(), null, AuthUserPrincipals.authorities(user));
         OAuth2Authorization.Builder authorizationBuilder = OAuth2Authorization.withRegisteredClient(registeredClient)
+                .id(signIn.sessionId())
                 .principalName(userPrincipal.getName())
                 .authorizationGrantType(grantType)
                 .authorizedScopes(registeredClient.getScopes())
@@ -60,6 +87,7 @@ public abstract class AbstractTokenMintingGrantProvider implements Authenticatio
         OAuth2RefreshToken refreshToken = maybeGenerateRefreshToken(registeredClient, userPrincipal, grantType, grant, authorizationBuilder);
 
         authorizationService.save(authorizationBuilder.build());
+        signIn.succeeded(user);
 
         return new OAuth2AccessTokenAuthenticationToken(registeredClient, clientPrincipal, accessToken, refreshToken, Map.of());
     }

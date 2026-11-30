@@ -4,6 +4,8 @@ package com.openframe.authz.controller;
 import com.openframe.authz.dto.Touchpoint;
 import com.openframe.authz.dto.SsoLoginInitRequest;
 import com.openframe.authz.dto.TenantRegistrationRequest;
+import com.openframe.authz.security.AuthAudit;
+import com.openframe.authz.security.AuthAudit.Signup;
 import com.openframe.authz.security.SsoCookieCodec;
 import com.openframe.authz.security.SsoFlowCookies;
 import com.openframe.authz.security.SsoLoginCookiePayload;
@@ -17,10 +19,13 @@ import com.openframe.authz.util.SsoAuthentication;
 import com.openframe.authz.web.AuthErrorResponder;
 import com.openframe.authz.web.Redirects;
 import com.openframe.core.exception.AuthFlowException;
+import com.openframe.core.validation.TenantDomain;
+import com.openframe.core.validation.TenantName;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -75,6 +80,7 @@ public class SsoLoginController {
     private final SsoCookieCodec ssoCookieCodec;
     private final TenantRegistrationService registrationService;
     private final AuthErrorResponder authErrorResponder;
+    private final AuthAudit authAudit;
 
     @GetMapping(path = "/login/sso")
     public void startSsoLogin(@Valid @ModelAttribute SsoLoginInitRequest request,
@@ -90,7 +96,8 @@ public class SsoLoginController {
 
             seeOther(httpResponse, data.redirectPath());
         } catch (Exception e) {
-            authErrorResponder.send(httpResponse, httpRequest, "sso-login-init", e, SSO_LOGIN_FAILED);
+            authErrorResponder.sendSignInFailure(httpResponse, httpRequest, "sso-login-init", e, SSO_LOGIN_FAILED,
+                    authAudit.ssoSignIn(request.getProvider()).outsideTenants());
         }
     }
 
@@ -125,9 +132,9 @@ public class SsoLoginController {
         }
     }
 
-    public record SignupTicketCompleteRequest(String ticket,
-                                              String tenantName,
-                                              String tenantDomain,
+    public record SignupTicketCompleteRequest(@NotBlank String ticket,
+                                              @TenantName String tenantName,
+                                              @TenantDomain String tenantDomain,
                                               Touchpoint attribution) {}
 
     public record SignupTicketCompleteResponse(String tenantId) {}
@@ -140,13 +147,11 @@ public class SsoLoginController {
      */
     @PostMapping(path = "/login/sso/complete", consumes = MediaType.APPLICATION_JSON_VALUE)
     public SignupTicketCompleteResponse completeSsoRegistrationByTicket(
-            @RequestBody SignupTicketCompleteRequest signupCompletion) {
+            @Valid @RequestBody SignupTicketCompleteRequest signupCompletion) {
+        Signup signup = authAudit.signup(signupCompletion.tenantName(), signupCompletion.tenantDomain());
         try {
-            if (!hasText(signupCompletion.ticket()) || !hasText(signupCompletion.tenantName())
-                    || !hasText(signupCompletion.tenantDomain())) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ticket, tenantName and tenantDomain are required");
-            }
             var pendingSignup = requireTicket(signupCompletion.ticket());
+            signup.setEmail(pendingSignup.email());
             if (pendingSignup.bound()) {
                 return new SignupTicketCompleteResponse(pendingSignup.tenantId());
             }
@@ -169,11 +174,17 @@ public class SsoLoginController {
                     .build();
 
             var tenant = registrationService.registerTenant(reg);
+            signup.setRegistered(true);
             signupTicketService.bind(signupCompletion.ticket(), tenant.getOwnerId(), tenant.getId());
             return new SignupTicketCompleteResponse(tenant.getId());
+        } catch (ResponseStatusException e) {
+            signup.refused(e);
+            throw e;
         } catch (IllegalStateException e) {
+            signup.refused(e);
             throw new ResponseStatusException(HttpStatus.CONFLICT, e.getMessage());
         } catch (IllegalArgumentException e) {
+            signup.refused(e);
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
         }
     }
@@ -193,19 +204,21 @@ public class SsoLoginController {
      * flow and to carry {@code redirectTo}/{@code authMobile} into {@code /oauth/continue}.
      */
     @GetMapping(path = "/login/sso/complete")
-    public void completeSsoRegistration(@RequestParam("tenantName") String tenantName,
-                                        @RequestParam("tenantDomain") String tenantDomain,
+    public void completeSsoRegistration(@RequestParam("tenantName") @TenantName String tenantName,
+                                        @RequestParam("tenantDomain") @TenantDomain String tenantDomain,
                                         @ModelAttribute Touchpoint attribution,
                                         Authentication authentication,
                                         HttpServletRequest httpRequest,
                                         HttpServletResponse httpResponse) throws IOException {
+        Signup signup = authAudit.signup(tenantName, tenantDomain);
         try {
             OidcUser user = requireSessionOidcUser(authentication);
+            String email = OidcUserUtils.resolveEmail(user);
+            signup.setEmail(email);
             SsoLoginCookiePayload payload = requireLoginFlowCookie(httpRequest);
 
             ssoIdentityService.ensureNotAlreadyLinked(payload.provider(), user.getClaims());
 
-            String email = OidcUserUtils.resolveEmail(user);
             if (!hasText(email)) {
                 throw new AuthFlowException(EMAIL_NOT_PROVIDED, "Email not provided by SSO provider.");
             }
@@ -224,10 +237,13 @@ public class SsoLoginController {
                     .build();
 
             var tenant = registrationService.registerTenant(reg);
+            signup.setRegistered(true);
+            authAudit.signIn(AuthAudit.providerOf(authentication)).setEmail(email).succeededAs(tenant.getOwnerId());
 
             clearCookie(httpResponse, OF_SSO_LOGIN);
             foundAtRoot(httpResponse, Redirects.oauthContinuePath(tenant.getId(), payload.redirectTo(), payload.authMobile()));
         } catch (Exception e) {
+            signup.refused(e);
             authErrorResponder.send(httpResponse, httpRequest, "sso-login-complete", e, REGISTRATION_FAILED);
         }
     }

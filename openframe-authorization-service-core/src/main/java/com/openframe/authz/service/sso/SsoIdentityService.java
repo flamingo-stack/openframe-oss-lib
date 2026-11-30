@@ -1,5 +1,6 @@
 package com.openframe.authz.service.sso;
 
+import com.openframe.authz.security.AuthAudit;
 import com.openframe.data.document.auth.AuthUser;
 import com.openframe.data.document.auth.SsoIdentity;
 import com.openframe.data.repository.auth.SsoIdentityRepository;
@@ -17,6 +18,8 @@ import java.util.Map;
 import java.util.Optional;
 
 import static com.openframe.authz.config.oidc.MicrosoftSSOProperties.MICROSOFT;
+import static com.openframe.authz.security.AuthAudit.PROVIDER;
+import static com.openframe.data.document.audit.AuditAction.SSO_IDENTITY_LINK;
 import static org.springframework.util.StringUtils.hasText;
 
 /**
@@ -32,6 +35,7 @@ public class SsoIdentityService {
 
     private final SsoIdentityRepository ssoIdentityRepository;
     private final MongoTemplate mongoTemplate;
+    private final AuthAudit authAudit;
 
     /**
      * Provider-stable subject. Microsoft's {@code sub} is pairwise per app registration and
@@ -107,12 +111,19 @@ public class SsoIdentityService {
             var result = mongoTemplate.upsert(query, update, SsoIdentity.class);
             if (result.getUpsertedId() != null) {
                 log.info("event=sso-identity-linked provider={} user={}", provider, user.getId());
+                authAudit.record(SSO_IDENTITY_LINK, user, Map.of(PROVIDER, provider));
             }
         } catch (DuplicateKeyException e) {
             log.warn("event=sso-identity-link-duplicate provider={} subject={} user={} — link already present (concurrent first login, or subject bound to another user)",
                     provider, subject.get(), user.getId());
+            authAudit.recordLinkRefused(user, provider, () -> isLinkedToAnotherUser(provider, subject.get(), user));
         } catch (Exception e) {
             log.warn("Failed to write sso identity link for user {}: {}", user.getId(), e.getMessage());
+            authAudit.recordLinkFailed(user, provider, e);
         }
+    }
+
+    private boolean isLinkedToAnotherUser(String provider, String subject, AuthUser user) {
+        return findBySubject(provider, subject).filter(link -> !user.getId().equals(link.getUserId())).isPresent();
     }
 }

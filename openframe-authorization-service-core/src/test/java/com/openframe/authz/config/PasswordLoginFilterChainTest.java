@@ -1,7 +1,9 @@
 package com.openframe.authz.config;
 
+import com.openframe.authz.security.AuthAudit;
 import com.openframe.authz.security.AuthSuccessHandler;
 import com.openframe.authz.security.SsoCookieCodec;
+import com.openframe.authz.security.SsoFlowSuccessHandler;
 import com.openframe.authz.service.auth.AuthErrorDetailStore;
 import com.openframe.authz.service.auth.strategy.SsoProviderRegistry;
 import com.openframe.authz.service.ratelimit.LoginAttemptLimiter;
@@ -202,6 +204,16 @@ class PasswordLoginFilterChainTest {
         @Bean
         SsoProviderRegistry ssoProviderRegistry() {
             return mock(SsoProviderRegistry.class);
+        }
+
+        @Bean
+        AuthAudit authAudit() {
+            return mock(AuthAudit.class);
+        }
+
+        @Bean
+        SsoFlowSuccessHandler ssoFlowSuccessHandler() {
+            return mock(SsoFlowSuccessHandler.class);
         }
     }
 }

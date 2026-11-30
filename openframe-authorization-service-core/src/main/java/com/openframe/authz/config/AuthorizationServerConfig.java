@@ -5,6 +5,8 @@ import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.source.JWKSource;
 import com.nimbusds.jose.proc.SecurityContext;
 import com.openframe.authz.keys.TenantKeyService;
+import com.openframe.authz.security.AuthAudit;
+import com.openframe.authz.security.LogoutAuditProvider;
 import com.openframe.authz.security.ProviderAwareAuthenticationEntryPoint;
 import com.openframe.authz.security.grant.AppleNativeGrantAuthenticationConverter;
 import com.openframe.authz.security.grant.AppleNativeGrantAuthenticationProvider;
@@ -60,7 +62,6 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.util.matcher.MediaTypeRequestMatcher;
 
 import java.util.Locale;
-import java.util.Objects;
 
 import com.openframe.authz.util.AuthUserPrincipals;
 import com.openframe.authz.security.ThrottlingAuthenticationManager;
@@ -89,7 +90,8 @@ public class AuthorizationServerConfig {
             SsoOidcUserService ssoOidcUserService,
             UserService userService,
             OAuth2AuthorizationService authorizationService,
-            OAuth2TokenGenerator<? extends OAuth2Token> tokenGenerator) throws Exception {
+            OAuth2TokenGenerator<? extends OAuth2Token> tokenGenerator,
+            AuthAudit authAudit) {
 
         // Constructed inline ON PURPOSE — never expose an AuthenticationProvider as a bean: Spring
         // Boot then makes it the global AuthenticationManager's ONLY provider and skips wiring the
@@ -97,9 +99,9 @@ public class AuthorizationServerConfig {
         // with an instant ProviderNotFoundException.
         var appleNativeGrantAuthenticationProvider = new AppleNativeGrantAuthenticationProvider(
                 appleNativeTokenVerifier, appleAuthorizationCodeClient, appleTokenService,
-                ssoIdentityService, ssoOidcUserService, userService, authorizationService, tokenGenerator);
+                ssoIdentityService, ssoOidcUserService, userService, authorizationService, tokenGenerator, authAudit);
         var signupTicketGrantAuthenticationProvider = new SignupTicketGrantAuthenticationProvider(
-                signupTicketService, userService, authorizationService, tokenGenerator);
+                signupTicketService, userService, authorizationService, tokenGenerator, authAudit);
 
         var as = new OAuth2AuthorizationServerConfigurer();
         AuthorizationServerSettings settings = AuthorizationServerSettings
@@ -118,6 +120,8 @@ public class AuthorizationServerConfig {
                     .authenticationProvider(appleNativeGrantAuthenticationProvider)
                     .accessTokenRequestConverter(new SignupTicketGrantAuthenticationConverter())
                     .authenticationProvider(signupTicketGrantAuthenticationProvider));
+            config.tokenRevocationEndpoint(revocation -> revocation.authenticationProviders(providers ->
+                    providers.replaceAll(provider -> new LogoutAuditProvider(provider, authAudit))));
         });
         var endpoints = as.getEndpointsMatcher();
 
@@ -205,8 +209,7 @@ public class AuthorizationServerConfig {
                             .map(UserRole::name).toList());
                     OAuth2Authorization authorization = context.getAuthorization();
                     if (authorization != null) {
-                        claims.put(AuditConstants.SESSION_CLAIM, Objects.requireNonNullElse(
-                                authorization.getAttribute(AuditConstants.SESSION_ATTRIBUTE), authorization.getId()));
+                        claims.put(AuditConstants.SESSION_CLAIM, AuthAudit.sessionOf(authorization));
                     }
                 });
             }

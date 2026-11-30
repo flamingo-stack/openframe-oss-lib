@@ -1,6 +1,7 @@
 package com.openframe.authz.service.sso;
 
 import com.mongodb.client.result.UpdateResult;
+import com.openframe.authz.security.AuthAudit;
 import com.openframe.data.document.auth.AuthUser;
 import com.openframe.data.document.auth.SsoIdentity;
 import com.openframe.data.repository.auth.SsoIdentityRepository;
@@ -11,6 +12,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.stubbing.OngoingStubbing;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Query;
@@ -18,8 +20,10 @@ import org.springframework.data.mongodb.core.query.Update;
 
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.BooleanSupplier;
 
 import static com.openframe.authz.support.SsoTestFixtures.activeUser;
+import static com.openframe.data.document.audit.AuditAction.SSO_IDENTITY_LINK;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -37,6 +41,8 @@ class SsoIdentityServiceTest {
     private SsoIdentityRepository repository;
     @Mock
     private MongoTemplate mongoTemplate;
+    @Mock
+    private AuthAudit authAudit;
     @InjectMocks
     private SsoIdentityService service;
 
@@ -141,5 +147,59 @@ class SsoIdentityServiceTest {
         service.removeUserLinks("user-1");
 
         verify(repository).deleteByUserId("user-1");
+    }
+
+    @Test
+    void link_newLinkInserted_recordsTheLink() {
+        whenLinkUpserted().thenReturn(UpdateResult.acknowledged(0, 0L, new BsonString("new-id")));
+
+        service.link("google", Map.of("sub", "g-1"), user);
+
+        verify(authAudit).record(SSO_IDENTITY_LINK, user, Map.of("provider", "google"));
+    }
+
+    @Test
+    void link_ownLinkRefreshed_recordsNothing() {
+        whenLinkUpserted().thenReturn(UpdateResult.acknowledged(1, 1L, null));
+
+        service.link("google", Map.of("sub", "g-1"), user);
+
+        verifyNoInteractions(authAudit);
+    }
+
+    @Test
+    void link_subjectBoundToAnotherUser_reportsLinkedToAnotherUser() {
+        assertThat(linkedToAnotherUserCheck("user-9").getAsBoolean()).isTrue();
+    }
+
+    @Test
+    void link_concurrentFirstLoginOfSameUser_reportsNotLinkedToAnotherUser() {
+        assertThat(linkedToAnotherUserCheck("user-1").getAsBoolean()).isFalse();
+    }
+
+    @Test
+    void link_writeFails_reportsTheFailure() {
+        IllegalStateException failure = new IllegalStateException("mongo down");
+        whenLinkUpserted().thenThrow(failure);
+
+        service.link("google", Map.of("sub", "g-1"), user);
+
+        verify(authAudit).recordLinkFailed(user, "google", failure);
+    }
+
+    private OngoingStubbing<UpdateResult> whenLinkUpserted() {
+        return when(mongoTemplate.upsert(any(Query.class), any(Update.class), eq(SsoIdentity.class)));
+    }
+
+    private BooleanSupplier linkedToAnotherUserCheck(String linkOwner) {
+        whenLinkUpserted().thenThrow(new DuplicateKeyException("E11000"));
+        when(repository.findByProviderAndSubject("google", "g-1"))
+                .thenReturn(Optional.of(SsoIdentity.builder().userId(linkOwner).build()));
+
+        service.link("google", Map.of("sub", "g-1"), user);
+
+        ArgumentCaptor<BooleanSupplier> check = ArgumentCaptor.forClass(BooleanSupplier.class);
+        verify(authAudit).recordLinkRefused(eq(user), eq("google"), check.capture());
+        return check.getValue();
     }
 }
