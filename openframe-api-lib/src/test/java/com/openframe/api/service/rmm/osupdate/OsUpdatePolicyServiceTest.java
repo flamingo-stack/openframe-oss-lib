@@ -33,7 +33,6 @@ import org.springframework.dao.DuplicateKeyException;
 
 import java.time.DayOfWeek;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -270,13 +269,12 @@ class OsUpdatePolicyServiceTest {
                 deviceOsState("machine-1", OsPlatform.WINDOWS), deviceOsState("machine-2", OsPlatform.WINDOWS),
                 deviceOsState("machine-3", OsPlatform.WINDOWS), deviceOsState("machine-4", OsPlatform.WINDOWS),
                 deviceOsState("machine-5", OsPlatform.WINDOWS));
-        List<DeviceOsState> deviceOsStates = new ArrayList<>(windowsDeviceOsStates);
-        deviceOsStates.add(deviceOsState("machine-mac", OsPlatform.MACOS));
-        deviceOsStates.add(deviceOsState("machine-deleted", OsPlatform.WINDOWS));
+        List<String> existingMachineIds = List.of(
+                "machine-1", "machine-2", "machine-3", "machine-4", "machine-5", "machine-mac");
         when(osUpdatePolicyRepository.findByTenantIdOrderByCreatedAtAsc(TENANT_ID)).thenReturn(osUpdatePolicies);
-        when(deviceOsStateRepository.findByTenantId(TENANT_ID)).thenReturn(deviceOsStates);
-        when(deviceService.findDeviceIdsOfOrganizations(List.of())).thenReturn(List.of(
-                "machine-1", "machine-2", "machine-3", "machine-4", "machine-5", "machine-mac"));
+        when(deviceService.findDeviceIdsOfOrganizations(List.of())).thenReturn(existingMachineIds);
+        when(deviceOsStateRepository.findByTenantIdAndPlatformAndMachineIdIn(
+                TENANT_ID, OsPlatform.WINDOWS, existingMachineIds)).thenReturn(windowsDeviceOsStates);
         when(osUpdatePolicyDeviceChecker.selectAssignableMachineIds(windowsDeviceOsStates, osUpdatePolicies))
                 .thenReturn(List.of("machine-3", "machine-5"));
         OsUpdatePolicyDeviceCounts expectedDeviceCounts = OsUpdatePolicyDeviceCounts.builder()
@@ -306,12 +304,12 @@ class OsUpdatePolicyServiceTest {
         List<String> organizationIds = List.of("org-1");
         DeviceOsState ofTheLaptopsPolicy = deviceOsState("machine-2", OsPlatform.WINDOWS);
         DeviceOsState inNoPolicy = deviceOsState("machine-3", OsPlatform.WINDOWS);
-        List<DeviceOsState> deviceOsStates = List.of(
-                deviceOsState("machine-1", OsPlatform.WINDOWS), ofTheLaptopsPolicy, inNoPolicy);
         List<DeviceOsState> deviceOsStatesOfTheOrganization = List.of(ofTheLaptopsPolicy, inNoPolicy);
-        when(deviceOsStateRepository.findByTenantId(TENANT_ID)).thenReturn(deviceOsStates);
-        when(deviceService.findDeviceIdsOfOrganizations(organizationIds))
-                .thenReturn(List.of("machine-2", "machine-3", "machine-without-os-report"));
+        List<String> machineIdsOfTheOrganization = List.of("machine-2", "machine-3", "machine-without-os-report");
+        when(deviceService.findDeviceIdsOfOrganizations(organizationIds)).thenReturn(machineIdsOfTheOrganization);
+        when(deviceOsStateRepository.findByTenantIdAndPlatformAndMachineIdIn(
+                TENANT_ID, OsPlatform.WINDOWS, machineIdsOfTheOrganization))
+                .thenReturn(deviceOsStatesOfTheOrganization);
         when(osUpdatePolicyDeviceChecker.selectAssignableMachineIds(
                 deviceOsStatesOfTheOrganization, List.of(laptopsPolicy, kiosksPolicy)))
                 .thenReturn(List.of("machine-3"));
@@ -333,8 +331,10 @@ class OsUpdatePolicyServiceTest {
     void countDevices_noDeviceReportedItsOs_everyCountZero() {
         // setup
         laptopsPolicy.setEnabled(true);
-        when(deviceOsStateRepository.findByTenantId(TENANT_ID)).thenReturn(List.of());
-        when(deviceService.findDeviceIdsOfOrganizations(List.of())).thenReturn(List.of("machine-2"));
+        List<String> existingMachineIds = List.of("machine-2");
+        when(deviceService.findDeviceIdsOfOrganizations(List.of())).thenReturn(existingMachineIds);
+        when(deviceOsStateRepository.findByTenantIdAndPlatformAndMachineIdIn(
+                TENANT_ID, OsPlatform.WINDOWS, existingMachineIds)).thenReturn(List.of());
 
         // execution
         OsUpdatePolicyDeviceCounts deviceCounts = osUpdatePolicyService.countDevices(null);

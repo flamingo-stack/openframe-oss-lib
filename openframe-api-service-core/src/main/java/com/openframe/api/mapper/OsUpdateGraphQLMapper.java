@@ -17,7 +17,6 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
-import java.util.Objects;
 import java.util.function.Function;
 
 import static java.util.Objects.requireNonNullElse;
@@ -30,11 +29,11 @@ public class OsUpdateGraphQLMapper {
         if (osUpdateFilterInput == null) {
             return OsUpdateFilter.NONE;
         }
-        List<OsUpdateSeverityFilter> severityFilters =
-                requireNonNullElse(osUpdateFilterInput.getSeverities(), List.of());
+        List<OsUpdateSeverityFilter> requestedSeverityFilters = osUpdateFilterInput.getSeverities();
+        List<OsUpdateSeverityFilter> severityFilters = requireNonNullElse(requestedSeverityFilters, List.of());
         List<OsUpdateSeverity> severities = severityFilters.stream()
+                .filter(severityFilter -> severityFilter != OsUpdateSeverityFilter.NONE)
                 .map(OsUpdateGraphQLMapper::toSeverity)
-                .filter(Objects::nonNull)
                 .toList();
         boolean withoutSeverity = severityFilters.contains(OsUpdateSeverityFilter.NONE);
         return OsUpdateFilter.builder()
@@ -78,15 +77,10 @@ public class OsUpdateGraphQLMapper {
         return toConnection(devices, OsVersionDeviceResponse::getCursor);
     }
 
-    // Null = NONE: no stored severity stands for it.
+    // WARNING: never called with NONE: no stored severity stands for it, the filter carries it as withoutSeverity.
     private static OsUpdateSeverity toSeverity(OsUpdateSeverityFilter osUpdateSeverityFilter) {
-        return switch (osUpdateSeverityFilter) {
-            case CRITICAL -> OsUpdateSeverity.CRITICAL;
-            case IMPORTANT -> OsUpdateSeverity.IMPORTANT;
-            case MODERATE -> OsUpdateSeverity.MODERATE;
-            case LOW -> OsUpdateSeverity.LOW;
-            case NONE -> null;
-        };
+        String severityName = osUpdateSeverityFilter.name();
+        return OsUpdateSeverity.valueOf(severityName);
     }
 
     private static <T> GenericConnection<GenericEdge<T>> toConnection(GenericQueryResult<T> queryResult,

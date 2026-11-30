@@ -46,7 +46,8 @@ input OsUpdateFilterInput {
 }
 
 type OsUpdateFilters {
-    """Every OsUpdateClassification, the ones no update has too."""
+    """Every OsUpdateClassification, the ones no update has too. An update stored with no classification is in no
+    option: it is counted only in `filteredCount`."""
     classifications: [OsUpdateFilterOption!]!
     """Every OsUpdateSeverityFilter, the ones no update has too."""
     severities: [OsUpdateFilterOption!]!

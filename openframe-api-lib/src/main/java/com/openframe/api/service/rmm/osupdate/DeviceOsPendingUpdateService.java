@@ -79,7 +79,8 @@ public class DeviceOsPendingUpdateService {
     // are not counted.
     public List<OsUpdateDeviceCount> countStillPendingDevicesByIdentifier(
             OsPlatform platform, List<FailedOsUpdateInstall> failedOsUpdateInstalls) {
-        Set<String> notManageableMachineIds = new HashSet<>(deviceOsStateService.listNotManageableMachineIds());
+        List<String> listedNotManageableMachineIds = deviceOsStateService.listNotManageableMachineIds();
+        Set<String> notManageableMachineIds = new HashSet<>(listedNotManageableMachineIds);
         Map<String, Set<String>> failedMachineIdsByIdentifier = failedOsUpdateInstalls.stream()
                 .filter(failedOsUpdateInstall -> !notManageableMachineIds.contains(failedOsUpdateInstall.getMachineId()))
                 .collect(Collectors.groupingBy(FailedOsUpdateInstall::getIdentifier,

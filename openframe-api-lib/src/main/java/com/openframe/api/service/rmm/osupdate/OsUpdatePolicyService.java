@@ -93,10 +93,10 @@ public class OsUpdatePolicyService {
         for (DeviceOsState windowsDeviceOsState : windowsDeviceOsStates) {
             String machineId = windowsDeviceOsState.getMachineId();
             OsUpdatePolicy osUpdatePolicy = osUpdatePolicyByMachineId.get(machineId);
-            if (osUpdatePolicy != null && osUpdatePolicy.isEnabled()) {
+            if (isEnabledPolicy(osUpdatePolicy)) {
                 enabledPolicyDeviceCount++;
                 enabledPolicyIds.add(osUpdatePolicy.getId());
-            } else if (osUpdatePolicy != null) {
+            } else if (isDisabledPolicy(osUpdatePolicy)) {
                 disabledPolicyDeviceCount++;
             } else if (noPolicyMachineIds.contains(machineId)) {
                 noPolicyDeviceCount++;
@@ -197,14 +197,19 @@ public class OsUpdatePolicyService {
     // WARNING: only devices that are not deleted: the device listing drops the deleted ones, and the counts must
     // match the lists they stand next to. No organization = the devices of every organization.
     private List<DeviceOsState> findWindowsDeviceOsStates(List<String> organizationIds) {
+        String tenantId = tenantIdProvider.getTenantId();
         List<String> organizationIdsOrEvery = organizationIds == null ? List.of() : organizationIds;
         List<String> existingMachineIds = deviceService.findDeviceIdsOfOrganizations(organizationIdsOrEvery);
-        Set<String> countedMachineIds = new HashSet<>(existingMachineIds);
-        List<DeviceOsState> deviceOsStates = deviceOsStateRepository.findByTenantId(tenantIdProvider.getTenantId());
-        return deviceOsStates.stream()
-                .filter(deviceOsState -> deviceOsState.getPlatform() == OsPlatform.WINDOWS)
-                .filter(deviceOsState -> countedMachineIds.contains(deviceOsState.getMachineId()))
-                .toList();
+        return deviceOsStateRepository.findByTenantIdAndPlatformAndMachineIdIn(
+                tenantId, OsPlatform.WINDOWS, existingMachineIds);
+    }
+
+    private static boolean isEnabledPolicy(OsUpdatePolicy osUpdatePolicy) {
+        return osUpdatePolicy != null && osUpdatePolicy.isEnabled();
+    }
+
+    private static boolean isDisabledPolicy(OsUpdatePolicy osUpdatePolicy) {
+        return osUpdatePolicy != null && !osUpdatePolicy.isEnabled();
     }
 
     // A policy stored before the device list moved to the top level has no list.

@@ -26,6 +26,7 @@ import java.util.regex.Pattern;
 
 import static org.apache.commons.lang3.StringUtils.isBlank;
 import static org.apache.commons.lang3.StringUtils.isNotBlank;
+import static org.springframework.util.CollectionUtils.isEmpty;
 
 @Repository
 @RequiredArgsConstructor
@@ -54,7 +55,7 @@ public class CustomOsUpdateRepositoryImpl implements CustomOsUpdateRepository {
     @Override
     public List<OsUpdate> findPage(String tenantId, OsUpdateFilter filter, OsUpdateSort sort, String cursor,
                                    int limit) {
-        List<Criteria> matching = matching(tenantId, filter, null);
+        List<Criteria> matching = matching(tenantId, filter);
         OsUpdateKeysetCursor keysetCursor =
                 isBlank(cursor) ? null : OsUpdateKeysetCursor.parseWithOptionalInstant(cursor);
         boolean cursorAmongRowsWithoutValue = keysetCursor != null && keysetCursor.getInstant() == null;
@@ -93,7 +94,7 @@ public class CustomOsUpdateRepositoryImpl implements CustomOsUpdateRepository {
 
     @Override
     public long count(String tenantId, OsUpdateFilter filter) {
-        List<Criteria> matching = matching(tenantId, filter, null);
+        List<Criteria> matching = matching(tenantId, filter);
         Criteria updates = new Criteria().andOperator(matching);
         Query query = Query.query(updates);
         return mongoTemplate.count(query, OsUpdate.class);
@@ -101,13 +102,20 @@ public class CustomOsUpdateRepositoryImpl implements CustomOsUpdateRepository {
 
     @Override
     public List<OsUpdateOptionCount> countByClassification(String tenantId, OsUpdateFilter filter) {
-        List<Criteria> matchingOtherFields = matching(tenantId, filter, FIELD_CLASSIFICATION);
+        OsUpdateFilter otherFieldsFilter = filter.toBuilder()
+                .classifications(List.of())
+                .build();
+        List<Criteria> matchingOtherFields = matching(tenantId, otherFieldsFilter);
         return countByField(matchingOtherFields, FIELD_CLASSIFICATION);
     }
 
     @Override
     public List<OsUpdateOptionCount> countBySeverity(String tenantId, OsUpdateFilter filter) {
-        List<Criteria> matchingOtherFields = matching(tenantId, filter, FIELD_SEVERITY);
+        OsUpdateFilter otherFieldsFilter = filter.toBuilder()
+                .severities(List.of())
+                .withoutSeverity(false)
+                .build();
+        List<Criteria> matchingOtherFields = matching(tenantId, otherFieldsFilter);
         return countByField(matchingOtherFields, FIELD_SEVERITY);
     }
 
@@ -124,8 +132,7 @@ public class CustomOsUpdateRepositoryImpl implements CustomOsUpdateRepository {
         return mongoTemplate.find(query, OsUpdate.class);
     }
 
-    // ignoredField: the filter field the option counts of that field leave out; null = none.
-    private static List<Criteria> matching(String tenantId, OsUpdateFilter filter, String ignoredField) {
+    private static List<Criteria> matching(String tenantId, OsUpdateFilter filter) {
         Criteria ofTenant = Criteria.where(FIELD_TENANT_ID).is(tenantId);
         List<Criteria> conditions = new ArrayList<>();
         conditions.add(ofTenant);
@@ -135,12 +142,12 @@ public class CustomOsUpdateRepositoryImpl implements CustomOsUpdateRepository {
             conditions.add(ofPlatform);
         }
         List<OsUpdateClassification> classifications = filter.getClassifications();
-        if (!FIELD_CLASSIFICATION.equals(ignoredField) && classifications != null && !classifications.isEmpty()) {
+        if (!isEmpty(classifications)) {
             Criteria ofClassifications = Criteria.where(FIELD_CLASSIFICATION).in(classifications);
             conditions.add(ofClassifications);
         }
         List<OsUpdateSeverity> severities = severitiesOf(filter);
-        if (!FIELD_SEVERITY.equals(ignoredField) && !severities.isEmpty()) {
+        if (!severities.isEmpty()) {
             Criteria ofSeverities = Criteria.where(FIELD_SEVERITY).in(severities);
             conditions.add(ofSeverities);
         }

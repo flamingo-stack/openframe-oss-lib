@@ -600,7 +600,9 @@ class OsUpdateReadRepositoriesIT extends BaseMongoIntegrationTest {
         // verifications
         assertThat(osUpdateIndexes)
                 .extracting(index -> index.getString("name"), index -> index.get("key", Document.class).toJson())
-                .contains(tuple("tenant_first_seen", "{\"tenantId\": 1, \"firstSeenAt\": -1, \"_id\": -1}"));
+                .contains(
+                        tuple("tenant_first_seen", "{\"tenantId\": 1, \"firstSeenAt\": -1, \"_id\": -1}"),
+                        tuple("tenant_published", "{\"tenantId\": 1, \"publishedAt\": -1, \"_id\": -1}"));
         assertThat(pendingIndexes)
                 .extracting(index -> index.getString("name"), index -> index.get("key", Document.class).toJson())
                 .contains(tuple("tenant_identifier_discovered",

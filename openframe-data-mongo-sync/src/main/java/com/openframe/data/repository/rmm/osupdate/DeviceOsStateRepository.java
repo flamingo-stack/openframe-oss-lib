@@ -29,6 +29,11 @@ public interface DeviceOsStateRepository
     @Query(fields = "{ 'machineId': 1, 'platform': 1, 'manageability.state': 1 }")
     List<DeviceOsState> findByTenantId(String tenantId);
 
+    // WARNING: loads the same three fields only, as findByTenantId: never save what this returns.
+    @Query(fields = "{ 'machineId': 1, 'platform': 1, 'manageability.state': 1 }")
+    List<DeviceOsState> findByTenantIdAndPlatformAndMachineIdIn(String tenantId, OsPlatform platform,
+                                                                Collection<String> machineIds);
+
     @Query(fields = "{ 'machineId': 1 }")
     List<DeviceOsState> findByTenantIdAndManageabilityState(String tenantId,
                                                             OsUpdateManageabilityState manageabilityState);

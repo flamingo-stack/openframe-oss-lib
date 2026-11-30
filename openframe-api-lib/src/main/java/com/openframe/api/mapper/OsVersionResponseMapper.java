@@ -37,12 +37,15 @@ public class OsVersionResponseMapper {
         long deviceCount = osVersionBuildCounts.stream()
                 .mapToLong(OsVersionBuildCount::getDeviceCount)
                 .sum();
+        List<OsVersionProductNameCount> osVersionProductNameCounts =
+                osVersionDeviceCounts.getOsVersionProductNameCounts();
+        List<String> osProductNames = toOsProductNames(osVersionProductNameCounts);
         LocalDate endOfSupportAt = toEndOfSupportAt(homeAndProWindowsRelease);
         LocalDate enterpriseEndOfSupportAt = toEndOfSupportAt(enterpriseWindowsRelease);
         return OsVersionResponse.builder()
                 .osVersion(osVersionDeviceCounts.getOsVersion())
                 .deviceCount(Math.toIntExact(deviceCount))
-                .osProductNames(toOsProductNames(osVersionDeviceCounts.getOsVersionProductNameCounts()))
+                .osProductNames(osProductNames)
                 .devicesBehindCount(toDevicesBehindCount(osVersionBuildCounts, osVersionBuild))
                 .currentBuild(toCurrentBuild(latestBuild, homeAndProWindowsRelease, enterpriseWindowsRelease))
                 .endOfSupportAt(endOfSupportAt)

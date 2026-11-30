@@ -60,20 +60,22 @@ public class OsUpdateResponseMapper {
         Map<String, Long> updateCountBySeverity = toUpdateCountByValue(severityCounts);
         List<OsUpdateFilterOption> classifications = Arrays.stream(OsUpdateClassification.values())
                 .map(OsUpdateClassification::name)
-                .map(classification -> toFilterOption(classification, updateCountByClassification.get(classification)))
+                .map(classification -> toFilterOption(classification, updateCountByClassification))
                 .toList();
         List<OsUpdateFilterOption> severities = new ArrayList<>();
         Arrays.stream(OsUpdateSeverity.values())
                 .map(OsUpdateSeverity::name)
-                .map(severity -> toFilterOption(severity, updateCountBySeverity.get(severity)))
+                .map(severity -> toFilterOption(severity, updateCountBySeverity))
                 .forEach(severities::add);
-        OsUpdateFilterOption withoutSeverity =
-                toFilterOption(OsUpdateSeverityFilter.NONE.name(), updateCountBySeverity.get(null));
+        String withoutSeverityValue = OsUpdateSeverityFilter.NONE.name();
+        Long updateCountWithoutSeverity = updateCountBySeverity.get(null);
+        OsUpdateFilterOption withoutSeverity = toFilterOption(withoutSeverityValue, updateCountWithoutSeverity);
         severities.add(withoutSeverity);
+        int filteredUpdateCount = Math.toIntExact(filteredCount);
         return OsUpdateFilters.builder()
                 .classifications(classifications)
                 .severities(severities)
-                .filteredCount(Math.toIntExact(filteredCount))
+                .filteredCount(filteredUpdateCount)
                 .build();
     }
 
@@ -103,11 +105,17 @@ public class OsUpdateResponseMapper {
         return updateCountByValue;
     }
 
+    private static OsUpdateFilterOption toFilterOption(String value, Map<String, Long> updateCountByValue) {
+        Long updateCount = updateCountByValue.get(value);
+        return toFilterOption(value, updateCount);
+    }
+
     private static OsUpdateFilterOption toFilterOption(String value, Long updateCount) {
+        int count = updateCount == null ? 0 : Math.toIntExact(updateCount);
         return OsUpdateFilterOption.builder()
                 .value(value)
                 .label(value)
-                .count(updateCount == null ? 0 : Math.toIntExact(updateCount))
+                .count(count)
                 .build();
     }
 }
