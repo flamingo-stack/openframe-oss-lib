@@ -125,15 +125,15 @@ public class AuthorizationServerConfig {
                     providers.replaceAll(provider -> new LogoutAuditProvider(provider, authAudit))));
         });
         var endpoints = as.getEndpointsMatcher();
+        var signInRedirect = new ProviderAwareAuthenticationEntryPoint(ssoProviderRegistry);
+        var browserPage = browserPageRequest();
 
         return http
                 .securityMatcher(endpoints)
                 .authorizeHttpRequests(a -> a.anyRequest().authenticated())
                 .csrf(csrf -> csrf.ignoringRequestMatchers(endpoints))
                 .cors(AbstractHttpConfigurer::disable)
-                .exceptionHandling(ex -> ex.defaultAuthenticationEntryPointFor(
-                        new ProviderAwareAuthenticationEntryPoint(ssoProviderRegistry),
-                        browserPageRequest()))
+                .exceptionHandling(ex -> ex.defaultAuthenticationEntryPointFor(signInRedirect, browserPage))
                 .oauth2ResourceServer(o -> o.jwt(Customizer.withDefaults()))
                 .build();
     }
@@ -145,7 +145,8 @@ public class AuthorizationServerConfig {
      */
     private static MediaTypeRequestMatcher browserPageRequest() {
         MediaTypeRequestMatcher matcher = new MediaTypeRequestMatcher(MediaType.TEXT_HTML);
-        matcher.setIgnoredMediaTypes(Set.of(MediaType.ALL));
+        Set<MediaType> ignoredMediaTypes = Set.of(MediaType.ALL);
+        matcher.setIgnoredMediaTypes(ignoredMediaTypes);
         return matcher;
     }
 
