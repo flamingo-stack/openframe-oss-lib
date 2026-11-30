@@ -31,7 +31,7 @@ class LoginControllerTest {
     @Test
     void login_sessionKeyConfigured_sessionKeyReplacesSiteKey() {
         // execution
-        String view = controller.login(model, null);
+        String view = controller.login(model, null, null);
 
         // verifications
         assertThat(view).isEqualTo("login");
@@ -48,7 +48,7 @@ class LoginControllerTest {
         ReflectionTestUtils.setField(controller, "recaptchaSessionSiteKey", sessionSiteKey);
 
         // execution
-        controller.login(model, null);
+        controller.login(model, null, null);
 
         // verifications
         assertThat(model.asMap())
@@ -64,7 +64,7 @@ class LoginControllerTest {
         ReflectionTestUtils.setField(controller, "recaptchaSessionSiteKey", "");
 
         // execution
-        controller.login(model, null);
+        controller.login(model, null, null);
 
         // verifications
         assertThat(model.asMap())
@@ -78,7 +78,7 @@ class LoginControllerTest {
         ReflectionTestUtils.setField(controller, "passwordResetPageUrl", "");
 
         // execution
-        controller.login(model, null);
+        controller.login(model, null, null);
 
         // verifications
         assertThat(model.asMap())
@@ -93,7 +93,7 @@ class LoginControllerTest {
         ReflectionTestUtils.setField(controller, "recaptchaSessionSiteKey", "");
 
         // execution
-        controller.login(model, null);
+        controller.login(model, null, null);
 
         // verifications
         assertThat(model.asMap()).isEmpty();
@@ -102,7 +102,7 @@ class LoginControllerTest {
     @Test
     void login_errorParameter_modelCarriesInvalidCredentials() {
         // execution
-        controller.login(model, "");
+        controller.login(model, "", null);
 
         // verifications
         assertThat(model.asMap()).containsEntry("errorMessage", "Invalid credentials");

@@ -113,10 +113,16 @@ public class TenantContextFilter extends OncePerRequestFilter {
             this.tenantId = tenantId;
         }
 
+        /**
+         * Stamps the tenant only on the session this call creates. A session that already exists keeps the
+         * tenant it holds: code down the chain may pin a different one on purpose (RegistrationSessionLogin
+         * pins the new owner's tenant), and later calls in the same request must not overwrite it.
+         */
         @Override
         public HttpSession getSession(boolean create) {
+            boolean existed = super.getSession(false) != null;
             HttpSession session = super.getSession(create);
-            if (session != null && !tenantId.equals(session.getAttribute(TENANT_ID))) {
+            if (session != null && !existed) {
                 session.setAttribute(TENANT_ID, tenantId);
             }
             return session;

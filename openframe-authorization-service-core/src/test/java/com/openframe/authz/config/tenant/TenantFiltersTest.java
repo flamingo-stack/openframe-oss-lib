@@ -152,6 +152,26 @@ class TenantFiltersTest {
     }
 
     @Test
+    void shouldKeepTenantPinnedDownstreamOnLaterSessionAccess() throws Exception {
+        MockHttpSession previous = new MockHttpSession();
+        previous.setAttribute(TenantContextFilter.TENANT_ID, "previous-tenant");
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/oauth/register");
+        request.setSession(previous);
+        AtomicReference<HttpSession> pinned = new AtomicReference<>();
+        FilterChain registrationLogin = (req, res) -> {
+            HttpServletRequest http = (HttpServletRequest) req;
+            http.getSession(false).invalidate();
+            HttpSession fresh = http.getSession(true);
+            fresh.setAttribute(TenantContextFilter.TENANT_ID, "new-owner-tenant");
+            pinned.set(http.getSession(false));
+        };
+
+        tenantFilter.doFilter(request, new MockHttpServletResponse(), registrationLogin);
+
+        assertThat(pinned.get().getAttribute(TenantContextFilter.TENANT_ID)).isEqualTo("new-owner-tenant");
+    }
+
+    @Test
     void shouldClearTenantContextEvenWhenChainThrows() {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/acme/oauth2/token");
 
