@@ -90,6 +90,8 @@ export { filterSectionValue, splitFilterSectionValues } from './types';
 export type { DataTableProps } from './data-table';
 export { DATA_TABLE_HEADER_LABEL_CLASS } from './data-table-header';
 export type { DataTableHeaderProps, DataTableSortState } from './data-table-header';
+export { DataTableBulkBar } from './data-table-bulk-bar';
+export type { DataTableBulkAction, DataTableBulkActions } from './data-table-bulk-bar';
 export type { DataTableBodyProps } from './data-table-body';
 export type { DataTableRowProps } from './data-table-row';
 export type { DataTableCellLeading, DataTableCellProps } from './data-table-cell';

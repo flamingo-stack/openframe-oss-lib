@@ -7,6 +7,7 @@ import { Arrow01DownIcon, Arrow01UpIcon, SwitchVrIcon } from '../../icons-v2-gen
 import { TextLineSkeleton } from '../../loading/unified-skeleton';
 import { InfoHint } from '../info-hint';
 import { useDataTableContext } from './data-table';
+import type { DataTableBulkActions } from './data-table-bulk-bar';
 import { DataTableColumnFilter } from './data-table-column-filter';
 import { useDataTableLayout } from './data-table-grid';
 import { DataTableGridHeader } from './data-table-grid-header';
@@ -54,6 +55,11 @@ export interface DataTableHeaderProps {
    * read, a layout the viewer saved). The card header does not use it.
    */
   loading?: boolean;
+  /**
+   * Grid layout: the table's bulk selection. While `count` is above zero, its bar ("N selected", the actions, Clear)
+   * takes the header row's place after the select column, at the row's height, so selecting never moves the page.
+   */
+  bulk?: DataTableBulkActions;
 }
 
 export function DataTableHeader(props: DataTableHeaderProps) {
@@ -73,6 +79,7 @@ function DataTableGridHeaderSwitch({
   sort = null,
   onSortChange,
   loading,
+  bulk,
 }: DataTableHeaderProps) {
   const table = useDataTableContext();
   const visibleColumns = table.getVisibleFlatColumns();
@@ -86,6 +93,7 @@ function DataTableGridHeaderSwitch({
       stickyHeaderOffset={stickyHeaderOffset}
       sort={sort}
       onSortChange={onSortChange}
+      bulk={bulk}
     />
   );
 }
