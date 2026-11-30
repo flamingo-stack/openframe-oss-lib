@@ -44,6 +44,36 @@ describe('useTagFilterModal', () => {
   });
 });
 
+describe('useTagFilterModal agent version', () => {
+  const withOutdatedFacet = getDeviceFilterColumns({
+    statuses: [{ value: 'MANAGED', count: 3 }],
+    deviceTypes: [],
+    osTypes: [],
+    organizationIds: [],
+    tagKeys: [],
+    filteredCount: 3,
+    clientOutdated: [
+      { value: 'true', count: 1 },
+      { value: 'false', count: 2 },
+    ],
+  });
+
+  it('sends the ticked Agent version options as agentVersion, apart from the statuses', () => {
+    const params = apply(withOutdatedFacet, { status: ['MANAGED'], agentVersion: ['OUTDATED'] });
+
+    expect(params.statuses).toEqual(['MANAGED']);
+    expect(params.agentVersion).toEqual(['OUTDATED']);
+  });
+
+  it('clears agentVersion when none of its options is ticked', () => {
+    expect(apply(withOutdatedFacet, {}).agentVersion).toEqual([]);
+  });
+
+  it('leaves agentVersion out for a host without the outdated-client facet', () => {
+    expect(apply(getDeviceFilterColumns(null), {})).not.toHaveProperty('agentVersion');
+  });
+});
+
 /** The filter window's groups, for a host laid out in a content area this wide. */
 function groupIds(columns: ReturnType<typeof getDeviceFilterColumns>, contentWidth: number) {
   const { result } = renderHook(

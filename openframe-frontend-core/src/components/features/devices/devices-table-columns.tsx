@@ -34,9 +34,10 @@ import { type DeviceStatusDisplay, useDeviceStatusDisplay } from './device-statu
 import { devicePendingHint } from './device-status-hint';
 import {
   DEFAULT_VISIBLE_STATUSES,
+  DEVICE_AGENT_VERSION_FILTER_SECTION,
+  DEVICE_AGENT_VERSION_OPTIONS,
   DEVICE_CONNECTIVITY_FILTER_SECTION,
   DEVICE_CONNECTIVITY_VALUES,
-  DEVICE_FILTER_OUTDATED,
   DEVICE_STATUS,
   isManagedStatus,
   joinStatusFilterValue,
@@ -424,6 +425,15 @@ function buildOtherFilterOptions(deviceFilters: DeviceFilters | null | undefined
   return { os, organization, user, sources };
 }
 
+/**
+ * A status as a filter option reads it: its tag's word in sentence case ("PENDING DELETION" → "Pending deletion"), as
+ * the funnel in Figma 5263:161987 does. The tag keeps its capitals.
+ */
+function statusOptionLabel(tagLabel: string): string {
+  const lower = tagLabel.toLowerCase();
+  return lower.charAt(0).toUpperCase() + lower.slice(1);
+}
+
 /** Status / OS / customer options, shared by the table headers and the grid row. */
 function buildDeviceFilterOptions(
   deviceFilters: DeviceFilters | null | undefined,
@@ -431,6 +441,7 @@ function buildDeviceFilterOptions(
 ): {
   status: DeviceFilterOption[];
   connectivity: DeviceFilterOption[];
+  agentVersion: DeviceFilterOption[];
   os: DeviceFilterOption[];
   organization: DeviceFilterOption[];
   user: DeviceFilterOption[];
@@ -440,17 +451,24 @@ function buildDeviceFilterOptions(
   // OFFLINE are one option, "Managed", with their counts summed: the UI value MANAGED stands for all three.
   const status = mergeStatusFacets(deviceFilters?.statuses ?? [])
     .filter(s => (DEFAULT_VISIBLE_STATUSES as readonly string[]).includes(s.value))
-    .map(s => ({ id: s.value, label: getDeviceLifecycleConfig(s.value).label, value: s.value, count: s.count }));
-  // OUTDATED rides in the Status funnel in either display, counted by its own facet; a host without that facet gets
-  // no option.
-  if (deviceFilters?.clientOutdated) {
-    status.push({
-      id: DEVICE_FILTER_OUTDATED,
-      label: getDeviceStatusConfig(DEVICE_FILTER_OUTDATED).label,
-      value: DEVICE_FILTER_OUTDATED,
-      count: deviceFilters.clientOutdated.find(option => option.value === 'true')?.count ?? 0,
-    });
-  }
+    .map(s => ({
+      id: s.value,
+      label: statusOptionLabel(getDeviceLifecycleConfig(s.value).label),
+      value: s.value,
+      count: s.count,
+    }));
+
+  // Outdated / Up to date, a group of their own in either display, counted by the `clientOutdated` facet's "true" and
+  // "false" rows. A host without that facet gets no group.
+  const outdatedRows = deviceFilters?.clientOutdated;
+  const agentVersion = outdatedRows
+    ? DEVICE_AGENT_VERSION_OPTIONS.map(({ value, label, facetValue }) => ({
+        id: value,
+        label,
+        value,
+        count: outdatedRows.find(row => row.value === facetValue)?.count ?? 0,
+      }))
+    : [];
 
   // Online / Offline, in that order, from the connectivity facet (none from a backend without one).
   const connectivityRows = deviceFilters?.connectivity ?? [];
@@ -467,22 +485,42 @@ function buildDeviceFilterOptions(
     const legacyStatus = [
       ...connectivity.map(option => {
         const [value] = joinStatusFilterValue([], [option.value]);
-        return { ...option, id: value, value, label: getDeviceStatusConfig(option.value).label };
+        return { ...option, id: value, value, label: statusOptionLabel(getDeviceStatusConfig(option.value).label) };
       }),
       ...status
         .filter(option => connectivity.length === 0 || option.value !== DEVICE_STATUS.MANAGED)
-        .map(option => ({ ...option, label: getDeviceStatusConfig(option.value).label })),
+        .map(option => ({ ...option, label: statusOptionLabel(getDeviceStatusConfig(option.value).label) })),
     ];
-    return { ...buildOtherFilterOptions(deviceFilters), status: legacyStatus, connectivity: [] };
+    return { ...buildOtherFilterOptions(deviceFilters), status: legacyStatus, connectivity: [], agentVersion };
   }
 
-  return { ...buildOtherFilterOptions(deviceFilters), status, connectivity };
+  return { ...buildOtherFilterOptions(deviceFilters), status, connectivity, agentVersion };
 }
 
-/** The STATUS funnel's extra group: Connectivity, when the backend counts it. */
-function connectivitySections(options: DeviceFilterOption[]): DataTableFilterSection[] | undefined {
-  return options.length > 0 ? [{ id: DEVICE_CONNECTIVITY_FILTER_SECTION, title: 'Connectivity', options }] : undefined;
+/**
+ * The status funnel's extra groups, after its statuses and in the order of Figma 5263:161987: Agent version, then
+ * Connectivity. Each only when the backend counts it.
+ */
+function statusSections(
+  agentVersion: DeviceFilterOption[],
+  connectivity: DeviceFilterOption[],
+): DataTableFilterSection[] | undefined {
+  const sections: DataTableFilterSection[] = [
+    ...(agentVersion.length > 0
+      ? [{ id: DEVICE_AGENT_VERSION_FILTER_SECTION, title: 'Agent version', options: agentVersion }]
+      : []),
+    ...(connectivity.length > 0
+      ? [{ id: DEVICE_CONNECTIVITY_FILTER_SECTION, title: 'Connectivity', options: connectivity }]
+      : []),
+  ];
+  return sections.length > 0 ? sections : undefined;
 }
+
+/** The status funnel's own group: "Management" over the lifecycle statuses (Figma 5263:161987), "Status" in legacy. */
+const STATUS_FILTER_TITLE = { lifecycle: 'Management', legacy: 'Status' } as const satisfies Record<
+  DeviceStatusDisplay,
+  string
+>;
 
 /** The directory columns of a device list: the table and its filter window take the same ones. */
 interface DeviceDirectoryColumnOptions {
@@ -519,8 +557,23 @@ export function getDeviceFilterColumns(
           },
         ]
       : []),
-    { key: 'status', label: 'STATUS', filterable: true, filterOptions: options.status },
-    // Only from a backend that counts connectivity: an empty group would offer nothing to pick.
+    {
+      key: 'status',
+      label: STATUS_FILTER_TITLE[statusDisplay].toUpperCase(),
+      filterable: true,
+      filterOptions: options.status,
+    },
+    // Agent version and Connectivity only from a backend that counts them: an empty group would offer nothing to pick.
+    ...(options.agentVersion.length > 0
+      ? [
+          {
+            key: DEVICE_AGENT_VERSION_FILTER_SECTION,
+            label: 'AGENT VERSION',
+            filterable: true,
+            filterOptions: options.agentVersion,
+          },
+        ]
+      : []),
     ...(options.connectivity.length > 0
       ? [
           {
@@ -554,6 +607,7 @@ export function getDeviceTableColumns<T extends DeviceRow = DeviceRow>(
   const {
     status: statusFilterOptions,
     connectivity: connectivityFilterOptions,
+    agentVersion: agentVersionFilterOptions,
     os: osFilterOptions,
     organization: orgFilterOptions,
     user: userFilterOptions,
@@ -598,7 +652,7 @@ export function getDeviceTableColumns<T extends DeviceRow = DeviceRow>(
   // funnel from the start keeps the label from shifting when they arrive. The dropdown stays shut while it is empty.
   const statusFilter = {
     options: statusFilterOptions,
-    sections: connectivitySections(connectivityFilterOptions),
+    sections: statusSections(agentVersionFilterOptions, connectivityFilterOptions),
     pending: filtersPending,
   };
   // The lifecycle display (Figma 5262-159608) has no STATUS column: the status is the tag after the name, the status
@@ -666,7 +720,7 @@ export function getDeviceTableColumns<T extends DeviceRow = DeviceRow>(
         label: 'Device',
         width: directoryColumns ? 'flex-1 min-w-0' : 'flex-1 content-md:w-1/4',
         gridCell: ({ row }) => <DeviceNameGridCell device={row.original} />,
-        ...(lifecycle ? { filter: { ...statusFilter, id: 'status', title: 'Status' } } : {}),
+        ...(lifecycle ? { filter: { ...statusFilter, id: 'status', title: STATUS_FILTER_TITLE.lifecycle } } : {}),
       },
     },
     ...directory,
