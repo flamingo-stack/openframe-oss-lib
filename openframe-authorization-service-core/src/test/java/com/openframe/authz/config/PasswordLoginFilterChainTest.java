@@ -1,5 +1,6 @@
 package com.openframe.authz.config;
 
+import com.openframe.authz.config.tenant.TenantContextFilter;
 import com.openframe.authz.security.AuthAudit;
 import com.openframe.authz.security.AuthSuccessHandler;
 import com.openframe.authz.security.SsoCookieCodec;
@@ -13,6 +14,8 @@ import com.openframe.authz.service.user.UserService;
 import com.openframe.authz.web.AuthErrorResponder;
 import com.openframe.core.exception.AuthFlowException;
 import com.openframe.data.document.auth.AuthUser;
+import jakarta.servlet.Filter;
+import jakarta.servlet.http.HttpSession;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -28,9 +31,12 @@ import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserRequest;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.client.userinfo.OAuth2UserService;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
+import org.springframework.security.web.csrf.CsrfToken;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.junit.jupiter.web.SpringJUnitWebConfig;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
@@ -40,6 +46,7 @@ import java.util.Optional;
 import static com.openframe.authz.support.SsoTestFixtures.activeUser;
 import static com.openframe.core.exception.AuthErrorCode.ACCOUNT_BLOCKED;
 import static com.openframe.core.exception.AuthErrorCode.PASSWORD_LOGIN_DISABLED;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
@@ -49,6 +56,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 
@@ -128,6 +136,33 @@ class PasswordLoginFilterChainTest {
 
         mvc.perform(post("/login").with(csrf()).param("username", EMAIL).param("password", "right"))
                 .andExpect(redirectedUrl("/login?error"));
+    }
+
+    /**
+     * The tenant filter never creates a session; the login page gets its tenant into one only because rendering
+     * the form loads the CSRF token, and the token lives in the session. A token kept elsewhere (a cookie) would
+     * leave the page without a session, and the form POST that follows would not know its tenant. A fresh
+     * context: the other tests' {@code csrf()} post-processor swaps the shared CSRF filter's repository.
+     */
+    @Test
+    @DirtiesContext(methodMode = DirtiesContext.MethodMode.BEFORE_METHOD)
+    @DisplayName("Given a tenant's login page, when the form's CSRF token is rendered, then a session holding the tenant is created")
+    void tenantLoginPage_csrfTokenCreatesSessionWithTenant() throws Exception {
+        Filter renderCsrfToken = (request, response, chain) -> {
+            ((CsrfToken) request.getAttribute(CsrfToken.class.getName())).getToken();
+            chain.doFilter(request, response);
+        };
+        MockMvc page = MockMvcBuilders.webAppContextSetup(context)
+                .addFilters(new TenantContextFilter())
+                .apply(springSecurity())
+                .addFilters(renderCsrfToken)
+                .build();
+
+        MvcResult result = page.perform(get("/login").param("tenant", "tenant-a")).andReturn();
+
+        HttpSession session = result.getRequest().getSession(false);
+        assertThat(session).as("the CSRF token must be stored in the session").isNotNull();
+        assertThat(session.getAttribute(TenantContextFilter.TENANT_ID)).isEqualTo("tenant-a");
     }
 
     @Configuration
