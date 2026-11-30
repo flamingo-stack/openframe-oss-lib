@@ -6,6 +6,9 @@ import com.openframe.api.exception.OsUpdatePolicyConflictException;
 import com.openframe.api.exception.OsUpdatePolicyNotFoundException;
 import com.openframe.api.mapper.OsUpdatePolicyResponseMapper;
 import com.openframe.api.service.device.DeviceService;
+import com.openframe.core.exception.ValidationException;
+import com.openframe.data.document.device.Machine;
+import com.openframe.data.document.rmm.osupdate.OsUpdateInstallWindow;
 import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
 import com.openframe.data.repository.rmm.osupdate.OsUpdatePolicyRepository;
 import com.openframe.data.service.TenantIdProvider;
@@ -18,7 +21,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.dao.DuplicateKeyException;
 
+import java.time.DayOfWeek;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -80,6 +85,139 @@ class OsUpdatePolicyServiceTest {
                 .isEqualTo(savedOsUpdatePolicy.getValue().getUpdatedAt());
         assertThat(created.getName()).isEqualTo("Servers");
         assertThat(created.getMachineIds()).containsExactly("machine-3", "machine-4");
+    }
+
+    @Test
+    void createPolicy_commandWithEverySetting_storesThem() {
+        // setup
+        OsUpdateInstallWindow installWindow = OsUpdateInstallWindow.builder()
+                .daysOfWeek(List.of(DayOfWeek.SATURDAY)).fromTime("22:00").toTime("06:00").build();
+        command.setEnabled(true);
+        command.setRestartDeadlineSeconds(86_400L);
+        command.setRestartCountdownSeconds(300);
+        command.setInstallWindow(installWindow);
+        command.setDaysAfterRelease(7);
+        command.setSecurityOnly(true);
+
+        // execution
+        OsUpdatePolicyResponse created = osUpdatePolicyService.createPolicy(command);
+
+        // verifications
+        verify(osUpdatePolicyRepository).save(savedOsUpdatePolicy.capture());
+        OsUpdatePolicy saved = savedOsUpdatePolicy.getValue();
+        assertThat(saved.isEnabled()).isTrue();
+        assertThat(saved.getRestartDeadlineSeconds()).isEqualTo(86_400L);
+        assertThat(saved.getRestartCountdownSeconds()).isEqualTo(300);
+        assertThat(saved.getInstallWindow()).isEqualTo(installWindow);
+        assertThat(saved.getDaysAfterRelease()).isEqualTo(7);
+        assertThat(saved.isSecurityOnly()).isTrue();
+        assertThat(created.isEnabled()).isTrue();
+        assertThat(created.getInstallWindow()).isEqualTo(installWindow);
+    }
+
+    @Test
+    void createPolicy_countdownWithoutADeadline_countdownNotKept() {
+        // setup
+        command.setRestartCountdownSeconds(300);
+
+        // execution
+        osUpdatePolicyService.createPolicy(command);
+
+        // verifications
+        verify(osUpdatePolicyRepository).save(savedOsUpdatePolicy.capture());
+        assertThat(savedOsUpdatePolicy.getValue().getRestartDeadlineSeconds()).isNull();
+        assertThat(savedOsUpdatePolicy.getValue().getRestartCountdownSeconds()).isNull();
+    }
+
+    @Test
+    void createPolicy_validCommand_everyDeviceChecked() {
+        // setup
+        List<Machine> machines = List.of(new Machine());
+        when(deviceService.findByMachineIds(List.of("machine-3", "machine-4"))).thenReturn(machines);
+
+        // execution
+        osUpdatePolicyService.createPolicy(command);
+
+        // verifications
+        verify(osUpdatePolicyValidator).validateAddedDevices(List.of("machine-3", "machine-4"), machines);
+    }
+
+    @Test
+    void createPolicy_deviceRefusedByTheValidator_savesNothing() {
+        // setup
+        doThrow(new ValidationException("OS update policy is not valid", List.of()))
+                .when(osUpdatePolicyValidator).validateAddedDevices(any(), any());
+
+        // execution, verifications
+        assertThatThrownBy(() -> osUpdatePolicyService.createPolicy(command))
+                .isInstanceOf(ValidationException.class);
+        verify(osUpdatePolicyRepository, never()).save(any());
+    }
+
+    @Test
+    void createPolicy_anotherPolicyTookADeviceBeforeTheSave_conflictNamingThatPolicy() {
+        // setup
+        when(osUpdatePolicyRepository.save(any())).thenThrow(new DuplicateKeyException("tenant_machine"));
+        doThrow(new OsUpdatePolicyConflictException("The policy 'Laptops' already names the devices machine-3"))
+                .when(osUpdatePolicyValidator)
+                .verifyNoDeviceOfAnotherPolicy(command.getMachineIds(), List.of(laptopsPolicy, kiosksPolicy));
+
+        // execution, verifications
+        assertThatThrownBy(() -> osUpdatePolicyService.createPolicy(command))
+                .isInstanceOf(OsUpdatePolicyConflictException.class)
+                .hasMessageContaining("Laptops");
+    }
+
+    @Test
+    void updatePolicy_anotherPolicyTookADeviceBeforeTheSaveAndIsGoneAgain_conflict() {
+        // setup
+        when(osUpdatePolicyRepository.save(any())).thenThrow(new DuplicateKeyException("tenant_machine"));
+
+        // execution, verifications
+        assertThatThrownBy(() -> osUpdatePolicyService.updatePolicy("policy-kiosks", command))
+                .isInstanceOf(OsUpdatePolicyConflictException.class)
+                .hasMessage("Another policy already names one of the devices");
+        verify(osUpdatePolicyValidator).verifyNoDeviceOfAnotherPolicy(command.getMachineIds(), List.of(laptopsPolicy));
+    }
+
+    @Test
+    void updatePolicy_devicesKeptAndAdded_onlyTheAddedChecked() {
+        // setup
+        command.setMachineIds(List.of("machine-1", "machine-5"));
+        List<Machine> machines = List.of(new Machine());
+        when(deviceService.findByMachineIds(List.of("machine-5"))).thenReturn(machines);
+
+        // execution
+        osUpdatePolicyService.updatePolicy("policy-kiosks", command);
+
+        // verifications
+        verify(osUpdatePolicyValidator).validateAddedDevices(List.of("machine-5"), machines);
+    }
+
+    @Test
+    void updatePolicy_noDeviceAdded_devicesNotRead() {
+        // setup
+        command.setMachineIds(List.of("machine-1"));
+
+        // execution
+        osUpdatePolicyService.updatePolicy("policy-kiosks", command);
+
+        // verifications
+        verify(deviceService, never()).findByMachineIds(any());
+        verify(osUpdatePolicyValidator, never()).validateAddedDevices(any(), any());
+    }
+
+    @Test
+    void updatePolicy_policyOfTheOldShapeWithoutADeviceList_everyDeviceChecked() {
+        // setup
+        kiosksPolicy.setMachineIds(null);
+
+        // execution
+        OsUpdatePolicyResponse updated = osUpdatePolicyService.updatePolicy("policy-kiosks", command);
+
+        // verifications
+        verify(deviceService).findByMachineIds(List.of("machine-3", "machine-4"));
+        assertThat(updated.getMachineIds()).containsExactly("machine-3", "machine-4");
     }
 
     @Test

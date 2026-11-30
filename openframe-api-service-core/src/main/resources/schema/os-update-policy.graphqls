@@ -11,10 +11,13 @@ extend type Query {
 
 extend type Mutation {
     """Refused with OS_UPDATE_POLICY_CONFLICT when another policy already names one of the devices; the message
-    names the other policy and up to 10 of the devices."""
+    names the other policy and up to 10 of the devices. Refused with VALIDATION_ERROR when a setting is out of
+    range or a device is unknown or not Windows; the message says which. The devices a policy can take:
+    devices(filter: {withoutOsUpdatePolicy: true})."""
     createOsUpdatePolicy(input: OsUpdatePolicyInput!): OsUpdatePolicy!
 
-    """Replaces the policy as a whole. Refused like createOsUpdatePolicy."""
+    """Replaces the policy as a whole. Refused like createOsUpdatePolicy; a device the policy already names is
+    not checked again."""
     updateOsUpdatePolicy(id: ID!, input: OsUpdatePolicyInput!): OsUpdatePolicy!
 
     deleteOsUpdatePolicy(id: ID!): ID!
@@ -23,14 +26,65 @@ extend type Mutation {
 type OsUpdatePolicy {
     id: ID!
     name: String!
+    """Auto-update. true: new Windows updates are installed on the devices of the policy on their own; false: only
+    when a technician asks. Nothing is sent to the devices yet: the settings are stored and returned."""
+    enabled: Boolean!
+    """Seconds a user who is working may put the restart off, counted from the first time they are asked.
+    Null = no deadline: the device restarts when its user does."""
+    restartDeadlineSeconds: Long
+    """Seconds of the countdown shown before the restart at the deadline. Null while there is no deadline."""
+    restartCountdownSeconds: Int
+    """The hours in which updates are installed and the device restarts. Null = any time."""
+    installWindow: OsUpdateInstallWindow
+    """Days an update waits after its release before it is installed."""
+    daysAfterRelease: Int!
+    """true: only security updates are installed, quality updates are left out."""
+    securityOnly: Boolean!
     """The devices the policy names. A device is named by one policy at most."""
     machineIds: [String!]!
     createdAt: Instant!
     updatedAt: Instant!
 }
 
+"""By the clock of the device."""
+type OsUpdateInstallWindow {
+    daysOfWeek: [DayOfWeek!]!
+    """HH:mm, 24 hours."""
+    fromTime: String!
+    """HH:mm, 24 hours. Earlier than fromTime = the window ends on the next day."""
+    toTime: String!
+}
+
+enum DayOfWeek {
+    MONDAY
+    TUESDAY
+    WEDNESDAY
+    THURSDAY
+    FRIDAY
+    SATURDAY
+    SUNDAY
+}
+
 input OsUpdatePolicyInput {
     name: String!
+    enabled: Boolean! = false
+    """From 1 up to 2592000 (30 days). Null = no deadline."""
+    restartDeadlineSeconds: Long
+    """From 60 (1 minute) up to 1800 (30 minutes). Required with a deadline, not kept without one."""
+    restartCountdownSeconds: Int
+    """Null = any time."""
+    installWindow: OsUpdateInstallWindowInput
+    """From 0 up to 365."""
+    daysAfterRelease: Int! = 0
+    securityOnly: Boolean! = false
     """At least one device."""
     machineIds: [String!]!
+}
+
+input OsUpdateInstallWindowInput {
+    """At least one day, each day once."""
+    daysOfWeek: [DayOfWeek!]!
+    fromTime: String!
+    """Must differ from fromTime."""
+    toTime: String!
 }

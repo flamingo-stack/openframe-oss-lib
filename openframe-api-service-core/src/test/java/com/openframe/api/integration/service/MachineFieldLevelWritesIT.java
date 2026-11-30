@@ -19,6 +19,7 @@ import com.openframe.data.repository.device.CustomMachineRepositoryImpl;
 import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.tag.TagAssignmentRepository;
 import com.openframe.data.repository.tag.TagRepository;
+import com.openframe.data.repository.rmm.osupdate.OsUpdatePolicyRepository;
 import com.openframe.data.service.TenantIdProvider;
 import com.openframe.data.service.machine.MachineWriter;
 import com.openframe.data.service.rmm.DeletedMachineCleanup;
@@ -144,7 +145,8 @@ class MachineFieldLevelWritesIT {
                 mock(TagRepository.class),
                 mock(TagAssignmentRepository.class),
                 mock(DeviceStatusProcessor.class), mock(DeviceFilterOptionMapper.class),
-                mock(TenantIdProvider.class), mock(ApplicationEventPublisher.class));
+                mock(TenantIdProvider.class), mock(ApplicationEventPublisher.class),
+                mock(OsUpdatePolicyRepository.class));
 
         // execution
         service.updateStatusByMachineId(MACHINE_ID, DeviceStatus.ARCHIVED);

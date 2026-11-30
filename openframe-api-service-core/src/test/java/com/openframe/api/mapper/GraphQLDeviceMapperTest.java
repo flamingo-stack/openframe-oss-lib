@@ -113,6 +113,18 @@ class GraphQLDeviceMapperTest {
     }
 
     @Test
+    void toDeviceFilterCriteria_withoutOsUpdatePolicy_carried() {
+        // setup
+        DeviceFilterInput input = DeviceFilterInput.builder().withoutOsUpdatePolicy(true).build();
+
+        // execution
+        DeviceFilterCriteria criteria = mapper.toDeviceFilterCriteria(input);
+
+        // verifications
+        assertThat(criteria.getWithoutOsUpdatePolicy()).isTrue();
+    }
+
+    @Test
     @DisplayName("toDeviceFilterCriteria carries connectivity next to statuses")
     void toDeviceFilterCriteria_carriesConnectivity() {
         // setup

@@ -37,6 +37,7 @@ import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.time.DayOfWeek;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -309,16 +310,32 @@ class OsUpdateSchemaContractTest {
         Map<String, String> expected = new LinkedHashMap<>();
         expected.put("id", "ID!");
         expected.put("name", "String!");
+        expected.put("enabled", "Boolean!");
+        expected.put("restartDeadlineSeconds", "Long");
+        expected.put("restartCountdownSeconds", "Int");
+        expected.put("installWindow", "OsUpdateInstallWindow");
+        expected.put("daysAfterRelease", "Int!");
+        expected.put("securityOnly", "Boolean!");
         expected.put("machineIds", "[String!]!");
         expected.put("createdAt", "Instant!");
         expected.put("updatedAt", "Instant!");
         Map<String, String> expectedInput = new LinkedHashMap<>();
         expectedInput.put("name", "String!");
+        expectedInput.put("enabled", "Boolean!");
+        expectedInput.put("restartDeadlineSeconds", "Long");
+        expectedInput.put("restartCountdownSeconds", "Int");
+        expectedInput.put("installWindow", "OsUpdateInstallWindowInput");
+        expectedInput.put("daysAfterRelease", "Int!");
+        expectedInput.put("securityOnly", "Boolean!");
         expectedInput.put("machineIds", "[String!]!");
+        Map<String, String> expectedWindow = Map.of(
+                "daysOfWeek", "[DayOfWeek!]!", "fromTime", "String!", "toTime", "String!");
 
         // execution, verifications
         assertThat(fields("OsUpdatePolicy")).containsExactlyInAnyOrderEntriesOf(expected);
         assertThat(inputFields("OsUpdatePolicyInput")).containsExactlyInAnyOrderEntriesOf(expectedInput);
+        assertThat(fields("OsUpdateInstallWindow")).containsExactlyInAnyOrderEntriesOf(expectedWindow);
+        assertThat(inputFields("OsUpdateInstallWindowInput")).containsExactlyInAnyOrderEntriesOf(expectedWindow);
     }
 
     @ParameterizedTest
@@ -351,7 +368,8 @@ class OsUpdateSchemaContractTest {
                 Arguments.of("OsUpdateInstallResult", OsUpdateInstallResult.class),
                 Arguments.of("OsUpdateType", OsUpdateType.class),
                 Arguments.of("OsUpdateClassification", OsUpdateClassification.class),
-                Arguments.of("OsUpdateDeviceStatus", OsUpdateDeviceStatus.class));
+                Arguments.of("OsUpdateDeviceStatus", OsUpdateDeviceStatus.class),
+                Arguments.of("DayOfWeek", DayOfWeek.class));
     }
 
     private static Map<String, String> fields(String typeName) {

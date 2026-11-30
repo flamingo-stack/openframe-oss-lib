@@ -19,6 +19,13 @@ import java.util.List;
 @AllArgsConstructor
 @Document(collection = "os_update_policies")
 @CompoundIndex(name = "tenant_created", def = "{'tenantId': 1, 'createdAt': 1}")
+// A device is named by one policy at most: the second save that names it fails. Policies that name no device
+// are left out of the index, or two of them would collide.
+@CompoundIndex(
+        name = "tenant_machine",
+        def = "{'tenantId': 1, 'machineIds': 1}",
+        unique = true,
+        partialFilter = "{'machineIds.0': {$exists: true}}")
 public class OsUpdatePolicy implements TenantScoped {
 
     @Id
@@ -30,6 +37,22 @@ public class OsUpdatePolicy implements TenantScoped {
     private String tenantId;
 
     private String name;
+
+    private boolean enabled;
+
+    // Counted from the first time the user is asked to restart. Null = no deadline: the device restarts when
+    // its user does.
+    private Long restartDeadlineSeconds;
+
+    // Null while there is no deadline.
+    private Integer restartCountdownSeconds;
+
+    // Null = updates install at any time.
+    private OsUpdateInstallWindow installWindow;
+
+    private int daysAfterRelease;
+
+    private boolean securityOnly;
 
     private List<String> machineIds;
 

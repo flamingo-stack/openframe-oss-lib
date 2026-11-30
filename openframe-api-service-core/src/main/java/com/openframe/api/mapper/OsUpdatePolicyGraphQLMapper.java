@@ -12,6 +12,12 @@ public class OsUpdatePolicyGraphQLMapper {
     public OsUpdatePolicyCommand toCommand(OsUpdatePolicyInput osUpdatePolicyInput) {
         return OsUpdatePolicyCommand.builder()
                 .name(osUpdatePolicyInput.getName())
+                .enabled(osUpdatePolicyInput.isEnabled())
+                .restartDeadlineSeconds(osUpdatePolicyInput.getRestartDeadlineSeconds())
+                .restartCountdownSeconds(osUpdatePolicyInput.getRestartCountdownSeconds())
+                .installWindow(osUpdatePolicyInput.getInstallWindow())
+                .daysAfterRelease(osUpdatePolicyInput.getDaysAfterRelease())
+                .securityOnly(osUpdatePolicyInput.isSecurityOnly())
                 .machineIds(osUpdatePolicyInput.getMachineIds())
                 .build();
     }

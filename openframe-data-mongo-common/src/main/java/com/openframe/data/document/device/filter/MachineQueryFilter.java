@@ -26,6 +26,7 @@ public class MachineQueryFilter {
     private List<OsType> osTypes;
     private List<String> organizationIds;
     private Collection<String> restrictToMachineIds;
+    private Collection<String> excludeMachineIds;
     private Collection<PackageManagerType> manageableByPackageManagers;
     private String pattern;
     private List<String> hostnames;

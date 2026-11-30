@@ -65,6 +65,9 @@ input DeviceFilterInput {
     directorySources: [DirectorySource!]
     """USER filter. NONE also matches a machine no external directory integration wrote (every machine in OSS)."""
     userLinks: [DirectoryUserLink!]
+    """true: only Windows devices that no OS update policy names, the devices a policy can still take. false or
+    null: no filter. deviceFilters does not count by it."""
+    withoutOsUpdatePolicy: Boolean
 }
 
 type Machine implements Node @key(fields: "machineId") @shareable {

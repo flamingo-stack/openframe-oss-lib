@@ -1,5 +1,6 @@
 package com.openframe.api.dto.rmm.osupdate;
 
+import com.openframe.data.document.rmm.osupdate.OsUpdateInstallWindow;
 import lombok.Builder;
 import lombok.Data;
 
@@ -11,6 +12,12 @@ import java.util.List;
 public class OsUpdatePolicyResponse {
     private String id;
     private String name;
+    private boolean enabled;
+    private Long restartDeadlineSeconds;
+    private Integer restartCountdownSeconds;
+    private OsUpdateInstallWindow installWindow;
+    private int daysAfterRelease;
+    private boolean securityOnly;
     private List<String> machineIds;
     private Instant createdAt;
     private Instant updatedAt;

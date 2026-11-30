@@ -38,6 +38,8 @@ public class DeviceFilterCriteria {
     private List<String> nicknames;
     private List<DirectorySource> directorySources;
     private List<DirectoryUserLink> userLinks;
+    // true: only Windows devices that no OS update policy names
+    private Boolean withoutOsUpdatePolicy;
 
     public DeviceFilterCriteria(List<DeviceStatus> statuses, List<DeviceType> deviceTypes, List<OsType> osTypes,
                                 List<String> organizationIds, List<String> tagKeys, List<String> tagValues,

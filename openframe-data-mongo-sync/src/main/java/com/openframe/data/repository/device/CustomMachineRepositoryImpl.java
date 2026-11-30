@@ -822,6 +822,10 @@ public class CustomMachineRepositoryImpl implements CustomMachineRepository {
                     criteriaList.add(Criteria.where(MACHINE_ID_FIELD).in(restrict));
                 }
             }
+            Collection<String> excludeMachineIds = filter.getExcludeMachineIds();
+            if (excludeMachineIds != null && !excludeMachineIds.isEmpty()) {
+                criteriaList.add(Criteria.where(MACHINE_ID_FIELD).nin(excludeMachineIds));
+            }
             Collection<PackageManagerType> manageableBy = filter.getManageableByPackageManagers();
             if (manageableBy != null) {
                 criteriaList.add(softwareManageableCriteria(manageableBy));

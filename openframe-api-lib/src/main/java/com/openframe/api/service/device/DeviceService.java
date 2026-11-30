@@ -19,6 +19,7 @@ import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.device.filter.DeviceFacetDimension;
 import com.openframe.data.document.device.filter.MachineQueryFilter;
+import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
 import com.openframe.data.document.rmm.script.OsType;
 import com.openframe.data.document.tag.Tag;
 import com.openframe.data.document.tag.TagAssignment;
@@ -27,6 +28,7 @@ import com.openframe.data.repository.cursor.CursorPosition;
 import com.openframe.data.repository.cursor.KeysetCursor;
 import com.openframe.data.repository.device.MachineNameMatches;
 import com.openframe.data.repository.device.MachineRepository;
+import com.openframe.data.repository.rmm.osupdate.OsUpdatePolicyRepository;
 import com.openframe.data.repository.tag.TagAssignmentRepository;
 import com.openframe.data.repository.tag.TagRepository;
 import com.openframe.data.service.TenantIdProvider;
@@ -49,6 +51,7 @@ import java.util.Collection;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
@@ -85,6 +88,7 @@ public class DeviceService {
     private final DeviceFilterOptionMapper deviceFilterOptionMapper;
     private final TenantIdProvider tenantIdProvider;
     private final ApplicationEventPublisher eventPublisher;
+    private final OsUpdatePolicyRepository osUpdatePolicyRepository;
 
     public Optional<Machine> findByMachineId(@NotBlank String machineId) {
         log.debug("Finding machine by ID: {}", machineId);
@@ -351,9 +355,31 @@ public class DeviceService {
                     .directoryUserLinks(filter.getUserLinks());
             filterOsTypes = filter.getOsTypes();
         }
-        return builder.osTypes(resolveOsTypes(filterOsTypes, osTypeScope))
-                .restrictToMachineIds(restrictToMachineIds)
+        List<OsType> osTypes = resolveOsTypes(filterOsTypes, osTypeScope);
+        if (filter == null || !Boolean.TRUE.equals(filter.getWithoutOsUpdatePolicy())) {
+            return builder.osTypes(osTypes)
+                    .restrictToMachineIds(restrictToMachineIds)
+                    .build();
+        }
+        // OS update policies name Windows devices only. Other OS types asked alone = no device.
+        boolean windowsAsked = osTypes == null || osTypes.contains(OsType.WINDOWS);
+        Collection<String> windowsMachineIds = windowsAsked ? restrictToMachineIds : List.of();
+        List<String> machineIdsOfOsUpdatePolicies = findMachineIdsOfOsUpdatePolicies();
+        return builder.osTypes(List.of(OsType.WINDOWS))
+                .restrictToMachineIds(windowsMachineIds)
+                .excludeMachineIds(machineIdsOfOsUpdatePolicies)
                 .build();
+    }
+
+    private List<String> findMachineIdsOfOsUpdatePolicies() {
+        String tenantId = tenantIdProvider.getTenantId();
+        return osUpdatePolicyRepository.findByTenantIdOrderByCreatedAtAsc(tenantId).stream()
+                .map(OsUpdatePolicy::getMachineIds)
+                // A policy stored before the device list moved to the top level has no list.
+                .filter(Objects::nonNull)
+                .flatMap(List::stream)
+                .distinct()
+                .toList();
     }
 
     private static List<OsType> resolveOsTypes(Collection<OsType> filterOsTypes, Collection<OsType> osTypeScope) {
