@@ -32,6 +32,26 @@ public interface DeviceOsUpdateHistoryRepository
                                                                           Collection<String> machineIds,
                                                                           String tenantId);
 
+    // A device whose latest install of the update failed or was aborted: no other result came after it.
+    @Aggregation(pipeline = {
+            "{ '$match': { 'tenantId': ?1, 'identifier': { '$in': ?0 }, 'operation': 'INSTALL' } }",
+            "{ '$group': { '_id': { 'identifier': '$identifier', 'machineId': '$machineId' }, "
+                    + "'lastFailedAt': { '$max': { '$cond': [ { '$in': ['$result', ['FAILED', 'ABORTED']] }, '$installedAt', null ] } }, "
+                    + "'lastOtherAt': { '$max': { '$cond': [ { '$in': ['$result', ['FAILED', 'ABORTED']] }, null, '$installedAt' ] } } } }",
+            "{ '$match': { '$expr': { '$gt': ['$lastFailedAt', '$lastOtherAt'] } } }",
+            "{ '$project': { '_id': 0, 'identifier': '$_id.identifier', 'machineId': '$_id.machineId' } }"})
+    List<FailedOsUpdateInstall> findFailedInstalls(Collection<String> identifiers, String tenantId);
+
+    @Aggregation(pipeline = {
+            "{ '$match': { 'tenantId': ?2, 'identifier': { '$in': ?0 }, 'machineId': { '$in': ?1 }, 'operation': 'INSTALL' } }",
+            "{ '$group': { '_id': { 'identifier': '$identifier', 'machineId': '$machineId' }, "
+                    + "'lastFailedAt': { '$max': { '$cond': [ { '$in': ['$result', ['FAILED', 'ABORTED']] }, '$installedAt', null ] } }, "
+                    + "'lastOtherAt': { '$max': { '$cond': [ { '$in': ['$result', ['FAILED', 'ABORTED']] }, null, '$installedAt' ] } } } }",
+            "{ '$match': { '$expr': { '$gt': ['$lastFailedAt', '$lastOtherAt'] } } }",
+            "{ '$project': { '_id': 0, 'identifier': '$_id.identifier', 'machineId': '$_id.machineId' } }"})
+    List<FailedOsUpdateInstall> findFailedInstallsOnMachines(Collection<String> identifiers,
+                                                             Collection<String> machineIds, String tenantId);
+
     @Aggregation(pipeline = {
             "{ '$match': { 'tenantId': ?1, 'machineId': { '$in': ?0 }, 'operation': 'INSTALL', 'result': { '$in': ['SUCCEEDED', 'SUCCEEDED_WITH_ERRORS'] } } }",
             "{ '$group': { '_id': '$identifier' } }"})

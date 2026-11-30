@@ -4,6 +4,7 @@ import com.openframe.data.document.rmm.osupdate.DeviceOsPendingUpdate;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import org.springframework.data.mongodb.repository.Aggregation;
 import org.springframework.data.mongodb.repository.MongoRepository;
+import org.springframework.data.mongodb.repository.Query;
 import org.springframework.stereotype.Repository;
 
 import java.util.Collection;
@@ -17,6 +18,11 @@ public interface DeviceOsPendingUpdateRepository
             String tenantId, String machineId);
 
     long deleteByTenantIdAndMachineId(String tenantId, String machineId);
+
+    // WARNING: loads machineId and identifier only, every other field is null: never save what this returns.
+    @Query(fields = "{ 'machineId': 1, 'identifier': 1 }")
+    List<DeviceOsPendingUpdate> findByTenantIdAndPlatformAndIdentifierInAndMachineIdIn(
+            String tenantId, OsPlatform platform, Collection<String> identifiers, Collection<String> machineIds);
 
     // A device has one pending row per update, so the rows of an identifier are its devices.
     @Aggregation(pipeline = {

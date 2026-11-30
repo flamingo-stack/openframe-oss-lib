@@ -74,6 +74,14 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
               osUpdatePolicy(id: $id) { %s }
             }
             """.formatted(POLICY_FIELDS);
+    private static final String DEVICE_COUNTS = """
+            query($organizationIds: [String!]) {
+              osUpdatePolicyDeviceCounts(organizationIds: $organizationIds) {
+                deviceCount enabledPolicyDeviceCount enabledPolicyCount disabledPolicyDeviceCount
+                noPolicyDeviceCount notManageableDeviceCount
+              }
+            }
+            """;
     private static final String LIST = """
             query {
               osUpdatePolicies { %s }
@@ -389,6 +397,107 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
         // verifications
         assertThat(assignableDevices.getItems()).isEmpty();
         assertThat(assignableDevices.getFilteredCount()).isZero();
+    }
+
+    @Test
+    void deviceCounts_policiesOnAndOff_eachWindowsDeviceThatReportedCountedOnceAndTheCountsAddUp() {
+        // setup
+        removeTheOsStatesOfOtherTests();
+        Map<String, Object> enabledInput = new HashMap<>(input("On", FIRST_MACHINE_ID));
+        enabledInput.put("enabled", true);
+        create(enabledInput);
+        create(input("Off", SECOND_MACHINE_ID));
+        saveOldShapePolicy();
+        CursorPaginationCriteria cursorPaginationCriteria = CursorPaginationCriteria.builder().limit(50).build();
+        CountedGenericQueryResult<Machine> assignableDevices =
+                osUpdatePolicyService.queryAssignableDevices(cursorPaginationCriteria, OWN_MACHINES, null);
+
+        // execution
+        Map<String, Object> deviceCounts = deviceCounts(null);
+
+        // verifications
+        assertThat(deviceCounts).containsExactlyInAnyOrderEntriesOf(Map.of(
+                "deviceCount", 4,
+                "enabledPolicyDeviceCount", 1,
+                "enabledPolicyCount", 1,
+                "disabledPolicyDeviceCount", 1,
+                "noPolicyDeviceCount", 1,
+                "notManageableDeviceCount", 1));
+        assertThat(assignableDevices.getFilteredCount()).isEqualTo(deviceCounts.get("noPolicyDeviceCount"));
+    }
+
+    @Test
+    void deviceCounts_organizations_onlyTheirDevicesAndThePoliciesThatNameThem() {
+        // setup
+        removeTheOsStatesOfOtherTests();
+        moveToOrganization("org-a", FIRST_MACHINE_ID, SECOND_MACHINE_ID);
+        moveToOrganization("org-b", THIRD_MACHINE_ID, NOT_MANAGEABLE_MACHINE_ID, MAC_MACHINE_ID);
+        Map<String, Object> firstEnabledInput = new HashMap<>(input("On A", FIRST_MACHINE_ID));
+        firstEnabledInput.put("enabled", true);
+        create(firstEnabledInput);
+        Map<String, Object> secondEnabledInput = new HashMap<>(input("On B", THIRD_MACHINE_ID));
+        secondEnabledInput.put("enabled", true);
+        create(secondEnabledInput);
+
+        // execution
+        Map<String, Object> orgA = deviceCounts(List.of("org-a"));
+        Map<String, Object> orgB = deviceCounts(List.of("org-b"));
+        Map<String, Object> both = deviceCounts(List.of("org-a", "org-b"));
+        Map<String, Object> everyOrganization = deviceCounts(List.of());
+        Map<String, Object> withoutDevices = deviceCounts(List.of("org-without-devices"));
+
+        // verifications
+        assertThat(orgA).containsExactlyInAnyOrderEntriesOf(Map.of(
+                "deviceCount", 2, "enabledPolicyDeviceCount", 1, "enabledPolicyCount", 1,
+                "disabledPolicyDeviceCount", 0, "noPolicyDeviceCount", 1, "notManageableDeviceCount", 0));
+        assertThat(orgB).containsExactlyInAnyOrderEntriesOf(Map.of(
+                "deviceCount", 2, "enabledPolicyDeviceCount", 1, "enabledPolicyCount", 1,
+                "disabledPolicyDeviceCount", 0, "noPolicyDeviceCount", 0, "notManageableDeviceCount", 1));
+        Map<String, Object> expectedOfBoth = Map.of(
+                "deviceCount", 4, "enabledPolicyDeviceCount", 2, "enabledPolicyCount", 2,
+                "disabledPolicyDeviceCount", 0, "noPolicyDeviceCount", 1, "notManageableDeviceCount", 1);
+        assertThat(both).containsExactlyInAnyOrderEntriesOf(expectedOfBoth);
+        assertThat(everyOrganization).containsExactlyInAnyOrderEntriesOf(expectedOfBoth);
+        assertThat(withoutDevices.values()).containsOnly(0);
+    }
+
+    @Test
+    void deviceCounts_deviceOfAPolicyThatIsNotManageableSince_stillCountedWithItsPolicy() {
+        // setup
+        removeTheOsStatesOfOtherTests();
+        Map<String, Object> enabledInput = new HashMap<>(input("On", FIRST_MACHINE_ID));
+        enabledInput.put("enabled", true);
+        create(enabledInput);
+        mongoTemplate.getCollection(OS_STATES).updateOne(Filters.eq("machineId", FIRST_MACHINE_ID),
+                new Document("$set", new Document("manageability.state", "NOT_MANAGEABLE")));
+
+        // execution
+        Map<String, Object> deviceCounts = deviceCounts(null);
+
+        // verifications
+        assertThat(deviceCounts).containsExactlyInAnyOrderEntriesOf(Map.of(
+                "deviceCount", 4, "enabledPolicyDeviceCount", 1, "enabledPolicyCount", 1,
+                "disabledPolicyDeviceCount", 0, "noPolicyDeviceCount", 2, "notManageableDeviceCount", 1));
+    }
+
+    private Map<String, Object> deviceCounts(List<String> organizationIds) {
+        Map<String, Object> variables = new HashMap<>();
+        variables.put("organizationIds", organizationIds);
+        ExecutionResult counted = queryExecutor.execute(DEVICE_COUNTS, variables);
+        assertThat(counted.getErrors()).isEmpty();
+        return counted.<Map<String, Map<String, Object>>>getData().get("osUpdatePolicyDeviceCounts");
+    }
+
+    // WARNING: the counts are tenant wide, and the other test classes of the module leave their devices in the
+    // same database.
+    private void removeTheOsStatesOfOtherTests() {
+        mongoTemplate.getCollection(OS_STATES)
+                .deleteMany(Filters.not(Filters.regex("machineId", "^" + OWN_MACHINES)));
+    }
+
+    private void moveToOrganization(String organizationId, String... machineIds) {
+        mongoTemplate.getCollection(MACHINES).updateMany(Filters.in("machineId", machineIds),
+                new Document("$set", new Document("organizationId", organizationId)));
     }
 
     private Map<String, Object> create(Map<String, Object> input) {

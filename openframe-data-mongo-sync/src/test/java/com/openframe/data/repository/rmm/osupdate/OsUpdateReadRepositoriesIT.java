@@ -10,6 +10,7 @@ import com.openframe.data.document.rmm.osupdate.OsUpdateInstallResult;
 import com.openframe.data.document.rmm.osupdate.OsUpdateManageability;
 import com.openframe.data.document.rmm.osupdate.OsUpdateManageabilityState;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOperation;
+import com.openframe.data.document.rmm.osupdate.OsUpdateSeverity;
 import com.openframe.data.integration.BaseMongoIntegrationTest;
 import com.openframe.data.integration.support.RmmIntegrationTestApplication;
 import org.bson.Document;
@@ -45,6 +46,9 @@ class OsUpdateReadRepositoriesIT extends BaseMongoIntegrationTest {
     private static final String DRIVER = "0d1e2f3a-5555-4666-8777-112233445566:1";
     private static final String SEQUOIA = "macOS Sequoia 15.4-24E248";
     private static final List<String> NO_MACHINES = List.of();
+    private static final OsUpdateSort NEWEST_SEEN_FIRST = new OsUpdateSort("firstSeenAt", false);
+    private static final OsUpdateSort NEWEST_PUBLISHED_FIRST = new OsUpdateSort("publishedAt", false);
+    private static final OsUpdateSort OLDEST_PUBLISHED_FIRST = new OsUpdateSort("publishedAt", true);
     // WARNING: history rows older than the retention are deleted by the TTL monitor of the container, so every
     // install time of this class is counted from now
     private static final Duration RETENTION = DeviceOsUpdateHistoryEntry.RETENTION;
@@ -80,7 +84,7 @@ class OsUpdateReadRepositoriesIT extends BaseMongoIntegrationTest {
         osUpdateRepository.save(osUpdate(OTHER_TENANT_ID, OsPlatform.WINDOWS, CUMULATIVE, NEWEST));
 
         // execution
-        List<OsUpdate> page = osUpdateRepository.findPage(TENANT_ID, OsUpdateFilter.NONE, null, 10);
+        List<OsUpdate> page = osUpdateRepository.findPage(TENANT_ID, OsUpdateFilter.NONE, NEWEST_SEEN_FIRST, null, 10);
 
         // verifications
         assertThat(page)
@@ -96,14 +100,14 @@ class OsUpdateReadRepositoriesIT extends BaseMongoIntegrationTest {
         osUpdateRepository.save(osUpdate(TENANT_ID, OsPlatform.WINDOWS, "update-3", NEWEST));
         osUpdateRepository.save(osUpdate(TENANT_ID, OsPlatform.WINDOWS, "update-4", OLDEST));
         osUpdateRepository.save(osUpdate(TENANT_ID, OsPlatform.WINDOWS, "update-5", OLDEST));
-        List<OsUpdate> allAtOnce = osUpdateRepository.findPage(TENANT_ID, OsUpdateFilter.NONE, null, 10);
+        List<OsUpdate> allAtOnce = osUpdateRepository.findPage(TENANT_ID, OsUpdateFilter.NONE, NEWEST_SEEN_FIRST, null, 10);
 
         // execution
-        List<OsUpdate> firstPage = osUpdateRepository.findPage(TENANT_ID, OsUpdateFilter.NONE, null, 2);
-        String afterFirstPage = osUpdateRepository.encodeCursor(firstPage.getLast());
-        List<OsUpdate> secondPage = osUpdateRepository.findPage(TENANT_ID, OsUpdateFilter.NONE, afterFirstPage, 2);
-        String afterSecondPage = osUpdateRepository.encodeCursor(secondPage.getLast());
-        List<OsUpdate> thirdPage = osUpdateRepository.findPage(TENANT_ID, OsUpdateFilter.NONE, afterSecondPage, 2);
+        List<OsUpdate> firstPage = osUpdateRepository.findPage(TENANT_ID, OsUpdateFilter.NONE, NEWEST_SEEN_FIRST, null, 2);
+        String afterFirstPage = osUpdateRepository.encodeCursor(firstPage.getLast(), NEWEST_SEEN_FIRST);
+        List<OsUpdate> secondPage = osUpdateRepository.findPage(TENANT_ID, OsUpdateFilter.NONE, NEWEST_SEEN_FIRST, afterFirstPage, 2);
+        String afterSecondPage = osUpdateRepository.encodeCursor(secondPage.getLast(), NEWEST_SEEN_FIRST);
+        List<OsUpdate> thirdPage = osUpdateRepository.findPage(TENANT_ID, OsUpdateFilter.NONE, NEWEST_SEEN_FIRST, afterSecondPage, 2);
 
         // verifications
         List<OsUpdate> pageByPage = Stream.of(firstPage, secondPage, thirdPage).flatMap(List::stream).toList();
@@ -129,8 +133,8 @@ class OsUpdateReadRepositoriesIT extends BaseMongoIntegrationTest {
         OsUpdateFilter macos = OsUpdateFilter.builder().platform(OsPlatform.MACOS).build();
 
         // execution
-        List<OsUpdate> windowsPage = osUpdateRepository.findPage(TENANT_ID, securityAndDriversOfWindows, null, 10);
-        List<OsUpdate> macosPage = osUpdateRepository.findPage(TENANT_ID, macos, null, 10);
+        List<OsUpdate> windowsPage = osUpdateRepository.findPage(TENANT_ID, securityAndDriversOfWindows, NEWEST_SEEN_FIRST, null, 10);
+        List<OsUpdate> macosPage = osUpdateRepository.findPage(TENANT_ID, macos, NEWEST_SEEN_FIRST, null, 10);
 
         // verifications
         assertThat(windowsPage).extracting(OsUpdate::getIdentifier).containsExactlyInAnyOrder(CUMULATIVE, DRIVER);
@@ -151,11 +155,11 @@ class OsUpdateReadRepositoriesIT extends BaseMongoIntegrationTest {
         osUpdateRepository.saveAll(List.of(cumulative, driver));
 
         // execution
-        List<OsUpdate> byName = osUpdateRepository.findPage(TENANT_ID, search("cumulative update"), null, 10);
-        List<OsUpdate> byKbId = osUpdateRepository.findPage(TENANT_ID, search("50519"), null, 10);
-        List<OsUpdate> byCveId = osUpdateRepository.findPage(TENANT_ID, search("cve-2026-21309"), null, 10);
-        List<OsUpdate> byPattern = osUpdateRepository.findPage(TENANT_ID, search(".*"), null, 10);
-        List<OsUpdate> byTextWithPatternCharacters = osUpdateRepository.findPage(TENANT_ID, search("(KB5051987)"), null, 10);
+        List<OsUpdate> byName = osUpdateRepository.findPage(TENANT_ID, search("cumulative update"), NEWEST_SEEN_FIRST, null, 10);
+        List<OsUpdate> byKbId = osUpdateRepository.findPage(TENANT_ID, search("50519"), NEWEST_SEEN_FIRST, null, 10);
+        List<OsUpdate> byCveId = osUpdateRepository.findPage(TENANT_ID, search("cve-2026-21309"), NEWEST_SEEN_FIRST, null, 10);
+        List<OsUpdate> byPattern = osUpdateRepository.findPage(TENANT_ID, search(".*"), NEWEST_SEEN_FIRST, null, 10);
+        List<OsUpdate> byTextWithPatternCharacters = osUpdateRepository.findPage(TENANT_ID, search("(KB5051987)"), NEWEST_SEEN_FIRST, null, 10);
 
         // verifications
         assertThat(byName).extracting(OsUpdate::getIdentifier).containsExactly(CUMULATIVE);
@@ -370,12 +374,218 @@ class OsUpdateReadRepositoriesIT extends BaseMongoIntegrationTest {
         OsUpdateFilter ofNone = OsUpdateFilter.builder().osUpdateIds(List.of()).build();
 
         // execution
-        List<OsUpdate> cumulativePage = osUpdateRepository.findPage(TENANT_ID, ofCumulative, null, 10);
-        List<OsUpdate> nonePage = osUpdateRepository.findPage(TENANT_ID, ofNone, null, 10);
+        List<OsUpdate> cumulativePage = osUpdateRepository.findPage(TENANT_ID, ofCumulative, NEWEST_SEEN_FIRST, null, 10);
+        List<OsUpdate> nonePage = osUpdateRepository.findPage(TENANT_ID, ofNone, NEWEST_SEEN_FIRST, null, 10);
 
         // verifications
         assertThat(cumulativePage).extracting(OsUpdate::getIdentifier).containsExactly(CUMULATIVE);
         assertThat(nonePage).isEmpty();
+    }
+
+    @Test
+    void findPage_severities_anyOfThemAndTheUpdatesWithoutOneWhenAsked() {
+        // setup
+        osUpdateRepository.save(rated("critical", OsUpdateClassification.SECURITY, OsUpdateSeverity.CRITICAL));
+        osUpdateRepository.save(rated("important", OsUpdateClassification.SECURITY, OsUpdateSeverity.IMPORTANT));
+        osUpdateRepository.save(rated("low", OsUpdateClassification.QUALITY, OsUpdateSeverity.LOW));
+        osUpdateRepository.save(rated("not-rated", OsUpdateClassification.DRIVER, null));
+        OsUpdateFilter criticalAndImportant = OsUpdateFilter.builder()
+                .severities(List.of(OsUpdateSeverity.CRITICAL, OsUpdateSeverity.IMPORTANT))
+                .build();
+        OsUpdateFilter notRated = OsUpdateFilter.builder().withoutSeverity(true).build();
+        OsUpdateFilter criticalAndNotRated = OsUpdateFilter.builder()
+                .severities(List.of(OsUpdateSeverity.CRITICAL))
+                .withoutSeverity(true)
+                .build();
+
+        // execution
+        List<OsUpdate> criticalAndImportantPage =
+                osUpdateRepository.findPage(TENANT_ID, criticalAndImportant, NEWEST_SEEN_FIRST, null, 10);
+        List<OsUpdate> notRatedPage = osUpdateRepository.findPage(TENANT_ID, notRated, NEWEST_SEEN_FIRST, null, 10);
+        List<OsUpdate> criticalAndNotRatedPage =
+                osUpdateRepository.findPage(TENANT_ID, criticalAndNotRated, NEWEST_SEEN_FIRST, null, 10);
+
+        // verifications
+        assertThat(criticalAndImportantPage)
+                .extracting(OsUpdate::getIdentifier)
+                .containsExactlyInAnyOrder("critical", "important");
+        assertThat(notRatedPage).extracting(OsUpdate::getIdentifier).containsExactly("not-rated");
+        assertThat(criticalAndNotRatedPage)
+                .extracting(OsUpdate::getIdentifier)
+                .containsExactlyInAnyOrder("critical", "not-rated");
+    }
+
+    @Test
+    void optionCounts_filterWithBothFields_eachFieldCountsTheUpdatesOfTheOtherOne() {
+        // setup
+        OsUpdate security1 = rated("security-critical-1", OsUpdateClassification.SECURITY, OsUpdateSeverity.CRITICAL);
+        security1.setDisplayName("2026-11 Cumulative Update (KB5051987)");
+        OsUpdate security2 = rated("security-critical-2", OsUpdateClassification.SECURITY, OsUpdateSeverity.CRITICAL);
+        security2.setDisplayName("2026-10 Cumulative Update (KB5050001)");
+        OsUpdate securityImportant =
+                rated("security-important", OsUpdateClassification.SECURITY, OsUpdateSeverity.IMPORTANT);
+        securityImportant.setDisplayName("2026-11 Security Update (KB5051999)");
+        OsUpdate quality = rated("quality-critical", OsUpdateClassification.QUALITY, OsUpdateSeverity.CRITICAL);
+        quality.setDisplayName("2026-11 Cumulative Update Preview (KB5052000)");
+        OsUpdate driver = rated("driver-not-rated", OsUpdateClassification.DRIVER, null);
+        driver.setDisplayName("Intel - Display - 31.0.101.5186");
+        OsUpdate unclassified = rated("unclassified-not-rated", null, null);
+        unclassified.setDisplayName("Update of an unknown kind");
+        OsUpdate ofAnotherTenant = rated("another-tenant", OsUpdateClassification.SECURITY, OsUpdateSeverity.CRITICAL);
+        ofAnotherTenant.setTenantId(OTHER_TENANT_ID);
+        osUpdateRepository.saveAll(List.of(
+                security1, security2, securityImportant, quality, driver, unclassified, ofAnotherTenant));
+        OsUpdateFilter criticalSecurity = OsUpdateFilter.builder()
+                .classifications(List.of(OsUpdateClassification.SECURITY))
+                .severities(List.of(OsUpdateSeverity.CRITICAL))
+                .build();
+        OsUpdateFilter searched = OsUpdateFilter.builder().search("2026-11").build();
+
+        // execution
+        List<OsUpdateOptionCount> classificationCounts =
+                osUpdateRepository.countByClassification(TENANT_ID, criticalSecurity);
+        List<OsUpdateOptionCount> severityCounts = osUpdateRepository.countBySeverity(TENANT_ID, criticalSecurity);
+        long filteredCount = osUpdateRepository.count(TENANT_ID, criticalSecurity);
+        List<OsUpdateOptionCount> searchedClassificationCounts =
+                osUpdateRepository.countByClassification(TENANT_ID, searched);
+        List<OsUpdateOptionCount> unfilteredSeverityCounts =
+                osUpdateRepository.countBySeverity(TENANT_ID, OsUpdateFilter.NONE);
+
+        // verifications
+        assertThat(classificationCounts).containsExactlyInAnyOrder(
+                new OsUpdateOptionCount("SECURITY", 2), new OsUpdateOptionCount("QUALITY", 1));
+        assertThat(severityCounts).containsExactlyInAnyOrder(
+                new OsUpdateOptionCount("CRITICAL", 2), new OsUpdateOptionCount("IMPORTANT", 1));
+        assertThat(filteredCount).isEqualTo(2);
+        assertThat(searchedClassificationCounts).containsExactlyInAnyOrder(
+                new OsUpdateOptionCount("SECURITY", 2), new OsUpdateOptionCount("QUALITY", 1));
+        assertThat(unfilteredSeverityCounts).containsExactlyInAnyOrder(
+                new OsUpdateOptionCount("CRITICAL", 3), new OsUpdateOptionCount("IMPORTANT", 1),
+                new OsUpdateOptionCount(null, 2));
+    }
+
+    @Test
+    void findPage_byPublished_bothDirectionsWithTheUpdatesNotPublishedLast() {
+        // setup
+        osUpdateRepository.save(published("published-oldest", OLDEST));
+        osUpdateRepository.save(published("published-newest", NEWEST));
+        osUpdateRepository.save(published("published-middle", MIDDLE));
+        OsUpdate notPublished1 = osUpdateRepository.save(published("not-published-1", null));
+        OsUpdate notPublished2 = osUpdateRepository.save(published("not-published-2", null));
+        boolean firstHasTheLowerId = notPublished1.getId().compareTo(notPublished2.getId()) < 0;
+        String lowerId = firstHasTheLowerId ? "not-published-1" : "not-published-2";
+        String higherId = firstHasTheLowerId ? "not-published-2" : "not-published-1";
+
+        // execution
+        List<OsUpdate> newestFirst =
+                osUpdateRepository.findPage(TENANT_ID, OsUpdateFilter.NONE, NEWEST_PUBLISHED_FIRST, null, 10);
+        List<OsUpdate> oldestFirst =
+                osUpdateRepository.findPage(TENANT_ID, OsUpdateFilter.NONE, OLDEST_PUBLISHED_FIRST, null, 10);
+
+        // verifications
+        assertThat(newestFirst).extracting(OsUpdate::getIdentifier).containsExactly(
+                "published-newest", "published-middle", "published-oldest", higherId, lowerId);
+        assertThat(oldestFirst).extracting(OsUpdate::getIdentifier).containsExactly(
+                "published-oldest", "published-middle", "published-newest", lowerId, higherId);
+    }
+
+    @Test
+    void findPage_byPublishedPageByPage_everyUpdateOnceInOneOrderAcrossTheUpdatesNotPublished() {
+        // setup
+        osUpdateRepository.save(published("published-1", NEWEST));
+        osUpdateRepository.save(published("published-2", NEWEST));
+        osUpdateRepository.save(published("published-3", OLDEST));
+        osUpdateRepository.save(published("not-published-1", null));
+        osUpdateRepository.save(published("not-published-2", null));
+        osUpdateRepository.save(published("not-published-3", null));
+        osUpdateRepository.save(published("not-published-4", null));
+
+        for (OsUpdateSort sort : List.of(NEWEST_PUBLISHED_FIRST, OLDEST_PUBLISHED_FIRST)) {
+            List<OsUpdate> allAtOnce = osUpdateRepository.findPage(TENANT_ID, OsUpdateFilter.NONE, sort, null, 10);
+
+            // execution
+            List<OsUpdate> pageByPage = new ArrayList<>();
+            List<Integer> pageSizes = new ArrayList<>();
+            String cursor = null;
+            for (int pageNumber = 0; pageNumber < 5; pageNumber++) {
+                List<OsUpdate> page = osUpdateRepository.findPage(TENANT_ID, OsUpdateFilter.NONE, sort, cursor, 2);
+                pageSizes.add(page.size());
+                if (page.isEmpty()) {
+                    break;
+                }
+                pageByPage.addAll(page);
+                cursor = osUpdateRepository.encodeCursor(page.getLast(), sort);
+            }
+
+            // verifications
+            assertThat(pageSizes).containsExactly(2, 2, 2, 1, 0);
+            assertThat(pageByPage)
+                    .extracting(OsUpdate::getIdentifier)
+                    .hasSize(7)
+                    .containsExactlyElementsOf(allAtOnce.stream().map(OsUpdate::getIdentifier).toList());
+            assertThat(allAtOnce.subList(3, 7)).allSatisfy(osUpdate -> assertThat(osUpdate.getPublishedAt()).isNull());
+        }
+    }
+
+    @Test
+    void findFailedInstalls_installsOfSeveralOutcomes_onlyTheDevicesWhoseLatestInstallFailedOrWasAborted() {
+        // setup
+        deviceOsUpdateHistoryRepository.saveAll(List.of(
+                historyEntry(TENANT_ID, "failed-last", CUMULATIVE, OLDEST, OsUpdateOperation.INSTALL, OsUpdateInstallResult.SUCCEEDED),
+                historyEntry(TENANT_ID, "failed-last", CUMULATIVE, NEWEST, OsUpdateOperation.INSTALL, OsUpdateInstallResult.FAILED),
+                historyEntry(TENANT_ID, "aborted-only", CUMULATIVE, NEWEST, OsUpdateOperation.INSTALL, OsUpdateInstallResult.ABORTED),
+                historyEntry(TENANT_ID, "succeeded-after-failure", CUMULATIVE, OLDEST, OsUpdateOperation.INSTALL, OsUpdateInstallResult.FAILED),
+                historyEntry(TENANT_ID, "succeeded-after-failure", CUMULATIVE, NEWEST, OsUpdateOperation.INSTALL, OsUpdateInstallResult.SUCCEEDED),
+                historyEntry(TENANT_ID, "unknown-after-failure", CUMULATIVE, OLDEST, OsUpdateOperation.INSTALL, OsUpdateInstallResult.FAILED),
+                historyEntry(TENANT_ID, "unknown-after-failure", CUMULATIVE, NEWEST, OsUpdateOperation.INSTALL, null),
+                historyEntry(TENANT_ID, "failed-uninstall", CUMULATIVE, NEWEST, OsUpdateOperation.UNINSTALL, OsUpdateInstallResult.FAILED),
+                historyEntry(TENANT_ID, "succeeded-only", CUMULATIVE, NEWEST, OsUpdateOperation.INSTALL, OsUpdateInstallResult.SUCCEEDED),
+                historyEntry(TENANT_ID, "failed-last", DRIVER, NEWEST, OsUpdateOperation.INSTALL, OsUpdateInstallResult.SUCCEEDED),
+                historyEntry(TENANT_ID, "aborted-only", DRIVER, NEWEST, OsUpdateOperation.INSTALL, OsUpdateInstallResult.FAILED),
+                historyEntry(TENANT_ID, "failed-last", "not-asked-for", NEWEST, OsUpdateOperation.INSTALL, OsUpdateInstallResult.FAILED),
+                historyEntry(OTHER_TENANT_ID, "another-tenant", CUMULATIVE, NEWEST, OsUpdateOperation.INSTALL, OsUpdateInstallResult.FAILED)));
+        List<String> identifiers = List.of(CUMULATIVE, DRIVER, "installed-nowhere");
+
+        // execution
+        List<FailedOsUpdateInstall> failedInstalls =
+                deviceOsUpdateHistoryRepository.findFailedInstalls(identifiers, TENANT_ID);
+        List<FailedOsUpdateInstall> failedInstallsOnMachines = deviceOsUpdateHistoryRepository
+                .findFailedInstallsOnMachines(identifiers, List.of("aborted-only", "succeeded-only"), TENANT_ID);
+        List<FailedOsUpdateInstall> failedInstallsOnNoMachine =
+                deviceOsUpdateHistoryRepository.findFailedInstallsOnMachines(identifiers, NO_MACHINES, TENANT_ID);
+
+        // verifications
+        assertThat(failedInstalls).containsExactlyInAnyOrder(
+                new FailedOsUpdateInstall(CUMULATIVE, "failed-last"),
+                new FailedOsUpdateInstall(CUMULATIVE, "aborted-only"),
+                new FailedOsUpdateInstall(DRIVER, "aborted-only"));
+        assertThat(failedInstallsOnMachines).containsExactlyInAnyOrder(
+                new FailedOsUpdateInstall(CUMULATIVE, "aborted-only"),
+                new FailedOsUpdateInstall(DRIVER, "aborted-only"));
+        assertThat(failedInstallsOnNoMachine).isEmpty();
+    }
+
+    @Test
+    void findByTenantIdAndPlatformAndIdentifierInAndMachineIdIn_pendingRows_onlyTheAskedUpdatesOnTheAskedMachines() {
+        // setup
+        deviceOsPendingUpdateRepository.saveAll(List.of(
+                pendingUpdate(TENANT_ID, "machine-1", OsPlatform.WINDOWS, CUMULATIVE, NEWEST),
+                pendingUpdate(TENANT_ID, "machine-2", OsPlatform.WINDOWS, CUMULATIVE, NEWEST),
+                pendingUpdate(TENANT_ID, "machine-1", OsPlatform.WINDOWS, DRIVER, NEWEST),
+                pendingUpdate(TENANT_ID, "machine-1", OsPlatform.WINDOWS, "not-asked-for", NEWEST),
+                pendingUpdate(TENANT_ID, "machine-3", OsPlatform.MACOS, CUMULATIVE, NEWEST),
+                pendingUpdate(OTHER_TENANT_ID, "machine-1", OsPlatform.WINDOWS, CUMULATIVE, NEWEST)));
+
+        // execution
+        List<DeviceOsPendingUpdate> pendingUpdates =
+                deviceOsPendingUpdateRepository.findByTenantIdAndPlatformAndIdentifierInAndMachineIdIn(
+                        TENANT_ID, OsPlatform.WINDOWS, List.of(CUMULATIVE, DRIVER), List.of("machine-1", "machine-3"));
+
+        // verifications
+        assertThat(pendingUpdates)
+                .extracting(DeviceOsPendingUpdate::getTenantId, DeviceOsPendingUpdate::getMachineId,
+                        DeviceOsPendingUpdate::getIdentifier)
+                .containsExactlyInAnyOrder(tuple(null, "machine-1", CUMULATIVE), tuple(null, "machine-1", DRIVER));
     }
 
     @Test
@@ -416,6 +626,20 @@ class OsUpdateReadRepositoriesIT extends BaseMongoIntegrationTest {
                 .identifier(identifier)
                 .firstSeenAt(firstSeenAt)
                 .build();
+    }
+
+    private static OsUpdate rated(String identifier, OsUpdateClassification classification,
+                                  OsUpdateSeverity severity) {
+        OsUpdate osUpdate = classified(identifier, OsPlatform.WINDOWS, classification);
+        osUpdate.setSeverity(severity);
+        return osUpdate;
+    }
+
+    // publishedAt null = the vendor gave no date.
+    private static OsUpdate published(String identifier, Instant publishedAt) {
+        OsUpdate osUpdate = osUpdate(TENANT_ID, OsPlatform.WINDOWS, identifier, NEWEST);
+        osUpdate.setPublishedAt(publishedAt);
+        return osUpdate;
     }
 
     private static OsUpdate classified(String identifier, OsPlatform platform, OsUpdateClassification classification) {

@@ -11,6 +11,7 @@ import com.openframe.api.service.device.DeviceService;
 import com.openframe.api.service.shared.CursorPageAssembler;
 import com.openframe.data.document.rmm.osupdate.DeviceOsUpdateHistoryEntry;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsUpdateHistoryRepository;
+import com.openframe.data.repository.rmm.osupdate.FailedOsUpdateInstall;
 import com.openframe.data.repository.rmm.osupdate.InstalledOsUpdateDevice;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceCount;
 import com.openframe.data.service.TenantIdProvider;
@@ -52,6 +53,14 @@ public class DeviceOsUpdateHistoryService {
                 ? deviceOsUpdateHistoryRepository.countInstalledDevicesByIdentifier(identifiers, tenantId)
                 : deviceOsUpdateHistoryRepository.countInstalledDevicesByIdentifierOnMachines(
                         identifiers, scopeMachineIds, tenantId);
+    }
+
+    // A device whose latest install of the update failed or was aborted. scopeMachineIds null = every device.
+    public List<FailedOsUpdateInstall> listFailedInstalls(List<String> identifiers, List<String> scopeMachineIds) {
+        String tenantId = tenantIdProvider.getTenantId();
+        return scopeMachineIds == null
+                ? deviceOsUpdateHistoryRepository.findFailedInstalls(identifiers, tenantId)
+                : deviceOsUpdateHistoryRepository.findFailedInstallsOnMachines(identifiers, scopeMachineIds, tenantId);
     }
 
     public List<String> listInstalledIdentifiers(List<String> machineIds) {

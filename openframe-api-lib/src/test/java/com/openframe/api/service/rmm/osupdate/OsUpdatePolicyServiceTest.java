@@ -1,5 +1,6 @@
 package com.openframe.api.service.rmm.osupdate;
 
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyDeviceCounts;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyInput;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyResponse;
 import com.openframe.api.exception.OsUpdatePolicyConflictException;
@@ -11,6 +12,7 @@ import com.openframe.data.document.rmm.osupdate.OsUpdateInstallWindow;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsUpdateIncidentSettings;
 import com.openframe.data.document.rmm.osupdate.OsUpdateIncidentSeverity;
+import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import com.openframe.api.dto.CountedGenericQueryResult;
@@ -31,6 +33,7 @@ import org.springframework.dao.DuplicateKeyException;
 
 import java.time.DayOfWeek;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -256,6 +259,91 @@ class OsUpdatePolicyServiceTest {
     }
 
     @Test
+    void countDevices_everyOrganization_eachWindowsDeviceThatIsNotDeletedCountedOnceAndTheCountsAddUp() {
+        // setup
+        laptopsPolicy.setEnabled(true);
+        OsUpdatePolicy serversPolicy = policy("policy-servers", "Servers", List.of("machine-gone"));
+        serversPolicy.setEnabled(true);
+        OsUpdatePolicy oldShapePolicy = policy("policy-old", "Old", null);
+        List<OsUpdatePolicy> osUpdatePolicies = List.of(laptopsPolicy, kiosksPolicy, serversPolicy, oldShapePolicy);
+        List<DeviceOsState> windowsDeviceOsStates = List.of(
+                deviceOsState("machine-1", OsPlatform.WINDOWS), deviceOsState("machine-2", OsPlatform.WINDOWS),
+                deviceOsState("machine-3", OsPlatform.WINDOWS), deviceOsState("machine-4", OsPlatform.WINDOWS),
+                deviceOsState("machine-5", OsPlatform.WINDOWS));
+        List<DeviceOsState> deviceOsStates = new ArrayList<>(windowsDeviceOsStates);
+        deviceOsStates.add(deviceOsState("machine-mac", OsPlatform.MACOS));
+        deviceOsStates.add(deviceOsState("machine-deleted", OsPlatform.WINDOWS));
+        when(osUpdatePolicyRepository.findByTenantIdOrderByCreatedAtAsc(TENANT_ID)).thenReturn(osUpdatePolicies);
+        when(deviceOsStateRepository.findByTenantId(TENANT_ID)).thenReturn(deviceOsStates);
+        when(deviceService.findDeviceIdsOfOrganizations(List.of())).thenReturn(List.of(
+                "machine-1", "machine-2", "machine-3", "machine-4", "machine-5", "machine-mac"));
+        when(osUpdatePolicyDeviceChecker.selectAssignableMachineIds(windowsDeviceOsStates, osUpdatePolicies))
+                .thenReturn(List.of("machine-3", "machine-5"));
+        OsUpdatePolicyDeviceCounts expectedDeviceCounts = OsUpdatePolicyDeviceCounts.builder()
+                .deviceCount(5)
+                .enabledPolicyDeviceCount(1)
+                .enabledPolicyCount(1)
+                .disabledPolicyDeviceCount(1)
+                .noPolicyDeviceCount(2)
+                .notManageableDeviceCount(1)
+                .build();
+
+        // execution
+        OsUpdatePolicyDeviceCounts deviceCounts = osUpdatePolicyService.countDevices(List.of());
+
+        // verifications
+        assertThat(deviceCounts).isEqualTo(expectedDeviceCounts);
+        int countedInOnePlace = deviceCounts.getEnabledPolicyDeviceCount() + deviceCounts.getDisabledPolicyDeviceCount()
+                + deviceCounts.getNoPolicyDeviceCount() + deviceCounts.getNotManageableDeviceCount();
+        assertThat(countedInOnePlace).isEqualTo(deviceCounts.getDeviceCount());
+    }
+
+    @Test
+    void countDevices_organizations_onlyTheirDevicesAndThePoliciesThatNameThem() {
+        // setup
+        laptopsPolicy.setEnabled(true);
+        kiosksPolicy.setEnabled(true);
+        List<String> organizationIds = List.of("org-1");
+        DeviceOsState ofTheLaptopsPolicy = deviceOsState("machine-2", OsPlatform.WINDOWS);
+        DeviceOsState inNoPolicy = deviceOsState("machine-3", OsPlatform.WINDOWS);
+        List<DeviceOsState> deviceOsStates = List.of(
+                deviceOsState("machine-1", OsPlatform.WINDOWS), ofTheLaptopsPolicy, inNoPolicy);
+        List<DeviceOsState> deviceOsStatesOfTheOrganization = List.of(ofTheLaptopsPolicy, inNoPolicy);
+        when(deviceOsStateRepository.findByTenantId(TENANT_ID)).thenReturn(deviceOsStates);
+        when(deviceService.findDeviceIdsOfOrganizations(organizationIds))
+                .thenReturn(List.of("machine-2", "machine-3", "machine-without-os-report"));
+        when(osUpdatePolicyDeviceChecker.selectAssignableMachineIds(
+                deviceOsStatesOfTheOrganization, List.of(laptopsPolicy, kiosksPolicy)))
+                .thenReturn(List.of("machine-3"));
+        OsUpdatePolicyDeviceCounts expectedDeviceCounts = OsUpdatePolicyDeviceCounts.builder()
+                .deviceCount(2)
+                .enabledPolicyDeviceCount(1)
+                .enabledPolicyCount(1)
+                .noPolicyDeviceCount(1)
+                .build();
+
+        // execution
+        OsUpdatePolicyDeviceCounts deviceCounts = osUpdatePolicyService.countDevices(organizationIds);
+
+        // verifications
+        assertThat(deviceCounts).isEqualTo(expectedDeviceCounts);
+    }
+
+    @Test
+    void countDevices_noDeviceReportedItsOs_everyCountZero() {
+        // setup
+        laptopsPolicy.setEnabled(true);
+        when(deviceOsStateRepository.findByTenantId(TENANT_ID)).thenReturn(List.of());
+        when(deviceService.findDeviceIdsOfOrganizations(List.of())).thenReturn(List.of("machine-2"));
+
+        // execution
+        OsUpdatePolicyDeviceCounts deviceCounts = osUpdatePolicyService.countDevices(null);
+
+        // verifications
+        assertThat(deviceCounts).isEqualTo(OsUpdatePolicyDeviceCounts.builder().build());
+    }
+
+    @Test
     void updatePolicy_policyOfTheOldShapeWithoutADeviceList_everyDeviceChecked() {
         // setup
         kiosksPolicy.setMachineIds(null);
@@ -351,6 +439,10 @@ class OsUpdatePolicyServiceTest {
         // execution, verifications
         assertThatThrownBy(() -> osUpdatePolicyService.getPolicy("policy-x"))
                 .isInstanceOf(OsUpdatePolicyNotFoundException.class);
+    }
+
+    private static DeviceOsState deviceOsState(String machineId, OsPlatform platform) {
+        return DeviceOsState.builder().tenantId(TENANT_ID).machineId(machineId).platform(platform).build();
     }
 
     private static OsUpdatePolicy policy(String id, String name, List<String> machineIds) {

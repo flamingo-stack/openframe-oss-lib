@@ -28,6 +28,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Date;
@@ -90,15 +91,24 @@ class OsUpdatesReadIT extends BaseMongoIntegrationTest {
     private static final String EARLIEST_INSTALL = stepsAgo(25);
 
     private static final String OS_UPDATES = """
-            query($filter: OsUpdateFilterInput, $first: Int, $after: String) {
-              osUpdates(filter: $filter, first: $first, after: $after) {
+            query($filter: OsUpdateFilterInput, $sort: SortInput, $first: Int, $after: String) {
+              osUpdates(filter: $filter, sort: $sort, first: $first, after: $after) {
                 edges { cursor node {
                   id platform identifier displayName displayVersion kbArticleIds severity categories categoryIds
                   updateType classification cveIds publishedAt sizeBytes rebootBehavior browseOnly firstSeenAt
                   exploited enrichedAt
-                  pendingDeviceCount installedDeviceCount
+                  pendingDeviceCount installedDeviceCount failedDeviceCount
                 } }
                 pageInfo { hasNextPage hasPreviousPage startCursor endCursor }
+              }
+            }
+            """;
+    private static final String OS_UPDATE_FILTERS = """
+            query($filter: OsUpdateFilterInput) {
+              osUpdateFilters(filter: $filter) {
+                classifications { value label count }
+                severities { value label count }
+                filteredCount
               }
             }
             """;
@@ -235,6 +245,7 @@ class OsUpdatesReadIT extends BaseMongoIntegrationTest {
         expected.put("enrichedAt", ENRICHED_AT);
         expected.put("pendingDeviceCount", 2);
         expected.put("installedDeviceCount", 3);
+        expected.put("failedDeviceCount", 1);
 
         // execution
         Page page = osUpdates(Map.of("search", "KB5051987"), null, null);
@@ -630,12 +641,239 @@ class OsUpdatesReadIT extends BaseMongoIntegrationTest {
         assertThat(machineIds(installed)).containsExactly(WIN_1, WIN_4, GONE);
     }
 
+    @Test
+    void osUpdates_failedDeviceCount_pendingDevicesWhoseLatestInstallFailedOrWasAborted() {
+        // setup
+        pendingCollection().insertOne(pendingUpdate(WIN_2, TENANT_ID, "WINDOWS", DRIVER, NEWEST_SEEN));
+        historyCollection().insertMany(List.of(
+                historyEntry(WIN_2, TENANT_ID, DRIVER, LATER_INSTALL, "INSTALL", "ABORTED"),
+                historyEntry(WIN_1, TENANT_ID, DRIVER, EARLIER_INSTALL, "INSTALL", "FAILED"),
+                historyEntry(WIN_1, TENANT_ID, DRIVER, LATER_INSTALL, "INSTALL", "SUCCEEDED"),
+                historyEntry(WIN_NOT_MANAGEABLE, TENANT_ID, CUMULATIVE, EARLIER_INSTALL, "INSTALL", "FAILED"),
+                historyEntry(WIN_4, TENANT_ID, CUMULATIVE, LATER_INSTALL, "INSTALL", "FAILED"),
+                historyEntry(OTHER_TENANT_MACHINE, OTHER_TENANT_ID, DRIVER, LATER_INSTALL, "INSTALL", "FAILED")));
+
+        // execution
+        Page everyOrganization = osUpdates(null, null, null);
+        Page orgA = osUpdates(Map.of("organizationIds", List.of(ORG_A)), null, null);
+        Page orgB = osUpdates(Map.of("organizationIds", List.of(ORG_B)), null, null);
+
+        // verifications
+        assertThat(everyOrganization.nodes())
+                .extracting(node -> node.get("identifier"), node -> node.get("pendingDeviceCount"),
+                        node -> node.get("failedDeviceCount"))
+                .containsExactly(tuple(CUMULATIVE, 2, 1), tuple(DRIVER, 2, 1), tuple(SAFARI, 1, 0));
+        assertThat(orgA.nodes())
+                .extracting(node -> node.get("identifier"), node -> node.get("failedDeviceCount"))
+                .containsExactly(tuple(CUMULATIVE, 0), tuple(DRIVER, 0));
+        assertThat(orgB.nodes())
+                .extracting(node -> node.get("identifier"), node -> node.get("failedDeviceCount"))
+                .containsExactly(tuple(CUMULATIVE, 1), tuple(DRIVER, 1), tuple(SAFARI, 0));
+        verify(osUpdateService).countDevices(List.of(cumulativeId, driverId, safariId), OsUpdateDeviceScope.EVERY_DEVICE);
+    }
+
+    @Test
+    void osUpdates_failedInstallFollowedByASuccessfulOne_notCountedAsFailedAnyMore() {
+        // setup
+        historyCollection().insertOne(historyEntry(WIN_2, TENANT_ID, CUMULATIVE, stepsAgo(1), "INSTALL", "SUCCEEDED"));
+
+        // execution
+        Page page = osUpdates(Map.of("classifications", List.of("SECURITY")), null, null);
+
+        // verifications
+        assertThat(page.nodes())
+                .extracting(node -> node.get("identifier"), node -> node.get("failedDeviceCount"))
+                .containsExactly(tuple(CUMULATIVE, 0));
+    }
+
+    @Test
+    void osUpdates_severities_anyOfThemAndNoneForTheUpdatesWithoutOne() {
+        // setup
+
+        // execution
+        Page critical = osUpdates(Map.of("severities", List.of("CRITICAL")), null, null);
+        Page notRated = osUpdates(Map.of("severities", List.of("NONE")), null, null);
+        Page important = osUpdates(Map.of("severities", List.of("IMPORTANT")), null, null);
+        Page criticalAndNotRated = osUpdates(Map.of("severities", List.of("NONE", "CRITICAL")), null, null);
+        Page notRatedDrivers =
+                osUpdates(Map.of("severities", List.of("NONE"), "classifications", List.of("DRIVER")), null, null);
+
+        // verifications
+        assertThat(identifiers(critical)).containsExactly(CUMULATIVE);
+        assertThat(identifiers(notRated)).containsExactly(DRIVER, SAFARI);
+        assertThat(identifiers(important)).isEmpty();
+        assertThat(identifiers(criticalAndNotRated)).containsExactly(CUMULATIVE, DRIVER, SAFARI);
+        assertThat(identifiers(notRatedDrivers)).containsExactly(DRIVER);
+    }
+
+    @Test
+    void osUpdateFilters_noFilter_everyOptionWithTheUpdatesOfTheTenantBehindIt() {
+        // setup
+
+        // execution
+        Map<String, Object> osUpdateFilters = osUpdateFilters(null);
+
+        // verifications
+        assertThat(options(osUpdateFilters, "classifications")).containsExactly(
+                "SECURITY 1", "QUALITY 0", "PREVIEW 0", "OS_VERSION 0", "DRIVER 1", "OTHER 1");
+        assertThat(options(osUpdateFilters, "severities")).containsExactly(
+                "CRITICAL 1", "IMPORTANT 0", "MODERATE 0", "LOW 0", "NONE 2");
+        assertThat(osUpdateFilters.get("filteredCount")).isEqualTo(3);
+    }
+
+    @Test
+    void osUpdateFilters_filterOfBothFields_eachFieldCountedWithoutItselfAndTheCountOfTheWholeFilter() {
+        // setup
+        Map<String, Object> notRatedSecurity =
+                Map.of("classifications", List.of("SECURITY"), "severities", List.of("NONE"));
+
+        // execution
+        Map<String, Object> osUpdateFilters = osUpdateFilters(notRatedSecurity);
+
+        // verifications
+        assertThat(options(osUpdateFilters, "classifications")).containsExactly(
+                "SECURITY 0", "QUALITY 0", "PREVIEW 0", "OS_VERSION 0", "DRIVER 1", "OTHER 1");
+        assertThat(options(osUpdateFilters, "severities")).containsExactly(
+                "CRITICAL 1", "IMPORTANT 0", "MODERATE 0", "LOW 0", "NONE 0");
+        assertThat(osUpdateFilters.get("filteredCount")).isEqualTo(0);
+    }
+
+    @Test
+    void osUpdateFilters_searchPlatformAndOrganizations_countOnlyTheUpdatesTheyLeave() {
+        // setup
+
+        // execution
+        Map<String, Object> searched = osUpdateFilters(Map.of("search", "intel"));
+        Map<String, Object> windows = osUpdateFilters(Map.of("platform", "WINDOWS"));
+        Map<String, Object> orgA = osUpdateFilters(Map.of("organizationIds", List.of(ORG_A)));
+        Map<String, Object> withoutDevices = osUpdateFilters(Map.of("organizationIds", List.of(ORG_WITHOUT_DEVICES)));
+
+        // verifications
+        assertThat(options(searched, "classifications")).containsExactly(
+                "SECURITY 0", "QUALITY 0", "PREVIEW 0", "OS_VERSION 0", "DRIVER 1", "OTHER 0");
+        assertThat(options(searched, "severities")).containsExactly(
+                "CRITICAL 0", "IMPORTANT 0", "MODERATE 0", "LOW 0", "NONE 1");
+        assertThat(searched.get("filteredCount")).isEqualTo(1);
+        assertThat(options(windows, "classifications")).containsExactly(
+                "SECURITY 1", "QUALITY 0", "PREVIEW 0", "OS_VERSION 0", "DRIVER 1", "OTHER 0");
+        assertThat(windows.get("filteredCount")).isEqualTo(2);
+        assertThat(options(orgA, "classifications")).containsExactly(
+                "SECURITY 1", "QUALITY 0", "PREVIEW 0", "OS_VERSION 0", "DRIVER 1", "OTHER 0");
+        assertThat(options(orgA, "severities")).containsExactly(
+                "CRITICAL 1", "IMPORTANT 0", "MODERATE 0", "LOW 0", "NONE 1");
+        assertThat(orgA.get("filteredCount")).isEqualTo(2);
+        assertThat(withoutDevices.get("filteredCount")).isEqualTo(0);
+        assertThat(options(withoutDevices, "severities")).containsExactly(
+                "CRITICAL 0", "IMPORTANT 0", "MODERATE 0", "LOW 0", "NONE 0");
+    }
+
+    @Test
+    void osUpdates_sortedByPublished_bothDirectionsWithTheUpdatesNotPublishedLast() {
+        // setup
+        storeUpdatesPublishedAndNot();
+
+        // execution
+        Page newestFirst = osUpdates(null, Map.of("field", "publishedAt", "direction", "DESC"), null, null);
+        Page oldestFirst = osUpdates(null, Map.of("field", "publishedAt", "direction", "ASC"), null, null);
+        Page withoutADirection = osUpdates(null, Map.of("field", "publishedAt"), null, null);
+
+        // verifications
+        assertThat(identifiers(newestFirst))
+                .containsExactly(CUMULATIVE, DRIVER, "not-published-2", "not-published-1", SAFARI);
+        assertThat(identifiers(oldestFirst))
+                .containsExactly(DRIVER, CUMULATIVE, SAFARI, "not-published-1", "not-published-2");
+        assertThat(identifiers(withoutADirection)).containsExactlyElementsOf(identifiers(newestFirst));
+        assertThat(newestFirst.nodes().subList(2, 5)).allSatisfy(node -> assertThat(node.get("publishedAt")).isNull());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"DESC", "ASC"})
+    void osUpdates_sortedByPublishedPageByPage_everyUpdateOnceInTheOrderOfTheWholeList(String direction) {
+        // setup
+        storeUpdatesPublishedAndNot();
+        Map<String, Object> sort = Map.of("field", "publishedAt", "direction", direction);
+        List<String> allAtOnce = identifiers(osUpdates(null, sort, null, null));
+
+        // execution
+        List<String> inPagesOfOne = identifiersPageByPage(sort, 1);
+        List<String> inPagesOfTwo = identifiersPageByPage(sort, 2);
+
+        // verifications
+        assertThat(allAtOnce).hasSize(5);
+        assertThat(inPagesOfOne).containsExactlyElementsOf(allAtOnce);
+        assertThat(inPagesOfTwo).containsExactlyElementsOf(allAtOnce);
+    }
+
+    @Test
+    void osUpdates_sortedByFirstSeenAscending_earliestSeenFirst() {
+        // setup
+
+        // execution
+        Page earliestSeenFirst = osUpdates(null, Map.of("field", "firstSeenAt", "direction", "ASC"), null, null);
+
+        // verifications
+        assertThat(identifiers(earliestSeenFirst)).containsExactly(SAFARI, DRIVER, CUMULATIVE);
+    }
+
+    @Test
+    void osUpdates_sortFieldTheListCannotSortBy_latestSeenFirstAsWithoutASort() {
+        // setup
+
+        // execution
+        Page page = osUpdates(null, Map.of("field", "displayName", "direction", "ASC"), null, null);
+
+        // verifications
+        assertThat(identifiers(page)).containsExactly(CUMULATIVE, DRIVER, SAFARI);
+    }
+
+    // CUMULATIVE is published on 2026-11-11; SAFARI has no date and the lowest id of the three without one.
+    private void storeUpdatesPublishedAndNot() {
+        osUpdateCollection().updateOne(new Document("tenantId", TENANT_ID).append("identifier", DRIVER),
+                new Document("$set", new Document("publishedAt", date("2026-10-01T10:00:00Z"))));
+        saveOsUpdate(osUpdate(TENANT_ID, "WINDOWS", "not-published-1", "Update without a date 1", OLDEST_SEEN));
+        saveOsUpdate(osUpdate(TENANT_ID, "WINDOWS", "not-published-2", "Update without a date 2", NEWEST_SEEN));
+        saveOsUpdate(osUpdate(OTHER_TENANT_ID, "WINDOWS", "not-published-of-tenant-b", "Update of tenant b",
+                NEWEST_SEEN));
+    }
+
     private Page osUpdates(Map<String, Object> filter, Integer first, String after) {
+        return osUpdates(filter, null, first, after);
+    }
+
+    private Page osUpdates(Map<String, Object> filter, Map<String, Object> sort, Integer first, String after) {
         Map<String, Object> variables = new HashMap<>();
         variables.put("filter", filter);
+        variables.put("sort", sort);
         variables.put("first", first);
         variables.put("after", after);
         return page(data(OS_UPDATES, variables).get("osUpdates"));
+    }
+
+    private Map<String, Object> osUpdateFilters(Map<String, Object> filter) {
+        Map<String, Object> variables = new HashMap<>();
+        variables.put("filter", filter);
+        return map(data(OS_UPDATE_FILTERS, variables).get("osUpdateFilters"));
+    }
+
+    // Value and count of every option, in the order they came in.
+    private static List<String> options(Map<String, Object> osUpdateFilters, String field) {
+        return list(osUpdateFilters.get(field)).stream()
+                .peek(option -> assertThat(option.get("label")).isEqualTo(option.get("value")))
+                .map(option -> option.get("value") + " " + option.get("count"))
+                .toList();
+    }
+
+    private List<String> identifiersPageByPage(Map<String, Object> sort, int pageSize) {
+        List<String> identifiers = new ArrayList<>();
+        String after = null;
+        boolean hasNextPage = true;
+        while (hasNextPage) {
+            Page page = osUpdates(null, sort, pageSize, after);
+            identifiers.addAll(identifiers(page));
+            hasNextPage = page.hasNextPage();
+            after = page.endCursor();
+        }
+        return identifiers;
     }
 
     private Map<String, Object> osUpdate(String id) {

@@ -6,11 +6,13 @@ import com.openframe.api.dto.GenericQueryResult;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateFilterInput;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateSeverityFilter;
 import com.openframe.api.dto.shared.CursorCodec;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.PageInfo;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdateClassification;
+import com.openframe.data.document.rmm.osupdate.OsUpdateSeverity;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateFilter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -37,11 +39,16 @@ class OsUpdateGraphQLMapperTest {
         OsUpdateFilterInput input = OsUpdateFilterInput.builder()
                 .platform(OsPlatform.WINDOWS)
                 .classifications(List.of(OsUpdateClassification.SECURITY))
+                .severities(List.of(OsUpdateSeverityFilter.CRITICAL, OsUpdateSeverityFilter.NONE,
+                        OsUpdateSeverityFilter.IMPORTANT, OsUpdateSeverityFilter.MODERATE, OsUpdateSeverityFilter.LOW))
                 .search("KB5051987")
                 .build();
         OsUpdateFilter expected = OsUpdateFilter.builder()
                 .platform(OsPlatform.WINDOWS)
                 .classifications(List.of(OsUpdateClassification.SECURITY))
+                .severities(List.of(OsUpdateSeverity.CRITICAL, OsUpdateSeverity.IMPORTANT, OsUpdateSeverity.MODERATE,
+                        OsUpdateSeverity.LOW))
+                .withoutSeverity(true)
                 .search("KB5051987")
                 .build();
 
@@ -50,6 +57,33 @@ class OsUpdateGraphQLMapperTest {
 
         // verifications
         assertThat(osUpdateFilter).isEqualTo(expected);
+    }
+
+    @Test
+    void toOsUpdateFilter_inputWithoutSeverities_noSeverityAskedFor() {
+        // setup
+        OsUpdateFilterInput input = OsUpdateFilterInput.builder().search("KB5051987").build();
+
+        // execution
+        OsUpdateFilter osUpdateFilter = mapper.toOsUpdateFilter(input);
+
+        // verifications
+        assertThat(osUpdateFilter.getSeverities()).isEmpty();
+        assertThat(osUpdateFilter.isWithoutSeverity()).isFalse();
+    }
+
+    @Test
+    void toOsUpdateFilter_onlyNone_theUpdatesWithoutASeverityAndNoStoredSeverity() {
+        // setup
+        OsUpdateFilterInput input =
+                OsUpdateFilterInput.builder().severities(List.of(OsUpdateSeverityFilter.NONE)).build();
+
+        // execution
+        OsUpdateFilter osUpdateFilter = mapper.toOsUpdateFilter(input);
+
+        // verifications
+        assertThat(osUpdateFilter.getSeverities()).isEmpty();
+        assertThat(osUpdateFilter.isWithoutSeverity()).isTrue();
     }
 
     @Test

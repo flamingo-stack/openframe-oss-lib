@@ -8,13 +8,18 @@ import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsVersionBuild;
 import com.openframe.data.repository.rmm.osupdate.OsVersionBuildCount;
 import com.openframe.data.repository.rmm.osupdate.OsVersionDeviceCounts;
+import com.openframe.data.repository.rmm.osupdate.OsVersionProductNameCount;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 import static org.apache.commons.lang3.StringUtils.isBlank;
+import static org.apache.commons.lang3.StringUtils.isNotBlank;
 
 @Component
 @ConditionalOnProperty(name = "openframe.rmm.os-update.enabled", havingValue = "true")
@@ -37,6 +42,7 @@ public class OsVersionResponseMapper {
         return OsVersionResponse.builder()
                 .osVersion(osVersionDeviceCounts.getOsVersion())
                 .deviceCount(Math.toIntExact(deviceCount))
+                .osProductNames(toOsProductNames(osVersionDeviceCounts.getOsVersionProductNameCounts()))
                 .devicesBehindCount(toDevicesBehindCount(osVersionBuildCounts, osVersionBuild))
                 .currentBuild(toCurrentBuild(latestBuild, homeAndProWindowsRelease, enterpriseWindowsRelease))
                 .endOfSupportAt(endOfSupportAt)
@@ -60,6 +66,21 @@ public class OsVersionResponseMapper {
                 .supportEnded(toSupportEnded(endOfSupportAt, today))
                 .cursor(cursor)
                 .build();
+    }
+
+    // The name most devices run first, the same number of devices by name. A device without a product name adds
+    // nothing.
+    private static List<String> toOsProductNames(List<OsVersionProductNameCount> osVersionProductNameCounts) {
+        Map<String, Long> deviceCountByOsProductName = osVersionProductNameCounts.stream()
+                .filter(osVersionProductNameCount -> isNotBlank(osVersionProductNameCount.getOsProductName()))
+                .collect(Collectors.groupingBy(OsVersionProductNameCount::getOsProductName,
+                        Collectors.summingLong(OsVersionProductNameCount::getDeviceCount)));
+        Comparator<Map.Entry<String, Long>> mostDevicesFirst =
+                Map.Entry.<String, Long>comparingByValue().reversed().thenComparing(Map.Entry.comparingByKey());
+        return deviceCountByOsProductName.entrySet().stream()
+                .sorted(mostDevicesFirst)
+                .map(Map.Entry::getKey)
+                .toList();
     }
 
     // A device without a reported build is not counted: it is not known to be behind.

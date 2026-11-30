@@ -10,6 +10,7 @@ import com.openframe.data.document.rmm.osupdate.DeviceOsPendingUpdate;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsPendingUpdateRepository;
+import com.openframe.data.repository.rmm.osupdate.FailedOsUpdateInstall;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceCount;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateIdentifiersOfPlatform;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateRepository;
@@ -72,6 +73,35 @@ public class DeviceOsPendingUpdateService {
                 .toList();
         return deviceOsPendingUpdateRepository.countDevicesByIdentifierOnMachines(
                 platform, identifiers, manageableScopeMachineIds, tenantId);
+    }
+
+    // Of the failed installs, the ones whose update the device still lists as pending. Devices we cannot manage
+    // are not counted.
+    public List<OsUpdateDeviceCount> countStillPendingDevicesByIdentifier(
+            OsPlatform platform, List<FailedOsUpdateInstall> failedOsUpdateInstalls) {
+        Set<String> notManageableMachineIds = new HashSet<>(deviceOsStateService.listNotManageableMachineIds());
+        Map<String, Set<String>> failedMachineIdsByIdentifier = failedOsUpdateInstalls.stream()
+                .filter(failedOsUpdateInstall -> !notManageableMachineIds.contains(failedOsUpdateInstall.getMachineId()))
+                .collect(Collectors.groupingBy(FailedOsUpdateInstall::getIdentifier,
+                        Collectors.mapping(FailedOsUpdateInstall::getMachineId, Collectors.toSet())));
+        if (failedMachineIdsByIdentifier.isEmpty()) {
+            return List.of();
+        }
+        Set<String> failedMachineIds = failedMachineIdsByIdentifier.values().stream()
+                .flatMap(Set::stream)
+                .collect(Collectors.toSet());
+        String tenantId = tenantIdProvider.getTenantId();
+        Set<String> failedIdentifiers = failedMachineIdsByIdentifier.keySet();
+        List<DeviceOsPendingUpdate> pendingUpdates =
+                deviceOsPendingUpdateRepository.findByTenantIdAndPlatformAndIdentifierInAndMachineIdIn(
+                        tenantId, platform, failedIdentifiers, failedMachineIds);
+        Map<String, Long> pendingDeviceCountByIdentifier = pendingUpdates.stream()
+                .filter(pendingUpdate -> failedMachineIdsByIdentifier.get(pendingUpdate.getIdentifier())
+                        .contains(pendingUpdate.getMachineId()))
+                .collect(Collectors.groupingBy(DeviceOsPendingUpdate::getIdentifier, Collectors.counting()));
+        return pendingDeviceCountByIdentifier.entrySet().stream()
+                .map(identifierCount -> new OsUpdateDeviceCount(identifierCount.getKey(), identifierCount.getValue()))
+                .toList();
     }
 
     public List<OsUpdateIdentifiersOfPlatform> listIdentifiersByPlatform(List<String> machineIds) {

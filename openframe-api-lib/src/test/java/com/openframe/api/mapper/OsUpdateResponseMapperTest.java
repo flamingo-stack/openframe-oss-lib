@@ -2,7 +2,10 @@ package com.openframe.api.mapper;
 
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceStatus;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateFilterOption;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateFilters;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateSeverityFilter;
 import com.openframe.data.document.rmm.osupdate.DeviceOsPendingUpdate;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
@@ -11,10 +14,12 @@ import com.openframe.data.document.rmm.osupdate.OsUpdateRebootBehavior;
 import com.openframe.data.document.rmm.osupdate.OsUpdateSeverity;
 import com.openframe.data.document.rmm.osupdate.OsUpdateType;
 import com.openframe.data.repository.rmm.osupdate.InstalledOsUpdateDevice;
+import com.openframe.data.repository.rmm.osupdate.OsUpdateOptionCount;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -151,5 +156,60 @@ class OsUpdateResponseMapperTest {
 
         // verifications
         assertThat(response).isEqualTo(expected);
+    }
+
+    @Test
+    void toOsUpdateFilters_countsOfSomeValues_everyValueIsAnOptionInEnumOrderWithZeroForTheRest() {
+        // setup
+        List<OsUpdateOptionCount> classificationCounts = List.of(
+                new OsUpdateOptionCount("DRIVER", 1), new OsUpdateOptionCount("SECURITY", 3),
+                new OsUpdateOptionCount(null, 4));
+        List<OsUpdateOptionCount> severityCounts = List.of(
+                new OsUpdateOptionCount(null, 3), new OsUpdateOptionCount("CRITICAL", 5));
+
+        // execution
+        OsUpdateFilters osUpdateFilters = mapper.toOsUpdateFilters(classificationCounts, severityCounts, 6L);
+
+        // verifications
+        assertThat(osUpdateFilters.getClassifications()).containsExactly(
+                option("SECURITY", 3), option("QUALITY", 0), option("PREVIEW", 0), option("OS_VERSION", 0),
+                option("DRIVER", 1), option("OTHER", 0));
+        assertThat(osUpdateFilters.getSeverities()).containsExactly(
+                option("CRITICAL", 5), option("IMPORTANT", 0), option("MODERATE", 0), option("LOW", 0),
+                option("NONE", 3));
+        assertThat(osUpdateFilters.getFilteredCount()).isEqualTo(6);
+    }
+
+    @Test
+    void toOsUpdateFilters_noCounts_everyOptionWithZero() {
+        // setup
+
+        // execution
+        OsUpdateFilters osUpdateFilters = mapper.toOsUpdateFilters(List.of(), List.of(), 0L);
+
+        // verifications
+        assertThat(osUpdateFilters.getClassifications()).hasSize(6).allSatisfy(
+                filterOption -> assertThat(filterOption.getCount()).isZero());
+        assertThat(osUpdateFilters.getSeverities()).hasSize(5).allSatisfy(
+                filterOption -> assertThat(filterOption.getCount()).isZero());
+        assertThat(osUpdateFilters.getFilteredCount()).isZero();
+    }
+
+    @Test
+    void toOsUpdateFilters_severityOptions_eachIsAValueTheSeverityFilterTakesBack() {
+        // setup
+
+        // execution
+        OsUpdateFilters osUpdateFilters = mapper.toOsUpdateFilters(List.of(), List.of(), 0L);
+
+        // verifications
+        assertThat(osUpdateFilters.getSeverities())
+                .extracting(OsUpdateFilterOption::getValue)
+                .containsExactlyElementsOf(
+                        Arrays.stream(OsUpdateSeverityFilter.values()).map(OsUpdateSeverityFilter::name).toList());
+    }
+
+    private static OsUpdateFilterOption option(String value, int count) {
+        return OsUpdateFilterOption.builder().value(value).label(value).count(count).build();
     }
 }
