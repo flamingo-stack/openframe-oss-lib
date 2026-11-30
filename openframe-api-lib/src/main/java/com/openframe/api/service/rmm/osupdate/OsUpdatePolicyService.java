@@ -1,16 +1,24 @@
 package com.openframe.api.service.rmm.osupdate;
 
-import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyCommand;
+import com.openframe.api.dto.CountedGenericQueryResult;
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyInput;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyResponse;
+import com.openframe.api.dto.shared.CursorPaginationCriteria;
+import com.openframe.api.dto.shared.SortInput;
+import com.openframe.api.exception.OsUpdatePolicyConflictException;
 import com.openframe.api.exception.OsUpdatePolicyNotFoundException;
 import com.openframe.api.mapper.OsUpdatePolicyResponseMapper;
 import com.openframe.api.service.device.DeviceService;
 import com.openframe.audit.Audited;
+import com.openframe.data.document.device.Machine;
+import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
+import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdatePolicyRepository;
 import com.openframe.data.service.TenantIdProvider;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -28,8 +36,10 @@ public class OsUpdatePolicyService {
     private final TenantIdProvider tenantIdProvider;
     private final OsUpdatePolicyRepository osUpdatePolicyRepository;
     private final OsUpdatePolicyValidator osUpdatePolicyValidator;
+    private final OsUpdatePolicyDeviceChecker osUpdatePolicyDeviceChecker;
     private final OsUpdatePolicyResponseMapper osUpdatePolicyResponseMapper;
     private final DeviceService deviceService;
+    private final DeviceOsStateRepository deviceOsStateRepository;
 
     public List<OsUpdatePolicyResponse> listPolicies() {
         return findPolicies().stream().map(osUpdatePolicyResponseMapper::toResponse).toList();
@@ -50,26 +60,36 @@ public class OsUpdatePolicyService {
                 .orElse(null);
     }
 
-    @Audited(action = OS_UPDATE_POLICY_CREATE, targetId = "#result.id", targetName = "#osUpdatePolicyCommand.name")
-    public OsUpdatePolicyResponse createPolicy(OsUpdatePolicyCommand osUpdatePolicyCommand) {
-        osUpdatePolicyValidator.validate(osUpdatePolicyCommand, findPolicies());
+    public CountedGenericQueryResult<Machine> queryAssignableDevices(CursorPaginationCriteria cursorPaginationCriteria,
+                                                                     String search, SortInput sortInput) {
+        String tenantId = tenantIdProvider.getTenantId();
+        List<DeviceOsState> deviceOsStates = deviceOsStateRepository.findByTenantId(tenantId);
+        List<OsUpdatePolicy> osUpdatePolicies = findPolicies();
+        List<String> assignableMachineIds =
+                osUpdatePolicyDeviceChecker.selectAssignableMachineIds(deviceOsStates, osUpdatePolicies);
+        return deviceService.queryDevicesAmong(assignableMachineIds, null, cursorPaginationCriteria, search, sortInput);
+    }
+
+    @Audited(action = OS_UPDATE_POLICY_CREATE, targetId = "#result.id", targetName = "#osUpdatePolicyInput.name")
+    public OsUpdatePolicyResponse createPolicy(OsUpdatePolicyInput osUpdatePolicyInput) {
+        validate(osUpdatePolicyInput, List.of(), findPolicies());
         Instant now = Instant.now();
         OsUpdatePolicy osUpdatePolicy = OsUpdatePolicy.builder()
                 .tenantId(tenantIdProvider.getTenantId())
                 .createdAt(now)
                 .build();
-        return save(osUpdatePolicy, osUpdatePolicyCommand, now);
+        return save(osUpdatePolicy, osUpdatePolicyInput, now);
     }
 
     // Replaces the policy as a whole.
     @Audited(action = OS_UPDATE_POLICY_UPDATE, targetId = "#id")
-    public OsUpdatePolicyResponse updatePolicy(String id, OsUpdatePolicyCommand osUpdatePolicyCommand) {
+    public OsUpdatePolicyResponse updatePolicy(String id, OsUpdatePolicyInput osUpdatePolicyInput) {
         OsUpdatePolicy osUpdatePolicy = requirePolicy(id);
-        List<OsUpdatePolicy> otherOsUpdatePolicies = findPolicies().stream()
-                .filter(other -> !other.getId().equals(id))
-                .toList();
-        osUpdatePolicyValidator.validate(osUpdatePolicyCommand, otherOsUpdatePolicies);
-        return save(osUpdatePolicy, osUpdatePolicyCommand, Instant.now());
+        List<OsUpdatePolicy> otherOsUpdatePolicies = findOtherPolicies(id);
+        List<String> storedMachineIds = osUpdatePolicy.getMachineIds() == null
+                ? List.of() : osUpdatePolicy.getMachineIds();
+        validate(osUpdatePolicyInput, storedMachineIds, otherOsUpdatePolicies);
+        return save(osUpdatePolicy, osUpdatePolicyInput, Instant.now());
     }
 
     @Audited(action = OS_UPDATE_POLICY_DELETE, targetId = "#id")
@@ -77,12 +97,64 @@ public class OsUpdatePolicyService {
         osUpdatePolicyRepository.delete(requirePolicy(id));
     }
 
-    private OsUpdatePolicyResponse save(OsUpdatePolicy osUpdatePolicy, OsUpdatePolicyCommand osUpdatePolicyCommand,
+    private OsUpdatePolicyResponse save(OsUpdatePolicy osUpdatePolicy, OsUpdatePolicyInput osUpdatePolicyInput,
                                         Instant now) {
-        osUpdatePolicy.setName(osUpdatePolicyCommand.getName());
-        osUpdatePolicy.setMachineIds(osUpdatePolicyCommand.getMachineIds());
+        Long restartDeadlineSeconds = osUpdatePolicyInput.getRestartDeadlineSeconds();
+        // The countdown runs at the deadline: without a deadline it is not kept.
+        Integer restartCountdownSeconds =
+                restartDeadlineSeconds == null ? null : osUpdatePolicyInput.getRestartCountdownSeconds();
+        osUpdatePolicy.setName(osUpdatePolicyInput.getName());
+        osUpdatePolicy.setEnabled(osUpdatePolicyInput.isEnabled());
+        osUpdatePolicy.setRestartDeadlineSeconds(restartDeadlineSeconds);
+        osUpdatePolicy.setRestartCountdownSeconds(restartCountdownSeconds);
+        osUpdatePolicy.setInstallWindow(osUpdatePolicyInput.getInstallWindow());
+        osUpdatePolicy.setDaysAfterRelease(osUpdatePolicyInput.getDaysAfterRelease());
+        osUpdatePolicy.setSecurityOnly(osUpdatePolicyInput.isSecurityOnly());
+        osUpdatePolicy.setIncidentSettings(osUpdatePolicyInput.getIncidentSettings());
+        osUpdatePolicy.setMachineIds(osUpdatePolicyInput.getMachineIds());
         osUpdatePolicy.setUpdatedAt(now);
-        return osUpdatePolicyResponseMapper.toResponse(osUpdatePolicyRepository.save(osUpdatePolicy));
+        OsUpdatePolicy savedOsUpdatePolicy = saveUnlessDeviceTaken(osUpdatePolicy);
+        return osUpdatePolicyResponseMapper.toResponse(savedOsUpdatePolicy);
+    }
+
+    // The validator reads the other policies before the save; a policy saved in between is caught by the
+    // unique index on the devices.
+    private OsUpdatePolicy saveUnlessDeviceTaken(OsUpdatePolicy osUpdatePolicy) {
+        try {
+            return osUpdatePolicyRepository.save(osUpdatePolicy);
+        } catch (DuplicateKeyException duplicateKeyException) {
+            String id = osUpdatePolicy.getId();
+            List<String> machineIds = osUpdatePolicy.getMachineIds();
+            List<OsUpdatePolicy> otherOsUpdatePolicies = findOtherPolicies(id);
+            osUpdatePolicyValidator.verifyNoDeviceOfAnotherPolicy(machineIds, otherOsUpdatePolicies);
+            throw new OsUpdatePolicyConflictException("Another policy already names one of the devices");
+        }
+    }
+
+    // A device the stored policy already names stays, whatever became of it since: only the added ones are checked.
+    private void validate(OsUpdatePolicyInput osUpdatePolicyInput, List<String> storedMachineIds,
+                          List<OsUpdatePolicy> otherOsUpdatePolicies) {
+        List<String> machineIds = osUpdatePolicyInput.getMachineIds() == null
+                ? List.of() : osUpdatePolicyInput.getMachineIds();
+        List<String> addedMachineIds = machineIds.stream()
+                .filter(machineId -> !storedMachineIds.contains(machineId))
+                .toList();
+        List<Machine> addedMachines = List.of();
+        List<DeviceOsState> addedDeviceOsStates = List.of();
+        if (!addedMachineIds.isEmpty()) {
+            String tenantId = tenantIdProvider.getTenantId();
+            addedMachines = deviceService.findByMachineIds(addedMachineIds);
+            addedDeviceOsStates = deviceOsStateRepository.findByTenantIdAndMachineIdIn(tenantId, addedMachineIds);
+        }
+        osUpdatePolicyValidator.validate(
+                osUpdatePolicyInput, otherOsUpdatePolicies, addedMachineIds, addedMachines, addedDeviceOsStates);
+    }
+
+    // id null = a policy that is not stored yet: every policy is another one.
+    private List<OsUpdatePolicy> findOtherPolicies(String id) {
+        return findPolicies().stream()
+                .filter(other -> !other.getId().equals(id))
+                .toList();
     }
 
     private List<OsUpdatePolicy> findPolicies() {

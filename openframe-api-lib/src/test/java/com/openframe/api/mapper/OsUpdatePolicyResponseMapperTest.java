@@ -1,5 +1,9 @@
 package com.openframe.api.mapper;
 
+import java.time.DayOfWeek;
+import com.openframe.data.document.rmm.osupdate.OsUpdateIncidentSettings;
+import com.openframe.data.document.rmm.osupdate.OsUpdateIncidentSeverity;
+import com.openframe.data.document.rmm.osupdate.OsUpdateInstallWindow;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyResponse;
 import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
 import org.junit.jupiter.api.Test;
@@ -17,11 +21,22 @@ class OsUpdatePolicyResponseMapperTest {
     private final OsUpdatePolicyResponseMapper osUpdatePolicyResponseMapper = new OsUpdatePolicyResponseMapper();
 
     @Test
-    void toResponse_policy_itsIdNameDevicesAndDates() {
+    void toResponse_policy_itsIdNameSettingsDevicesAndDates() {
         // setup
+        OsUpdateInstallWindow installWindow = OsUpdateInstallWindow.builder()
+                .daysOfWeek(List.of(DayOfWeek.SATURDAY)).fromTime("22:00").toTime("06:00").build();
+        OsUpdateIncidentSettings incidentSettings = OsUpdateIncidentSettings.builder()
+                .createIncident(true).severity(OsUpdateIncidentSeverity.HIGH).createTicket(true).build();
         OsUpdatePolicy osUpdatePolicy = OsUpdatePolicy.builder()
                 .id("policy-1")
                 .name("Servers")
+                .enabled(true)
+                .restartDeadlineSeconds(86_400L)
+                .restartCountdownSeconds(300)
+                .installWindow(installWindow)
+                .daysAfterRelease(7)
+                .securityOnly(true)
+                .incidentSettings(incidentSettings)
                 .machineIds(List.of("machine-1", "machine-2"))
                 .createdAt(CREATED_AT)
                 .updatedAt(UPDATED_AT)
@@ -33,8 +48,31 @@ class OsUpdatePolicyResponseMapperTest {
         // verifications
         assertThat(response.getId()).isEqualTo("policy-1");
         assertThat(response.getName()).isEqualTo("Servers");
+        assertThat(response.isEnabled()).isTrue();
+        assertThat(response.getRestartDeadlineSeconds()).isEqualTo(86_400L);
+        assertThat(response.getRestartCountdownSeconds()).isEqualTo(300);
+        assertThat(response.getInstallWindow()).isEqualTo(installWindow);
+        assertThat(response.getDaysAfterRelease()).isEqualTo(7);
+        assertThat(response.isSecurityOnly()).isTrue();
+        assertThat(response.getIncidentSettings()).isEqualTo(incidentSettings);
         assertThat(response.getMachineIds()).containsExactly("machine-1", "machine-2");
         assertThat(response.getCreatedAt()).isEqualTo(CREATED_AT);
         assertThat(response.getUpdatedAt()).isEqualTo(UPDATED_AT);
+    }
+
+    @Test
+    void toResponse_policyOfTheOldShapeWithoutADeviceList_noDevicesAndTheSettingsOff() {
+        // setup
+        OsUpdatePolicy oldShapePolicy = OsUpdatePolicy.builder().id("policy-1").name("Servers").build();
+
+        // execution
+        OsUpdatePolicyResponse response = osUpdatePolicyResponseMapper.toResponse(oldShapePolicy);
+
+        // verifications
+        assertThat(response.getMachineIds()).isEmpty();
+        assertThat(response.isEnabled()).isFalse();
+        assertThat(response.getRestartDeadlineSeconds()).isNull();
+        assertThat(response.getInstallWindow()).isNull();
+        assertThat(response.getIncidentSettings()).isEqualTo(new OsUpdateIncidentSettings());
     }
 }
