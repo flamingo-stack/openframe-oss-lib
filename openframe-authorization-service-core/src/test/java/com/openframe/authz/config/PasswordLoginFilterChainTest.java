@@ -139,15 +139,16 @@ class PasswordLoginFilterChainTest {
     }
 
     /**
-     * The tenant filter never creates a session; the login page gets its tenant into one only because rendering
-     * the form loads the CSRF token, and the token lives in the session. A token kept elsewhere (a cookie) would
-     * leave the page without a session, and the form POST that follows would not know its tenant. A fresh
-     * context: the other tests' {@code csrf()} post-processor swaps the shared CSRF filter's repository.
+     * The login page's session rests on the CSRF token living in the session (Spring's default repository; none is
+     * configured): loading the token creates the session, and the tenant filter writes the tenant into it. This test
+     * loads the token itself, so it guards the repository, not the page; {@link LoginPageSessionTest} renders the
+     * real page. A fresh context: the other tests' {@code csrf()} post-processor swaps the shared CSRF filter's
+     * repository.
      */
     @Test
     @DirtiesContext(methodMode = DirtiesContext.MethodMode.BEFORE_METHOD)
-    @DisplayName("Given a tenant's login page, when the form's CSRF token is rendered, then a session holding the tenant is created")
-    void tenantLoginPage_csrfTokenCreatesSessionWithTenant() throws Exception {
+    @DisplayName("Given the production chain, when a CSRF token is loaded for a tenant request, then it is stored in a session that holds the tenant")
+    void csrfToken_isStoredInSessionHoldingTenant() throws Exception {
         Filter renderCsrfToken = (request, response, chain) -> {
             ((CsrfToken) request.getAttribute(CsrfToken.class.getName())).getToken();
             chain.doFilter(request, response);
