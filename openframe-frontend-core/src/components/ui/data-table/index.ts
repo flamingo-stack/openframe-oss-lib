@@ -68,6 +68,8 @@ export {
   tableMetaRowLayout,
 } from './data-table-meta-row';
 export { useDataTable } from './use-data-table';
+export { DataTableExpandAllToggle, DataTableRowExpander, rowTreeOf } from './data-table-row-tree';
+export type { DataTableRowTree } from './data-table-row-tree';
 export {
   DATA_TABLE_ROW_FRAME_CLASS,
   ROW_HEIGHT_DESKTOP,
