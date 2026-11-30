@@ -32,4 +32,16 @@ class PinotConfigInitializerWiringTest {
             assertThat(names).containsExactlyInAnyOrder("devices", "logs");
         });
     }
+
+    @Test
+    void context_auditOn_registersTheAuditEventsTable() {
+        contextRunner.withPropertyValues("openframe.audit.enabled=true").run(context ->
+                assertThat(context).hasBean("auditEventsPinotTable"));
+    }
+
+    @Test
+    void context_auditOff_registersNoAuditEventsTable() {
+        contextRunner.withPropertyValues("openframe.audit.enabled=false").run(context ->
+                assertThat(context).doesNotHaveBean("auditEventsPinotTable"));
+    }
 }
