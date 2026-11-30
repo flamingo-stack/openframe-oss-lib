@@ -277,7 +277,7 @@ class OsUpdatePolicyValidatorTest {
     }
 
     @Test
-    void validate_devicesThePolicyCannotTake_eachRefusedWithItsOwnReason() {
+    void validate_devicesThePolicyCannotTake_oneRefusalNamingThem() {
         // setup
         List<String> machineIds = List.of("machine-1", "machine-2", "machine-3", "machine-4", "machine-5",
                 "machine-6", "machine-7");
@@ -302,11 +302,8 @@ class OsUpdatePolicyValidatorTest {
                 .extracting(ValidationException::getFieldErrors)
                 .satisfies(fieldErrors -> assertThat(fieldErrors)
                         .extracting(ValidationException.FieldError::field, ValidationException.FieldError::message)
-                        .containsExactly(
-                                tuple("machineIds", "names unknown devices: machine-2, machine-3"),
-                                tuple("machineIds", "names devices that sent no OS report yet: machine-4"),
-                                tuple("machineIds", "names devices that are not Windows: machine-5"),
-                                tuple("machineIds", "names devices that are not manageable: machine-6, machine-7")));
+                        .containsExactly(tuple("machineIds", "names devices a policy cannot take: "
+                                + "machine-2, machine-3, machine-4, machine-5, machine-6, machine-7")));
     }
 
     @Test

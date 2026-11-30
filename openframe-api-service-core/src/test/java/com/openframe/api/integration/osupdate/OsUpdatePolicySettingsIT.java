@@ -217,7 +217,7 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
     }
 
     @Test
-    void policyNamingDevicesItCannotTake_refusedNamingEachWithItsReason() {
+    void policyNamingDevicesItCannotTake_refusedNamingThem() {
         // setup
         Map<String, Object> input = input("Servers", FIRST_MACHINE_ID, UNKNOWN_MACHINE_ID, DELETED_MACHINE_ID,
                 OTHER_TENANT_MACHINE_ID, MAC_MACHINE_ID, NOT_MANAGEABLE_MACHINE_ID, NO_REPORT_MACHINE_ID);
@@ -227,11 +227,9 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
 
         // verifications
         assertError(created, "VALIDATION_ERROR",
-                "machineIds names unknown devices: %s, %s, %s"
-                        .formatted(UNKNOWN_MACHINE_ID, DELETED_MACHINE_ID, OTHER_TENANT_MACHINE_ID),
-                "machineIds names devices that sent no OS report yet: " + NO_REPORT_MACHINE_ID,
-                "machineIds names devices that are not Windows: " + MAC_MACHINE_ID,
-                "machineIds names devices that are not manageable: " + NOT_MANAGEABLE_MACHINE_ID);
+                "machineIds names devices a policy cannot take: %s, %s, %s, %s, %s, %s"
+                        .formatted(UNKNOWN_MACHINE_ID, DELETED_MACHINE_ID, OTHER_TENANT_MACHINE_ID,
+                                MAC_MACHINE_ID, NOT_MANAGEABLE_MACHINE_ID, NO_REPORT_MACHINE_ID));
         assertThat(mongoTemplate.getCollection(POLICIES).countDocuments()).isZero();
     }
 

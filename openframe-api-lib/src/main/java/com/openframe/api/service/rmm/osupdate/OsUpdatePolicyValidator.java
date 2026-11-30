@@ -1,6 +1,5 @@
 package com.openframe.api.service.rmm.osupdate;
 
-import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyDeviceCheckResult;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyInput;
 import com.openframe.api.exception.OsUpdatePolicyConflictException;
 import com.openframe.core.exception.ValidationException;
@@ -19,7 +18,6 @@ import java.time.DayOfWeek;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -54,12 +52,13 @@ public class OsUpdatePolicyValidator {
         validateIncidentSettings(osUpdatePolicyInput.getIncidentSettings(), fieldErrors);
         validateMachineIds(osUpdatePolicyInput, fieldErrors);
         throwIfNotValid(fieldErrors);
+        verifyNoDeviceOfAnotherPolicy(addedMachineIds, otherOsUpdatePolicies);
         validateAddedDevices(addedMachineIds, addedMachines, addedDeviceOsStates, otherOsUpdatePolicies);
     }
 
     // A policy is refused when a device would be named by it and by another policy: nobody could say which of
     // the two applies.
-    public void verifyNoDeviceOfAnotherPolicy(List<String> machineIds,
+    public void verifyNoDeviceOfAnotherPolicy(Collection<String> machineIds,
                                               Collection<OsUpdatePolicy> otherOsUpdatePolicies) {
         otherOsUpdatePolicies.stream()
                 .map(other -> findConflict(machineIds, other))
@@ -73,39 +72,17 @@ public class OsUpdatePolicyValidator {
     private void validateAddedDevices(Collection<String> addedMachineIds, Collection<Machine> addedMachines,
                                       Collection<DeviceOsState> addedDeviceOsStates,
                                       Collection<OsUpdatePolicy> otherOsUpdatePolicies) {
-        Map<String, OsUpdatePolicyDeviceCheckResult> resultByMachineId = osUpdatePolicyDeviceChecker.checkDevices(
+        List<String> assignableMachineIds = osUpdatePolicyDeviceChecker.selectAssignableMachineIdsAmong(
                 addedMachineIds, addedMachines, addedDeviceOsStates, otherOsUpdatePolicies);
-        List<String> machineIdsInAnotherPolicy =
-                machineIdsWith(OsUpdatePolicyDeviceCheckResult.IN_ANOTHER_POLICY, resultByMachineId);
-        verifyNoDeviceOfAnotherPolicy(machineIdsInAnotherPolicy, otherOsUpdatePolicies);
-        List<String> unknownMachineIds = machineIdsWith(OsUpdatePolicyDeviceCheckResult.UNKNOWN, resultByMachineId);
-        List<String> notReportedMachineIds =
-                machineIdsWith(OsUpdatePolicyDeviceCheckResult.NO_OS_REPORT, resultByMachineId);
-        List<String> notWindowsMachineIds =
-                machineIdsWith(OsUpdatePolicyDeviceCheckResult.NOT_WINDOWS, resultByMachineId);
-        List<String> notManageableMachineIds =
-                machineIdsWith(OsUpdatePolicyDeviceCheckResult.NOT_MANAGEABLE, resultByMachineId);
-        List<ValidationException.FieldError> fieldErrors = new ArrayList<>();
-        addDevicesError(fieldErrors, "names unknown devices: ", unknownMachineIds);
-        addDevicesError(fieldErrors, "names devices that sent no OS report yet: ", notReportedMachineIds);
-        addDevicesError(fieldErrors, "names devices that are not Windows: ", notWindowsMachineIds);
-        addDevicesError(fieldErrors, "names devices that are not manageable: ", notManageableMachineIds);
-        throwIfNotValid(fieldErrors);
-    }
-
-    private List<String> machineIdsWith(OsUpdatePolicyDeviceCheckResult osUpdatePolicyDeviceCheckResult,
-                                        Map<String, OsUpdatePolicyDeviceCheckResult> resultByMachineId) {
-        return resultByMachineId.entrySet().stream()
-                .filter(entry -> entry.getValue() == osUpdatePolicyDeviceCheckResult)
-                .map(Map.Entry::getKey)
+        List<String> refusedMachineIds = addedMachineIds.stream()
+                .filter(machineId -> !assignableMachineIds.contains(machineId))
                 .toList();
-    }
-
-    private void addDevicesError(List<ValidationException.FieldError> fieldErrors, String reason,
-                                 List<String> machineIds) {
-        if (!machineIds.isEmpty()) {
-            fieldErrors.add(new ValidationException.FieldError("machineIds", reason + describeDevices(machineIds)));
+        if (refusedMachineIds.isEmpty()) {
+            return;
         }
+        String message = "names devices a policy cannot take: " + describeDevices(refusedMachineIds);
+        ValidationException.FieldError fieldError = new ValidationException.FieldError("machineIds", message);
+        throwIfNotValid(List.of(fieldError));
     }
 
     // GraphQL answers with the message alone, so the message lists what is wrong.
@@ -209,7 +186,7 @@ public class OsUpdatePolicyValidator {
         }
     }
 
-    private Optional<String> findConflict(List<String> machineIds, OsUpdatePolicy other) {
+    private Optional<String> findConflict(Collection<String> machineIds, OsUpdatePolicy other) {
         List<String> otherMachineIds = machineIdsOf(other);
         List<String> sharedMachineIds = machineIds.stream()
                 .filter(otherMachineIds::contains)
