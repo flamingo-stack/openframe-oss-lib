@@ -6,7 +6,6 @@ import com.openframe.api.exception.OsUpdatePolicyConflictException;
 import com.openframe.api.exception.OsUpdatePolicyNotFoundException;
 import com.openframe.api.mapper.OsUpdatePolicyResponseMapper;
 import com.openframe.api.service.device.DeviceService;
-import com.openframe.core.exception.ValidationException;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.rmm.osupdate.OsUpdateInstallWindow;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
@@ -53,6 +52,7 @@ class OsUpdatePolicyServiceTest {
     @Mock private TenantIdProvider tenantIdProvider;
     @Mock private OsUpdatePolicyRepository osUpdatePolicyRepository;
     @Mock private OsUpdatePolicyValidator osUpdatePolicyValidator;
+    @Mock private OsUpdatePolicyDeviceChecker osUpdatePolicyDeviceChecker;
     @Mock private DeviceService deviceService;
     @Mock private DeviceOsStateRepository deviceOsStateRepository;
     @Captor private ArgumentCaptor<OsUpdatePolicy> savedOsUpdatePolicy;
@@ -65,7 +65,7 @@ class OsUpdatePolicyServiceTest {
     @BeforeEach
     void setUp() {
         osUpdatePolicyService = new OsUpdatePolicyService(tenantIdProvider, osUpdatePolicyRepository,
-                osUpdatePolicyValidator, new OsUpdatePolicyResponseMapper(), deviceService,
+                osUpdatePolicyValidator, osUpdatePolicyDeviceChecker, new OsUpdatePolicyResponseMapper(), deviceService,
                 deviceOsStateRepository);
         laptopsPolicy = policy("policy-laptops", "Laptops", List.of("machine-2"));
         kiosksPolicy = policy("policy-kiosks", "Kiosks", List.of("machine-1"));
@@ -87,7 +87,8 @@ class OsUpdatePolicyServiceTest {
         OsUpdatePolicyResponse created = osUpdatePolicyService.createPolicy(osUpdatePolicyInput);
 
         // verifications
-        verify(osUpdatePolicyValidator).validate(osUpdatePolicyInput, List.of(laptopsPolicy, kiosksPolicy));
+        verify(osUpdatePolicyValidator).validate(osUpdatePolicyInput, List.of(laptopsPolicy, kiosksPolicy),
+                List.of("machine-3", "machine-4"), List.of(), List.of());
         verify(osUpdatePolicyRepository).save(savedOsUpdatePolicy.capture());
         assertThat(savedOsUpdatePolicy.getValue().getTenantId()).isEqualTo(TENANT_ID);
         assertThat(savedOsUpdatePolicy.getValue().getCreatedAt()).isNotNull()
@@ -156,20 +157,22 @@ class OsUpdatePolicyServiceTest {
         osUpdatePolicyService.createPolicy(osUpdatePolicyInput);
 
         // verifications
-        verify(osUpdatePolicyValidator)
-                .validateAddedDevices(List.of("machine-3", "machine-4"), machines, deviceOsStates);
+        verify(osUpdatePolicyValidator).validate(osUpdatePolicyInput, List.of(laptopsPolicy, kiosksPolicy),
+                List.of("machine-3", "machine-4"), machines, deviceOsStates);
     }
 
     @Test
-    void createPolicy_deviceRefusedByTheValidator_savesNothing() {
+    void createPolicy_inputWithoutADeviceList_validatedWithNoDeviceAdded() {
         // setup
-        doThrow(new ValidationException("OS update policy is not valid", List.of()))
-                .when(osUpdatePolicyValidator).validateAddedDevices(any(), any(), any());
+        osUpdatePolicyInput.setMachineIds(null);
 
-        // execution, verifications
-        assertThatThrownBy(() -> osUpdatePolicyService.createPolicy(osUpdatePolicyInput))
-                .isInstanceOf(ValidationException.class);
-        verify(osUpdatePolicyRepository, never()).save(any());
+        // execution
+        osUpdatePolicyService.createPolicy(osUpdatePolicyInput);
+
+        // verifications
+        verify(osUpdatePolicyValidator).validate(
+                osUpdatePolicyInput, List.of(laptopsPolicy, kiosksPolicy), List.of(), List.of(), List.of());
+        verify(deviceService, never()).findByMachineIds(any());
     }
 
     @Test
@@ -212,7 +215,8 @@ class OsUpdatePolicyServiceTest {
         osUpdatePolicyService.updatePolicy("policy-kiosks", osUpdatePolicyInput);
 
         // verifications
-        verify(osUpdatePolicyValidator).validateAddedDevices(List.of("machine-5"), machines, deviceOsStates);
+        verify(osUpdatePolicyValidator).validate(
+                osUpdatePolicyInput, List.of(laptopsPolicy), List.of("machine-5"), machines, deviceOsStates);
     }
 
     @Test
@@ -225,7 +229,8 @@ class OsUpdatePolicyServiceTest {
 
         // verifications
         verify(deviceService, never()).findByMachineIds(any());
-        verify(osUpdatePolicyValidator, never()).validateAddedDevices(any(), any(), any());
+        verify(deviceOsStateRepository, never()).findByTenantIdAndMachineIdIn(any(), any());
+        verify(osUpdatePolicyValidator).validate(osUpdatePolicyInput, List.of(laptopsPolicy), List.of(), List.of(), List.of());
     }
 
     @Test
@@ -237,7 +242,7 @@ class OsUpdatePolicyServiceTest {
         SortInput sortInput = new SortInput();
         CountedGenericQueryResult<Machine> devices = CountedGenericQueryResult.<Machine>builder().build();
         when(deviceOsStateRepository.findByTenantId(TENANT_ID)).thenReturn(deviceOsStates);
-        when(osUpdatePolicyValidator.selectAssignableMachineIds(deviceOsStates, List.of(laptopsPolicy, kiosksPolicy)))
+        when(osUpdatePolicyDeviceChecker.selectAssignableMachineIds(deviceOsStates, List.of(laptopsPolicy, kiosksPolicy)))
                 .thenReturn(assignableMachineIds);
         when(deviceService.queryDevicesAmong(assignableMachineIds, null, cursorPaginationCriteria, "host", sortInput))
                 .thenReturn(devices);
@@ -266,7 +271,8 @@ class OsUpdatePolicyServiceTest {
     @Test
     void createPolicy_refusedByTheValidator_savesNothing() {
         // setup
-        doThrow(new OsUpdatePolicyConflictException("conflict")).when(osUpdatePolicyValidator).validate(any(), any());
+        doThrow(new OsUpdatePolicyConflictException("conflict")).when(osUpdatePolicyValidator)
+                .validate(any(), any(), any(), any(), any());
 
         // execution, verifications
         assertThatThrownBy(() -> osUpdatePolicyService.createPolicy(osUpdatePolicyInput))
@@ -280,7 +286,8 @@ class OsUpdatePolicyServiceTest {
         OsUpdatePolicyResponse updated = osUpdatePolicyService.updatePolicy("policy-kiosks", osUpdatePolicyInput);
 
         // verifications
-        verify(osUpdatePolicyValidator).validate(osUpdatePolicyInput, List.of(laptopsPolicy));
+        verify(osUpdatePolicyValidator).validate(osUpdatePolicyInput, List.of(laptopsPolicy),
+                List.of("machine-3", "machine-4"), List.of(), List.of());
         assertThat(updated.getId()).isEqualTo("policy-kiosks");
         assertThat(updated.getName()).isEqualTo("Servers");
         assertThat(updated.getCreatedAt()).isEqualTo(CREATED_AT);

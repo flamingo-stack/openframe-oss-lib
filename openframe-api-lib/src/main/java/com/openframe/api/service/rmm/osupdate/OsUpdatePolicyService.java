@@ -36,6 +36,7 @@ public class OsUpdatePolicyService {
     private final TenantIdProvider tenantIdProvider;
     private final OsUpdatePolicyRepository osUpdatePolicyRepository;
     private final OsUpdatePolicyValidator osUpdatePolicyValidator;
+    private final OsUpdatePolicyDeviceChecker osUpdatePolicyDeviceChecker;
     private final OsUpdatePolicyResponseMapper osUpdatePolicyResponseMapper;
     private final DeviceService deviceService;
     private final DeviceOsStateRepository deviceOsStateRepository;
@@ -65,14 +66,13 @@ public class OsUpdatePolicyService {
         List<DeviceOsState> deviceOsStates = deviceOsStateRepository.findByTenantId(tenantId);
         List<OsUpdatePolicy> osUpdatePolicies = findPolicies();
         List<String> assignableMachineIds =
-                osUpdatePolicyValidator.selectAssignableMachineIds(deviceOsStates, osUpdatePolicies);
+                osUpdatePolicyDeviceChecker.selectAssignableMachineIds(deviceOsStates, osUpdatePolicies);
         return deviceService.queryDevicesAmong(assignableMachineIds, null, cursorPaginationCriteria, search, sortInput);
     }
 
     @Audited(action = OS_UPDATE_POLICY_CREATE, targetId = "#result.id", targetName = "#osUpdatePolicyInput.name")
     public OsUpdatePolicyResponse createPolicy(OsUpdatePolicyInput osUpdatePolicyInput) {
-        osUpdatePolicyValidator.validate(osUpdatePolicyInput, findPolicies());
-        verifyAddedDevices(osUpdatePolicyInput.getMachineIds());
+        validate(osUpdatePolicyInput, List.of(), findPolicies());
         Instant now = Instant.now();
         OsUpdatePolicy osUpdatePolicy = OsUpdatePolicy.builder()
                 .tenantId(tenantIdProvider.getTenantId())
@@ -86,14 +86,9 @@ public class OsUpdatePolicyService {
     public OsUpdatePolicyResponse updatePolicy(String id, OsUpdatePolicyInput osUpdatePolicyInput) {
         OsUpdatePolicy osUpdatePolicy = requirePolicy(id);
         List<OsUpdatePolicy> otherOsUpdatePolicies = findOtherPolicies(id);
-        osUpdatePolicyValidator.validate(osUpdatePolicyInput, otherOsUpdatePolicies);
-        // A device the policy already names stays, whatever became of it since.
         List<String> storedMachineIds = osUpdatePolicy.getMachineIds() == null
                 ? List.of() : osUpdatePolicy.getMachineIds();
-        List<String> addedMachineIds = osUpdatePolicyInput.getMachineIds().stream()
-                .filter(machineId -> !storedMachineIds.contains(machineId))
-                .toList();
-        verifyAddedDevices(addedMachineIds);
+        validate(osUpdatePolicyInput, storedMachineIds, otherOsUpdatePolicies);
         return save(osUpdatePolicy, osUpdatePolicyInput, Instant.now());
     }
 
@@ -136,15 +131,23 @@ public class OsUpdatePolicyService {
         }
     }
 
-    private void verifyAddedDevices(List<String> addedMachineIds) {
-        if (addedMachineIds.isEmpty()) {
-            return;
+    // A device the stored policy already names stays, whatever became of it since: only the added ones are checked.
+    private void validate(OsUpdatePolicyInput osUpdatePolicyInput, List<String> storedMachineIds,
+                          List<OsUpdatePolicy> otherOsUpdatePolicies) {
+        List<String> machineIds = osUpdatePolicyInput.getMachineIds() == null
+                ? List.of() : osUpdatePolicyInput.getMachineIds();
+        List<String> addedMachineIds = machineIds.stream()
+                .filter(machineId -> !storedMachineIds.contains(machineId))
+                .toList();
+        List<Machine> addedMachines = List.of();
+        List<DeviceOsState> addedDeviceOsStates = List.of();
+        if (!addedMachineIds.isEmpty()) {
+            String tenantId = tenantIdProvider.getTenantId();
+            addedMachines = deviceService.findByMachineIds(addedMachineIds);
+            addedDeviceOsStates = deviceOsStateRepository.findByTenantIdAndMachineIdIn(tenantId, addedMachineIds);
         }
-        List<Machine> addedMachines = deviceService.findByMachineIds(addedMachineIds);
-        String tenantId = tenantIdProvider.getTenantId();
-        List<DeviceOsState> addedDeviceOsStates =
-                deviceOsStateRepository.findByTenantIdAndMachineIdIn(tenantId, addedMachineIds);
-        osUpdatePolicyValidator.validateAddedDevices(addedMachineIds, addedMachines, addedDeviceOsStates);
+        osUpdatePolicyValidator.validate(
+                osUpdatePolicyInput, otherOsUpdatePolicies, addedMachineIds, addedMachines, addedDeviceOsStates);
     }
 
     // id null = a policy that is not stored yet: every policy is another one.

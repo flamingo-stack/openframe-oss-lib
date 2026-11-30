@@ -21,6 +21,7 @@ import com.openframe.data.repository.rmm.osupdate.OsUpdateRepository;
 import com.openframe.data.service.TenantIdProvider;
 import com.openframe.api.mapper.OsUpdatePolicyResponseMapper;
 import com.openframe.api.service.rmm.osupdate.OsUpdatePolicyService;
+import com.openframe.api.service.rmm.osupdate.OsUpdatePolicyDeviceChecker;
 import com.openframe.api.service.rmm.osupdate.OsUpdatePolicyValidator;
 import com.openframe.data.repository.rmm.osupdate.OsUpdatePolicyRepository;
 import org.junit.jupiter.api.Test;
@@ -51,7 +52,7 @@ class DeviceOsWiringTest {
                     OsUpdateDataFetcher.class, OsUpdateService.class, OsUpdateDeviceService.class, OsUpdateResponseMapper.class,
                     OsUpdateGraphQLMapper.class, OsUpdateDeviceCountsDataLoader.class,
                     OsUpdatePolicyDataFetcher.class, OsUpdatePolicyService.class,
-                    OsUpdatePolicyValidator.class, OsUpdatePolicyResponseMapper.class);
+                    OsUpdatePolicyValidator.class, OsUpdatePolicyDeviceChecker.class, OsUpdatePolicyResponseMapper.class);
 
     @Test
     void osUpdateFlagAbsent_nothingOfTheReadSideRuns() {
@@ -72,6 +73,7 @@ class DeviceOsWiringTest {
                 .doesNotHaveBean(OsUpdatePolicyDataFetcher.class)
                 .doesNotHaveBean(OsUpdatePolicyService.class)
                 .doesNotHaveBean(OsUpdatePolicyValidator.class)
+                .doesNotHaveBean(OsUpdatePolicyDeviceChecker.class)
                 .doesNotHaveBean(OsUpdatePolicyResponseMapper.class));
     }
 
@@ -95,6 +97,7 @@ class DeviceOsWiringTest {
                 .doesNotHaveBean(OsUpdatePolicyDataFetcher.class)
                 .doesNotHaveBean(OsUpdatePolicyService.class)
                 .doesNotHaveBean(OsUpdatePolicyValidator.class)
+                .doesNotHaveBean(OsUpdatePolicyDeviceChecker.class)
                 .doesNotHaveBean(OsUpdatePolicyResponseMapper.class));
     }
 
@@ -118,6 +121,7 @@ class DeviceOsWiringTest {
                 .hasSingleBean(OsUpdatePolicyDataFetcher.class)
                 .hasSingleBean(OsUpdatePolicyService.class)
                 .hasSingleBean(OsUpdatePolicyValidator.class)
+                .hasSingleBean(OsUpdatePolicyDeviceChecker.class)
                 .hasSingleBean(OsUpdatePolicyResponseMapper.class));
     }
 

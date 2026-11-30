@@ -30,7 +30,7 @@ import static org.assertj.core.api.InstanceOfAssertFactories.type;
 
 class OsUpdatePolicyValidatorTest {
 
-    private final OsUpdatePolicyValidator osUpdatePolicyValidator = new OsUpdatePolicyValidator();
+    private final OsUpdatePolicyValidator osUpdatePolicyValidator = new OsUpdatePolicyValidator(new OsUpdatePolicyDeviceChecker());
 
     private OsUpdatePolicyInput.OsUpdatePolicyInputBuilder osUpdatePolicyInput;
 
@@ -44,7 +44,7 @@ class OsUpdatePolicyValidatorTest {
     @Test
     void validate_policyWithNoOtherPolicy_passes() {
         // execution, verifications
-        assertThatCode(() -> osUpdatePolicyValidator.validate(osUpdatePolicyInput.build(), List.of())).doesNotThrowAnyException();
+        assertThatCode(() -> validate(List.of())).doesNotThrowAnyException();
     }
 
     @Test
@@ -62,7 +62,7 @@ class OsUpdatePolicyValidatorTest {
         osUpdatePolicyInput.name(" ").machineIds(List.of());
 
         // execution, verifications
-        assertThatThrownBy(() -> osUpdatePolicyValidator.validate(osUpdatePolicyInput.build(), List.of()))
+        assertThatThrownBy(() -> validate(List.of()))
                 .hasMessage("OS update policy is not valid: name must not be blank; machineIds must not be empty");
     }
 
@@ -72,7 +72,7 @@ class OsUpdatePolicyValidatorTest {
         OsUpdatePolicy other = policy("Servers", List.of("machine-2"));
 
         // execution, verifications
-        assertThatCode(() -> osUpdatePolicyValidator.validate(osUpdatePolicyInput.build(), List.of(other)))
+        assertThatCode(() -> validate(List.of(other)))
                 .doesNotThrowAnyException();
     }
 
@@ -83,7 +83,7 @@ class OsUpdatePolicyValidatorTest {
         OsUpdatePolicy other = policy("Servers", List.of("machine-2"));
 
         // execution, verifications
-        assertThatThrownBy(() -> osUpdatePolicyValidator.validate(osUpdatePolicyInput.build(), List.of(other)))
+        assertThatThrownBy(() -> validate(List.of(other)))
                 .isInstanceOf(OsUpdatePolicyConflictException.class)
                 .hasMessageContaining("Servers")
                 .hasMessageContaining("machine-2")
@@ -98,7 +98,7 @@ class OsUpdatePolicyValidatorTest {
         OsUpdatePolicy other = policy("Servers", machineIds);
 
         // execution, verifications
-        assertThatThrownBy(() -> osUpdatePolicyValidator.validate(osUpdatePolicyInput.build(), List.of(other)))
+        assertThatThrownBy(() -> validate(List.of(other)))
                 .isInstanceOf(OsUpdatePolicyConflictException.class)
                 .hasMessageContaining("machine-10 and 2 more")
                 .hasMessageNotContaining("machine-11");
@@ -112,7 +112,7 @@ class OsUpdatePolicyValidatorTest {
         OsUpdatePolicy other = policy("Servers", machineIds);
 
         // execution, verifications
-        assertThatThrownBy(() -> osUpdatePolicyValidator.validate(osUpdatePolicyInput.build(), List.of(other)))
+        assertThatThrownBy(() -> validate(List.of(other)))
                 .isInstanceOf(OsUpdatePolicyConflictException.class)
                 .hasMessageEndingWith("machine-9, machine-10");
     }
@@ -129,7 +129,7 @@ class OsUpdatePolicyValidatorTest {
                 .securityOnly(true);
 
         // execution, verifications
-        assertThatCode(() -> osUpdatePolicyValidator.validate(osUpdatePolicyInput.build(), List.of())).doesNotThrowAnyException();
+        assertThatCode(() -> validate(List.of())).doesNotThrowAnyException();
     }
 
     @Test
@@ -138,7 +138,7 @@ class OsUpdatePolicyValidatorTest {
         osUpdatePolicyInput.restartDeadlineSeconds(null).restartCountdownSeconds(5);
 
         // execution, verifications
-        assertThatCode(() -> osUpdatePolicyValidator.validate(osUpdatePolicyInput.build(), List.of())).doesNotThrowAnyException();
+        assertThatCode(() -> validate(List.of())).doesNotThrowAnyException();
     }
 
     @ParameterizedTest
@@ -177,7 +177,7 @@ class OsUpdatePolicyValidatorTest {
         osUpdatePolicyInput.restartDeadlineSeconds(1L).restartCountdownSeconds(restartCountdownSeconds);
 
         // execution, verifications
-        assertThatCode(() -> osUpdatePolicyValidator.validate(osUpdatePolicyInput.build(), List.of())).doesNotThrowAnyException();
+        assertThatCode(() -> validate(List.of())).doesNotThrowAnyException();
     }
 
     @ParameterizedTest
@@ -232,7 +232,7 @@ class OsUpdatePolicyValidatorTest {
         OsUpdatePolicy oldShapePolicy = policy("Servers", null);
 
         // execution, verifications
-        assertThatCode(() -> osUpdatePolicyValidator.validate(osUpdatePolicyInput.build(), List.of(oldShapePolicy)))
+        assertThatCode(() -> validate(List.of(oldShapePolicy)))
                 .doesNotThrowAnyException();
     }
 
@@ -262,7 +262,7 @@ class OsUpdatePolicyValidatorTest {
         osUpdatePolicyInput.incidentSettings(incidentSettings);
 
         // execution, verifications
-        assertThatCode(() -> osUpdatePolicyValidator.validate(osUpdatePolicyInput.build(), List.of()))
+        assertThatCode(() -> validate(List.of()))
                 .doesNotThrowAnyException();
     }
 
@@ -272,31 +272,16 @@ class OsUpdatePolicyValidatorTest {
         osUpdatePolicyInput.incidentSettings(new OsUpdateIncidentSettings());
 
         // execution, verifications
-        assertThatCode(() -> osUpdatePolicyValidator.validate(osUpdatePolicyInput.build(), List.of()))
+        assertThatCode(() -> validate(List.of()))
                 .doesNotThrowAnyException();
     }
 
     @Test
-    void validateAddedDevices_manageableWindowsDevicesOfTheTenant_passes() {
+    void validate_devicesThePolicyCannotTake_eachRefusedWithItsOwnReason() {
         // setup
-        List<String> addedMachineIds = List.of("machine-1", "machine-2");
-        List<Machine> addedMachines = List.of(
-                machine("machine-1", DeviceStatus.ONLINE), machine("machine-2", DeviceStatus.OFFLINE));
-        List<DeviceOsState> addedDeviceOsStates = List.of(
-                deviceOsState("machine-1", OsPlatform.WINDOWS, OsUpdateManageabilityState.MANAGEABLE),
-                deviceOsState("machine-2", OsPlatform.WINDOWS, OsUpdateManageabilityState.MANAGEABLE));
-
-        // execution, verifications
-        assertThatCode(() -> osUpdatePolicyValidator.validateAddedDevices(
-                addedMachineIds, addedMachines, addedDeviceOsStates))
-                .doesNotThrowAnyException();
-    }
-
-    @Test
-    void validateAddedDevices_devicesThePolicyCannotTake_eachRefusedWithItsOwnReason() {
-        // setup
-        List<String> addedMachineIds = List.of("machine-1", "machine-2", "machine-3", "machine-4", "machine-5",
+        List<String> machineIds = List.of("machine-1", "machine-2", "machine-3", "machine-4", "machine-5",
                 "machine-6", "machine-7");
+        osUpdatePolicyInput.machineIds(machineIds);
         List<Machine> addedMachines = List.of(
                 machine("machine-1", DeviceStatus.ONLINE), machine("machine-3", DeviceStatus.DELETED),
                 machine("machine-4", DeviceStatus.ONLINE), machine("machine-5", DeviceStatus.ONLINE),
@@ -311,8 +296,8 @@ class OsUpdatePolicyValidatorTest {
                 stateWithoutManageability);
 
         // execution, verifications
-        assertThatThrownBy(() -> osUpdatePolicyValidator.validateAddedDevices(
-                addedMachineIds, addedMachines, addedDeviceOsStates))
+        assertThatThrownBy(() -> osUpdatePolicyValidator.validate(
+                osUpdatePolicyInput.build(), List.of(), machineIds, addedMachines, addedDeviceOsStates))
                 .asInstanceOf(type(ValidationException.class))
                 .extracting(ValidationException::getFieldErrors)
                 .satisfies(fieldErrors -> assertThat(fieldErrors)
@@ -325,40 +310,59 @@ class OsUpdatePolicyValidatorTest {
     }
 
     @Test
-    void selectAssignableMachineIds_statesOfEveryKind_manageableWindowsDevicesNoPolicyNames() {
+    void validate_deviceOfAnotherPolicyAndAnUnknownDevice_conflictFirst() {
         // setup
-        DeviceOsState stateWithoutManageability = deviceOsState("machine-6", OsPlatform.WINDOWS, null);
-        stateWithoutManageability.setManageability(null);
-        List<DeviceOsState> deviceOsStates = List.of(
-                deviceOsState("machine-1", OsPlatform.WINDOWS, OsUpdateManageabilityState.MANAGEABLE),
-                deviceOsState("machine-2", OsPlatform.WINDOWS, OsUpdateManageabilityState.MANAGEABLE),
-                deviceOsState("machine-3", OsPlatform.MACOS, OsUpdateManageabilityState.MANAGEABLE),
-                deviceOsState("machine-4", OsPlatform.WINDOWS, OsUpdateManageabilityState.NOT_MANAGEABLE),
-                deviceOsState("machine-5", OsPlatform.WINDOWS, null),
-                stateWithoutManageability,
-                deviceOsState("machine-7", OsPlatform.WINDOWS, OsUpdateManageabilityState.MANAGEABLE));
-        List<OsUpdatePolicy> osUpdatePolicies = List.of(
-                policy("Laptops", List.of("machine-2")), policy("Old shape", null));
+        List<String> machineIds = List.of("machine-1", "machine-2");
+        osUpdatePolicyInput.machineIds(machineIds);
+        OsUpdatePolicy other = policy("Servers", List.of("machine-2"));
+        List<Machine> addedMachines = List.of(machine("machine-2", DeviceStatus.ONLINE));
+        List<DeviceOsState> addedDeviceOsStates = List.of(
+                deviceOsState("machine-2", OsPlatform.WINDOWS, OsUpdateManageabilityState.MANAGEABLE));
 
-        // execution
-        List<String> assignableMachineIds =
-                osUpdatePolicyValidator.selectAssignableMachineIds(deviceOsStates, osUpdatePolicies);
-
-        // verifications
-        assertThat(assignableMachineIds).containsExactly("machine-1", "machine-7");
+        // execution, verifications
+        assertThatThrownBy(() -> osUpdatePolicyValidator.validate(
+                osUpdatePolicyInput.build(), List.of(other), machineIds, addedMachines, addedDeviceOsStates))
+                .isInstanceOf(OsUpdatePolicyConflictException.class)
+                .hasMessageContaining("machine-2");
     }
 
     @Test
-    void selectAssignableMachineIds_noStateReported_noDevice() {
-        // execution
-        List<String> assignableMachineIds = osUpdatePolicyValidator.selectAssignableMachineIds(List.of(), List.of());
+    void validate_devicesThePolicyAlreadyNames_notChecked() {
+        // setup
+        osUpdatePolicyInput.machineIds(List.of("machine-1", "machine-2"));
 
-        // verifications
-        assertThat(assignableMachineIds).isEmpty();
+        // execution, verifications
+        assertThatCode(() -> osUpdatePolicyValidator.validate(
+                osUpdatePolicyInput.build(), List.of(), List.of(), List.of(), List.of()))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    void validate_fieldNotValidAndADeviceThePolicyCannotTake_fieldsOnly() {
+        // setup
+        osUpdatePolicyInput.name(" ");
+
+        // execution, verifications
+        assertThatThrownBy(() -> osUpdatePolicyValidator.validate(
+                osUpdatePolicyInput.build(), List.of(), List.of("machine-1"), List.of(), List.of()))
+                .hasMessage("OS update policy is not valid: name must not be blank");
+    }
+
+    // Every device of the input is added and is a manageable Windows device of the tenant.
+    private void validate(List<OsUpdatePolicy> otherOsUpdatePolicies) {
+        OsUpdatePolicyInput input = osUpdatePolicyInput.build();
+        List<String> machineIds = input.getMachineIds();
+        List<Machine> addedMachines = machineIds.stream()
+                .map(machineId -> machine(machineId, DeviceStatus.ONLINE))
+                .toList();
+        List<DeviceOsState> addedDeviceOsStates = machineIds.stream()
+                .map(machineId -> deviceOsState(machineId, OsPlatform.WINDOWS, OsUpdateManageabilityState.MANAGEABLE))
+                .toList();
+        osUpdatePolicyValidator.validate(input, otherOsUpdatePolicies, machineIds, addedMachines, addedDeviceOsStates);
     }
 
     private void assertFieldErrors(String... fields) {
-        assertThatThrownBy(() -> osUpdatePolicyValidator.validate(osUpdatePolicyInput.build(), List.of()))
+        assertThatThrownBy(() -> validate(List.of()))
                 .asInstanceOf(type(ValidationException.class))
                 .extracting(ValidationException::getFieldErrors)
                 .satisfies(fieldErrors -> assertThat(fieldErrors)

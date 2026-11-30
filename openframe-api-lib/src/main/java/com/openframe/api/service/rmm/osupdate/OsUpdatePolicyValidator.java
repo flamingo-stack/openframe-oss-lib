@@ -1,17 +1,15 @@
 package com.openframe.api.service.rmm.osupdate;
 
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyDeviceCheckResult;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyInput;
 import com.openframe.api.exception.OsUpdatePolicyConflictException;
 import com.openframe.core.exception.ValidationException;
-import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
-import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdateIncidentSettings;
 import com.openframe.data.document.rmm.osupdate.OsUpdateInstallWindow;
-import com.openframe.data.document.rmm.osupdate.OsUpdateManageability;
-import com.openframe.data.document.rmm.osupdate.OsUpdateManageabilityState;
 import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
+import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -23,13 +21,12 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
-import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Component
 @ConditionalOnProperty(name = "openframe.rmm.os-update.enabled", havingValue = "true")
+@RequiredArgsConstructor
 public class OsUpdatePolicyValidator {
 
     private static final int NAMED_DEVICES_LIMIT = 10;
@@ -40,10 +37,15 @@ public class OsUpdatePolicyValidator {
     private static final int MAX_DAYS_AFTER_RELEASE = 365;
     private static final Pattern TIME_OF_DAY = Pattern.compile("([01]\\d|2[0-3]):[0-5]\\d");
 
-    // A policy is refused when a device would be named by it and by another policy: nobody could say which of
-    // the two applies.
+    private final OsUpdatePolicyDeviceChecker osUpdatePolicyDeviceChecker;
+
+    // addedMachineIds = the devices the stored policy does not name yet; addedMachines and addedDeviceOsStates =
+    // what the tenant stores for them.
     public void validate(OsUpdatePolicyInput osUpdatePolicyInput,
-                         Collection<OsUpdatePolicy> otherOsUpdatePolicies) {
+                         Collection<OsUpdatePolicy> otherOsUpdatePolicies,
+                         Collection<String> addedMachineIds,
+                         Collection<Machine> addedMachines,
+                         Collection<DeviceOsState> addedDeviceOsStates) {
         List<ValidationException.FieldError> fieldErrors = new ArrayList<>();
         validateName(osUpdatePolicyInput, fieldErrors);
         validateRestart(osUpdatePolicyInput, fieldErrors);
@@ -52,9 +54,11 @@ public class OsUpdatePolicyValidator {
         validateIncidentSettings(osUpdatePolicyInput.getIncidentSettings(), fieldErrors);
         validateMachineIds(osUpdatePolicyInput, fieldErrors);
         throwIfNotValid(fieldErrors);
-        verifyNoDeviceOfAnotherPolicy(osUpdatePolicyInput.getMachineIds(), otherOsUpdatePolicies);
+        validateAddedDevices(addedMachineIds, addedMachines, addedDeviceOsStates, otherOsUpdatePolicies);
     }
 
+    // A policy is refused when a device would be named by it and by another policy: nobody could say which of
+    // the two applies.
     public void verifyNoDeviceOfAnotherPolicy(List<String> machineIds,
                                               Collection<OsUpdatePolicy> otherOsUpdatePolicies) {
         otherOsUpdatePolicies.stream()
@@ -66,49 +70,21 @@ public class OsUpdatePolicyValidator {
                 });
     }
 
-    // WARNING: the one rule of which device a policy can take: the device reported its OS, the OS is Windows, it
-    // can be managed and no policy names it. validateAddedDevices gives its reasons by the same isWindows and
-    // isManageable, so a change of the rule goes into them.
-    public List<String> selectAssignableMachineIds(Collection<DeviceOsState> deviceOsStates,
-                                                   Collection<OsUpdatePolicy> osUpdatePolicies) {
-        Set<String> machineIdsOfPolicies = osUpdatePolicies.stream()
-                .map(this::machineIdsOf)
-                .flatMap(List::stream)
-                .collect(Collectors.toSet());
-        return deviceOsStates.stream()
-                .filter(this::isWindows)
-                .filter(this::isManageable)
-                .map(DeviceOsState::getMachineId)
-                .filter(machineId -> !machineIdsOfPolicies.contains(machineId))
-                .toList();
-    }
-
-    // addedMachines and addedDeviceOsStates = what the tenant stores for addedMachineIds: an id with no machine is
-    // unknown. That no other policy names an added device is checked by verifyNoDeviceOfAnotherPolicy.
-    public void validateAddedDevices(Collection<String> addedMachineIds, Collection<Machine> addedMachines,
-                                     Collection<DeviceOsState> addedDeviceOsStates) {
-        Set<String> knownMachineIds = addedMachines.stream()
-                .filter(machine -> machine.getStatus() != DeviceStatus.DELETED)
-                .map(Machine::getMachineId)
-                .collect(Collectors.toSet());
-        Map<String, DeviceOsState> deviceOsStateByMachineId = addedDeviceOsStates.stream()
-                .collect(Collectors.toMap(DeviceOsState::getMachineId, Function.identity()));
-        List<String> unknownMachineIds = new ArrayList<>();
-        List<String> notReportedMachineIds = new ArrayList<>();
-        List<String> notWindowsMachineIds = new ArrayList<>();
-        List<String> notManageableMachineIds = new ArrayList<>();
-        for (String machineId : addedMachineIds) {
-            DeviceOsState deviceOsState = deviceOsStateByMachineId.get(machineId);
-            if (!knownMachineIds.contains(machineId)) {
-                unknownMachineIds.add(machineId);
-            } else if (deviceOsState == null) {
-                notReportedMachineIds.add(machineId);
-            } else if (!isWindows(deviceOsState)) {
-                notWindowsMachineIds.add(machineId);
-            } else if (!isManageable(deviceOsState)) {
-                notManageableMachineIds.add(machineId);
-            }
-        }
+    private void validateAddedDevices(Collection<String> addedMachineIds, Collection<Machine> addedMachines,
+                                      Collection<DeviceOsState> addedDeviceOsStates,
+                                      Collection<OsUpdatePolicy> otherOsUpdatePolicies) {
+        Map<String, OsUpdatePolicyDeviceCheckResult> resultByMachineId = osUpdatePolicyDeviceChecker.checkDevices(
+                addedMachineIds, addedMachines, addedDeviceOsStates, otherOsUpdatePolicies);
+        List<String> machineIdsInAnotherPolicy =
+                machineIdsWith(OsUpdatePolicyDeviceCheckResult.IN_ANOTHER_POLICY, resultByMachineId);
+        verifyNoDeviceOfAnotherPolicy(machineIdsInAnotherPolicy, otherOsUpdatePolicies);
+        List<String> unknownMachineIds = machineIdsWith(OsUpdatePolicyDeviceCheckResult.UNKNOWN, resultByMachineId);
+        List<String> notReportedMachineIds =
+                machineIdsWith(OsUpdatePolicyDeviceCheckResult.NO_OS_REPORT, resultByMachineId);
+        List<String> notWindowsMachineIds =
+                machineIdsWith(OsUpdatePolicyDeviceCheckResult.NOT_WINDOWS, resultByMachineId);
+        List<String> notManageableMachineIds =
+                machineIdsWith(OsUpdatePolicyDeviceCheckResult.NOT_MANAGEABLE, resultByMachineId);
         List<ValidationException.FieldError> fieldErrors = new ArrayList<>();
         addDevicesError(fieldErrors, "names unknown devices: ", unknownMachineIds);
         addDevicesError(fieldErrors, "names devices that sent no OS report yet: ", notReportedMachineIds);
@@ -117,14 +93,12 @@ public class OsUpdatePolicyValidator {
         throwIfNotValid(fieldErrors);
     }
 
-    private boolean isWindows(DeviceOsState deviceOsState) {
-        return deviceOsState.getPlatform() == OsPlatform.WINDOWS;
-    }
-
-    private boolean isManageable(DeviceOsState deviceOsState) {
-        OsUpdateManageability osUpdateManageability = deviceOsState.getManageability();
-        return osUpdateManageability != null
-                && osUpdateManageability.getState() == OsUpdateManageabilityState.MANAGEABLE;
+    private List<String> machineIdsWith(OsUpdatePolicyDeviceCheckResult osUpdatePolicyDeviceCheckResult,
+                                        Map<String, OsUpdatePolicyDeviceCheckResult> resultByMachineId) {
+        return resultByMachineId.entrySet().stream()
+                .filter(entry -> entry.getValue() == osUpdatePolicyDeviceCheckResult)
+                .map(Map.Entry::getKey)
+                .toList();
     }
 
     private void addDevicesError(List<ValidationException.FieldError> fieldErrors, String reason,
