@@ -1,6 +1,7 @@
 package com.openframe.audit;
 
 import com.openframe.core.dto.HasUserErrors;
+import com.openframe.core.exception.AuthFlowException;
 import com.openframe.core.exception.BaseException;
 import com.openframe.data.document.audit.AuditOutcome;
 import com.openframe.graphql.relay.InvalidRelayIdException;
@@ -72,6 +73,8 @@ public class AuditOutcomeResolver {
     private String refusalReasonOf(Throwable failure) {
         return switch (failure) {
             case DataAccessException _ -> null;
+            case HasAuditReason e -> e.auditReason();
+            case AuthFlowException e -> e.getCode().name();
             case ErrorResponse e -> e.getBody().getDetail();
             case RestClientResponseException e -> messageOfBody(e);
             case OAuth2AuthenticationException e ->

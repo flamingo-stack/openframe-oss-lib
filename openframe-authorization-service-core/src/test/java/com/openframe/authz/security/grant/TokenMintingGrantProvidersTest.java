@@ -1,6 +1,8 @@
 package com.openframe.authz.security.grant;
 
 import com.openframe.authz.config.tenant.TenantContext;
+import com.openframe.authz.security.AuthAudit;
+import com.openframe.authz.security.AuthAudit.ParentSignIn;
 import com.openframe.authz.service.sso.SignupTicketService;
 import com.openframe.authz.service.sso.SignupTicketService.PendingSignup;
 import com.openframe.authz.service.sso.SsoIdentityService;
@@ -51,6 +53,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -79,6 +82,10 @@ class TokenMintingGrantProvidersTest {
     private SsoIdentityService ssoIdentityService;
     @Mock
     private SsoOidcUserService ssoOidcUserService;
+    @Mock
+    private AuthAudit authAudit;
+    @Mock
+    private ParentSignIn signIn;
 
     private SignupTicketGrantAuthenticationProvider signupProvider;
     private AppleNativeGrantAuthenticationProvider appleProvider;
@@ -86,9 +93,11 @@ class TokenMintingGrantProvidersTest {
 
     @BeforeEach
     void setUp() {
-        signupProvider = new SignupTicketGrantAuthenticationProvider(signupTicketService, userService, authorizationService, tokenGenerator);
+        signupProvider = new SignupTicketGrantAuthenticationProvider(signupTicketService, userService, authorizationService, tokenGenerator, authAudit);
         appleProvider = new AppleNativeGrantAuthenticationProvider(verifier, codeClient, appleTokenService,
-                ssoIdentityService, ssoOidcUserService, userService, authorizationService, tokenGenerator);
+                ssoIdentityService, ssoOidcUserService, userService, authorizationService, tokenGenerator, authAudit);
+        lenient().when(authAudit.startSignIn(eq("signup-ticket"), anyString())).thenReturn(signIn);
+        lenient().when(authAudit.startSignIn(eq("apple"), anyString())).thenReturn(signIn);
         TenantContext.setTenantId(TENANT);
         AuthorizationServerContextHolder.setContext(new AuthorizationServerContext() {
             @Override
@@ -274,7 +283,7 @@ class TokenMintingGrantProvidersTest {
         assertThat(result.getAccessToken().getTokenValue()).isEqualTo("access-1");
         verify(appleTokenService).store(TENANT, "user-1", "com.openframe.app", "apple-refresh");
         verify(ssoIdentityService).link("apple", identity.getClaims(), user);
-        verify(userService).markEmailVerified("user-1");
+        verify(userService).markEmailVerified("user-1", "apple");
         ArgumentCaptor<OAuth2Authorization> saved = ArgumentCaptor.forClass(OAuth2Authorization.class);
         verify(authorizationService).save(saved.capture());
         org.springframework.security.core.Authentication principal = saved.getValue().getAttribute(java.security.Principal.class.getName());

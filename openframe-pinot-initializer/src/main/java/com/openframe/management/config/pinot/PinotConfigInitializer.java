@@ -3,14 +3,12 @@ package com.openframe.management.config.pinot;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.stream.Stream;
 import tools.jackson.databind.json.JsonMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -42,6 +40,7 @@ public class PinotConfigInitializer {
     private final Environment environment;
     private final RestTemplate restTemplate;
     private final ObjectMapper objectMapper;
+    private final List<PinotConfig> tables;
 
     @Value("${pinot.controller.url}")
     private String pinotControllerUrl;
@@ -55,29 +54,21 @@ public class PinotConfigInitializer {
     @Value("${pinot.config.retry.delay-ms:5000}")
     private long retryDelayMs;
 
-    @Value("${openframe.audit.enabled}")
-    private boolean auditEnabled;
-
     private static final List<String> FIELD_SPECS =
             List.of("dimensionFieldSpecs", "metricFieldSpecs", "dateTimeFieldSpecs", "complexFieldSpecs");
 
-    private static final List<PinotConfig> PINOT_CONFIGS = Arrays.asList(
-            new PinotConfig("devices", "schema-devices.json", "table-config-devices.json", null),
-            new PinotConfig("logs","schema-logs.json","table-config-logs-realtime.json", null)
-    );
-
-    private static final PinotConfig AUDIT_EVENTS_CONFIG = new PinotConfig("audit_events",
-            "schema-audit-events.json", "table-config-audit-events-realtime.json", null);
-
     // Two constructors and none marked: Spring would look for a no-arg one and fail.
     @Autowired
-    public PinotConfigInitializer(ResourceLoader resourceLoader, Environment environment) {
-        this(resourceLoader, environment, new RestTemplate());
+    public PinotConfigInitializer(ResourceLoader resourceLoader, Environment environment,
+                                  List<PinotConfig> tables) {
+        this(resourceLoader, environment, tables, new RestTemplate());
     }
 
-    PinotConfigInitializer(ResourceLoader resourceLoader, Environment environment, RestTemplate restTemplate) {
+    PinotConfigInitializer(ResourceLoader resourceLoader, Environment environment,
+                           List<PinotConfig> tables, RestTemplate restTemplate) {
         this.resourceLoader = resourceLoader;
         this.environment = environment;
+        this.tables = tables;
         this.restTemplate = restTemplate;
         this.objectMapper = new JsonMapper();
     }
@@ -91,11 +82,8 @@ public class PinotConfigInitializer {
 
         log.info("Starting Pinot configuration deployment to {}", pinotControllerUrl);
 
-        List<PinotConfig> configs = auditEnabled
-                ? Stream.concat(PINOT_CONFIGS.stream(), Stream.of(AUDIT_EVENTS_CONFIG)).toList()
-                : PINOT_CONFIGS;
         List<String> failed = new ArrayList<>();
-        for (PinotConfig config : configs) {
+        for (PinotConfig config : tables) {
             try {
                 deployPinotConfig(config);
             } catch (Exception e) {
@@ -110,7 +98,7 @@ public class PinotConfigInitializer {
             log.error("Pinot configuration deployment FAILED for {} of {} table(s): {}. "
                     + "Affected tables may be missing, stale, or rejected by the controller. "
                     + "See preceding stack traces for the underlying cause.",
-                    failed.size(), configs.size(), failed);
+                    failed.size(), tables.size(), failed);
         }
     }
 

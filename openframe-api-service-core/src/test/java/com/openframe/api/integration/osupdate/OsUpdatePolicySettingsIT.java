@@ -13,12 +13,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.mongodb.core.MongoTemplate;
 
-import java.util.Date;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import static com.openframe.api.integration.support.DeviceOsReadTestApplication.TENANT_ID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(
@@ -34,22 +31,16 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
 
     private static final String POLICIES = "os_update_policies";
 
-    private static final String SETTINGS = """
-            maintenanceWindows { deviceClass daysOfWeek fromTime toTime }
-            offlineRule inUseRule domainControllerRestartManual
-            restartModes { deviceClass mode }
-            restartDialog { deferOptions autoAnswerMinutes userMayScheduleRestart }
-            """;
     private static final String CREATE = """
             mutation($input: OsUpdatePolicyInput!) {
-              createOsUpdatePolicy(input: $input) { id %s }
+              createOsUpdatePolicy(input: $input) { id name machineIds }
             }
-            """.formatted(SETTINGS);
+            """;
     private static final String READ = """
             query($id: ID!) {
-              osUpdatePolicy(id: $id) { name %s }
+              osUpdatePolicy(id: $id) { name machineIds }
             }
-            """.formatted(SETTINGS);
+            """;
 
     @Autowired
     private DgsQueryExecutor queryExecutor;
@@ -63,31 +54,9 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
     }
 
     @Test
-    void policyCreatedWithItsSettings_readBackAsItWasSaved() {
+    void policyCreatedWithItsDevices_readBackAsItWasSaved() {
         // setup
-        Map<String, Object> settings = Map.of(
-                "maintenanceWindows", List.of(
-                        Map.of("deviceClass", "WORKSTATION", "daysOfWeek", List.of("TUESDAY", "THURSDAY"),
-                                "fromTime", "22:00", "toTime", "02:00"),
-                        Map.of("deviceClass", "SERVER", "daysOfWeek", List.of("SATURDAY"),
-                                "fromTime", "03:00", "toTime", "06:00")),
-                "offlineRule", "INSTALL_AT_NEXT_CHECK_IN",
-                "inUseRule", "INSTALL_ASK_BEFORE_RESTART",
-                "domainControllerRestartManual", true,
-                "restartModes", List.of(
-                        Map.of("deviceClass", "WORKSTATION", "mode", "DIALOG_THEN_DEADLINES"),
-                        Map.of("deviceClass", "SERVER", "mode", "MAINTENANCE_WINDOW_ONLY")),
-                "restartDialog", Map.of(
-                        "deferOptions", List.of("FOUR_HOURS", "TOMORROW_MORNING"),
-                        "autoAnswerMinutes", 60,
-                        "userMayScheduleRestart", true));
-        Map<String, Object> input = new HashMap<>(settings);
-        input.put("name", "Default");
-        input.put("target", Map.of("type", "TENANT"));
-        input.put("rolloutRules", List.of(
-                Map.of("urgency", "QUALITY", "mode", "EVERYONE_AT_ONCE", "daysAfterRelease", 7)));
-        input.put("restartDeadlines", List.of(
-                Map.of("urgency", "QUALITY", "focusDays", 1, "softDays", 5, "hardDays", 7)));
+        Map<String, Object> input = Map.of("name", "Servers", "machineIds", List.of("machine-1", "machine-2"));
 
         // execution
         ExecutionResult created = queryExecutor.execute(CREATE, Map.of("input", input));
@@ -96,11 +65,10 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
         assertThat(created.getErrors()).isEmpty();
         Map<String, Object> createdPolicy = created.<Map<String, Map<String, Object>>>getData()
                 .get("createOsUpdatePolicy");
-        assertThat(createdPolicy).containsAllEntriesOf(settings);
+        assertThat(createdPolicy).containsAllEntriesOf(input);
         ExecutionResult read = queryExecutor.execute(READ, Map.of("id", createdPolicy.get("id")));
         assertThat(read.getErrors()).isEmpty();
         assertThat(read.<Map<String, Map<String, Object>>>getData().get("osUpdatePolicy"))
-                .containsEntry("name", "Default")
-                .containsAllEntriesOf(settings);
+                .containsAllEntriesOf(input);
     }
 }

@@ -1,6 +1,7 @@
 package com.openframe.authz.service.sso;
 
 import com.openframe.authz.config.tenant.TenantContext;
+import com.openframe.authz.security.AuthAudit;
 import com.openframe.authz.service.policy.GlobalDomainPolicyLookup;
 import com.openframe.authz.service.processor.RegistrationProcessor;
 import com.openframe.authz.service.user.UserService;
@@ -48,6 +49,8 @@ class SsoOidcUserServiceTest {
     private GlobalDomainPolicyLookup globalDomainPolicyLookup;
     @Mock
     private RegistrationProcessor registrationProcessor;
+    @Mock
+    private AuthAudit authAudit;
     @InjectMocks
     private SsoOidcUserService service;
 

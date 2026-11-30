@@ -99,7 +99,7 @@ class OAuthBffServiceTenantLookupTest {
     void revokeByLookup_storedTenantAndNoAuthorizeUri_revokesAtThatTenant() {
         storedAuthorization("tenant-2", null);
 
-        service().revokeRefreshTokenByLookup(TOKEN).block();
+        service().revokeRefreshTokenByLookup(TOKEN, request).block();
 
         assertThat(upstream).singleElement()
                 .satisfies(call -> assertThat(call.url().toString())

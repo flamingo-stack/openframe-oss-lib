@@ -18,6 +18,7 @@ import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.RestTemplate;
 
+import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -39,7 +40,7 @@ class PinotConfigInitializerTest {
     private static final String CONTROLLER = "pinot-controller:9000";
     private static final String DEVICES_SCHEMA_URL = "http://" + CONTROLLER + "/schemas/devices";
     private static final String DEVICES_FORCE_COMMIT_URL = "http://" + CONTROLLER + "/tables/devices/forceCommit";
-    private static final String AUDIT_EVENTS_TABLE_URL = "http://" + CONTROLLER + "/tables/audit_events_REALTIME";
+    private static final String LOGS_RELOAD_URL_PREFIX = "http://" + CONTROLLER + "/segments/logs";
     private static final String AUDIT_EVENTS_RELOAD_URL = "http://" + CONTROLLER + "/segments/audit_events_REALTIME/reload";
     private static final Pattern PLACEHOLDER = Pattern.compile("\\$\\{([^}:]+)(:[^}]*)?}");
     private static final Map<String, String> TABLE_NAMES = Map.of(
@@ -57,11 +58,7 @@ class PinotConfigInitializerTest {
 
     @BeforeEach
     void setUp() {
-        initializer = new PinotConfigInitializer(new DefaultResourceLoader(), environment, restTemplate);
-        ReflectionTestUtils.setField(initializer, "pinotControllerUrl", CONTROLLER);
-        ReflectionTestUtils.setField(initializer, "pinotConfigEnabled", true);
-        ReflectionTestUtils.setField(initializer, "maxRetries", 1);
-        ReflectionTestUtils.setField(initializer, "retryDelayMs", 0L);
+        initializer = initializerFor(ossTables());
         when(environment.resolveRequiredPlaceholders(anyString())).thenAnswer(invocation -> resolve(invocation.getArgument(0)));
         lenient().when(restTemplate.exchange(anyString(), any(HttpMethod.class), any(HttpEntity.class), eq(String.class)))
                 .thenReturn(ResponseEntity.ok("{}"));
@@ -130,7 +127,24 @@ class PinotConfigInitializerTest {
         assertThatCode(() -> initializer.init()).doesNotThrowAnyException();
 
         // verifications
-        verify(restTemplate).exchange(startsWith("http://" + CONTROLLER + "/segments/logs"), eq(HttpMethod.POST),
+        verify(restTemplate).exchange(startsWith(LOGS_RELOAD_URL_PREFIX), eq(HttpMethod.POST),
+                any(HttpEntity.class), eq(String.class));
+    }
+
+    @Test
+    void init_onlyDevicesRegistered_leavesOtherTablesUntouched() {
+        // setup
+        OssPinotTables ossPinotTables = new OssPinotTables();
+        PinotConfig devices = ossPinotTables.devicesPinotTable();
+        List<PinotConfig> onlyDevices = List.of(devices);
+        PinotConfigInitializer devicesOnly = initializerFor(onlyDevices);
+
+        // execution
+        devicesOnly.init();
+
+        // verifications
+        verify(restTemplate).exchange(eq(DEVICES_SCHEMA_URL), eq(HttpMethod.GET), any(HttpEntity.class), eq(String.class));
+        verify(restTemplate, never()).exchange(startsWith(LOGS_RELOAD_URL_PREFIX), any(HttpMethod.class),
                 any(HttpEntity.class), eq(String.class));
     }
 
@@ -151,36 +165,34 @@ class PinotConfigInitializerTest {
     }
 
     @Test
-    void init_auditOn_deploysTheAuditEventsTable() {
-        ReflectionTestUtils.setField(initializer, "auditEnabled", true);
-
-        initializer.init();
-
-        verify(restTemplate).exchange(eq(AUDIT_EVENTS_TABLE_URL), eq(HttpMethod.PUT), any(HttpEntity.class), eq(String.class));
-    }
-
-    @Test
     void init_newTableWithNoSegmentsYet_deploymentCompletes(CapturedOutput output) {
-        ReflectionTestUtils.setField(initializer, "auditEnabled", true);
+        PinotConfigInitializer auditOnly = initializerFor(List.of(new OssPinotTables().auditEventsPinotTable()));
         when(restTemplate.exchange(eq(AUDIT_EVENTS_RELOAD_URL), eq(HttpMethod.POST), any(HttpEntity.class), eq(String.class)))
                 .thenThrow(HttpClientErrorException.create(HttpStatus.NOT_FOUND, "Not Found", null,
                         "{\"code\":404,\"error\":\"Failed to find any segments in table: audit_events_REALTIME on every instance\"}"
                                 .getBytes(), null));
 
-        initializer.init();
+        auditOnly.init();
 
         assertThat(output).contains("Pinot configuration deployment completed successfully")
                 .doesNotContain("Pinot configuration deployment FAILED");
     }
 
-    @Test
-    void init_auditOff_deploysNoAuditEventsTable() {
-        ReflectionTestUtils.setField(initializer, "auditEnabled", false);
+    private PinotConfigInitializer initializerFor(List<PinotConfig> tables) {
+        DefaultResourceLoader resourceLoader = new DefaultResourceLoader();
+        PinotConfigInitializer created = new PinotConfigInitializer(resourceLoader, environment, tables, restTemplate);
+        ReflectionTestUtils.setField(created, "pinotControllerUrl", CONTROLLER);
+        ReflectionTestUtils.setField(created, "pinotConfigEnabled", true);
+        ReflectionTestUtils.setField(created, "maxRetries", 1);
+        ReflectionTestUtils.setField(created, "retryDelayMs", 0L);
+        return created;
+    }
 
-        initializer.init();
-
-        verify(restTemplate, never()).exchange(eq(AUDIT_EVENTS_TABLE_URL), any(HttpMethod.class), any(HttpEntity.class),
-                eq(String.class));
+    private static List<PinotConfig> ossTables() {
+        OssPinotTables ossPinotTables = new OssPinotTables();
+        PinotConfig devices = ossPinotTables.devicesPinotTable();
+        PinotConfig logs = ossPinotTables.logsPinotTable();
+        return List.of(devices, logs);
     }
 
     private void storedDevicesSchema(String body) {

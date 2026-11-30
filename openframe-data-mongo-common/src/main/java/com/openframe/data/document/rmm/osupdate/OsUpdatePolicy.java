@@ -11,7 +11,7 @@ import org.springframework.data.mongodb.core.index.CompoundIndex;
 import org.springframework.data.mongodb.core.mapping.Document;
 
 import java.time.Instant;
-import java.util.Map;
+import java.util.List;
 
 @Data
 @Builder
@@ -31,32 +31,8 @@ public class OsUpdatePolicy implements TenantScoped {
 
     private String name;
 
-    private OsUpdatePolicyTarget target;
+    private List<String> machineIds;
 
-    // An urgency without a rule is not rolled out by the policy.
-    private Map<OsUpdateUrgency, OsUpdateRolloutRule> rolloutRules;
-
-    private Map<OsUpdateUrgency, OsUpdateRestartDeadline> restartDeadlines;
-
-    // The devices with this tag are the pilot ring. Null = the policy has no pilot ring.
-    private String pilotTagId;
-
-    // Downloads happen any time; installs and restarts only inside the window of the device class.
-    private Map<OsUpdateDeviceClass, OsUpdateMaintenanceWindow> maintenanceWindows;
-
-    private OsUpdateOfflineRule offlineRule;
-
-    private OsUpdateInUseRule inUseRule;
-
-    // A domain controller installs in the server window and restarts only when a technician tells it to.
-    private boolean domainControllerRestartManual;
-
-    private Map<OsUpdateDeviceClass, OsUpdateRestartMode> restartModes;
-
-    private OsUpdateRestartDialog restartDialog;
-
-    // WARNING: breaks the tie between two policies of one target type that cover the same device, the earlier
-    // one applies; never moved by an update
     private Instant createdAt;
 
     private Instant updatedAt;

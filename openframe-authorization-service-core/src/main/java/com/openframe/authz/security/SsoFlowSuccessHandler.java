@@ -1,5 +1,7 @@
 package com.openframe.authz.security;
 
+import com.openframe.authz.security.AuthAudit.SignIn;
+import com.openframe.authz.security.flow.LoginSsoHandler;
 import com.openframe.authz.security.flow.SsoFlowHandler;
 import com.openframe.authz.service.sso.SsoOidcUserService;
 import com.openframe.authz.service.sso.apple.AppleWebTokenCapture;
@@ -40,25 +42,29 @@ public class SsoFlowSuccessHandler extends SavedRequestAwareAuthenticationSucces
     private final MicrosoftLoginEmailGate microsoftLoginEmailGate;
     private final SsoIdentityCapture ssoIdentityCapture;
     private final SsoOidcUserService ssoOidcUserService;
+    private final AuthAudit authAudit;
+
+    /** Tells whether this SSO callback is a sign-in, and not an invitation accept */
+    public boolean isSignIn(HttpServletRequest request) {
+        SsoFlowHandler owner = ownerOf(request);
+        return owner == null || owner instanceof LoginSsoHandler;
+    }
 
     @Override
     public void onAuthenticationSuccess(HttpServletRequest request,
                                         HttpServletResponse response,
                                         Authentication authentication) throws IOException, ServletException {
-
-        String returnedState = request.getParameter("state");
-
-        var handler = flowHandlers.stream()
-                .filter(h -> h.matchesState(request, returnedState))
-                .findFirst()
-                .orElse(null);
+        SsoFlowHandler handler = ownerOf(request);
+        String provider = AuthAudit.providerOf(authentication);
 
         if (handler == null) {
+            SignIn signIn = authAudit.signIn(provider);
             if (flowHandlers.stream().noneMatch(h -> h.isActivated(request))) {
                 try {
                     microsoftLoginEmailGate.require(authentication);
                 } catch (IllegalStateException e) {
-                    authErrorResponder.send(response, request, "sso-login-unverified-email", e, EMAIL_NOT_VERIFIED);
+                    authErrorResponder.sendSignInFailure(response, request, "sso-login-unverified-email", e,
+                            EMAIL_NOT_VERIFIED, signIn);
                     return;
                 }
                 // Only a plain login may auto-provision: an invitation or registration callback
@@ -68,9 +74,11 @@ public class SsoFlowSuccessHandler extends SavedRequestAwareAuthenticationSucces
                 try {
                     ssoOidcUserService.autoProvisionForTenantLogin(authentication);
                 } catch (AuthFlowException e) {
-                    authErrorResponder.send(response, request, "sso-login-auto-provision", e, SSO_LOGIN_FAILED);
+                    authErrorResponder.sendSignInFailure(response, request, "sso-login-auto-provision", e,
+                            SSO_LOGIN_FAILED, signIn);
                     return;
                 }
+                signIn.recordResult();
                 super.onAuthenticationSuccess(request, response, authentication);
                 appleWebTokenCapture.captureIfApple(request, authentication);
                 ssoIdentityCapture.capture(authentication);
@@ -80,6 +88,7 @@ public class SsoFlowSuccessHandler extends SavedRequestAwareAuthenticationSucces
             // an expired or tampered payload, or a replayed callback. Drop the leftovers so they
             // cannot also steal the next attempt.
             AuthStateUtils.clearSsoFlowCookies(response);
+            signIn.recordResult();
             authErrorResponder.send(response, request, "sso-flow-state-mismatch",
                     new AuthFlowException(SSO_SESSION_EXPIRED, "SSO session expired. Please try again."),
                     SSO_SESSION_EXPIRED);
@@ -94,8 +103,21 @@ public class SsoFlowSuccessHandler extends SavedRequestAwareAuthenticationSucces
             appleWebTokenCapture.captureIfApple(request, authentication);
         } catch (Exception e) {
             AuthStateUtils.clearSsoFlowCookies(response);
+            if (handler instanceof LoginSsoHandler) {
+                authErrorResponder.sendSignInFailure(response, request, "sso-flow-finalize", e, REGISTRATION_FAILED,
+                        authAudit.signIn(provider));
+                return;
+            }
             authErrorResponder.send(response, request, "sso-flow-finalize", e, REGISTRATION_FAILED);
         }
+    }
+
+    private SsoFlowHandler ownerOf(HttpServletRequest request) {
+        String returnedState = request.getParameter("state");
+        return flowHandlers.stream()
+                .filter(h -> h.matchesState(request, returnedState))
+                .findFirst()
+                .orElse(null);
     }
 
 }

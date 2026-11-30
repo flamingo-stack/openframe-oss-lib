@@ -1,6 +1,8 @@
 package com.openframe.authz.controller;
 
 import com.openframe.authz.dto.InvitationRegistrationRequest;
+import com.openframe.authz.security.AuthAudit;
+import com.openframe.authz.security.AuthAudit.ParentSignIn;
 import com.openframe.authz.security.SessionPrincipalBinder;
 import com.openframe.authz.security.SsoCookieCodec;
 import com.openframe.authz.security.SsoInviteCookiePayload;
@@ -65,6 +67,7 @@ public class SsoJoinController {
     private final SessionPrincipalBinder sessionPrincipalBinder;
     private final AppleWebTokenCapture appleWebTokenCapture;
     private final UserService userService;
+    private final AuthAudit authAudit;
 
     public record JoinPendingResponse(String email,
                                       String firstName,
@@ -117,6 +120,7 @@ public class SsoJoinController {
         }
         String[] names = OidcUserUtils.resolveNames(user);
         String provider = SsoAuthentication.registrationId(authentication);
+        String providerEmail = SsoAuthentication.email(authentication);
 
         Cookie invite = WebUtils.getCookie(request, OF_SSO_INVITE);
         if (invite != null) {
@@ -125,10 +129,14 @@ public class SsoJoinController {
             requireInviteBoundToSession(request, payload.invitationId());
             InvitationRegistrationRequest req = InvitationRegistrationRequest.fromSso(
                     payload.invitationId(), names[0], names[1], resolvePictureUrl(user),
-                    Boolean.TRUE.equals(payload.switchTenant()));
+                    Boolean.TRUE.equals(payload.switchTenant()), providerEmail);
+            req.setAgreeTerms(true);
             AuthUser created = invitationRegistrationService.registerByInvitation(req);
             userService.recordSsoLogin(created);
             sessionPrincipalBinder.bind(authentication, created, request, response);
+            authAudit.signIn(provider)
+                    .setEmail(providerEmail)
+                    .succeeded(created);
             appleWebTokenCapture.captureIfApple(request, authentication);
             clearCookie(response, OF_SSO_INVITE);
             continueInto(response, created.getTenantId(), payload.redirectTo(), payload.authMobile());
@@ -139,12 +147,16 @@ public class SsoJoinController {
         if (login != null) {
             SsoLoginCookiePayload payload = ssoCookieCodec.decodeLogin(login.getValue())
                     .orElseThrow(this::expired);
-            AuthUser provisioned = ssoOidcUserService.autoProvisionByGlobalDomain(provider, user)
-                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "no_auto_provision_tenant"));
-            userService.recordSsoLogin(provisioned);
-            appleWebTokenCapture.captureIfApple(request, authentication);
-            clearCookie(response, OF_SSO_LOGIN);
-            continueInto(response, provisioned.getTenantId(), payload.redirectTo(), payload.authMobile());
+            try (ParentSignIn signIn = authAudit.startSignIn(provider)) {
+                signIn.setEmail(providerEmail);
+                AuthUser provisioned = ssoOidcUserService.autoProvisionByGlobalDomain(provider, user)
+                        .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "no_auto_provision_tenant"));
+                userService.recordSsoLogin(provisioned);
+                signIn.succeeded(provisioned);
+                appleWebTokenCapture.captureIfApple(request, authentication);
+                clearCookie(response, OF_SSO_LOGIN);
+                continueInto(response, provisioned.getTenantId(), payload.redirectTo(), payload.authMobile());
+            }
             return;
         }
         throw expired();

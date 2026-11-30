@@ -305,8 +305,8 @@ class OAuthBffServiceFlowTest {
         OAuthBffService service = service();
         replyStatus = HttpStatus.INTERNAL_SERVER_ERROR;
 
-        StepVerifier.create(service.revokeRefreshToken("acme", "rt")).verifyComplete();
-        StepVerifier.create(service.revokeRefreshToken("acme", null)).verifyComplete();
+        StepVerifier.create(service.revokeRefreshToken("acme", "rt", get("/"))).verifyComplete();
+        StepVerifier.create(service.revokeRefreshToken("acme", null, get("/"))).verifyComplete();
 
         assertThat(sent).singleElement().satisfies(req -> assertThat(req.url().toString()).isEqualTo(AUTH_SERVER + "/acme/oauth2/revoke"));
     }
@@ -316,7 +316,7 @@ class OAuthBffServiceFlowTest {
         storedAuthorizationWithUri("https://auth.example.com/sas/acme/oauth2/authorize");
         replyBody = "";
 
-        StepVerifier.create(service().revokeRefreshTokenByLookup("rt")).verifyComplete();
+        StepVerifier.create(service().revokeRefreshTokenByLookup("rt", get("/"))).verifyComplete();
 
         assertThat(sent.get(0).url().toString()).isEqualTo(AUTH_SERVER + "/acme/oauth2/revoke");
     }

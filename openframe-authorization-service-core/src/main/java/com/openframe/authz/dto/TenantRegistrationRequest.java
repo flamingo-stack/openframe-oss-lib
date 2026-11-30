@@ -2,9 +2,8 @@ package com.openframe.authz.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.openframe.core.validation.TenantDomain;
+import com.openframe.core.validation.TenantName;
 import com.openframe.core.validation.ValidEmail;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -29,11 +28,7 @@ public class TenantRegistrationRequest extends CoreUserRequest {
      * Organization/tenant name for registration
      * This will be used to create a new tenant if it doesn't exist
      */
-    @NotBlank(message = "Organization name is required")
-    @Pattern(
-            regexp = "^[\\p{L}\\p{M}0-9&.,'’\"()\\- ]{2,100}$",
-            message = "Invalid organization name"
-    )
+    @TenantName
     private String tenantName;
 
     /**
@@ -63,4 +58,8 @@ public class TenantRegistrationRequest extends CoreUserRequest {
      */
     @JsonIgnore
     private boolean emailPreVerified;
+
+    public String reservedTenantId() {
+        return null;
+    }
 }

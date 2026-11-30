@@ -1,11 +1,14 @@
 package com.openframe.authz.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.validation.constraints.NotBlank;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
+
+import java.util.UUID;
 
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -20,14 +23,16 @@ public class InvitationRegistrationRequest extends CoreUserRequest {
      * the invitation's own email/tenant filled in by {@code InvitationRegistrationService}.
      */
     public static InvitationRegistrationRequest fromSso(String invitationId, String firstName, String lastName,
-                                                        String pictureUrl, boolean switchTenant) {
+                                                        String pictureUrl, boolean switchTenant,
+                                                        String providerEmail) {
         return InvitationRegistrationRequest.builder()
                 .invitationId(invitationId)
                 .firstName(firstName != null ? firstName : "")
                 .lastName(lastName != null ? lastName : "")
-                .password(java.util.UUID.randomUUID().toString())
+                .password(UUID.randomUUID().toString())
                 .pictureUrl(pictureUrl)
                 .switchTenant(switchTenant)
+                .providerEmail(providerEmail)
                 .build();
     }
 
@@ -35,6 +40,12 @@ public class InvitationRegistrationRequest extends CoreUserRequest {
     private String invitationId;
 
     private Boolean switchTenant;
+
+    @JsonIgnore
+    private String providerEmail;
+
+    @JsonIgnore
+    private boolean agreeTerms;
 }
 
 
