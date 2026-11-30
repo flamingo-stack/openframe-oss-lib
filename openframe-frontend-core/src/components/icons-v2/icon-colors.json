@@ -253,6 +253,10 @@
     "secondaryColor": "var(--ods-accent)",
     "tertiaryColor": "var(--color-text-primary)"
   },
+  "logos/tmcg-mark": {
+    "secondaryColor": "var(--ods-accent)",
+    "tertiaryColor": "var(--color-text-primary)"
+  },
   "logos/mingo-logo": {
     "color": "var(--color-text-primary)",
     "secondaryColor": "var(--ods-flamingo-cyan-base)"
@@ -268,10 +272,6 @@
     "color": "var(--color-text-primary)",
     "secondaryColor": "var(--color-bg)",
     "tertiaryColor": "var(--ods-open-yellow-base)"
-  },
-  "logos/tmcg-mark": {
-    "secondaryColor": "var(--ods-accent)",
-    "tertiaryColor": "var(--color-text-primary)"
   },
   "security/shield-check-classic": {
     "color": "var(--color-text-primary)"
