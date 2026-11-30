@@ -14,5 +14,5 @@ public interface OsUpdatePolicyRepository extends MongoRepository<OsUpdatePolicy
 
     Optional<OsUpdatePolicy> findByTenantIdAndId(String tenantId, String id);
 
-    List<OsUpdatePolicy> findByTenantIdAndTargetMachineIdsContaining(String tenantId, String machineId);
+    List<OsUpdatePolicy> findByTenantIdAndMachineIdsContaining(String tenantId, String machineId);
 }
