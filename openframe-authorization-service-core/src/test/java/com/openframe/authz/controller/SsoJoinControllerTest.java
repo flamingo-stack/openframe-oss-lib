@@ -1,6 +1,8 @@
 package com.openframe.authz.controller;
 
 import com.openframe.authz.dto.InvitationRegistrationRequest;
+import com.openframe.authz.security.AuthAudit;
+import com.openframe.authz.security.AuthAudit.ParentSignIn;
 import com.openframe.authz.security.SessionPrincipalBinder;
 import com.openframe.authz.service.sso.apple.AppleWebTokenCapture;
 import com.openframe.authz.security.SsoCookieCodec;
@@ -23,6 +25,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
+import org.mockito.Answers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
@@ -71,6 +74,10 @@ class SsoJoinControllerTest {
     private TenantService tenantService;
     @Mock
     private UserService userService;
+    @Mock
+    private AuthAudit authAudit;
+    @Mock(answer = Answers.RETURNS_SELF)
+    private ParentSignIn signIn;
 
     private final SsoCookieCodec codec = cookieCodec();
     private SsoJoinController controller;
@@ -83,7 +90,7 @@ class SsoJoinControllerTest {
 
     @BeforeEach
     void setUp() {
-        controller = new SsoJoinController(codec, invitationValidator, invitationRegistrationService, ssoOidcUserService, tenantService, sessionPrincipalBinder, appleWebTokenCapture, userService);
+        controller = new SsoJoinController(codec, invitationValidator, invitationRegistrationService, ssoOidcUserService, tenantService, sessionPrincipalBinder, appleWebTokenCapture, userService, authAudit);
         lenient().when(tenantService.findById("tenant-1")).thenReturn(Optional.of(tenant("tenant-1", TenantStatus.ACTIVE)));
     }
 
@@ -180,6 +187,7 @@ class SsoJoinControllerTest {
     void shouldCompleteBoundInvitationAndContinue() throws Exception {
         var invited = activeUser("u", "tenant-1", "tim@apple-corp.com");
         when(invitationRegistrationService.registerByInvitation(any())).thenReturn(invited);
+        when(authAudit.signIn("apple")).thenReturn(signIn);
         MockHttpServletRequest request = inviteRequest("inv-1", inTenMinutes(), "inv-1");
 
         controller.complete(true, session, request, response);
@@ -214,6 +222,7 @@ class SsoJoinControllerTest {
     @Test
     void shouldNotCaptureWhenTheSharedDomainLoginCreatesNoAccount() {
         when(ssoOidcUserService.autoProvisionByGlobalDomain("apple", sessionUser)).thenReturn(Optional.empty());
+        when(authAudit.startSignIn("apple")).thenReturn(signIn);
         MockHttpServletRequest request = loginRequest();
 
         assertThatThrownBy(() -> controller.complete(true, session, request, response))
@@ -224,9 +233,23 @@ class SsoJoinControllerTest {
     }
 
     @Test
+    void complete_domainNoLongerAutoJoined_closesTheSignIn() {
+        when(ssoOidcUserService.autoProvisionByGlobalDomain("apple", sessionUser)).thenReturn(Optional.empty());
+        when(authAudit.startSignIn("apple")).thenReturn(signIn);
+        MockHttpServletRequest request = loginRequest();
+
+        assertThatThrownBy(() -> controller.complete(true, session, request, response))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getReason()).isEqualTo("no_auto_provision_tenant"));
+
+        verify(signIn).close();
+    }
+
+    @Test
     void shouldCompleteSharedDomainLoginAndKeepMobileContext() throws Exception {
         var provisioned = activeUser("u", "tenant-1", "x7k2@privaterelay.appleid.com");
         when(ssoOidcUserService.autoProvisionByGlobalDomain("apple", sessionUser)).thenReturn(Optional.of(provisioned));
+        when(authAudit.startSignIn("apple")).thenReturn(signIn);
         MockHttpServletRequest request = loginRequest();
 
         controller.complete(true, session, request, response);
@@ -244,6 +267,7 @@ class SsoJoinControllerTest {
         Cookie invite = request.getCookies()[0];
         request.setCookies(invite, loginRequest().getCookies()[0]);
         when(invitationRegistrationService.registerByInvitation(any())).thenReturn(activeUser("u", "tenant-1", "t@x.com"));
+        when(authAudit.signIn("apple")).thenReturn(signIn);
 
         controller.complete(true, session, request, response);
 

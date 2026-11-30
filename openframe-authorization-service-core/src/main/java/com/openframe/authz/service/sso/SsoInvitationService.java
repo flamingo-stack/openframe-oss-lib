@@ -3,7 +3,7 @@ package com.openframe.authz.service.sso;
 import com.openframe.authz.dto.SsoInvitationAcceptRequest;
 import com.openframe.authz.security.SsoCookieCodec;
 import com.openframe.authz.security.SsoInviteCookiePayload;
-import com.openframe.authz.service.validation.InvitationValidator;
+import com.openframe.authz.service.user.InvitationRegistrationService;
 import com.openframe.authz.service.validation.SsoProviderValidator;
 import com.openframe.data.document.auth.AuthInvitation;
 import lombok.RequiredArgsConstructor;
@@ -18,13 +18,13 @@ import static java.util.UUID.randomUUID;
 @RequiredArgsConstructor
 public class SsoInvitationService {
 
-    private final InvitationValidator invitationValidator;
+    private final InvitationRegistrationService invitationRegistrationService;
     private final SsoProviderValidator ssoProviderValidator;
     private final SsoCookieCodec ssoCookieCodec;
 
     public SsoAuthorizeData startAccept(SsoInvitationAcceptRequest request) {
         String invitationId = request.getInvitationId();
-        AuthInvitation inv = invitationValidator.loadAndEnsureAcceptable(invitationId);
+        AuthInvitation inv = invitationRegistrationService.requireAcceptable(invitationId);
         String provider = ssoProviderValidator.normalizeProvider(request.getProvider());
         ssoProviderValidator.ensureProviderConfiguredForTenant(inv.getTenantId(), provider);
 

@@ -1,5 +1,6 @@
 package com.openframe.authz.config;
 
+import com.openframe.authz.security.AuthAudit;
 import com.openframe.authz.web.AuthErrorResponder;
 import com.openframe.core.exception.AuthFlowException;
 import org.junit.jupiter.api.Test;
@@ -19,7 +20,8 @@ import static org.mockito.Mockito.verify;
 class PasswordLoginFailureHandlerTest {
 
     private final AuthErrorResponder authErrorResponder = mock(AuthErrorResponder.class);
-    private final AuthenticationFailureHandler handler = SecurityConfig.passwordLoginFailureHandler(authErrorResponder);
+    private final AuthenticationFailureHandler handler = SecurityConfig.passwordLoginFailureHandler(authErrorResponder,
+            mock(AuthAudit.class));
 
     @Test
     void shouldSendBlockedTenantToTheErrorPageWithItsCode() throws Exception {
