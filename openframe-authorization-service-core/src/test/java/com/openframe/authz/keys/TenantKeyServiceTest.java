@@ -107,6 +107,16 @@ class TenantKeyServiceTest {
     }
 
     @Test
+    void shouldRethrowTheDuplicateWhenTheWinnersKeyIsGoneToo() {
+        DuplicateKeyException duplicate = new DuplicateKeyException("tenant_keys_tenant_active_unique");
+        when(repository.findFirstByTenantIdAndActiveTrue("acme")).thenReturn(Optional.empty());
+        when(tenantService.exists("acme")).thenReturn(true);
+        when(repository.save(any(TenantKey.class))).thenThrow(duplicate);
+
+        assertThatThrownBy(() -> service.getOrCreateActiveKey("acme")).isSameAs(duplicate);
+    }
+
+    @Test
     void shouldNotCreateKeyForUnknownTenant() {
         when(repository.findFirstByTenantIdAndActiveTrue("made-up")).thenReturn(Optional.empty());
         when(tenantService.exists("made-up")).thenReturn(false);

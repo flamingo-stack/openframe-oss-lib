@@ -36,4 +36,18 @@ class RevokedKeyRegistryTest {
         // verifications
         await().atMost(Duration.ofSeconds(2)).until(() -> !registry.isRevoked(REVOKED_KID));
     }
+
+    @Test
+    void hasRevocationsUntilTheLastEntryExpires() {
+        RevokedKeyRegistry registry = new RevokedKeyRegistry(Duration.ofMillis(200));
+        assertThat(registry.hasRevocations()).isFalse();
+
+        registry.revoke(REVOKED_KID);
+        assertThat(registry.hasRevocations()).isTrue();
+
+        // an expired entry may still be counted until the cache is maintained; the registry must not report it
+        await().pollDelay(Duration.ofMillis(300)).atMost(Duration.ofSeconds(2))
+                .until(() -> !registry.hasRevocations());
+        assertThat(registry.hasRevocations()).isFalse();
+    }
 }
