@@ -11,7 +11,6 @@ import {
   Button,
   type ColumnDef,
   DataTable,
-  type DataTableFilterSection,
   EntityImage,
   GRID_MIN_WIDTH,
   GRID_ACTION_COLUMN_SIZE,
@@ -499,21 +498,17 @@ function buildDeviceFilterOptions(
 
 /**
  * The status funnel's extra groups, after its statuses and in the order of Figma 5263:161987: Agent version, then
- * Connectivity. Each only when the backend counts it.
+ * Connectivity. Each only when the backend counts it: an empty group would offer nothing to pick. The table header
+ * draws them as sections of the status funnel, the filter window as columns of their own.
  */
-function statusSections(
+function statusExtraGroups(
   agentVersion: DeviceFilterOption[],
   connectivity: DeviceFilterOption[],
-): DataTableFilterSection[] | undefined {
-  const sections: DataTableFilterSection[] = [
-    ...(agentVersion.length > 0
-      ? [{ id: DEVICE_AGENT_VERSION_FILTER_SECTION, title: 'Agent version', options: agentVersion }]
-      : []),
-    ...(connectivity.length > 0
-      ? [{ id: DEVICE_CONNECTIVITY_FILTER_SECTION, title: 'Connectivity', options: connectivity }]
-      : []),
-  ];
-  return sections.length > 0 ? sections : undefined;
+): { id: string; title: string; options: DeviceFilterOption[] }[] {
+  return [
+    { id: DEVICE_AGENT_VERSION_FILTER_SECTION, title: 'Agent version', options: agentVersion },
+    { id: DEVICE_CONNECTIVITY_FILTER_SECTION, title: 'Connectivity', options: connectivity },
+  ].filter(group => group.options.length > 0);
 }
 
 /** The status funnel's own group: "Management" over the lifecycle statuses (Figma 5263:161987), "Status" in legacy. */
@@ -563,27 +558,12 @@ export function getDeviceFilterColumns(
       filterable: true,
       filterOptions: options.status,
     },
-    // Agent version and Connectivity only from a backend that counts them: an empty group would offer nothing to pick.
-    ...(options.agentVersion.length > 0
-      ? [
-          {
-            key: DEVICE_AGENT_VERSION_FILTER_SECTION,
-            label: 'AGENT VERSION',
-            filterable: true,
-            filterOptions: options.agentVersion,
-          },
-        ]
-      : []),
-    ...(options.connectivity.length > 0
-      ? [
-          {
-            key: DEVICE_CONNECTIVITY_FILTER_SECTION,
-            label: 'CONNECTIVITY',
-            filterable: true,
-            filterOptions: options.connectivity,
-          },
-        ]
-      : []),
+    ...statusExtraGroups(options.agentVersion, options.connectivity).map(group => ({
+      key: group.id,
+      label: group.title.toUpperCase(),
+      filterable: true,
+      filterOptions: group.options,
+    })),
     { key: 'os', label: 'OS', filterable: true, filterOptions: options.os },
     { key: 'organization', label: 'CUSTOMER', filterable: true, filterOptions: options.organization },
   ];
@@ -652,7 +632,7 @@ export function getDeviceTableColumns<T extends DeviceRow = DeviceRow>(
   // funnel from the start keeps the label from shifting when they arrive. The dropdown stays shut while it is empty.
   const statusFilter = {
     options: statusFilterOptions,
-    sections: statusSections(agentVersionFilterOptions, connectivityFilterOptions),
+    sections: statusExtraGroups(agentVersionFilterOptions, connectivityFilterOptions),
     pending: filtersPending,
   };
   // The lifecycle display (Figma 5262-159608) has no STATUS column: the status is the tag after the name, the status

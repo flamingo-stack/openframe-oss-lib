@@ -81,16 +81,14 @@ export function DataTableColumnFilter({
   );
 
   const extraIds = useMemo(() => (extraSections ?? []).map(section => section.id), [extraSections]);
-  const hasExtraOptions = (extraSections ?? []).some(section => section.options.length > 0);
 
   // A group with nothing to offer is left out, the column's own one too: a facet counts its values under the other
   // groups' picks, so ticking one of them (Outdated, with no outdated device) can leave the own group empty while the
   // tick stays to be taken back. What is picked in a group left out stays picked: the dropdown applies every key of
   // `currentFilters`, shown or not.
   const sections = useMemo<FilterSection[]>(
-    () => [
-      ...(options.length > 0 ? [{ id: key, title, type: 'checkbox' as const, options, allowSelectAll: true }] : []),
-      ...(extraSections ?? [])
+    () =>
+      [{ id: key, title, options }, ...(extraSections ?? [])]
         .filter(section => section.options.length > 0)
         .map(section => ({
           id: section.id,
@@ -99,7 +97,6 @@ export function DataTableColumnFilter({
           options: section.options,
           allowSelectAll: true,
         })),
-    ],
     [key, title, options, extraSections],
   );
 
@@ -134,7 +131,7 @@ export function DataTableColumnFilter({
   //    the bare label. `meta.filter` still being declared is what keeps the
   //    header cell alive on tablet (below `lg` only filterable cells show) and
   //    keeps its 48px box — only the glyph goes.
-  const isEmpty = options.length === 0 && !hasExtraOptions;
+  const isEmpty = sections.length === 0;
 
   const applied = activeCount > 0;
   const gridTrigger = (

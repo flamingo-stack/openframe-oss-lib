@@ -124,7 +124,8 @@ export const DEVICE_AGENT_VERSION_FILTER_SECTION = 'agentVersion';
 
 /**
  * The Agent version filter's Outdated value. Before the group existed it was an option of the Status funnel, so
- * addresses saved then carry it in `statuses` (`?statuses=OUTDATED`): a host reads it there as the Outdated pick.
+ * addresses saved then carry it in `statuses` (`?statuses=OUTDATED`): a host reads it there as the Outdated pick. It
+ * is also the key of the legacy display's OUTDATED tag (`getDeviceStatusConfig`).
  */
 export const DEVICE_FILTER_OUTDATED = DEVICE_AGENT_VERSION.OUTDATED;
 
@@ -187,16 +188,12 @@ export function deviceStatusFilterGroups(
   [DEVICE_CONNECTIVITY_FILTER_SECTION]?: string[];
   [DEVICE_AGENT_VERSION_FILTER_SECTION]: string[];
 } {
-  return display === 'legacy'
-    ? {
-        status: joinStatusFilterValue(statuses, connectivity),
-        [DEVICE_AGENT_VERSION_FILTER_SECTION]: [...agentVersion],
-      }
-    : {
-        status: [...statuses],
-        [DEVICE_CONNECTIVITY_FILTER_SECTION]: [...connectivity],
-        [DEVICE_AGENT_VERSION_FILTER_SECTION]: [...agentVersion],
-      };
+  return {
+    ...(display === 'legacy'
+      ? { status: joinStatusFilterValue(statuses, connectivity) }
+      : { status: [...statuses], [DEVICE_CONNECTIVITY_FILTER_SECTION]: [...connectivity] }),
+    [DEVICE_AGENT_VERSION_FILTER_SECTION]: [...agentVersion],
+  };
 }
 
 /** The connectivity filter's options, in order. */
@@ -297,14 +294,14 @@ export function showsOutdatedAgentMark(
  * the outdated mark (`showsOutdatedAgentMark`): a pending-deletion device on an old client would be listed as Outdated
  * with no mark in its row. So the archive statuses are dropped, from both sides, and the two counts add up to the
  * devices the narrowing can list. Statuses that are ALL archive ones stay as they are: the server reads an empty list
- * as no status filter at all, which would list every device. The legacy display reads OUTDATED on every outdated
- * device, archive ones included, so its statuses stay too.
+ * as no status filter at all, which would list every device. The legacy display tags every outdated device OUTDATED,
+ * archive ones included (`deviceLifecycleTagProps`), so its statuses stay too.
  *
  * UI values in, UI values out (MANAGED stays MANAGED; `expandDeviceStatuses` runs where the query is built).
  */
 export function agentVersionStatuses(statuses: readonly string[], display: DeviceStatusDisplay): string[] {
   if (display === 'legacy') return [...statuses];
-  const markable = statuses.filter(status => !isArchiveLifecycleStatus(status));
+  const markable = statuses.filter(status => showsOutdatedAgentMark(true, status));
   return markable.length > 0 ? markable : [...statuses];
 }
 
