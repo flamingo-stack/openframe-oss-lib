@@ -50,18 +50,20 @@ class TenantSessionFilterChainTest {
     }
 
     @Test
-    @DisplayName("Given the filter registrations, then Spring Session runs first, then the tenant, prefix and forwarded-header filters, all ahead of Spring Security")
+    @DisplayName("Given the filter registrations, then Spring Session runs first, then the tenant, unknown-tenant, prefix and forwarded-header filters, all ahead of Spring Security")
     void filterOrder_springSessionFirst() {
         int sessionOrder = app.getBeansOfType(DelegatingFilterProxyRegistrationBean.class).values().stream()
                 .filter(reg -> reg.getFilterName().equals("springSessionRepositoryFilter"))
                 .mapToInt(AbstractFilterRegistrationBean::getOrder)
                 .findFirst().orElseThrow();
+        int unknownTenantOrder = app.getBean("unknownTenantFilter", FilterRegistrationBean.class).getOrder();
         int prefixOrder = app.getBean("tenantForwardedPrefixFilter", FilterRegistrationBean.class).getOrder();
         FilterRegistrationBean<?> forwarded = app.getBean("forwardedHeaderFilter", FilterRegistrationBean.class);
 
         assertThat(forwarded.getFilter()).isInstanceOf(ForwardedHeaderFilter.class);
         assertThat(sessionOrder).isLessThan(TenantContextFilter.ORDER);
-        assertThat(TenantContextFilter.ORDER).isLessThan(prefixOrder);
+        assertThat(TenantContextFilter.ORDER).isLessThan(unknownTenantOrder);
+        assertThat(unknownTenantOrder).isLessThan(prefixOrder);
         assertThat(prefixOrder).isLessThan(forwarded.getOrder());
         assertThat(forwarded.getOrder()).isLessThan(SecurityFilterProperties.DEFAULT_FILTER_ORDER);
     }
