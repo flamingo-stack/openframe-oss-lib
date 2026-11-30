@@ -19,7 +19,7 @@ import java.util.Map;
 @Document(collection = "audit_events")
 public class AuditEvent {
 
-    public static final int SCHEMA_VERSION = 2;
+    public static final int SCHEMA_VERSION = 1;
 
     @Id
     private String id;
