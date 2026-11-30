@@ -1,10 +1,14 @@
 package com.openframe.authz.service.user;
 
+import com.openframe.audit.AuditCall;
+import com.openframe.audit.AuditedMethodRunner;
+import com.openframe.authz.security.AuthAudit;
 import com.openframe.authz.service.auth.MongoAuthorizationService;
 import com.openframe.authz.service.ratelimit.AuthRateLimiter;
 import com.openframe.authz.service.ratelimit.LoginAttemptLimiter;
 import com.openframe.authz.service.sso.SSOConfigService;
 import com.openframe.core.exception.AuthFlowException;
+import com.openframe.data.document.auth.AuthUser;
 import com.openframe.data.redis.OpenframeRedisKeyBuilder;
 import com.openframe.data.redis.OpenframeRedisProperties;
 import com.openframe.notification.mail.service.EmailService;
@@ -12,6 +16,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Answers;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
@@ -32,6 +37,8 @@ import java.util.Optional;
 import static com.openframe.authz.support.TestHashes.sha256;
 import static com.openframe.authz.support.SsoTestFixtures.activeUser;
 import static com.openframe.core.exception.AuthErrorCode.PASSWORD_LOGIN_DISABLED;
+import static com.openframe.data.document.audit.AuditAction.AUTH_PASSWORD_CHANGE;
+import static com.openframe.data.document.audit.AuditAction.AUTH_PASSWORD_RESET_REQUEST;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -66,6 +73,10 @@ class PasswordResetServiceTest {
     private AuthRateLimiter rateLimiter;
     @Mock
     private LoginAttemptLimiter loginAttemptLimiter;
+    @Mock(answer = Answers.CALLS_REAL_METHODS)
+    private AuditedMethodRunner auditedMethodRunner;
+    @Mock
+    private AuthAudit authAudit;
 
     private PasswordResetService service;
 
@@ -74,7 +85,8 @@ class PasswordResetServiceTest {
         OpenframeRedisProperties props = new OpenframeRedisProperties();
         props.setTenantId("t1");
         service = new PasswordResetService(redisTemplate, props, new OpenframeRedisKeyBuilder(props),
-                userService, emailService, authorizationService, ssoConfigService, rateLimiter, loginAttemptLimiter);
+                userService, emailService, authorizationService, ssoConfigService, rateLimiter, loginAttemptLimiter,
+                auditedMethodRunner, authAudit);
         ReflectionTestUtils.setField(service, "ttlMinutes", 30);
         ReflectionTestUtils.setField(service, "maxRequestsPerEmail", 3);
         ReflectionTestUtils.setField(service, "maxRequestsPerIp", 10);
@@ -90,7 +102,7 @@ class PasswordResetServiceTest {
 
     @Test
     void shouldStoreRandomTokenWithTtlAndEmailIt() {
-        when(userService.findActiveTenantIdsByEmail("ada@acme.com")).thenReturn(List.of("t1"));
+        when(userService.findAllActiveByEmail("ada@acme.com")).thenReturn(List.of(activeUser("u1", "t1", "ada@acme.com")));
         when(ssoConfigService.isOpenframeLoginEnabled("t1")).thenReturn(true);
 
         service.createResetToken("ada@acme.com");
@@ -105,7 +117,7 @@ class PasswordResetServiceTest {
 
     @Test
     void shouldDoNothingVisibleForUnknownEmail() {
-        when(userService.findActiveTenantIdsByEmail("ghost@acme.com")).thenReturn(List.of());
+        when(userService.findAllActiveByEmail("ghost@acme.com")).thenReturn(List.of());
 
         service.createResetToken("ghost@acme.com");
 
@@ -147,7 +159,7 @@ class PasswordResetServiceTest {
 
     @Test
     void shouldSendNothingWhenOpenframeLoginIsOff() {
-        when(userService.findActiveTenantIdsByEmail("ada@acme.com")).thenReturn(List.of("t1"));
+        when(userService.findAllActiveByEmail("ada@acme.com")).thenReturn(List.of(activeUser("u1", "t1", "ada@acme.com")));
         when(ssoConfigService.isOpenframeLoginEnabled("t1")).thenReturn(false);
 
         service.createResetToken("ada@acme.com");
@@ -188,7 +200,7 @@ class PasswordResetServiceTest {
     void createResetToken_thirdRequestForEmail_stillSends() {
         fromIp("1.2.3.4");
         when(rateLimiter.increment(contains("email:" + ADA_HASH), eq(HOUR))).thenReturn(3L);
-        when(userService.findActiveTenantIdsByEmail("ada@acme.com")).thenReturn(List.of("t1"));
+        when(userService.findAllActiveByEmail("ada@acme.com")).thenReturn(List.of(activeUser("u1", "t1", "ada@acme.com")));
         when(ssoConfigService.isOpenframeLoginEnabled("t1")).thenReturn(true);
 
         service.createResetToken("ada@acme.com");
@@ -210,7 +222,7 @@ class PasswordResetServiceTest {
     void createResetToken_tenthRequestFromIp_stillSends() {
         fromIp("1.2.3.4");
         when(rateLimiter.increment(contains("ip:1.2.3.4"), eq(HOUR))).thenReturn(10L);
-        when(userService.findActiveTenantIdsByEmail("ada@acme.com")).thenReturn(List.of("t1"));
+        when(userService.findAllActiveByEmail("ada@acme.com")).thenReturn(List.of(activeUser("u1", "t1", "ada@acme.com")));
         when(ssoConfigService.isOpenframeLoginEnabled("t1")).thenReturn(true);
 
         service.createResetToken("ada@acme.com");
@@ -220,7 +232,7 @@ class PasswordResetServiceTest {
 
     @Test
     void createResetToken_noClientIp_ipLimitNotApplied() {
-        when(userService.findActiveTenantIdsByEmail("ada@acme.com")).thenReturn(List.of("t1"));
+        when(userService.findAllActiveByEmail("ada@acme.com")).thenReturn(List.of(activeUser("u1", "t1", "ada@acme.com")));
         when(ssoConfigService.isOpenframeLoginEnabled("t1")).thenReturn(true);
 
         service.createResetToken("ada@acme.com");
@@ -240,7 +252,7 @@ class PasswordResetServiceTest {
     @Test
     void createResetToken_unknownEmail_stillCounted() {
         fromIp("1.2.3.4");
-        when(userService.findActiveTenantIdsByEmail("ghost@acme.com")).thenReturn(List.of());
+        when(userService.findAllActiveByEmail("ghost@acme.com")).thenReturn(List.of());
 
         service.createResetToken("ghost@acme.com");
 
@@ -250,7 +262,7 @@ class PasswordResetServiceTest {
 
     @Test
     void createResetToken_loginDisabled_stillCounted() {
-        when(userService.findActiveTenantIdsByEmail("ada@acme.com")).thenReturn(List.of("t1"));
+        when(userService.findAllActiveByEmail("ada@acme.com")).thenReturn(List.of(activeUser("u1", "t1", "ada@acme.com")));
         when(ssoConfigService.isOpenframeLoginEnabled("t1")).thenReturn(false);
 
         service.createResetToken("ada@acme.com");
@@ -260,7 +272,7 @@ class PasswordResetServiceTest {
 
     @Test
     void createResetToken_tokenStillValid_sendsNothingNewTokenNotIssued() {
-        when(userService.findActiveTenantIdsByEmail("ada@acme.com")).thenReturn(List.of("t1"));
+        when(userService.findAllActiveByEmail("ada@acme.com")).thenReturn(List.of(activeUser("u1", "t1", "ada@acme.com")));
         when(ssoConfigService.isOpenframeLoginEnabled("t1")).thenReturn(true);
         when(values.setIfAbsent(contains("active:" + ADA_HASH), anyString(), any(Duration.class))).thenReturn(false);
 
@@ -272,7 +284,7 @@ class PasswordResetServiceTest {
 
     @Test
     void createResetToken_tokenIssued_marksEmailActiveForTokenTtlByHash() {
-        when(userService.findActiveTenantIdsByEmail("ada@acme.com")).thenReturn(List.of("t1"));
+        when(userService.findAllActiveByEmail("ada@acme.com")).thenReturn(List.of(activeUser("u1", "t1", "ada@acme.com")));
         when(ssoConfigService.isOpenframeLoginEnabled("t1")).thenReturn(true);
 
         service.createResetToken("ada@acme.com");
@@ -284,7 +296,7 @@ class PasswordResetServiceTest {
 
     @Test
     void createResetToken_claimsTheActiveMarkBeforeSending_soParallelRequestsSendOnce() {
-        when(userService.findActiveTenantIdsByEmail("ada@acme.com")).thenReturn(List.of("t1"));
+        when(userService.findAllActiveByEmail("ada@acme.com")).thenReturn(List.of(activeUser("u1", "t1", "ada@acme.com")));
         when(ssoConfigService.isOpenframeLoginEnabled("t1")).thenReturn(true);
 
         service.createResetToken("ada@acme.com");
@@ -310,7 +322,7 @@ class PasswordResetServiceTest {
     @Test
     void createResetToken_sent_logsOutcomeTenantsAndIpWithoutEmail(CapturedOutput output) {
         fromIp("1.2.3.4");
-        when(userService.findActiveTenantIdsByEmail("ada@acme.com")).thenReturn(List.of("t1"));
+        when(userService.findAllActiveByEmail("ada@acme.com")).thenReturn(List.of(activeUser("u1", "t1", "ada@acme.com")));
         when(ssoConfigService.isOpenframeLoginEnabled("t1")).thenReturn(true);
 
         service.createResetToken("ada@acme.com");
@@ -322,7 +334,7 @@ class PasswordResetServiceTest {
     @Test
     void createResetToken_unknownEmail_logsOutcomeWithoutEmail(CapturedOutput output) {
         fromIp("1.2.3.4");
-        when(userService.findActiveTenantIdsByEmail("ghost@acme.com")).thenReturn(List.of());
+        when(userService.findAllActiveByEmail("ghost@acme.com")).thenReturn(List.of());
 
         service.createResetToken("ghost@acme.com");
 
@@ -333,7 +345,7 @@ class PasswordResetServiceTest {
     @Test
     void createResetToken_loginDisabled_logsOutcome(CapturedOutput output) {
         fromIp("1.2.3.4");
-        when(userService.findActiveTenantIdsByEmail("ada@acme.com")).thenReturn(List.of("t1"));
+        when(userService.findAllActiveByEmail("ada@acme.com")).thenReturn(List.of(activeUser("u1", "t1", "ada@acme.com")));
         when(ssoConfigService.isOpenframeLoginEnabled("t1")).thenReturn(false);
 
         service.createResetToken("ada@acme.com");
@@ -345,7 +357,7 @@ class PasswordResetServiceTest {
     @Test
     void createResetToken_tokenActive_logsOutcome(CapturedOutput output) {
         fromIp("1.2.3.4");
-        when(userService.findActiveTenantIdsByEmail("ada@acme.com")).thenReturn(List.of("t1"));
+        when(userService.findAllActiveByEmail("ada@acme.com")).thenReturn(List.of(activeUser("u1", "t1", "ada@acme.com")));
         when(ssoConfigService.isOpenframeLoginEnabled("t1")).thenReturn(true);
         when(values.setIfAbsent(contains("active:"), anyString(), any(Duration.class))).thenReturn(false);
 
@@ -417,7 +429,7 @@ class PasswordResetServiceTest {
     @Test
     void createResetToken_emailSendFails_quiet202LogsSendFailedAndSetsNoActiveMark(CapturedOutput output) {
         fromIp("1.2.3.4");
-        when(userService.findActiveTenantIdsByEmail("ada@acme.com")).thenReturn(List.of("t1"));
+        when(userService.findAllActiveByEmail("ada@acme.com")).thenReturn(List.of(activeUser("u1", "t1", "ada@acme.com")));
         when(ssoConfigService.isOpenframeLoginEnabled("t1")).thenReturn(true);
         doThrow(new IllegalStateException("HubSpot API error: status=503"))
                 .when(emailService).sendPasswordResetEmail(eq("ada@acme.com"), anyString());
@@ -432,7 +444,7 @@ class PasswordResetServiceTest {
     @Test
     void createResetToken_tokenWriteFails_quiet202DropsActiveMarkSendsNothing(CapturedOutput output) {
         fromIp("1.2.3.4");
-        when(userService.findActiveTenantIdsByEmail("ada@acme.com")).thenReturn(List.of("t1"));
+        when(userService.findAllActiveByEmail("ada@acme.com")).thenReturn(List.of(activeUser("u1", "t1", "ada@acme.com")));
         when(ssoConfigService.isOpenframeLoginEnabled("t1")).thenReturn(true);
         doThrow(new IllegalStateException("Redis down"))
                 .when(values).set(anyString(), eq("ada@acme.com"), any(Duration.class));
@@ -448,7 +460,7 @@ class PasswordResetServiceTest {
     @Test
     void createResetToken_redisDownOnActiveMark_quiet202SendsNothing(CapturedOutput output) {
         fromIp("1.2.3.4");
-        when(userService.findActiveTenantIdsByEmail("ada@acme.com")).thenReturn(List.of("t1"));
+        when(userService.findAllActiveByEmail("ada@acme.com")).thenReturn(List.of(activeUser("u1", "t1", "ada@acme.com")));
         when(ssoConfigService.isOpenframeLoginEnabled("t1")).thenReturn(true);
         when(values.setIfAbsent(anyString(), anyString(), any(Duration.class)))
                 .thenThrow(new IllegalStateException("Redis down"));
@@ -463,7 +475,7 @@ class PasswordResetServiceTest {
     @Test
     void createResetToken_redisStaysDownAfterClaim_quiet202LogsSendFailed(CapturedOutput output) {
         fromIp("1.2.3.4");
-        when(userService.findActiveTenantIdsByEmail("ada@acme.com")).thenReturn(List.of("t1"));
+        when(userService.findAllActiveByEmail("ada@acme.com")).thenReturn(List.of(activeUser("u1", "t1", "ada@acme.com")));
         when(ssoConfigService.isOpenframeLoginEnabled("t1")).thenReturn(true);
         doThrow(new IllegalStateException("Redis down"))
                 .when(values).set(anyString(), eq("ada@acme.com"), any(Duration.class));
@@ -489,6 +501,123 @@ class PasswordResetServiceTest {
         assertThat(output).contains("event=password_reset_confirm", "outcome=lookup_failed", "ip=1.2.3.4")
                 .doesNotContain("ada@acme.com");
         verify(userService, never()).updatePassword(anyString(), anyString());
+    }
+
+    @Test
+    void createResetToken_overTheLimit_recordsTooManyAttempts() {
+        when(rateLimiter.increment("reset:email:" + ADA_HASH, HOUR)).thenReturn(4L);
+
+        service.createResetToken("ada@acme.com");
+
+        verify(authAudit).recordRefused(AUTH_PASSWORD_RESET_REQUEST, "ada@acme.com", "TOO_MANY_ATTEMPTS");
+    }
+
+    @Test
+    void createResetToken_unknownEmail_recordsAccountNotFound() {
+        when(userService.findAllActiveByEmail("ghost@acme.com")).thenReturn(List.of());
+
+        service.createResetToken("ghost@acme.com");
+
+        verify(authAudit).recordRefused(AUTH_PASSWORD_RESET_REQUEST, "ghost@acme.com", "ACCOUNT_NOT_FOUND");
+    }
+
+    @Test
+    void createResetToken_passwordLoginOffInEveryTenant_recordsTheRefusalOnTheAccount() {
+        AuthUser account = activeUser("u1", "t1", "ada@acme.com");
+        when(userService.findAllActiveByEmail("ada@acme.com")).thenReturn(List.of(account));
+        when(ssoConfigService.isOpenframeLoginEnabled("t1")).thenReturn(false);
+
+        service.createResetToken("ada@acme.com");
+
+        verify(authAudit).recordPasswordResetRefused(account, "ada@acme.com");
+    }
+
+    @Test
+    void createResetToken_resetLinkStillLive_recordsNothing() {
+        accountWithPasswordLogin();
+        when(values.setIfAbsent("of:{t1}:pwdreset:active:" + ADA_HASH, "1", Duration.ofMinutes(30))).thenReturn(false);
+
+        service.createResetToken("ada@acme.com");
+
+        verifyNoInteractions(authAudit);
+    }
+
+    @Test
+    void createResetToken_mailNotSent_recordsTheFailureOnTheAccount() {
+        accountWithPasswordLogin();
+        IllegalStateException notSent = new IllegalStateException("HubSpot API error: status=503");
+        doThrow(notSent).when(emailService).sendPasswordResetEmail(eq("ada@acme.com"), anyString());
+
+        service.createResetToken("ada@acme.com");
+
+        verify(authAudit).recordFailedByUnprovenEmail(AUTH_PASSWORD_RESET_REQUEST,
+                activeUser("u1", "t1", "ada@acme.com"), "ada@acme.com", notSent);
+    }
+
+    @Test
+    void resetPassword_unknownOrExpiredLink_recordsResetLinkInvalidWithNoEmail() {
+        when(values.get("of:{t1}:pwdreset:random")).thenReturn(null);
+
+        assertThatThrownBy(() -> service.resetPassword("random", "N3w-password!"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Invalid or expired reset token");
+        verify(authAudit).recordRefused(AUTH_PASSWORD_CHANGE, null, "RESET_LINK_INVALID");
+    }
+
+    @Test
+    void resetPassword_userGoneSinceTheMail_recordsAccountNotFoundWithTheLinkEmail() {
+        resetLinkFor(Optional.empty());
+
+        assertThatThrownBy(() -> service.resetPassword("token-1", "N3w-password!"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("User not found for reset token");
+        verify(authAudit).recordRefused(AUTH_PASSWORD_CHANGE, "ada@acme.com", "ACCOUNT_NOT_FOUND");
+    }
+
+    @Test
+    void resetPassword_passwordLoginTurnedOffAfterTheMail_refusalCountedPerClientAddressAndAccount() {
+        fromIp("203.0.113.7");
+        resetLinkFor(Optional.of(activeUser("u1", "t1", "ada@acme.com")));
+        doThrow(new AuthFlowException(PASSWORD_LOGIN_DISABLED, "Password login is disabled"))
+                .when(ssoConfigService).refuseUnlessOpenframeLoginEnabled("t1");
+
+        assertThatThrownBy(() -> service.resetPassword("token-1", "N3w-password!"))
+                .isInstanceOf(AuthFlowException.class)
+                .hasMessage("Password login is disabled");
+        assertThat(auditedCall().repeatedRefusalKey()).isEqualTo("203.0.113.7:u1");
+    }
+
+    @Test
+    void resetPassword_changeRefusedOrFailed_detailsHoldNoRevokedSessions() {
+        assertThat(changedPassword().detailsFromResult().apply(null)).isEmpty();
+    }
+
+    @Test
+    void resetPassword_changed_detailsCountTheRevokedSessions() {
+        assertThat(changedPassword().detailsFromResult().apply(2)).containsEntry("revokedSessions", 2);
+    }
+
+    private void accountWithPasswordLogin() {
+        when(userService.findAllActiveByEmail("ada@acme.com")).thenReturn(List.of(activeUser("u1", "t1", "ada@acme.com")));
+        when(ssoConfigService.isOpenframeLoginEnabled("t1")).thenReturn(true);
+    }
+
+    private void resetLinkFor(Optional<AuthUser> account) {
+        when(values.get("of:{t1}:pwdreset:token-1")).thenReturn("ada@acme.com");
+        when(userService.findActiveByEmail("ada@acme.com")).thenReturn(account);
+    }
+
+    private AuditCall changedPassword() {
+        resetLinkFor(Optional.of(activeUser("u1", "t1", "ada@acme.com")));
+
+        service.resetPassword("token-1", "N3w-password!");
+        return auditedCall();
+    }
+
+    private AuditCall auditedCall() {
+        ArgumentCaptor<AuditCall> call = ArgumentCaptor.forClass(AuditCall.class);
+        verify(auditedMethodRunner).run(call.capture(), any());
+        return call.getValue();
     }
 
     private static void fromIp(String ip) {

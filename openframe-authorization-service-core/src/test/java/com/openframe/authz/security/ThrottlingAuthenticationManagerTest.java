@@ -133,8 +133,8 @@ class ThrottlingAuthenticationManagerTest {
         BadCredentialsException blockedUnknown = catchThrowableOfType(BadCredentialsException.class,
                 () -> login("ghost@acme.com", PASSWORD));
 
-        assertThat(blockedKnown).hasSameClassAs(wrongPassword).hasMessage(wrongPassword.getMessage());
-        assertThat(blockedUnknown).hasSameClassAs(wrongPassword).hasMessage(wrongPassword.getMessage());
+        assertThat(blockedKnown).isExactlyInstanceOf(LoginThrottledException.class).hasMessage(wrongPassword.getMessage());
+        assertThat(blockedUnknown).isExactlyInstanceOf(LoginThrottledException.class).hasMessage(wrongPassword.getMessage());
     }
 
     @Test

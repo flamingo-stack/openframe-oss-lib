@@ -17,6 +17,7 @@ import {
   ROW_MOBILE_SHELL_CLASS,
   ROW_SHELL_CLASSES,
 } from './data-table-row-classes';
+import { DataTableRowExpander, rowTreeOf } from './data-table-row-tree';
 import { cancelAfterReactHandlers, isRowLinkControlClick } from './row-link-click';
 import { alignJustify, getHideClasses } from './utils';
 
@@ -43,6 +44,8 @@ export interface DataTableRowProps<T> {
   className?: string;
   /** Expandable content rendered below the cells, inside the same card. */
   subRow?: ReactNode;
+  /** The row is open (`rowTree`), passed by the body: the row is memoised, so the chevron repaints. */
+  expanded?: boolean;
   /** A loading row's position in its list: every other row draws a second, secondary line under its first cell. */
   loadingIndex?: number;
   /** Classes on the loading row's cell shell (the skeleton's `rowClassName`). */
@@ -200,6 +203,7 @@ function DataTableRowImpl<T>({
   rowHeightClassName,
   className,
   subRow,
+  expanded: _expanded,
   drawsCells: _drawsCells,
   ...props
 }: DataTableRowProps<T> & { row: Row<T> }) {
@@ -268,8 +272,9 @@ function DataTableRowImpl<T>({
         hasSubRow && 'shadow-[inset_0_-1px_0_0_var(--color-border-default)]',
       )}
     >
-      {row.getVisibleCells().map(cell => {
+      {row.getVisibleCells().map((cell, index) => {
         const meta = cell.column.columnDef.meta;
+        const content = <CellContent>{flexRender(cell.column.columnDef.cell, cell.getContext())}</CellContent>;
         return (
           <div
             key={cell.id}
@@ -281,7 +286,15 @@ function DataTableRowImpl<T>({
               getHideClasses(meta?.hideAt),
             )}
           >
-            <CellContent>{flexRender(cell.column.columnDef.cell, cell.getContext())}</CellContent>
+            {/* The first cell leads with the row's chevron when the table's rows open (`rowTree`). */}
+            {index === 0 && rowTreeOf(cell.getContext().table) ? (
+              <div className="flex min-w-0 items-center gap-[var(--spacing-system-xsf)]">
+                <DataTableRowExpander table={cell.getContext().table} row={row} />
+                <div className="flex min-w-0 flex-1 flex-col">{content}</div>
+              </div>
+            ) : (
+              content
+            )}
           </div>
         );
       })}

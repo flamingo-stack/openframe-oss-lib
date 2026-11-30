@@ -3,11 +3,13 @@ package com.openframe.authz.security.flow;
 import com.openframe.core.constants.SsoFlowCookieNames;
 
 import com.openframe.authz.dto.InvitationRegistrationRequest;
+import com.openframe.authz.security.AuthAudit;
 import com.openframe.authz.security.SessionPrincipalBinder;
 import com.openframe.authz.security.SsoCookieCodec;
 import com.openframe.authz.security.SsoInviteCookiePayload;
 import com.openframe.authz.service.user.InvitationRegistrationService;
 import com.openframe.authz.service.user.UserService;
+import com.openframe.authz.util.SsoAuthentication;
 import com.openframe.core.exception.AuthFlowException;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
@@ -16,9 +18,11 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 
 import java.util.Optional;
 
+import static com.openframe.authz.security.SsoRegistrationConstants.SESSION_ATTR_JOIN_INVITE_ID;
 import static com.openframe.authz.util.OidcUserUtils.resolvePictureUrl;
 import static com.openframe.core.exception.AuthErrorCode.SSO_SESSION_INVALID;
 
@@ -30,6 +34,7 @@ public class InviteSsoHandler implements SsoFlowHandler {
     private final InvitationRegistrationService invitationRegistrationService;
     private final SessionPrincipalBinder sessionPrincipalBinder;
     private final UserService userService;
+    private final AuthAudit authAudit;
 
     /**
      * Frontend "one last step" consent page. When set, a NEW member joining via SSO is sent here
@@ -57,16 +62,15 @@ public class InviteSsoHandler implements SsoFlowHandler {
                 .orElseThrow(() -> new AuthFlowException(SSO_SESSION_INVALID, "SSO session is invalid. Please try again."));
 
         requireEmail(user); // ensure email present even if not directly used
+        String providerEmail = SsoAuthentication.email(authentication);
 
         // Consent gate: a brand-new member confirms the account + accepts Terms first. The flow
         // cookie is KEPT so SsoJoinController can finalize from the same session. Existing members
         // (re-accepting) and unconfigured environments proceed straight through.
-        if (org.springframework.util.StringUtils.hasText(joinConfirmUrl)
-                && invitationRegistrationService.isNewMemberJoin(payload.invitationId())) {
+        if (StringUtils.hasText(joinConfirmUrl)
+                && invitationRegistrationService.isNewMemberJoin(payload.invitationId(), providerEmail)) {
             // Bind this session to the invitation so only it can finalize (see SsoJoinController).
-            request.getSession(true).setAttribute(
-                    com.openframe.authz.security.SsoRegistrationConstants.SESSION_ATTR_JOIN_INVITE_ID,
-                    payload.invitationId());
+            request.getSession(true).setAttribute(SESSION_ATTR_JOIN_INVITE_ID, payload.invitationId());
             redirectToJoinConfirm(response, joinConfirmUrl, payload.redirectTo(), payload.authMobile());
             return;
         }
@@ -74,13 +78,16 @@ public class InviteSsoHandler implements SsoFlowHandler {
         String[] names = resolveNames(request, authentication, user);
         InvitationRegistrationRequest req = InvitationRegistrationRequest.fromSso(
                 payload.invitationId(), names[0], names[1], resolvePictureUrl(user),
-                Boolean.TRUE.equals(payload.switchTenant()));
+                Boolean.TRUE.equals(payload.switchTenant()), providerEmail);
 
         var userCreated = invitationRegistrationService.registerByInvitation(req);
         String targetTenantId = userCreated.getTenantId();
         userService.recordSsoLogin(userCreated);
         // Sign in as the invited account, which may differ from the IdP email that accepted it.
         sessionPrincipalBinder.bind(authentication, userCreated, request, response);
+        authAudit.signIn(AuthAudit.providerOf(authentication))
+                .setEmail(providerEmail)
+                .succeeded(userCreated);
 
         // Clear SSO flow cookie but KEEP session to allow OAuth continue
         clearFlowCookieAndRedirect(response, cookie, targetTenantId, payload.redirectTo(), payload.authMobile());

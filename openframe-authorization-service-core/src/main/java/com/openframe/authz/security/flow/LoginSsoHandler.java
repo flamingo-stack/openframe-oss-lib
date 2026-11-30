@@ -2,6 +2,8 @@ package com.openframe.authz.security.flow;
 
 import com.openframe.core.constants.SsoFlowCookieNames;
 
+import com.openframe.authz.security.AuthAudit;
+import com.openframe.authz.security.AuthAudit.SignIn;
 import com.openframe.authz.security.EmailTrustPolicy;
 import com.openframe.authz.security.SessionPrincipalBinder;
 import com.openframe.authz.security.SsoCookieCodec;
@@ -60,6 +62,7 @@ public class LoginSsoHandler implements SsoFlowHandler {
     private final TenantService tenantService;
     private final SSOConfigService ssoConfigService;
     private final SessionPrincipalBinder sessionPrincipalBinder;
+    private final AuthAudit authAudit;
 
     /**
      * Frontend page that continues an unknown SSO identity into registration (org name + domain).
@@ -131,6 +134,8 @@ public class LoginSsoHandler implements SsoFlowHandler {
             }
         }
 
+        SignIn signIn = authAudit.signIn(provider);
+        signIn.setAccount(authUser);
         String tenantId = authUser.getTenantId();
         ensureGenericProviderAllowed(tenantId, provider);
 
@@ -143,6 +148,7 @@ public class LoginSsoHandler implements SsoFlowHandler {
         userService.recordSsoLogin(authUser);
         // A link-first match may be an account whose email differs from the one the IdP asserts now.
         sessionPrincipalBinder.bind(authentication, authUser, request, response);
+        signIn.succeeded(authUser);
 
         clearFlowCookieAndRedirect(response, cookie, tenantId, payload.redirectTo(), payload.authMobile());
     }

@@ -1,8 +1,10 @@
 package com.openframe.authz.config;
 
+import com.openframe.authz.security.AuthAudit;
 import com.openframe.authz.security.AuthSuccessHandler;
 import com.openframe.authz.security.SsoAuthorizationRequestResolver;
 import com.openframe.authz.security.SsoCookieCodec;
+import com.openframe.authz.security.SsoFlowSuccessHandler;
 import com.openframe.authz.service.auth.strategy.SsoProviderRegistry;
 import com.openframe.authz.web.AuthErrorResponder;
 import com.openframe.core.exception.AuthErrorCode;
@@ -37,6 +39,7 @@ import org.springframework.security.web.authentication.AuthenticationFailureHand
 import org.springframework.security.web.authentication.SimpleUrlAuthenticationFailureHandler;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.util.StringUtils;
 
 import java.io.IOException;
 import jakarta.servlet.ServletException;
@@ -49,6 +52,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 import static com.openframe.core.exception.AuthErrorCode.SSO_LOGIN_FAILED;
+import static org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter.SPRING_SECURITY_FORM_USERNAME_KEY;
 
 /**
  * Security configuration for all non-Authorization-Server requests: the login page, form login,
@@ -73,7 +77,8 @@ public class SecurityConfig {
                                                           AuthErrorResponder authErrorResponder,
                                                           JwtDecoderFactory<ClientRegistration> ssoJwtDecoderFactory,
                                                           SsoProviderRegistry ssoProviderRegistry,
-                                                          AuthenticationManager authenticationManager) throws Exception {
+                                                          AuthenticationManager authenticationManager,
+                                                          AuthAudit authAudit) {
         return http
                 // Scoped to the one cookie-authenticated form POST on this chain. Everything else is
                 // either OAuth (client-authenticated or GET) or JSON-only, which a cross-site form
@@ -105,7 +110,7 @@ public class SecurityConfig {
                 .formLogin(form -> form
                         .loginPage("/login")
                         .successHandler(authSuccessHandler)
-                        .failureHandler(passwordLoginFailureHandler(authErrorResponder))
+                        .failureHandler(passwordLoginFailureHandler(authErrorResponder, authAudit))
                         // The form otherwise gets Spring's global manager, built from the UserDetailsService
                         // alone, which bypasses the attempt limits of the AuthenticationManager bean.
                         .withObjectPostProcessor(new ObjectPostProcessor<UsernamePasswordAuthenticationFilter>() {
@@ -136,16 +141,28 @@ public class SecurityConfig {
     }
 
     @Bean
-    public AuthenticationFailureHandler oauth2LoginFailureHandler(AuthErrorResponder authErrorResponder) {
-        return (HttpServletRequest request, HttpServletResponse response, AuthenticationException exception) ->
-                authErrorResponder.send(response, request, "oauth2-login", exception, SSO_LOGIN_FAILED);
+    public AuthenticationFailureHandler oauth2LoginFailureHandler(AuthErrorResponder authErrorResponder,
+                                                                  AuthAudit authAudit,
+                                                                  SsoFlowSuccessHandler ssoFlowSuccessHandler) {
+        return (HttpServletRequest request, HttpServletResponse response, AuthenticationException exception) -> {
+            if (ssoFlowSuccessHandler.isSignIn(request)) {
+                String provider = StringUtils.getFilename(request.getRequestURI());
+                authErrorResponder.sendSignInFailure(response, request, "oauth2-login", exception, SSO_LOGIN_FAILED,
+                        authAudit.ssoSignIn(provider));
+                return;
+            }
+            authErrorResponder.send(response, request, "oauth2-login", exception, SSO_LOGIN_FAILED);
+        };
     }
 
     // DaoAuthenticationProvider wraps the user loader's AuthFlowException, so the refusal is the cause.
-    static AuthenticationFailureHandler passwordLoginFailureHandler(AuthErrorResponder authErrorResponder) {
+    static AuthenticationFailureHandler passwordLoginFailureHandler(AuthErrorResponder authErrorResponder,
+                                                                    AuthAudit authAudit) {
         AuthenticationFailureHandler invalidCredentials = new SimpleUrlAuthenticationFailureHandler("/login?error");
-        return (request, response, exception) ->
-                handlePasswordLoginFailure(request, response, exception, authErrorResponder, invalidCredentials);
+        return (request, response, exception) -> {
+            authAudit.passwordSignInFailed(request.getParameter(SPRING_SECURITY_FORM_USERNAME_KEY), exception);
+            handlePasswordLoginFailure(request, response, exception, authErrorResponder, invalidCredentials);
+        };
     }
 
     private static void handlePasswordLoginFailure(HttpServletRequest request, HttpServletResponse response,

@@ -269,7 +269,7 @@ class OAuthBffControllerFlowTest {
 
     @Test
     void shouldClearCookiesAndRevokeOnLogout() {
-        when(oauthBffService.revokeRefreshToken("acme", "rt")).thenReturn(Mono.empty());
+        when(oauthBffService.revokeRefreshToken("acme", "rt", request)).thenReturn(Mono.empty());
 
         ResponseEntity<Void> response = controller.logout("acme", "rt", request).block();
 
@@ -277,13 +277,13 @@ class OAuthBffControllerFlowTest {
         assertThat(setCookies(response)).anyMatch(c -> c.startsWith("access_token=;") && c.contains("Max-Age=0"));
         assertThat(setCookies(response)).anyMatch(c -> c.startsWith("refresh_token=;") && c.contains("Path=/oauth"));
         assertThat(setCookies(response)).anyMatch(c -> c.startsWith("JSESSIONID=;") && c.contains("Path=/sas"));
-        verify(oauthBffService).revokeRefreshToken("acme", "rt");
+        verify(oauthBffService).revokeRefreshToken("acme", "rt", request);
     }
 
     @Test
     void shouldRevokeByLookupWhenLoggingOutWithoutTenant() {
         ServerHttpRequest mobile = MockServerHttpRequest.get("/oauth/logout").header("Refresh-Token", "hdr-rt").build();
-        when(oauthBffService.revokeRefreshTokenByLookup("hdr-rt")).thenReturn(Mono.empty());
+        when(oauthBffService.revokeRefreshTokenByLookup("hdr-rt", mobile)).thenReturn(Mono.empty());
 
         assertThat(controller.logout(null, null, mobile).block().getStatusCode().value()).isEqualTo(204);
     }

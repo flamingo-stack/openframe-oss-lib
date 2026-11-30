@@ -6,9 +6,13 @@ import com.netflix.graphql.dgs.InputArgument;
 import com.openframe.api.dto.device.WipeWindowsDeviceInput;
 import com.openframe.api.service.device.DeviceWipeService;
 import com.openframe.data.document.device.Machine;
+import com.openframe.security.authentication.AuthPrincipal;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
+
+import static com.openframe.api.support.CurrentPrincipalSupport.requireHumanUserId;
 
 @DgsComponent
 @Validated
@@ -18,7 +22,9 @@ public class DeviceWipeDataFetcher {
     private final DeviceWipeService deviceWipeService;
 
     @DgsMutation
-    public Machine wipeWindowsDevice(@InputArgument @Valid WipeWindowsDeviceInput input) {
-        return deviceWipeService.wipeWindowsDevice(input.getMachineId(), input.getConfirmation());
+    public Machine wipeWindowsDevice(@InputArgument @Valid WipeWindowsDeviceInput input,
+                                     @AuthenticationPrincipal AuthPrincipal principal) {
+        String requestedBy = requireHumanUserId(principal);
+        return deviceWipeService.wipeWindowsDevice(input.getMachineId(), input.getConfirmation(), requestedBy);
     }
 }

@@ -1,15 +1,14 @@
 package com.openframe.authz.security.grant;
 
 import com.openframe.authz.config.tenant.TenantContext;
+import com.openframe.authz.security.AuthAudit;
+import com.openframe.authz.security.AuthAudit.SignIn;
 import com.openframe.authz.service.sso.SignupTicketService;
 import com.openframe.authz.service.sso.SignupTicketService.PendingSignup;
 import com.openframe.authz.service.user.UserService;
-import com.openframe.authz.util.AuthUserPrincipals;
 import com.openframe.data.document.auth.AuthUser;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
 import org.springframework.security.oauth2.core.OAuth2Token;
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService;
@@ -17,6 +16,7 @@ import org.springframework.security.oauth2.server.authorization.authentication.O
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2ClientAuthenticationToken;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClient;
 import org.springframework.security.oauth2.server.authorization.token.OAuth2TokenGenerator;
+import org.springframework.util.StringUtils;
 
 /**
  * Session-less mint for the mobile SSO signup: the BFF redeems a signup ticket that the
@@ -34,14 +34,15 @@ public class SignupTicketGrantAuthenticationProvider extends AbstractTokenMintin
     public SignupTicketGrantAuthenticationProvider(SignupTicketService signupTicketService,
                                                    UserService userService,
                                                    OAuth2AuthorizationService authorizationService,
-                                                   OAuth2TokenGenerator<? extends OAuth2Token> tokenGenerator) {
-        super(authorizationService, tokenGenerator);
+                                                   OAuth2TokenGenerator<? extends OAuth2Token> tokenGenerator,
+                                                   AuthAudit authAudit) {
+        super(authorizationService, tokenGenerator, authAudit, AuthAudit.SIGNUP_TICKET);
         this.signupTicketService = signupTicketService;
         this.userService = userService;
     }
 
     @Override
-    public Authentication authenticate(Authentication authentication) throws AuthenticationException {
+    protected Authentication authenticate(Authentication authentication, SignIn signIn) {
         SignupTicketGrantAuthenticationToken request = (SignupTicketGrantAuthenticationToken) authentication;
 
         OAuth2ClientAuthenticationToken clientPrincipal = authenticatedClient(request);
@@ -52,12 +53,13 @@ public class SignupTicketGrantAuthenticationProvider extends AbstractTokenMintin
         }
 
         String tenantId = TenantContext.getTenantId();
-        if (tenantId == null || tenantId.isBlank()) {
+        if (!StringUtils.hasText(tenantId)) {
             throw error(OAuth2ErrorCodes.INVALID_REQUEST, "Tenant could not be resolved from the token endpoint path.");
         }
 
         PendingSignup pendingSignup = signupTicketService.consume(request.getTicket())
                 .orElseThrow(() -> error(OAuth2ErrorCodes.INVALID_GRANT, "Unknown or expired signup ticket."));
+        signIn.setEmail(pendingSignup.email());
         if (!pendingSignup.bound()) {
             throw error(OAuth2ErrorCodes.INVALID_GRANT, "Signup ticket has not completed registration.");
         }
@@ -68,15 +70,13 @@ public class SignupTicketGrantAuthenticationProvider extends AbstractTokenMintin
 
         AuthUser user = userService.findActiveById(pendingSignup.userId())
                 .orElseThrow(() -> error(OAuth2ErrorCodes.INVALID_GRANT, "User is not active."));
+        signIn.setAccount(user);
 
         userService.touchLastLogin(user.getEmail(), tenantId);
 
-        Authentication userPrincipal = new UsernamePasswordAuthenticationToken(
-                user.getEmail(), null, AuthUserPrincipals.authorities(user));
-
         OAuth2AccessTokenAuthenticationToken result = mintTokens(
-                registeredClient, clientPrincipal, userPrincipal,
-                SignupTicketGrantAuthenticationToken.GRANT_TYPE, request);
+                registeredClient, clientPrincipal, user,
+                SignupTicketGrantAuthenticationToken.GRANT_TYPE, request, signIn);
         log.info("Signup ticket redeemed: tenantId={}, userId={}", tenantId, user.getId());
         return result;
     }

@@ -473,53 +473,75 @@ class AuditEventWriterTest {
     }
 
     @Test
-    void hadChildren_eventStoredUnderATrackedAction_isTrue() {
+    void stopTrackingChildrenOf_eventStoredUnderATrackedAction_isTrue() {
         mapsTo(AuditEvent.builder().id("event-2").parentEventId("event-1").build());
         writer.trackChildrenOf("event-1");
 
         writer.write(List.of(entry(AuditAction.TICKET_ARCHIVE)), JOB_CONTEXT, true);
 
-        assertThat(writer.hadChildren("event-1")).isTrue();
+        assertThat(writer.stopTrackingChildrenOf("event-1")).isTrue();
     }
 
     @Test
-    void hadChildren_eventUnderATrackedActionNotStored_isFalse() {
+    void stopTrackingChildrenOf_eventUnderATrackedActionNotStored_isFalse() {
         AuditEvent event = mapsTo(AuditEvent.builder().id("event-2").parentEventId("event-1").build());
         when(auditEventRepository.insert(List.of(event))).thenThrow(new DataAccessResourceFailureException("mongo down"));
         writer.trackChildrenOf("event-1");
 
         writer.write(List.of(entry(AuditAction.TICKET_ARCHIVE)), JOB_CONTEXT, true);
 
-        assertThat(writer.hadChildren("event-1")).isFalse();
+        assertThat(writer.stopTrackingChildrenOf("event-1")).isFalse();
     }
 
     @Test
-    void hadChildren_noEventStoredUnderTheTrackedAction_isFalse() {
+    void stopTrackingChildrenOf_noEventStoredUnderTheTrackedAction_isFalse() {
         mapsTo(AuditEvent.builder().id("event-2").build());
         writer.trackChildrenOf("event-1");
 
         writer.write(List.of(entry(AuditAction.TICKET_ARCHIVE)), JOB_CONTEXT, true);
 
-        assertThat(writer.hadChildren("event-1")).isFalse();
+        assertThat(writer.stopTrackingChildrenOf("event-1")).isFalse();
     }
 
     @Test
-    void hadChildren_eventStoredUnderAnActionThatIsNotTracked_isFalse() {
+    void stopTrackingChildrenOf_eventStoredUnderAnActionThatIsNotTracked_isFalse() {
         mapsTo(AuditEvent.builder().id("event-2").parentEventId("event-1").build());
 
         writer.write(List.of(entry(AuditAction.TICKET_ARCHIVE)), JOB_CONTEXT, true);
 
-        assertThat(writer.hadChildren("event-1")).isFalse();
+        assertThat(writer.stopTrackingChildrenOf("event-1")).isFalse();
     }
 
     @Test
-    void hadChildren_askedASecondTime_isFalse() {
+    void stopTrackingChildrenOf_askedASecondTime_isFalse() {
         mapsTo(AuditEvent.builder().id("event-2").parentEventId("event-1").build());
         writer.trackChildrenOf("event-1");
         writer.write(List.of(entry(AuditAction.TICKET_ARCHIVE)), JOB_CONTEXT, true);
-        writer.hadChildren("event-1");
+        writer.stopTrackingChildrenOf("event-1");
 
-        assertThat(writer.hadChildren("event-1")).isFalse();
+        assertThat(writer.stopTrackingChildrenOf("event-1")).isFalse();
+    }
+
+    @Test
+    void hasChildren_eventStoredUnderTheTrackedAction_isTrue() {
+        mapsTo(AuditEvent.builder().id("event-2").parentEventId("event-1").build());
+        writer.trackChildrenOf("event-1");
+
+        writer.write(List.of(entry(AuditAction.TICKET_ARCHIVE)), JOB_CONTEXT, true);
+
+        assertThat(writer.hasChildren("event-1")).isTrue();
+    }
+
+    @Test
+    void hasChildren_noEventStoredUnderTheTrackedAction_isFalse() {
+        writer.trackChildrenOf("event-1");
+
+        assertThat(writer.hasChildren("event-1")).isFalse();
+    }
+
+    @Test
+    void hasChildren_actionNotTracked_isFalse() {
+        assertThat(writer.hasChildren("event-1")).isFalse();
     }
 
     @Test

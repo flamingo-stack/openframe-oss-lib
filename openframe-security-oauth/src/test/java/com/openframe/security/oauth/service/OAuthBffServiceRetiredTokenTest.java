@@ -96,7 +96,7 @@ class OAuthBffServiceRetiredTokenTest {
     void doesNotCheckRetiredTokensWhenTheCurrentTokenMatches() {
         when(repository.findByRefreshTokenValue(TOKEN)).thenReturn(Optional.of(authorization()));
 
-        service().revokeRefreshTokenByLookup(TOKEN).block();
+        service().revokeRefreshTokenByLookup(TOKEN, request).block();
 
         verify(repository, never()).findByRetiredRefreshTokensValue(anyString());
         assertThat(upstream).hasSize(1);
@@ -107,7 +107,7 @@ class OAuthBffServiceRetiredTokenTest {
         when(repository.findByRefreshTokenValue(TOKEN)).thenReturn(Optional.empty());
         when(repository.findByRetiredRefreshTokensValue(TOKEN)).thenReturn(Optional.of(authorization()));
 
-        service().revokeRefreshTokenByLookup(TOKEN).block();
+        service().revokeRefreshTokenByLookup(TOKEN, request).block();
 
         assertThat(upstream).singleElement()
                 .satisfies(call -> assertThat(call.url().toString())
@@ -119,7 +119,7 @@ class OAuthBffServiceRetiredTokenTest {
         when(repository.findByRefreshTokenValue(TOKEN)).thenReturn(Optional.empty());
         when(repository.findByRetiredRefreshTokensValue(TOKEN)).thenReturn(Optional.empty());
 
-        service().revokeRefreshTokenByLookup(TOKEN).block();
+        service().revokeRefreshTokenByLookup(TOKEN, request).block();
 
         assertThat(upstream).isEmpty();
     }

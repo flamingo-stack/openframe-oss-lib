@@ -73,6 +73,16 @@ class EventTypeMapperTest {
 
     @ParameterizedTest
     @CsvSource({
+            "wiped_host, HOST_WIPE_REQUESTED",
+            "completed_wipe, HOST_WIPED",
+            "failed_wipe, HOST_WIPE_FAILED"
+    })
+    void mapsFleetWipeActivitiesToUnifiedTypes(String activityType, UnifiedEventType expected) {
+        assertEquals(expected, EventTypeMapper.mapToUnifiedType(IntegratedToolType.FLEET, activityType));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
             "22, REMOTE_CLIPBOARD_PASTED",
             "21, REMOTE_CLIPBOARD_COPIED"
     })
