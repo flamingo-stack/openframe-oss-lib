@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { getDeviceFilterColumns } from './device-filter-options';
 import { getDeviceRowStatusConfig, getDeviceStatusConfig } from './device-status';
 import { DEVICE_FILTER_OUTDATED } from './device-statuses';
-import { getDeviceFilterColumns } from './devices-table-columns';
 import type { DeviceFilters } from './types';
 
 describe('getDeviceRowStatusConfig', () => {

@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { createElement, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ContentAreaWidthContext } from '../../../hooks/ui/use-content-breakpoint';
-import { getDeviceFilterColumns } from './devices-table-columns';
+import { getDeviceFilterColumns } from './device-filter-options';
 import { useTagFilterModal } from './use-tag-filter-modal';
 
 /** Applies the modal the way FilterModal does: the column filters first, then the tags. */

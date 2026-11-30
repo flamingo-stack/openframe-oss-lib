@@ -102,14 +102,8 @@ export {
   IDLE_DEVICES_TOOLBAR,
 } from './devices-panel-view';
 export { DevicesTableBody, type DevicesTableBodyProps, type DevicesTableMetaRow } from './devices-table-body';
-export {
-  type DeviceFilterColumn,
-  type DeviceFilterOption,
-  getDeviceActionsColumn,
-  getDeviceFilterColumns,
-  getDeviceOpenColumn,
-  getDeviceTableColumns,
-} from './devices-table-columns';
+export { type DeviceFilterColumn, type DeviceFilterOption, getDeviceFilterColumns } from './device-filter-options';
+export { getDeviceActionsColumn, getDeviceOpenColumn, getDeviceTableColumns } from './devices-table-columns';
 export {
   type DevicesViewConfig,
   DevicesViewConfigProvider,

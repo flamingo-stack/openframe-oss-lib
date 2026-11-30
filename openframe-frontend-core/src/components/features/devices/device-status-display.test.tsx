@@ -2,12 +2,12 @@ import { act, render, renderHook, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DeviceConnectivityIcon } from './device-connectivity-icon';
+import { getDeviceFilterColumns } from './device-filter-options';
 import { DeviceLifecycleTag, deviceLifecycleTagProps } from './device-lifecycle-tag';
 import { getLegacyDeviceStatusConfig } from './device-status';
 import { DeviceStatusDisplayProvider } from './device-status-display';
 import { deviceStatusFilterGroups, splitStatusFilterValue } from './device-statuses';
 import { DevicesGrid } from './devices-grid';
-import { getDeviceFilterColumns } from './devices-table-columns';
 import type { DeviceFilters } from './types';
 import { useTagFilterModal } from './use-tag-filter-modal';
 
