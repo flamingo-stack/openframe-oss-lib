@@ -62,6 +62,7 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.util.matcher.MediaTypeRequestMatcher;
 
 import java.util.Locale;
+import java.util.Set;
 
 import com.openframe.authz.util.AuthUserPrincipals;
 import com.openframe.authz.security.ThrottlingAuthenticationManager;
@@ -132,9 +133,20 @@ public class AuthorizationServerConfig {
                 .cors(AbstractHttpConfigurer::disable)
                 .exceptionHandling(ex -> ex.defaultAuthenticationEntryPointFor(
                         new ProviderAwareAuthenticationEntryPoint(ssoProviderRegistry),
-                        new MediaTypeRequestMatcher(MediaType.TEXT_HTML)))
+                        browserPageRequest()))
                 .oauth2ResourceServer(o -> o.jwt(Customizer.withDefaults()))
                 .build();
+    }
+
+    /**
+     * A browser opening a page: it asks for HTML by name. A request without an Accept header, or with {@code *&#47;*},
+     * is a script or an API client; sent to the sign-in redirect it would create a session for whatever tenant it
+     * names, so it gets the plain 401 instead.
+     */
+    private static MediaTypeRequestMatcher browserPageRequest() {
+        MediaTypeRequestMatcher matcher = new MediaTypeRequestMatcher(MediaType.TEXT_HTML);
+        matcher.setIgnoredMediaTypes(Set.of(MediaType.ALL));
+        return matcher;
     }
 
     @Bean
