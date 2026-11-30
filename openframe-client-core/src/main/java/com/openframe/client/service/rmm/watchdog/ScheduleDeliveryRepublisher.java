@@ -33,7 +33,8 @@ public class ScheduleDeliveryRepublisher implements DeliveryRepublisher {
         try {
             ScriptScheduleExecutionMessage message =
                     objectMapper.readValue(messageJson, ScriptScheduleExecutionMessage.class);
-            EncryptionContext context = EncryptionContext.forTenant(tenantIdProvider.getTenantId(), SCRIPT_ENV_VAR);
+            String tenantId = tenantIdProvider.getTenantId();
+            EncryptionContext context = EncryptionContext.forTenant(tenantId, SCRIPT_ENV_VAR);
             ScriptScheduleExecutionMessage revealed = message.revealed(value -> encryptionService.decrypt(value, context));
             scriptScheduleNatsPublisher.publish(machineId, revealed);
         } catch (Exception e) {

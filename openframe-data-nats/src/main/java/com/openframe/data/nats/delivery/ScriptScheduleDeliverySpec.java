@@ -53,7 +53,8 @@ public class ScriptScheduleDeliverySpec implements DeliverySpec<ScriptScheduleDe
     // the batch is stored with its secrets encrypted, the agent gets them in the clear
     @Override
     public ScriptScheduleExecutionMessage wireForm(ScriptScheduleExecutionMessage message) {
-        EncryptionContext context = EncryptionContext.forTenant(tenantIdProvider.getTenantId(), SCRIPT_ENV_VAR);
+        String tenantId = tenantIdProvider.getTenantId();
+        EncryptionContext context = EncryptionContext.forTenant(tenantId, SCRIPT_ENV_VAR);
         return message.revealed(value -> encryptionService.getObject().decrypt(value, context));
     }
 

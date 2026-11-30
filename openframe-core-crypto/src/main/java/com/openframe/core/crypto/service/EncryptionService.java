@@ -48,7 +48,8 @@ public class EncryptionService {
         if (!tinkWrite && legacy == null) {
             throw new IllegalArgumentException("Writing the legacy format needs the legacy password and salt");
         }
-        return new EncryptionService(legacy, primitive(keyset), tinkWrite);
+        Aead aead = primitive(keyset);
+        return new EncryptionService(legacy, aead, tinkWrite);
     }
 
     public String encrypt(String plainText, EncryptionContext context) {

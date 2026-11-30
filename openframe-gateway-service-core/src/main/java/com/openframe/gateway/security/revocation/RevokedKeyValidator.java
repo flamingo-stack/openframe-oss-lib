@@ -11,6 +11,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 @RequiredArgsConstructor
 public class RevokedKeyValidator implements OAuth2TokenValidator<Jwt> {
 
+    private static final String KID_HEADER = "kid";
     private static final OAuth2Error REVOKED =
             new OAuth2Error(OAuth2ErrorCodes.INVALID_TOKEN, "revoked signing key", null);
 
@@ -18,11 +19,17 @@ public class RevokedKeyValidator implements OAuth2TokenValidator<Jwt> {
 
     @Override
     public OAuth2TokenValidatorResult validate(Jwt jwt) {
-        // a kid-less token is matched against every cached key, the revoked one included
-        Object kid = jwt.getHeaders().get("kid");
-        boolean revoked = kid instanceof String id ? registry.isRevoked(id) : registry.hasRevocations();
-        return revoked
+        return isSignedWithRevokedKey(jwt)
                 ? OAuth2TokenValidatorResult.failure(REVOKED)
                 : OAuth2TokenValidatorResult.success();
+    }
+
+    // a kid-less token is matched against every cached key, the revoked one included
+    private boolean isSignedWithRevokedKey(Jwt jwt) {
+        Object kid = jwt.getHeaders().get(KID_HEADER);
+        if (kid instanceof String id) {
+            return registry.isRevoked(id);
+        }
+        return registry.hasRevocations();
     }
 }
