@@ -3,13 +3,12 @@ package com.openframe.api.integration.osupdate;
 import com.mongodb.client.model.Filters;
 import com.netflix.graphql.dgs.DgsQueryExecutor;
 import com.openframe.api.dto.CountedGenericQueryResult;
-import com.openframe.api.dto.device.DeviceFilterCriteria;
+import com.openframe.api.dto.shared.ConnectionArgs;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.integration.BaseMongoIntegrationTest;
 import com.openframe.api.integration.support.DeviceOsReadTestApplication;
-import com.openframe.api.service.device.DeviceService;
+import com.openframe.api.service.rmm.osupdate.OsUpdatePolicyService;
 import com.openframe.data.document.device.Machine;
-import com.openframe.data.document.rmm.script.OsType;
 import graphql.ExecutionResult;
 import org.bson.Document;
 import org.junit.jupiter.api.BeforeEach;
@@ -20,6 +19,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.mongodb.core.MongoTemplate;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -40,6 +40,7 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
 
     private static final String POLICIES = "os_update_policies";
     private static final String MACHINES = "machines";
+    private static final String OS_STATES = "device_os_states";
     private static final String OWN_MACHINES = "os-policy-it-";
     private static final String FIRST_MACHINE_ID = OWN_MACHINES + "windows-1";
     private static final String SECOND_MACHINE_ID = OWN_MACHINES + "windows-2";
@@ -48,11 +49,15 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
     private static final String DELETED_MACHINE_ID = OWN_MACHINES + "deleted";
     private static final String OTHER_TENANT_MACHINE_ID = OWN_MACHINES + "of-tenant-b";
     private static final String UNKNOWN_MACHINE_ID = OWN_MACHINES + "unknown";
+    private static final String NOT_MANAGEABLE_MACHINE_ID = OWN_MACHINES + "not-manageable";
+    private static final String NO_REPORT_MACHINE_ID = OWN_MACHINES + "no-report";
 
     private static final String POLICY_FIELDS = """
             id name enabled restartDeadlineSeconds restartCountdownSeconds
             installWindow { daysOfWeek fromTime toTime }
-            daysAfterRelease securityOnly machineIds
+            daysAfterRelease securityOnly
+            incidentSettings { createIncident severity createTicket }
+            machineIds
             """;
     private static final String CREATE = """
             mutation($input: OsUpdatePolicyInput!) {
@@ -80,20 +85,30 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
     @Autowired
     private MongoTemplate mongoTemplate;
 
-    // The harness mocks the GraphQL device mapper, so the devices listing is asked of the service.
+    // The harness mocks the GraphQL device mapper, so the assignable devices are asked of the service.
     @Autowired
-    private DeviceService deviceService;
+    private OsUpdatePolicyService osUpdatePolicyService;
 
     @BeforeEach
     void storeTheMachinesAndRemoveThePolicies() {
         mongoTemplate.getCollection(POLICIES).deleteMany(new Document());
         mongoTemplate.getCollection(MACHINES).deleteMany(Filters.regex("machineId", "^" + OWN_MACHINES));
+        mongoTemplate.getCollection(OS_STATES).deleteMany(Filters.regex("machineId", "^" + OWN_MACHINES));
         saveMachine(FIRST_MACHINE_ID, TENANT_ID, "WINDOWS", "ONLINE");
         saveMachine(SECOND_MACHINE_ID, TENANT_ID, "WINDOWS", "OFFLINE");
         saveMachine(THIRD_MACHINE_ID, TENANT_ID, "WINDOWS", "ONLINE");
         saveMachine(MAC_MACHINE_ID, TENANT_ID, "MAC_OS", "ONLINE");
         saveMachine(DELETED_MACHINE_ID, TENANT_ID, "WINDOWS", "DELETED");
         saveMachine(OTHER_TENANT_MACHINE_ID, "tenant-b", "WINDOWS", "ONLINE");
+        saveMachine(NOT_MANAGEABLE_MACHINE_ID, TENANT_ID, "WINDOWS", "ONLINE");
+        saveMachine(NO_REPORT_MACHINE_ID, TENANT_ID, "WINDOWS", "ONLINE");
+        saveOsState(FIRST_MACHINE_ID, TENANT_ID, "WINDOWS", "MANAGEABLE");
+        saveOsState(SECOND_MACHINE_ID, TENANT_ID, "WINDOWS", "MANAGEABLE");
+        saveOsState(THIRD_MACHINE_ID, TENANT_ID, "WINDOWS", "MANAGEABLE");
+        saveOsState(MAC_MACHINE_ID, TENANT_ID, "MACOS", "MANAGEABLE");
+        saveOsState(DELETED_MACHINE_ID, TENANT_ID, "WINDOWS", "MANAGEABLE");
+        saveOsState(OTHER_TENANT_MACHINE_ID, "tenant-b", "WINDOWS", "MANAGEABLE");
+        saveOsState(NOT_MANAGEABLE_MACHINE_ID, TENANT_ID, "WINDOWS", "NOT_MANAGEABLE");
     }
 
     @Test
@@ -108,6 +123,8 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
         input.put("installWindow", installWindow);
         input.put("daysAfterRelease", 7);
         input.put("securityOnly", true);
+        Map<String, Object> incidentSettings = Map.of("createIncident", true, "severity", "HIGH", "createTicket", true);
+        input.put("incidentSettings", incidentSettings);
 
         // execution
         ExecutionResult created = queryExecutor.execute(CREATE, Map.of("input", input));
@@ -126,6 +143,7 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
                 .containsEntry("installWindow", installWindow)
                 .containsEntry("daysAfterRelease", 7)
                 .containsEntry("securityOnly", true)
+                .containsEntry("incidentSettings", incidentSettings)
                 .containsEntry("machineIds", List.of(FIRST_MACHINE_ID, SECOND_MACHINE_ID));
         assertThat(((Number) readPolicy.get("restartDeadlineSeconds")).longValue()).isEqualTo(86_400L);
     }
@@ -148,6 +166,31 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
                 .containsEntry("installWindow", null)
                 .containsEntry("daysAfterRelease", 0)
                 .containsEntry("securityOnly", false);
+        Map<String, Object> incidentSettingsOff = new HashMap<>();
+        incidentSettingsOff.put("createIncident", false);
+        incidentSettingsOff.put("severity", null);
+        incidentSettingsOff.put("createTicket", false);
+        assertThat(createdPolicy).containsEntry("incidentSettings", incidentSettingsOff);
+    }
+
+    @Test
+    void policyWithAnIncidentWithoutSeverityOrATicketWithoutAnIncident_refusedNamingTheField() {
+        // setup
+        Map<String, Object> incidentInput = new HashMap<>(input("Servers", FIRST_MACHINE_ID));
+        incidentInput.put("incidentSettings", Map.of("createIncident", true));
+        Map<String, Object> ticketInput = new HashMap<>(input("Servers", FIRST_MACHINE_ID));
+        ticketInput.put("incidentSettings", Map.of("createTicket", true));
+
+        // execution
+        ExecutionResult incidentWithoutSeverity = queryExecutor.execute(CREATE, Map.of("input", incidentInput));
+        ExecutionResult ticketWithoutIncident = queryExecutor.execute(CREATE, Map.of("input", ticketInput));
+
+        // verifications
+        assertError(incidentWithoutSeverity, "VALIDATION_ERROR",
+                "incidentSettings.severity must be set when createIncident is true");
+        assertError(ticketWithoutIncident, "VALIDATION_ERROR",
+                "incidentSettings.createTicket must be false when createIncident is false");
+        assertThat(mongoTemplate.getCollection(POLICIES).countDocuments()).isZero();
     }
 
     @Test
@@ -174,10 +217,10 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
     }
 
     @Test
-    void policyNamingDevicesThatAreUnknownDeletedOfAnotherTenantOrNotWindows_refusedNamingThem() {
+    void policyNamingDevicesItCannotTake_refusedNamingEachWithItsReason() {
         // setup
         Map<String, Object> input = input("Servers", FIRST_MACHINE_ID, UNKNOWN_MACHINE_ID, DELETED_MACHINE_ID,
-                OTHER_TENANT_MACHINE_ID, MAC_MACHINE_ID);
+                OTHER_TENANT_MACHINE_ID, MAC_MACHINE_ID, NOT_MANAGEABLE_MACHINE_ID, NO_REPORT_MACHINE_ID);
 
         // execution
         ExecutionResult created = queryExecutor.execute(CREATE, Map.of("input", input));
@@ -186,7 +229,9 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
         assertError(created, "VALIDATION_ERROR",
                 "machineIds names unknown devices: %s, %s, %s"
                         .formatted(UNKNOWN_MACHINE_ID, DELETED_MACHINE_ID, OTHER_TENANT_MACHINE_ID),
-                "machineIds names devices that are not Windows: " + MAC_MACHINE_ID);
+                "machineIds names devices that sent no OS report yet: " + NO_REPORT_MACHINE_ID,
+                "machineIds names devices that are not Windows: " + MAC_MACHINE_ID,
+                "machineIds names devices that are not manageable: " + NOT_MANAGEABLE_MACHINE_ID);
         assertThat(mongoTemplate.getCollection(POLICIES).countDocuments()).isZero();
     }
 
@@ -206,11 +251,13 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
     }
 
     @Test
-    void policyUpdatedKeepingADeviceThatIsDeletedSince_savedWithTheNewSettings() {
+    void policyUpdatedKeepingDevicesThatAreDeletedOrNotManageableSince_savedWithTheNewSettings() {
         // setup
         Map<String, Object> createdPolicy = create(input("Servers", FIRST_MACHINE_ID, SECOND_MACHINE_ID));
         mongoTemplate.getCollection(MACHINES).updateOne(
                 Filters.eq("machineId", SECOND_MACHINE_ID), new Document("$set", new Document("status", "DELETED")));
+        mongoTemplate.getCollection(OS_STATES).updateOne(Filters.eq("machineId", SECOND_MACHINE_ID),
+                new Document("$set", new Document("manageability.state", "NOT_MANAGEABLE")));
         Map<String, Object> input = new HashMap<>(input("Servers", SECOND_MACHINE_ID, THIRD_MACHINE_ID));
         input.put("enabled", true);
 
@@ -259,66 +306,91 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
     }
 
     @Test
-    void devicesWithoutPolicy_windowsDevicesOfTheTenantThatNoPolicyNames() {
+    void assignableDevices_manageableWindowsDevicesOfTheTenantThatNoPolicyNames() {
         // setup
         saveOldShapePolicy();
         create(input("Servers", FIRST_MACHINE_ID));
-        DeviceFilterCriteria filter = DeviceFilterCriteria.builder().withoutOsUpdatePolicy(true).build();
+        CursorPaginationCriteria cursorPaginationCriteria = CursorPaginationCriteria.builder().limit(50).build();
 
         // execution
-        CountedGenericQueryResult<Machine> devices = queryOwnDevices(filter);
+        CountedGenericQueryResult<Machine> assignableDevices =
+                osUpdatePolicyService.queryAssignableDevices(cursorPaginationCriteria, OWN_MACHINES, null);
 
         // verifications
-        assertThat(devices.getItems()).extracting(Machine::getMachineId)
+        assertThat(assignableDevices.getItems()).extracting(Machine::getMachineId)
                 .containsExactlyInAnyOrder(SECOND_MACHINE_ID, THIRD_MACHINE_ID);
-        assertThat(devices.getFilteredCount()).isEqualTo(2);
+        assertThat(assignableDevices.getFilteredCount()).isEqualTo(2);
     }
 
     @Test
-    void devicesWithoutPolicy_noPolicyStored_everyWindowsDeviceOfTheTenant() {
+    void assignableDevices_noPolicyStored_everyManageableWindowsDeviceOfTheTenant() {
         // setup
-        DeviceFilterCriteria filter = DeviceFilterCriteria.builder()
-                .withoutOsUpdatePolicy(true).osTypes(List.of(OsType.MAC_OS, OsType.WINDOWS)).build();
+        CursorPaginationCriteria cursorPaginationCriteria = CursorPaginationCriteria.builder().limit(50).build();
 
         // execution
-        CountedGenericQueryResult<Machine> devices = queryOwnDevices(filter);
+        CountedGenericQueryResult<Machine> assignableDevices =
+                osUpdatePolicyService.queryAssignableDevices(cursorPaginationCriteria, OWN_MACHINES, null);
 
         // verifications
-        assertThat(devices.getItems()).extracting(Machine::getMachineId)
+        assertThat(assignableDevices.getItems()).extracting(Machine::getMachineId)
                 .containsExactlyInAnyOrder(FIRST_MACHINE_ID, SECOND_MACHINE_ID, THIRD_MACHINE_ID);
     }
 
     @Test
-    void devicesWithoutPolicy_onlyMacAsked_noDevice() {
+    void assignableDevices_searchThatMatchesOneDevice_thatDeviceOnly() {
         // setup
-        DeviceFilterCriteria filter = DeviceFilterCriteria.builder()
-                .withoutOsUpdatePolicy(true).osTypes(List.of(OsType.MAC_OS)).build();
+        CursorPaginationCriteria cursorPaginationCriteria = CursorPaginationCriteria.builder().limit(50).build();
 
         // execution
-        CountedGenericQueryResult<Machine> devices = queryOwnDevices(filter);
+        CountedGenericQueryResult<Machine> assignableDevices =
+                osUpdatePolicyService.queryAssignableDevices(cursorPaginationCriteria, THIRD_MACHINE_ID, null);
 
         // verifications
-        assertThat(devices.getItems()).isEmpty();
-        assertThat(devices.getFilteredCount()).isZero();
+        assertThat(assignableDevices.getItems()).extracting(Machine::getMachineId).containsExactly(THIRD_MACHINE_ID);
+        assertThat(assignableDevices.getFilteredCount()).isEqualTo(1);
     }
 
     @Test
-    void devicesWithoutTheFilter_devicesOfPoliciesAndOtherOsTypesToo() {
+    void assignableDevices_askedPageByPage_everyDeviceOnceAndTheLastPageEndsTheList() {
         // setup
-        create(input("Servers", FIRST_MACHINE_ID));
-        DeviceFilterCriteria filter = DeviceFilterCriteria.builder().build();
+        CursorPaginationCriteria firstPageCriteria = CursorPaginationCriteria.builder().limit(2).build();
 
         // execution
-        CountedGenericQueryResult<Machine> devices = queryOwnDevices(filter);
+        CountedGenericQueryResult<Machine> firstPage =
+                osUpdatePolicyService.queryAssignableDevices(firstPageCriteria, OWN_MACHINES, null);
+        ConnectionArgs secondPageArgs = ConnectionArgs.builder()
+                .first(2).after(firstPage.getPageInfo().getEndCursor())
+                .build();
+        CursorPaginationCriteria secondPageCriteria = CursorPaginationCriteria.fromConnectionArgs(secondPageArgs);
+        CountedGenericQueryResult<Machine> secondPage =
+                osUpdatePolicyService.queryAssignableDevices(secondPageCriteria, OWN_MACHINES, null);
 
         // verifications
-        assertThat(devices.getItems()).extracting(Machine::getMachineId).containsExactlyInAnyOrder(
-                FIRST_MACHINE_ID, SECOND_MACHINE_ID, THIRD_MACHINE_ID, MAC_MACHINE_ID);
+        assertThat(firstPage.getItems()).hasSize(2);
+        assertThat(firstPage.getPageInfo().isHasNextPage()).isTrue();
+        assertThat(firstPage.getFilteredCount()).isEqualTo(3);
+        assertThat(secondPage.getItems()).hasSize(1);
+        assertThat(secondPage.getPageInfo().isHasNextPage()).isFalse();
+        List<String> pagedMachineIds = new ArrayList<>();
+        firstPage.getItems().forEach(machine -> pagedMachineIds.add(machine.getMachineId()));
+        secondPage.getItems().forEach(machine -> pagedMachineIds.add(machine.getMachineId()));
+        assertThat(pagedMachineIds)
+                .containsExactlyInAnyOrder(FIRST_MACHINE_ID, SECOND_MACHINE_ID, THIRD_MACHINE_ID);
     }
 
-    private CountedGenericQueryResult<Machine> queryOwnDevices(DeviceFilterCriteria filter) {
-        CursorPaginationCriteria paginationCriteria = CursorPaginationCriteria.builder().limit(50).build();
-        return deviceService.queryDevices(filter, paginationCriteria, OWN_MACHINES, null);
+    @Test
+    void assignableDevices_noDeviceCanBeAssigned_emptyList() {
+        // setup
+        mongoTemplate.getCollection(OS_STATES).deleteMany(Filters.regex("machineId", "^" + OWN_MACHINES));
+        CursorPaginationCriteria cursorPaginationCriteria = CursorPaginationCriteria.builder().limit(50).build();
+
+        // execution
+        CountedGenericQueryResult<Machine> assignableDevices =
+                osUpdatePolicyService.queryAssignableDevices(cursorPaginationCriteria, OWN_MACHINES, null);
+
+        // verifications
+        assertThat(assignableDevices.getItems()).isEmpty();
+        assertThat(assignableDevices.getFilteredCount()).isZero();
     }
 
     private Map<String, Object> create(Map<String, Object> input) {
@@ -334,6 +406,14 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
                 .append("hostname", "host-" + machineId)
                 .append("osType", osType);
         mongoTemplate.getCollection(MACHINES).insertOne(machine);
+    }
+
+    private void saveOsState(String machineId, String tenantId, String platform, String manageabilityState) {
+        Document osState = new Document("machineId", machineId)
+                .append("tenantId", tenantId)
+                .append("platform", platform)
+                .append("manageability", new Document("state", manageabilityState));
+        mongoTemplate.getCollection(OS_STATES).insertOne(osState);
     }
 
     // The policy as it was stored before the device list moved to the top level.

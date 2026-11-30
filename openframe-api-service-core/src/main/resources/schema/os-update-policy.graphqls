@@ -7,13 +7,24 @@ extend type Query {
 
     """The policy that names the device. Null = no policy names it."""
     deviceOsUpdatePolicy(machineId: String!): OsUpdatePolicy
+
+    """The devices a policy can still take: the device reported its OS, the OS is Windows, it is manageable and no
+    policy names it. Paged, searched and sorted as devices."""
+    osUpdatePolicyAssignableDevices(
+        first: Int
+        after: String
+        last: Int
+        before: String
+        search: String
+        sort: SortInput
+    ): DeviceConnection!
 }
 
 extend type Mutation {
     """Refused with OS_UPDATE_POLICY_CONFLICT when another policy already names one of the devices; the message
     names the other policy and up to 10 of the devices. Refused with VALIDATION_ERROR when a setting is out of
-    range or a device is unknown or not Windows; the message says which. The devices a policy can take:
-    devices(filter: {withoutOsUpdatePolicy: true})."""
+    range or a device is not one of osUpdatePolicyAssignableDevices: unknown, with no OS report yet, not Windows
+    or not manageable; the message says which."""
     createOsUpdatePolicy(input: OsUpdatePolicyInput!): OsUpdatePolicy!
 
     """Replaces the policy as a whole. Refused like createOsUpdatePolicy; a device the policy already names is
@@ -40,6 +51,9 @@ type OsUpdatePolicy {
     daysAfterRelease: Int!
     """true: only security updates are installed, quality updates are left out."""
     securityOnly: Boolean!
+    """What happens when an update goes wrong on a device of the policy. Stored and returned only: no incident
+    and no ticket is created yet."""
+    incidentSettings: OsUpdateIncidentSettings!
     """The devices the policy names. A device is named by one policy at most."""
     machineIds: [String!]!
     createdAt: Instant!
@@ -53,6 +67,20 @@ type OsUpdateInstallWindow {
     fromTime: String!
     """HH:mm, 24 hours. Earlier than fromTime = the window ends on the next day."""
     toTime: String!
+}
+
+type OsUpdateIncidentSettings {
+    createIncident: Boolean!
+    """Read only while createIncident is true."""
+    severity: OsUpdateIncidentSeverity
+    createTicket: Boolean!
+}
+
+enum OsUpdateIncidentSeverity {
+    LOW
+    MEDIUM
+    HIGH
+    CRITICAL
 }
 
 enum DayOfWeek {
@@ -77,6 +105,8 @@ input OsUpdatePolicyInput {
     """From 0 up to 365."""
     daysAfterRelease: Int! = 0
     securityOnly: Boolean! = false
+    """Null = no incident and no ticket."""
+    incidentSettings: OsUpdateIncidentSettingsInput
     """At least one device."""
     machineIds: [String!]!
 }
@@ -87,4 +117,12 @@ input OsUpdateInstallWindowInput {
     fromTime: String!
     """Must differ from fromTime."""
     toTime: String!
+}
+
+input OsUpdateIncidentSettingsInput {
+    createIncident: Boolean! = false
+    """Required when createIncident is true."""
+    severity: OsUpdateIncidentSeverity
+    """true only with createIncident true."""
+    createTicket: Boolean! = false
 }

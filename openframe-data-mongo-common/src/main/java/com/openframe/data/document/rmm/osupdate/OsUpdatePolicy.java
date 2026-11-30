@@ -54,6 +54,9 @@ public class OsUpdatePolicy implements TenantScoped {
 
     private boolean securityOnly;
 
+    // What happens when an update goes wrong on a device. Null = no incident and no ticket.
+    private OsUpdateIncidentSettings incidentSettings;
+
     private List<String> machineIds;
 
     private Instant createdAt;

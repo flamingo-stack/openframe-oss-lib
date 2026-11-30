@@ -244,7 +244,7 @@ class ScheduleDeviceMutationIT {
                 mock(DeviceSoftwareConnectivitySync.class),
                 mock(MachineWriter.class), mock(TagRepository.class), mock(TagAssignmentRepository.class),
                 mock(DeviceStatusProcessor.class), mock(DeviceFilterOptionMapper.class), () -> TENANT,
-                mock(ApplicationEventPublisher.class), mock(OsUpdatePolicyRepository.class));
+                mock(ApplicationEventPublisher.class));
 
         // execution
         assertThatThrownBy(() -> service.updateStatusByMachineId(machineId, DeviceStatus.DELETED))

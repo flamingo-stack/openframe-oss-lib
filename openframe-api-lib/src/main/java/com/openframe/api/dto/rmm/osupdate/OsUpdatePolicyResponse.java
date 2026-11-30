@@ -1,5 +1,6 @@
 package com.openframe.api.dto.rmm.osupdate;
 
+import com.openframe.data.document.rmm.osupdate.OsUpdateIncidentSettings;
 import com.openframe.data.document.rmm.osupdate.OsUpdateInstallWindow;
 import lombok.Builder;
 import lombok.Data;
@@ -18,6 +19,7 @@ public class OsUpdatePolicyResponse {
     private OsUpdateInstallWindow installWindow;
     private int daysAfterRelease;
     private boolean securityOnly;
+    private OsUpdateIncidentSettings incidentSettings;
     private List<String> machineIds;
     private Instant createdAt;
     private Instant updatedAt;

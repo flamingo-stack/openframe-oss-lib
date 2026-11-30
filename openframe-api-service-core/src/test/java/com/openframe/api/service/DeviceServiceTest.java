@@ -22,7 +22,6 @@ import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.device.TelemetryStatus;
 import com.openframe.data.document.device.filter.DeviceFacetDimension;
 import com.openframe.data.document.device.filter.MachineQueryFilter;
-import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
 import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.repository.cursor.CursorBase64;
 import com.openframe.data.repository.cursor.CursorPosition;
@@ -30,7 +29,6 @@ import com.openframe.data.repository.cursor.KeysetCursor;
 import com.openframe.data.repository.device.CustomMachineRepository;
 import com.openframe.data.repository.device.CustomMachineRepositoryImpl;
 import com.openframe.data.repository.device.MachineRepository;
-import com.openframe.data.repository.rmm.osupdate.OsUpdatePolicyRepository;
 import com.openframe.data.repository.tag.TagAssignmentRepository;
 import com.openframe.data.repository.tag.TagRepository;
 import com.openframe.data.service.TenantIdProvider;
@@ -113,7 +111,6 @@ class DeviceServiceTest {
     @Mock private TagAssignmentRepository tagAssignmentRepository;
     @Mock private DeviceStatusProcessor deviceStatusProcessor;
     @Mock private DeviceFilterOptionMapper deviceFilterOptionMapper;
-    @Mock private OsUpdatePolicyRepository osUpdatePolicyRepository;
     @Mock
     private TenantIdProvider tenantIdProvider;
     @Mock
@@ -129,7 +126,7 @@ class DeviceServiceTest {
                 deviceSoftwareConnectivitySync,
                 machineWriter, tagRepository, tagAssignmentRepository,
                 deviceStatusProcessor, deviceFilterOptionMapper, tenantIdProvider,
-                eventPublisher, osUpdatePolicyRepository);
+                eventPublisher);
         lenient().when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
         lenient().when(machineRepository.countMachines(any(), any(MachineQueryFilter.class), any())).thenReturn(0L);
         lenient().when(machineRepository.findMachinesWithCursor(any(), any(MachineQueryFilter.class), any(),
@@ -138,75 +135,6 @@ class DeviceServiceTest {
                 any(), any(), anyBoolean(), anyInt())).thenReturn(List.of());
         lenient().when(machineRepository.findMachineIds(any(), any(MachineQueryFilter.class), any())).thenReturn(List.of());
         return s;
-    }
-
-    @Test
-    void queryDevices_withoutOsUpdatePolicy_windowsDevicesNoPolicyNames() {
-        // setup
-        OsUpdatePolicy laptopsPolicy = OsUpdatePolicy.builder().machineIds(List.of("m-1", "m-2")).build();
-        OsUpdatePolicy oldShapePolicy = OsUpdatePolicy.builder().build();
-        OsUpdatePolicy kiosksPolicy = OsUpdatePolicy.builder().machineIds(List.of("m-3")).build();
-        DeviceService deviceService = service();
-        when(osUpdatePolicyRepository.findByTenantIdOrderByCreatedAtAsc(TENANT_ID))
-                .thenReturn(List.of(laptopsPolicy, oldShapePolicy, kiosksPolicy));
-        DeviceFilterCriteria filter = DeviceFilterCriteria.builder().withoutOsUpdatePolicy(true).build();
-
-        // execution
-        deviceService.queryDevices(filter, CursorPaginationCriteria.builder().limit(10).build(), null, null);
-
-        // verifications
-        MachineQueryFilter machineQueryFilter = capturedFilter();
-        assertThat(machineQueryFilter.getExcludeMachineIds()).containsExactly("m-1", "m-2", "m-3");
-        assertThat(machineQueryFilter.getOsTypes()).containsExactly(WINDOWS);
-        assertThat(machineQueryFilter.getRestrictToMachineIds()).isNull();
-    }
-
-    @Test
-    void queryDevices_withoutOsUpdatePolicyAndWindowsAmongTheOsTypes_windowsOnly() {
-        // setup
-        DeviceService deviceService = service();
-        when(osUpdatePolicyRepository.findByTenantIdOrderByCreatedAtAsc(TENANT_ID)).thenReturn(List.of());
-        DeviceFilterCriteria filter = DeviceFilterCriteria.builder()
-                .withoutOsUpdatePolicy(true).osTypes(List.of(MAC_OS, WINDOWS)).build();
-
-        // execution
-        deviceService.queryDevices(filter, CursorPaginationCriteria.builder().limit(10).build(), null, null);
-
-        // verifications
-        MachineQueryFilter machineQueryFilter = capturedFilter();
-        assertThat(machineQueryFilter.getOsTypes()).containsExactly(WINDOWS);
-        assertThat(machineQueryFilter.getRestrictToMachineIds()).isNull();
-        assertThat(machineQueryFilter.getExcludeMachineIds()).isEmpty();
-    }
-
-    @Test
-    void queryDevices_withoutOsUpdatePolicyAndOtherOsTypesOnly_noDevice() {
-        // setup
-        DeviceService deviceService = service();
-        when(osUpdatePolicyRepository.findByTenantIdOrderByCreatedAtAsc(TENANT_ID)).thenReturn(List.of());
-        DeviceFilterCriteria filter = DeviceFilterCriteria.builder()
-                .withoutOsUpdatePolicy(true).osTypes(List.of(MAC_OS)).build();
-
-        // execution
-        deviceService.queryDevices(filter, CursorPaginationCriteria.builder().limit(10).build(), null, null);
-
-        // verifications
-        assertThat(capturedFilter().getRestrictToMachineIds()).isEmpty();
-    }
-
-    @Test
-    void queryDevices_withoutOsUpdatePolicyFalse_policiesNotRead() {
-        // setup
-        DeviceFilterCriteria filter = DeviceFilterCriteria.builder().withoutOsUpdatePolicy(false).build();
-
-        // execution
-        service().queryDevices(filter, CursorPaginationCriteria.builder().limit(10).build(), null, null);
-
-        // verifications
-        MachineQueryFilter machineQueryFilter = capturedFilter();
-        assertThat(machineQueryFilter.getExcludeMachineIds()).isNull();
-        assertThat(machineQueryFilter.getOsTypes()).isNull();
-        verifyNoInteractions(osUpdatePolicyRepository);
     }
 
     private MachineQueryFilter capturedFilter() {

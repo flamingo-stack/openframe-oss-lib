@@ -1,6 +1,8 @@
 package com.openframe.api.mapper;
 
 import java.time.DayOfWeek;
+import com.openframe.data.document.rmm.osupdate.OsUpdateIncidentSettings;
+import com.openframe.data.document.rmm.osupdate.OsUpdateIncidentSeverity;
 import com.openframe.data.document.rmm.osupdate.OsUpdateInstallWindow;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyResponse;
 import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
@@ -23,6 +25,8 @@ class OsUpdatePolicyResponseMapperTest {
         // setup
         OsUpdateInstallWindow installWindow = OsUpdateInstallWindow.builder()
                 .daysOfWeek(List.of(DayOfWeek.SATURDAY)).fromTime("22:00").toTime("06:00").build();
+        OsUpdateIncidentSettings incidentSettings = OsUpdateIncidentSettings.builder()
+                .createIncident(true).severity(OsUpdateIncidentSeverity.HIGH).createTicket(true).build();
         OsUpdatePolicy osUpdatePolicy = OsUpdatePolicy.builder()
                 .id("policy-1")
                 .name("Servers")
@@ -32,6 +36,7 @@ class OsUpdatePolicyResponseMapperTest {
                 .installWindow(installWindow)
                 .daysAfterRelease(7)
                 .securityOnly(true)
+                .incidentSettings(incidentSettings)
                 .machineIds(List.of("machine-1", "machine-2"))
                 .createdAt(CREATED_AT)
                 .updatedAt(UPDATED_AT)
@@ -49,6 +54,7 @@ class OsUpdatePolicyResponseMapperTest {
         assertThat(response.getInstallWindow()).isEqualTo(installWindow);
         assertThat(response.getDaysAfterRelease()).isEqualTo(7);
         assertThat(response.isSecurityOnly()).isTrue();
+        assertThat(response.getIncidentSettings()).isEqualTo(incidentSettings);
         assertThat(response.getMachineIds()).containsExactly("machine-1", "machine-2");
         assertThat(response.getCreatedAt()).isEqualTo(CREATED_AT);
         assertThat(response.getUpdatedAt()).isEqualTo(UPDATED_AT);
@@ -67,5 +73,6 @@ class OsUpdatePolicyResponseMapperTest {
         assertThat(response.isEnabled()).isFalse();
         assertThat(response.getRestartDeadlineSeconds()).isNull();
         assertThat(response.getInstallWindow()).isNull();
+        assertThat(response.getIncidentSettings()).isEqualTo(new OsUpdateIncidentSettings());
     }
 }

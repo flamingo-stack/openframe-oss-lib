@@ -51,7 +51,6 @@ public class GraphQLDeviceMapper {
                 .tagValues(input.getTagValues())
                 .directorySources(input.getDirectorySources())
                 .userLinks(input.getUserLinks())
-                .withoutOsUpdatePolicy(input.getWithoutOsUpdatePolicy())
                 .build();
     }
 

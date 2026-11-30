@@ -22,6 +22,13 @@ public interface DeviceOsStateRepository
 
     long deleteByTenantIdAndMachineId(String tenantId, String machineId);
 
+    List<DeviceOsState> findByTenantIdAndMachineIdIn(String tenantId, Collection<String> machineIds);
+
+    // WARNING: loads machineId, platform and manageability.state only, every other field is null: never save
+    // what this returns.
+    @Query(fields = "{ 'machineId': 1, 'platform': 1, 'manageability.state': 1 }")
+    List<DeviceOsState> findByTenantId(String tenantId);
+
     @Query(fields = "{ 'machineId': 1 }")
     List<DeviceOsState> findByTenantIdAndManageabilityState(String tenantId,
                                                             OsUpdateManageabilityState manageabilityState);

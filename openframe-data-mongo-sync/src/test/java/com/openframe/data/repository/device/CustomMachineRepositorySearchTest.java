@@ -306,39 +306,6 @@ class CustomMachineRepositorySearchTest {
     }
 
     @Test
-    void findMachines_excludedMachinesWithTagAndMachineRestriction_allThreeApplied() {
-        // setup
-        MachineQueryFilter filter = MachineQueryFilter.builder()
-                .restrictToMachineIds(List.of("machine-2")).excludeMachineIds(List.of("machine-3"))
-                .tagValues(List.of("production")).build();
-        TagAssignment assignment = tagAssignment("machine-1");
-        when(mongoTemplate.find(any(Query.class), eq(TagAssignment.class))).thenReturn(List.of(assignment));
-
-        // execution
-        repository.findMachines(TENANT_ID, filter);
-
-        // verifications
-        Query query = machineQuery();
-        assertThat(clauses(query.getQueryObject()).filter(clause -> clause.containsKey("machineId")))
-                .extracting(clause -> clause.get("machineId"))
-                .containsExactlyInAnyOrder(new Document("$in", List.of("machine-1")),
-                        new Document("$in", List.of("machine-2")), new Document("$nin", List.of("machine-3")));
-    }
-
-    @Test
-    void findMachines_noExcludedMachine_noClauseOnTheMachineId() {
-        // setup
-        MachineQueryFilter filter = MachineQueryFilter.builder().excludeMachineIds(List.of()).build();
-
-        // execution
-        repository.findMachines(TENANT_ID, filter);
-
-        // verifications
-        Query query = machineQuery();
-        assertThat(clauses(query.getQueryObject()).filter(clause -> clause.containsKey("machineId"))).isEmpty();
-    }
-
-    @Test
     void countMachines_tagValues_usesSameScopedTagRestriction() {
         // setup
         MachineQueryFilter filter = MachineQueryFilter.builder().tagValues(List.of("production")).build();
