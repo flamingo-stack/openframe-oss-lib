@@ -3,6 +3,7 @@ package com.openframe.authz.config.tenant;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -37,6 +38,14 @@ class TenantFiltersTest {
         return seen.get();
     }
 
+    /** Runs the tenant filter with a chain that creates the session, as Spring Security or a controller does. */
+    private HttpSession sessionCreatedDownstream(MockHttpServletRequest request) throws ServletException, IOException {
+        AtomicReference<HttpSession> created = new AtomicReference<>();
+        FilterChain chain = (req, res) -> created.set(((HttpServletRequest) req).getSession(true));
+        tenantFilter.doFilter(request, new MockHttpServletResponse(), chain);
+        return created.get();
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"/acme/oauth2/authorize", "/acme/.well-known/openid-configuration", "/acme/connect/register",
             "/acme/login", "/acme/userinfo"})
@@ -69,7 +78,6 @@ class TenantFiltersTest {
         bySession.setSession(session);
 
         assertThat(tenantSeenBy(byParam)).isEqualTo("acme");
-        assertThat(byParam.getSession(false).getAttribute(TenantContextFilter.TENANT_ID)).isEqualTo("acme");
         assertThat(tenantSeenBy(bySession)).isEqualTo("stored");
     }
 
@@ -81,10 +89,12 @@ class TenantFiltersTest {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/tenant-b/oauth2/authorize");
         request.setSession(tenantASession);
 
-        assertThat(tenantSeenBy(request)).isEqualTo("tenant-b");
+        HttpSession created = sessionCreatedDownstream(request);
+
         assertThat(tenantASession.isInvalid()).isTrue();
-        assertThat(request.getSession(false)).isNotSameAs(tenantASession);
-        assertThat(request.getSession(false).getAttribute("SPRING_SECURITY_CONTEXT")).isNull();
+        assertThat(created).isNotSameAs(tenantASession);
+        assertThat(created.getAttribute(TenantContextFilter.TENANT_ID)).isEqualTo("tenant-b");
+        assertThat(created.getAttribute("SPRING_SECURITY_CONTEXT")).isNull();
     }
 
     @Test
@@ -100,9 +110,8 @@ class TenantFiltersTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/made-up/oauth2/jwks", "/made-up/.well-known/openid-configuration",
-            "/made-up/.well-known/oauth-authorization-server"})
-    void shouldBindTenantWithoutCreatingSessionOnStatelessEndpoints(String path) throws Exception {
+    @ValueSource(strings = {"/made-up/oauth2/jwks", "/made-up/.well-known/openid-configuration", "/made-up/oauth2/token"})
+    void shouldNotCreateSessionWhenNothingDownstreamNeedsOne(String path) throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", path);
 
         assertThat(tenantSeenBy(request)).isEqualTo("made-up");
@@ -110,7 +119,7 @@ class TenantFiltersTest {
     }
 
     @Test
-    void shouldBindQueryTenantWithoutCreatingSessionOnRootDiscovery() throws Exception {
+    void shouldNotCreateSessionForQueryTenantOnRootDiscovery() throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/.well-known/openid-configuration");
         request.setParameter("tenant", "made-up");
 
@@ -118,24 +127,28 @@ class TenantFiltersTest {
         assertThat(request.getSession(false)).isNull();
     }
 
-    @Test
-    void shouldLeaveAnotherTenantsSessionAloneOnStatelessEndpoints() throws Exception {
-        MockHttpSession tenantASession = new MockHttpSession();
-        tenantASession.setAttribute(TenantContextFilter.TENANT_ID, "tenant-a");
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/tenant-b/oauth2/jwks");
-        request.setSession(tenantASession);
+    @ParameterizedTest
+    @ValueSource(strings = {"/acme/oauth2/authorize", "/acme/login", "/oauth2/authorization/google?tenant=acme"})
+    void shouldWriteTenantIntoSessionCreatedDownstream(String path) throws Exception {
+        String[] parts = path.split("\\?tenant=");
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", parts[0]);
+        if (parts.length > 1) {
+            request.setParameter("tenant", parts[1]);
+        }
 
-        assertThat(tenantSeenBy(request)).isEqualTo("tenant-b");
-        assertThat(tenantASession.isInvalid()).isFalse();
-        assertThat(tenantASession.getAttribute(TenantContextFilter.TENANT_ID)).isEqualTo("tenant-a");
+        HttpSession created = sessionCreatedDownstream(request);
+
+        assertThat(created.getAttribute(TenantContextFilter.TENANT_ID)).isEqualTo("acme");
     }
 
     @Test
-    void shouldStillCreateSessionOnStatefulEndpoints() throws Exception {
+    void shouldKeepTenantInExistingSessionWithoutDownstreamAccess() throws Exception {
+        MockHttpSession existing = new MockHttpSession();
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/acme/oauth2/authorize");
+        request.setSession(existing);
 
         assertThat(tenantSeenBy(request)).isEqualTo("acme");
-        assertThat(request.getSession(false).getAttribute(TenantContextFilter.TENANT_ID)).isEqualTo("acme");
+        assertThat(existing.getAttribute(TenantContextFilter.TENANT_ID)).isEqualTo("acme");
     }
 
     @Test

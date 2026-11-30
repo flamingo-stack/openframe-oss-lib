@@ -3,7 +3,9 @@ package com.openframe.authz.config.tenant;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.annotation.Order;
 import org.springframework.session.web.http.SessionRepositoryFilter;
@@ -12,7 +14,6 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.util.Set;
-import java.util.regex.Pattern;
 
 import static com.openframe.authz.security.SsoRegistrationConstants.ONBOARDING_TENANT_ID;
 
@@ -33,17 +34,10 @@ public class TenantContextFilter extends OncePerRequestFilter {
 
     private static final Set<String> EXCLUDED_CONTEXTS = Set.of("login", "sso", "sas", "public", ".well-known");
 
-    /**
-     * Public, unauthenticated documents (the JWK set, OpenID discovery) that need the tenant for one request
-     * and nothing from a session. They must not create, switch or invalidate one: anyone can call them with
-     * any tenant id, so a session per call would fill the session store, and a browser fetching another
-     * tenant's discovery document would be signed out of its own.
-     */
-    private static final Pattern STATELESS_PATH = Pattern.compile("^(/[^/]+)?(/oauth2/jwks|/\\.well-known/.*)$");
-
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
+        HttpServletRequest chainRequest = request;
         try {
             String tenantId = null;
             String appPath = getString(request);
@@ -74,9 +68,7 @@ public class TenantContextFilter extends OncePerRequestFilter {
                 }
             }
 
-            if (tenantId != null && !tenantId.equals(".well-known") && STATELESS_PATH.matcher(appPath).matches()) {
-                TenantContext.setTenantId(tenantId);
-            } else if (tenantId != null && !tenantId.equals(".well-known")) {
+            if (tenantId != null && !tenantId.equals(".well-known")) {
                 var session = request.getSession(false);
                 if (session != null) {
                     Object oldTenantId = session.getAttribute(TENANT_ID);
@@ -93,17 +85,46 @@ public class TenantContextFilter extends OncePerRequestFilter {
                         }
                     }
                 }
-                
-                if (session == null) {
-                    session = request.getSession(true);
+                if (session != null) {
+                    session.setAttribute(TENANT_ID, tenantId);
                 }
-                
+
                 TenantContext.setTenantId(tenantId);
-                session.setAttribute(TENANT_ID, tenantId);
+                chainRequest = new TenantSessionRequest(request, tenantId);
             }
-            filterChain.doFilter(request, response);
+            filterChain.doFilter(chainRequest, response);
         } finally {
             TenantContext.clear();
+        }
+    }
+
+    /**
+     * Writes the tenant into the session when something down the chain creates one (Spring Security saving
+     * the authorization request or the CSRF token, a controller). This filter never creates a session itself:
+     * public documents such as the JWK set and OpenID discovery answer without one, so a request naming any
+     * tenant id, real or made up, does not write to the session store.
+     */
+    private static final class TenantSessionRequest extends HttpServletRequestWrapper {
+
+        private final String tenantId;
+
+        private TenantSessionRequest(HttpServletRequest request, String tenantId) {
+            super(request);
+            this.tenantId = tenantId;
+        }
+
+        @Override
+        public HttpSession getSession(boolean create) {
+            HttpSession session = super.getSession(create);
+            if (session != null && !tenantId.equals(session.getAttribute(TENANT_ID))) {
+                session.setAttribute(TENANT_ID, tenantId);
+            }
+            return session;
+        }
+
+        @Override
+        public HttpSession getSession() {
+            return getSession(true);
         }
     }
 
