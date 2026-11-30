@@ -12,6 +12,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 import static com.openframe.authz.security.SsoRegistrationConstants.ONBOARDING_TENANT_ID;
 
@@ -31,6 +32,14 @@ public class TenantContextFilter extends OncePerRequestFilter {
     public static final String TENANT_ID = "TENANT_ID";
 
     private static final Set<String> EXCLUDED_CONTEXTS = Set.of("login", "sso", "sas", "public", ".well-known");
+
+    /**
+     * Public, unauthenticated documents (the JWK set, OpenID discovery) that need the tenant for one request
+     * and nothing from a session. They must not create, switch or invalidate one: anyone can call them with
+     * any tenant id, so a session per call would fill the session store, and a browser fetching another
+     * tenant's discovery document would be signed out of its own.
+     */
+    private static final Pattern STATELESS_PATH = Pattern.compile("^(/[^/]+)?(/oauth2/jwks|/\\.well-known/.*)$");
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
@@ -65,7 +74,9 @@ public class TenantContextFilter extends OncePerRequestFilter {
                 }
             }
 
-            if (tenantId != null && !tenantId.equals(".well-known")) {
+            if (tenantId != null && !tenantId.equals(".well-known") && STATELESS_PATH.matcher(appPath).matches()) {
+                TenantContext.setTenantId(tenantId);
+            } else if (tenantId != null && !tenantId.equals(".well-known")) {
                 var session = request.getSession(false);
                 if (session != null) {
                     Object oldTenantId = session.getAttribute(TENANT_ID);

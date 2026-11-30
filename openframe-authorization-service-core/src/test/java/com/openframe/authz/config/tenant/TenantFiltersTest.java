@@ -99,6 +99,45 @@ class TenantFiltersTest {
         assertThat(onboarding.getAttribute(TenantContextFilter.TENANT_ID)).isEqualTo("new-tenant");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"/made-up/oauth2/jwks", "/made-up/.well-known/openid-configuration",
+            "/made-up/.well-known/oauth-authorization-server"})
+    void shouldBindTenantWithoutCreatingSessionOnStatelessEndpoints(String path) throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", path);
+
+        assertThat(tenantSeenBy(request)).isEqualTo("made-up");
+        assertThat(request.getSession(false)).isNull();
+    }
+
+    @Test
+    void shouldBindQueryTenantWithoutCreatingSessionOnRootDiscovery() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/.well-known/openid-configuration");
+        request.setParameter("tenant", "made-up");
+
+        assertThat(tenantSeenBy(request)).isEqualTo("made-up");
+        assertThat(request.getSession(false)).isNull();
+    }
+
+    @Test
+    void shouldLeaveAnotherTenantsSessionAloneOnStatelessEndpoints() throws Exception {
+        MockHttpSession tenantASession = new MockHttpSession();
+        tenantASession.setAttribute(TenantContextFilter.TENANT_ID, "tenant-a");
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/tenant-b/oauth2/jwks");
+        request.setSession(tenantASession);
+
+        assertThat(tenantSeenBy(request)).isEqualTo("tenant-b");
+        assertThat(tenantASession.isInvalid()).isFalse();
+        assertThat(tenantASession.getAttribute(TenantContextFilter.TENANT_ID)).isEqualTo("tenant-a");
+    }
+
+    @Test
+    void shouldStillCreateSessionOnStatefulEndpoints() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/acme/oauth2/authorize");
+
+        assertThat(tenantSeenBy(request)).isEqualTo("acme");
+        assertThat(request.getSession(false).getAttribute(TenantContextFilter.TENANT_ID)).isEqualTo("acme");
+    }
+
     @Test
     void shouldClearTenantContextEvenWhenChainThrows() {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/acme/oauth2/token");
