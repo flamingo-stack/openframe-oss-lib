@@ -27,6 +27,7 @@ import { GRID_CHECKBOX_CLASS, GRID_CHECKBOX_INDICATOR_CLASS } from './data-table
 import { GridResizeHandle } from './data-table-grid-resize';
 import { GridSettingsHeaderCell } from './data-table-grid-settings';
 import type { DataTableSortState } from './data-table-header';
+import { DataTableExpandAllToggle } from './data-table-row-tree';
 
 type AnyHeader = Header<unknown, unknown>;
 
@@ -75,6 +76,8 @@ export function DataTableGridHeader({
   if (!headerGroup) return null;
 
   const headers = new Map<string, AnyHeader>(headerGroup.headers.map(header => [header.column.id, header]));
+  // The first data column's header leads with Expand all / Collapse all when the table's rows open (`rowTree`).
+  const firstDataId = layout.columns.find(column => column.kind === 'data')?.id;
   const row = (
     <div className={GRID_ROW_CLASS}>
       {layout.columns.map(column => (
@@ -85,6 +88,7 @@ export function DataTableGridHeader({
           sort={sort}
           onSortChange={onSortChange}
           loading={loading}
+          leading={column.id === firstDataId}
         />
       ))}
     </div>
@@ -127,12 +131,13 @@ interface GridHeaderCellProps {
   sort: DataTableSortState | null;
   onSortChange?: (columnId: string) => void;
   loading: boolean;
+  leading?: boolean;
 }
 
 /** The header label: one line, never cut (the column's minimum width is its header's width). */
 const GRID_HEADER_LABEL_CLASS = 'whitespace-nowrap text-h5';
 
-function GridHeaderCell({ column, header, sort, onSortChange, loading }: GridHeaderCellProps) {
+function GridHeaderCell({ column, header, sort, onSortChange, loading, leading }: GridHeaderCellProps) {
   const table = useDataTableContext();
   const box = gridCellClass(column, 'header');
   const style = gridCellStyle(column);
@@ -195,6 +200,7 @@ function GridHeaderCell({ column, header, sort, onSortChange, loading }: GridHea
       data-grid-col={column.id}
       onClick={canSort ? () => onSortChange?.(column.id) : undefined}
     >
+      {leading && <DataTableExpandAllToggle table={table} />}
       {dateFilter ? (
         <>
           <DataTableDateFilterHeader filter={dateFilter} label={label} align={column.align} />

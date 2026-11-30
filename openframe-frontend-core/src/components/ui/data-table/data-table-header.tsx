@@ -11,6 +11,7 @@ import { DataTableColumnFilter } from './data-table-column-filter';
 import { useDataTableLayout } from './data-table-grid';
 import { DataTableGridHeader } from './data-table-grid-header';
 import { useGridStructure } from './data-table-grid-prefs';
+import { DataTableExpandAllToggle, rowTreeOf } from './data-table-row-tree';
 import type { TailwindBreakpoint } from './types';
 import { alignJustify, BREAKPOINT_ORDER, getHideAtVisibility } from './utils';
 
@@ -123,8 +124,8 @@ function DataTableCardsHeader({
       )}
     >
       <div className="relative flex items-stretch gap-[var(--spacing-system-mf)] px-[var(--spacing-system-mf)]">
-        {headerGroup.headers.map(header => (
-          <HeaderCell key={header.id} header={header} sort={sort} onSortChange={onSortChange} />
+        {headerGroup.headers.map((header, index) => (
+          <HeaderCell key={header.id} header={header} sort={sort} onSortChange={onSortChange} leading={index === 0} />
         ))}
         {rightSlot && (
           <div
@@ -157,6 +158,8 @@ interface HeaderCellProps {
   header: AnyHeader;
   sort: DataTableSortState | null;
   onSortChange?: (columnId: string) => void;
+  /** The first column: it leads with Expand all / Collapse all when the table's rows open (`rowTree`). */
+  leading?: boolean;
 }
 
 type ColumnMeta = AnyHeader['column']['columnDef']['meta'];
@@ -248,7 +251,7 @@ function getCellVisibilityClasses(
  * how wide they are for exactly one frame, which is the flicker-and-jump on every
  * table's load.
  */
-function HeaderCell({ header, sort, onSortChange }: HeaderCellProps) {
+function HeaderCell({ header, sort, onSortChange, leading }: HeaderCellProps) {
   // The table's fresh handle (`useDataTable`), not the header's own instance: a filter stored under another key is read
   // through it, and a handle that never changes would let a compiled filter keep its first value.
   const table = useDataTableContext();
@@ -285,6 +288,7 @@ function HeaderCell({ header, sort, onSortChange }: HeaderCellProps) {
     <div
       className={cn(
         'items-stretch',
+        leading && rowTreeOf(table) && 'gap-[var(--spacing-system-xsf)]',
         // Cells are hidden rather than dropped from the tree, so which columns
         // exist never depends on when an effect ran.
         getCellVisibilityClasses(keepOnTablet, meta?.hideAt),
@@ -310,6 +314,11 @@ function HeaderCell({ header, sort, onSortChange }: HeaderCellProps) {
         meta?.headerClassName,
       )}
     >
+      {leading && rowTreeOf(table) && table.getCanSomeRowsExpand() ? (
+        <div className="flex h-12 items-center">
+          <DataTableExpandAllToggle table={table} />
+        </div>
+      ) : null}
       {filterTrigger ? (
         // Only a column that HAS a hint gets the extra row, so every existing
         // filter header keeps its exact structure — the trigger stays a direct
