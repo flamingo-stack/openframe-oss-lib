@@ -1,6 +1,8 @@
 package com.openframe.stream.handler.software;
 
 import com.openframe.data.document.device.DeviceStatus;
+import com.openframe.data.document.device.DeviceWipe;
+import com.openframe.data.document.device.DeviceWipeState;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.stream.handler.software.FleetHostResolver.FleetHostRef;
@@ -8,6 +10,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -57,6 +60,21 @@ class MachineFleetMembershipTest {
 
         // verifications
         assertThat(inFleet).isFalse();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"WIPED, false", "WIPE_PENDING, true", "FAILED, true"})
+    void inFleet_managedDeviceWithAWipe_isOutOfTheFleetOnlyOnceWiped(DeviceWipeState state, boolean expected) {
+        // setup
+        Machine machine = stubMachineIn(DeviceStatus.MANAGED);
+        DeviceWipe wipe = DeviceWipe.builder().state(state).build();
+        machine.setWipe(wipe);
+
+        // execution
+        boolean inFleet = membership.isInFleet(HOST);
+
+        // verifications
+        assertThat(inFleet).isEqualTo(expected);
     }
 
     @Test
@@ -110,11 +128,12 @@ class MachineFleetMembershipTest {
         verify(machineRepository, times(1)).findByTenantIdAndMachineId("t1", "m1");
     }
 
-    private void stubMachineIn(DeviceStatus status) {
+    private Machine stubMachineIn(DeviceStatus status) {
         Machine machine = new Machine();
         machine.setTenantId("t1");
         machine.setMachineId("m1");
         machine.setStatus(status);
         when(machineRepository.findByTenantIdAndMachineId("t1", "m1")).thenReturn(Optional.of(machine));
+        return machine;
     }
 }

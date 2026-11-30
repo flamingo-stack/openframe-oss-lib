@@ -95,6 +95,24 @@ class DeletedMachineCleanupTest {
     }
 
     @Test
+    void cleanUpWipedMachine_removesScheduleMembershipsSoftwareAndOsData_leavesTheDeviceItself() {
+        // execution
+        cleanup.cleanUpWipedMachine("t-1", "m-1");
+
+        // verifications
+        verify(assignedRepository).deleteByTenantIdAndMachineId("t-1", "m-1");
+        verify(onlineDeviceDispatchRepository).deleteByTenantIdAndMachineId("t-1", "m-1");
+        verify(softwareAssignedRepository).deleteByTenantIdAndMachineId("t-1", "m-1");
+        verify(softwareOnlineDispatchRepository).deleteByTenantIdAndMachineIdAndStatus("t-1", "m-1", DeviceOnlineDispatchStatus.NEW);
+        verify(deviceSoftwareRepository).findByTenantIdAndMachineId("t-1", "m-1");
+        verify(deviceOsStateRepository).deleteByTenantIdAndMachineId("t-1", "m-1");
+        verify(deviceOsPendingUpdateRepository).deleteByTenantIdAndMachineId("t-1", "m-1");
+        verify(deviceOsUpdateHistoryRepository).deleteByTenantIdAndMachineId("t-1", "m-1");
+        verify(osUpdatePolicyRepository).findByTenantIdAndMachineIdsContaining("t-1", "m-1");
+        verifyNoInteractions(machineWriter);
+    }
+
+    @Test
     @DisplayName("a missing tenant or machine id touches nothing")
     void missingIds_noop() {
         cleanup.cleanUpDeletedMachine(null, "m-1");

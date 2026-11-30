@@ -60,6 +60,11 @@ public interface CustomMachineRepository {
 
     void takeBackWipe(String machineId, String requestId, DeviceWipe previousWipe);
 
+    // Matches a failed wipe too, as the device's own answer outweighs a failure, and one already completed by this answer
+    Optional<Machine> completeWipe(String tenantId, String machineId, Instant wipedAt, Instant requestedUntil);
+
+    Optional<Machine> failWipe(String tenantId, String machineId, String error, Instant requestedUntil);
+
     // Live machines missing a Fleet host fact, never checked or checked before checkedBefore: never checked first
     List<Machine> findDueForFleetHostFacts(String tenantId, Instant checkedBefore, int limit);
 
