@@ -81,16 +81,15 @@ export function DataTableColumnFilter({
   );
 
   const extraIds = useMemo(() => (extraSections ?? []).map(section => section.id), [extraSections]);
+  const hasExtraOptions = (extraSections ?? []).some(section => section.options.length > 0);
 
+  // A group with nothing to offer is left out, the column's own one too: a facet counts its values under the other
+  // groups' picks, so ticking one of them (Outdated, with no outdated device) can leave the own group empty while the
+  // tick stays to be taken back. What is picked in a group left out stays picked: the dropdown applies every key of
+  // `currentFilters`, shown or not.
   const sections = useMemo<FilterSection[]>(
     () => [
-      {
-        id: key,
-        title,
-        type: 'checkbox',
-        options,
-        allowSelectAll: true,
-      },
+      ...(options.length > 0 ? [{ id: key, title, type: 'checkbox' as const, options, allowSelectAll: true }] : []),
       ...(extraSections ?? [])
         .filter(section => section.options.length > 0)
         .map(section => ({
@@ -130,12 +129,12 @@ export function DataTableColumnFilter({
   //  - `pending`: the options are in flight. The funnel is drawn but inert, so
   //    it does not appear out of nowhere when the query answers — the state a
   //    skeleton, or a table whose facets load separately from its rows, asks for.
-  //  - otherwise: there are no options and there will be none. No funnel: a
+  //  - otherwise: no group has an option, and none will. No funnel: a
   //    control that cannot be opened reads as a broken one, and the design shows
   //    the bare label. `meta.filter` still being declared is what keeps the
   //    header cell alive on tablet (below `lg` only filterable cells show) and
   //    keeps its 48px box — only the glyph goes.
-  const isEmpty = options.length === 0;
+  const isEmpty = options.length === 0 && !hasExtraOptions;
 
   const applied = activeCount > 0;
   const gridTrigger = (
