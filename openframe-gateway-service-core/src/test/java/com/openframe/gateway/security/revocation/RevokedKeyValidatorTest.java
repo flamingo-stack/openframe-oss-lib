@@ -69,6 +69,19 @@ class RevokedKeyValidatorTest {
         assertThat(withoutKidResult.hasErrors()).isFalse();
     }
 
+    @Test
+    void tokenWithoutKidIsRejectedWhileAKeyIsRevoked() {
+        // without a kid the decoder tries every key in the cached JWKS, the revoked one included
+        registry.revoke(REVOKED_KID);
+        Jwt withoutKid = Jwt.withTokenValue("token").header("alg", "RS256").claim("sub", "user").build();
+
+        OAuth2TokenValidatorResult result = validator.validate(withoutKid);
+
+        assertThat(result.getErrors())
+                .extracting(OAuth2Error::getErrorCode, OAuth2Error::getDescription)
+                .containsExactly(tuple("invalid_token", "revoked signing key"));
+    }
+
     private static Jwt jwtWithKid(String kid) {
         return Jwt.withTokenValue("token")
                 .header("alg", "RS256")
