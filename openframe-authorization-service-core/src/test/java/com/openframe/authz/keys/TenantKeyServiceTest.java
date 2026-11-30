@@ -4,6 +4,8 @@ import com.google.crypto.tink.KeysetHandle;
 import com.google.crypto.tink.aead.AeadConfig;
 import com.google.crypto.tink.aead.PredefinedAeadParameters;
 import com.nimbusds.jose.jwk.RSAKey;
+import com.openframe.authz.exception.UnknownTenantException;
+import com.openframe.authz.service.tenant.TenantService;
 import com.openframe.core.crypto.service.EncryptionContext;
 import com.openframe.core.crypto.service.EncryptionService;
 import com.openframe.core.crypto.service.SecretPurpose;
@@ -29,7 +31,8 @@ class TenantKeyServiceTest {
     private final TenantKeyRepository repository = mock(TenantKeyRepository.class);
     private final EncryptionService encryption = tinkEncryption();
     private final RsaAuthenticationKeyPairGenerator generator = new RsaAuthenticationKeyPairGenerator(properties());
-    private final TenantKeyService service = new TenantKeyService(repository, encryption, generator);
+    private final TenantService tenantService = mock(TenantService.class);
+    private final TenantKeyService service = new TenantKeyService(repository, encryption, generator, tenantService);
 
     private static EncryptionService tinkEncryption() {
         try {
@@ -55,6 +58,7 @@ class TenantKeyServiceTest {
     @Test
     void shouldCreateAndStoreEncryptedKeyOnFirstUse() {
         when(repository.findFirstByTenantIdAndActiveTrue("acme")).thenReturn(Optional.empty());
+        when(tenantService.exists("acme")).thenReturn(true);
 
         RSAKey key = service.getOrCreateActiveKey("acme");
 
@@ -94,11 +98,22 @@ class TenantKeyServiceTest {
         stored.setPrivateEncrypted(encryption.encrypt(winner.privatePem(), signingKey("acme")));
         stored.setActive(true);
         when(repository.findFirstByTenantIdAndActiveTrue("acme")).thenReturn(Optional.empty(), Optional.of(stored));
+        when(tenantService.exists("acme")).thenReturn(true);
         when(repository.save(any(TenantKey.class))).thenThrow(new DuplicateKeyException("tenant_keys_tenant_active_unique"));
 
         RSAKey key = service.getOrCreateActiveKey("acme");
 
         assertThat(key.getKeyID()).isEqualTo(winner.kid());
+    }
+
+    @Test
+    void shouldNotCreateKeyForUnknownTenant() {
+        when(repository.findFirstByTenantIdAndActiveTrue("made-up")).thenReturn(Optional.empty());
+        when(tenantService.exists("made-up")).thenReturn(false);
+
+        assertThatThrownBy(() -> service.getOrCreateActiveKey("made-up")).isInstanceOf(UnknownTenantException.class);
+
+        verify(repository, never()).save(any());
     }
 
     @Test
@@ -118,6 +133,7 @@ class TenantKeyServiceTest {
         assertThat(first.getKeyID()).isEqualTo(pair.kid()).isEqualTo(second.getKeyID());
         assertThat(first.toRSAPublicKey()).isEqualTo(pair.publicKey());
         verify(repository, never()).save(any());
+        verify(tenantService, never()).exists(any());
     }
 
     @Test
