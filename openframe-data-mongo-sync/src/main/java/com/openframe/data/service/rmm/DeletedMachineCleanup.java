@@ -24,8 +24,6 @@ import com.openframe.data.repository.rmm.SoftwareScheduleRepository;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsPendingUpdateRepository;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsUpdateHistoryRepository;
-import com.openframe.data.repository.rmm.osupdate.DeviceOsUpdateRolloutStateRepository;
-import com.openframe.data.repository.rmm.osupdate.OsUpdateOverrideRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdatePolicyRepository;
 import com.openframe.data.repository.rmm.software.DeviceSoftwareRepository;
 import com.openframe.data.service.machine.MachineUpdate;
@@ -70,8 +68,6 @@ public class DeletedMachineCleanup {
     private final DeviceOsStateRepository deviceOsStateRepository;
     private final DeviceOsPendingUpdateRepository deviceOsPendingUpdateRepository;
     private final DeviceOsUpdateHistoryRepository deviceOsUpdateHistoryRepository;
-    private final DeviceOsUpdateRolloutStateRepository deviceOsUpdateRolloutStateRepository;
-    private final OsUpdateOverrideRepository osUpdateOverrideRepository;
     private final OsUpdatePolicyRepository osUpdatePolicyRepository;
 
     public record LifecycleChange(Machine machine, List<AuditEntry> scheduleRemovals) { }
@@ -96,8 +92,6 @@ public class DeletedMachineCleanup {
         long removedStates = deviceOsStateRepository.deleteByTenantIdAndMachineId(tenantId, machineId);
         long removedPending = deviceOsPendingUpdateRepository.deleteByTenantIdAndMachineId(tenantId, machineId);
         long removedHistory = deviceOsUpdateHistoryRepository.deleteByTenantIdAndMachineId(tenantId, machineId);
-        deviceOsUpdateRolloutStateRepository.deleteByTenantIdAndMachineId(tenantId, machineId);
-        osUpdateOverrideRepository.deleteByTenantIdAndMachineId(tenantId, machineId);
         removeFromOsUpdatePolicies(tenantId, machineId);
         if (removedStates > 0 || removedPending > 0 || removedHistory > 0) {
             log.info("Removed {} OS state(s), {} pending OS update row(s) and {} OS update history row(s) for deleted machineId={} tenantId={}",
@@ -108,12 +102,12 @@ public class DeletedMachineCleanup {
     // A policy left without devices stays: it covers no device until one is named again.
     private void removeFromOsUpdatePolicies(String tenantId, String machineId) {
         List<OsUpdatePolicy> osUpdatePolicies =
-                osUpdatePolicyRepository.findByTenantIdAndTargetMachineIdsContaining(tenantId, machineId);
+                osUpdatePolicyRepository.findByTenantIdAndMachineIdsContaining(tenantId, machineId);
         for (OsUpdatePolicy osUpdatePolicy : osUpdatePolicies) {
-            List<String> otherMachineIds = osUpdatePolicy.getTarget().getMachineIds().stream()
+            List<String> otherMachineIds = osUpdatePolicy.getMachineIds().stream()
                     .filter(otherMachineId -> !otherMachineId.equals(machineId))
                     .toList();
-            osUpdatePolicy.getTarget().setMachineIds(otherMachineIds);
+            osUpdatePolicy.setMachineIds(otherMachineIds);
         }
         osUpdatePolicyRepository.saveAll(osUpdatePolicies);
     }
