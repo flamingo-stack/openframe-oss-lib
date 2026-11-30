@@ -29,4 +29,9 @@ public class RevokedKeyRegistry {
     public boolean isRevoked(String kid) {
         return kid != null && revoked.getIfPresent(kid) != null;
     }
+
+    public boolean hasRevocations() {
+        revoked.cleanUp();
+        return revoked.estimatedSize() > 0;
+    }
 }

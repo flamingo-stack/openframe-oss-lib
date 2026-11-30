@@ -18,8 +18,10 @@ public class RevokedKeyValidator implements OAuth2TokenValidator<Jwt> {
 
     @Override
     public OAuth2TokenValidatorResult validate(Jwt jwt) {
+        // a kid-less token is matched against every cached key, the revoked one included
         Object kid = jwt.getHeaders().get("kid");
-        return kid instanceof String id && registry.isRevoked(id)
+        boolean revoked = kid instanceof String id ? registry.isRevoked(id) : registry.hasRevocations();
+        return revoked
                 ? OAuth2TokenValidatorResult.failure(REVOKED)
                 : OAuth2TokenValidatorResult.success();
     }
