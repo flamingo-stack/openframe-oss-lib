@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { DataTable } from '../data-table';
-import { pendingChildRows } from '../data-table/data-table-row-tree';
+import { pendingChildRows, pendingChildRowsTotal } from '../data-table/data-table-row-tree';
 import { useDataTable } from '../data-table/use-data-table';
 
 /**
@@ -32,7 +32,15 @@ const CHILDREN: Record<string, Doc[]> = {
   p2: [{ id: 'c3', title: 'Phase three', phases: 0 }],
 };
 
-function Host({ read, loaded }: { read: (ids: string[]) => void; loaded: ReadonlySet<string> }) {
+function Host({
+  read,
+  loaded,
+  layout = 'grid',
+}: {
+  read: (ids: string[]) => void;
+  loaded: ReadonlySet<string>;
+  layout?: 'grid' | 'cards';
+}) {
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   read([...expanded]);
   const table = useDataTable<Doc>({
@@ -49,11 +57,14 @@ function Host({ read, loaded }: { read: (ids: string[]) => void; loaded: Readonl
       rowLabel: row => row.title,
     },
   });
-  const pending = table.getRowModel().rows.reduce((n, row) => n + pendingChildRows(table, row), 0);
+  const rows = table.getRowModel().rows;
+  const pending = rows.reduce((n, row) => n + pendingChildRows(table, row), 0);
   return (
     <>
       <span>{`loading rows: ${pending}`}</span>
-      <DataTable table={table} layout="grid">
+      {/* The row slots a page pads to its size: the same before and after the children arrive. */}
+      <span>{`slots: ${rows.length + pendingChildRowsTotal(table, rows)}`}</span>
+      <DataTable table={table} layout={layout}>
         <DataTable.Header />
         <DataTable.Body />
       </DataTable>
@@ -69,6 +80,7 @@ describe('rowTree', () => {
     fireEvent.click(screen.getByLabelText('Show the phases of Parent one'));
     expect(read).toHaveBeenLastCalledWith(['p1']);
     expect(screen.getByText('loading rows: 2')).toBeTruthy();
+    expect(screen.getByText('slots: 5')).toBeTruthy();
     expect(screen.queryByText('Phase one')).toBeNull();
 
     rerender(<Host read={read} loaded={new Set(['p1'])} />);
@@ -76,6 +88,7 @@ describe('rowTree', () => {
     expect(screen.getByText('Phase two')).toBeTruthy();
     expect(screen.queryByText('Phase three')).toBeNull();
     expect(screen.getByText('loading rows: 0')).toBeTruthy();
+    expect(screen.getByText('slots: 5')).toBeTruthy();
     expect(screen.getByLabelText('Hide the phases of Parent one').getAttribute('aria-expanded')).toBe('true');
   });
 
@@ -90,6 +103,18 @@ describe('rowTree', () => {
     expect(screen.queryByText('Phase one')).toBeNull();
   });
 
+  it('cards layout: the same chevron, children and Expand all', () => {
+    const read = vi.fn();
+    const { rerender } = render(<Host read={read} loaded={new Set()} layout="cards" />);
+    fireEvent.click(screen.getByLabelText('Show the phases of Parent two'));
+    expect(read).toHaveBeenLastCalledWith(['p2']);
+    expect(screen.getByText('loading rows: 1')).toBeTruthy();
+    rerender(<Host read={read} loaded={new Set(['p2'])} layout="cards" />);
+    expect(screen.getByText('Phase three')).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('Expand all phases'));
+    expect(read).toHaveBeenLastCalledWith(['p1', 'p2']);
+  });
+
   it('draws no toggle when no row has children', () => {
     function Flat() {
       const table = useDataTable<Doc>({
@@ -98,6 +123,7 @@ describe('rowTree', () => {
         rowTree: {
           canExpand: () => false,
           children: () => undefined,
+          loadingCount: () => 0,
           expanded: new Set(),
           onExpandedChange: () => undefined,
         },

@@ -21,7 +21,7 @@ import {
 import { useGridStructure } from './data-table-grid-prefs';
 import { DataTableGridRow } from './data-table-grid-row';
 import { DataTableLoadMoreContext } from './data-table-load-more';
-import { pendingChildRows } from './data-table-row-tree';
+import { pendingChildRows, pendingChildRowsTotal } from './data-table-row-tree';
 import { useGridEmptyReserve } from './use-grid-empty-reserve';
 import { DATA_TABLE_SKELETON_ROWS, dataTablePageSize } from './utils';
 
@@ -147,7 +147,10 @@ export function DataTableGridBody<T = unknown>({
     );
   } else {
     // Load-more rows are row slots too, so they count against `minRows`.
-    const padCount = minRows ? Math.max(0, minRows - rows.length - loadMorePageSize) : 0;
+    // An opened row's loading rows are row slots too: the page is the same height before and after its children arrive.
+    const padCount = minRows
+      ? Math.max(0, minRows - rows.length - loadMorePageSize - pendingChildRowsTotal(table, rows))
+      : 0;
     reserve = padCount * GRID_ROW_HEIGHT;
     content = (
       <div className={GRID_STACK_CLASS}>

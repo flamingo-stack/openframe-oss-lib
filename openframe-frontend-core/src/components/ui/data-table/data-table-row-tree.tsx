@@ -18,10 +18,16 @@ import { Button } from '../button';
 export interface DataTableRowTree<T> {
   /** Whether the row has children to show (a chevron is drawn). */
   canExpand: (row: T) => boolean;
-  /** The children of an opened row, as read; `undefined` while they are being read. */
+  /**
+   * EVERY child of an opened row, as read; `undefined` while they are being read. The table draws them all, so a
+   * host whose server pages a row's children reads every page before handing them over.
+   */
   children: (row: T) => readonly T[] | undefined;
-  /** How many loading rows an opened row draws while its children are read (default 1). */
-  loadingCount?: (row: T) => number;
+  /**
+   * How many children the row has (what the host already knows of it): the loading rows drawn while they are read,
+   * one per child, so the table is the same height before and after they arrive.
+   */
+  loadingCount: (row: T) => number;
   /** The opened rows, by row id (`getRowId`). */
   expanded: ReadonlySet<string>;
   onExpandedChange: (expanded: ReadonlySet<string>) => void;
@@ -100,7 +106,12 @@ export function pendingChildRows<T>(table: Table<T>, row: Row<T>): number {
   const tree = rowTreeOf(table);
   if (!tree || !row.getIsExpanded() || !tree.canExpand(row.original)) return 0;
   if (tree.children(row.original) !== undefined) return 0;
-  return Math.max(1, tree.loadingCount?.(row.original) ?? 1);
+  return Math.max(1, tree.loadingCount(row.original));
+}
+
+/** Every loading row the table draws for opened rows still being read (the rows a page's padding must count). */
+export function pendingChildRowsTotal<T>(table: Table<T>, rows: readonly Row<T>[]): number {
+  return rows.reduce((n, row) => n + pendingChildRows(table, row), 0);
 }
 
 /** The indent of one level of children. */
