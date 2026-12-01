@@ -284,6 +284,11 @@ export const CONFIGS = {
         files: /(?:^|\/)components\/(?:ui\/(?:[\w-]+-)?loader|ui\/button\/button|chat\/entity-cards\/dispatch)\.tsx$/,
         rules: ['LOADER_COMPONENT', 'SPINNER', 'OWN_PULSE'],
       },
+      {
+        why: "an opened row's loading rows are one per child the host says the row has (`DataTableRowTree.loadingCount`), so the table keeps its height when they arrive: the host's count, handed in with the tree, which the rule cannot follow through `pendingChildRows`",
+        files: /(?:^|\/)components\/ui\/data-table\/data-table-(?:grid-)?body\.tsx$/,
+        rules: ['COUNT_SOURCE'],
+      },
     ],
   },
 };

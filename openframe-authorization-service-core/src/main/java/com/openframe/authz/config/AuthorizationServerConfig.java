@@ -26,6 +26,7 @@ import com.openframe.data.document.auth.AuthUser;
 import com.openframe.data.document.user.UserRole;
 import com.openframe.data.model.audit.AuditConstants;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
@@ -92,7 +93,8 @@ public class AuthorizationServerConfig {
             UserService userService,
             OAuth2AuthorizationService authorizationService,
             OAuth2TokenGenerator<? extends OAuth2Token> tokenGenerator,
-            AuthAudit authAudit) {
+            AuthAudit authAudit,
+            ObjectProvider<AuthorizationServerChainCustomizer> chainCustomizers) {
 
         // Constructed inline ON PURPOSE — never expose an AuthenticationProvider as a bean: Spring
         // Boot then makes it the global AuthenticationManager's ONLY provider and skips wiring the
@@ -128,14 +130,17 @@ public class AuthorizationServerConfig {
         var signInRedirect = new ProviderAwareAuthenticationEntryPoint(ssoProviderRegistry);
         var browserPage = browserPageRequest();
 
-        return http
+        http
                 .securityMatcher(endpoints)
                 .authorizeHttpRequests(a -> a.anyRequest().authenticated())
                 .csrf(csrf -> csrf.ignoringRequestMatchers(endpoints))
                 .cors(AbstractHttpConfigurer::disable)
                 .exceptionHandling(ex -> ex.defaultAuthenticationEntryPointFor(signInRedirect, browserPage))
-                .oauth2ResourceServer(o -> o.jwt(Customizer.withDefaults()))
-                .build();
+                .oauth2ResourceServer(o -> o.jwt(Customizer.withDefaults()));
+        for (AuthorizationServerChainCustomizer customizer : chainCustomizers.orderedStream().toList()) {
+            customizer.customize(http);
+        }
+        return http.build();
     }
 
     /**
