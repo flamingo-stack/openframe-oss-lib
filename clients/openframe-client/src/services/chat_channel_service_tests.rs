@@ -194,3 +194,31 @@ async fn the_installed_chat_is_the_one_on_record() {
         std::path::Path::new(app)
     );
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_slow_check_does_not_make_the_other_callers_wait() {
+    let mut f = fixture(true).await;
+    f.service.check_session = |_| {
+        std::thread::sleep(Duration::from_millis(800));
+        Ok(())
+    };
+    f.service.start();
+    let endpoint = f.service.endpoint.clone();
+
+    let started = std::time::Instant::now();
+    let asks: Vec<_> = (0..4)
+        .map(|_| {
+            let endpoint = endpoint.clone();
+            tokio::spawn(async move { ask(&endpoint).await })
+        })
+        .collect();
+    for ask in asks {
+        assert_eq!(ask.await.unwrap(), ANSWER);
+    }
+    // One at a time the four checks alone take 3.2 s.
+    assert!(
+        started.elapsed() < Duration::from_millis(1600),
+        "{:?}",
+        started.elapsed()
+    );
+}

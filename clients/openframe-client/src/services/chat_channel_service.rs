@@ -1,9 +1,12 @@
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use anyhow::{Context, Error, Result};
 use openframe_common::chat_channel::{ChatSettings, ENDPOINT};
+use tokio::sync::Semaphore;
+use tokio::task::JoinSet;
 use tokio::time::{sleep, timeout, Duration};
-use tracing::{debug, info, warn};
+use tracing::{debug, error, info, warn};
 
 use crate::models::CHAT_TOOL_AGENT_ID;
 use crate::platform::chat_channel::{Caller, Connection, Listener};
@@ -17,6 +20,8 @@ use crate::utils::failure_log_backoff::FailureLogBackoff;
 const BIND_RETRY: Duration = Duration::from_secs(3);
 /// The chat stops waiting after about this long, so a slower step answers nobody.
 const STEP_BOUND: Duration = Duration::from_secs(2);
+/// Callers checked and answered at the same time, so one slow or looping caller does not hold up the chat.
+const MAX_CALLERS: usize = 8;
 
 /// Answers the installed chat with the agent's token, server address and machine id.
 #[derive(Clone)]
@@ -58,12 +63,13 @@ impl ChatChannelService {
 
     async fn run(&self) {
         let mut failures = FailureLogBackoff::new();
-        let mut unanswered = FailureLogBackoff::new();
+        let unanswered = Arc::new(Mutex::new(FailureLogBackoff::new()));
         loop {
             let error = match Listener::bind(&self.endpoint) {
                 Ok(listener) => {
                     info!("Chat channel is listening on {}", self.endpoint);
-                    self.serve(listener, &mut unanswered).await
+                    failures.record_success();
+                    self.serve(listener, &unanswered).await
                 }
                 Err(e) => e,
             };
@@ -80,24 +86,54 @@ impl ChatChannelService {
         }
     }
 
-    /// Answers callers one at a time until accepting them fails.
-    async fn serve(&self, mut listener: Listener, unanswered: &mut FailureLogBackoff) -> Error {
+    /// Answers up to `MAX_CALLERS` callers at once until accepting them fails.
+    async fn serve(
+        &self,
+        mut listener: Listener,
+        unanswered: &Arc<Mutex<FailureLogBackoff>>,
+    ) -> Error {
+        let slots = Arc::new(Semaphore::new(MAX_CALLERS));
+        let mut callers = JoinSet::new();
         loop {
+            let slot = slots
+                .clone()
+                .acquire_owned()
+                .await
+                .expect("the semaphore is never closed");
             let connection = match listener.accept().await {
                 Ok(connection) => connection,
                 Err(e) => return e,
             };
-            if let Err(e) = self.handle(connection).await {
-                let log = unanswered.should_log();
-                if log {
-                    warn!("{:#}", e);
+            while let Some(finished) = callers.try_join_next() {
+                if let Err(e) = finished {
+                    error!("Chat channel caller task failed: {}", e);
                 }
-                unanswered.record_failure(log);
             }
+            let service = self.clone();
+            let unanswered = unanswered.clone();
+            callers.spawn(async move {
+                let outcome = service.handle(connection).await;
+                let mut unanswered = unanswered.lock().unwrap_or_else(PoisonError::into_inner);
+                match outcome {
+                    Ok(true) => {
+                        unanswered.record_success();
+                    }
+                    Ok(false) => {}
+                    Err(e) => {
+                        let log = unanswered.should_log();
+                        if log {
+                            warn!("{:#}", e);
+                        }
+                        unanswered.record_failure(log);
+                    }
+                }
+                drop(slot);
+            });
         }
     }
 
-    async fn handle(&self, connection: Connection) -> Result<()> {
+    /// `Ok(true)` once the caller has the whole answer.
+    async fn handle(&self, connection: Connection) -> Result<bool> {
         let caller = connection
             .caller()
             .context("Chat channel refused a caller")?;
@@ -111,14 +147,19 @@ impl ChatChannelService {
             .context("Chat channel cannot read its answer")?
         else {
             debug!("Chat channel has no token or machine id yet ({})", caller);
-            return Ok(());
+            return Ok(false);
         };
         let sent = timeout(STEP_BOUND, connection.answer(&payload)).await;
         match sent.unwrap_or_else(|e| Err(e.into())) {
-            Ok(()) => debug!("Chat channel answered a caller ({})", caller),
-            Err(e) => debug!("Chat channel lost a caller ({}): {:#}", caller, e),
+            Ok(()) => {
+                debug!("Chat channel answered a caller ({})", caller);
+                Ok(true)
+            }
+            Err(e) => {
+                debug!("Chat channel lost a caller ({}): {:#}", caller, e);
+                Ok(false)
+            }
         }
-        Ok(())
     }
 
     async fn check(&self, caller: &Caller) -> Result<()> {
