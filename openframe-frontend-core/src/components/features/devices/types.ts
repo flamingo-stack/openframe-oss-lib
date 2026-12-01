@@ -88,7 +88,8 @@ export interface DeviceFilters {
   directorySources?: DeviceFilterValue[];
   /**
    * The outdated-client facet: the `"true"` and `"false"` options. Present only where the host asks
-   * for it; the Status funnel then offers OUTDATED with the `"true"` count.
+   * for it; the funnel then offers the Agent version group, Outdated with the `"true"` count and Up to date with the
+   * `"false"` one.
    */
   clientOutdated?: DeviceFilterValue[];
 }
@@ -104,6 +105,6 @@ export interface DeviceFilterInput {
   tagValues?: string[];
   userLinks?: string[];
   directorySources?: string[];
-  /** `true`: outdated clients only. Absent: no narrowing. */
+  /** `true`: outdated clients only. `false`: supported or unknown versions only. Absent: no narrowing. */
   clientOutdated?: boolean;
 }

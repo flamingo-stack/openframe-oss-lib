@@ -372,7 +372,10 @@ describe('the status funnel on DEVICE', () => {
       { value: 'PENDING', count: 2 },
     ],
     connectivity: [{ value: 'ONLINE', count: 3 }],
-    clientOutdated: [{ value: 'true', count: 1 }],
+    clientOutdated: [
+      { value: 'true', count: 1 },
+      { value: 'false', count: 4 },
+    ],
     deviceTypes: [],
     osTypes: [{ value: 'WINDOWS', count: 5 }],
     organizationIds: [],
@@ -410,14 +413,16 @@ describe('the status funnel on DEVICE', () => {
   }
 
   for (const layout of ['cards', 'grid'] as const) {
-    it(`${layout}: is titled Status and hands the host only a \`status\` entry, through a functional updater`, () => {
+    it(`${layout}: is titled Management and hands the host only a \`status\` entry, through a functional updater`, () => {
       const onChange = vi.fn();
       render(<Host layout={layout} initial={[{ id: 'os', value: ['WINDOWS'] }]} onChange={onChange} />);
-      fireEvent.click(screen.getByLabelText('Filter by Status'));
-      expect(screen.getByRole('heading', { name: 'Status' })).toBeTruthy();
-      expect(screen.getByRole('heading', { name: 'Connectivity' })).toBeTruthy();
-      expect(screen.getByRole('button', { name: /OUTDATED/ })).toBeTruthy();
-      fireEvent.click(screen.getByRole('button', { name: /PENDING/ }));
+      fireEvent.click(screen.getByLabelText('Filter by Management'));
+      const headings = screen.getAllByRole('heading').map(heading => heading.textContent);
+      expect(headings).toEqual(['Management', 'Agent version', 'Connectivity']);
+      expect(screen.getByRole('button', { name: /^Outdated/ })).toBeTruthy();
+      expect(screen.getByRole('button', { name: /^Up to date/ })).toBeTruthy();
+      expect(screen.queryByRole('button', { name: /OUTDATED/ })).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: /^Pending/ }));
       fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
 
       const [updater, next] = onChange.mock.lastCall as [Updater<ColumnFiltersState>, ColumnFiltersState];
@@ -441,22 +446,33 @@ describe('the status funnel on DEVICE', () => {
           onChange={onChange}
         />,
       );
-      fireEvent.click(screen.getByLabelText('Filter by Status'));
-      fireEvent.click(screen.getByRole('button', { name: /PENDING/ }));
+      fireEvent.click(screen.getByLabelText('Filter by Management'));
+      fireEvent.click(screen.getByRole('button', { name: /^Pending/ }));
       fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
       expect((onChange.mock.lastCall as [unknown, ColumnFiltersState])[1]).toEqual([
         { id: 'status', value: ['MANAGED', 'PENDING', 'connectivity:ONLINE'] },
         { id: 'os', value: ['WINDOWS'] },
       ]);
 
-      fireEvent.click(screen.getByLabelText('Filter by Status'));
+      fireEvent.click(screen.getByLabelText('Filter by Management'));
       fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
       expect((onChange.mock.lastCall as [unknown, ColumnFiltersState])[1]).toEqual([{ id: 'os', value: ['WINDOWS'] }]);
     });
 
+    it(`${layout}: hands an Agent version pick over in the \`status\` entry as agentVersion:<value>`, () => {
+      const onChange = vi.fn();
+      render(<Host layout={layout} initial={[]} onChange={onChange} />);
+      fireEvent.click(screen.getByLabelText('Filter by Management'));
+      fireEvent.click(screen.getByRole('button', { name: /^Outdated/ }));
+      fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+      expect((onChange.mock.lastCall as [unknown, ColumnFiltersState])[1]).toEqual([
+        { id: 'status', value: ['agentVersion:OUTDATED'] },
+      ]);
+    });
+
     it(`${layout}: disableColumnFilters ['status'] drops it, as on the archive page`, () => {
       render(<Host layout={layout} initial={[]} onChange={vi.fn()} disableColumnFilters={['status']} />);
-      expect(screen.queryByLabelText('Filter by Status')).toBeNull();
+      expect(screen.queryByLabelText('Filter by Management')).toBeNull();
       expect(screen.getByText('DEVICE')).toBeTruthy();
     });
   }
@@ -464,7 +480,7 @@ describe('the status funnel on DEVICE', () => {
   it('legacy display: stays on the STATUS column, titled STATUS', () => {
     render(<Host layout="grid" initial={[]} onChange={vi.fn()} />, { wrapper: legacy });
     expect(screen.getByLabelText('Filter by STATUS')).toBeTruthy();
-    expect(screen.queryByLabelText('Filter by Status')).toBeNull();
+    expect(screen.queryByLabelText('Filter by Management')).toBeNull();
   });
 });
 

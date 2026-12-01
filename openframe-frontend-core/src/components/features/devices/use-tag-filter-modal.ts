@@ -3,7 +3,11 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useContentLgUp, useContentMdUp, useContentXlUp } from '../../../hooks/ui/use-content-breakpoint';
 import { useDeviceStatusDisplay } from './device-status-display';
-import { DEVICE_CONNECTIVITY_FILTER_SECTION, splitStatusFilterValue } from './device-statuses';
+import {
+  DEVICE_AGENT_VERSION_FILTER_SECTION,
+  DEVICE_CONNECTIVITY_FILTER_SECTION,
+  splitStatusFilterValue,
+} from './device-statuses';
 import type { DeviceFilters } from './types';
 
 function isCompleteTag(tag: string): boolean {
@@ -101,6 +105,11 @@ export function useTagFilterModal({
     () => columns.some(column => column.key === DEVICE_CONNECTIVITY_FILTER_SECTION && column.filterOptions?.length),
     [columns],
   );
+  // Only a list with the outdated-client facet has the AGENT VERSION group (`DEVICE_AGENT_VERSION_FILTER_SECTION`).
+  const hasAgentVersionGroup = useMemo(
+    () => columns.some(column => column.key === DEVICE_AGENT_VERSION_FILTER_SECTION && column.filterOptions?.length),
+    [columns],
+  );
 
   // The legacy status display offers Online / Offline inside STATUS (`connectivity:ONLINE`): they go to `connectivity`.
   const legacyStatus = useDeviceStatusDisplay() === 'legacy';
@@ -118,12 +127,13 @@ export function useTagFilterModal({
         ...(hasDirectoryGroups && { userLinks: cf.user || [], directorySources: cf.sources || [] }),
         ...(hasConnectivityGroup && { connectivity: cf[DEVICE_CONNECTIVITY_FILTER_SECTION] || [] }),
         ...(legacyStatus && { connectivity: status.connectivity }),
+        ...(hasAgentVersionGroup && { agentVersion: cf[DEVICE_AGENT_VERSION_FILTER_SECTION] || [] }),
         tags: newTags.filter(isCompleteTag),
       });
       pendingFiltersRef.current = {};
       onApplied();
     },
-    [setParams, onApplied, hasDirectoryGroups, hasConnectivityGroup, legacyStatus],
+    [setParams, onApplied, hasDirectoryGroups, hasConnectivityGroup, hasAgentVersionGroup, legacyStatus],
   );
 
   return {
