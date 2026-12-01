@@ -30,6 +30,7 @@ import com.openframe.data.document.user.UserStatus;
 import com.openframe.data.model.audit.AuditActor;
 import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.repository.auth.SsoIdentityRepository;
+import com.openframe.data.repository.tenant.TenantRepository;
 import com.openframe.data.repository.user.UserListFilter;
 import com.openframe.data.repository.user.UserPageCursor;
 import com.openframe.data.repository.user.UserRepository;
@@ -42,6 +43,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -72,6 +74,7 @@ public class UserService {
     private final EmailService emailService;
     private final AuditedMethodRunner auditedMethodRunner;
     private final AuditRecorder auditRecorder;
+    private final TenantRepository tenantRepository;
 
     public Optional<User> getUserByEmail(String email) {
         return userRepository.findByEmail(email);
@@ -267,9 +270,9 @@ public class UserService {
 
     /**
      * Transfer the OWNER role from the requester to another active user in the tenant.
-     * Only the current owner can transfer ownership. The new owner is granted first and the
-     * requester demoted after, so a failure in between leaves two owners (recoverable by a
-     * second transfer) rather than none.
+     * Only the current owner can transfer ownership. The new owner is granted first, the tenant's
+     * ownerId moved next and the requester demoted last, so a failure in between leaves two owners
+     * (recoverable by a second transfer) rather than none.
      */
     @Audited(action = USER_OWNERSHIP_TRANSFER, targetId = "#newOwnerId")
     public void transferOwnership(String newOwnerId, String requesterUserId) {
@@ -292,6 +295,7 @@ public class UserService {
         newOwner.setRoles(new ArrayList<>(List.of(OWNER)));
         User savedNewOwner = userRepository.save(newOwner);
         userProcessor.postProcessUserUpdated(savedNewOwner);
+        pointTenantOwnerAt(savedNewOwner);
 
         List<String> requesterRoles = roleNames(requester.getRoles());
         requester.setRoles(new ArrayList<>(List.of(ADMIN)));
@@ -309,6 +313,15 @@ public class UserService {
             emailService.sendOwnershipTransferEmail(savedNewOwner.getEmail());
         } catch (Exception e) {
             log.error("Failed to send ownership transfer email to {}", savedNewOwner.getEmail(), e);
+        }
+    }
+
+    private void pointTenantOwnerAt(User newOwner) {
+        String tenantId = newOwner.getTenantId();
+        LocalDateTime now = LocalDateTime.now();
+        long updated = tenantRepository.updateOwnerId(tenantId, newOwner.getId(), now);
+        if (updated == 0) {
+            log.warn("Tenant {} not found while moving its ownerId to user {}", tenantId, newOwner.getId());
         }
     }
 

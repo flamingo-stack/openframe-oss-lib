@@ -14,6 +14,7 @@ import com.openframe.data.document.user.Invitation;
 import com.openframe.data.document.user.InvitationStatus;
 import com.openframe.data.document.user.UserStatus;
 import com.openframe.data.repository.auth.SsoIdentityRepository;
+import com.openframe.data.repository.tenant.TenantRepository;
 import com.openframe.data.repository.user.InvitationRepository;
 import com.openframe.data.repository.user.UserRepository;
 import com.openframe.notification.mail.service.EmailService;
@@ -63,7 +64,8 @@ class InviteUsersTest {
         InvitationMapper mapper = new InvitationMapper();
         ReflectionTestUtils.setField(mapper, "ttl", Duration.ofHours(24));
         UserService userService = new UserService(userRepository, ssoIdentityRepository, new UserMapper(),
-                userProcessor, emailService, mock(AuditedMethodRunner.class, CALLS_REAL_METHODS), auditRecorder);
+                userProcessor, emailService, mock(AuditedMethodRunner.class, CALLS_REAL_METHODS), auditRecorder,
+                mock(TenantRepository.class));
         return new InvitationService(invitationRepository, mapper, emailService, userService,
                 invitationProcessor, emailDomainPolicy, mock(AuditedMethodRunner.class, CALLS_REAL_METHODS),
                 auditRecorder);
