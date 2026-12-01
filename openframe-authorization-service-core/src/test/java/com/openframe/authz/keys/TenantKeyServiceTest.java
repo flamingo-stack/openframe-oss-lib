@@ -1,8 +1,6 @@
 package com.openframe.authz.keys;
 
-import com.google.crypto.tink.KeysetHandle;
-import com.google.crypto.tink.aead.AeadConfig;
-import com.google.crypto.tink.aead.PredefinedAeadParameters;
+import com.openframe.core.crypto.kms.FakeKmsClient;
 import com.nimbusds.jose.jwk.RSAKey;
 import com.openframe.authz.exception.UnknownTenantException;
 import com.openframe.authz.service.tenant.TenantService;
@@ -35,12 +33,7 @@ class TenantKeyServiceTest {
     private final TenantKeyService service = new TenantKeyService(repository, encryption, generator, tenantService);
 
     private static EncryptionService tinkEncryption() {
-        try {
-            AeadConfig.register();
-            return EncryptionService.withKeyset(KeysetHandle.generateNew(PredefinedAeadParameters.AES256_GCM), true, null, null);
-        } catch (Exception e) {
-            throw new IllegalStateException(e);
-        }
+        return EncryptionService.withKms(new FakeKmsClient(), "fake-kms://tenant-{tenantId}", true, null, null);
     }
 
     private static EncryptionContext signingKey(String tenantId) {

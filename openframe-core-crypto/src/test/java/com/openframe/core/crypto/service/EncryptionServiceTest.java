@@ -1,10 +1,9 @@
 package com.openframe.core.crypto.service;
 
-import com.google.crypto.tink.KeysetHandle;
-import com.google.crypto.tink.aead.AeadConfig;
-import com.google.crypto.tink.aead.PredefinedAeadParameters;
+import com.google.crypto.tink.Aead;
+import com.google.crypto.tink.KmsClient;
+import com.openframe.core.crypto.kms.FakeKmsClient;
 import com.openframe.core.exception.EncryptionException;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -12,7 +11,15 @@ import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.security.crypto.encrypt.Encryptors;
 
+import java.security.GeneralSecurityException;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static com.openframe.core.crypto.service.SecretPurpose.AI_PROVIDER_KEY;
 import static com.openframe.core.crypto.service.SecretPurpose.SSO_CLIENT_SECRET;
@@ -23,28 +30,76 @@ class EncryptionServiceTest {
 
     private static final String PASSWORD = "0123456789abcdef0123456789abcdef";
     private static final String SALT = "0123456789abcdef";
+    private static final String TEMPLATE = "projects/p/locations/europe-west1/keyRings/r/cryptoKeys/tenant-{tenantId}";
+    private static final String ACME_KEY_URI = "gcp-kms://projects/p/locations/europe-west1/keyRings/r/cryptoKeys/tenant-acme";
     private static final EncryptionContext ACME_SSO = EncryptionContext.forTenant("acme", SSO_CLIENT_SECRET);
+    private static final EncryptionContext GLOBEX_SSO = EncryptionContext.forTenant("globex", SSO_CLIENT_SECRET);
 
-    private static KeysetHandle keyset;
-
-    @BeforeAll
-    static void registerTink() throws Exception {
-        AeadConfig.register();
-        keyset = newKeyset();
+    private static EncryptionService service(KmsClient kms) {
+        return EncryptionService.withKms(kms, TEMPLATE, true, PASSWORD, SALT);
     }
 
-    private static KeysetHandle newKeyset() throws Exception {
-        return KeysetHandle.generateNew(PredefinedAeadParameters.AES256_GCM);
+    private static EncryptionService service() {
+        return service(new FakeKmsClient());
     }
 
     private static String legacyCiphertext(String plain) {
         return Encryptors.text(PASSWORD, SALT).encrypt(plain);
     }
 
-    @Nested
-    class Tink {
+    /** Counts KMS calls per key URI; wraps the fake KMS so values stay readable. */
+    private static final class CountingKms extends FakeKmsClient {
+        final List<String> requestedUris = new ArrayList<>();
+        final AtomicInteger encrypts = new AtomicInteger();
+        final AtomicInteger decrypts = new AtomicInteger();
 
-        private final EncryptionService service = EncryptionService.withKeyset(keyset, true, PASSWORD, SALT);
+        @Override
+        public Aead getAead(String keyUri) throws GeneralSecurityException {
+            requestedUris.add(keyUri);
+            Aead delegate = super.getAead(keyUri);
+            return new Aead() {
+                @Override
+                public byte[] encrypt(byte[] plaintext, byte[] associatedData) throws GeneralSecurityException {
+                    encrypts.incrementAndGet();
+                    return delegate.encrypt(plaintext, associatedData);
+                }
+
+                @Override
+                public byte[] decrypt(byte[] ciphertext, byte[] associatedData) throws GeneralSecurityException {
+                    decrypts.incrementAndGet();
+                    return delegate.decrypt(ciphertext, associatedData);
+                }
+            };
+        }
+    }
+
+    private static final class MutableClock extends Clock {
+        private Instant now = Instant.parse("2026-12-01T00:00:00Z");
+
+        void advance(Duration duration) {
+            now = now.plus(duration);
+        }
+
+        @Override
+        public ZoneOffset getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(java.time.ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return now;
+        }
+    }
+
+    @Nested
+    class Envelope {
+
+        private final EncryptionService service = service();
 
         @Test
         void shouldRoundTripWithTheSameContext() {
@@ -55,10 +110,11 @@ class EncryptionServiceTest {
         }
 
         @Test
-        void shouldMarkNewCiphertextWithTheTinkFormat() {
+        void shouldMarkNewCiphertextWithTheEnvelopeFormat() {
             String encrypted = service.encrypt("secret", ACME_SSO);
 
-            assertThat(encrypted).startsWith(EncryptionService.TINK_PREFIX);
+            assertThat(EncryptionService.TINK_PREFIX).isEqualTo("tk2:");
+            assertThat(encrypted).startsWith("tk2:");
             assertThat(service.isLegacy(encrypted)).isFalse();
         }
 
@@ -68,11 +124,17 @@ class EncryptionServiceTest {
         }
 
         @Test
+        void shouldBeReadableByAnotherPodWithAccessToTheSameKey() {
+            String encrypted = service.encrypt("secret", ACME_SSO);
+
+            assertThat(service().decrypt(encrypted, ACME_SSO)).isEqualTo("secret");
+        }
+
+        @Test
         void shouldRejectAnotherTenant() {
             String encrypted = service.encrypt("secret", ACME_SSO);
 
-            assertThatThrownBy(() -> service.decrypt(encrypted, EncryptionContext.forTenant("globex", SSO_CLIENT_SECRET)))
-                    .isInstanceOf(EncryptionException.class);
+            assertThatThrownBy(() -> service.decrypt(encrypted, GLOBEX_SSO)).isInstanceOf(EncryptionException.class);
         }
 
         @Test
@@ -80,14 +142,6 @@ class EncryptionServiceTest {
             String encrypted = service.encrypt("secret", ACME_SSO);
 
             assertThatThrownBy(() -> service.decrypt(encrypted, EncryptionContext.forTenant("acme", AI_PROVIDER_KEY)))
-                    .isInstanceOf(EncryptionException.class);
-        }
-
-        @Test
-        void shouldRejectPlatformContextForTenantValue() {
-            String encrypted = service.encrypt("secret", ACME_SSO);
-
-            assertThatThrownBy(() -> service.decrypt(encrypted, EncryptionContext.platform(SSO_CLIENT_SECRET)))
                     .isInstanceOf(EncryptionException.class);
         }
 
@@ -102,24 +156,184 @@ class EncryptionServiceTest {
         }
 
         @Test
-        void shouldFailInsteadOfReturningGarbageForAnotherKeyset() throws Exception {
-            String encrypted = service.encrypt("secret", ACME_SSO);
-            EncryptionService other = EncryptionService.withKeyset(newKeyset(), true, PASSWORD, SALT);
-
-            assertThatThrownBy(() -> other.decrypt(encrypted, ACME_SSO)).isInstanceOf(EncryptionException.class);
+        void shouldRejectTruncatedCiphertext() {
+            assertThatThrownBy(() -> service.decrypt(EncryptionService.TINK_PREFIX + "AAAA", ACME_SSO))
+                    .isInstanceOf(EncryptionException.class);
         }
 
         @Test
-        void shouldReadOldValuesAfterKeysetRotation() throws Exception {
-            String beforeRotation = service.encrypt("secret", ACME_SSO);
-            KeysetHandle rotated = KeysetHandle.newBuilder(keyset)
-                    .addEntry(KeysetHandle.generateEntryFromParameters(PredefinedAeadParameters.AES256_GCM)
-                            .withRandomId().makePrimary())
-                    .build();
-            EncryptionService afterRotation = EncryptionService.withKeyset(rotated, true, PASSWORD, SALT);
+        void shouldFailInsteadOfReturningGarbageForAnotherKms() {
+            String encrypted = service.encrypt("secret", ACME_SSO);
+            EncryptionService other = service(new FakeKmsClient("another-master-seed"));
 
-            assertThat(afterRotation.decrypt(beforeRotation, ACME_SSO)).isEqualTo("secret");
-            assertThat(afterRotation.decrypt(afterRotation.encrypt("new", ACME_SSO), ACME_SSO)).isEqualTo("new");
+            assertThatThrownBy(() -> other.decrypt(encrypted, ACME_SSO)).isInstanceOf(EncryptionException.class);
+        }
+    }
+
+    @Nested
+    class TenantKey {
+
+        @Test
+        void shouldDeriveTheKmsKeyFromTheTemplateAndTenantId() {
+            CountingKms kms = new CountingKms();
+
+            service(kms).encrypt("secret", ACME_SSO);
+
+            assertThat(kms.requestedUris).containsOnly(ACME_KEY_URI);
+        }
+
+        @Test
+        void shouldKeepAnExplicitSchemeOfTheTemplate() {
+            CountingKms kms = new CountingKms();
+
+            EncryptionService.withKms(kms, "fake-kms://tenant-{tenantId}", true, PASSWORD, SALT)
+                    .encrypt("secret", ACME_SSO);
+
+            assertThat(kms.requestedUris).containsOnly("fake-kms://tenant-acme");
+        }
+
+        @Test
+        void shouldUseADifferentKmsKeyPerTenant() {
+            CountingKms kms = new CountingKms();
+            EncryptionService service = service(kms);
+
+            service.encrypt("a", ACME_SSO);
+            service.encrypt("b", GLOBEX_SSO);
+
+            assertThat(kms.requestedUris).containsExactlyInAnyOrder(ACME_KEY_URI,
+                    "gcp-kms://projects/p/locations/europe-west1/keyRings/r/cryptoKeys/tenant-globex");
+        }
+
+        @Test
+        void shouldFailClearlyWithoutFallbackWhenTheTenantKeyIsMissing() {
+            KmsClient kms = new FakeKmsClient() {
+                @Override
+                public Aead getAead(String keyUri) throws GeneralSecurityException {
+                    if (keyUri.endsWith("tenant-globex")) {
+                        throw new GeneralSecurityException("NOT_FOUND: " + keyUri);
+                    }
+                    return super.getAead(keyUri);
+                }
+            };
+            EncryptionService service = service(kms);
+
+            assertThatThrownBy(() -> service.encrypt("secret", GLOBEX_SSO))
+                    .isInstanceOf(EncryptionException.class)
+                    .hasMessageContaining("globex");
+            assertThat(service.decrypt(service.encrypt("ok", ACME_SSO), ACME_SSO)).isEqualTo("ok");
+        }
+
+        @Test
+        void shouldFailWhenKmsRefusesToUnwrap() {
+            String encrypted = service().encrypt("secret", ACME_SSO);
+            KmsClient denied = new FakeKmsClient() {
+                @Override
+                public Aead getAead(String keyUri) throws GeneralSecurityException {
+                    Aead delegate = super.getAead(keyUri);
+                    return new Aead() {
+                        @Override
+                        public byte[] encrypt(byte[] plaintext, byte[] associatedData) throws GeneralSecurityException {
+                            return delegate.encrypt(plaintext, associatedData);
+                        }
+
+                        @Override
+                        public byte[] decrypt(byte[] ciphertext, byte[] associatedData) throws GeneralSecurityException {
+                            throw new GeneralSecurityException("PERMISSION_DENIED");
+                        }
+                    };
+                }
+            };
+
+            assertThatThrownBy(() -> service(denied).decrypt(encrypted, ACME_SSO))
+                    .isInstanceOf(EncryptionException.class)
+                    .hasMessageContaining("acme");
+        }
+    }
+
+    @Nested
+    class DataKeyCache {
+
+        @Test
+        void shouldWrapOneDataKeyPerTenantForManyWrites() {
+            CountingKms kms = new CountingKms();
+            EncryptionService service = service(kms);
+
+            for (int i = 0; i < 5; i++) {
+                service.encrypt("secret-" + i, ACME_SSO);
+            }
+
+            assertThat(kms.encrypts).hasValue(1);
+        }
+
+        @Test
+        void shouldDecryptWithoutKmsAfterWarmUp() {
+            String encrypted = service().encrypt("secret", ACME_SSO);
+            CountingKms kms = new CountingKms();
+            EncryptionService reader = service(kms);
+
+            for (int i = 0; i < 5; i++) {
+                assertThat(reader.decrypt(encrypted, ACME_SSO)).isEqualTo("secret");
+            }
+
+            assertThat(kms.decrypts).hasValue(1);
+        }
+
+        @Test
+        void shouldNotCallKmsToReadItsOwnWrites() {
+            CountingKms kms = new CountingKms();
+            EncryptionService service = service(kms);
+
+            String encrypted = service.encrypt("secret", ACME_SSO);
+            service.decrypt(encrypted, ACME_SSO);
+
+            assertThat(kms.decrypts).hasValue(0);
+        }
+
+        @Test
+        void shouldRotateTheWriteDataKeyAfter24Hours() {
+            CountingKms kms = new CountingKms();
+            MutableClock clock = new MutableClock();
+            EncryptionService service = EncryptionService.withKms(kms, TEMPLATE, true, PASSWORD, SALT, clock);
+            String before = service.encrypt("old", ACME_SSO);
+
+            clock.advance(Duration.ofHours(23));
+            service.encrypt("same-key", ACME_SSO);
+            assertThat(kms.encrypts).hasValue(1);
+
+            clock.advance(Duration.ofHours(2));
+            String after = service.encrypt("new", ACME_SSO);
+
+            assertThat(kms.encrypts).hasValue(2);
+            assertThat(service.decrypt(before, ACME_SSO)).isEqualTo("old");
+            assertThat(service.decrypt(after, ACME_SSO)).isEqualTo("new");
+        }
+
+        @Test
+        void shouldNotReuseACachedDataKeyForAnotherTenant() {
+            EncryptionService service = service();
+            String acme = service.encrypt("secret", ACME_SSO);
+
+            assertThatThrownBy(() -> service.decrypt(acme, GLOBEX_SSO)).isInstanceOf(EncryptionException.class);
+        }
+    }
+
+    @Nested
+    class Context {
+
+        @ParameterizedTest
+        @NullAndEmptySource
+        @ValueSource(strings = {"  "})
+        void shouldRequireATenant(String tenantId) {
+            assertThatThrownBy(() -> EncryptionContext.forTenant(tenantId, SSO_CLIENT_SECRET))
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> new EncryptionContext(tenantId, SSO_CLIENT_SECRET))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+
+        @Test
+        void shouldRequireAPurpose() {
+            assertThatThrownBy(() -> EncryptionContext.forTenant("acme", null))
+                    .isInstanceOf(IllegalArgumentException.class);
         }
     }
 
@@ -128,7 +342,7 @@ class EncryptionServiceTest {
 
         @Test
         void shouldDecryptLegacyValueWithTheLegacyPassword() {
-            EncryptionService service = EncryptionService.withKeyset(keyset, true, PASSWORD, SALT);
+            EncryptionService service = service();
             String legacy = legacyCiphertext("old-secret");
 
             assertThat(service.isLegacy(legacy)).isTrue();
@@ -137,7 +351,7 @@ class EncryptionServiceTest {
 
         @Test
         void shouldFailClearlyOnLegacyValueWithoutLegacyPassword() {
-            EncryptionService service = EncryptionService.withKeyset(keyset, true, null, null);
+            EncryptionService service = EncryptionService.withKms(new FakeKmsClient(), TEMPLATE, true, null, null);
             String legacy = legacyCiphertext("old-secret");
 
             assertThatThrownBy(() -> service.decrypt(legacy, ACME_SSO))
@@ -146,22 +360,16 @@ class EncryptionServiceTest {
         }
 
         @Test
-        void shouldNotTreatTinkValueAsLegacyEvenIfLegacyPasswordIsSet() {
-            EncryptionService service = EncryptionService.withKeyset(keyset, true, PASSWORD, SALT);
-
-            assertThat(service.isLegacy(service.encrypt("secret", ACME_SSO))).isFalse();
-            assertThat(service.isLegacy(legacyCiphertext("secret"))).isTrue();
-        }
-
-        @Test
-        void shouldNotTryTinkOnALegacyValue() {
-            EncryptionService service = EncryptionService.withKeyset(keyset, true, "fedcba9876543210fedcba9876543210", SALT);
+        void shouldNotTryKmsOnALegacyValue() {
+            CountingKms kms = new CountingKms();
+            EncryptionService service = EncryptionService.withKms(kms, TEMPLATE, true,
+                    "fedcba9876543210fedcba9876543210", SALT);
             String legacy = legacyCiphertext("old-secret");
 
-            // the legacy password is wrong; a Tink attempt would surface a different error
             assertThatThrownBy(() -> service.decrypt(legacy, ACME_SSO))
                     .isInstanceOf(EncryptionException.class)
                     .hasMessageContaining("legacy");
+            assertThat(kms.requestedUris).isEmpty();
         }
 
         @Test
@@ -176,11 +384,11 @@ class EncryptionServiceTest {
         }
 
         @Test
-        void legacyOnlyServiceRejectsTinkValues() {
-            String tink = EncryptionService.withKeyset(keyset, true, PASSWORD, SALT).encrypt("secret", ACME_SSO);
+        void legacyOnlyServiceRejectsEnvelopeValues() {
+            String envelope = service().encrypt("secret", ACME_SSO);
             EncryptionService service = new EncryptionService(PASSWORD, SALT);
 
-            assertThatThrownBy(() -> service.decrypt(tink, ACME_SSO)).isInstanceOf(EncryptionException.class);
+            assertThatThrownBy(() -> service.decrypt(envelope, ACME_SSO)).isInstanceOf(EncryptionException.class);
         }
     }
 
@@ -189,41 +397,28 @@ class EncryptionServiceTest {
 
         @Test
         void shouldWriteLegacyAndReadBothWhenTinkWriteIsOff() {
-            EncryptionService service = EncryptionService.withKeyset(keyset, false, PASSWORD, SALT);
-            String tink = EncryptionService.withKeyset(keyset, true, PASSWORD, SALT).encrypt("tink", ACME_SSO);
+            FakeKmsClient kms = new FakeKmsClient();
+            EncryptionService service = EncryptionService.withKms(kms, TEMPLATE, false, PASSWORD, SALT);
+            String envelope = EncryptionService.withKms(kms, TEMPLATE, true, PASSWORD, SALT).encrypt("tk", ACME_SSO);
 
             String written = service.encrypt("secret", ACME_SSO);
 
             assertThat(service.isLegacy(written)).isTrue();
             assertThat(service.decrypt(written, ACME_SSO)).isEqualTo("secret");
-            assertThat(service.decrypt(tink, ACME_SSO)).isEqualTo("tink");
+            assertThat(service.decrypt(envelope, ACME_SSO)).isEqualTo("tk");
         }
 
         @Test
-        void shouldWriteTinkWhenTinkWriteIsOn() {
-            EncryptionService service = EncryptionService.withKeyset(keyset, true, PASSWORD, SALT);
-
-            assertThat(service.encrypt("secret", ACME_SSO)).startsWith(EncryptionService.TINK_PREFIX);
-        }
-
-        @Test
-        void writesTinkWithKeysetAndTinkWriteOn() {
-            assertThat(EncryptionService.withKeyset(keyset, true, PASSWORD, SALT).writesTink()).isTrue();
-        }
-
-        @Test
-        void doesNotWriteTinkWithKeysetButTinkWriteOff() {
-            assertThat(EncryptionService.withKeyset(keyset, false, PASSWORD, SALT).writesTink()).isFalse();
-        }
-
-        @Test
-        void doesNotWriteTinkInLegacyMode() {
+        void writesTinkOnlyWithKmsAndTinkWriteOn() {
+            assertThat(service().writesTink()).isTrue();
+            assertThat(EncryptionService.withKms(new FakeKmsClient(), TEMPLATE, false, PASSWORD, SALT).writesTink())
+                    .isFalse();
             assertThat(new EncryptionService(PASSWORD, SALT).writesTink()).isFalse();
         }
 
         @Test
         void shouldRefuseTinkWriteOffWithoutLegacyPassword() {
-            assertThatThrownBy(() -> EncryptionService.withKeyset(keyset, false, null, null))
+            assertThatThrownBy(() -> EncryptionService.withKms(new FakeKmsClient(), TEMPLATE, false, null, null))
                     .isInstanceOf(IllegalArgumentException.class);
         }
     }
@@ -231,10 +426,10 @@ class EncryptionServiceTest {
     @Nested
     class Reencrypt {
 
-        private final EncryptionService service = EncryptionService.withKeyset(keyset, true, PASSWORD, SALT);
+        private final EncryptionService service = service();
 
         @Test
-        void shouldTurnALegacyValueIntoTink() {
+        void shouldTurnALegacyValueIntoAnEnvelope() {
             String reencrypted = service.reencrypt(legacyCiphertext("old-secret"), ACME_SSO);
 
             assertThat(reencrypted).startsWith(EncryptionService.TINK_PREFIX);
@@ -242,14 +437,14 @@ class EncryptionServiceTest {
         }
 
         @Test
-        void shouldLeaveATinkValueUntouched() {
-            String tink = service.encrypt("secret", ACME_SSO);
+        void shouldLeaveAnEnvelopeValueUntouched() {
+            String envelope = service.encrypt("secret", ACME_SSO);
 
-            assertThat(service.reencrypt(tink, ACME_SSO)).isSameAs(tink);
+            assertThat(service.reencrypt(envelope, ACME_SSO)).isSameAs(envelope);
         }
 
         @Test
-        void shouldRefuseWithoutAKeyset() {
+        void shouldRefuseWithoutKms() {
             EncryptionService legacyOnly = new EncryptionService(PASSWORD, SALT);
 
             assertThatThrownBy(() -> legacyOnly.reencrypt(legacyCiphertext("x"), ACME_SSO))
@@ -260,7 +455,7 @@ class EncryptionServiceTest {
     @Nested
     class Validation {
 
-        private final EncryptionService service = EncryptionService.withKeyset(keyset, true, PASSWORD, SALT);
+        private final EncryptionService service = service();
 
         @ParameterizedTest
         @NullAndEmptySource
@@ -276,20 +471,6 @@ class EncryptionServiceTest {
             assertThatThrownBy(() -> service.decrypt("x", null)).isInstanceOf(IllegalArgumentException.class);
         }
 
-        @ParameterizedTest
-        @NullAndEmptySource
-        @ValueSource(strings = {"  "})
-        void shouldRejectBlankTenantInTenantContext(String tenantId) {
-            assertThatThrownBy(() -> EncryptionContext.forTenant(tenantId, SSO_CLIENT_SECRET))
-                    .isInstanceOf(IllegalArgumentException.class);
-        }
-
-        @Test
-        void shouldRejectMissingPurpose() {
-            assertThatThrownBy(() -> EncryptionContext.forTenant("acme", null)).isInstanceOf(IllegalArgumentException.class);
-            assertThatThrownBy(() -> EncryptionContext.platform(null)).isInstanceOf(IllegalArgumentException.class);
-        }
-
         @Test
         void shouldRefuseWeakLegacyPasswordOrSalt() {
             assertThatThrownBy(() -> new EncryptionService("short", SALT)).hasMessageContaining("at least 32 characters");
@@ -298,9 +479,19 @@ class EncryptionServiceTest {
         }
 
         @Test
-        void shouldRefuseMissingKeyset() {
-            assertThatThrownBy(() -> EncryptionService.withKeyset(null, true, PASSWORD, SALT))
+        void shouldRefuseMissingKmsOrTemplate() {
+            assertThatThrownBy(() -> EncryptionService.withKms(null, TEMPLATE, true, PASSWORD, SALT))
                     .isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> EncryptionService.withKms(new FakeKmsClient(), "", true, PASSWORD, SALT))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+
+        @Test
+        void shouldRefuseATemplateWithoutTheTenantPlaceholder() {
+            assertThatThrownBy(() -> EncryptionService.withKms(new FakeKmsClient(),
+                    "projects/p/locations/l/keyRings/r/cryptoKeys/shared", true, PASSWORD, SALT))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("{tenantId}");
         }
     }
 }

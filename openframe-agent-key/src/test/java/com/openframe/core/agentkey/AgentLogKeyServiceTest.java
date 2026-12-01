@@ -1,8 +1,6 @@
 package com.openframe.core.agentkey;
 
-import com.google.crypto.tink.KeysetHandle;
-import com.google.crypto.tink.aead.AeadConfig;
-import com.google.crypto.tink.aead.PredefinedAeadParameters;
+import com.openframe.core.crypto.kms.FakeKmsClient;
 import com.openframe.core.crypto.service.EncryptionContext;
 import com.openframe.core.crypto.service.EncryptionService;
 import com.openframe.core.exception.AgentLogKeyNotFoundException;
@@ -19,7 +17,6 @@ import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.security.GeneralSecurityException;
 import java.time.Instant;
 import java.util.Optional;
 
@@ -53,12 +50,7 @@ class AgentLogKeyServiceTest {
     private AgentLogKeyService service;
 
     private static EncryptionService tinkEncryption() {
-        try {
-            AeadConfig.register();
-            return EncryptionService.withKeyset(KeysetHandle.generateNew(PredefinedAeadParameters.AES256_GCM), true, null, null);
-        } catch (GeneralSecurityException e) {
-            throw new IllegalStateException(e);
-        }
+        return EncryptionService.withKms(new FakeKmsClient(), "fake-kms://tenant-{tenantId}", true, null, null);
     }
 
     @BeforeEach

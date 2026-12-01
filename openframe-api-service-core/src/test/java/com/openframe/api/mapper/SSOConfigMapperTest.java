@@ -36,15 +36,13 @@ class SSOConfigMapperTest {
     }
 
     @Test
-    @DisplayName("toEntity: the stored secret is unreadable for another tenant, another purpose or the platform")
+    @DisplayName("toEntity: the stored secret is unreadable for another tenant or another purpose")
     void toEntity_secretUnreadableUnderAnotherContext() {
         String stored = mapper.toEntity("google", request("client-secret"), encryptionService).getClientSecret();
 
         assertThatThrownBy(() -> encryptionService.decrypt(stored, EncryptionContext.forTenant("tenant-2", SSO_CLIENT_SECRET)))
                 .isInstanceOf(EncryptionException.class);
         assertThatThrownBy(() -> encryptionService.decrypt(stored, EncryptionContext.forTenant(TENANT, SCRIPT_ENV_VAR)))
-                .isInstanceOf(EncryptionException.class);
-        assertThatThrownBy(() -> encryptionService.decrypt(stored, EncryptionContext.platform(SSO_CLIENT_SECRET)))
                 .isInstanceOf(EncryptionException.class);
     }
 

@@ -1,8 +1,6 @@
 package com.openframe.api.mapper;
 
-import com.google.crypto.tink.KeysetHandle;
-import com.google.crypto.tink.aead.AeadConfig;
-import com.google.crypto.tink.aead.PredefinedAeadParameters;
+import com.openframe.core.crypto.kms.FakeKmsClient;
 import com.openframe.api.dto.rmm.script.ScriptEnvVarInput;
 import com.openframe.core.crypto.service.EncryptionContext;
 import com.openframe.core.crypto.service.EncryptionService;
@@ -15,7 +13,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 
-import java.security.GeneralSecurityException;
 import java.util.List;
 import java.util.Map;
 
@@ -59,12 +56,7 @@ class ScriptMapperRevealTest {
     }
 
     static EncryptionService tinkEncryption() {
-        try {
-            AeadConfig.register();
-            return EncryptionService.withKeyset(KeysetHandle.generateNew(PredefinedAeadParameters.AES256_GCM), true, null, null);
-        } catch (GeneralSecurityException e) {
-            throw new IllegalStateException(e);
-        }
+        return EncryptionService.withKms(new FakeKmsClient(), "fake-kms://tenant-{tenantId}", true, null, null);
     }
 
     static ObjectProvider<EncryptionService> provider(EncryptionService service) {

@@ -1,8 +1,6 @@
 package com.openframe.management.service;
 
-import com.google.crypto.tink.KeysetHandle;
-import com.google.crypto.tink.aead.AeadConfig;
-import com.google.crypto.tink.aead.PredefinedAeadParameters;
+import com.openframe.core.crypto.kms.FakeKmsClient;
 import com.openframe.core.crypto.service.EncryptionContext;
 import com.openframe.core.crypto.service.EncryptionService;
 import com.openframe.core.exception.EncryptionException;
@@ -15,7 +13,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
-import java.security.GeneralSecurityException;
 import java.util.List;
 import java.util.Optional;
 
@@ -44,12 +41,7 @@ class AgentRegistrationSecretManagementServiceTest {
     private AgentRegistrationSecretManagementService service;
 
     private static EncryptionService tinkEncryption() {
-        try {
-            AeadConfig.register();
-            return EncryptionService.withKeyset(KeysetHandle.generateNew(PredefinedAeadParameters.AES256_GCM), true, null, null);
-        } catch (GeneralSecurityException e) {
-            throw new IllegalStateException(e);
-        }
+        return EncryptionService.withKms(new FakeKmsClient(), "fake-kms://tenant-{tenantId}", true, null, null);
     }
 
     @BeforeEach

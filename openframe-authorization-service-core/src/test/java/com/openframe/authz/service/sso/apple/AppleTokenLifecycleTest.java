@@ -1,8 +1,6 @@
 package com.openframe.authz.service.sso.apple;
 
-import com.google.crypto.tink.KeysetHandle;
-import com.google.crypto.tink.aead.AeadConfig;
-import com.google.crypto.tink.aead.PredefinedAeadParameters;
+import com.openframe.core.crypto.kms.FakeKmsClient;
 import com.nimbusds.jwt.SignedJWT;
 import com.openframe.audit.AuditRecorder;
 import com.openframe.authz.config.oidc.AppleSSOProperties;
@@ -34,7 +32,6 @@ import org.springframework.security.oauth2.core.OAuth2RefreshToken;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
-import java.security.GeneralSecurityException;
 import java.security.KeyPair;
 import java.time.Instant;
 import java.util.List;
@@ -87,12 +84,7 @@ class AppleTokenLifecycleTest {
     }
 
     private static EncryptionService tinkEncryption() {
-        try {
-            AeadConfig.register();
-            return EncryptionService.withKeyset(KeysetHandle.generateNew(PredefinedAeadParameters.AES256_GCM), true, null, null);
-        } catch (GeneralSecurityException e) {
-            throw new IllegalStateException(e);
-        }
+        return EncryptionService.withKms(new FakeKmsClient(), "fake-kms://tenant-{tenantId}", true, null, null);
     }
 
     private AppleUserToken storedToken() {

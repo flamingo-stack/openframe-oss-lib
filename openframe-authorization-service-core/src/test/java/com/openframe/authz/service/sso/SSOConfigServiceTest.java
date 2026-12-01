@@ -2,9 +2,7 @@ package com.openframe.authz.service.sso;
 
 import com.openframe.authz.config.oidc.GoogleSSOProperties;
 import com.openframe.authz.config.oidc.MicrosoftSSOProperties;
-import com.google.crypto.tink.KeysetHandle;
-import com.google.crypto.tink.aead.AeadConfig;
-import com.google.crypto.tink.aead.PredefinedAeadParameters;
+import com.openframe.core.crypto.kms.FakeKmsClient;
 import com.openframe.core.crypto.service.EncryptionContext;
 import com.openframe.core.crypto.service.EncryptionService;
 import com.openframe.core.exception.EncryptionException;
@@ -16,7 +14,6 @@ import com.openframe.data.repository.tenant.SSOPerTenantConfigRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import java.security.GeneralSecurityException;
 import java.util.List;
 import java.util.Optional;
 
@@ -45,12 +42,7 @@ class SSOConfigServiceTest {
     }
 
     private static EncryptionService tinkEncryption() {
-        try {
-            AeadConfig.register();
-            return EncryptionService.withKeyset(KeysetHandle.generateNew(PredefinedAeadParameters.AES256_GCM), true, null, null);
-        } catch (GeneralSecurityException e) {
-            throw new IllegalStateException(e);
-        }
+        return EncryptionService.withKms(new FakeKmsClient(), "fake-kms://tenant-{tenantId}", true, null, null);
     }
 
     private static SSOPerTenantConfig tenantConfig(String provider, String clientId) {
@@ -71,24 +63,13 @@ class SSOConfigServiceTest {
     }
 
     @Test
-    void shouldFallBackToConfiguredDefaultWithEncryptedSecret() {
+    void shouldServeTheConfiguredDefaultWithoutEncryptingIt() {
         SSOConfig generic = service.getEffectiveSSOConfig("acme", "google").orElseThrow();
 
         assertThat(generic.getClientId()).isEqualTo("generic-google");
-        assertThat(generic.getClientSecret()).isNotEqualTo("generic-secret");
-        assertThat(service.getDecryptedClientSecret(generic)).isEqualTo("generic-secret");
-    }
-
-    @Test
-    void shouldEncryptConfiguredDefaultForThePlatformNotForTheTenant() {
-        SSOConfig generic = service.getEffectiveSSOConfig("acme", "google").orElseThrow();
-
         assertThat(generic.getTenantId()).isNull();
-        assertThat(encryption.decrypt(generic.getClientSecret(), EncryptionContext.platform(SSO_CLIENT_SECRET)))
-                .isEqualTo("generic-secret");
-        assertThatThrownBy(() -> encryption.decrypt(generic.getClientSecret(),
-                EncryptionContext.forTenant("acme", SSO_CLIENT_SECRET)))
-                .isInstanceOf(EncryptionException.class);
+        assertThat(generic.getClientSecret()).isEqualTo("generic-secret");
+        assertThat(service.getDecryptedClientSecret(generic)).isEqualTo("generic-secret");
     }
 
     @Test
@@ -108,11 +89,12 @@ class SSOConfigServiceTest {
     }
 
     @Test
-    void shouldRejectTenantSecretEncryptedForThePlatform() {
-        SSOPerTenantConfig own = tenantConfig("google", "acme-google");
-        own.setClientSecret(encryption.encrypt("platform-secret", EncryptionContext.platform(SSO_CLIENT_SECRET)));
+    void shouldRefuseAStoredSecretWithoutTenant() {
+        SSOPerTenantConfig orphan = tenantConfig("google", "orphan-google");
+        orphan.setTenantId(null);
+        orphan.setClientSecret("tk2:anything");
 
-        assertThatThrownBy(() -> service.getDecryptedClientSecret(own)).isInstanceOf(EncryptionException.class);
+        assertThatThrownBy(() -> service.getDecryptedClientSecret(orphan)).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

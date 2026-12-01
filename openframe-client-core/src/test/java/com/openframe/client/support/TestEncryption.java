@@ -1,13 +1,10 @@
 package com.openframe.client.support;
 
-import com.google.crypto.tink.KeysetHandle;
-import com.google.crypto.tink.aead.AeadConfig;
-import com.google.crypto.tink.aead.PredefinedAeadParameters;
+import com.openframe.core.crypto.kms.FakeKmsClient;
 import com.openframe.core.crypto.service.EncryptionContext;
 import com.openframe.core.crypto.service.EncryptionService;
 import com.openframe.data.service.TenantIdProvider;
 
-import java.security.GeneralSecurityException;
 
 import static com.openframe.core.crypto.service.SecretPurpose.SCRIPT_ENV_VAR;
 
@@ -22,12 +19,7 @@ public final class TestEncryption {
     }
 
     public static EncryptionService tinkService() {
-        try {
-            AeadConfig.register();
-            return EncryptionService.withKeyset(KeysetHandle.generateNew(PredefinedAeadParameters.AES256_GCM), true, null, null);
-        } catch (GeneralSecurityException e) {
-            throw new IllegalStateException(e);
-        }
+        return EncryptionService.withKms(new FakeKmsClient(), "fake-kms://tenant-{tenantId}", true, null, null);
     }
 
     public static TenantIdProvider tenant() {
