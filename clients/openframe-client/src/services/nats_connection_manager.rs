@@ -5,6 +5,7 @@ use crate::services::{
     AgentAuthService, InitialConfigurationService, MachineIdService, MACHINE_ID_HEADER,
 };
 use anyhow::{Context, Result};
+use async_nats::http::{header::AUTHORIZATION, HeaderMap, HeaderValue};
 use async_nats::{Client, Event};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -94,9 +95,9 @@ impl NatsConnectionManager {
             "Connecting to NATS server"
         );
 
-        let connection_url = self.build_nats_connection_url().await?;
+        let connection_url = format!("{}/ws/nats", self.nats_server_url);
 
-        // Cloned dependencies for auth callback
+        // Cloned dependencies for the auth and header callbacks
         let auth_service = self.auth_service.clone();
         let config_service = self.config_service.clone();
         let deactivation = self.deactivation.clone();
@@ -146,21 +147,43 @@ impl NatsConnectionManager {
             .auth_url_callback(move |()| {
                 info!("Starting reauthentication");
                 let auth_service = auth_service.clone();
-                let config_service = config_service.clone();
                 let deactivation = deactivation.clone();
                 let nats_server_url = nats_server_url.clone();
 
                 async move {
                     Self::perform_reauthentication_and_build_url(
                         auth_service,
-                        config_service,
                         deactivation,
                         nats_server_url,
                     )
                     .await
                 }
             })
-            .custom_header(MACHINE_ID_HEADER, &local_machine_id);
+            .custom_header(MACHINE_ID_HEADER, &local_machine_id)
+            .websocket_headers_callback(move || {
+                let config_service = config_service.clone();
+                async move {
+                    let mut headers = HeaderMap::new();
+                    match config_service.get_access_token().await {
+                        Ok(token) if !token.is_empty() => {
+                            match HeaderValue::from_str(&format!("Bearer {}", token)) {
+                                Ok(value) => {
+                                    headers.insert(AUTHORIZATION, value);
+                                }
+                                Err(_) => warn!(
+                                    "Access token is not a valid header value; connecting to NATS without it"
+                                ),
+                            }
+                        }
+                        Ok(_) => warn!("No access token stored; connecting to NATS without it"),
+                        Err(e) => warn!(
+                            "Failed to read the access token; connecting to NATS without it: {:#}",
+                            e
+                        ),
+                    }
+                    Ok(headers)
+                }
+            });
 
         // Only add TLS config in development mode
         if self.initial_configuration_service.is_local_mode()? {
@@ -269,7 +292,6 @@ impl NatsConnectionManager {
 
     async fn perform_reauthentication_and_build_url(
         auth_service: AgentAuthService,
-        config_service: AgentConfigurationService,
         deactivation: Arc<DeactivationService>,
         nats_server_url: String,
     ) -> std::result::Result<String, async_nats::AuthError> {
@@ -288,22 +310,7 @@ impl NatsConnectionManager {
         match timeout(Duration::from_secs(10), auth_service.reauthenticate()).await {
             Ok(Ok(_)) => {
                 info!("Reauthentication successful in auth_url_callback");
-
-                match config_service.get_access_token().await {
-                    Ok(token) => {
-                        let new_url =
-                            format!("{}/ws/nats?authorization={}", nats_server_url, token);
-                        info!("Built new NATS URL with fresh token");
-                        Ok(new_url)
-                    }
-                    Err(e) => {
-                        error!("Failed to get access token after reauthentication: {}", e);
-                        Err(async_nats::AuthError::new(format!(
-                            "Failed to get token: {}",
-                            e
-                        )))
-                    }
-                }
+                Ok(format!("{}/ws/nats", nats_server_url))
             }
             Ok(Err(e)) => {
                 error!("Reauthentication failed in auth_url_callback: {}", e);
@@ -319,12 +326,6 @@ impl NatsConnectionManager {
                 ))
             }
         }
-    }
-
-    async fn build_nats_connection_url(&self) -> Result<String> {
-        let token = self.config_service.get_access_token().await?;
-        let host = &self.nats_server_url;
-        Ok(format!("{}/ws/nats?authorization={}", host, token))
     }
 
     #[cfg(test)]
