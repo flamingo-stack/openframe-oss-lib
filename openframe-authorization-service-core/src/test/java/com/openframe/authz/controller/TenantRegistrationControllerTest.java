@@ -5,6 +5,7 @@ import com.openframe.authz.dto.Touchpoint;
 import com.openframe.authz.security.RegistrationSessionLogin;
 import com.openframe.authz.service.tenant.TenantRegistrationService;
 import com.openframe.authz.service.user.UserService;
+import com.openframe.authz.support.BindingOnlyValidator;
 import com.openframe.data.document.tenant.TenantStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -15,8 +16,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import org.springframework.validation.Errors;
-import org.springframework.validation.Validator;
 
 import static com.openframe.authz.support.SsoTestFixtures.tenant;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -86,17 +85,5 @@ class TenantRegistrationControllerTest {
     private Touchpoint registeredAttribution() {
         verify(registrationService).registerTenant(registration.capture());
         return registration.getValue().getAttribution();
-    }
-
-    private static final class BindingOnlyValidator implements Validator {
-
-        @Override
-        public boolean supports(Class<?> clazz) {
-            return false;
-        }
-
-        @Override
-        public void validate(Object target, Errors errors) {
-        }
     }
 }

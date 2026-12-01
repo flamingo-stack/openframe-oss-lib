@@ -17,6 +17,7 @@ import com.openframe.authz.service.sso.SsoAuthorizeData;
 import com.openframe.authz.service.sso.SsoIdentityService;
 import com.openframe.authz.service.sso.SsoLoginService;
 import com.openframe.authz.service.tenant.TenantRegistrationService;
+import com.openframe.authz.support.BindingOnlyValidator;
 import com.openframe.authz.web.AuthErrorResponder;
 import com.openframe.core.constants.SsoFlowCookieNames;
 import com.openframe.core.exception.AuthFlowException;
@@ -205,7 +206,8 @@ class SsoLoginControllerTest {
     void completeSsoRegistration_startedInQueryParam_registersWithTheMarker() throws Exception {
         // setup
         when(registrationService.registerTenant(any())).thenReturn(tenant("newco", TenantStatus.ACTIVE));
-        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
+        when(authAudit.signIn("google")).thenReturn(mock(SignIn.class, Answers.RETURNS_SELF));
+        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller).setValidator(new BindingOnlyValidator()).build();
 
         // execution
         mockMvc.perform(get("/oauth/login/sso/complete")
