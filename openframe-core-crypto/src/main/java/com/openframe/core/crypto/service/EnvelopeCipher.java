@@ -1,6 +1,7 @@
 package com.openframe.core.crypto.service;
 
-import com.google.api.client.http.HttpResponseException;
+import com.google.api.client.googleapis.json.GoogleJsonError;
+import com.google.api.client.googleapis.json.GoogleJsonResponseException;
 import com.google.crypto.tink.Aead;
 import com.google.crypto.tink.KmsClient;
 import com.openframe.core.crypto.internal.AesGcm;
@@ -30,6 +31,7 @@ import java.util.concurrent.ConcurrentHashMap;
 final class EnvelopeCipher {
 
     static final Duration WRITE_KEY_LIFETIME = Duration.ofHours(24);
+    private static final String INVALID_ARGUMENT = "INVALID_ARGUMENT";
     private static final int MAX_CACHED_READ_KEYS = 4096;
     private static final int LENGTH_BYTES = Short.BYTES;
 
@@ -142,14 +144,16 @@ final class EnvelopeCipher {
                 "Could not " + action + " the Cloud KMS key of tenant " + tenantId, cause);
     }
 
-    // KMS answers a ciphertext of another key with 400 INVALID_ARGUMENT; the fake KMS with a bad GCM tag.
+    // KMS answers a ciphertext of another key with INVALID_ARGUMENT, the fake KMS with a bad GCM tag. Other 400s
+    // (FAILED_PRECONDITION: key version disabled or scheduled for destruction) mean the key is unavailable.
     private static boolean isForeignValue(Throwable failure) {
         for (Throwable t = failure; t != null; t = t.getCause()) {
             if (t instanceof IllegalArgumentException || t instanceof AEADBadTagException) {
                 return true;
             }
-            if (t instanceof HttpResponseException http && http.getStatusCode() == 400) {
-                return true;
+            if (t instanceof GoogleJsonResponseException kms) {
+                GoogleJsonError error = kms.getDetails();
+                return error != null && INVALID_ARGUMENT.equals(error.get("status"));
             }
         }
         return false;
