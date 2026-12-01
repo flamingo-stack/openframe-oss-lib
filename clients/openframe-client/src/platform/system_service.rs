@@ -339,6 +339,33 @@ pub async fn stop_service(service_name: &str, allow_delete: bool) -> Result<()> 
     }
 }
 
+/// Stop a service with its restart actions off: SCM restarts one whose process ends without reporting STOPPED.
+pub async fn stop_service_without_restart(service_name: &str, allow_delete: bool) -> Result<()> {
+    #[cfg(target_os = "windows")]
+    {
+        let suspended = suspend_failure_actions_windows(service_name).await;
+        let result = stop_service(service_name, allow_delete).await;
+        if let Some(mut suspended) = suspended {
+            if let Err(e) = scm_call_timed(
+                service_name,
+                "failure actions restore",
+                SCM_QUERY_TIMEOUT_SECS,
+                move || suspended.restore(),
+            )
+            .await
+            {
+                warn!("Restoring the failure actions of service {service_name} did not complete: {e:#}");
+            }
+        }
+        result
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        stop_service(service_name, allow_delete).await
+    }
+}
+
 /// Confirm a freshly (re)installed service actually reached RUNNING, starting it if the
 /// installer left it stopped; errors if it cannot be confirmed RUNNING. On non-Windows this is
 /// a no-op — the `StopPending` wedge that motivates it is Windows-specific, and blindly
@@ -399,6 +426,128 @@ pub async fn remove_service(service_name: &str) -> Result<()> {
     {
         let _ = service_name;
         Ok(())
+    }
+}
+
+/// Failure actions taken off a service for a stop; `restore` puts them back, or drop does if the stop is cancelled.
+#[cfg(target_os = "windows")]
+struct SuspendedFailureActions {
+    service_name: String,
+    original: Option<windows_service::service::ServiceFailureActions>,
+}
+
+#[cfg(target_os = "windows")]
+impl SuspendedFailureActions {
+    fn apply(service_name: String) -> windows_service::Result<Option<Self>> {
+        use windows_service::service::{ServiceAccess, ServiceFailureActions};
+
+        let service = open_service_windows(
+            &service_name,
+            ServiceAccess::QUERY_CONFIG | ServiceAccess::CHANGE_CONFIG,
+        )?;
+        let original = service.get_failure_actions()?;
+        if original.actions.as_ref().is_none_or(Vec::is_empty) {
+            return Ok(None);
+        }
+        service.update_failure_actions(ServiceFailureActions {
+            reset_period: original.reset_period,
+            reboot_msg: None,
+            command: None,
+            actions: Some(Vec::new()),
+        })?;
+        Ok(Some(Self {
+            service_name,
+            original: Some(original),
+        }))
+    }
+
+    fn restore(&mut self) {
+        use winapi::shared::winerror::{
+            ERROR_SERVICE_DOES_NOT_EXIST, ERROR_SERVICE_MARKED_FOR_DELETE,
+        };
+        use windows_service::service::{ServiceAccess, ServiceFailureActions};
+
+        let Some(original) = self.original.take() else {
+            return;
+        };
+        let restored = ServiceFailureActions {
+            reset_period: original.reset_period,
+            reboot_msg: None,
+            command: None,
+            actions: original.actions,
+        };
+        // A restart action can only be set with START access
+        let result = open_service_windows(
+            &self.service_name,
+            ServiceAccess::CHANGE_CONFIG | ServiceAccess::START,
+        )
+        .and_then(|service| service.update_failure_actions(restored));
+        match result {
+            Ok(()) => {}
+            Err(windows_service::Error::Winapi(e))
+                if e.raw_os_error() == Some(ERROR_SERVICE_DOES_NOT_EXIST as i32)
+                    || e.raw_os_error() == Some(ERROR_SERVICE_MARKED_FOR_DELETE as i32) =>
+            {
+                info!(
+                    "Service {} was removed during the stop, no failure actions to restore",
+                    self.service_name
+                );
+            }
+            Err(e) => warn!(
+                "Failed to restore the failure actions of service {}: {}",
+                self.service_name,
+                scm_error_detail(&e)
+            ),
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+impl Drop for SuspendedFailureActions {
+    fn drop(&mut self) {
+        if self.original.is_some() {
+            let mut pending = Self {
+                service_name: self.service_name.clone(),
+                original: self.original.take(),
+            };
+            // Own thread: an SCM call can block, and a cancelled stop drops this on the async runtime
+            std::thread::spawn(move || pending.restore());
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+async fn suspend_failure_actions_windows(service_name: &str) -> Option<SuspendedFailureActions> {
+    use winapi::shared::winerror::ERROR_SERVICE_DOES_NOT_EXIST;
+
+    let name = service_name.to_string();
+    // Built inside the call, so a call that times out and completes later still restores on drop
+    match scm_call_timed(
+        service_name,
+        "failure actions suspend",
+        SCM_QUERY_TIMEOUT_SECS,
+        move || SuspendedFailureActions::apply(name),
+    )
+    .await
+    {
+        Ok(Ok(suspended)) => suspended,
+        Ok(Err(windows_service::Error::Winapi(e)))
+            if e.raw_os_error() == Some(ERROR_SERVICE_DOES_NOT_EXIST as i32) =>
+        {
+            None
+        }
+        Ok(Err(e)) => {
+            warn!(
+                "Could not suspend the failure actions of service {}, Windows may restart it after the stop: {}",
+                service_name,
+                scm_error_detail(&e)
+            );
+            None
+        }
+        Err(e) => {
+            warn!("Could not suspend the failure actions of service {service_name}, Windows may restart it after the stop: {e:#}");
+            None
+        }
     }
 }
 
