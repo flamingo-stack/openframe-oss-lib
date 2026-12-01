@@ -1,9 +1,9 @@
 package com.openframe.core.crypto.internal;
 
+import com.openframe.core.exception.EncryptionException;
 import org.junit.jupiter.api.Test;
 
 import javax.crypto.SecretKey;
-import java.security.GeneralSecurityException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -21,7 +21,7 @@ class AesGcmTest {
     }
 
     @Test
-    void roundTripsAnEmptyPlaintext() throws GeneralSecurityException {
+    void roundTripsAnEmptyPlaintext() {
         SecretKey key = AesGcm.newKey();
 
         byte[] sealed = AesGcm.encrypt(key, new byte[0], AAD);
@@ -33,7 +33,7 @@ class AesGcmTest {
     void rejectsCiphertextShorterThanNonceAndTag() {
         SecretKey key = AesGcm.newKey();
 
-        assertThatThrownBy(() -> AesGcm.decrypt(key, new byte[27], AAD)).isInstanceOf(GeneralSecurityException.class);
+        assertThatThrownBy(() -> AesGcm.decrypt(key, new byte[27], AAD)).isInstanceOf(EncryptionException.class);
     }
 
     @Test

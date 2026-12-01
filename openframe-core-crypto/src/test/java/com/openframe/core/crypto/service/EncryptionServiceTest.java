@@ -1,5 +1,7 @@
 package com.openframe.core.crypto.service;
 
+import com.google.api.client.http.HttpHeaders;
+import com.google.api.client.http.HttpResponseException;
 import com.google.crypto.tink.Aead;
 import com.google.crypto.tink.KmsClient;
 import com.openframe.core.crypto.kms.FakeKmsClient;
@@ -272,6 +274,60 @@ class EncryptionServiceTest {
             assertThatThrownBy(() -> service().decrypt(encrypted, EncryptionContext.forTenant("acme", AI_PROVIDER_KEY)))
                     .isInstanceOfSatisfying(EncryptionException.class,
                             e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.DECRYPTION_FAILED));
+        }
+
+        @Test
+        void shouldReadAValueOfAnotherTenantAsAForeignValue() {
+            String globex = service().encrypt("secret", GLOBEX_SSO);
+            byte[] raw = Base64.getDecoder().decode(globex.substring(EncryptionService.ENVELOPE_PREFIX.length()));
+            String movedToAcme = EncryptionService.ENVELOPE_PREFIX + Base64.getEncoder().encodeToString(raw);
+
+            assertThatThrownBy(() -> service().decrypt(movedToAcme, ACME_SSO))
+                    .isInstanceOfSatisfying(EncryptionException.class,
+                            e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.DECRYPTION_FAILED));
+        }
+
+        @Test
+        void shouldClassifyKmsUnwrapFailuresByTheirCause() {
+            String encrypted = service().encrypt("secret", ACME_SSO);
+
+            assertThat(unwrapError(encrypted, new GeneralSecurityException("UNAVAILABLE")))
+                    .isEqualTo(ErrorCode.ENCRYPTION_KEY_UNAVAILABLE);
+            assertThat(unwrapError(encrypted, new GeneralSecurityException("decryption failed", httpError(400))))
+                    .isEqualTo(ErrorCode.DECRYPTION_FAILED);
+            assertThat(unwrapError(encrypted, new GeneralSecurityException("decryption failed", httpError(403))))
+                    .isEqualTo(ErrorCode.ENCRYPTION_KEY_UNAVAILABLE);
+        }
+
+        private static HttpResponseException httpError(int status) {
+            return new HttpResponseException.Builder(status, "status " + status,
+                    new HttpHeaders()).build();
+        }
+
+        private static Object unwrapError(String encrypted, GeneralSecurityException failure) {
+            KmsClient failing = new FakeKmsClient() {
+                @Override
+                public Aead getAead(String keyUri) throws GeneralSecurityException {
+                    Aead delegate = super.getAead(keyUri);
+                    return new Aead() {
+                        @Override
+                        public byte[] encrypt(byte[] plaintext, byte[] associatedData) throws GeneralSecurityException {
+                            return delegate.encrypt(plaintext, associatedData);
+                        }
+
+                        @Override
+                        public byte[] decrypt(byte[] ciphertext, byte[] associatedData) throws GeneralSecurityException {
+                            throw failure;
+                        }
+                    };
+                }
+            };
+            try {
+                service(failing).decrypt(encrypted, ACME_SSO);
+                throw new AssertionError("decrypt should fail");
+            } catch (EncryptionException e) {
+                return e.getErrorCode();
+            }
         }
 
         @Test

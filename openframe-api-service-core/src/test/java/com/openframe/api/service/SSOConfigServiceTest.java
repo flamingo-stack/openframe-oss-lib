@@ -42,7 +42,7 @@ class SSOConfigServiceTest {
     void setUp() {
         service = new SSOConfigService(repository, encryptionService, new SSOProperties(), mock(SSOConfigProcessor.class),
                 new SSOConfigMapper(TestEncryption.tenant()), mock(DomainValidationService.class),
-                mock(EmailDomainPolicy.class), TestEncryption.tenant());
+                mock(EmailDomainPolicy.class));
     }
 
     private void givenStoredConfig(String encryptedSecret) {

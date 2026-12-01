@@ -24,6 +24,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.AdditionalAnswers.returnsFirstArg;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -129,6 +130,19 @@ class AgentRegistrationSecretManagementServiceTest {
 
         assertThat(old.isActive()).isTrue();
         verify(repository, never()).save(any(AgentRegistrationSecret.class));
+    }
+
+    @Test
+    void rotateSecret_keepsTheOldSecretActiveWhenTheNewOneCannotBeSaved() {
+        AgentRegistrationSecret old = activeSecret("old-key");
+        when(repository.findByActiveTrue()).thenReturn(Optional.of(old));
+        when(secretGenerator.generate()).thenReturn("new-key");
+        when(repository.save(argThat(secret -> secret != old))).thenThrow(new IllegalStateException("mongo down"));
+
+        assertThatThrownBy(service::rotateSecret).isInstanceOf(IllegalStateException.class);
+
+        assertThat(old.isActive()).isTrue();
+        verify(repository, never()).save(old);
     }
 
     @Test
