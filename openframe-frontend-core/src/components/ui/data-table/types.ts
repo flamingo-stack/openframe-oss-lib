@@ -94,9 +94,11 @@ declare module '@tanstack/react-table' {
      * If present, the column filters: the header cell survives on tablet and,
      * when there is something to choose from, renders the funnel + dropdown.
      *
-     * An EMPTY `options` list draws no funnel at all — a control that cannot be
-     * opened is worse than no control, and every table in the design shows the
-     * bare label there. Set `pending` for the other empty case, "the options are
+     * With nothing to choose from — `options` and every group of `sections`
+     * empty — no funnel is drawn at all: a control that cannot be opened is
+     * worse than no control, and every table in the design shows the bare
+     * label there. An empty `options` beside a group that has some leaves only
+     * its own group out. Set `pending` for the other empty case, "the options are
      * still loading": that one keeps the funnel, so it does not appear out of
      * nowhere the moment the query answers.
      */

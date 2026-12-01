@@ -171,6 +171,7 @@ export function DataTableGridBody<T = unknown>({
                 data-loading-item
               />
               {pending > 0 && (
+                // loading-standard-ok(COUNT_SOURCE): a row per known child (`loadingCount`): the table's height holds
                 <LoadingItems count={pending}>
                   {() => <DataTableGridRow row={null} layout={layout} data-loading-item />}
                 </LoadingItems>

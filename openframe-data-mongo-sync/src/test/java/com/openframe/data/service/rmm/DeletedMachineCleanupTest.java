@@ -49,6 +49,7 @@ import static com.openframe.data.document.audit.AuditAction.SCRIPT_SCHEDULE_DEVI
 import static com.openframe.data.document.audit.AuditAction.SOFTWARE_SCHEDULE_DEVICES_REMOVE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -92,6 +93,52 @@ class DeletedMachineCleanupTest {
         verify(deviceOsStateRepository).deleteByTenantIdAndMachineId("t-1", "m-1");
         verify(deviceOsPendingUpdateRepository).deleteByTenantIdAndMachineId("t-1", "m-1");
         verify(deviceOsUpdateHistoryRepository).deleteByTenantIdAndMachineId("t-1", "m-1");
+    }
+
+    @Test
+    void cleanUpWipedMachine_removesScheduleMembershipsSoftwareAndOsData_leavesTheDeviceItself() {
+        // setup
+        doAnswer(invocation -> {
+            invocation.<Runnable>getArgument(0).run();
+            return null;
+        }).when(scheduleTransaction).runWithoutResult(any());
+
+        // execution
+        cleanup.cleanUpWipedMachine("t-1", "m-1");
+
+        // verifications
+        verify(assignedRepository).deleteByTenantIdAndMachineId("t-1", "m-1");
+        verify(onlineDeviceDispatchRepository).deleteByTenantIdAndMachineId("t-1", "m-1");
+        verify(softwareAssignedRepository).deleteByTenantIdAndMachineId("t-1", "m-1");
+        verify(softwareOnlineDispatchRepository).deleteByTenantIdAndMachineIdAndStatus("t-1", "m-1", DeviceOnlineDispatchStatus.NEW);
+        verify(deviceSoftwareRepository).findByTenantIdAndMachineId("t-1", "m-1");
+        verify(deviceOsStateRepository).deleteByTenantIdAndMachineId("t-1", "m-1");
+        verify(deviceOsPendingUpdateRepository).deleteByTenantIdAndMachineId("t-1", "m-1");
+        verify(deviceOsUpdateHistoryRepository).deleteByTenantIdAndMachineId("t-1", "m-1");
+        verify(osUpdatePolicyRepository).findByTenantIdAndMachineIdsContaining("t-1", "m-1");
+        verifyNoInteractions(machineWriter);
+    }
+
+    @Test
+    void cleanUpWipedMachine_changesNothingOutsideTheTransaction() {
+        // execution
+        cleanup.cleanUpWipedMachine("t-1", "m-1");
+
+        // verifications
+        verify(scheduleTransaction).runWithoutResult(any());
+        verifyNoInteractions(assignedRepository, onlineDeviceDispatchRepository, softwareAssignedRepository,
+                softwareOnlineDispatchRepository, deviceSoftwareRepository, deviceOsStateRepository,
+                deviceOsPendingUpdateRepository, deviceOsUpdateHistoryRepository, osUpdatePolicyRepository);
+    }
+
+    @Test
+    void cleanUpDeletedMachine_removesSoftwareScheduleMembershipsAndPendingReconnects() {
+        // execution
+        cleanup.cleanUpDeletedMachine("t-1", "m-1");
+
+        // verifications
+        verify(softwareAssignedRepository).deleteByTenantIdAndMachineId("t-1", "m-1");
+        verify(softwareOnlineDispatchRepository).deleteByTenantIdAndMachineIdAndStatus("t-1", "m-1", DeviceOnlineDispatchStatus.NEW);
     }
 
     @Test
