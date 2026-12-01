@@ -15,7 +15,8 @@ use security_framework::os::macos::code_signing::{
 use tokio::io::AsyncWriteExt;
 use tokio::net::{UnixListener, UnixStream};
 
-const CHAT_REQUIREMENT: &str = r#"identifier "com.openframe.chat" and anchor apple generic and certificate leaf[subject.OU] = "F7LDSU8JPJ""#;
+// Developer ID markers too: the team OU alone also matches the team's Apple Development certificates.
+const CHAT_REQUIREMENT: &str = r#"identifier "com.openframe.chat" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] and certificate leaf[field.1.2.840.113635.100.6.1.13] and certificate leaf[subject.OU] = "F7LDSU8JPJ""#;
 
 /// `sessionHasGraphicAccess` of Security/AuthSession.h.
 const SESSION_HAS_GRAPHIC_ACCESS: u32 = 0x10;
