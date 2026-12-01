@@ -111,7 +111,6 @@ impl Connection {
         Ok(Caller { token })
     }
 
-    /// Sends the whole answer and closes the connection.
     pub async fn answer(mut self, payload: &[u8]) -> Result<()> {
         self.0
             .write_all(payload)
@@ -122,7 +121,6 @@ impl Connection {
     }
 }
 
-/// The process at the other end of a connection.
 pub struct Caller {
     token: AuditToken,
 }

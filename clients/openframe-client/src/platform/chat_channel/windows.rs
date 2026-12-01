@@ -125,7 +125,6 @@ fn image_of(process: &OwnedHandle) -> Result<PathBuf> {
     Ok(OsString::from_wide(&buffer[..len as usize]).into())
 }
 
-/// The process at the other end of a connection.
 pub struct Caller {
     pid: u32,
     image: PathBuf,
