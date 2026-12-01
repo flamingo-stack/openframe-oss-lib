@@ -14,13 +14,13 @@ import java.util.Base64;
 /**
  * Encrypts secrets stored in Mongo with envelope encryption under the tenant's own Cloud KMS key, bound to an
  * {@link EncryptionContext}. Values written before (AES-CBC under the password from config) carry no
- * {@link #TINK_PREFIX} and are read with that legacy password only. Without KMS the service runs in that legacy
+ * {@link #ENVELOPE_PREFIX} and are read with that legacy password only. Without KMS the service runs in that legacy
  * mode alone.
  */
 public class EncryptionService {
 
-    public static final String TINK_PREFIX = "tk2:";
-    private static final int TINK_PREFIX_LENGTH = TINK_PREFIX.length();
+    public static final String ENVELOPE_PREFIX = "tk2:";
+    private static final int ENVELOPE_PREFIX_LENGTH = ENVELOPE_PREFIX.length();
 
     private final TextEncryptor legacy;
     private final EnvelopeCipher envelope;
@@ -78,16 +78,16 @@ public class EncryptionService {
     }
 
     public boolean isLegacy(String ciphertext) {
-        return !ciphertext.startsWith(TINK_PREFIX);
+        return !ciphertext.startsWith(ENVELOPE_PREFIX);
     }
 
     /** Rewrites a legacy value as an envelope under the given context; an envelope value comes back as is. */
     public String reencrypt(String ciphertext, EncryptionContext context) {
-        if (envelope == null) {
-            throw new IllegalStateException("Re-encryption needs Cloud KMS");
-        }
         if (!isLegacy(ciphertext)) {
             return ciphertext;
+        }
+        if (envelope == null) {
+            throw new IllegalStateException("Re-encryption needs Cloud KMS");
         }
         String plainText = decrypt(ciphertext, context);
         return encryptTink(plainText, context);
@@ -97,7 +97,7 @@ public class EncryptionService {
         try {
             byte[] plainBytes = plainText.getBytes(StandardCharsets.UTF_8);
             byte[] sealed = envelope.encrypt(plainBytes, context);
-            return TINK_PREFIX + Base64.getEncoder().encodeToString(sealed);
+            return ENVELOPE_PREFIX + Base64.getEncoder().encodeToString(sealed);
         } catch (GeneralSecurityException e) {
             throw new EncryptionException(ErrorCode.ENCRYPTION_FAILED, "Failed to encrypt sensitive data", e);
         }
@@ -108,7 +108,7 @@ public class EncryptionService {
             throw new EncryptionException(ErrorCode.DECRYPTION_FAILED, "No Cloud KMS to decrypt an envelope value");
         }
         try {
-            String encoded = ciphertext.substring(TINK_PREFIX_LENGTH);
+            String encoded = ciphertext.substring(ENVELOPE_PREFIX_LENGTH);
             byte[] sealed = Base64.getDecoder().decode(encoded);
             byte[] plainBytes = envelope.decrypt(sealed, context);
             return new String(plainBytes, StandardCharsets.UTF_8);

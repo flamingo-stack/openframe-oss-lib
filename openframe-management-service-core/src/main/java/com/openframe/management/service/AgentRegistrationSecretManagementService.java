@@ -39,10 +39,12 @@ public class AgentRegistrationSecretManagementService {
         secretProcessor.postProcessInitialSecretCreated(savedKey, secretKey);
     }
 
+    // The new secret is encrypted before the old one is retired: if KMS is down, the tenant keeps its active secret.
     public AgentRegistrationSecret rotateSecret() {
-        secretRepository.findByActiveTrue().ifPresent(this::deactivate);
         String secretKey = secretGenerator.generate();
-        AgentRegistrationSecret savedKey = saveNewActiveSecret(secretKey);
+        AgentRegistrationSecret newSecret = newActiveSecret(secretKey);
+        secretRepository.findByActiveTrue().ifPresent(this::deactivate);
+        AgentRegistrationSecret savedKey = secretRepository.save(newSecret);
         log.info("Rotated agent registration key, new key ID: {}", savedKey.getId());
         return savedKey;
     }
@@ -54,6 +56,10 @@ public class AgentRegistrationSecretManagementService {
     }
 
     private AgentRegistrationSecret saveNewActiveSecret(String secretKey) {
+        return secretRepository.save(newActiveSecret(secretKey));
+    }
+
+    private AgentRegistrationSecret newActiveSecret(String secretKey) {
         String tenantId = tenantIdProvider.getTenantId();
         EncryptionContext context = EncryptionContext.forTenant(tenantId, AGENT_REGISTRATION_SECRET);
         String encryptedSecretKey = encryptionService.encrypt(secretKey, context);
@@ -62,6 +68,6 @@ public class AgentRegistrationSecretManagementService {
         secret.setSecretKey(encryptedSecretKey);
         secret.setCreatedAt(createdAt);
         secret.setActive(true);
-        return secretRepository.save(secret);
+        return secret;
     }
 }

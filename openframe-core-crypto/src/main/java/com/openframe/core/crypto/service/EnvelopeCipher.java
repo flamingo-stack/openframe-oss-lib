@@ -1,11 +1,13 @@
 package com.openframe.core.crypto.service;
 
+import com.google.api.client.http.HttpResponseException;
 import com.google.crypto.tink.Aead;
 import com.google.crypto.tink.KmsClient;
 import com.openframe.core.crypto.internal.AesGcm;
 import com.openframe.core.exception.EncryptionException;
 import com.openframe.core.exception.ErrorCode;
 
+import javax.crypto.AEADBadTagException;
 import javax.crypto.SecretKey;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -22,6 +24,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * Envelope encryption under one Cloud KMS key per tenant. A value is sealed with a local data key (AES-256-GCM);
  * the data key, wrapped by the tenant's KMS key, travels inside the value: {@code [len][wrapped key][sealed]}.
  * Unwrapped keys are cached by tenant and wrapped bytes, so KMS is called once per data key, not per value.
+ * A KMS outage or missing key/permission is {@link ErrorCode#ENCRYPTION_KEY_UNAVAILABLE}; a value that does not
+ * belong to the context (another tenant, purpose or a broken value) is {@link ErrorCode#DECRYPTION_FAILED}.
  */
 final class EnvelopeCipher {
 
@@ -72,10 +76,17 @@ final class EnvelopeCipher {
         return AesGcm.decrypt(key, sealed, context.associatedData());
     }
 
+    // The KMS call stays outside the map's lock: a slow key of one tenant must not hold the writes of others.
+    // Two threads rotating at once both wrap a key; either one is valid, the last one stays.
     private WriteKey writeKey(String tenantId) {
         Instant now = clock.instant();
-        return writeKeys.compute(tenantId, (id, current) ->
-                current != null && current.validAt(now) ? current : newWriteKey(id, now));
+        WriteKey current = writeKeys.get(tenantId);
+        if (current != null && current.validAt(now)) {
+            return current;
+        }
+        WriteKey fresh = newWriteKey(tenantId, now);
+        writeKeys.put(tenantId, fresh);
+        return fresh;
     }
 
     private WriteKey newWriteKey(String tenantId, Instant now) {
@@ -85,8 +96,7 @@ final class EnvelopeCipher {
             readKeys.put(new ReadKeyId(tenantId, wrapped), key);
             return new WriteKey(key, wrapped, now.plus(WRITE_KEY_LIFETIME));
         } catch (GeneralSecurityException e) {
-            throw new EncryptionException(ErrorCode.ENCRYPTION_FAILED,
-                    "Could not wrap a data key with the Cloud KMS key of tenant " + tenantId, e);
+            throw unavailable("wrap a data key with", tenantId, e);
         }
     }
 
@@ -102,12 +112,33 @@ final class EnvelopeCipher {
             readKeys.put(id, key);
             return key;
         } catch (GeneralSecurityException | IllegalArgumentException e) {
-            throw new EncryptionException(ErrorCode.DECRYPTION_FAILED,
-                    "Could not unwrap a data key with the Cloud KMS key of tenant " + tenantId, e);
+            if (isForeignValue(e)) {
+                throw new EncryptionException(ErrorCode.DECRYPTION_FAILED,
+                        "The data key does not unwrap under the Cloud KMS key of tenant " + tenantId, e);
+            }
+            throw unavailable("unwrap a data key with", tenantId, e);
         }
     }
 
-    private Aead tenantKey(String tenantId) throws GeneralSecurityException {
+    private static EncryptionException unavailable(String action, String tenantId, Throwable cause) {
+        return new EncryptionException(ErrorCode.ENCRYPTION_KEY_UNAVAILABLE,
+                "Could not " + action + " the Cloud KMS key of tenant " + tenantId, cause);
+    }
+
+    // KMS answers a ciphertext of another key with 400 INVALID_ARGUMENT; the fake KMS with a bad GCM tag.
+    private static boolean isForeignValue(Throwable failure) {
+        for (Throwable t = failure; t != null; t = t.getCause()) {
+            if (t instanceof IllegalArgumentException || t instanceof AEADBadTagException) {
+                return true;
+            }
+            if (t instanceof HttpResponseException http && http.getStatusCode() == 400) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private Aead tenantKey(String tenantId) {
         Aead cached = tenantKeys.get(tenantId);
         if (cached != null) {
             return cached;
@@ -118,7 +149,7 @@ final class EnvelopeCipher {
             tenantKeys.put(tenantId, aead);
             return aead;
         } catch (GeneralSecurityException | RuntimeException e) {
-            throw new GeneralSecurityException("Cloud KMS key of tenant " + tenantId + " is not available", e);
+            throw unavailable("reach", tenantId, e);
         }
     }
 
