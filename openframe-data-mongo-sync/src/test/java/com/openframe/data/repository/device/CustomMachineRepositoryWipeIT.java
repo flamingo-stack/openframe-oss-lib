@@ -336,6 +336,23 @@ class CustomMachineRepositoryWipeIT extends BaseMongoIntegrationTest {
         assertThat(stored(MACHINE_ID).getWipe().getState()).isEqualTo(DeviceWipeState.WIPE_PENDING);
     }
 
+    @ParameterizedTest
+    @EnumSource(DeviceWipeState.class)
+    void existsByWipeState_onlyTheDeviceOfTheTenantInThatState(DeviceWipeState state) {
+        // setup
+        saveWipe(MACHINE_ID, state);
+
+        // execution
+        boolean wiped = repository.existsByTenantIdAndMachineIdAndWipeState(TENANT_ID, MACHINE_ID, DeviceWipeState.WIPED);
+        boolean otherTenant = repository.existsByTenantIdAndMachineIdAndWipeState("tenant-2", MACHINE_ID, state);
+        boolean neverWiped = repository.existsByTenantIdAndMachineIdAndWipeState(TENANT_ID, OTHER_MACHINE_ID, state);
+
+        // verifications
+        assertThat(wiped).isEqualTo(state == DeviceWipeState.WIPED);
+        assertThat(otherTenant).isFalse();
+        assertThat(neverWiped).isFalse();
+    }
+
     private Machine saveWipe(String machineId, DeviceWipeState state) {
         Machine machine = stored(machineId);
         DeviceWipe wipe = wipe("wipe-1", state);

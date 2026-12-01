@@ -1,7 +1,6 @@
 package com.openframe.stream.handler.software;
 
 import com.openframe.data.document.device.DeviceStatus;
-import com.openframe.data.document.device.DeviceWipe;
 import com.openframe.data.document.device.DeviceWipeState;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.repository.device.MachineRepository;
@@ -10,7 +9,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -62,19 +60,34 @@ class MachineFleetMembershipTest {
         assertThat(inFleet).isFalse();
     }
 
-    @ParameterizedTest
-    @CsvSource({"WIPED, false", "WIPE_PENDING, true", "FAILED, true"})
-    void inFleet_managedDeviceWithAWipe_isOutOfTheFleetOnlyOnceWiped(DeviceWipeState state, boolean expected) {
+    @Test
+    void inFleet_wipedDevice_isNotInTheFleet() {
         // setup
-        Machine machine = stubMachineIn(DeviceStatus.MANAGED);
-        DeviceWipe wipe = DeviceWipe.builder().state(state).build();
-        machine.setWipe(wipe);
+        stubMachineIn(DeviceStatus.MANAGED);
+        when(machineRepository.existsByTenantIdAndMachineIdAndWipeState("t1", "m1", DeviceWipeState.WIPED)).thenReturn(true);
 
         // execution
         boolean inFleet = membership.isInFleet(HOST);
 
         // verifications
-        assertThat(inFleet).isEqualTo(expected);
+        assertThat(inFleet).isFalse();
+    }
+
+    @Test
+    void inFleet_deviceWipedWithinTheWindow_leavesTheFleetAtOnce() {
+        // setup
+        stubMachineIn(DeviceStatus.MANAGED);
+        when(machineRepository.existsByTenantIdAndMachineIdAndWipeState("t1", "m1", DeviceWipeState.WIPED))
+                .thenReturn(false, true);
+
+        // execution
+        boolean before = membership.isInFleet(HOST);
+        boolean after = membership.isInFleet(HOST);
+
+        // verifications
+        assertThat(before).isTrue();
+        assertThat(after).isFalse();
+        verify(machineRepository, times(1)).findByTenantIdAndMachineId("t1", "m1");
     }
 
     @Test
@@ -128,12 +141,11 @@ class MachineFleetMembershipTest {
         verify(machineRepository, times(1)).findByTenantIdAndMachineId("t1", "m1");
     }
 
-    private Machine stubMachineIn(DeviceStatus status) {
+    private void stubMachineIn(DeviceStatus status) {
         Machine machine = new Machine();
         machine.setTenantId("t1");
         machine.setMachineId("m1");
         machine.setStatus(status);
         when(machineRepository.findByTenantIdAndMachineId("t1", "m1")).thenReturn(Optional.of(machine));
-        return machine;
     }
 }

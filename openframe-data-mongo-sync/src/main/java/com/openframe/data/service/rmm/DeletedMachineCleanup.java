@@ -80,7 +80,12 @@ public class DeletedMachineCleanup {
         cleanUpInventory(tenantId, machineId);
     }
 
+    // All or nothing: the software left to project is known only until its rows are deleted
     public void cleanUpWipedMachine(String tenantId, String machineId) {
+        scheduleTransaction.runWithoutResult(() -> removeDataOfWipedMachine(tenantId, machineId));
+    }
+
+    private void removeDataOfWipedMachine(String tenantId, String machineId) {
         removeScriptSchedules(tenantId, machineId);
         removeSoftwareSchedules(tenantId, machineId);
         cleanUpInventory(tenantId, machineId);
