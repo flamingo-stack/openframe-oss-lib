@@ -33,7 +33,6 @@ public class MachineFleetMembership {
         return inFleetByHost.get(host, this::lookUp) && !isWiped(host);
     }
 
-    // Not cached: software written after a wipe's cleanup would stay
     private boolean isWiped(FleetHostRef host) {
         String tenantId = host.tenantId();
         String machineId = host.machineId();

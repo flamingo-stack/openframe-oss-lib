@@ -13,13 +13,11 @@ import java.time.Instant;
 @RequiredArgsConstructor
 public class DeviceWipeRecorder {
 
-    // Fleet stamps a result with its own clock; a result older than the request belongs to an earlier wipe
     private static final Duration CLOCK_DRIFT = Duration.ofSeconds(5);
 
     private final MachineRepository machineRepository;
     private final DeletedMachineCleanup machineCleanup;
 
-    // Safe to repeat with the same result, so a cleanup that failed is run again
     public boolean recordWiped(String tenantId, String machineId, Instant wipedAt) {
         Instant requestedUntil = wipedAt.plus(CLOCK_DRIFT);
         boolean wiped = machineRepository.completeWipe(tenantId, machineId, wipedAt, requestedUntil).isPresent();

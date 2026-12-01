@@ -161,7 +161,6 @@ enum DeviceStatus {
     PENDING_DELETION,
     DELETED,
     ARCHIVED,
-    """Reset by a remote wipe."""
     WIPED
 }
 

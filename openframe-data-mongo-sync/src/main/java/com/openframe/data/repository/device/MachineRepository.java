@@ -58,7 +58,6 @@ public interface MachineRepository extends MongoRepository<Machine, String>, Cus
 
     Optional<Machine> findByTenantIdAndMachineId(String tenantId, String machineId);
 
-    // primary on purpose: a device's software can change right after its wipe is recorded
     @ReadPreference("primary")
     boolean existsByTenantIdAndMachineIdAndWipeState(String tenantId, String machineId, DeviceWipeState wipeState);
 
