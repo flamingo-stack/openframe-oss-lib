@@ -1,6 +1,7 @@
 package com.openframe.authz.service.sso.apple;
 
 import com.nimbusds.jwt.SignedJWT;
+import com.openframe.audit.AuditRecorder;
 import com.openframe.authz.config.oidc.AppleSSOProperties;
 import com.openframe.authz.service.auth.strategy.AppleClientSecretFactory;
 import com.openframe.authz.service.sso.SSOConfigService;
@@ -10,10 +11,12 @@ import com.openframe.data.document.auth.AppleUserToken;
 import com.openframe.data.document.auth.AuthUser;
 import com.openframe.data.document.sso.SSOConfig;
 import com.openframe.data.document.user.UserStatus;
+import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.repository.auth.AppleUserTokenRepository;
 import com.openframe.data.repository.auth.AuthUserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -37,6 +40,8 @@ import static com.openframe.authz.support.SsoTestFixtures.authentication;
 import static com.openframe.authz.support.SsoTestFixtures.oidcUser;
 import static com.openframe.authz.support.TestTokens.ecKeyPair;
 import static com.openframe.authz.support.TestTokens.pkcs8Pem;
+import static com.openframe.data.document.audit.AuditAction.USER_APPLE_TOKEN_REVOKE;
+import static com.openframe.data.document.audit.AuditOutcome.FAILURE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -59,6 +64,7 @@ class AppleTokenLifecycleTest {
     private final EncryptionService encryption = new EncryptionService("0123456789abcdef0123456789abcdef", "0123456789abcdef");
     private final SSOConfigService ssoConfigService = mock(SSOConfigService.class);
     private final AppleClientSecretFactory secretFactory = mock(AppleClientSecretFactory.class);
+    private final AuditRecorder auditRecorder = mock(AuditRecorder.class);
     private MockRestServiceServer apple;
     private AppleTokenService tokenService;
 
@@ -67,7 +73,7 @@ class AppleTokenLifecycleTest {
         RestClient.Builder builder = RestClient.builder();
         apple = MockRestServiceServer.bindTo(builder).build();
         tokenService = new AppleTokenService(tokenRepository, encryption, ssoConfigService, secretFactory,
-                new AppleSSOProperties(), builder);
+                new AppleSSOProperties(), builder, auditRecorder);
     }
 
     private AppleUserToken storedToken() {
@@ -136,6 +142,45 @@ class AppleTokenLifecycleTest {
 
         assertThat(tokenService.revokeAndForget(token)).isTrue();
         verify(tokenRepository).delete(token);
+    }
+
+    @Test
+    void revokeAndForget_appleNotConfigured_recordsTokenDroppedUnrevoked() {
+        when(ssoConfigService.getEffectiveSSOConfig("t", "apple")).thenReturn(Optional.empty());
+
+        tokenService.revokeAndForget(storedToken());
+
+        ArgumentCaptor<AuditEntry> entry = ArgumentCaptor.forClass(AuditEntry.class);
+        verify(auditRecorder).record(entry.capture());
+        assertThat(entry.getValue().getDetails()).containsEntry("revokedWithApple", false);
+    }
+
+    @Test
+    void revokeAndForget_tokenDropped_resolvesStoredFailureOfThatUser() {
+        when(ssoConfigService.getEffectiveSSOConfig("t", "apple")).thenReturn(Optional.empty());
+
+        tokenService.revokeAndForget(storedToken());
+
+        verify(auditRecorder).failureResolved(USER_APPLE_TOKEN_REVOKE, "u-1");
+    }
+
+    @Test
+    void revokeAndForget_appleKeySetupBroken_recordsFailureNamedByExceptionClass() {
+        SSOConfig cfg = new SSOConfig();
+        cfg.setTeamId(" ");
+        cfg.setKeyId("KEY");
+        when(ssoConfigService.getEffectiveSSOConfig("t", "apple")).thenReturn(Optional.of(cfg));
+        when(ssoConfigService.getDecryptedClientSecret(cfg)).thenReturn("pem");
+        when(secretFactory.mint(" ", "KEY", "pem", "com.openframe.app"))
+                .thenThrow(new IllegalArgumentException("Apple SSO config is missing teamId or keyId"));
+
+        tokenService.revokeAndForget(storedToken());
+
+        ArgumentCaptor<AuditEntry> entry = ArgumentCaptor.forClass(AuditEntry.class);
+        verify(auditRecorder).recordUnresolvedFailure(entry.capture(), eq("u-1"));
+        assertThat(entry.getValue())
+                .extracting(AuditEntry::getOutcome, AuditEntry::getReason)
+                .containsExactly(FAILURE, "IllegalArgumentException");
     }
 
     @Test

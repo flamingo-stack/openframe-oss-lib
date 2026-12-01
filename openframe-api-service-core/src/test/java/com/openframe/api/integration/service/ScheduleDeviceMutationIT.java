@@ -39,8 +39,6 @@ import com.openframe.data.repository.rmm.osupdate.CustomDeviceOsUpdateHistoryRep
 import com.openframe.data.repository.rmm.osupdate.DeviceOsPendingUpdateRepository;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsUpdateHistoryRepository;
-import com.openframe.data.repository.rmm.osupdate.DeviceOsUpdateRolloutStateRepository;
-import com.openframe.data.repository.rmm.osupdate.OsUpdateOverrideRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdatePolicyRepository;
 import com.openframe.data.repository.rmm.SoftwareScheduleMachineAssignedRepository;
 import com.openframe.data.repository.rmm.SoftwareScheduleRepository;
@@ -241,8 +239,7 @@ class ScheduleDeviceMutationIT {
                 osStateRepository(),
                 osPendingUpdateRepository(),
                 osUpdateHistoryRepository(),
-                mock(DeviceOsUpdateRolloutStateRepository.class),
-                mock(OsUpdateOverrideRepository.class), osUpdatePolicyRepository());
+                osUpdatePolicyRepository());
         DeviceService service = new DeviceService(machines, cleanup, mock(AuditRecorder.class),
                 mock(DeviceSoftwareConnectivitySync.class),
                 mock(MachineWriter.class), mock(TagRepository.class), mock(TagAssignmentRepository.class),
@@ -288,8 +285,7 @@ class ScheduleDeviceMutationIT {
                 osStateRepository(),
                 osPendingUpdateRepository(),
                 osUpdateHistoryRepository(),
-                mock(DeviceOsUpdateRolloutStateRepository.class),
-                mock(OsUpdateOverrideRepository.class), osUpdatePolicyRepository());
+                osUpdatePolicyRepository());
 
         // execution
         assertThatThrownBy(() -> cleanup.markDeleted(machine)).hasMessage("simulated inventory projection failure");
@@ -324,8 +320,7 @@ class ScheduleDeviceMutationIT {
                 osStateRepository(),
                 osPendingUpdateRepository(),
                 osUpdateHistoryRepository(),
-                mock(DeviceOsUpdateRolloutStateRepository.class),
-                mock(OsUpdateOverrideRepository.class), osUpdatePolicyRepository());
+                osUpdatePolicyRepository());
         String deviceId = "restored-schedule-device";
         Machine machine = new Machine();
         machine.setTenantId(TENANT);
@@ -379,8 +374,7 @@ class ScheduleDeviceMutationIT {
                 osStateRepository(),
                 osPendingUpdateRepository(),
                 osUpdateHistoryRepository(),
-                mock(DeviceOsUpdateRolloutStateRepository.class),
-                mock(OsUpdateOverrideRepository.class), osUpdatePolicyRepository());
+                osUpdatePolicyRepository());
         SoftwareScheduleRepository schedules = repositoryFactory.getRepository(SoftwareScheduleRepository.class);
         SoftwareSchedule schedule = schedules.save(SoftwareSchedule.builder().tenantId(TENANT)
                 .selectionMode(ScheduleDeviceSelectionMode.SPECIFIC).status(ScriptStatus.ACTIVE).packages(List.of()).build());

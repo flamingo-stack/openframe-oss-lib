@@ -3,6 +3,8 @@ package com.openframe.data.repository.device;
 import com.openframe.core.exception.InvalidCursorException;
 import com.openframe.data.config.ClientVersionThreshold;
 import com.openframe.data.document.device.DeviceStatus;
+import com.openframe.data.document.device.DeviceWipe;
+import com.openframe.data.document.device.DeviceWipeState;
 import com.openframe.data.document.device.DirectorySource;
 import com.openframe.data.document.device.DirectoryUserLink;
 import com.openframe.data.document.device.Machine;
@@ -20,6 +22,7 @@ import com.openframe.data.repository.cursor.KeysetCursor;
 import org.bson.Document;
 import org.bson.types.ObjectId;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.mongodb.core.FindAndModifyOptions;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.aggregation.Aggregation;
 import org.springframework.data.mongodb.core.aggregation.AggregationOperation;
@@ -63,6 +66,11 @@ public class CustomMachineRepositoryImpl implements CustomMachineRepository {
     private static final String MACHINE_ID_FIELD = "machineId";
     private static final String LAST_SEEN_FIELD = "lastSeen";
     private static final String HOST_FACTS_CHECKED_AT_FIELD = "hostFactsCheckedAt";
+    private static final String UPDATED_AT_FIELD = "updatedAt";
+    private static final String WIPE_FIELD = "wipe";
+    private static final String WIPE_REQUEST_ID_FIELD = "wipe.requestId";
+    private static final String WIPE_STATE_FIELD = "wipe.state";
+    private static final String WIPE_REQUESTED_AT_FIELD = "wipe.requestedAt";
     private static final String VERSION_FIELD = "version";
     private static final String STATUS_FIELD = "status";
     private static final String TELEMETRY_STATUS_FIELD = "telemetryStatus";
@@ -951,6 +959,33 @@ public class CustomMachineRepositoryImpl implements CustomMachineRepository {
         Query query = new Query(Criteria.where(MACHINE_ID_FIELD).is(machineId));
         // $inc by 0 as in updateLastSeen: a background stamp never conflicts with a user edit.
         Update update = new Update().set(HOST_FACTS_CHECKED_AT_FIELD, checkedAt).inc(VERSION_FIELD, 0);
+        mongoTemplate.updateFirst(query, update, Machine.class);
+    }
+
+    @Override
+    public Optional<Machine> startWipe(String machineId, DeviceWipe pendingWipe, Instant stillInFlightSince) {
+        Criteria notPending = Criteria.where(WIPE_STATE_FIELD).ne(DeviceWipeState.WIPE_PENDING);
+        Criteria noLongerInFlight = Criteria.where(WIPE_REQUESTED_AT_FIELD).lt(stillInFlightSince);
+        Criteria noRequestInFlight = new Criteria().orOperator(notPending, noLongerInFlight);
+        Criteria connectedMachine = Criteria.where(MACHINE_ID_FIELD).is(machineId)
+                .and(STATUS_FIELD).in(DeviceStatus.CONNECTED);
+        Criteria wipeable = new Criteria().andOperator(connectedMachine, noRequestInFlight);
+        Query query = new Query(wipeable);
+        Instant requestedAt = pendingWipe.getRequestedAt();
+        Update update = new Update().set(WIPE_FIELD, pendingWipe).set(UPDATED_AT_FIELD, requestedAt);
+        FindAndModifyOptions returnOld = FindAndModifyOptions.options().returnNew(false);
+        Machine before = mongoTemplate.findAndModify(query, update, returnOld, Machine.class);
+        return Optional.ofNullable(before);
+    }
+
+    @Override
+    public void takeBackWipe(String machineId, String requestId, DeviceWipe previousWipe) {
+        Criteria stillThisRequest = Criteria.where(MACHINE_ID_FIELD).is(machineId)
+                .and(WIPE_REQUEST_ID_FIELD).is(requestId)
+                .and(WIPE_STATE_FIELD).is(DeviceWipeState.WIPE_PENDING);
+        Query query = new Query(stillThisRequest);
+        Instant now = Instant.now();
+        Update update = new Update().set(WIPE_FIELD, previousWipe).set(UPDATED_AT_FIELD, now);
         mongoTemplate.updateFirst(query, update, Machine.class);
     }
 

@@ -13,14 +13,11 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import java.util.Objects;
 
 /**
- * Password login with the attempt limits in front. A blocked attempt fails exactly like a wrong password:
- * same exception and message, and one password hash check so it takes as long; it reveals neither the
- * block nor the account.
+ * Password login with the attempt limits in front. A blocked attempt fails for the caller exactly like a
+ * wrong password: a BadCredentialsException with the same message, and one password hash check so it takes
+ * as long; it reveals neither the block nor the account.
  */
 public class ThrottlingAuthenticationManager implements AuthenticationManager {
-
-    /** DaoAuthenticationProvider's own wording for a wrong password. */
-    private static final String BAD_CREDENTIALS = "Bad credentials";
 
     private final AuthenticationManager delegate;
     private final LoginAttemptLimiter limiter;
@@ -56,6 +53,6 @@ public class ThrottlingAuthenticationManager implements AuthenticationManager {
 
     private BadCredentialsException refuse(Authentication authentication) {
         passwordEncoder.matches(Objects.toString(authentication.getCredentials(), ""), decoyHash);
-        return new BadCredentialsException(BAD_CREDENTIALS);
+        return new LoginThrottledException();
     }
 }

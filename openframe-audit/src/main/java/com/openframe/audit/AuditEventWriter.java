@@ -75,7 +75,11 @@ public class AuditEventWriter {
         childSavedByRunningParent.put(eventId, Boolean.FALSE);
     }
 
-    boolean hadChildren(String eventId) {
+    boolean hasChildren(String eventId) {
+        return Boolean.TRUE.equals(childSavedByRunningParent.get(eventId));
+    }
+
+    boolean stopTrackingChildrenOf(String eventId) {
         return Boolean.TRUE.equals(childSavedByRunningParent.remove(eventId));
     }
 
