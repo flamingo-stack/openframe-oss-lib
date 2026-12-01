@@ -50,7 +50,7 @@ class EncryptionConfigurationTest {
                     assertThat(context).hasNotFailed();
                     EncryptionService service = context.getBean(EncryptionService.class);
                     String encrypted = service.encrypt("secret", CONTEXT);
-                    assertThat(encrypted).startsWith(EncryptionService.TINK_PREFIX);
+                    assertThat(encrypted).startsWith(EncryptionService.ENVELOPE_PREFIX);
                     assertThat(service.decrypt(encrypted, CONTEXT)).isEqualTo("secret");
                     assertThat(kms.requestedUris)
                             .containsOnly("gcp-kms://projects/p/locations/global/keyRings/r/cryptoKeys/tenant-acme");
@@ -88,7 +88,7 @@ class EncryptionConfigurationTest {
                     assertThat(context).hasNotFailed();
                     EncryptionService service = context.getBean(EncryptionService.class);
                     String encrypted = service.encrypt("secret", CONTEXT);
-                    assertThat(encrypted).startsWith(EncryptionService.TINK_PREFIX);
+                    assertThat(encrypted).startsWith(EncryptionService.ENVELOPE_PREFIX);
                     assertThat(service.decrypt(encrypted, CONTEXT)).isEqualTo("secret");
                 });
     }

@@ -4,6 +4,7 @@ import com.google.crypto.tink.Aead;
 import com.google.crypto.tink.KmsClient;
 import com.openframe.core.crypto.kms.FakeKmsClient;
 import com.openframe.core.exception.EncryptionException;
+import com.openframe.core.exception.ErrorCode;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -19,6 +20,9 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static com.openframe.core.crypto.service.SecretPurpose.AI_PROVIDER_KEY;
@@ -113,7 +117,7 @@ class EncryptionServiceTest {
         void shouldMarkNewCiphertextWithTheEnvelopeFormat() {
             String encrypted = service.encrypt("secret", ACME_SSO);
 
-            assertThat(EncryptionService.TINK_PREFIX).isEqualTo("tk2:");
+            assertThat(EncryptionService.ENVELOPE_PREFIX).isEqualTo("tk2:");
             assertThat(encrypted).startsWith("tk2:");
             assertThat(service.isLegacy(encrypted)).isFalse();
         }
@@ -148,16 +152,16 @@ class EncryptionServiceTest {
         @Test
         void shouldRejectTamperedCiphertext() {
             String encrypted = service.encrypt("secret", ACME_SSO);
-            byte[] raw = Base64.getDecoder().decode(encrypted.substring(EncryptionService.TINK_PREFIX.length()));
+            byte[] raw = Base64.getDecoder().decode(encrypted.substring(EncryptionService.ENVELOPE_PREFIX.length()));
             raw[raw.length - 1] ^= 0x01;
-            String tampered = EncryptionService.TINK_PREFIX + Base64.getEncoder().encodeToString(raw);
+            String tampered = EncryptionService.ENVELOPE_PREFIX + Base64.getEncoder().encodeToString(raw);
 
             assertThatThrownBy(() -> service.decrypt(tampered, ACME_SSO)).isInstanceOf(EncryptionException.class);
         }
 
         @Test
         void shouldRejectTruncatedCiphertext() {
-            assertThatThrownBy(() -> service.decrypt(EncryptionService.TINK_PREFIX + "AAAA", ACME_SSO))
+            assertThatThrownBy(() -> service.decrypt(EncryptionService.ENVELOPE_PREFIX + "AAAA", ACME_SSO))
                     .isInstanceOf(EncryptionException.class);
         }
 
@@ -247,6 +251,92 @@ class EncryptionServiceTest {
             assertThatThrownBy(() -> service(denied).decrypt(encrypted, ACME_SSO))
                     .isInstanceOf(EncryptionException.class)
                     .hasMessageContaining("acme");
+        }
+
+        @Test
+        void shouldTellAnUnavailableTenantKeyApartFromAValueThatDoesNotMatch() {
+            String encrypted = service().encrypt("secret", ACME_SSO);
+            KmsClient down = new FakeKmsClient() {
+                @Override
+                public Aead getAead(String keyUri) throws GeneralSecurityException {
+                    throw new GeneralSecurityException("UNAVAILABLE");
+                }
+            };
+
+            assertThatThrownBy(() -> service(down).decrypt(encrypted, ACME_SSO))
+                    .isInstanceOfSatisfying(EncryptionException.class,
+                            e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.ENCRYPTION_KEY_UNAVAILABLE));
+            assertThatThrownBy(() -> service(down).encrypt("secret", ACME_SSO))
+                    .isInstanceOfSatisfying(EncryptionException.class,
+                            e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.ENCRYPTION_KEY_UNAVAILABLE));
+            assertThatThrownBy(() -> service().decrypt(encrypted, EncryptionContext.forTenant("acme", AI_PROVIDER_KEY)))
+                    .isInstanceOfSatisfying(EncryptionException.class,
+                            e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.DECRYPTION_FAILED));
+        }
+
+        @Test
+        void shouldNotHoldOtherTenantsWhileOneTenantsKmsCallIsSlow() throws Exception {
+            String slowTenant = sameMapBinAs("acme");
+            CountDownLatch slowCallStarted = new CountDownLatch(1);
+            CountDownLatch releaseSlowCall = new CountDownLatch(1);
+            KmsClient kms = new FakeKmsClient() {
+                @Override
+                public Aead getAead(String keyUri) throws GeneralSecurityException {
+                    Aead delegate = super.getAead(keyUri);
+                    if (!keyUri.endsWith("tenant-" + slowTenant)) {
+                        return delegate;
+                    }
+                    return new Aead() {
+                        @Override
+                        public byte[] encrypt(byte[] plaintext, byte[] associatedData) throws GeneralSecurityException {
+                            slowCallStarted.countDown();
+                            awaitQuietly(releaseSlowCall);
+                            return delegate.encrypt(plaintext, associatedData);
+                        }
+
+                        @Override
+                        public byte[] decrypt(byte[] ciphertext, byte[] associatedData) throws GeneralSecurityException {
+                            return delegate.decrypt(ciphertext, associatedData);
+                        }
+                    };
+                }
+            };
+            EncryptionService service = service(kms);
+            CompletableFuture<String> slow = CompletableFuture.supplyAsync(() ->
+                    service.encrypt("slow", EncryptionContext.forTenant(slowTenant, SSO_CLIENT_SECRET)));
+            assertThat(slowCallStarted.await(5, TimeUnit.SECONDS)).isTrue();
+
+            try {
+                CompletableFuture<String> other = CompletableFuture.supplyAsync(() -> service.encrypt("fast", ACME_SSO));
+                assertThat(other.get(2, TimeUnit.SECONDS)).startsWith(EncryptionService.ENVELOPE_PREFIX);
+            } finally {
+                releaseSlowCall.countDown();
+            }
+            assertThat(slow.get(5, TimeUnit.SECONDS)).startsWith(EncryptionService.ENVELOPE_PREFIX);
+        }
+
+        // A tenant id whose entry lands in the same bin of a small ConcurrentHashMap as the given one.
+        private static String sameMapBinAs(String tenantId) {
+            int bin = bin(tenantId);
+            for (int i = 0; ; i++) {
+                String candidate = "tenant-" + i;
+                if (bin(candidate) == bin) {
+                    return candidate;
+                }
+            }
+        }
+
+        private static int bin(String key) {
+            int h = key.hashCode();
+            return (h ^ (h >>> 16)) & 15;
+        }
+
+        private static void awaitQuietly(CountDownLatch latch) {
+            try {
+                latch.await(10, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
         }
     }
 
@@ -432,7 +522,7 @@ class EncryptionServiceTest {
         void shouldTurnALegacyValueIntoAnEnvelope() {
             String reencrypted = service.reencrypt(legacyCiphertext("old-secret"), ACME_SSO);
 
-            assertThat(reencrypted).startsWith(EncryptionService.TINK_PREFIX);
+            assertThat(reencrypted).startsWith(EncryptionService.ENVELOPE_PREFIX);
             assertThat(service.decrypt(reencrypted, ACME_SSO)).isEqualTo("old-secret");
         }
 
@@ -441,6 +531,14 @@ class EncryptionServiceTest {
             String envelope = service.encrypt("secret", ACME_SSO);
 
             assertThat(service.reencrypt(envelope, ACME_SSO)).isSameAs(envelope);
+        }
+
+        @Test
+        void shouldReturnAnEnvelopeValueAsIsEvenWithoutKms() {
+            String envelope = service.encrypt("secret", ACME_SSO);
+            EncryptionService legacyOnly = new EncryptionService(PASSWORD, SALT);
+
+            assertThat(legacyOnly.reencrypt(envelope, ACME_SSO)).isSameAs(envelope);
         }
 
         @Test

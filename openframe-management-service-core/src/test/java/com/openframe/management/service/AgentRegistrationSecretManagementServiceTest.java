@@ -1,5 +1,6 @@
 package com.openframe.management.service;
 
+import com.google.crypto.tink.Aead;
 import com.openframe.core.crypto.kms.FakeKmsClient;
 import com.openframe.core.crypto.service.EncryptionContext;
 import com.openframe.core.crypto.service.EncryptionService;
@@ -13,6 +14,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
+import java.security.GeneralSecurityException;
 import java.util.List;
 import java.util.Optional;
 
@@ -107,6 +109,26 @@ class AgentRegistrationSecretManagementServiceTest {
         assertThat(rotated.isActive()).isTrue();
         assertThat(all).contains(rotated);
         assertThat(rotated.getCreatedAt()).isNotNull();
+    }
+
+    @Test
+    void rotateSecret_keepsTheOldSecretActiveWhenTheNewOneCannotBeEncrypted() {
+        AgentRegistrationSecret old = activeSecret("old-key");
+        EncryptionService kmsDown = EncryptionService.withKms(new FakeKmsClient() {
+            @Override
+            public Aead getAead(String keyUri) throws GeneralSecurityException {
+                throw new GeneralSecurityException("UNAVAILABLE");
+            }
+        }, "fake-kms://tenant-{tenantId}", true, null, null);
+        AgentRegistrationSecretManagementService failing = new AgentRegistrationSecretManagementService(repository,
+                secretGenerator, kmsDown, processor, tenantIdProvider);
+        when(repository.findByActiveTrue()).thenReturn(Optional.of(old));
+        when(secretGenerator.generate()).thenReturn("new-key");
+
+        assertThatThrownBy(failing::rotateSecret).isInstanceOf(EncryptionException.class);
+
+        assertThat(old.isActive()).isTrue();
+        verify(repository, never()).save(any(AgentRegistrationSecret.class));
     }
 
     @Test
