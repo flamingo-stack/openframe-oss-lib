@@ -156,7 +156,7 @@ checksum = "7d902e3d592a523def97af8f317b08ce16b7ab854c1985a0c671e6f15cebc236"
 [[package]]
 name = "async-nats"
 version = "0.53.0"
-source = "git+https://github.com/flamingo-stack/nats.rs.git?branch=main#e64d6b858758dd7e38f9024dd8e9b71d0a62cbf4"
+source = "git+https://github.com/flamingo-stack/nats.rs.git?branch=main#7e14dd3770efced1d77a251dbfb8ca9eda16050f"
 dependencies = [
  "base64 0.22.1",
  "bytes",
