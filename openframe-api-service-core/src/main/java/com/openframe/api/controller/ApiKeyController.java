@@ -11,6 +11,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
@@ -25,6 +26,7 @@ import static com.openframe.data.document.audit.AuditAction.API_KEY_UPDATE;
 @RestController
 @RequestMapping("/api-keys")
 @RequiredArgsConstructor
+@PreAuthorize("hasAnyAuthority('ADMIN','OWNER')")
 public class ApiKeyController {
 
     private final ApiKeyService apiKeyService;

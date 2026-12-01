@@ -19,11 +19,13 @@ import com.openframe.api.service.ForceClientUpdateService;
 import com.openframe.api.service.ForceToolAgentUpdateService;
 import com.openframe.api.service.ForceToolInstallationService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("force")
 @RequiredArgsConstructor
+@PreAuthorize("hasAnyAuthority('ADMIN','OWNER')")
 public class ForceAgentController {
 
     private final ForceToolInstallationService toolInstallationService;

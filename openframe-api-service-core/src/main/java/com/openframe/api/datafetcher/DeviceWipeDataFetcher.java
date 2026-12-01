@@ -9,6 +9,7 @@ import com.openframe.data.document.device.Machine;
 import com.openframe.security.authentication.AuthPrincipal;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
 
@@ -22,6 +23,7 @@ public class DeviceWipeDataFetcher {
     private final DeviceWipeService deviceWipeService;
 
     @DgsMutation
+    @PreAuthorize("hasAnyAuthority('ADMIN','OWNER')")
     public Machine wipeWindowsDevice(@InputArgument @Valid WipeWindowsDeviceInput input,
                                      @AuthenticationPrincipal AuthPrincipal principal) {
         String requestedBy = requireHumanUserId(principal);
