@@ -1,12 +1,18 @@
 package com.openframe.authz.security.grant;
 
+import com.openframe.authz.security.AuthAudit;
+import com.openframe.authz.security.AuthAudit.ParentSignIn;
+import com.openframe.authz.security.AuthAudit.SignIn;
+import com.openframe.data.document.auth.AuthUser;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
@@ -31,14 +37,20 @@ import org.springframework.security.oauth2.server.authorization.token.OAuth2Toke
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class AbstractTokenMintingGrantProviderTest {
@@ -52,15 +64,22 @@ class AbstractTokenMintingGrantProviderTest {
             .authorizationGrantType(AuthorizationGrantType.REFRESH_TOKEN).build();
     private static final Authentication USER = UsernamePasswordAuthenticationToken.authenticated(
             "ada@acme.com", null, List.of());
+    private static final AuthUser ACCOUNT = AuthUser.builder().email("ada@acme.com").roles(List.of()).build();
     private static final Jwt JWT = Jwt.withTokenValue("jwt-1").header("alg", "RS256").subject("ada@acme.com")
             .issuedAt(ISSUED_AT).expiresAt(EXPIRES_AT).build();
     private static final OAuth2RefreshToken REFRESH_TOKEN = new OAuth2RefreshToken(
             "refresh-1", ISSUED_AT, ISSUED_AT.plusSeconds(3600));
+    private static final Authentication TICKET_GRANT =
+            new SignupTicketGrantAuthenticationToken(clientPrincipal(CLIENT), "ticket-1");
 
     @Mock
     private OAuth2AuthorizationService authorizationService;
     @Mock
     private OAuth2TokenGenerator<OAuth2Token> tokenGenerator;
+    @Mock
+    private AuthAudit authAudit;
+    @Mock
+    private ParentSignIn signIn;
 
     private final AuthorizationServerContext serverContext = new AuthorizationServerContext() {
         @Override
@@ -77,17 +96,7 @@ class AbstractTokenMintingGrantProviderTest {
 
     @BeforeEach
     void setUp() {
-        provider = new AbstractTokenMintingGrantProvider(authorizationService, tokenGenerator) {
-            @Override
-            public Authentication authenticate(Authentication authentication) {
-                return null;
-            }
-
-            @Override
-            public boolean supports(Class<?> authentication) {
-                return false;
-            }
-        };
+        provider = grantProvider(() -> null);
         AuthorizationServerContextHolder.setContext(serverContext);
     }
 
@@ -171,7 +180,7 @@ class AbstractTokenMintingGrantProviderTest {
         SignupTicketGrantAuthenticationToken grant =
                 new SignupTicketGrantAuthenticationToken(clientPrincipal, "ticket-1");
 
-        provider.mintTokens(REFRESHING_CLIENT, clientPrincipal, USER, GRANT_TYPE, grant);
+        provider.mintTokens(REFRESHING_CLIENT, clientPrincipal, ACCOUNT, GRANT_TYPE, grant, signIn);
 
         assertThat(tokenContexts())
                 .extracting(OAuth2TokenContext::getTokenType, OAuth2TokenContext::getRegisteredClient,
@@ -183,6 +192,66 @@ class AbstractTokenMintingGrantProviderTest {
                                 grant, serverContext),
                         tuple(OAuth2TokenType.REFRESH_TOKEN, REFRESHING_CLIENT, USER, Set.of("openid"), GRANT_TYPE,
                                 grant, serverContext));
+    }
+
+    @Test
+    void mintTokens_signInWithSession_savesTheAuthorizationUnderThatSession() {
+        when(signIn.sessionId()).thenReturn("session-1");
+        generates(OAuth2TokenType.ACCESS_TOKEN, JWT);
+
+        mint(CLIENT);
+
+        assertThat(savedAuthorization().getId()).isEqualTo("session-1");
+    }
+
+    @Test
+    void mintTokens_tokensMinted_recordsTheSignInAfterSavingTheSession() {
+        generates(OAuth2TokenType.ACCESS_TOKEN, JWT);
+
+        mint(CLIENT);
+
+        InOrder order = inOrder(authorizationService, signIn);
+        order.verify(authorizationService).save(any(OAuth2Authorization.class));
+        order.verify(signIn).succeeded(ACCOUNT);
+    }
+
+    @Test
+    void authenticate_grantWorkReturns_closesTheSignIn() {
+        when(authAudit.startSignIn(eq(AuthAudit.SIGNUP_TICKET), anyString())).thenReturn(signIn);
+
+        provider.authenticate(TICKET_GRANT);
+
+        verify(signIn).close();
+    }
+
+    @Test
+    void authenticate_grantWorkThrows_recordsTheFailureThenClosesAndRethrows() {
+        DataAccessResourceFailureException failure = new DataAccessResourceFailureException("Mongo is down");
+        AbstractTokenMintingGrantProvider failingProvider = grantProvider(() -> {
+            throw failure;
+        });
+        when(authAudit.startSignIn(eq(AuthAudit.SIGNUP_TICKET), anyString())).thenReturn(signIn);
+
+        assertThatThrownBy(() -> failingProvider.authenticate(TICKET_GRANT)).isSameAs(failure);
+
+        InOrder order = inOrder(signIn);
+        order.verify(signIn).failed(failure);
+        order.verify(signIn).close();
+    }
+
+    private AbstractTokenMintingGrantProvider grantProvider(Supplier<Authentication> grantWork) {
+        return new AbstractTokenMintingGrantProvider(authorizationService, tokenGenerator, authAudit,
+                AuthAudit.SIGNUP_TICKET) {
+            @Override
+            protected Authentication authenticate(Authentication authentication, SignIn signIn) {
+                return grantWork.get();
+            }
+
+            @Override
+            public boolean supports(Class<?> authentication) {
+                return false;
+            }
+        };
     }
 
     private void generates(OAuth2TokenType tokenType, OAuth2Token token) {
@@ -197,8 +266,8 @@ class AbstractTokenMintingGrantProviderTest {
 
     private OAuth2AccessTokenAuthenticationToken mint(RegisteredClient registeredClient) {
         OAuth2ClientAuthenticationToken clientPrincipal = clientPrincipal(registeredClient);
-        return provider.mintTokens(registeredClient, clientPrincipal, USER, GRANT_TYPE,
-                new SignupTicketGrantAuthenticationToken(clientPrincipal, "ticket-1"));
+        return provider.mintTokens(registeredClient, clientPrincipal, ACCOUNT, GRANT_TYPE,
+                new SignupTicketGrantAuthenticationToken(clientPrincipal, "ticket-1"), signIn);
     }
 
     private static OAuth2ClientAuthenticationToken clientPrincipal(RegisteredClient registeredClient) {

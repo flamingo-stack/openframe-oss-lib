@@ -1,6 +1,8 @@
 package com.openframe.authz.security.flow;
 
 import com.openframe.authz.dto.InvitationRegistrationRequest;
+import com.openframe.authz.security.AuthAudit;
+import com.openframe.authz.security.AuthAudit.SignIn;
 import com.openframe.authz.security.SessionPrincipalBinder;
 import com.openframe.authz.security.SsoCookieCodec;
 import com.openframe.authz.security.SsoInviteCookiePayload;
@@ -14,6 +16,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.Answers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -32,6 +35,7 @@ import static com.openframe.authz.support.SsoTestFixtures.inTenMinutes;
 import static com.openframe.authz.support.SsoTestFixtures.oidcUser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -45,6 +49,10 @@ class InviteSsoHandlerTest {
     private SessionPrincipalBinder sessionPrincipalBinder;
     @Mock
     private UserService userService;
+    @Mock
+    private AuthAudit authAudit;
+    @Mock(answer = Answers.RETURNS_SELF)
+    private SignIn signIn;
 
     private final SsoCookieCodec codec = cookieCodec();
     private InviteSsoHandler handler;
@@ -53,7 +61,7 @@ class InviteSsoHandlerTest {
 
     @BeforeEach
     void setUp() {
-        handler = new InviteSsoHandler(codec, invitationRegistrationService, sessionPrincipalBinder, userService);
+        handler = new InviteSsoHandler(codec, invitationRegistrationService, sessionPrincipalBinder, userService, authAudit);
     }
 
     @AfterEach
@@ -72,6 +80,7 @@ class InviteSsoHandlerTest {
     void shouldRegisterImmediatelyWhenConsentPageIsNotConfigured() {
         var invited = activeUser("u", "tenant-9", "new@acme.com");
         when(invitationRegistrationService.registerByInvitation(any())).thenReturn(invited);
+        when(authAudit.signIn("google")).thenReturn(signIn);
         MockHttpServletRequest request = requestWith(true, null, false);
         var authentication = authentication("google", invitee);
 
@@ -85,14 +94,15 @@ class InviteSsoHandlerTest {
         assertThat(req.getValue().getSwitchTenant()).isTrue();
         assertThat(req.getValue().getFirstName()).isEqualTo("New");
         assertThat(response.getHeader("Location")).isEqualTo("https://auth.example.com/oauth/continue?tenantId=tenant-9");
-        verify(invitationRegistrationService, never()).isNewMemberJoin(any());
+        verify(invitationRegistrationService, never()).isNewMemberJoin(any(), any());
     }
 
     @Test
     void shouldRegisterExistingMemberImmediatelyEvenWithConsentPage() {
         ReflectionTestUtils.setField(handler, "joinConfirmUrl", "/auth/sso-join");
-        when(invitationRegistrationService.isNewMemberJoin("inv-1")).thenReturn(false);
+        when(invitationRegistrationService.isNewMemberJoin(eq("inv-1"), any())).thenReturn(false);
         when(invitationRegistrationService.registerByInvitation(any())).thenReturn(activeUser("u", "tenant-9", "new@acme.com"));
+        when(authAudit.signIn("google")).thenReturn(signIn);
 
         handler.handle(requestWith(false, null, false), response, authentication("google", invitee));
 
@@ -102,7 +112,7 @@ class InviteSsoHandlerTest {
     @Test
     void shouldParkNewMemberOnConsentPageBoundToThisInvitation() {
         ReflectionTestUtils.setField(handler, "joinConfirmUrl", "/auth/sso-join");
-        when(invitationRegistrationService.isNewMemberJoin("inv-1")).thenReturn(true);
+        when(invitationRegistrationService.isNewMemberJoin(eq("inv-1"), any())).thenReturn(true);
         MockHttpServletRequest request = requestWith(false, "/x", false);
 
         handler.handle(request, response, authentication("google", invitee));
@@ -118,7 +128,7 @@ class InviteSsoHandlerTest {
     @Test
     void shouldCarryMobileContextToConsentPage() {
         ReflectionTestUtils.setField(handler, "joinConfirmUrl", "/auth/sso-join?src=invite");
-        when(invitationRegistrationService.isNewMemberJoin("inv-1")).thenReturn(true);
+        when(invitationRegistrationService.isNewMemberJoin(eq("inv-1"), any())).thenReturn(true);
 
         handler.handle(requestWith(false, "com.openframe.app://auth", true), response, authentication("google", invitee));
 

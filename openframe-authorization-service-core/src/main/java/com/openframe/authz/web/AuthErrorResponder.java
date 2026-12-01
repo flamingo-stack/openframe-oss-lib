@@ -1,6 +1,7 @@
 package com.openframe.authz.web;
 
 import com.openframe.authz.config.tenant.TenantContext;
+import com.openframe.authz.security.AuthAudit.SignIn;
 import com.openframe.authz.service.auth.AuthErrorDetailStore;
 import com.openframe.core.exception.AuthErrorCode;
 import com.openframe.core.exception.AuthFlowException;
@@ -49,12 +50,18 @@ public class AuthErrorResponder {
                      AuthErrorCode fallbackCode) throws IOException {
         AuthErrorCode code = resolveCode(e, fallbackCode);
         log.error("Auth failure [{}] event={} code={} tenantId={} uri={} ip={} detail={}",
-                classify(e), event, code, TenantContext.getTenantId(),
-                request != null ? request.getRequestURI() : null, ClientIp.of(request), e.getMessage(), e);
+                classify(e), event, code, TenantContext.getTenantId(), request.getRequestURI(), ClientIp.of(request),
+                e.getMessage(), e);
 
         String reference = reference(code, e);
         String target = authErrorUrl + "?ref=" + reference;
         response.sendRedirect(target);
+    }
+
+    public void sendSignInFailure(HttpServletResponse response, HttpServletRequest request, String event,
+                                  Exception e, AuthErrorCode fallbackCode, SignIn signIn) throws IOException {
+        signIn.failed(e, resolveCode(e, fallbackCode));
+        send(response, request, event, e, fallbackCode);
     }
 
     private AuthErrorCode resolveCode(Exception e, AuthErrorCode fallbackCode) {

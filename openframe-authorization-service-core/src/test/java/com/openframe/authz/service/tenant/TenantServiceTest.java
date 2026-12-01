@@ -3,12 +3,12 @@ package com.openframe.authz.service.tenant;
 import com.openframe.authz.service.validation.RegistrationValidationService;
 import com.openframe.core.exception.AuthFlowException;
 import com.openframe.data.document.tenant.Tenant;
-import com.openframe.data.document.tenant.TenantDisplayId;
 import com.openframe.data.document.tenant.TenantStatus;
 import com.openframe.data.repository.tenant.TenantRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
@@ -22,10 +22,8 @@ import static com.openframe.core.exception.AuthErrorCode.ACCOUNT_INACTIVE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -92,35 +90,41 @@ class TenantServiceTest {
         verify(tenantRepository, never()).findById(anyString());
     }
 
-    @Test
-    void createTenant_givesTheTenantAFreeDisplayId() {
-        when(tenantRepository.existsByDisplayId(anyString())).thenReturn(false);
-        when(tenantRepository.save(any(Tenant.class))).thenAnswer(invocation -> invocation.getArgument(0));
+    @ParameterizedTest
+    @EnumSource(value = TenantStatus.class, names = "DELETED", mode = EnumSource.Mode.EXCLUDE)
+    void exists_tenantNotDeleted_exists(TenantStatus status) {
+        when(tenantRepository.findById(TENANT_ID)).thenReturn(Optional.of(tenant(status)));
 
-        Tenant created = service.createTenant(TENANT_ID, "Acme", "acme.openframe.ai");
-
-        assertThat(created.getDisplayId()).matches("T-[0-9A-HJKMNP-TV-Z]{8}");
+        assertThat(service.exists(TENANT_ID)).isTrue();
     }
 
     @Test
-    void createTenant_drawnDisplayIdTaken_drawsAnother() {
-        when(tenantRepository.existsByDisplayId(anyString())).thenReturn(true, true, false);
-        when(tenantRepository.save(any(Tenant.class))).thenAnswer(invocation -> invocation.getArgument(0));
+    void exists_tenantWithoutStatus_existsAsTheDocumentDefault() {
+        when(tenantRepository.findById(TENANT_ID)).thenReturn(Optional.of(tenant(null)));
 
-        Tenant created = service.createTenant(TENANT_ID, "Acme", "acme.openframe.ai");
-
-        assertThat(TenantDisplayId.isValid(created.getDisplayId())).isTrue();
-        verify(tenantRepository, times(3)).existsByDisplayId(anyString());
+        assertThat(service.exists(TENANT_ID)).isTrue();
     }
 
     @Test
-    void createTenant_everyDrawTaken_failsWithoutSaving() {
-        when(tenantRepository.existsByDisplayId(anyString())).thenReturn(true);
+    void exists_deletedTenant_doesNotExist() {
+        when(tenantRepository.findById(TENANT_ID)).thenReturn(Optional.of(tenant(TenantStatus.DELETED)));
 
-        assertThatThrownBy(() -> service.createTenant(TENANT_ID, "Acme", "acme.openframe.ai"))
-                .isInstanceOf(IllegalStateException.class);
-        verify(tenantRepository, times(5)).existsByDisplayId(anyString());
-        verify(tenantRepository, never()).save(any(Tenant.class));
+        assertThat(service.exists(TENANT_ID)).isFalse();
+    }
+
+    @Test
+    void exists_unknownTenant_doesNotExist() {
+        when(tenantRepository.findById(TENANT_ID)).thenReturn(Optional.empty());
+
+        assertThat(service.exists(TENANT_ID)).isFalse();
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", " "})
+    void exists_blankTenantId_doesNotExistWithoutLookup(String tenantId) {
+        assertThat(service.exists(tenantId)).isFalse();
+        verify(tenantRepository, never()).findById(anyString());
     }
 
     private static Tenant tenant(TenantStatus status) {

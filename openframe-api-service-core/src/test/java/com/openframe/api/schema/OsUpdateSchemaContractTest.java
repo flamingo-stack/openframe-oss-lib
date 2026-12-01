@@ -7,6 +7,7 @@ import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsRebootPending;
 import com.openframe.data.document.rmm.osupdate.OsUpdateAuthorization;
 import com.openframe.data.document.rmm.osupdate.OsUpdateClassification;
+import com.openframe.data.document.rmm.osupdate.OsUpdateIncidentSeverity;
 import com.openframe.data.document.rmm.osupdate.OsUpdateInstallResult;
 import com.openframe.data.document.rmm.osupdate.OsUpdateListConfidence;
 import com.openframe.data.document.rmm.osupdate.OsUpdateManageabilityState;
@@ -37,6 +38,7 @@ import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.time.DayOfWeek;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -303,6 +305,74 @@ class OsUpdateSchemaContractTest {
                 "errorCode", "String"));
     }
 
+    @Test
+    void osUpdatePolicy_exactlyItsFieldsAndTheFieldsOfItsInput() {
+        // setup
+        Map<String, String> expected = new LinkedHashMap<>();
+        expected.put("id", "ID!");
+        expected.put("name", "String!");
+        expected.put("enabled", "Boolean!");
+        expected.put("restartDeadlineSeconds", "Long");
+        expected.put("restartCountdownSeconds", "Int");
+        expected.put("installWindow", "OsUpdateInstallWindow");
+        expected.put("daysAfterRelease", "Int!");
+        expected.put("securityOnly", "Boolean!");
+        expected.put("incidentSettings", "OsUpdateIncidentSettings!");
+        expected.put("machineIds", "[String!]!");
+        expected.put("createdAt", "Instant!");
+        expected.put("updatedAt", "Instant!");
+        Map<String, String> expectedInput = new LinkedHashMap<>();
+        expectedInput.put("name", "String!");
+        expectedInput.put("enabled", "Boolean!");
+        expectedInput.put("restartDeadlineSeconds", "Long");
+        expectedInput.put("restartCountdownSeconds", "Int");
+        expectedInput.put("installWindow", "OsUpdateInstallWindowInput");
+        expectedInput.put("daysAfterRelease", "Int!");
+        expectedInput.put("securityOnly", "Boolean!");
+        expectedInput.put("incidentSettings", "OsUpdateIncidentSettingsInput");
+        expectedInput.put("machineIds", "[String!]!");
+        Map<String, String> expectedWindow = Map.of(
+                "daysOfWeek", "[DayOfWeek!]!", "fromTime", "String!", "toTime", "String!");
+        Map<String, String> expectedIncidentSettings = Map.of(
+                "createIncident", "Boolean!", "severity", "OsUpdateIncidentSeverity", "createTicket", "Boolean!");
+
+        // execution, verifications
+        assertThat(fields("OsUpdatePolicy")).containsExactlyInAnyOrderEntriesOf(expected);
+        assertThat(inputFields("OsUpdatePolicyInput")).containsExactlyInAnyOrderEntriesOf(expectedInput);
+        assertThat(fields("OsUpdateInstallWindow")).containsExactlyInAnyOrderEntriesOf(expectedWindow);
+        assertThat(inputFields("OsUpdateInstallWindowInput")).containsExactlyInAnyOrderEntriesOf(expectedWindow);
+        assertThat(fields("OsUpdateIncidentSettings")).containsExactlyInAnyOrderEntriesOf(expectedIncidentSettings);
+        assertThat(inputFields("OsUpdateIncidentSettingsInput"))
+                .containsExactlyInAnyOrderEntriesOf(expectedIncidentSettings);
+    }
+
+    @Test
+    void osUpdatePolicyAssignableDevices_pagedSearchedAndSortedAsDevicesWithNoFilter() {
+        // setup
+        Map<String, String> expectedArguments = Map.of("first", "Int", "after", "String", "last", "Int",
+                "before", "String", "search", "String", "sort", "SortInput");
+
+        // execution
+        Optional<FieldDefinition> query = queryField("osUpdatePolicyAssignableDevices");
+
+        // verifications
+        assertThat(query).as("Query.osUpdatePolicyAssignableDevices").isPresent();
+        assertThat(arguments(query.get())).containsExactlyInAnyOrderEntriesOf(expectedArguments);
+        assertThat(print(query.get().getType())).isEqualTo("DeviceConnection!");
+        Optional<FieldDefinition> devices = queryField("devices");
+        assertThat(devices).as("Query.devices").isPresent();
+        assertThat(print(devices.get().getType())).isEqualTo("DeviceConnection!");
+    }
+
+    @Test
+    void deviceFilterInput_nothingOfOsUpdatePolicies() {
+        // execution
+        Map<String, String> deviceFilterFields = inputFields("DeviceFilterInput");
+
+        // verifications
+        assertThat(deviceFilterFields.keySet()).noneMatch(field -> field.toLowerCase().contains("osupdate"));
+    }
+
     @ParameterizedTest
     @MethodSource("enumsOfTheFeature")
     void enum_sameValuesInTheSameOrderAsTheStoredOne(String graphQlName, Class<? extends Enum<?>> storedEnum) {
@@ -333,7 +403,9 @@ class OsUpdateSchemaContractTest {
                 Arguments.of("OsUpdateInstallResult", OsUpdateInstallResult.class),
                 Arguments.of("OsUpdateType", OsUpdateType.class),
                 Arguments.of("OsUpdateClassification", OsUpdateClassification.class),
-                Arguments.of("OsUpdateDeviceStatus", OsUpdateDeviceStatus.class));
+                Arguments.of("OsUpdateDeviceStatus", OsUpdateDeviceStatus.class),
+                Arguments.of("DayOfWeek", DayOfWeek.class),
+                Arguments.of("OsUpdateIncidentSeverity", OsUpdateIncidentSeverity.class));
     }
 
     private static Map<String, String> fields(String typeName) {

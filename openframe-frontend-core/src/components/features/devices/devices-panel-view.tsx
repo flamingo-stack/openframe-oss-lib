@@ -16,13 +16,17 @@ import {
   type DataTableLayout,
   type DataTableSettings,
 } from '../../ui';
+// The meta row's own module, not the data-table barrel: the barrel reaches `features/index` (the column filter), and a
+// view of `features` importing it changes the order the ui barrel loads in, leaving its re-exports half-filled.
+import { type TableMetaRow, tableMetaRowLayout } from '../../ui/data-table/data-table-meta-row';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { useDeviceStatusDisplay } from './device-status-display';
 import { DevicesFilterToolbar, type DevicesFilterToolbarProps } from './devices-filter-toolbar';
 import { DevicesGrid } from './devices-grid';
-import { DevicesGridFilters } from './devices-grid-filters';
+import { DevicesGridFilters, type DevicesGridFiltersProps } from './devices-grid-filters';
 import { DEVICE_VIEW_MODE_ITEMS } from './devices-panel-header';
-import { DevicesTableBody, type DeviceFilterColumn, getDeviceFilterColumns } from './devices-table-columns';
+import { DevicesTableBody } from './devices-table-body';
+import { type DeviceFilterColumn, getDeviceFilterColumns } from './devices-table-columns';
 import type { DeviceFilters, DeviceRow } from './types';
 
 export type DevicesViewMode = 'table' | 'grid';
@@ -121,6 +125,13 @@ export interface DevicesPanelViewProps<T extends DeviceRow = DeviceRow> {
   /** The tenant has no customers yet: a banner says a device needs one. */
   noOrganizations?: boolean;
 
+  /**
+   * The row above the rows, in the table and in the tiles alike: on a paged list (`pager` given) the page's range
+   * with First · Previous · Next in place of the count, and the host's controls (the auto-refresh picker) at its right
+   * end. `pager: null` while a paged list's first page is read. A paged list draws no infinite footer and no grid
+   * sentinel: `hasNextPage` / `onLoadMore` / `gridSentinelRef` are for a list read page after page.
+   */
+  metaRow?: TableMetaRow;
   hasNextPage?: boolean;
   isFetchingNextPage?: boolean;
   onLoadMore?: () => void;
@@ -132,6 +143,81 @@ export interface DevicesPanelViewProps<T extends DeviceRow = DeviceRow> {
    * declared default.
    */
   pageSize?: number;
+}
+
+/** A list read page after page: the cards' next page and the sentinel that asks for it. */
+interface DevicesTilesScroll {
+  hasNextPage: boolean;
+  isFetchingNextPage: boolean;
+  sentinelRef?: RefObject<HTMLDivElement | null>;
+}
+
+interface DevicesTilesBodyProps<T extends DeviceRow> {
+  devices: T[];
+  loading: boolean;
+  /** The filter row's columns, its current values and where a change goes. */
+  filters: Pick<DevicesGridFiltersProps, 'filterColumns' | 'currentFilters' | 'onFilterChange'>;
+  totalCount?: number;
+  /** The panel's row above the rows, its `loading` already joined with the narrowing. */
+  metaRow?: TableMetaRow;
+  scroll: DevicesTilesScroll;
+  emptyMessage: string;
+  pageSize?: number;
+}
+
+/**
+ * The tiles view: the filter row, the row above the cards (on a paged list the range and the pager, or the host's
+ * controls beside the count), then the cards. With that row drawn the filter row leaves its own count out, so the
+ * count is drawn once; a paged list draws no scroll sentinel and no next-page skeleton.
+ */
+function DevicesTilesBody<T extends DeviceRow>({
+  devices,
+  loading,
+  filters,
+  totalCount,
+  metaRow,
+  scroll,
+  emptyMessage,
+  pageSize,
+}: DevicesTilesBodyProps<T>) {
+  const paged = metaRow?.pager !== undefined;
+  const { paged: tilesPaged, drawn: showTilesMeta } = tableMetaRowLayout(metaRow, {
+    rowCount: devices.length,
+    loading,
+  });
+  return (
+    <>
+      {/* Loading: the labels are static, so the row holds its height; the
+          count is the query's answer and its tail is absolutely positioned,
+          so leaving it out moves nothing. */}
+      <DevicesGridFilters
+        {...filters}
+        totalCount={loading || showTilesMeta ? undefined : totalCount}
+        isLoading={loading}
+      />
+      {showTilesMeta && (
+        <DataTable.MetaRow
+          metaRow={metaRow}
+          paged={tilesPaged}
+          itemName="device"
+          totalCount={loading ? undefined : totalCount}
+          rowCount={devices.length}
+          loading={loading}
+          count={<DataTable.RowCount itemName="device" totalCount={totalCount} loading={loading} />}
+        />
+      )}
+      <DevicesGrid
+        devices={devices}
+        isLoading={loading}
+        loadingRegion={false}
+        hasNextPage={!paged && scroll.hasNextPage}
+        isFetchingNextPage={!paged && scroll.isFetchingNextPage}
+        sentinelRef={paged ? undefined : scroll.sentinelRef}
+        emptyMessage={loading ? '' : emptyMessage}
+        pageSize={pageSize}
+      />
+    </>
+  );
 }
 
 /**
@@ -173,6 +259,7 @@ export function DevicesPanelView<T extends DeviceRow = DeviceRow>({
   emptyMessage = 'No devices found. Try adjusting your search or filters.',
   emptyState,
   noOrganizations = false,
+  metaRow: metaRowGiven,
   hasNextPage = false,
   isFetchingNextPage = false,
   onLoadMore = noop,
@@ -187,6 +274,10 @@ export function DevicesPanelView<T extends DeviceRow = DeviceRow>({
   const { toolbarRef, containerStyle } = useStickyToolbar();
   const statusDisplay = useDeviceStatusDisplay();
   const measured = toolbar.toolbarRef === undefined;
+  // A paged list: the pager replaces the infinite footer and the tiles' sentinel. While a filter or search change
+  // resolves, the rows on screen are the last answer's, so the pager waits for the new one (the range stays).
+  const paged = metaRowGiven?.pager !== undefined;
+  const metaRow = metaRowGiven && { ...metaRowGiven, loading: !!metaRowGiven.loading || isNarrowing };
   const gridColumns =
     filterColumns ??
     getDeviceFilterColumns(deviceFilters, { directoryColumns, statusDisplay }).filter(
@@ -228,8 +319,9 @@ export function DevicesPanelView<T extends DeviceRow = DeviceRow>({
           directoryColumns={directoryColumns}
           disableColumnFilters={hideFilters}
           totalCount={loading ? undefined : totalCount}
+          metaRow={metaRow}
           footerSlot={
-            loading ? undefined : (
+            loading || paged ? undefined : (
               <DataTable.InfiniteFooter
                 hasNextPage={hasNextPage}
                 isFetchingNextPage={isFetchingNextPage}
@@ -240,28 +332,16 @@ export function DevicesPanelView<T extends DeviceRow = DeviceRow>({
           }
         />
       ) : (
-        <>
-          {/* Loading: the labels are static, so the row holds its height; the
-              count is the query's answer and its tail is absolutely positioned,
-              so leaving it out moves nothing. */}
-          <DevicesGridFilters
-            filterColumns={gridColumns}
-            currentFilters={gridFilters}
-            onFilterChange={onGridFiltersChange}
-            totalCount={loading ? undefined : totalCount}
-            isLoading={loading}
-          />
-          <DevicesGrid
-            devices={devices}
-            isLoading={loading}
-            loadingRegion={false}
-            hasNextPage={hasNextPage}
-            isFetchingNextPage={isFetchingNextPage}
-            sentinelRef={gridSentinelRef}
-            emptyMessage={loading ? '' : emptyMessage}
-            pageSize={pageSize}
-          />
-        </>
+        <DevicesTilesBody
+          devices={devices}
+          loading={loading}
+          filters={{ filterColumns: gridColumns, currentFilters: gridFilters, onFilterChange: onGridFiltersChange }}
+          totalCount={totalCount}
+          metaRow={metaRow}
+          scroll={{ hasNextPage, isFetchingNextPage, sentinelRef: gridSentinelRef }}
+          emptyMessage={emptyMessage}
+          pageSize={pageSize}
+        />
       )}
     </div>
   );

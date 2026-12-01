@@ -59,9 +59,9 @@ public class OsUpdateService {
                                                               CursorPaginationCriteria pagination) {
         CursorPaginationCriteria normalizedPagination = pagination.normalize();
         List<String> scopeMachineIds = osUpdateDeviceScope.getMachineIds();
-        OsUpdateFilter scopedOsUpdateFilter = scopeMachineIds == null
-                ? osUpdateFilter
-                : osUpdateFilter.toBuilder().osUpdateIds(findOsUpdateIdsOfMachines(scopeMachineIds)).build();
+        OsUpdateFilter scopedOsUpdateFilter = osUpdateFilter.toBuilder()
+                .osUpdateIds(findOsUpdateIdsOfScope(osUpdateFilter, scopeMachineIds))
+                .build();
         List<OsUpdate> fetchedOsUpdates = osUpdateRepository.findPage(tenantIdProvider.getTenantId(),
                 scopedOsUpdateFilter, normalizedPagination.getCursor(), normalizedPagination.getLimit() + 1);
         return cursorPageAssembler.toPage(
@@ -94,6 +94,11 @@ public class OsUpdateService {
         osUpdatesByPlatform.forEach((platform, platformOsUpdates) -> deviceCountsByOsUpdateId.putAll(
                 countDevicesOfPlatform(platform, platformOsUpdates, scopeMachineIds)));
         return deviceCountsByOsUpdateId;
+    }
+
+    // Null = every update.
+    private Collection<String> findOsUpdateIdsOfScope(OsUpdateFilter osUpdateFilter, List<String> scopeMachineIds) {
+        return scopeMachineIds == null ? osUpdateFilter.getOsUpdateIds() : findOsUpdateIdsOfMachines(scopeMachineIds);
     }
 
     // An identifier names one update within one platform; only Windows reports a history.

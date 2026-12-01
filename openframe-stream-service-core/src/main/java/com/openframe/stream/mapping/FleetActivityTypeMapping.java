@@ -132,7 +132,9 @@ public final class FleetActivityTypeMapping {
         // Host Actions
         messages.put("locked_host", "Locked host");
         messages.put("unlocked_host", "Unlocked host");
-        messages.put("wiped_host", "Wiped host");
+        messages.put("wiped_host", "Requested host wipe");
+        messages.put("completed_wipe", "Wiped host");
+        messages.put("failed_wipe", "Host wipe failed");
         
         // Declaration Profiles
         messages.put("created_declaration_profile", "Created declaration profile");

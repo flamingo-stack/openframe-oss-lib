@@ -94,15 +94,19 @@ public class OsUpdateDataFetcher {
 
     // Asking for both counts of one update loads them once: the loader keeps what it loaded for the request.
     private static CompletableFuture<OsUpdateDeviceCounts> loadDeviceCounts(DgsDataFetchingEnvironment dfe) {
+        DataLoader<OsUpdateDeviceCountsKey, OsUpdateDeviceCounts> deviceCountsDataLoader =
+                dfe.getDataLoader(DEVICE_COUNTS_DATA_LOADER);
+        return deviceCountsDataLoader.load(toDeviceCountsKey(dfe));
+    }
+
+    // The update of the row within the device scope of the list it came with.
+    private static OsUpdateDeviceCountsKey toDeviceCountsKey(DgsDataFetchingEnvironment dfe) {
         OsUpdateResponse osUpdate = dfe.getSource();
         OsUpdateDeviceScope osUpdateDeviceScope =
                 Objects.requireNonNullElse(dfe.getLocalContext(), OsUpdateDeviceScope.EVERY_DEVICE);
-        OsUpdateDeviceCountsKey osUpdateDeviceCountsKey = OsUpdateDeviceCountsKey.builder()
+        return OsUpdateDeviceCountsKey.builder()
                 .osUpdateId(osUpdate.getId())
                 .osUpdateDeviceScope(osUpdateDeviceScope)
                 .build();
-        DataLoader<OsUpdateDeviceCountsKey, OsUpdateDeviceCounts> deviceCountsDataLoader =
-                dfe.getDataLoader(DEVICE_COUNTS_DATA_LOADER);
-        return deviceCountsDataLoader.load(osUpdateDeviceCountsKey);
     }
 }
