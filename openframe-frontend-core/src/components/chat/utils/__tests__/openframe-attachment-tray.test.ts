@@ -18,16 +18,18 @@ import {
   openFrameUploadPercent,
   openFrameWaitingFiles,
   overdueOpenFrameFiles,
+  restoredOpenFrameItems,
   stageOpenFrameChecks,
 } from '../openframe-attachment-tray';
 
 const file = (name: string) => new File(['x'], name);
 
+/** A file whose bytes are up, waiting for the server's answer: `uploading` with no percent. */
 const item = (id: string, extra: Partial<OpenFrameAttachmentItem> = {}): OpenFrameAttachmentItem => ({
   id,
   name: `${id}.png`,
   size: 1,
-  state: 'scanning',
+  state: 'uploading',
   ...extra,
 });
 
@@ -111,11 +113,40 @@ describe('applyOpenFrameServerStatus', () => {
     );
   });
 
-  it('a status still in progress only moves the token estimate, and returns the same tray when nothing changes', () => {
+  it('scanning shows the scan only when the server says so, with the estimate when it gives one', () => {
     expect(
       applyOpenFrameServerStatus(tray, 'b', { attachmentId: 'x', state: 'scanning', tokenEstimate: 7 })[1],
     ).toMatchObject({ state: 'scanning', tokenEstimate: 7 });
-    expect(applyOpenFrameServerStatus(tray, 'b', { attachmentId: 'x', state: 'scanning' })).toBe(tray);
+    const scanning = applyOpenFrameServerStatus(tray, 'b', { attachmentId: 'x', state: 'scanning' });
+    expect(scanning[1]).toMatchObject({ state: 'scanning' });
+    expect(scanning[1].tokenEstimate).toBeUndefined();
+    expect(scanning[0]).toBe(tray[0]);
+  });
+
+  it('a status still uploading only moves the token estimate, and returns the same tray when nothing changes', () => {
+    expect(
+      applyOpenFrameServerStatus(tray, 'b', { attachmentId: 'x', state: 'uploading', tokenEstimate: 7 })[1],
+    ).toMatchObject({ state: 'uploading', tokenEstimate: 7 });
+    expect(applyOpenFrameServerStatus(tray, 'b', { attachmentId: 'x', state: 'uploading' })).toBe(tray);
+  });
+});
+
+describe('restoredOpenFrameItems', () => {
+  const back = [
+    { attachmentId: 'att_a', item: item('a', { state: 'ready', tokenEstimate: 5 }) },
+    { attachmentId: 'att_b', item: item('b', { state: 'ready' }) },
+  ];
+
+  it('brings every file back as it was without a refusal', () => {
+    const restored = restoredOpenFrameItems(back, undefined);
+    expect(restored[0]).toBe(back[0].item);
+    expect(restored[1]).toBe(back[1].item);
+  });
+
+  it('brings a file the refusal named back refused with its code, and the rest as they were', () => {
+    const restored = restoredOpenFrameItems(back, new Map([['att_b', 'UPLOAD_FAILED']]));
+    expect(restored[0]).toBe(back[0].item);
+    expect(restored[1]).toMatchObject({ id: 'b', state: 'error', error: 'UPLOAD_FAILED', progress: undefined });
   });
 });
 

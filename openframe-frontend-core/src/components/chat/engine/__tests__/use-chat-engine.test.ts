@@ -115,6 +115,25 @@ describe('useChatEngine over a replaying tail', () => {
     expect(bubble?.metadata?.openframeAttachments).toEqual([file]);
   });
 
+  it('tells the send why its publish failed before it resolves false, and keeps the callback off the publish', async () => {
+    const { result, transport } = setup();
+    await waitFor(() => expect(result.current.messages).toHaveLength(2));
+    const refusal = new Error('Attachment not found');
+    vi.mocked(transport.publish).mockRejectedValueOnce(refusal);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const onSendFailed = vi.fn();
+    const file = { id: 'att_1', name: 'disk.log', mediaType: 'text/plain' };
+    let sent: boolean | void = true;
+    await act(async () => {
+      sent = await result.current.sendMessage('', { openframeAttachments: [file], onSendFailed });
+    });
+    expect(sent).toBe(false);
+    expect(onSendFailed).toHaveBeenCalledWith(refusal);
+    const calls = vi.mocked(transport.publish).mock.calls;
+    expect(calls[calls.length - 1]?.[1]).not.toHaveProperty('onSendFailed');
+    vi.restoreAllMocks();
+  });
+
   it("draws a history page's assistant rows as the assistant it is given", async () => {
     const author = (result: { current: { messages: { role: string; metadata?: { author?: unknown } }[] } }) =>
       result.current.messages.find(message => message.role === 'assistant')?.metadata?.author;

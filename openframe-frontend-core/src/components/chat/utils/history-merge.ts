@@ -6,7 +6,7 @@ import {
   type ChatMessage,
   type ChatPart,
 } from '../../../chat-protocol/chat-message';
-import { openFrameMessageContentKey } from '../../../chat-protocol/openframe-message-attachments';
+import { openFrameRowContentKey } from '../../../chat-protocol/openframe-message-attachments';
 
 /**
  * Reconciliation between persisted dialog history (processed GraphQL pages)
@@ -182,8 +182,8 @@ function withoutPersistedTicketEvents(
   return { ...m, parts };
 }
 
-/** A user row's identity is its text under its author kind; empty text is no
- *  identity. `''` for any other row.
+/** A user row's identity is its text and files (`openFrameRowContentKey`) under
+ *  its author kind; a row with neither is no identity. `''` for any other row.
  *  The kind is part of the key because technician (`authorType: 'admin'`) and
  *  system rows share role `user` with the host's own sends: without it a
  *  technician who typed the same text is the own bubble's "twin", and the own
@@ -192,8 +192,7 @@ function withoutPersistedTicketEvents(
  *  the operator IS the admin, so the rule stays symmetric per host). */
 function userTwinKey(m: ChatMessage): string {
   if (m.role !== 'user') return '';
-  // The files count: a message of files alone has no text, and two sends of one text with different files are two.
-  const content = openFrameMessageContentKey(textOfParts(m.parts), m.metadata?.openframeAttachments);
+  const content = openFrameRowContentKey(m);
   if (content === '') return '';
   return `${m.metadata?.author?.authorType ?? 'user'}\u0000${content}`;
 }

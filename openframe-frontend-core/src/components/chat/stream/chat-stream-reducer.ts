@@ -43,7 +43,10 @@ import {
   type ChatMessage,
   type ChatMessageMetadata,
 } from '../../../chat-protocol/chat-message';
-import { openFrameMessageContentKey } from '../../../chat-protocol/openframe-message-attachments';
+import {
+  openFrameMessageContentKey,
+  openFrameRowContentKey,
+} from '../../../chat-protocol/openframe-message-attachments';
 import {
   approvalStatusOfResponse,
   isOwnRowGrant,
@@ -404,23 +407,18 @@ function isClientMinted(id: string): boolean {
   return id.startsWith('optimistic-') || SYNTHETIC_REALTIME_ID_PREFIXES.some(prefix => id.startsWith(prefix));
 }
 
-/** The last row read from the history, past the ones this client minted after it. */
-/** A user row's text and files, for telling its copies apart (`openFrameMessageContentKey`). */
-function contentKeyOf(message: ChatMessage): string {
-  return openFrameMessageContentKey(textOfParts(message.parts), message.metadata?.openframeAttachments);
-}
-
 /** The parts and the files of a person's row: no empty text part for a message of files alone. */
 function userRowContent(
   text: string,
   attachments: readonly OpenFrameMessageAttachment[] | undefined,
-): Pick<ChatMessage, 'parts'> & { files: { openframeAttachments?: OpenFrameMessageAttachment[] } } {
+): Pick<ChatMessage, 'parts'> & { files: Pick<ChatMessageMetadata, 'openframeAttachments'> } {
   return {
     parts: text ? [{ type: 'text', text }] : [],
     files: attachments && attachments.length > 0 ? { openframeAttachments: [...attachments] } : {},
   };
 }
 
+/** The last row read from the history, past the ones this client minted after it. */
 function lastPersisted(messages: readonly ChatMessage[]): ChatMessage | undefined {
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     if (!isClientMinted(messages[index].id)) return messages[index];
@@ -830,7 +828,7 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
    * A replayed `MESSAGE_REQUEST` echo of the prompt the thread already holds as its last persisted row. An older user
    * row can lack a stream seq (rows saved before the backend stamped requests), so after a reload the history has the
    * prompt but its seq cannot move the live tail past the echo: the tail replays it. Its twin is the trailing persisted
-   * user row with the same text, when nothing in the thread reached the echo's seq. A new send that repeats an answered
+   * user row with the same text and files, when nothing in the thread reached the echo's seq. A new send that repeats an answered
    * prompt is not one: the answer, stamped with its seq, sits after the older twin. A tail that opened on new messages
    * or finished its replay (`setTailReplaysHistory(false)`) delivers fresh requests.
    *
@@ -838,7 +836,7 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
    * (`createdAt`, the same server side), a fresh repeat later; so a repeat of a stopped prompt whose turn has left the
    * stream is a new send, whatever the tail is doing. The rows the tab minted itself (an optimistic send and its
    * placeholder) are skipped: the prompt they follow is still the trailing persisted one. And a request replays once:
-   * after a match the next same-text echo is a send.
+   * after a match the next echo with the same text and files is a send.
    */
   function isReplayOfTrailingPrompt(
     key: string,
@@ -851,7 +849,8 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
     if (!last || last.role !== 'user' || isClientMinted(last.id)) return false;
     // A direct or system row carries its persisted seq: seq coverage, not text, decides those.
     if (typeof last.metadata?.streamSeq === 'number') return false;
-    if ((last.metadata?.author?.authorType ?? 'user') !== authorType || contentKeyOf(last) !== key) return false;
+    if ((last.metadata?.author?.authorType ?? 'user') !== authorType || openFrameRowContentKey(last) !== key)
+      return false;
     if (messages.some(m => typeof m.metadata?.streamSeq === 'number' && m.metadata.streamSeq >= seq)) return false;
     if (at !== undefined) {
       const written = Date.parse(last.metadata?.createdAt ?? '');
@@ -898,7 +897,10 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
       typeof seq !== 'number' &&
       hasRecentMessage(
         messages,
-        m => m.role === 'user' && (m.metadata?.author?.authorType ?? 'user') === authorType && contentKeyOf(m) === key,
+        m =>
+          m.role === 'user' &&
+          (m.metadata?.author?.authorType ?? 'user') === authorType &&
+          openFrameRowContentKey(m) === key,
         CONTENT_DEDUP_WINDOW,
       )
     ) {
@@ -938,7 +940,7 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
       typeof seq !== 'number' &&
       hasRecentMessage(
         messages,
-        m => m.role === 'user' && m.metadata?.author?.authorType === authorType && contentKeyOf(m) === key,
+        m => m.role === 'user' && m.metadata?.author?.authorType === authorType && openFrameRowContentKey(m) === key,
         CONTENT_DEDUP_WINDOW,
       )
     ) {

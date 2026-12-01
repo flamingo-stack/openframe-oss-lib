@@ -184,12 +184,30 @@ describe('tray summary and notes', () => {
     const notes = screen.getByTestId('openframe-attachment-notes');
     expect(notes).toHaveTextContent("full-diagnostic-bundle.zip Archives can't be sent yet. Attach the files inside");
     expect(notes).toHaveTextContent('mailbox-audit-export.csv Larger than 20 MB');
-    expect(notes).toHaveTextContent('Send is available when 1 file finishes uploading and scanning');
-    expect(notes.textContent).not.toContain('scanning.');
+    // Nothing is being scanned, so the note does not say so.
+    expect(notes).toHaveTextContent('Send is available when 1 file finishes uploading');
+    expect(notes.textContent).not.toContain('scanning');
     expect(notes).toHaveTextContent("2 files won't be sent");
   });
 
-  it('says the chat limit and pluralises the pending note', () => {
+  it('holds Send while the message carries more files than it may, and says how many to remove', () => {
+    const over = Array.from({ length: fae.maxFilesPerMessage + 2 }, (_, index) =>
+      item({ id: `f${index}`, state: 'ready' }),
+    );
+    const summary = summarizeOpenFrameTray(over, fae, 0);
+    expect(summary.sendBlocked).toBe(true);
+    expect(summary.overMessageLimitNote).toBe(
+      `A message can carry up to ${fae.maxFilesPerMessage} files. Remove 2 files to send`,
+    );
+    render(<OpenFrameAttachmentNotes summary={summary} />);
+    expect(screen.getByTestId('openframe-attachment-notes')).toHaveTextContent('Remove 2 files to send');
+
+    const atLimit = summarizeOpenFrameTray(over.slice(0, fae.maxFilesPerMessage), fae, 0);
+    expect(atLimit.sendBlocked).toBe(false);
+    expect(atLimit.overMessageLimitNote).toBeNull();
+  });
+
+  it('says the chat limit and pluralises the pending note, naming the scan once the server reports one', () => {
     const summary = summarizeOpenFrameTray(
       [
         item({ id: '1', state: 'scanning' }),

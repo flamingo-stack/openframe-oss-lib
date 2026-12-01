@@ -3,14 +3,17 @@
  * patch, a refusal, the server's status applied. `useOpenFrameAttachmentUploads` keeps the timers, the requests and the
  * React state, and calls these for every change, so the state machine is tested without rendering.
  *
- *   picked → checks → uploading (%) → scanning → ready
+ *   picked → checks → uploading (%, then none while the server checks it) → [scanning] → ready
  *                 ↘ error (TOO_LARGE, TYPE_NOT_ALLOWED, ARCHIVE_NOT_ALLOWED, MESSAGE_LIMIT, CHAT_LIMIT, BLOCKED, UPLOAD_FAILED)
+ *
+ * `scanning` only when the server says a scan is running: the tile must not claim a scan nobody ran.
  */
 
-import type {
-  OpenFrameAttachmentErrorCode,
-  OpenFrameAttachmentItem,
-  OpenFrameMessageAttachment,
+import {
+  OPENFRAME_UNKNOWN_MEDIA_TYPE,
+  type OpenFrameAttachmentErrorCode,
+  type OpenFrameAttachmentItem,
+  type OpenFrameMessageAttachment,
 } from '../../../chat-protocol/attachment-profiles';
 import {
   type OpenFrameAttachmentServerStatus,
@@ -29,6 +32,8 @@ export interface OpenFrameTrayEntry {
   controller?: AbortController;
   /** When the bytes finished going up: the start of the wait for `ready`. */
   uploadedAt?: number;
+  /** Back from a failed send: the thread still shows it on that send's row, though the server never took it. */
+  restored?: boolean;
 }
 
 /** A file whose bytes are up and that waits for the server's `ready`. */
@@ -44,9 +49,6 @@ export interface OpenFrameReadyAttachment {
   item: OpenFrameAttachmentItem;
 }
 
-/** The type of a file whose type the checks did not settle. */
-const UNKNOWN_MEDIA_TYPE = 'application/octet-stream';
-
 /**
  * A ready file as the sent message carries it (`OpenFrameChatAttachments.onMessageSend`): the server's id, name, type
  * and size. Not the tile's picture: a local preview dies with the tray, the message lives on.
@@ -55,7 +57,12 @@ export function openFrameSentAttachmentOf({
   attachmentId,
   item,
 }: OpenFrameReadyAttachment): OpenFrameMessageAttachment {
-  return { id: attachmentId, name: item.name, mediaType: item.mediaType ?? UNKNOWN_MEDIA_TYPE, size: item.size };
+  return {
+    id: attachmentId,
+    name: item.name,
+    mediaType: item.mediaType ?? OPENFRAME_UNKNOWN_MEDIA_TYPE,
+    size: item.size,
+  };
 }
 
 /** A pick's checks turned into tray items, the entries to keep and the files to upload, in pick order. */
@@ -117,13 +124,18 @@ export function patchOpenFrameItem(
   return items.map(item => (item.id === id ? { ...item, ...update } : item));
 }
 
+/** What refuses a file with `error`. */
+function refusalOf(error: OpenFrameAttachmentErrorCode): Partial<OpenFrameAttachmentItem> {
+  return { state: 'error', error, progress: undefined };
+}
+
 /** Show a file as refused. */
 export function failOpenFrameItem(
   items: readonly OpenFrameAttachmentItem[],
   id: string,
   error: OpenFrameAttachmentErrorCode,
 ): OpenFrameAttachmentItem[] {
-  return patchOpenFrameItem(items, id, { state: 'error', error, progress: undefined });
+  return patchOpenFrameItem(items, id, refusalOf(error));
 }
 
 /** Whether a server status ends the wait for a file (ready, blocked or failed). */
@@ -132,9 +144,9 @@ export function isFinalOpenFrameStatus(status: OpenFrameAttachmentServerStatus):
 }
 
 /**
- * Apply the server's status to a file. Ready keeps the local picture over the server's thumbnail, and the token
- * estimate an earlier status gave when ready does not repeat it; blocked and failed
- * refuse it; a status still in progress only updates the token estimate. Returns `items` itself when nothing changes.
+ * Apply the server's status to a file. Ready keeps the local picture over the server's thumbnail, and the token estimate
+ * an earlier status gave when ready does not repeat it; blocked and failed refuse it; scanning shows the scan; a status
+ * still uploading only updates the token estimate. Returns `items` itself when nothing changes.
  */
 export function applyOpenFrameServerStatus(
   items: readonly OpenFrameAttachmentItem[],
@@ -152,8 +164,37 @@ export function applyOpenFrameServerStatus(
   }
   if (status.state === 'blocked') return failOpenFrameItem(items, id, 'BLOCKED');
   if (status.state === 'failed') return failOpenFrameItem(items, id, status.error ?? 'UPLOAD_FAILED');
-  if (status.tokenEstimate !== undefined) return patchOpenFrameItem(items, id, { tokenEstimate: status.tokenEstimate });
+  const tokens = status.tokenEstimate !== undefined ? { tokenEstimate: status.tokenEstimate } : {};
+  if (status.state === 'scanning') return patchOpenFrameItem(items, id, { state: 'scanning', ...tokens });
+  if (status.tokenEstimate !== undefined) return patchOpenFrameItem(items, id, tokens);
   return items;
+}
+
+/**
+ * Files a send took, back in the tray after it failed. A file the refusal named (`refused`, by server id) comes back
+ * refused with that code; the rest come back as they were, ready.
+ */
+export function restoredOpenFrameItems(
+  back: readonly { attachmentId: string; item: OpenFrameAttachmentItem }[],
+  refused: ReadonlyMap<string, OpenFrameAttachmentErrorCode> | undefined,
+): OpenFrameAttachmentItem[] {
+  return back.map(({ attachmentId, item }) => {
+    const error = refused?.get(attachmentId);
+    return error ? { ...item, ...refusalOf(error) } : item;
+  });
+}
+
+/** The server ids of the files in the tray: a file back from a failed send is the tray's, not the thread's, to count. */
+export function openFrameStagedAttachmentIds(entries: ReadonlyMap<string, OpenFrameTrayEntry>): ReadonlySet<string> {
+  return new Set([...entries.values()].flatMap(({ attachmentId }) => (attachmentId ? [attachmentId] : [])));
+}
+
+/**
+ * The files the chat holds beside the tray: the thread's, less `uncounted` (those back in the tray after a failed send,
+ * and those of a failed send the user then let go, which the server never took).
+ */
+export function openFrameChatFileCount(chatAttachmentIds: readonly string[], uncounted: ReadonlySet<string>): number {
+  return chatAttachmentIds.filter(id => !uncounted.has(id)).length;
 }
 
 /** The files whose bytes are up and that wait for the server's `ready`. */

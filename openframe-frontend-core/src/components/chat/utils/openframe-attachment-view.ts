@@ -136,14 +136,22 @@ export interface OpenFrameTraySummary {
   pendingCount: number;
   /** Refused files, which Send leaves out. */
   erroredCount: number;
-  /** Send waits for the pending files. */
+  /** Send waits for the pending files, and for a message over its file limit or the context left. */
   sendBlocked: boolean;
   /** One note per refused file, in tray order. */
   errorNotes: { id: string; name: string; text: string }[];
-  /** "Send is available when 2 files finish uploading and scanning" while any is pending. */
+  /**
+   * "Send is available when 2 files finish uploading" while any is pending; "… uploading and scanning" once the server
+   * says one is being scanned.
+   */
   pendingNote: string | null;
   /** "1 file won't be sent" while refused files remain. */
   leftOutNote: string | null;
+  /**
+   * The message holds more files than it may carry (a failed send's files came back beside newer picks): Send waits
+   * until some are removed.
+   */
+  overMessageLimitNote: string | null;
   /** The model's tokens the staged files are expected to cost (their estimates; files without one count 0). */
   stagedTokens: number;
   /**
@@ -169,13 +177,15 @@ export function summarizeOpenFrameTray(
   const messageCount = items.length - errored.length;
   const chatCount = chatFileCount + messageCount;
   const pendingCount = items.filter(item => item.state === 'uploading' || item.state === 'scanning').length;
+  const pendingWork = items.some(item => item.state === 'scanning') ? 'uploading and scanning' : 'uploading';
+  const overMessageLimit = messageCount - profile.maxFilesPerMessage;
   return {
     messageCount,
     chatCount,
     counter: `${messageCount}/${profile.maxFilesPerMessage} · ${chatCount}/${profile.maxFilesPerChat} in chat`,
     pendingCount,
     erroredCount: errored.length,
-    sendBlocked: pendingCount > 0 || overContext,
+    sendBlocked: pendingCount > 0 || overContext || overMessageLimit > 0,
     errorNotes: errored.map(item => ({
       id: item.id,
       name: item.name,
@@ -183,9 +193,13 @@ export function summarizeOpenFrameTray(
     })),
     pendingNote:
       pendingCount > 0
-        ? `Send is available when ${files(pendingCount)} ${pendingCount === 1 ? 'finishes' : 'finish'} uploading and scanning`
+        ? `Send is available when ${files(pendingCount)} ${pendingCount === 1 ? 'finishes' : 'finish'} ${pendingWork}`
         : null,
     leftOutNote: errored.length > 0 ? `${files(errored.length)} won't be sent` : null,
+    overMessageLimitNote:
+      overMessageLimit > 0
+        ? `${attachmentErrorNote('MESSAGE_LIMIT', profile)}. Remove ${files(overMessageLimit)} to send`
+        : null,
     stagedTokens,
     overContextNote: !overContext
       ? null

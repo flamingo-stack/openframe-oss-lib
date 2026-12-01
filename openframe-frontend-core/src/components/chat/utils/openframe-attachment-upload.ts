@@ -4,16 +4,21 @@
  */
 
 import type { OpenFrameAttachmentErrorCode } from '../../../chat-protocol/attachment-profiles';
-import type { OpenFrameAttachmentUploader } from '../../../chat-protocol/attachment-uploader';
+import type {
+  OpenFrameAttachmentServerStatus,
+  OpenFrameAttachmentUploader,
+} from '../../../chat-protocol/attachment-uploader';
 import { putFileWithProgress } from '../../../utils/put-file-with-progress';
 import { openFrameUploadErrorCode, openFrameUploadPercent } from './openframe-attachment-tray';
 
 /** What one upload reports. Nothing is reported once its signal is aborted. */
 export interface OpenFrameUploadHandlers {
+  /** The server made the file's draft, under its server id: from here a removed file has a draft to drop. */
+  onCreated: (attachmentId: string) => void;
   /** Whole percents, each value once. */
   onProgress: (percent: number) => void;
-  /** The bytes are up and the server's checks start, under the server id the status reads and the message use. */
-  onUploaded: (attachmentId: string) => void;
+  /** The bytes are up and the server checked them or started to: its answer to `completeUpload`, when it gave one. */
+  onUploaded: (status: OpenFrameAttachmentServerStatus | undefined) => void;
   onFailed: (error: OpenFrameAttachmentErrorCode) => void;
 }
 
@@ -28,6 +33,7 @@ export async function uploadOpenFrameAttachment(
   try {
     const target = await uploader.createUpload({ name: file.name, mediaType, size: file.size }, signal);
     if (signal.aborted) return;
+    handlers.onCreated(target.attachmentId);
     let shown = 0;
     await putFileWithProgress(target.uploadUrl, file, {
       headers: target.uploadHeaders,
@@ -41,9 +47,9 @@ export async function uploadOpenFrameAttachment(
       },
     });
     if (signal.aborted) return;
-    await uploader.completeUpload(target.attachmentId, signal);
+    const status = await uploader.completeUpload(target.attachmentId, signal);
     if (signal.aborted) return;
-    handlers.onUploaded(target.attachmentId);
+    handlers.onUploaded(status || undefined);
   } catch (err) {
     if (signal.aborted) return;
     handlers.onFailed(openFrameUploadErrorCode(err));

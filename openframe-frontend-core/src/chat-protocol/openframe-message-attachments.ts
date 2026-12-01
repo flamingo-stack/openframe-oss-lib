@@ -5,7 +5,8 @@
  * `OpenFrameMessageAttachment`, which the message draws under its bubble.
  */
 
-import type { OpenFrameMessageAttachment } from './attachment-profiles';
+import { OPENFRAME_UNKNOWN_MEDIA_TYPE, type OpenFrameMessageAttachment } from './attachment-profiles';
+import { type ChatMessage, textOfParts } from './chat-message';
 import { isRecord } from './wire-narrow';
 
 /**
@@ -21,9 +22,6 @@ export const MINGO_MESSAGE_ATTACHMENTS_SELECTION = `
             estimatedTokens
           }`;
 
-/** The type of a file whose type the server did not say. */
-const UNKNOWN_MEDIA_TYPE = 'application/octet-stream';
-
 /**
  * A message's files from the wire, in their order. Entries without an id or a name are left out (nothing to open, nothing
  * to show). Anything but an array, or an array of none of them: `undefined`, so a message without files carries no key.
@@ -37,12 +35,29 @@ export function openFrameMessageAttachmentsOf(wire: unknown): OpenFrameMessageAt
       {
         id,
         name: fileName,
-        mediaType: typeof contentType === 'string' && contentType !== '' ? contentType : UNKNOWN_MEDIA_TYPE,
+        mediaType: typeof contentType === 'string' && contentType !== '' ? contentType : OPENFRAME_UNKNOWN_MEDIA_TYPE,
         ...(typeof fileSize === 'number' && Number.isFinite(fileSize) ? { size: fileSize } : {}),
       },
     ];
   });
   return files.length > 0 ? files : undefined;
+}
+
+/** A row's {@link openFrameMessageContentKey}, from its text and its files: what the echo dedupe and the merge share. */
+export function openFrameRowContentKey(message: Pick<ChatMessage, 'parts' | 'metadata'>): string {
+  return openFrameMessageContentKey(textOfParts(message.parts), message.metadata?.openframeAttachments);
+}
+
+/**
+ * The files a thread holds, by server id, each once and in thread order: the row of a failed send and the row of its
+ * resend carry the same files, and they count once against the chat's limit.
+ */
+export function openFrameThreadAttachmentIds(messages: readonly Pick<ChatMessage, 'metadata'>[]): string[] {
+  const ids = new Set<string>();
+  for (const message of messages) {
+    for (const file of message.metadata?.openframeAttachments ?? []) ids.add(file.id);
+  }
+  return [...ids];
 }
 
 /**

@@ -1324,6 +1324,12 @@ function EmbeddableChatInner({
   // OpenFrame attachments: files dropped on the thread join the composer's tray (the composer is a drop zone too).
   const onOpenFrameMessageSend = openframeAttachments?.onMessageSend;
   const onOpenFrameMessageSendFailed = openframeAttachments?.onMessageSendFailed;
+  // The host's tray empties with the composer (`composerKey`, below); read through a ref, so a host that passes a new
+  // function every render does not empty it every render.
+  const onComposerResetRef = useRef(openframeAttachments?.onComposerReset);
+  useEffect(() => {
+    onComposerResetRef.current = openframeAttachments?.onComposerReset;
+  });
   // The context the chat has used, as the token readout shows it; what is left of the budget gates the staged files.
   const usedContextTokens =
     currentContextTokens ?? (currentInputTokens != null ? currentInputTokens + (currentOutputTokens ?? 0) : undefined);
@@ -1402,6 +1408,11 @@ function EmbeddableChatInner({
     mentionKeysRef.current.clear();
     clearAttachments();
   }, [composerKey, clearAttachments]);
+  // Only on a switch (the key only grows from 0 within a mount): a remounted chat starts at 0 again while the host's
+  // tray, which outlives it, is still right.
+  useEffect(() => {
+    if (composerKey !== 0) onComposerResetRef.current?.();
+  }, [composerKey]);
   // The composer on screen, for a failed send to give its context back only to the composer it left (`handleSend`).
   const composerKeyRef = useRef(composerKey);
   useEffect(() => {
@@ -1659,14 +1670,17 @@ function EmbeddableChatInner({
   const messages = hostMessages;
 
   const handleSend = useCallback(
-    (text: string): Promise<boolean> | false => {
+    (text: string, { takesTray = true }: { takesTray?: boolean } = {}): Promise<boolean> | false => {
       // Locked: the disabled editor cannot submit, but a queued Enter or a
       // stale ref call still lands here — refused at the seam, not by luck.
       // `false` keeps the draft (`ChatInputProps.onSend`): nothing went out.
       if (composerLock) return false;
       // The OpenFrame tray is the host's: it moves its ready files into the message (and clears its tray) before the
-      // send, so the bubble and the publish carry them.
-      const sentFiles = onOpenFrameMessageSend?.(text) ?? undefined;
+      // send, so the bubble and the publish carry them. A quick action's canned prompt leaves the tray alone
+      // (`takesTray: false`): it passes none of Send's gates, and taking the tray cancels the uploads still running.
+      const sentFiles = takesTray ? (onOpenFrameMessageSend?.(text) ?? undefined) : undefined;
+      // Why the send failed, when the engine says (`onSendFailed`), for the host to show the file its server refused.
+      let sendFailure: unknown;
       // What the send takes from the composer, for a failed send to put back (below).
       const sentContext = contextItems;
       const sentMentionKeys = new Set(mentionKeysRef.current);
@@ -1680,12 +1694,20 @@ function EmbeddableChatInner({
       const sent = sendMessage(text, {
         ...(readyAttachments.length > 0 ? { attachments: readyAttachments } : {}),
         ...(contextItems.length > 0 ? { contextItems } : {}),
-        ...(sentFiles && sentFiles.length > 0 ? { openframeAttachments: sentFiles } : {}),
+        ...(sentFiles && sentFiles.length > 0
+          ? {
+              openframeAttachments: sentFiles,
+              onSendFailed: (error: unknown) => {
+                sendFailure = error;
+              },
+            }
+          : {}),
       })
         .then(
           result => result !== false,
           (err: unknown) => {
             console.error('[EmbeddableChat] handleSend failed:', err);
+            sendFailure = err;
             return false;
           },
         )
@@ -1696,10 +1718,11 @@ function EmbeddableChatInner({
           // mention chips need their keys and items back before they land. Only
           // where the composer will restore: the same composer (no conversation
           // switch since), its box still empty.
-          const restores =
-            !ok && composerKeyRef.current === sentComposerKey && (chatInputRef.current?.getValue() ?? '') === '';
-          // The files the host handed over come back with the draft, into its tray.
-          if (restores && sentFiles && sentFiles.length > 0) onOpenFrameMessageSendFailed?.(sentFiles);
+          const sameComposer = !ok && composerKeyRef.current === sentComposerKey;
+          const restores = sameComposer && (chatInputRef.current?.getValue() ?? '') === '';
+          // The files the host handed over go back into its tray on the same composer, typed over or not: they hang on
+          // nothing in the box, and a send with files can take long enough for the user to start the next message.
+          if (sameComposer && sentFiles && sentFiles.length > 0) onOpenFrameMessageSendFailed?.(sentFiles, sendFailure);
           if (restores && sentContext.length > 0) {
             for (const key of sentMentionKeys) mentionKeysRef.current.add(key);
             setContextItems(prev => {
@@ -2718,7 +2741,7 @@ function EmbeddableChatInner({
             quickActions={mingoWelcome?.quickActions?.map(action => ({
               ...action,
               onClick: () => {
-                void handleSend(action.prompt ?? action.label);
+                void handleSend(action.prompt ?? action.label, { takesTray: false });
                 action.onClick?.();
                 focusComposer();
               },
@@ -2750,7 +2773,7 @@ function EmbeddableChatInner({
             quickActions={guideQuickActions}
             // A quick action sends its prompt at once.
             onQuickAction={action => {
-              void handleSend(action.prompt ?? action.label);
+              void handleSend(action.prompt ?? action.label, { takesTray: false });
               focusComposer();
             }}
           >
@@ -2798,7 +2821,7 @@ function EmbeddableChatInner({
   // page's topic, drawn by the one row (`MingoQuickActionWall`, which keeps the topic stamp on a page with none).
   const sendQuickAction = (prompt: string) => {
     if (onQuickActionSend) onQuickActionSend(prompt);
-    else void handleSend(prompt);
+    else void handleSend(prompt, { takesTray: false });
     focusComposer();
   };
   const composerQuickActions: MingoQuickAction[] =

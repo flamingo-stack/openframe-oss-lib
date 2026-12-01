@@ -1,7 +1,7 @@
 /**
  * The OpenFrame uploader's states: a checked file asks the host for an upload URL, goes up with progress, waits on the
- * server's status and ends ready, blocked or failed; refusals never reach the host; remove cancels; send takes the
- * ready files.
+ * server's status and ends ready, blocked or failed; refusals never reach the host; remove cancels and drops the draft
+ * on the server; send takes the ready files; a failed send brings them back, refused where the server named them.
  */
 
 import { act, renderHook, waitFor } from '@testing-library/react';
@@ -43,9 +43,11 @@ function fakeUploader() {
       });
     }),
     completeUpload: vi.fn<OpenFrameAttachmentUploader['completeUpload']>(() => Promise.resolve()),
+    // Until the test says otherwise the server is still checking the file: no scan, no answer yet.
     getStatuses: vi.fn<OpenFrameAttachmentUploader['getStatuses']>(ids =>
-      Promise.resolve(ids.map(id => statuses.get(id) ?? { attachmentId: id, state: 'scanning' })),
+      Promise.resolve(ids.map(id => statuses.get(id) ?? { attachmentId: id, state: 'uploading' })),
     ),
+    deleteUpload: vi.fn<NonNullable<OpenFrameAttachmentUploader['deleteUpload']>>(() => Promise.resolve()),
   };
   const setStatus = (status: OpenFrameAttachmentServerStatus) => statuses.set(status.attachmentId, status);
   return { uploader, setStatus };
@@ -53,13 +55,13 @@ function fakeUploader() {
 
 function setup(
   uploader: OpenFrameAttachmentUploader,
-  options: { profile?: OpenFrameAttachmentProfile; chatFileCount?: number; statusMaxWaitMs?: number } = {},
+  options: { profile?: OpenFrameAttachmentProfile; chatAttachmentIds?: string[]; statusMaxWaitMs?: number } = {},
 ) {
   return renderHook(() =>
     useOpenFrameAttachmentUploads({
       profile: options.profile ?? OPENFRAME_MINGO_ATTACHMENT_PROFILE,
       uploader,
-      chatFileCount: options.chatFileCount ?? 0,
+      chatAttachmentIds: options.chatAttachmentIds ?? [],
       statusPollMs: 5,
       statusMaxWaitMs: options.statusMaxWaitMs,
     }),
@@ -76,7 +78,7 @@ afterEach(() => {
 });
 
 describe('useOpenFrameAttachmentUploads', () => {
-  it('takes a checked file through uploading and scanning to ready, with its token estimate', async () => {
+  it('takes a checked file through uploading to ready, with its token estimate, never claiming a scan', async () => {
     const { uploader, setStatus } = fakeUploader();
     let finishPut: () => void = () => {};
     put.mockImplementation((_url, _file, options) => {
@@ -107,15 +109,36 @@ describe('useOpenFrameAttachmentUploads', () => {
     expect(uploader.completeUpload).not.toHaveBeenCalled();
 
     act(() => finishPut());
-    await waitFor(() => expect(result.current.items[0]?.state).toBe('scanning'));
-    expect(uploader.completeUpload).toHaveBeenCalledWith('att_1', expect.any(AbortSignal));
+    await waitFor(() => expect(uploader.completeUpload).toHaveBeenCalledWith('att_1', expect.any(AbortSignal)));
     await waitFor(() => expect(uploader.getStatuses).toHaveBeenCalledWith(['att_1'], expect.any(AbortSignal)));
+    // The bytes are up and the server has not answered: still uploading, without a percent, and Send still waits.
+    expect(result.current.items[0]).toMatchObject({ state: 'uploading', progress: undefined });
+    expect(result.current.pending).toBe(true);
 
     setStatus({ attachmentId: 'att_1', state: 'ready', tokenEstimate: 2600 });
     await waitFor(() => expect(result.current.items[0]?.state).toBe('ready'));
     expect(result.current.items[0]).toMatchObject({ tokenEstimate: 2600, thumbnailUrl: 'blob:preview' });
     expect(result.current.ready.map(r => r.attachmentId)).toEqual(['att_1']);
     expect(result.current.pending).toBe(false);
+  });
+
+  it("takes complete's answer that the file is ready, with no status read", async () => {
+    const { uploader } = fakeUploader();
+    uploader.completeUpload.mockResolvedValue({ attachmentId: 'att_1', state: 'ready', tokenEstimate: 9 });
+    const { result } = setup(uploader);
+    act(() => result.current.addFiles([text()]));
+    await waitFor(() => expect(result.current.items[0]).toMatchObject({ state: 'ready', tokenEstimate: 9 }));
+    expect(uploader.getStatuses).not.toHaveBeenCalled();
+  });
+
+  it('shows scanning only while the server says a scan is running', async () => {
+    const { uploader, setStatus } = fakeUploader();
+    setStatus({ attachmentId: 'att_1', state: 'scanning' });
+    const { result } = setup(uploader);
+    act(() => result.current.addFiles([text()]));
+    await waitFor(() => expect(result.current.items[0]?.state).toBe('scanning'));
+    setStatus({ attachmentId: 'att_1', state: 'ready' });
+    await waitFor(() => expect(result.current.items[0]?.state).toBe('ready'));
   });
 
   it('refuses a file the checks reject without asking the host', async () => {
@@ -200,6 +223,70 @@ describe('useOpenFrameAttachmentUploads', () => {
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:preview');
   });
 
+  it('drops the draft on the server when a file is removed after the server made it, even mid-upload', async () => {
+    const { uploader } = fakeUploader();
+    put.mockImplementation(() => new Promise(() => {}));
+    const { result } = setup(uploader);
+    act(() => result.current.addFiles([text()]));
+    await waitFor(() => expect(put).toHaveBeenCalled());
+    act(() => result.current.remove(result.current.items[0]?.id ?? ''));
+    expect(uploader.deleteUpload).toHaveBeenCalledWith('att_1');
+  });
+
+  it('lets go of the pictures of files that leave for good, and keeps those a failed send can bring back', async () => {
+    const { uploader, setStatus } = fakeUploader();
+    setStatus({ attachmentId: 'att_1', state: 'ready' });
+    const { result } = setup(uploader);
+    act(() => result.current.addFiles([png()]));
+    await waitFor(() => expect(result.current.items[0]?.state).toBe('ready'));
+    act(() => {
+      result.current.takeForSend();
+    });
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+
+    vi.mocked(URL.createObjectURL).mockReturnValueOnce('blob:dropped');
+    put.mockImplementation(() => new Promise(() => {}));
+    act(() => result.current.addFiles([png('other.png')]));
+    await waitFor(() => expect(result.current.items).toHaveLength(1));
+    act(() => result.current.clear());
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:dropped');
+    expect(URL.revokeObjectURL).not.toHaveBeenCalledWith('blob:preview');
+  });
+
+  it('drops the draft on the server when a file whose bytes are up is removed', async () => {
+    const { uploader, setStatus } = fakeUploader();
+    setStatus({ attachmentId: 'att_1', state: 'ready' });
+    const { result } = setup(uploader);
+    act(() => result.current.addFiles([text()]));
+    await waitFor(() => expect(result.current.items[0]?.state).toBe('ready'));
+    act(() => result.current.remove(result.current.items[0]?.id ?? ''));
+    expect(uploader.deleteUpload).toHaveBeenCalledWith('att_1');
+    expect(result.current.items).toEqual([]);
+  });
+
+  it('removes the file from the tray when the server does not drop its draft', async () => {
+    const { uploader, setStatus } = fakeUploader();
+    uploader.deleteUpload.mockRejectedValue(new Error('network'));
+    setStatus({ attachmentId: 'att_1', state: 'ready' });
+    const { result } = setup(uploader);
+    act(() => result.current.addFiles([text()]));
+    await waitFor(() => expect(result.current.items[0]?.state).toBe('ready'));
+    act(() => result.current.remove(result.current.items[0]?.id ?? ''));
+    await waitFor(() => expect(uploader.deleteUpload).toHaveBeenCalledTimes(1));
+    expect(result.current.items).toEqual([]);
+  });
+
+  it('removes a file whose host cannot drop drafts', async () => {
+    const { uploader, setStatus } = fakeUploader();
+    const { deleteUpload: _unused, ...withoutDelete } = uploader;
+    setStatus({ attachmentId: 'att_1', state: 'ready' });
+    const { result } = setup(withoutDelete);
+    act(() => result.current.addFiles([text()]));
+    await waitFor(() => expect(result.current.items[0]?.state).toBe('ready'));
+    act(() => result.current.remove(result.current.items[0]?.id ?? ''));
+    expect(result.current.items).toEqual([]);
+  });
+
   it('uploads three files at a time', async () => {
     const { uploader } = fakeUploader();
     put.mockImplementation(() => new Promise(() => {}));
@@ -224,9 +311,86 @@ describe('useOpenFrameAttachmentUploads', () => {
 
   it('counts the files sent before against the chat limit', async () => {
     const { uploader } = fakeUploader();
-    const { result } = setup(uploader, { chatFileCount: OPENFRAME_MINGO_ATTACHMENT_PROFILE.maxFilesPerChat });
+    const held = Array.from(
+      { length: OPENFRAME_MINGO_ATTACHMENT_PROFILE.maxFilesPerChat },
+      (_, index) => `sent_${index}`,
+    );
+    const { result } = setup(uploader, { chatAttachmentIds: held });
+    expect(result.current.chatFileCount).toBe(held.length);
     act(() => result.current.addFiles([text()]));
     await waitFor(() => expect(result.current.items[0]?.error).toBe('CHAT_LIMIT'));
+  });
+
+  it("counts a file back from a failed send once, as the tray's, though its row is still in the thread", async () => {
+    const { uploader, setStatus } = fakeUploader();
+    setStatus({ attachmentId: 'att_1', state: 'ready' });
+    const thread: { ids: string[] } = { ids: ['old_1'] };
+    const { result, rerender } = renderHook(() =>
+      useOpenFrameAttachmentUploads({
+        profile: OPENFRAME_MINGO_ATTACHMENT_PROFILE,
+        uploader,
+        chatAttachmentIds: thread.ids,
+        statusPollMs: 5,
+      }),
+    );
+    act(() => result.current.addFiles([text()]));
+    await waitFor(() => expect(result.current.items[0]?.state).toBe('ready'));
+    act(() => {
+      result.current.takeForSend();
+    });
+    // The failed send's row keeps its file in the thread, and the file comes back into the tray.
+    thread.ids = ['old_1', 'att_1'];
+    rerender();
+    act(() => result.current.restore([{ id: 'att_1', name: 'notes.txt', mediaType: 'text/plain' }]));
+    expect(result.current.chatFileCount).toBe(1);
+    expect(result.current.items).toHaveLength(1);
+  });
+
+  it('drops the drafts of every staged file when the conversation changes, not of the files a send took', async () => {
+    const { uploader, setStatus } = fakeUploader();
+    setStatus({ attachmentId: 'att_1', state: 'ready' });
+    setStatus({ attachmentId: 'att_2', state: 'ready' });
+    const { result } = setup(uploader);
+    act(() => result.current.addFiles([text('sent.txt')]));
+    await waitFor(() => expect(result.current.items[0]?.state).toBe('ready'));
+    act(() => {
+      result.current.takeForSend();
+    });
+    act(() => result.current.addFiles([text('staged.txt')]));
+    await waitFor(() => expect(result.current.items[0]?.state).toBe('ready'));
+
+    act(() => result.current.clear());
+    expect(uploader.deleteUpload).toHaveBeenCalledTimes(1);
+    expect(uploader.deleteUpload).toHaveBeenCalledWith('att_2');
+    expect(result.current.items).toEqual([]);
+  });
+
+  it('drops a pick still being checked when the conversation changes', async () => {
+    const { uploader } = fakeUploader();
+    const { result } = setup(uploader);
+    act(() => {
+      result.current.addFiles([text()]);
+      result.current.clear();
+    });
+    await act(async () => {
+      await new Promise(resolve => setTimeout(resolve, 20));
+    });
+    expect(result.current.items).toEqual([]);
+    expect(uploader.createUpload).not.toHaveBeenCalled();
+  });
+
+  it('drops the draft of a file the server refused when a send empties the tray', async () => {
+    const { uploader, setStatus } = fakeUploader();
+    setStatus({ attachmentId: 'att_1', state: 'ready' });
+    setStatus({ attachmentId: 'att_2', state: 'failed', error: 'TYPE_NOT_ALLOWED' });
+    const { result } = setup(uploader);
+    act(() => result.current.addFiles([text('ok.txt'), text('bad.txt')]));
+    await waitFor(() => expect(result.current.items.map(item => item.state)).toEqual(['ready', 'error']));
+    act(() => {
+      result.current.takeForSend();
+    });
+    expect(uploader.deleteUpload).toHaveBeenCalledWith('att_2');
+    expect(uploader.deleteUpload).not.toHaveBeenCalledWith('att_1');
   });
 
   it('hands the ready files to the send and empties the tray', async () => {
@@ -241,6 +405,8 @@ describe('useOpenFrameAttachmentUploads', () => {
     });
     expect(taken.map(t => [t.attachmentId, t.item.name])).toEqual([['att_1', 'ok.txt']]);
     expect(result.current.items).toEqual([]);
+    // The message carries them: nothing is dropped on the server.
+    expect(uploader.deleteUpload).not.toHaveBeenCalled();
   });
 
   it('puts the files of a failed send back, ready, and sends them again', async () => {
@@ -286,6 +452,87 @@ describe('useOpenFrameAttachmentUploads', () => {
 
     act(() => result.current.restore([{ id: 'att_1', name: 'first.txt', mediaType: 'text/plain' }]));
     expect(result.current.items.map(item => item.name)).toEqual(['first.txt']);
+  });
+
+  it('brings back a file the refusal of a send named as refused, with its code, and the rest ready', async () => {
+    const { uploader, setStatus } = fakeUploader();
+    setStatus({ attachmentId: 'att_1', state: 'ready' });
+    setStatus({ attachmentId: 'att_2', state: 'ready' });
+    const { result } = setup(uploader);
+    act(() => result.current.addFiles([text('kept.txt'), text('gone.txt')]));
+    await waitFor(() => expect(result.current.ready).toHaveLength(2));
+    act(() => {
+      result.current.takeForSend();
+    });
+
+    act(() =>
+      result.current.restore(
+        [
+          { id: 'att_1', name: 'kept.txt', mediaType: 'text/plain' },
+          { id: 'att_2', name: 'gone.txt', mediaType: 'text/plain' },
+        ],
+        new Map([['att_2', 'UPLOAD_FAILED']]),
+      ),
+    );
+    expect(result.current.items).toEqual([
+      expect.objectContaining({ name: 'kept.txt', state: 'ready' }),
+      expect.objectContaining({ name: 'gone.txt', state: 'error', error: 'UPLOAD_FAILED' }),
+    ]);
+    expect(result.current.ready.map(r => r.attachmentId)).toEqual(['att_1']);
+  });
+
+  it("stops counting a failed send's file the user lets go, though its row stays in the thread", async () => {
+    const { uploader, setStatus } = fakeUploader();
+    setStatus({ attachmentId: 'att_1', state: 'ready' });
+    const thread: { ids: string[] } = { ids: [] };
+    const { result, rerender } = renderHook(() =>
+      useOpenFrameAttachmentUploads({
+        profile: OPENFRAME_MINGO_ATTACHMENT_PROFILE,
+        uploader,
+        chatAttachmentIds: thread.ids,
+        statusPollMs: 5,
+      }),
+    );
+    act(() => result.current.addFiles([text()]));
+    await waitFor(() => expect(result.current.items[0]?.state).toBe('ready'));
+    act(() => {
+      result.current.takeForSend();
+    });
+    thread.ids = ['att_1'];
+    rerender();
+    act(() => result.current.restore([{ id: 'att_1', name: 'notes.txt', mediaType: 'text/plain' }]));
+    act(() => result.current.remove(result.current.items[0]?.id ?? ''));
+    // Once the server dropped the draft, which proves it never took the file.
+    await waitFor(() => expect(result.current.chatFileCount).toBe(0));
+  });
+
+  it("keeps counting a failed send's file the server would not drop: the send may have reached it", async () => {
+    const { uploader, setStatus } = fakeUploader();
+    uploader.deleteUpload.mockRejectedValue(new Error('Sent attachments cannot be deleted as drafts'));
+    setStatus({ attachmentId: 'att_1', state: 'ready' });
+    const thread: { ids: string[] } = { ids: [] };
+    const { result, rerender } = renderHook(() =>
+      useOpenFrameAttachmentUploads({
+        profile: OPENFRAME_MINGO_ATTACHMENT_PROFILE,
+        uploader,
+        chatAttachmentIds: thread.ids,
+        statusPollMs: 5,
+      }),
+    );
+    act(() => result.current.addFiles([text()]));
+    await waitFor(() => expect(result.current.items[0]?.state).toBe('ready'));
+    act(() => {
+      result.current.takeForSend();
+    });
+    thread.ids = ['att_1'];
+    rerender();
+    act(() => result.current.restore([{ id: 'att_1', name: 'notes.txt', mediaType: 'text/plain' }]));
+    act(() => result.current.remove(result.current.items[0]?.id ?? ''));
+    await waitFor(() => expect(uploader.deleteUpload).toHaveBeenCalledWith('att_1'));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(result.current.chatFileCount).toBe(1);
   });
 
   it('ignores files it did not take for a send', () => {

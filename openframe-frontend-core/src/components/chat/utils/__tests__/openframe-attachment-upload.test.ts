@@ -31,6 +31,7 @@ const target = () =>
 
 function handlers() {
   return {
+    onCreated: vi.fn<OpenFrameUploadHandlers['onCreated']>(),
     onProgress: vi.fn<OpenFrameUploadHandlers['onProgress']>(),
     onUploaded: vi.fn<OpenFrameUploadHandlers['onUploaded']>(),
     onFailed: vi.fn<OpenFrameUploadHandlers['onFailed']>(),
@@ -40,7 +41,18 @@ function handlers() {
 afterEach(() => put.mockReset());
 
 describe('uploadOpenFrameAttachment', () => {
-  it('asks for the upload URL, PUTs with its headers, reports each percent once, then the server id', async () => {
+  it("hands on the server's answer to complete when it gave one", async () => {
+    put.mockResolvedValue(undefined);
+    const ready = { attachmentId: 'att_1', state: 'ready' as const, tokenEstimate: 12 };
+    const h = handlers();
+    const host = { ...uploader(vi.fn(target)), completeUpload: vi.fn(() => Promise.resolve(ready)) };
+
+    await uploadOpenFrameAttachment(file, 'text/plain', host, new AbortController().signal, h);
+
+    expect(h.onUploaded).toHaveBeenCalledWith(ready);
+  });
+
+  it('asks for the upload URL, PUTs with its headers, reports the server id and each percent once, then the bytes up', async () => {
     put.mockImplementation((_, __, options) => {
       for (const fraction of [0.1, 0.105, 0.5, 1]) options?.onProgress?.(fraction);
       return Promise.resolve();
@@ -56,7 +68,8 @@ describe('uploadOpenFrameAttachment', () => {
     );
     expect(put).toHaveBeenCalledWith('https://storage.test/1', file, expect.objectContaining({ headers: { a: 'b' } }));
     expect(h.onProgress.mock.calls.map(([percent]) => percent)).toEqual([10, 50, 99]);
-    expect(h.onUploaded).toHaveBeenCalledWith('att_1');
+    expect(h.onCreated).toHaveBeenCalledWith('att_1');
+    expect(h.onUploaded).toHaveBeenCalledWith(undefined);
     expect(h.onFailed).not.toHaveBeenCalled();
   });
 

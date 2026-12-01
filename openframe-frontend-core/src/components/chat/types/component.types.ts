@@ -501,10 +501,18 @@ export interface OpenFrameChatAttachments extends OpenFrameComposerAttachments {
    */
   onMessageSend?: (text: string) => readonly OpenFrameMessageAttachment[] | void;
   /**
-   * The send failed and the composer put the draft back: these are the files `onMessageSend` returned for it. The host
-   * puts them back in its tray (`useOpenFrameAttachmentUploads().restore`), so they go with the draft when it is resent.
+   * The send failed on the composer it left (no conversation switch since), whatever the box holds now: these are the
+   * files `onMessageSend` returned for it. The host puts them back in its tray (`useOpenFrameAttachmentUploads().restore`)
+   * for the next send. `error`: why it failed, when the chat was told (`UnifiedSendMessageOptions.onSendFailed`), so the
+   * host can show the files its server refused (`MingoUserError.errors`, each with its `attachmentId`).
    */
-  onMessageSendFailed?: (files: readonly OpenFrameMessageAttachment[]) => void;
+  onMessageSendFailed?: (files: readonly OpenFrameMessageAttachment[], error?: unknown) => void;
+  /**
+   * The conversation changed (another dialog, a new chat, the mode): the composer dropped its draft, and the host
+   * empties its tray too (`useOpenFrameAttachmentUploads().clear`), so files staged for one chat never go out in
+   * another. Not called while a new chat's first send names it.
+   */
+  onComposerReset?: () => void;
 }
 
 export interface ChatInputProps extends Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'onSubmit'> {

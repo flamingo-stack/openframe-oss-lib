@@ -132,7 +132,7 @@ describe('ChatInput with openframeAttachments (Fae)', () => {
     fireEvent.keyDown(editor, { key: 'Enter' });
     expect(onSend).not.toHaveBeenCalled();
     expect(screen.getByTestId('openframe-attachment-notes')).toHaveTextContent(
-      'Send is available when 1 file finishes uploading and scanning',
+      'Send is available when 1 file finishes uploading',
     );
   });
 

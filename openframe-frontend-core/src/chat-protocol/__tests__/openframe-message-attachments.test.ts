@@ -1,6 +1,7 @@
 /**
  * The files an OpenFrame message carries, read from the wire: the history query asks for them only on request, the
- * read keeps what can be shown, and the live MESSAGE_REQUEST / DIRECT_MESSAGE chunks carry them to the reducer.
+ * read keeps what can be shown, and the live MESSAGE_REQUEST / DIRECT_MESSAGE chunks carry them to the reducer. A send
+ * with files asks which file a refusal is about, and the refusal is thrown with it.
  */
 
 import { readFileSync } from 'node:fs';
@@ -12,7 +13,9 @@ import {
   MINGO_MESSAGES_QUERY,
   MINGO_SEND_MESSAGE_MUTATION,
   MINGO_SEND_MESSAGE_WITH_FILES_MUTATION,
+  MingoUserError,
   mingoMessagesQuery,
+  throwOnUserErrors,
 } from '../mingo-graphql';
 import { openFrameMessageAttachmentsOf, openFrameMessageContentKey } from '../openframe-message-attachments';
 import type { ChatParticipantChunk } from '../ui-chunks';
@@ -69,6 +72,48 @@ describe('the send with files', () => {
     expect(errors(base, MINGO_SEND_MESSAGE_WITH_FILES_MUTATION).length).toBeGreaterThan(0);
     expect(MINGO_SEND_MESSAGE_MUTATION).not.toMatch(/ticketAttachmentReceipt/);
     expect(errors(base, MINGO_SEND_MESSAGE_MUTATION)).toEqual([]);
+  });
+
+  it('asks which file a refusal is about, and the plain send does not', () => {
+    expect(MINGO_SEND_MESSAGE_WITH_FILES_MUTATION).toMatch(/userErrors \{ field message code attachmentId \}/);
+    expect(MINGO_SEND_MESSAGE_MUTATION).not.toMatch(/attachmentId/);
+  });
+});
+
+describe('throwOnUserErrors', () => {
+  it('throws the first refusal with its message, code and file', () => {
+    let thrown: unknown;
+    try {
+      throwOnUserErrors({
+        userErrors: [
+          { message: 'Attachment not found', code: 'NOT_FOUND', attachmentId: 'att_2' },
+          { message: 'second', code: 'CHAT_LIMIT' },
+        ],
+      });
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(MingoUserError);
+    expect(thrown).toBeInstanceOf(Error);
+    expect(thrown).toMatchObject({ message: 'Attachment not found', code: 'NOT_FOUND', attachmentId: 'att_2' });
+    expect((thrown as MingoUserError).errors.map(entry => entry.message)).toEqual(['Attachment not found', 'second']);
+  });
+
+  it('leaves out a code and a file the server did not give', () => {
+    let thrown: MingoUserError | undefined;
+    try {
+      throwOnUserErrors({ userErrors: [{ message: 'No', code: null, attachmentId: null }] });
+    } catch (error) {
+      thrown = error as MingoUserError;
+    }
+    expect(thrown?.message).toBe('No');
+    expect(thrown?.code).toBeUndefined();
+    expect(thrown?.attachmentId).toBeUndefined();
+  });
+
+  it('does not throw without a refusal', () => {
+    expect(() => throwOnUserErrors({ userErrors: [] })).not.toThrow();
+    expect(() => throwOnUserErrors(null)).not.toThrow();
   });
 });
 

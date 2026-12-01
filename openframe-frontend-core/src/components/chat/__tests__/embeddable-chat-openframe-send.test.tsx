@@ -1,13 +1,14 @@
 /**
  * EmbeddableChat sends an OpenFrame message with its files: the host's `onMessageSend` hands over the ready files
- * before the send, and they ride on `sendMessage` as `openframeAttachments`, the text empty for files alone. The staged
- * files' token estimates are gated against what is left of the chat's context.
+ * before the send, and they ride on `sendMessage` as `openframeAttachments`, the text empty for files alone. A failed
+ * send hands them back with the reason, a quick action leaves the tray alone, and a switched conversation empties it.
+ * The staged files' token estimates are gated against what is left of the chat's context.
  */
 
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../utils/embed-authed-fetch', async importOriginal => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -95,9 +96,8 @@ function createState(overrides: Partial<UnifiedChatState>): UnifiedChatState {
   };
 }
 
-function renderPanel(state: UnifiedChatState, files: OpenFrameChatAttachments) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+function panel(state: UnifiedChatState, files: OpenFrameChatAttachments, client: QueryClient) {
+  return (
     <QueryClientProvider client={client}>
       <ChatRuntimeContext.Provider value={runtime}>
         <DialogPrimitive.Root open>
@@ -108,12 +108,23 @@ function renderPanel(state: UnifiedChatState, files: OpenFrameChatAttachments) {
               defaultActiveMode="mingo"
               showInternalTrigger={false}
               openframeAttachments={files}
+              mingoWelcome={{ quickActions: [{ id: 'patching', label: 'Patching', prompt: 'What needs patching?' }] }}
             />
           </ChatEngineProvider>
         </DialogPrimitive.Root>
       </ChatRuntimeContext.Provider>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+}
+
+function renderPanel(state: UnifiedChatState, files: OpenFrameChatAttachments) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const view = render(panel(state, files, client));
+  return {
+    ...view,
+    rerenderPanel: (next: UnifiedChatState, nextFiles: OpenFrameChatAttachments) =>
+      view.rerender(panel(next, nextFiles, client)),
+  };
 }
 
 function attachments(over: Partial<OpenFrameChatAttachments> = {}): OpenFrameChatAttachments {
@@ -130,6 +141,10 @@ function attachments(over: Partial<OpenFrameChatAttachments> = {}): OpenFrameCha
 const sendButton = () => screen.getByRole('button', { name: 'Send message' });
 
 describe('EmbeddableChat with OpenFrame files', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it('takes the ready files from the host before the send, and sends them with an empty text', () => {
     const order: string[] = [];
     const sendMessage = vi.fn<UnifiedChatState['sendMessage']>(() => {
@@ -146,7 +161,7 @@ describe('EmbeddableChat with OpenFrame files', () => {
 
     expect(order).toEqual(['take', 'send']);
     expect(onMessageSend).toHaveBeenCalledWith('');
-    expect(sendMessage).toHaveBeenCalledWith('', { openframeAttachments: [SENT] });
+    expect(sendMessage).toHaveBeenCalledWith('', { openframeAttachments: [SENT], onSendFailed: expect.any(Function) });
   });
 
   it('hands the files back to the host when the send fails and the draft comes back', async () => {
@@ -156,7 +171,72 @@ describe('EmbeddableChat with OpenFrame files', () => {
       attachments({ onMessageSend: () => [SENT], onMessageSendFailed }),
     );
     fireEvent.click(sendButton());
-    await waitFor(() => expect(onMessageSendFailed).toHaveBeenCalledWith([SENT]));
+    await waitFor(() => expect(onMessageSendFailed).toHaveBeenCalledWith([SENT], undefined));
+  });
+
+  it('hands the files back when the send fails after the user started typing the next message', async () => {
+    const onMessageSendFailed = vi.fn<NonNullable<OpenFrameChatAttachments['onMessageSendFailed']>>();
+    let fail: (sent: boolean) => void = () => {};
+    const sendMessage = vi.fn<UnifiedChatState['sendMessage']>(
+      () =>
+        new Promise<boolean>(resolve => {
+          fail = resolve;
+        }),
+    );
+    renderPanel(createState({ sendMessage }), attachments({ onMessageSend: () => [SENT], onMessageSendFailed }));
+    fireEvent.click(sendButton());
+    const editor = screen.getByRole('textbox');
+    editor.textContent = 'next';
+    fireEvent.input(editor);
+    fail(false);
+    await waitFor(() => expect(onMessageSendFailed).toHaveBeenCalledWith([SENT], undefined));
+  });
+
+  it('hands the host the reason the send failed, with its files', async () => {
+    const refusal = new Error('Attachment not found');
+    const onMessageSendFailed = vi.fn<NonNullable<OpenFrameChatAttachments['onMessageSendFailed']>>();
+    const sendMessage = vi.fn<UnifiedChatState['sendMessage']>((_text, options) => {
+      options?.onSendFailed?.(refusal);
+      return Promise.resolve(false);
+    });
+    renderPanel(createState({ sendMessage }), attachments({ onMessageSend: () => [SENT], onMessageSendFailed }));
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(onMessageSendFailed).toHaveBeenCalledWith([SENT], refusal));
+  });
+
+  it("hands the host a rejected send's error, with its files", async () => {
+    const rejection = new Error('network');
+    const onMessageSendFailed = vi.fn<NonNullable<OpenFrameChatAttachments['onMessageSendFailed']>>();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    renderPanel(
+      createState({ sendMessage: () => Promise.reject(rejection) }),
+      attachments({ onMessageSend: () => [SENT], onMessageSendFailed }),
+    );
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(onMessageSendFailed).toHaveBeenCalledWith([SENT], rejection));
+  });
+
+  it('sends a quick action without taking the tray', () => {
+    const sendMessage = vi.fn<UnifiedChatState['sendMessage']>(() => Promise.resolve());
+    const onMessageSend = vi.fn<NonNullable<OpenFrameChatAttachments['onMessageSend']>>(() => [SENT]);
+    // The welcome lays out its chips by the panel's width.
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1400);
+    renderPanel(
+      createState({ sendMessage, messages: [], dialogs: [], activeDialogId: null }),
+      attachments({ onMessageSend }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Patching' }));
+    expect(sendMessage).toHaveBeenCalledWith('What needs patching?', {});
+    expect(onMessageSend).not.toHaveBeenCalled();
+  });
+
+  it('asks the host to empty its tray when the conversation switches, not when the chat mounts', () => {
+    const onComposerReset = vi.fn();
+    const files = attachments({ onComposerReset });
+    const { rerenderPanel } = renderPanel(createState({}), files);
+    expect(onComposerReset).not.toHaveBeenCalled();
+    rerenderPanel(createState({ activeDialogId: 'd-2' }), files);
+    expect(onComposerReset).toHaveBeenCalledTimes(1);
   });
 
   it('keeps the files with the message when the send goes through', async () => {

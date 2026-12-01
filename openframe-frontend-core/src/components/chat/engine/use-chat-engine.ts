@@ -1404,9 +1404,11 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
             return false;
           }
         }
-        const sent = await port.publish(text, { ...sendOptions, dialogId: targetDialogId });
+        const { onSendFailed: _onSendFailed, ...publishOptions } = sendOptions;
+        const sent = await port.publish(text, { ...publishOptions, dialogId: targetDialogId });
         return sent !== false;
       } catch (err) {
+        sendOptions.onSendFailed?.(err);
         const failure = failureText(err);
         store.mutate(key, r => {
           r.setPhase('idle');

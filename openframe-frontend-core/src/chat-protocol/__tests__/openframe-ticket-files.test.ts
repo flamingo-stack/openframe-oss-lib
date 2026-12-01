@@ -23,7 +23,7 @@ describe('openFrameTicketFilesMessage', () => {
   it('is a system row carrying the receipt, with the words as its text part', () => {
     const receipt = { ticketId: 't-9', ticketNumber: 1003, attachedFileCount: 2 };
     expect(openFrameTicketFilesMessage(receipt, now)).toEqual({
-      id: `ticket-files-t-9-${now.getTime()}`,
+      id: `system-ticket-files-t-9-${now.getTime()}`,
       role: 'system',
       metadata: {
         createdAt: '2026-11-27T10:00:00.000Z',
@@ -41,7 +41,7 @@ describe('openFrameTicketFilesMessage', () => {
 
   it('stamps the current time by default', () => {
     const message = openFrameTicketFilesMessage({ ticketId: 't-1', attachedFileCount: 1 });
-    expect(message?.id).toMatch(/^ticket-files-t-1-\d+$/);
+    expect(message?.id).toMatch(/^system-ticket-files-t-1-\d+$/);
     expect(Number.isNaN(Date.parse(message?.metadata?.createdAt ?? ''))).toBe(false);
   });
 });

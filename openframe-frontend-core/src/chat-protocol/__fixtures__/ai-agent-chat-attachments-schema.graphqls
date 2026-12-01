@@ -27,3 +27,7 @@ type TicketAttachmentReceipt {
 extend type MessagePayload {
   ticketAttachmentReceipt: TicketAttachmentReceipt
 }
+
+extend type ChatUserError {
+  attachmentId: ID
+}

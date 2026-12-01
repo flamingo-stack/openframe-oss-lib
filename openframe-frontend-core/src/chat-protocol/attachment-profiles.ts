@@ -158,19 +158,31 @@ export function openFrameMaxFileMegabytes(profile: OpenFrameAttachmentProfile): 
   return Math.round(profile.maxFileBytes / MB);
 }
 
+/** Every {@link OpenFrameAttachmentErrorCode}, for reading a backend's codes ({@link isOpenFrameAttachmentErrorCode}). */
+export const OPENFRAME_ATTACHMENT_ERROR_CODES = [
+  'TOO_LARGE',
+  'TYPE_NOT_ALLOWED',
+  'ARCHIVE_NOT_ALLOWED',
+  'CHAT_LIMIT',
+  'MESSAGE_LIMIT',
+  'BLOCKED',
+  'UPLOAD_FAILED',
+] as const;
+
 /**
- * Why a file cannot be sent. The first five are the client's checks (`ARCHIVE_NOT_ALLOWED`: a zip / 7z / rar, by name or
- * content, while the profile's `allowArchives` is off); `BLOCKED` (the malware scan) and `UPLOAD_FAILED` come from the
- * upload.
+ * Why a file cannot be sent. The client's checks give the first five (`ARCHIVE_NOT_ALLOWED`: a zip / 7z / rar, by name or
+ * content, while the profile's `allowArchives` is off); the server can give any of them, `BLOCKED` (the malware scan)
+ * and `UPLOAD_FAILED` included.
  */
-export type OpenFrameAttachmentErrorCode =
-  | 'TOO_LARGE'
-  | 'TYPE_NOT_ALLOWED'
-  | 'ARCHIVE_NOT_ALLOWED'
-  | 'CHAT_LIMIT'
-  | 'MESSAGE_LIMIT'
-  | 'BLOCKED'
-  | 'UPLOAD_FAILED';
+export type OpenFrameAttachmentErrorCode = (typeof OPENFRAME_ATTACHMENT_ERROR_CODES)[number];
+
+/** Whether a backend's code is one a tile can name. */
+export function isOpenFrameAttachmentErrorCode(code: unknown): code is OpenFrameAttachmentErrorCode {
+  return OPENFRAME_ATTACHMENT_ERROR_CODES.some(known => known === code);
+}
+
+/** The type of a file whose type nobody settled (the checks, or the server). */
+export const OPENFRAME_UNKNOWN_MEDIA_TYPE = 'application/octet-stream';
 
 /** Where a staged file is: on its way up, being scanned, ready to send, or refused (`error` names why). */
 export type OpenFrameAttachmentState = 'uploading' | 'scanning' | 'ready' | 'error';

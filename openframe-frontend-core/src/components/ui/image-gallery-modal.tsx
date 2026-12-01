@@ -99,7 +99,7 @@ export function ImageGalleryModal({
     <Modal isOpen={isOpen} onClose={onClose} className="max-w-[95vw]">
       <div className="relative flex items-center justify-center rounded-lg bg-black">
         {(showCloseButton || onDownload) && (
-          <div className="absolute right-4 top-4 z-[10000] flex items-center gap-[var(--spacing-system-xs)]">
+          <div className="absolute right-[var(--spacing-system-mf)] top-[var(--spacing-system-mf)] z-[10000] flex items-center gap-[var(--spacing-system-xs)]">
             {onDownload && (
               <Button
                 variant="overlay"

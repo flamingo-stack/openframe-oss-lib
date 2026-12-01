@@ -114,6 +114,8 @@ describe('the history', () => {
     expect(messages).toHaveLength(1);
     expect(messages[0].role).toBe('user');
     expect(messages[0].metadata?.openframeAttachments).toEqual([LOG, SHOT]);
+    // No empty text part: the same row the live echo draws.
+    expect(messages[0].parts).toEqual([]);
   });
 
   it('puts the files on the text they came with, and nothing on a row without', () => {

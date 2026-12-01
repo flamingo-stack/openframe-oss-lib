@@ -216,6 +216,13 @@ export interface UnifiedSendMessageOptions {
    * files the text may be empty. Absent without the feature.
    */
   openframeAttachments?: readonly OpenFrameMessageAttachment[];
+
+  /**
+   * Told why the send failed (the transport's error) before `sendMessage` resolves `false`, so the composer can hand
+   * it to the host with the files it puts back (`OpenFrameChatAttachments.onMessageSendFailed`). The chat engine calls
+   * it; an adapter that settles its own failures may not.
+   */
+  onSendFailed?: (error: unknown) => void;
 }
 
 // ─── Return shape ────────────────────────────────────────────────────────────

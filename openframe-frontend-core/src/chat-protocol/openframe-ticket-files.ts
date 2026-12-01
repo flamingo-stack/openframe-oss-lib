@@ -25,7 +25,8 @@ export function openFrameTicketFilesMessage(
 ): ChatMessage | null {
   if (receipt.attachedFileCount <= 0) return null;
   return {
-    id: `ticket-files-${receipt.ticketId}-${now.getTime()}`,
+    // A `system-` id: minted here, never read from the history, so the history merge never takes it for a persisted row.
+    id: `system-ticket-files-${receipt.ticketId}-${now.getTime()}`,
     role: 'system',
     metadata: {
       createdAt: now.toISOString(),

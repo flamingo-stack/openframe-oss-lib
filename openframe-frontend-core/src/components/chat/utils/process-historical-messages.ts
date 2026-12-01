@@ -222,9 +222,9 @@ export function processHistoricalMessages(
       const authorType: AuthorType = row.owner?.type === OWNER_TYPE.ADMIN ? 'admin' : 'user';
       const email = emailEnvelopeOfEntries(entries);
       const texts = entries.filter((data): data is TextMessageData => data.type === MESSAGE_TYPE.TEXT && !!data.text);
-      // An email is a message whatever its body holds: one of attachments alone still says who wrote to whom.
       const files = openFrameMessageAttachmentsOf(row.attachments);
-      // So is a message of files alone: its row draws the files under an empty bubble.
+      // An email is a message whatever its body holds: one of attachments alone still says who wrote to whom, under an
+      // empty text part. So is a message of files alone, with no text part, as its live row has none.
       const bodies: TextMessageData[] =
         (email || files) && texts.length === 0 ? [{ type: MESSAGE_TYPE.TEXT, text: '' }] : texts;
       bodies.forEach((data, bodyIndex) => {
@@ -244,7 +244,7 @@ export function processHistoricalMessages(
               ...(typeof row.lastChunkStreamSeq === 'number' ? { streamSeq: row.lastChunkStreamSeq } : {}),
             },
             parts: [
-              { type: 'text', text: data.text ?? '' },
+              ...(data.text || email ? [{ type: 'text' as const, text: data.text ?? '' }] : []),
               ...(email ? [{ type: 'data-email' as const, data: email }] : []),
             ],
           },

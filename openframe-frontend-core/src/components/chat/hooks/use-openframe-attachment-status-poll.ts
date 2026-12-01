@@ -1,9 +1,9 @@
 'use client';
 
 /**
- * The server-status reads behind `useOpenFrameAttachmentUploads`: while any file waits for `ready`, one read every
- * `pollMs` for all of them. A file waiting longer than `maxWaitMs` fails; so do all waiting files after a few failed
- * reads in a row. Internal to the uploads hook.
+ * The server-status reads behind `useOpenFrameAttachmentUploads`: one read as soon as a file's bytes are up (the server
+ * may already have it ready), then one every `pollMs` for all the files still waiting. A file waiting longer than
+ * `maxWaitMs` fails; so do all waiting files after a few failed reads in a row. Internal to the uploads hook.
  */
 
 import { useCallback, useEffect, useRef } from 'react';
@@ -31,9 +31,9 @@ export interface OpenFrameAttachmentStatusPollOptions {
 }
 
 export interface OpenFrameAttachmentStatusPoll {
-  /** Book a status read unless one is booked or running. */
+  /** Book a status read now, unless one is booked or running. */
   schedule: () => void;
-  /** Drop the read in flight and the one booked: nothing waits on them any more. */
+  /** Drop the read in flight, the one booked and the failed reads counted: nothing waits on them any more. */
   cancelRead: () => void;
 }
 
@@ -87,10 +87,13 @@ export function useOpenFrameAttachmentStatusPoll(
 
   const schedule = useCallback(() => {
     if (timer.current !== null || controller.current !== null || !mounted.current) return;
+    // The reads were idle, so a failure counted before belongs to files no longer waiting.
+    failures.current = 0;
+    // A macrotask, not a direct call: files finishing together are read in one request.
     timer.current = setTimeout(() => {
       timer.current = null;
       void read();
-    }, latest.current.pollMs);
+    }, 0);
   }, [read]);
 
   const cancelRead = useCallback(() => {
@@ -98,18 +101,17 @@ export function useOpenFrameAttachmentStatusPoll(
     controller.current = null;
     if (timer.current !== null) clearTimeout(timer.current);
     timer.current = null;
+    // Failed reads count against the files they asked about, not against the next ones.
+    failures.current = 0;
   }, []);
 
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
-      controller.current?.abort();
-      controller.current = null;
-      if (timer.current !== null) clearTimeout(timer.current);
-      timer.current = null;
+      cancelRead();
     };
-  }, []);
+  }, [cancelRead]);
 
   return { schedule, cancelRead };
 }

@@ -13,6 +13,7 @@
  */
 
 import type { HistoricalMessage } from '../components/chat/types/message.types';
+import type { OpenFrameTicketFilesReceipt } from './chat-message';
 import { MINGO_MESSAGE_ATTACHMENTS_SELECTION } from './openframe-message-attachments';
 
 /** Response key → the field it is selected for, per persisted part type. */
@@ -464,14 +465,15 @@ export const MINGO_SEND_MESSAGE_MUTATION = `
 
 /**
  * `sendMessage` for a message with files: the payload also says how many of them a client chat's ticket took
- * (`ticketAttachmentReceipt`, Fae's "N files added to ticket #id"). A backend without the field refuses the whole
- * mutation, so a message without files keeps {@link MINGO_SEND_MESSAGE_MUTATION}.
+ * (`ticketAttachmentReceipt`, Fae's "N files added to ticket #id"), and a refusal names the file it is about
+ * (`userErrors.attachmentId`). A backend without the fields refuses the whole mutation, so a message without files
+ * keeps {@link MINGO_SEND_MESSAGE_MUTATION}.
  */
 export const MINGO_SEND_MESSAGE_WITH_FILES_MUTATION = `
   mutation SendMessageWithFiles($input: SendMessageInput!) {
     sendMessage(input: $input) {
       ticketAttachmentReceipt { ticketId ticketNumber attachedFileCount }
-      userErrors { field message code }
+      userErrors { field message code attachmentId }
     }
   }
 `;
@@ -643,25 +645,51 @@ export interface MingoDialogsConnection {
   pageInfo: MingoMessagesConnection['pageInfo'];
 }
 
-/** A mutation's own refusals. */
-/** The files a client chat's ticket took from a sent message, as the server counted them. */
-export interface MingoTicketAttachmentReceipt {
-  ticketId: string;
-  ticketNumber?: number | null;
-  attachedFileCount: number;
-}
+/** The files a client chat's ticket took from a sent message, as the server counted them: the thread's receipt row. */
+export type MingoTicketAttachmentReceipt = OpenFrameTicketFilesReceipt;
 
 /** What {@link MINGO_SEND_MESSAGE_WITH_FILES_MUTATION} answers. No receipt: the dialog has no ticket. */
 export interface MingoSendMessagePayload extends MingoUserErrors {
   ticketAttachmentReceipt?: MingoTicketAttachmentReceipt | null;
 }
 
-export interface MingoUserErrors {
-  userErrors?: Array<{ field?: string[] | null; message: string; code?: string | null }> | null;
+/** One refusal of a mutation. `attachmentId`: the chat file it is about, where the mutation selects it. */
+export interface MingoUserErrorEntry {
+  field?: string[] | null;
+  message: string;
+  code?: string | null;
+  attachmentId?: string | null;
 }
 
-/** A mutation that refused says why: its first user error's message. */
+/** A mutation's own refusals. */
+export interface MingoUserErrors {
+  userErrors?: MingoUserErrorEntry[] | null;
+}
+
+/** A mutation's user errors: at least one, the first the one a refusal is read by. */
+export type MingoUserErrorList = readonly [MingoUserErrorEntry, ...MingoUserErrorEntry[]];
+
+/**
+ * A mutation's refusal, thrown with its first user error's message, plus that error's machine-readable code and file
+ * when the server gave them. `errors`: every user error (a send can refuse several files at once).
+ */
+export class MingoUserError extends Error {
+  readonly code?: string;
+  readonly attachmentId?: string;
+  readonly errors: MingoUserErrorList;
+
+  constructor(errors: MingoUserErrorList) {
+    super(errors[0].message);
+    const [{ code, attachmentId }] = errors;
+    this.name = 'MingoUserError';
+    if (code) this.code = code;
+    if (attachmentId) this.attachmentId = attachmentId;
+    this.errors = errors;
+  }
+}
+
+/** A mutation that refused says why: its user errors, as a {@link MingoUserError}. */
 export function throwOnUserErrors(payload: MingoUserErrors | null | undefined): void {
-  const first = payload?.userErrors?.[0];
-  if (first) throw new Error(first.message);
+  const [first, ...rest] = payload?.userErrors ?? [];
+  if (first) throw new MingoUserError([first, ...rest]);
 }
