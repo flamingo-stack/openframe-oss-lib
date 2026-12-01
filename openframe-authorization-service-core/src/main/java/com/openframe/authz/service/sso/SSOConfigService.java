@@ -55,10 +55,8 @@ public class SSOConfigService {
         SSOConfig cfg = new SSOConfig();
         cfg.setProvider(provider);
         cfg.setClientId(defaults.getDefaultClientId());
-        // Encrypt so downstream decryption works transparently; no tenant: a platform-level secret
-        String defaultClientSecret = defaults.getDefaultClientSecret();
-        EncryptionContext platformContext = context(cfg);
-        cfg.setClientSecret(encryptionService.encrypt(defaultClientSecret, platformContext));
+        // Built in memory and never stored: the secret stays as configured, no tenant key is involved
+        cfg.setClientSecret(defaults.getDefaultClientSecret());
         cfg.setTeamId(defaults.getDefaultTeamId());
         cfg.setKeyId(defaults.getDefaultKeyId());
         cfg.setEnabled(true);
@@ -142,21 +140,17 @@ public class SSOConfigService {
     }
 
     /**
-     * Get decrypted client secret for SSO configuration
+     * Client secret ready for use: a stored tenant config is decrypted with its tenant's key, a default from
+     * properties comes back as configured
      */
     public String getDecryptedClientSecret(SSOConfig config) {
         if (config.getClientSecret() == null) {
             return null;
         }
-        String clientSecret = config.getClientSecret();
-        EncryptionContext context = context(config);
-        return encryptionService.decrypt(clientSecret, context);
-    }
-
-    private static EncryptionContext context(SSOConfig config) {
-        String tenantId = config.getTenantId();
-        return tenantId == null
-                ? EncryptionContext.platform(SSO_CLIENT_SECRET)
-                : EncryptionContext.forTenant(tenantId, SSO_CLIENT_SECRET);
+        if (!(config instanceof SSOPerTenantConfig)) {
+            return config.getClientSecret();
+        }
+        EncryptionContext context = EncryptionContext.forTenant(config.getTenantId(), SSO_CLIENT_SECRET);
+        return encryptionService.decrypt(config.getClientSecret(), context);
     }
 }

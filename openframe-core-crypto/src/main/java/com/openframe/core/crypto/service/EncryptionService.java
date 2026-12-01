@@ -1,9 +1,6 @@
 package com.openframe.core.crypto.service;
 
-import com.google.crypto.tink.Aead;
-import com.google.crypto.tink.KeysetHandle;
-import com.google.crypto.tink.RegistryConfiguration;
-import com.google.crypto.tink.aead.AeadConfig;
+import com.google.crypto.tink.KmsClient;
 import com.openframe.core.exception.EncryptionException;
 import com.openframe.core.exception.ErrorCode;
 import org.springframework.security.crypto.encrypt.Encryptors;
@@ -11,45 +8,53 @@ import org.springframework.security.crypto.encrypt.TextEncryptor;
 
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
+import java.time.Clock;
 import java.util.Base64;
 
 /**
- * Encrypts secrets stored in Mongo with Tink AEAD (AES-256-GCM), bound to an {@link EncryptionContext}.
- * Values written before Tink (AES-CBC under the password from config) carry no {@link #TINK_PREFIX} and are
- * read with that legacy password only. Without a keyset the service runs in that legacy mode alone.
+ * Encrypts secrets stored in Mongo with envelope encryption under the tenant's own Cloud KMS key, bound to an
+ * {@link EncryptionContext}. Values written before (AES-CBC under the password from config) carry no
+ * {@link #TINK_PREFIX} and are read with that legacy password only. Without KMS the service runs in that legacy
+ * mode alone.
  */
 public class EncryptionService {
 
-    public static final String TINK_PREFIX = "tk1:";
+    public static final String TINK_PREFIX = "tk2:";
     private static final int TINK_PREFIX_LENGTH = TINK_PREFIX.length();
 
     private final TextEncryptor legacy;
-    private final Aead aead;
+    private final EnvelopeCipher envelope;
     private final boolean tinkWrite;
 
     public EncryptionService(String legacyPassword, String legacySalt) {
         this(legacyEncryptor(legacyPassword, legacySalt), null, false);
     }
 
-    private EncryptionService(TextEncryptor legacy, Aead aead, boolean tinkWrite) {
+    private EncryptionService(TextEncryptor legacy, EnvelopeCipher envelope, boolean tinkWrite) {
         this.legacy = legacy;
-        this.aead = aead;
+        this.envelope = envelope;
         this.tinkWrite = tinkWrite;
     }
 
-    public static EncryptionService withKeyset(KeysetHandle keyset, boolean tinkWrite,
-                                               String legacyPassword, String legacySalt) {
-        if (keyset == null) {
-            throw new IllegalArgumentException("Encryption keyset is required");
+    /** @param keyTemplate the tenant's KMS key name with {@code {tenantId}}; without a scheme it is Cloud KMS */
+    public static EncryptionService withKms(KmsClient kms, String keyTemplate, boolean tinkWrite,
+                                            String legacyPassword, String legacySalt) {
+        return withKms(kms, keyTemplate, tinkWrite, legacyPassword, legacySalt, Clock.systemUTC());
+    }
+
+    public static EncryptionService withKms(KmsClient kms, String keyTemplate, boolean tinkWrite,
+                                            String legacyPassword, String legacySalt, Clock clock) {
+        if (kms == null) {
+            throw new IllegalArgumentException("KMS client is required");
         }
+        KmsKeyTemplate template = new KmsKeyTemplate(keyTemplate);
         TextEncryptor legacy = legacyPassword == null && legacySalt == null
                 ? null
                 : legacyEncryptor(legacyPassword, legacySalt);
         if (!tinkWrite && legacy == null) {
             throw new IllegalArgumentException("Writing the legacy format needs the legacy password and salt");
         }
-        Aead aead = primitive(keyset);
-        return new EncryptionService(legacy, aead, tinkWrite);
+        return new EncryptionService(legacy, new EnvelopeCipher(kms, template, clock), tinkWrite);
     }
 
     public String encrypt(String plainText, EncryptionContext context) {
@@ -67,7 +72,7 @@ public class EncryptionService {
         return isLegacy(ciphertext) ? decryptLegacy(ciphertext) : decryptTink(ciphertext, context);
     }
 
-    /** Whether {@link #encrypt} produces Tink values; migrations decide by this, not by the flag. */
+    /** Whether {@link #encrypt} produces envelope values; migrations decide by this, not by the flag. */
     public boolean writesTink() {
         return tinkWrite;
     }
@@ -76,10 +81,10 @@ public class EncryptionService {
         return !ciphertext.startsWith(TINK_PREFIX);
     }
 
-    /** Rewrites a legacy value as Tink under the given context; a Tink value comes back as is. */
+    /** Rewrites a legacy value as an envelope under the given context; an envelope value comes back as is. */
     public String reencrypt(String ciphertext, EncryptionContext context) {
-        if (aead == null) {
-            throw new IllegalStateException("Re-encryption needs an encryption keyset");
+        if (envelope == null) {
+            throw new IllegalStateException("Re-encryption needs Cloud KMS");
         }
         if (!isLegacy(ciphertext)) {
             return ciphertext;
@@ -91,8 +96,7 @@ public class EncryptionService {
     private String encryptTink(String plainText, EncryptionContext context) {
         try {
             byte[] plainBytes = plainText.getBytes(StandardCharsets.UTF_8);
-            byte[] associatedData = context.associatedData();
-            byte[] sealed = aead.encrypt(plainBytes, associatedData);
+            byte[] sealed = envelope.encrypt(plainBytes, context);
             return TINK_PREFIX + Base64.getEncoder().encodeToString(sealed);
         } catch (GeneralSecurityException e) {
             throw new EncryptionException(ErrorCode.ENCRYPTION_FAILED, "Failed to encrypt sensitive data", e);
@@ -100,14 +104,13 @@ public class EncryptionService {
     }
 
     private String decryptTink(String ciphertext, EncryptionContext context) {
-        if (aead == null) {
-            throw new EncryptionException(ErrorCode.DECRYPTION_FAILED, "No encryption keyset to decrypt a Tink value");
+        if (envelope == null) {
+            throw new EncryptionException(ErrorCode.DECRYPTION_FAILED, "No Cloud KMS to decrypt an envelope value");
         }
         try {
             String encoded = ciphertext.substring(TINK_PREFIX_LENGTH);
             byte[] sealed = Base64.getDecoder().decode(encoded);
-            byte[] associatedData = context.associatedData();
-            byte[] plainBytes = aead.decrypt(sealed, associatedData);
+            byte[] plainBytes = envelope.decrypt(sealed, context);
             return new String(plainBytes, StandardCharsets.UTF_8);
         } catch (GeneralSecurityException | IllegalArgumentException e) {
             throw new EncryptionException(ErrorCode.DECRYPTION_FAILED, "Failed to decrypt sensitive data", e);
@@ -142,15 +145,6 @@ public class EncryptionService {
             throw new IllegalArgumentException("Encryption salt must be at least 16 characters (hex-encoded)");
         }
         return Encryptors.text(password, salt);
-    }
-
-    private static Aead primitive(KeysetHandle keyset) {
-        try {
-            AeadConfig.register();
-            return keyset.getPrimitive(RegistryConfiguration.get(), Aead.class);
-        } catch (GeneralSecurityException e) {
-            throw new IllegalStateException("Could not initialize the encryption keyset", e);
-        }
     }
 
     private static void requireText(String value, String name) {
