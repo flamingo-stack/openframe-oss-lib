@@ -3,6 +3,7 @@ package com.openframe.api.service.user;
 import com.openframe.api.exception.OperationNotAllowedException;
 import com.openframe.api.exception.OwnerDeleteNotAllowedException;
 import com.openframe.api.exception.UserNotFoundException;
+import com.openframe.api.service.ApiKeyService;
 import com.openframe.api.service.processor.UserProcessor;
 import com.openframe.audit.AuditAspect;
 import com.openframe.audit.AuditCall;
@@ -73,6 +74,7 @@ class UserServiceTest {
     @Mock private AuditedMethodRunner auditedMethodRunner;
     @Mock private AuditRecorder auditRecorder;
     @Mock private TenantRepository tenantRepository;
+    @Mock private ApiKeyService apiKeyService;
     @InjectMocks private UserService userService;
     @Captor private ArgumentCaptor<AuditCall> callCaptor;
     @Captor private ArgumentCaptor<AuditedWork<Object, RuntimeException>> contextWorkCaptor;
@@ -109,6 +111,65 @@ class UserServiceTest {
         userService.deleteUser("u-2");
 
         verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void deleteUser_activeUser_disablesApiKeys() {
+        // setup
+        User user = user("u-2", ADMIN);
+        when(userRepository.findById("u-2")).thenReturn(Optional.of(user));
+        when(userRepository.save(user)).thenReturn(user);
+
+        // execution
+        userService.deleteUser("u-2");
+
+        // verifications
+        verify(apiKeyService).disableAllForUser("u-2");
+    }
+
+    @Test
+    void deleteUser_userNoLongerActive_apiKeysUntouched() {
+        // setup
+        User user = user("u-2", ADMIN);
+        user.setStatus(DELETED);
+        when(userRepository.findById("u-2")).thenReturn(Optional.of(user));
+
+        // execution
+        userService.deleteUser("u-2");
+
+        // verifications
+        verify(apiKeyService, never()).disableAllForUser(anyString());
+    }
+
+    @Test
+    void deleteUser_disableFails_deletionStillCompletes() {
+        // setup
+        User user = user("u-2", ADMIN);
+        user.setEmail("john@acme.io");
+        when(userRepository.findById("u-2")).thenReturn(Optional.of(user));
+        when(userRepository.save(user)).thenReturn(user);
+        doThrow(new IllegalStateException("mongo down")).when(apiKeyService).disableAllForUser("u-2");
+
+        // execution
+        userService.deleteUser("u-2");
+
+        // verifications
+        assertThat(user.getStatus()).isEqualTo(DELETED);
+        verify(userProcessor).postProcessUserDeleted(user);
+        verify(emailService).sendAccountDeletedEmail("john@acme.io");
+    }
+
+    @Test
+    void deleteOwnAccount_activeAccount_disablesApiKeys() {
+        // setup
+        ownActiveAccount();
+        ownAccountDeleteCall();
+
+        // execution
+        workCaptor.getValue().run();
+
+        // verifications
+        verify(apiKeyService).disableAllForUser("u-1");
     }
 
     @Test

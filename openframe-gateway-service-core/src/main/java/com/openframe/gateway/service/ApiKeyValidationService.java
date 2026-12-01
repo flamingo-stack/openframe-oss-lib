@@ -2,6 +2,7 @@ package com.openframe.gateway.service;
 
 import com.openframe.data.document.apikey.ApiKey;
 import com.openframe.data.reactive.repository.apikey.ReactiveApiKeyRepository;
+import com.openframe.gateway.security.TokenRevocationChecker;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -28,6 +29,7 @@ public class ApiKeyValidationService {
     private final ReactiveApiKeyRepository apiKeyRepository;
     private final PasswordEncoder passwordEncoder;
     private final ApiKeyStatsService apiKeyStatsService;
+    private final TokenRevocationChecker tokenRevocationChecker;
     
     private static final String API_KEY_PREFIX = "ak_";
     private static final String SECRET_SEPARATOR = ".sk_";
@@ -48,21 +50,7 @@ public class ApiKeyValidationService {
         }
 
         return apiKeyRepository.findById(parsed.keyId())
-                .map(apiKey -> {
-                    if (!apiKey.isActive()) {
-                        log.warn("API key is not active or expired: {}", parsed.keyId());
-                        return ApiKeyValidationResult.invalid("API key is not active or expired");
-                    }
-
-                    if (!passwordEncoder.matches(parsed.secret(), apiKey.getHashedKey())) {
-                        log.warn("Invalid secret for API key: {}", parsed.keyId());
-                        apiKeyStatsService.incrementFailed(parsed.keyId(), tenantId);
-                        return ApiKeyValidationResult.invalid("Invalid API key secret");
-                    }
-
-                    log.debug("API key validation successful for: {}", parsed.keyId());
-                    return ApiKeyValidationResult.valid(apiKey);
-                })
+                .flatMap(apiKey -> validateStoredKey(apiKey, parsed, tenantId))
                 .switchIfEmpty(Mono.defer(() -> {
                     log.warn("API key not found: {}", parsed.keyId());
                     return Mono.just(ApiKeyValidationResult.invalid("API key not found"));
@@ -73,6 +61,30 @@ public class ApiKeyValidationService {
                 });
     }
     
+    private Mono<ApiKeyValidationResult> validateStoredKey(ApiKey apiKey, ParsedApiKey parsed, String tenantId) {
+        if (!apiKey.isActive()) {
+            log.warn("API key is not active or expired: {}", parsed.keyId());
+            return Mono.just(ApiKeyValidationResult.invalid("API key is not active or expired"));
+        }
+
+        if (!passwordEncoder.matches(parsed.secret(), apiKey.getHashedKey())) {
+            log.warn("Invalid secret for API key: {}", parsed.keyId());
+            apiKeyStatsService.incrementFailed(parsed.keyId(), tenantId);
+            return Mono.just(ApiKeyValidationResult.invalid("Invalid API key secret"));
+        }
+
+        return tokenRevocationChecker.isUserRemoved(apiKey.getTenantId(), apiKey.getUserId())
+                .map(ownerRemoved -> ownerRemoved
+                        ? ownerNotActive(parsed.keyId(), tenantId)
+                        : ApiKeyValidationResult.valid(apiKey));
+    }
+
+    private ApiKeyValidationResult ownerNotActive(String keyId, String tenantId) {
+        log.warn("Owner of API key {} is not active", keyId);
+        apiKeyStatsService.incrementFailed(keyId, tenantId);
+        return ApiKeyValidationResult.invalid("API key owner is not active");
+    }
+
     /**
      * Record successful request and update last used timestamp
      * 

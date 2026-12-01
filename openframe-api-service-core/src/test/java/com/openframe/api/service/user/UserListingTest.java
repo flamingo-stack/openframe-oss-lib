@@ -17,6 +17,7 @@ import com.openframe.api.dto.user.UserResponse;
 import com.openframe.api.exception.OperationNotAllowedException;
 import com.openframe.api.mapper.InvitationMapper;
 import com.openframe.api.mapper.UserMapper;
+import com.openframe.api.service.ApiKeyService;
 import com.openframe.api.service.processor.InvitationProcessor;
 import com.openframe.api.service.processor.UserProcessor;
 import com.openframe.core.email.EmailDomainPolicy;
@@ -77,7 +78,7 @@ class UserListingTest {
     private UserService userService() {
         return new UserService(userRepository, ssoIdentityRepository, new UserMapper(), userProcessor, emailService,
                 mock(AuditedMethodRunner.class, CALLS_REAL_METHODS), mock(AuditRecorder.class),
-                mock(TenantRepository.class));
+                mock(TenantRepository.class), mock(ApiKeyService.class));
     }
 
     private InvitationService invitationService() {

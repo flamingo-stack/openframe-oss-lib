@@ -15,6 +15,7 @@ import com.openframe.api.exception.OperationNotAllowedException;
 import com.openframe.api.exception.OwnerDeleteNotAllowedException;
 import com.openframe.api.exception.UserNotFoundException;
 import com.openframe.api.mapper.UserMapper;
+import com.openframe.api.service.ApiKeyService;
 import com.openframe.api.service.processor.UserProcessor;
 import com.openframe.audit.AuditCall;
 import com.openframe.audit.AuditContext;
@@ -75,6 +76,7 @@ public class UserService {
     private final AuditedMethodRunner auditedMethodRunner;
     private final AuditRecorder auditRecorder;
     private final TenantRepository tenantRepository;
+    private final ApiKeyService apiKeyService;
 
     public Optional<User> getUserByEmail(String email) {
         return userRepository.findByEmail(email);
@@ -256,6 +258,13 @@ public class UserService {
             ssoIdentityRepository.deleteByUserId(savedUser.getId());
         } catch (Exception e) {
             log.warn("Failed to remove sso identity links for deleted user {}: {}", savedUser.getId(), e.getMessage());
+        }
+
+        // The gateway also refuses a removed user's keys, so this is best-effort too.
+        try {
+            apiKeyService.disableAllForUser(savedUser.getId());
+        } catch (Exception e) {
+            log.warn("Failed to disable API keys of deleted user {}: {}", savedUser.getId(), e.getMessage());
         }
 
         userProcessor.postProcessUserDeleted(savedUser);
