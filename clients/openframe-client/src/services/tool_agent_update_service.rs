@@ -16,8 +16,18 @@ use crate::services::ToolCommandParamsResolver;
 use crate::services::ToolKillService;
 use crate::utils::version_comparator::compare_versions;
 use anyhow::{Context, Result};
+use bytes::Bytes;
 use std::cmp::Ordering;
+use std::path::PathBuf;
 use tracing::{error, info, warn};
+
+struct FetchedAsset<'a> {
+    asset_id: &'a str,
+    version: &'a str,
+    executable: bool,
+    path: PathBuf,
+    bytes: Bytes,
+}
 
 #[derive(Clone)]
 pub struct ToolAgentUpdateService {
@@ -261,11 +271,26 @@ impl ToolAgentUpdateService {
                 .await?;
         }
 
-        let mut stopped_for_assets = false;
-        if !needs_tool_update && !assets_to_update.is_empty() {
-            // Only assets to update - stop tool once before all asset updates.
+        // 2. Asset downloads: an asset-only update stops the tool only after all of them succeed.
+        let assets_only = !needs_tool_update && !assets_to_update.is_empty();
+        let mut fetched_assets = Vec::with_capacity(assets_to_update.len());
+        for asset in assets_to_update {
+            let fetched = self.fetch_asset(tool_agent_id, asset, installed_tool).await;
+            let fetched = if assets_only {
+                fetched.with_context(|| {
+                    format!(
+                        "Asset update for {} failed, the running tool was not touched",
+                        tool_agent_id
+                    )
+                })
+            } else {
+                fetched
+            };
+            fetched_assets.push(fetched?);
+        }
+
+        if assets_only {
             info!(tool_id = %tool_agent_id, "Stopping tool for asset updates");
-            stopped_for_assets = true;
             self.tool_kill_service
                 .stop_installed_tool(installed_tool, false)
                 .await
@@ -274,18 +299,16 @@ impl ToolAgentUpdateService {
                 })?;
         }
 
-        // 2. Asset updates (tool already stopped by tool_update or above).
+        // 3. Asset writes.
         let mut asset_result = Ok(());
-        for asset in assets_to_update {
-            asset_result = self
-                .do_asset_update(tool_agent_id, asset, installed_tool)
-                .await;
+        for asset in fetched_assets {
+            asset_result = self.apply_asset(tool_agent_id, asset, installed_tool).await;
             if asset_result.is_err() {
                 break;
             }
         }
 
-        if stopped_for_assets {
+        if assets_only {
             match &installed_tool.installation {
                 Installation::Service { service_name, .. } => {
                     self.restart_service_after_assets(tool_agent_id, service_name)
@@ -411,27 +434,23 @@ impl ToolAgentUpdateService {
         Ok(())
     }
 
-    async fn do_asset_update(
+    async fn fetch_asset<'a>(
         &self,
         tool_agent_id: &str,
-        asset: &AssetUpdate,
-        installed_tool: &mut crate::models::installed_tool::InstalledTool,
-    ) -> Result<()> {
+        asset: &'a AssetUpdate,
+        installed_tool: &InstalledTool,
+    ) -> Result<FetchedAsset<'a>> {
         let asset_id = &asset.asset_id;
         let new_version = asset
             .version
             .as_deref()
             .with_context(|| format!("Asset {} has no version", asset_id))?;
 
-        let existing_asset = installed_tool.assets.iter().find(|a| a.id == *asset_id);
-
-        if existing_asset.map(|a| a.version.as_str()) == Some(new_version) {
-            info!(asset_id = %asset_id, version = %new_version, "Asset already at version, skipping");
-            return Ok(());
-        }
-
-        // Use executable flag from installed asset (set during first install), fallback to message
-        let is_executable = existing_asset
+        // Use executable flag from installed asset (set when an update first recorded it), fallback to message
+        let is_executable = installed_tool
+            .assets
+            .iter()
+            .find(|a| a.id == *asset_id)
             .map(|a| a.executable)
             .unwrap_or(asset.executable);
 
@@ -452,17 +471,38 @@ impl ToolAgentUpdateService {
             .find_config_for_current_os(download_configs)
             .with_context(|| format!("No download config for current OS: {}", asset_id))?;
 
-        let asset_filename = &config.target_file_name;
-
         let bytes = self
             .github_download_service
             .download_and_extract(config)
             .await
             .with_context(|| format!("Failed to download asset: {}", asset_id))?;
 
-        let asset_path =
-            self.directory_manager
-                .get_asset_path(tool_agent_id, asset_filename, is_executable);
+        Ok(FetchedAsset {
+            asset_id,
+            version: new_version,
+            executable: is_executable,
+            path: self.directory_manager.get_asset_path(
+                tool_agent_id,
+                &config.target_file_name,
+                is_executable,
+            ),
+            bytes,
+        })
+    }
+
+    async fn apply_asset(
+        &self,
+        tool_agent_id: &str,
+        fetched: FetchedAsset<'_>,
+        installed_tool: &mut InstalledTool,
+    ) -> Result<()> {
+        let FetchedAsset {
+            asset_id,
+            version: new_version,
+            executable: is_executable,
+            path: asset_path,
+            bytes,
+        } = fetched;
 
         if is_executable {
             #[cfg(target_os = "macos")]
@@ -481,11 +521,11 @@ impl ToolAgentUpdateService {
 
         info!(asset_id = %asset_id, path = %asset_path.display(), "Asset written");
 
-        if let Some(existing_asset) = installed_tool.assets.iter_mut().find(|a| a.id == *asset_id) {
+        if let Some(existing_asset) = installed_tool.assets.iter_mut().find(|a| a.id == asset_id) {
             existing_asset.version = new_version.to_string();
         } else {
             installed_tool.assets.push(InstalledAsset {
-                id: asset_id.clone(),
+                id: asset_id.to_string(),
                 version: new_version.to_string(),
                 executable: is_executable,
             });
