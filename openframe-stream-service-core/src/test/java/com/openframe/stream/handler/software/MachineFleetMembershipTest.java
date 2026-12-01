@@ -48,7 +48,7 @@ class MachineFleetMembershipTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = DeviceStatus.class, names = {"PENDING_DELETION", "DELETED", "ARCHIVED"})
+    @EnumSource(value = DeviceStatus.class, names = {"PENDING_DELETION", "DELETED", "ARCHIVED", "WIPED"})
     void inFleet_deviceInAFrozenStatus_isNotInTheFleet(DeviceStatus status) {
         // setup
         stubMachineIn(status);

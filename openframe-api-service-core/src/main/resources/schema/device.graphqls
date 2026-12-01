@@ -160,7 +160,9 @@ enum DeviceStatus {
     OFFLINE,
     PENDING_DELETION,
     DELETED,
-    ARCHIVED
+    ARCHIVED,
+    """Reset by a remote wipe."""
+    WIPED
 }
 
 """Online right now or not; the devices sort field "connectivity" (DESC = online first) uses the same value."""

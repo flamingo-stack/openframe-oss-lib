@@ -115,7 +115,7 @@ class CustomMachineRepositoryWipeIT extends BaseMongoIntegrationTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = DeviceStatus.class, names = {"PENDING", "PENDING_DELETION", "DELETED", "ARCHIVED"})
+    @EnumSource(value = DeviceStatus.class, names = {"PENDING", "PENDING_DELETION", "DELETED", "ARCHIVED", "WIPED"})
     void startWipe_machineNoLongerConnected_writesNothing(DeviceStatus status) {
         // setup
         Machine machine = stored(MACHINE_ID);

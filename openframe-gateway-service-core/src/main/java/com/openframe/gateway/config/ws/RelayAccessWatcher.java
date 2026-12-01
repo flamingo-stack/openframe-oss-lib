@@ -23,6 +23,7 @@ import java.util.Set;
 import static com.openframe.data.document.device.DeviceStatus.ARCHIVED;
 import static com.openframe.data.document.device.DeviceStatus.DELETED;
 import static com.openframe.data.document.device.DeviceStatus.PENDING_DELETION;
+import static com.openframe.data.document.device.DeviceStatus.WIPED;
 import static org.apache.commons.lang3.StringUtils.isBlank;
 
 @Slf4j
@@ -33,7 +34,7 @@ public class RelayAccessWatcher {
     static final Duration RECHECK_INTERVAL = Duration.ofMinutes(5);
     static final CloseStatus DEVICE_REMOVED = CloseStatus.POLICY_VIOLATION.withReason("device removed");
 
-    private static final Set<DeviceStatus> REMOVED_STATUSES = EnumSet.of(PENDING_DELETION, DELETED, ARCHIVED);
+    private static final Set<DeviceStatus> REMOVED_STATUSES = EnumSet.of(PENDING_DELETION, DELETED, ARCHIVED, WIPED);
 
     private final ReactiveMachineRepository machineRepository;
 
