@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { getDeviceFilterColumns } from './device-filter-options';
 import { getDeviceRowStatusConfig, getDeviceStatusConfig } from './device-status';
 import { DEVICE_FILTER_OUTDATED } from './device-statuses';
-import { getDeviceFilterColumns } from './devices-table-columns';
 import type { DeviceFilters } from './types';
 
 describe('getDeviceRowStatusConfig', () => {
@@ -42,32 +42,53 @@ function statusOptions(filters: DeviceFilters) {
   return getDeviceFilterColumns(filters).find(column => column.key === 'status')?.filterOptions ?? [];
 }
 
-describe('Status funnel OUTDATED option', () => {
-  it('is offered with the "true" count of the clientOutdated facet, after the statuses', () => {
-    const options = statusOptions({
-      ...facets,
-      clientOutdated: [
-        { value: 'true', count: 4 },
-        { value: 'false', count: 6 },
-      ],
-    });
+function agentVersionColumn(filters: DeviceFilters) {
+  return getDeviceFilterColumns(filters).find(column => column.key === 'agentVersion');
+}
+
+describe('the device funnel groups (Figma 5263:161987)', () => {
+  const withOutdatedFacet: DeviceFilters = {
+    ...facets,
+    statuses: [...facets.statuses, { value: 'PENDING_DELETION', count: 1 }, { value: 'PENDING', count: 2 }],
+    connectivity: [{ value: 'ONLINE', count: 9 }],
+    clientOutdated: [
+      { value: 'true', count: 4 },
+      { value: 'false', count: 6 },
+    ],
+  };
+
+  it('offers the lifecycle statuses only, in sentence case', () => {
     // The lifecycle display reads the ONLINE / OFFLINE statuses as one MANAGED option (`mergeStatusFacets`).
-    expect(options.map(option => option.value)).toEqual(['MANAGED', DEVICE_FILTER_OUTDATED]);
-    expect(options[options.length - 1]).toEqual({ id: 'OUTDATED', label: 'OUTDATED', value: 'OUTDATED', count: 4 });
+    expect(statusOptions(withOutdatedFacet).map(option => [option.value, option.label])).toEqual([
+      ['MANAGED', 'Managed'],
+      ['PENDING_DELETION', 'Pending deletion'],
+      ['PENDING', 'Pending'],
+    ]);
   });
 
-  it('counts 0 when no device is outdated', () => {
-    const options = statusOptions({
-      ...facets,
-      clientOutdated: [
-        { value: 'true', count: 0 },
-        { value: 'false', count: 10 },
-      ],
-    });
-    expect(options[options.length - 1]?.count).toBe(0);
+  it('offers Outdated and Up to date with the "true" and "false" counts of the clientOutdated facet', () => {
+    expect(agentVersionColumn(withOutdatedFacet)?.filterOptions).toEqual([
+      { id: 'OUTDATED', label: 'Outdated', value: 'OUTDATED', count: 4 },
+      { id: 'UP_TO_DATE', label: 'Up to date', value: 'UP_TO_DATE', count: 6 },
+    ]);
   });
 
-  it('is not offered when the host does not ask for the facet', () => {
+  it('puts Agent version between the statuses and Connectivity', () => {
+    const keys = getDeviceFilterColumns(withOutdatedFacet).map(column => column.key);
+    expect(keys.slice(keys.indexOf('status'), keys.indexOf('connectivity') + 1)).toEqual([
+      'status',
+      'agentVersion',
+      'connectivity',
+    ]);
+  });
+
+  it('counts 0 for a side the facet does not list', () => {
+    const options = agentVersionColumn({ ...facets, clientOutdated: [{ value: 'false', count: 10 }] })?.filterOptions;
+    expect(options?.map(option => option.count)).toEqual([0, 10]);
+  });
+
+  it('has no Agent version group when the host does not ask for the facet', () => {
+    expect(agentVersionColumn(facets)).toBeUndefined();
     expect(statusOptions(facets).map(option => option.value)).toEqual(['MANAGED']);
   });
 });

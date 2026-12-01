@@ -26,6 +26,48 @@ describe('DataTableColumnFilter extra sections', () => {
     expect(setFilterValue).toHaveBeenLastCalledWith(['MANAGED', 'connectivity:ONLINE']);
   });
 
+  it('opens on its extra sections when its own group has no options, and keeps the own picks on Apply', () => {
+    // Outdated ticked with no outdated device: the status facet counts nothing under it, the tick must still be undone.
+    const { column, setFilterValue } = columnWith(['PENDING', 'agentVersion:OUTDATED']);
+    render(
+      <DataTableColumnFilter
+        column={column}
+        label="Device"
+        title="Management"
+        options={[]}
+        extraSections={[
+          {
+            id: 'agentVersion',
+            title: 'Agent version',
+            options: [
+              { id: 'OUTDATED', label: 'Outdated', value: 'OUTDATED' },
+              { id: 'UP_TO_DATE', label: 'Up to date', value: 'UP_TO_DATE' },
+            ],
+          },
+        ]}
+      />,
+    );
+    fireEvent.click(screen.getByLabelText('Filter by Management'));
+    expect(screen.queryByText('Management')).toBeNull();
+    expect(screen.getByText('Agent version')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Outdated/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    expect(setFilterValue).toHaveBeenLastCalledWith(['PENDING']);
+  });
+
+  it('draws no funnel when no group has an option', () => {
+    const { column } = columnWith(undefined);
+    render(
+      <DataTableColumnFilter
+        column={column}
+        label="Status"
+        options={[]}
+        extraSections={[{ id: 'connectivity', title: 'Connectivity', options: [] }]}
+      />,
+    );
+    expect(screen.queryByLabelText('Filter by Status')).toBeNull();
+  });
+
   it('writes a drawn section picks with its prefix', () => {
     const { column, setFilterValue } = columnWith(undefined);
     render(
