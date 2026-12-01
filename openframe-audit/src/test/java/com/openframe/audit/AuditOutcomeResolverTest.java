@@ -2,6 +2,8 @@ package com.openframe.audit;
 
 import tools.jackson.databind.ObjectMapper;
 import com.openframe.core.dto.HasUserErrors;
+import com.openframe.core.exception.AuthErrorCode;
+import com.openframe.core.exception.AuthFlowException;
 import com.openframe.core.exception.ForbiddenException;
 import com.openframe.core.exception.InternalException;
 import com.openframe.data.document.audit.AuditOutcome;
@@ -219,6 +221,25 @@ class AuditOutcomeResolverTest {
 
         assertThat(resolver.ofFailure(failure))
                 .isEqualTo(new ActionOutcome(AuditOutcome.REFUSED, "Unknown or expired signup ticket."));
+    }
+
+    @Test
+    void ofFailure_authFlowRefusalWhoseMessageNamesTheUser_isRefusedWithItsErrorCode() {
+        AuthFlowException failure = AuthFlowException.withDetail(AuthErrorCode.ACCOUNT_NOT_FOUND,
+                "No account found for jane@acme.com. Please sign up first.");
+        noHandlerAnswers(failure);
+
+        assertThat(resolver.ofFailure(failure))
+                .isEqualTo(new ActionOutcome(AuditOutcome.REFUSED, "ACCOUNT_NOT_FOUND"));
+    }
+
+    @Test
+    void ofFailure_refusalNamingItsAuditReason_isRefusedWithThatReasonNotItsMessage() {
+        AuditReasonException failure = new AuditReasonException("User is active in another tenant: jane@acme.com");
+        noHandlerAnswers(failure);
+
+        assertThat(resolver.ofFailure(failure))
+                .isEqualTo(new ActionOutcome(AuditOutcome.REFUSED, "CANNOT_JOIN"));
     }
 
     @ParameterizedTest

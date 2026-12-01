@@ -1,9 +1,7 @@
 package com.openframe.api.dto.rmm.osupdate;
 
-import com.openframe.data.document.rmm.osupdate.OsUpdateInUseRule;
-import com.openframe.data.document.rmm.osupdate.OsUpdateOfflineRule;
-import com.openframe.data.document.rmm.osupdate.OsUpdatePolicyTarget;
-import com.openframe.data.document.rmm.osupdate.OsUpdateRestartDialog;
+import com.openframe.data.document.rmm.osupdate.OsUpdateIncidentSettings;
+import com.openframe.data.document.rmm.osupdate.OsUpdateInstallWindow;
 import lombok.Builder;
 import lombok.Data;
 
@@ -15,16 +13,14 @@ import java.util.List;
 public class OsUpdatePolicyResponse {
     private String id;
     private String name;
-    private OsUpdatePolicyTarget target;
-    private List<OsUpdateRolloutRuleResponse> rolloutRules;
-    private List<OsUpdateRestartDeadlineResponse> restartDeadlines;
-    private String pilotTagId;
-    private List<OsUpdateMaintenanceWindowResponse> maintenanceWindows;
-    private OsUpdateOfflineRule offlineRule;
-    private OsUpdateInUseRule inUseRule;
-    private boolean domainControllerRestartManual;
-    private List<OsUpdateDeviceClassRestartModeResponse> restartModes;
-    private OsUpdateRestartDialog restartDialog;
+    private boolean enabled;
+    private Long restartDeadlineSeconds;
+    private Integer restartCountdownSeconds;
+    private OsUpdateInstallWindow installWindow;
+    private int daysAfterRelease;
+    private boolean securityOnly;
+    private OsUpdateIncidentSettings incidentSettings;
+    private List<String> machineIds;
     private Instant createdAt;
     private Instant updatedAt;
 }

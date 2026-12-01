@@ -2,11 +2,20 @@
   "brand-logos/alpaca": {
     "color": "var(--social-alpaca)"
   },
+  "brand-logos/apollo-logo": {
+    "color": "var(--social-apollo)",
+    "secondaryColor": "var(--social-apollo-mark)"
+  },
   "brand-logos/bash": {
     "color": "var(--color-text-primary)"
   },
   "brand-logos/carta": {
     "color": "var(--color-text-primary)"
+  },
+  "brand-logos/clay-logo": {
+    "color": "var(--social-clay)",
+    "secondaryColor": "var(--social-clay-red)",
+    "tertiaryColor": "var(--social-clay-yellow)"
   },
   "brand-logos/cmd": {
     "color": "var(--color-text-primary)"
@@ -17,6 +26,10 @@
   "brand-logos/facebook-classic": {
     "color": "var(--color-text-primary)"
   },
+  "brand-logos/findymail-logo": {
+    "color": "var(--color-text-primary)",
+    "secondaryColor": "var(--social-findymail)"
+  },
   "brand-logos/g2": {
     "color": "var(--social-g2)"
   },
@@ -26,8 +39,16 @@
   "brand-logos/google-gemini": {
     "color": "var(--color-text-primary)"
   },
+  "brand-logos/hacker-news-logo": {
+    "color": "var(--social-hacker-news)",
+    "secondaryColor": "var(--social-hacker-news-mark)"
+  },
   "brand-logos/hubspot": {
     "color": "var(--social-hubspot)"
+  },
+  "brand-logos/icypeas-logo": {
+    "color": "var(--social-icypeas)",
+    "secondaryColor": "var(--social-icypeas-mark)"
   },
   "brand-logos/instagram-classic": {
     "color": "var(--color-text-primary)"
@@ -40,6 +61,10 @@
   },
   "brand-logos/macos": {
     "color": "var(--color-text-primary)"
+  },
+  "brand-logos/millionverifier-logo": {
+    "color": "var(--color-text-primary)",
+    "secondaryColor": "var(--social-millionverifier)"
   },
   "brand-logos/nushell": {
     "color": "var(--color-text-primary)"
@@ -64,6 +89,9 @@
   },
   "brand-logos/telegram": {
     "color": "var(--color-text-primary)"
+  },
+  "brand-logos/virustotal-logo": {
+    "color": "var(--social-virustotal)"
   },
   "brand-logos/whatsapp": {
     "color": "var(--color-text-primary)"

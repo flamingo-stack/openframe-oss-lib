@@ -1,6 +1,6 @@
 'use client';
 
-import { useSyncExternalStore, type ReactNode } from 'react';
+import { Fragment, useSyncExternalStore, type ReactNode } from 'react';
 import { useIsomorphicLayoutEffect } from '../../../hooks/ui/use-isomorphic-layout-effect';
 import { cn } from '../../../utils/cn';
 import { LoadingFallback } from '../../loading/loading-fallback';
@@ -15,6 +15,7 @@ import { useDataTableLoadMoreStore } from './data-table-load-more';
 import { PlaceholderRows, ReservedEmptyState } from './data-table-reserved-rows';
 import { DataTableRow } from './data-table-row';
 import { ROW_STACK_CLASSES } from './data-table-row-classes';
+import { pendingChildRows, pendingChildRowsTotal } from './data-table-row-tree';
 import { DATA_TABLE_SKELETON_ROWS, dataTablePageSize } from './utils';
 
 export interface DataTableBodyProps<T = unknown> {
@@ -240,8 +241,10 @@ function DataTableCardsBody<T = unknown>({
     return <div className={cn(ROW_STACK_CLASSES, className)}>{empty}</div>;
   }
 
-  // Load-more rows are row slots too, so they count against `minRows`.
-  const padCount = minRows ? Math.max(0, minRows - rows.length - loadMorePageSize) : 0;
+  // Load-more rows and an opened row's loading rows (`rowTree`) are row slots too, so they count against `minRows`.
+  const padCount = minRows
+    ? Math.max(0, minRows - rows.length - loadMorePageSize - pendingChildRowsTotal(table, rows))
+    : 0;
 
   return (
     <div className={cn(ROW_STACK_CLASSES, className)}>
@@ -249,18 +252,37 @@ function DataTableCardsBody<T = unknown>({
         const item = row.original;
         const href = rowHref?.(item) ?? undefined;
         const cls = typeof rowClassName === 'function' ? rowClassName(item, index) : rowClassName;
+        // An opened row whose children are still read: loading rows under it (`rowTree`).
+        const pending = pendingChildRows(table, row);
         return (
-          <DataTableRow<T>
-            key={row.id}
-            row={row}
-            onClick={onRowClick}
-            href={href}
-            compact={compact}
-            rowHeightClassName={rowHeightClassName}
-            className={cls}
-            subRow={renderSubRow?.(item)}
-            data-loading-item
-          />
+          <Fragment key={row.id}>
+            <DataTableRow<T>
+              row={row}
+              onClick={onRowClick}
+              href={href}
+              compact={compact}
+              rowHeightClassName={rowHeightClassName}
+              className={cls}
+              expanded={row.getIsExpanded()}
+              subRow={renderSubRow?.(item)}
+              data-loading-item
+            />
+            {pending > 0 && (
+              // loading-standard-ok(COUNT_SOURCE): a row per known child (`loadingCount`): the table's height holds
+              <LoadingItems count={pending}>
+                {i => (
+                  <DataTableRow
+                    row={null}
+                    loadingIndex={i}
+                    compact={compact}
+                    className={skeletonRowClassName}
+                    rowHeightClassName={rowHeightClassName}
+                    data-loading-item
+                  />
+                )}
+              </LoadingItems>
+            )}
+          </Fragment>
         );
       })}
       {loadMorePageSize > 0 && (

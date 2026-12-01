@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { getDeviceConnectivityConfig, getDeviceLifecycleConfig } from './device-status';
 import {
+  agentVersionStatuses,
   ARCHIVE_LIFECYCLE_STATUSES,
+  clientOutdatedFilter,
   expandDeviceStatuses,
   isArchiveLifecycle,
   isArchiveLifecycleStatus,
@@ -71,8 +73,49 @@ describe('connectivity', () => {
   it('round-trips through the STATUS column filter value', () => {
     const value = joinStatusFilterValue(['MANAGED'], ['ONLINE']);
     expect(value).toEqual(['MANAGED', 'connectivity:ONLINE']);
-    expect(splitStatusFilterValue(value)).toEqual({ statuses: ['MANAGED'], connectivity: ['ONLINE'] });
-    expect(splitStatusFilterValue(undefined)).toEqual({ statuses: [], connectivity: [] });
+    expect(splitStatusFilterValue(value)).toEqual({
+      statuses: ['MANAGED'],
+      connectivity: ['ONLINE'],
+      agentVersion: [],
+    });
+    expect(splitStatusFilterValue(undefined)).toEqual({ statuses: [], connectivity: [], agentVersion: [] });
+  });
+});
+
+describe('agent version', () => {
+  it('round-trips through the STATUS column filter value beside connectivity', () => {
+    const value = joinStatusFilterValue(['MANAGED'], ['ONLINE'], ['OUTDATED']);
+    expect(value).toEqual(['MANAGED', 'connectivity:ONLINE', 'agentVersion:OUTDATED']);
+    expect(splitStatusFilterValue(value)).toEqual({
+      statuses: ['MANAGED'],
+      connectivity: ['ONLINE'],
+      agentVersion: ['OUTDATED'],
+    });
+  });
+
+  it('narrows the server by one side only: Outdated true, Up to date false, neither or both not at all', () => {
+    expect(clientOutdatedFilter(['OUTDATED'])).toBe(true);
+    expect(clientOutdatedFilter(['UP_TO_DATE'])).toBe(false);
+    expect(clientOutdatedFilter([])).toBeUndefined();
+    expect(clientOutdatedFilter(['UP_TO_DATE', 'OUTDATED'])).toBeUndefined();
+    expect(clientOutdatedFilter(['SOMETHING_ELSE'])).toBeUndefined();
+  });
+
+  it('drops the archive statuses in the lifecycle display, where their devices never show the mark', () => {
+    expect(agentVersionStatuses(['MANAGED', 'PENDING_DELETION'], 'lifecycle')).toEqual(['MANAGED']);
+    expect(agentVersionStatuses(['PENDING', 'MANAGED', 'DELETED', 'ARCHIVED'], 'lifecycle')).toEqual([
+      'PENDING',
+      'MANAGED',
+    ]);
+  });
+
+  it('keeps archive statuses that are all there is: an empty list would read as no status filter', () => {
+    expect(agentVersionStatuses(['PENDING_DELETION'], 'lifecycle')).toEqual(['PENDING_DELETION']);
+    expect(agentVersionStatuses([], 'lifecycle')).toEqual([]);
+  });
+
+  it('keeps every status in the legacy display, which reads OUTDATED on archive devices too', () => {
+    expect(agentVersionStatuses(['MANAGED', 'PENDING_DELETION'], 'legacy')).toEqual(['MANAGED', 'PENDING_DELETION']);
   });
 });
 

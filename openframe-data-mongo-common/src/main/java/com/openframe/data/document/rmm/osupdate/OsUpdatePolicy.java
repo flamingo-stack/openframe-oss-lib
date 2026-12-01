@@ -11,7 +11,7 @@ import org.springframework.data.mongodb.core.index.CompoundIndex;
 import org.springframework.data.mongodb.core.mapping.Document;
 
 import java.time.Instant;
-import java.util.Map;
+import java.util.List;
 
 @Data
 @Builder
@@ -19,6 +19,13 @@ import java.util.Map;
 @AllArgsConstructor
 @Document(collection = "os_update_policies")
 @CompoundIndex(name = "tenant_created", def = "{'tenantId': 1, 'createdAt': 1}")
+// A device is named by one policy at most: the second save that names it fails. Policies that name no device
+// are left out of the index, or two of them would collide.
+@CompoundIndex(
+        name = "tenant_machine",
+        def = "{'tenantId': 1, 'machineIds': 1}",
+        unique = true,
+        partialFilter = "{'machineIds.0': {$exists: true}}")
 public class OsUpdatePolicy implements TenantScoped {
 
     @Id
@@ -31,32 +38,27 @@ public class OsUpdatePolicy implements TenantScoped {
 
     private String name;
 
-    private OsUpdatePolicyTarget target;
+    private boolean enabled;
 
-    // An urgency without a rule is not rolled out by the policy.
-    private Map<OsUpdateUrgency, OsUpdateRolloutRule> rolloutRules;
+    // Counted from the first time the user is asked to restart. Null = no deadline: the device restarts when
+    // its user does.
+    private Long restartDeadlineSeconds;
 
-    private Map<OsUpdateUrgency, OsUpdateRestartDeadline> restartDeadlines;
+    // Null while there is no deadline.
+    private Integer restartCountdownSeconds;
 
-    // The devices with this tag are the pilot ring. Null = the policy has no pilot ring.
-    private String pilotTagId;
+    // Null = updates install at any time.
+    private OsUpdateInstallWindow installWindow;
 
-    // Downloads happen any time; installs and restarts only inside the window of the device class.
-    private Map<OsUpdateDeviceClass, OsUpdateMaintenanceWindow> maintenanceWindows;
+    private int daysAfterRelease;
 
-    private OsUpdateOfflineRule offlineRule;
+    private boolean securityOnly;
 
-    private OsUpdateInUseRule inUseRule;
+    // What happens when an update goes wrong on a device. Null = no incident and no ticket.
+    private OsUpdateIncidentSettings incidentSettings;
 
-    // A domain controller installs in the server window and restarts only when a technician tells it to.
-    private boolean domainControllerRestartManual;
+    private List<String> machineIds;
 
-    private Map<OsUpdateDeviceClass, OsUpdateRestartMode> restartModes;
-
-    private OsUpdateRestartDialog restartDialog;
-
-    // WARNING: breaks the tie between two policies of one target type that cover the same device, the earlier
-    // one applies; never moved by an update
     private Instant createdAt;
 
     private Instant updatedAt;

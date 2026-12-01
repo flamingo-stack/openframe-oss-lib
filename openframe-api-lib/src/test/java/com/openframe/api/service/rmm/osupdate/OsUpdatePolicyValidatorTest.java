@@ -1,347 +1,89 @@
 package com.openframe.api.service.rmm.osupdate;
 
-import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyCommand;
+import static org.assertj.core.api.Assertions.tuple;
+import java.time.DayOfWeek;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.ParameterizedTest;
+import com.openframe.data.document.rmm.osupdate.DeviceOsState;
+import com.openframe.data.document.rmm.osupdate.OsPlatform;
+import com.openframe.data.document.rmm.osupdate.OsUpdateIncidentSettings;
+import com.openframe.data.document.rmm.osupdate.OsUpdateIncidentSeverity;
+import com.openframe.data.document.rmm.osupdate.OsUpdateInstallWindow;
+import com.openframe.data.document.rmm.osupdate.OsUpdateManageability;
+import com.openframe.data.document.rmm.osupdate.OsUpdateManageabilityState;
+import com.openframe.data.document.device.Machine;
+import com.openframe.data.document.device.DeviceStatus;
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyInput;
 import com.openframe.api.exception.OsUpdatePolicyConflictException;
 import com.openframe.core.exception.ValidationException;
-import com.openframe.data.document.rmm.osupdate.OsUpdateDeferOption;
-import com.openframe.data.document.rmm.osupdate.OsUpdateDeviceClass;
-import com.openframe.data.document.rmm.osupdate.OsUpdateInUseRule;
-import com.openframe.data.document.rmm.osupdate.OsUpdateMaintenanceWindow;
-import com.openframe.data.document.rmm.osupdate.OsUpdateOfflineRule;
 import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
-import com.openframe.data.document.rmm.osupdate.OsUpdatePolicyTarget;
-import com.openframe.data.document.rmm.osupdate.OsUpdatePolicyTargetType;
-import com.openframe.data.document.rmm.osupdate.OsUpdateRestartDeadline;
-import com.openframe.data.document.rmm.osupdate.OsUpdateRestartDialog;
-import com.openframe.data.document.rmm.osupdate.OsUpdateRestartMode;
-import com.openframe.data.document.rmm.osupdate.OsUpdateRolloutMode;
-import com.openframe.data.document.rmm.osupdate.OsUpdateRolloutRule;
-import com.openframe.data.document.rmm.osupdate.OsUpdateUrgency;
-import com.openframe.data.document.tag.TagAssignment;
-import com.openframe.data.document.tag.TagEntityType;
-import com.openframe.data.repository.tag.TagAssignmentRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.InjectMocks;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.time.DayOfWeek;
 import java.util.List;
-import java.util.Map;
 import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.InstanceOfAssertFactories.type;
-import static org.mockito.Mockito.when;
 
-@ExtendWith(MockitoExtension.class)
 class OsUpdatePolicyValidatorTest {
 
-    @Mock private TagAssignmentRepository tagAssignmentRepository;
+    private final OsUpdatePolicyValidator osUpdatePolicyValidator = new OsUpdatePolicyValidator(new OsUpdatePolicyDeviceChecker());
 
-    @InjectMocks private OsUpdatePolicyValidator osUpdatePolicyValidator;
-
-    private OsUpdatePolicyCommand.OsUpdatePolicyCommandBuilder command;
+    private OsUpdatePolicyInput.OsUpdatePolicyInputBuilder osUpdatePolicyInput;
 
     @BeforeEach
     void setUp() {
-        command = OsUpdatePolicyCommand.builder()
-                .name("Default")
-                .target(target(OsUpdatePolicyTargetType.TENANT).build())
-                .rolloutRules(Map.of(OsUpdateUrgency.QUALITY, OsUpdateRolloutRule.builder()
-                        .mode(OsUpdateRolloutMode.EVERYONE_AT_ONCE).daysAfterRelease(7).build()))
-                .restartDeadlines(Map.of(OsUpdateUrgency.QUALITY, OsUpdateRestartDeadline.builder()
-                        .focusDays(1).softDays(5).hardDays(7).build()))
-                .maintenanceWindows(Map.of(
-                        OsUpdateDeviceClass.WORKSTATION, window("01:00", "04:00").build(),
-                        OsUpdateDeviceClass.SERVER, window("03:00", "06:00").build()))
-                .offlineRule(OsUpdateOfflineRule.WAIT_FOR_NEXT_WINDOW)
-                .inUseRule(OsUpdateInUseRule.SKIP_WINDOW)
-                .restartModes(Map.of(
-                        OsUpdateDeviceClass.WORKSTATION, OsUpdateRestartMode.DIALOG_THEN_DEADLINES,
-                        OsUpdateDeviceClass.SERVER, OsUpdateRestartMode.MAINTENANCE_WINDOW_ONLY))
-                .restartDialog(restartDialog().build());
+        osUpdatePolicyInput = OsUpdatePolicyInput.builder()
+                .name("Laptops")
+                .machineIds(List.of("machine-1"));
     }
 
     @Test
-    void validate_tenantPolicyWithNoOtherPolicy_passes() {
+    void validate_policyWithNoOtherPolicy_passes() {
         // execution, verifications
-        assertThatCode(() -> osUpdatePolicyValidator.validate(command.build(), List.of())).doesNotThrowAnyException();
+        assertThatCode(() -> validate(List.of())).doesNotThrowAnyException();
     }
 
     @Test
-    void validate_blankNameAndCustomerTargetWithoutCustomer_namesBothFields() {
+    void validate_blankNameAndNoDevices_namesBothFields() {
         // setup
-        command.name(" ").target(target(OsUpdatePolicyTargetType.CUSTOMER).build());
+        osUpdatePolicyInput.name(" ").machineIds(List.of());
 
         // execution, verifications
-        assertFieldErrors("name", "target.organizationId");
+        assertFieldErrors("name", "machineIds");
     }
 
     @Test
-    void validate_tagTargetWithoutTagsAndDeviceTargetWithoutDevices_nameTheirFields() {
+    void validate_blankNameAndNoDevices_messageListsBoth() {
         // setup
-        command.target(target(OsUpdatePolicyTargetType.DEVICE_TAG).build());
+        osUpdatePolicyInput.name(" ").machineIds(List.of());
 
         // execution, verifications
-        assertFieldErrors("target.tagIds");
-        command.target(target(OsUpdatePolicyTargetType.DEVICE).build());
-        assertFieldErrors("target.machineIds");
+        assertThatThrownBy(() -> validate(List.of()))
+                .hasMessage("OS update policy is not valid: name must not be blank; machineIds must not be empty");
     }
 
     @Test
-    void validate_pilotRuleWithoutItsDaysAndWithoutAPilotTag_namesTheThree() {
+    void validate_policiesWhoseDevicesDoNotMeet_passes() {
         // setup
-        command.rolloutRules(Map.of(OsUpdateUrgency.QUALITY,
-                OsUpdateRolloutRule.builder().mode(OsUpdateRolloutMode.PILOT_THEN_EVERYONE).build()));
+        OsUpdatePolicy other = policy("Servers", List.of("machine-2"));
 
         // execution, verifications
-        assertFieldErrors("pilotTagId", "rolloutRules.QUALITY.daysAfterRelease",
-                "rolloutRules.QUALITY.daysLaterToEveryone");
-    }
-
-    @Test
-    void validate_holdRuleWithoutDays_passes() {
-        // setup
-        command.rolloutRules(Map.of(OsUpdateUrgency.QUALITY,
-                OsUpdateRolloutRule.builder().mode(OsUpdateRolloutMode.HOLD).build()));
-
-        // execution, verifications
-        assertThatCode(() -> osUpdatePolicyValidator.validate(command.build(), List.of())).doesNotThrowAnyException();
-    }
-
-    @Test
-    void validate_rolloutRuleWithoutRestartDeadlines_namesTheUrgency() {
-        // setup
-        command.restartDeadlines(Map.of());
-
-        // execution, verifications
-        assertFieldErrors("restartDeadlines.QUALITY");
-    }
-
-    @Test
-    void validate_softDeadlineAfterTheHardOne_namesTheUrgency() {
-        // setup
-        command.restartDeadlines(Map.of(OsUpdateUrgency.QUALITY,
-                OsUpdateRestartDeadline.builder().focusDays(1).softDays(9).hardDays(7).build()));
-
-        // execution, verifications
-        assertFieldErrors("restartDeadlines.QUALITY");
-    }
-
-    @Test
-    void validate_zeroDaysAndEqualRestartDeadlines_passes() {
-        // setup
-        command.pilotTagId("tag-pilot")
-                .rolloutRules(Map.of(OsUpdateUrgency.QUALITY, OsUpdateRolloutRule.builder()
-                        .mode(OsUpdateRolloutMode.PILOT_THEN_EVERYONE).daysAfterRelease(0).daysLaterToEveryone(0)
-                        .build()))
-                .restartDeadlines(Map.of(OsUpdateUrgency.QUALITY,
-                        OsUpdateRestartDeadline.builder().focusDays(0).softDays(0).hardDays(0).build()));
-
-        // execution, verifications
-        assertThatCode(() -> osUpdatePolicyValidator.validate(command.build(), List.of())).doesNotThrowAnyException();
-    }
-
-    @Test
-    void validate_negativeDays_nameTheirFields() {
-        // setup
-        command.pilotTagId("tag-pilot")
-                .rolloutRules(Map.of(OsUpdateUrgency.QUALITY, OsUpdateRolloutRule.builder()
-                        .mode(OsUpdateRolloutMode.PILOT_THEN_EVERYONE).daysAfterRelease(-1).daysLaterToEveryone(-1)
-                        .build()))
-                .restartDeadlines(Map.of(OsUpdateUrgency.QUALITY,
-                        OsUpdateRestartDeadline.builder().focusDays(-1).softDays(5).hardDays(7).build()));
-
-        // execution, verifications
-        assertFieldErrors("rolloutRules.QUALITY.daysAfterRelease", "rolloutRules.QUALITY.daysLaterToEveryone",
-                "restartDeadlines.QUALITY");
-    }
-
-    @Test
-    void validate_focusDeadlineAfterTheSoftOne_namesTheUrgency() {
-        // setup
-        command.restartDeadlines(Map.of(OsUpdateUrgency.QUALITY,
-                OsUpdateRestartDeadline.builder().focusDays(6).softDays(5).hardDays(7).build()));
-
-        // execution, verifications
-        assertFieldErrors("restartDeadlines.QUALITY");
-    }
-
-    @Test
-    void validate_tenantPolicyNextToPoliciesOfOtherTargetTypes_passes() {
-        // setup
-        List<OsUpdatePolicy> others = List.of(
-                policy("Northwind", target(OsUpdatePolicyTargetType.CUSTOMER).organizationId("org-1").build()),
-                policy("Imaging PCs", target(OsUpdatePolicyTargetType.DEVICE).machineIds(List.of("m-1")).build()));
-
-        // execution, verifications
-        assertThatCode(() -> osUpdatePolicyValidator.validate(command.build(), others)).doesNotThrowAnyException();
-    }
-
-    @Test
-    void validate_noWindowOfTheServersAndNoRestartModeOfTheWorkstations_nameTheDeviceClasses() {
-        // setup
-        command.maintenanceWindows(Map.of(OsUpdateDeviceClass.WORKSTATION, window("01:00", "04:00").build()))
-                .restartModes(Map.of(OsUpdateDeviceClass.SERVER, OsUpdateRestartMode.NEVER));
-
-        // execution, verifications
-        assertFieldErrors("maintenanceWindows.SERVER", "restartModes.WORKSTATION");
-    }
-
-    @Test
-    void validate_noWindowsAndNoRestartModesAtAll_nameBothDeviceClassesOfBoth() {
-        // setup
-        command.maintenanceWindows(null).restartModes(null);
-
-        // execution, verifications
-        assertFieldErrors("maintenanceWindows.WORKSTATION", "maintenanceWindows.SERVER",
-                "restartModes.WORKSTATION", "restartModes.SERVER");
-    }
-
-    @Test
-    void validate_windowWithoutDaysAndWithTheSameStartAndEnd_namesBothFields() {
-        // setup
-        command.maintenanceWindows(Map.of(
-                OsUpdateDeviceClass.WORKSTATION, window("01:00", "01:00").daysOfWeek(List.of()).build(),
-                OsUpdateDeviceClass.SERVER, window("03:00", "06:00").build()));
-
-        // execution, verifications
-        assertFieldErrors("maintenanceWindows.WORKSTATION.daysOfWeek", "maintenanceWindows.WORKSTATION.toTime");
-    }
-
-    @Test
-    void validate_windowListingADayTwice_namesTheDays() {
-        // setup
-        command.maintenanceWindows(Map.of(
-                OsUpdateDeviceClass.WORKSTATION, window("01:00", "04:00")
-                        .daysOfWeek(List.of(DayOfWeek.MONDAY, DayOfWeek.FRIDAY, DayOfWeek.MONDAY)).build(),
-                OsUpdateDeviceClass.SERVER, window("03:00", "06:00").build()));
-
-        // execution, verifications
-        assertFieldErrors("maintenanceWindows.WORKSTATION.daysOfWeek");
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"24:00", "1:00", "01:60", "01:00:00", "night"})
-    void validate_windowTimeThatIsNotATimeOfDay_namesTheField(String time) {
-        // setup
-        command.maintenanceWindows(Map.of(
-                OsUpdateDeviceClass.WORKSTATION, window(time, "04:00").build(),
-                OsUpdateDeviceClass.SERVER, window("03:00", time).build()));
-
-        // execution, verifications
-        assertFieldErrors("maintenanceWindows.WORKSTATION.fromTime", "maintenanceWindows.SERVER.toTime");
-    }
-
-    @Test
-    void validate_windowWithoutItsTimes_namesBoth() {
-        // setup
-        command.maintenanceWindows(Map.of(
-                OsUpdateDeviceClass.WORKSTATION, window(null, null).build(),
-                OsUpdateDeviceClass.SERVER, window("03:00", "06:00").build()));
-
-        // execution, verifications
-        assertFieldErrors("maintenanceWindows.WORKSTATION.fromTime", "maintenanceWindows.WORKSTATION.toTime");
-    }
-
-    @Test
-    void validate_windowOverMidnightAndTheLastMinuteOfTheDay_passes() {
-        // setup
-        command.maintenanceWindows(Map.of(
-                OsUpdateDeviceClass.WORKSTATION, window("22:00", "02:00").build(),
-                OsUpdateDeviceClass.SERVER, window("00:00", "23:59").build()));
-
-        // execution, verifications
-        assertThatCode(() -> osUpdatePolicyValidator.validate(command.build(), List.of())).doesNotThrowAnyException();
-    }
-
-    @Test
-    void validate_serversUnderTheDialogMode_namesTheServers() {
-        // setup
-        command.restartModes(Map.of(
-                OsUpdateDeviceClass.WORKSTATION, OsUpdateRestartMode.DIALOG_THEN_DEADLINES,
-                OsUpdateDeviceClass.SERVER, OsUpdateRestartMode.DIALOG_THEN_DEADLINES));
-
-        // execution, verifications
-        assertFieldErrors("restartModes.SERVER");
-    }
-
-    @Test
-    void validate_noOfflineRuleNoInUseRuleAndNoRestartDialog_namesTheThree() {
-        // setup
-        command.offlineRule(null).inUseRule(null).restartDialog(null);
-
-        // execution, verifications
-        assertFieldErrors("offlineRule", "inUseRule", "restartDialog");
-    }
-
-    @Test
-    void validate_dialogThatAnswersItselfAtOnceAndListsADeferOptionTwice_namesBothFields() {
-        // setup
-        command.restartDialog(restartDialog().autoAnswerMinutes(0)
-                .deferOptions(List.of(OsUpdateDeferOption.ONE_HOUR, OsUpdateDeferOption.ONE_HOUR)).build());
-
-        // execution, verifications
-        assertFieldErrors("restartDialog.autoAnswerMinutes", "restartDialog.deferOptions");
-        command.restartDialog(restartDialog().autoAnswerMinutes(null).build());
-        assertFieldErrors("restartDialog.autoAnswerMinutes");
-    }
-
-    @Test
-    void validate_dialogWithoutDeferralsThatAnswersItselfAfterOneMinute_passes() {
-        // setup
-        command.restartDialog(restartDialog().autoAnswerMinutes(1).deferOptions(List.of()).build());
-
-        // execution, verifications
-        assertThatCode(() -> osUpdatePolicyValidator.validate(command.build(), List.of())).doesNotThrowAnyException();
-        command.restartDialog(restartDialog().deferOptions(null).build());
-        assertThatCode(() -> osUpdatePolicyValidator.validate(command.build(), List.of())).doesNotThrowAnyException();
-    }
-
-    @Test
-    void validate_secondTenantPolicy_conflictNamingTheFirst() {
-        // setup
-        OsUpdatePolicy other = policy("Everyone", target(OsUpdatePolicyTargetType.TENANT).build());
-
-        // execution, verifications
-        assertThatThrownBy(() -> osUpdatePolicyValidator.validate(command.build(), List.of(other)))
-                .isInstanceOf(OsUpdatePolicyConflictException.class)
-                .hasMessageContaining("Everyone");
-    }
-
-    @Test
-    void validate_customerPolicies_conflictOnlyForTheSameCustomer() {
-        // setup
-        command.target(target(OsUpdatePolicyTargetType.CUSTOMER).organizationId("org-1").build());
-        OsUpdatePolicy ofAnotherCustomer =
-                policy("Acme", target(OsUpdatePolicyTargetType.CUSTOMER).organizationId("org-2").build());
-        OsUpdatePolicy ofTheCustomer =
-                policy("Northwind", target(OsUpdatePolicyTargetType.CUSTOMER).organizationId("org-1").build());
-
-        // execution, verifications
-        assertThatCode(() -> osUpdatePolicyValidator.validate(command.build(), List.of(ofAnotherCustomer)))
+        assertThatCode(() -> validate(List.of(other)))
                 .doesNotThrowAnyException();
-        assertThatThrownBy(() -> osUpdatePolicyValidator.validate(command.build(), List.of(ofTheCustomer)))
-                .isInstanceOf(OsUpdatePolicyConflictException.class)
-                .hasMessageContaining("Northwind");
     }
 
     @Test
-    void validate_devicePolicyNamingADeviceOfAnotherDevicePolicy_conflictNamingTheDevice() {
+    void validate_policyNamingADeviceOfAnotherPolicy_conflictNamingTheDevice() {
         // setup
-        command.target(target(OsUpdatePolicyTargetType.DEVICE).machineIds(List.of("machine-1", "machine-2")).build());
-        OsUpdatePolicy other =
-                policy("Servers", target(OsUpdatePolicyTargetType.DEVICE).machineIds(List.of("machine-2")).build());
+        osUpdatePolicyInput.machineIds(List.of("machine-1", "machine-2"));
+        OsUpdatePolicy other = policy("Servers", List.of("machine-2"));
 
         // execution, verifications
-        assertThatThrownBy(() -> osUpdatePolicyValidator.validate(command.build(), List.of(other)))
+        assertThatThrownBy(() -> validate(List.of(other)))
                 .isInstanceOf(OsUpdatePolicyConflictException.class)
                 .hasMessageContaining("Servers")
                 .hasMessageContaining("machine-2")
@@ -349,82 +91,275 @@ class OsUpdatePolicyValidatorTest {
     }
 
     @Test
-    void validate_devicePolicySharingTwelveDevicesWithAnother_conflictNamingTenAndTheNumberOfTheRest() {
+    void validate_policySharingTwelveDevicesWithAnother_conflictNamingTenAndTheNumberOfTheRest() {
         // setup
         List<String> machineIds = IntStream.rangeClosed(1, 12).mapToObj(number -> "machine-" + number).toList();
-        command.target(target(OsUpdatePolicyTargetType.DEVICE).machineIds(machineIds).build());
-        OsUpdatePolicy other = policy("Servers", target(OsUpdatePolicyTargetType.DEVICE).machineIds(machineIds).build());
+        osUpdatePolicyInput.machineIds(machineIds);
+        OsUpdatePolicy other = policy("Servers", machineIds);
 
         // execution, verifications
-        assertThatThrownBy(() -> osUpdatePolicyValidator.validate(command.build(), List.of(other)))
+        assertThatThrownBy(() -> validate(List.of(other)))
                 .isInstanceOf(OsUpdatePolicyConflictException.class)
                 .hasMessageContaining("machine-10 and 2 more")
                 .hasMessageNotContaining("machine-11");
     }
 
     @Test
-    void validate_devicePolicySharingTenDevicesWithAnother_conflictNamingAllOfThem() {
+    void validate_policySharingTenDevicesWithAnother_conflictNamingAllOfThem() {
         // setup
         List<String> machineIds = IntStream.rangeClosed(1, 10).mapToObj(number -> "machine-" + number).toList();
-        command.target(target(OsUpdatePolicyTargetType.DEVICE).machineIds(machineIds).build());
-        OsUpdatePolicy other = policy("Servers", target(OsUpdatePolicyTargetType.DEVICE).machineIds(machineIds).build());
+        osUpdatePolicyInput.machineIds(machineIds);
+        OsUpdatePolicy other = policy("Servers", machineIds);
 
         // execution, verifications
-        assertThatThrownBy(() -> osUpdatePolicyValidator.validate(command.build(), List.of(other)))
+        assertThatThrownBy(() -> validate(List.of(other)))
                 .isInstanceOf(OsUpdatePolicyConflictException.class)
                 .hasMessageEndingWith("machine-9, machine-10");
     }
 
     @Test
-    void validate_tagPolicyWhoseDeviceCarriesATagOfAnotherTagPolicy_conflictNamingTheDevice() {
+    void validate_policyWithEverySettingAtItsLimit_passes() {
         // setup
-        command.target(target(OsUpdatePolicyTargetType.DEVICE_TAG).tagIds(List.of("tag-a")).build());
-        OsUpdatePolicy other =
-                policy("Kiosks", target(OsUpdatePolicyTargetType.DEVICE_TAG).tagIds(List.of("tag-b")).build());
-        when(tagAssignmentRepository.findByTagIdInAndEntityType(List.of("tag-a"), TagEntityType.DEVICE))
-                .thenReturn(List.of(tagAssignment("machine-1", "tag-a"), tagAssignment("machine-2", "tag-a")));
-        when(tagAssignmentRepository.findByEntityIdInAndTagIdInAndEntityType(
-                List.of("machine-1", "machine-2"), List.of("tag-b"), TagEntityType.DEVICE))
-                .thenReturn(List.of(tagAssignment("machine-2", "tag-b")));
+        OsUpdateInstallWindow overnightWindow = window(List.of(DayOfWeek.FRIDAY, DayOfWeek.SATURDAY), "22:00", "06:00");
+        osUpdatePolicyInput.enabled(true)
+                .restartDeadlineSeconds(2_592_000L)
+                .restartCountdownSeconds(1_800)
+                .installWindow(overnightWindow)
+                .daysAfterRelease(365)
+                .securityOnly(true);
 
         // execution, verifications
-        assertThatThrownBy(() -> osUpdatePolicyValidator.validate(command.build(), List.of(other)))
-                .isInstanceOf(OsUpdatePolicyConflictException.class)
-                .hasMessageContaining("Kiosks")
-                .hasMessageContaining("machine-2");
+        assertThatCode(() -> validate(List.of())).doesNotThrowAnyException();
     }
 
     @Test
-    void validate_tagPoliciesWhoseDevicesDoNotMeet_passes() {
+    void validate_noDeadlineAndACountdownOutOfRange_passes() {
         // setup
-        command.target(target(OsUpdatePolicyTargetType.DEVICE_TAG).tagIds(List.of("tag-a")).build());
-        OsUpdatePolicy other =
-                policy("Kiosks", target(OsUpdatePolicyTargetType.DEVICE_TAG).tagIds(List.of("tag-b")).build());
-        when(tagAssignmentRepository.findByTagIdInAndEntityType(List.of("tag-a"), TagEntityType.DEVICE))
-                .thenReturn(List.of(tagAssignment("machine-1", "tag-a")));
-        when(tagAssignmentRepository.findByEntityIdInAndTagIdInAndEntityType(
-                List.of("machine-1"), List.of("tag-b"), TagEntityType.DEVICE)).thenReturn(List.of());
+        osUpdatePolicyInput.restartDeadlineSeconds(null).restartCountdownSeconds(5);
 
         // execution, verifications
-        assertThatCode(() -> osUpdatePolicyValidator.validate(command.build(), List.of(other)))
+        assertThatCode(() -> validate(List.of())).doesNotThrowAnyException();
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {0, -1, 2_592_001})
+    void validate_deadlineOutOfRange_namesTheDeadline(long restartDeadlineSeconds) {
+        // setup
+        osUpdatePolicyInput.restartDeadlineSeconds(restartDeadlineSeconds).restartCountdownSeconds(60);
+
+        // execution, verifications
+        assertFieldErrors("restartDeadlineSeconds");
+    }
+
+    @Test
+    void validate_deadlineWithoutACountdown_namesTheCountdown() {
+        // setup
+        osUpdatePolicyInput.restartDeadlineSeconds(3_600L).restartCountdownSeconds(null);
+
+        // execution, verifications
+        assertFieldErrors("restartCountdownSeconds");
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {59, 1_801})
+    void validate_deadlineWithACountdownOutOfRange_namesTheCountdown(int restartCountdownSeconds) {
+        // setup
+        osUpdatePolicyInput.restartDeadlineSeconds(3_600L).restartCountdownSeconds(restartCountdownSeconds);
+
+        // execution, verifications
+        assertFieldErrors("restartCountdownSeconds");
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {60, 1_800})
+    void validate_deadlineWithACountdownAtItsLimit_passes(int restartCountdownSeconds) {
+        // setup
+        osUpdatePolicyInput.restartDeadlineSeconds(1L).restartCountdownSeconds(restartCountdownSeconds);
+
+        // execution, verifications
+        assertThatCode(() -> validate(List.of())).doesNotThrowAnyException();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {-1, 366})
+    void validate_daysAfterReleaseOutOfRange_namesTheField(int daysAfterRelease) {
+        // setup
+        osUpdatePolicyInput.daysAfterRelease(daysAfterRelease);
+
+        // execution, verifications
+        assertFieldErrors("daysAfterRelease");
+    }
+
+    @Test
+    void validate_windowWithNoDayAndTimesThatAreNotTimes_namesEachField() {
+        // setup
+        osUpdatePolicyInput.installWindow(window(List.of(), "24:00", "6:00"));
+
+        // execution, verifications
+        assertFieldErrors("installWindow.daysOfWeek", "installWindow.fromTime", "installWindow.toTime");
+    }
+
+    @Test
+    void validate_windowWithNothingSet_namesEachField() {
+        // setup
+        osUpdatePolicyInput.installWindow(window(null, null, null));
+
+        // execution, verifications
+        assertFieldErrors("installWindow.daysOfWeek", "installWindow.fromTime", "installWindow.toTime");
+    }
+
+    @Test
+    void validate_windowListingADayTwice_namesTheDays() {
+        // setup
+        osUpdatePolicyInput.installWindow(window(List.of(DayOfWeek.MONDAY, DayOfWeek.MONDAY), "01:00", "05:00"));
+
+        // execution, verifications
+        assertFieldErrors("installWindow.daysOfWeek");
+    }
+
+    @Test
+    void validate_windowThatEndsWhenItStarts_namesTheEnd() {
+        // setup
+        osUpdatePolicyInput.installWindow(window(List.of(DayOfWeek.MONDAY), "01:00", "01:00"));
+
+        // execution, verifications
+        assertFieldErrors("installWindow.toTime");
+    }
+
+    @Test
+    void validate_otherPolicyOfTheOldShapeWithoutADeviceList_passes() {
+        // setup
+        OsUpdatePolicy oldShapePolicy = policy("Servers", null);
+
+        // execution, verifications
+        assertThatCode(() -> validate(List.of(oldShapePolicy)))
                 .doesNotThrowAnyException();
     }
 
     @Test
-    void validate_tagPolicySharingATagWithAnotherTagPolicy_conflict() {
+    void validate_incidentWithoutASeverity_namesTheSeverity() {
         // setup
-        command.target(target(OsUpdatePolicyTargetType.DEVICE_TAG).tagIds(List.of("tag-a", "tag-b")).build());
-        OsUpdatePolicy other =
-                policy("Kiosks", target(OsUpdatePolicyTargetType.DEVICE_TAG).tagIds(List.of("tag-b")).build());
+        osUpdatePolicyInput.incidentSettings(OsUpdateIncidentSettings.builder().createIncident(true).build());
 
         // execution, verifications
-        assertThatThrownBy(() -> osUpdatePolicyValidator.validate(command.build(), List.of(other)))
+        assertFieldErrors("incidentSettings.severity");
+    }
+
+    @Test
+    void validate_ticketWithoutAnIncident_namesTheTicket() {
+        // setup
+        osUpdatePolicyInput.incidentSettings(OsUpdateIncidentSettings.builder().createTicket(true).build());
+
+        // execution, verifications
+        assertFieldErrors("incidentSettings.createTicket");
+    }
+
+    @Test
+    void validate_incidentWithASeverityAndATicket_passes() {
+        // setup
+        OsUpdateIncidentSettings incidentSettings = OsUpdateIncidentSettings.builder()
+                .createIncident(true).severity(OsUpdateIncidentSeverity.CRITICAL).createTicket(true).build();
+        osUpdatePolicyInput.incidentSettings(incidentSettings);
+
+        // execution, verifications
+        assertThatCode(() -> validate(List.of()))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    void validate_everythingOffInTheIncidentSettings_passes() {
+        // setup
+        osUpdatePolicyInput.incidentSettings(new OsUpdateIncidentSettings());
+
+        // execution, verifications
+        assertThatCode(() -> validate(List.of()))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    void validate_devicesThePolicyCannotTake_oneRefusalNamingThem() {
+        // setup
+        List<String> machineIds = List.of("machine-1", "machine-2", "machine-3", "machine-4", "machine-5",
+                "machine-6", "machine-7");
+        osUpdatePolicyInput.machineIds(machineIds);
+        List<Machine> addedMachines = List.of(
+                machine("machine-1", DeviceStatus.ONLINE), machine("machine-3", DeviceStatus.DELETED),
+                machine("machine-4", DeviceStatus.ONLINE), machine("machine-5", DeviceStatus.ONLINE),
+                machine("machine-6", DeviceStatus.ONLINE), machine("machine-7", DeviceStatus.ONLINE));
+        DeviceOsState stateWithoutManageability = deviceOsState("machine-7", OsPlatform.WINDOWS, null);
+        stateWithoutManageability.setManageability(null);
+        List<DeviceOsState> addedDeviceOsStates = List.of(
+                deviceOsState("machine-1", OsPlatform.WINDOWS, OsUpdateManageabilityState.MANAGEABLE),
+                deviceOsState("machine-3", OsPlatform.WINDOWS, OsUpdateManageabilityState.MANAGEABLE),
+                deviceOsState("machine-5", OsPlatform.MACOS, OsUpdateManageabilityState.MANAGEABLE),
+                deviceOsState("machine-6", OsPlatform.WINDOWS, OsUpdateManageabilityState.NOT_MANAGEABLE),
+                stateWithoutManageability);
+
+        // execution, verifications
+        assertThatThrownBy(() -> osUpdatePolicyValidator.validate(
+                osUpdatePolicyInput.build(), List.of(), machineIds, addedMachines, addedDeviceOsStates))
+                .asInstanceOf(type(ValidationException.class))
+                .extracting(ValidationException::getFieldErrors)
+                .satisfies(fieldErrors -> assertThat(fieldErrors)
+                        .extracting(ValidationException.FieldError::field, ValidationException.FieldError::message)
+                        .containsExactly(tuple("machineIds", "names devices a policy cannot take: "
+                                + "machine-2, machine-3, machine-4, machine-5, machine-6, machine-7")));
+    }
+
+    @Test
+    void validate_deviceOfAnotherPolicyAndAnUnknownDevice_conflictFirst() {
+        // setup
+        List<String> machineIds = List.of("machine-1", "machine-2");
+        osUpdatePolicyInput.machineIds(machineIds);
+        OsUpdatePolicy other = policy("Servers", List.of("machine-2"));
+        List<Machine> addedMachines = List.of(machine("machine-2", DeviceStatus.ONLINE));
+        List<DeviceOsState> addedDeviceOsStates = List.of(
+                deviceOsState("machine-2", OsPlatform.WINDOWS, OsUpdateManageabilityState.MANAGEABLE));
+
+        // execution, verifications
+        assertThatThrownBy(() -> osUpdatePolicyValidator.validate(
+                osUpdatePolicyInput.build(), List.of(other), machineIds, addedMachines, addedDeviceOsStates))
                 .isInstanceOf(OsUpdatePolicyConflictException.class)
-                .hasMessageContaining("Kiosks");
+                .hasMessageContaining("machine-2");
+    }
+
+    @Test
+    void validate_devicesThePolicyAlreadyNames_notChecked() {
+        // setup
+        osUpdatePolicyInput.machineIds(List.of("machine-1", "machine-2"));
+
+        // execution, verifications
+        assertThatCode(() -> osUpdatePolicyValidator.validate(
+                osUpdatePolicyInput.build(), List.of(), List.of(), List.of(), List.of()))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    void validate_fieldNotValidAndADeviceThePolicyCannotTake_fieldsOnly() {
+        // setup
+        osUpdatePolicyInput.name(" ");
+
+        // execution, verifications
+        assertThatThrownBy(() -> osUpdatePolicyValidator.validate(
+                osUpdatePolicyInput.build(), List.of(), List.of("machine-1"), List.of(), List.of()))
+                .hasMessage("OS update policy is not valid: name must not be blank");
+    }
+
+    // Every device of the input is added and is a manageable Windows device of the tenant.
+    private void validate(List<OsUpdatePolicy> otherOsUpdatePolicies) {
+        OsUpdatePolicyInput input = osUpdatePolicyInput.build();
+        List<String> machineIds = input.getMachineIds();
+        List<Machine> addedMachines = machineIds.stream()
+                .map(machineId -> machine(machineId, DeviceStatus.ONLINE))
+                .toList();
+        List<DeviceOsState> addedDeviceOsStates = machineIds.stream()
+                .map(machineId -> deviceOsState(machineId, OsPlatform.WINDOWS, OsUpdateManageabilityState.MANAGEABLE))
+                .toList();
+        osUpdatePolicyValidator.validate(input, otherOsUpdatePolicies, machineIds, addedMachines, addedDeviceOsStates);
     }
 
     private void assertFieldErrors(String... fields) {
-        assertThatThrownBy(() -> osUpdatePolicyValidator.validate(command.build(), List.of()))
+        assertThatThrownBy(() -> validate(List.of()))
                 .asInstanceOf(type(ValidationException.class))
                 .extracting(ValidationException::getFieldErrors)
                 .satisfies(fieldErrors -> assertThat(fieldErrors)
@@ -432,26 +367,27 @@ class OsUpdatePolicyValidatorTest {
                         .containsExactlyInAnyOrder(fields));
     }
 
-    private static OsUpdatePolicyTarget.OsUpdatePolicyTargetBuilder target(OsUpdatePolicyTargetType type) {
-        return OsUpdatePolicyTarget.builder().type(type);
+    private static OsUpdateInstallWindow window(List<DayOfWeek> daysOfWeek, String fromTime, String toTime) {
+        return OsUpdateInstallWindow.builder().daysOfWeek(daysOfWeek).fromTime(fromTime).toTime(toTime).build();
     }
 
-    private static OsUpdateMaintenanceWindow.OsUpdateMaintenanceWindowBuilder window(String fromTime, String toTime) {
-        return OsUpdateMaintenanceWindow.builder()
-                .daysOfWeek(List.of(DayOfWeek.TUESDAY, DayOfWeek.THURSDAY)).fromTime(fromTime).toTime(toTime);
+    private static Machine machine(String machineId, DeviceStatus deviceStatus) {
+        Machine machine = new Machine();
+        machine.setMachineId(machineId);
+        machine.setStatus(deviceStatus);
+        return machine;
     }
 
-    private static OsUpdateRestartDialog.OsUpdateRestartDialogBuilder restartDialog() {
-        return OsUpdateRestartDialog.builder()
-                .deferOptions(List.of(OsUpdateDeferOption.ONE_HOUR, OsUpdateDeferOption.FOUR_HOURS))
-                .autoAnswerMinutes(60).userMayScheduleRestart(true);
+    private static DeviceOsState deviceOsState(String machineId, OsPlatform osPlatform,
+                                               OsUpdateManageabilityState osUpdateManageabilityState) {
+        OsUpdateManageability osUpdateManageability =
+                OsUpdateManageability.builder().state(osUpdateManageabilityState).build();
+        return DeviceOsState.builder()
+                .machineId(machineId).platform(osPlatform).manageability(osUpdateManageability)
+                .build();
     }
 
-    private static OsUpdatePolicy policy(String name, OsUpdatePolicyTarget target) {
-        return OsUpdatePolicy.builder().id(name).name(name).target(target).build();
-    }
-
-    private static TagAssignment tagAssignment(String machineId, String tagId) {
-        return TagAssignment.builder().entityId(machineId).tagId(tagId).entityType(TagEntityType.DEVICE).build();
+    private static OsUpdatePolicy policy(String name, List<String> machineIds) {
+        return OsUpdatePolicy.builder().id(name).name(name).machineIds(machineIds).build();
     }
 }

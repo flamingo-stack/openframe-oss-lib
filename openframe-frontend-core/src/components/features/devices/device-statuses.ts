@@ -99,33 +99,101 @@ export type DeviceConnectivity = (typeof DEVICE_CONNECTIVITY)[keyof typeof DEVIC
  */
 export const DEVICE_CONNECTIVITY_FILTER_SECTION = 'connectivity';
 
-/** The STATUS column's filter value for lifecycle statuses plus connectivity picks (`connectivity:ONLINE`). */
-export function joinStatusFilterValue(statuses: readonly string[], connectivity: readonly string[] = []): string[] {
-  return [...statuses, ...connectivity.map(value => filterSectionValue(DEVICE_CONNECTIVITY_FILTER_SECTION, value))];
-}
+/**
+ * The Agent version filter (Figma 5263:161987): whether the device's OpenFrame client is below the server's supported
+ * version. Not a lifecycle status: the server filters it with its own `clientOutdated` input (`clientOutdatedFilter`).
+ */
+export const DEVICE_AGENT_VERSION = {
+  OUTDATED: 'OUTDATED',
+  UP_TO_DATE: 'UP_TO_DATE',
+} as const;
 
-/** The STATUS column's filter value split back into lifecycle statuses and connectivity picks. */
-export function splitStatusFilterValue(values: readonly string[] | undefined): {
-  statuses: string[];
-  connectivity: string[];
-} {
-  const { own, sections } = splitFilterSectionValues(values, [DEVICE_CONNECTIVITY_FILTER_SECTION]);
-  return { statuses: own, connectivity: sections[DEVICE_CONNECTIVITY_FILTER_SECTION] ?? [] };
+export type DeviceAgentVersion = (typeof DEVICE_AGENT_VERSION)[keyof typeof DEVICE_AGENT_VERSION];
+
+/** The Agent version filter's options, in order, each with the `clientOutdated` facet row that counts it. */
+export const DEVICE_AGENT_VERSION_OPTIONS = [
+  { value: DEVICE_AGENT_VERSION.OUTDATED, label: 'Outdated', facetValue: 'true' },
+  { value: DEVICE_AGENT_VERSION.UP_TO_DATE, label: 'Up to date', facetValue: 'false' },
+] as const;
+
+/**
+ * The id of the device funnel's "Agent version" group. Its picks ride in the status column's filter value as
+ * `agentVersion:OUTDATED` (`joinStatusFilterValue`), like Connectivity's.
+ */
+export const DEVICE_AGENT_VERSION_FILTER_SECTION = 'agentVersion';
+
+/**
+ * The Agent version filter's Outdated value. Before the group existed it was an option of the Status funnel, so
+ * addresses saved then carry it in `statuses` (`?statuses=OUTDATED`): a host reads it there as the Outdated pick. It
+ * is also the key of the legacy display's OUTDATED tag (`getDeviceStatusConfig`).
+ */
+export const DEVICE_FILTER_OUTDATED = DEVICE_AGENT_VERSION.OUTDATED;
+
+/**
+ * The server's `clientOutdated` input for the Agent version picks: `true` for Outdated alone, `false` for Up to date
+ * alone, absent when neither or both are picked (both sides together are every device).
+ */
+export function clientOutdatedFilter(agentVersion: readonly string[]): boolean | undefined {
+  const outdated = agentVersion.includes(DEVICE_AGENT_VERSION.OUTDATED);
+  const upToDate = agentVersion.includes(DEVICE_AGENT_VERSION.UP_TO_DATE);
+  return outdated === upToDate ? undefined : outdated;
 }
 
 /**
- * The STATUS and Connectivity picks as a filter window or the grid's dropdowns take them, by group. The lifecycle
- * display has a Connectivity group of its own; the legacy one (`DeviceStatusDisplay`) offers Online / Offline inside
- * STATUS, so its picks ride there as `connectivity:ONLINE`, as they do in the table's funnel.
+ * The STATUS column's filter value for lifecycle statuses plus the picks of its other groups: connectivity
+ * (`connectivity:ONLINE`) and agent version (`agentVersion:OUTDATED`).
+ */
+export function joinStatusFilterValue(
+  statuses: readonly string[],
+  connectivity: readonly string[] = [],
+  agentVersion: readonly string[] = [],
+): string[] {
+  return [
+    ...statuses,
+    ...connectivity.map(value => filterSectionValue(DEVICE_CONNECTIVITY_FILTER_SECTION, value)),
+    ...agentVersion.map(value => filterSectionValue(DEVICE_AGENT_VERSION_FILTER_SECTION, value)),
+  ];
+}
+
+/** The STATUS column's filter value split back into lifecycle statuses, connectivity and agent version picks. */
+export function splitStatusFilterValue(values: readonly string[] | undefined): {
+  statuses: string[];
+  connectivity: string[];
+  agentVersion: string[];
+} {
+  const { own, sections } = splitFilterSectionValues(values, [
+    DEVICE_CONNECTIVITY_FILTER_SECTION,
+    DEVICE_AGENT_VERSION_FILTER_SECTION,
+  ]);
+  return {
+    statuses: own,
+    connectivity: sections[DEVICE_CONNECTIVITY_FILTER_SECTION] ?? [],
+    agentVersion: sections[DEVICE_AGENT_VERSION_FILTER_SECTION] ?? [],
+  };
+}
+
+/**
+ * The STATUS, Connectivity and Agent version picks as a filter window or the grid's dropdowns take them, by group. The
+ * lifecycle display has a Connectivity group of its own; the legacy one (`DeviceStatusDisplay`) offers Online / Offline
+ * inside STATUS, so its picks ride there as `connectivity:ONLINE`, as they do in the table's funnel. Agent version is a
+ * group of its own in either display.
  */
 export function deviceStatusFilterGroups(
   statuses: readonly string[],
   connectivity: readonly string[],
   display: DeviceStatusDisplay,
-): { status: string[]; [DEVICE_CONNECTIVITY_FILTER_SECTION]?: string[] } {
-  return display === 'legacy'
-    ? { status: joinStatusFilterValue(statuses, connectivity) }
-    : { status: [...statuses], [DEVICE_CONNECTIVITY_FILTER_SECTION]: [...connectivity] };
+  agentVersion: readonly string[] = [],
+): {
+  status: string[];
+  [DEVICE_CONNECTIVITY_FILTER_SECTION]?: string[];
+  [DEVICE_AGENT_VERSION_FILTER_SECTION]: string[];
+} {
+  return {
+    ...(display === 'legacy'
+      ? { status: joinStatusFilterValue(statuses, connectivity) }
+      : { status: [...statuses], [DEVICE_CONNECTIVITY_FILTER_SECTION]: [...connectivity] }),
+    [DEVICE_AGENT_VERSION_FILTER_SECTION]: [...agentVersion],
+  };
 }
 
 /** The connectivity filter's options, in order. */
@@ -186,13 +254,6 @@ export const DEVICE_ENRICHMENT_FILTER: DeviceFilterInput = { statuses: [...DEVIC
 export type DefaultVisibleStatus = (typeof DEFAULT_VISIBLE_STATUSES)[number];
 
 /**
- * The Status funnel's OUTDATED option: not a `DeviceStatus` but the outdated-client flag, which the
- * server filters with its own `clientOutdated` input. A host that reads the funnel's values takes
- * this one out of `statuses` and sends `clientOutdated: true` instead.
- */
-export const DEVICE_FILTER_OUTDATED = 'OUTDATED';
-
-/**
  * The statuses of a device record that is an archive, or about to become one. Nothing on such a device asks for its
  * agent to be (re)installed: a missing tool connection there is teardown, not a first install, and reinstalling would
  * bring a deleted device back. Upper case; compare with `isArchiveLifecycleStatus`, which ignores case.
@@ -224,6 +285,24 @@ export function showsOutdatedAgentMark(
   status: string | null | undefined,
 ): boolean {
   return clientOutdated === true && !isArchiveLifecycleStatus(status);
+}
+
+/**
+ * The statuses a list narrowed by agent version asks for, and that its Outdated / Up to date counts are taken under.
+ *
+ * The server's `clientOutdated` reads the version alone, but in the lifecycle display an archive device never shows
+ * the outdated mark (`showsOutdatedAgentMark`): a pending-deletion device on an old client would be listed as Outdated
+ * with no mark in its row. So the archive statuses are dropped, from both sides, and the two counts add up to the
+ * devices the narrowing can list. Statuses that are ALL archive ones stay as they are: the server reads an empty list
+ * as no status filter at all, which would list every device. The legacy display tags every outdated device OUTDATED,
+ * archive ones included (`deviceLifecycleTagProps`), so its statuses stay too.
+ *
+ * UI values in, UI values out (MANAGED stays MANAGED; `expandDeviceStatuses` runs where the query is built).
+ */
+export function agentVersionStatuses(statuses: readonly string[], display: DeviceStatusDisplay): string[] {
+  if (display === 'legacy') return [...statuses];
+  const markable = statuses.filter(status => showsOutdatedAgentMark(true, status));
+  return markable.length > 0 ? markable : [...statuses];
 }
 
 /**
