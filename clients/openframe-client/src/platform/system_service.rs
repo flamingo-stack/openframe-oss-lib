@@ -460,7 +460,8 @@ pub async fn remove_service(service_name: &str) -> Result<()> {
 
 /// Where the original failure actions are kept while a stop has them cleared, one value per service.
 #[cfg(target_os = "windows")]
-const SAVED_FAILURE_ACTIONS_KEY: &str = r"SOFTWARE\OpenFrame\SavedFailureActions";
+// Outside SOFTWARE\OpenFrame: a key there without MachineInfo reads as a corrupt machine record
+const SAVED_FAILURE_ACTIONS_KEY: &str = r"SOFTWARE\OpenFrameSavedFailureActions";
 
 /// Failure actions in a form the registry can hold: the raw reset period and (raw type, delay in ms) per action.
 #[cfg(target_os = "windows")]
@@ -513,11 +514,22 @@ impl SavedFailureActions {
     }
 }
 
+/// The saved-actions key under `parent`, or None when there is none.
 #[cfg(target_os = "windows")]
-fn failure_actions_store() -> std::io::Result<winreg::RegKey> {
+fn open_failure_actions_store(
+    parent: &winreg::RegKey,
+    path: &str,
+) -> std::io::Result<Option<winreg::RegKey>> {
+    match parent.open_subkey_with_flags(path, winreg::enums::KEY_ALL_ACCESS) {
+        Ok(key) => Ok(Some(key)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn local_machine() -> winreg::RegKey {
     winreg::RegKey::predef(winreg::enums::HKEY_LOCAL_MACHINE)
-        .create_subkey(SAVED_FAILURE_ACTIONS_KEY)
-        .map(|(key, _)| key)
 }
 
 #[cfg(target_os = "windows")]
@@ -553,16 +565,30 @@ fn all_saved_failure_actions(store: &winreg::RegKey) -> Vec<(String, SavedFailur
         .collect()
 }
 
+/// Drops a service's saved copy, and the key with it once no copy is left.
 #[cfg(target_os = "windows")]
-fn forget_failure_actions(store: &winreg::RegKey, service_name: &str) -> std::io::Result<()> {
+fn forget_failure_actions(
+    parent: &winreg::RegKey,
+    path: &str,
+    service_name: &str,
+) -> std::io::Result<()> {
+    let Some(store) = open_failure_actions_store(parent, path)? else {
+        return Ok(());
+    };
     match store.delete_value(service_name) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
-        _ => Ok(()),
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+        _ => {}
     }
+    if store.enum_values().next().is_none() {
+        match parent.delete_subkey(path) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
-/// Failure actions taken off a service for a stop; `restore` puts them back, or drop does if the stop is cancelled.
-/// A copy stays in the registry until the restore succeeds, so a client that dies in between puts them back on start.
+/// Failure actions taken off a service for a stop, kept in the registry until `restore` (or drop) puts them back.
 #[cfg(target_os = "windows")]
 struct SuspendedFailureActions {
     service_name: String,
@@ -576,7 +602,6 @@ impl SuspendedFailureActions {
             ServiceAccess, ServiceFailureActions, ServiceFailureResetPeriod,
         };
 
-        let store = failure_actions_store().map_err(windows_service::Error::Winapi)?;
         let service = open_service_windows(
             &service_name,
             ServiceAccess::QUERY_CONFIG | ServiceAccess::CHANGE_CONFIG,
@@ -586,14 +611,22 @@ impl SuspendedFailureActions {
             SavedFailureActions::of(&current)
         } else {
             // Empty now: an earlier stop may have cleared them and died before putting them back
-            match saved_failure_actions(&store, &service_name)
-                .map_err(windows_service::Error::Winapi)?
-            {
+            let saved =
+                match open_failure_actions_store(&local_machine(), SAVED_FAILURE_ACTIONS_KEY)
+                    .map_err(windows_service::Error::Winapi)?
+                {
+                    Some(store) => saved_failure_actions(&store, &service_name)
+                        .map_err(windows_service::Error::Winapi)?,
+                    None => None,
+                };
+            match saved {
                 Some(saved) => saved,
                 None => return Ok(None),
             }
         };
-        save_failure_actions(&store, &service_name, &original)
+        local_machine()
+            .create_subkey(SAVED_FAILURE_ACTIONS_KEY)
+            .and_then(|(store, _)| save_failure_actions(&store, &service_name, &original))
             .map_err(windows_service::Error::Winapi)?;
         service.update_failure_actions(ServiceFailureActions {
             reset_period: ServiceFailureResetPeriod::from_raw(original.reset_period),
@@ -649,9 +682,11 @@ impl SuspendedFailureActions {
                 return;
             }
         }
-        if let Err(e) = failure_actions_store()
-            .and_then(|store| forget_failure_actions(&store, &self.service_name))
-        {
+        if let Err(e) = forget_failure_actions(
+            &local_machine(),
+            SAVED_FAILURE_ACTIONS_KEY,
+            &self.service_name,
+        ) {
             warn!(
                 "Failed to remove the saved failure actions of service {}: {e}",
                 self.service_name
@@ -662,8 +697,9 @@ impl SuspendedFailureActions {
 
 #[cfg(target_os = "windows")]
 fn restore_saved_failure_actions_windows() {
-    let store = match failure_actions_store() {
-        Ok(store) => store,
+    let store = match open_failure_actions_store(&local_machine(), SAVED_FAILURE_ACTIONS_KEY) {
+        Ok(Some(store)) => store,
+        Ok(None) => return,
         Err(e) => {
             warn!("Cannot open the saved failure actions: {e}");
             return;

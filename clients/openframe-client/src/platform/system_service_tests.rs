@@ -106,21 +106,24 @@ fn saved_failure_actions_survive_in_the_registry_until_forgotten() {
         std::process::id()
     );
     let hkcu = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER);
-    let (store, _) = hkcu.create_subkey(&path).unwrap();
     let saved = SavedFailureActions::of(&mesh_like_failure_actions());
 
     for _ in 0..2 {
+        assert!(open_failure_actions_store(&hkcu, &path).unwrap().is_none());
+        let (store, _) = hkcu.create_subkey(&path).unwrap();
         save_failure_actions(&store, "Test Service", &saved).unwrap();
         assert_eq!(
             saved_failure_actions(&store, "Test Service").unwrap(),
             Some(SavedFailureActions::of(&mesh_like_failure_actions()))
         );
         assert_eq!(all_saved_failure_actions(&store).len(), 1);
+        drop(store);
 
-        forget_failure_actions(&store, "Test Service").unwrap();
-        forget_failure_actions(&store, "Test Service").unwrap();
-        assert_eq!(saved_failure_actions(&store, "Test Service").unwrap(), None);
-        assert!(all_saved_failure_actions(&store).is_empty());
+        forget_failure_actions(&hkcu, &path, "Test Service").unwrap();
+        forget_failure_actions(&hkcu, &path, "Test Service").unwrap();
+        assert!(
+            open_failure_actions_store(&hkcu, &path).unwrap().is_none(),
+            "the key is removed once no saved copy is left"
+        );
     }
-    let _ = hkcu.delete_subkey_all(&path);
 }
