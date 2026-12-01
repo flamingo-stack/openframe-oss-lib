@@ -97,23 +97,6 @@ impl ToolKillService {
             .unwrap_or(false)
     }
 
-    /// Kill each process running from `targets` together with what it started: orbit's osqueryd outlives a kill of orbit alone.
-    async fn kill_process_trees_running_from(&self, targets: Vec<PathBuf>) {
-        let results = tokio::task::spawn_blocking(move || {
-            Self::collect_matching_processes(&targets)
-                .into_iter()
-                .map(|(pid, image)| (image, process_kill::terminate_tree(pid.as_u32())))
-                .collect::<Vec<_>>()
-        })
-        .await
-        .unwrap_or_default();
-        for (image, result) in results {
-            if let Err(e) = result {
-                warn!("Failed to kill the process tree of {}: {}", image, e);
-            }
-        }
-    }
-
     /// Stop every process running from `target` (see [`runs_from`]), with retries and verification.
     async fn stop_processes_running_from(&self, target: PathBuf, description: &str) -> Result<()> {
         info!("Attempting to stop {}", description);
@@ -338,9 +321,6 @@ impl ToolKillService {
                 self.stop_tool_by_path(executable_path).await
             }
             Installation::Standard { executable_path } => {
-                let mut agents = vec![Self::relative_agent_path(tool_agent_id)];
-                agents.extend(executable_path.iter().map(PathBuf::from));
-                self.kill_process_trees_running_from(agents).await;
                 if let Some(path) = executable_path {
                     self.stop_tool_by_path(path).await?;
                 }

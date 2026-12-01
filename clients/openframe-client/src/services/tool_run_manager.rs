@@ -150,6 +150,8 @@ impl ToolRunManager {
             {
                 warn!(tool_id = %tool.tool_agent_id, "stop_all: failed to stop tool: {:#}", e);
             }
+            // Orbit's osqueryd outlives the kill of orbit, and no relaunch will reap it while tools stay stopped
+            reap_orphaned_helpers(tool, &self.params_processor.directory_manager).await;
         }
         info!("Tool run manager: stopped {} tool(s)", tools.len());
         Ok(())
