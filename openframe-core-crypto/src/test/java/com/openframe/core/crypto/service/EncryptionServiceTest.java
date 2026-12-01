@@ -1,5 +1,7 @@
 package com.openframe.core.crypto.service;
 
+import com.google.api.client.googleapis.json.GoogleJsonError;
+import com.google.api.client.googleapis.json.GoogleJsonResponseException;
 import com.google.api.client.http.HttpHeaders;
 import com.google.api.client.http.HttpResponseException;
 import com.google.crypto.tink.Aead;
@@ -293,10 +295,23 @@ class EncryptionServiceTest {
 
             assertThat(unwrapError(encrypted, new GeneralSecurityException("UNAVAILABLE")))
                     .isEqualTo(ErrorCode.ENCRYPTION_KEY_UNAVAILABLE);
-            assertThat(unwrapError(encrypted, new GeneralSecurityException("decryption failed", httpError(400))))
+            assertThat(unwrapError(encrypted, kmsError(400, "INVALID_ARGUMENT")))
                     .isEqualTo(ErrorCode.DECRYPTION_FAILED);
-            assertThat(unwrapError(encrypted, new GeneralSecurityException("decryption failed", httpError(403))))
+            assertThat(unwrapError(encrypted, kmsError(400, "FAILED_PRECONDITION")))
                     .isEqualTo(ErrorCode.ENCRYPTION_KEY_UNAVAILABLE);
+            assertThat(unwrapError(encrypted, kmsError(403, "PERMISSION_DENIED")))
+                    .isEqualTo(ErrorCode.ENCRYPTION_KEY_UNAVAILABLE);
+            assertThat(unwrapError(encrypted, new GeneralSecurityException("decryption failed", httpError(400))))
+                    .isEqualTo(ErrorCode.ENCRYPTION_KEY_UNAVAILABLE);
+        }
+
+        // As Cloud KMS answers over REST: the gRPC status name sits in the JSON error body.
+        private static GeneralSecurityException kmsError(int code, String status) {
+            GoogleJsonError error = new GoogleJsonError();
+            error.setCode(code);
+            error.set("status", status);
+            HttpResponseException.Builder response = new HttpResponseException.Builder(code, status, new HttpHeaders());
+            return new GeneralSecurityException("decryption failed", new GoogleJsonResponseException(response, error));
         }
 
         private static HttpResponseException httpError(int status) {
