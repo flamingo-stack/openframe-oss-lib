@@ -11,12 +11,11 @@ use tokio::net::windows::named_pipe::{NamedPipeServer, ServerOptions};
 use windows::core::PWSTR;
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::Security::SECURITY_ATTRIBUTES;
-use windows::Win32::System::Pipes::GetNamedPipeClientProcessId;
+use windows::Win32::System::Pipes::{GetNamedPipeClientProcessId, GetNamedPipeClientSessionId};
 use windows::Win32::System::Threading::{
     OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
 };
 
-use crate::platform::process_snapshot::session_of;
 use crate::utils::windows_helpers::SecurityDescriptor;
 
 /// Owned by SYSTEM, which alone may create instances; an interactive user may only read.
@@ -82,10 +81,12 @@ pub struct Connection(NamedPipeServer);
 
 impl Connection {
     pub fn caller(&self) -> Result<Caller> {
-        let mut pid = 0;
+        let pipe = HANDLE(self.0.as_raw_handle() as isize);
+        let (mut pid, mut session) = (0, 0);
         unsafe {
-            GetNamedPipeClientProcessId(HANDLE(self.0.as_raw_handle() as isize), &mut pid)
-                .context("cannot read its pid")?;
+            GetNamedPipeClientProcessId(pipe, &mut pid).context("cannot read its pid")?;
+            // From the pipe itself, so a reused pid cannot lend another session.
+            GetNamedPipeClientSessionId(pipe, &mut session).context("cannot read its session")?;
         }
         let process = unsafe {
             let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
@@ -94,9 +95,6 @@ impl Connection {
         };
         let image =
             image_of(&process).with_context(|| format!("cannot read the image of {pid}"))?;
-        // Read while the handle is open, so the pid still names that process.
-        let session =
-            session_of(pid).with_context(|| format!("cannot read the session of {pid}"))?;
         Ok(Caller {
             pid,
             image,

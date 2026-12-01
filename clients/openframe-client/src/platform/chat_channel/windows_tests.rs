@@ -124,7 +124,15 @@ async fn the_answer_is_readable_after_the_server_closed_the_pipe() {
         caller.image.display(),
         own_image.display()
     );
-    assert_eq!(Some(caller.session), session_of(std::process::id()));
+    let mut own_session = 0;
+    unsafe {
+        windows::Win32::System::RemoteDesktop::ProcessIdToSessionId(
+            std::process::id(),
+            &mut own_session,
+        )
+    }
+    .unwrap();
+    assert_eq!(caller.session, own_session);
 
     timeout(BOUND, connection.answer(b"the answer"))
         .await

@@ -44,7 +44,7 @@ pub fn snapshot() -> Vec<RunningProcess> {
 }
 
 #[cfg(windows)]
-pub(crate) fn session_of(pid: u32) -> Option<u32> {
+fn session_of(pid: u32) -> Option<u32> {
     let mut session = 0;
     unsafe { windows::Win32::System::RemoteDesktop::ProcessIdToSessionId(pid, &mut session) }
         .ok()
