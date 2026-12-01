@@ -128,8 +128,6 @@ public class CustomMachineRepositoryImpl implements CustomMachineRepository {
     private static final String NOT_OUTDATED_FACET_VALUE = "false";
 
     private static final String TENANT_ID_FIELD = "tenantId";
-    private static final List<DeviceStatus> RETIRED_STATUSES =
-            List.of(DeviceStatus.PENDING_DELETION, DeviceStatus.DELETED, DeviceStatus.ARCHIVED, DeviceStatus.WIPED);
 
     private final MongoTemplate mongoTemplate;
     private final ClientVersionThreshold clientVersionThreshold;
@@ -1044,7 +1042,7 @@ public class CustomMachineRepositoryImpl implements CustomMachineRepository {
                 Criteria.where(HOST_FACTS_CHECKED_AT_FIELD).lt(checkedBefore));
         Query query = new Query(new Criteria().andOperator(
                 Criteria.where(TENANT_ID_FIELD).is(tenantId),
-                Criteria.where(STATUS_FIELD).nin(RETIRED_STATUSES),
+                Criteria.where(STATUS_FIELD).nin(DeviceStatus.FROZEN),
                 missingAnyFact,
                 due))
                 .with(Sort.by(Sort.Direction.ASC, HOST_FACTS_CHECKED_AT_FIELD, MACHINE_ID_FIELD))

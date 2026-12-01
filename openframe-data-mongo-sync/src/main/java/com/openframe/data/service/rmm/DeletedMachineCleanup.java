@@ -77,17 +77,12 @@ public class DeletedMachineCleanup {
             return;
         }
         removeScriptSchedules(tenantId, machineId);
+        removeSoftwareSchedules(tenantId, machineId);
         cleanUpInventory(tenantId, machineId);
     }
 
     public void cleanUpWipedMachine(String tenantId, String machineId) {
-        scheduleTransaction.runWithoutResult(() -> removeDataOfWipedMachine(tenantId, machineId));
-    }
-
-    private void removeDataOfWipedMachine(String tenantId, String machineId) {
-        removeScriptSchedules(tenantId, machineId);
-        removeSoftwareSchedules(tenantId, machineId);
-        cleanUpInventory(tenantId, machineId);
+        scheduleTransaction.runWithoutResult(() -> cleanUpDeletedMachine(tenantId, machineId));
     }
 
     private void cleanUpInventory(String tenantId, String machineId) {

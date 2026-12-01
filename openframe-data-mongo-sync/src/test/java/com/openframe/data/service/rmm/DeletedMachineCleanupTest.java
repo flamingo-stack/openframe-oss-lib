@@ -132,6 +132,16 @@ class DeletedMachineCleanupTest {
     }
 
     @Test
+    void cleanUpDeletedMachine_removesSoftwareScheduleMembershipsAndPendingReconnects() {
+        // execution
+        cleanup.cleanUpDeletedMachine("t-1", "m-1");
+
+        // verifications
+        verify(softwareAssignedRepository).deleteByTenantIdAndMachineId("t-1", "m-1");
+        verify(softwareOnlineDispatchRepository).deleteByTenantIdAndMachineIdAndStatus("t-1", "m-1", DeviceOnlineDispatchStatus.NEW);
+    }
+
+    @Test
     @DisplayName("a missing tenant or machine id touches nothing")
     void missingIds_noop() {
         cleanup.cleanUpDeletedMachine(null, "m-1");
