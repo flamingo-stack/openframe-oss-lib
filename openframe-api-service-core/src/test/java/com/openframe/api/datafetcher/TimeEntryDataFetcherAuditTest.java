@@ -7,6 +7,7 @@ import com.openframe.audit.AuditCall;
 import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.data.document.timetracking.TimeEntry;
 import com.openframe.graphql.relay.RelayIdCodec;
+import com.openframe.security.authentication.AuthPrincipal;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -44,6 +45,7 @@ class TimeEntryDataFetcherAuditTest {
             "userId", "employee-1", "ticketIds", List.of("ticket-1"), "durationSeconds", 7200L,
             "startedAt", STARTED_AT);
     private static final TimeEntry SAVED_ENTRY = TimeEntry.builder().id("entry-1").build();
+    private static final AuthPrincipal PRINCIPAL = AuthPrincipal.builder().id("user-1").build();
 
     @Mock private TimeEntryService timeEntryService;
     @Mock private AuditedMethodRunner auditedMethodRunner;
@@ -65,7 +67,7 @@ class TimeEntryDataFetcherAuditTest {
 
     @Test
     void createTimeEntry_refused_keepsTheAskedOwnerTicketDurationAndStart() {
-        dataFetcher.createTimeEntry(createInput());
+        dataFetcher.createTimeEntry(createInput(), PRINCIPAL);
 
         assertThat(capturedCall().detailsFromResult().apply(null))
                 .containsExactlyInAnyOrderEntriesOf(OWNER_TICKET_DURATION_AND_START);
@@ -73,21 +75,21 @@ class TimeEntryDataFetcherAuditTest {
 
     @Test
     void createTimeEntry_refused_filesTheEventUnderTheAskedCustomer() {
-        dataFetcher.createTimeEntry(createInput());
+        dataFetcher.createTimeEntry(createInput(), PRINCIPAL);
 
         assertThat(capturedCall().organizationIdOf().apply(null)).isEqualTo("org-1");
     }
 
     @Test
     void createTimeEntry_created_doesNotFileTheEventUnderTheAskedCustomer() {
-        dataFetcher.createTimeEntry(createInput());
+        dataFetcher.createTimeEntry(createInput(), PRINCIPAL);
 
         assertThat(capturedCall().organizationIdOf().apply(SAVED_ENTRY)).isNull();
     }
 
     @Test
     void updateTimeEntry_refused_keepsTheAskedOwnerTicketDurationAndStart() {
-        dataFetcher.updateTimeEntry(updateInput(CODEC.encode(TICKET, "ticket-1")));
+        dataFetcher.updateTimeEntry(updateInput(CODEC.encode(TICKET, "ticket-1")), PRINCIPAL);
 
         assertThat(capturedCall().detailsFromResult().apply(null))
                 .containsExactlyInAnyOrderEntriesOf(OWNER_TICKET_DURATION_AND_START);
@@ -95,14 +97,14 @@ class TimeEntryDataFetcherAuditTest {
 
     @Test
     void updateTimeEntry_refusedTicketRemoval_keepsNoTicketIds() {
-        dataFetcher.updateTimeEntry(updateInput(TICKET_CLEAR_SENTINEL));
+        dataFetcher.updateTimeEntry(updateInput(TICKET_CLEAR_SENTINEL), PRINCIPAL);
 
         assertThat(capturedCall().detailsFromResult().apply(null)).extractingByKey("ticketIds").isNull();
     }
 
     @Test
     void updateTimeEntry_saved_storesNoDetails() {
-        dataFetcher.updateTimeEntry(updateInput(CODEC.encode(TICKET, "ticket-1")));
+        dataFetcher.updateTimeEntry(updateInput(CODEC.encode(TICKET, "ticket-1")), PRINCIPAL);
 
         assertThat(capturedCall().detailsFromResult().apply(SAVED_ENTRY)).isNull();
     }
@@ -133,7 +135,7 @@ class TimeEntryDataFetcherAuditTest {
 
     private AuditCall deleteCall() {
         when(auditedMethodRunner.run(any(AuditCall.class), any())).thenReturn(true);
-        dataFetcher.deleteTimeEntry(CODEC.encode(TIME_ENTRY, "entry-1"));
+        dataFetcher.deleteTimeEntry(CODEC.encode(TIME_ENTRY, "entry-1"), PRINCIPAL);
         return capturedCall();
     }
 

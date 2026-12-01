@@ -43,6 +43,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.dataloader.DataLoader;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.validation.annotation.Validated;
@@ -166,8 +167,8 @@ public class TimeEntryDataFetcher {
     }
 
     @DgsMutation
-    public TimeEntry createTimeEntry(@InputArgument @Valid CreateTimeEntryInput input) {
-        String actingUserId = getCurrentUserId();
+    public TimeEntry createTimeEntry(@InputArgument @Valid CreateTimeEntryInput input,
+                                     @AuthenticationPrincipal AuthPrincipal principal) {
         CreateTimeEntryCommand cmd = toCreateTimeEntryCommand(input);
         Map<String, Object> details =
                 entryDetails(cmd.getUserId(), cmd.getTicketId(), cmd.getDurationSeconds(), cmd.getStartedAt());
@@ -175,37 +176,37 @@ public class TimeEntryDataFetcher {
                 .withTargetIdInResult(true)
                 .withTargetIdFromResult(created -> ((TimeEntry) created).getId())
                 .withOrganizationIdOf(result -> result == null ? cmd.getOrganizationId() : null);
-        return auditedMethodRunner.run(auditCall, () -> timeEntryService.createTimeEntry(actingUserId, cmd));
+        return auditedMethodRunner.run(auditCall, () -> timeEntryService.createTimeEntry(principal, cmd));
     }
 
     @DgsMutation
-    public TimeEntry updateTimeEntry(@InputArgument @Valid UpdateTimeEntryInput input) {
-        String actingUserId = getCurrentUserId();
+    public TimeEntry updateTimeEntry(@InputArgument @Valid UpdateTimeEntryInput input,
+                                     @AuthenticationPrincipal AuthPrincipal principal) {
         UpdateTimeEntryCommand cmd = toUpdateTimeEntryCommand(input);
         AuditCall auditCall = AuditCall.of(TIME_ENTRY_UPDATE, cmd.getId())
                 .withDetailsFromResult(result -> result == null
                         ? entryDetails(cmd.getUserId(), cmd.getTicketId(), cmd.getDurationSeconds(), cmd.getStartedAt())
                         : null);
-        return auditedMethodRunner.run(auditCall, () -> timeEntryService.updateTimeEntry(actingUserId, cmd));
+        return auditedMethodRunner.run(auditCall, () -> timeEntryService.updateTimeEntry(principal, cmd));
     }
 
     @DgsMutation
     @Audited(action = TIME_ENTRY_TICKET_UNLINK, targetId = "rawId(#id)")
-    public TimeEntry unlinkTicketFromTimeEntry(@InputArgument @NotBlank String id) {
-        String actingUserId = getCurrentUserId();
+    public TimeEntry unlinkTicketFromTimeEntry(@InputArgument @NotBlank String id,
+                                               @AuthenticationPrincipal AuthPrincipal principal) {
         String rawId = relayIdCodec.decode(id, TIME_ENTRY);
-        return timeEntryService.unlinkTicketFromTimeEntry(actingUserId, rawId);
+        return timeEntryService.unlinkTicketFromTimeEntry(principal, rawId);
     }
 
     @DgsMutation
-    public boolean deleteTimeEntry(@InputArgument @NotBlank String id) {
-        String actingUserId = getCurrentUserId();
+    public boolean deleteTimeEntry(@InputArgument @NotBlank String id,
+                                   @AuthenticationPrincipal AuthPrincipal principal) {
         String rawId = relayIdCodec.decode(id, TIME_ENTRY);
         Map<String, Object> details = auditedMethodRunner.isEnabled()
                 ? timeEntryService.getTimeEntry(rawId).map(TimeEntryDataFetcher::entryDetails).orElse(null)
                 : null;
         AuditCall auditCall = AuditCall.of(TIME_ENTRY_DELETE, rawId, details).withStoreIf(Boolean.TRUE::equals);
-        return auditedMethodRunner.run(auditCall, () -> timeEntryService.deleteTimeEntry(actingUserId, rawId));
+        return auditedMethodRunner.run(auditCall, () -> timeEntryService.deleteTimeEntry(principal, rawId));
     }
 
     private static Map<String, Object> entryDetails(TimeEntry entry) {
