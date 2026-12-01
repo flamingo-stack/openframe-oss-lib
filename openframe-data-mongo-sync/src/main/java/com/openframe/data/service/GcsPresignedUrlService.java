@@ -17,6 +17,7 @@ import java.time.Duration;
 import java.net.URLEncoder;
 import java.util.Map;
 import java.util.Arrays;
+import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
@@ -36,6 +37,9 @@ public class GcsPresignedUrlService {
     private static final String ATTACHMENT_DISPOSITION = "attachment";
     private static final String RESPONSE_CONTENT_DISPOSITION = "response-content-disposition";
     private static final String RESPONSE_CONTENT_TYPE = "response-content-type";
+    private static final String COPY_ORIGIN_PATH = "immutable-copy-origin-path";
+    private static final String COPY_ORIGIN_GENERATION = "immutable-copy-origin-generation";
+    private static final int PRECONDITION_FAILED = 412;
 
     private final Storage storage;
     private final String bucketName;
@@ -157,7 +161,7 @@ public class GcsPresignedUrlService {
         }
     }
 
-    public GcsFileContent readFile(String path, long maxSizeBytes) {
+    public byte[] readFile(String path, long maxSizeBytes) {
         Blob blob = storage.get(BlobId.of(bucketName, withPrefix(path)));
         if (blob == null) {
             throw new IllegalArgumentException("Uploaded file not found");
@@ -169,7 +173,7 @@ public class GcsPresignedUrlService {
         if (content.length > maxSizeBytes) {
             throw new IllegalArgumentException("File exceeds the allowed size");
         }
-        return new GcsFileContent(content, blob.getGeneration());
+        return content;
     }
 
     public boolean fileExists(String path) {
@@ -186,34 +190,96 @@ public class GcsPresignedUrlService {
     }
 
     public void copyImmutableFile(String sourcePath, String targetPath, String contentType) {
-        BlobId source = BlobId.of(bucketName, withPrefix(sourcePath));
-        BlobInfo target = BlobInfo.newBuilder(bucketName, withPrefix(targetPath)).setContentType(contentType).build();
+        Blob source = requireCopySource(sourcePath);
+        Map<String, String> origin = sourceGeneration(source);
+        BlobInfo target = BlobInfo.newBuilder(bucketName, withPrefix(targetPath))
+                .setContentType(contentType)
+                .setMetadata(origin)
+                .build();
+        copyIfAbsent(source, target);
+    }
+
+    public void copyImmutableDownload(String sourcePath, String targetPath, String contentType) {
+        Blob source = requireCopySource(sourcePath);
+        Map<String, String> origin = copyOrigin(source);
+        BlobInfo target = BlobInfo.newBuilder(bucketName, withPrefix(targetPath))
+                .setContentType(contentType)
+                .setContentDisposition(ATTACHMENT_DISPOSITION)
+                .setMetadata(origin)
+                .build();
+        try {
+            copyIfAbsent(source, target);
+        } catch (StorageException exception) {
+            verifyExistingCopy(source, target, exception);
+        }
+    }
+
+    private void verifyExistingCopy(Blob source, BlobInfo target, StorageException exception) {
+        if (exception.getCode() != PRECONDITION_FAILED) {
+            throw exception;
+        }
+        requireMatchingCopy(source, target);
+    }
+
+    private Blob requireCopySource(String path) {
+        BlobId id = BlobId.of(bucketName, withPrefix(path));
+        Blob source = storage.get(id);
+        if (source == null || source.getGeneration() == null) {
+            throw new IllegalStateException("Immutable copy source is unavailable");
+        }
+        return source;
+    }
+
+    private Map<String, String> sourceGeneration(Blob source) {
+        String generation = source.getGeneration().toString();
+        return Map.of(COPY_ORIGIN_PATH, source.getName(), COPY_ORIGIN_GENERATION, generation);
+    }
+
+    private Map<String, String> copyOrigin(Blob source) {
+        Map<String, String> metadata = source.getMetadata();
+        if (metadata == null) {
+            return sourceGeneration(source);
+        }
+        String path = metadata.get(COPY_ORIGIN_PATH);
+        String generation = metadata.get(COPY_ORIGIN_GENERATION);
+        if (path == null || generation == null) {
+            return sourceGeneration(source);
+        }
+        return Map.of(COPY_ORIGIN_PATH, path, COPY_ORIGIN_GENERATION, generation);
+    }
+
+    private void copyIfAbsent(Blob source, BlobInfo target) {
+        BlobId sourceId = source.getBlobId();
+        long generation = source.getGeneration();
         Storage.CopyRequest request = Storage.CopyRequest.newBuilder()
-                .setSource(source)
+                .setSource(sourceId)
+                .setSourceOptions(Storage.BlobSourceOption.generationMatch(generation))
                 .setTarget(target, Storage.BlobTargetOption.doesNotExist())
                 .build();
         storage.copy(request).getResult();
     }
 
-    private void requireMatchingExistingFile(String path, byte[] content, StorageException exception) {
-        if (exception.getCode() != 412) {
-            throw exception;
-        }
-        if (!Arrays.equals(readFile(path, content.length).getContent(), content)) {
-            throw new IllegalStateException("Immutable file already contains different bytes");
+    private void requireMatchingCopy(Blob source, BlobInfo target) {
+        Blob existing = storage.get(target.getBlobId());
+        String checksum = source.getCrc32c();
+        boolean matches = existing != null && checksum != null && checksum.equals(existing.getCrc32c())
+                && Objects.equals(source.getSize(), existing.getSize())
+                && Objects.equals(target.getMetadata(), existing.getMetadata())
+                && Objects.equals(target.getContentType(), existing.getContentType())
+                && Objects.equals(target.getContentDisposition(), existing.getContentDisposition());
+        if (!matches) {
+            throw new IllegalStateException("Immutable copy target does not match the verified source");
         }
     }
 
-    public void moveFile(String sourcePath, String destPath, long sourceGeneration) {
-        BlobId sourceId = BlobId.of(bucketName, withPrefix(sourcePath), sourceGeneration);
-        BlobInfo target = BlobInfo.newBuilder(bucketName, withPrefix(destPath)).build();
-        Storage.CopyRequest copyRequest = Storage.CopyRequest.newBuilder()
-                .setSource(sourceId)
-                .setSourceOptions(Storage.BlobSourceOption.generationMatch(sourceGeneration))
-                .setTarget(target, Storage.BlobTargetOption.doesNotExist())
-                .build();
-        storage.copy(copyRequest).getResult();
-        storage.delete(sourceId, Storage.BlobSourceOption.generationMatch(sourceGeneration));
+    private void requireMatchingExistingFile(String path, byte[] content, StorageException exception) {
+        if (exception.getCode() != PRECONDITION_FAILED) {
+            throw exception;
+        }
+        byte[] existing = readFile(path, content.length);
+        if (!Arrays.equals(existing, content)) {
+            throw new IllegalStateException("Immutable file already contains different bytes");
+        }
     }
 
     public void moveFile(String sourcePath, String destPath) {

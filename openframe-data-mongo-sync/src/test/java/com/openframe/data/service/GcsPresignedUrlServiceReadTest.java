@@ -4,6 +4,7 @@ import com.google.cloud.storage.Blob;
 import com.google.cloud.storage.BlobId;
 import com.google.cloud.storage.BlobInfo;
 import com.google.cloud.storage.Storage;
+import com.google.cloud.storage.StorageException;
 import com.google.cloud.storage.CopyWriter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -30,10 +31,17 @@ import static org.mockito.ArgumentMatchers.eq;
 @ExtendWith(MockitoExtension.class)
 class GcsPresignedUrlServiceReadTest {
 
+    private static final BlobId SENT_ID = BlobId.of("bucket", "tenant/ready/file", 9L);
+    private static final BlobId TICKET_ID = BlobId.of("bucket", "tenant/ticket/file");
+    private static final Map<String, String> DRAFT_ORIGIN = Map.of(
+            "immutable-copy-origin-path", "tenant/draft/file", "immutable-copy-origin-generation", "7");
+
     @Mock
     private Storage storage;
     @Mock
     private Blob blob;
+    @Mock
+    private Blob ticketBlob;
     @Mock
     private CopyWriter copyWriter;
     @Captor
@@ -57,14 +65,12 @@ class GcsPresignedUrlServiceReadTest {
         when(storage.get(BlobId.of("bucket", "tenant/upload/file"))).thenReturn(blob);
         when(blob.getSize()).thenReturn(6L);
         when(blob.getContent()).thenReturn(content);
-        when(blob.getGeneration()).thenReturn(7L);
 
         // execution
-        GcsFileContent result = service.readFile("upload/file", 10L);
+        byte[] result = service.readFile("upload/file", 10L);
 
         // verifications
-        assertThat(result.getContent()).isEqualTo(content);
-        assertThat(result.getGeneration()).isEqualTo(7L);
+        assertThat(result).isEqualTo(content);
     }
 
     @Test
@@ -94,23 +100,6 @@ class GcsPresignedUrlServiceReadTest {
 
         // verifications
         verify(storage).get(BlobId.of("bucket", "tenant/upload/file"));
-    }
-
-    @Test
-    void promotesOnlyTheVerifiedGenerationWithoutOverwritingDestination() {
-        // setup
-        when(storage.copy(org.mockito.ArgumentMatchers.any(Storage.CopyRequest.class))).thenReturn(copyWriter);
-        when(copyWriter.getResult()).thenReturn(blob);
-
-        // execution
-        service.moveFile("upload/file", "ready/file", 7L);
-
-        // verifications
-        verify(storage).copy(copyRequestCaptor.capture());
-        assertThat(copyRequestCaptor.getValue().getSource()).isEqualTo(BlobId.of("bucket", "tenant/upload/file", 7L));
-        assertThat(copyRequestCaptor.getValue().getTarget().getName()).isEqualTo("tenant/ready/file");
-        assertThat(copyRequestCaptor.getValue().getTargetOptions()).containsExactly(Storage.BlobTargetOption.doesNotExist());
-        verify(storage).delete(BlobId.of("bucket", "tenant/upload/file", 7L), Storage.BlobSourceOption.generationMatch(7L));
     }
 
     @Test
@@ -147,6 +136,11 @@ class GcsPresignedUrlServiceReadTest {
     @Test
     void copyImmutableFile_sentFile_copiesWithoutOverwriting() {
         // setup
+        BlobId draftId = BlobId.of("bucket", "tenant/draft/file", 7L);
+        when(storage.get(BlobId.of("bucket", "tenant/draft/file"))).thenReturn(blob);
+        when(blob.getBlobId()).thenReturn(draftId);
+        when(blob.getGeneration()).thenReturn(7L);
+        when(blob.getName()).thenReturn(draftId.getName());
         when(storage.copy(any(Storage.CopyRequest.class))).thenReturn(copyWriter);
 
         // execution
@@ -155,11 +149,53 @@ class GcsPresignedUrlServiceReadTest {
         // verifications
         verify(storage).copy(copyRequestCaptor.capture());
         Storage.CopyRequest request = copyRequestCaptor.getValue();
-        assertThat(request.getSource().getName()).isEqualTo("tenant/draft/file");
+        assertThat(request.getSource()).isEqualTo(draftId);
+        assertThat(request.getSourceOptions()).containsExactly(Storage.BlobSourceOption.generationMatch(7L));
         assertThat(request.getTarget().getName()).isEqualTo("tenant/ready/file");
+        assertThat(request.getTarget().getMetadata()).isEqualTo(DRAFT_ORIGIN);
         assertThat(request.overrideInfo()).isTrue();
         assertThat(request.getTargetOptions()).containsExactly(Storage.BlobTargetOption.doesNotExist());
         verify(copyWriter).getResult();
+    }
+
+    @Test
+    void copyImmutableDownload_matchingExistingCopy_reusesAcrossDifferentSentGenerations() {
+        // setup
+        stubTicketCopyConflict();
+        when(blob.getSize()).thenReturn(7L);
+        when(ticketBlob.getCrc32c()).thenReturn("checksum");
+        when(ticketBlob.getSize()).thenReturn(7L);
+        when(ticketBlob.getMetadata()).thenReturn(DRAFT_ORIGIN);
+        when(ticketBlob.getContentType()).thenReturn("text/plain");
+        when(ticketBlob.getContentDisposition()).thenReturn("attachment");
+
+        // execution
+        service.copyImmutableDownload("ready/file", "ticket/file", "text/plain");
+
+        // verifications
+        verify(storage).copy(copyRequestCaptor.capture());
+        Storage.CopyRequest copy = copyRequestCaptor.getValue();
+        assertThat(copy.getSource()).isEqualTo(SENT_ID);
+        assertThat(copy.getTarget().getBlobId()).isEqualTo(TICKET_ID);
+        assertThat(copy.getTarget().getMetadata()).isEqualTo(DRAFT_ORIGIN);
+        assertThat(copy.getTarget().getContentDisposition()).isEqualTo("attachment");
+        verify(blob, never()).getContent();
+        verify(ticketBlob, never()).getContent();
+    }
+
+    @Test
+    void copyImmutableDownload_unrelatedTarget_failsWithoutDownloading() {
+        // setup
+        stubTicketCopyConflict();
+        when(ticketBlob.getCrc32c()).thenReturn("different-checksum");
+
+        // execution
+        var error = assertThatThrownBy(() -> service.copyImmutableDownload("ready/file", "ticket/file", "text/plain"));
+
+        // verifications
+        error.isInstanceOf(IllegalStateException.class).hasMessage("Immutable copy target does not match the verified source");
+        verify(blob, never()).getContent();
+        verify(ticketBlob, never()).getContent();
     }
 
     @Test
@@ -249,5 +285,16 @@ class GcsPresignedUrlServiceReadTest {
 
         // verifications
         assertThat(result).isFalse();
+    }
+
+    private void stubTicketCopyConflict() {
+        BlobId unversionedSentId = BlobId.of("bucket", "tenant/ready/file");
+        when(storage.get(unversionedSentId)).thenReturn(blob);
+        when(blob.getGeneration()).thenReturn(9L);
+        when(blob.getBlobId()).thenReturn(SENT_ID);
+        when(blob.getMetadata()).thenReturn(DRAFT_ORIGIN);
+        when(blob.getCrc32c()).thenReturn("checksum");
+        when(storage.copy(any(Storage.CopyRequest.class))).thenThrow(new StorageException(412, "Target exists"));
+        when(storage.get(TICKET_ID)).thenReturn(ticketBlob);
     }
 }
