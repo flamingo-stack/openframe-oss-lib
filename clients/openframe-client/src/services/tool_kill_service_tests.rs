@@ -1,12 +1,18 @@
-use std::process::{Command, Stdio};
+use std::io::{BufRead, BufReader};
+use std::process::{Child, ChildStdout, Command, Stdio};
 use std::sync::mpsc;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
+
+use sysinfo::ProcessStatus;
 
 use super::*;
 
 const BOUND: Duration = Duration::from_secs(30);
 const HELPER: &str = "services::tool_kill_service::tests::sleeping_helper";
+const PARENT_HELPER: &str = "services::tool_kill_service::tests::parent_helper";
+const CHILD_ENV: &str = "KILL_TEST_CHILD";
+const CHILD_PID_LINE: &str = "child pid ";
 const TOOL: &str = "kill-test-tool";
 
 fn tools() -> PathBuf {
@@ -109,6 +115,23 @@ fn sleeping_helper() {
     thread::sleep(Duration::from_secs(60));
 }
 
+#[test]
+#[ignore = "helper process spawned by stopping_a_standard_tool_stops_what_its_agent_started"]
+fn parent_helper() {
+    let Some(child) = std::env::var_os(CHILD_ENV) else {
+        return;
+    };
+    let mut child = Command::new(child)
+        .args(["--ignored", "--exact", HELPER])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("spawn the child helper");
+    println!("{CHILD_PID_LINE}{}", child.id());
+    let _ = child.wait();
+    thread::sleep(Duration::from_secs(60));
+}
+
 struct Helper {
     pid: u32,
     exited: mpsc::Receiver<()>,
@@ -116,13 +139,19 @@ struct Helper {
 
 impl Helper {
     fn start(exe: &Path, extra_arg: Option<&Path>) -> Self {
-        let mut child = Command::new(exe)
-            .args(["--ignored", "--exact", HELPER])
-            .args(extra_arg)
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .expect("spawn the helper");
+        Self::watch(
+            Command::new(exe)
+                .args(["--ignored", "--exact", HELPER])
+                .args(extra_arg)
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .expect("spawn the helper"),
+        )
+    }
+
+    /// Reaps the child as soon as it exits, as the client's supervisor does.
+    fn watch(mut child: Child) -> Self {
         let pid = child.id();
         let (tx, exited) = mpsc::channel();
         thread::spawn(move || {
@@ -188,5 +217,91 @@ async fn stopping_a_tool_folder_spares_processes_that_only_name_it() {
     assert!(
         bystander_running,
         "a process that only names the tool folder in its arguments was stopped"
+    );
+}
+
+/// The pid of the process the parent helper started, read from its output.
+fn started_child_pid(stdout: ChildStdout) -> u32 {
+    let (tx, rx) = mpsc::channel();
+    thread::spawn(move || {
+        for line in BufReader::new(stdout)
+            .lines()
+            .map_while(std::result::Result::ok)
+        {
+            if let Some(pid) = line.strip_prefix(CHILD_PID_LINE) {
+                let _ = tx.send(pid.trim().parse::<u32>());
+            }
+        }
+    });
+    rx.recv_timeout(BOUND)
+        .expect("the parent helper reports the process it started")
+        .expect("a pid")
+}
+
+/// Polls for the end of a process this test did not start; an unreaped zombie counts as ended.
+fn ends_within(pid: u32, bound: Duration) -> bool {
+    let deadline = Instant::now() + bound;
+    loop {
+        let mut sys = System::new();
+        sys.refresh_processes_specifics(ProcessRefreshKind::new());
+        if sys
+            .process(Pid::from_u32(pid))
+            .is_none_or(|process| process.status() == ProcessStatus::Zombie)
+        {
+            return true;
+        }
+        if Instant::now() >= deadline {
+            return false;
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+}
+
+#[tokio::test]
+async fn stopping_a_standard_tool_stops_what_its_agent_started() {
+    let tool_id = "kill-test-tree";
+    let dir = tempfile::tempdir().unwrap();
+    let agent = dir
+        .path()
+        .join(ToolKillService::relative_agent_path(tool_id));
+    let started = dir
+        .path()
+        .join(ToolKillService::relative_asset_path("osqueryd", tool_id));
+    place_test_binary(&agent);
+    place_test_binary(&started);
+
+    let mut parent = Command::new(&agent)
+        .args(["--ignored", "--exact", "--nocapture", PARENT_HELPER])
+        .env(CHILD_ENV, &started)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("spawn the agent helper");
+    let stdout = parent.stdout.take().unwrap();
+    let parent = Helper::watch(parent);
+    let child_pid = started_child_pid(stdout);
+
+    let tool = InstalledTool {
+        tool_agent_id: tool_id.to_string(),
+        installation: Installation::Standard {
+            executable_path: Some(agent.to_string_lossy().into_owned()),
+        },
+        ..Default::default()
+    };
+    let stopped = ToolKillService::new()
+        .stop_installed_tool(&tool, false)
+        .await;
+    let agent_exited = parent.exited.recv_timeout(BOUND).is_ok();
+    let child_ended = ends_within(child_pid, BOUND);
+    parent.stop();
+    if !child_ended {
+        let _ = process_kill::terminate(child_pid);
+    }
+
+    stopped.expect("stop the standard tool");
+    assert!(agent_exited, "the agent process should be stopped");
+    assert!(
+        child_ended,
+        "a process the agent started outlived the stop of the tool"
     );
 }
