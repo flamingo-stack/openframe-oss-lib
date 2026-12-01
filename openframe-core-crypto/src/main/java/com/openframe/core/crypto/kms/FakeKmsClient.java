@@ -3,6 +3,7 @@ package com.openframe.core.crypto.kms;
 import com.google.crypto.tink.Aead;
 import com.google.crypto.tink.KmsClient;
 import com.openframe.core.crypto.internal.AesGcm;
+import com.openframe.core.exception.EncryptionException;
 
 import javax.crypto.Mac;
 import javax.crypto.SecretKey;
@@ -45,23 +46,31 @@ public class FakeKmsClient implements KmsClient {
 
     @Override
     public Aead getAead(String keyUri) throws GeneralSecurityException {
-        SecretKey key = AesGcm.key(derive(keyUri));
+        byte[] derived = derive(keyUri);
+        SecretKey key = AesGcm.key(derived);
         return new Aead() {
             @Override
-            public byte[] encrypt(byte[] plaintext, byte[] associatedData) throws GeneralSecurityException {
+            public byte[] encrypt(byte[] plaintext, byte[] associatedData) {
                 return AesGcm.encrypt(key, plaintext, associatedData);
             }
 
             @Override
+            // Tink's Aead contract, as Cloud KMS: a value that does not open is a GeneralSecurityException
             public byte[] decrypt(byte[] ciphertext, byte[] associatedData) throws GeneralSecurityException {
-                return AesGcm.decrypt(key, ciphertext, associatedData);
+                try {
+                    return AesGcm.decrypt(key, ciphertext, associatedData);
+                } catch (EncryptionException e) {
+                    throw new GeneralSecurityException(e.getMessage(), e);
+                }
             }
         };
     }
 
     private byte[] derive(String keyUri) throws GeneralSecurityException {
         Mac mac = Mac.getInstance("HmacSHA256");
-        mac.init(new SecretKeySpec(seed, "HmacSHA256"));
-        return mac.doFinal(keyUri.getBytes(StandardCharsets.UTF_8));
+        SecretKeySpec seedKey = new SecretKeySpec(seed, "HmacSHA256");
+        mac.init(seedKey);
+        byte[] uriBytes = keyUri.getBytes(StandardCharsets.UTF_8);
+        return mac.doFinal(uriBytes);
     }
 }

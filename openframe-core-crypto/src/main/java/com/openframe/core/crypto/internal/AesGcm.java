@@ -1,5 +1,8 @@
 package com.openframe.core.crypto.internal;
 
+import com.openframe.core.exception.EncryptionException;
+import com.openframe.core.exception.ErrorCode;
+
 import javax.crypto.Cipher;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
@@ -8,7 +11,7 @@ import java.nio.ByteBuffer;
 import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
 
-/** AES-256-GCM with a random 96-bit nonce prepended to the ciphertext and a 128-bit tag. */
+// AES-256-GCM, random 96-bit nonce in front of the ciphertext, 128-bit tag; JCA failures surface unchecked.
 public final class AesGcm {
 
     public static final int KEY_BYTES = 32;
@@ -33,30 +36,41 @@ public final class AesGcm {
         return new SecretKeySpec(raw, "AES");
     }
 
-    public static byte[] encrypt(SecretKey key, byte[] plaintext, byte[] associatedData) throws GeneralSecurityException {
+    public static byte[] encrypt(SecretKey key, byte[] plaintext, byte[] associatedData) {
         byte[] nonce = new byte[NONCE_BYTES];
         RANDOM.nextBytes(nonce);
-        Cipher cipher = cipher(Cipher.ENCRYPT_MODE, key, nonce, associatedData);
-        byte[] sealed = cipher.doFinal(plaintext);
-        return ByteBuffer.allocate(NONCE_BYTES + sealed.length).put(nonce).put(sealed).array();
+        try {
+            Cipher cipher = cipher(Cipher.ENCRYPT_MODE, key, nonce, associatedData);
+            byte[] sealed = cipher.doFinal(plaintext);
+            ByteBuffer out = ByteBuffer.allocate(NONCE_BYTES + sealed.length);
+            return out.put(nonce).put(sealed).array();
+        } catch (GeneralSecurityException e) {
+            throw new EncryptionException(ErrorCode.ENCRYPTION_FAILED, "AES-GCM encryption failed", e);
+        }
     }
 
-    public static byte[] decrypt(SecretKey key, byte[] ciphertext, byte[] associatedData) throws GeneralSecurityException {
+    public static byte[] decrypt(SecretKey key, byte[] ciphertext, byte[] associatedData) {
         if (ciphertext.length < NONCE_BYTES + TAG_BITS / 8) {
-            throw new GeneralSecurityException("Ciphertext too short");
+            throw new EncryptionException(ErrorCode.DECRYPTION_FAILED, "Ciphertext too short");
         }
         ByteBuffer buffer = ByteBuffer.wrap(ciphertext);
         byte[] nonce = new byte[NONCE_BYTES];
         buffer.get(nonce);
         byte[] sealed = new byte[buffer.remaining()];
         buffer.get(sealed);
-        return cipher(Cipher.DECRYPT_MODE, key, nonce, associatedData).doFinal(sealed);
+        try {
+            Cipher cipher = cipher(Cipher.DECRYPT_MODE, key, nonce, associatedData);
+            return cipher.doFinal(sealed);
+        } catch (GeneralSecurityException e) {
+            throw new EncryptionException(ErrorCode.DECRYPTION_FAILED, "AES-GCM decryption failed", e);
+        }
     }
 
     private static Cipher cipher(int mode, SecretKey key, byte[] nonce, byte[] associatedData)
             throws GeneralSecurityException {
         Cipher cipher = Cipher.getInstance(TRANSFORMATION);
-        cipher.init(mode, key, new GCMParameterSpec(TAG_BITS, nonce));
+        GCMParameterSpec spec = new GCMParameterSpec(TAG_BITS, nonce);
+        cipher.init(mode, key, spec);
         cipher.updateAAD(associatedData);
         return cipher;
     }

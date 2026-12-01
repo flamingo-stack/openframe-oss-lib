@@ -70,6 +70,11 @@ public class SSOConfigMapper {
                 .build();
     }
 
+    public String decryptClientSecret(SSOConfig entity, EncryptionService encryptionService) {
+        String storedSecret = entity.getClientSecret();
+        return encryptionService.decrypt(storedSecret, context());
+    }
+
     private String encryptClientSecret(SSOConfigRequest request, EncryptionService encryptionService) {
         return encryptionService.encrypt(request.getClientSecret(), context());
     }

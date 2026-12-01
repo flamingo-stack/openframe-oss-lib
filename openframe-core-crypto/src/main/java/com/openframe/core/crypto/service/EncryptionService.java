@@ -7,9 +7,10 @@ import org.springframework.security.crypto.encrypt.Encryptors;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
 
 import java.nio.charset.StandardCharsets;
-import java.security.GeneralSecurityException;
 import java.time.Clock;
 import java.util.Base64;
+
+import static org.springframework.util.StringUtils.hasText;
 
 /**
  * Encrypts secrets stored in Mongo with envelope encryption under the tenant's own Cloud KMS key, bound to an
@@ -27,7 +28,10 @@ public class EncryptionService {
     private final boolean tinkWrite;
 
     public EncryptionService(String legacyPassword, String legacySalt) {
-        this(legacyEncryptor(legacyPassword, legacySalt), null, false);
+        TextEncryptor legacyOnly = legacyEncryptor(legacyPassword, legacySalt);
+        this.legacy = legacyOnly;
+        this.envelope = null;
+        this.tinkWrite = false;
     }
 
     private EncryptionService(TextEncryptor legacy, EnvelopeCipher envelope, boolean tinkWrite) {
@@ -63,13 +67,13 @@ public class EncryptionService {
         if (!tinkWrite) {
             return encryptLegacy(plainText);
         }
-        return encryptTink(plainText, context);
+        return encryptEnvelope(plainText, context);
     }
 
     public String decrypt(String ciphertext, EncryptionContext context) {
         requireText(ciphertext, "Encrypted text");
         requireContext(context);
-        return isLegacy(ciphertext) ? decryptLegacy(ciphertext) : decryptTink(ciphertext, context);
+        return isLegacy(ciphertext) ? decryptLegacy(ciphertext) : decryptEnvelope(ciphertext, context);
     }
 
     /** Whether {@link #encrypt} produces envelope values; migrations decide by this, not by the flag. */
@@ -90,20 +94,17 @@ public class EncryptionService {
             throw new IllegalStateException("Re-encryption needs Cloud KMS");
         }
         String plainText = decrypt(ciphertext, context);
-        return encryptTink(plainText, context);
+        return encryptEnvelope(plainText, context);
     }
 
-    private String encryptTink(String plainText, EncryptionContext context) {
-        try {
-            byte[] plainBytes = plainText.getBytes(StandardCharsets.UTF_8);
-            byte[] sealed = envelope.encrypt(plainBytes, context);
-            return ENVELOPE_PREFIX + Base64.getEncoder().encodeToString(sealed);
-        } catch (GeneralSecurityException e) {
-            throw new EncryptionException(ErrorCode.ENCRYPTION_FAILED, "Failed to encrypt sensitive data", e);
-        }
+    private String encryptEnvelope(String plainText, EncryptionContext context) {
+        byte[] plainBytes = plainText.getBytes(StandardCharsets.UTF_8);
+        byte[] sealed = envelope.encrypt(plainBytes, context);
+        String encoded = Base64.getEncoder().encodeToString(sealed);
+        return ENVELOPE_PREFIX + encoded;
     }
 
-    private String decryptTink(String ciphertext, EncryptionContext context) {
+    private String decryptEnvelope(String ciphertext, EncryptionContext context) {
         if (envelope == null) {
             throw new EncryptionException(ErrorCode.DECRYPTION_FAILED, "No Cloud KMS to decrypt an envelope value");
         }
@@ -112,7 +113,7 @@ public class EncryptionService {
             byte[] sealed = Base64.getDecoder().decode(encoded);
             byte[] plainBytes = envelope.decrypt(sealed, context);
             return new String(plainBytes, StandardCharsets.UTF_8);
-        } catch (GeneralSecurityException | IllegalArgumentException e) {
+        } catch (IllegalArgumentException e) {
             throw new EncryptionException(ErrorCode.DECRYPTION_FAILED, "Failed to decrypt sensitive data", e);
         }
     }
@@ -148,7 +149,7 @@ public class EncryptionService {
     }
 
     private static void requireText(String value, String name) {
-        if (value == null || value.isBlank()) {
+        if (!hasText(value)) {
             throw new IllegalArgumentException(name + " cannot be null or empty");
         }
     }

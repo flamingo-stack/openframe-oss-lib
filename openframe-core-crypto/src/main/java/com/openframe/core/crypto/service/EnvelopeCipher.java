@@ -51,29 +51,39 @@ final class EnvelopeCipher {
         this.clock = clock;
     }
 
-    byte[] encrypt(byte[] plaintext, EncryptionContext context) throws GeneralSecurityException {
-        WriteKey writeKey = writeKey(context.tenantId());
-        byte[] sealed = AesGcm.encrypt(writeKey.key(), plaintext, context.associatedData());
+    byte[] encrypt(byte[] plaintext, EncryptionContext context) {
+        String tenantId = context.tenantId();
+        WriteKey writeKey = writeKey(tenantId);
+        SecretKey dataKey = writeKey.key();
+        byte[] associatedData = context.associatedData();
+        byte[] sealed = AesGcm.encrypt(dataKey, plaintext, associatedData);
         byte[] wrapped = writeKey.wrapped();
         return ByteBuffer.allocate(LENGTH_BYTES + wrapped.length + sealed.length)
                 .putShort((short) wrapped.length).put(wrapped).put(sealed).array();
     }
 
-    byte[] decrypt(byte[] envelope, EncryptionContext context) throws GeneralSecurityException {
+    byte[] decrypt(byte[] envelope, EncryptionContext context) {
         ByteBuffer buffer = ByteBuffer.wrap(envelope);
         if (buffer.remaining() < LENGTH_BYTES) {
-            throw new GeneralSecurityException("Envelope too short");
+            throw malformed("Envelope too short");
         }
-        int wrappedLength = Short.toUnsignedInt(buffer.getShort());
+        short lengthField = buffer.getShort();
+        int wrappedLength = Short.toUnsignedInt(lengthField);
         if (wrappedLength == 0 || buffer.remaining() <= wrappedLength) {
-            throw new GeneralSecurityException("Malformed envelope");
+            throw malformed("Malformed envelope");
         }
         byte[] wrapped = new byte[wrappedLength];
         buffer.get(wrapped);
         byte[] sealed = new byte[buffer.remaining()];
         buffer.get(sealed);
-        SecretKey key = readKey(context.tenantId(), wrapped);
-        return AesGcm.decrypt(key, sealed, context.associatedData());
+        String tenantId = context.tenantId();
+        SecretKey key = readKey(tenantId, wrapped);
+        byte[] associatedData = context.associatedData();
+        return AesGcm.decrypt(key, sealed, associatedData);
+    }
+
+    private static EncryptionException malformed(String reason) {
+        return new EncryptionException(ErrorCode.DECRYPTION_FAILED, reason);
     }
 
     // The KMS call stays outside the map's lock: a slow key of one tenant must not hold the writes of others.
@@ -91,11 +101,16 @@ final class EnvelopeCipher {
 
     private WriteKey newWriteKey(String tenantId, Instant now) {
         SecretKey key = AesGcm.newKey();
+        Aead tenantKey = tenantKey(tenantId);
+        byte[] rawKey = key.getEncoded();
+        byte[] associatedData = wrapAssociatedData(tenantId);
         try {
-            byte[] wrapped = tenantKey(tenantId).encrypt(key.getEncoded(), wrapAssociatedData(tenantId));
-            readKeys.put(new ReadKeyId(tenantId, wrapped), key);
-            return new WriteKey(key, wrapped, now.plus(WRITE_KEY_LIFETIME));
-        } catch (GeneralSecurityException e) {
+            byte[] wrapped = tenantKey.encrypt(rawKey, associatedData);
+            ReadKeyId id = new ReadKeyId(tenantId, wrapped);
+            readKeys.put(id, key);
+            Instant expiresAt = now.plus(WRITE_KEY_LIFETIME);
+            return new WriteKey(key, wrapped, expiresAt);
+        } catch (GeneralSecurityException | RuntimeException e) {
             throw unavailable("wrap a data key with", tenantId, e);
         }
     }
@@ -106,12 +121,14 @@ final class EnvelopeCipher {
         if (cached != null) {
             return cached;
         }
+        Aead tenantKey = tenantKey(tenantId);
+        byte[] associatedData = wrapAssociatedData(tenantId);
         try {
-            byte[] raw = tenantKey(tenantId).decrypt(wrapped, wrapAssociatedData(tenantId));
+            byte[] raw = tenantKey.decrypt(wrapped, associatedData);
             SecretKey key = AesGcm.key(raw);
             readKeys.put(id, key);
             return key;
-        } catch (GeneralSecurityException | IllegalArgumentException e) {
+        } catch (GeneralSecurityException | RuntimeException e) {
             if (isForeignValue(e)) {
                 throw new EncryptionException(ErrorCode.DECRYPTION_FAILED,
                         "The data key does not unwrap under the Cloud KMS key of tenant " + tenantId, e);

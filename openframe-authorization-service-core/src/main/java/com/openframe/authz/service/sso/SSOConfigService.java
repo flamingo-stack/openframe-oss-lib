@@ -150,7 +150,9 @@ public class SSOConfigService {
         if (!(config instanceof SSOPerTenantConfig)) {
             return config.getClientSecret();
         }
-        EncryptionContext context = EncryptionContext.forTenant(config.getTenantId(), SSO_CLIENT_SECRET);
-        return encryptionService.decrypt(config.getClientSecret(), context);
+        String tenantId = config.getTenantId();
+        String storedSecret = config.getClientSecret();
+        EncryptionContext context = EncryptionContext.forTenant(tenantId, SSO_CLIENT_SECRET);
+        return encryptionService.decrypt(storedSecret, context);
     }
 }
