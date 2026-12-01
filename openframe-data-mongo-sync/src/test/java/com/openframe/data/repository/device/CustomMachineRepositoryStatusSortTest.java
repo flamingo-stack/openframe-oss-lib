@@ -45,7 +45,7 @@ import static org.mockito.Mockito.when;
 class CustomMachineRepositoryStatusSortTest {
 
     private static final String TENANT_ID = "tenant-1";
-    private static final List<String> DESC_ORDER = List.of("MANAGED", "ONLINE", "OFFLINE", "PENDING", "PENDING_DELETION");
+    private static final List<String> DESC_ORDER = List.of("MANAGED", "ONLINE", "OFFLINE", "PENDING", "WIPED", "PENDING_DELETION");
     private static final int UNKNOWN_RANK = 0;
     private static final String STATUS = "status";
     private static final String RANK_FIELD = "_statusRank";
@@ -77,7 +77,7 @@ class CustomMachineRepositoryStatusSortTest {
         List<?> cond = rank.getList("$cond", Object.class);
         Document index = new Document("$indexOfArray", List.of(DESC_ORDER, "$status"));
         assertThat(cond.get(0)).isEqualTo(new Document("$in", List.of("$status", DESC_ORDER)));
-        assertThat(cond.get(1)).isEqualTo(new Document("$subtract", List.of(5, index)));
+        assertThat(cond.get(1)).isEqualTo(new Document("$subtract", List.of(6, index)));
         assertThat(cond.get(2)).isEqualTo(UNKNOWN_RANK);
         assertThat(stages.get(2).get("$sort", Document.class))
                 .containsExactly(entry("_statusRank", 1), entry("_id", 1));
@@ -86,7 +86,7 @@ class CustomMachineRepositoryStatusSortTest {
     }
 
     @Test
-    @DisplayName("status DESC: the same rank, sorted by (rank, _id) descending = MANAGED, ONLINE, OFFLINE, PENDING, PENDING_DELETION")
+    @DisplayName("status DESC: the same rank, sorted by (rank, _id) descending = MANAGED, ONLINE, OFFLINE, PENDING, WIPED, PENDING_DELETION")
     void statusDesc_reversesExplicitOrder() {
         // setup
         stubAggregate(List.of());
@@ -116,8 +116,8 @@ class CustomMachineRepositoryStatusSortTest {
         assertThat(stages).hasSize(5);
         List<Document> branches = stages.get(2).get("$match", Document.class).getList("$or", Document.class);
         assertThat(branches).containsExactly(
-                new Document("_statusRank", new Document("$gt", 2)),
-                new Document("_statusRank", 2).append("_id", new Document("$gt", cursorId)));
+                new Document("_statusRank", new Document("$gt", 3)),
+                new Document("_statusRank", 3).append("_id", new Document("$gt", cursorId)));
     }
 
     @Test
@@ -134,8 +134,8 @@ class CustomMachineRepositoryStatusSortTest {
         // verifications
         List<Document> branches = capturedStages().get(2).get("$match", Document.class).getList("$or", Document.class);
         assertThat(branches).containsExactly(
-                new Document("_statusRank", new Document("$lt", 3)),
-                new Document("_statusRank", 3).append("_id", new Document("$lt", cursorId)));
+                new Document("_statusRank", new Document("$lt", 4)),
+                new Document("_statusRank", 4).append("_id", new Document("$lt", cursorId)));
     }
 
     @Test
@@ -251,8 +251,8 @@ class CustomMachineRepositoryStatusSortTest {
         // verifications
         List<Document> stages = capturedStages();
         assertThat(stages.get(2).get("$match", Document.class).getList("$or", Document.class)).containsExactly(
-                new Document(RANK_FIELD, new Document("$lt", 2)),
-                new Document(RANK_FIELD, 2).append("_id", new Document("$lt", cursorId)));
+                new Document(RANK_FIELD, new Document("$lt", 3)),
+                new Document(RANK_FIELD, 3).append("_id", new Document("$lt", cursorId)));
         assertThat(stages.get(3).get("$sort", Document.class))
                 .containsExactly(entry(RANK_FIELD, -1), entry("_id", -1));
     }
@@ -272,8 +272,8 @@ class CustomMachineRepositoryStatusSortTest {
 
     @ParameterizedTest
     @CsvSource({
-            "MANAGED, DESC, 5",
-            "OFFLINE, ASC, 3",
+            "MANAGED, DESC, 6",
+            "OFFLINE, ASC, 4",
             "ARCHIVED, DESC, 0"
     })
     @DisplayName("status keyset cursor issued for a row carries its rank at that moment")
@@ -322,18 +322,19 @@ class CustomMachineRepositoryStatusSortTest {
     }
 
     @Test
-    @DisplayName("statusRank: MANAGED > ONLINE > OFFLINE > PENDING > PENDING_DELETION > missing status, so DESC puts MANAGED first")
+    @DisplayName("statusRank: MANAGED > ONLINE > OFFLINE > PENDING > WIPED > PENDING_DELETION > missing status, so DESC puts MANAGED first")
     void statusRank_followsExplicitOrder() {
-        assertThat(CustomMachineRepositoryImpl.statusRank(DeviceStatus.MANAGED)).isEqualTo(5);
-        assertThat(CustomMachineRepositoryImpl.statusRank(DeviceStatus.ONLINE)).isEqualTo(4);
-        assertThat(CustomMachineRepositoryImpl.statusRank(DeviceStatus.OFFLINE)).isEqualTo(3);
-        assertThat(CustomMachineRepositoryImpl.statusRank(DeviceStatus.PENDING)).isEqualTo(2);
+        assertThat(CustomMachineRepositoryImpl.statusRank(DeviceStatus.MANAGED)).isEqualTo(6);
+        assertThat(CustomMachineRepositoryImpl.statusRank(DeviceStatus.ONLINE)).isEqualTo(5);
+        assertThat(CustomMachineRepositoryImpl.statusRank(DeviceStatus.OFFLINE)).isEqualTo(4);
+        assertThat(CustomMachineRepositoryImpl.statusRank(DeviceStatus.PENDING)).isEqualTo(3);
+        assertThat(CustomMachineRepositoryImpl.statusRank(DeviceStatus.WIPED)).isEqualTo(2);
         assertThat(CustomMachineRepositoryImpl.statusRank(DeviceStatus.PENDING_DELETION)).isEqualTo(1);
         assertThat(CustomMachineRepositoryImpl.statusRank(null)).isEqualTo(UNKNOWN_RANK);
     }
 
     @ParameterizedTest
-    @EnumSource(value = DeviceStatus.class, names = {"MANAGED", "ONLINE", "OFFLINE", "PENDING", "PENDING_DELETION"},
+    @EnumSource(value = DeviceStatus.class, names = {"MANAGED", "ONLINE", "OFFLINE", "PENDING", "WIPED", "PENDING_DELETION"},
             mode = EnumSource.Mode.EXCLUDE)
     @DisplayName("statusRank: every status outside the explicit order ranks below PENDING_DELETION")
     void statusRank_otherStatusesRankLast(DeviceStatus status) {
