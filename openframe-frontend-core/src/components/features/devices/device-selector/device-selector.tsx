@@ -24,6 +24,7 @@ import { InertWhileLoading, useLoadingScope } from '../../../ui/loading-scope';
 import { dataTableLayoutProps } from '../../feature-table-layout';
 import { OSTypeBadge } from '../../os-type-badge';
 import { DeviceConnectivityIcon } from '../device-connectivity-icon';
+import { getDeviceFilterColumns } from '../device-filter-options';
 import { formatLastOnline } from '../device-last-online';
 import { DeviceLifecycleTag } from '../device-lifecycle-tag';
 import { getDeviceName } from '../device-name';
@@ -38,7 +39,7 @@ import {
 } from '../device-statuses';
 import { DeviceTypeTile } from '../device-type-tile';
 import { DevicesFilterToolbar } from '../devices-filter-toolbar';
-import { DeviceNameGridCell, getDeviceFilterColumns, OrganizationGridCell } from '../devices-table-columns';
+import { DeviceNameGridCell, OrganizationGridCell } from '../devices-table-columns';
 import { useDeviceImageUrl } from '../devices-view-config';
 import type { DeviceFilters, DeviceRow } from '../types';
 import { useTagFilterModal } from '../use-tag-filter-modal';
