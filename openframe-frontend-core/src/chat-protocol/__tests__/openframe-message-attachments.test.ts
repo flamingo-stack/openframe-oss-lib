@@ -153,6 +153,8 @@ describe('isOpenFrameSendRefusal', () => {
     ).toBe(true);
     expect(isOpenFrameSendRefusal(refusal('NOT_FOUND', 'INVALID_ATTACHMENT', 'TYPE_NOT_ALLOWED'))).toBe(true);
     expect(isOpenFrameSendRefusal(refusal('TOO_LARGE', 'UPLOAD_FAILED'))).toBe(true);
+    // A file the server stored as refused at upload is refused again at send, before the message is stored.
+    expect(isOpenFrameSendRefusal(refusal('UNREADABLE', 'TEXT_TOO_LONG'))).toBe(true);
   });
 
   // A refusal the server can give after it stored the message (an answer that would not start) keeps its row.
@@ -168,30 +170,51 @@ describe('isOpenFrameSendRefusal', () => {
 describe('openFrameSendRefusalsOf', () => {
   const refusal = (attachmentId: string | null, code = 'NOT_FOUND') =>
     new MingoUserError([{ message: 'refused', code, attachmentId }]);
+  const sent = ['att_1', 'att_2', 'att_3', 'att_4', 'att_5', 'att_6'].map(id => ({ id }));
 
   it('names each file the refusals are about, under the code its tile shows', () => {
-    expect(openFrameSendRefusalsOf(refusal('att_2'))).toEqual(new Map([['att_2', 'UPLOAD_FAILED']]));
+    expect(openFrameSendRefusalsOf(refusal('att_2'), sent)).toEqual(new Map([['att_2', 'NOT_FOUND']]));
     const several = new MingoUserError([
       { message: 'refused', code: 'NOT_FOUND', attachmentId: 'att_1' },
       { message: 'refused', code: 'TYPE_NOT_ALLOWED', attachmentId: 'att_2' },
       { message: 'refused', code: 'INVALID_ATTACHMENT', attachmentId: 'att_3' },
       { message: 'refused', code: 'SOMETHING_NEW', attachmentId: 'att_4' },
+      { message: 'refused', code: 'TEXT_TOO_LONG', attachmentId: 'att_5' },
+      { message: 'refused', code: 'UNREADABLE', attachmentId: 'att_6' },
       { message: 'refused', code: 'CONTEXT_LIMIT' },
     ]);
-    expect(openFrameSendRefusalsOf(several)).toEqual(
+    expect(openFrameSendRefusalsOf(several, sent)).toEqual(
       new Map([
-        ['att_1', 'UPLOAD_FAILED'],
+        ['att_1', 'NOT_FOUND'],
         ['att_2', 'TYPE_NOT_ALLOWED'],
         ['att_3', 'UPLOAD_FAILED'],
         ['att_4', 'UPLOAD_FAILED'],
+        ['att_5', 'TEXT_TOO_LONG'],
+        ['att_6', 'UNREADABLE'],
       ]),
     );
   });
 
+  // The server could not read a file it holds this time: the file comes back ready, and the next send tries it again.
+  it('leaves out a file the server failed to read for now', () => {
+    expect(openFrameSendRefusalsOf(refusal('att_2', 'UPLOAD_FAILED'), sent)).toEqual(new Map());
+    const mixed = new MingoUserError([
+      { message: 'refused', code: 'UPLOAD_FAILED', attachmentId: 'att_1' },
+      { message: 'refused', code: 'NOT_READY', attachmentId: 'att_2' },
+    ]);
+    expect(openFrameSendRefusalsOf(mixed, sent)).toEqual(new Map([['att_2', 'UPLOAD_FAILED']]));
+  });
+
+  // No tile could show it, so the host says the server's reason instead of nothing.
+  it('leaves out a file the send did not carry', () => {
+    expect(openFrameSendRefusalsOf(refusal('att_9'), sent)).toEqual(new Map());
+    expect(openFrameSendRefusalsOf(refusal('att_2'), [])).toEqual(new Map());
+  });
+
   it('names nothing for a refusal of no file, or another failure', () => {
-    expect(openFrameSendRefusalsOf(refusal(null, 'CONTEXT_LIMIT'))).toEqual(new Map());
-    expect(openFrameSendRefusalsOf(new Error('network'))).toEqual(new Map());
-    expect(openFrameSendRefusalsOf(undefined)).toEqual(new Map());
+    expect(openFrameSendRefusalsOf(refusal(null, 'CONTEXT_LIMIT'), sent)).toEqual(new Map());
+    expect(openFrameSendRefusalsOf(new Error('network'), sent)).toEqual(new Map());
+    expect(openFrameSendRefusalsOf(undefined, sent)).toEqual(new Map());
   });
 });
 

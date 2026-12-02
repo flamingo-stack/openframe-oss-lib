@@ -89,6 +89,8 @@ describe('OpenFrameAttachmentTile', () => {
     [{ state: 'error', error: 'ARCHIVE_NOT_ALLOWED' }, 'Format not allowed', 'Format not allowed'],
     [{ state: 'error', error: 'EMPTY_FILE' }, 'Empty file', 'Empty file'],
     [{ state: 'error', error: 'UNREADABLE' }, "Can't be read", "Can't be read"],
+    [{ state: 'error', error: 'TEXT_TOO_LONG' }, 'Too much text', 'Too much text'],
+    [{ state: 'error', error: 'NOT_FOUND' }, 'No longer available', 'No longer available'],
   ] as const)('state %o reads "%s"', (over, caption, spoken) => {
     render(<OpenFrameAttachmentTile item={item(over)} profile={fae} />);
     const tile = screen.getByRole('group', { name: `outlook-error.png, image, 412 KB, ${spoken}` });
@@ -210,6 +212,26 @@ describe('tray summary and notes', () => {
     expect(notes).toHaveTextContent('empty.txt This file is empty');
     expect(notes).toHaveTextContent("broken.pdf This file can't be read. It may be damaged");
     expect(notes.textContent).not.toContain('try again');
+    expect(notes).toHaveTextContent("2 files won't be sent");
+  });
+
+  it('says a file with too much text has to be shortened, and that a file the chat no longer holds goes in again', () => {
+    const summary = summarizeOpenFrameTray(
+      [
+        item({ id: '1', name: 'export.csv', mediaType: 'text/csv', state: 'error', error: 'TEXT_TOO_LONG' }),
+        item({ id: '2', name: 'sv.log', mediaType: 'text/plain', state: 'error', error: 'NOT_FOUND' }),
+      ],
+      fae,
+      0,
+    );
+    expect(summary.errorNotes.map(note => note.text)).toEqual([
+      'This file contains too much text. Shorten it and upload it again',
+      "This file isn't available in this chat anymore. Attach it again",
+    ]);
+    render(<OpenFrameAttachmentNotes summary={summary} />);
+    const notes = screen.getByTestId('openframe-attachment-notes');
+    expect(notes).toHaveTextContent('export.csv This file contains too much text. Shorten it and upload it again');
+    expect(notes).toHaveTextContent("sv.log This file isn't available in this chat anymore. Attach it again");
     expect(notes).toHaveTextContent("2 files won't be sent");
   });
 

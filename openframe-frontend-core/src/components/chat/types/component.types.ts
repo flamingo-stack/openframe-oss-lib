@@ -489,8 +489,9 @@ export interface OpenFrameComposerAttachments {
    */
   contextTokensLeft?: number;
   /**
-   * Why the server refused the last send as a whole (a chat or message limit, the context left), drawn first under the
-   * tray: the refused message left no row in the thread to say it. `useOpenFrameAttachmentUploads().notice`.
+   * Why the server refused the last send when no tile says it (a chat or message limit, the context left, a file it
+   * could not read this time), drawn first under the tray: the refused message left no row in the thread to say it.
+   * `useOpenFrameAttachmentUploads().notice`.
    */
   notice?: string;
   /** Files picked, dropped or pasted, unchecked: run `validateOpenFrameAttachments` and stage the results. */

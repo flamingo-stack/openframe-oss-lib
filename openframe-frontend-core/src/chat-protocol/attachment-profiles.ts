@@ -167,6 +167,8 @@ export const OPENFRAME_ATTACHMENT_ERROR_CODES = [
   'CHAT_LIMIT',
   'MESSAGE_LIMIT',
   'UNREADABLE',
+  'TEXT_TOO_LONG',
+  'NOT_FOUND',
   'BLOCKED',
   'UPLOAD_FAILED',
 ] as const;
@@ -174,12 +176,19 @@ export const OPENFRAME_ATTACHMENT_ERROR_CODES = [
 /**
  * Why a file cannot be sent. The client's checks give the first six (`EMPTY_FILE`: a 0-byte file of an allowed type;
  * `ARCHIVE_NOT_ALLOWED`: a zip / 7z / rar, by name or content, while the profile's `allowArchives` is off); the server
- * gives the last three, `UNREADABLE`, `BLOCKED` (the malware scan) and `UPLOAD_FAILED`, and can repeat a client check.
+ * gives the last five, `UNREADABLE`, `TEXT_TOO_LONG`, `NOT_FOUND`, `BLOCKED` (the malware scan) and `UPLOAD_FAILED`,
+ * and can repeat a client check.
  *
- * `UNREADABLE`: the server could not read the file's content (a damaged PDF), so sending it again will not help. A host
- * gives it only where its backend's code means that and nothing else: OpenFrame's `INVALID_ATTACHMENT` on the refusal
- * of `completeUpload` and on a `failed` status. Elsewhere that code also means a bad name, a file of another chat or a
- * storage failure at send, which stay `UPLOAD_FAILED`.
+ * `UNREADABLE`: the server could not read the file's content (a damaged PDF), so sending it again will not help. The
+ * server's own `UNREADABLE` passes through at any step, a stored failure repeated at send included. Until a backend
+ * sends it, a host reads it from a code only where that code means it and nothing else: OpenFrame's
+ * `INVALID_ATTACHMENT` on the refusal of `completeUpload` and on a `failed` status. Elsewhere that code also means a
+ * bad name, a file of another chat or a storage failure at send, which stay `UPLOAD_FAILED`.
+ *
+ * `TEXT_TOO_LONG`: the server read the file, but its text (a PDF's, DOCX's or XLSX's too) is over the server's limit,
+ * so sending it again will not help and a shorter file will. The limit is the server's setting: no client check gives
+ * this code. `NOT_FOUND`: the server no longer holds the file for this chat (an expired or removed draft), so it has to
+ * be attached again.
  */
 export type OpenFrameAttachmentErrorCode = (typeof OPENFRAME_ATTACHMENT_ERROR_CODES)[number];
 

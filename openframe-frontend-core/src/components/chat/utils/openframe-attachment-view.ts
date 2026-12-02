@@ -58,6 +58,8 @@ export function attachmentErrorCaption(
     CHAT_LIMIT: 'Chat limit reached',
     MESSAGE_LIMIT: 'Message limit reached',
     UNREADABLE: "Can't be read",
+    TEXT_TOO_LONG: 'Too much text',
+    NOT_FOUND: 'No longer available',
     BLOCKED: 'Blocked by scan',
     UPLOAD_FAILED: 'Upload failed',
   };
@@ -74,6 +76,8 @@ export function attachmentErrorNote(error: OpenFrameAttachmentErrorCode, profile
     CHAT_LIMIT: `This chat has reached ${profile.maxFilesPerChat} files`,
     MESSAGE_LIMIT: `A message can carry up to ${profile.maxFilesPerMessage} files`,
     UNREADABLE: "This file can't be read. It may be damaged",
+    TEXT_TOO_LONG: 'This file contains too much text. Shorten it and upload it again',
+    NOT_FOUND: "This file isn't available in this chat anymore. Attach it again",
     BLOCKED: 'Blocked by security scan',
     UPLOAD_FAILED: 'Upload failed. Remove the file and try again',
   };
@@ -142,7 +146,7 @@ export interface OpenFrameTraySummary {
   erroredCount: number;
   /** Send waits for the pending files, and for a message over its file limit or the context left. */
   sendBlocked: boolean;
-  /** Why the server refused the last send as a whole (`OpenFrameComposerAttachments.notice`), drawn first. */
+  /** Why the server refused the last send when no tile says it (`OpenFrameComposerAttachments.notice`), drawn first. */
   notice: string | null;
   /** One note per refused file, in tray order. */
   errorNotes: { id: string; name: string; text: string }[];
@@ -169,7 +173,7 @@ export interface OpenFrameTraySummary {
 
 /**
  * The tray's counter, notes and Send gate for the items staged now and the files the chat already holds. `notice`: why
- * the server refused the last send as a whole, when it did.
+ * the server refused the last send, when no tile says it.
  */
 export function summarizeOpenFrameTray(
   items: readonly OpenFrameAttachmentItem[],

@@ -5,7 +5,7 @@
  *
  *   picked → checks → uploading (%, then none while the server checks it) → [scanning] → ready
  *                 ↘ error (TOO_LARGE, EMPTY_FILE, TYPE_NOT_ALLOWED, ARCHIVE_NOT_ALLOWED, MESSAGE_LIMIT, CHAT_LIMIT,
- *                          UNREADABLE, BLOCKED, UPLOAD_FAILED)
+ *                          UNREADABLE, TEXT_TOO_LONG, NOT_FOUND, BLOCKED, UPLOAD_FAILED)
  *
  * `scanning` only when the server says a scan is running: the tile must not claim a scan nobody ran.
  */

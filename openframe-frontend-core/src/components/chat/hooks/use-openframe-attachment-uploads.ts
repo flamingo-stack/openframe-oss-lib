@@ -100,8 +100,8 @@ export interface OpenFrameAttachmentUploads {
    * A send failed on the composer it left (`OpenFrameChatAttachments.onMessageSendFailed`), whatever the box holds now:
    * its files, by server id, return to the tray as they were, also when a later send went out first. A file the server's
    * refusal named (`refused`, by server id) comes back refused with that code. Files it never took, or already back,
-   * are ignored. `notice`: why the server refused the message as a whole, kept as `notice` until the next pick, removal,
-   * send or clear.
+   * are ignored. `notice`: why the server refused the message when no returned file says it, kept as `notice` until the
+   * next pick, removal, send or clear.
    */
   restore: (
     sent: readonly OpenFrameMessageAttachment[],
@@ -115,7 +115,7 @@ export interface OpenFrameAttachmentUploads {
   clear: () => void;
   /** The files the chat holds beside the tray (`OpenFrameComposerAttachments.chatFileCount`). */
   chatFileCount: number;
-  /** Why the server refused the last send as a whole (`restore`'s), for `OpenFrameComposerAttachments.notice`. */
+  /** Why the server refused the last send when no tile says it (`restore`'s), for `OpenFrameComposerAttachments.notice`. */
   notice?: string;
 }
 

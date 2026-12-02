@@ -13,7 +13,11 @@
  */
 
 import type { HistoricalMessage } from '../components/chat/types/message.types';
-import { isOpenFrameAttachmentErrorCode, type OpenFrameAttachmentErrorCode } from './attachment-profiles';
+import {
+  isOpenFrameAttachmentErrorCode,
+  type OpenFrameAttachmentErrorCode,
+  type OpenFrameMessageAttachment,
+} from './attachment-profiles';
 import type { OpenFrameTicketFilesReceipt } from './chat-message';
 import { MINGO_MESSAGE_ATTACHMENTS_SELECTION } from './openframe-message-attachments';
 
@@ -721,6 +725,8 @@ const SEND_ADMISSION_CODES: ReadonlySet<string> = new Set([
   'INVALID_ATTACHMENT',
   'TYPE_NOT_ALLOWED',
   'TOO_LARGE',
+  'UNREADABLE',
+  'TEXT_TOO_LONG',
   'UPLOAD_FAILED',
 ]);
 
@@ -733,15 +739,24 @@ export function isOpenFrameSendRefusal(error: unknown): boolean {
 }
 
 /**
- * The files a failed send's refusals name (`userErrors.attachmentId`), each under the code its tile shows (a code the
- * tile does not name, `INVALID_ATTACHMENT` and `NOT_FOUND` among them, reads as `UPLOAD_FAILED`), for the tray to put
- * them back refused (`useOpenFrameAttachmentUploads().restore`). Empty for any other failure.
+ * The files of the failed send (`sent`, by server id) its refusals name (`userErrors.attachmentId`), each under the
+ * code its tile shows (a code the tile does not name, `INVALID_ATTACHMENT` and `NOT_READY` among them, reads as
+ * `UPLOAD_FAILED`), for the tray to put them back refused (`useOpenFrameAttachmentUploads().restore`). Left out: a
+ * refusal naming a file this send did not carry, which no tile could show, and `UPLOAD_FAILED`, the server's passing
+ * failure to read a file it holds, which comes back ready so the next send tries it again. Empty for any other failure;
+ * a host that finds it empty for a send refusal (`isOpenFrameSendRefusal`) says the server's reason under the tray.
  */
-export function openFrameSendRefusalsOf(error: unknown): ReadonlyMap<string, OpenFrameAttachmentErrorCode> {
+export function openFrameSendRefusalsOf(
+  error: unknown,
+  sent: readonly Pick<OpenFrameMessageAttachment, 'id'>[],
+): ReadonlyMap<string, OpenFrameAttachmentErrorCode> {
   if (!(error instanceof MingoUserError)) return new Map();
+  const ids = new Set(sent.map(({ id }) => id));
   return new Map(
     error.errors.flatMap(({ attachmentId, code }) =>
-      attachmentId ? [[attachmentId, isOpenFrameAttachmentErrorCode(code) ? code : 'UPLOAD_FAILED'] as const] : [],
+      attachmentId && ids.has(attachmentId) && code !== 'UPLOAD_FAILED'
+        ? [[attachmentId, isOpenFrameAttachmentErrorCode(code) ? code : 'UPLOAD_FAILED'] as const]
+        : [],
     ),
   );
 }
