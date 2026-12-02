@@ -46,6 +46,10 @@ describe('the contact contract', () => {
   it('splits a full name into first and last', () => {
     expect(splitName('Mary Ann de Souza')).toEqual({ firstname: 'Mary', lastname: 'Ann de Souza' });
     expect(splitName('')).toEqual({ firstname: undefined, lastname: undefined });
+    expect(splitName('Douglas W. Morrill')).toEqual({ firstname: 'Douglas', lastname: 'Morrill' });
+    expect(splitName('H. Val Hafen')).toEqual({ firstname: 'H.', lastname: 'Val Hafen' });
+    expect(splitName('Jane Doe, CPA')).toEqual({ firstname: 'Jane', lastname: 'Doe' });
+    expect(splitName('Robert J')).toEqual({ firstname: 'Robert', lastname: 'J' });
   });
 });
 
