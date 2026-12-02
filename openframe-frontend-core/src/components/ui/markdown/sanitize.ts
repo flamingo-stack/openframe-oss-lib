@@ -37,7 +37,7 @@
 import type { Element, ElementContent, Properties, Root, RootContent } from 'hast';
 import { defaultUrlTransform } from 'react-markdown';
 import { defaultSchema } from 'rehype-sanitize';
-import { absoluteHttpUrl, isAppOriginUrl, readAppOrigins, type AppOrigins } from '../../../utils/app-origins';
+import { blockedMediaUrl, isAppMediaUrl, readAppOrigins, type AppOrigins } from '../../../utils/app-origins';
 import { createFenceTracker, isBlankLine } from '../../../utils/markdown-fences';
 
 // ---------------------------------------------------------------------------
@@ -624,14 +624,14 @@ const PIPELINE_CLASSES = new Set([
 const isPipelineClass = (name: string): boolean => PIPELINE_CLASSES.has(name) || /^language-[\w+#-]+$/.test(name);
 
 function hasRemoteMediaUrl(attr: string, value: string, origins: AppOrigins): boolean {
-  if (attr !== 'srcset') return !isAppOriginUrl(value.trim(), origins);
-  return value.split(',').some(candidate => !isAppOriginUrl(candidate.trim().split(/\s+/)[0] ?? '', origins));
+  if (attr !== 'srcset') return !isAppMediaUrl(value.trim(), origins);
+  return value.split(',').some(candidate => !isAppMediaUrl(candidate.trim().split(/\s+/)[0] ?? '', origins));
 }
 
 export interface RehypeStripUnsafeOptions {
   /**
    * Let media load from any origin. Off, media loads only from the app (see
-   * `isAppOriginUrl`): a third-party `src` / `srcset` / `poster`, every CSS
+   * `isAppMediaUrl`): a third-party `src` / `srcset` / `poster`, every CSS
    * declaration and SVG attribute that can load a resource are dropped. A
    * third-party `img[src]` moves to `data-blocked-src`, where the `img`
    * renderer draws a notice in its place (`ExternalMediaNotice`). Untrusted content
@@ -698,7 +698,7 @@ function scrubProperties(properties: Properties, tag: string, media: MediaOrigin
       if (typeof v === 'string' && hasRemoteMediaUrl(lower, v, media)) {
         next ??= { ...properties };
         delete next[key];
-        if (tag === 'img' && lower === 'src') blockedSrc = absoluteHttpUrl(v, media);
+        if (tag === 'img' && lower === 'src') blockedSrc = blockedMediaUrl(v, media);
         continue;
       }
     }
