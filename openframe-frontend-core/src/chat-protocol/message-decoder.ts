@@ -24,6 +24,7 @@ import {
   type ChatToolMetadata,
 } from './chat-message';
 import { openFrameMessageAttachmentsOf } from './openframe-message-attachments';
+import { openFrameTicketFilesReceiptOf, openFrameTicketFilesText } from './openframe-ticket-files';
 import { policyReviewField } from './policy-review';
 import { normalizeRecordUris, normalizeSourceId } from './record-link';
 import type { ChatStreamEntry, UiChunk } from './ui-chunks';
@@ -455,6 +456,19 @@ export function createMingoDecoder(options: { now?: () => string } = {}): MingoD
             ...(ticketNumber !== undefined ? { ticketNumber } : {}),
             ...(escalatedText !== undefined ? { text: escalatedText } : {}),
           },
+        });
+        break;
+      }
+
+      // Files the chat's ticket took: a system notice, as SYSTEM is (a participant chunk, so a direct-mode chat lets it
+      // through and the history merge keys it by its seq), whose row draws as the receipt chip.
+      case MESSAGE_TYPE.TICKET_FILES_ADDED: {
+        const ticketFiles = openFrameTicketFilesReceiptOf(raw);
+        if (!ticketFiles) break;
+        out.push({
+          type: 'data-chat-participant',
+          transient: true,
+          data: { kind: 'system', text: openFrameTicketFilesText(ticketFiles), ticketFiles },
         });
         break;
       }

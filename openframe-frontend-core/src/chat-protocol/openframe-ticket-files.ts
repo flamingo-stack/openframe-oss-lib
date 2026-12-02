@@ -1,12 +1,13 @@
 /**
- * The receipt a thread shows after an OpenFrame (Fae) chat's files were added to a ticket: one system row, drawn as a
- * centred chip ("2 FILES ADDED TO TICKET #1003"). The row's text part says the same, so a renderer that does not know
- * the receipt still shows something meaningful.
+ * The receipt a thread shows after an OpenFrame chat's files were added to a ticket (`TICKET_FILES_ADDED`: a Fae send on
+ * its ticket, an escalation, Mingo's new ticket): one system row, drawn as a centred chip ("2 FILES ADDED TO TICKET
+ * #1003"). The row's text part says the same, so a renderer that does not know the receipt still shows something
+ * meaningful.
  *
  * Server-safe: no React, no browser APIs.
  */
 
-import type { ChatMessage, OpenFrameTicketFilesReceipt } from './chat-message';
+import type { OpenFrameTicketFilesReceipt } from './chat-message';
 
 /** "2 files added to ticket #1003", "1 file added to ticket #1002", "3 files added to the ticket" (no number). */
 export function openFrameTicketFilesText({
@@ -18,21 +19,21 @@ export function openFrameTicketFilesText({
   return `${files} added to ${ticket}`;
 }
 
-/** The receipt as a system row for the thread, or null when no file was added. */
-export function openFrameTicketFilesMessage(
-  receipt: OpenFrameTicketFilesReceipt,
-  now: Date = new Date(),
-): ChatMessage | null {
-  if (receipt.attachedFileCount <= 0) return null;
+/**
+ * The receipt a `TICKET_FILES_ADDED` entry carries (the live chunk, or the persisted part with its aliased id read back),
+ * or null when it names no ticket or no file: what a history read that selects none of its fields gets.
+ */
+export function openFrameTicketFilesReceiptOf(raw: {
+  ticketId?: unknown;
+  ticketNumber?: unknown;
+  attachedFileCount?: unknown;
+}): OpenFrameTicketFilesReceipt | null {
+  const ticketId = typeof raw.ticketId === 'string' ? raw.ticketId.trim() : '';
+  const count = raw.attachedFileCount;
+  if (!ticketId || typeof count !== 'number' || !Number.isInteger(count) || count <= 0) return null;
   return {
-    // A `system-` id: minted here, never read from the history, so the history merge never takes it for a persisted row.
-    id: `system-ticket-files-${receipt.ticketId}-${now.getTime()}`,
-    role: 'system',
-    metadata: {
-      createdAt: now.toISOString(),
-      author: { authorType: 'system' },
-      openframeTicketFiles: receipt,
-    },
-    parts: [{ type: 'text', text: openFrameTicketFilesText(receipt) }],
+    ticketId,
+    attachedFileCount: count,
+    ...(typeof raw.ticketNumber === 'number' ? { ticketNumber: raw.ticketNumber } : {}),
   };
 }

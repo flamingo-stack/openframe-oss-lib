@@ -1,7 +1,7 @@
-/** The ticket receipt: its words, and the system row a thread draws as one chip. */
+/** The ticket receipt: its words, and what a `TICKET_FILES_ADDED` entry carries. */
 
 import { describe, expect, it } from 'vitest';
-import { openFrameTicketFilesMessage, openFrameTicketFilesText } from '../openframe-ticket-files';
+import { openFrameTicketFilesReceiptOf, openFrameTicketFilesText } from '../openframe-ticket-files';
 
 describe('openFrameTicketFilesText', () => {
   it('counts the files and names the ticket by its number', () => {
@@ -17,31 +17,26 @@ describe('openFrameTicketFilesText', () => {
   });
 });
 
-describe('openFrameTicketFilesMessage', () => {
-  const now = new Date('2026-11-27T10:00:00.000Z');
+describe('openFrameTicketFilesReceiptOf', () => {
+  it('reads the ticket, its number and the count', () => {
+    expect(
+      openFrameTicketFilesReceiptOf({ ticketId: 'VGlja2V0OnQtOQ', ticketNumber: 1003, attachedFileCount: 2 }),
+    ).toEqual({ ticketId: 'VGlja2V0OnQtOQ', ticketNumber: 1003, attachedFileCount: 2 });
+  });
 
-  it('is a system row carrying the receipt, with the words as its text part', () => {
-    const receipt = { ticketId: 't-9', ticketNumber: 1003, attachedFileCount: 2 };
-    expect(openFrameTicketFilesMessage(receipt, now)).toEqual({
-      id: `system-ticket-files-t-9-${now.getTime()}`,
-      role: 'system',
-      metadata: {
-        createdAt: '2026-11-27T10:00:00.000Z',
-        author: { authorType: 'system' },
-        openframeTicketFiles: receipt,
-      },
-      parts: [{ type: 'text', text: '2 files added to ticket #1003' }],
+  it('leaves the number out when the ticket has none', () => {
+    expect(openFrameTicketFilesReceiptOf({ ticketId: 't-9', ticketNumber: null, attachedFileCount: 1 })).toEqual({
+      ticketId: 't-9',
+      attachedFileCount: 1,
     });
   });
 
-  it('is nothing when no file was added', () => {
-    expect(openFrameTicketFilesMessage({ ticketId: 't-9', attachedFileCount: 0 }, now)).toBeNull();
-    expect(openFrameTicketFilesMessage({ ticketId: 't-9', attachedFileCount: -1 }, now)).toBeNull();
-  });
-
-  it('stamps the current time by default', () => {
-    const message = openFrameTicketFilesMessage({ ticketId: 't-1', attachedFileCount: 1 });
-    expect(message?.id).toMatch(/^system-ticket-files-t-1-\d+$/);
-    expect(Number.isNaN(Date.parse(message?.metadata?.createdAt ?? ''))).toBe(false);
+  it('is nothing without a ticket or a file: an entry whose fields were not asked for', () => {
+    expect(openFrameTicketFilesReceiptOf({})).toBeNull();
+    expect(openFrameTicketFilesReceiptOf({ ticketId: '  ', attachedFileCount: 2 })).toBeNull();
+    expect(openFrameTicketFilesReceiptOf({ ticketId: 't-9', attachedFileCount: 0 })).toBeNull();
+    expect(openFrameTicketFilesReceiptOf({ ticketId: 't-9', attachedFileCount: -1 })).toBeNull();
+    expect(openFrameTicketFilesReceiptOf({ ticketId: 't-9', attachedFileCount: 1.5 })).toBeNull();
+    expect(openFrameTicketFilesReceiptOf({ ticketId: 't-9', attachedFileCount: '2' })).toBeNull();
   });
 });

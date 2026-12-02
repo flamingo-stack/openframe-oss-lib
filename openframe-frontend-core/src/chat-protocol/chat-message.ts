@@ -361,7 +361,10 @@ export interface ChatEmailEnvelope {
   automatic?: boolean;
 }
 
-/** Files of an OpenFrame chat added to a ticket: what the thread's receipt chip says (`openFrameTicketFilesMessage`). */
+/**
+ * Files of an OpenFrame chat added to a ticket (`TICKET_FILES_ADDED`, `openFrameTicketFilesReceiptOf`): what the thread's
+ * receipt chip says. `ticketId` is the ticket's global (Relay) id.
+ */
 export interface OpenFrameTicketFilesReceipt {
   ticketId: string;
   /** The ticket's number as people read it ("#1003"); absent → "the ticket". */

@@ -362,6 +362,10 @@ const DEFAULT_DISPLAY_APPROVAL_TYPES: readonly string[] = ['CLIENT'];
 function maxStreamSeq(messages: readonly ChatMessage[]): number | null {
   let max: number | null = null;
   for (const message of messages) {
+    // A ticket's files are published after the reply's MESSAGE_START but stored before the reply: resuming after their
+    // seq would skip that start while the reply is still being written. The replay brings them again, and the reducer
+    // knows the row.
+    if (message.metadata?.openframeTicketFiles) continue;
     const seq = message.metadata?.streamSeq;
     if (typeof seq === 'number' && (max === null || seq > max)) max = seq;
   }

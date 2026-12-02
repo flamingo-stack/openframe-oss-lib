@@ -67,8 +67,9 @@ export interface MingoGraphqlHistoryOptions {
    */
   email?: boolean | (() => boolean);
   /**
-   * Each message's files are read too (`Message.attachments`), drawn under its bubble. Only for a backend with chat
-   * attachments: any other refuses the whole history. A function is asked on every page.
+   * Each message's files are read too (`Message.attachments`), drawn under its bubble, and the files a ticket took from
+   * the chat (`TicketFilesAddedData`), drawn as their receipt. Only for a backend with chat attachments: any other
+   * refuses the whole history. A function is asked on every page.
    */
   attachments?: boolean | (() => boolean);
 }

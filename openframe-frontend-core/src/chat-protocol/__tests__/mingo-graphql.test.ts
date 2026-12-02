@@ -76,6 +76,7 @@ describe('the answer', () => {
       parts: [
         { type: 'ESCALATION_OFFER', offerId: 'o', state: 'PENDING', offerText: 'Hand off?' },
         { type: 'TICKET_ESCALATED', ticketId: 't', escalatedText: 'Escalated.' },
+        { type: 'TICKET_FILES_ADDED', filesTicketId: 'VGlja2V0OnQ', ticketNumber: 1003, attachedFileCount: 2 },
         { type: 'TICKET_EVENT', kind: 'REOPENED', ticketEventReason: 'Asked again' },
         { type: 'ASK', askIntro: null, question: 'Which?', options: [] },
         { type: 'TEXT', text: 'plain' },
@@ -84,6 +85,7 @@ describe('the answer', () => {
     expect(message.parts).toEqual([
       { type: 'ESCALATION_OFFER', offerId: 'o', state: 'PENDING', text: 'Hand off?' },
       { type: 'TICKET_ESCALATED', ticketId: 't', text: 'Escalated.' },
+      { type: 'TICKET_FILES_ADDED', ticketId: 'VGlja2V0OnQ', ticketNumber: 1003, attachedFileCount: 2 },
       { type: 'TICKET_EVENT', kind: 'REOPENED', reason: 'Asked again' },
       { type: 'ASK', question: 'Which?', options: [] },
       { type: 'TEXT', text: 'plain' },

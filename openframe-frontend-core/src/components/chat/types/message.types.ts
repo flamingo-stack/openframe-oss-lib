@@ -25,6 +25,7 @@ export const MESSAGE_TYPE = {
   APPROVAL_RESULT: 'APPROVAL_RESULT',
   ESCALATION_OFFER: 'ESCALATION_OFFER',
   TICKET_ESCALATED: 'TICKET_ESCALATED',
+  TICKET_FILES_ADDED: 'TICKET_FILES_ADDED',
   TICKET_EVENT: 'TICKET_EVENT',
   ERROR: 'ERROR',
   MESSAGE_START: 'MESSAGE_START',
@@ -386,6 +387,14 @@ export interface TicketEscalatedMessageData extends MessageDataBase {
   text?: string;
 }
 
+/** The files a chat's ticket took (a SYSTEM row of its own): the same field names as the live chunk. */
+export interface TicketFilesAddedMessageData extends MessageDataBase {
+  type: 'TICKET_FILES_ADDED';
+  ticketId?: string;
+  ticketNumber?: number | null;
+  attachedFileCount?: number;
+}
+
 /** Persisted ticket lifecycle row: the same field names as the live chunk (see `TicketEventData`), decoded by the same
  *  mapper. Fields are wire-shaped (`| null`): every one is a nullable GraphQL scalar. */
 export interface TicketEventMessageData extends MessageDataBase {
@@ -495,6 +504,7 @@ export type MessageData =
   | ApprovalResultMessageData
   | EscalationOfferMessageData
   | TicketEscalatedMessageData
+  | TicketFilesAddedMessageData
   | TicketEventMessageData
   | ErrorMessageData
   | AIMetadataMessageData

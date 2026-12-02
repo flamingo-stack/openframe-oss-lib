@@ -42,6 +42,7 @@ import {
   type ChatFilePart,
   type ChatMessage,
   type ChatMessageMetadata,
+  type OpenFrameTicketFilesReceipt,
 } from '../../../chat-protocol/chat-message';
 import {
   openFrameMessageContentKey,
@@ -977,29 +978,62 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
     ]);
   }
 
+  /**
+   * The thread already draws this ticket receipt: the row of this seq (a replay over the stored row, whose seq never
+   * moves the resume point), or, when the stored row has none (its stamp failed, or the history was read before it), the
+   * same receipt since the last message a person sent.
+   */
+  function holdsTicketFiles(receipt: OpenFrameTicketFilesReceipt, seq: number | undefined): boolean {
+    if (
+      typeof seq === 'number' &&
+      messages.some(message => message.metadata?.openframeTicketFiles && message.metadata.streamSeq === seq)
+    ) {
+      return true;
+    }
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const { role, metadata } = messages[i];
+      if (role === 'user') return false;
+      const held = metadata?.openframeTicketFiles;
+      if (
+        held &&
+        metadata?.streamSeq === undefined &&
+        held.ticketId === receipt.ticketId &&
+        held.attachedFileCount === receipt.attachedFileCount
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   /** System notice: a row of its own, the shape history gives it. */
   function applySystemMessage(data: ChatParticipantChunk['data'], seq: number | undefined): void {
-    const { text } = data;
+    const { text, ticketFiles } = data;
     if (!text) return;
+    if (ticketFiles && holdsTicketFiles(ticketFiles, seq)) return;
     if (
       typeof seq !== 'number' &&
       hasRecentMessage(messages, m => m.role === 'system' && textOfParts(m.parts) === text, SYSTEM_DEDUP_WINDOW)
     ) {
       return;
     }
-    setMessagesInternal([
-      ...messages,
-      {
-        id: `system-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        role: 'system',
-        metadata: {
-          createdAt: nowIso(),
-          ...(typeof seq === 'number' ? { streamSeq: seq } : {}),
-          author: { authorType: 'system' },
-        },
-        parts: [{ type: 'text', text }],
+    const row: ChatMessage = {
+      id: `system-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      role: 'system',
+      metadata: {
+        createdAt: nowIso(),
+        ...(typeof seq === 'number' ? { streamSeq: seq } : {}),
+        author: { authorType: 'system' },
+        ...(ticketFiles ? { openframeTicketFiles: ticketFiles } : {}),
       },
-    ]);
+      parts: [{ type: 'text', text }],
+    };
+    // A ticket's files are saved with the message that sent them, before its reply, but published after the reply has
+    // started: the row goes above the reply being written (or the send's still empty placeholder), where history has it.
+    const reply = ticketFiles ? messages.findIndex(message => message.id === wire.messageId) : -1;
+    const aboveReply =
+      reply !== -1 && messages[reply].role === 'assistant' && (isInStream || messages[reply].parts.length === 0);
+    setMessagesInternal(aboveReply ? [...messages.slice(0, reply), row, ...messages.slice(reply)] : [...messages, row]);
   }
 
   function applyParticipant(chunk: ChatParticipantChunk, seq: number | undefined, at: number | undefined): void {

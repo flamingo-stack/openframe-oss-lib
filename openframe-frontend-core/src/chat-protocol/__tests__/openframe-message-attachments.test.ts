@@ -60,21 +60,34 @@ describe('the history query', () => {
     const both = mingoMessagesQuery({ email: true, attachments: true });
     expect(both).toMatch(/attachments \{/);
     expect(both).toMatch(/\.\.\. on EmailData \{/);
+    expect(both).toMatch(/\.\.\. on TicketFilesAddedData \{/);
+    const base = fixture('ai-agent-schema.graphqls');
+    const email = fixture('ai-agent-email-to-ticket-schema.graphqls');
+    const feature = fixture('ai-agent-chat-attachments-schema.graphqls');
+    expect(validate(subgraphSchema(`${base}\n${email}\n${feature}`), parse(both)).map(error => error.message)).toEqual(
+      [],
+    );
+  });
+
+  it("asks for the files a ticket took only with the files, its id under an alias that TicketEscalatedData's can't clash with", () => {
+    expect(MINGO_MESSAGES_QUERY).not.toMatch(/TicketFilesAddedData/);
+    expect(mingoMessagesQuery({ email: true })).not.toMatch(/TicketFilesAddedData/);
+    expect(mingoMessagesQuery({ attachments: true })).toMatch(
+      /\.\.\. on TicketFilesAddedData \{\s*filesTicketId: ticketId\s*ticketNumber\s*attachedFileCount\s*\}/,
+    );
   });
 });
 
 describe('the send with files', () => {
-  it("asks for the ticket's receipt against the chat attachments schema, and the plain send does not", () => {
+  it('validates against the chat attachments schema only, and asks for no receipt: the thread has its own row', () => {
     const base = fixture('ai-agent-schema.graphqls');
     const feature = fixture('ai-agent-chat-attachments-schema.graphqls');
     const errors = (sdl: string, document: string) =>
       validate(subgraphSchema(sdl), parse(document)).map(error => error.message);
 
-    expect(MINGO_SEND_MESSAGE_WITH_FILES_MUTATION).toMatch(
-      /ticketAttachmentReceipt \{\s*ticketId\s*ticketNumber\s*attachedFileCount\s*\}/,
-    );
     expect(errors(`${base}\n${feature}`, MINGO_SEND_MESSAGE_WITH_FILES_MUTATION)).toEqual([]);
     expect(errors(base, MINGO_SEND_MESSAGE_WITH_FILES_MUTATION).length).toBeGreaterThan(0);
+    expect(MINGO_SEND_MESSAGE_WITH_FILES_MUTATION).not.toMatch(/ticketAttachmentReceipt/);
     expect(MINGO_SEND_MESSAGE_MUTATION).not.toMatch(/ticketAttachmentReceipt/);
     expect(errors(base, MINGO_SEND_MESSAGE_MUTATION)).toEqual([]);
   });

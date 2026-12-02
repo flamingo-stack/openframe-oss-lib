@@ -6,10 +6,11 @@
  * It selects `Message.parts`, every field the decoder reads, and nothing for a backend older than that schema: a
  * GraphQL error is an error.
  *
- * Four nullable fields are ALIASED. GraphQL's SameResponseShape rule compares response keys across the whole selection,
+ * Five fields are ALIASED. GraphQL's SameResponseShape rule compares response keys across the whole selection,
  * non-overlapping types included, so `text` (`String!` on `TextData`) cannot share its key with the nullable
  * `EscalationOfferData.text`, `TicketEscalatedData.text` or `AskData.text`, nor `reason` with the enum
- * `TicketEscalatedData.reason`. `historicalMessageOfNode` puts each back under the name the decoder reads.
+ * `TicketEscalatedData.reason`, nor `TicketEscalatedData.ticketId` (`String`) with `TicketFilesAddedData.ticketId`
+ * (`ID!`). `historicalMessageOfNode` puts each back under the name the decoder reads.
  */
 
 import type { HistoricalMessage } from '../components/chat/types/message.types';
@@ -18,13 +19,13 @@ import {
   type OpenFrameAttachmentErrorCode,
   type OpenFrameMessageAttachment,
 } from './attachment-profiles';
-import type { OpenFrameTicketFilesReceipt } from './chat-message';
 import { MINGO_MESSAGE_ATTACHMENTS_SELECTION } from './openframe-message-attachments';
 
 /** Response key → the field it is selected for, per persisted part type. */
 const ALIASED_FIELDS: Record<string, { alias: string; field: string }> = {
   ESCALATION_OFFER: { alias: 'offerText', field: 'text' },
   TICKET_ESCALATED: { alias: 'escalatedText', field: 'text' },
+  TICKET_FILES_ADDED: { alias: 'filesTicketId', field: 'ticketId' },
   TICKET_EVENT: { alias: 'ticketEventReason', field: 'reason' },
   ASK: { alias: 'askIntro', field: 'text' },
 };
@@ -60,15 +61,26 @@ const EMAIL_PART_SELECTION = `
               automatic
             }`;
 
+/** The files a chat's ticket took (`TICKET_FILES_ADDED`): a type only a backend with chat attachments has. */
+const TICKET_FILES_PART_SELECTION = `
+            ... on TicketFilesAddedData {
+              ${ALIASED_FIELDS.TICKET_FILES_ADDED.alias}: ticketId
+              ticketNumber
+              attachedFileCount
+            }`;
+
 export interface MingoMessagesQueryOptions {
   /** Email messages draw as emails: their sender and envelope. Only for a backend with email-to-ticket on. */
   email?: boolean;
-  /** Each message's files (`Message.attachments`). Only for a backend with chat attachments. */
+  /**
+   * Each message's files (`Message.attachments`) and the files a ticket took from the chat (`TicketFilesAddedData`).
+   * Only for a backend with chat attachments.
+   */
   attachments?: boolean;
 }
 
 /** The document, with the optional selections in their places (empty strings without them). */
-const messagesQuery = (emailOwner: string, emailPart: string, attachments: string) => `
+const messagesQuery = (emailOwner: string, emailPart: string, attachments: string, ticketFilesPart: string) => `
   query GetDialogMessages($dialogId: ID!, $chatType: ChatType, $cursor: String, $limit: Int, $sortField: String, $sortDirection: SortDirection) {
     messages(
       dialogId: $dialogId
@@ -233,7 +245,7 @@ const messagesQuery = (emailOwner: string, emailPart: string, attachments: strin
             ... on ErrorData {
               error
               details
-            }${emailPart}
+            }${emailPart}${ticketFilesPart}
           }
         }
       }
@@ -253,6 +265,7 @@ export function mingoMessagesQuery({ email = false, attachments = false }: Mingo
     email ? EMAIL_OWNER_SELECTION : '',
     email ? EMAIL_PART_SELECTION : '',
     attachments ? MINGO_MESSAGE_ATTACHMENTS_SELECTION : '',
+    attachments ? TICKET_FILES_PART_SELECTION : '',
   );
 }
 
@@ -480,15 +493,14 @@ export const MINGO_SEND_MESSAGE_MUTATION = `
 `;
 
 /**
- * `sendMessage` for a message with files: the payload also says how many of them a client chat's ticket took
- * (`ticketAttachmentReceipt`, Fae's "N files added to ticket #id"), and a refusal names the file it is about
- * (`userErrors.attachmentId`). A backend without the fields refuses the whole mutation, so a message without files
- * keeps {@link MINGO_SEND_MESSAGE_MUTATION}.
+ * `sendMessage` for a message with files: a refusal names the file it is about (`userErrors.attachmentId`). A backend
+ * without the field refuses the whole mutation, so a message without files keeps {@link MINGO_SEND_MESSAGE_MUTATION}.
+ * How many of the files a client chat's ticket took is the thread's own row (`TICKET_FILES_ADDED`), live and in the
+ * history, not this answer.
  */
 export const MINGO_SEND_MESSAGE_WITH_FILES_MUTATION = `
   mutation SendMessageWithFiles($input: SendMessageInput!) {
     sendMessage(input: $input) {
-      ticketAttachmentReceipt { ticketId ticketNumber attachedFileCount }
       userErrors { field message code attachmentId }
     }
   }
@@ -661,14 +673,6 @@ export interface MingoDialogNode {
 export interface MingoDialogsConnection {
   edges: Array<{ cursor: string; node: MingoDialogNode }>;
   pageInfo: MingoMessagesConnection['pageInfo'];
-}
-
-/** The files a client chat's ticket took from a sent message, as the server counted them: the thread's receipt row. */
-export type MingoTicketAttachmentReceipt = OpenFrameTicketFilesReceipt;
-
-/** What {@link MINGO_SEND_MESSAGE_WITH_FILES_MUTATION} answers. No receipt: the dialog has no ticket. */
-export interface MingoSendMessagePayload extends MingoUserErrors {
-  ticketAttachmentReceipt?: MingoTicketAttachmentReceipt | null;
 }
 
 /** One refusal of a mutation. `attachmentId`: the chat file it is about, where the mutation selects it. */

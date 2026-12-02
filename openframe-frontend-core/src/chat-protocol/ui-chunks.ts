@@ -31,6 +31,7 @@ import {
   type ChatTicketEscalatedPart,
   type ChatTicketEventPart,
   type ChatToolMetadata,
+  type OpenFrameTicketFilesReceipt,
 } from './chat-message';
 import type { ChatProgressStage } from './progress';
 import { CHAT_PROGRESS_STAGES } from './progress';
@@ -64,6 +65,8 @@ export interface ChatParticipantChunk {
     contextItems?: Array<{ type: string; id: string; label: string }>;
     /** The files the message carries (OpenFrame chat attachments), drawn under its bubble. */
     attachments?: OpenFrameMessageAttachment[];
+    /** A system notice that is a ticket receipt (`TICKET_FILES_ADDED`): its row draws as the receipt chip. */
+    ticketFiles?: OpenFrameTicketFilesReceipt;
   };
 }
 

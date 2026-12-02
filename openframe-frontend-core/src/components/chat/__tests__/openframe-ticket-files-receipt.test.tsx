@@ -5,10 +5,10 @@
 
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { openFrameTicketFilesMessage } from '../../../chat-protocol/openframe-ticket-files';
 import { ChatMessageEnhanced } from '../chat-message-enhanced';
 import { ChatMessageList } from '../chat-message-list';
 import { CHAT_APPEARANCE } from '../types/chat.types';
+import { processHistoricalMessages } from '../utils/process-historical-messages';
 
 const receipt = { ticketId: 't-9', ticketNumber: 1003, attachedFileCount: 2 };
 const text = '2 files added to ticket #1003';
@@ -32,10 +32,16 @@ describe('ticket receipt chip', () => {
     expect(container.textContent).toBe(text);
   });
 
-  it('reads the receipt from the message metadata in the list', () => {
-    const message = openFrameTicketFilesMessage(receipt, new Date('2026-11-27T10:00:00Z'));
-    if (!message) throw new Error('expected a receipt row');
-    render(<ChatMessageList messages={[message]} />);
+  it('draws a stored TICKET_FILES_ADDED row from the history as the chip in the list', () => {
+    const { messages } = processHistoricalMessages([
+      {
+        id: 'm-files',
+        createdAt: '2026-11-27T10:00:00Z',
+        owner: { type: 'SYSTEM' },
+        parts: [{ type: 'TICKET_FILES_ADDED', ...receipt }],
+      },
+    ]);
+    render(<ChatMessageList messages={messages} />);
     expect(screen.getByTestId('openframe-ticket-files-receipt')).toHaveTextContent(text);
   });
 
