@@ -153,7 +153,8 @@ final class EnvelopeCipher {
             }
             if (t instanceof GoogleJsonResponseException kms) {
                 GoogleJsonError error = kms.getDetails();
-                return error != null && INVALID_ARGUMENT.equals(error.get("status"));
+                Object status = error == null ? null : error.get("status");
+                return INVALID_ARGUMENT.equals(status);
             }
         }
         return false;
