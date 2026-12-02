@@ -1,5 +1,6 @@
 use crate::config::service_stop::TOOL_RESTART_TIMEOUT_SECS;
 use crate::models::{Installation, InstalledTool};
+use crate::platform::system_service;
 use crate::services::tool_ops::ToolOps;
 use crate::services::tool_run_manager::ToolRunManager;
 use crate::services::InstalledToolsService;
@@ -8,7 +9,7 @@ use anyhow::{Context, Result};
 use futures::FutureExt;
 use std::panic::AssertUnwindSafe;
 use std::time::Duration;
-use tracing::info;
+use tracing::{info, warn};
 
 pub enum RestartOutcome {
     Restarted,
