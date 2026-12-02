@@ -339,6 +339,62 @@ pub async fn stop_service(service_name: &str, allow_delete: bool) -> Result<()> 
     }
 }
 
+/// A service's restart actions, taken off for a stop and put back by `restore` (Windows only).
+pub struct RestartSuspension {
+    #[cfg(target_os = "windows")]
+    suspended: Option<SuspendedFailureActions>,
+}
+
+/// Take a service's restart actions off for a stop: SCM restarts one whose process ends without reporting STOPPED.
+pub async fn suspend_restart(service_name: &str) -> RestartSuspension {
+    #[cfg(target_os = "windows")]
+    {
+        RestartSuspension {
+            suspended: suspend_failure_actions_windows(service_name).await,
+        }
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = service_name;
+        RestartSuspension {}
+    }
+}
+
+impl RestartSuspension {
+    pub async fn restore(self) {
+        #[cfg(target_os = "windows")]
+        if let Some(mut suspended) = self.suspended {
+            let service_name = suspended.service_name.clone();
+            if let Err(e) = scm_call_timed(
+                &service_name,
+                "failure actions restore",
+                SCM_QUERY_TIMEOUT_SECS,
+                move || suspended.restore(),
+            )
+            .await
+            {
+                warn!("Restoring the failure actions of service {service_name} did not complete: {e:#}");
+            }
+        }
+    }
+}
+
+/// Put back the restart actions a client that died mid-stop left cleared.
+pub async fn restore_saved_failure_actions() {
+    #[cfg(target_os = "windows")]
+    if let Err(e) = scm_call_timed(
+        "saved failure actions",
+        "restore",
+        SCM_QUERY_TIMEOUT_SECS,
+        restore_saved_failure_actions_windows,
+    )
+    .await
+    {
+        warn!("Restoring saved failure actions did not complete: {e:#}");
+    }
+}
+
 /// Confirm a freshly (re)installed service actually reached RUNNING, starting it if the
 /// installer left it stopped; errors if it cannot be confirmed RUNNING. On non-Windows this is
 /// a no-op — the `StopPending` wedge that motivates it is Windows-specific, and blindly
@@ -399,6 +455,312 @@ pub async fn remove_service(service_name: &str) -> Result<()> {
     {
         let _ = service_name;
         Ok(())
+    }
+}
+
+/// Where the original failure actions are kept while a stop has them cleared, one value per service.
+#[cfg(target_os = "windows")]
+// Outside SOFTWARE\OpenFrame: a key there without MachineInfo reads as a corrupt machine record
+const SAVED_FAILURE_ACTIONS_KEY: &str = r"SOFTWARE\OpenFrameSavedFailureActions";
+
+/// Failure actions in a form the registry can hold: the raw reset period and (raw type, delay in ms) per action.
+#[cfg(target_os = "windows")]
+#[derive(Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+struct SavedFailureActions {
+    reset_period: u32,
+    actions: Vec<(i32, u64)>,
+}
+
+#[cfg(target_os = "windows")]
+impl SavedFailureActions {
+    fn of(actions: &windows_service::service::ServiceFailureActions) -> Self {
+        Self {
+            reset_period: actions.reset_period.to_raw(),
+            actions: actions
+                .actions
+                .iter()
+                .flatten()
+                .map(|action| {
+                    (
+                        action.action_type.to_raw(),
+                        u64::try_from(action.delay.as_millis()).unwrap_or(u64::MAX),
+                    )
+                })
+                .collect(),
+        }
+    }
+
+    /// None when a saved action type is unknown.
+    fn to_actions(&self) -> Option<windows_service::service::ServiceFailureActions> {
+        use windows_service::service::{
+            ServiceAction, ServiceActionType, ServiceFailureActions, ServiceFailureResetPeriod,
+        };
+        let actions = self
+            .actions
+            .iter()
+            .map(|&(action_type, delay_ms)| {
+                Some(ServiceAction {
+                    action_type: ServiceActionType::from_raw(action_type).ok()?,
+                    delay: Duration::from_millis(delay_ms),
+                })
+            })
+            .collect::<Option<Vec<_>>>()?;
+        Some(ServiceFailureActions {
+            reset_period: ServiceFailureResetPeriod::from_raw(self.reset_period),
+            reboot_msg: None,
+            command: None,
+            actions: Some(actions),
+        })
+    }
+}
+
+/// The saved-actions key under `parent`, or None when there is none.
+#[cfg(target_os = "windows")]
+fn open_failure_actions_store(
+    parent: &winreg::RegKey,
+    path: &str,
+) -> std::io::Result<Option<winreg::RegKey>> {
+    match parent.open_subkey_with_flags(path, winreg::enums::KEY_ALL_ACCESS) {
+        Ok(key) => Ok(Some(key)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn local_machine() -> winreg::RegKey {
+    winreg::RegKey::predef(winreg::enums::HKEY_LOCAL_MACHINE)
+}
+
+#[cfg(target_os = "windows")]
+fn save_failure_actions(
+    store: &winreg::RegKey,
+    service_name: &str,
+    saved: &SavedFailureActions,
+) -> std::io::Result<()> {
+    store.set_value(service_name, &serde_json::to_string(saved)?)
+}
+
+#[cfg(target_os = "windows")]
+fn saved_failure_actions(
+    store: &winreg::RegKey,
+    service_name: &str,
+) -> std::io::Result<Option<SavedFailureActions>> {
+    match store.get_value::<String, _>(service_name) {
+        Ok(raw) => Ok(Some(serde_json::from_str(&raw)?)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn all_saved_failure_actions(store: &winreg::RegKey) -> Vec<(String, SavedFailureActions)> {
+    store
+        .enum_values()
+        .filter_map(|value| {
+            let (service_name, _) = value.ok()?;
+            let saved = saved_failure_actions(store, &service_name).ok()??;
+            Some((service_name, saved))
+        })
+        .collect()
+}
+
+/// Drops a service's saved copy, and the key with it once no copy is left.
+#[cfg(target_os = "windows")]
+fn forget_failure_actions(
+    parent: &winreg::RegKey,
+    path: &str,
+    service_name: &str,
+) -> std::io::Result<()> {
+    let Some(store) = open_failure_actions_store(parent, path)? else {
+        return Ok(());
+    };
+    match store.delete_value(service_name) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+        _ => {}
+    }
+    if store.enum_values().next().is_none() {
+        match parent.delete_subkey(path) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// Failure actions taken off a service for a stop, kept in the registry until `restore` (or drop) puts them back.
+#[cfg(target_os = "windows")]
+struct SuspendedFailureActions {
+    service_name: String,
+    original: Option<SavedFailureActions>,
+}
+
+#[cfg(target_os = "windows")]
+impl SuspendedFailureActions {
+    fn apply(service_name: String) -> windows_service::Result<Option<Self>> {
+        use windows_service::service::{
+            ServiceAccess, ServiceFailureActions, ServiceFailureResetPeriod,
+        };
+
+        let service = open_service_windows(
+            &service_name,
+            ServiceAccess::QUERY_CONFIG | ServiceAccess::CHANGE_CONFIG,
+        )?;
+        let current = service.get_failure_actions()?;
+        let original = if current.actions.as_ref().is_some_and(|a| !a.is_empty()) {
+            SavedFailureActions::of(&current)
+        } else {
+            // Empty now: an earlier stop may have cleared them and died before putting them back
+            let saved =
+                match open_failure_actions_store(&local_machine(), SAVED_FAILURE_ACTIONS_KEY)
+                    .map_err(windows_service::Error::Winapi)?
+                {
+                    Some(store) => saved_failure_actions(&store, &service_name)
+                        .map_err(windows_service::Error::Winapi)?,
+                    None => None,
+                };
+            match saved {
+                Some(saved) => saved,
+                None => return Ok(None),
+            }
+        };
+        local_machine()
+            .create_subkey(SAVED_FAILURE_ACTIONS_KEY)
+            .and_then(|(store, _)| save_failure_actions(&store, &service_name, &original))
+            .map_err(windows_service::Error::Winapi)?;
+        service.update_failure_actions(ServiceFailureActions {
+            reset_period: ServiceFailureResetPeriod::from_raw(original.reset_period),
+            reboot_msg: None,
+            command: None,
+            actions: Some(Vec::new()),
+        })?;
+        Ok(Some(Self {
+            service_name,
+            original: Some(original),
+        }))
+    }
+
+    fn restore(&mut self) {
+        use winapi::shared::winerror::{
+            ERROR_SERVICE_DOES_NOT_EXIST, ERROR_SERVICE_MARKED_FOR_DELETE,
+        };
+        use windows_service::service::ServiceAccess;
+
+        let Some(original) = self.original.take() else {
+            return;
+        };
+        let Some(actions) = original.to_actions() else {
+            warn!(
+                "Saved failure actions of service {} hold an unknown action type, not restored",
+                self.service_name
+            );
+            return;
+        };
+        // A restart action can only be set with START access
+        let result = open_service_windows(
+            &self.service_name,
+            ServiceAccess::CHANGE_CONFIG | ServiceAccess::START,
+        )
+        .and_then(|service| service.update_failure_actions(actions));
+        match result {
+            Ok(()) => {}
+            Err(windows_service::Error::Winapi(e))
+                if e.raw_os_error() == Some(ERROR_SERVICE_DOES_NOT_EXIST as i32)
+                    || e.raw_os_error() == Some(ERROR_SERVICE_MARKED_FOR_DELETE as i32) =>
+            {
+                info!(
+                    "Service {} was removed during the stop, no failure actions to restore",
+                    self.service_name
+                );
+            }
+            Err(e) => {
+                warn!(
+                    "Failed to restore the failure actions of service {}, kept for the next client start: {}",
+                    self.service_name,
+                    scm_error_detail(&e)
+                );
+                return;
+            }
+        }
+        if let Err(e) = forget_failure_actions(
+            &local_machine(),
+            SAVED_FAILURE_ACTIONS_KEY,
+            &self.service_name,
+        ) {
+            warn!(
+                "Failed to remove the saved failure actions of service {}: {e}",
+                self.service_name
+            );
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn restore_saved_failure_actions_windows() {
+    let store = match open_failure_actions_store(&local_machine(), SAVED_FAILURE_ACTIONS_KEY) {
+        Ok(Some(store)) => store,
+        Ok(None) => return,
+        Err(e) => {
+            warn!("Cannot open the saved failure actions: {e}");
+            return;
+        }
+    };
+    for (service_name, original) in all_saved_failure_actions(&store) {
+        info!("Restoring the failure actions of service {service_name} an interrupted stop left cleared");
+        SuspendedFailureActions {
+            service_name,
+            original: Some(original),
+        }
+        .restore();
+    }
+}
+
+#[cfg(target_os = "windows")]
+impl Drop for SuspendedFailureActions {
+    fn drop(&mut self) {
+        if self.original.is_some() {
+            let mut pending = Self {
+                service_name: self.service_name.clone(),
+                original: self.original.take(),
+            };
+            // Own thread: an SCM call can block, and a cancelled stop drops this on the async runtime
+            std::thread::spawn(move || pending.restore());
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+async fn suspend_failure_actions_windows(service_name: &str) -> Option<SuspendedFailureActions> {
+    use winapi::shared::winerror::ERROR_SERVICE_DOES_NOT_EXIST;
+
+    let name = service_name.to_string();
+    // Built inside the call, so a call that times out and completes later still restores on drop
+    match scm_call_timed(
+        service_name,
+        "failure actions suspend",
+        SCM_QUERY_TIMEOUT_SECS,
+        move || SuspendedFailureActions::apply(name),
+    )
+    .await
+    {
+        Ok(Ok(suspended)) => suspended,
+        Ok(Err(windows_service::Error::Winapi(e)))
+            if e.raw_os_error() == Some(ERROR_SERVICE_DOES_NOT_EXIST as i32) =>
+        {
+            None
+        }
+        Ok(Err(e)) => {
+            warn!(
+                "Could not suspend the failure actions of service {}, Windows may restart it after the stop: {}",
+                service_name,
+                scm_error_detail(&e)
+            );
+            None
+        }
+        Err(e) => {
+            warn!("Could not suspend the failure actions of service {service_name}, Windows may restart it after the stop: {e:#}");
+            None
+        }
     }
 }
 

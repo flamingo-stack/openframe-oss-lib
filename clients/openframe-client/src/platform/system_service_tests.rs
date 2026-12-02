@@ -68,3 +68,62 @@ fn a_busy_pool_retries_but_a_parked_start_call_bails() {
         ServiceStartFailure::ScmUnresponsive(_)
     ));
 }
+
+#[cfg(target_os = "windows")]
+fn mesh_like_failure_actions() -> windows_service::service::ServiceFailureActions {
+    use windows_service::service::{
+        ServiceAction, ServiceActionType, ServiceFailureActions, ServiceFailureResetPeriod,
+    };
+    ServiceFailureActions {
+        reset_period: ServiceFailureResetPeriod::After(Duration::from_secs(7200)),
+        reboot_msg: None,
+        command: None,
+        actions: Some(vec![
+            ServiceAction {
+                action_type: ServiceActionType::Restart,
+                delay: Duration::from_millis(5000),
+            };
+            3
+        ]),
+    }
+}
+
+#[cfg(target_os = "windows")]
+#[test]
+fn saved_failure_actions_turn_back_into_the_same_actions() {
+    let actions = mesh_like_failure_actions();
+
+    let saved = SavedFailureActions::of(&actions);
+
+    assert_eq!(saved.to_actions(), Some(actions));
+}
+
+#[cfg(target_os = "windows")]
+#[test]
+fn saved_failure_actions_survive_in_the_registry_until_forgotten() {
+    let path = format!(
+        r"Software\OpenFrameTest\SavedFailureActions-{}",
+        std::process::id()
+    );
+    let hkcu = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER);
+    let saved = SavedFailureActions::of(&mesh_like_failure_actions());
+
+    for _ in 0..2 {
+        assert!(open_failure_actions_store(&hkcu, &path).unwrap().is_none());
+        let (store, _) = hkcu.create_subkey(&path).unwrap();
+        save_failure_actions(&store, "Test Service", &saved).unwrap();
+        assert_eq!(
+            saved_failure_actions(&store, "Test Service").unwrap(),
+            Some(SavedFailureActions::of(&mesh_like_failure_actions()))
+        );
+        assert_eq!(all_saved_failure_actions(&store).len(), 1);
+        drop(store);
+
+        forget_failure_actions(&hkcu, &path, "Test Service").unwrap();
+        forget_failure_actions(&hkcu, &path, "Test Service").unwrap();
+        assert!(
+            open_failure_actions_store(&hkcu, &path).unwrap().is_none(),
+            "the key is removed once no saved copy is left"
+        );
+    }
+}

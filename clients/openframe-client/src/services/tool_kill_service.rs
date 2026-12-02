@@ -332,6 +332,7 @@ impl ToolKillService {
             } => {
                 info!(service_name = %service_name,
                       "Stopping Service type tool via system service manager");
+                let suspension = system_service::suspend_restart(service_name).await;
                 if let Err(e) = system_service::stop_service(service_name, allow_delete).await {
                     warn!(
                         "Failed to stop service {} (continuing with process kill by path): {:#}",
@@ -340,11 +341,16 @@ impl ToolKillService {
                 }
 
                 // Kill any remaining processes by executable path (detached children)
-                if let Some(path) = executable_path {
-                    info!("Killing remaining processes by path: {}", path);
-                    self.stop_tool_by_path(path).await?;
-                }
-                Ok(())
+                let killed = match executable_path {
+                    Some(path) => {
+                        info!("Killing remaining processes by path: {}", path);
+                        self.stop_tool_by_path(path).await
+                    }
+                    None => Ok(()),
+                };
+                // Only now: a service process the kill by path ends would otherwise be restarted
+                suspension.restore().await;
+                killed
             }
         }
     }
