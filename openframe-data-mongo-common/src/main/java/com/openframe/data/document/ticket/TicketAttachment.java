@@ -19,7 +19,7 @@ import java.time.Instant;
  */
 @Data
 @FieldNameConstants
-@Builder
+@Builder(toBuilder = true)
 @NoArgsConstructor
 @AllArgsConstructor
 @Document(collection = "ticket_attachments")
