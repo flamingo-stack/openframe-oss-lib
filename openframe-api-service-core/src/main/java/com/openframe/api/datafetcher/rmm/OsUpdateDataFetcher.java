@@ -14,8 +14,10 @@ import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceScope;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceStatus;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateFilterInput;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateFilters;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateResponse;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
+import com.openframe.api.dto.shared.SortInput;
 import com.openframe.api.mapper.OsUpdateGraphQLMapper;
 import com.openframe.api.service.rmm.osupdate.OsUpdateDeviceService;
 import com.openframe.api.service.rmm.osupdate.OsUpdateService;
@@ -46,17 +48,26 @@ public class OsUpdateDataFetcher {
     @DgsQuery
     // The devices of the organizations are read once and go down as the local context to the device counts.
     public DataFetcherResult<GenericConnection<GenericEdge<OsUpdateResponse>>> osUpdates(
-            @InputArgument OsUpdateFilterInput filter, @InputArgument Integer first, @InputArgument String after) {
+            @InputArgument OsUpdateFilterInput filter, @InputArgument SortInput sort,
+            @InputArgument Integer first, @InputArgument String after) {
         OsUpdateFilter osUpdateFilter = osUpdateGraphQLMapper.toOsUpdateFilter(filter);
         List<String> organizationIds = osUpdateGraphQLMapper.toOrganizationIds(filter);
         OsUpdateDeviceScope osUpdateDeviceScope = osUpdateService.findDeviceScope(organizationIds);
         CursorPaginationCriteria pagination = osUpdateGraphQLMapper.toCursorPaginationCriteria(first, after);
         GenericQueryResult<OsUpdateResponse> osUpdates =
-                osUpdateService.listOsUpdates(osUpdateFilter, osUpdateDeviceScope, pagination);
+                osUpdateService.listOsUpdates(osUpdateFilter, osUpdateDeviceScope, sort, pagination);
         return DataFetcherResult.<GenericConnection<GenericEdge<OsUpdateResponse>>>newResult()
                 .data(osUpdateGraphQLMapper.toOsUpdateConnection(osUpdates))
                 .localContext(osUpdateDeviceScope)
                 .build();
+    }
+
+    @DgsQuery
+    public OsUpdateFilters osUpdateFilters(@InputArgument OsUpdateFilterInput filter) {
+        OsUpdateFilter osUpdateFilter = osUpdateGraphQLMapper.toOsUpdateFilter(filter);
+        List<String> organizationIds = osUpdateGraphQLMapper.toOrganizationIds(filter);
+        OsUpdateDeviceScope osUpdateDeviceScope = osUpdateService.findDeviceScope(organizationIds);
+        return osUpdateService.getOsUpdateFilters(osUpdateFilter, osUpdateDeviceScope);
     }
 
     @DgsQuery
@@ -85,6 +96,11 @@ public class OsUpdateDataFetcher {
         return loadDeviceCounts(dfe).thenApply(OsUpdateDeviceCounts::getInstalledDeviceCount);
     }
 
+    @DgsData(parentType = "OsUpdate", field = "failedDeviceCount")
+    public CompletableFuture<Integer> failedDeviceCount(DgsDataFetchingEnvironment dfe) {
+        return loadDeviceCounts(dfe).thenApply(OsUpdateDeviceCounts::getFailedDeviceCount);
+    }
+
     @DgsData(parentType = "OsUpdateDevice", field = "machine")
     public CompletableFuture<Machine> machine(DgsDataFetchingEnvironment dfe) {
         OsUpdateDeviceResponse device = dfe.getSource();
@@ -92,7 +108,7 @@ public class OsUpdateDataFetcher {
         return machineDataLoader.load(device.getMachineId());
     }
 
-    // Asking for both counts of one update loads them once: the loader keeps what it loaded for the request.
+    // Asking for several counts of one update loads them once: the loader keeps what it loaded for the request.
     private static CompletableFuture<OsUpdateDeviceCounts> loadDeviceCounts(DgsDataFetchingEnvironment dfe) {
         DataLoader<OsUpdateDeviceCountsKey, OsUpdateDeviceCounts> deviceCountsDataLoader =
                 dfe.getDataLoader(DEVICE_COUNTS_DATA_LOADER);

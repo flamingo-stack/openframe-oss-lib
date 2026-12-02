@@ -6,16 +6,20 @@ import com.openframe.api.dto.GenericQueryResult;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateFilterInput;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateSeverityFilter;
 import com.openframe.api.dto.rmm.osupdate.OsVersionDeviceResponse;
 import com.openframe.api.dto.rmm.osupdate.OsVersionResponse;
 import com.openframe.api.dto.shared.ConnectionArgs;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
+import com.openframe.data.document.rmm.osupdate.OsUpdateSeverity;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateFilter;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
 import java.util.function.Function;
+
+import static java.util.Objects.requireNonNullElse;
 
 @Component
 @ConditionalOnProperty(name = "openframe.rmm.os-update.enabled", havingValue = "true")
@@ -25,9 +29,18 @@ public class OsUpdateGraphQLMapper {
         if (osUpdateFilterInput == null) {
             return OsUpdateFilter.NONE;
         }
+        List<OsUpdateSeverityFilter> requestedSeverityFilters = osUpdateFilterInput.getSeverities();
+        List<OsUpdateSeverityFilter> severityFilters = requireNonNullElse(requestedSeverityFilters, List.of());
+        List<OsUpdateSeverity> severities = severityFilters.stream()
+                .filter(severityFilter -> severityFilter != OsUpdateSeverityFilter.NONE)
+                .map(OsUpdateGraphQLMapper::toSeverity)
+                .toList();
+        boolean withoutSeverity = severityFilters.contains(OsUpdateSeverityFilter.NONE);
         return OsUpdateFilter.builder()
                 .platform(osUpdateFilterInput.getPlatform())
                 .classifications(osUpdateFilterInput.getClassifications())
+                .severities(severities)
+                .withoutSeverity(withoutSeverity)
                 .search(osUpdateFilterInput.getSearch())
                 .build();
     }
@@ -62,6 +75,12 @@ public class OsUpdateGraphQLMapper {
     public GenericConnection<GenericEdge<OsVersionDeviceResponse>> toOsVersionDeviceConnection(
             GenericQueryResult<OsVersionDeviceResponse> devices) {
         return toConnection(devices, OsVersionDeviceResponse::getCursor);
+    }
+
+    // WARNING: never called with NONE: no stored severity stands for it, the filter carries it as withoutSeverity.
+    private static OsUpdateSeverity toSeverity(OsUpdateSeverityFilter osUpdateSeverityFilter) {
+        String severityName = osUpdateSeverityFilter.name();
+        return OsUpdateSeverity.valueOf(severityName);
     }
 
     private static <T> GenericConnection<GenericEdge<T>> toConnection(GenericQueryResult<T> queryResult,

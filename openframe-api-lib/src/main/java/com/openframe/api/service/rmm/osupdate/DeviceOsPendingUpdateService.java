@@ -10,7 +10,7 @@ import com.openframe.data.document.rmm.osupdate.DeviceOsPendingUpdate;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsPendingUpdateRepository;
-import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceCount;
+import com.openframe.data.repository.rmm.osupdate.OsUpdatePendingDeviceCount;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateIdentifiersOfPlatform;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateRepository;
 import com.openframe.data.service.TenantIdProvider;
@@ -58,8 +58,8 @@ public class DeviceOsPendingUpdateService {
     }
 
     // Devices we cannot manage are not counted. scopeMachineIds null = every device.
-    public List<OsUpdateDeviceCount> countDevicesByIdentifier(OsPlatform platform, List<String> identifiers,
-                                                              List<String> scopeMachineIds) {
+    public List<OsUpdatePendingDeviceCount> countDevicesByIdentifier(OsPlatform platform, List<String> identifiers,
+                                                                     List<String> scopeMachineIds) {
         String tenantId = tenantIdProvider.getTenantId();
         List<String> notManageableMachineIds = deviceOsStateService.listNotManageableMachineIds();
         if (scopeMachineIds == null) {

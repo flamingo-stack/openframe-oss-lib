@@ -13,14 +13,24 @@ public class OsUpdateKeysetCursor {
 
     private static final String SEPARATOR = "|";
 
+    // Null = the row has no time: it sorts after every row that has one.
     Instant instant;
     String key;
 
     public static String encode(Instant instant, String key) {
-        return instant.toEpochMilli() + SEPARATOR + key;
+        String millis = instant == null ? "" : String.valueOf(instant.toEpochMilli());
+        return millis + SEPARATOR + key;
     }
 
     public static OsUpdateKeysetCursor parse(String cursor) {
+        OsUpdateKeysetCursor keysetCursor = parseWithOptionalInstant(cursor);
+        if (keysetCursor.getInstant() == null) {
+            throw new BadRequestException("Invalid OS update cursor (no time): " + cursor);
+        }
+        return keysetCursor;
+    }
+
+    public static OsUpdateKeysetCursor parseWithOptionalInstant(String cursor) {
         int separator = cursor.indexOf(SEPARATOR);
         if (separator < 0) {
             throw new BadRequestException("Invalid OS update cursor (no separator): " + cursor);
@@ -30,7 +40,8 @@ public class OsUpdateKeysetCursor {
         if (isBlank(key)) {
             throw new BadRequestException("Invalid OS update cursor (no key): " + cursor);
         }
-        return new OsUpdateKeysetCursor(parseInstant(millis), key);
+        Instant instant = millis.isEmpty() ? null : parseInstant(millis);
+        return new OsUpdateKeysetCursor(instant, key);
     }
 
     private static Instant parseInstant(String millis) {

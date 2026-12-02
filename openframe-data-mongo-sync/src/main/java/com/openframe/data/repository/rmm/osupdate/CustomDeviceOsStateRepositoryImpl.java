@@ -26,9 +26,12 @@ public class CustomDeviceOsStateRepositoryImpl implements CustomDeviceOsStateRep
     private static final String FIELD_PLATFORM = "platform";
     private static final String FIELD_OS_VERSION = "osVersion";
     private static final String FIELD_OS_BUILD = "osBuild";
+    private static final String FIELD_OS_PRODUCT_NAME = "osProductName";
     private static final String FIELD_DEVICE_COUNT = "deviceCount";
     private static final String FIELD_OS_VERSION_BUILD_COUNTS = "osVersionBuildCounts";
+    private static final String FIELD_OS_VERSION_PRODUCT_NAME_COUNTS = "osVersionProductNameCounts";
     private static final String GROUPED_OS_BUILD = "$_id.osBuild";
+    private static final String GROUPED_OS_PRODUCT_NAME = "$_id.osProductName";
     private static final String ID = "_id";
 
     private final MongoTemplate mongoTemplate;
@@ -45,10 +48,15 @@ public class CustomDeviceOsStateRepositoryImpl implements CustomDeviceOsStateRep
         }
         Document buildCount = new Document(FIELD_OS_BUILD, GROUPED_OS_BUILD)
                 .append(FIELD_DEVICE_COUNT, "$" + FIELD_DEVICE_COUNT);
+        Document productNameCount = new Document(FIELD_OS_PRODUCT_NAME, GROUPED_OS_PRODUCT_NAME)
+                .append(FIELD_DEVICE_COUNT, "$" + FIELD_DEVICE_COUNT);
         TypedAggregation<DeviceOsState> osVersionPage = Aggregation.newAggregation(DeviceOsState.class,
                 Aggregation.match(new Criteria().andOperator(conditions)),
-                Aggregation.group(FIELD_OS_VERSION, FIELD_OS_BUILD).count().as(FIELD_DEVICE_COUNT),
-                Aggregation.group(FIELD_OS_VERSION).push(buildCount).as(FIELD_OS_VERSION_BUILD_COUNTS),
+                Aggregation.group(FIELD_OS_VERSION, FIELD_OS_BUILD, FIELD_OS_PRODUCT_NAME)
+                        .count().as(FIELD_DEVICE_COUNT),
+                Aggregation.group(FIELD_OS_VERSION)
+                        .push(buildCount).as(FIELD_OS_VERSION_BUILD_COUNTS)
+                        .push(productNameCount).as(FIELD_OS_VERSION_PRODUCT_NAME_COUNTS),
                 Aggregation.sort(Sort.Direction.DESC, ID),
                 Aggregation.limit(limit));
         return mongoTemplate.aggregate(osVersionPage, OsVersionDeviceCounts.class).getMappedResults();
