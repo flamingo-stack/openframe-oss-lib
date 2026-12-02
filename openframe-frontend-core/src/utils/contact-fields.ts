@@ -109,10 +109,24 @@ export const COMPANY_FIELD_LABELS: Record<CompanyField, string> = {
   shared_inbox_source: 'Where the shared inbox is shown',
 };
 
-/** Split a full name into the first and last name HubSpot keeps. */
+/** A middle initial ("W." or "W"): HubSpot keeps no middle name, so it is in neither the first nor the last name. */
+const MIDDLE_INITIAL = /^[A-Za-z]\.?$/;
+
+/**
+ * Split a full name into the first and last name HubSpot keeps: the first word, then the rest. What follows a comma
+ * is a credential or a suffix ("Jane Doe, CPA"), a nickname in brackets or quotes ("Lawrence (Pat) Pulliam") and middle initials are dropped ("Douglas W. Morrill" is Douglas
+ * Morrill), so neither lands in the last name.
+ */
 export function splitName(full: string | null | undefined): { firstname?: string; lastname?: string } {
-  const parts = (full || '').trim().split(/\s+/).filter(Boolean);
-  return { firstname: parts[0] || undefined, lastname: parts.slice(1).join(' ') || undefined };
+  const parts = (full || '')
+    .split(',')[0]
+    .replace(/\([^)]*\)|"[^"]*"|“[^”]*”/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  const rest = parts.slice(1);
+  const last = rest.filter((w, i) => i === rest.length - 1 || !MIDDLE_INITIAL.test(w));
+  return { firstname: parts[0] || undefined, lastname: last.join(' ') || undefined };
 }
 
 /**
