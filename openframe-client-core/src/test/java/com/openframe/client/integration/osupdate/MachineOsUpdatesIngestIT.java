@@ -1228,7 +1228,7 @@ class MachineOsUpdatesIngestIT extends BaseOsReportIngestIT {
     }
 
     @ParameterizedTest
-    @EnumSource(value = DeviceStatus.class, names = {"PENDING_DELETION", "DELETED", "ARCHIVED"})
+    @EnumSource(value = DeviceStatus.class, names = {"PENDING_DELETION", "DELETED", "ARCHIVED", "WIPED"})
     void reportOfAMachineInAFrozenStatus_ignored_isNotRedelivered(DeviceStatus frozen) {
         // setup
         String machineId = OWN_MACHINES + MACHINES.incrementAndGet();

@@ -100,7 +100,7 @@ class DeviceLifecycleServiceTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = DeviceStatus.class, names = {"MANAGED", "ONLINE", "OFFLINE", "PENDING_DELETION", "DELETED", "ARCHIVED"})
+    @EnumSource(value = DeviceStatus.class, names = {"MANAGED", "ONLINE", "OFFLINE", "PENDING_DELETION", "DELETED", "ARCHIVED", "WIPED"})
     void promoteIfReady_notPending_noop(DeviceStatus status) {
         // setup
         machine.setStatus(status);

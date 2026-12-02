@@ -6,6 +6,8 @@ use crate::services::{
     ToolCommandParamsResolver, ToolKillService, ToolOps,
 };
 use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tempfile::TempDir;
@@ -148,7 +150,15 @@ struct RepairFixture {
 
 fn repair_fixture() -> RepairFixture {
     let dir = TempDir::new().unwrap();
-    let root = dir.path();
+    // The real path, so it matches the executable path the OS reports (macOS /private, Windows long names)
+    let root = &PathBuf::from(
+        dir.path()
+            .canonicalize()
+            .unwrap()
+            .to_string_lossy()
+            .trim_start_matches(r"\\?\")
+            .to_string(),
+    );
     let directory_manager = DirectoryManager::with_custom_dirs(
         root.join("logs"),
         root.join("app_support"),
@@ -228,5 +238,107 @@ async fn a_record_left_installing_with_its_binary_and_assets_is_marked_installed
     assert_eq!(
         state_after_startup_repair(&f).await,
         ToolRecordState::Installed
+    );
+}
+
+const SLEEPING_HELPER: &str = "services::tool_kill_service::tests::sleeping_helper";
+const BOUND: Duration = Duration::from_secs(30);
+
+fn running_from(exe: &Path) -> Vec<u32> {
+    use sysinfo::{ProcessRefreshKind, System, UpdateKind};
+    let mut sys = System::new();
+    sys.refresh_processes_specifics(ProcessRefreshKind::new().with_exe(UpdateKind::Always));
+    let target = exe.to_string_lossy().to_lowercase();
+    sys.processes()
+        .iter()
+        .filter(|(_, p)| {
+            p.exe()
+                .is_some_and(|e| e.to_string_lossy().to_lowercase() == target)
+        })
+        .map(|(pid, _)| pid.as_u32())
+        .collect()
+}
+
+fn within(bound: Duration, done: impl Fn() -> bool) -> bool {
+    let deadline = std::time::Instant::now() + bound;
+    while !done() {
+        if std::time::Instant::now() >= deadline {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    true
+}
+
+/// Starts `exe` through a shell that exits at once, so the process is left without a live parent.
+fn start_orphan(exe: &Path) {
+    #[cfg(unix)]
+    let mut command = {
+        let mut command = Command::new("sh");
+        command.arg("-c").arg(format!(
+            "'{}' --ignored --exact {SLEEPING_HELPER} >/dev/null 2>&1 &",
+            exe.display()
+        ));
+        command
+    };
+    #[cfg(windows)]
+    let mut command = {
+        let mut command = Command::new("powershell");
+        command.args([
+            "-NoProfile",
+            "-Command",
+            &format!(
+                "Start-Process -FilePath '{}' -ArgumentList '--ignored','--exact','{SLEEPING_HELPER}' -WindowStyle Hidden",
+                exe.display()
+            ),
+        ]);
+        command
+    };
+    let status = command
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .expect("run the launcher");
+    assert!(status.success(), "the launcher failed");
+}
+
+#[tokio::test]
+async fn stop_all_stops_an_osqueryd_its_fleet_agent_left_behind() {
+    let f = repair_fixture();
+    let tool_id = "stop-all-test-fleet";
+    f.installed_tools
+        .save(InstalledTool {
+            tool_agent_id: tool_id.to_string(),
+            run_command_args: vec![
+                "--openframe-osquery-path".to_string(),
+                "${client.assetPath.osqueryd}".to_string(),
+            ],
+            installation: Installation::Standard {
+                executable_path: None,
+            },
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let osqueryd = f
+        .directory_manager
+        .get_asset_path(tool_id, "osqueryd", true);
+    std::fs::create_dir_all(osqueryd.parent().unwrap()).unwrap();
+    std::fs::copy(std::env::current_exe().unwrap(), &osqueryd).unwrap();
+    start_orphan(&osqueryd);
+    assert!(
+        within(BOUND, || !running_from(&osqueryd).is_empty()),
+        "the orphaned osqueryd should be running"
+    );
+
+    f.manager.stop_all().await.unwrap();
+    let stopped = within(BOUND, || running_from(&osqueryd).is_empty());
+    for pid in running_from(&osqueryd) {
+        let _ = crate::platform::process_kill::terminate(pid);
+    }
+
+    assert!(
+        stopped,
+        "an osqueryd left behind by its Fleet agent outlived stop_all"
     );
 }

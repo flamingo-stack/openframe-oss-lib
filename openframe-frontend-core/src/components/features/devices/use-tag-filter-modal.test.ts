@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { createElement, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ContentAreaWidthContext } from '../../../hooks/ui/use-content-breakpoint';
-import { getDeviceFilterColumns } from './devices-table-columns';
+import { getDeviceFilterColumns } from './device-filter-options';
 import { useTagFilterModal } from './use-tag-filter-modal';
 
 /** Applies the modal the way FilterModal does: the column filters first, then the tags. */
@@ -41,6 +41,36 @@ describe('useTagFilterModal', () => {
 
     expect(params).not.toHaveProperty('userLinks');
     expect(params).not.toHaveProperty('directorySources');
+  });
+});
+
+describe('useTagFilterModal agent version', () => {
+  const withOutdatedFacet = getDeviceFilterColumns({
+    statuses: [{ value: 'MANAGED', count: 3 }],
+    deviceTypes: [],
+    osTypes: [],
+    organizationIds: [],
+    tagKeys: [],
+    filteredCount: 3,
+    clientOutdated: [
+      { value: 'true', count: 1 },
+      { value: 'false', count: 2 },
+    ],
+  });
+
+  it('sends the ticked Agent version options as agentVersion, apart from the statuses', () => {
+    const params = apply(withOutdatedFacet, { status: ['MANAGED'], agentVersion: ['OUTDATED'] });
+
+    expect(params.statuses).toEqual(['MANAGED']);
+    expect(params.agentVersion).toEqual(['OUTDATED']);
+  });
+
+  it('clears agentVersion when none of its options is ticked', () => {
+    expect(apply(withOutdatedFacet, {}).agentVersion).toEqual([]);
+  });
+
+  it('leaves agentVersion out for a host without the outdated-client facet', () => {
+    expect(apply(getDeviceFilterColumns(null), {})).not.toHaveProperty('agentVersion');
   });
 });
 
