@@ -1638,6 +1638,7 @@ export const ICON_LOADERS: Readonly<Record<string, () => Promise<IconModule>>> =
   TableRowIcon: () => import('./design/table-row-icon').then(module => ({ default: module.TableRowIcon })),
   TableViewIcon: () => import('./interface/table-view-icon').then(module => ({ default: module.TableViewIcon })),
   TabletIcon: () => import('./devices/tablet-icon').then(module => ({ default: module.TabletIcon })),
+  TacticalRmmLogoIcon: () => import('./brand-logos/tactical-rmm-logo-icon').then(module => ({ default: module.TacticalRmmLogoIcon })),
   TagDollarIcon: () => import('./shopping/tag-dollar-icon').then(module => ({ default: module.TagDollarIcon })),
   TagIcon: () => import('./shopping/tag-icon').then(module => ({ default: module.TagIcon })),
   TagPercentIcon: () => import('./shopping/tag-percent-icon').then(module => ({ default: module.TagPercentIcon })),
