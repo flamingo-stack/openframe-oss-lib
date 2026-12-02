@@ -20,13 +20,13 @@ import {
 // view of `features` importing it changes the order the ui barrel loads in, leaving its re-exports half-filled.
 import { type TableMetaRow, tableMetaRowLayout } from '../../ui/data-table/data-table-meta-row';
 import { useLoadingScope } from '../../ui/loading-scope';
+import { type DeviceFilterColumn, getDeviceFilterColumns } from './device-filter-options';
 import { useDeviceStatusDisplay } from './device-status-display';
 import { DevicesFilterToolbar, type DevicesFilterToolbarProps } from './devices-filter-toolbar';
 import { DevicesGrid } from './devices-grid';
 import { DevicesGridFilters, type DevicesGridFiltersProps } from './devices-grid-filters';
 import { DEVICE_VIEW_MODE_ITEMS } from './devices-panel-header';
 import { DevicesTableBody } from './devices-table-body';
-import { type DeviceFilterColumn, getDeviceFilterColumns } from './devices-table-columns';
 import type { DeviceFilters, DeviceRow } from './types';
 
 export type DevicesViewMode = 'table' | 'grid';

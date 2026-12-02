@@ -14,7 +14,7 @@ import java.util.*;
  * Ensures X-Forwarded-Prefix carries the tenant segment so Spring Authorization Server
  * computes issuer as https://host/{tenant} even when AS is accessed directly (no gateway).
  * <p>
- * Order: must run AFTER TenantContextFilter (which sets tenant in context/session)
+ * Order: must run AFTER TenantContextFilter (which binds the tenant to TenantContext)
  * and BEFORE ForwardedHeaderFilter (which consumes the headers).
  */
 public class TenantForwardedPrefixFilter extends OncePerRequestFilter {

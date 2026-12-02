@@ -3,7 +3,9 @@ package com.openframe.authz.config.tenant;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.annotation.Order;
 import org.springframework.session.web.http.SessionRepositoryFilter;
@@ -35,6 +37,7 @@ public class TenantContextFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
+        HttpServletRequest chainRequest = request;
         try {
             String tenantId = null;
             String appPath = getString(request);
@@ -82,17 +85,52 @@ public class TenantContextFilter extends OncePerRequestFilter {
                         }
                     }
                 }
-                
-                if (session == null) {
-                    session = request.getSession(true);
+                if (session != null) {
+                    session.setAttribute(TENANT_ID, tenantId);
                 }
-                
+
                 TenantContext.setTenantId(tenantId);
-                session.setAttribute(TENANT_ID, tenantId);
+                chainRequest = new TenantSessionRequest(request, tenantId);
             }
-            filterChain.doFilter(request, response);
+            filterChain.doFilter(chainRequest, response);
         } finally {
             TenantContext.clear();
+        }
+    }
+
+    /**
+     * Writes the tenant into the session when something down the chain creates one (Spring Security saving
+     * the authorization request or the CSRF token, a controller). This filter never creates a session itself:
+     * public documents such as the JWK set and OpenID discovery answer without one, so a request naming any
+     * tenant id, real or made up, does not write to the session store.
+     */
+    private static final class TenantSessionRequest extends HttpServletRequestWrapper {
+
+        private final String tenantId;
+
+        private TenantSessionRequest(HttpServletRequest request, String tenantId) {
+            super(request);
+            this.tenantId = tenantId;
+        }
+
+        /**
+         * Stamps the tenant only on the session this call creates. A session that already exists keeps the
+         * tenant it holds: code down the chain may pin a different one on purpose (RegistrationSessionLogin
+         * pins the new owner's tenant), and later calls in the same request must not overwrite it.
+         */
+        @Override
+        public HttpSession getSession(boolean create) {
+            boolean existed = super.getSession(false) != null;
+            HttpSession session = super.getSession(create);
+            if (session != null && !existed) {
+                session.setAttribute(TENANT_ID, tenantId);
+            }
+            return session;
+        }
+
+        @Override
+        public HttpSession getSession() {
+            return getSession(true);
         }
     }
 

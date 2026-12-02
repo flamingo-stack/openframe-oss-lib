@@ -94,10 +94,20 @@ impl ToolRestartService {
 
         // Stop the tool: for Service installs this stops the OS service and kills detached children.
         info!("Stopping tool for restart: {}", tool_agent_id);
-        self.tool_kill_service
+        let stopped = self
+            .tool_kill_service
             .stop_installed_tool(tool, false)
             .await
-            .with_context(|| format!("Failed to stop tool for restart: {}", tool_agent_id))?;
+            .with_context(|| format!("Failed to stop tool for restart: {}", tool_agent_id));
+        if stopped.is_err() {
+            if let Installation::Service { service_name, .. } = &tool.installation {
+                // The failed stop may have ended the service with its restart actions off
+                if let Err(e) = system_service::start_service(service_name).await {
+                    warn!(service_name = %service_name, "Failed to start service after a failed stop: {e:#}");
+                }
+            }
+        }
+        stopped?;
 
         match &tool.installation {
             Installation::Service { service_name, .. } => {

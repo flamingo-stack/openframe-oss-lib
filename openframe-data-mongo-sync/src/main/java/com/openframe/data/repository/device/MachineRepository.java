@@ -2,6 +2,7 @@ package com.openframe.data.repository.device;
 
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.DeviceType;
+import com.openframe.data.document.device.DeviceWipeState;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.device.TelemetryStatus;
 import com.openframe.data.document.rmm.script.OsType;
@@ -56,6 +57,9 @@ public interface MachineRepository extends MongoRepository<Machine, String>, Cus
     List<Machine> findByTenantIdAndHostnameIn(String tenantId, Collection<String> hostnames);
 
     Optional<Machine> findByTenantIdAndMachineId(String tenantId, String machineId);
+
+    @ReadPreference("primary")
+    boolean existsByTenantIdAndMachineIdAndWipeState(String tenantId, String machineId, DeviceWipeState wipeState);
 
     @ReadPreference("primary")
     Optional<Machine> findOnPrimaryByTenantIdAndMachineId(String tenantId, String machineId);
