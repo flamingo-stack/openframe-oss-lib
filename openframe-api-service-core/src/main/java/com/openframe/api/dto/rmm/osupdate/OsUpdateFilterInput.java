@@ -17,6 +17,7 @@ public class OsUpdateFilterInput {
 
     private OsPlatform platform;
     private List<OsUpdateClassification> classifications;
+    private List<OsUpdateSeverityFilter> severities;
     private String search;
     private List<String> organizationIds;
 }

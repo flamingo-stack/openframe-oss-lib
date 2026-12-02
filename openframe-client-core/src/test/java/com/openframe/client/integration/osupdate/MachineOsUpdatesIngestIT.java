@@ -85,6 +85,7 @@ class MachineOsUpdatesIngestIT extends BaseOsReportIngestIT {
 
     private static final String OTHER_TENANT_ID = "tenant-b";
     private static final String OWN_MACHINES = "os-ingest-";
+    private static final String ORGANIZATION_ID = "org-1";
 
     private static final String MAC_UPDATES_AVAILABLE = "macos-updates-available";
     private static final String MAC_UPDATES_UNREADABLE = "macos-updates-unreadable";
@@ -195,6 +196,7 @@ class MachineOsUpdatesIngestIT extends BaseOsReportIngestIT {
         assertThat(osState)
                 .containsEntry("tenantId", TENANT_ID)
                 .containsEntry("machineId", machineId)
+                .containsEntry("organizationId", ORGANIZATION_ID)
                 .containsEntry("platform", "WINDOWS")
                 .containsEntry("osVersion", "11 24H2")
                 .containsEntry("osBuild", "26100.4061")
@@ -755,6 +757,42 @@ class MachineOsUpdatesIngestIT extends BaseOsReportIngestIT {
                         tuple(WINDOWS_INSTALLED, "SUCCEEDED", null, WINDOWS_INSTALLED_AT),
                         tuple("11112222-3333-4444-5555-666677778888:200", "FAILED", "0x80240017",
                                 TWO_STEPS_AGO));
+    }
+
+    @Test
+    void failedInstallOfAPendingUpdate_markedOnIt_keptByAReportWithoutHistory_clearedByALaterSuccessfulInstall() {
+        // setup
+        String machineId = newMachine();
+        String pendingUpdateId = "a1b2c3d4-0000-4444-8888-99aabbccddee";
+        ObjectNode withFailedInstall = windowsReport();
+        history(withFailedInstall).add(
+                historyEntry(pendingUpdateId, 201, TWO_STEPS_AGO.toString(), "INSTALL", "FAILED", 2149842967L));
+        ObjectNode withoutHistory = windowsReport();
+        history(withoutHistory).removeAll();
+        ObjectNode withLaterSuccessfulInstall = windowsReport();
+        history(withLaterSuccessfulInstall).add(
+                historyEntry(pendingUpdateId, 201, stepsAgo(1).toString(), "INSTALL", "SUCCEEDED", 0L));
+
+        // execution
+        publish(machineId, withFailedInstall.toString());
+        awaitProcessed();
+        List<Document> afterTheFailure = pendingRows(machineId);
+        publish(machineId, withoutHistory.toString());
+        awaitProcessed();
+        List<Document> afterTheReportWithoutHistory = pendingRows(machineId);
+        publish(machineId, withLaterSuccessfulInstall.toString());
+        awaitProcessed();
+        List<Document> afterTheSuccessfulInstall = pendingRows(machineId);
+
+        // verifications
+        assertThat(afterTheFailure).singleElement()
+                .satisfies(pending -> assertThat(instant(pending, "lastInstallFailedAt")).isEqualTo(TWO_STEPS_AGO));
+        assertThat(afterTheReportWithoutHistory).singleElement()
+                .satisfies(pending -> assertThat(instant(pending, "lastInstallFailedAt")).isEqualTo(TWO_STEPS_AGO));
+        assertThat(afterTheSuccessfulInstall).singleElement()
+                .satisfies(pending -> assertThat(pending)
+                        .containsEntry("identifier", WINDOWS_PENDING)
+                        .doesNotContainKey("lastInstallFailedAt"));
     }
 
     @Test
@@ -1442,6 +1480,7 @@ class MachineOsUpdatesIngestIT extends BaseOsReportIngestIT {
         machine.setMachineId(machineId);
         machine.setTenantId(tenantId);
         machine.setStatus(status);
+        machine.setOrganizationId(ORGANIZATION_ID);
         machine.setHostname("host-" + machineId);
         mongoTemplate.save(machine);
     }

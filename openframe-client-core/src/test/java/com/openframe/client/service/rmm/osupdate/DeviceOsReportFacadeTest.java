@@ -89,7 +89,7 @@ class DeviceOsReportFacadeTest {
         // verifications
         inOrder.verify(deviceOsStateService).saveIfNotOlder(deviceOsState);
         inOrder.verify(osUpdateService).saveReported(osUpdates);
-        inOrder.verify(deviceOsPendingUpdateService).replacePendingUpdates(machine, pendingUpdates);
+        inOrder.verify(deviceOsPendingUpdateService).replacePendingUpdates(machine, pendingUpdates, historyEntries);
         inOrder.verify(deviceOsUpdateHistoryService).saveMissing(machine, historyEntries);
         inOrder.verify(deviceOsUpdateHistoryLogService).logNewEntries(newHistoryEntries);
     }
@@ -209,7 +209,7 @@ class DeviceOsReportFacadeTest {
         when(deviceOsStateService.saveIfNotOlder(deviceOsState)).thenReturn(true);
         IllegalStateException mongoDown = new IllegalStateException("mongo is down");
         doThrow(mongoDown)
-                .when(deviceOsPendingUpdateService).replacePendingUpdates(machine, pendingUpdates);
+                .when(deviceOsPendingUpdateService).replacePendingUpdates(machine, pendingUpdates, historyEntries);
 
         // execution
         IllegalStateException ex = assertThrows(IllegalStateException.class,

@@ -10,8 +10,11 @@ import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceScope;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceStatus;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateFilterInput;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateFilters;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateResponse;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
+import com.openframe.api.dto.shared.SortDirection;
+import com.openframe.api.dto.shared.SortInput;
 import com.openframe.api.exception.OsUpdateNotFoundException;
 import com.openframe.api.mapper.OsUpdateGraphQLMapper;
 import com.openframe.api.service.rmm.osupdate.OsUpdateDeviceService;
@@ -70,7 +73,7 @@ class OsUpdateDataFetcherTest {
     }
 
     @Test
-    void osUpdates_filterAndPage_connectionOfThePageTheServiceReturns() {
+    void osUpdates_filterSortAndPage_connectionOfThePageTheServiceReturns() {
         // setup
         OsUpdateFilterInput filterInput = OsUpdateFilterInput.builder().platform(OsPlatform.WINDOWS).build();
         OsUpdateFilter osUpdateFilter = OsUpdateFilter.builder().platform(OsPlatform.WINDOWS).build();
@@ -82,17 +85,37 @@ class OsUpdateDataFetcherTest {
         when(osUpdateGraphQLMapper.toCursorPaginationCriteria(5, AFTER)).thenReturn(pagination);
         when(osUpdateGraphQLMapper.toOrganizationIds(filterInput)).thenReturn(ORGANIZATION_IDS);
         when(osUpdateService.findDeviceScope(ORGANIZATION_IDS)).thenReturn(ORGANIZATION_DEVICES);
-        when(osUpdateService.listOsUpdates(osUpdateFilter, ORGANIZATION_DEVICES, pagination)).thenReturn(osUpdates);
+        SortInput sortInput = SortInput.builder().field("publishedAt").direction(SortDirection.DESC).build();
+        when(osUpdateService.listOsUpdates(osUpdateFilter, ORGANIZATION_DEVICES, sortInput, pagination))
+                .thenReturn(osUpdates);
         when(osUpdateGraphQLMapper.toOsUpdateConnection(osUpdates)).thenReturn(connection);
 
         // execution
         DataFetcherResult<GenericConnection<GenericEdge<OsUpdateResponse>>> found =
-                dataFetcher.osUpdates(filterInput, 5, AFTER);
+                dataFetcher.osUpdates(filterInput, sortInput, 5, AFTER);
 
         // verifications
         assertThat(found.getData()).isSameAs(connection);
         assertThat(found.getLocalContext()).isSameAs(ORGANIZATION_DEVICES);
         verify(osUpdateService).findDeviceScope(ORGANIZATION_IDS);
+    }
+
+    @Test
+    void osUpdateFilters_filter_optionsTheServiceCountsForTheDevicesOfItsOrganizations() {
+        // setup
+        OsUpdateFilterInput filterInput = OsUpdateFilterInput.builder().search("KB5051987").build();
+        OsUpdateFilter osUpdateFilter = OsUpdateFilter.builder().search("KB5051987").build();
+        OsUpdateFilters osUpdateFilters = OsUpdateFilters.builder().filteredCount(4).build();
+        when(osUpdateGraphQLMapper.toOsUpdateFilter(filterInput)).thenReturn(osUpdateFilter);
+        when(osUpdateGraphQLMapper.toOrganizationIds(filterInput)).thenReturn(ORGANIZATION_IDS);
+        when(osUpdateService.findDeviceScope(ORGANIZATION_IDS)).thenReturn(ORGANIZATION_DEVICES);
+        when(osUpdateService.getOsUpdateFilters(osUpdateFilter, ORGANIZATION_DEVICES)).thenReturn(osUpdateFilters);
+
+        // execution
+        OsUpdateFilters found = dataFetcher.osUpdateFilters(filterInput);
+
+        // verifications
+        assertThat(found).isSameAs(osUpdateFilters);
     }
 
     @Test
@@ -181,6 +204,19 @@ class OsUpdateDataFetcherTest {
     }
 
     @Test
+    void failedDeviceCount_update_failedCountOfTheBatchedCounts() {
+        // setup
+        stubDeviceCounts();
+
+        // execution
+        CompletableFuture<Integer> failedDeviceCount = dataFetcher.failedDeviceCount(dfe);
+
+        // verifications
+        assertThat(failedDeviceCount).isCompletedWithValue(1);
+        verifyNoInteractions(osUpdateService);
+    }
+
+    @Test
     void pendingDeviceCount_updateListedForOrganizations_countsLoadedForTheirDevices() {
         // setup
         OsUpdateDeviceCounts deviceCounts = OsUpdateDeviceCounts.builder().pendingDeviceCount(2).build();
@@ -217,7 +253,8 @@ class OsUpdateDataFetcherTest {
 
     private void stubDeviceCounts() {
         OsUpdateDeviceCounts deviceCounts =
-                OsUpdateDeviceCounts.builder().pendingDeviceCount(7).installedDeviceCount(3).build();
+                OsUpdateDeviceCounts.builder().pendingDeviceCount(7).installedDeviceCount(3).failedDeviceCount(1)
+                        .build();
         doReturn(osUpdate).when(dfe).getSource();
         doReturn(deviceCountsDataLoader).when(dfe).getDataLoader("osUpdateDeviceCountsDataLoader");
         OsUpdateDeviceCountsKey osUpdateDeviceCountsKey =

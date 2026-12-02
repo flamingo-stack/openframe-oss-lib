@@ -3,10 +3,13 @@ package com.openframe.api.service.rmm.osupdate;
 import com.openframe.api.dto.GenericQueryResult;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceCounts;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceScope;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateFilters;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateResponse;
 import com.openframe.api.dto.shared.CursorCodec;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.PageInfo;
+import com.openframe.api.dto.shared.SortDirection;
+import com.openframe.api.dto.shared.SortInput;
 import com.openframe.api.exception.OsUpdateNotFoundException;
 import com.openframe.api.mapper.OsUpdateResponseMapper;
 import com.openframe.api.service.device.DeviceService;
@@ -16,13 +19,18 @@ import com.openframe.data.document.rmm.osupdate.OsUpdate;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceCount;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateFilter;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateIdentifiersOfPlatform;
+import com.openframe.data.repository.rmm.osupdate.OsUpdateOptionCount;
+import com.openframe.data.repository.rmm.osupdate.OsUpdatePendingDeviceCount;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateRepository;
+import com.openframe.data.repository.rmm.osupdate.OsUpdateSort;
 import com.openframe.data.service.TenantIdProvider;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
@@ -35,6 +43,7 @@ import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -56,6 +65,8 @@ class OsUpdateServiceTest {
     private static final List<String> ORGANIZATION_MACHINE_IDS = List.of("machine-1", "machine-2");
     private static final OsUpdateDeviceScope ORGANIZATION_DEVICES = new OsUpdateDeviceScope(ORGANIZATION_MACHINE_IDS);
     private static final OsUpdateFilter FILTER = OsUpdateFilter.builder().platform(OsPlatform.WINDOWS).build();
+    private static final SortInput NO_SORT = null;
+    private static final OsUpdateSort NEWEST_SEEN_FIRST = new OsUpdateSort("firstSeenAt", false);
 
     @Mock private OsUpdateRepository osUpdateRepository;
     @Mock private DeviceOsPendingUpdateService deviceOsPendingUpdateService;
@@ -87,7 +98,8 @@ class OsUpdateServiceTest {
         // setup
         CursorPaginationCriteria pagination = CursorPaginationCriteria.builder().limit(2).build();
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
-        when(osUpdateRepository.findPage(TENANT_ID, FILTER, null, 3))
+        when(osUpdateRepository.getDefaultSort()).thenReturn(NEWEST_SEEN_FIRST);
+        when(osUpdateRepository.findPage(TENANT_ID, FILTER, NEWEST_SEEN_FIRST, null, 3))
                 .thenReturn(List.of(windowsUpdate, otherWindowsUpdate, macUpdate));
         stubOsUpdateResponses();
         PageInfo expectedPageInfo = PageInfo.builder()
@@ -99,7 +111,7 @@ class OsUpdateServiceTest {
 
         // execution
         GenericQueryResult<OsUpdateResponse> osUpdates =
-                osUpdateService.listOsUpdates(FILTER, OsUpdateDeviceScope.EVERY_DEVICE, pagination);
+                osUpdateService.listOsUpdates(FILTER, OsUpdateDeviceScope.EVERY_DEVICE, NO_SORT, pagination);
 
         // verifications
         assertThat(osUpdates.getItems()).containsExactly(windowsResponse, otherWindowsResponse);
@@ -119,13 +131,14 @@ class OsUpdateServiceTest {
         // setup
         CursorPaginationCriteria pagination = CursorPaginationCriteria.builder().limit(first).build();
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
-        when(osUpdateRepository.findPage(TENANT_ID, FILTER, null, expectedFetch)).thenReturn(List.of());
+        when(osUpdateRepository.getDefaultSort()).thenReturn(NEWEST_SEEN_FIRST);
+        when(osUpdateRepository.findPage(TENANT_ID, FILTER, NEWEST_SEEN_FIRST, null, expectedFetch)).thenReturn(List.of());
 
         // execution
-        osUpdateService.listOsUpdates(FILTER, OsUpdateDeviceScope.EVERY_DEVICE, pagination);
+        osUpdateService.listOsUpdates(FILTER, OsUpdateDeviceScope.EVERY_DEVICE, NO_SORT, pagination);
 
         // verifications
-        verify(osUpdateRepository).findPage(TENANT_ID, FILTER, null, expectedFetch);
+        verify(osUpdateRepository).findPage(TENANT_ID, FILTER, NEWEST_SEEN_FIRST, null, expectedFetch);
     }
 
     @Test
@@ -156,6 +169,7 @@ class OsUpdateServiceTest {
         // setup
         CursorPaginationCriteria pagination = CursorPaginationCriteria.builder().limit(2).build();
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        when(osUpdateRepository.getDefaultSort()).thenReturn(NEWEST_SEEN_FIRST);
         when(deviceOsPendingUpdateService.listIdentifiersByPlatform(ORGANIZATION_MACHINE_IDS))
                 .thenReturn(List.of(new OsUpdateIdentifiersOfPlatform(OsPlatform.MACOS, List.of(MAC_IDENTIFIER))));
         when(deviceOsUpdateHistoryService.listInstalledIdentifiers(ORGANIZATION_MACHINE_IDS))
@@ -165,14 +179,14 @@ class OsUpdateServiceTest {
         when(osUpdateRepository.findByTenantIdAndPlatformAndIdentifierIn(
                 TENANT_ID, OsPlatform.MACOS, Set.of(MAC_IDENTIFIER))).thenReturn(List.of(macUpdate));
         OsUpdateFilter expectedFilter = FILTER.toBuilder().osUpdateIds(List.of(WINDOWS_ID, MAC_ID)).build();
-        when(osUpdateRepository.findPage(TENANT_ID, expectedFilter, null, 3)).thenReturn(List.of());
+        when(osUpdateRepository.findPage(TENANT_ID, expectedFilter, NEWEST_SEEN_FIRST, null, 3)).thenReturn(List.of());
 
         // execution
-        GenericQueryResult<OsUpdateResponse> osUpdates = osUpdateService.listOsUpdates(FILTER, ORGANIZATION_DEVICES, pagination);
+        GenericQueryResult<OsUpdateResponse> osUpdates = osUpdateService.listOsUpdates(FILTER, ORGANIZATION_DEVICES, NO_SORT, pagination);
 
         // verifications
         assertThat(osUpdates.getItems()).isEmpty();
-        verify(osUpdateRepository).findPage(TENANT_ID, expectedFilter, null, 3);
+        verify(osUpdateRepository).findPage(TENANT_ID, expectedFilter, NEWEST_SEEN_FIRST, null, 3);
     }
 
     @Test
@@ -180,13 +194,14 @@ class OsUpdateServiceTest {
         // setup
         CursorPaginationCriteria pagination = CursorPaginationCriteria.builder().limit(2).build();
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        when(osUpdateRepository.getDefaultSort()).thenReturn(NEWEST_SEEN_FIRST);
         when(deviceOsPendingUpdateService.listIdentifiersByPlatform(List.of())).thenReturn(List.of());
         when(deviceOsUpdateHistoryService.listInstalledIdentifiers(List.of())).thenReturn(List.of());
         OsUpdateFilter expectedFilter = FILTER.toBuilder().osUpdateIds(List.of()).build();
-        when(osUpdateRepository.findPage(TENANT_ID, expectedFilter, null, 3)).thenReturn(List.of());
+        when(osUpdateRepository.findPage(TENANT_ID, expectedFilter, NEWEST_SEEN_FIRST, null, 3)).thenReturn(List.of());
 
         // execution
-        GenericQueryResult<OsUpdateResponse> osUpdates = osUpdateService.listOsUpdates(FILTER, NO_DEVICE, pagination);
+        GenericQueryResult<OsUpdateResponse> osUpdates = osUpdateService.listOsUpdates(FILTER, NO_DEVICE, NO_SORT, pagination);
 
         // verifications
         assertThat(osUpdates.getItems()).isEmpty();
@@ -197,7 +212,8 @@ class OsUpdateServiceTest {
         // setup
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
         when(osUpdateRepository.findByTenantIdAndId(TENANT_ID, WINDOWS_ID)).thenReturn(Optional.of(windowsUpdate));
-        when(osUpdateRepository.encodeCursor(windowsUpdate)).thenReturn("raw-1");
+        when(osUpdateRepository.getDefaultSort()).thenReturn(NEWEST_SEEN_FIRST);
+        when(osUpdateRepository.encodeCursor(windowsUpdate, NEWEST_SEEN_FIRST)).thenReturn("raw-1");
         when(osUpdateResponseMapper.toResponse(windowsUpdate, CursorCodec.encode("raw-1"))).thenReturn(windowsResponse);
 
         // execution
@@ -244,7 +260,7 @@ class OsUpdateServiceTest {
         when(osUpdateRepository.findByTenantIdAndIdIn(TENANT_ID, osUpdateIds))
                 .thenReturn(List.of(windowsUpdate, otherWindowsUpdate));
         when(deviceOsPendingUpdateService.countDevicesByIdentifier(OsPlatform.WINDOWS, identifiers, EVERY_DEVICE))
-                .thenReturn(List.of(new OsUpdateDeviceCount(WINDOWS_IDENTIFIER, 7)));
+                .thenReturn(List.of(new OsUpdatePendingDeviceCount(WINDOWS_IDENTIFIER, 7, 0)));
         when(deviceOsUpdateHistoryService.countInstalledDevicesByIdentifier(identifiers, EVERY_DEVICE))
                 .thenReturn(List.of(new OsUpdateDeviceCount(WINDOWS_IDENTIFIER, 3),
                         new OsUpdateDeviceCount(OTHER_WINDOWS_IDENTIFIER, 5)));
@@ -268,9 +284,9 @@ class OsUpdateServiceTest {
         when(osUpdateRepository.findByTenantIdAndIdIn(TENANT_ID, osUpdateIds)).thenReturn(List.of(windowsUpdate, macUpdate));
         when(deviceOsPendingUpdateService.countDevicesByIdentifier(
                 OsPlatform.WINDOWS, List.of(WINDOWS_IDENTIFIER), EVERY_DEVICE))
-                .thenReturn(List.of(new OsUpdateDeviceCount(WINDOWS_IDENTIFIER, 1)));
+                .thenReturn(List.of(new OsUpdatePendingDeviceCount(WINDOWS_IDENTIFIER, 1, 0)));
         when(deviceOsPendingUpdateService.countDevicesByIdentifier(OsPlatform.MACOS, List.of(MAC_IDENTIFIER), EVERY_DEVICE))
-                .thenReturn(List.of(new OsUpdateDeviceCount(MAC_IDENTIFIER, 4)));
+                .thenReturn(List.of(new OsUpdatePendingDeviceCount(MAC_IDENTIFIER, 4, 0)));
         when(deviceOsUpdateHistoryService.countInstalledDevicesByIdentifier(List.of(WINDOWS_IDENTIFIER), EVERY_DEVICE))
                 .thenReturn(List.of());
 
@@ -292,7 +308,7 @@ class OsUpdateServiceTest {
         when(osUpdateRepository.findByTenantIdAndIdIn(TENANT_ID, osUpdateIds)).thenReturn(List.of(windowsUpdate));
         when(deviceOsPendingUpdateService.countDevicesByIdentifier(
                 OsPlatform.WINDOWS, List.of(WINDOWS_IDENTIFIER), ORGANIZATION_MACHINE_IDS))
-                .thenReturn(List.of(new OsUpdateDeviceCount(WINDOWS_IDENTIFIER, 1)));
+                .thenReturn(List.of(new OsUpdatePendingDeviceCount(WINDOWS_IDENTIFIER, 1, 0)));
         when(deviceOsUpdateHistoryService.countInstalledDevicesByIdentifier(
                 List.of(WINDOWS_IDENTIFIER), ORGANIZATION_MACHINE_IDS))
                 .thenReturn(List.of(new OsUpdateDeviceCount(WINDOWS_IDENTIFIER, 2)));
@@ -320,9 +336,141 @@ class OsUpdateServiceTest {
         verifyNoInteractions(deviceService, deviceOsPendingUpdateService, deviceOsUpdateHistoryService);
     }
 
+    @ParameterizedTest
+    @CsvSource({
+            "publishedAt, DESC, false",
+            "publishedAt, ASC,  true",
+            "' publishedAt ', ASC, true",
+            "firstSeenAt, ASC,  true",
+            "publishedAt, ,     false"
+    })
+    void listOsUpdates_sortableField_readsThePageAndItsCursorsInThatOrder(String field, SortDirection direction,
+                                                                          boolean expectedAscending) {
+        // setup
+        CursorPaginationCriteria pagination = CursorPaginationCriteria.builder().limit(2).build();
+        SortInput sortInput = SortInput.builder().field(field).direction(direction).build();
+        OsUpdateSort expectedSort = new OsUpdateSort(field.trim(), expectedAscending);
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        when(osUpdateRepository.isSortableField(field.trim())).thenReturn(true);
+        when(osUpdateRepository.findPage(TENANT_ID, FILTER, expectedSort, null, 3)).thenReturn(List.of(windowsUpdate));
+        when(osUpdateRepository.encodeCursor(windowsUpdate, expectedSort)).thenReturn("raw-1");
+        when(osUpdateResponseMapper.toResponse(windowsUpdate, CursorCodec.encode("raw-1"))).thenReturn(windowsResponse);
+
+        // execution
+        GenericQueryResult<OsUpdateResponse> osUpdates =
+                osUpdateService.listOsUpdates(FILTER, OsUpdateDeviceScope.EVERY_DEVICE, sortInput, pagination);
+
+        // verifications
+        assertThat(osUpdates.getItems()).containsExactly(windowsResponse);
+        verify(osUpdateRepository, never()).getDefaultSort();
+    }
+
+    @Test
+    void listOsUpdates_fieldTheListCannotSortBy_latestSeenFirst() {
+        // setup
+        CursorPaginationCriteria pagination = CursorPaginationCriteria.builder().limit(2).build();
+        SortInput sortInput = SortInput.builder().field("displayName").direction(SortDirection.ASC).build();
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        when(osUpdateRepository.isSortableField("displayName")).thenReturn(false);
+        when(osUpdateRepository.getDefaultSort()).thenReturn(NEWEST_SEEN_FIRST);
+        when(osUpdateRepository.findPage(TENANT_ID, FILTER, NEWEST_SEEN_FIRST, null, 3)).thenReturn(List.of());
+
+        // execution
+        osUpdateService.listOsUpdates(FILTER, OsUpdateDeviceScope.EVERY_DEVICE, sortInput, pagination);
+
+        // verifications
+        verify(osUpdateRepository).findPage(TENANT_ID, FILTER, NEWEST_SEEN_FIRST, null, 3);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", " "})
+    void listOsUpdates_sortWithoutAField_latestSeenFirst(String field) {
+        // setup
+        CursorPaginationCriteria pagination = CursorPaginationCriteria.builder().limit(2).build();
+        SortInput sortInput = SortInput.builder().field(field).direction(SortDirection.ASC).build();
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        when(osUpdateRepository.getDefaultSort()).thenReturn(NEWEST_SEEN_FIRST);
+        when(osUpdateRepository.findPage(TENANT_ID, FILTER, NEWEST_SEEN_FIRST, null, 3)).thenReturn(List.of());
+
+        // execution
+        osUpdateService.listOsUpdates(FILTER, OsUpdateDeviceScope.EVERY_DEVICE, sortInput, pagination);
+
+        // verifications
+        verify(osUpdateRepository).findPage(TENANT_ID, FILTER, NEWEST_SEEN_FIRST, null, 3);
+        verify(osUpdateRepository, never()).isSortableField(field);
+    }
+
+    @Test
+    void getOsUpdateFilters_everyDevice_optionCountsAndTheCountOfTheFilter() {
+        // setup
+        List<OsUpdateOptionCount> classificationCounts = List.of(new OsUpdateOptionCount("SECURITY", 3));
+        List<OsUpdateOptionCount> severityCounts = List.of(new OsUpdateOptionCount(null, 3));
+        OsUpdateFilters expectedOsUpdateFilters = OsUpdateFilters.builder().filteredCount(6).build();
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        when(osUpdateRepository.countByClassification(TENANT_ID, FILTER)).thenReturn(classificationCounts);
+        when(osUpdateRepository.countBySeverity(TENANT_ID, FILTER)).thenReturn(severityCounts);
+        when(osUpdateRepository.count(TENANT_ID, FILTER)).thenReturn(6L);
+        when(osUpdateResponseMapper.toOsUpdateFilters(classificationCounts, severityCounts, 6L))
+                .thenReturn(expectedOsUpdateFilters);
+
+        // execution
+        OsUpdateFilters osUpdateFilters = osUpdateService.getOsUpdateFilters(FILTER, OsUpdateDeviceScope.EVERY_DEVICE);
+
+        // verifications
+        assertThat(osUpdateFilters).isSameAs(expectedOsUpdateFilters);
+        verifyNoInteractions(deviceService, deviceOsPendingUpdateService, deviceOsUpdateHistoryService);
+    }
+
+    @Test
+    void getOsUpdateFilters_organizations_countsOnlyTheUpdatesOfTheirDevices() {
+        // setup
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        when(deviceOsPendingUpdateService.listIdentifiersByPlatform(ORGANIZATION_MACHINE_IDS))
+                .thenReturn(List.of(new OsUpdateIdentifiersOfPlatform(OsPlatform.WINDOWS, List.of(WINDOWS_IDENTIFIER))));
+        when(deviceOsUpdateHistoryService.listInstalledIdentifiers(ORGANIZATION_MACHINE_IDS)).thenReturn(List.of());
+        when(osUpdateRepository.findByTenantIdAndPlatformAndIdentifierIn(
+                TENANT_ID, OsPlatform.WINDOWS, Set.of(WINDOWS_IDENTIFIER))).thenReturn(List.of(windowsUpdate));
+        OsUpdateFilter expectedFilter = FILTER.toBuilder().osUpdateIds(List.of(WINDOWS_ID)).build();
+        when(osUpdateRepository.count(TENANT_ID, expectedFilter)).thenReturn(1L);
+
+        // execution
+        osUpdateService.getOsUpdateFilters(FILTER, ORGANIZATION_DEVICES);
+
+        // verifications
+        verify(osUpdateRepository).countByClassification(TENANT_ID, expectedFilter);
+        verify(osUpdateRepository).countBySeverity(TENANT_ID, expectedFilter);
+        verify(osUpdateRepository).count(TENANT_ID, expectedFilter);
+    }
+
+    @Test
+    void countDevices_latestInstallFailedOnSomePendingDevices_failedCountFromThePendingCount() {
+        // setup
+        List<String> osUpdateIds = List.of(WINDOWS_ID, OTHER_WINDOWS_ID);
+        List<String> identifiers = List.of(WINDOWS_IDENTIFIER, OTHER_WINDOWS_IDENTIFIER);
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        when(osUpdateRepository.findByTenantIdAndIdIn(TENANT_ID, osUpdateIds))
+                .thenReturn(List.of(windowsUpdate, otherWindowsUpdate));
+        when(deviceOsPendingUpdateService.countDevicesByIdentifier(
+                OsPlatform.WINDOWS, identifiers, ORGANIZATION_MACHINE_IDS))
+                .thenReturn(List.of(new OsUpdatePendingDeviceCount(WINDOWS_IDENTIFIER, 7, 2)));
+        when(deviceOsUpdateHistoryService.countInstalledDevicesByIdentifier(identifiers, ORGANIZATION_MACHINE_IDS))
+                .thenReturn(List.of());
+
+        // execution
+        Map<String, OsUpdateDeviceCounts> deviceCounts = osUpdateService.countDevices(osUpdateIds, ORGANIZATION_DEVICES);
+
+        // verifications
+        assertThat(deviceCounts)
+                .hasSize(2)
+                .containsEntry(WINDOWS_ID,
+                        OsUpdateDeviceCounts.builder().pendingDeviceCount(7).failedDeviceCount(2).build())
+                .containsEntry(OTHER_WINDOWS_ID, OsUpdateDeviceCounts.NONE);
+    }
+
     private void stubOsUpdateResponses() {
-        when(osUpdateRepository.encodeCursor(windowsUpdate)).thenReturn("raw-1");
-        when(osUpdateRepository.encodeCursor(otherWindowsUpdate)).thenReturn("raw-2");
+        when(osUpdateRepository.encodeCursor(windowsUpdate, NEWEST_SEEN_FIRST)).thenReturn("raw-1");
+        when(osUpdateRepository.encodeCursor(otherWindowsUpdate, NEWEST_SEEN_FIRST)).thenReturn("raw-2");
         when(osUpdateResponseMapper.toResponse(windowsUpdate, CursorCodec.encode("raw-1"))).thenReturn(windowsResponse);
         when(osUpdateResponseMapper.toResponse(otherWindowsUpdate, CursorCodec.encode("raw-2")))
                 .thenReturn(otherWindowsResponse);

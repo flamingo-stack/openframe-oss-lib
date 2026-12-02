@@ -25,6 +25,7 @@ public class DeviceOsStateParser {
         return DeviceOsState.builder()
                 .tenantId(reportingDevice.getTenantId())
                 .machineId(reportingDevice.getMachineId())
+                .organizationId(reportingDevice.getOrganizationId())
                 .platform(reportingDevice.getPlatform())
                 .osVersion(message.getOsVersion())
                 .osBuild(message.getOsBuild())

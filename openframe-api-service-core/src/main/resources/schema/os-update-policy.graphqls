@@ -18,6 +18,26 @@ extend type Query {
         search: String
         sort: SortInput
     ): DeviceConnection!
+
+    """How the Windows devices that reported their OS stand with the policies. `organizationIds`: only devices of
+    these organizations; omitted or empty = every organization."""
+    osUpdatePolicyDeviceCounts(organizationIds: [String!]): OsUpdatePolicyDeviceCounts!
+}
+
+"""A device is in one of the four device counts only, so they add up to `deviceCount`."""
+type OsUpdatePolicyDeviceCounts {
+    """Windows devices that reported their OS. Deleted devices are not counted."""
+    deviceCount: Int!
+    """Devices a policy with `enabled` true names."""
+    enabledPolicyDeviceCount: Int!
+    """Policies with `enabled` true that name a counted device."""
+    enabledPolicyCount: Int!
+    """Devices a policy with `enabled` false names."""
+    disabledPolicyDeviceCount: Int!
+    """Devices no policy names and a policy can take: the devices of `osUpdatePolicyAssignableDevices`."""
+    noPolicyDeviceCount: Int!
+    """Devices no policy names and none can take: we cannot manage their updates."""
+    notManageableDeviceCount: Int!
 }
 
 extend type Mutation {

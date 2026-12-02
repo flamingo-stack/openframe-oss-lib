@@ -11,7 +11,7 @@ import com.openframe.data.document.rmm.osupdate.DeviceOsPendingUpdate;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsPendingUpdateRepository;
-import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceCount;
+import com.openframe.data.repository.rmm.osupdate.OsUpdatePendingDeviceCount;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateIdentifiersOfPlatform;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateRepository;
 import com.openframe.data.service.TenantIdProvider;
@@ -150,7 +150,7 @@ class DeviceOsPendingUpdateServiceTest {
     @Test
     void countDevicesByIdentifier_everyDevice_countedWithoutTheNotManageableDevices() {
         // setup
-        List<OsUpdateDeviceCount> deviceCounts = List.of(new OsUpdateDeviceCount(IDENTIFIER, 7));
+        List<OsUpdatePendingDeviceCount> deviceCounts = List.of(new OsUpdatePendingDeviceCount(IDENTIFIER, 7, 1));
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
         when(deviceOsStateService.listNotManageableMachineIds()).thenReturn(NOT_MANAGEABLE_MACHINE_IDS);
         when(deviceOsPendingUpdateRepository.countDevicesByIdentifier(
@@ -158,7 +158,7 @@ class DeviceOsPendingUpdateServiceTest {
                 .thenReturn(deviceCounts);
 
         // execution
-        List<OsUpdateDeviceCount> found = deviceOsPendingUpdateService.countDevicesByIdentifier(
+        List<OsUpdatePendingDeviceCount> found = deviceOsPendingUpdateService.countDevicesByIdentifier(
                 OsPlatform.WINDOWS, List.of(IDENTIFIER), EVERY_DEVICE);
 
         // verifications
@@ -168,7 +168,7 @@ class DeviceOsPendingUpdateServiceTest {
     @Test
     void countDevicesByIdentifier_scopeOfMachines_countedOnTheManageableOnesOfThemOnly() {
         // setup
-        List<OsUpdateDeviceCount> deviceCounts = List.of(new OsUpdateDeviceCount(IDENTIFIER, 1));
+        List<OsUpdatePendingDeviceCount> deviceCounts = List.of(new OsUpdatePendingDeviceCount(IDENTIFIER, 1, 1));
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
         when(deviceOsStateService.listNotManageableMachineIds()).thenReturn(NOT_MANAGEABLE_MACHINE_IDS);
         when(deviceOsPendingUpdateRepository.countDevicesByIdentifierOnMachines(
@@ -176,7 +176,7 @@ class DeviceOsPendingUpdateServiceTest {
                 .thenReturn(deviceCounts);
 
         // execution
-        List<OsUpdateDeviceCount> found = deviceOsPendingUpdateService.countDevicesByIdentifier(
+        List<OsUpdatePendingDeviceCount> found = deviceOsPendingUpdateService.countDevicesByIdentifier(
                 OsPlatform.WINDOWS, List.of(IDENTIFIER), List.of(MACHINE_ID, "machine-9"));
 
         // verifications

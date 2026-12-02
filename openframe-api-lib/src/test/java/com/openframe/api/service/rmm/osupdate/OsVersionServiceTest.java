@@ -19,6 +19,7 @@ import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import com.openframe.data.repository.rmm.osupdate.OsVersionBuildRepository;
 import com.openframe.data.repository.rmm.osupdate.OsVersionBuildCount;
 import com.openframe.data.repository.rmm.osupdate.OsVersionDeviceCounts;
+import com.openframe.data.repository.rmm.osupdate.OsVersionProductNameCount;
 import com.openframe.data.service.TenantIdProvider;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -76,9 +77,10 @@ class OsVersionServiceTest {
         CursorPaginationCriteria pagination = CursorPaginationCriteria.builder().limit(1).build();
         OsVersionDeviceCounts windows11 = new OsVersionDeviceCounts("11 24H2", List.of(
                 new OsVersionBuildCount("26100.4061", 3), new OsVersionBuildCount("26099.10", 2),
-                new OsVersionBuildCount("26099.9", 4), new OsVersionBuildCount(null, 1)));
+                new OsVersionBuildCount("26099.9", 4), new OsVersionBuildCount(null, 1)),
+                List.of(new OsVersionProductNameCount("Windows 11 Pro", 10)));
         OsVersionDeviceCounts windows10 = new OsVersionDeviceCounts("10 22H2", List.of(
-                new OsVersionBuildCount("19045.1", 1)));
+                new OsVersionBuildCount("19045.1", 1)), List.of());
         when(deviceOsStateRepository.findOsVersionPage(OsPlatform.WINDOWS, null, null, 2, TENANT_ID))
                 .thenReturn(List.of(windows11, windows10));
         when(windowsReleaseClientProvider.getIfAvailable()).thenReturn(windowsReleaseClient);
@@ -94,6 +96,7 @@ class OsVersionServiceTest {
         assertThat(osVersions.getItems()).singleElement().isEqualTo(OsVersionResponse.builder()
                 .osVersion("11 24H2")
                 .deviceCount(10)
+                .osProductNames(List.of("Windows 11 Pro"))
                 .devicesBehindCount(4)
                 .currentBuild("26100.4061")
                 .endOfSupportAt(LocalDate.parse("2026-10-13"))
@@ -113,7 +116,7 @@ class OsVersionServiceTest {
         // setup
         CursorPaginationCriteria pagination = CursorPaginationCriteria.builder().cursor("11 24H2").build();
         OsVersionDeviceCounts windows10 = new OsVersionDeviceCounts("10 22H2", List.of(
-                new OsVersionBuildCount("19045.1", 2)));
+                new OsVersionBuildCount("19045.1", 2)), List.of());
         when(deviceService.findDeviceIdsOfOrganizations(ORGANIZATIONS)).thenReturn(ORGANIZATION_MACHINE_IDS);
         when(deviceOsStateRepository.findOsVersionPage(
                 OsPlatform.WINDOWS, ORGANIZATION_MACHINE_IDS, "11 24H2", 21, TENANT_ID))

@@ -57,7 +57,8 @@ public class DeviceOsReportFacade {
 
         if (deviceOsReport.isPendingUpdatesReadable()) {
             osUpdateService.saveReported(deviceOsReport.getOsUpdates());
-            deviceOsPendingUpdateService.replacePendingUpdates(machine, deviceOsReport.getPendingUpdates());
+            deviceOsPendingUpdateService.replacePendingUpdates(
+                    machine, deviceOsReport.getPendingUpdates(), deviceOsReport.getHistoryEntries());
         }
 
         List<DeviceOsUpdateHistoryEntry> newHistoryEntries =

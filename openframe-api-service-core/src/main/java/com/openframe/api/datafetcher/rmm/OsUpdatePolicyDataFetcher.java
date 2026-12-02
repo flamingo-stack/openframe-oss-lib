@@ -7,6 +7,7 @@ import com.netflix.graphql.dgs.InputArgument;
 import com.openframe.api.dto.CountedGenericConnection;
 import com.openframe.api.dto.CountedGenericQueryResult;
 import com.openframe.api.dto.GenericEdge;
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyDeviceCounts;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyInput;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyResponse;
 import com.openframe.api.dto.shared.ConnectionArgs;
@@ -55,6 +56,11 @@ public class OsUpdatePolicyDataFetcher {
         CountedGenericQueryResult<Machine> assignableDevices =
                 osUpdatePolicyService.queryAssignableDevices(cursorPaginationCriteria, search, sort);
         return graphQLDeviceMapper.toDeviceConnection(assignableDevices);
+    }
+
+    @DgsQuery
+    public OsUpdatePolicyDeviceCounts osUpdatePolicyDeviceCounts(@InputArgument List<String> organizationIds) {
+        return osUpdatePolicyService.countDevices(organizationIds);
     }
 
     @DgsMutation
