@@ -12,7 +12,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
-import java.util.Optional;
 
 import static com.openframe.core.crypto.service.SecretPurpose.AGENT_REGISTRATION_SECRET;
 
@@ -40,14 +39,13 @@ public class AgentRegistrationSecretManagementService {
         secretProcessor.postProcessInitialSecretCreated(savedKey, secretKey);
     }
 
-    // The new secret is encrypted and saved before the old one is retired: if KMS or Mongo fails midway, the tenant
-    // keeps an active secret (at worst two, which the next rotation settles).
+    // The new secret is encrypted before the old one is retired, so a KMS failure leaves the old one active. Saving
+    // the new one last keeps at most one active secret; a failure in between leaves none, which startup heals (AC19).
     public AgentRegistrationSecret rotateSecret() {
-        Optional<AgentRegistrationSecret> previous = secretRepository.findByActiveTrue();
         String secretKey = secretGenerator.generate();
         AgentRegistrationSecret newSecret = newActiveSecret(secretKey);
+        secretRepository.findByActiveTrue().ifPresent(this::deactivate);
         AgentRegistrationSecret savedKey = secretRepository.save(newSecret);
-        previous.ifPresent(this::deactivate);
         log.info("Rotated agent registration key, new key ID: {}", savedKey.getId());
         return savedKey;
     }

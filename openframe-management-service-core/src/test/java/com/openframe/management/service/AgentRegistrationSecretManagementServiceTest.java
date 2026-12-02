@@ -13,6 +13,7 @@ import com.openframe.management.service.processor.AgentRegistrationSecretManagem
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 
 import java.security.GeneralSecurityException;
 import java.util.List;
@@ -25,6 +26,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.AdditionalAnswers.returnsFirstArg;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -133,7 +135,7 @@ class AgentRegistrationSecretManagementServiceTest {
     }
 
     @Test
-    void rotateSecret_keepsTheOldSecretActiveWhenTheNewOneCannotBeSaved() {
+    void rotateSecret_leavesNoActiveSecretWhenTheNewOneCannotBeSaved() {
         AgentRegistrationSecret old = activeSecret("old-key");
         when(repository.findByActiveTrue()).thenReturn(Optional.of(old));
         when(secretGenerator.generate()).thenReturn("new-key");
@@ -141,8 +143,33 @@ class AgentRegistrationSecretManagementServiceTest {
 
         assertThatThrownBy(service::rotateSecret).isInstanceOf(IllegalStateException.class);
 
-        assertThat(old.isActive()).isTrue();
-        verify(repository, never()).save(old);
+        assertThat(old.isActive()).isFalse();
+        verify(repository).save(old);
+    }
+
+    @Test
+    void rotateSecret_neverSavesTheNewSecretWhenTheOldOneCannotBeRetired() {
+        AgentRegistrationSecret old = activeSecret("old-key");
+        when(repository.findByActiveTrue()).thenReturn(Optional.of(old));
+        when(secretGenerator.generate()).thenReturn("new-key");
+        when(repository.save(old)).thenThrow(new IllegalStateException("mongo down"));
+
+        assertThatThrownBy(service::rotateSecret).isInstanceOf(IllegalStateException.class);
+
+        verify(repository, never()).save(argThat(secret -> secret != old));
+    }
+
+    @Test
+    void rotateSecret_retiresTheOldSecretBeforeSavingTheNewOne() {
+        AgentRegistrationSecret old = activeSecret("old-key");
+        when(repository.findByActiveTrue()).thenReturn(Optional.of(old));
+        when(secretGenerator.generate()).thenReturn("new-key");
+
+        AgentRegistrationSecret rotated = service.rotateSecret();
+
+        InOrder order = inOrder(repository);
+        order.verify(repository).save(old);
+        order.verify(repository).save(rotated);
     }
 
     @Test
