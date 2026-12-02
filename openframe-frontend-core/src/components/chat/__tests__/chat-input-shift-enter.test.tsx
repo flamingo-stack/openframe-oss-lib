@@ -91,6 +91,29 @@ describe('ChatInput Shift+Enter', () => {
     expect(editor.scrollTop).toBe(400);
   });
 
+  it('scrolls again on each further Shift+Enter at the end, where the placeholder is already there', () => {
+    const { editor, shiftEnter } = setup('a long draft');
+    // Each line feed grows the content by a line, as a laid-out box would.
+    Object.defineProperty(editor, 'scrollHeight', {
+      configurable: true,
+      get: () => 200 + 24 * (editor.textContent?.split('\n').length ?? 1),
+    });
+    caretInText(editor);
+    shiftEnter();
+    expect(editor.scrollTop).toBe(editor.scrollHeight);
+    shiftEnter();
+    expect(editor.innerHTML).toBe('a long draft\n\n<br>');
+    expect(editor.scrollTop).toBe(editor.scrollHeight);
+  });
+
+  it('does not scroll for a line feed in the middle of the text', () => {
+    const { editor, shiftEnter } = setup('ab');
+    Object.defineProperty(editor, 'scrollHeight', { configurable: true, value: 400 });
+    caretInText(editor, 1);
+    shiftEnter();
+    expect(editor.scrollTop).toBe(0);
+  });
+
   it('sends what was typed on both lines, with nothing from the placeholder', () => {
     const { onSend, editor, shiftEnter } = setup('QA first line');
     caretInText(editor);

@@ -162,6 +162,12 @@ function placeCaretAtOffset(el: HTMLElement, offset: number): void {
   sel.addRange(range);
 }
 
+function skipEmptyText(from: ChildNode | null): ChildNode | null {
+  let node = from;
+  while (node?.nodeType === Node.TEXT_NODE && !node.textContent) node = node.nextSibling;
+  return node;
+}
+
 /** Insert plain text at the caret as a real text node (paste / Shift+Enter), with the line placeholder when it
  *  ends the content in a newline. An existing `<br>` counts as content after it, so they never stack (each would
  *  draw a blank line of its own). */
@@ -173,12 +179,12 @@ function insertTextAtCaret(text: string): void {
   const tn = document.createTextNode(text);
   range.insertNode(tn);
   // Inserting at the end of a text node splits it, leaving an empty node after the insert.
-  let next = tn.nextSibling;
-  while (next?.nodeType === Node.TEXT_NODE && !next.textContent) next = next.nextSibling;
-  if (needsLinePlaceholder(text) && !next) {
-    tn.after(document.createElement('br'));
+  const next = skipEmptyText(tn.nextSibling);
+  const endsContent = !skipEmptyText(next?.nodeName === 'BR' ? next.nextSibling : next);
+  if (needsLinePlaceholder(text) && endsContent) {
+    if (!next) tn.after(document.createElement('br'));
     // Moving the caret from code scrolls nothing (Chromium), and in a box at its height cap the new last line sits
-    // below the fold.
+    // below the fold, whether the placeholder was just added or was already there.
     const box = tn.parentElement;
     if (box) box.scrollTop = box.scrollHeight;
   }
