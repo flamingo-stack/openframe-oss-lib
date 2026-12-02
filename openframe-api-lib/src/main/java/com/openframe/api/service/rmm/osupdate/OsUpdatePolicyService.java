@@ -22,6 +22,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.util.CollectionUtils;
 
 import java.time.Instant;
 import java.util.HashMap;
@@ -69,7 +70,8 @@ public class OsUpdatePolicyService {
     public CountedGenericQueryResult<Machine> queryAssignableDevices(CursorPaginationCriteria cursorPaginationCriteria,
                                                                      String search, SortInput sortInput) {
         String tenantId = tenantIdProvider.getTenantId();
-        List<DeviceOsState> deviceOsStates = deviceOsStateRepository.findByTenantId(tenantId);
+        List<DeviceOsState> deviceOsStates =
+                deviceOsStateRepository.findByTenantIdAndPlatform(tenantId, OsPlatform.WINDOWS);
         List<OsUpdatePolicy> osUpdatePolicies = findPolicies();
         List<String> assignableMachineIds =
                 osUpdatePolicyDeviceChecker.selectAssignableMachineIds(deviceOsStates, osUpdatePolicies);
@@ -192,14 +194,15 @@ public class OsUpdatePolicyService {
                 osUpdatePolicyInput, otherOsUpdatePolicies, addedMachineIds, addedMachines, addedDeviceOsStates);
     }
 
-    // WARNING: only devices that are not deleted: the device listing drops the deleted ones, and the counts must
-    // match the lists they stand next to. No organization = the devices of every organization.
+    // WARNING: deleted devices are not filtered out here: deleting a device removes its OS state
+    // (DeletedMachineCleanup). No organization = the devices of every organization.
     private List<DeviceOsState> findWindowsDeviceOsStates(List<String> organizationIds) {
         String tenantId = tenantIdProvider.getTenantId();
-        List<String> organizationIdsOrEvery = organizationIds == null ? List.of() : organizationIds;
-        List<String> existingMachineIds = deviceService.findDeviceIdsOfOrganizations(organizationIdsOrEvery);
-        return deviceOsStateRepository.findByTenantIdAndPlatformAndMachineIdIn(
-                tenantId, OsPlatform.WINDOWS, existingMachineIds);
+        if (CollectionUtils.isEmpty(organizationIds)) {
+            return deviceOsStateRepository.findByTenantIdAndPlatform(tenantId, OsPlatform.WINDOWS);
+        }
+        return deviceOsStateRepository.findByTenantIdAndPlatformAndOrganizationIdIn(
+                tenantId, OsPlatform.WINDOWS, organizationIds);
     }
 
     private static boolean isEnabledPolicy(OsUpdatePolicy osUpdatePolicy) {

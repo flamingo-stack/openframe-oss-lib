@@ -114,7 +114,6 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
         saveOsState(SECOND_MACHINE_ID, TENANT_ID, "WINDOWS", "MANAGEABLE");
         saveOsState(THIRD_MACHINE_ID, TENANT_ID, "WINDOWS", "MANAGEABLE");
         saveOsState(MAC_MACHINE_ID, TENANT_ID, "MACOS", "MANAGEABLE");
-        saveOsState(DELETED_MACHINE_ID, TENANT_ID, "WINDOWS", "MANAGEABLE");
         saveOsState(OTHER_TENANT_MACHINE_ID, "tenant-b", "WINDOWS", "MANAGEABLE");
         saveOsState(NOT_MANAGEABLE_MACHINE_ID, TENANT_ID, "WINDOWS", "NOT_MANAGEABLE");
     }
@@ -496,8 +495,9 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
     }
 
     private void moveToOrganization(String organizationId, String... machineIds) {
-        mongoTemplate.getCollection(MACHINES).updateMany(Filters.in("machineId", machineIds),
-                new Document("$set", new Document("organizationId", organizationId)));
+        Document inOrganization = new Document("$set", new Document("organizationId", organizationId));
+        mongoTemplate.getCollection(MACHINES).updateMany(Filters.in("machineId", machineIds), inOrganization);
+        mongoTemplate.getCollection(OS_STATES).updateMany(Filters.in("machineId", machineIds), inOrganization);
     }
 
     private Map<String, Object> create(Map<String, Object> input) {

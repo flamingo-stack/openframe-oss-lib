@@ -559,6 +559,7 @@ class OsUpdateReadRepositoriesIT extends BaseMongoIntegrationTest {
         List<Document> osUpdateIndexes = indexes("os_updates");
         List<Document> pendingIndexes = indexes("device_os_pending_updates");
         List<Document> historyIndexes = indexes("device_os_update_history");
+        List<Document> stateIndexes = indexes("device_os_states");
 
         // verifications
         assertThat(osUpdateIndexes)
@@ -574,6 +575,9 @@ class OsUpdateReadRepositoriesIT extends BaseMongoIntegrationTest {
                 .extracting(index -> index.getString("name"), index -> index.get("key", Document.class).toJson())
                 .contains(tuple("tenant_identifier_installed",
                         "{\"tenantId\": 1, \"identifier\": 1, \"installedAt\": -1}"));
+        assertThat(stateIndexes)
+                .extracting(index -> index.getString("name"), index -> index.get("key", Document.class).toJson())
+                .contains(tuple("tenant_organization", "{\"tenantId\": 1, \"organizationId\": 1}"));
     }
 
     private List<Document> indexes(String collection) {

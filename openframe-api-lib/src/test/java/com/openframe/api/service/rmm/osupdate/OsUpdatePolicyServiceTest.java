@@ -243,7 +243,7 @@ class OsUpdatePolicyServiceTest {
         CursorPaginationCriteria cursorPaginationCriteria = CursorPaginationCriteria.builder().limit(20).build();
         SortInput sortInput = new SortInput();
         CountedGenericQueryResult<Machine> devices = CountedGenericQueryResult.<Machine>builder().build();
-        when(deviceOsStateRepository.findByTenantId(TENANT_ID)).thenReturn(deviceOsStates);
+        when(deviceOsStateRepository.findByTenantIdAndPlatform(TENANT_ID, OsPlatform.WINDOWS)).thenReturn(deviceOsStates);
         when(osUpdatePolicyDeviceChecker.selectAssignableMachineIds(deviceOsStates, List.of(laptopsPolicy, kiosksPolicy)))
                 .thenReturn(assignableMachineIds);
         when(deviceService.queryDevicesAmong(assignableMachineIds, null, cursorPaginationCriteria, "host", sortInput))
@@ -269,12 +269,9 @@ class OsUpdatePolicyServiceTest {
                 deviceOsState("machine-1", OsPlatform.WINDOWS), deviceOsState("machine-2", OsPlatform.WINDOWS),
                 deviceOsState("machine-3", OsPlatform.WINDOWS), deviceOsState("machine-4", OsPlatform.WINDOWS),
                 deviceOsState("machine-5", OsPlatform.WINDOWS));
-        List<String> existingMachineIds = List.of(
-                "machine-1", "machine-2", "machine-3", "machine-4", "machine-5", "machine-mac");
         when(osUpdatePolicyRepository.findByTenantIdOrderByCreatedAtAsc(TENANT_ID)).thenReturn(osUpdatePolicies);
-        when(deviceService.findDeviceIdsOfOrganizations(List.of())).thenReturn(existingMachineIds);
-        when(deviceOsStateRepository.findByTenantIdAndPlatformAndMachineIdIn(
-                TENANT_ID, OsPlatform.WINDOWS, existingMachineIds)).thenReturn(windowsDeviceOsStates);
+        when(deviceOsStateRepository.findByTenantIdAndPlatform(TENANT_ID, OsPlatform.WINDOWS))
+                .thenReturn(windowsDeviceOsStates);
         when(osUpdatePolicyDeviceChecker.selectAssignableMachineIds(windowsDeviceOsStates, osUpdatePolicies))
                 .thenReturn(List.of("machine-3", "machine-5"));
         OsUpdatePolicyDeviceCounts expectedDeviceCounts = OsUpdatePolicyDeviceCounts.builder()
@@ -294,6 +291,7 @@ class OsUpdatePolicyServiceTest {
         int countedInOnePlace = deviceCounts.getEnabledPolicyDeviceCount() + deviceCounts.getDisabledPolicyDeviceCount()
                 + deviceCounts.getNoPolicyDeviceCount() + deviceCounts.getNotManageableDeviceCount();
         assertThat(countedInOnePlace).isEqualTo(deviceCounts.getDeviceCount());
+        verify(deviceService, never()).findDeviceIdsOfOrganizations(any());
     }
 
     @Test
@@ -305,10 +303,8 @@ class OsUpdatePolicyServiceTest {
         DeviceOsState ofTheLaptopsPolicy = deviceOsState("machine-2", OsPlatform.WINDOWS);
         DeviceOsState inNoPolicy = deviceOsState("machine-3", OsPlatform.WINDOWS);
         List<DeviceOsState> deviceOsStatesOfTheOrganization = List.of(ofTheLaptopsPolicy, inNoPolicy);
-        List<String> machineIdsOfTheOrganization = List.of("machine-2", "machine-3", "machine-without-os-report");
-        when(deviceService.findDeviceIdsOfOrganizations(organizationIds)).thenReturn(machineIdsOfTheOrganization);
-        when(deviceOsStateRepository.findByTenantIdAndPlatformAndMachineIdIn(
-                TENANT_ID, OsPlatform.WINDOWS, machineIdsOfTheOrganization))
+        when(deviceOsStateRepository.findByTenantIdAndPlatformAndOrganizationIdIn(
+                TENANT_ID, OsPlatform.WINDOWS, organizationIds))
                 .thenReturn(deviceOsStatesOfTheOrganization);
         when(osUpdatePolicyDeviceChecker.selectAssignableMachineIds(
                 deviceOsStatesOfTheOrganization, List.of(laptopsPolicy, kiosksPolicy)))
@@ -325,16 +321,14 @@ class OsUpdatePolicyServiceTest {
 
         // verifications
         assertThat(deviceCounts).isEqualTo(expectedDeviceCounts);
+        verify(deviceService, never()).findDeviceIdsOfOrganizations(any());
     }
 
     @Test
     void countDevices_noDeviceReportedItsOs_everyCountZero() {
         // setup
         laptopsPolicy.setEnabled(true);
-        List<String> existingMachineIds = List.of("machine-2");
-        when(deviceService.findDeviceIdsOfOrganizations(List.of())).thenReturn(existingMachineIds);
-        when(deviceOsStateRepository.findByTenantIdAndPlatformAndMachineIdIn(
-                TENANT_ID, OsPlatform.WINDOWS, existingMachineIds)).thenReturn(List.of());
+        when(deviceOsStateRepository.findByTenantIdAndPlatform(TENANT_ID, OsPlatform.WINDOWS)).thenReturn(List.of());
 
         // execution
         OsUpdatePolicyDeviceCounts deviceCounts = osUpdatePolicyService.countDevices(null);

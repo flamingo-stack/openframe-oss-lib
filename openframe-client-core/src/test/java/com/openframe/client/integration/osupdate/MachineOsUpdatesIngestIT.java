@@ -85,6 +85,7 @@ class MachineOsUpdatesIngestIT extends BaseOsReportIngestIT {
 
     private static final String OTHER_TENANT_ID = "tenant-b";
     private static final String OWN_MACHINES = "os-ingest-";
+    private static final String ORGANIZATION_ID = "org-1";
 
     private static final String MAC_UPDATES_AVAILABLE = "macos-updates-available";
     private static final String MAC_UPDATES_UNREADABLE = "macos-updates-unreadable";
@@ -195,6 +196,7 @@ class MachineOsUpdatesIngestIT extends BaseOsReportIngestIT {
         assertThat(osState)
                 .containsEntry("tenantId", TENANT_ID)
                 .containsEntry("machineId", machineId)
+                .containsEntry("organizationId", ORGANIZATION_ID)
                 .containsEntry("platform", "WINDOWS")
                 .containsEntry("osVersion", "11 24H2")
                 .containsEntry("osBuild", "26100.4061")
@@ -1478,6 +1480,7 @@ class MachineOsUpdatesIngestIT extends BaseOsReportIngestIT {
         machine.setMachineId(machineId);
         machine.setTenantId(tenantId);
         machine.setStatus(status);
+        machine.setOrganizationId(ORGANIZATION_ID);
         machine.setHostname("host-" + machineId);
         mongoTemplate.save(machine);
     }
