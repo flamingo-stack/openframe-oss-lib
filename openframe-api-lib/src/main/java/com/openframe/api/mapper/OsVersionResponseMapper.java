@@ -71,8 +71,6 @@ public class OsVersionResponseMapper {
                 .build();
     }
 
-    // The name most devices run first, the same number of devices by name. A device without a product name adds
-    // nothing.
     private static List<String> toOsProductNames(List<OsVersionProductNameCount> osVersionProductNameCounts) {
         Map<String, Long> deviceCountByOsProductName = osVersionProductNameCounts.stream()
                 .filter(osVersionProductNameCount -> isNotBlank(osVersionProductNameCount.getOsProductName()))

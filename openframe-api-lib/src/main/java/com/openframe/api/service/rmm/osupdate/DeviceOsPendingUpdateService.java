@@ -75,8 +75,6 @@ public class DeviceOsPendingUpdateService {
                 platform, identifiers, manageableScopeMachineIds, tenantId);
     }
 
-    // Of the failed installs, the ones whose update the device still lists as pending. Devices we cannot manage
-    // are not counted.
     public List<OsUpdateDeviceCount> countStillPendingDevicesByIdentifier(
             OsPlatform platform, List<FailedOsUpdateInstall> failedOsUpdateInstalls) {
         List<String> listedNotManageableMachineIds = deviceOsStateService.listNotManageableMachineIds();

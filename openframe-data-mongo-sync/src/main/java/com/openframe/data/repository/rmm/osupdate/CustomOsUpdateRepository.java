@@ -18,10 +18,8 @@ public interface CustomOsUpdateRepository {
 
     long count(String tenantId, OsUpdateFilter filter);
 
-    // The updates of the filter without its classifications, by classification.
     List<OsUpdateOptionCount> countByClassification(String tenantId, OsUpdateFilter filter);
 
-    // The updates of the filter without its severities, by severity.
     List<OsUpdateOptionCount> countBySeverity(String tenantId, OsUpdateFilter filter);
 
     // Never enriched or enriched before the given time, by id ascending; afterId null = from the first.

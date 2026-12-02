@@ -62,8 +62,7 @@ public class OsUpdateService {
                 : new OsUpdateDeviceScope(deviceService.findDeviceIdsOfOrganizations(organizationIds));
     }
 
-    // A scope of some devices: only the updates pending on or installed by them. No sort or a field the list
-    // cannot sort by = the latest first seen first.
+    // A scope of some devices: only the updates pending on or installed by them.
     public GenericQueryResult<OsUpdateResponse> listOsUpdates(OsUpdateFilter osUpdateFilter,
                                                               OsUpdateDeviceScope osUpdateDeviceScope,
                                                               SortInput sortInput,

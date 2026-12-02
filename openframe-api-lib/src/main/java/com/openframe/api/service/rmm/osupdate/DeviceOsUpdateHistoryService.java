@@ -55,7 +55,7 @@ public class DeviceOsUpdateHistoryService {
                         identifiers, scopeMachineIds, tenantId);
     }
 
-    // A device whose latest install of the update failed or was aborted. scopeMachineIds null = every device.
+    // scopeMachineIds null = every device.
     public List<FailedOsUpdateInstall> listFailedInstalls(List<String> identifiers, List<String> scopeMachineIds) {
         String tenantId = tenantIdProvider.getTenantId();
         return scopeMachineIds == null

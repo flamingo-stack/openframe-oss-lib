@@ -12,7 +12,7 @@ import org.springframework.data.annotation.Id;
 @AllArgsConstructor
 public class OsUpdateOptionCount {
 
-    // The key the aggregation groups by. Null = the updates that have no value.
+    // Null = the updates that have no value.
     @Id
     private String value;
     private long updateCount;

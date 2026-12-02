@@ -5,7 +5,6 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-// A device whose latest install of the update failed.
 @Data
 @Builder
 @NoArgsConstructor

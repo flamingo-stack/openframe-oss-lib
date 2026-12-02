@@ -18,7 +18,6 @@ public class OsUpdateFilter {
     OsPlatform platform;
     List<OsUpdateClassification> classifications;
     List<OsUpdateSeverity> severities;
-    // true = the updates the vendor gave no severity match too.
     boolean withoutSeverity;
     String search;
     // null = every update; empty = none

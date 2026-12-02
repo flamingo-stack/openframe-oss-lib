@@ -76,8 +76,6 @@ public class OsUpdatePolicyService {
         return deviceService.queryDevicesAmong(assignableMachineIds, null, cursorPaginationCriteria, search, sortInput);
     }
 
-    // Counts the Windows devices that reported their OS, each once: with its policy if a policy names it,
-    // otherwise as a device a policy can take or as one it cannot. No organization = every device.
     public OsUpdatePolicyDeviceCounts countDevices(List<String> organizationIds) {
         List<DeviceOsState> windowsDeviceOsStates = findWindowsDeviceOsStates(organizationIds);
         List<OsUpdatePolicy> osUpdatePolicies = findPolicies();

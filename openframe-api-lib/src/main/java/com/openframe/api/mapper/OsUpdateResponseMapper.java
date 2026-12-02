@@ -52,8 +52,8 @@ public class OsUpdateResponseMapper {
                 .build();
     }
 
-    // Every value of a field is an option, the ones no update has too. WARNING: a severity option carries the
-    // name of the stored severity, and the client sends it back as OsUpdateSeverityFilter: the names must match.
+    // WARNING: a severity option carries the name of the stored severity, and the client sends it back as
+    // OsUpdateSeverityFilter: the names must match.
     public OsUpdateFilters toOsUpdateFilters(List<OsUpdateOptionCount> classificationCounts,
                                              List<OsUpdateOptionCount> severityCounts, long filteredCount) {
         Map<String, Long> updateCountByClassification = toUpdateCountByValue(classificationCounts);
