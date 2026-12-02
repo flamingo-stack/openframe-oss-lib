@@ -38,13 +38,13 @@ const SelectTrigger = forwardRef<
     error?: string;
     /**
      * `cell`: the trigger for a table cell, 32px tall with the body's smaller type and no fill until hovered, so it sits
-     * inside a 48px row (a form's trigger is 48px, the whole row). Default `field`.
+     * inside a 48px row (a form's trigger is 48px, the whole row). Default `field`. `Input` takes the same.
      */
-    size?: 'field' | 'cell';
+    density?: 'field' | 'cell';
   }
 >((allProps, ref) => {
-  const { className, children, invalid, label, labelVariant, error, size = 'field', ...props } = allProps;
-  const cell = size === 'cell';
+  const { className, children, invalid, label, labelVariant, error, density = 'field', ...props } = allProps;
+  const cell = density === 'cell';
   // Wired for a message even while `error` is undefined — see `FieldWrapper.errorSlot`.
   const errorSlot = 'error' in allProps;
   const isInvalid = invalid || !!error;

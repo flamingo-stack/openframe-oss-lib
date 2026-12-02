@@ -1,13 +1,14 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { Input } from '../components/ui/input';
 import { Select, SelectTrigger, SelectValue } from '../components/ui/select';
 
-/** A table cell's select fits its row: 32px, the smaller type, no fill or border until hovered. */
-describe('SelectTrigger size="cell"', () => {
-  it('draws a 32px borderless trigger with the small type, and the form trigger keeps 48px', () => {
+/** A table cell's select and field fit their row: 32px, the smaller type, no fill or border until hovered. */
+describe('density="cell"', () => {
+  it('draws a 32px borderless select trigger with the small type, and the form trigger keeps 48px', () => {
     const { rerender } = render(
       <Select value="a">
-        <SelectTrigger size="cell" aria-label="Model">
+        <SelectTrigger density="cell" aria-label="Model">
           <SelectValue />
         </SelectTrigger>
       </Select>,
@@ -28,5 +29,10 @@ describe('SelectTrigger size="cell"', () => {
     const field = screen.getByRole('combobox', { name: 'Model' }).className;
     expect(field).toContain('md:h-12');
     expect(field).toContain('text-h4');
+  });
+
+  it('draws an input in the small type', () => {
+    render(<Input density="cell" aria-label="Claims" defaultValue="2" />);
+    expect(screen.getByRole('textbox', { name: 'Claims' }).className).toContain('text-h6');
   });
 });
