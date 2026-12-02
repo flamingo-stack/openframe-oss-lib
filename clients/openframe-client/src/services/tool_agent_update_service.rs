@@ -3,7 +3,7 @@ use crate::models::tool_agent_update_message::{AssetUpdate, ToolAgentUpdateMessa
 use crate::models::{Installation, InstalledAsset, InstalledTool, ToolRecordState};
 use crate::platform::{
     binary_writer, clear_aside_binary, detect_actual_installation, needs_migration, os_version,
-    run_migration, run_update, system_service, DirectoryManager, ToolUpdaterDeps,
+    run_migration, run_update, DirectoryManager, ToolUpdaterDeps,
 };
 use crate::services::agent_configuration_service::AgentConfigurationService;
 use crate::services::tool_ops::ToolOpGuard;
@@ -19,7 +19,7 @@ use anyhow::{Context, Result};
 use bytes::Bytes;
 use std::cmp::Ordering;
 use std::path::PathBuf;
-use tracing::{error, info, warn};
+use tracing::{info, warn};
 
 struct FetchedAsset<'a> {
     asset_id: &'a str,
@@ -129,16 +129,7 @@ impl ToolAgentUpdateService {
         if needs_repair {
             installed_tool.state = ToolRecordState::Installing;
             if binary_missing && !was_installing {
-                if let Err(e) = self
-                    .installed_tools_service
-                    .set_state(tool_agent_id, ToolRecordState::Installing)
-                    .await
-                {
-                    warn!(
-                        "Failed to mark tool {} as installing before repair: {:#}",
-                        tool_agent_id, e
-                    );
-                }
+                self.mark_installing(tool_agent_id).await;
             }
         }
 
@@ -290,6 +281,7 @@ impl ToolAgentUpdateService {
             return Ok(());
         }
 
+        let mut restart_result = Ok(());
         let asset_result = if let Some(e) = repair_asset_error {
             Err(e)
         } else {
@@ -313,12 +305,17 @@ impl ToolAgentUpdateService {
 
             match &installed_tool.installation {
                 Installation::Service { service_name, .. } => {
-                    if let Err(e) = self
-                        .restart_service_after_assets(installed_tool, service_name)
+                    info!(tool_id = %tool_agent_id, service = %service_name, "Restarting service tool after asset updates");
+                    restart_result = self
+                        .tool_kill_service
+                        .start_service_tool(installed_tool, service_name)
                         .await
-                    {
-                        return asset_result.and(Err(e));
-                    }
+                        .with_context(|| {
+                            format!(
+                                "Service {} could not be restarted after asset updates",
+                                service_name
+                            )
+                        });
                 }
                 #[cfg(target_os = "macos")]
                 Installation::GuiApp { .. } => {
@@ -336,8 +333,10 @@ impl ToolAgentUpdateService {
             asset_result
         };
 
-        // The assets on disk still run the repaired tool; a missing one keeps the record Installing for another repair.
-        if asset_result.is_err()
+        // A service left down or a missing asset keeps the record Installing for another repair; otherwise the assets on disk still run the repaired tool.
+        if restart_result.is_err() {
+            self.mark_installing(tool_agent_id).await;
+        } else if asset_result.is_err()
             && needs_repair
             && self
                 .command_params_resolver
@@ -348,7 +347,25 @@ impl ToolAgentUpdateService {
             self.mark_repaired(tool_agent_id).await;
         }
 
-        asset_result
+        match (asset_result, restart_result) {
+            (Err(asset_err), Err(restart_err)) => {
+                Err(anyhow::anyhow!("{:#}; {:#}", asset_err, restart_err))
+            }
+            (asset_result, restart_result) => asset_result.and(restart_result),
+        }
+    }
+
+    async fn mark_installing(&self, tool_agent_id: &str) {
+        if let Err(e) = self
+            .installed_tools_service
+            .set_state(tool_agent_id, ToolRecordState::Installing)
+            .await
+        {
+            warn!(
+                "Failed to mark tool {} as installing: {:#}",
+                tool_agent_id, e
+            );
+        }
     }
 
     async fn mark_repaired(&self, tool_agent_id: &str) {
@@ -362,47 +379,6 @@ impl ToolAgentUpdateService {
                 tool_agent_id, e
             );
         }
-    }
-
-    async fn restart_service_after_assets(
-        &self,
-        installed_tool: &InstalledTool,
-        service_name: &str,
-    ) -> Result<()> {
-        let tool_agent_id = &installed_tool.tool_agent_id;
-        info!(tool_id = %tool_agent_id, service = %service_name, "Restarting service tool after asset updates");
-
-        let Err(e) = system_service::start_service(service_name).await else {
-            return Ok(());
-        };
-        if self
-            .tool_kill_service
-            .is_installed_tool_running(installed_tool)
-            .await
-        {
-            info!(tool_id = %tool_agent_id, service = %service_name, "start_service failed but the service tool is running: {:#}", e);
-            return Ok(());
-        }
-
-        error!(
-            tool_id = %tool_agent_id, service = %service_name,
-            "Service tool could not be restarted after asset updates - leaving it Installing for a repair by the next update: {:#}",
-            e
-        );
-        if let Err(state_err) = self
-            .installed_tools_service
-            .set_state(tool_agent_id, ToolRecordState::Installing)
-            .await
-        {
-            warn!(
-                "Failed to mark tool {} as installing after the failed restart: {:#}",
-                tool_agent_id, state_err
-            );
-        }
-        Err(e.context(format!(
-            "Service {} could not be restarted after asset updates",
-            service_name
-        )))
     }
 
     async fn do_tool_update(

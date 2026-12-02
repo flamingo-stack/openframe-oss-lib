@@ -97,6 +97,19 @@ impl ToolKillService {
             .unwrap_or(false)
     }
 
+    pub async fn start_service_tool(&self, tool: &InstalledTool, service_name: &str) -> Result<()> {
+        let Err(e) = system_service::start_service(service_name).await else {
+            return Ok(());
+        };
+        // A wedged SCM or the OS supervisor can fail the call although the service did come up; the process scan needs no SCM.
+        if self.is_installed_tool_running(tool).await {
+            warn!(tool_id = %tool.tool_agent_id, "start_service failed but {service_name} is running — treating as started: {e:#}");
+            return Ok(());
+        }
+        warn!(tool_id = %tool.tool_agent_id, "start_service failed for {service_name}, retrying once: {e:#}");
+        system_service::start_service(service_name).await
+    }
+
     /// Stop every process running from `target` (see [`runs_from`]), with retries and verification.
     async fn stop_processes_running_from(&self, target: PathBuf, description: &str) -> Result<()> {
         info!("Attempting to stop {}", description);
