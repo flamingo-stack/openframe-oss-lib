@@ -17,6 +17,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.support.ServerWebExchangeUtils;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.mock.web.server.MockServerWebExchange;
 import org.springframework.web.server.ServerWebExchange;
@@ -45,7 +46,12 @@ class ToolApiWebSocketProxyUrlFilterTest {
             URI.create("ws://mesh.tenant-1.svc:8383/tenant-1/control.ashx?user=a&pass=b&key=1");
     private static final URI CLEAN_CONTROL_URI = URI.create("ws://mesh.tenant-1.svc:8383/tenant-1/control.ashx?key=1");
     private static final URI RESOLVED_RELAY_URI =
-            URI.create("ws://mesh.tenant-1.svc:8383/tenant-1/meshrelay.ashx?auth=c==&user=a&pass=b");
+            URI.create("ws://mesh.tenant-1.svc:8383/tenant-1/meshrelay.ashx?browser=1&p=1&nodeid=n&id=r&user=a&pass=b");
+    private static final URI CLEAN_RELAY_URI =
+            URI.create("ws://mesh.tenant-1.svc:8383/tenant-1/meshrelay.ashx?browser=1&p=1&nodeid=n&id=r");
+    private static final String WATCH_QUERY = "?browser=1&p=2&id=r.w.n";
+    private static final URI RESOLVED_WATCH_URI =
+            URI.create("ws://mesh.tenant-1.svc:8383/tenant-1/meshrelay.ashx" + WATCH_QUERY);
 
     @Mock private ReactiveIntegratedToolRepository toolRepository;
     @Mock private ToolUpstreamResolverRegistry upstreamRegistry;
@@ -75,6 +81,7 @@ class ToolApiWebSocketProxyUrlFilterTest {
         stubRouting(exchange, RESOLVED_CONTROL_URI);
         when(meshControlUpstreamAuth.appliesTo(CONTROL_PATH)).thenReturn(true);
         when(meshControlUpstreamAuth.withoutCredentialParams(RESOLVED_CONTROL_URI)).thenReturn(CLEAN_CONTROL_URI);
+        when(meshControlUpstreamAuth.signsIn(any(ServerHttpRequest.class))).thenReturn(true);
         when(meshControlUpstreamAuth.headerValue()).thenReturn(GATEWAY_HEADER_VALUE);
 
         // execution
@@ -90,11 +97,34 @@ class ToolApiWebSocketProxyUrlFilterTest {
     }
 
     @Test
-    void filter_relayPath_clientHeaderRemovedAndQueryUntouched() {
+    void filter_relayPathWithUpstreamAuth_headerReplacedAndCredentialParamsRemoved() {
         // setup
-        MockServerWebExchange exchange = exchange(RELAY_PATH + "?auth=c==&user=a&pass=b");
+        MockServerWebExchange exchange = exchange(RELAY_PATH + "?browser=1&p=1&nodeid=n&id=r&user=a&pass=b");
         stubRouting(exchange, RESOLVED_RELAY_URI);
-        when(meshControlUpstreamAuth.appliesTo(RELAY_PATH)).thenReturn(false);
+        when(meshControlUpstreamAuth.appliesTo(RELAY_PATH)).thenReturn(true);
+        when(meshControlUpstreamAuth.withoutCredentialParams(RESOLVED_RELAY_URI)).thenReturn(CLEAN_RELAY_URI);
+        when(meshControlUpstreamAuth.signsIn(any(ServerHttpRequest.class))).thenReturn(true);
+        when(meshControlUpstreamAuth.headerValue()).thenReturn(GATEWAY_HEADER_VALUE);
+
+        // execution
+        filter.filter(exchange, chain).block();
+
+        // verifications
+        verify(chain).filter(exchangeCaptor.capture());
+        ServerWebExchange forwarded = exchangeCaptor.getValue();
+        assertThat(forwarded.getRequest().getHeaders().get(MESH_AUTH_HEADER)).containsExactly(GATEWAY_HEADER_VALUE);
+        assertThat(exchange.getAttributes())
+                .containsEntry(ServerWebExchangeUtils.GATEWAY_REQUEST_URL_ATTR, CLEAN_RELAY_URI);
+    }
+
+    @Test
+    void filter_relayWatchLeg_clientHeaderRemovedAndNotSignedIn() {
+        // setup
+        MockServerWebExchange exchange = exchange(RELAY_PATH + WATCH_QUERY);
+        stubRouting(exchange, RESOLVED_WATCH_URI);
+        when(meshControlUpstreamAuth.appliesTo(RELAY_PATH)).thenReturn(true);
+        when(meshControlUpstreamAuth.withoutCredentialParams(RESOLVED_WATCH_URI)).thenReturn(RESOLVED_WATCH_URI);
+        when(meshControlUpstreamAuth.signsIn(any(ServerHttpRequest.class))).thenReturn(false);
 
         // execution
         filter.filter(exchange, chain).block();
@@ -104,9 +134,8 @@ class ToolApiWebSocketProxyUrlFilterTest {
         ServerWebExchange forwarded = exchangeCaptor.getValue();
         assertThat(forwarded.getRequest().getHeaders().get(MESH_AUTH_HEADER)).isNull();
         assertThat(exchange.getAttributes())
-                .containsEntry(ServerWebExchangeUtils.GATEWAY_REQUEST_URL_ATTR, RESOLVED_RELAY_URI);
+                .containsEntry(ServerWebExchangeUtils.GATEWAY_REQUEST_URL_ATTR, RESOLVED_WATCH_URI);
         verify(meshControlUpstreamAuth, never()).headerValue();
-        verify(meshControlUpstreamAuth, never()).withoutCredentialParams(RESOLVED_RELAY_URI);
     }
 
     @Test
@@ -115,6 +144,7 @@ class ToolApiWebSocketProxyUrlFilterTest {
         MockServerWebExchange exchange = exchange(CONTROL_PATH + "?user=a&pass=b&key=1");
         stubRouting(exchange, RESOLVED_CONTROL_URI);
         when(meshControlUpstreamAuth.appliesTo(CONTROL_PATH)).thenReturn(false);
+        when(meshControlUpstreamAuth.signsIn(any(ServerHttpRequest.class))).thenReturn(false);
 
         // execution
         filter.filter(exchange, chain).block();
@@ -137,6 +167,7 @@ class ToolApiWebSocketProxyUrlFilterTest {
         when(upstreamResolver.resolveWs(tool, exchange.getRequest(), ENDPOINT_PREFIX)).thenReturn(RESOLVED_RELAY_URI);
         when(apiKeyHeadersResolver.resolve(tool)).thenReturn(Map.of("X-Api-Key", "tool-key"));
         when(meshControlUpstreamAuth.appliesTo(RELAY_PATH)).thenReturn(false);
+        when(meshControlUpstreamAuth.signsIn(any(ServerHttpRequest.class))).thenReturn(false);
         when(chain.filter(any(ServerWebExchange.class))).thenReturn(Mono.empty());
 
         // execution
