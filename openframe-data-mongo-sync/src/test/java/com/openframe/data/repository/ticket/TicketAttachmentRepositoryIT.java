@@ -2,6 +2,7 @@ package com.openframe.data.repository.ticket;
 
 import com.openframe.data.document.ticket.TicketAttachment;
 import com.openframe.data.integration.BaseMongoIntegrationTest;
+import com.openframe.data.repository.ticket.CustomTicketAttachmentRepository.InsertionResult;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -50,6 +51,24 @@ class TicketAttachmentRepositoryIT extends BaseMongoIntegrationTest {
 
         // verifications
         assertThat(found).map(TicketAttachment::getId).contains(target.getId());
+    }
+
+    @Test
+    void insertIfAbsentWithResult_existingPath_returnsOriginalWithoutCountingAnInsertion() {
+        // setup
+        TicketAttachment original = attachment(TICKET_ID, PATH);
+        TicketAttachment retry = original.toBuilder().fileName("different-name").build();
+
+        // execution
+        InsertionResult first = repository.insertIfAbsentWithResult(original);
+        InsertionResult second = repository.insertIfAbsentWithResult(retry);
+
+        // verifications
+        assertThat(first.isInserted()).isTrue();
+        assertThat(second.isInserted()).isFalse();
+        assertThat(second.getAttachment()).isEqualTo(first.getAttachment());
+        assertThat(repository.findByTicketIdAndStoragePathFromPrimary(TICKET_ID, PATH))
+                .contains(first.getAttachment());
     }
 
     private static TicketAttachment attachment(String ticketId, String storagePath) {

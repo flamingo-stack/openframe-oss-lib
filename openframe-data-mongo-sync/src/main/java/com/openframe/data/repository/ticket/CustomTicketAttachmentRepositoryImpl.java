@@ -17,6 +17,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
+import static java.time.temporal.ChronoUnit.MILLIS;
 
 /** Atomically inserts ticket attachment metadata while preserving an existing copy on retry. */
 @RequiredArgsConstructor
@@ -27,6 +28,11 @@ public class CustomTicketAttachmentRepositoryImpl implements CustomTicketAttachm
 
     @Override
     public TicketAttachment insertIfAbsent(TicketAttachment attachment) {
+        return insertIfAbsentWithResult(attachment).getAttachment();
+    }
+
+    @Override
+    public InsertionResult insertIfAbsentWithResult(TicketAttachment attachment) {
         String tenantId = attachment.getTenantId();
         String storagePath = attachment.getStoragePath();
         Query query = Query.query(Criteria.where(Fields.tenantId).is(tenantId)
@@ -34,25 +40,30 @@ public class CustomTicketAttachmentRepositoryImpl implements CustomTicketAttachm
                 .and(Fields.storagePath).is(storagePath));
         String identity = tenantId + "/" + storagePath;
         String id = UUID.nameUUIDFromBytes(identity.getBytes(UTF_8)).toString();
+        Instant uploadedAt = Instant.now().truncatedTo(MILLIS);
         Update update = new Update()
                 .setOnInsert(DOCUMENT_ID, id)
                 .setOnInsert(Fields.fileName, attachment.getFileName())
                 .setOnInsert(Fields.contentType, attachment.getContentType())
                 .setOnInsert(Fields.fileSize, attachment.getFileSize())
                 .setOnInsert(Fields.uploadedBy, attachment.getUploadedBy())
-                .setOnInsert(Fields.uploadedAt, Instant.now());
+                .setOnInsert(Fields.uploadedAt, uploadedAt);
 
+        TicketAttachment existing = findOrInsert(query, update);
+        if (existing != null) {
+            return new InsertionResult(existing, false);
+        }
+        TicketAttachment inserted = attachment.toBuilder().id(id).uploadedAt(uploadedAt).build();
+        return new InsertionResult(inserted, true);
+    }
+
+    private TicketAttachment findOrInsert(Query query, Update update) {
+        FindAndModifyOptions options = FindAndModifyOptions.options().upsert(true);
         try {
-            return upsertCopy(query, update);
+            return mongoTemplate.findAndModify(query, update, options, TicketAttachment.class);
         } catch (DuplicateKeyException exception) {
             return findConcurrentCopy(query, exception);
         }
-    }
-
-    private TicketAttachment upsertCopy(Query query, Update update) {
-        FindAndModifyOptions options = FindAndModifyOptions.options().upsert(true).returnNew(true);
-        return Optional.ofNullable(mongoTemplate.findAndModify(query, update, options, TicketAttachment.class))
-                .orElseThrow(() -> new IllegalStateException("Ticket attachment was not saved"));
     }
 
     private TicketAttachment findConcurrentCopy(Query query, DuplicateKeyException exception) {
