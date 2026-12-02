@@ -1,6 +1,5 @@
 use crate::config::service_stop::TOOL_RESTART_TIMEOUT_SECS;
 use crate::models::{Installation, InstalledTool};
-use crate::platform::system_service;
 use crate::services::tool_ops::ToolOps;
 use crate::services::tool_run_manager::ToolRunManager;
 use crate::services::InstalledToolsService;
@@ -102,7 +101,11 @@ impl ToolRestartService {
         if stopped.is_err() {
             if let Installation::Service { service_name, .. } = &tool.installation {
                 // The failed stop may have ended the service with its restart actions off
-                if let Err(e) = system_service::start_service(service_name).await {
+                if let Err(e) = self
+                    .tool_kill_service
+                    .start_service_tool(tool, service_name)
+                    .await
+                {
                     warn!(service_name = %service_name, "Failed to start service after a failed stop: {e:#}");
                 }
             }
