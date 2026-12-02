@@ -1,7 +1,8 @@
 /**
  * The OpenFrame uploader's states: a checked file asks the host for an upload URL, goes up with progress, waits on the
  * server's status and ends ready, blocked or failed; refusals never reach the host; remove cancels and drops the draft
- * on the server; send takes the ready files; a failed send brings them back, refused where the server named them.
+ * on the server; send takes the ready files; a failed send brings them back, refused where the server named them, with
+ * the server's notice on a refusal of the whole message. The chat limit counts the server's count of the whole chat.
  */
 
 import { act, renderHook, waitFor } from '@testing-library/react';
@@ -16,7 +17,7 @@ import {
   OpenFrameAttachmentUploadError,
 } from '../../../../chat-protocol/attachment-uploader';
 import { putFileWithProgress } from '../../../../utils/put-file-with-progress';
-import { useOpenFrameAttachmentUploads } from '../use-openframe-attachment-uploads';
+import { type OpenFrameAttachmentUploads, useOpenFrameAttachmentUploads } from '../use-openframe-attachment-uploads';
 
 vi.mock('../../../../utils/put-file-with-progress', () => ({ putFileWithProgress: vi.fn() }));
 const put = vi.mocked(putFileWithProgress);
@@ -28,6 +29,8 @@ const EXE = new Uint8Array([0x4d, 0x5a, 0x90, 0, 3, 0, 0, 0, 4, 0, 0, 0, 0xff, 0
 
 const png = (name = 'shot.png') => new File([PNG], name, { type: 'image/png' });
 const text = (name = 'notes.txt') => new File(['hello'], name, { type: 'text/plain' });
+/** A file a send carried, by its server id. */
+const sent = (id: string) => ({ id, name: `${id}.txt`, mediaType: 'text/plain' });
 
 /** A host uploader whose statuses the test sets per server id. */
 function fakeUploader() {
@@ -129,6 +132,22 @@ describe('useOpenFrameAttachmentUploads', () => {
     act(() => result.current.addFiles([text()]));
     await waitFor(() => expect(result.current.items[0]).toMatchObject({ state: 'ready', tokenEstimate: 9 }));
     expect(uploader.getStatuses).not.toHaveBeenCalled();
+  });
+
+  it('complete answers scanning: the tile scans, Send waits, and the status read runs until ready', async () => {
+    const { uploader, setStatus } = fakeUploader();
+    uploader.completeUpload.mockResolvedValue({ attachmentId: 'att_1', state: 'scanning' });
+    setStatus({ attachmentId: 'att_1', state: 'scanning' });
+    const { result } = setup(uploader);
+    act(() => result.current.addFiles([text()]));
+    await waitFor(() => expect(result.current.items[0]?.state).toBe('scanning'));
+    expect(result.current.pending).toBe(true);
+    await waitFor(() => expect(uploader.getStatuses).toHaveBeenCalledWith(['att_1'], expect.any(AbortSignal)));
+    expect(result.current.items[0]?.state).toBe('scanning');
+
+    setStatus({ attachmentId: 'att_1', state: 'ready', tokenEstimate: 40 });
+    await waitFor(() => expect(result.current.items[0]).toMatchObject({ state: 'ready', tokenEstimate: 40 }));
+    expect(result.current.pending).toBe(false);
   });
 
   it('shows scanning only while the server says a scan is running', async () => {
@@ -573,5 +592,161 @@ describe('useOpenFrameAttachmentUploads', () => {
     unmount();
     expect(signal?.aborted).toBe(true);
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:preview');
+  });
+
+  it("keeps a refused send's notice, also with no file back, until the next pick, removal, send or clear", async () => {
+    const { uploader, setStatus } = fakeUploader();
+    setStatus({ attachmentId: 'att_1', state: 'ready' });
+    const { result } = setup(uploader);
+    act(() => result.current.addFiles([text()]));
+    await waitFor(() => expect(result.current.items[0]?.state).toBe('ready'));
+    act(() => {
+      result.current.takeForSend();
+    });
+    const notice = 'Files do not fit the remaining chat context';
+
+    act(() => result.current.restore([sent('att_1')], new Map(), notice));
+    expect(result.current.notice).toBe(notice);
+    expect(result.current.items).toEqual([expect.objectContaining({ name: 'notes.txt', state: 'ready' })]);
+    act(() => result.current.remove(result.current.items[0]?.id ?? ''));
+    expect(result.current.notice).toBeUndefined();
+
+    const leaves: Array<() => void> = [
+      () => result.current.addFiles([text('other.txt')]),
+      () => result.current.takeForSend(),
+      () => result.current.clear(),
+    ];
+    for (const leave of leaves) {
+      act(() => result.current.restore([], undefined, notice));
+      expect(result.current.notice).toBe(notice);
+      act(() => leave());
+      expect(result.current.notice).toBeUndefined();
+    }
+  });
+});
+
+describe("useOpenFrameAttachmentUploads: the chat limit by the server's count", () => {
+  /** The hook in a chat whose loaded thread and server count the test moves. */
+  function inChat(uploader: OpenFrameAttachmentUploader, chat: { ids: string[]; count?: number | null }) {
+    return renderHook(() =>
+      useOpenFrameAttachmentUploads({
+        profile: OPENFRAME_MINGO_ATTACHMENT_PROFILE,
+        uploader,
+        chatAttachmentIds: chat.ids,
+        dialogAttachmentCount: chat.count,
+        statusPollMs: 5,
+      }),
+    );
+  }
+
+  /** A fake uploader whose files are ready as soon as the server is asked. */
+  function readyUploader() {
+    const fake = fakeUploader();
+    for (let n = 1; n <= 9; n += 1) fake.setStatus({ attachmentId: `att_${n}`, state: 'ready' });
+    return fake.uploader;
+  }
+
+  async function stage(result: { current: OpenFrameAttachmentUploads }, count: number) {
+    const before = result.current.ready.length;
+    act(() => result.current.addFiles(Array.from({ length: count }, (_, index) => text(`f${index}.txt`))));
+    await waitFor(() => expect(result.current.ready).toHaveLength(before + count));
+  }
+
+  it('counts the files of history pages not loaded: the 21st pick is refused here', async () => {
+    const uploader = readyUploader();
+    const { result } = inChat(uploader, { ids: ['a', 'b', 'c'], count: 20 });
+    expect(result.current.chatFileCount).toBe(20);
+    act(() => result.current.addFiles([text()]));
+    await waitFor(() => expect(result.current.items[0]?.error).toBe('CHAT_LIMIT'));
+    expect(uploader.createUpload).not.toHaveBeenCalled();
+  });
+
+  it('counts a send once, before the count holds it and after', async () => {
+    const chat = { ids: ['o1', 'o2', 'o3', 'o4', 'o5'], count: 15 };
+    const { result, rerender } = inChat(readyUploader(), chat);
+    await stage(result, 3);
+    act(() => {
+      result.current.takeForSend();
+    });
+    chat.ids = [...chat.ids, 'att_1', 'att_2', 'att_3'];
+    rerender();
+    expect(result.current.chatFileCount).toBe(18);
+    chat.count = 18;
+    rerender();
+    expect(result.current.chatFileCount).toBe(18);
+    rerender();
+    expect(result.current.chatFileCount).toBe(18);
+  });
+
+  it("counts a failed send's files as the tray's, not the chat's", async () => {
+    const chat = { ids: [] as string[], count: 15 };
+    const { result, rerender } = inChat(readyUploader(), chat);
+    await stage(result, 2);
+    act(() => {
+      result.current.takeForSend();
+    });
+    expect(result.current.chatFileCount).toBe(17);
+    chat.ids = ['att_1', 'att_2'];
+    rerender();
+    act(() => result.current.restore([sent('att_1'), sent('att_2')]));
+    expect(result.current.chatFileCount).toBe(15);
+    expect(result.current.items).toHaveLength(2);
+  });
+
+  it('counts the thread alone without a count', () => {
+    const { result } = inChat(readyUploader(), { ids: ['a', 'b'], count: null });
+    expect(result.current.chatFileCount).toBe(2);
+  });
+
+  it("starts over in another dialog: the last one's sends do not carry over", async () => {
+    const chat: { ids: string[]; count: number | null } = { ids: [], count: 15 };
+    const { result, rerender } = inChat(readyUploader(), chat);
+    await stage(result, 1);
+    act(() => {
+      result.current.takeForSend();
+    });
+    expect(result.current.chatFileCount).toBe(16);
+    chat.count = null;
+    rerender();
+    expect(result.current.chatFileCount).toBe(0);
+    chat.count = 2;
+    rerender();
+    expect(result.current.chatFileCount).toBe(2);
+  });
+
+  it("never takes a rise of the count for a failed send's files the user let go", async () => {
+    const chat = { ids: [] as string[], count: 10 };
+    const { result, rerender } = inChat(readyUploader(), chat);
+    await stage(result, 2);
+    act(() => {
+      result.current.takeForSend();
+    });
+    act(() => result.current.restore([sent('att_1'), sent('att_2')]));
+    for (const { id } of [...result.current.items]) act(() => result.current.remove(id));
+    await stage(result, 3);
+    act(() => {
+      result.current.takeForSend();
+    });
+    expect(result.current.chatFileCount).toBe(13);
+    chat.count = 13;
+    rerender();
+    expect(result.current.chatFileCount).toBe(13);
+  });
+
+  it('counts the files of a send that failed and went again once', async () => {
+    const chat = { ids: [] as string[], count: 10 };
+    const { result, rerender } = inChat(readyUploader(), chat);
+    await stage(result, 2);
+    act(() => {
+      result.current.takeForSend();
+    });
+    act(() => result.current.restore([sent('att_1'), sent('att_2')]));
+    act(() => {
+      result.current.takeForSend();
+    });
+    expect(result.current.chatFileCount).toBe(12);
+    chat.count = 12;
+    rerender();
+    expect(result.current.chatFileCount).toBe(12);
   });
 });

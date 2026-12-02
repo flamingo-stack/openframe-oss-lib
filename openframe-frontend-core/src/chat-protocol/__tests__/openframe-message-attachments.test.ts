@@ -1,7 +1,8 @@
 /**
  * The files an OpenFrame message carries, read from the wire: the history query asks for them only on request, the
  * read keeps what can be shown, and the live MESSAGE_REQUEST / DIRECT_MESSAGE chunks carry them to the reducer. A send
- * with files asks which file a refusal is about, and the refusal is thrown with it.
+ * with files asks which file a refusal is about, and the refusal is thrown with it: whether it refused the message before
+ * storing it, and which files it names. The open dialog's record counts the whole dialog's files only on request.
  */
 
 import { readFileSync } from 'node:fs';
@@ -10,11 +11,15 @@ import { buildSchema, parse, validate } from 'graphql';
 import { describe, expect, it } from 'vitest';
 import { createMingoDecoder } from '../message-decoder';
 import {
+  isOpenFrameSendRefusal,
+  MINGO_DIALOG_QUERY,
   MINGO_MESSAGES_QUERY,
   MINGO_SEND_MESSAGE_MUTATION,
   MINGO_SEND_MESSAGE_WITH_FILES_MUTATION,
   MingoUserError,
+  mingoDialogQuery,
   mingoMessagesQuery,
+  openFrameSendRefusalsOf,
   throwOnUserErrors,
 } from '../mingo-graphql';
 import { openFrameMessageAttachmentsOf, openFrameMessageContentKey } from '../openframe-message-attachments';
@@ -114,6 +119,79 @@ describe('throwOnUserErrors', () => {
   it('does not throw without a refusal', () => {
     expect(() => throwOnUserErrors({ userErrors: [] })).not.toThrow();
     expect(() => throwOnUserErrors(null)).not.toThrow();
+  });
+});
+
+describe('the dialog record', () => {
+  it("counts the dialog's files only on request, and then against the chat attachments schema", () => {
+    expect(mingoDialogQuery()).toBe(MINGO_DIALOG_QUERY);
+    expect(MINGO_DIALOG_QUERY).not.toMatch(/attachmentCount/);
+
+    const withFiles = mingoDialogQuery({ attachments: true });
+    expect(withFiles).toMatch(/unreadMessageCount\s+attachmentCount\s+owner \{/);
+    const base = fixture('ai-agent-schema.graphqls');
+    const feature = fixture('ai-agent-chat-attachments-schema.graphqls');
+    expect(validate(subgraphSchema(`${base}\n${feature}`), parse(withFiles)).map(error => error.message)).toEqual([]);
+    expect(validate(subgraphSchema(base), parse(withFiles)).length).toBeGreaterThan(0);
+    expect(validate(subgraphSchema(base), parse(MINGO_DIALOG_QUERY)).map(error => error.message)).toEqual([]);
+  });
+});
+
+describe('isOpenFrameSendRefusal', () => {
+  const refusal = (...codes: (string | null)[]) =>
+    new MingoUserError([
+      { message: 'refused', code: codes[0] },
+      ...codes.slice(1).map(code => ({ message: 'refused', code })),
+    ]);
+
+  it("is a refusal of the message before it was stored: each code one of the send's checks of its files", () => {
+    expect(isOpenFrameSendRefusal(refusal('CONTEXT_LIMIT'))).toBe(true);
+    expect(isOpenFrameSendRefusal(refusal('CHAT_LIMIT'))).toBe(true);
+    expect(isOpenFrameSendRefusal(refusal('MESSAGE_LIMIT'))).toBe(true);
+    expect(
+      isOpenFrameSendRefusal(new MingoUserError([{ message: 'Not ready', code: 'NOT_READY', attachmentId: 'att_1' }])),
+    ).toBe(true);
+    expect(isOpenFrameSendRefusal(refusal('NOT_FOUND', 'INVALID_ATTACHMENT', 'TYPE_NOT_ALLOWED'))).toBe(true);
+    expect(isOpenFrameSendRefusal(refusal('TOO_LARGE', 'UPLOAD_FAILED'))).toBe(true);
+  });
+
+  // A refusal the server can give after it stored the message (an answer that would not start) keeps its row.
+  it('is not a refusal with another code or none, nor any other failure', () => {
+    expect(isOpenFrameSendRefusal(refusal('ILLEGAL_STATE'))).toBe(false);
+    expect(isOpenFrameSendRefusal(refusal('CONTEXT_LIMIT', 'ILLEGAL_STATE'))).toBe(false);
+    expect(isOpenFrameSendRefusal(refusal(null))).toBe(false);
+    expect(isOpenFrameSendRefusal(new Error('CONTEXT_LIMIT'))).toBe(false);
+    expect(isOpenFrameSendRefusal(undefined)).toBe(false);
+  });
+});
+
+describe('openFrameSendRefusalsOf', () => {
+  const refusal = (attachmentId: string | null, code = 'NOT_FOUND') =>
+    new MingoUserError([{ message: 'refused', code, attachmentId }]);
+
+  it('names each file the refusals are about, under the code its tile shows', () => {
+    expect(openFrameSendRefusalsOf(refusal('att_2'))).toEqual(new Map([['att_2', 'UPLOAD_FAILED']]));
+    const several = new MingoUserError([
+      { message: 'refused', code: 'NOT_FOUND', attachmentId: 'att_1' },
+      { message: 'refused', code: 'TYPE_NOT_ALLOWED', attachmentId: 'att_2' },
+      { message: 'refused', code: 'INVALID_ATTACHMENT', attachmentId: 'att_3' },
+      { message: 'refused', code: 'SOMETHING_NEW', attachmentId: 'att_4' },
+      { message: 'refused', code: 'CONTEXT_LIMIT' },
+    ]);
+    expect(openFrameSendRefusalsOf(several)).toEqual(
+      new Map([
+        ['att_1', 'UPLOAD_FAILED'],
+        ['att_2', 'TYPE_NOT_ALLOWED'],
+        ['att_3', 'UPLOAD_FAILED'],
+        ['att_4', 'UPLOAD_FAILED'],
+      ]),
+    );
+  });
+
+  it('names nothing for a refusal of no file, or another failure', () => {
+    expect(openFrameSendRefusalsOf(refusal(null, 'CONTEXT_LIMIT'))).toEqual(new Map());
+    expect(openFrameSendRefusalsOf(new Error('network'))).toEqual(new Map());
+    expect(openFrameSendRefusalsOf(undefined)).toEqual(new Map());
   });
 });
 

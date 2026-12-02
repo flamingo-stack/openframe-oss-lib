@@ -191,11 +191,55 @@ export function openFrameStagedAttachmentIds(entries: ReadonlyMap<string, OpenFr
 }
 
 /**
- * The files the chat holds beside the tray: the thread's, less `uncounted` (those back in the tray after a failed send,
- * and those of a failed send the user then let go, which the server never took).
+ * The chat's files by the server's count (`DialogItem.attachmentCount`) and the sends this composer made since the count
+ * last rose. `base`: the count, null while there is none (no record read yet, a new chat, the feature off). `inFlight`:
+ * the server ids of files a send took that the count may not hold yet, oldest first, each once.
  */
-export function openFrameChatFileCount(chatAttachmentIds: readonly string[], uncounted: ReadonlySet<string>): number {
-  return chatAttachmentIds.filter(id => !uncounted.has(id)).length;
+export interface OpenFrameChatTally {
+  base: number | null;
+  inFlight: readonly string[];
+}
+
+export const OPENFRAME_EMPTY_CHAT_TALLY: OpenFrameChatTally = { base: null, inFlight: [] };
+
+/**
+ * The tally once the server's count reads `count`. No count empties it; the first one starts it; a rise of n is the n
+ * oldest sends arriving (exact with one writer, and the next read corrects another's); a fall is another dialog's count
+ * and starts over. A count it already holds returns `tally` itself.
+ */
+export function openFrameChatTallyAt(tally: OpenFrameChatTally, count: number | null | undefined): OpenFrameChatTally {
+  if (count == null) return tally.base === null ? tally : OPENFRAME_EMPTY_CHAT_TALLY;
+  if (tally.base === count) return tally;
+  if (tally.base === null || count < tally.base) return { base: count, inFlight: [] };
+  return { base: count, inFlight: tally.inFlight.slice(count - tally.base) };
+}
+
+/** A send took these files: they count beside the server's count until it rises. Nothing to add without a count. */
+export function openFrameChatTallySent(tally: OpenFrameChatTally, ids: readonly string[]): OpenFrameChatTally {
+  if (tally.base === null) return tally;
+  const added = ids.filter(id => !tally.inFlight.includes(id));
+  return added.length === 0 ? tally : { base: tally.base, inFlight: [...tally.inFlight, ...added] };
+}
+
+/** A failed send's files are the tray's again: a rise of the count is never theirs, and a resend adds them back. */
+export function openFrameChatTallyRestored(tally: OpenFrameChatTally, ids: readonly string[]): OpenFrameChatTally {
+  const inFlight = tally.inFlight.filter(id => !ids.includes(id));
+  return inFlight.length === tally.inFlight.length ? tally : { base: tally.base, inFlight };
+}
+
+/**
+ * The files the chat holds beside the tray: the thread's, less `uncounted` (those back in the tray after a failed send,
+ * and those of a failed send the user then let go, which the server never took). With the server's count (`tally`),
+ * that count plus the sends it may not hold yet, whenever the loaded thread shows fewer (its older pages unread).
+ */
+export function openFrameChatFileCount(
+  chatAttachmentIds: readonly string[],
+  uncounted: ReadonlySet<string>,
+  tally: OpenFrameChatTally = OPENFRAME_EMPTY_CHAT_TALLY,
+): number {
+  const thread = chatAttachmentIds.filter(id => !uncounted.has(id)).length;
+  if (tally.base === null) return thread;
+  return Math.max(thread, tally.base + tally.inFlight.filter(id => !uncounted.has(id)).length);
 }
 
 /** The files whose bytes are up and that wait for the server's `ready`. */

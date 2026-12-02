@@ -1,6 +1,6 @@
 /**
  * The OpenFrame tray's transitions without React: staging a pick, the server's status applied, the waiting files and
- * the wait limit, the failed-read count, the ready files.
+ * the wait limit, the failed-read count, the ready files, and the chat's file count beside the server's.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -10,8 +10,14 @@ import {
   applyOpenFrameServerStatus,
   countOpenFrameStatusFailure,
   isFinalOpenFrameStatus,
+  OPENFRAME_EMPTY_CHAT_TALLY,
   OPENFRAME_STATUS_FAILURES_ALLOWED,
+  type OpenFrameChatTally,
   type OpenFrameTrayEntry,
+  openFrameChatFileCount,
+  openFrameChatTallyAt,
+  openFrameChatTallyRestored,
+  openFrameChatTallySent,
   openFrameReadyAttachments,
   openFrameStagedCount,
   openFrameUploadErrorCode,
@@ -216,5 +222,44 @@ describe('the tray read-outs', () => {
   it('keeps an upload error code and maps anything else to UPLOAD_FAILED', () => {
     expect(openFrameUploadErrorCode(new OpenFrameAttachmentUploadError('TOO_LARGE'))).toBe('TOO_LARGE');
     expect(openFrameUploadErrorCode(new Error('network'))).toBe('UPLOAD_FAILED');
+  });
+});
+
+describe("the chat's file count", () => {
+  const tally = (base: number | null, inFlight: string[] = []): OpenFrameChatTally => ({ base, inFlight });
+
+  it('starts at the first count, and empties without one', () => {
+    expect(openFrameChatTallyAt(OPENFRAME_EMPTY_CHAT_TALLY, 15)).toEqual(tally(15));
+    expect(openFrameChatTallyAt(tally(15, ['a']), null)).toBe(OPENFRAME_EMPTY_CHAT_TALLY);
+    expect(openFrameChatTallyAt(OPENFRAME_EMPTY_CHAT_TALLY, undefined)).toBe(OPENFRAME_EMPTY_CHAT_TALLY);
+  });
+
+  it('takes a rise as the oldest sends arriving, keeps the tally on the same count, and starts over on a fall', () => {
+    const sent = tally(15, ['a', 'b', 'c']);
+    expect(openFrameChatTallyAt(sent, 17)).toEqual(tally(17, ['c']));
+    expect(openFrameChatTallyAt(sent, 30)).toEqual(tally(30));
+    expect(openFrameChatTallyAt(sent, 15)).toBe(sent);
+    expect(openFrameChatTallyAt(sent, 4)).toEqual(tally(4));
+  });
+
+  it("adds a send's files once each, and none before there is a count", () => {
+    expect(openFrameChatTallySent(tally(15, ['a']), ['a', 'b'])).toEqual(tally(15, ['a', 'b']));
+    const unchanged = tally(15, ['a']);
+    expect(openFrameChatTallySent(unchanged, ['a'])).toBe(unchanged);
+    expect(openFrameChatTallySent(OPENFRAME_EMPTY_CHAT_TALLY, ['a'])).toBe(OPENFRAME_EMPTY_CHAT_TALLY);
+  });
+
+  it("drops a failed send's files, which are the tray's again", () => {
+    expect(openFrameChatTallyRestored(tally(15, ['a', 'b', 'c']), ['a', 'c', 'x'])).toEqual(tally(15, ['b']));
+    const unchanged = tally(15, ['b']);
+    expect(openFrameChatTallyRestored(unchanged, ['x'])).toBe(unchanged);
+  });
+
+  it('is the thread without a count, and with one the count and its sends unless the loaded thread shows more', () => {
+    const none = new Set<string>();
+    expect(openFrameChatFileCount(['a', 'b'], new Set(['b']))).toBe(1);
+    expect(openFrameChatFileCount(['a', 'b'], none, tally(15, ['x', 'y']))).toBe(17);
+    expect(openFrameChatFileCount(['a', 'b'], new Set(['y']), tally(15, ['x', 'y']))).toBe(16);
+    expect(openFrameChatFileCount(['a', 'b', 'c'], none, tally(1))).toBe(3);
   });
 });

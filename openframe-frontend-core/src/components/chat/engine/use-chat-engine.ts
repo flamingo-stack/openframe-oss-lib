@@ -145,6 +145,12 @@ export interface UseChatEngineConfig {
   sendSupersedesPending?: boolean;
   /** What a failed send leaves in the thread: a sentence, or null for nothing (a dropped connection). Default its message. */
   sendFailureText?: (error: unknown) => string | null;
+  /**
+   * The server refused the message before storing it (`isOpenFrameSendRefusal`): the send leaves nothing in the thread,
+   * its bubble and placeholder taken back, and the host says why beside the composer. Any other failure, one the message
+   * may have outlived, keeps its row with `sendFailureText`. Default none.
+   */
+  sendRefused?: (error: unknown) => boolean;
   /** A card's answer failed and its optimistic flip was put back. */
   onActionError?: (action: ChatEngineAction, error: unknown) => void;
   /** Log what each chunk became. Read on every chunk. */
@@ -397,6 +403,7 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
     transformChunk,
     sendSupersedesPending = false,
     sendFailureText = errorText,
+    sendRefused,
     onActionError,
     debug,
     rememberDialog,
@@ -417,9 +424,25 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
 
   // The transport and the history as a host passes them, often a new object each render: every command reads them
   // here, so the state's commands keep their identity (the message memo compares `actions` by reference).
-  const portsRef = useRef({ transport, history, sendFailureText, onActionError, transformChunk, rememberDialog });
+  const portsRef = useRef({
+    transport,
+    history,
+    sendFailureText,
+    sendRefused,
+    onActionError,
+    transformChunk,
+    rememberDialog,
+  });
   useEffect(() => {
-    portsRef.current = { transport, history, sendFailureText, onActionError, transformChunk, rememberDialog };
+    portsRef.current = {
+      transport,
+      history,
+      sendFailureText,
+      sendRefused,
+      onActionError,
+      transformChunk,
+      rememberDialog,
+    };
   });
 
   // ─── Active dialog ────────────────────────────────────────────────────────
@@ -1374,10 +1397,19 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
     [awaitFirstPage, awaitSubscription, supersedePending],
   );
 
-  /** Publish into a dialog: once it can take the send (`awaitPublishable`), and a failure left as a row. */
+  /**
+   * Publish into a dialog: once it can take the send (`awaitPublishable`), and a failure left as a row. A refusal of the
+   * message itself (`sendRefused`) takes back its rows instead: `userRowId` is its bubble.
+   */
   const publishInto = useCallback(
-    async (key: string, targetDialogId: string | null, text: string, sendOptions: UnifiedSendMessageOptions) => {
-      const { transport: port, sendFailureText: failureText } = portsRef.current;
+    async (
+      key: string,
+      targetDialogId: string | null,
+      text: string,
+      sendOptions: UnifiedSendMessageOptions,
+      userRowId: string | undefined,
+    ) => {
+      const { transport: port, sendFailureText: failureText, sendRefused: refused } = portsRef.current;
       try {
         if (port.kind === 'stream') throw new Error('A stream transport sends its own turns.');
         if (targetDialogId) {
@@ -1409,6 +1441,10 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
         return sent !== false;
       } catch (err) {
         sendOptions.onSendFailed?.(err);
+        if (refused?.(err)) {
+          store.mutate(key, r => r.retractOptimisticSend(userRowId, text));
+          return false;
+        }
         const failure = failureText(err);
         store.mutate(key, r => {
           r.setPhase('idle');
@@ -1433,14 +1469,14 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
         const newId = await createAndOpenDialog({ prompt: text, sendOptions: send });
         if (!newId) return false;
         const newKey = keyOfDialogRef.current(newId);
-        store.pushOptimisticSend(newKey, text, optimistic);
-        return publishInto(newKey, newId, text, send);
+        const userRowId = store.pushOptimisticSend(newKey, text, optimistic);
+        return publishInto(newKey, newId, text, send, userRowId);
       }
       // A send held for the first page resolves the cards that page brings when it goes out (`publishInto`).
       supersedePending(dialogKey);
       // The bubble, its placeholder, the echo it expects and the phase: all the reducer's.
-      store.pushOptimisticSend(dialogKey, text, optimistic);
-      return publishInto(dialogKey, dialogId, text, send);
+      const userRowId = store.pushOptimisticSend(dialogKey, text, optimistic);
+      return publishInto(dialogKey, dialogId, text, send, userRowId);
     },
     [store, dialogKey, dialogId, isControlled, createAndOpenDialog, publishInto, supersedePending, isStream, sendTurn],
   );
@@ -1516,8 +1552,8 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
       }
       if (prompt) {
         const newKey = keyOfDialogRef.current(newId);
-        store.pushOptimisticSend(newKey, prompt);
-        await publishInto(newKey, newId, prompt, { hidden: false });
+        const userRowId = store.pushOptimisticSend(newKey, prompt);
+        await publishInto(newKey, newId, prompt, { hidden: false }, userRowId);
       }
       return newId;
     },

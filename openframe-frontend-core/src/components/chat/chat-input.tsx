@@ -261,6 +261,7 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
             attachments.profile,
             attachments.chatFileCount,
             attachments.contextTokensLeft,
+            attachments.notice,
           )
         : null,
     [attachments],

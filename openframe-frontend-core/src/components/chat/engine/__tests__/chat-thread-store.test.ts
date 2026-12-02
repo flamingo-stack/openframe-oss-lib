@@ -324,15 +324,16 @@ describe('a key and its decoder', () => {
 describe('a send', () => {
   it("through the reducer's own rows: the bubble, its placeholder and the busy phase", () => {
     const { store, thread } = setup();
-    store.pushOptimisticSend('d', 'Hello');
+    const userRowId = store.pushOptimisticSend('d', 'Hello');
     expect(thread('d').map(message => message.role)).toEqual(['user', 'assistant']);
+    expect(thread('d')[0].id).toBe(userRowId);
     expect(store.snapshotOf('d').phase).toBe('thinking');
   });
 
   it("with the host's bubble: only it is drawn, the phase stays the host's, and its echo draws no second row", () => {
     const { store, thread } = setup();
     const bubble: ChatMessage = { id: 'optimistic-1', role: 'user', parts: [{ type: 'text', text: 'Hi there' }] };
-    store.pushOptimisticSend('d', 'Hi there', { message: bubble });
+    expect(store.pushOptimisticSend('d', 'Hi there', { message: bubble })).toBe('optimistic-1');
     expect(thread('d')).toEqual([bubble]);
     expect(store.snapshotOf('d').phase).toBe('idle');
 

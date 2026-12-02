@@ -13,6 +13,7 @@
  */
 
 import type { HistoricalMessage } from '../components/chat/types/message.types';
+import { isOpenFrameAttachmentErrorCode, type OpenFrameAttachmentErrorCode } from './attachment-profiles';
 import type { OpenFrameTicketFilesReceipt } from './chat-message';
 import { MINGO_MESSAGE_ATTACHMENTS_SELECTION } from './openframe-message-attachments';
 
@@ -384,12 +385,19 @@ export function mingoDialogsQuery({
 `;
 }
 
+export interface MingoDialogQueryOptions {
+  /** The files the dialog holds (`attachmentCount`). Only for a backend with chat attachments. */
+  attachments?: boolean;
+}
+
 /**
  * The open dialog's own record: what the list may not hold (an archived dialog, one reached by link). Its
  * `unreadMessageCount` is the viewer's unread replies as of this read: a host that shows them reads the record again
- * when a reply ended out of sight.
+ * when a reply ended out of sight. `attachmentCount`, on request: the files sent in the whole dialog, however little of
+ * its history is loaded.
  */
-export const MINGO_DIALOG_QUERY = `
+export function mingoDialogQuery({ attachments = false }: MingoDialogQueryOptions = {}): string {
+  return `
   query GetDialog($id: ID!) {
     dialog(id: $id) {
       id
@@ -397,7 +405,7 @@ export const MINGO_DIALOG_QUERY = `
       title
       status
       streamState
-      unreadMessageCount${DIALOG_OWNER_SELECTION}
+      unreadMessageCount${attachments ? '\n      attachmentCount' : ''}${DIALOG_OWNER_SELECTION}
       createdAt
       statusUpdatedAt
       lastActivityAt
@@ -419,6 +427,10 @@ export const MINGO_DIALOG_QUERY = `
     }
   }
 `;
+}
+
+/** The open dialog's record, as every chat without chat attachments reads it. */
+export const MINGO_DIALOG_QUERY = mingoDialogQuery();
 
 /**
  * The open dialog's token usage split (the cache read and written, the input read fresh) and its compaction ratio. Its
@@ -613,6 +625,8 @@ export interface MingoDialogNode {
    * else). Absent when the document did not select it.
    */
   unreadMessageCount?: number | null;
+  /** The files sent in the whole dialog. Absent when the document did not select it ({@link mingoDialogQuery}). */
+  attachmentCount?: number | null;
   createdAt: string;
   statusUpdatedAt?: string | null;
   lastActivityAt?: string | null;
@@ -692,4 +706,42 @@ export class MingoUserError extends Error {
 export function throwOnUserErrors(payload: MingoUserErrors | null | undefined): void {
   const [first, ...rest] = payload?.userErrors ?? [];
   if (first) throw new MingoUserError([first, ...rest]);
+}
+
+/**
+ * The codes of the checks `sendMessage` runs on a message's files before it stores the message. A refusal with another
+ * code can come after the message was stored (the answer that failed to start), so it does not say the message is gone.
+ */
+const SEND_ADMISSION_CODES: ReadonlySet<string> = new Set([
+  'CONTEXT_LIMIT',
+  'CHAT_LIMIT',
+  'MESSAGE_LIMIT',
+  'NOT_READY',
+  'NOT_FOUND',
+  'INVALID_ATTACHMENT',
+  'TYPE_NOT_ALLOWED',
+  'TOO_LARGE',
+  'UPLOAD_FAILED',
+]);
+
+/**
+ * The server refused the message before storing it: every refusal is one of its checks of the message's files. The
+ * message does not exist, so a chat draws no row for it (`UseChatEngineConfig.sendRefused`).
+ */
+export function isOpenFrameSendRefusal(error: unknown): boolean {
+  return error instanceof MingoUserError && error.errors.every(({ code }) => !!code && SEND_ADMISSION_CODES.has(code));
+}
+
+/**
+ * The files a failed send's refusals name (`userErrors.attachmentId`), each under the code its tile shows (a code the
+ * tile does not name, `INVALID_ATTACHMENT` and `NOT_FOUND` among them, reads as `UPLOAD_FAILED`), for the tray to put
+ * them back refused (`useOpenFrameAttachmentUploads().restore`). Empty for any other failure.
+ */
+export function openFrameSendRefusalsOf(error: unknown): ReadonlyMap<string, OpenFrameAttachmentErrorCode> {
+  if (!(error instanceof MingoUserError)) return new Map();
+  return new Map(
+    error.errors.flatMap(({ attachmentId, code }) =>
+      attachmentId ? [[attachmentId, isOpenFrameAttachmentErrorCode(code) ? code : 'UPLOAD_FAILED'] as const] : [],
+    ),
+  );
 }

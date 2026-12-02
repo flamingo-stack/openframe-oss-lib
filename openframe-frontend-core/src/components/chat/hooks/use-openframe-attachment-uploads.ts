@@ -31,9 +31,14 @@ import {
   applyOpenFrameServerStatus,
   failOpenFrameItem,
   isFinalOpenFrameStatus,
+  OPENFRAME_EMPTY_CHAT_TALLY,
+  type OpenFrameChatTally,
   type OpenFrameReadyAttachment,
   type OpenFrameTrayEntry,
   openFrameChatFileCount,
+  openFrameChatTallyAt,
+  openFrameChatTallyRestored,
+  openFrameChatTallySent,
   openFrameReadyAttachments,
   openFrameStagedAttachmentIds,
   openFrameStagedCount,
@@ -63,6 +68,12 @@ export interface UseOpenFrameAttachmentUploadsOptions {
    * A file back in the tray after a failed send is counted once, as the tray's.
    */
   chatAttachmentIds: readonly string[];
+  /**
+   * The files the server counts in the whole chat (`DialogItem.attachmentCount` of `UnifiedChatState.activeDialog`),
+   * however little of the thread is loaded. The chat then holds at least that many, plus the files sent since the count
+   * was read. Null while there is none (no record read yet, a new chat, the feature off): the thread alone counts.
+   */
+  dialogAttachmentCount?: number | null;
   /** Milliseconds between status reads. Default 1.5 s. */
   statusPollMs?: number;
   /** Milliseconds a file may wait for `ready` before it fails. Default 2 minutes. */
@@ -89,11 +100,13 @@ export interface OpenFrameAttachmentUploads {
    * A send failed on the composer it left (`OpenFrameChatAttachments.onMessageSendFailed`), whatever the box holds now:
    * its files, by server id, return to the tray as they were, also when a later send went out first. A file the server's
    * refusal named (`refused`, by server id) comes back refused with that code. Files it never took, or already back,
-   * are ignored.
+   * are ignored. `notice`: why the server refused the message as a whole, kept as `notice` until the next pick, removal,
+   * send or clear.
    */
   restore: (
     sent: readonly OpenFrameMessageAttachment[],
     refused?: ReadonlyMap<string, OpenFrameAttachmentErrorCode>,
+    notice?: string,
   ) => void;
   /**
    * Empty the tray and cancel everything, dropping the server drafts (a new chat, a switched conversation:
@@ -102,6 +115,8 @@ export interface OpenFrameAttachmentUploads {
   clear: () => void;
   /** The files the chat holds beside the tray (`OpenFrameComposerAttachments.chatFileCount`). */
   chatFileCount: number;
+  /** Why the server refused the last send as a whole (`restore`'s), for `OpenFrameComposerAttachments.notice`. */
+  notice?: string;
 }
 
 /**
@@ -166,10 +181,17 @@ export function useOpenFrameAttachmentUploads({
   profile,
   uploader,
   chatAttachmentIds,
+  dialogAttachmentCount,
   statusPollMs = DEFAULT_STATUS_POLL_MS,
   statusMaxWaitMs = DEFAULT_STATUS_MAX_WAIT_MS,
 }: UseOpenFrameAttachmentUploadsOptions): OpenFrameAttachmentUploads {
   const [view, setView] = useState<View>(EMPTY_VIEW);
+  // The server's count and the sends it may not hold yet, brought up to each new count during render (React's "adjust
+  // state on prop change"): a rise is matched against the sends made before it, before a later send can join them.
+  const [heldTally, setTally] = useState<OpenFrameChatTally>(OPENFRAME_EMPTY_CHAT_TALLY);
+  const tally = openFrameChatTallyAt(heldTally, dialogAttachmentCount);
+  if (tally !== heldTally) setTally(tally);
+  const [notice, setNotice] = useState<string>();
   // The tray as of the last change, read synchronously by the async steps (React state lags a commit behind).
   const itemsRef = useRef<readonly OpenFrameAttachmentItem[]>([]);
   const entries = useRef(new Map<string, OpenFrameTrayEntry>());
@@ -185,9 +207,9 @@ export function useOpenFrameAttachmentUploads({
     [],
   );
   // The latest options, for the async steps started under older ones.
-  const latest = useRef({ profile, uploader, chatAttachmentIds });
+  const latest = useRef({ profile, uploader, chatAttachmentIds, tally });
   useEffect(() => {
-    latest.current = { profile, uploader, chatAttachmentIds };
+    latest.current = { profile, uploader, chatAttachmentIds, tally };
   });
 
   /** Apply a change to the tray. Computed outside React's updater so it runs once, also under StrictMode. */
@@ -264,12 +286,13 @@ export function useOpenFrameAttachmentUploads({
   const addFiles = useCallback(
     (files: File[]) => {
       if (files.length === 0) return;
+      setNotice(undefined);
       // The pick belongs to the conversation it was made in, also when it waits behind an earlier one.
       const picked = generation.current;
       const run = async () => {
         if (!mounted.current || generation.current !== picked) return;
-        const { profile: currentProfile, chatAttachmentIds: held } = latest.current;
-        const sent = openFrameChatFileCount(held, uncountedIds());
+        const { profile: currentProfile, chatAttachmentIds: held, tally: counted } = latest.current;
+        const sent = openFrameChatFileCount(held, uncountedIds(), counted);
         const staged = openFrameStagedCount(itemsRef.current);
         const counts = { messageFileCount: staged, chatFileCount: sent + staged };
         const checks = await validateOpenFrameAttachments(files, currentProfile, counts);
@@ -336,6 +359,7 @@ export function useOpenFrameAttachmentUploads({
 
   const remove = useCallback(
     (id: string) => {
+      setNotice(undefined);
       discard(id);
       commit(prev => prev.filter(candidate => candidate.id !== id));
     },
@@ -359,11 +383,19 @@ export function useOpenFrameAttachmentUploads({
 
   const clear = useCallback(() => {
     generation.current += 1;
+    setNotice(undefined);
     emptyTray();
   }, [emptyTray]);
 
   const takeForSend = useCallback(() => {
     const taken = openFrameReadyAttachments(itemsRef.current, entries.current);
+    setNotice(undefined);
+    setTally(current =>
+      openFrameChatTallySent(
+        current,
+        taken.map(({ attachmentId }) => attachmentId),
+      ),
+    );
     for (const { attachmentId, item } of taken) {
       const entry = entries.current.get(item.id);
       if (entry) sentFiles.current.set(attachmentId, { item, entry });
@@ -381,10 +413,21 @@ export function useOpenFrameAttachmentUploads({
 
   /**
    * A send failed: its files (by server id) go back into the tray ahead of newer ones, ready, or refused where the
-   * server named them.
+   * server named them. The server's notice stands whether or not any file comes back.
    */
   const restore = useCallback(
-    (sent: readonly OpenFrameMessageAttachment[], refused?: ReadonlyMap<string, OpenFrameAttachmentErrorCode>) => {
+    (
+      sent: readonly OpenFrameMessageAttachment[],
+      refused?: ReadonlyMap<string, OpenFrameAttachmentErrorCode>,
+      serverNotice?: string,
+    ) => {
+      setNotice(serverNotice);
+      setTally(current =>
+        openFrameChatTallyRestored(
+          current,
+          sent.map(({ id }) => id),
+        ),
+      );
       const back = sent.flatMap(file => {
         const kept = sentFiles.current.get(file.id);
         if (!kept) return [];
@@ -419,6 +462,7 @@ export function useOpenFrameAttachmentUploads({
     takeForSend,
     restore,
     clear,
-    chatFileCount: openFrameChatFileCount(chatAttachmentIds, uncounted),
+    chatFileCount: openFrameChatFileCount(chatAttachmentIds, uncounted, tally),
+    notice,
   };
 }

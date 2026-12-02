@@ -31,3 +31,7 @@ extend type MessagePayload {
 extend type ChatUserError {
   attachmentId: ID
 }
+
+extend type Dialog {
+  attachmentCount: Int!
+}

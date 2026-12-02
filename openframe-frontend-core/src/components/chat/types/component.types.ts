@@ -484,6 +484,11 @@ export interface OpenFrameComposerAttachments {
    * no gate. `EmbeddableChat` fills it from the chat's usage and budget when the host does not.
    */
   contextTokensLeft?: number;
+  /**
+   * Why the server refused the last send as a whole (a chat or message limit, the context left), drawn first under the
+   * tray: the refused message left no row in the thread to say it. `useOpenFrameAttachmentUploads().notice`.
+   */
+  notice?: string;
   /** Files picked, dropped or pasted, unchecked: run `validateOpenFrameAttachments` and stage the results. */
   onAddFiles: (files: File[]) => void;
   /** Remove a ready file, cancel an upload, or dismiss a refused file. */
@@ -810,6 +815,9 @@ export interface DialogItem {
   archived?: boolean;
   /** The backend has not generated its title yet and will soon: a chat that refreshes reads it again sooner. */
   awaitsTitle?: boolean;
+  /** The files sent in the whole conversation, however little of its history is loaded. Like `archived`, read off
+   *  `UnifiedChatState.activeDialog` (a record read with chat attachments on); rows of a list never carry it. */
+  attachmentCount?: number;
 }
 
 // ========== Chat Sidebar Props ==========

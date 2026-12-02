@@ -277,8 +277,19 @@ export interface ChatStreamReducer {
   setMessages(messages: ChatMessage[]): void;
   prependMessages(messages: ChatMessage[]): void;
   /** Optimistic local send: user bubble (+ echo record) + assistant placeholder. `attachments`: the OpenFrame files the
-   *  message carries, drawn under the bubble; a send of files alone draws its bubble too. */
-  pushOptimisticSend(text: string, hidden?: boolean, attachments?: readonly OpenFrameMessageAttachment[]): void;
+   *  message carries, drawn under the bubble; a send of files alone draws its bubble too. Returns the bubble's id
+   *  (undefined for a send that draws none), for `retractOptimisticSend`. */
+  pushOptimisticSend(
+    text: string,
+    hidden?: boolean,
+    attachments?: readonly OpenFrameMessageAttachment[],
+  ): string | undefined;
+  /**
+   * Take back a send the server refused before storing it: its bubble (`userRowId`, from `pushOptimisticSend`), its
+   * placeholder while nothing was written into it, and its echo entry go, and the composer is free. Rows that arrived
+   * since stay.
+   */
+  retractOptimisticSend(userRowId: string | undefined, text: string): void;
   /** Wipe the thread, keep approval statuses. */
   clearThread(): void;
   /** Per-dialog reset (keeps approval statuses: request-ids are global). */
@@ -1279,14 +1290,15 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
       const placeholder = nextId('assistant');
       const createdAt = nowIso();
       const optimistic = userRowContent(text, attachments);
+      // An EMPTY-text send without files is out-of-band metadata, not something the user said. Never materialize a row
+      // for it. A send of files alone is something the user sent: its row draws the files.
+      const userRowId = openFrameMessageContentKey(text, attachments) !== '' ? nextId('user') : undefined;
       messages = [
         ...messages,
-        // An EMPTY-text send without files is out-of-band metadata, not something the user said. Never materialize a row
-        // for it. A send of files alone is something the user sent: its row draws the files.
-        ...(openFrameMessageContentKey(text, attachments) !== ''
+        ...(userRowId !== undefined
           ? ([
               {
-                id: nextId('user'),
+                id: userRowId,
                 role: 'user',
                 metadata: { createdAt, ...(hidden ? { hidden: true } : {}), ...optimistic.files },
                 parts: optimistic.parts,
@@ -1297,6 +1309,22 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
       ];
       wire.setMessageId(placeholder);
       streamingPhase = 'thinking';
+      invalidate();
+      return userRowId;
+    },
+    retractOptimisticSend(userRowId, text) {
+      const userAt = userRowId === undefined ? -1 : messages.findIndex(message => message.id === userRowId);
+      // The placeholder sits right below its bubble (every later row lands below both); a send that drew no bubble
+      // left only the placeholder, which the wire still writes into.
+      const placeholderAt = userAt !== -1 ? userAt + 1 : messages.findIndex(message => message.id === wire.messageId);
+      const placeholder = messages[placeholderAt];
+      const emptyPlaceholderId =
+        placeholder?.role === 'assistant' && placeholder.parts.length === 0 ? placeholder.id : undefined;
+      messages = messages.filter(message => message.id !== userRowId && message.id !== emptyPlaceholderId);
+      if (emptyPlaceholderId !== undefined && wire.messageId === emptyPlaceholderId) wire.setMessageId(null);
+      if (emptyPlaceholderId !== undefined && parkedPlaceholderId === emptyPlaceholderId) parkedPlaceholderId = null;
+      consumeOwnEcho(text);
+      streamingPhase = 'idle';
       invalidate();
     },
     clearThread() {

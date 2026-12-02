@@ -257,6 +257,24 @@ describe('tray summary and notes', () => {
     expect(summarizeOpenFrameTray(big, fae, 0, 600).overContextNote).toBeNull();
   });
 
+  it('says first, in the error colour, why the server refused the last send, also over a tray with nothing to say', () => {
+    const notice = 'Files do not fit the remaining chat context';
+    const { unmount } = render(
+      <OpenFrameAttachmentNotes summary={summarizeOpenFrameTray(items, mingo, 0, undefined, notice)} />,
+    );
+    const notes = screen.getByTestId('openframe-attachment-notes');
+    expect(notes.textContent?.startsWith(notice)).toBe(true);
+    expect(within(notes).getByText(notice)).toHaveClass('text-ods-error');
+    unmount();
+
+    const quiet = summarizeOpenFrameTray([item()], fae, 0, undefined, notice);
+    expect(quiet.notice).toBe(notice);
+    expect(quiet.sendBlocked).toBe(false);
+    render(<OpenFrameAttachmentNotes summary={quiet} />);
+    expect(screen.getByTestId('openframe-attachment-notes')).toHaveTextContent(notice);
+    expect(summarizeOpenFrameTray([item()], fae, 0).notice).toBeNull();
+  });
+
   it('says nothing when every file is ready', () => {
     const { container } = render(<OpenFrameAttachmentNotes summary={summarizeOpenFrameTray([item()], fae, 0)} />);
     expect(container).toBeEmptyDOMElement();

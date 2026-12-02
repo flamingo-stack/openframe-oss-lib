@@ -142,6 +142,8 @@ export interface OpenFrameTraySummary {
   erroredCount: number;
   /** Send waits for the pending files, and for a message over its file limit or the context left. */
   sendBlocked: boolean;
+  /** Why the server refused the last send as a whole (`OpenFrameComposerAttachments.notice`), drawn first. */
+  notice: string | null;
   /** One note per refused file, in tray order. */
   errorNotes: { id: string; name: string; text: string }[];
   /**
@@ -165,12 +167,16 @@ export interface OpenFrameTraySummary {
   overContextNote: string | null;
 }
 
-/** The tray's counter, notes and Send gate for the items staged now and the files the chat already holds. */
+/**
+ * The tray's counter, notes and Send gate for the items staged now and the files the chat already holds. `notice`: why
+ * the server refused the last send as a whole, when it did.
+ */
 export function summarizeOpenFrameTray(
   items: readonly OpenFrameAttachmentItem[],
   profile: OpenFrameAttachmentProfile,
   chatFileCount: number,
   contextTokensLeft?: number,
+  notice?: string,
 ): OpenFrameTraySummary {
   const errored = items.filter(item => item.state === 'error');
   const stagedTokens = items.reduce(
@@ -190,6 +196,7 @@ export function summarizeOpenFrameTray(
     pendingCount,
     erroredCount: errored.length,
     sendBlocked: pendingCount > 0 || overContext || overMessageLimit > 0,
+    notice: notice || null,
     errorNotes: errored.map(item => ({
       id: item.id,
       name: item.name,

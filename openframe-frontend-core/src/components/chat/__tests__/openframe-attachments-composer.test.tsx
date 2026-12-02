@@ -151,6 +151,13 @@ describe('ChatInput with openframeAttachments (Fae)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Remove screen.png' }));
     expect(attachments.onRemove).toHaveBeenCalledWith('u');
   });
+
+  it('says under the tray why the server refused the last send, and Send stays free to try again', () => {
+    const notice = 'Files do not fit the remaining chat context';
+    render(<ChatInput onSend={() => {}} openframeAttachments={config({ items: [ready], notice })} />);
+    expect(screen.getByTestId('openframe-attachment-notes')).toHaveTextContent(notice);
+    expect(screen.getByRole('button', { name: 'Send message' })).toBeEnabled();
+  });
 });
 
 describe('ChatComposer with openframeAttachments (Mingo)', () => {
