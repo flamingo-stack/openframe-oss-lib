@@ -633,5 +633,13 @@
     "*.{json,css,scss,yml,yaml,html}": [
       "prettier --write --ignore-unknown"
     ]
+  },
+  "overrides": {
+    "@joshwooding/vite-plugin-react-docgen-typescript": {
+      "glob": "^14.0.7"
+    },
+    "nodemon": {
+      "minimatch": "^11.0.10"
+    }
   }
 }
