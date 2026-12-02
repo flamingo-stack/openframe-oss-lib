@@ -218,16 +218,40 @@ class OsUpdateReadRepositoriesIT extends BaseMongoIntegrationTest {
         List<String> excludedMachineIds = List.of("machine-3");
 
         // execution
-        List<OsUpdateDeviceCount> deviceCounts = deviceOsPendingUpdateRepository.countDevicesByIdentifier(
+        List<OsUpdatePendingDeviceCount> deviceCounts = deviceOsPendingUpdateRepository.countDevicesByIdentifier(
                 OsPlatform.WINDOWS, identifiers, excludedMachineIds, TENANT_ID);
-        List<OsUpdateDeviceCount> deviceCountsOfAll = deviceOsPendingUpdateRepository.countDevicesByIdentifier(
+        List<OsUpdatePendingDeviceCount> deviceCountsOfAll = deviceOsPendingUpdateRepository.countDevicesByIdentifier(
                 OsPlatform.WINDOWS, identifiers, NO_MACHINES, TENANT_ID);
 
         // verifications
-        assertThat(deviceCounts)
-                .containsExactlyInAnyOrder(new OsUpdateDeviceCount(CUMULATIVE, 2), new OsUpdateDeviceCount(DRIVER, 1));
-        assertThat(deviceCountsOfAll)
-                .containsExactlyInAnyOrder(new OsUpdateDeviceCount(CUMULATIVE, 3), new OsUpdateDeviceCount(DRIVER, 1));
+        assertThat(deviceCounts).containsExactlyInAnyOrder(
+                new OsUpdatePendingDeviceCount(CUMULATIVE, 2, 0), new OsUpdatePendingDeviceCount(DRIVER, 1, 0));
+        assertThat(deviceCountsOfAll).containsExactlyInAnyOrder(
+                new OsUpdatePendingDeviceCount(CUMULATIVE, 3, 0), new OsUpdatePendingDeviceCount(DRIVER, 1, 0));
+    }
+
+    @Test
+    void countDevicesByIdentifier_latestInstallFailedOnSomeDevices_failedDevicesCountedAmongThePendingOnes() {
+        // setup
+        deviceOsPendingUpdateRepository.saveAll(List.of(
+                failedPendingUpdate("machine-1", CUMULATIVE),
+                failedPendingUpdate("machine-2", CUMULATIVE),
+                pendingUpdate(TENANT_ID, "machine-3", OsPlatform.WINDOWS, CUMULATIVE, NEWEST),
+                failedPendingUpdate("machine-4", CUMULATIVE),
+                pendingUpdate(TENANT_ID, "machine-1", OsPlatform.WINDOWS, DRIVER, NEWEST)));
+        List<String> identifiers = List.of(CUMULATIVE, DRIVER);
+
+        // execution
+        List<OsUpdatePendingDeviceCount> deviceCounts = deviceOsPendingUpdateRepository.countDevicesByIdentifier(
+                OsPlatform.WINDOWS, identifiers, List.of("machine-4"), TENANT_ID);
+        List<OsUpdatePendingDeviceCount> deviceCountsOnMachines =
+                deviceOsPendingUpdateRepository.countDevicesByIdentifierOnMachines(
+                        OsPlatform.WINDOWS, identifiers, List.of("machine-2", "machine-3"), TENANT_ID);
+
+        // verifications
+        assertThat(deviceCounts).containsExactlyInAnyOrder(
+                new OsUpdatePendingDeviceCount(CUMULATIVE, 3, 2), new OsUpdatePendingDeviceCount(DRIVER, 1, 0));
+        assertThat(deviceCountsOnMachines).containsExactly(new OsUpdatePendingDeviceCount(CUMULATIVE, 2, 1));
     }
 
     @Test
@@ -334,7 +358,7 @@ class OsUpdateReadRepositoriesIT extends BaseMongoIntegrationTest {
         List<String> identifiers = List.of(CUMULATIVE, DRIVER);
 
         // execution
-        List<OsUpdateDeviceCount> pendingCounts = deviceOsPendingUpdateRepository.countDevicesByIdentifierOnMachines(
+        List<OsUpdatePendingDeviceCount> pendingCounts = deviceOsPendingUpdateRepository.countDevicesByIdentifierOnMachines(
                 OsPlatform.WINDOWS, identifiers, machine1, TENANT_ID);
         List<OsUpdateIdentifiersOfPlatform> pendingIdentifiers =
                 deviceOsPendingUpdateRepository.findIdentifiersByPlatformOnMachines(List.of("machine-1", "machine-3"), TENANT_ID);
@@ -351,7 +375,7 @@ class OsUpdateReadRepositoriesIT extends BaseMongoIntegrationTest {
 
         // verifications
         assertThat(pendingCounts).containsExactlyInAnyOrder(
-                new OsUpdateDeviceCount(CUMULATIVE, 1), new OsUpdateDeviceCount(DRIVER, 1));
+                new OsUpdatePendingDeviceCount(CUMULATIVE, 1, 0), new OsUpdatePendingDeviceCount(DRIVER, 1, 0));
         assertThat(pendingIdentifiers)
                 .extracting(OsUpdateIdentifiersOfPlatform::getPlatform,
                         identifiersOfPlatform -> identifiersOfPlatform.getIdentifiers().stream().sorted().toList())
@@ -528,67 +552,6 @@ class OsUpdateReadRepositoriesIT extends BaseMongoIntegrationTest {
     }
 
     @Test
-    void findFailedInstalls_installsOfSeveralOutcomes_onlyTheDevicesWhoseLatestInstallFailedOrWasAborted() {
-        // setup
-        deviceOsUpdateHistoryRepository.saveAll(List.of(
-                historyEntry(TENANT_ID, "failed-last", CUMULATIVE, OLDEST, OsUpdateOperation.INSTALL, OsUpdateInstallResult.SUCCEEDED),
-                historyEntry(TENANT_ID, "failed-last", CUMULATIVE, NEWEST, OsUpdateOperation.INSTALL, OsUpdateInstallResult.FAILED),
-                historyEntry(TENANT_ID, "aborted-only", CUMULATIVE, NEWEST, OsUpdateOperation.INSTALL, OsUpdateInstallResult.ABORTED),
-                historyEntry(TENANT_ID, "succeeded-after-failure", CUMULATIVE, OLDEST, OsUpdateOperation.INSTALL, OsUpdateInstallResult.FAILED),
-                historyEntry(TENANT_ID, "succeeded-after-failure", CUMULATIVE, NEWEST, OsUpdateOperation.INSTALL, OsUpdateInstallResult.SUCCEEDED),
-                historyEntry(TENANT_ID, "unknown-after-failure", CUMULATIVE, OLDEST, OsUpdateOperation.INSTALL, OsUpdateInstallResult.FAILED),
-                historyEntry(TENANT_ID, "unknown-after-failure", CUMULATIVE, NEWEST, OsUpdateOperation.INSTALL, null),
-                historyEntry(TENANT_ID, "failed-uninstall", CUMULATIVE, NEWEST, OsUpdateOperation.UNINSTALL, OsUpdateInstallResult.FAILED),
-                historyEntry(TENANT_ID, "succeeded-only", CUMULATIVE, NEWEST, OsUpdateOperation.INSTALL, OsUpdateInstallResult.SUCCEEDED),
-                historyEntry(TENANT_ID, "failed-last", DRIVER, NEWEST, OsUpdateOperation.INSTALL, OsUpdateInstallResult.SUCCEEDED),
-                historyEntry(TENANT_ID, "aborted-only", DRIVER, NEWEST, OsUpdateOperation.INSTALL, OsUpdateInstallResult.FAILED),
-                historyEntry(TENANT_ID, "failed-last", "not-asked-for", NEWEST, OsUpdateOperation.INSTALL, OsUpdateInstallResult.FAILED),
-                historyEntry(OTHER_TENANT_ID, "another-tenant", CUMULATIVE, NEWEST, OsUpdateOperation.INSTALL, OsUpdateInstallResult.FAILED)));
-        List<String> identifiers = List.of(CUMULATIVE, DRIVER, "installed-nowhere");
-
-        // execution
-        List<FailedOsUpdateInstall> failedInstalls =
-                deviceOsUpdateHistoryRepository.findFailedInstalls(identifiers, TENANT_ID);
-        List<FailedOsUpdateInstall> failedInstallsOnMachines = deviceOsUpdateHistoryRepository
-                .findFailedInstallsOnMachines(identifiers, List.of("aborted-only", "succeeded-only"), TENANT_ID);
-        List<FailedOsUpdateInstall> failedInstallsOnNoMachine =
-                deviceOsUpdateHistoryRepository.findFailedInstallsOnMachines(identifiers, NO_MACHINES, TENANT_ID);
-
-        // verifications
-        assertThat(failedInstalls).containsExactlyInAnyOrder(
-                new FailedOsUpdateInstall(CUMULATIVE, "failed-last"),
-                new FailedOsUpdateInstall(CUMULATIVE, "aborted-only"),
-                new FailedOsUpdateInstall(DRIVER, "aborted-only"));
-        assertThat(failedInstallsOnMachines).containsExactlyInAnyOrder(
-                new FailedOsUpdateInstall(CUMULATIVE, "aborted-only"),
-                new FailedOsUpdateInstall(DRIVER, "aborted-only"));
-        assertThat(failedInstallsOnNoMachine).isEmpty();
-    }
-
-    @Test
-    void findByTenantIdAndPlatformAndIdentifierInAndMachineIdIn_pendingRows_onlyTheAskedUpdatesOnTheAskedMachines() {
-        // setup
-        deviceOsPendingUpdateRepository.saveAll(List.of(
-                pendingUpdate(TENANT_ID, "machine-1", OsPlatform.WINDOWS, CUMULATIVE, NEWEST),
-                pendingUpdate(TENANT_ID, "machine-2", OsPlatform.WINDOWS, CUMULATIVE, NEWEST),
-                pendingUpdate(TENANT_ID, "machine-1", OsPlatform.WINDOWS, DRIVER, NEWEST),
-                pendingUpdate(TENANT_ID, "machine-1", OsPlatform.WINDOWS, "not-asked-for", NEWEST),
-                pendingUpdate(TENANT_ID, "machine-3", OsPlatform.MACOS, CUMULATIVE, NEWEST),
-                pendingUpdate(OTHER_TENANT_ID, "machine-1", OsPlatform.WINDOWS, CUMULATIVE, NEWEST)));
-
-        // execution
-        List<DeviceOsPendingUpdate> pendingUpdates =
-                deviceOsPendingUpdateRepository.findByTenantIdAndPlatformAndIdentifierInAndMachineIdIn(
-                        TENANT_ID, OsPlatform.WINDOWS, List.of(CUMULATIVE, DRIVER), List.of("machine-1", "machine-3"));
-
-        // verifications
-        assertThat(pendingUpdates)
-                .extracting(DeviceOsPendingUpdate::getTenantId, DeviceOsPendingUpdate::getMachineId,
-                        DeviceOsPendingUpdate::getIdentifier)
-                .containsExactlyInAnyOrder(tuple(null, "machine-1", CUMULATIVE), tuple(null, "machine-1", DRIVER));
-    }
-
-    @Test
     void featureCollections_eachHasTheIndexOfItsTenantWideRead() {
         // setup
 
@@ -662,6 +625,13 @@ class OsUpdateReadRepositoriesIT extends BaseMongoIntegrationTest {
                 .manageability(manageability)
                 .receivedAt(NEWEST)
                 .build();
+    }
+
+    private static DeviceOsPendingUpdate failedPendingUpdate(String machineId, String identifier) {
+        DeviceOsPendingUpdate failedPendingUpdate =
+                pendingUpdate(TENANT_ID, machineId, OsPlatform.WINDOWS, identifier, NEWEST);
+        failedPendingUpdate.setLastInstallFailedAt(NEWEST);
+        return failedPendingUpdate;
     }
 
     private static DeviceOsPendingUpdate pendingUpdate(String tenantId, String machineId, OsPlatform platform,

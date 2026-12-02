@@ -11,8 +11,7 @@ import com.openframe.data.document.rmm.osupdate.DeviceOsPendingUpdate;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsPendingUpdateRepository;
-import com.openframe.data.repository.rmm.osupdate.FailedOsUpdateInstall;
-import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceCount;
+import com.openframe.data.repository.rmm.osupdate.OsUpdatePendingDeviceCount;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateIdentifiersOfPlatform;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateRepository;
 import com.openframe.data.service.TenantIdProvider;
@@ -24,7 +23,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -152,7 +150,7 @@ class DeviceOsPendingUpdateServiceTest {
     @Test
     void countDevicesByIdentifier_everyDevice_countedWithoutTheNotManageableDevices() {
         // setup
-        List<OsUpdateDeviceCount> deviceCounts = List.of(new OsUpdateDeviceCount(IDENTIFIER, 7));
+        List<OsUpdatePendingDeviceCount> deviceCounts = List.of(new OsUpdatePendingDeviceCount(IDENTIFIER, 7, 1));
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
         when(deviceOsStateService.listNotManageableMachineIds()).thenReturn(NOT_MANAGEABLE_MACHINE_IDS);
         when(deviceOsPendingUpdateRepository.countDevicesByIdentifier(
@@ -160,7 +158,7 @@ class DeviceOsPendingUpdateServiceTest {
                 .thenReturn(deviceCounts);
 
         // execution
-        List<OsUpdateDeviceCount> found = deviceOsPendingUpdateService.countDevicesByIdentifier(
+        List<OsUpdatePendingDeviceCount> found = deviceOsPendingUpdateService.countDevicesByIdentifier(
                 OsPlatform.WINDOWS, List.of(IDENTIFIER), EVERY_DEVICE);
 
         // verifications
@@ -170,7 +168,7 @@ class DeviceOsPendingUpdateServiceTest {
     @Test
     void countDevicesByIdentifier_scopeOfMachines_countedOnTheManageableOnesOfThemOnly() {
         // setup
-        List<OsUpdateDeviceCount> deviceCounts = List.of(new OsUpdateDeviceCount(IDENTIFIER, 1));
+        List<OsUpdatePendingDeviceCount> deviceCounts = List.of(new OsUpdatePendingDeviceCount(IDENTIFIER, 1, 1));
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
         when(deviceOsStateService.listNotManageableMachineIds()).thenReturn(NOT_MANAGEABLE_MACHINE_IDS);
         when(deviceOsPendingUpdateRepository.countDevicesByIdentifierOnMachines(
@@ -178,53 +176,12 @@ class DeviceOsPendingUpdateServiceTest {
                 .thenReturn(deviceCounts);
 
         // execution
-        List<OsUpdateDeviceCount> found = deviceOsPendingUpdateService.countDevicesByIdentifier(
+        List<OsUpdatePendingDeviceCount> found = deviceOsPendingUpdateService.countDevicesByIdentifier(
                 OsPlatform.WINDOWS, List.of(IDENTIFIER), List.of(MACHINE_ID, "machine-9"));
 
         // verifications
         assertThat(found).isSameAs(deviceCounts);
         verify(deviceOsPendingUpdateRepository, never()).countDevicesByIdentifier(any(), any(), any(), any());
-    }
-
-    @Test
-    void countStillPendingDevicesByIdentifier_failedInstalls_onlyTheManageableDevicesThatStillListTheUpdate() {
-        // setup
-        String otherIdentifier = "0d1e2f3a-5555-4666-8777-112233445566:1";
-        List<FailedOsUpdateInstall> failedOsUpdateInstalls = List.of(
-                new FailedOsUpdateInstall(IDENTIFIER, "machine-1"),
-                new FailedOsUpdateInstall(IDENTIFIER, "machine-2"),
-                new FailedOsUpdateInstall(IDENTIFIER, "machine-9"),
-                new FailedOsUpdateInstall(otherIdentifier, "machine-2"));
-        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
-        when(deviceOsStateService.listNotManageableMachineIds()).thenReturn(NOT_MANAGEABLE_MACHINE_IDS);
-        when(deviceOsPendingUpdateRepository.findByTenantIdAndPlatformAndIdentifierInAndMachineIdIn(
-                TENANT_ID, OsPlatform.WINDOWS, Set.of(IDENTIFIER, otherIdentifier), Set.of("machine-1", "machine-2")))
-                .thenReturn(List.of(
-                        pendingUpdate("machine-1", IDENTIFIER, NEWEST),
-                        pendingUpdate("machine-2", IDENTIFIER, NEWEST),
-                        pendingUpdate("machine-1", otherIdentifier, NEWEST)));
-
-        // execution
-        List<OsUpdateDeviceCount> deviceCounts =
-                deviceOsPendingUpdateService.countStillPendingDevicesByIdentifier(OsPlatform.WINDOWS, failedOsUpdateInstalls);
-
-        // verifications
-        assertThat(deviceCounts).containsExactly(new OsUpdateDeviceCount(IDENTIFIER, 2));
-    }
-
-    @Test
-    void countStillPendingDevicesByIdentifier_noFailedInstallOnAManageableDevice_emptyAndNoPendingRowRead() {
-        // setup
-        List<FailedOsUpdateInstall> failedOsUpdateInstalls = List.of(new FailedOsUpdateInstall(IDENTIFIER, "machine-9"));
-        when(deviceOsStateService.listNotManageableMachineIds()).thenReturn(NOT_MANAGEABLE_MACHINE_IDS);
-
-        // execution
-        List<OsUpdateDeviceCount> deviceCounts =
-                deviceOsPendingUpdateService.countStillPendingDevicesByIdentifier(OsPlatform.WINDOWS, failedOsUpdateInstalls);
-
-        // verifications
-        assertThat(deviceCounts).isEmpty();
-        verifyNoInteractions(deviceOsPendingUpdateRepository);
     }
 
     @Test

@@ -13,7 +13,6 @@ import com.openframe.api.service.device.DeviceService;
 import com.openframe.api.service.shared.CursorPageAssembler;
 import com.openframe.data.document.rmm.osupdate.DeviceOsUpdateHistoryEntry;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsUpdateHistoryRepository;
-import com.openframe.data.repository.rmm.osupdate.FailedOsUpdateInstall;
 import com.openframe.data.repository.rmm.osupdate.InstalledOsUpdateDevice;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceCount;
 import com.openframe.data.service.TenantIdProvider;
@@ -178,30 +177,6 @@ class DeviceOsUpdateHistoryServiceTest {
         // verifications
         assertThat(everyDevice).isSameAs(ofAll);
         assertThat(scoped).isSameAs(ofScope);
-    }
-
-    @Test
-    void listFailedInstalls_everyDeviceOrAScope_failedInstallsOfTheMatchingQuery() {
-        // setup
-        List<String> identifiers = List.of(IDENTIFIER);
-        List<String> scopeMachineIds = List.of(MACHINE_ID);
-        List<FailedOsUpdateInstall> ofEveryDevice = List.of(
-                new FailedOsUpdateInstall(IDENTIFIER, MACHINE_ID), new FailedOsUpdateInstall(IDENTIFIER, "machine-2"));
-        List<FailedOsUpdateInstall> ofTheScope = List.of(new FailedOsUpdateInstall(IDENTIFIER, MACHINE_ID));
-        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
-        when(deviceOsUpdateHistoryRepository.findFailedInstalls(identifiers, TENANT_ID)).thenReturn(ofEveryDevice);
-        when(deviceOsUpdateHistoryRepository.findFailedInstallsOnMachines(identifiers, scopeMachineIds, TENANT_ID))
-                .thenReturn(ofTheScope);
-
-        // execution
-        List<FailedOsUpdateInstall> failedOnEveryDevice =
-                deviceOsUpdateHistoryService.listFailedInstalls(identifiers, EVERY_DEVICE);
-        List<FailedOsUpdateInstall> failedInTheScope =
-                deviceOsUpdateHistoryService.listFailedInstalls(identifiers, scopeMachineIds);
-
-        // verifications
-        assertThat(failedOnEveryDevice).isEqualTo(ofEveryDevice);
-        assertThat(failedInTheScope).isEqualTo(ofTheScope);
     }
 
     @Test

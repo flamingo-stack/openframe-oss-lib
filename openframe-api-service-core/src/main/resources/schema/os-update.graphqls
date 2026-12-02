@@ -123,8 +123,8 @@ type OsUpdate {
     stored history goes no further. A device that installed the update and waits for a restart may be counted
     as pending too."""
     installedDeviceCount: Int!
-    """Devices counted in `pendingDeviceCount` whose latest install of the update failed or was aborted. Windows
-    only, by the stored history of the last 90 days."""
+    """Devices counted in `pendingDeviceCount` whose latest install of the update failed or was aborted, by the
+    device's last report. Windows only."""
     failedDeviceCount: Int!
 }
 

@@ -174,7 +174,8 @@ class OsUpdatesReadIT extends BaseMongoIntegrationTest {
 
         pendingCollection().insertMany(List.of(
                 pendingUpdate(WIN_1, TENANT_ID, "WINDOWS", CUMULATIVE, MIDDLE_SEEN),
-                pendingUpdate(WIN_2, TENANT_ID, "WINDOWS", CUMULATIVE, NEWEST_SEEN),
+                pendingUpdate(WIN_2, TENANT_ID, "WINDOWS", CUMULATIVE, NEWEST_SEEN)
+                        .append("lastInstallFailedAt", date(LATER_INSTALL)),
                 pendingUpdate(WIN_NOT_MANAGEABLE, TENANT_ID, "WINDOWS", CUMULATIVE, NEWEST_SEEN),
                 pendingUpdate(WIN_1, TENANT_ID, "WINDOWS", DRIVER, MIDDLE_SEEN),
                 pendingUpdate(MAC_1, TENANT_ID, "MACOS", SAFARI, OLDEST_SEEN),
@@ -642,16 +643,16 @@ class OsUpdatesReadIT extends BaseMongoIntegrationTest {
     }
 
     @Test
-    void osUpdates_failedDeviceCount_pendingDevicesWhoseLatestInstallFailedOrWasAborted() {
+    void osUpdates_failedDeviceCount_pendingManageableDevicesWhoseLatestInstallFailed() {
         // setup
-        pendingCollection().insertOne(pendingUpdate(WIN_2, TENANT_ID, "WINDOWS", DRIVER, NEWEST_SEEN));
-        historyCollection().insertMany(List.of(
-                historyEntry(WIN_2, TENANT_ID, DRIVER, LATER_INSTALL, "INSTALL", "ABORTED"),
-                historyEntry(WIN_1, TENANT_ID, DRIVER, EARLIER_INSTALL, "INSTALL", "FAILED"),
-                historyEntry(WIN_1, TENANT_ID, DRIVER, LATER_INSTALL, "INSTALL", "SUCCEEDED"),
-                historyEntry(WIN_NOT_MANAGEABLE, TENANT_ID, CUMULATIVE, EARLIER_INSTALL, "INSTALL", "FAILED"),
-                historyEntry(WIN_4, TENANT_ID, CUMULATIVE, LATER_INSTALL, "INSTALL", "FAILED"),
-                historyEntry(OTHER_TENANT_MACHINE, OTHER_TENANT_ID, DRIVER, LATER_INSTALL, "INSTALL", "FAILED")));
+        pendingCollection().insertOne(pendingUpdate(WIN_2, TENANT_ID, "WINDOWS", DRIVER, NEWEST_SEEN)
+                .append("lastInstallFailedAt", date(LATER_INSTALL)));
+        Document cumulativeOnDevicesOutOfTheCount = new Document("identifier", CUMULATIVE)
+                .append("machineId", new Document("$in", List.of(WIN_NOT_MANAGEABLE, OTHER_TENANT_MACHINE)));
+        Document failed = new Document("$set", new Document("lastInstallFailedAt", date(LATER_INSTALL)));
+        pendingCollection().updateMany(cumulativeOnDevicesOutOfTheCount, failed);
+        historyCollection().insertOne(
+                historyEntry(WIN_4, TENANT_ID, CUMULATIVE, LATER_INSTALL, "INSTALL", "FAILED"));
 
         // execution
         Page everyOrganization = osUpdates(null, null, null);
@@ -670,20 +671,6 @@ class OsUpdatesReadIT extends BaseMongoIntegrationTest {
                 .extracting(node -> node.get("identifier"), node -> node.get("failedDeviceCount"))
                 .containsExactly(tuple(CUMULATIVE, 1), tuple(DRIVER, 1), tuple(SAFARI, 0));
         verify(osUpdateService).countDevices(List.of(cumulativeId, driverId, safariId), OsUpdateDeviceScope.EVERY_DEVICE);
-    }
-
-    @Test
-    void osUpdates_failedInstallFollowedByASuccessfulOne_notCountedAsFailedAnyMore() {
-        // setup
-        historyCollection().insertOne(historyEntry(WIN_2, TENANT_ID, CUMULATIVE, stepsAgo(1), "INSTALL", "SUCCEEDED"));
-
-        // execution
-        Page page = osUpdates(Map.of("classifications", List.of("SECURITY")), null, null);
-
-        // verifications
-        assertThat(page.nodes())
-                .extracting(node -> node.get("identifier"), node -> node.get("failedDeviceCount"))
-                .containsExactly(tuple(CUMULATIVE, 0));
     }
 
     @Test

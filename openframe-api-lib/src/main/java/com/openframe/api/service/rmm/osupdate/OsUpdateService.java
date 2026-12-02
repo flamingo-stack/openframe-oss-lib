@@ -15,10 +15,10 @@ import com.openframe.api.service.device.DeviceService;
 import com.openframe.api.service.shared.CursorPageAssembler;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
-import com.openframe.data.repository.rmm.osupdate.FailedOsUpdateInstall;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceCount;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateFilter;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateOptionCount;
+import com.openframe.data.repository.rmm.osupdate.OsUpdatePendingDeviceCount;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateSort;
 import com.openframe.data.service.TenantIdProvider;
@@ -171,30 +171,26 @@ public class OsUpdateService {
         List<String> identifiers = osUpdates.stream()
                 .map(OsUpdate::getIdentifier)
                 .toList();
-        List<OsUpdateDeviceCount> pendingDeviceCounts =
+        List<OsUpdatePendingDeviceCount> pendingDeviceCounts =
                 deviceOsPendingUpdateService.countDevicesByIdentifier(platform, identifiers, scopeMachineIds);
         List<OsUpdateDeviceCount> installedDeviceCounts = platform == OsPlatform.WINDOWS
                 ? deviceOsUpdateHistoryService.countInstalledDevicesByIdentifier(identifiers, scopeMachineIds)
                 : List.of();
-        List<OsUpdateDeviceCount> failedDeviceCounts = platform == OsPlatform.WINDOWS
-                ? countFailedDevicesByIdentifier(platform, identifiers, scopeMachineIds)
-                : List.of();
-        Map<String, Integer> pendingByIdentifier = toCountByIdentifier(pendingDeviceCounts);
+        Map<String, Integer> pendingByIdentifier = pendingDeviceCounts.stream()
+                .collect(Collectors.toMap(
+                        OsUpdatePendingDeviceCount::getIdentifier,
+                        pendingDeviceCount -> Math.toIntExact(pendingDeviceCount.getDeviceCount())));
+        Map<String, Integer> failedByIdentifier = pendingDeviceCounts.stream()
+                .collect(Collectors.toMap(
+                        OsUpdatePendingDeviceCount::getIdentifier,
+                        pendingDeviceCount -> Math.toIntExact(pendingDeviceCount.getFailedDeviceCount())));
         Map<String, Integer> installedByIdentifier = toCountByIdentifier(installedDeviceCounts);
-        Map<String, Integer> failedByIdentifier = toCountByIdentifier(failedDeviceCounts);
         return osUpdates.stream()
                 .collect(Collectors.toMap(OsUpdate::getId, osUpdate -> OsUpdateDeviceCounts.builder()
                         .pendingDeviceCount(pendingByIdentifier.getOrDefault(osUpdate.getIdentifier(), 0))
                         .installedDeviceCount(installedByIdentifier.getOrDefault(osUpdate.getIdentifier(), 0))
                         .failedDeviceCount(failedByIdentifier.getOrDefault(osUpdate.getIdentifier(), 0))
                         .build()));
-    }
-
-    private List<OsUpdateDeviceCount> countFailedDevicesByIdentifier(OsPlatform platform, List<String> identifiers,
-                                                                    List<String> scopeMachineIds) {
-        List<FailedOsUpdateInstall> failedOsUpdateInstalls =
-                deviceOsUpdateHistoryService.listFailedInstalls(identifiers, scopeMachineIds);
-        return deviceOsPendingUpdateService.countStillPendingDevicesByIdentifier(platform, failedOsUpdateInstalls);
     }
 
     private static Map<String, Integer> toCountByIdentifier(List<OsUpdateDeviceCount> deviceCounts) {

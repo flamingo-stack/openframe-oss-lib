@@ -758,6 +758,42 @@ class MachineOsUpdatesIngestIT extends BaseOsReportIngestIT {
     }
 
     @Test
+    void failedInstallOfAPendingUpdate_markedOnIt_keptByAReportWithoutHistory_clearedByALaterSuccessfulInstall() {
+        // setup
+        String machineId = newMachine();
+        String pendingUpdateId = "a1b2c3d4-0000-4444-8888-99aabbccddee";
+        ObjectNode withFailedInstall = windowsReport();
+        history(withFailedInstall).add(
+                historyEntry(pendingUpdateId, 201, TWO_STEPS_AGO.toString(), "INSTALL", "FAILED", 2149842967L));
+        ObjectNode withoutHistory = windowsReport();
+        history(withoutHistory).removeAll();
+        ObjectNode withLaterSuccessfulInstall = windowsReport();
+        history(withLaterSuccessfulInstall).add(
+                historyEntry(pendingUpdateId, 201, stepsAgo(1).toString(), "INSTALL", "SUCCEEDED", 0L));
+
+        // execution
+        publish(machineId, withFailedInstall.toString());
+        awaitProcessed();
+        List<Document> afterTheFailure = pendingRows(machineId);
+        publish(machineId, withoutHistory.toString());
+        awaitProcessed();
+        List<Document> afterTheReportWithoutHistory = pendingRows(machineId);
+        publish(machineId, withLaterSuccessfulInstall.toString());
+        awaitProcessed();
+        List<Document> afterTheSuccessfulInstall = pendingRows(machineId);
+
+        // verifications
+        assertThat(afterTheFailure).singleElement()
+                .satisfies(pending -> assertThat(instant(pending, "lastInstallFailedAt")).isEqualTo(TWO_STEPS_AGO));
+        assertThat(afterTheReportWithoutHistory).singleElement()
+                .satisfies(pending -> assertThat(instant(pending, "lastInstallFailedAt")).isEqualTo(TWO_STEPS_AGO));
+        assertThat(afterTheSuccessfulInstall).singleElement()
+                .satisfies(pending -> assertThat(pending)
+                        .containsEntry("identifier", WINDOWS_PENDING)
+                        .doesNotContainKey("lastInstallFailedAt"));
+    }
+
+    @Test
     void historyEntriesWithoutUpdateIdOrInstallTime_skipped_sameUpdateInstalledAndUninstalledKeptApart() {
         // setup
         String machineId = newMachine();

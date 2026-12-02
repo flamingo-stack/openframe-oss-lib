@@ -3,8 +3,11 @@ package com.openframe.client.service.rmm.osupdate;
 import com.openframe.client.metrics.DeviceOsReportMetrics;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.rmm.osupdate.DeviceOsPendingUpdate;
+import com.openframe.data.document.rmm.osupdate.DeviceOsUpdateHistoryEntry;
 import com.openframe.data.document.rmm.osupdate.MacosUpdatePresence;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
+import com.openframe.data.document.rmm.osupdate.OsUpdateInstallResult;
+import com.openframe.data.document.rmm.osupdate.OsUpdateOperation;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsPendingUpdateRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -17,7 +20,10 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.time.Instant;
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -28,6 +34,9 @@ class DeviceOsPendingUpdateServiceTest {
     private static final String MACHINE_ID = "machine-1";
     private static final Instant DISCOVERED_AT = Instant.parse("2026-11-18T07:02:11Z");
     private static final Instant RECEIVED_AT = Instant.parse("2026-11-20T09:14:03.120Z");
+    private static final Instant EARLIER_INSTALL = Instant.parse("2026-11-19T02:10:00Z");
+    private static final Instant LATER_INSTALL = Instant.parse("2026-11-20T02:10:00Z");
+    private static final List<DeviceOsUpdateHistoryEntry> NO_HISTORY = List.of();
 
     @Mock private DeviceOsPendingUpdateRepository deviceOsPendingUpdateRepository;
     @Mock private DeviceOsReportMetrics deviceOsReportMetrics;
@@ -51,7 +60,7 @@ class DeviceOsPendingUpdateServiceTest {
         stubStored(List.of());
 
         // execution
-        service.replacePendingUpdates(machine, reported);
+        service.replacePendingUpdates(machine, reported, NO_HISTORY);
 
         // verifications
         verify(deviceOsPendingUpdateRepository).deleteAll(List.of());
@@ -64,7 +73,7 @@ class DeviceOsPendingUpdateServiceTest {
         stubStored(List.of(stored("id-1", "kb-1")));
 
         // execution
-        service.replacePendingUpdates(machine, List.of(reported("kb-1")));
+        service.replacePendingUpdates(machine, List.of(reported("kb-1")), NO_HISTORY);
 
         // verifications
         verify(deviceOsPendingUpdateRepository).deleteAll(List.of());
@@ -78,7 +87,7 @@ class DeviceOsPendingUpdateServiceTest {
         stubStored(List.of(stored("id-1", "kb-1"), gone));
 
         // execution
-        service.replacePendingUpdates(machine, List.of(reported("kb-1")));
+        service.replacePendingUpdates(machine, List.of(reported("kb-1")), NO_HISTORY);
 
         // verifications
         verify(deviceOsPendingUpdateRepository).deleteAll(List.of(gone));
@@ -93,7 +102,7 @@ class DeviceOsPendingUpdateServiceTest {
         stubStored(stored);
 
         // execution
-        service.replacePendingUpdates(machine, nothingReported);
+        service.replacePendingUpdates(machine, nothingReported, NO_HISTORY);
 
         // verifications
         verify(deviceOsPendingUpdateRepository).deleteAll(stored);
@@ -112,7 +121,7 @@ class DeviceOsPendingUpdateServiceTest {
         stubStored(List.of(stored("id-1", "kb-1")));
 
         // execution
-        service.replacePendingUpdates(machine, List.of(changed));
+        service.replacePendingUpdates(machine, List.of(changed), NO_HISTORY);
 
         // verifications
         verify(deviceOsPendingUpdateRepository).deleteAll(List.of());
@@ -128,7 +137,7 @@ class DeviceOsPendingUpdateServiceTest {
         stubStored(List.of(storedDownloaded));
 
         // execution
-        service.replacePendingUpdates(machine, List.of(reported("kb-1")));
+        service.replacePendingUpdates(machine, List.of(reported("kb-1")), NO_HISTORY);
 
         // verifications
         verify(deviceOsPendingUpdateRepository).saveAll(List.of(expectedSaved));
@@ -148,7 +157,7 @@ class DeviceOsPendingUpdateServiceTest {
         InOrder inOrder = inOrder(deviceOsPendingUpdateRepository);
 
         // execution
-        service.replacePendingUpdates(machine, reported);
+        service.replacePendingUpdates(machine, reported, NO_HISTORY);
 
         // verifications
         inOrder.verify(deviceOsPendingUpdateRepository).deleteAll(List.of(gone));
@@ -168,7 +177,7 @@ class DeviceOsPendingUpdateServiceTest {
                 stored("id-changed", "kb-changed")));
 
         // execution
-        service.replacePendingUpdates(machine, reported);
+        service.replacePendingUpdates(machine, reported, NO_HISTORY);
 
         // verifications
         verify(deviceOsReportMetrics).recordPendingUpdatesWritten(2L, 1L, 1L);
@@ -181,10 +190,97 @@ class DeviceOsPendingUpdateServiceTest {
         stubStored(List.of(stored("id-1", "kb-1")));
 
         // execution
-        service.replacePendingUpdates(machine, reported);
+        service.replacePendingUpdates(machine, reported, NO_HISTORY);
 
         // verifications
         verify(deviceOsReportMetrics).recordPendingUpdatesWritten(0L, 0L, 0L);
+    }
+
+    @Test
+    void replacePendingUpdates_installsOfSeveralOutcomesInTheReport_onlyAnUpdateWhoseLatestInstallFailedCarriesItsTime() {
+        // setup
+        List<DeviceOsPendingUpdate> reported = List.of(reported("failed-last"), reported("aborted-only"),
+                reported("succeeded-after-failure"), reported("unknown-after-failure"), reported("failed-uninstall"),
+                reported("failed-and-succeeded-at-once"), reported("never-installed"));
+        List<DeviceOsUpdateHistoryEntry> history = List.of(
+                historyEntry("failed-last", EARLIER_INSTALL, OsUpdateOperation.INSTALL, OsUpdateInstallResult.SUCCEEDED),
+                historyEntry("failed-last", LATER_INSTALL, OsUpdateOperation.INSTALL, OsUpdateInstallResult.FAILED),
+                historyEntry("aborted-only", EARLIER_INSTALL, OsUpdateOperation.INSTALL, OsUpdateInstallResult.ABORTED),
+                historyEntry("succeeded-after-failure", EARLIER_INSTALL, OsUpdateOperation.INSTALL, OsUpdateInstallResult.FAILED),
+                historyEntry("succeeded-after-failure", LATER_INSTALL, OsUpdateOperation.INSTALL, OsUpdateInstallResult.SUCCEEDED),
+                historyEntry("unknown-after-failure", EARLIER_INSTALL, OsUpdateOperation.INSTALL, OsUpdateInstallResult.FAILED),
+                historyEntry("unknown-after-failure", LATER_INSTALL, OsUpdateOperation.INSTALL, null),
+                historyEntry("failed-uninstall", LATER_INSTALL, OsUpdateOperation.UNINSTALL, OsUpdateInstallResult.FAILED),
+                historyEntry("failed-and-succeeded-at-once", LATER_INSTALL, OsUpdateOperation.INSTALL, OsUpdateInstallResult.FAILED),
+                historyEntry("failed-and-succeeded-at-once", LATER_INSTALL, OsUpdateOperation.INSTALL, OsUpdateInstallResult.SUCCEEDED),
+                historyEntry("not-pending", LATER_INSTALL, OsUpdateOperation.INSTALL, OsUpdateInstallResult.FAILED));
+        stubStored(List.of());
+
+        // execution
+        service.replacePendingUpdates(machine, reported, history);
+
+        // verifications
+        verify(deviceOsPendingUpdateRepository).saveAll(reported);
+        assertThat(reported)
+                .extracting(DeviceOsPendingUpdate::getIdentifier, DeviceOsPendingUpdate::getLastInstallFailedAt)
+                .containsExactly(
+                        tuple("failed-last", LATER_INSTALL),
+                        tuple("aborted-only", EARLIER_INSTALL),
+                        tuple("succeeded-after-failure", null),
+                        tuple("unknown-after-failure", null),
+                        tuple("failed-uninstall", null),
+                        tuple("failed-and-succeeded-at-once", null),
+                        tuple("never-installed", null));
+    }
+
+    @Test
+    void replacePendingUpdates_storedFailedUpdateInstalledSuccessfullyLater_savedWithoutTheFailure() {
+        // setup
+        DeviceOsPendingUpdate storedFailed = stored("id-1", "kb-1");
+        storedFailed.setLastInstallFailedAt(EARLIER_INSTALL);
+        List<DeviceOsUpdateHistoryEntry> history = List.of(
+                historyEntry("kb-1", EARLIER_INSTALL, OsUpdateOperation.INSTALL, OsUpdateInstallResult.FAILED),
+                historyEntry("kb-1", LATER_INSTALL, OsUpdateOperation.INSTALL, OsUpdateInstallResult.SUCCEEDED));
+        stubStored(List.of(storedFailed));
+
+        // execution
+        service.replacePendingUpdates(machine, List.of(reported("kb-1")), history);
+
+        // verifications
+        verify(deviceOsPendingUpdateRepository).saveAll(List.of(stored("id-1", "kb-1")));
+    }
+
+    @Test
+    void replacePendingUpdates_storedFailedUpdateReportedWithTheSameFailure_notWrittenAgain() {
+        // setup
+        DeviceOsPendingUpdate storedFailed = stored("id-1", "kb-1");
+        storedFailed.setLastInstallFailedAt(LATER_INSTALL);
+        List<DeviceOsUpdateHistoryEntry> history = List.of(
+                historyEntry("kb-1", LATER_INSTALL, OsUpdateOperation.INSTALL, OsUpdateInstallResult.FAILED));
+        stubStored(List.of(storedFailed));
+
+        // execution
+        service.replacePendingUpdates(machine, List.of(reported("kb-1")), history);
+
+        // verifications
+        verify(deviceOsPendingUpdateRepository).saveAll(List.of());
+    }
+
+    @Test
+    void replacePendingUpdates_storedFailedUpdateAndAReportWithoutALaterInstallOfIt_failureKeptAndNotWrittenAgain() {
+        // setup
+        DeviceOsPendingUpdate storedFailed = stored("id-1", "kb-1");
+        storedFailed.setLastInstallFailedAt(LATER_INSTALL);
+        List<DeviceOsUpdateHistoryEntry> olderInstallOnly = List.of(
+                historyEntry("kb-1", EARLIER_INSTALL, OsUpdateOperation.INSTALL, OsUpdateInstallResult.SUCCEEDED));
+        stubStored(List.of(storedFailed));
+
+        // execution
+        service.replacePendingUpdates(machine, List.of(reported("kb-1")), NO_HISTORY);
+        service.replacePendingUpdates(machine, List.of(reported("kb-1")), olderInstallOnly);
+
+        // verifications
+        verify(deviceOsPendingUpdateRepository, times(2)).saveAll(List.of());
     }
 
     private void stubStored(List<DeviceOsPendingUpdate> stored) {
@@ -210,6 +306,18 @@ class DeviceOsPendingUpdateServiceTest {
                 .platform(OsPlatform.WINDOWS)
                 .identifier(identifier)
                 .discoveredAt(DISCOVERED_AT)
+                .build();
+    }
+
+    private static DeviceOsUpdateHistoryEntry historyEntry(String identifier, Instant installedAt,
+                                                           OsUpdateOperation operation, OsUpdateInstallResult result) {
+        return DeviceOsUpdateHistoryEntry.builder()
+                .tenantId(TENANT_ID)
+                .machineId(MACHINE_ID)
+                .identifier(identifier)
+                .installedAt(installedAt)
+                .operation(operation)
+                .result(result)
                 .build();
     }
 }
