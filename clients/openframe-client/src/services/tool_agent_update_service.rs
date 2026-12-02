@@ -129,7 +129,8 @@ impl ToolAgentUpdateService {
         if needs_repair {
             installed_tool.state = ToolRecordState::Installing;
             if binary_missing && !was_installing {
-                self.mark_installing(tool_agent_id).await;
+                self.set_record_state(tool_agent_id, ToolRecordState::Installing)
+                    .await;
             }
         }
 
@@ -217,7 +218,8 @@ impl ToolAgentUpdateService {
             .await;
 
         if result.is_ok() && needs_repair {
-            self.mark_repaired(tool_agent_id).await;
+            self.set_record_state(tool_agent_id, ToolRecordState::Installed)
+                .await;
         }
 
         // Windows GUI apps aren't run-manager-supervised; relaunch once after the update, after a failed one only if it isn't running (no-op otherwise).
@@ -281,9 +283,8 @@ impl ToolAgentUpdateService {
             return Ok(());
         }
 
-        let mut restart_result = Ok(());
-        let asset_result = if let Some(e) = repair_asset_error {
-            Err(e)
+        let (asset_result, restart_result) = if let Some(e) = repair_asset_error {
+            (Err(e), Ok(()))
         } else {
             // 3. Asset writes, with the tool stopped; the restart runs even when the stop or a write fails.
             info!(tool_id = %tool_agent_id, "Stopping tool for asset updates");
@@ -303,11 +304,10 @@ impl ToolAgentUpdateService {
                 }
             }
 
-            match &installed_tool.installation {
+            let restart_result = match &installed_tool.installation {
                 Installation::Service { service_name, .. } => {
                     info!(tool_id = %tool_agent_id, service = %service_name, "Restarting service tool after asset updates");
-                    restart_result = self
-                        .tool_kill_service
+                    self.tool_kill_service
                         .start_service_tool(installed_tool, service_name)
                         .await
                         .with_context(|| {
@@ -315,7 +315,7 @@ impl ToolAgentUpdateService {
                                 "Service {} could not be restarted after asset updates",
                                 service_name
                             )
-                        });
+                        })
                 }
                 #[cfg(target_os = "macos")]
                 Installation::GuiApp { .. } => {
@@ -326,16 +326,18 @@ impl ToolAgentUpdateService {
                     {
                         warn!(tool_id = %tool_agent_id, "Failed to relaunch GuiApp after asset updates: {:#}", e);
                     }
+                    Ok(())
                 }
-                _ => {}
-            }
+                _ => Ok(()),
+            };
 
-            asset_result
+            (asset_result, restart_result)
         };
 
         // A service left down or a missing asset keeps the record Installing for another repair; otherwise the assets on disk still run the repaired tool.
         if restart_result.is_err() {
-            self.mark_installing(tool_agent_id).await;
+            self.set_record_state(tool_agent_id, ToolRecordState::Installing)
+                .await;
         } else if asset_result.is_err()
             && needs_repair
             && self
@@ -344,7 +346,8 @@ impl ToolAgentUpdateService {
                 .await
                 .is_none()
         {
-            self.mark_repaired(tool_agent_id).await;
+            self.set_record_state(tool_agent_id, ToolRecordState::Installed)
+                .await;
         }
 
         match (asset_result, restart_result) {
@@ -355,28 +358,15 @@ impl ToolAgentUpdateService {
         }
     }
 
-    async fn mark_installing(&self, tool_agent_id: &str) {
+    async fn set_record_state(&self, tool_agent_id: &str, state: ToolRecordState) {
         if let Err(e) = self
             .installed_tools_service
-            .set_state(tool_agent_id, ToolRecordState::Installing)
+            .set_state(tool_agent_id, state.clone())
             .await
         {
             warn!(
-                "Failed to mark tool {} as installing: {:#}",
-                tool_agent_id, e
-            );
-        }
-    }
-
-    async fn mark_repaired(&self, tool_agent_id: &str) {
-        if let Err(e) = self
-            .installed_tools_service
-            .set_state(tool_agent_id, ToolRecordState::Installed)
-            .await
-        {
-            warn!(
-                "Failed to finalize tool {} record to Installed after repair: {:#}",
-                tool_agent_id, e
+                "Failed to set tool {} record to {:?}: {:#}",
+                tool_agent_id, state, e
             );
         }
     }

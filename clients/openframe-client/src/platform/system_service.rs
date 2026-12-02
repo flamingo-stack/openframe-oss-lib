@@ -70,11 +70,29 @@ async fn query_service_status_timed(
     .await?)
 }
 
+/// Start a macOS or Linux service, trying once more after a short delay; Windows retries inside its own start_service.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub async fn start_service(service_name: &str) -> Result<()> {
+    let Err(e) = start_service_once(service_name).await else {
+        return Ok(());
+    };
+    warn!(
+        "Starting service {} failed, retrying once: {:#}",
+        service_name, e
+    );
+    tokio::time::sleep(Duration::from_secs(SERVICE_START_RETRY_DELAYS_SECS[0])).await;
+    start_service_once(service_name).await
+}
+
 /// Start a macOS service via launchctl load
 #[cfg(target_os = "macos")]
-pub async fn start_service(service_name: &str) -> Result<()> {
+async fn start_service_once(service_name: &str) -> Result<()> {
     let plist_path = format!("/Library/LaunchDaemons/{}.plist", service_name);
     info!("Starting macOS service via launchctl load: {}", plist_path);
+
+    if !std::path::Path::new(&plist_path).exists() {
+        anyhow::bail!("Plist not found at {}", plist_path);
+    }
 
     let output = Command::new("sudo")
         .args(["launchctl", "load", &plist_path])
@@ -294,7 +312,7 @@ fn try_start_service_windows(service_name: &str) -> std::result::Result<(), Serv
 
 /// Start a Linux service via systemctl start
 #[cfg(target_os = "linux")]
-pub async fn start_service(service_name: &str) -> Result<()> {
+async fn start_service_once(service_name: &str) -> Result<()> {
     info!(
         "Starting Linux service via systemctl start: {}",
         service_name
