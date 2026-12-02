@@ -160,6 +160,7 @@ impl NatsConnectionManager {
                 }
             })
             .custom_header(MACHINE_ID_HEADER, &local_machine_id)
+            // No usable token sends no header: the 401 runs auth_url_callback, an Err would skip reauth.
             .websocket_headers_callback(move || {
                 let config_service = config_service.clone();
                 async move {
