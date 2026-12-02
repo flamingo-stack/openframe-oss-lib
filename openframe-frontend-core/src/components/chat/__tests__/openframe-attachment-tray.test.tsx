@@ -87,6 +87,8 @@ describe('OpenFrameAttachmentTile', () => {
     [{ state: 'error', error: 'TOO_LARGE' }, 'Over 20 MB', 'Over 20 MB'],
     [{ state: 'error', error: 'TYPE_NOT_ALLOWED' }, 'Format not allowed', 'Format not allowed'],
     [{ state: 'error', error: 'ARCHIVE_NOT_ALLOWED' }, 'Format not allowed', 'Format not allowed'],
+    [{ state: 'error', error: 'EMPTY_FILE' }, 'Empty file', 'Empty file'],
+    [{ state: 'error', error: 'UNREADABLE' }, "Can't be read", "Can't be read"],
   ] as const)('state %o reads "%s"', (over, caption, spoken) => {
     render(<OpenFrameAttachmentTile item={item(over)} profile={fae} />);
     const tile = screen.getByRole('group', { name: `outlook-error.png, image, 412 KB, ${spoken}` });
@@ -187,6 +189,27 @@ describe('tray summary and notes', () => {
     // Nothing is being scanned, so the note does not say so.
     expect(notes).toHaveTextContent('Send is available when 1 file finishes uploading');
     expect(notes.textContent).not.toContain('scanning');
+    expect(notes).toHaveTextContent("2 files won't be sent");
+  });
+
+  it('says an empty file is empty, and that a file the server could not read may be damaged, with no "try again"', () => {
+    const summary = summarizeOpenFrameTray(
+      [
+        item({ id: '1', name: 'empty.txt', mediaType: 'text/plain', state: 'error', error: 'EMPTY_FILE' }),
+        item({ id: '2', name: 'broken.pdf', mediaType: 'application/pdf', state: 'error', error: 'UNREADABLE' }),
+      ],
+      fae,
+      0,
+    );
+    expect(summary.errorNotes.map(note => note.text)).toEqual([
+      'This file is empty',
+      "This file can't be read. It may be damaged",
+    ]);
+    render(<OpenFrameAttachmentNotes summary={summary} />);
+    const notes = screen.getByTestId('openframe-attachment-notes');
+    expect(notes).toHaveTextContent('empty.txt This file is empty');
+    expect(notes).toHaveTextContent("broken.pdf This file can't be read. It may be damaged");
+    expect(notes.textContent).not.toContain('try again');
     expect(notes).toHaveTextContent("2 files won't be sent");
   });
 

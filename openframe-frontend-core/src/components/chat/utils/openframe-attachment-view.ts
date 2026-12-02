@@ -52,10 +52,12 @@ export function attachmentErrorCaption(
 ): string {
   const captions: Record<OpenFrameAttachmentErrorCode, string> = {
     TOO_LARGE: `Over ${openFrameMaxFileMegabytes(profile)} MB`,
+    EMPTY_FILE: 'Empty file',
     TYPE_NOT_ALLOWED: 'Format not allowed',
     ARCHIVE_NOT_ALLOWED: 'Format not allowed',
     CHAT_LIMIT: 'Chat limit reached',
     MESSAGE_LIMIT: 'Message limit reached',
+    UNREADABLE: "Can't be read",
     BLOCKED: 'Blocked by scan',
     UPLOAD_FAILED: 'Upload failed',
   };
@@ -66,10 +68,12 @@ export function attachmentErrorCaption(
 export function attachmentErrorNote(error: OpenFrameAttachmentErrorCode, profile: OpenFrameAttachmentProfile): string {
   const notes: Record<OpenFrameAttachmentErrorCode, string> = {
     TOO_LARGE: `Larger than ${openFrameMaxFileMegabytes(profile)} MB`,
+    EMPTY_FILE: 'This file is empty',
     TYPE_NOT_ALLOWED: "This file type can't be sent",
     ARCHIVE_NOT_ALLOWED: "Archives can't be sent yet. Attach the files inside",
     CHAT_LIMIT: `This chat has reached ${profile.maxFilesPerChat} files`,
     MESSAGE_LIMIT: `A message can carry up to ${profile.maxFilesPerMessage} files`,
+    UNREADABLE: "This file can't be read. It may be damaged",
     BLOCKED: 'Blocked by security scan',
     UPLOAD_FAILED: 'Upload failed. Remove the file and try again',
   };

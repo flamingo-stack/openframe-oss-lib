@@ -4,7 +4,8 @@
  * React state, and calls these for every change, so the state machine is tested without rendering.
  *
  *   picked → checks → uploading (%, then none while the server checks it) → [scanning] → ready
- *                 ↘ error (TOO_LARGE, TYPE_NOT_ALLOWED, ARCHIVE_NOT_ALLOWED, MESSAGE_LIMIT, CHAT_LIMIT, BLOCKED, UPLOAD_FAILED)
+ *                 ↘ error (TOO_LARGE, EMPTY_FILE, TYPE_NOT_ALLOWED, ARCHIVE_NOT_ALLOWED, MESSAGE_LIMIT, CHAT_LIMIT,
+ *                          UNREADABLE, BLOCKED, UPLOAD_FAILED)
  *
  * `scanning` only when the server says a scan is running: the tile must not claim a scan nobody ran.
  */

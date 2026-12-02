@@ -161,18 +161,25 @@ export function openFrameMaxFileMegabytes(profile: OpenFrameAttachmentProfile): 
 /** Every {@link OpenFrameAttachmentErrorCode}, for reading a backend's codes ({@link isOpenFrameAttachmentErrorCode}). */
 export const OPENFRAME_ATTACHMENT_ERROR_CODES = [
   'TOO_LARGE',
+  'EMPTY_FILE',
   'TYPE_NOT_ALLOWED',
   'ARCHIVE_NOT_ALLOWED',
   'CHAT_LIMIT',
   'MESSAGE_LIMIT',
+  'UNREADABLE',
   'BLOCKED',
   'UPLOAD_FAILED',
 ] as const;
 
 /**
- * Why a file cannot be sent. The client's checks give the first five (`ARCHIVE_NOT_ALLOWED`: a zip / 7z / rar, by name or
- * content, while the profile's `allowArchives` is off); the server can give any of them, `BLOCKED` (the malware scan)
- * and `UPLOAD_FAILED` included.
+ * Why a file cannot be sent. The client's checks give the first six (`EMPTY_FILE`: a 0-byte file of an allowed type;
+ * `ARCHIVE_NOT_ALLOWED`: a zip / 7z / rar, by name or content, while the profile's `allowArchives` is off); the server
+ * gives the last three, `UNREADABLE`, `BLOCKED` (the malware scan) and `UPLOAD_FAILED`, and can repeat a client check.
+ *
+ * `UNREADABLE`: the server could not read the file's content (a damaged PDF), so sending it again will not help. A host
+ * gives it only where its backend's code means that and nothing else: OpenFrame's `INVALID_ATTACHMENT` on the refusal
+ * of `completeUpload` and on a `failed` status. Elsewhere that code also means a bad name, a file of another chat or a
+ * storage failure at send, which stay `UPLOAD_FAILED`.
  */
 export type OpenFrameAttachmentErrorCode = (typeof OPENFRAME_ATTACHMENT_ERROR_CODES)[number];
 

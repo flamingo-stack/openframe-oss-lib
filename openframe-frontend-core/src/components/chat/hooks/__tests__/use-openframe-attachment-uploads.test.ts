@@ -150,6 +150,24 @@ describe('useOpenFrameAttachmentUploads', () => {
     expect(uploader.createUpload).not.toHaveBeenCalled();
   });
 
+  it('refuses an empty file without asking the host', async () => {
+    const { uploader } = fakeUploader();
+    const { result } = setup(uploader);
+    act(() => result.current.addFiles([new File([], 'empty.txt', { type: 'text/plain' })]));
+    await waitFor(() => expect(result.current.items[0]?.state).toBe('error'));
+    expect(result.current.items[0]?.error).toBe('EMPTY_FILE');
+    expect(uploader.createUpload).not.toHaveBeenCalled();
+  });
+
+  it('shows the code the host names when it refuses the complete call: a file the server could not read', async () => {
+    const { uploader } = fakeUploader();
+    uploader.completeUpload.mockRejectedValueOnce(new OpenFrameAttachmentUploadError('UNREADABLE'));
+    const { result } = setup(uploader);
+    act(() => result.current.addFiles([text('broken.txt')]));
+    await waitFor(() => expect(result.current.items[0]).toMatchObject({ state: 'error', error: 'UNREADABLE' }));
+    expect(uploader.getStatuses).not.toHaveBeenCalled();
+  });
+
   it('shows the code the host names, and UPLOAD_FAILED for anything else', async () => {
     const { uploader } = fakeUploader();
     uploader.createUpload
