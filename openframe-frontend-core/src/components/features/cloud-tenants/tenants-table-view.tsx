@@ -203,6 +203,7 @@ function MultiCustomerTenantsTableView({
           ...columnMeta(TENANT_COLUMNS.customer),
           ...funnel('customer'),
           label: 'Customers',
+          gridSecondLine: true,
           gridCell: ({ row }) => (
             <TenantCustomersGridCell
               customers={row.original.customers}
@@ -225,6 +226,7 @@ function MultiCustomerTenantsTableView({
           ...columnMeta(TENANT_COLUMNS.licenses),
           ...funnel('licenses'),
           label: 'Licences',
+          gridSecondLine: true,
           gridCell: ({ row }) => <TenantLicensesGridCell licenses={row.original.licenses} />,
         },
       },
@@ -245,6 +247,7 @@ function MultiCustomerTenantsTableView({
           ...columnMeta(TENANT_COLUMNS.access),
           ...funnel('access'),
           label: 'Access',
+          gridSecondLine: true,
           gridCell: ({ row }) => (
             <TenantAccessGridCell
               accessState={row.original.accessState}

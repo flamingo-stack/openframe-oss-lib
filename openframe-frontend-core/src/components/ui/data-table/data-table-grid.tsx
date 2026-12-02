@@ -52,6 +52,8 @@ export interface GridColumn {
   /** The table's last column when it has settings: its header cell holds the gear that opens the settings menu. */
   settings: boolean;
   align?: 'left' | 'center' | 'right';
+  /** Its cells have a second line (`meta.gridSecondLine`): its loading bars are two. */
+  secondLine?: boolean;
 }
 
 export interface GridLayout {
@@ -155,6 +157,7 @@ export function buildGridLayout<T>(
       grow: false,
       settings: false,
       align: meta?.align,
+      secondLine: meta?.gridSecondLine,
     };
     (kind === 'select' ? select : kind === 'action' ? action : designed).push(entry);
   }

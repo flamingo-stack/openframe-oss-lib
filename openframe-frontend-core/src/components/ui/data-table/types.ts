@@ -165,6 +165,11 @@ declare module '@tanstack/react-table' {
      */
     gridCell?: (context: CellContext<TData, TValue>) => ReactNode;
     /**
+     * The column's grid cells have a second line (`DataTable.Cell`'s `secondary`): its loading rows draw a second,
+     * shorter bar under the first, so the column is the same shape loading and loaded.
+     */
+    gridSecondLine?: boolean;
+    /**
      * What a non-data column is in the grid layout: the selection column (always first, pinned left) or a row-action
      * column (always last, pinned right). Set by `selectionColumn()` / `actionColumn()`, not by hand.
      */

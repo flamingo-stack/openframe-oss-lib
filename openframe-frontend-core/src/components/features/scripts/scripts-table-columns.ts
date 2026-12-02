@@ -18,6 +18,8 @@ export interface ScriptsTableColumnLayout {
   minSize?: number;
   /** The column's name in the grid's settings menu, in sentence case. */
   label?: string;
+  /** Its grid cells have a second line (`meta.gridSecondLine`): its loading rows draw two bars. */
+  gridSecondLine?: boolean;
   /** A row-action column in the grid: 56px, pinned right, never hidden. */
   gridKind?: 'action';
   hideAt?: 'md' | 'lg' | 'xl' | '2xl';
@@ -56,7 +58,7 @@ const OPEN_COLUMN = {
 } satisfies ScriptsTableColumnLayout;
 
 export const SCRIPT_COLUMNS = {
-  name: { id: 'name', header: 'Name', width: 'flex-1 min-w-0', size: 360, label: 'Name' },
+  name: { id: 'name', header: 'Name', width: 'flex-1 min-w-0', size: 360, label: 'Name', gridSecondLine: true },
   shellType: {
     id: 'shellType',
     header: 'Shell Type',
@@ -90,7 +92,7 @@ export const SCRIPT_COLUMNS = {
 } satisfies Record<string, ScriptsTableColumnLayout>;
 
 export const SCHEDULE_COLUMNS = {
-  name: { id: 'name', header: 'Script', width: 'flex-1 min-w-0', size: 360, label: 'Script' },
+  name: { id: 'name', header: 'Script', width: 'flex-1 min-w-0', size: 360, label: 'Script', gridSecondLine: true },
   supportedPlatforms: {
     id: 'supportedPlatforms',
     header: 'OS',
@@ -101,6 +103,7 @@ export const SCHEDULE_COLUMNS = {
     label: 'OS',
   },
   dateTime: {
+    gridSecondLine: true,
     id: 'dateTime',
     header: 'Date & Time',
     width: 'w-[100px] content-md:w-[160px]',
@@ -132,6 +135,7 @@ export const SCHEDULE_COLUMNS = {
 
 export const EXECUTION_COLUMNS = {
   executionId: {
+    gridSecondLine: true,
     id: 'executionId',
     header: 'Execution',
     width: 'w-[160px]',
@@ -141,6 +145,7 @@ export const EXECUTION_COLUMNS = {
   },
   status: { id: 'status', header: 'Status', width: 'w-[120px]', filterable: true, size: 160, label: 'Status' },
   machineId: {
+    gridSecondLine: true,
     id: 'machineId',
     header: 'Device',
     width: 'w-[200px]',
@@ -151,6 +156,7 @@ export const EXECUTION_COLUMNS = {
     label: 'Device',
   },
   initiatorId: {
+    gridSecondLine: true,
     id: 'initiatorId',
     header: 'Executed by',
     width: 'flex-1 min-w-0',
