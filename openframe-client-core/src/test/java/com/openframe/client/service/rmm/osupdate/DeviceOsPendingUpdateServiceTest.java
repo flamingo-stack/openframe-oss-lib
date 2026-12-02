@@ -283,6 +283,32 @@ class DeviceOsPendingUpdateServiceTest {
         verify(deviceOsPendingUpdateRepository, times(2)).saveAll(List.of());
     }
 
+    @Test
+    void replacePendingUpdates_oneStoredAndOneNewUpdateReported_pendingUpdatesReturnedAsTheyAreStoredNow() {
+        // setup
+        stubStored(List.of(stored("id-1", "kb-1")));
+
+        // execution
+        List<DeviceOsPendingUpdate> pendingUpdates =
+                service.replacePendingUpdates(machine, List.of(reported("kb-1"), reported("kb-2")), NO_HISTORY);
+
+        // verifications
+        assertThat(pendingUpdates).containsExactly(stored("id-1", "kb-1"), reported("kb-2"));
+    }
+
+    @Test
+    void listPendingUpdates_deviceWithStoredUpdates_theStoredUpdatesReturned() {
+        // setup
+        List<DeviceOsPendingUpdate> stored = List.of(stored("id-1", "kb-1"), stored("id-2", "kb-2"));
+        stubStored(stored);
+
+        // execution
+        List<DeviceOsPendingUpdate> pendingUpdates = service.listPendingUpdates(machine);
+
+        // verifications
+        assertThat(pendingUpdates).isEqualTo(stored);
+    }
+
     private void stubStored(List<DeviceOsPendingUpdate> stored) {
         when(deviceOsPendingUpdateRepository.findByTenantIdAndMachineIdOrderByDiscoveredAtDescIdentifierAsc(
                 TENANT_ID, MACHINE_ID)).thenReturn(stored);

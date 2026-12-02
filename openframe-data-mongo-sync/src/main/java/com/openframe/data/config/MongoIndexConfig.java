@@ -2,6 +2,7 @@ package com.openframe.data.config;
 
 import com.openframe.data.document.audit.AuditEvent;
 import com.openframe.data.document.rmm.osupdate.DeviceOsUpdateHistoryEntry;
+import com.openframe.data.document.rmm.osupdate.OsUpdateDevice;
 import com.openframe.data.document.rmm.script.ScriptStatus;
 import com.openframe.data.repository.knowledgebase.CustomKnowledgeBaseItemRepositoryImpl;
 import lombok.extern.slf4j.Slf4j;
@@ -102,6 +103,7 @@ public class MongoIndexConfig implements SmartLifecycle {
                                     .named("audit_events_ttl"));
 
         ensureTtlIndex(DeviceOsUpdateHistoryEntry.class, "device_os_update_history_ttl", "installedAt", DeviceOsUpdateHistoryEntry.RETENTION);
+        ensureTtlIndex(OsUpdateDevice.class, "os_update_devices_ttl", "installedAt", DeviceOsUpdateHistoryEntry.RETENTION);
 
         // Drop stale 'name' unique index from tags collection (legacy schema)
         dropStaleIndex("tags", "name");

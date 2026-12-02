@@ -17,7 +17,8 @@ import java.util.function.Function;
 
 import static org.springframework.util.CollectionUtils.isEmpty;
 
-@Service
+// WARNING: client-core has an OsUpdateDeviceService bean too; the name keeps both in one context
+@Service("apiOsUpdateDeviceService")
 @ConditionalOnProperty(name = "openframe.rmm.os-update.enabled", havingValue = "true")
 @RequiredArgsConstructor
 public class OsUpdateDeviceService {

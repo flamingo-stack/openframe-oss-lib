@@ -6,6 +6,8 @@ import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.DeviceOsUpdateHistoryEntry;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
+import com.openframe.data.document.rmm.osupdate.OsUpdateDevice;
+import com.openframe.data.document.rmm.osupdate.OsUpdateDeviceStatus;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOperation;
 import com.openframe.data.integration.BaseMongoIntegrationTest;
 import com.openframe.data.integration.support.RmmIntegrationTestApplication;
@@ -55,18 +57,21 @@ class DeviceOsRepositoriesIT extends BaseMongoIntegrationTest {
     @Autowired private DeviceOsPendingUpdateRepository deviceOsPendingUpdateRepository;
     @Autowired private OsUpdateRepository osUpdateRepository;
     @Autowired private DeviceOsUpdateHistoryRepository deviceOsUpdateHistoryRepository;
+    @Autowired private OsUpdateDeviceRepository osUpdateDeviceRepository;
 
     @BeforeEach
     void setUp() {
         MongoPersistentEntityIndexResolver indexResolver =
                 new MongoPersistentEntityIndexResolver(mongoTemplate.getConverter().getMappingContext());
-        Stream.of(DeviceOsState.class, DeviceOsPendingUpdate.class, OsUpdate.class, DeviceOsUpdateHistoryEntry.class)
+        Stream.of(DeviceOsState.class, DeviceOsPendingUpdate.class, OsUpdate.class, DeviceOsUpdateHistoryEntry.class,
+                        OsUpdateDevice.class)
                 .forEach(document -> indexResolver.resolveIndexFor(document)
                         .forEach(mongoTemplate.indexOps(document)::createIndex));
         deviceOsStateRepository.deleteAll();
         deviceOsPendingUpdateRepository.deleteAll();
         osUpdateRepository.deleteAll();
         deviceOsUpdateHistoryRepository.deleteAll();
+        osUpdateDeviceRepository.deleteAll();
     }
 
     @Test
@@ -327,6 +332,48 @@ class DeviceOsRepositoriesIT extends BaseMongoIntegrationTest {
     }
 
     @Test
+    void osUpdateDevices_rowsOfTwoMachinesAndTwoTenants_foundAndDeletedForTheMachineOfTheTenantOnly() {
+        // setup
+        osUpdateDeviceRepository.saveAll(List.of(
+                osUpdateDevice(TENANT_ID, MACHINE_ID, "kb-1"),
+                osUpdateDevice(TENANT_ID, MACHINE_ID, "kb-2"),
+                osUpdateDevice(TENANT_ID, OTHER_MACHINE_ID, "kb-1"),
+                osUpdateDevice(OTHER_TENANT_ID, MACHINE_ID, "kb-1")));
+
+        // execution
+        List<OsUpdateDevice> found = osUpdateDeviceRepository.findByTenantIdAndMachineId(TENANT_ID, MACHINE_ID);
+        long removed = osUpdateDeviceRepository.deleteByTenantIdAndMachineId(TENANT_ID, MACHINE_ID);
+
+        // verifications
+        assertThat(found).extracting(OsUpdateDevice::getIdentifier).containsExactlyInAnyOrder("kb-1", "kb-2");
+        assertThat(removed).isEqualTo(2L);
+        assertThat(osUpdateDeviceRepository.findAll())
+                .extracting(OsUpdateDevice::getTenantId, OsUpdateDevice::getMachineId)
+                .containsExactlyInAnyOrder(tuple(TENANT_ID, OTHER_MACHINE_ID), tuple(OTHER_TENANT_ID, MACHINE_ID));
+    }
+
+    @Test
+    void initIndexes_osUpdateDevices_ttlIndexOnTheInstallTimeWithTheRetentionOfTheHistory() {
+        // setup
+        MongoIndexConfig mongoIndexConfig = new MongoIndexConfig();
+        ReflectionTestUtils.setField(mongoIndexConfig, "mongoTemplate", mongoTemplate);
+
+        // execution
+        mongoIndexConfig.initIndexes();
+        mongoIndexConfig.initIndexes();
+
+        // verifications
+        assertThat(indexes("os_update_devices"))
+                .filteredOn(index -> "os_update_devices_ttl".equals(index.getString("name")))
+                .singleElement()
+                .satisfies(ttlIndex -> {
+                    assertThat(ttlIndex).containsEntry("key", new Document("installedAt", 1));
+                    assertThat(ttlIndex.get("expireAfterSeconds", Number.class).longValue())
+                            .isEqualTo(RETENTION.toSeconds());
+                });
+    }
+
+    @Test
     void initIndexes_historyCollection_ttlIndexOnTheInstallTimeWithTheRetentionOfTheHistory() {
         // setup
         MongoIndexConfig mongoIndexConfig = new MongoIndexConfig();
@@ -356,6 +403,7 @@ class DeviceOsRepositoriesIT extends BaseMongoIntegrationTest {
         List<Document> pendingIndexes = indexes("device_os_pending_updates");
         List<Document> osUpdateIndexes = indexes("os_updates");
         List<Document> historyIndexes = indexes("device_os_update_history");
+        List<Document> osUpdateDeviceIndexes = indexes("os_update_devices");
 
         // verifications
         assertThat(uniqueIndexes(stateIndexes))
@@ -368,6 +416,9 @@ class DeviceOsRepositoriesIT extends BaseMongoIntegrationTest {
                         "{\"tenantId\": 1, \"platform\": 1, \"identifier\": 1}"));
         assertThat(uniqueIndexes(historyIndexes))
                 .containsExactly(tuple("tenant_machine_entry", "{\"tenantId\": 1, \"machineId\": 1, \"entryKey\": 1}"));
+        assertThat(uniqueIndexes(osUpdateDeviceIndexes))
+                .containsExactly(tuple("tenant_machine_identifier",
+                        "{\"tenantId\": 1, \"machineId\": 1, \"identifier\": 1}"));
     }
 
     private List<Document> indexes(String collection) {
@@ -379,6 +430,17 @@ class DeviceOsRepositoriesIT extends BaseMongoIntegrationTest {
                 .filter(index -> Boolean.TRUE.equals(index.getBoolean("unique")))
                 .map(index -> tuple(index.getString("name"), index.get("key", Document.class).toJson()))
                 .toList();
+    }
+
+    private static OsUpdateDevice osUpdateDevice(String tenantId, String machineId, String identifier) {
+        return OsUpdateDevice.builder()
+                .tenantId(tenantId)
+                .machineId(machineId)
+                .platform(OsPlatform.WINDOWS)
+                .identifier(identifier)
+                .status(OsUpdateDeviceStatus.NOT_INSTALLED)
+                .pendingSince(RECEIVED_AT)
+                .build();
     }
 
     private static DeviceOsState state(String tenantId, Instant receivedAt, String osBuild) {
