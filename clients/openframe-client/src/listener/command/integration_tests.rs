@@ -2566,6 +2566,50 @@ async fn a_combined_update_replaces_the_tool_and_the_asset() {
 }
 
 #[tokio::test]
+async fn a_service_that_does_not_start_after_an_asset_update_fails_it_and_stays_installing() {
+    const TOOL: &str = "it-asset-service-down";
+    let Some((mut agent, _gate)) = Agent::start().await else {
+        return;
+    };
+    let executable = agent.directories.get_tool_executable_path(TOOL, None);
+    agent
+        .install_tool_with_asset(
+            TOOL,
+            Installation::Service {
+                service_name: "it-no-such-service".into(),
+                executable_path: Some(executable.display().to_string()),
+            },
+        )
+        .await;
+    let new_asset = agent_bytes();
+    let (file_name, archive) = release_archive(&[(ASSET, &new_asset)]);
+    let release = crate::test_support::mock_server_with_body(&[200], archive).await;
+    let _reports = agent.installed_agents().await;
+    agent.launch_tool_updates().await;
+
+    agent
+        .send_asset_update(TOOL, None, format!("{}/{file_name}", release.url))
+        .await;
+
+    agent.expect("u1", DeliveryResult::Acked).await;
+    let failed = agent.expect("u1", DeliveryResult::Failed).await;
+    assert!(
+        failed
+            .error
+            .as_deref()
+            .unwrap()
+            .contains("could not be restarted after asset updates"),
+        "{failed:?}"
+    );
+    assert_eq!(std::fs::read(agent.asset_path(TOOL)).unwrap(), new_asset);
+    assert_eq!(agent.recorded_asset_version(TOOL).await, "2.0.0");
+    assert_eq!(
+        agent.recorded_tool(TOOL).await.state,
+        ToolRecordState::Installing
+    );
+}
+
+#[tokio::test]
 async fn an_unreachable_asset_download_does_not_block_the_repair_of_a_missing_tool() {
     const TOOL: &str = "it-asset-repair";
     let Some((mut agent, _gate)) = Agent::start().await else {

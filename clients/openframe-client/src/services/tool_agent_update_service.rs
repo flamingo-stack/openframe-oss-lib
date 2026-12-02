@@ -313,8 +313,12 @@ impl ToolAgentUpdateService {
 
             match &installed_tool.installation {
                 Installation::Service { service_name, .. } => {
-                    self.restart_service_after_assets(tool_agent_id, service_name)
-                        .await;
+                    if let Err(e) = self
+                        .restart_service_after_assets(installed_tool, service_name)
+                        .await
+                    {
+                        return asset_result.and(Err(e));
+                    }
                 }
                 #[cfg(target_os = "macos")]
                 Installation::GuiApp { .. } => {
@@ -360,16 +364,45 @@ impl ToolAgentUpdateService {
         }
     }
 
-    async fn restart_service_after_assets(&self, tool_agent_id: &str, service_name: &str) {
+    async fn restart_service_after_assets(
+        &self,
+        installed_tool: &InstalledTool,
+        service_name: &str,
+    ) -> Result<()> {
+        let tool_agent_id = &installed_tool.tool_agent_id;
         info!(tool_id = %tool_agent_id, service = %service_name, "Restarting service tool after asset updates");
 
-        if let Err(e) = system_service::start_service(service_name).await {
-            error!(
-                tool_id = %tool_agent_id, service = %service_name,
-                "Service tool could not be restarted after asset updates - it will stay down until a reinstall or reboot: {:#}",
-                e
+        let Err(e) = system_service::start_service(service_name).await else {
+            return Ok(());
+        };
+        if self
+            .tool_kill_service
+            .is_installed_tool_running(installed_tool)
+            .await
+        {
+            info!(tool_id = %tool_agent_id, service = %service_name, "start_service failed but the service tool is running: {:#}", e);
+            return Ok(());
+        }
+
+        error!(
+            tool_id = %tool_agent_id, service = %service_name,
+            "Service tool could not be restarted after asset updates - leaving it Installing for a repair by the next update: {:#}",
+            e
+        );
+        if let Err(state_err) = self
+            .installed_tools_service
+            .set_state(tool_agent_id, ToolRecordState::Installing)
+            .await
+        {
+            warn!(
+                "Failed to mark tool {} as installing after the failed restart: {:#}",
+                tool_agent_id, state_err
             );
         }
+        Err(e.context(format!(
+            "Service {} could not be restarted after asset updates",
+            service_name
+        )))
     }
 
     async fn do_tool_update(
