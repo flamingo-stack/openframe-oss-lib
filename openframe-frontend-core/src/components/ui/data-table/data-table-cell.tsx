@@ -34,12 +34,12 @@ export interface DataTableCellProps {
   /** Labels of the tags that do not fit: drawn as one grey `+N` tag that lists them on hover. */
   moreTags?: string[];
   /**
-   * A short text after the main text or the tag ("1 hour ago", a version). There is no second line. A long one (an
-   * email, a reason) is cut with an ellipsis when the column is too narrow for it, its full value in a tooltip.
+   * The cell's second line, under the main text (or the tag): a detail, a time, an email, a reason. Muted, one line,
+   * cut with an ellipsis when the column is narrow, its full value in a tooltip. The two lines fit the 48px row.
    */
   secondary?: string;
   /**
-   * The secondary text's tone. `warning` marks one worth a look (users no customer claims, seats left unused).
+   * The second line's tone. `warning` marks one worth a look (users no customer claims, seats left unused).
    * Default `secondary`.
    */
   secondaryTone?: 'secondary' | 'warning';
@@ -47,20 +47,6 @@ export interface DataTableCellProps {
   trailing?: ReactNode;
   className?: string;
 }
-
-/**
- * How many characters of the main text stay when a LONG secondary text sits beside it (the design's text minimum: 9 to
- * 10 characters before the ellipsis). A main text no longer than this never shrinks there.
- */
-const MAIN_TEXT_MIN_CHARS = 9;
-/** The main text beside a long secondary text: the first part to shrink, down to `MAIN_TEXT_MIN_CHARS` characters. */
-const MAIN_TEXT_SHRINK_CLASS = 'flex-[1_9999_auto] min-w-[9ch]';
-/**
- * A secondary text this short ("v2.4.1", "14:05", "3 h ago") is never cut: the main text gives way to it entirely.
- * A longer one (an email, a reason) is cut once the main text is down to its minimum, so it cannot push the main text
- * out of the cell.
- */
-const SECONDARY_WHOLE_CHARS = 8;
 
 /** `hugText`: the main text gives way before anything beside it (the tag's own floor below is what stops it). */
 export const DATA_TABLE_CELL_HUG_TEXT_CLASS = 'flex-[0_9999_auto]';
@@ -73,12 +59,12 @@ export const DATA_TABLE_CELL_HUG_TEXT_CLASS = 'flex-[0_9999_auto]';
 export const DATA_TABLE_CELL_HUG_TAG_CLASS = 'flex min-w-0 max-w-[calc(100%_-_5rem_-_var(--spacing-system-xxs))]';
 
 /**
- * The content of one grid-table cell (the design's `table/cell`): ONE line, whatever it holds. The cell's box (its 48px
- * height, inset, dividers and fill) is the table's; this is what goes in it.
+ * The content of one grid-table cell (the design's `table/cell`): a first line (the main text, its tag, the `+N` tag,
+ * a mark) and, when there is one, a second line under it (`secondary`). The cell's box (its 48px height, inset,
+ * dividers and fill) is the table's; this is what goes in it.
  *
- * What gives way when the column is narrow, in order: the main text (ellipsis), then a long secondary text
- * (ellipsis, once the main text is down to its first `MAIN_TEXT_MIN_CHARS` characters). A short secondary text, a tag,
- * the `+N` tag and the leading mark never shrink.
+ * What gives way when the column is narrow: the main text and the second line, each cut with an ellipsis and shown
+ * whole in a tooltip. A tag, the `+N` tag and the leading mark never shrink.
  */
 export function DataTableCell({
   leading,
@@ -95,79 +81,61 @@ export function DataTableCell({
 }: DataTableCellProps) {
   const hasText = text !== undefined;
   const hiddenTags = moreTags?.length ? moreTags : null;
-  // A long secondary text beside a main text may be cut; the main text then keeps its first characters (a main text
-  // already that short does not shrink at all). In every other shape the main text takes the line and is the one cut.
-  const cutSecondary = hasText && secondary !== undefined && secondary.length > SECONDARY_WHOLE_CHARS;
-  const mainTextClass = !cutSecondary
-    ? hugText
-      ? DATA_TABLE_CELL_HUG_TEXT_CLASS
-      : 'flex-1'
-    : (text?.length ?? 0) > MAIN_TEXT_MIN_CHARS
-      ? MAIN_TEXT_SHRINK_CLASS
-      : 'flex-[1_0_auto]';
 
   return (
     <div className={cn('flex min-w-0 flex-1 items-center gap-[var(--spacing-system-xsf)]', className)}>
       {leading && <Leading leading={leading} />}
-      <div className="flex min-w-0 flex-1 items-center gap-[var(--spacing-system-xxs)] overflow-hidden">
-        {hasText && (
-          <TruncateText as="span" variant="h4" tone={tone} triggerClassName={mainTextClass}>
-            {text}
-          </TruncateText>
-        )}
-        {tag != null && tag !== false && (
-          <span data-part="tag" className={hugText ? DATA_TABLE_CELL_HUG_TAG_CLASS : 'flex shrink-0'}>
-            {tag}
-          </span>
-        )}
-        {hiddenTags && (
-          <FloatingTooltip
-            as="span"
-            side="top"
-            triggerClassName="flex shrink-0"
-            content={
-              <span className="flex flex-col gap-[var(--spacing-system-xxs)]">
-                {hiddenTags.map(label => (
-                  <span key={label}>{label}</span>
-                ))}
-              </span>
-            }
-          >
-            <Tag as="span" variant="grey" data-part="more" label={`+${hiddenTags.length}`} />
-          </FloatingTooltip>
-        )}
-        {mark != null && mark !== false && (
-          <span data-part="mark" className="flex shrink-0">
-            {mark}
-          </span>
-        )}
-        {secondary !== undefined &&
-          (cutSecondary ? (
-            // Cut once the main text is down to its first characters, the full value in a tooltip.
-            <span data-part="secondary" className="flex min-w-0 shrink">
-              <TruncateText
-                as="span"
-                variant="h6"
-                tone="secondary"
-                className={secondaryTone === 'warning' ? 'text-ods-warning' : undefined}
-              >
-                {secondary}
-              </TruncateText>
+      <div className="flex min-w-0 flex-1 flex-col justify-center overflow-hidden">
+        <div data-part="line" className="flex min-w-0 items-center gap-[var(--spacing-system-xxs)] overflow-hidden">
+          {hasText && (
+            <TruncateText
+              as="span"
+              variant="h4"
+              tone={tone}
+              triggerClassName={hugText ? DATA_TABLE_CELL_HUG_TEXT_CLASS : 'flex-1'}
+            >
+              {text}
+            </TruncateText>
+          )}
+          {tag != null && tag !== false && (
+            <span data-part="tag" className={hugText ? DATA_TABLE_CELL_HUG_TAG_CLASS : 'flex shrink-0'}>
+              {tag}
             </span>
-          ) : (
-            // Short beside a main text: kept whole, the main text gives way. With no main text (a status cell: tag +
-            // "1 hour ago") it is the one part left to cut.
-            <span
-              data-part="secondary"
-              className={cn(
-                'whitespace-nowrap text-h6',
-                secondaryTone === 'warning' ? 'text-ods-warning' : 'text-ods-text-secondary',
-                hasText ? 'shrink-0' : 'min-w-0 flex-1 truncate',
-              )}
+          )}
+          {hiddenTags && (
+            <FloatingTooltip
+              as="span"
+              side="top"
+              triggerClassName="flex shrink-0"
+              content={
+                <span className="flex flex-col gap-[var(--spacing-system-xxs)]">
+                  {hiddenTags.map(label => (
+                    <span key={label}>{label}</span>
+                  ))}
+                </span>
+              }
+            >
+              <Tag as="span" variant="grey" data-part="more" label={`+${hiddenTags.length}`} />
+            </FloatingTooltip>
+          )}
+          {mark != null && mark !== false && (
+            <span data-part="mark" className="flex shrink-0">
+              {mark}
+            </span>
+          )}
+        </div>
+        {secondary !== undefined && (
+          <span data-part="secondary" className="flex min-w-0">
+            <TruncateText
+              as="span"
+              variant="h6"
+              tone="secondary"
+              className={secondaryTone === 'warning' ? 'text-ods-warning' : undefined}
             >
               {secondary}
-            </span>
-          ))}
+            </TruncateText>
+          </span>
+        )}
       </div>
       {trailing != null && trailing !== false && (
         <span data-part="trailing" className="flex shrink-0">

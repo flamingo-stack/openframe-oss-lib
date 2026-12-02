@@ -103,16 +103,16 @@ describe('DevicesTableBody, grid layout', () => {
     expect(header()).toMatch(/>Device</i);
   });
 
-  it('legacy display: puts the last-seen time beside the status tag, not under it', () => {
+  it('legacy display: puts the last-seen time under the status tag', () => {
     const { container } = render(
       <DeviceStatusDisplayProvider display="legacy">
         <DevicesTableBody devices={DEVICES} layout="grid" />
       </DeviceStatusDisplayProvider>,
     );
     const [first, second] = gridRows(container);
-    expect(first).toMatch(/data-part="tag"[\s\S]*data-part="secondary"/);
+    expect(first).toMatch(/data-part="tag"[\s\S]*<\/div><span data-part="secondary"/);
     // A device that was never seen says so in the same place.
-    expect(second).toMatch(/data-part="secondary"[^>]*>Never</);
+    expect(second).toMatch(/data-part="secondary"[\s\S]*?>Never</);
   });
 
   it('marks unread notifications at the end of the device line, only where there are some', () => {
