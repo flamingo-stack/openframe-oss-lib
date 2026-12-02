@@ -130,6 +130,21 @@ class MeshControlUpstreamAuthTest {
         assertThat(signsIn).isFalse();
     }
 
+    @Test
+    void signsIn_controlEndpointWithViewerHeader_true() {
+        // setup
+        MeshControlUpstreamAuth auth = new MeshControlUpstreamAuth(properties);
+        MockServerHttpRequest request = MockServerHttpRequest.get(CONTROL_PATH)
+                .header(VIEWER_HEADER, "1")
+                .build();
+
+        // execution
+        boolean signsIn = auth.signsIn(request);
+
+        // verifications
+        assertThat(signsIn).isTrue();
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"0", "", "true", "11"})
     void signsIn_viewerHeaderNotMarkingAWatchLeg_true(String viewer) {

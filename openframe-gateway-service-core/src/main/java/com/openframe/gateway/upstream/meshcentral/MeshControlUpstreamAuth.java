@@ -24,7 +24,8 @@ public class MeshControlUpstreamAuth {
 
     private static final String TOOL_PATH_PREFIX =
             TOOLS_API_WS_ENDPOINT_PREFIX + "/" + MeshCentralUpstreamResolver.TOOL_ID + "/";
-    private static final Set<String> SIGNED_ENDPOINTS = Set.of("control.ashx", "meshrelay.ashx");
+    private static final String RELAY_ENDPOINT = "meshrelay.ashx";
+    private static final Set<String> SIGNED_ENDPOINTS = Set.of("control.ashx", RELAY_ENDPOINT);
     private static final String VIEWER_HEADER = "x-openframe-viewer";
     private static final String VIEWER_HEADER_VALUE = "1";
     private static final Set<String> CREDENTIAL_PARAMS = Set.of("user", "pass");
@@ -51,18 +52,23 @@ public class MeshControlUpstreamAuth {
     }
 
     public boolean appliesTo(String path) {
-        return isEnabled() && isSignedEndpoint(path);
+        return isEnabled() && SIGNED_ENDPOINTS.contains(endpointName(path));
     }
 
     public boolean signsIn(ServerHttpRequest request) {
         String path = request.getURI().getPath();
+        if (!appliesTo(path)) {
+            return false;
+        }
         String viewer = request.getHeaders().getFirst(VIEWER_HEADER);
-        return appliesTo(path) && !VIEWER_HEADER_VALUE.equals(viewer);
+        boolean watchLeg = VIEWER_HEADER_VALUE.equals(viewer);
+        boolean relay = RELAY_ENDPOINT.equals(endpointName(path));
+        return !(relay && watchLeg);
     }
 
     public String headerValue() {
         if (!isEnabled()) {
-            throw new IllegalStateException("MeshCentral control upstream auth is not configured");
+            throw new IllegalStateException("MeshCentral upstream auth is not configured");
         }
         return headerValue;
     }
@@ -83,13 +89,13 @@ public class MeshControlUpstreamAuth {
         return URI.create(rebuilt);
     }
 
-    private static boolean isSignedEndpoint(String path) {
+    private static String endpointName(String path) {
         if (path == null || !path.startsWith(TOOL_PATH_PREFIX)) {
-            return false;
+            return "";
         }
         String endpoint = path.substring(TOOL_PATH_PREFIX.length());
         String trimmedEndpoint = StringUtils.stripEnd(endpoint, "/");
-        return SIGNED_ENDPOINTS.contains(trimmedEndpoint.toLowerCase(Locale.ROOT));
+        return trimmedEndpoint.toLowerCase(Locale.ROOT);
     }
 
     private static boolean isCredentialPair(String pair) {
