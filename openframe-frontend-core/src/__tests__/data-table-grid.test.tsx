@@ -66,6 +66,7 @@ function Grid({
   maxHeight,
   minRows,
   header = true,
+  columns = COLUMNS,
 }: {
   items?: Item[];
   layout?: 'grid' | 'cards';
@@ -73,12 +74,13 @@ function Grid({
   maxHeight?: number | 'fill';
   minRows?: number;
   header?: boolean;
+  columns?: ColumnDef<Item>[];
 }) {
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
   const [sort, setSort] = useState<DataTableSortState | null>(null);
   const table = useDataTable<Item>({
     data: loading ? [] : items,
-    columns: COLUMNS,
+    columns,
     getRowId: item => item.id,
     enableRowSelection: true,
     state: { rowSelection },
@@ -448,6 +450,17 @@ describe('DataTable grid layout', () => {
     expect(rows).toHaveLength(2);
     // name + owner.
     expect((rows[0]?.match(/w-3\/4/g) ?? []).length).toBe(2);
+    expect(rows[0]).not.toContain('w-1/2');
+  });
+
+  it('draws a second, shorter bar in the loading cells of a column whose cells have a second line', () => {
+    const twoLine = COLUMNS.map(column =>
+      column.id === 'owner' ? { ...column, meta: { ...column.meta, gridSecondLine: true } } : column,
+    );
+    const { container } = render(<Grid loading columns={twoLine} />);
+    const rows = gridBodyMarkup(container).split('aria-hidden="true" data-loading-item').slice(1);
+    expect((rows[0]?.match(/w-3\/4/g) ?? []).length).toBe(2);
+    expect((rows[0]?.match(/w-1\/2/g) ?? []).length).toBe(1);
   });
 
   it('names no column while loading: a bar in each data header cell, no sort control, no resize handle', () => {

@@ -664,6 +664,7 @@ export function DeviceSelector<T extends DeviceRow = DeviceRow>({
         size: 220,
         meta: {
           label: 'Status',
+          gridSecondLine: true,
           gridCell: ({ row }) => <StatusGridCell device={row.original} />,
           width: 'w-auto shrink-0 content-md:w-[160px]',
           filter: { options: statusFilterOptions, sections: connectivitySections },
