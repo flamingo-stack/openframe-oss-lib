@@ -13,7 +13,7 @@ import type { MermaidConfig } from 'mermaid';
 import type React from 'react';
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useIsHydrated } from '../../../hooks/ui/use-is-hydrated';
-import { absoluteHttpUrl, isAppOriginUrl, readAppOrigins, type AppOrigins } from '../../../utils/app-origins';
+import { blockedMediaUrl, isAppMediaUrl, readAppOrigins, type AppOrigins } from '../../../utils/app-origins';
 import { AlertCircleIcon } from '../../icons-v2-generated';
 import { UnifiedSkeleton } from '../../loading/unified-skeleton';
 import { Button } from '../button';
@@ -638,7 +638,7 @@ function scrubMermaidSvg(svg: string): string {
 /** The host a diagram's source names first, for its notice; `null` when it names none plainly. */
 function firstMermaidUrl(chart: string, origins: AppOrigins): string | null {
   for (const [candidate] of chart.matchAll(/(?:https?:)?\/\/[^\s"'`)<>\\]+/gi)) {
-    if (!isAppOriginUrl(candidate, origins)) return absoluteHttpUrl(candidate, origins);
+    if (!isAppMediaUrl(candidate, origins)) return blockedMediaUrl(candidate, origins);
   }
   return null;
 }
