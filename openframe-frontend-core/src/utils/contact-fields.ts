@@ -114,11 +114,16 @@ const MIDDLE_INITIAL = /^[A-Za-z]\.?$/;
 
 /**
  * Split a full name into the first and last name HubSpot keeps: the first word, then the rest. What follows a comma
- * is a credential or a suffix ("Jane Doe, CPA") and middle initials are dropped ("Douglas W. Morrill" is Douglas
+ * is a credential or a suffix ("Jane Doe, CPA"), a nickname in brackets or quotes ("Lawrence (Pat) Pulliam") and middle initials are dropped ("Douglas W. Morrill" is Douglas
  * Morrill), so neither lands in the last name.
  */
 export function splitName(full: string | null | undefined): { firstname?: string; lastname?: string } {
-  const parts = (full || '').split(',')[0].trim().split(/\s+/).filter(Boolean);
+  const parts = (full || '')
+    .split(',')[0]
+    .replace(/\([^)]*\)|"[^"]*"|“[^”]*”/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
   const rest = parts.slice(1);
   const last = rest.filter((w, i) => i === rest.length - 1 || !MIDDLE_INITIAL.test(w));
   return { firstname: parts[0] || undefined, lastname: last.join(' ') || undefined };
