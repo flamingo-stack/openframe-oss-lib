@@ -68,8 +68,8 @@ function parseSegments(value: string, meta: Map<string, MentionMeta>): Segment[]
 const isChip = (n: Node): n is HTMLElement => n.nodeType === 1 && (n as HTMLElement).dataset?.token !== undefined;
 
 /** Serialize the editor DOM back to the draft string: text nodes verbatim,
- *  mention chips → their record link, browser-inserted `<br>` ignored (newlines live as
- *  literal `\n` text via `white-space: pre-wrap`). Chips are atomic
+ *  mention chips → their record link, `<br>` ignored (newlines live as literal `\n` text via
+ *  `white-space: pre-wrap`; a `<br>` is the line placeholder or the browser's own). Chips are atomic
  *  (`contentEditable=false`) so we never descend into their inner markup. */
 function serialize(el: HTMLElement): string {
   let out = '';
@@ -117,6 +117,11 @@ function buildChipEl(token: string, label: string, icon?: ReactNode): HTMLElemen
   return span;
 }
 
+/** A line feed that ends a `pre-wrap` block opens no line box, so a caret after it has nowhere to be drawn: the box
+ *  stays one line short, WebKit draws the caret at the end of the line above, and Chromium puts the next character
+ *  there. A trailing `<br>` gives the new line its box; `serialize` drops it, so the draft never sees it. */
+const needsLinePlaceholder = (text: string): boolean => text.endsWith('\n');
+
 /** Replace the editor's content with text nodes + chips parsed from `value`. */
 function rebuildDom(el: HTMLElement, value: string, meta: Map<string, MentionMeta>): void {
   el.replaceChildren();
@@ -124,6 +129,7 @@ function rebuildDom(el: HTMLElement, value: string, meta: Map<string, MentionMet
     if (seg.kind === 'text') el.appendChild(document.createTextNode(seg.text));
     else el.appendChild(buildChipEl(seg.token, seg.label, seg.icon));
   }
+  if (needsLinePlaceholder(value)) el.appendChild(document.createElement('br'));
 }
 
 function placeCaretAtEnd(el: HTMLElement): void {
@@ -131,6 +137,8 @@ function placeCaretAtEnd(el: HTMLElement): void {
   if (!sel) return;
   const range = document.createRange();
   range.selectNodeContents(el);
+  // Before the line placeholder: that is the empty last line.
+  if (el.lastChild?.nodeName === 'BR') range.setEndBefore(el.lastChild);
   range.collapse(false);
   sel.removeAllRanges();
   sel.addRange(range);
@@ -154,8 +162,9 @@ function placeCaretAtOffset(el: HTMLElement, offset: number): void {
   sel.addRange(range);
 }
 
-/** Insert plain text at the caret as a real text node (paste / Shift+Enter), so
- *  no `<br>`/`<div>` ever enters the DOM and serialization stays deterministic. */
+/** Insert plain text at the caret as a real text node (paste / Shift+Enter), with the line placeholder when it
+ *  ends the content in a newline. An existing `<br>` counts as content after it, so they never stack (each would
+ *  draw a blank line of its own). */
 function insertTextAtCaret(text: string): void {
   const sel = typeof window !== 'undefined' ? window.getSelection() : null;
   if (!sel || sel.rangeCount === 0) return;
@@ -163,6 +172,16 @@ function insertTextAtCaret(text: string): void {
   range.deleteContents();
   const tn = document.createTextNode(text);
   range.insertNode(tn);
+  // Inserting at the end of a text node splits it, leaving an empty node after the insert.
+  let next = tn.nextSibling;
+  while (next?.nodeType === Node.TEXT_NODE && !next.textContent) next = next.nextSibling;
+  if (needsLinePlaceholder(text) && !next) {
+    tn.after(document.createElement('br'));
+    // Moving the caret from code scrolls nothing (Chromium), and in a box at its height cap the new last line sits
+    // below the fold.
+    const box = tn.parentElement;
+    if (box) box.scrollTop = box.scrollHeight;
+  }
   range.setStartAfter(tn);
   range.collapse(true);
   sel.removeAllRanges();
@@ -500,6 +519,18 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
     [syncFromDom, addAttachmentFiles],
   );
 
+  const handleStop = useCallback(async () => {
+    if (!onStop || isStopping) return;
+    setIsStopping(true);
+    try {
+      await onStop();
+    } catch {
+      setIsStopping(false);
+    }
+  }, [onStop, isStopping]);
+
+  const isStopMode = sending && !!onStop;
+
   const handleKeyDown = useCallback(
     (e: KeyboardEvent<HTMLDivElement>) => {
       if (slashSuggestions.length > 0 && slashPrefix !== null) {
@@ -538,6 +569,22 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
         }
       }
 
+      // Esc stops the reply exactly as the Stop button does, and only when it is armed: the stop endpoint answers 409
+      // with nothing running. Not while an IME composition ends (WebKit fires compositionend before that keydown, so
+      // keyCode 229 is the only sign of it there). preventDefault tells a host's own Esc (the Mingo sheet closing)
+      // that this one is taken.
+      if (
+        e.key === 'Escape' &&
+        isStopMode &&
+        !isComposingRef.current &&
+        !e.nativeEvent.isComposing &&
+        e.keyCode !== 229
+      ) {
+        e.preventDefault();
+        void handleStop();
+        return;
+      }
+
       if (e.key === 'Enter') {
         if (e.shiftKey) {
           e.preventDefault();
@@ -558,6 +605,8 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
       mentionQuery,
       applyValue,
       syncFromDom,
+      isStopMode,
+      handleStop,
     ],
   );
 
@@ -603,17 +652,6 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
     return () => cancelAnimationFrame(id);
   }, [awaitingResponse, disabled, focusEditor]);
 
-  const handleStop = useCallback(async () => {
-    if (!onStop || isStopping) return;
-    setIsStopping(true);
-    try {
-      await onStop();
-    } catch {
-      setIsStopping(false);
-    }
-  }, [onStop, isStopping]);
-
-  const isStopMode = sending && !!onStop;
   // The length the backend counts: the trimmed draft as `fire` sends it, a mention chip as its record link.
   const sendLength = value.trim().length;
   const overLimit = maxLength !== undefined && sendLength > maxLength;
