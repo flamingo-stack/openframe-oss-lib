@@ -155,7 +155,7 @@ class DeviceOsReportFacadeTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = DeviceStatus.class, names = {"PENDING_DELETION", "DELETED", "ARCHIVED"})
+    @EnumSource(value = DeviceStatus.class, names = {"PENDING_DELETION", "DELETED", "ARCHIVED", "WIPED"})
     void applyReport_machineInAFrozenStatus_ignoredWithoutParsingOrSaving(DeviceStatus frozen) {
         // setup
         machine.setStatus(frozen);
@@ -171,7 +171,7 @@ class DeviceOsReportFacadeTest {
 
     @ParameterizedTest
     @EnumSource(value = DeviceStatus.class, mode = EnumSource.Mode.EXCLUDE,
-            names = {"PENDING_DELETION", "DELETED", "ARCHIVED"})
+            names = {"PENDING_DELETION", "DELETED", "ARCHIVED", "WIPED"})
     void applyReport_machineInAnyOtherStatus_reportApplied(DeviceStatus status) {
         // setup
         machine.setStatus(status);

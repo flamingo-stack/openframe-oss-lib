@@ -16,8 +16,18 @@ use crate::services::ToolCommandParamsResolver;
 use crate::services::ToolKillService;
 use crate::utils::version_comparator::compare_versions;
 use anyhow::{Context, Result};
+use bytes::Bytes;
 use std::cmp::Ordering;
+use std::path::PathBuf;
 use tracing::{error, info, warn};
+
+struct FetchedAsset<'a> {
+    asset_id: &'a str,
+    new_version: &'a str,
+    is_executable: bool,
+    asset_path: PathBuf,
+    bytes: Bytes,
+}
 
 #[derive(Clone)]
 pub struct ToolAgentUpdateService {
@@ -201,34 +211,26 @@ impl ToolAgentUpdateService {
             return Ok(());
         }
 
-        // A Standard->GuiApp migration self-relaunches, so only relaunch here if it was already a GUI app.
-        let was_gui_before_update =
-            matches!(installed_tool.installation, Installation::GuiApp { .. });
+        // A Standard->GuiApp migration self-relaunches, so relaunch here only if it was already a GUI app or asset writes stop it.
+        let relaunch_gui_app = !assets_to_update.is_empty()
+            || matches!(installed_tool.installation, Installation::GuiApp { .. });
 
         let result = self
             .do_updates(
                 &message,
                 &mut installed_tool,
+                needs_repair,
                 needs_tool_update,
                 &assets_to_update,
             )
             .await;
 
         if result.is_ok() && needs_repair {
-            if let Err(e) = self
-                .installed_tools_service
-                .set_state(tool_agent_id, ToolRecordState::Installed)
-                .await
-            {
-                warn!(
-                    "Failed to finalize tool {} record to Installed after repair: {:#}",
-                    tool_agent_id, e
-                );
-            }
+            self.mark_repaired(tool_agent_id).await;
         }
 
         // Windows GUI apps aren't run-manager-supervised; relaunch once after the update, after a failed one only if it isn't running (no-op otherwise).
-        if was_gui_before_update
+        if relaunch_gui_app
             && (result.is_ok()
                 || !self
                     .tool_kill_service
@@ -245,13 +247,36 @@ impl ToolAgentUpdateService {
         &self,
         message: &ToolAgentUpdateMessage,
         installed_tool: &mut crate::models::installed_tool::InstalledTool,
+        needs_repair: bool,
         needs_tool_update: bool,
         assets_to_update: &[&AssetUpdate],
     ) -> Result<()> {
         let tool_agent_id = &message.tool_agent_id;
         let new_version = &message.version;
 
-        // 1. Tool update (if version changed)
+        // 1. Asset downloads, before the tool is touched; a failed one blocks the tool update unless it is a repair.
+        let mut fetched_assets = Vec::with_capacity(assets_to_update.len());
+        let mut repair_asset_error = None;
+        for asset in assets_to_update {
+            match self.fetch_asset(tool_agent_id, asset, installed_tool).await {
+                Ok(fetched) => fetched_assets.push(fetched),
+                Err(e) if needs_repair => {
+                    repair_asset_error = Some(e.context(format!(
+                        "Asset download for {} failed, the tool was repaired without its asset updates",
+                        tool_agent_id
+                    )));
+                    break;
+                }
+                Err(e) => {
+                    return Err(e.context(format!(
+                        "Asset download for {} failed, the running tool was not touched",
+                        tool_agent_id
+                    )));
+                }
+            }
+        }
+
+        // 2. Tool update (if version changed)
         if needs_tool_update {
             info!(
                 "Updating tool {} from version {} to {}",
@@ -261,31 +286,31 @@ impl ToolAgentUpdateService {
                 .await?;
         }
 
-        let mut stopped_for_assets = false;
-        if !needs_tool_update && !assets_to_update.is_empty() {
-            // Only assets to update - stop tool once before all asset updates.
+        if repair_asset_error.is_none() && fetched_assets.is_empty() {
+            return Ok(());
+        }
+
+        let asset_result = if let Some(e) = repair_asset_error {
+            Err(e)
+        } else {
+            // 3. Asset writes, with the tool stopped; the restart runs even when the stop or a write fails.
             info!(tool_id = %tool_agent_id, "Stopping tool for asset updates");
-            stopped_for_assets = true;
-            self.tool_kill_service
+            let mut asset_result = self
+                .tool_kill_service
                 .stop_installed_tool(installed_tool, false)
                 .await
                 .with_context(|| {
                     format!("Failed to stop tool {} for asset updates", tool_agent_id)
-                })?;
-        }
-
-        // 2. Asset updates (tool already stopped by tool_update or above).
-        let mut asset_result = Ok(());
-        for asset in assets_to_update {
-            asset_result = self
-                .do_asset_update(tool_agent_id, asset, installed_tool)
-                .await;
-            if asset_result.is_err() {
-                break;
+                });
+            if asset_result.is_ok() {
+                for asset in fetched_assets {
+                    asset_result = self.apply_asset(tool_agent_id, asset, installed_tool).await;
+                    if asset_result.is_err() {
+                        break;
+                    }
+                }
             }
-        }
 
-        if stopped_for_assets {
             match &installed_tool.installation {
                 Installation::Service { service_name, .. } => {
                     self.restart_service_after_assets(tool_agent_id, service_name)
@@ -303,9 +328,36 @@ impl ToolAgentUpdateService {
                 }
                 _ => {}
             }
+
+            asset_result
+        };
+
+        // The assets on disk still run the repaired tool; a missing one keeps the record Installing for another repair.
+        if asset_result.is_err()
+            && needs_repair
+            && self
+                .command_params_resolver
+                .missing_command_asset(installed_tool)
+                .await
+                .is_none()
+        {
+            self.mark_repaired(tool_agent_id).await;
         }
 
         asset_result
+    }
+
+    async fn mark_repaired(&self, tool_agent_id: &str) {
+        if let Err(e) = self
+            .installed_tools_service
+            .set_state(tool_agent_id, ToolRecordState::Installed)
+            .await
+        {
+            warn!(
+                "Failed to finalize tool {} record to Installed after repair: {:#}",
+                tool_agent_id, e
+            );
+        }
     }
 
     async fn restart_service_after_assets(&self, tool_agent_id: &str, service_name: &str) {
@@ -411,27 +463,23 @@ impl ToolAgentUpdateService {
         Ok(())
     }
 
-    async fn do_asset_update(
+    async fn fetch_asset<'a>(
         &self,
         tool_agent_id: &str,
-        asset: &AssetUpdate,
-        installed_tool: &mut crate::models::installed_tool::InstalledTool,
-    ) -> Result<()> {
+        asset: &'a AssetUpdate,
+        installed_tool: &InstalledTool,
+    ) -> Result<FetchedAsset<'a>> {
         let asset_id = &asset.asset_id;
         let new_version = asset
             .version
             .as_deref()
             .with_context(|| format!("Asset {} has no version", asset_id))?;
 
-        let existing_asset = installed_tool.assets.iter().find(|a| a.id == *asset_id);
-
-        if existing_asset.map(|a| a.version.as_str()) == Some(new_version) {
-            info!(asset_id = %asset_id, version = %new_version, "Asset already at version, skipping");
-            return Ok(());
-        }
-
-        // Use executable flag from installed asset (set during first install), fallback to message
-        let is_executable = existing_asset
+        // Use executable flag from installed asset (set when an update first recorded it), fallback to message
+        let is_executable = installed_tool
+            .assets
+            .iter()
+            .find(|a| a.id == *asset_id)
             .map(|a| a.executable)
             .unwrap_or(asset.executable);
 
@@ -452,17 +500,38 @@ impl ToolAgentUpdateService {
             .find_config_for_current_os(download_configs)
             .with_context(|| format!("No download config for current OS: {}", asset_id))?;
 
-        let asset_filename = &config.target_file_name;
-
         let bytes = self
             .github_download_service
             .download_and_extract(config)
             .await
             .with_context(|| format!("Failed to download asset: {}", asset_id))?;
 
-        let asset_path =
-            self.directory_manager
-                .get_asset_path(tool_agent_id, asset_filename, is_executable);
+        Ok(FetchedAsset {
+            asset_id,
+            new_version,
+            is_executable,
+            asset_path: self.directory_manager.get_asset_path(
+                tool_agent_id,
+                &config.target_file_name,
+                is_executable,
+            ),
+            bytes,
+        })
+    }
+
+    async fn apply_asset(
+        &self,
+        tool_agent_id: &str,
+        fetched: FetchedAsset<'_>,
+        installed_tool: &mut InstalledTool,
+    ) -> Result<()> {
+        let FetchedAsset {
+            asset_id,
+            new_version,
+            is_executable,
+            asset_path,
+            bytes,
+        } = fetched;
 
         if is_executable {
             #[cfg(target_os = "macos")]
@@ -481,11 +550,11 @@ impl ToolAgentUpdateService {
 
         info!(asset_id = %asset_id, path = %asset_path.display(), "Asset written");
 
-        if let Some(existing_asset) = installed_tool.assets.iter_mut().find(|a| a.id == *asset_id) {
+        if let Some(existing_asset) = installed_tool.assets.iter_mut().find(|a| a.id == asset_id) {
             existing_asset.version = new_version.to_string();
         } else {
             installed_tool.assets.push(InstalledAsset {
-                id: asset_id.clone(),
+                id: asset_id.to_string(),
                 version: new_version.to_string(),
                 executable: is_executable,
             });

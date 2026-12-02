@@ -802,6 +802,7 @@ impl Client {
 
         #[cfg(any(target_os = "macos", windows))]
         self.chat_channel_service.start();
+        crate::platform::system_service::restore_saved_failure_actions().await;
 
         if let Err(e) = self
             .openframe_client_info_service

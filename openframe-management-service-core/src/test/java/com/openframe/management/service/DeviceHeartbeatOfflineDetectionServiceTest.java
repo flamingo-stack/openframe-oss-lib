@@ -143,7 +143,7 @@ class DeviceHeartbeatOfflineDetectionServiceTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = DeviceStatus.class, names = {"PENDING", "OFFLINE", "PENDING_DELETION", "DELETED", "ARCHIVED"})
+    @EnumSource(value = DeviceStatus.class, names = {"PENDING", "OFFLINE", "PENDING_DELETION", "DELETED", "ARCHIVED", "WIPED"})
     void markStaleDevicesOffline_flagOffNotConnectedStatus_connectivityOnlyStatusKept(DeviceStatus status) {
         // setup
         Machine machine = machine(MACHINE_ID, status);
