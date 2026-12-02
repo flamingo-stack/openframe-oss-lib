@@ -316,11 +316,24 @@ describe('DataTable grid layout', () => {
   it('draws every grid cell 48px high and the plain text cell on one line', () => {
     const { container } = render(<Grid />);
     const gridBody = gridBodyMarkup(container);
-    const cellBoxes = [...gridBody.matchAll(/class="(flex h-12 items-center border-b[^"]*)"/g)].map(match => match[1]);
+    const cellBoxes = [...gridBody.matchAll(/class="(flex items-center border-b border-ods-border h-12[^"]*)"/g)].map(
+      match => match[1],
+    );
     // 3 rows x (select, name, owner, more).
     expect(cellBoxes).toHaveLength(12);
     // A string cell (the owner column's grid form) is the default one-line text.
     expect(screen.getByText('grid:Ada').className).toContain('truncate');
+  });
+
+  it('draws the body rows 64px high when a column has two-line cells, and keeps the header at 48px', () => {
+    const twoLine = COLUMNS.map(column =>
+      column.id === 'owner' ? { ...column, meta: { ...column.meta, gridSecondLine: true } } : column,
+    );
+    const { container } = render(<Grid columns={twoLine} />);
+    const body = gridBodyMarkup(container);
+    expect(body).toContain('border-b border-ods-border h-16');
+    expect(body).not.toContain('border-b border-ods-border h-12');
+    expect(gridHeaderMarkup(container)).toContain('border-b border-ods-border h-12');
   });
 
   it('joins the body to the header: the body drops its top edge under a grid header', () => {

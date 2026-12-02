@@ -46,14 +46,18 @@ describe('DataTable.Cell', () => {
     expect(screen.getByText('3 seats unused').className).toContain('text-ods-warning');
   });
 
-  it('never shrinks a tag: with no main text the secondary text is the line under it', () => {
+  it('never stacks under a tag: with no main text the secondary text is a value beside the tag', () => {
     const { container } = render(
       <DataTable.Cell tag={<Tag label="Offline" variant="error" />} secondary="1 hour ago" />,
     );
 
     expect(screen.getByText('Offline')).toBeTruthy();
     expect(partClasses(container, 'tag')).toContain('shrink-0');
-    expect(container.innerHTML).toMatch(/data-part="tag"[\s\S]*<\/div><span data-part="secondary"/);
+    // Inside the first line, after the tag: not a second line.
+    expect(container.innerHTML).toMatch(
+      /data-part="line"[\s\S]*data-part="tag"[\s\S]*data-part="secondary"[^>]*>1 hour ago<\/span><\/div>/,
+    );
+    expect(partClasses(container, 'secondary')).toContain('truncate');
   });
 
   it('lets the main text take the line', () => {

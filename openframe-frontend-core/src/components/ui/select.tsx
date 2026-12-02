@@ -36,9 +36,15 @@ const SelectTrigger = forwardRef<
     /** Label scale forwarded to FieldWrapper ('large' = text-h4 for designs with body-scale field titles) */
     labelVariant?: 'default' | 'large';
     error?: string;
+    /**
+     * `cell`: the trigger for a table cell, 32px tall with the body's smaller type and no fill until hovered, so it sits
+     * inside a 48px row (a form's trigger is 48px, the whole row). Default `field`.
+     */
+    size?: 'field' | 'cell';
   }
 >((allProps, ref) => {
-  const { className, children, invalid, label, labelVariant, error, ...props } = allProps;
+  const { className, children, invalid, label, labelVariant, error, size = 'field', ...props } = allProps;
+  const cell = size === 'cell';
   // Wired for a message even while `error` is undefined — see `FieldWrapper.errorSlot`.
   const errorSlot = 'error' in allProps;
   const isInvalid = invalid || !!error;
@@ -55,11 +61,13 @@ const SelectTrigger = forwardRef<
         // text-left resets the <button> UA default text-align:center, which the
         // SelectValue span inherits and would otherwise center short values,
         // reading as spurious left indentation on the selected value.
-        'flex h-11 w-full items-center justify-between gap-2 rounded-[6px] border px-3 text-left outline-none md:h-12',
-        // Typography - match Input exactly
-        'text-h4',
+        'flex w-full items-center justify-between gap-2 rounded-[6px] border text-left outline-none',
+        cell ? 'h-8 border-transparent bg-transparent px-2 md:h-8' : 'h-11 px-3 md:h-12',
+        // Typography - match Input exactly (a cell's trigger: the body's smaller type)
+        cell ? 'text-h6' : 'text-h4',
         // Theme palette - match Input exactly
-        'border-ods-border bg-ods-card text-ods-text-primary data-[placeholder]:text-ods-text-secondary',
+        !cell && 'border-ods-border bg-ods-card',
+        'text-ods-text-primary data-[placeholder]:text-ods-text-secondary',
         'enabled:hover:border-ods-border-hover enabled:hover:bg-ods-bg-hover enabled:active:border-ods-border-active enabled:active:bg-ods-bg-active',
         !isInvalid && 'data-[state=open]:border-ods-accent data-[state=open]:hover:border-ods-accent',
         'group',
@@ -67,7 +75,8 @@ const SelectTrigger = forwardRef<
         // further. The `data-[placeholder]` rule above is a class+attribute
         // selector, so the disabled placeholder rule stacks `:disabled` on top
         // of it to win on specificity rather than on source order.
-        'disabled:!cursor-not-allowed disabled:bg-ods-bg',
+        'disabled:!cursor-not-allowed',
+        cell ? 'disabled:bg-transparent' : 'disabled:bg-ods-bg',
         'disabled:text-ods-text-disabled disabled:data-[placeholder]:text-ods-border',
         // The chevron sets its own colour — grey it with the value.
         '[&_svg]:disabled:text-ods-text-disabled',
@@ -86,7 +95,7 @@ const SelectTrigger = forwardRef<
             'shrink-0 text-ods-text-secondary transition-all duration-200 group-data-[state=open]:rotate-180',
             isInvalid ? 'text-ods-error' : 'group-data-[state=open]:text-ods-accent',
           )}
-          size={24}
+          size={cell ? 16 : 24}
         />
       </SelectPrimitive.Icon>
     </SelectPrimitive.Trigger>
