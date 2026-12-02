@@ -237,6 +237,8 @@ export interface ChatMessageEnhancedProps extends HTMLAttributes<HTMLDivElement>
   openframeAttachments?: readonly OpenFrameMessageAttachment[];
   /** A sent OpenFrame file was clicked (any file that does not open in the lightbox). */
   onOpenAttachment?: (attachment: OpenFrameMessageAttachment) => void;
+  /** The picture of a sent OpenFrame image that has none of its own (see `OpenFrameChatAttachments`). */
+  resolveAttachmentPreview?: (attachment: OpenFrameMessageAttachment) => Promise<string>;
   /** The row is a ticket receipt (`metadata.openframeTicketFiles`): one centred chip, in both appearances. */
   openframeTicketFiles?: OpenFrameTicketFilesReceipt;
 }
@@ -362,6 +364,8 @@ export interface ChatMessageListProps extends HTMLAttributes<HTMLDivElement> {
   NavLinkAnchor?: NavLinkAnchorComponent;
   /** A sent OpenFrame file was clicked: forwarded to every message (see `ChatMessageEnhancedProps`). */
   onOpenAttachment?: (attachment: OpenFrameMessageAttachment) => void;
+  /** The picture of a sent OpenFrame image that has none of its own: forwarded to every message. */
+  resolveAttachmentPreview?: (attachment: OpenFrameMessageAttachment) => Promise<string>;
 }
 
 export interface ChatMessageListRef {
@@ -499,6 +503,13 @@ export interface OpenFrameComposerAttachments {
 export interface OpenFrameChatAttachments extends OpenFrameComposerAttachments {
   /** A sent file (not an image with a picture) was clicked: the host signs and opens it. */
   onOpenAttachment?: (attachment: OpenFrameMessageAttachment) => void;
+  /**
+   * The picture of a sent image that has none of its own (no `thumbnailUrl`, no `previewUrl`): the host answers an
+   * address it signs (its preview link), drawn as the thumbnail and in the lightbox. Asked once per attachment id while
+   * the answer is fresh (about 10 minutes, under a 15-minute link); a skeleton meanwhile, and the file tile when it
+   * rejects. A picture that does not load is asked for once more. Absent: such an image is drawn as a file.
+   */
+  resolveAttachmentPreview?: (attachment: OpenFrameMessageAttachment) => Promise<string>;
   /**
    * The composer is sending a message: the host moves its ready items into it and clears the tray. Called before the
    * send; the files it returns (each `id` the server's attachment id, e.g. `openFrameSentAttachmentOf` over

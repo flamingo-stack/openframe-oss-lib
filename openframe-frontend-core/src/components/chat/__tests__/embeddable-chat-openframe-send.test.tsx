@@ -2,7 +2,8 @@
  * EmbeddableChat sends an OpenFrame message with its files: the host's `onMessageSend` hands over the ready files
  * before the send, and they ride on `sendMessage` as `openframeAttachments`, the text empty for files alone. A failed
  * send hands them back with the reason, a quick action leaves the tray alone, and a switched conversation empties it.
- * The staged files' token estimates are gated against what is left of the chat's context.
+ * The staged files' token estimates are gated against what is left of the chat's context. A sent image with no picture
+ * of its own is drawn at the address the host resolves.
  */
 
 import * as DialogPrimitive from '@radix-ui/react-dialog';
@@ -281,5 +282,19 @@ describe('EmbeddableChat with OpenFrame files', () => {
       attachments({ contextTokensLeft: 100 }),
     );
     expect(sendButton()).toBeDisabled();
+  });
+
+  it("draws a sent image with no picture at the address the host's resolver answers", async () => {
+    const image: OpenFrameMessageAttachment = { id: 'att_img_1', name: 'screen.png', mediaType: 'image/png' };
+    const resolveAttachmentPreview = vi.fn(() => Promise.resolve('https://storage.example/att_img_1'));
+    renderPanel(
+      createState({ messages: [{ ...MESSAGE, metadata: { ...MESSAGE.metadata, openframeAttachments: [image] } }] }),
+      attachments({ resolveAttachmentPreview }),
+    );
+    expect(await screen.findByRole('img', { name: 'screen.png' })).toHaveAttribute(
+      'src',
+      'https://storage.example/att_img_1',
+    );
+    expect(resolveAttachmentPreview).toHaveBeenCalledWith(image);
   });
 });

@@ -2719,6 +2719,7 @@ function EmbeddableChatInner({
                 isFetchingNextPage={isMessagesLoading}
                 onLoadMore={loadMoreMessages}
                 onOpenAttachment={openframeAttachments?.onOpenAttachment}
+                resolveAttachmentPreview={openframeAttachments?.resolveAttachmentPreview}
               />
             </RecordActionsProvider>
           </div>

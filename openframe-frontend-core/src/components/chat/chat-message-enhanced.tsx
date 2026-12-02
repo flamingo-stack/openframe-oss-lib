@@ -199,6 +199,7 @@ const ChatMessageEnhanced = forwardRef<HTMLDivElement, ChatMessageEnhancedProps>
       NavLinkAnchor,
       openframeAttachments,
       onOpenAttachment,
+      resolveAttachmentPreview,
       openframeTicketFiles,
       ...props
     },
@@ -708,6 +709,7 @@ const ChatMessageEnhanced = forwardRef<HTMLDivElement, ChatMessageEnhancedProps>
                   attachments={openframeAttachments}
                   align={isUser ? 'end' : 'start'}
                   onOpenAttachment={onOpenAttachment}
+                  resolveAttachmentPreview={resolveAttachmentPreview}
                 />
               )}
 
@@ -772,6 +774,7 @@ const MemoizedChatMessageEnhanced = memo(ChatMessageEnhanced, (prevProps, nextPr
     prevProps.NavLinkAnchor === nextProps.NavLinkAnchor &&
     prevProps.openframeAttachments === nextProps.openframeAttachments &&
     prevProps.onOpenAttachment === nextProps.onOpenAttachment &&
+    prevProps.resolveAttachmentPreview === nextProps.resolveAttachmentPreview &&
     prevProps.openframeTicketFiles === nextProps.openframeTicketFiles
   );
 });
