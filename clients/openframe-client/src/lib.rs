@@ -784,6 +784,8 @@ impl Client {
         self.deactivation_service
             .start(self.tool_run_manager.clone());
 
+        crate::platform::system_service::restore_saved_failure_actions().await;
+
         if let Err(e) = self
             .openframe_client_info_service
             .reconcile_version(env!("OPENFRAME_VERSION"))
