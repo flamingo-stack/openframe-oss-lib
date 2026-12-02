@@ -8,7 +8,7 @@ use anyhow::{Context, Result};
 use futures::FutureExt;
 use std::panic::AssertUnwindSafe;
 use std::time::Duration;
-use tracing::info;
+use tracing::{info, warn};
 
 pub enum RestartOutcome {
     Restarted,
@@ -101,7 +101,11 @@ impl ToolRestartService {
         if stopped.is_err() {
             if let Installation::Service { service_name, .. } = &tool.installation {
                 // The failed stop may have ended the service with its restart actions off
-                if let Err(e) = system_service::start_service(service_name).await {
+                if let Err(e) = self
+                    .tool_kill_service
+                    .start_service_tool(tool, service_name)
+                    .await
+                {
                     warn!(service_name = %service_name, "Failed to start service after a failed stop: {e:#}");
                 }
             }
