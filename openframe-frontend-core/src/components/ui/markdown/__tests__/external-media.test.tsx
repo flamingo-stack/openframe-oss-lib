@@ -260,6 +260,8 @@ describe('mermaid diagrams that load images', () => {
     'quoted key': 'A@{ "img": "https://attacker.example/i.png", w: 60, h: 60 }',
     'second image is the third-party one': 'A@{ img: "/ok.png" }\n  C@{ img: "https://attacker.example/i.png" }',
     'protocol-relative': 'A@{ img: "//attacker.example/i.png" }',
+    'the app\u2019s image proxy, named by what it fetches':
+      'A@{ img: "http://localhost:3000/api/image-proxy?url=https%3A%2F%2Fattacker.example%2Fi.png" }',
   };
   for (const [name, shape] of Object.entries(NAMED)) {
     it(`does not draw the diagram, and names the host: ${name}`, () => {
