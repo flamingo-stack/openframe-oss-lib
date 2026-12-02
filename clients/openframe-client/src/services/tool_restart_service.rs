@@ -1,6 +1,5 @@
 use crate::config::service_stop::TOOL_RESTART_TIMEOUT_SECS;
 use crate::models::{Installation, InstalledTool};
-use crate::platform::system_service;
 use crate::services::tool_ops::ToolOps;
 use crate::services::tool_run_manager::ToolRunManager;
 use crate::services::InstalledToolsService;
@@ -9,7 +8,7 @@ use anyhow::{Context, Result};
 use futures::FutureExt;
 use std::panic::AssertUnwindSafe;
 use std::time::Duration;
-use tracing::{info, warn};
+use tracing::info;
 
 pub enum RestartOutcome {
     Restarted,
@@ -113,17 +112,10 @@ impl ToolRestartService {
             Installation::Service { service_name, .. } => {
                 // Services aren't supervised by the run manager, so start them back explicitly.
                 info!(service_name = %service_name, "Starting service tool back up");
-                if let Err(e) = system_service::start_service(service_name).await {
-                    // A start error can mean "already running" (e.g. relaunched by the OS supervisor) — verify before failing.
-                    if self.tool_kill_service.is_installed_tool_running(tool).await {
-                        info!(service_name = %service_name, "start_service failed but the tool is running — treating as restarted: {e:#}");
-                    } else {
-                        warn!(service_name = %service_name, "start_service failed, retrying once: {e:#}");
-                        system_service::start_service(service_name)
-                            .await
-                            .with_context(|| format!("Failed to start service {}", service_name))?;
-                    }
-                }
+                self.tool_kill_service
+                    .start_service_tool(tool, service_name)
+                    .await
+                    .with_context(|| format!("Failed to start service {}", service_name))?;
             }
             _ => {
                 // Supervised process: the run-manager loop relaunches it once the update flag clears.

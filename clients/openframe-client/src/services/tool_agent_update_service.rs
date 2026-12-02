@@ -3,7 +3,7 @@ use crate::models::tool_agent_update_message::{AssetUpdate, ToolAgentUpdateMessa
 use crate::models::{Installation, InstalledAsset, InstalledTool, ToolRecordState};
 use crate::platform::{
     binary_writer, clear_aside_binary, detect_actual_installation, needs_migration, os_version,
-    run_migration, run_update, system_service, DirectoryManager, ToolUpdaterDeps,
+    run_migration, run_update, DirectoryManager, ToolUpdaterDeps,
 };
 use crate::services::agent_configuration_service::AgentConfigurationService;
 use crate::services::tool_ops::ToolOpGuard;
@@ -19,7 +19,7 @@ use anyhow::{Context, Result};
 use bytes::Bytes;
 use std::cmp::Ordering;
 use std::path::PathBuf;
-use tracing::{error, info, warn};
+use tracing::{info, warn};
 
 struct FetchedAsset<'a> {
     asset_id: &'a str,
@@ -129,16 +129,8 @@ impl ToolAgentUpdateService {
         if needs_repair {
             installed_tool.state = ToolRecordState::Installing;
             if binary_missing && !was_installing {
-                if let Err(e) = self
-                    .installed_tools_service
-                    .set_state(tool_agent_id, ToolRecordState::Installing)
-                    .await
-                {
-                    warn!(
-                        "Failed to mark tool {} as installing before repair: {:#}",
-                        tool_agent_id, e
-                    );
-                }
+                self.set_record_state(tool_agent_id, ToolRecordState::Installing)
+                    .await;
             }
         }
 
@@ -226,7 +218,8 @@ impl ToolAgentUpdateService {
             .await;
 
         if result.is_ok() && needs_repair {
-            self.mark_repaired(tool_agent_id).await;
+            self.set_record_state(tool_agent_id, ToolRecordState::Installed)
+                .await;
         }
 
         // Windows GUI apps aren't run-manager-supervised; relaunch once after the update, after a failed one only if it isn't running (no-op otherwise).
@@ -290,8 +283,8 @@ impl ToolAgentUpdateService {
             return Ok(());
         }
 
-        let asset_result = if let Some(e) = repair_asset_error {
-            Err(e)
+        let (asset_result, restart_result) = if let Some(e) = repair_asset_error {
+            (Err(e), Ok(()))
         } else {
             // 3. Asset writes, with the tool stopped; the restart runs even when the stop or a write fails.
             info!(tool_id = %tool_agent_id, "Stopping tool for asset updates");
@@ -311,10 +304,18 @@ impl ToolAgentUpdateService {
                 }
             }
 
-            match &installed_tool.installation {
+            let restart_result = match &installed_tool.installation {
                 Installation::Service { service_name, .. } => {
-                    self.restart_service_after_assets(tool_agent_id, service_name)
-                        .await;
+                    info!(tool_id = %tool_agent_id, service = %service_name, "Restarting service tool after asset updates");
+                    self.tool_kill_service
+                        .start_service_tool(installed_tool, service_name)
+                        .await
+                        .with_context(|| {
+                            format!(
+                                "Service {} could not be restarted after asset updates",
+                                service_name
+                            )
+                        })
                 }
                 #[cfg(target_os = "macos")]
                 Installation::GuiApp { .. } => {
@@ -325,15 +326,19 @@ impl ToolAgentUpdateService {
                     {
                         warn!(tool_id = %tool_agent_id, "Failed to relaunch GuiApp after asset updates: {:#}", e);
                     }
+                    Ok(())
                 }
-                _ => {}
-            }
+                _ => Ok(()),
+            };
 
-            asset_result
+            (asset_result, restart_result)
         };
 
-        // The assets on disk still run the repaired tool; a missing one keeps the record Installing for another repair.
-        if asset_result.is_err()
+        // A service left down or a missing asset keeps the record Installing for another repair; otherwise the assets on disk still run the repaired tool.
+        if restart_result.is_err() {
+            self.set_record_state(tool_agent_id, ToolRecordState::Installing)
+                .await;
+        } else if asset_result.is_err()
             && needs_repair
             && self
                 .command_params_resolver
@@ -341,33 +346,27 @@ impl ToolAgentUpdateService {
                 .await
                 .is_none()
         {
-            self.mark_repaired(tool_agent_id).await;
+            self.set_record_state(tool_agent_id, ToolRecordState::Installed)
+                .await;
         }
 
-        asset_result
+        match (asset_result, restart_result) {
+            (Err(asset_err), Err(restart_err)) => {
+                Err(anyhow::anyhow!("{:#}; {:#}", asset_err, restart_err))
+            }
+            (asset_result, restart_result) => asset_result.and(restart_result),
+        }
     }
 
-    async fn mark_repaired(&self, tool_agent_id: &str) {
+    async fn set_record_state(&self, tool_agent_id: &str, state: ToolRecordState) {
         if let Err(e) = self
             .installed_tools_service
-            .set_state(tool_agent_id, ToolRecordState::Installed)
+            .set_state(tool_agent_id, state.clone())
             .await
         {
             warn!(
-                "Failed to finalize tool {} record to Installed after repair: {:#}",
-                tool_agent_id, e
-            );
-        }
-    }
-
-    async fn restart_service_after_assets(&self, tool_agent_id: &str, service_name: &str) {
-        info!(tool_id = %tool_agent_id, service = %service_name, "Restarting service tool after asset updates");
-
-        if let Err(e) = system_service::start_service(service_name).await {
-            error!(
-                tool_id = %tool_agent_id, service = %service_name,
-                "Service tool could not be restarted after asset updates - it will stay down until a reinstall or reboot: {:#}",
-                e
+                "Failed to set tool {} record to {:?}: {:#}",
+                tool_agent_id, state, e
             );
         }
     }
