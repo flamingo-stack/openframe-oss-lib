@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant Panel as "Chat Panel"
+    participant Engine as "useChatEngine"
+    participant Port as "Transport Port"
+    participant Store as "Chat Thread Store"
+    participant Backend as "Chat Backend"
+
+    Panel->>Engine: sendMessage(text, options)
+    Engine->>Store: pushOptimisticSend()
+    Engine->>Port: publish or openTurn()
+    Port->>Backend: send request or publish event
+    Backend-->>Port: live event or UI chunk
+    Port-->>Engine: raw payload
+    Engine->>Store: decode, batch, and apply
+    Store-->>Panel: stable snapshot update
+    Engine->>Backend: optional history refresh

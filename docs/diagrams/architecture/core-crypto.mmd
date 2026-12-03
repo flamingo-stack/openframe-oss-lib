@@ -1,0 +1,12 @@
+flowchart LR
+    App["Spring application"] --> Config["EncryptionConfiguration"]
+    Config --> Decision{{"KMS template configured?"}}
+    Decision -->|"No"| Legacy["Legacy EncryptionService"]
+    Decision -->|"Yes"| KmsChoice{{"Fake KMS enabled?"}}
+    KmsChoice -->|"Yes"| Fake["In-memory FakeKmsClient"]
+    KmsChoice -->|"No"| Gcp["Google Cloud KMS client"]
+    Fake --> Service["EncryptionService"]
+    Gcp --> Service
+    Legacy --> Service
+    Service --> Aes["AesGcm"]
+    Aes --> Cipher["AES-256-GCM"]

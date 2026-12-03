@@ -1,0 +1,6 @@
+flowchart TD
+    Client["OAuth Client"] -->|"authorization code or token request"| ApiLayer["API Service Core"]
+    ApiLayer -->|"deserialize"| RequestDtos["GoogleTokenRequest or SocialAuthRequest"]
+    RequestDtos --> AuthProvider["External Authorization Provider"]
+    AuthProvider -->|"authorization result or tokens"| ResponseDtos["AuthorizationResponse or TokenResponse"]
+    ResponseDtos -->|"serialize JSON"| Client

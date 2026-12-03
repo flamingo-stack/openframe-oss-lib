@@ -1,0 +1,11 @@
+flowchart TD
+    Start["Delivery Needs Sequence"] --> Enabled{{"Tenant Isolation Enabled?"}}
+    Enabled -->|"No"| NotRegistered["Repository Not Registered"]
+    Enabled -->|"Yes"| Resolve["Resolve Active Tenant"]
+    Resolve --> FindModify["Execute Atomic Find And Modify"]
+    FindModify --> Upsert{{"Document Present?"}}
+    Upsert -->|"No"| Initialize["Create Counter Through Upsert"]
+    Upsert -->|"Yes"| Increment["Increment Existing Counter"]
+    Initialize --> Updated["Read Updated Document"]
+    Increment --> Updated
+    Updated --> Result["Return Integer Sequence"]

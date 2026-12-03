@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Host as "Host page"
+    participant Section as "Share Experience Section"
+    participant Form as "Contact Form"
+    participant Runtime as "Endpoint Runtime"
+
+    Host->>Section: Render with optional copy and form overrides
+    Section->>Form: Merge defaults with contactFormProps
+    Form->>Runtime: Resolve contact submission endpoint
+    Runtime-->>Form: Submit request result
+    Form-->>Section: Success or validation state
+    Section-->>Host: Updated CTA form state

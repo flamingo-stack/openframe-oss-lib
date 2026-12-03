@@ -1,0 +1,9 @@
+flowchart LR
+    Transport["GraphQL and REST adapters"] --> ApiLib["Api Lib Core"]
+    ApiLib --> Dtos["API DTOs and validation"]
+    ApiLib --> Domain["Domain services and mappers"]
+    Domain --> Data["Mongo documents and repositories"]
+    Domain --> Security["Auth principals and tenant context"]
+    Domain --> External["Fleet MDM SDK and external data"]
+    Domain --> Events["Audit and ticket event extension points"]
+    Data --> Storage["MongoDB, Loki, and supporting stores"]

@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Ref as "ChatRef"
+    participant Loader as "ChatCardLoader"
+    participant Resolver as "resolveRecordDestination"
+    participant Runtime as "Chat runtime"
+    participant Card as "Card or chip"
+    Ref->>Loader: "Provide type and id"
+    Loader->>Resolver: "Pass ref and fetched row"
+    Resolver->>Runtime: "Apply host and platform rules"
+    Runtime-->>Resolver: "URL, path, route, tab decision"
+    Resolver-->>Loader: "RecordLinkTarget"
+    Loader->>Card: "Render resolved href and target"

@@ -1,0 +1,9 @@
+flowchart LR
+    Publisher["Publisher"] --> Stream["JetStream Stream"]
+    Stream --> Consumer["Push Consumer"]
+    Consumer --> Subject["Delivery Subject"]
+    Subject --> Subscriber["NATS Subscriber"]
+    Subscriber --> Messages["Messages Stream"]
+    Messages --> Application["Application Handler"]
+    Application --> Ack["Message Acknowledgment"]
+    Ack --> Consumer

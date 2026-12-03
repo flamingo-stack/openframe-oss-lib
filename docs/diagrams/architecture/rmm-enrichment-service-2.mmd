@@ -1,0 +1,13 @@
+flowchart TD
+    Service["Rmm Enrichment Service"] --> MachineCache["Machine Id Cache Service"]
+    Service --> TenantResolver["Cluster Tenant Id Resolver"]
+    Service --> TenantProvider["Tenant Id Provider"]
+    Service --> ScriptExecutionRepo["Script Execution Repository"]
+    Service --> CommandExecutionRepo["Command Execution Repository"]
+    Service --> ScriptRepo["Script Repository"]
+    Service --> Enriched["Integrated Tool Enriched Data"]
+    MachineCache --> Machine["Cached Machine Info"]
+    MachineCache --> Organization["Cached Organization Info"]
+    ScriptExecutionRepo --> ScriptExecution["Script Execution"]
+    CommandExecutionRepo --> CommandExecution["Command Execution"]
+    ScriptRepo --> Script["Script"]

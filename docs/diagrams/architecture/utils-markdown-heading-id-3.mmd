@@ -1,0 +1,20 @@
+flowchart TD
+    Begin["Start Scan"] --> Frontmatter{{"Leading Frontmatter?"}}
+    Frontmatter -->|"Yes"| Skip["Advance Past Frontmatter"]
+    Frontmatter -->|"No"| Lines["Process Source Lines"]
+    Skip --> Lines
+    Lines --> Fence{{"Inside Fenced Code?"}}
+    Fence -->|"Yes"| Ignore["Ignore Line and Clear Setext Run"]
+    Fence -->|"No"| Prefix["Remove Container Prefix"]
+    Prefix --> Setext{{"Setext Underline?"}}
+    Setext -->|"Yes"| EmitSetext["Emit Heading at Run Start"]
+    Setext -->|"No"| Atx{{"ATX Heading?"}}
+    Atx -->|"Yes"| EmitAtx["Emit ATX Heading"]
+    Atx -->|"No"| Raw{{"Raw HTML Heading?"}}
+    Raw -->|"Yes"| EmitRaw["Emit Each HTML Heading"]
+    Raw -->|"No"| Paragraph["Accumulate Paragraph Run"]
+    EmitSetext --> Lines
+    EmitAtx --> Lines
+    EmitRaw --> Lines
+    Paragraph --> Lines
+    Ignore --> Lines

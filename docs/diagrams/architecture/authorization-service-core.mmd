@@ -1,0 +1,16 @@
+flowchart LR
+    Client["Web or Mobile Client"] --> TenantFilter["Tenant Filters"]
+    TenantFilter --> Session["Redis Spring Session"]
+    TenantFilter --> AuthChains["Ordered Security Chains"]
+    AuthChains --> ASChain["Authorization Server Chain"]
+    AuthChains --> LoginChain["Login and OIDC Chain"]
+    ASChain --> Token["OAuth Tokens and OIDC"]
+    LoginChain --> Password["Password Authentication"]
+    LoginChain --> SSO["Google, Microsoft, or Apple SSO"]
+    Token --> Keys["Tenant Signing Keys"]
+    Token --> MongoAuth["Mongo OAuth Authorizations"]
+    Password --> Users["Tenant User Services"]
+    SSO --> Users
+    SSO --> Registration["Tenant and Invitation Registration"]
+    Keys --> MongoKeys["Mongo Tenant Keys"]
+    Users --> MongoData["Mongo Auth Data"]

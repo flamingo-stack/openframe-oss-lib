@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Store as Persisted data
+    participant Hub as Hydration hub
+    participant Entity as Entity model
+    participant UI as Content UI
+    Store->>Hub: Read entity-platform junction rows
+    Store->>Hub: Read platform records
+    Hub->>Hub: Attach platform fields to each row
+    Hub->>Entity: Return EntityPlatformAssoc array
+    Entity->>UI: Expose featured state and platform metadata
+    UI->>UI: Order featured items and compose links

@@ -1,0 +1,10 @@
+sequenceDiagram
+    participant Caller as "Authentication service"
+    participant Repository as "Auth user repository"
+    participant Mongo as "MongoDB"
+
+    Caller->>Repository: updateLastLogin(email, tenantId, lastLogin)
+    Repository->>Mongo: Match email and tenantId
+    Repository->>Mongo: Set lastLogin and increment version by zero
+    Mongo-->>Repository: Update result
+    Repository-->>Caller: Return after updateFirst

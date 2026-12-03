@@ -1,0 +1,26 @@
+classDiagram
+    class OSPlatformOption {
+        +OSPlatformId id
+        +string name
+        +ComponentType icon
+    }
+    class OS_PLATFORMS {
+        +OSPlatformOption[] options
+    }
+    class DEFAULT_OS_PLATFORM {
+        +OSPlatformId value
+    }
+    class WindowsClassicIcon {
+        +SVGProps props
+    }
+    class LinuxIcon {
+        +SVGProps props
+    }
+    class MacosIcon {
+        +SVGProps props
+    }
+    OS_PLATFORMS --> OSPlatformOption : contains
+    OSPlatformOption --> WindowsClassicIcon : windows option
+    OSPlatformOption --> LinuxIcon : linux option
+    OSPlatformOption --> MacosIcon : darwin option
+    DEFAULT_OS_PLATFORM --> OSPlatformOption : selects by id

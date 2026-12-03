@@ -1,0 +1,14 @@
+flowchart TD
+    Application["Spring Boot stream service"] --> KafkaStreamsConfig["KafkaStreamsConfig"]
+    Application --> KafkaConfig["KafkaConfig"]
+    Application --> ExecutionOutcomeConfig["ExecutionOutcomeConfig"]
+    KafkaStreamsConfig --> StreamsRuntime["Kafka Streams runtime"]
+    KafkaStreamsConfig --> ActivitySerde["ActivityMessage serde"]
+    KafkaStreamsConfig --> HostSerde["HostActivityMessage serde"]
+    KafkaConfig --> HeaderConversion["MessageType header conversion"]
+    ExecutionOutcomeConfig --> OutcomeClassifier["ExecutionOutcomeClassifier"]
+    StreamsRuntime --> StreamTopology["Stream processing topology"]
+    ActivitySerde --> StreamTopology
+    HostSerde --> StreamTopology
+    HeaderConversion --> KafkaConsumers["Kafka consumers"]
+    OutcomeClassifier --> RmmHandlers["RMM processing"]

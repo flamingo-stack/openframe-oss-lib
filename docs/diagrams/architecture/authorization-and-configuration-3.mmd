@@ -1,0 +1,22 @@
+sequenceDiagram
+    participant Sec as Spring Security
+    participant Obs as AccessDeniedObserver
+    participant Aud as AccessDeniedAuditor
+    participant Run as AuditedMethodRunner
+    participant Req as RequestContextHolder
+    participant Rec as AuditRecorder
+
+    Sec->>Obs: Publish access denied exception
+    Obs->>Aud: onAccessDenied(exception)
+    Aud->>Run: alreadyRecorded(exception)
+    alt Denial already recorded
+        Run-->>Aud: true
+        Aud-->>Obs: Return
+    else Denial not recorded
+        Run-->>Aud: false
+        Aud->>Req: Read current servlet request
+        Req-->>Aud: HTTP method and route pattern
+        Aud->>Rec: recordOnce(refused entry, endpoint)
+        Rec-->>Aud: Complete recording
+        Aud-->>Obs: Return
+    end

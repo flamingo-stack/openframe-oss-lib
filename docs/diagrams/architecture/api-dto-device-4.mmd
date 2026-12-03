@@ -1,0 +1,8 @@
+flowchart TD
+    WipeRequest["WipeWindowsDeviceInput"] --> RequiredCheck{{"Machine ID and confirmation present"}}
+    RequiredCheck -->|"No"| Reject["Reject Request"]
+    RequiredCheck -->|"Yes"| AuthCheck["Authorize Caller and Tenant"]
+    AuthCheck -->|"No"| Reject
+    AuthCheck -->|"Yes"| MachineCheck["Resolve Windows Machine"]
+    MachineCheck -->|"No"| Reject
+    MachineCheck -->|"Yes"| Dispatch["Dispatch Wipe Operation"]

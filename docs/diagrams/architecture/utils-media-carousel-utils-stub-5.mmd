@@ -1,0 +1,9 @@
+flowchart TD
+    Start["Consumer Receives Item"] --> TypeCheck{"Supported Type?"}
+    TypeCheck -->|"image"| ImagePath["Use Image Presentation"]
+    TypeCheck -->|"video"| VideoPath["Use Video Presentation"]
+    TypeCheck -->|"youtube"| YoutubePath["Use YouTube Presentation"]
+    ImagePath --> Source["Read Source and Metadata"]
+    VideoPath --> Source
+    YoutubePath --> Source
+    Source --> Complete["Return Presentation Data"]

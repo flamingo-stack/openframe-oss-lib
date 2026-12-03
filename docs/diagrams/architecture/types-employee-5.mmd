@@ -1,0 +1,11 @@
+flowchart TD
+    Start["Need Employee Data"] --> Detail{{"Need Complete Employee Record?"}}
+    Detail -->|"Yes"| Complete["Use Employee"]
+    Detail -->|"No"| Directory{{"Need Flexible Directory Projection?"}}
+    Directory -->|"Yes"| RowType["Use EmployeeDirectoryRow"]
+    Directory -->|"No"| Profile{{"Need Profile View Fields Only?"}}
+    Profile -->|"Yes"| ProfileType["Use EmployeeProfileData"]
+    Profile -->|"No"| Define["Define a New Explicit Projection"]
+    Complete --> Envelope{{"Returning a Collection Response?"}}
+    Envelope -->|"Yes"| ResponseType["Wrap with EmployeeResponse"]
+    Envelope -->|"No"| Direct["Return the Employee Contract"]

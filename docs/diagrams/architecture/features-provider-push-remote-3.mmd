@@ -1,0 +1,10 @@
+flowchart LR
+    Device["Device Session"] --> View["Remote Desktop View"]
+    View --> Controls["Device Controls"]
+    View --> Display["Display Switcher"]
+    View --> Screen["Host-Owned Screen"]
+    View --> ChatPanel["Optional Chat Panel"]
+    View --> Dialogs["Host-Owned Dialogs"]
+    View --> Fullscreen{{"Fullscreen?"}}
+    Fullscreen -->|"No"| Side["Chat Beside Screen"]
+    Fullscreen -->|"Yes"| Overlay["Chat Overlay And Toolbar"]

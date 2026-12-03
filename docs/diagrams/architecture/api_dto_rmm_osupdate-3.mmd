@@ -1,0 +1,18 @@
+sequenceDiagram
+    participant Client as API Consumer
+    participant Binding as API Binding
+    participant Update as Update Query Path
+    participant Version as Version Query Path
+    participant Data as RMM Data Layer
+    Client->>Binding: Submit update or version filter
+    alt Update filter
+        Binding->>Update: Bind OsUpdateFilterInput
+        Update->>Data: Apply platform, classification, severity, search, and organization criteria
+        Data-->>Update: Matching update data
+        Update-->>Client: Update response
+    else Version filter
+        Binding->>Version: Bind OsVersionFilterInput
+        Version->>Data: Apply organization criteria
+        Data-->>Version: Matching version data
+        Version-->>Client: Version response
+    end

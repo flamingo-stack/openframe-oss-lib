@@ -1,0 +1,11 @@
+flowchart TD
+    SourceOption["Content Source Option"] --> CampaignSource["Campaign Content Source"]
+    CampaignSource --> Campaign["Marketing Campaign"]
+    Campaign --> WrittenContent["AI Content"]
+    Campaign --> GeneratedMedia["AI Media"]
+    WrittenContent --> Channel["Distribution Channel"]
+    GeneratedMedia --> Channel
+    WrittenContent --> Review["Review and Approval"]
+    GeneratedMedia --> Review
+    Review --> Publish["Publish or Revise"]
+    GeneratedMedia --> Dimensions["Media Dimensions"]

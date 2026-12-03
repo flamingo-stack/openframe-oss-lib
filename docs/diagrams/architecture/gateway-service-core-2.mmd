@@ -1,0 +1,11 @@
+flowchart TD
+    Start["Incoming HTTP or WebSocket Request"] --> Origin["Sanitize Null Origin"]
+    Origin --> ClientMetrics["Record Client Version Metrics"]
+    ClientMetrics --> Upgrade["Apply Mobile Upgrade Gate"]
+    Upgrade --> Token["Resolve Bearer Token"]
+    Token --> Security["Authenticate JWT and Check Revocation"]
+    Security --> ApiKey["Authenticate External API Key When Applicable"]
+    ApiKey --> Route["Select Gateway Route"]
+    Route --> Tenant["Apply Tenant Namespace or Tool Routing"]
+    Tenant --> Proxy["Proxy HTTP or WebSocket Traffic"]
+    Proxy --> Audit["Record Metrics and Audit Information"]

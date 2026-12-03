@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant User as User
+    participant Grip as Sortable Drag Handle
+    participant Hook as useSortableItem
+    participant Adapter as Drag Adapter
+    participant List as Sortable List
+
+    User->>Grip: Press and move grip
+    Grip->>Adapter: Start drag for row
+    Adapter->>Hook: Emit drag start
+    Hook-->>List: Set isDragging true
+    Adapter->>List: Resolve drop position
+    List->>Hook: Complete drop
+    Hook-->>List: Set isDragging false
+    List->>List: Call onReorder once

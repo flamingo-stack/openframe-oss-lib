@@ -1,0 +1,9 @@
+flowchart TD
+    Caller["Delivery Caller"] --> Build["Build PayloadReplacement"]
+    Build --> Guard["Include allowed source statuses"]
+    Guard --> Replace["replacePayload(replacement)"]
+    Replace --> Match{{"Source status matches?"}}
+    Match -->|"Yes"| Write["Write payload and dispatch metadata"]
+    Match -->|"No"| Reject["Return false and preserve newer state"]
+    Write --> Due["Make next dispatch eligible"]
+    Due --> Publish["Worker publishes replacement"]

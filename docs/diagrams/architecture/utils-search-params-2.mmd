@@ -1,0 +1,11 @@
+flowchart TD
+    Grammar["Integer grammar"] --> Pagination["Pagination helpers"]
+    Grammar --> Scalar["Scalar coercion"]
+    Input["ParamInput"] --> Reader["Schema reader"]
+    Schema["ParamSchema"] --> Reader
+    Reader --> Parsed["InferParsedParams"]
+    Values["Value record"] --> Omission["Omission rule"]
+    Schema --> Omission
+    Omission --> Writer["Search parameter writer"]
+    Writer --> Query["Serialized query"]
+    Query --> Path["Path plus query"]

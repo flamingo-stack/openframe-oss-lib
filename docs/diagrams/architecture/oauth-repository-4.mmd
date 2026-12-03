@@ -1,0 +1,9 @@
+flowchart TD
+    Request["Incoming OAuth-Protected Request"] --> Extract["Extract Presented Token"]
+    Extract --> Lookup["Call Oauth Repository Finder"]
+    Lookup --> Found{{"Matching OAuthToken exists?"}}
+    Found -->|"No"| Reject["Reject or Challenge Request"]
+    Found -->|"Yes"| Validate["Apply Service-Level Token Checks"]
+    Validate --> Valid{{"Token accepted?"}}
+    Valid -->|"No"| Reject
+    Valid -->|"Yes"| Continue["Continue Request Processing"]

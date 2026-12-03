@@ -1,0 +1,8 @@
+flowchart LR
+    Caller["Invitation Query Caller"] --> Contract["CustomInvitationRepository"]
+    Contract --> Implementation["CustomInvitationRepositoryImpl"]
+    Implementation --> Filter["InvitationListFilter"]
+    Implementation --> Cursor["InvitationPageCursor"]
+    Implementation --> MongoTemplate["MongoTemplate"]
+    MongoTemplate --> MongoDB["MongoDB Invitation Collection"]
+    MongoDB --> Invitation["Invitation Documents"]

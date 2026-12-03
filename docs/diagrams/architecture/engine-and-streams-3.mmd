@@ -1,0 +1,9 @@
+flowchart TD
+    Start["Chat Engine Mounted"] --> Managed{{"fetchDialogs Provided?"}}
+    Managed -->|"yes"| ManagedSelection["Engine Owns List and Selection"]
+    Managed -->|"no"| Controlled{{"dialogId Provided?"}}
+    Controlled -->|"yes"| HostSelection["Host Owns Selection"]
+    Controlled -->|"no"| EngineSelection["Engine Owns Selection"]
+    ManagedSelection --> Thread["Resolve Dialog Thread Key"]
+    HostSelection --> Thread
+    EngineSelection --> Thread

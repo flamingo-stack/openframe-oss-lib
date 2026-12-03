@@ -1,0 +1,9 @@
+flowchart TD
+    Command["NATS Client Command"] --> Applicable["Find Applicable Validators"]
+    Applicable --> Subscribe["Check Subscribe Subject"]
+    Subscribe --> Publish["Check Publish and Reply Subjects"]
+    Publish --> Create["Check JetStream Consumer Create"]
+    Create --> Access["Check Session Consumer Ownership"]
+    Access --> Decision{{"Allowed?"}}
+    Decision -->|"Yes"| Relay["Relay to NATS"]
+    Decision -->|"No"| Refuse["Refuse or Close Session"]

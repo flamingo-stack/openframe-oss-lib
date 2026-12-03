@@ -1,0 +1,6 @@
+flowchart LR
+    Properties["Delivery Properties"] --> Policy["Resolved Policy"]
+    Application["Spring Boot Application"] --> Auto["Delivery Auto-Configuration"]
+    Auto --> Sink["Kafka Delivery Sink"]
+    Policy --> Runtime["Delivery Runtime"]
+    Sink --> Kafka["Tenant Kafka"]

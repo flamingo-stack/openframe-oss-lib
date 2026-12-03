@@ -1,0 +1,4 @@
+flowchart TD
+    Department["Department: complete persisted row"] --> DepartmentRef["DepartmentRef: embedded reader shape"]
+    Department["Department: complete persisted row"] --> DepartmentSummary["DepartmentSummary: row plus profile count"]
+    DepartmentCountPopulation["DepartmentCountPopulation: count population union"] --> DepartmentSummary["DepartmentSummary: row plus profile count"]

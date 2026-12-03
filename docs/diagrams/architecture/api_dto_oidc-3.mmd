@@ -1,0 +1,8 @@
+flowchart TD
+    Input["OIDC or application input"] --> Builder["Lombok builder"]
+    Builder --> Dto["DTO instance"]
+    Dto --> Jackson["Jackson object mapper"]
+    Jackson --> Names["Explicit OIDC JSON names"]
+    Names --> Payload["Serialized JSON payload"]
+    Dto --> Omit["UserInfo null-property filtering"]
+    Omit --> Payload

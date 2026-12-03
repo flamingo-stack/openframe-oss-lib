@@ -1,0 +1,8 @@
+flowchart LR
+    Database["Database Classification Vocabulary"] --> Server["Server Vendor Data"]
+    Server --> Frontend["Frontend Vendor Data"]
+    Frontend --> Utility["Utils Vendor Classification"]
+    Utility --> Copy["Labels, Descriptions, Groups, Icons"]
+    Utility --> Ordering["Filter Ordering"]
+    Copy --> UI["Tags, Filters, Cards, Tooltips"]
+    Ordering --> UI

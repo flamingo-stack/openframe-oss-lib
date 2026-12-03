@@ -1,0 +1,8 @@
+flowchart LR
+    Request["Software action request"] --> Contract["PackageManagerHandler contract"]
+    Contract --> Brew["BrewPackageManagerHandler"]
+    Contract --> Winget["WingetPackageManagerHandler"]
+    Brew --> BrewOutput["Brew script code and arguments"]
+    Winget --> WingetOutput["Winget script code and arguments"]
+    BrewOutput --> Agent["RMM agent execution"]
+    WingetOutput --> Agent

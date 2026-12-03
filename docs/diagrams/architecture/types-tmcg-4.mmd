@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant View as "TMCG View"
+    participant Hook as "TMCG Hook"
+    participant Client as "API Client"
+    participant Api as "TMCG API"
+    View->>Hook: Request members or member
+    Hook->>Client: Start typed request
+    Client->>Api: Fetch response envelope
+    Api-->>Client: Return member payload
+    Client-->>Hook: Resolve typed data or error
+    Hook-->>View: Expose loading, data, error, and refetch
+    View->>View: Render roles and social links

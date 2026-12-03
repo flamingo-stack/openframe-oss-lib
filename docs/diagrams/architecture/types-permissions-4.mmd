@@ -1,0 +1,10 @@
+flowchart TD
+    Input["Policy Configuration Input"] --> Category["Permission Category"]
+    Category --> Policy["Permission Policy"]
+    Policy --> Decision["Approval Level"]
+    Decision --> Single["Single Policy Callback"]
+    Decision --> Bulk["Category Callback"]
+    Single --> HostState["Host-Owned State"]
+    Bulk --> HostState
+    HostState --> Refresh["Updated Category Snapshot"]
+    Refresh --> Input

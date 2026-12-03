@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Transport as "SSE or NATS Transport"
+    participant Network as "Network Types"
+    participant Buffer as "Buffer Manager"
+    participant Processor as "Stream Processor"
+    participant Adapter as "Chat Adapter"
+    participant UI as "Chat Consumer"
+
+    Transport->>Network: Receive or retrieve wire data
+    Network-->>Buffer: Provide ChunkData
+    Buffer-->>Processor: Flush ordered chunks
+    Processor->>Processor: Apply filtering and status precedence
+    Processor-->>Adapter: Produce message and stream state
+    Adapter-->>UI: Return UnifiedChatState updates
+    UI->>Adapter: Invoke send, stop, dialog, or pagination operation

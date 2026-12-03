@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant User as User
+    participant Handle as Drag handle or move control
+    participant List as SortableList
+    participant Geometry as Slot geometry
+    participant Consumer as Consumer state
+    participant ScreenReader as Live region
+    User->>Handle: Starts drag or requests a move
+    Handle->>List: Provides source item or calls reorder
+    List->>Geometry: Measures slots and resolves destination
+    Geometry-->>List: Returns destination and shifts
+    List->>Consumer: Calls onReorder once
+    Consumer-->>List: Commits new item order
+    List->>ScreenReader: Announces destination position

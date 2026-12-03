@@ -1,0 +1,10 @@
+flowchart TD
+    Start["Application starts"] --> ReadConfig["Read mail provider property"]
+    ReadConfig --> IsHubSpot{{"Provider is hubspot-api?"}}
+    IsHubSpot -->|"Yes"| CreateHubSpot["Create HubspotApiEmailService"]
+    IsHubSpot -->|"No"| IsSMTP{{"Provider is smtp or missing?"}}
+    IsSMTP -->|"Yes"| CreateSMTP["Create SmtpEmailService"]
+    IsSMTP -->|"No"| ConfigurationError["No matching mail provider bean"]
+    CreateHubSpot --> Initialize["Initialize delivery client"]
+    CreateSMTP --> Ready["Ready for email requests"]
+    Initialize --> Ready

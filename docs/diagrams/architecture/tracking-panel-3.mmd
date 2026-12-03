@@ -1,0 +1,7 @@
+flowchart TD
+    Submit["User selects Finish and Save"] --> Content{"Ticket or notes present?"}
+    Content -->|"Yes"| HostSubmit["Call onSubmit"]
+    Content -->|"No"| ShowError["Show field validation errors"]
+    ShowError --> StayActive["Keep the active session unchanged"]
+    HostSubmit --> Ready["Host transitions session to ready"]
+    Ready --> Reset["Clear local validation state"]

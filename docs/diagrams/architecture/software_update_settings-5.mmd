@@ -1,0 +1,10 @@
+flowchart LR
+    Input["Controlled settings value"] --> Current["Current update policy"]
+    Input --> AutoEnabled{{"Auto-update enabled?"}}
+    AutoEnabled -->|"No"| Submit["Submit value"]
+    AutoEnabled -->|"Yes"| Reuse{{"Reuse current policy?"}}
+    Reuse -->|"Yes"| Current
+    Reuse -->|"No"| Later["Separate auto-update policy"]
+    Current --> Submit
+    Later --> Submit
+    Submit --> Host["Host operation"]

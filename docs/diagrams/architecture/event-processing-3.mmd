@@ -1,0 +1,10 @@
+flowchart TD
+    Record["Kafka Record"] --> Process["Process Projection"]
+    Process --> Result{{"Processing Result"}}
+    Result -->|"Success"| Commit["Commit Offset"]
+    Result -->|"Mongo Unavailable"| Retry["Exponential Retry"]
+    Result -->|"Projection Conflict"| Retry
+    Retry --> Process
+    Result -->|"Permanent Failure"| Dead["Dead Letter Topic"]
+    Retry -->|"Retries Exhausted"| Dead
+    Dead --> Preserve["Preserve Key and Value Bytes"]

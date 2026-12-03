@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant Caller
+    participant Repository as "Machine Repository"
+    participant Aspect as "Machine Tag Event Aspect"
+    participant Service as "Machine Tag Event Service"
+    participant Tags as "Tag Repositories"
+    participant Kafka as "Tenant Kafka Producer"
+
+    Caller->>Repository: Save machine
+    Repository-->>Aspect: Return saved machine
+    Aspect->>Service: Process machine save
+    Service->>Tags: Resolve device assignments and tags
+    Tags-->>Service: Return current tag state
+    Service->>Service: Build complete machine snapshot
+    Service->>Kafka: Publish to devices topic
+    Kafka-->>Service: Accept publication

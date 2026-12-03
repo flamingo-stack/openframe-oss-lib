@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Builder as Loki Query Builder
+    participant LogQl as LogQl
+    participant Query as LogQL Query
+    Builder->>LogQl: quote(labelValue)
+    LogQl-->>Builder: quoted string literal
+    Builder->>LogQl: regexLiteral(searchText)
+    LogQl-->>Builder: escaped RE2 pattern
+    Builder->>LogQl: quote(escaped pattern)
+    LogQl-->>Builder: quoted pattern literal
+    Builder->>Query: assemble trusted syntax and safe values

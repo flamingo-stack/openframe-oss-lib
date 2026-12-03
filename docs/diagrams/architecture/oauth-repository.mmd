@@ -1,0 +1,5 @@
+flowchart LR
+    Service["OAuth-Aware Service"] --> Repository["OAuthTokenRepository"]
+    Repository --> SpringData["Spring Data MongoRepository"]
+    Repository --> Document["OAuthToken Document"]
+    SpringData --> MongoDB["MongoDB Collection"]

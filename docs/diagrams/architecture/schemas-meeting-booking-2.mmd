@@ -1,0 +1,12 @@
+flowchart TD
+    Raw["Raw MeetingFormField"] --> Special["Special checkbox and calculation rules"]
+    Special --> Explicit["Explicit fieldType mapping"]
+    Explicit --> DataType["HubSpot dataType fallback"]
+    DataType --> Generic["Generic select or text fallback"]
+    Generic --> Resolution{{"Drawable control?"}}
+    Resolution -->|"Yes"| Normalize["normalizeFormField"]
+    Resolution -->|"Display"| OmitDisplay["Omit from native form"]
+    Resolution -->|"Unanswerable"| Required{{"Required?"}}
+    Required -->|"No"| OmitOptional["Omit optional question"]
+    Required -->|"Yes"| HubSpotPage["Use HubSpot booking page"]
+    Normalize --> Schema["makeBookingSchema"]

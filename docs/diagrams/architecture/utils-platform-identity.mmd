@@ -1,0 +1,13 @@
+flowchart TD
+    PlatformType["PlatformName Type"] --> Identity["Utils Platform Identity"]
+    Identity --> Names["Display Names And Copy"]
+    Identity --> Brand["Platform Brand Records"]
+    Brand --> Tokens["ODS Tokens"]
+    Brand --> Classes["Tailwind Classes"]
+    Brand --> CssVars["CSS Variable Names And Values"]
+    Identity --> Surface["Theme And Surface"]
+    Names --> Consumers["UI, Manifests, And Configuration"]
+    Tokens --> Consumers
+    Classes --> Consumers
+    CssVars --> Consumers
+    Surface --> Consumers

@@ -1,0 +1,9 @@
+flowchart LR
+    Unified["useUnifiedChat"] --> Guide["Guide Mode"]
+    Unified --> Mingo["Mingo Mode"]
+    Guide --> SseAdapter["useSseChatAdapter"]
+    Mingo --> NatsAdapter["useNatsChatAdapter"]
+    Mingo --> HostEngine["Host Chat Engine Provider"]
+    SseAdapter --> Engine["useChatEngine"]
+    NatsAdapter --> Engine
+    HostEngine --> Engine

@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant User
+    participant View as "DevSectionView"
+    participant Lists as "DeliveryLists"
+    participant Api as "Delivery APIs"
+    participant Tables as "Delivery Tables"
+
+    User->>View: Enter search or choose filter
+    View->>View: Update URL parameters
+    View->>Lists: Re-render with new URL state
+    Lists->>Api: Fetch completed bucket
+    Lists->>Api: Fetch active bucket
+    Api-->>Lists: Return items and sync metadata
+    Lists->>Tables: Render filtered buckets

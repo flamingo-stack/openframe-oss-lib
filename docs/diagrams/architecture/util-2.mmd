@@ -1,0 +1,13 @@
+classDiagram
+    class TimestampParser {
+        <<utility>>
+        +parseIso8601(String timestamp) Optional~Long~
+        -TimestampParser()
+    }
+
+    class Instant {
+        +parse(String timestamp) Instant
+        +toEpochMilli() long
+    }
+
+    TimestampParser ..> Instant : parses and normalizes

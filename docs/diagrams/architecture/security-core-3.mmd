@@ -1,0 +1,10 @@
+flowchart TD
+    Request["Incoming gateway request"] --> FilterChain["Security filter chain"]
+    FilterChain --> JwtDecoder["Gateway JWT decoder"]
+    JwtDecoder --> Valid{{"JWT valid?"}}
+    Valid -->|"no"| Rejected["Authentication rejected"]
+    Valid -->|"yes"| Claims["Read JWT claims"]
+    Claims --> Authorities["Convert scopes and roles"]
+    Authorities --> MethodSecurity["Method security checks"]
+    MethodSecurity --> Allowed["Continue to handler"]
+    MethodSecurity --> Denied["Access denied observer"]

@@ -1,0 +1,13 @@
+flowchart TD
+    SiteNav["SiteNav"] --> Menus["NavMenu[]"]
+    SiteNav --> MobileMenus["Optional Mobile NavMenu[]"]
+    SiteNav --> FooterColumns["NavGroup[] Footer Columns"]
+    SiteNav --> SignIn["Optional NavLink"]
+    SiteNav --> Cta["Primary CTA"]
+    SiteNav --> Legal["Legal Metadata"]
+    SiteNav --> Brand["Brand Metadata"]
+    NavMenu["NavMenu"] --> Columns["NavGroup[] Columns"]
+    NavMenu --> SideLinks["NavLink[] Side Links"]
+    NavMenu --> Features["NavFeature[]"]
+    NavGroup["NavGroup"] --> Links["NavLink[]"]
+    NavFeature["NavFeature"] --> CaseStudy["CaseStudyCardData"]

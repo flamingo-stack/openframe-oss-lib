@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Composer as Message Composer
+    participant Hook as Community Hook
+    participant Adapter as Slack Adapter
+    participant API as Slack API
+    Composer->>Hook: sendMessage(text, channelId)
+    Hook->>Adapter: Build SlackMessageSendRequest
+    Adapter->>API: Submit message and optional metadata
+    API-->>Adapter: Return success or error
+    Adapter-->>Hook: Resolve or reject operation
+    Hook-->>Composer: Update state and loading indicators

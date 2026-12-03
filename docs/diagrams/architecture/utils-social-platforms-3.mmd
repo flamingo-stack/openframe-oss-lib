@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Caller
+    participant Config as channel_platforms
+    participant Utils as Utils Social Platforms
+    participant Consumer
+    Caller->>Config: Load platform rows
+    Config-->>Caller: Return name and URL configuration
+    Caller->>Utils: classifySocialHost(url, rows)
+    Utils->>Utils: Extract hostname
+    Utils->>Utils: Check primary and alternate hosts
+    Utils-->>Caller: Return platform name or website
+    Caller->>Utils: pickSocialLink(links, platform)
+    Utils->>Utils: Normalize requested and candidate names
+    Utils-->>Consumer: Return first matching link

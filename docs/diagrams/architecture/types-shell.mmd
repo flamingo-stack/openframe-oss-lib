@@ -1,0 +1,8 @@
+flowchart TD
+    Values["ShellTypeValues constant"] --> Union["ShellType union"]
+    Values --> Catalog["SHELL_TYPES catalog"]
+    Union --> Labels["shellLabels map"]
+    Catalog --> Icons["Brand icon components"]
+    Union --> Consumers["Typed frontend consumers"]
+    Labels --> Consumers
+    Catalog --> Consumers

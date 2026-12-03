@@ -1,0 +1,9 @@
+flowchart TD
+    Status["Status"] --> BucketAccessor["bucket()"]
+    Status --> ValuesAccessor["values()"]
+    Status --> HistoryAccessor["history()"]
+    Status --> AgeAccessor["max_age()"]
+    BucketAccessor --> Name["bucket field"]
+    ValuesAccessor --> Messages["info.state.messages"]
+    HistoryAccessor --> MaxMessages["info.config.max_messages_per_subject"]
+    AgeAccessor --> MaxAge["info.config.max_age"]

@@ -1,0 +1,17 @@
+flowchart TD
+    AuthShell["AuthShell"] --> AuthBenefits["AuthBenefitsPanel"]
+    AuthShell --> Branding["Branding"]
+    CompactShell["CompactAuthShell"] --> Branding
+    SsoShell["SsoAuthShell"] --> Branding
+    CreateOrg["CreateOrganizationForm"] --> AccountFields["AccountDetailsFields"]
+    Complete["CompleteAccountForm"] --> AccountFields
+    OpenSignup["OpenFrameSsoSignUpForm"] --> AccountFields
+    Login["LoginForm"] --> Providers["SsoProviderButtons"]
+    CreateOrg --> Providers
+    Complete --> Providers
+    Join["SsoJoinForm"] --> Terms["TermsAgreementLabel"]
+    CreateOrg --> Terms
+    Reset["PasswordResetForm"] --> BackLogin["BackToLoginLink"]
+    Forms["Auth flow forms"] --> Inputs["Input and PasswordInput"]
+    Forms --> Buttons["Button"]
+    Forms --> Loading["Loading and skeleton primitives"]

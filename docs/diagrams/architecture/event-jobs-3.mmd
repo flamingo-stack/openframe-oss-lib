@@ -1,0 +1,7 @@
+flowchart LR
+    Startup["Application Context Refresh"] --> RunIndex["Create Event Job Run Index"]
+    Startup --> TaskIndexes["Create Projection Task Indexes"]
+    RunIndex --> Ready["Scheduling Ready"]
+    TaskIndexes --> Ready
+    Ready --> Historical["Retain Historical Runs"]
+    Ready --> Current["Enforce One Current Task"]

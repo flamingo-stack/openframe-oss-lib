@@ -1,0 +1,18 @@
+sequenceDiagram
+    participant Caller as API Caller
+    participant Service as Package Search Service
+    participant Client as Package Manager Client
+    participant Mapper as DTO Mapping
+
+    Caller->>Service: Submit package search
+    Service->>Client: Query package manager
+    Client-->>Service: Return package records
+    Service->>Mapper: Build search hits and pagination metadata
+    Mapper-->>Service: PackageSearchResult
+    Service-->>Caller: Return search response
+    Caller->>Service: Request package details
+    Service->>Client: Resolve package metadata and versions
+    Client-->>Service: Return package details
+    Service->>Mapper: Build PackageDetails and PackageVersion records
+    Mapper-->>Service: PackageDetails
+    Service-->>Caller: Return detail response

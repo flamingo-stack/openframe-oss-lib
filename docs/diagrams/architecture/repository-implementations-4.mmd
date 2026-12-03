@@ -1,0 +1,8 @@
+flowchart TD
+    StateRequest["OS Version Summary Request"] --> MatchState["Match Tenant, Platform, and Optional Machines"]
+    MatchState --> VersionFilter["Require OS Version and Apply Cursor"]
+    VersionFilter --> GroupDetails["Group by Version, Build, and Product"]
+    GroupDetails --> GroupVersion["Group by OS Version"]
+    GroupVersion --> SortVersions["Sort Versions Descending"]
+    SortVersions --> LimitVersions["Limit Summary Page"]
+    LimitVersions --> VersionProjection["OsVersionDeviceCounts"]

@@ -1,0 +1,12 @@
+flowchart TD
+    Entity["Video Entity"] --> Fields["Caption SRT Fields"]
+    Fields --> EntityUrls["getEntityCaptionUrls"]
+    EntityUrls --> MainTrack["Main Track URL"]
+    EntityUrls --> HighlightTrack["Highlight Track URL"]
+    Input["Items or Children"] --> Strip["CardsStrip"]
+    Strip --> Cell["Managed Cell"]
+    Strip --> Context["CardStripRenderCtx"]
+    Context --> Card["Host Media Card"]
+    Card --> Hit["CardHitLayer"]
+    Strip --> Clone["Optional Clone Copy"]
+    Clone --> CloneA11y["Clone Accessibility Rules"]

@@ -1,0 +1,12 @@
+flowchart TD
+    Receive["Receive Ordered Message"] --> Inspect["Read Message Sequences"]
+    Inspect --> Match{{"Consumer Sequence Matches?"}}
+    Match -->|"Yes"| Emit["Emit Message and Advance State"]
+    Match -->|"No"| Recreate["Recreate Consumer"]
+    Heartbeat["Miss Heartbeat"] --> Missed{{"Second Consecutive Miss?"}}
+    Missed -->|"No"| Wait["Continue Waiting"]
+    Missed -->|"Yes"| Recreate
+    Deleted["Consumer Deleted"] --> Recreate
+    Recreate --> Position["Resume at Next Stream Sequence"]
+    Position --> Retry["Retry Creation With Backoff"]
+    Retry --> Emit

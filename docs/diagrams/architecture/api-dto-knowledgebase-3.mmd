@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Client as "API Client"
+    participant Api as "API Layer"
+    participant Temp as "Temporary Attachment Flow"
+    participant Article as "Article Service"
+
+    Client->>Api: Submit file metadata
+    Api->>Temp: Validate CreateKnowledgeBaseTempAttachmentInput
+    Temp-->>Client: Temporary attachment identifier
+    Client->>Api: Submit LinkKnowledgeBaseTempAttachmentsInput
+    Api->>Article: Validate articleId and tempIds
+    Article-->>Client: Article attachments linked

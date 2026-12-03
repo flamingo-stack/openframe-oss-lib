@@ -1,0 +1,8 @@
+flowchart TD
+    Start["Request"] --> Validate["Validate subject and payload"]
+    Validate --> Inbox["Create or use reply inbox"]
+    Inbox --> Publish["Publish request with reply subject"]
+    Publish --> Wait["Wait for one response"]
+    Wait --> Result{{"Response received?"}}
+    Result -->|"yes"| Return["Return Message"]
+    Result -->|"no or timeout"| Error["Return RequestError"]

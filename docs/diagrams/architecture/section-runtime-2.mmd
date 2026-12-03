@@ -1,0 +1,23 @@
+sequenceDiagram
+    participant Host as Host Page
+    participant Rail as Section Runtime
+    participant Suggest as Related Content API
+    participant List as Type List API
+    participant Registry as Card Registry
+
+    Host->>Rail: Provide props and optional SSR data
+    Rail->>Rail: Select controlled, author, or suggestion mode
+    alt Controlled references
+        Rail->>Rail: Use contentRefs without suggestion fetch
+    else Author or suggestion mode
+        Rail->>Suggest: Fetch references and optional filters
+        Suggest-->>Rail: Return refs with optional reasons
+    end
+    Rail->>Rail: Exclude types, group refs, and order groups
+    loop Each visible type page
+        Rail->>List: Fetch rows for only the page ids
+        List-->>Rail: Return rows or an error state
+        Rail->>Registry: Select card and skeleton by type
+        Registry-->>Rail: Render sized card for each matched row
+    end
+    Rail-->>Host: Render grouped rail with loading and pagination state

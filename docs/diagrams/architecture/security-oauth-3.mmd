@@ -1,0 +1,16 @@
+flowchart TD
+    Start["Requested redirect target"] --> Present{{"Target present?"}}
+    Present -->|"No"| Referer["Use request Referer"]
+    Present -->|"Yes"| Candidate["Use redirectTo"]
+    Referer --> Safe["Apply redirect policy"]
+    Candidate --> Safe
+    Safe --> Relative{{"Safe relative path?"}}
+    Relative -->|"Yes"| Accept["Accept target"]
+    Relative -->|"No"| AllowList{{"Exact allow-listed URI?"}}
+    AllowList -->|"Yes"| Accept
+    AllowList -->|"No"| Localhost{{"Development localhost?"}}
+    Localhost -->|"Yes"| Accept
+    Localhost -->|"No"| SameOrigin{{"Same-origin absolute URL?"}}
+    SameOrigin -->|"Yes"| Path["Reduce to safe path and query"]
+    SameOrigin -->|"No"| Root["Use root path"]
+    Path --> Accept

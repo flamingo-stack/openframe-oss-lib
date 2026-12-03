@@ -1,0 +1,9 @@
+flowchart LR
+    CatalogData["Catalog Data"] --> HostSearch["Host Package Search"]
+    HostSearch -->|"SelectedPackage or null"| SearchSlot["Package Search Slot"]
+    SearchSlot --> RowUpdate["onChange row"]
+    ManagerSelect["Manager Select"] --> ManagerUpdate["onChange row with pkg null"]
+    RowUpdate --> FormState["Parent Form State"]
+    ManagerUpdate --> FormState
+    FormState --> RowView["Software Row Fields"]
+    RemoveControl["Remove Control"] -->|"onRemove"| FormState

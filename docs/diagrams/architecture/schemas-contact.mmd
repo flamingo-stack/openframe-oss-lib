@@ -1,0 +1,7 @@
+flowchart TD
+    Options["Canonical Option Sets"] --> ContactSchema["Contact Schema"]
+    LinkedIn["LinkedIn URL Schema"] --> Base["Contact Base Schema"]
+    Base --> ContactSchema
+    ContactSchema --> FormData["Contact Form Data Type"]
+    ContactSchema --> Validation["Zod Validation"]
+    Response["Contact API Response Interface"] --> ApiConsumer["API Consumers"]

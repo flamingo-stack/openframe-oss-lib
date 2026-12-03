@@ -1,0 +1,8 @@
+stateDiagram-v2
+    [*] --> Ready
+    Ready --> Loading: isLoading or loading scope
+    Loading --> Ready: rows available
+    Ready --> Empty: rows empty
+    Empty --> Loading: request starts
+    Empty --> Ready: nonempty result
+    Loading --> Empty: request completes empty

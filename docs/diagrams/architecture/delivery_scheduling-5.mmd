@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Timer as Spring Scheduler
+    participant Lock as ShedLock
+    participant Scheduler as Delivery Rollout Scheduler
+    participant Metrics as Delivery Metrics
+    participant Rollout as Delivery Rollout Service
+
+    Timer->>Lock: Acquire deliveryRollout
+    Lock-->>Timer: Lock granted
+    Timer->>Scheduler: tick()
+    Scheduler->>Metrics: Time rollout pass
+    Metrics->>Rollout: advance()
+    Rollout-->>Metrics: Return or throw
+    Metrics-->>Scheduler: Pass completed or failed
+    Scheduler-->>Timer: Return

@@ -1,0 +1,21 @@
+sequenceDiagram
+    participant CDC as "Debezium CDC"
+    participant Handler as "Device Software Handler"
+    participant Resolver as "Fleet Host Resolver"
+    participant Membership as "Fleet Membership"
+    participant Fleet as "Fleet Software Cache"
+    participant Mongo as "Device Software Repository"
+    participant Projection as "Projection Trigger"
+
+    CDC->>Handler: Deliver host_software row event
+    Handler->>Handler: Select before row for delete, otherwise after row
+    Handler->>Handler: Apply host, snapshot, commit, and refresh guards
+    Handler->>Resolver: Check host resolvability
+    Resolver-->>Handler: Fleet host reference
+    Handler->>Membership: Check current machine membership
+    Membership-->>Handler: In Fleet or out of Fleet
+    Handler->>Fleet: Load complete host software titles
+    Fleet-->>Handler: Host software snapshot
+    Handler->>Mongo: Load projected software for tenant and machine
+    Handler->>Mongo: Save changed rows and delete stale rows
+    Handler->>Projection: Notify changed titles and CVEs

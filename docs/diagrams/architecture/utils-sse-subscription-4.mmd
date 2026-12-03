@@ -1,0 +1,11 @@
+flowchart TD
+    Start["Connection Attempt"] --> Response["Inspect HTTP Response"]
+    Response -->|"204"| NoStream["Report no-stream"]
+    Response -->|"408, 429, or 5xx"| Backoff["Retry with capped backoff and jitter"]
+    Response -->|"Other 4xx"| Terminal["Report terminal"]
+    Response -->|"401 and pauseWhenHidden"| AuthWait["Slow authentication retry"]
+    Response -->|"2xx with body"| Open["Open transport"]
+    Open --> Confirm["Wait for subscribed status"]
+    Confirm -->|"Confirmed"| Healthy["Connected"]
+    Confirm -->|"Timeout"| Backoff
+    Healthy -->|"Silence or stream drop"| Backoff

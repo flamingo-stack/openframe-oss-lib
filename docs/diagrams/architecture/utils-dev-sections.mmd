@@ -1,0 +1,11 @@
+flowchart TD
+    Registry["OPENFRAME_DEV_SECTIONS registry"] --> Navigator["Homepage navigator"]
+    Registry --> Page["Destination page"]
+    Registry --> Hero["Section hero"]
+    Registry --> Search["Search control"]
+    Registry --> Filter["Filter control"]
+    Registry --> Sync["Mirrored-record sync state"]
+    ParamKeys["DEV_SECTION_PARAM_KEYS"] --> Search
+    ParamKeys --> Filter
+    ReleaseOptions["releaseStatusOptions"] --> Filter
+    Icons["lucide-react icon components"] --> Registry

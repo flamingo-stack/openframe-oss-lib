@@ -1,0 +1,12 @@
+flowchart TD
+    Source["Log Source"] --> Adapter["Application Adapter"]
+    Adapter --> Entry["Normalized LogEntry"]
+    Entry --> Collection["logs: LogEntry[]"]
+    Collection --> LoadingCheck{{"Data Ready?"}}
+    LoadingCheck -->|"No"| Skeleton["Render skeletonRows"]
+    LoadingCheck -->|"Yes"| EmptyCheck{{"Any Entries?"}}
+    EmptyCheck -->|"No"| Empty["Render emptyMessage"]
+    EmptyCheck -->|"Yes"| Rows["Render log rows"]
+    Rows --> Severity["Resolve severity label and color"]
+    Rows --> Timestamp["Format timestamp"]
+    Rows --> Metadata["Optionally inspect metadata"]

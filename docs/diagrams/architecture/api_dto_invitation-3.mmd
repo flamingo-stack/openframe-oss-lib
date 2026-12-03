@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Caller as API Caller
+    participant Api as Invitation API
+    participant Service as Invitation Service
+    participant Store as Invitation Store
+    participant Mail as Delivery Service
+    Caller->>Api: Submit InviteUsersInput
+    Api->>Api: Validate list presence and size
+    Api->>Service: Process email entries
+    Service->>Store: Create valid invitations
+    Service->>Mail: Send invitation messages
+    Store-->>Service: Invitation records
+    Service-->>Api: Edges and per-user errors
+    Api-->>Caller: InviteUsersPayload

@@ -1,0 +1,17 @@
+flowchart TD
+    Start["Start with ReleaseCoverSource"] --> Featured{"featured_image is truthy?"}
+    Featured -->|"Yes"| FeaturedCover["Use featured_image"]
+    Featured -->|"No"| Highlight{"highlight_video_thumbnail is truthy?"}
+    Highlight -->|"Yes"| HighlightCover["Use highlight_video_thumbnail"]
+    Highlight -->|"No"| MainVideo{"main_video_thumbnail is truthy?"}
+    MainVideo -->|"Yes"| MainVideoCover["Use main_video_thumbnail"]
+    MainVideo -->|"No"| OgImage{"og_image_url is truthy?"}
+    OgImage -->|"Yes"| OgCover["Use og_image_url"]
+    OgImage -->|"No"| Empty["Return cover null"]
+    FeaturedCover --> StillResult["hasVideoCover false"]
+    HighlightCover --> VideoResult["hasVideoCover true"]
+    MainVideoCover --> VideoResult
+    OgCover --> StillResult
+    StillResult --> Return["Return ReleaseCoverResult"]
+    VideoResult --> Return
+    Empty --> Return

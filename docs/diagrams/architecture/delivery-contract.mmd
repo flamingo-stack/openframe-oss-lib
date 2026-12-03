@@ -1,0 +1,6 @@
+flowchart LR
+    DeliveryService["Delivery Service"] -->|"queries and transition commands"| Contract["Delivery Contract"]
+    Contract -->|"repository interface"| Persistence["Delivery Persistence"]
+    Persistence -->|"MongoDB reads and writes"| Mongo["Mongo Delivery Collection"]
+    Sequencing["Delivery Sequencing"] -->|"ordering support"| Persistence
+    Contract -->|"uses domain delivery types"| Domain["Delivery Domain Documents"]

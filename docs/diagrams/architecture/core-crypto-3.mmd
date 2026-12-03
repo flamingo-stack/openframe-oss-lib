@@ -1,0 +1,18 @@
+sequenceDiagram
+    participant Caller as "Encryption caller"
+    participant Aes as "AesGcm"
+    participant Random as "SecureRandom"
+    participant Cipher as "JCA Cipher"
+
+    Caller->>Aes: encrypt(key, plaintext, associated data)
+    Aes->>Random: Generate 12-byte nonce
+    Random-->>Aes: Nonce
+    Aes->>Cipher: Initialize AES-GCM with key, nonce, and AAD
+    Aes->>Cipher: Encrypt plaintext
+    Cipher-->>Aes: Ciphertext and authentication tag
+    Aes-->>Caller: Nonce followed by sealed bytes
+    Caller->>Aes: decrypt(key, serialized ciphertext, associated data)
+    Aes->>Aes: Validate minimum nonce and tag length
+    Aes->>Cipher: Initialize AES-GCM with recovered nonce and AAD
+    Aes->>Cipher: Authenticate and decrypt
+    Cipher-->>Caller: Plaintext or authentication failure

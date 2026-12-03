@@ -1,0 +1,10 @@
+flowchart TD
+    Views["TicketUserView records"] --> Referenced["Keep views with assignee or resolver"]
+    Referenced --> Empty{{"Any referenced tickets?"}}
+    Empty -->|"No"| AllMatch["Return all-match result"]
+    Empty -->|"Yes"| Keys["Collect tenant and user identifiers"]
+    Keys --> Load["Load source users"]
+    Load --> Names["Build tenant-scoped full-name map"]
+    Names --> CompareAssigned["Compare assigned-name copy"]
+    CompareAssigned --> CompareResolved["Compare resolved-name copy when needed"]
+    CompareResolved --> Result["Return mismatch list"]

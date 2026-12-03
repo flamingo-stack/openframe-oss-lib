@@ -1,0 +1,18 @@
+sequenceDiagram
+    participant Fetcher as GraphQL Data Fetcher
+    participant Support as CurrentPrincipalSupport
+    participant Principal as AuthPrincipal
+    participant Service as Domain Service
+
+    Fetcher->>Support: requireHumanUserId(principal)
+    alt principal is an agent
+        Support->>Principal: getActorType()
+        Principal-->>Support: AGENT
+        Support-->>Fetcher: UnauthorizedException
+    else principal is not an agent
+        Support->>Support: requireUserId(principal)
+        Support->>Principal: getId()
+        Principal-->>Support: non-blank userId
+        Support-->>Fetcher: userId
+        Fetcher->>Service: perform operation for userId
+    end

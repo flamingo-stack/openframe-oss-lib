@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Form as Contact Form
+    participant Schema as Contact Schema
+    participant Api as Contact API Boundary
+    Form->>Schema: Submit field values for validation
+    Schema->>Schema: Validate base fields and optional fields
+    alt Validation succeeds
+        Schema-->>Form: Return typed Contact Form Data
+        Form->>Api: Send validated contact payload
+        Api-->>Form: Return Contact API Response
+    else Validation fails
+        Schema-->>Form: Return field validation issues
+        Form-->>Form: Display validation feedback
+    end

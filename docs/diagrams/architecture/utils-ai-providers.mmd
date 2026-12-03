@@ -1,0 +1,7 @@
+flowchart LR
+    Consumer["Frontend Consumer"] --> Resolver["aiProvider Resolver"]
+    Resolver --> Stated["Stated Provider Metadata"]
+    Resolver --> Catalog["AI_PROVIDERS Catalog"]
+    Resolver --> Fallback["Key-Based Fallback"]
+    Resolver --> Provider["AiProvider Result"]
+    Provider --> IconSet["Shared Icon Set"]

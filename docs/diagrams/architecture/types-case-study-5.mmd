@@ -1,0 +1,13 @@
+flowchart TD
+    SourceChoice{{"Video Source Available?"}}
+    SourceChoice -->|"YouTube URL"| YoutubeVideo["YouTube Testimonial"]
+    SourceChoice -->|"Uploaded URL"| UploadedVideo["Uploaded Testimonial"]
+    SourceChoice -->|"Customer Interview"| InterviewVideo["Interview Processing"]
+    InterviewVideo --> Transcript["Transcript And Captions"]
+    InterviewVideo --> GeneratedBites["Generated Video Bites"]
+    InterviewVideo --> Highlight["Highlight Video"]
+    YoutubeVideo --> Playback["Frontend Playback"]
+    UploadedVideo --> Playback
+    Highlight --> Playback
+    GeneratedBites --> Playback
+    Transcript --> StoryEnhancement["Story Enhancement"]

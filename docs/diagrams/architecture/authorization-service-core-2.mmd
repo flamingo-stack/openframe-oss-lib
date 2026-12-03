@@ -1,0 +1,18 @@
+sequenceDiagram
+    participant Browser
+    participant Filters as "Tenant and Session Filters"
+    participant Login as "Login Security Chain"
+    participant Manager as "Throttling Authentication Manager"
+    participant User as "User Service"
+    participant Session as "Redis Session"
+
+    Browser->>Filters: GET /login with tenant
+    Filters->>Session: Resolve or create tenant session
+    Filters->>Login: Render login page and CSRF token
+    Browser->>Login: POST /login with credentials
+    Login->>Manager: Authenticate username and password
+    Manager->>User: Validate active tenant and password hash
+    User-->>Manager: Authenticated AuthUser principal
+    Manager-->>Login: Authentication success
+    Login->>Session: Save security context
+    Login-->>Browser: Continue to saved request

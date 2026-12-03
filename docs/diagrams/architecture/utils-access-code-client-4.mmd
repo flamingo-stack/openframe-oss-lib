@@ -1,0 +1,8 @@
+flowchart TD
+    Start["Receive email and code"] --> Validate["Validate access code"]
+    Validate --> Valid{{"Validation valid?"}}
+    Valid -->|"No"| ReturnValidation["Return validation result"]
+    Valid -->|"Yes"| Consume["Consume access code"]
+    Consume --> Consumed{{"Code consumed?"}}
+    Consumed -->|"Yes"| Granted["Return valid and consumed true"]
+    Consumed -->|"No"| ReturnConsumption["Return validation data and consumption message"]

@@ -1,0 +1,6 @@
+flowchart LR
+    Client["API Client"] --> Request["Tool Filter Request"]
+    Request --> ToolFilter["ToolFilterInput"]
+    ToolFilter --> ApiLayer["API Service Logic"]
+    ApiLayer --> ToolQuery["Tool Query or Selection"]
+    ToolQuery --> Result["Filtered Tool Results"]

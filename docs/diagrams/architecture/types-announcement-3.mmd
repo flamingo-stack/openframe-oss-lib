@@ -1,0 +1,10 @@
+flowchart LR
+    Options["Get Announcements Options"] --> Platform["Platform Or All"]
+    Options --> State["Active State"]
+    Options --> Paging["Page And Page Size"]
+    Options --> Ordering["Sort Field And Direction"]
+    Platform --> Query["Announcement Query"]
+    State --> Query
+    Paging --> Query
+    Ordering --> Query
+    Query --> ListResult["Announcement List Response"]

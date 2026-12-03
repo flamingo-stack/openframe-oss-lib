@@ -1,0 +1,9 @@
+flowchart LR
+    Consumers["Feature Views and Tables"] --> Platform["Platform Components"]
+    Platform --> Presentation["Display and Form Components"]
+    Platform --> Utilities["Shared Utilities"]
+    Platform --> Primitives["UI Primitives"]
+    Platform --> Icons["Generated Icons"]
+    Platform --> Runtime["Navigation and Loading Runtime"]
+    Utilities --> Labels["Shell, OS, Tool Labels"]
+    Presentation --> Outputs["Consistent Platform Metadata"]

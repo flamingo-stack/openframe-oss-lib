@@ -1,0 +1,7 @@
+flowchart LR
+    Draft["Create Upload"] --> Uploading["Uploading"]
+    Uploading --> Scanning["Scanning"]
+    Scanning --> Ready["Ready"]
+    Scanning --> Blocked["Blocked"]
+    Scanning --> Failed["Failed"]
+    Draft --> Failed

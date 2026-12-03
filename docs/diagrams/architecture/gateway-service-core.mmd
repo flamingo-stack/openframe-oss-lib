@@ -1,0 +1,9 @@
+flowchart LR
+    Client["Browser, Agent, or API Client"] --> Edge["Gateway Service Core"]
+    Edge --> Auth["JWT, API Key, and Tenant Checks"]
+    Edge --> Tool["Tool HTTP and WebSocket Proxies"]
+    Edge --> Nats["NATS and JetStream WebSocket Gateway"]
+    Edge --> Fleet["Fleet MDM Upstream"]
+    Edge --> Mesh["MeshCentral Upstream"]
+    Edge --> Services["OpenFrame APIs and Services"]
+    Edge --> Metrics["Metrics and Audit Events"]

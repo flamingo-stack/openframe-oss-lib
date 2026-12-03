@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant View as Page View
+    participant Attr as Attribution Utility
+    participant Store as Session Storage
+    participant Form as Form
+    participant Api as Application API
+    View->>Attr: captureFirstTouchAttribution()
+    Attr->>Store: load existing record
+    Store-->>Attr: first-touch record or empty
+    Attr->>Store: save and verify when needed
+    Form->>Attr: withFirstTouchAttribution(body)
+    Attr->>Store: load validated record
+    Store-->>Attr: attribution fields
+    Attr-->>Form: body with explicit values preserved
+    Form->>Api: submit enriched payload

@@ -1,0 +1,5 @@
+flowchart LR
+    Event["Typing event"] --> Indicator["SlackTypingIndicator"]
+    Indicator --> Match["Match channelId"]
+    Match --> Display["Show username in channel"]
+    Stop["Typing timeout or stop event"] --> Remove["Remove transient indicator"]

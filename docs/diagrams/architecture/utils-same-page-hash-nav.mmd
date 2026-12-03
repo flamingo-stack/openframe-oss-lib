@@ -1,0 +1,9 @@
+flowchart LR
+    Caller["Link, CTA, TOC, or Scroll Spy"] --> Navigator["Utils Same Page Hash Nav"]
+    Navigator --> URLParser["URL and Hash Normalization"]
+    Navigator --> Resolver["Hash Target Resolver"]
+    Navigator --> History["Browser History API"]
+    Navigator --> Events["Hash and Location Sync Events"]
+    Resolver --> AnchorLookup["Raw, Decoded, and Normalized Anchor Lookup"]
+    Navigator --> Scroller["Scroll Element Into View"]
+    Scroller --> StickyChrome["Header Offset Compensation"]

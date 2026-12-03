@@ -1,0 +1,10 @@
+flowchart LR
+    ClickUp["ClickUp task data"] --> Producer["Delivery API producer"]
+    Profiles["Profile data"] --> Producer
+    Producer --> Contract["Types Delivery contracts"]
+    Contract --> Table["Delivery table and list surfaces"]
+    Contract --> Section["Delivery section"]
+    Contract --> Chat["Compact chat card"]
+    Contract --> Release["Release detail page"]
+    Labels["Task type constants"] --> Table
+    Labels --> Chat

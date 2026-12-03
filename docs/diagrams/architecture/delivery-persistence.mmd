@@ -1,0 +1,7 @@
+flowchart LR
+    Caller["Delivery worker or service"] --> Contract["CustomMachineDeliveryRepository"]
+    Contract --> Impl["CustomMachineDeliveryRepositoryImpl"]
+    Impl --> Support["TenantAwareRepositorySupport"]
+    Support --> Template["TenantAwareMongoTemplate"]
+    Template --> Mongo["MongoDB MachineDelivery records"]
+    Impl --> Domain["MachineDelivery and delivery value objects"]

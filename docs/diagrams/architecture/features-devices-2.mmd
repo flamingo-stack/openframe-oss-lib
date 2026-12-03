@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Host as "Host page"
+    participant Query as "Device query"
+    participant View as "Features Devices view"
+    participant User as "User"
+
+    Host->>Query: Request rows and server facets
+    Query-->>Host: DeviceRow page, filtered count, facets
+    Host->>View: Pass rows, facets, and narrowing
+    View-->>User: Render toolbar, filters, table or grid
+    User->>View: Search, filter, select, or open device
+    View-->>Host: Emit controlled state change
+    Host->>Query: Refetch with new narrowing
+    Query-->>Host: New server-scoped result
+    Host->>View: Pass the next result

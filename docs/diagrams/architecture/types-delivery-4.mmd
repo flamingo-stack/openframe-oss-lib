@@ -1,0 +1,12 @@
+flowchart TD
+    Start["Receive ClickUp task"] --> Identity["Copy task id and title"]
+    Identity --> Details["Copy description and status fields"]
+    Details --> Type["Copy task type and custom item id"]
+    Type --> Lists["Collect all list names"]
+    Lists --> Dates["Copy Unix timestamps"]
+    Dates --> Assignee{{"Assignee enrichment available?"}}
+    Assignee -->|"Yes"| PublicIdentity["Attach name and avatar only"]
+    Assignee -->|"No"| Omit["Omit assignees"]
+    PublicIdentity --> Url["Attach ClickUp URL"]
+    Omit --> Url
+    Url --> Finish["Return DeliveryItem"]

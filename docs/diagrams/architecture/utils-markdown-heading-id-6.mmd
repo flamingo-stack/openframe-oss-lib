@@ -1,0 +1,6 @@
+flowchart TD
+    Input["Markdown Document"] --> Discover["Discover Rendered Headings"]
+    Discover --> Metadata["Line, Level, and Raw Text"]
+    Metadata --> Normalize["Normalize Heading Text"]
+    Normalize --> Unique["Apply Duplicate Suffix"]
+    Unique --> Output["Anchor ID and Navigation Record"]

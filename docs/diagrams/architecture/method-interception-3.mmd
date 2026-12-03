@@ -1,0 +1,10 @@
+flowchart LR
+    Begin["After Singleton Initialization"] --> Enabled{{"Audit Enabled?"}}
+    Enabled -->|"No"| Skip["Skip Validation"]
+    Enabled -->|"Yes"| Beans["Inspect Bean Definitions"]
+    Beans --> Type["Resolve User Type"]
+    Type --> Methods["Find @Audited Methods"]
+    Methods --> Rules["Check Proxying, Metadata, Types, and Expressions"]
+    Rules --> Problems{{"Problems Found?"}}
+    Problems -->|"No"| Log["Log Checked Method Count"]
+    Problems -->|"Yes"| Abort["Throw Startup Assertion Failure"]

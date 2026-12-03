@@ -1,0 +1,9 @@
+flowchart LR
+    Request["Token Request"] --> Client["Resolve Registered Client"]
+    Client --> Grant["Standard or Custom Grant"]
+    Grant --> User["Resolve AuthUser"]
+    User --> Key["Resolve Active Tenant RSA Key"]
+    Key --> Claims["Add Tenant, User, Roles, and Audit Claims"]
+    Claims --> Tokens["Generate Access and Refresh Tokens"]
+    Tokens --> Persist["Persist OAuth Authorization in Mongo"]
+    Persist --> Response["Return Token Response"]

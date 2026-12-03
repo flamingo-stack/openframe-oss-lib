@@ -1,0 +1,13 @@
+flowchart TD
+    Start["Ticket save completed"] --> Previous["Previous title exists?"]
+    Previous -->|"No"| Return["Return saved ticket"]
+    Previous -->|"Yes"| Changed["Title changed?"]
+    Changed -->|"No"| Return
+    Changed -->|"Yes"| Find["Find time entries by ticket ID"]
+    Find --> Matches["Entries found?"]
+    Matches -->|"No"| Return
+    Matches -->|"Yes"| Filter["Keep entries with a different copied title"]
+    Filter --> Updates["Changed entries remain?"]
+    Updates -->|"No"| Return
+    Updates -->|"Yes"| Save["Update titles and save all"]
+    Save --> Return

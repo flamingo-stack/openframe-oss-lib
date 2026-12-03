@@ -1,0 +1,7 @@
+flowchart TD
+    AdminClient["Admin Client"] --> Population["directory or scored"]
+    Population --> CountEndpoint["GET /api/admin/departments?counts=..."]
+    CountEndpoint --> PopulationFilter["Select the requested profile population"]
+    PopulationFilter --> Grouping["Group profiles by department"]
+    Grouping --> SummaryRows["DepartmentSummary rows"]
+    SummaryRows --> AdminClient["Admin Client"]

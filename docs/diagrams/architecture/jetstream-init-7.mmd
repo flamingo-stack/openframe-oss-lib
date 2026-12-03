@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant App as Application
+    participant Client as NATS Client
+    participant Init as Jetstream Init
+    participant Context as JetStream Context
+    participant Server as NATS JetStream Server
+    App->>Client: Connect to NATS
+    Client-->>App: Connected Client
+    App->>Init: Call new, with_domain, or with_prefix
+    Init->>Context: Construct configured context
+    Context-->>App: Return Context
+    App->>Context: Request stream or publish message
+    Context->>Server: Send JetStream API request
+    Server-->>Context: Return response or message status
+    Context-->>App: Return result

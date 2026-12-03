@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant View as Page View
+    participant Resolver as resolveContentHref
+    participant Runtime as composeContentUrl
+    participant Embedder as Embedder Composer
+    participant Server as Server Record
+
+    View->>Resolver: type, slug, basePath, optional url
+    Resolver->>Runtime: ComposeContentUrlInput
+    Runtime->>Embedder: content reference
+    Embedder->>Server: Use authoritative external URL when present
+    Embedder-->>Runtime: href and targetPlatform
+    Runtime-->>Resolver: href and targetPlatform
+    Resolver-->>View: renderable content destination

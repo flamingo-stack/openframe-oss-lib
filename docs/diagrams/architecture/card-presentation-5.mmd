@@ -1,0 +1,10 @@
+flowchart TD
+    Start["Receive props"] --> Loading{{"Loading scope active?"}}
+    Loading -->|"Yes"| Skeleton["Render geometry-matched skeleton"]
+    Loading -->|"No"| Normalize["Format dates, statuses, labels, and safe URLs"]
+    Normalize --> Link{{"Anchor or callback supplied?"}}
+    Link -->|"Yes"| Interactive["Render linked or interactive surface"]
+    Link -->|"No"| Static["Render static fallback"]
+    Skeleton --> Finish["Return card element"]
+    Interactive --> Finish
+    Static --> Finish

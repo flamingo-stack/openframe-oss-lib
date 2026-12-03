@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Page as "Profile Page"
+    participant Api as "Profile Data Client"
+    participant Header as "Profile Header"
+    participant Sections as "Profile Sections"
+    Page->>Api: "Request profile sections"
+    Api-->>Page: "Return typed response envelopes"
+    Page->>Header: "Pass ProfileHeaderProps"
+    Page->>Sections: "Pass section props and loading flags"
+    Sections-->>Page: "Request more comments when available"
+    Page->>Api: "Request next comment batch"
+    Api-->>Page: "Return CommentsApiResponse"
+    Page->>Sections: "Render updated comments"

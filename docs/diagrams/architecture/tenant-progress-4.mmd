@@ -1,0 +1,6 @@
+flowchart LR
+    Context["Trusted application context"] --> TenantId["Validated tenantId"]
+    TenantId --> Repository["TenantOnboardingProgressRepository"]
+    Repository --> Query["Explicit tenantId query"]
+    Query --> Data["Tenant progress document"]
+    Untrusted["Unvalidated input"] -.->|"Do not use directly"| Repository
