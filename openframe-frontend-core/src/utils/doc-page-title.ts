@@ -1,6 +1,7 @@
 /**
  * What a docs page is headed with: the open document's own title. A page that shows a document is that document's
- * page, so its heading is the document's first level-1 heading, else the name the docs tree shows it under. The
+ * page, so its heading is the title the document states (`documentTitle`: its frontmatter `title`, else its first
+ * level-1 heading), else the name the docs tree shows it under. The
  * source's own name heads only its landing page. The host states the same rule on the server (the first heading,
  * else the tree's name), so the heading a page is served with is the one the viewer keeps.
  *
@@ -15,6 +16,31 @@ import { scanHeadings } from './markdown-heading-id';
 /** The document's first level-1 heading, as its section list states it. */
 function firstLevelOneTitle(content: Pick<DocContent, 'sections'>): string | undefined {
   return content.sections?.find(section => section.level === 1)?.title?.trim() || undefined;
+}
+
+/**
+ * The `title` a leading YAML frontmatter block states, quotes removed. It is how a document with no markdown heading
+ * names itself: a Mermaid diagram (`.mmd`) carries its title there, as Mermaid itself reads it.
+ */
+export function frontmatterTitle(text: string | null | undefined): string | undefined {
+  if (!text) return undefined;
+  const lines = text.replace(/^\uFEFF/, '').split('\n');
+  const end = frontmatterEnd(lines);
+  for (const line of lines.slice(1, Math.max(end - 1, 1))) {
+    const match = /^title\s*:\s*(.*)$/.exec(line.trim());
+    if (!match) continue;
+    const value = match[1]
+      .trim()
+      .replace(/^(['"])(.*)\1$/, '$2')
+      .trim();
+    return value || undefined;
+  }
+  return undefined;
+}
+
+/** The title a document states itself: its frontmatter `title`, else its first level-1 heading. */
+export function documentTitle(content: Pick<DocContent, 'sections' | 'content'>): string | undefined {
+  return frontmatterTitle(content.content) ?? firstLevelOneTitle(content);
 }
 
 /** A path's last segment without its extension, lowercased. */
@@ -38,14 +64,14 @@ export function isOwnDocument(node: Pick<DocNode, 'type' | 'path'> | null | unde
 }
 
 /**
- * A docs page's heading: the document's first level-1 heading, else the tree's name for the node. A folder that
+ * A docs page's heading: the title the document states (`documentTitle`), else the tree's name for the node. A folder that
  * shows another document's body (`isOwnDocument` false) is headed with its own name.
  */
 export function documentPageTitle(
-  content: Pick<DocContent, 'sections' | 'path'> | null | undefined,
+  content: Pick<DocContent, 'sections' | 'path' | 'content'> | null | undefined,
   node: Pick<DocNode, 'type' | 'path' | 'name'> | null | undefined,
 ): string | undefined {
-  const own = content && isOwnDocument(node, content.path) ? firstLevelOneTitle(content) : undefined;
+  const own = content && isOwnDocument(node, content.path) ? documentTitle(content) : undefined;
   return own ?? (node?.name?.trim() || undefined);
 }
 
@@ -72,6 +98,9 @@ function frontmatterEnd(lines: string[]): number {
 export function withoutTitleHeading(content: DocContent): DocContent {
   const title = firstLevelOneTitle(content);
   if (!title || !content.content) return content;
+  // A frontmatter title heads the page instead; a different `# heading` is then part of the body.
+  const stated = frontmatterTitle(content.content);
+  if (stated && stated !== title) return content;
   const [first] = scanHeadings(content.content);
   if (!first || first.level !== 1) return content;
   const lines = content.content.split('\n');
