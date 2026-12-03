@@ -34,8 +34,10 @@ export interface DataTableCellProps {
   /** Labels of the tags that do not fit: drawn as one grey `+N` tag that lists them on hover. */
   moreTags?: string[];
   /**
-   * The cell's second line, under the main text (or the tag): a detail, a time, an email, a reason. Muted, one line,
-   * cut with an ellipsis when the column is narrow, its full value in a tooltip. The two lines fit the 48px row.
+   * The cell's second line, under the main text: a detail, a time, an email, a reason. Muted, one line, cut with an
+   * ellipsis when the column is narrow, its full value in a tooltip; the column states `meta.gridSecondLine` so the
+   * table's rows are tall enough for two lines (64px). A cell with no main text (a tag alone) never stacks: its
+   * secondary text is a short value beside the tag on the same line ("85", "1 hour ago"), as a lozenge's metric is.
    */
   secondary?: string;
   /**
@@ -123,8 +125,19 @@ export function DataTableCell({
               {mark}
             </span>
           )}
+          {secondary !== undefined && !hasText && (
+            <span
+              data-part="secondary"
+              className={cn(
+                'min-w-0 flex-1 truncate whitespace-nowrap text-h6',
+                secondaryTone === 'warning' ? 'text-ods-warning' : 'text-ods-text-secondary',
+              )}
+            >
+              {secondary}
+            </span>
+          )}
         </div>
-        {secondary !== undefined && (
+        {secondary !== undefined && hasText && (
           <span data-part="secondary" className="flex min-w-0">
             <TruncateText
               as="span"
