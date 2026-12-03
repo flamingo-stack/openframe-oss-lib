@@ -145,6 +145,12 @@ export interface UseChatEngineConfig {
   sendSupersedesPending?: boolean;
   /** What a failed send leaves in the thread: a sentence, or null for nothing (a dropped connection). Default its message. */
   sendFailureText?: (error: unknown) => string | null;
+  /**
+   * The server refused the message before storing it (`isOpenFrameSendRefusal`): the send leaves nothing in the thread,
+   * its bubble and placeholder taken back, and the host says why beside the composer. Any other failure, one the message
+   * may have outlived, keeps its row with `sendFailureText`. Default none.
+   */
+  sendRefused?: (error: unknown) => boolean;
   /** A card's answer failed and its optimistic flip was put back. */
   onActionError?: (action: ChatEngineAction, error: unknown) => void;
   /** Log what each chunk became. Read on every chunk. */
@@ -356,6 +362,10 @@ const DEFAULT_DISPLAY_APPROVAL_TYPES: readonly string[] = ['CLIENT'];
 function maxStreamSeq(messages: readonly ChatMessage[]): number | null {
   let max: number | null = null;
   for (const message of messages) {
+    // A ticket's files are published after the reply's MESSAGE_START but stored before the reply: resuming after their
+    // seq would skip that start while the reply is still being written. The replay brings them again, and the reducer
+    // knows the row.
+    if (message.metadata?.openframeTicketFiles) continue;
     const seq = message.metadata?.streamSeq;
     if (typeof seq === 'number' && (max === null || seq > max)) max = seq;
   }
@@ -397,6 +407,7 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
     transformChunk,
     sendSupersedesPending = false,
     sendFailureText = errorText,
+    sendRefused,
     onActionError,
     debug,
     rememberDialog,
@@ -417,9 +428,25 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
 
   // The transport and the history as a host passes them, often a new object each render: every command reads them
   // here, so the state's commands keep their identity (the message memo compares `actions` by reference).
-  const portsRef = useRef({ transport, history, sendFailureText, onActionError, transformChunk, rememberDialog });
+  const portsRef = useRef({
+    transport,
+    history,
+    sendFailureText,
+    sendRefused,
+    onActionError,
+    transformChunk,
+    rememberDialog,
+  });
   useEffect(() => {
-    portsRef.current = { transport, history, sendFailureText, onActionError, transformChunk, rememberDialog };
+    portsRef.current = {
+      transport,
+      history,
+      sendFailureText,
+      sendRefused,
+      onActionError,
+      transformChunk,
+      rememberDialog,
+    };
   });
 
   // ─── Active dialog ────────────────────────────────────────────────────────
@@ -1259,6 +1286,8 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
       const { createDialog } = portsRef.current.history;
       if (!createDialog) return null;
       setIsCreatingDialog(true);
+      // A first message of files alone is a send too, though its text is empty.
+      const sends = !!create.prompt || (create.sendOptions?.openframeAttachments?.length ?? 0) > 0;
       try {
         const { dialogId: newId } = await createDialog({
           ...(create.title ? { title: create.title } : {}),
@@ -1271,7 +1300,7 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
         // An intent dialog's greeting is the server's, written as the dialog is created: it is read from history like
         // any opened dialog. A dialog this chat starts with a send skips that read, an intent one included: its thread
         // already holds the send, which entering through the history would clear before the server has it.
-        if (create.intent && !create.prompt) freshIntentDialogsRef.current.add(newId);
+        if (create.intent && !sends) freshIntentDialogsRef.current.add(newId);
         else {
           createdDialogsRef.current.add(newId);
           // No history to read: a send into it goes out at once.
@@ -1279,7 +1308,7 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
         }
         openDialog(newId);
         currentDialogIdRef.current = newId;
-        if (create.prompt && newDialogGreeting) {
+        if (sends && newDialogGreeting) {
           store.upsertMessage(keyOfDialogRef.current(newId), {
             id: `welcome-${newId}`,
             role: 'assistant',
@@ -1372,10 +1401,19 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
     [awaitFirstPage, awaitSubscription, supersedePending],
   );
 
-  /** Publish into a dialog: once it can take the send (`awaitPublishable`), and a failure left as a row. */
+  /**
+   * Publish into a dialog: once it can take the send (`awaitPublishable`), and a failure left as a row. A refusal of the
+   * message itself (`sendRefused`) takes back its rows instead: `userRowId` is its bubble.
+   */
   const publishInto = useCallback(
-    async (key: string, targetDialogId: string | null, text: string, sendOptions: UnifiedSendMessageOptions) => {
-      const { transport: port, sendFailureText: failureText } = portsRef.current;
+    async (
+      key: string,
+      targetDialogId: string | null,
+      text: string,
+      sendOptions: UnifiedSendMessageOptions,
+      userRowId: string | undefined,
+    ) => {
+      const { transport: port, sendFailureText: failureText, sendRefused: refused } = portsRef.current;
       try {
         if (port.kind === 'stream') throw new Error('A stream transport sends its own turns.');
         if (targetDialogId) {
@@ -1402,9 +1440,15 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
             return false;
           }
         }
-        const sent = await port.publish(text, { ...sendOptions, dialogId: targetDialogId });
+        const { onSendFailed: _onSendFailed, ...publishOptions } = sendOptions;
+        const sent = await port.publish(text, { ...publishOptions, dialogId: targetDialogId });
         return sent !== false;
       } catch (err) {
+        sendOptions.onSendFailed?.(err);
+        if (refused?.(err)) {
+          store.mutate(key, r => r.retractOptimisticSend(userRowId, text));
+          return false;
+        }
         const failure = failureText(err);
         store.mutate(key, r => {
           r.setPhase('idle');
@@ -1422,19 +1466,21 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
       if (isStream) return sendTurn(text, sendOptions);
       const hidden = sendOptions?.hidden ?? false;
       const send = { ...sendOptions, hidden };
+      // The bubble draws the files the message carries; the host's publish sends their ids.
+      const optimistic = { hidden, openframeAttachments: sendOptions?.openframeAttachments };
       // A send with no dialog open creates one first, when the backend can: the message goes into it.
       if (!dialogId && !isControlled && portsRef.current.history.createDialog) {
         const newId = await createAndOpenDialog({ prompt: text, sendOptions: send });
         if (!newId) return false;
         const newKey = keyOfDialogRef.current(newId);
-        store.pushOptimisticSend(newKey, text, { hidden });
-        return publishInto(newKey, newId, text, send);
+        const userRowId = store.pushOptimisticSend(newKey, text, optimistic);
+        return publishInto(newKey, newId, text, send, userRowId);
       }
       // A send held for the first page resolves the cards that page brings when it goes out (`publishInto`).
       supersedePending(dialogKey);
       // The bubble, its placeholder, the echo it expects and the phase: all the reducer's.
-      store.pushOptimisticSend(dialogKey, text, { hidden });
-      return publishInto(dialogKey, dialogId, text, send);
+      const userRowId = store.pushOptimisticSend(dialogKey, text, optimistic);
+      return publishInto(dialogKey, dialogId, text, send, userRowId);
     },
     [store, dialogKey, dialogId, isControlled, createAndOpenDialog, publishInto, supersedePending, isStream, sendTurn],
   );
@@ -1510,8 +1556,8 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
       }
       if (prompt) {
         const newKey = keyOfDialogRef.current(newId);
-        store.pushOptimisticSend(newKey, prompt);
-        await publishInto(newKey, newId, prompt, { hidden: false });
+        const userRowId = store.pushOptimisticSend(newKey, prompt);
+        await publishInto(newKey, newId, prompt, { hidden: false }, userRowId);
       }
       return newId;
     },

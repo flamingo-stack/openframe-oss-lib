@@ -52,9 +52,14 @@ export function attachmentErrorCaption(
 ): string {
   const captions: Record<OpenFrameAttachmentErrorCode, string> = {
     TOO_LARGE: `Over ${openFrameMaxFileMegabytes(profile)} MB`,
+    EMPTY_FILE: 'Empty file',
     TYPE_NOT_ALLOWED: 'Format not allowed',
+    ARCHIVE_NOT_ALLOWED: 'Format not allowed',
     CHAT_LIMIT: 'Chat limit reached',
     MESSAGE_LIMIT: 'Message limit reached',
+    UNREADABLE: "Can't be read",
+    TEXT_TOO_LONG: 'Too much text',
+    NOT_FOUND: 'No longer available',
     BLOCKED: 'Blocked by scan',
     UPLOAD_FAILED: 'Upload failed',
   };
@@ -65,9 +70,14 @@ export function attachmentErrorCaption(
 export function attachmentErrorNote(error: OpenFrameAttachmentErrorCode, profile: OpenFrameAttachmentProfile): string {
   const notes: Record<OpenFrameAttachmentErrorCode, string> = {
     TOO_LARGE: `Larger than ${openFrameMaxFileMegabytes(profile)} MB`,
+    EMPTY_FILE: 'This file is empty',
     TYPE_NOT_ALLOWED: "This file type can't be sent",
+    ARCHIVE_NOT_ALLOWED: "Archives can't be sent yet. Attach the files inside",
     CHAT_LIMIT: `This chat has reached ${profile.maxFilesPerChat} files`,
     MESSAGE_LIMIT: `A message can carry up to ${profile.maxFilesPerMessage} files`,
+    UNREADABLE: "This file can't be read. It may be damaged",
+    TEXT_TOO_LONG: 'This file contains too much text. Shorten it and upload it again',
+    NOT_FOUND: "This file isn't available in this chat anymore. Attach it again",
     BLOCKED: 'Blocked by security scan',
     UPLOAD_FAILED: 'Upload failed. Remove the file and try again',
   };
@@ -134,33 +144,63 @@ export interface OpenFrameTraySummary {
   pendingCount: number;
   /** Refused files, which Send leaves out. */
   erroredCount: number;
-  /** Send waits for the pending files. */
+  /** Send waits for the pending files, and for a message over its file limit or the context left. */
   sendBlocked: boolean;
+  /** Why the server refused the last send when no tile says it (`OpenFrameComposerAttachments.notice`), drawn first. */
+  notice: string | null;
   /** One note per refused file, in tray order. */
   errorNotes: { id: string; name: string; text: string }[];
-  /** "Send is available when 2 files finish uploading and scanning." while any is pending. */
+  /**
+   * "Send is available when 2 files finish uploading" while any is pending; "… uploading and scanning" once the server
+   * says one is being scanned.
+   */
   pendingNote: string | null;
   /** "1 file won't be sent" while refused files remain. */
   leftOutNote: string | null;
+  /**
+   * The message holds more files than it may carry (a failed send's files came back beside newer picks): Send waits
+   * until some are removed.
+   */
+  overMessageLimitNote: string | null;
+  /** The model's tokens the staged files are expected to cost (their estimates; files without one count 0). */
+  stagedTokens: number;
+  /**
+   * The files need more of the context than is left: Send waits until some are removed. With the profile's
+   * `showTokenEstimate` (Mingo) it gives the numbers; without it (Fae) it says so in words.
+   */
+  overContextNote: string | null;
 }
 
-/** The tray's counter, notes and Send gate for the items staged now and the files the chat already holds. */
+/**
+ * The tray's counter, notes and Send gate for the items staged now and the files the chat already holds. `notice`: why
+ * the server refused the last send, when no tile says it.
+ */
 export function summarizeOpenFrameTray(
   items: readonly OpenFrameAttachmentItem[],
   profile: OpenFrameAttachmentProfile,
   chatFileCount: number,
+  contextTokensLeft?: number,
+  notice?: string,
 ): OpenFrameTraySummary {
   const errored = items.filter(item => item.state === 'error');
+  const stagedTokens = items.reduce(
+    (sum, item) => (item.state === 'error' ? sum : sum + Math.max(0, item.tokenEstimate ?? 0)),
+    0,
+  );
+  const overContext = contextTokensLeft !== undefined && stagedTokens > Math.max(0, contextTokensLeft);
   const messageCount = items.length - errored.length;
   const chatCount = chatFileCount + messageCount;
   const pendingCount = items.filter(item => item.state === 'uploading' || item.state === 'scanning').length;
+  const pendingWork = items.some(item => item.state === 'scanning') ? 'uploading and scanning' : 'uploading';
+  const overMessageLimit = messageCount - profile.maxFilesPerMessage;
   return {
     messageCount,
     chatCount,
     counter: `${messageCount}/${profile.maxFilesPerMessage} · ${chatCount}/${profile.maxFilesPerChat} in chat`,
     pendingCount,
     erroredCount: errored.length,
-    sendBlocked: pendingCount > 0,
+    sendBlocked: pendingCount > 0 || overContext || overMessageLimit > 0,
+    notice: notice || null,
     errorNotes: errored.map(item => ({
       id: item.id,
       name: item.name,
@@ -168,9 +208,19 @@ export function summarizeOpenFrameTray(
     })),
     pendingNote:
       pendingCount > 0
-        ? `Send is available when ${files(pendingCount)} ${pendingCount === 1 ? 'finishes' : 'finish'} uploading and scanning.`
+        ? `Send is available when ${files(pendingCount)} ${pendingCount === 1 ? 'finishes' : 'finish'} ${pendingWork}`
         : null,
     leftOutNote: errored.length > 0 ? `${files(errored.length)} won't be sent` : null,
+    overMessageLimitNote:
+      overMessageLimit > 0
+        ? `${attachmentErrorNote('MESSAGE_LIMIT', profile)}. Remove ${files(overMessageLimit)} to send`
+        : null,
+    stagedTokens,
+    overContextNote: !overContext
+      ? null
+      : profile.showTokenEstimate
+        ? `These files need ${formatTokenEstimate(stagedTokens)} tokens, but only ${formatTokenEstimate(Math.max(0, contextTokensLeft ?? 0))} are left in this chat. Remove a file to send`
+        : "There's not enough room in this chat for these files. Remove a file or start a new chat",
   };
 }
 
