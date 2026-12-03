@@ -1,6 +1,7 @@
 package com.openframe.data.repository.rmm.osupdate;
 
 import com.openframe.core.exception.BadRequestException;
+import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
 import com.openframe.data.document.rmm.osupdate.OsUpdateDevice;
 import com.openframe.data.document.rmm.osupdate.OsUpdateDeviceStatus;
@@ -58,7 +59,7 @@ public class CustomOsUpdateDeviceRepositoryImpl implements CustomOsUpdateDeviceR
         }
         int missing = limit - page.size();
         if (missing > 0) {
-            ObjectId afterId = cursorAmongRowsWithoutValue ? parseId(keysetCursor.getKey()) : null;
+            ObjectId afterId = cursorAmongRowsWithoutValue ? toId(keysetCursor) : null;
             List<OsUpdateDevice> rowsWithoutValue = findRowsWithoutValue(matching, sort, afterId, missing);
             page.addAll(rowsWithoutValue);
         }
@@ -67,11 +68,22 @@ public class CustomOsUpdateDeviceRepositoryImpl implements CustomOsUpdateDeviceR
 
     @Override
     public String encodeCursor(OsUpdateDevice osUpdateDevice, OsUpdateSort sort) {
-        Instant sortValue = FIELD_INSTALLED_AT.equals(sort.getField())
-                ? osUpdateDevice.getInstalledAt()
-                : osUpdateDevice.getPendingSince();
+        Instant sortValue = toSortValue(osUpdateDevice, sort);
         String id = osUpdateDevice.getId();
         return OsUpdateKeysetCursor.encode(sortValue, id);
+    }
+
+    private static Instant toSortValue(OsUpdateDevice osUpdateDevice, OsUpdateSort sort) {
+        String sortField = sort.getField();
+        if (FIELD_INSTALLED_AT.equals(sortField)) {
+            return osUpdateDevice.getInstalledAt();
+        }
+        return osUpdateDevice.getPendingSince();
+    }
+
+    private static ObjectId toId(OsUpdateKeysetCursor keysetCursor) {
+        String key = keysetCursor.getKey();
+        return parseId(key);
     }
 
     @Override
@@ -100,9 +112,12 @@ public class CustomOsUpdateDeviceRepositoryImpl implements CustomOsUpdateDeviceR
     }
 
     private static List<Criteria> matching(OsUpdate osUpdate, OsUpdateDeviceFilter filter) {
-        Criteria ofUpdate = Criteria.where(FIELD_TENANT_ID).is(osUpdate.getTenantId())
-                .and(FIELD_PLATFORM).is(osUpdate.getPlatform())
-                .and(FIELD_IDENTIFIER).is(osUpdate.getIdentifier());
+        String tenantId = osUpdate.getTenantId();
+        OsPlatform platform = osUpdate.getPlatform();
+        String identifier = osUpdate.getIdentifier();
+        Criteria ofUpdate = Criteria.where(FIELD_TENANT_ID).is(tenantId)
+                .and(FIELD_PLATFORM).is(platform)
+                .and(FIELD_IDENTIFIER).is(identifier);
         List<Criteria> conditions = new ArrayList<>();
         conditions.add(ofUpdate);
         List<OsUpdateDeviceStatus> statuses = filter.getStatuses();

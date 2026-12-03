@@ -368,6 +368,7 @@ class DeviceOsRepositoriesIT extends BaseMongoIntegrationTest {
                 .singleElement()
                 .satisfies(ttlIndex -> {
                     assertThat(ttlIndex).containsEntry("key", new Document("installedAt", 1));
+                    assertThat(ttlIndex).containsEntry("partialFilterExpression", new Document("status", "INSTALLED"));
                     assertThat(ttlIndex.get("expireAfterSeconds", Number.class).longValue())
                             .isEqualTo(RETENTION.toSeconds());
                 });
