@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Caller
+    participant Engine as "Markdown Engine"
+    participant Prepass as "Preprocess and Escape"
+    participant Unified as "Remark and Rehype"
+    participant Renderers as "Component Renderers"
+    Caller->>Engine: Provide content and composition options
+    Engine->>Prepass: Normalize source and complete stream tail
+    Prepass->>Unified: Pass protected Markdown
+    Unified->>Unified: Parse GFM, raw HTML, and sanitized HAST
+    Unified->>Renderers: Render headings, links, media, tables, and code
+    Renderers-->>Caller: Safe React content or loading skeleton

@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant Caller as Wipe Result Caller
+    participant Recorder as DeviceWipeRecorder
+    participant Repo as MachineRepository
+    participant Cleanup as DeletedMachineCleanup
+
+    Caller->>Recorder: recordWiped(tenantId, machineId, wipedAt)
+    Recorder->>Repo: completeWipe(..., wipedAt, wipedAt plus five seconds)
+    Repo-->>Recorder: Optional machine result
+    alt transition applied
+        Recorder->>Cleanup: cleanUpWipedMachine(tenantId, machineId)
+        Cleanup-->>Recorder: cleanup complete
+        Recorder-->>Caller: true
+    else transition not applied
+        Recorder-->>Caller: false
+    end

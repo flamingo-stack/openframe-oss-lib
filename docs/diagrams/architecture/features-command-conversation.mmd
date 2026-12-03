@@ -1,0 +1,13 @@
+flowchart LR
+    Host["Host feature"] --> CommandBox["CommandBox"]
+    Host --> ConversationCard["ConversationCard"]
+    CommandBox --> CommandAction["CommandBoxAction callbacks"]
+    CommandBox --> CommandText["Command text presentation"]
+    CommandBox --> CommandLoading["CommandBox loading form"]
+    ConversationCard --> RequestTurn["Requester turn"]
+    ConversationCard --> ContextPart["Optional context"]
+    ConversationCard --> OutcomeTurn["Responder outcome"]
+    ConversationCard --> FooterPart["Optional reader responsibility"]
+    ConversationCard --> CardLoading["ConversationCard loading form"]
+    CommandBox --> SharedUi["Shared UI primitives"]
+    ConversationCard --> SharedUi

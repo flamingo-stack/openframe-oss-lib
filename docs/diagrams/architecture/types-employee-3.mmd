@@ -1,0 +1,12 @@
+flowchart TD
+    Source["Employee Directory Source"] --> Row["EmployeeDirectoryRow"]
+    Row --> Normalize["Consumer Selects Needed Fields"]
+    Normalize --> Picker["People Picker"]
+    Normalize --> Embed["Person Embed"]
+    Source --> Full["Employee"]
+    Full --> Response["EmployeeResponse"]
+    Response --> ProfileProjection["EmployeeProfileData Projection"]
+    ProfileProjection --> ProfileView["Employee Profile View"]
+    Department["Department Reference"] --> Row
+    Department --> Full
+    Department --> ProfileProjection

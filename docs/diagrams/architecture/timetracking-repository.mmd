@@ -1,0 +1,8 @@
+flowchart LR
+    Caller["Time Tracking Service"] --> Contract["Custom Time Entry Repository"]
+    Contract --> Implementation["Custom Time Entry Repository Implementation"]
+    Implementation --> Support["Tenant Aware Repository Support"]
+    Support --> Template["Tenant Aware Mongo Template"]
+    Template --> Mongo["MongoDB Time Entry Collection"]
+    Implementation --> Aggregation["MongoDB Aggregation Pipelines"]
+    Aggregation --> Mongo

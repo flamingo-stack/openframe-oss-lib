@@ -1,0 +1,6 @@
+flowchart LR
+    Caller["Repository or Service"] --> Fields["MachineFields field catalog"]
+    Fields --> Descriptor["MachineField path and setter"]
+    Descriptor --> Machine["Machine document"]
+    Caller --> Version["AgentVersion.isAtLeast"]
+    Version --> Decision["Version compatibility decision"]

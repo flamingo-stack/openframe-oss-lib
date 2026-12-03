@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Host as "Host Application"
+    participant View as "TenantsTableView"
+    participant Table as "DataTable"
+    participant Cell as "Tenant Cells"
+    participant Browser as "Browser"
+
+    Host->>View: Provide rows, navigation, filters, and loading state
+    View->>View: Select single or multi-customer variant
+    View->>Table: Build typed columns and row identity
+    Table->>Cell: Render tenant-specific cells
+    Cell->>Cell: Apply presentation and loading rules
+    Table->>Browser: Render cards or responsive grid
+    Browser->>Host: Invoke row navigation, filters, or load-more callbacks

@@ -1,0 +1,9 @@
+flowchart LR
+    SourceAdapter["Document Source Adapter"] -->|"DocSourceDal"| Viewer["Document Viewer"]
+    Viewer -->|"DocNode tree"| Navigation["Tree Navigation"]
+    Viewer -->|"DocContent"| Renderer["Content Renderer"]
+    Renderer -->|"DocRenderHandlers"| Navigation
+    Renderer -->|"onResolveLink"| Resolver["Resolve-Link Endpoint"]
+    Resolver -->|"ResolveLinkResult"| Renderer
+    SourceAdapter -->|"DataSync metadata"| Content["Document Content"]
+    Content --> Viewer

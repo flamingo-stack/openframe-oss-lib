@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant User
+    participant Cropper as "ImageCropper"
+    participant Canvas
+    User->>Cropper: Select source and adjust crop
+    Cropper->>Cropper: Track position, zoom, rotation, and crop area
+    User->>Cropper: Apply or press Enter
+    Cropper->>Canvas: Load image and draw selected area
+    Canvas->>Canvas: Scale to maxSizePx and optionally clip circle
+    Canvas-->>Cropper: PNG blob
+    Cropper-->>User: ImageCropperResult with data URL and blob

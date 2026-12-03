@@ -1,0 +1,11 @@
+flowchart LR
+    Client["API Client"] --> Boundary["API Boundary"]
+    Boundary --> DeviceFilter["DeviceFilterInput"]
+    Boundary --> LogFilter["DeviceLogFilterInput"]
+    Boundary --> WipeInput["WipeWindowsDeviceInput"]
+    DeviceFilter --> DeviceQuery["Device Query and Listing"]
+    LogFilter --> LogQuery["Device Log Query"]
+    WipeInput --> WipeFlow["Windows Device Wipe Flow"]
+    DeviceQuery --> DeviceData["Device Data and Repository Layer"]
+    LogQuery --> LogData["Log Data Layer"]
+    WipeFlow --> DeviceCommand["Device Command or Delivery Layer"]

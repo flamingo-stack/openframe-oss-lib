@@ -190,3 +190,26 @@ async fn stopping_a_tool_folder_spares_processes_that_only_name_it() {
         "a process that only names the tool folder in its arguments was stopped"
     );
 }
+
+#[tokio::test]
+async fn a_start_error_with_the_service_tool_running_counts_as_started() {
+    let dir = tempfile::tempdir().unwrap();
+    let executable = dir.path().join(ToolKillService::relative_agent_path(TOOL));
+    place_test_binary(&executable);
+    let running = Helper::start(&executable, None);
+    let tool = InstalledTool {
+        tool_agent_id: TOOL.to_string(),
+        installation: Installation::Service {
+            service_name: "it-no-such-service".to_string(),
+            executable_path: Some(executable.display().to_string()),
+        },
+        ..Default::default()
+    };
+
+    let started = ToolKillService::new()
+        .start_service_tool(&tool, "it-no-such-service")
+        .await;
+    running.stop();
+
+    started.expect("a running service tool counts as started");
+}

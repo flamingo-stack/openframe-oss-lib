@@ -1,0 +1,10 @@
+flowchart LR
+    Consumer["Chat Shell Or Embedder"] --> Hook["Public Unified Chat Hook"]
+    Hook --> Decision{"Active Transport?"}
+    Decision -->|"Guide mode"| Sse["SSE Adapter"]
+    Decision -->|"Mingo mode"| Nats["NATS Adapter"]
+    Sse --> Contract["UnifiedChatState Contract"]
+    Nats --> Contract
+    Contract --> Thread["Message Thread UI"]
+    Contract --> Dialogs["Dialog List And Management UI"]
+    Contract --> Usage["Usage And Connection UI"]

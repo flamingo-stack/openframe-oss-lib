@@ -1,0 +1,11 @@
+flowchart TD
+    Url["Image URL"] --> Environment{{"Browser Environment?"}}
+    Environment -->|"No"| ServerFallback["Return #000000"]
+    Environment -->|"Yes"| Load["Load Image"]
+    Load --> Resize["Resize To At Most 50 Pixels"]
+    Resize --> Edges["Inspect 15 Percent Edge Bands"]
+    Edges --> Opaque["Ignore Transparent Pixels"]
+    Opaque --> Bucket["Bucket Channels In Steps Of 32"]
+    Bucket --> Average["Average Most Frequent Bucket"]
+    Average --> Hex["Return Hex Color"]
+    Load -->|"Error"| ErrorFallback["Return #000000"]

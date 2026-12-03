@@ -29,9 +29,9 @@ export interface DeviceLifecycleTagProps extends Omit<TagProps, 'label' | 'varia
 }
 
 /**
- * The lifecycle tag with its icon (Figma 3324-6819): MANAGED, PENDING, PENDING DELETION, DELETED, ARCHIVED. In the
- * legacy display, the tag from before the split instead: ONLINE / OFFLINE / PENDING, no icon; there an outdated client
- * (`clientOutdated`) reads OUTDATED in place of it.
+ * The lifecycle tag with its icon (Figma 3324-6819): MANAGED, PENDING, PENDING DELETION, DELETED (the legacy ARCHIVED
+ * too). In the legacy display, the tag from before the split instead: ONLINE / OFFLINE / PENDING, no icon; there an
+ * outdated client (`clientOutdated`) reads OUTDATED in place of it.
  */
 export function DeviceLifecycleTag({
   status,

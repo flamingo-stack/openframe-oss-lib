@@ -1,0 +1,7 @@
+flowchart TD
+    Incoming["Incoming Chunk"] --> Barrier{"Direct Mode Active?"}
+    Barrier -->|"No"| Dispatch["Normal Dispatch"]
+    Barrier -->|"Yes"| Allowed{"Participant or Dialog Closed?"}
+    Allowed -->|"Yes"| DirectDispatch["Apply Direct-Side Event"]
+    Allowed -->|"No"| Teardown["Finish Assistant State Once"]
+    Teardown --> Drop["Drop Assistant Chunk"]

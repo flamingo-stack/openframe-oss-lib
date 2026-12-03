@@ -1,0 +1,9 @@
+flowchart TD
+    Request["Catalog Request"] --> Validate["Validate Sort Field"]
+    Validate --> Default["Apply Default Sort When Needed"]
+    Default --> Page["Fetch Update Page"]
+    Page --> Results["Return OsUpdate Results"]
+    Request --> Count["Count Matching Updates"]
+    Request --> Classification["Count By Classification"]
+    Request --> Severity["Count By Severity"]
+    Results --> Cursor["Encode Cursor From Last Update"]

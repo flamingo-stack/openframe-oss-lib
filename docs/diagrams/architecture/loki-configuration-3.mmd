@@ -1,0 +1,7 @@
+flowchart LR
+    Properties["LokiProperties"] --> Standard["LokiClient bean"]
+    Properties --> ToolEvents["LokiLogEventRepository bean"]
+    Standard --> StandardTimeout["readTimeout\ndefault 30s"]
+    ToolEvents --> ToolTimeout["toolEventReadTimeout\ndefault 10s"]
+    StandardTimeout --> StandardRequests["Ordinary queries and pushes"]
+    ToolTimeout --> ToolRequests["Tool-event pushes and single-event lookups"]

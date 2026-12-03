@@ -1,0 +1,8 @@
+flowchart LR
+    Items["Rendered list items"] --> Measure["measureSlots"]
+    Measure --> Snapshot["DragSlots snapshot"]
+    Snapshot --> Resolve["resolveSlot"]
+    Snapshot --> Shift["shiftFor"]
+    Resolve --> Runtime["Sortable list runtime"]
+    Shift --> Runtime
+    Runtime --> Render["Translated list items"]

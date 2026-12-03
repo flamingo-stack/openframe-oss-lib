@@ -1,0 +1,9 @@
+flowchart LR
+    Caller["Service or API Caller"] --> Contract["CustomIntegratedToolRepository"]
+    Contract --> Implementation["CustomIntegratedToolRepositoryImpl"]
+    Implementation --> QueryBuilder["MongoDB Query Builder"]
+    QueryBuilder --> MongoTemplate["Spring MongoTemplate"]
+    MongoTemplate --> Collection["IntegratedTool Collection"]
+    Collection --> MongoTemplate
+    MongoTemplate --> Results["IntegratedTool Results or Facets"]
+    Results --> Caller

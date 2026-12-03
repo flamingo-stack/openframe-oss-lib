@@ -44,7 +44,7 @@ class OsUpdateDeviceCountsDataLoaderTest {
     @Test
     void load_keysOfTwoDeviceScopes_onceCountedPerScope() {
         // setup
-        OsUpdateDeviceScope organizationDevices = new OsUpdateDeviceScope(List.of("machine-1"));
+        OsUpdateDeviceScope organizationDevices = new OsUpdateDeviceScope(List.of("org-1"));
         OsUpdateDeviceCounts allCounts = OsUpdateDeviceCounts.builder().pendingDeviceCount(5).build();
         OsUpdateDeviceCounts organizationCounts = OsUpdateDeviceCounts.builder().pendingDeviceCount(1).build();
         when(osUpdateService.countDevices(List.of("id-1"), OsUpdateDeviceScope.EVERY_DEVICE)).thenReturn(Map.of("id-1", allCounts));

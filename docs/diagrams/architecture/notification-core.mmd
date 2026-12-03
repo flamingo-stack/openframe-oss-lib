@@ -1,0 +1,12 @@
+flowchart LR
+    Producer["Business Flow"] --> Seed["Notification Request and Seed"]
+    Seed --> Emitter["Notification Emitter"]
+    Emitter --> Registry["Notification Type Registry"]
+    Registry --> Spec["Notification Type Specification"]
+    Spec --> Command["Immutable Notification Command"]
+    Command --> Broadcaster["Notification Broadcaster"]
+    Broadcaster --> Store["Notification Persistence and Fanout"]
+    Store --> Channel["Notification Channels"]
+    Store --> ReadEvent["Persisted Read-State Event"]
+    ReadEvent --> Listener["Read-State Listeners"]
+    Listener --> Nats["NATS Read-State Relay"]

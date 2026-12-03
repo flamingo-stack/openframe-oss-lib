@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant Client as "API Client"
+    participant Repository as "Repository or Data Fetcher"
+    participant Decoder as "CursorBase64"
+    participant Exception as "InvalidCursorException"
+
+    Client->>Repository: Send optional opaque cursor
+    Repository->>Decoder: decode(cursor)
+    alt cursor is null or blank
+        Decoder-->>Repository: null
+    else cursor is valid Base64
+        Decoder-->>Repository: UTF-8 cursor value
+    else cursor is malformed
+        Decoder-->>Exception: Wrap decoding failure
+        Exception-->>Repository: Reject invalid cursor
+    end

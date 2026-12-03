@@ -1,0 +1,13 @@
+stateDiagram-v2
+    [*] --> Pending
+    Pending --> Approving: approval granted locally
+    Pending --> Rejected: approval declined
+    Pending --> Cancelled: request cancelled
+    Approving --> Approved: server confirms
+    Approving --> Failed: operation refused or failed
+    Approving --> Unknown: stream ends early
+    Approved --> [*]
+    Rejected --> [*]
+    Cancelled --> [*]
+    Failed --> [*]
+    Unknown --> [*]

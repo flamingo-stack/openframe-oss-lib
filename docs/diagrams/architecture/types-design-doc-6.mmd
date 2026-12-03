@@ -1,0 +1,8 @@
+flowchart TD
+    Filters["Design Doc Filters"] --> Query["Dashboard Query"]
+    Query --> Rows["Design Doc List"]
+    Query --> Facets["Filter Facets"]
+    Query --> Stats["Active-Only Statistics"]
+    Rows --> Cards["List Cards"]
+    Facets --> Controls["Filter Controls"]
+    Stats --> Dashboard["Dashboard Summary"]

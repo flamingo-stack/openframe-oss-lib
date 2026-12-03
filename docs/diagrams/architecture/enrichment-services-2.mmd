@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant ActivityTopic as "Activity Topic"
+    participant HostTopic as "Host Activity Topic"
+    participant Stream as "Activity Enrichment Service"
+    participant EventTopic as "Fleet Events Topic"
+
+    ActivityTopic->>Stream: ActivityMessage keyed by activity ID
+    HostTopic->>Stream: HostActivityMessage keyed by activity ID
+    Stream->>Stream: Left join within five seconds
+    Stream->>Stream: Copy host ID to hostId and agentId
+    Stream->>Stream: Add message type and type ID headers
+    Stream->>EventTopic: Enriched ActivityMessage

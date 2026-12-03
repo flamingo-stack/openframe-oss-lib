@@ -1,0 +1,15 @@
+flowchart LR
+    Format["Date formatting utilities"] --> EntryBindings["Employee entry bindings"]
+    EntryBindings --> EntryCard["EmployeeEntryCard"]
+    Badge["Status and department badges"] --> EntryCard
+    Proxy["Proxied image utility"] --> EntryCard
+    Admin["AdminContentCard"] --> EntryCard
+    Cover["Cover fallback utility"] --> Portrait["EntityPortraitCard"]
+    Edge["Image edge-color hook"] --> Portrait
+    Frame["Shared content-card frame"] --> Portrait
+    Skeleton["Unified skeleton primitives"] --> Portrait
+    Skeleton --> AuthorCard["EntityAuthorCard"]
+    AuthorTypes["Entity author type"] --> AuthorCard
+    LinkShim["Next-compatible link shim"] --> EntryCard
+    LinkShim --> Portrait
+    LinkShim --> AuthorCard

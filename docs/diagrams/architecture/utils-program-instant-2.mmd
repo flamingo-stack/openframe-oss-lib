@@ -1,0 +1,12 @@
+flowchart TD
+    Start["Read Program Fields"] --> Zone["Normalize timezone"]
+    Zone --> Date["Normalize date"]
+    Date --> StartAt["Normalize start_at"]
+    StartAt --> HasZone{{"Timezone present?"}}
+    HasZone -->|"Yes"| ChooseDate{{"date present?"}}
+    ChooseDate -->|"Yes"| ZonedDate["instant = date"]
+    ChooseDate -->|"No"| ZonedStart["instant = start_at"]
+    HasZone -->|"No"| UtcPinned["instant = null"]
+    ZonedDate --> Return["Return instant, timezone, utcDate"]
+    ZonedStart --> Return
+    UtcPinned --> Return

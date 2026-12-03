@@ -1,0 +1,9 @@
+flowchart LR
+    HostApp["Host Application"] -->|"Supplies configuration and data hooks"| PickerConfig["ChatContextPickerConfig"]
+    PickerConfig --> Composer["Chat Composer"]
+    Composer --> TypeList["Entity Type List"]
+    Composer --> Search["Search Field"]
+    Composer --> Items["Host Rendered Item List"]
+    Composer --> Chips["Selected Item Chips"]
+    Composer --> Send["sendMessage with contextItems"]
+    Items -->|"Toggle callback"| Composer

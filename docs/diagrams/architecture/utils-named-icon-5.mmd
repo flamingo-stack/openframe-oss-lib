@@ -1,0 +1,11 @@
+flowchart TD
+    Entity["EntityIconValue"] --> Images["entityIconImages"]
+    Runtime["iconsUrl Runtime Configuration"] --> Images
+    Images --> Endpoint["Host Icon Endpoint URLs"]
+    Names["Icon Name"] --> Refs["iconRefFor"]
+    Refs --> GeneratedMap["ICON_LOADERS"]
+    Refs --> LucideMap["dynamicIconImports"]
+    GeneratedMap --> Load["loadNamedIcon"]
+    LucideMap --> Load
+    Load --> ServerRender["Server Image Rendering"]
+    Endpoint --> McpResult["MCP Result Icons"]

@@ -1,0 +1,13 @@
+flowchart TD
+    Start["Capture Called"] --> Browser{{"Browser Runtime?"}}
+    Browser -->|"No"| EmptySsr["Return Empty Object"]
+    Browser -->|"Yes"| Load["Load Session Record"]
+    Load --> Existing{{"Record Exists?"}}
+    Existing -->|"Yes"| ReturnExisting["Return Existing Record"]
+    Existing -->|"No"| Parse["Parse Tracked Parameters"]
+    Parse --> HasParams{{"Any Attribution?"}}
+    HasParams -->|"No"| EmptyParams["Return Empty Object"]
+    HasParams -->|"Yes"| Build["Build Record With Timestamp"]
+    Build --> Save["Save Validated Record"]
+    Save --> Verify["Read Record Back"]
+    Verify --> Result["Return Persisted Record Or Empty Object"]

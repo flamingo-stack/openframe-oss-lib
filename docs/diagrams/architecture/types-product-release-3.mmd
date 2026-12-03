@@ -1,0 +1,13 @@
+flowchart LR
+    Release["Product Release"] --> Features["Features Added"]
+    Release --> Fixes["Bugs Fixed"]
+    Release --> Improvements["Improvements"]
+    Release --> Breaking["Breaking Changes"]
+    Features --> Entry["Changelog Entry"]
+    Fixes --> Entry
+    Improvements --> Entry
+    Breaking --> Entry
+    Entry --> Title["Title"]
+    Entry --> Description["Optional Description"]
+    Entry --> Visibility["Optional Visibility"]
+    Entry --> Tag["Optional Classification Tag"]

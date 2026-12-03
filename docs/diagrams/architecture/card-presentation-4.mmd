@@ -1,0 +1,13 @@
+flowchart TD
+    Record["Normalized record"] --> Specialized["Specialized card"]
+    Record --> Generic["Generic entity card"]
+    Specialized --> Compact["Compact presentation"]
+    Specialized --> Row["Row presentation"]
+    Specialized --> Full["Full content presentation"]
+    Compact --> LinkDecision["Caller-provided link or static fallback"]
+    Row --> Interaction["Button callback or non-interactive row"]
+    Full --> Frame["Content card frame"]
+    Generic --> LinkDecision
+    LinkDecision --> Accessible["Accessible card surface"]
+    Interaction --> Accessible
+    Frame --> Accessible

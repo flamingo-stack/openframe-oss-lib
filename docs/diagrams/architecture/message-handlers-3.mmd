@@ -1,0 +1,13 @@
+flowchart LR
+    Debezium["Debezium Message"] --> Visible["Visible and Tenant Valid"]
+    Visible --> MapKafka["Map to Integrated Tool Event"]
+    MapKafka --> Key["Build Device, User, or Tool Key"]
+    Key --> Topic["Resolve Configured Topic"]
+    Topic --> Publish["Publish with Retrying Producer"]
+
+    Debezium --> MapLoki["Map to Loki Log Event"]
+    MapLoki --> Save["Save with Retry Template"]
+    Save --> Rejected{{"Push Rejected?"}}
+    Rejected -->|"No"| Complete["Complete"]
+    Rejected -->|"Yes"| Query["Check Existing Event"]
+    Query --> Complete

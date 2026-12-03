@@ -1,0 +1,20 @@
+flowchart TD
+    Host["Host Chat Application"] --> Welcome["Mingo Welcome"]
+    Host --> Runtime["Chat Runtime Context"]
+    Host --> AttachmentState["Attachment State and Signed URLs"]
+    Host --> EventData["Conversation and Ticket Events"]
+    Welcome --> EmptyState["Greeting and Empty State"]
+    Welcome --> History["Mingo Chat History"]
+    Welcome --> Promo["Dismissible Guide Promo"]
+    Welcome --> ActionWall["Quick Action Wall"]
+    ActionWall --> ActionRow["Quick Action Row"]
+    ActionWall --> ActionChip["Quick Action Chip"]
+    ActionRow --> AllMenu["Responsive All Menu"]
+    Runtime --> Navigation["Runtime Navigation Links"]
+    AttachmentState --> AttachmentTray["Attachment Tray"]
+    AttachmentState --> MessageAttachments["Sent Message Attachments"]
+    EventData --> EventMessages["System and Ticket Messages"]
+    SharedUI["Shared UI Primitives"] --> Welcome
+    SharedUI --> ActionWall
+    SharedUI --> AttachmentTray
+    SharedUI --> EventMessages

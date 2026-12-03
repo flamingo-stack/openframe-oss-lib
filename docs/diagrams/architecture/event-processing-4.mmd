@@ -1,0 +1,10 @@
+flowchart TD
+    Start["Application Startup"] --> Enabled{{"Events Enabled?"}}
+    Enabled -->|"No"| Inactive["No Processing Listener"]
+    Enabled -->|"Yes"| Beans["Create Core Processing Beans"]
+    Beans --> Brokers{{"Bootstrap Servers Configured?"}}
+    Brokers -->|"No"| Fail["Fail Startup"]
+    Brokers -->|"Yes"| Topics["Validate Topic and Group Naming"]
+    Topics --> Factory["Create Kafka Listener Factory"]
+    Factory --> Registered["Register Published Event Listeners"]
+    Registered --> Running["Consume and Project Events"]

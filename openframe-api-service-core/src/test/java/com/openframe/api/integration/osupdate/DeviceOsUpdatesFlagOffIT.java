@@ -119,7 +119,8 @@ class DeviceOsUpdatesFlagOffIT extends BaseMongoIntegrationTest {
     @ParameterizedTest
     @ValueSource(strings = {
             "osUpdates { pageInfo { hasNextPage } }",
-            "osUpdateDevices(osUpdateId: \"6aff19c07ce86a3f0386ff82\", status: PENDING) { pageInfo { hasNextPage } }"})
+            "osUpdateDevices(osUpdateId: \"6aff19c07ce86a3f0386ff82\") { pageInfo { hasNextPage } }",
+            "osUpdateDeviceFilters(osUpdateId: \"6aff19c07ce86a3f0386ff82\") { filteredCount }"})
     void osUpdateFlagAbsent_tenantWideListReadIsInTheSchemaAndAnswersWithAnError(String read) {
         // setup
 

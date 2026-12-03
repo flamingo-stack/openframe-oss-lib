@@ -1,0 +1,13 @@
+flowchart TD
+    Runtime["Chat Runtime Provider"] --> Hooks["Chat Hooks"]
+    Hooks --> Engine["Unified Chat Engine"]
+    Hooks --> Attachments["Attachment Workflows"]
+    Hooks --> Capabilities["Identity and Empty State"]
+    Hooks --> Dialogs["Dialog Management"]
+    Engine --> Sse["SSE Stream Adapter"]
+    Engine --> Nats["NATS WebSocket Adapter"]
+    Sse --> Hub["Chat Stream and History APIs"]
+    Nats --> NatsServer["NATS Live Tail"]
+    Attachments --> Storage["Upload and Attachment APIs"]
+    Capabilities --> Host["Host-Provided Endpoints"]
+    Hooks --> Components["Chat Components and Composer"]

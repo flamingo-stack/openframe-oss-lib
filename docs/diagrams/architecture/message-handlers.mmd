@@ -1,0 +1,10 @@
+flowchart TD
+    Input["Deserialized Debezium Message"] --> Contract["Message Handler Contract"]
+    Contract --> Generic["Generic Message Handler"]
+    Generic --> Validation["Message Validation"]
+    Validation --> Transform["Destination Transformation"]
+    Transform --> Operation["Operation Dispatch"]
+    Operation --> Kafka["Kafka Delivery"]
+    Operation --> Loki["Loki Delivery"]
+    Kafka --> Integrated["Integrated Tool Event"]
+    Loki --> LogEvent["Loki Log Event"]

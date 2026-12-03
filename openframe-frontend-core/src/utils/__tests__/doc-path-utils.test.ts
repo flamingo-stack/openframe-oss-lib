@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { docRoutePath, docTreePathOfRoute, sanitizeDocPath } from '../doc-path-utils';
+import { docRoutePath, docTreePathOfRoute, normalizeDocPath, sanitizeDocPath } from '../doc-path-utils';
 
 describe('doc path rules', () => {
   it('strips a hostile tree path to one a docs route may hold', () => {
@@ -21,5 +21,13 @@ describe('doc path rules', () => {
     }
     expect(docTreePathOfRoute('docs/setup.md?tab=1#h')).toBe('docs/setup.md');
     expect(docTreePathOfRoute('bad%zz')).toBe('bad%zz');
+  });
+
+  it("reads a route handler's still-encoded segments back to the tree path its link was built from", () => {
+    const route = docRoutePath('/kb', 'tests/Execution History Tests');
+    const segments = route.slice('/kb/'.length).split('/');
+    expect(normalizeDocPath(segments)).toBe('tests/execution history tests');
+    expect(normalizeDocPath(['a%20b', 'README.md'])).toBe('a b');
+    expect(normalizeDocPath(['bad%zz'])).toBe('bad%zz');
   });
 });

@@ -1,0 +1,23 @@
+sequenceDiagram
+    participant Worker as Delivery Worker
+    participant Repo as Delivery Contract
+    participant Store as Mongo Persistence
+    participant Agent as Machine Agent
+    Worker->>Repo: findDue(status, before, limit)
+    Repo->>Store: Read eligible delivery rows
+    Store-->>Repo: Due MachineDelivery rows
+    Repo-->>Worker: Batch of deliveries
+    Worker->>Agent: Publish payload with dispatch identity
+    Agent-->>Worker: Acknowledge or return outcome
+    alt acknowledgement received
+        Worker->>Repo: markAcked(id, dispatchId, from, ackedAt, dueAt)
+        Repo->>Store: Guarded acknowledgement update
+    else completion received
+        Worker->>Repo: markDone(id, dispatchId, from, finishedAt, expiresAt)
+        Repo->>Store: Guarded completion update
+    else failure received
+        Worker->>Repo: markFailed(id, dispatchId, from, failure, error, finishedAt, expiresAt)
+        Repo->>Store: Guarded failure update
+    end
+    Store-->>Repo: Boolean update result
+    Repo-->>Worker: Applied or rejected transition

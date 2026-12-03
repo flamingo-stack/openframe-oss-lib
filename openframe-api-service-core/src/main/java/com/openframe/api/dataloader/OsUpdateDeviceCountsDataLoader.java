@@ -16,7 +16,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.stream.Collectors;
 
-// Both counts of every update of a page in one batch per device scope.
+// The device counts of every update of a page in one batch per device scope.
 @DgsDataLoader(name = "osUpdateDeviceCountsDataLoader")
 @ConditionalOnProperty(name = "openframe.rmm.os-update.enabled", havingValue = "true")
 @RequiredArgsConstructor

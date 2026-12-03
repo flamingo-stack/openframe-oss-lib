@@ -1,0 +1,8 @@
+stateDiagram-v2
+    [*] --> Connected
+    Connected --> WipePending: startWipe
+    WipePending --> Connected: takeBackWipe
+    WipePending --> Wiped: completeWipe
+    WipePending --> Failed: failWipe
+    Failed --> Wiped: completeWipe
+    Wiped --> Wiped: idempotent completion

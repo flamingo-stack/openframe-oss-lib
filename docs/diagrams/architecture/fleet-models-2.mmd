@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Broker as "Kafka or Debezium source"
+    participant Decoder as "Fleet event deserializer"
+    participant Model as "Fleet Models"
+    participant Handler as "Stream message handler"
+
+    Broker->>Decoder: Fleet change record
+    Decoder->>Model: Deserialize typed envelope
+    Model-->>Decoder: ActivityMessage or HostActivityMessage
+    Decoder->>Handler: Forward typed message
+    Handler->>Model: Read before and after payloads
+    Model-->>Handler: Activity, HostActivity, or policy data

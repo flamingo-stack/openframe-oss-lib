@@ -1,0 +1,13 @@
+flowchart TD
+    Start["Resolve FaqSection inputs"] --> Initial["Was initialFaqs supplied?"]
+    Initial -->|"Yes"| Hydrate["Use SSR data as initial response"]
+    Initial -->|"No"| Endpoint["Resolve endpoint"]
+    Endpoint --> Entity["Are entityType and entityId complete?"]
+    Entity -->|"Yes"| EntityUrl["Build entity-scoped FAQ URL"]
+    Entity -->|"No"| TopicUrl["Build topic-scoped or bare FAQ URL"]
+    Hydrate --> Render["Group and render FAQs"]
+    EntityUrl --> Fetch["Self-fetch FAQ response"]
+    TopicUrl --> Fetch
+    Fetch --> Result["Response contains FAQs?"]
+    Result -->|"No or error"| Empty["Render nothing"]
+    Result -->|"Yes"| Render

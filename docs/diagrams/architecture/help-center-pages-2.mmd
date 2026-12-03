@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant Host as "Host application"
+    participant Page as "DownloadAppsPage"
+    participant Hook as "useDownloads"
+    participant API as "Downloads endpoint"
+    participant Visitor as "Visitor"
+
+    Host->>Page: Render endpoint or initialData
+    Page->>Hook: Request DownloadsPublic
+    Hook->>API: GET configured endpoint when needed
+    API-->>Hook: Desktop and mobile projection
+    Hook-->>Page: Data, loading state, or error
+    Page->>Page: Group installers and commands by operating system
+    Page-->>Visitor: Cards, store badges, QR code, or retry state
+    Visitor->>Page: Download installer or copy command
+    Page->>Host: Report DownloadActionEvent when configured

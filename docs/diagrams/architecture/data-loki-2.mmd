@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Service as "OpenFrame service"
+    participant Repo as "LokiLogEventRepository"
+    participant Client as "LokiClient"
+    participant Loki as "Loki gateway"
+
+    Service->>Repo: save(event)
+    Repo->>Repo: Serialize event as JSON
+    Repo->>Repo: Split lines over 256 KiB when needed
+    Repo->>Client: push(labels, timestamp, line, metadata)
+    Client->>Loki: POST push request
+    Loki-->>Client: Success or error
+    Client-->>Repo: Return or throw translated exception
+    Repo-->>Service: Complete save

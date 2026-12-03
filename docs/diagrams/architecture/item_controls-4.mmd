@@ -1,0 +1,13 @@
+flowchart TD
+    Row["Sortable Row"] --> ItemRef["itemRef callback"]
+    ItemRef --> Marker["Set sortable item marker"]
+    Row --> GripRef["dragHandleProps ref"]
+    GripRef --> Registration{{"Row, grip, and input gate ready?"}}
+    Registration -->|"Yes"| Register["Register draggable"]
+    Registration -->|"No"| Inert["No drag registration"]
+    Register --> DragState["Update isDragging"]
+    Grip["Grip key event"] --> KeyStep["Calculate adjacent index"]
+    KeyStep --> Reorder["reorder from context"]
+    Buttons["Move button click"] --> Reorder
+    Register --> Reorder
+    Reorder --> Callback["onReorder from parent list"]

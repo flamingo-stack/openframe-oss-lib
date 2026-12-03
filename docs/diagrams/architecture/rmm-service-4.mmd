@@ -1,0 +1,14 @@
+flowchart TD
+    CleanupStart["cleanUpWipedMachine"] --> Transaction["Run Cleanup Without Result"]
+    Transaction --> Script["Remove Script Schedule Assignments"]
+    Transaction --> Software["Remove Software Schedule Assignments"]
+    Transaction --> Inventory["Remove Device Software Inventory"]
+    Transaction --> OsUpdates["Remove OS Update State"]
+    Script --> ScriptAudit["Create Script Schedule Audit Entries"]
+    Software --> SoftwareAudit["Create Software Schedule Audit Entries"]
+    Inventory --> Projections["Refresh Software Title And CVE Projections"]
+    OsUpdates --> Policies["Remove Machine From OS Update Policies"]
+    ScriptAudit --> Done["Cleanup Complete"]
+    SoftwareAudit --> Done
+    Projections --> Done
+    Policies --> Done

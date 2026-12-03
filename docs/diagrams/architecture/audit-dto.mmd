@@ -1,0 +1,8 @@
+flowchart LR
+    Application["Application or Repository"] --> MongoTemplate["Spring Data MongoDB"]
+    MongoTemplate --> Before["BeforeSaveEvent<IntegratedToolAgent>"]
+    Before --> Logger["IntegratedToolAgentChangeLogger"]
+    MongoTemplate --> After["AfterSaveEvent<IntegratedToolAgent>"]
+    After --> Logger
+    Logger --> Formatter["Publication State Formatter"]
+    Formatter --> Log["Application Log"]

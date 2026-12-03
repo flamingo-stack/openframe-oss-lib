@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant Broker as "Tenant Kafka"
+    participant Listener as "JsonKafkaListener"
+    participant Processor as "GenericJsonMessageProcessor"
+    participant Deserializer as "Kafka Message Deserializer"
+    participant Enricher as "Data Enrichment Service"
+    participant Handler as "Message Handler"
+
+    Broker->>Listener: "Deliver payload and message-type header"
+    Listener->>Processor: "process(envelope, message type)"
+    Processor->>Deserializer: "Deserialize envelope for message type"
+    Deserializer-->>Processor: "Typed Debezium event"
+    Processor->>Enricher: "Build extra parameters"
+    Enricher-->>Processor: "Integrated-tool enriched data"
+    Processor->>Handler: "Handle each applicable destination"
+    Handler-->>Processor: "Complete destination processing"

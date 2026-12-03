@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Client as "API Client"
+    participant Endpoint as "API Endpoint"
+    participant Validator as "Validation Layer"
+    participant Service as "Application Service"
+    participant Dto as "Response DTO"
+
+    Client->>Endpoint: Submit request or query
+    Endpoint->>Validator: Validate DTO fields
+    Validator-->>Endpoint: Validated input
+    Endpoint->>Service: Pass typed input
+    Service-->>Endpoint: Domain result
+    Endpoint->>Dto: Map result to response DTO
+    Dto-->>Client: Serialize response

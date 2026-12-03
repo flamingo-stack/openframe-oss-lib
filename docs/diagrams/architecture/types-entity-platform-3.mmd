@@ -1,0 +1,12 @@
+flowchart TD
+    Input["Entity rows"] --> Attach["attachPlatformsToRows"]
+    Platform["Embedded platform fields"] --> Attach
+    Attach --> Contract["EntityPlatformAssoc"]
+    Contract --> Featured["Featured filtering"]
+    Contract --> Ordering["Featured ordering"]
+    Contract --> Naming["Platform label selection"]
+    Contract --> Linking["URL composition"]
+    Featured --> EntityViews["Entity-specific views"]
+    Ordering --> EntityViews
+    Naming --> EntityViews
+    Linking --> EntityViews

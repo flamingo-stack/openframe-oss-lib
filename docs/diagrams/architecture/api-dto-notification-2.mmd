@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Client as API Client
+    participant Boundary as API Boundary
+    participant Filter as NotificationFilterInput
+    participant Fetcher as Notification Data Fetcher
+    participant Store as Notification Data Access
+    Client->>Boundary: Submit notification filter criteria
+    Boundary->>Filter: Bind request values
+    Boundary->>Fetcher: Pass typed filter
+    Fetcher->>Store: Apply supported criteria
+    Store-->>Fetcher: Return matching notifications
+    Fetcher-->>Boundary: Map notification results
+    Boundary-->>Client: Return notification response

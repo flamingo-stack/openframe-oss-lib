@@ -1,0 +1,17 @@
+stateDiagram-v2
+    [*] --> connecting
+    connecting --> open: HTTP response with body
+    open --> connected: status subscribed
+    open --> reconnecting: confirmation timeout
+    connected --> connected: data or keepalive
+    connected --> reconnecting: transport drop or silence
+    connected --> reconnecting: status reconnect_failed
+    connected --> connected_wait: status retrying
+    connected_wait --> connected: status subscribed
+    connected_wait --> reconnecting: server grace expires
+    reconnecting --> connecting: retry timer fires
+    open --> no_stream: HTTP 204
+    open --> terminal: non-retryable response
+    connecting --> closed: close()
+    open --> suspended: hidden grace expires
+    suspended --> connecting: page becomes visible

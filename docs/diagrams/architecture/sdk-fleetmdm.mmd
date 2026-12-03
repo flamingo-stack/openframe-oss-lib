@@ -1,0 +1,11 @@
+flowchart LR
+    Caller["OpenFrame service"] --> Client["FleetMdmClient"]
+    Guard["FleetTenantHeader"] --> Client
+    Client --> Headers["Bearer and tenant headers"]
+    Client --> Http["Java HttpClient"]
+    Http --> Fleet["Fleet MDM REST API"]
+    Fleet --> Json["JSON responses"]
+    Json --> Mapper["Jackson mapper"]
+    Mapper --> Models["Typed SDK models"]
+    Fleet -.-> Stream["Live-query websocket"]
+    Stream -.-> Campaign["LiveQueryCampaign status"]

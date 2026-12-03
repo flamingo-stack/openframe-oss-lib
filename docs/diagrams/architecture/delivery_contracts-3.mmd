@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Workflow as Delivery Workflow
+    participant Seed as Delivery Seed
+    participant Id as Delivery ID
+    participant Store as Tracking Store
+    Workflow->>Seed: Read type, target, machine, and audience
+    alt Machine-scoped delivery
+        Workflow->>Id: Build type, target, and machine key
+    else Tenant rollout
+        Workflow->>Id: Build tenant, type, and target key
+    else Content tracking
+        Workflow->>Id: Build tenant, type, and hash key
+    end
+    Id-->>Workflow: Return deterministic string
+    Workflow->>Store: Use key for tracking or persistence

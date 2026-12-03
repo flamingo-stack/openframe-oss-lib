@@ -1,0 +1,8 @@
+flowchart TD
+    Start["Receive UserEvent"] --> Name["Build normalized full name"]
+    Name --> HasName{{"Name is non-empty?"}}
+    HasName -->|"No"| Keep["Keep existing ticket copies"]
+    HasName -->|"Yes"| Count["Count or update matching tickets"]
+    Count --> Batch{{"Batch mode?"}}
+    Batch -->|"No"| Complete["Log update count"]
+    Batch -->|"Yes"| Cursor["Return next ticket cursor"]

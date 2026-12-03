@@ -1,0 +1,7 @@
+flowchart TD
+    Input["Markdown Link Fields"] --> Normalize["Normalize Authored rel"]
+    Normalize --> HasRel{{"Has Authored Token?"}}
+    HasRel -->|"No"| Markdown["Escape Label And Encode URL"]
+    Markdown --> MarkdownOutput["Markdown Link"]
+    HasRel -->|"Yes"| Html["Escape HTML Attribute And Text"]
+    Html --> HtmlOutput["HTML Anchor With rel"]

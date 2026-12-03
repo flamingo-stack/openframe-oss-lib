@@ -1,0 +1,20 @@
+sequenceDiagram
+    participant Client as "Client"
+    participant Bff as "OAuth Bff Controller"
+    participant Service as "OAuth Bff Service"
+    participant Provider as "Identity Provider"
+    participant Cookies as "Cookie Service"
+    participant Tickets as "Dev Ticket Store"
+
+    Client->>Bff: GET /oauth/login
+    Bff->>Service: Build authorization redirect with state and PKCE
+    Bff->>Cookies: Set state cookie and clear stale cookies
+    Bff-->>Client: 302 to provider authorization URL
+    Client->>Provider: Authenticate and consent
+    Provider-->>Client: Redirect with code and state
+    Client->>Bff: GET /oauth/callback
+    Bff->>Service: Validate state and exchange code
+    Service-->>Bff: Token response and redirect target
+    Bff->>Tickets: Create one-time ticket when target is eligible
+    Bff->>Cookies: Set auth cookies and clear state cookie
+    Bff-->>Client: 302 to sanitized target

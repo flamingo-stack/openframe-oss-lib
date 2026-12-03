@@ -1,0 +1,13 @@
+flowchart LR
+    Caller["UI caller"] --> Entry["scrollElementIntoView"]
+    Entry --> Ancestor["getScrollableAncestor"]
+    Entry --> Margin["declaredScrollMarginTop"]
+    Entry --> Geometry["Live target geometry"]
+    Geometry --> Bounds["Live scroll bounds"]
+    Bounds --> Policy{{"Motion policy"}}
+    Policy -->|"Instant or reduced motion"| Write["One synchronous write"]
+    Policy -->|"Smooth motion"| Tween["requestAnimationFrame tween"]
+    Gesture["Wheel or touch gesture"] --> Cancel["cancelActiveScroll"]
+    Cancel --> Tween
+    Write --> Scroller["Window or ancestor scroller"]
+    Tween --> Scroller

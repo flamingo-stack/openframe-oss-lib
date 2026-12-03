@@ -1,0 +1,8 @@
+flowchart TD
+    Start["Incoming Message Part"] --> Discriminate["Read Type Discriminator"]
+    Discriminate --> Known["Select MessageData Variant"]
+    Known --> Normalize["Normalize Optional Wire Fields"]
+    Normalize --> Group["Group Related Parts By Message"]
+    Group --> Render["Render Text Or Specialized Card"]
+    Render --> Act["Invoke Optional Chat Message Action"]
+    Act --> Stream["Send Resolution Or Continue Stream"]

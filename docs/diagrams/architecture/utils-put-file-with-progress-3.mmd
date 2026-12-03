@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Caller as Caller
+    participant Signal as AbortSignal
+    participant Upload as Upload Function
+    participant Xhr as XMLHttpRequest
+
+    Caller->>Upload: putFileWithProgress(url, blob, options)
+    Upload->>Xhr: Configure and send Blob
+    Signal-->>Upload: abort event
+    Upload->>Xhr: abort()
+    Xhr-->>Upload: abort event
+    Upload->>Upload: Detach listeners
+    Upload-->>Caller: Reject Upload cancelled

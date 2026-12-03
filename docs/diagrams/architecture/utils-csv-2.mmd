@@ -1,0 +1,9 @@
+flowchart TD
+    Rows["Typed rows"] --> Definitions["Ordered CsvColumn definitions"]
+    Definitions --> Header["Escape each header"]
+    Rows --> Project["Apply each value function"]
+    Project --> Escape["Escape and neutralize each cell"]
+    Header --> Join["Join fields with commas"]
+    Escape --> Join
+    Join --> Lines["Join header and body lines with LF"]
+    Lines --> Output["CSV document"]

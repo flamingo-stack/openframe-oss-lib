@@ -1,0 +1,6 @@
+flowchart TD
+    Request["Incoming User Request"] --> Bind["Bind Request Fields"]
+    Bind --> Validate{"Validation Passes?"}
+    Validate -->|"No"| Error["Return Validation Error"]
+    Validate -->|"Yes"| Operation["Invoke User Operation"]
+    Operation --> Result["Return Operation Result"]

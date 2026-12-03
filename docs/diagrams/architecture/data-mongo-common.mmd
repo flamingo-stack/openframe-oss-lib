@@ -1,0 +1,8 @@
+flowchart LR
+    Services["OpenFrame Services"] --> Models["Data Mongo Common Models"]
+    Models --> Sync["Data Mongo Sync"]
+    Models --> Reactive["Data Mongo Reactive"]
+    Sync --> Mongo["MongoDB"]
+    Reactive --> Mongo
+    Models --> Events["Events And Delivery"]
+    Models --> Security["Authorization And Tenant Context"]

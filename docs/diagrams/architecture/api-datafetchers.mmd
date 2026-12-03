@@ -1,0 +1,10 @@
+flowchart LR
+    Client["GraphQL Client"] --> DGS["DGS Datafetchers"]
+    DGS --> Validation["Argument Validation"]
+    DGS --> Relay["Relay ID and Cursor Translation"]
+    DGS --> Services["Application Services"]
+    Services --> Data["Mongo, Pinot, Loki, Redis, NATS, and External APIs"]
+    DGS --> Loaders["DataLoaders"]
+    Loaders --> Data
+    DGS --> Audit["Audit Runner"]
+    Audit --> Data

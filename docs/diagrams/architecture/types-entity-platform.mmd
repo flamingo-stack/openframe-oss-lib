@@ -1,0 +1,8 @@
+flowchart LR
+    JunctionRow["Entity-platform junction row"] --> Hydrator["Platform hydration"]
+    PlatformRecord["Platform record"] --> Hydrator
+    Hydrator --> Assoc["EntityPlatformAssoc"]
+    Assoc --> CaseStudy["Case study platform array"]
+    Assoc --> BlogPost["Blog post platform array"]
+    Assoc --> Interview["Customer interview platform array"]
+    Assoc --> Urls["Platform-aware URL composition"]

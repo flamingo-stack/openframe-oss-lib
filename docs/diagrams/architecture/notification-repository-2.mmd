@@ -1,0 +1,13 @@
+flowchart TD
+    Filter["Notification Read State Filter"] --> Criteria["Tenant and Recipient Criteria"]
+    Criteria --> Status["Read Status Filter"]
+    Criteria --> Facets["Category, Type, Severity, and Entity Filters"]
+    Criteria --> Search["Case Insensitive Title Search"]
+    Criteria --> Cursor["ObjectId Cursor Boundary"]
+    Status --> ReadStateQuery["Read State Query"]
+    Facets --> ReadStateQuery
+    Search --> ReadStateQuery
+    Cursor --> ReadStateQuery
+    ReadStateQuery --> OrderedIds["Ordered Notification IDs and Statuses"]
+    OrderedIds --> Hydration["Notification Hydration"]
+    Hydration --> Page["Notification Page"]

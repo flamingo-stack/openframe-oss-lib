@@ -4,7 +4,7 @@ import { cn } from '../../../utils/cn';
 import { Filter02Icon } from '../../icons-v2-generated';
 import { Button } from '../../ui/button';
 import { FiltersDropdown } from '../filters-dropdown';
-import type { DeviceFilterColumn } from './devices-table-columns';
+import type { DeviceFilterColumn } from './device-filter-options';
 
 export interface DevicesGridFiltersProps {
   filterColumns: DeviceFilterColumn[];

@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant Host as "Host Page"
+    participant Screen as "Product Screen"
+    participant Registry as "Screen Registry"
+    participant Frame as "Product Screen Frame"
+    participant View as "Feature View"
+
+    Host->>Screen: Select screen key
+    Screen->>Frame: Mount label, height, and layout width
+    Frame-->>Screen: Provide loading scope
+    Screen->>Screen: Render screen-specific loading view
+    Screen->>Registry: Load screen module when allowed
+    Registry-->>Screen: Return screen component
+    Screen->>Screen: Cache component and re-render
+    Screen->>View: Render product-native feature view
+    View-->>Frame: Draw loaded screen

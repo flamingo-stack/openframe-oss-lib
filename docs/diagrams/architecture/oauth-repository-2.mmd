@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Caller as "OAuth-Aware Service"
+    participant Repo as "OAuthTokenRepository"
+    participant Spring as "Spring Data MongoDB"
+    participant Store as "MongoDB"
+    Caller->>Repo: findByAccessToken(accessToken)
+    Repo->>Spring: Execute derived query
+    Spring->>Store: Match accessToken field
+    Store-->>Spring: OAuthToken document or no match
+    Spring-->>Repo: Optional<OAuthToken>
+    Repo-->>Caller: Present or empty result

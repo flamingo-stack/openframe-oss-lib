@@ -1,0 +1,10 @@
+flowchart TD
+    Start["Application starts"] --> Scan["Scan delivery components"]
+    Scan --> KafkaClass{{"Tenant Kafka producer present?"}}
+    KafkaClass -->|"No"| Existing["Use another configured sink"]
+    KafkaClass -->|"Yes"| Properties{{"Dispatch topic and Kafka enabled?"}}
+    Properties -->|"No"| Existing
+    Properties -->|"Yes"| SinkBean{{"DeliverySink already present?"}}
+    SinkBean -->|"Yes"| Existing
+    SinkBean -->|"No"| Producer["Choose dual-write producer or tenant producer"]
+    Producer --> KafkaSink["Create KafkaDeliverySink"]

@@ -11,11 +11,12 @@ import {
   type OnChangeFn,
 } from '../../ui';
 import { useLoadingScope } from '../../ui/loading-scope';
+import { getDeviceFilterColumns } from './device-filter-options';
 import { useDeviceStatusDisplay } from './device-status-display';
 import { deviceStatusFilterGroups, joinStatusFilterValue, splitStatusFilterValue } from './device-statuses';
 import { DevicesFilterToolbar } from './devices-filter-toolbar';
 import { DevicesTableBody, type DevicesTableMetaRow } from './devices-table-body';
-import { getDeviceActionsColumn, getDeviceFilterColumns } from './devices-table-columns';
+import { getDeviceActionsColumn } from './devices-table-columns';
 import type { DeviceFilters, DeviceRow } from './types';
 import { useTagFilterModal } from './use-tag-filter-modal';
 

@@ -14,6 +14,7 @@ import {
   GRID_PIN_RIGHT_VAR,
   gridCellStyle,
   GridGradient,
+  GRID_ROW_HEIGHT,
   useGridScroll,
   useGridScrollElements,
   type GridLayout,
@@ -30,9 +31,6 @@ const getNoRows = () => 0;
 
 /** Server snapshot: the header tells the body it is drawn from a layout effect, which a server render does not run. */
 const getNoHeader = () => false;
-
-/** A grid row's height in px: what `minRows` reserves per missing row. */
-const GRID_ROW_HEIGHT = 48;
 
 /**
  * The rows' stack. The last row drops its bottom divider: the block's own border closes the table there, and the two

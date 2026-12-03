@@ -1,0 +1,16 @@
+flowchart TD
+    Model["Announcement"] --> Asset["Announcement Asset"]
+    Model --> PlatformAssoc["Entity Platform Associations"]
+    Model --> CreateData["Create Announcement Data"]
+    Model --> UpdateData["Update Announcement Data"]
+    Model --> Response["Announcement Response"]
+    Model --> ListResponse["Announcement List Response"]
+    CreateData --> FormData["Announcement Form Data"]
+    UpdateData --> FormData
+    ListResponse --> Filters["Announcement Filters"]
+    ListResponse --> Sort["Announcement Sort Options"]
+    FormData --> FormProps["Announcement Form Props"]
+    Model --> BarProps["Announcement Bar Props"]
+    Model --> ListProps["Announcement List Props"]
+    IconRegistry["SVG Icon Registry"] --> FormProps
+    IconRegistry --> Model

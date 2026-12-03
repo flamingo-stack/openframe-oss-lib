@@ -1,0 +1,7 @@
+flowchart TD
+    Wire["Encoded limit value"] --> Decode["Deserialize as i64"]
+    Decode --> Check{"Value is negative?"}
+    Check -->|"Yes"| NoneValue["Return None"]
+    Check -->|"No"| SomeValue["Return Some(value)"]
+    NoneValue --> LimitField["Normalized Limits field"]
+    SomeValue --> LimitField

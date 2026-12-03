@@ -1,0 +1,18 @@
+flowchart TD
+    Open["Panel is opened"] --> Load["Render host-provided state and options"]
+    Load --> Choose["Choose ticket or customer"]
+    Choose --> Search["Optional host-backed search"]
+    Search --> Choose
+    Choose --> Notes["Enter optional notes"]
+    Notes --> Start["Start tracking"]
+    Start --> Active["Tracking or paused session"]
+    Active --> Pause["Pause or resume"]
+    Pause --> Active
+    Active --> Cancel["Cancel entry"]
+    Active --> Finish["Finish and save"]
+    Finish --> Validate{"Has ticket or notes?"}
+    Validate -->|"No"| Error["Display validation errors"]
+    Error --> Active
+    Validate -->|"Yes"| Save["Invoke host submit callback"]
+    Save --> Close["Host returns to ready and panel may close"]
+    Cancel --> Close

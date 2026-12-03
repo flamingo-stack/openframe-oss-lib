@@ -1,0 +1,17 @@
+sequenceDiagram
+    participant Owner as Current Owner
+    participant Service as UserService
+    participant Repo as UserRepository
+    participant Audit as Audit Recorder
+    participant Email as EmailService
+    Owner->>Service: transferOwnership(newOwnerId, requesterId)
+    Service->>Repo: Load requester and target
+    Repo-->>Service: Active owner and active target
+    Service->>Repo: Save target with OWNER role
+    Repo-->>Service: Saved new owner
+    Service->>Repo: Save requester with ADMIN role
+    Repo-->>Service: Saved requester
+    Service->>Audit: Record successful role change
+    Service->>Email: Send ownership transfer email
+    Email-->>Service: Delivery result or logged failure
+    Service-->>Owner: Transfer complete

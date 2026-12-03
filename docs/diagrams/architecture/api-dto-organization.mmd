@@ -1,0 +1,10 @@
+flowchart LR
+    Client["GraphQL Client"] --> Query["Organizations Query"]
+    Query --> Filter["OrganizationFilterInput"]
+    Query --> Sort["OrganizationSortInput"]
+    Filter --> Validation["Bean Validation"]
+    Sort --> Validation
+    Validation --> Fetcher["Organization Resolver or Data Fetcher"]
+    Fetcher --> Service["Organization Service"]
+    Service --> Repository["Organization Repository"]
+    Repository --> Result["Organization Results"]

@@ -1,0 +1,7 @@
+flowchart LR
+    Service["RMM OS Update Service"] --> Contracts["Repository Interfaces"]
+    Contracts --> Documents["OS Update Documents"]
+    Contracts --> Projections["Projection Models"]
+    Contracts --> Implementations["Repository Implementations"]
+    Implementations --> Mongo["Synchronous MongoDB Data Access"]
+    Mongo --> Collections["MongoDB Collections"]

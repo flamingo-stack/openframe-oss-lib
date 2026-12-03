@@ -1,0 +1,11 @@
+flowchart LR
+    Provider["AuditTargetProvider"] --> Catalog["OssAuditTargets"]
+    Catalog --> Ticket["Ticket target"]
+    Catalog --> Device["Device target"]
+    Catalog --> Identity["User, invitation, and SSO targets"]
+    Catalog --> Organization["Organization and tenant targets"]
+    Catalog --> Automation["Script, schedule, execution, and OS update targets"]
+    Catalog --> Knowledge["Knowledge-base and image targets"]
+    Catalog --> Integration["API key, tool, OAuth, and tag targets"]
+    Catalog --> Time["Ticket status and time-entry targets"]
+    CredentialUtility["ToolCredentialParts"] --> ToolAudit["Credential-view audit entries"]

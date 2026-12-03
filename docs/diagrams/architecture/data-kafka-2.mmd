@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Caller as "Application service"
+    participant Producer as "Generic Kafka producer"
+    participant Template as "Kafka template"
+    participant Serde as "JSON serializer"
+    participant Broker as "Kafka broker"
+    Caller->>Producer: Send topic, key, payload
+    Producer->>Producer: Validate topic
+    Producer->>Template: Send record and optional headers
+    Template->>Serde: Serialize payload
+    Serde->>Broker: Produce record
+    Broker-->>Template: Send result or error
+    Template-->>Producer: Complete future
+    Producer-->>Caller: Future or classified exception

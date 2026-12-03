@@ -2,16 +2,6 @@ import { filterSectionValue, splitFilterSectionValues } from '../../ui/data-tabl
 import type { DeviceStatusDisplay } from './device-status-display';
 import type { DeviceFilterInput, DeviceFilterValue } from './types';
 
-/**
- * Default visible device statuses (excludes ARCHIVED and DELETED).
- * Deleted devices live on the dedicated /devices/archive page as read-only
- * records. Use this constant for all device queries that should show "active"
- * devices only.
- *
- * NOTE: If new statuses are added to the backend, they must be added here
- * to appear in default views.
- */
-
 export const DEVICE_STATUS = {
   // The lifecycle status of a device the agent, Fleet and MeshCentral have all
   // reached at least once. Replaces ONLINE / OFFLINE, which become connectivity
@@ -30,7 +20,8 @@ export const DEVICE_STATUS = {
   // `schema.graphql` / schema-enums are refreshed. Safe to ship ahead of BE.
   PENDING_DELETION: 'PENDING_DELETION',
   // No archive action exists anymore, ARCHIVED survives only as a legacy
-  // status on devices archived before the delete/archive rework.
+  // status on devices archived before the delete/archive rework. The UI reads
+  // it as DELETED (`toUiDeviceStatus`, `expandDeviceStatuses`).
   ARCHIVED: 'ARCHIVED',
   DELETED: 'DELETED',
 } as const;
@@ -50,15 +41,23 @@ export function isManagedStatus(status: string | null | undefined): boolean {
   return (MANAGED_STATUSES as readonly string[]).includes((status ?? '').toUpperCase());
 }
 
-/** The UI value of a lifecycle status: the legacy ONLINE / OFFLINE read as MANAGED. */
+/**
+ * The statuses the UI value DELETED stands for: a device deleted before the delete/archive rework is still ARCHIVED
+ * until the backend migrates it, and the UI shows both as "Deleted".
+ */
+const DELETED_STATUSES = [DEVICE_STATUS.DELETED, DEVICE_STATUS.ARCHIVED] as const;
+
+/** The UI value of a lifecycle status: the legacy ONLINE / OFFLINE read as MANAGED, the legacy ARCHIVED as DELETED. */
 export function toUiDeviceStatus(status: string): string {
-  return isManagedStatus(status) ? DEVICE_STATUS.MANAGED : status;
+  if (isManagedStatus(status)) return DEVICE_STATUS.MANAGED;
+  return status.toUpperCase() === DEVICE_STATUS.ARCHIVED ? DEVICE_STATUS.DELETED : status;
 }
 
 /**
  * The statuses a query sends for UI statuses: MANAGED becomes ONLINE and OFFLINE,
  * plus MANAGED itself only when the backend's enum has it (`managedSupported`;
- * a phase-1 backend rejects the value). Order kept, duplicates dropped.
+ * a phase-1 backend rejects the value); DELETED becomes DELETED and the legacy
+ * ARCHIVED. Order kept, duplicates dropped.
  */
 export function expandDeviceStatuses(statuses: readonly string[], managedSupported: boolean): string[] {
   const out: string[] = [];
@@ -67,13 +66,18 @@ export function expandDeviceStatuses(statuses: readonly string[], managedSupport
       ? managedSupported
         ? MANAGED_STATUSES
         : [DEVICE_STATUS.ONLINE, DEVICE_STATUS.OFFLINE]
-      : [status];
+      : status === DEVICE_STATUS.DELETED
+        ? DELETED_STATUSES
+        : [status];
     for (const value of values) if (!out.includes(value)) out.push(value);
   }
   return out;
 }
 
-/** The status facet in UI values: the MANAGED, ONLINE and OFFLINE rows summed into one MANAGED row, where the first was. */
+/**
+ * The status facet in UI values: the MANAGED, ONLINE and OFFLINE rows summed into one MANAGED row, and the DELETED
+ * and ARCHIVED rows into one DELETED row, where the first of each was.
+ */
 export function mergeStatusFacets(statuses: readonly DeviceFilterValue[]): DeviceFilterValue[] {
   const out: DeviceFilterValue[] = [];
   for (const row of statuses) {
@@ -99,33 +103,101 @@ export type DeviceConnectivity = (typeof DEVICE_CONNECTIVITY)[keyof typeof DEVIC
  */
 export const DEVICE_CONNECTIVITY_FILTER_SECTION = 'connectivity';
 
-/** The STATUS column's filter value for lifecycle statuses plus connectivity picks (`connectivity:ONLINE`). */
-export function joinStatusFilterValue(statuses: readonly string[], connectivity: readonly string[] = []): string[] {
-  return [...statuses, ...connectivity.map(value => filterSectionValue(DEVICE_CONNECTIVITY_FILTER_SECTION, value))];
-}
+/**
+ * The Agent version filter (Figma 5263:161987): whether the device's OpenFrame client is below the server's supported
+ * version. Not a lifecycle status: the server filters it with its own `clientOutdated` input (`clientOutdatedFilter`).
+ */
+export const DEVICE_AGENT_VERSION = {
+  OUTDATED: 'OUTDATED',
+  UP_TO_DATE: 'UP_TO_DATE',
+} as const;
 
-/** The STATUS column's filter value split back into lifecycle statuses and connectivity picks. */
-export function splitStatusFilterValue(values: readonly string[] | undefined): {
-  statuses: string[];
-  connectivity: string[];
-} {
-  const { own, sections } = splitFilterSectionValues(values, [DEVICE_CONNECTIVITY_FILTER_SECTION]);
-  return { statuses: own, connectivity: sections[DEVICE_CONNECTIVITY_FILTER_SECTION] ?? [] };
+export type DeviceAgentVersion = (typeof DEVICE_AGENT_VERSION)[keyof typeof DEVICE_AGENT_VERSION];
+
+/** The Agent version filter's options, in order, each with the `clientOutdated` facet row that counts it. */
+export const DEVICE_AGENT_VERSION_OPTIONS = [
+  { value: DEVICE_AGENT_VERSION.OUTDATED, label: 'Outdated', facetValue: 'true' },
+  { value: DEVICE_AGENT_VERSION.UP_TO_DATE, label: 'Up to date', facetValue: 'false' },
+] as const;
+
+/**
+ * The id of the device funnel's "Agent version" group. Its picks ride in the status column's filter value as
+ * `agentVersion:OUTDATED` (`joinStatusFilterValue`), like Connectivity's.
+ */
+export const DEVICE_AGENT_VERSION_FILTER_SECTION = 'agentVersion';
+
+/**
+ * The Agent version filter's Outdated value. Before the group existed it was an option of the Status funnel, so
+ * addresses saved then carry it in `statuses` (`?statuses=OUTDATED`): a host reads it there as the Outdated pick. It
+ * is also the key of the legacy display's OUTDATED tag (`getDeviceStatusConfig`).
+ */
+export const DEVICE_FILTER_OUTDATED = DEVICE_AGENT_VERSION.OUTDATED;
+
+/**
+ * The server's `clientOutdated` input for the Agent version picks: `true` for Outdated alone, `false` for Up to date
+ * alone, absent when neither or both are picked (both sides together are every device).
+ */
+export function clientOutdatedFilter(agentVersion: readonly string[]): boolean | undefined {
+  const outdated = agentVersion.includes(DEVICE_AGENT_VERSION.OUTDATED);
+  const upToDate = agentVersion.includes(DEVICE_AGENT_VERSION.UP_TO_DATE);
+  return outdated === upToDate ? undefined : outdated;
 }
 
 /**
- * The STATUS and Connectivity picks as a filter window or the grid's dropdowns take them, by group. The lifecycle
- * display has a Connectivity group of its own; the legacy one (`DeviceStatusDisplay`) offers Online / Offline inside
- * STATUS, so its picks ride there as `connectivity:ONLINE`, as they do in the table's funnel.
+ * The STATUS column's filter value for lifecycle statuses plus the picks of its other groups: connectivity
+ * (`connectivity:ONLINE`) and agent version (`agentVersion:OUTDATED`).
+ */
+export function joinStatusFilterValue(
+  statuses: readonly string[],
+  connectivity: readonly string[] = [],
+  agentVersion: readonly string[] = [],
+): string[] {
+  return [
+    ...statuses,
+    ...connectivity.map(value => filterSectionValue(DEVICE_CONNECTIVITY_FILTER_SECTION, value)),
+    ...agentVersion.map(value => filterSectionValue(DEVICE_AGENT_VERSION_FILTER_SECTION, value)),
+  ];
+}
+
+/** The STATUS column's filter value split back into lifecycle statuses, connectivity and agent version picks. */
+export function splitStatusFilterValue(values: readonly string[] | undefined): {
+  statuses: string[];
+  connectivity: string[];
+  agentVersion: string[];
+} {
+  const { own, sections } = splitFilterSectionValues(values, [
+    DEVICE_CONNECTIVITY_FILTER_SECTION,
+    DEVICE_AGENT_VERSION_FILTER_SECTION,
+  ]);
+  return {
+    statuses: own,
+    connectivity: sections[DEVICE_CONNECTIVITY_FILTER_SECTION] ?? [],
+    agentVersion: sections[DEVICE_AGENT_VERSION_FILTER_SECTION] ?? [],
+  };
+}
+
+/**
+ * The STATUS, Connectivity and Agent version picks as a filter window or the grid's dropdowns take them, by group. The
+ * lifecycle display has a Connectivity group of its own; the legacy one (`DeviceStatusDisplay`) offers Online / Offline
+ * inside STATUS, so its picks ride there as `connectivity:ONLINE`, as they do in the table's funnel. Agent version is a
+ * group of its own in either display.
  */
 export function deviceStatusFilterGroups(
   statuses: readonly string[],
   connectivity: readonly string[],
   display: DeviceStatusDisplay,
-): { status: string[]; [DEVICE_CONNECTIVITY_FILTER_SECTION]?: string[] } {
-  return display === 'legacy'
-    ? { status: joinStatusFilterValue(statuses, connectivity) }
-    : { status: [...statuses], [DEVICE_CONNECTIVITY_FILTER_SECTION]: [...connectivity] };
+  agentVersion: readonly string[] = [],
+): {
+  status: string[];
+  [DEVICE_CONNECTIVITY_FILTER_SECTION]?: string[];
+  [DEVICE_AGENT_VERSION_FILTER_SECTION]: string[];
+} {
+  return {
+    ...(display === 'legacy'
+      ? { status: joinStatusFilterValue(statuses, connectivity) }
+      : { status: [...statuses], [DEVICE_CONNECTIVITY_FILTER_SECTION]: [...connectivity] }),
+    [DEVICE_AGENT_VERSION_FILTER_SECTION]: [...agentVersion],
+  };
 }
 
 /** The connectivity filter's options, in order. */
@@ -139,15 +211,22 @@ export function isDeviceConnected(connectivity: string | null | undefined): bool
 // The lists below are UI values: MANAGED stands for MANAGED_STATUSES and is
 // expanded where the query is built (`expandDeviceStatuses`).
 
-/** The lifecycle options the status filter offers (DELETED and legacy ARCHIVED live on /devices/archive). */
-export const DEFAULT_VISIBLE_STATUSES = [
-  DEVICE_STATUS.PENDING,
-  DEVICE_STATUS.MANAGED,
-  DEVICE_STATUS.PENDING_DELETION,
-] as const satisfies string[];
+/** The lifecycle options the devices list's status filter offers (PENDING_DELETION and DELETED live in the Trash). */
+export const DEFAULT_VISIBLE_STATUSES = [DEVICE_STATUS.PENDING, DEVICE_STATUS.MANAGED] as const satisfies string[];
 
-// DELETED + legacy ARCHIVED both feed the dashboard's "Archived Devices" card,
-// mirroring what the /devices/archive page lists.
+/**
+ * What the Trash (/devices/trash) lists and its status filter offers: devices waiting to be deleted, and read-only
+ * records of deleted ones (DELETED stands for the legacy ARCHIVED too).
+ */
+export const TRASH_STATUSES = [DEVICE_STATUS.PENDING_DELETION, DEVICE_STATUS.DELETED] as const satisfies string[];
+
+/** Whether these status options include MANAGED: the list can show managed devices. Default: the devices list's. */
+export function offersManagedStatus(statusOptions: readonly string[] = DEFAULT_VISIBLE_STATUSES): boolean {
+  return statusOptions.includes(DEVICE_STATUS.MANAGED);
+}
+
+// PENDING_DELETION + DELETED + legacy ARCHIVED feed the dashboard's "Trash"
+// card, mirroring what the Trash lists.
 export const DEFAULT_DASHBOARD_STATUSES = [
   DEVICE_STATUS.PENDING,
   DEVICE_STATUS.MANAGED,
@@ -159,12 +238,9 @@ export const DEFAULT_DASHBOARD_STATUSES = [
 // PENDING is intentionally not part of the default list view, pending
 // (still-enrolling) devices appear only when the user explicitly checks the
 // PENDING status filter. The option itself stays in DEFAULT_VISIBLE_STATUSES.
-// PENDING_DELETION stays in the default view: a device scheduled for uninstall
-// must remain visible until the uninstall actually completes.
-export const DEFAULT_DEVICES_LIST_STATUSES = [
-  DEVICE_STATUS.MANAGED,
-  DEVICE_STATUS.PENDING_DELETION,
-] as const satisfies string[];
+// PENDING_DELETION is not here either: a device scheduled for uninstall is in
+// the Trash (TRASH_STATUSES) until the uninstall completes.
+export const DEFAULT_DEVICES_LIST_STATUSES = [DEVICE_STATUS.MANAGED] as const satisfies string[];
 
 // Statuses fetched when the device list is used as an enrichment registry
 // (e.g. monitoring query/policy tables mapping fleet hosts → device metadata).
@@ -184,13 +260,6 @@ export const DEVICE_ENRICHMENT_STATUSES = [
 export const DEVICE_ENRICHMENT_FILTER: DeviceFilterInput = { statuses: [...DEVICE_ENRICHMENT_STATUSES] };
 
 export type DefaultVisibleStatus = (typeof DEFAULT_VISIBLE_STATUSES)[number];
-
-/**
- * The Status funnel's OUTDATED option: not a `DeviceStatus` but the outdated-client flag, which the
- * server filters with its own `clientOutdated` input. A host that reads the funnel's values takes
- * this one out of `statuses` and sends `clientOutdated: true` instead.
- */
-export const DEVICE_FILTER_OUTDATED = 'OUTDATED';
 
 /**
  * The statuses of a device record that is an archive, or about to become one. Nothing on such a device asks for its
@@ -224,6 +293,24 @@ export function showsOutdatedAgentMark(
   status: string | null | undefined,
 ): boolean {
   return clientOutdated === true && !isArchiveLifecycleStatus(status);
+}
+
+/**
+ * The statuses a list narrowed by agent version asks for, and that its Outdated / Up to date counts are taken under.
+ *
+ * The server's `clientOutdated` reads the version alone, but in the lifecycle display an archive device never shows
+ * the outdated mark (`showsOutdatedAgentMark`): a pending-deletion device on an old client would be listed as Outdated
+ * with no mark in its row. So the archive statuses are dropped, from both sides, and the two counts add up to the
+ * devices the narrowing can list. Statuses that are ALL archive ones stay as they are: the server reads an empty list
+ * as no status filter at all, which would list every device. The legacy display tags every outdated device OUTDATED,
+ * archive ones included (`deviceLifecycleTagProps`), so its statuses stay too.
+ *
+ * UI values in, UI values out (MANAGED stays MANAGED; `expandDeviceStatuses` runs where the query is built).
+ */
+export function agentVersionStatuses(statuses: readonly string[], display: DeviceStatusDisplay): string[] {
+  if (display === 'legacy') return [...statuses];
+  const markable = statuses.filter(status => showsOutdatedAgentMark(true, status));
+  return markable.length > 0 ? markable : [...statuses];
 }
 
 /**

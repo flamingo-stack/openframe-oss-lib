@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Caller as "Application Caller"
+    participant Repo as "Assignment Repository"
+    participant Mongo as "Tenant Aware MongoDB"
+
+    Caller->>Repo: Validate sort and parse cursor
+    Caller->>Repo: Find assignments with filters and cursor
+    Repo->>Mongo: Query tenant-scoped assignment rows
+    Mongo-->>Repo: Ordered page of rows
+    Repo-->>Caller: Assignment page
+    Caller->>Repo: Create cursor from boundary row
+    Repo-->>Caller: Encoded keyset cursor

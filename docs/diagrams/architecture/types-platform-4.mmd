@@ -1,0 +1,10 @@
+flowchart TD
+    Record["PlatformRecord"] --> ChatFields["Chat Configuration Fields"]
+    ChatFields --> SourceId["Document Source Binding"]
+    ChatFields --> RagVersion["RAG Table Version"]
+    ChatFields --> Enabled["Chat Enabled Switch"]
+    SourceId --> ChatRuntime["Chat Runtime"]
+    RagVersion --> Cache["Cache Invalidation"]
+    Enabled --> Decision{{"Chat Available?"}}
+    Decision -->|"Yes"| ChatRuntime
+    Decision -->|"No"| Disabled["Chat Disabled"]

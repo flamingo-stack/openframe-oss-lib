@@ -1,0 +1,10 @@
+flowchart LR
+    SourceEvent["Integrated Tool Event"] --> Provider["IntegratedToolType"]
+    SourceEvent --> Identifier["Source Event Identifier"]
+    Provider --> Mapper["EventTypeMapper"]
+    Identifier --> Mapper
+    Mapper --> Unified["UnifiedEventType"]
+    Identifier --> FleetText["FleetActivityTypeMapping"]
+    FleetText --> Message["Human-readable Activity Message"]
+    Mapper --> Consumer["Stream Handlers and Enrichment"]
+    Unified --> Consumer

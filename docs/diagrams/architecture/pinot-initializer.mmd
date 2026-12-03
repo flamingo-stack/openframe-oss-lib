@@ -1,0 +1,10 @@
+flowchart LR
+    App["Spring Boot Application"] --> Ready["ApplicationReadyEvent"]
+    Ready --> Init["PinotConfigInitializer"]
+    Tables["OssPinotTables"] --> Config["PinotConfig Beans"]
+    Config --> Init
+    Init --> Resources["Classpath Pinot JSON Resources"]
+    Init --> Controller["Pinot Controller REST API"]
+    Controller --> Schema["Schemas"]
+    Controller --> TablesApi["Realtime or Offline Tables"]
+    Controller --> Segments["Segment Reload and Commit"]

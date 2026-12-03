@@ -1,0 +1,9 @@
+flowchart LR
+    App["OpenFrame Client"] --> Consumer["Pull Consumer"]
+    Consumer --> Builder["Pull Builder"]
+    Builder --> Request["Batch Config"]
+    Request --> JetStream["JetStream Server"]
+    JetStream --> Inbox["Reply Inbox"]
+    Inbox --> Stream["Async Message Stream"]
+    Stream --> Message["JetStream Message"]
+    Message --> Ack["Application Acknowledgment"]

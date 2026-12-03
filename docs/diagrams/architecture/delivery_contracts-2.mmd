@@ -1,0 +1,12 @@
+flowchart TD
+    Source["Delivery Request or Rollout"] --> Seed["Create Delivery Seed"]
+    Seed --> ReadType["Read Delivery Type"]
+    Seed --> ReadTarget["Read Target ID"]
+    Seed --> ReadMachine["Read Machine ID"]
+    Seed --> ReadAudience["Read Audience"]
+    ReadType --> Validate["Validate Delivery Scope"]
+    ReadTarget --> Validate
+    ReadMachine --> Validate
+    ReadAudience --> Validate
+    Validate --> Track["Build Tracking Identifier"]
+    Track --> Dispatch["Dispatch or Persist Delivery"]

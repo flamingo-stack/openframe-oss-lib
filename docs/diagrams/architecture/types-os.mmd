@@ -1,0 +1,8 @@
+flowchart LR
+    ExternalSources["Fleet MDM, OpenFrame RMM, and GraphQL"] --> AliasMatching["Alias Matching"]
+    AliasMatching --> CanonicalValues["OSTypeValues and OSType"]
+    CanonicalValues --> Definitions["OS_TYPES"]
+    Definitions --> Labels["Labels"]
+    Definitions --> Icons["React SVG Icons"]
+    Definitions --> Platforms["OSPlatformId"]
+    CanonicalValues --> LabelMap["osLabels"]

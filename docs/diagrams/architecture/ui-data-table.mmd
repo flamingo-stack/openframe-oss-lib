@@ -1,0 +1,14 @@
+flowchart TD
+    Host["Feature screen and data query"] --> Hook["useDataTable"]
+    Hook --> TanStack["TanStack table instance"]
+    TanStack --> Root["DataTableRoot"]
+    Root --> Header["Header and column controls"]
+    Root --> Body["Body and row rendering"]
+    Root --> Meta["Meta row and pagination"]
+    Root --> Footer["Infinite footer or cursor footer"]
+    Header --> Columns["Column metadata"]
+    Body --> Rows["Card rows or grid rows"]
+    Rows --> Cells["Cell renderers"]
+    Root --> GridState["Grid preferences and scroll state"]
+    Footer --> LoadStore["Load-more store"]
+    LoadStore --> Body

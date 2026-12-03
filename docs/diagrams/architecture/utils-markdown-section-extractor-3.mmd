@@ -1,0 +1,18 @@
+sequenceDiagram
+    participant Caller
+    participant Extractor as "extractSections"
+    participant Scanner as "scanHeadings"
+    participant Renderer as "Markdown renderer"
+    participant IDs as "Shared heading ID logic"
+    Caller->>Extractor: Markdown and extraction options
+    Extractor->>Scanner: Scan frontmatter and fences
+    Scanner-->>Extractor: Scanned headings
+    Extractor->>IDs: Normalize title and generate slug
+    IDs-->>Extractor: Base or fallback ID
+    Extractor->>IDs: Deduplicate emitted ID
+    IDs-->>Extractor: Stable section ID
+    Extractor-->>Caller: MarkdownSection array
+    Renderer->>Scanner: Scan the same Markdown
+    Scanner-->>Renderer: Matching heading set
+    Renderer->>IDs: Generate matching heading anchors
+    IDs-->>Renderer: Rendered anchor IDs

@@ -1,0 +1,10 @@
+flowchart LR
+    Admin["Announcement Administration"] --> Form["Announcement Form"]
+    Form --> Create["Create Or Update Payload"]
+    Create --> Api["Announcement API"]
+    Api --> Record["Announcement Record"]
+    Record --> List["Announcement List"]
+    Record --> Bar["Announcement Bar"]
+    Bar --> Host["Web, Desktop, Or Mobile Host"]
+    Record --> Assets["Announcement Assets"]
+    Assets --> Upload["Icon Upload Contract"]

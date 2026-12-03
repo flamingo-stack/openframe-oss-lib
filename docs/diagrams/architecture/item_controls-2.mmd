@@ -1,0 +1,11 @@
+flowchart TD
+    Start["Render sortable row"] --> Gate{{"Drag and drop enabled?"}}
+    Gate -->|"Yes"| Handle["Render Sortable Drag Handle"]
+    Gate -->|"No"| Buttons["Render Sortable Move Buttons"]
+    Handle --> Pointer["Pointer drag from grip"]
+    Handle --> Keyboard["Arrow Up or Arrow Down"]
+    Buttons --> Explicit["Click up or down button"]
+    Pointer --> Move["Call reorder"]
+    Keyboard --> Move
+    Explicit --> Move
+    Move --> Announce["Parent list announces and persists move"]

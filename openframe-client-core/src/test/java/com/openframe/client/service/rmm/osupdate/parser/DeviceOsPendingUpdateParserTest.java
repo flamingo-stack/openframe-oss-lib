@@ -37,6 +37,7 @@ class DeviceOsPendingUpdateParserTest {
         // setup
         MachineOsUpdatesMessage.WindowsUpdate windows = new MachineOsUpdatesMessage.WindowsUpdate();
         windows.setIsDownloaded(true);
+        windows.setRebootRequired(true);
         MachineOsUpdatesMessage.UpdateItem item = item("a1b2c3d4-0000-4444-8888-99aabbccddee:201");
         item.setWindows(windows);
         DeviceOsPendingUpdate expected = DeviceOsPendingUpdate.builder()
@@ -47,6 +48,7 @@ class DeviceOsPendingUpdateParserTest {
                 .identifier("a1b2c3d4-0000-4444-8888-99aabbccddee:201")
                 .discoveredAt(RECEIVED_AT)
                 .downloaded(true)
+                .rebootRequired(true)
                 .build();
 
         // execution

@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant UI as Customer Interview UI
+    participant API as Application API
+    participant Provider as AI Provider
+    participant Hook as Webhook Handler
+    UI->>API: Submit selected processing stages
+    API-->>UI: Return jobId and estimated duration
+    API->>Provider: Start provider processing
+    Provider-->>Hook: Send terminal webhook payload
+    Hook->>API: Update application stage status
+    UI->>API: Request AI status
+    API-->>UI: Return per-stage progress and errors
+    UI->>API: Request normalized results
+    API-->>UI: Return transcript and clips

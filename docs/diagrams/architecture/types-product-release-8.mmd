@@ -1,0 +1,10 @@
+flowchart LR
+    Author["Release Author"] --> Form["Authoring Form"]
+    Form --> CreateData["Create Or Update Product Release Data"]
+    CreateData --> Store["Release Persistence Or API Layer"]
+    Store --> Aggregate["Product Release Read Model"]
+    Aggregate --> List["Filtered Release List"]
+    Aggregate --> Detail["Release Detail View"]
+    Aggregate --> Integrations["GitHub, Knowledge Base, ClickUp, And Video Relations"]
+    List --> Consumer["Frontend Consumer"]
+    Detail --> Consumer

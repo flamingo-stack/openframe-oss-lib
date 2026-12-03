@@ -1,0 +1,6 @@
+flowchart TD
+    Input["Action string"] --> Known{{"Known action key?"}}
+    Known -->|"Yes"| Entry["Return SoftwareActionCopy"]
+    Known -->|"No"| Unknown["Return undefined"]
+    Entry --> Render["Render action-specific UI"]
+    Unknown --> Fallback["Use neutral detail title or caller fallback"]

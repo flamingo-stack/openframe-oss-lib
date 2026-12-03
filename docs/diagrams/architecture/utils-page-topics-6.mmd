@@ -1,0 +1,11 @@
+flowchart TD
+    Current["Current pathname"] --> Address["pageAddressFor"]
+    Current --> Topic["pageTopicFor with basePath"]
+    Topic --> Section["sectionTopicFor when an anchor is active"]
+    Section --> Validate["normalizeTopic for external values"]
+    Topic --> Candidates["topicCandidates"]
+    Candidates --> Lookup["Query tagged content"]
+    Lookup --> Select["Prefer deepest available tag"]
+    Select --> Faq["FAQ block"]
+    Select --> Assistant["Ask the assistant card"]
+    Select --> QuickActions["Chat quick actions"]

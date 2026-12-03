@@ -1,0 +1,11 @@
+flowchart LR
+    Client["Browser or Mobile Client"] --> Controller["OAuth Bff Controller"]
+    Controller --> Resolver["Redirect Target Resolver"]
+    Controller --> Cookies["Cookie Service"]
+    Controller --> Bff["OAuth Bff Service"]
+    Controller --> Tickets["OAuth Dev Ticket Store"]
+    Controller --> Headers["Forwarded Headers Contributor"]
+    Bff --> Authz["Authorization Service"]
+    Bff --> Identity["External Identity Provider"]
+    Bff --> Persistence["OAuth and User Persistence"]
+    Controller --> Client

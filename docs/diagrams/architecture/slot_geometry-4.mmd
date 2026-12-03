@@ -1,0 +1,8 @@
+flowchart TD
+    Candidate["Candidate index"] --> Compare["Compare with original index"]
+    Compare --> Above["Index at or above origin"]
+    Compare --> Below["Index below origin"]
+    Above --> TopEdge["Candidate top plus half dragged height"]
+    Below --> BottomEdge["Candidate bottom minus half dragged height"]
+    TopEdge --> Centre["Candidate resting centre"]
+    BottomEdge --> Centre

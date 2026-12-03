@@ -1,0 +1,6 @@
+flowchart TD
+    Query["Read Fullscreen Element"] --> Standard["document.fullscreenElement"]
+    Standard --> Fallback["Use WebKit Element When Standard Is Empty"]
+    Fallback --> TargetCheck{{"Target Configured?"}}
+    TargetCheck -->|"No"| PageState["Fullscreen When Any Element Is Active"]
+    TargetCheck -->|"Yes"| ElementState["Fullscreen When Active Element Matches Target"]

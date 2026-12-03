@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, renameSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -236,6 +236,37 @@ describe('route-styles: a finished build', () => {
     expect(
       readFileSync(join(root, '.next', 'static', 'next-styles', manifest.fullUrl.split('/').pop() as string), 'utf8'),
     ).toContain('.underline');
+  });
+});
+
+describe('route-styles: a page of a dynamic route in the route cache', () => {
+  let root: string;
+
+  beforeAll(() => {
+    root = finishedBuild();
+    // Next 16.3 writes a dynamic route's prerendered pages to the route cache, never under `server/app`.
+    const cached = join(root, '.next', 'server', 'route-cache', 'APP_PAGE', 'h1', '$', 'blog');
+    mkdirSync(cached, { recursive: true });
+    renameSync(join(root, '.next', 'server', 'app', 'blog', 'b.html'), join(cached, 'b.html'));
+  });
+
+  afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+  it('samples and fills it like any prerendered page', async () => {
+    const manifest = await routeStyles.writeRouteStyles({
+      root,
+      input: 'app/globals.css',
+      config: 'tailwind.config.cjs',
+      fullConfig: 'tailwind.config.cjs',
+    });
+    expect(manifest.routes['/blog/[slug]'].pages).toBe(2);
+    const cachedPage = readFileSync(
+      join(root, '.next', 'server', 'route-cache', 'APP_PAGE', 'h1', '$', 'blog', 'b.html'),
+      'utf8',
+    );
+    expect(cachedPage).not.toContain(routeStyles.PLACEHOLDER);
+    expect(cachedPage).toContain('.underline');
+    expect(cachedPage).not.toContain('.p-2');
   });
 });
 

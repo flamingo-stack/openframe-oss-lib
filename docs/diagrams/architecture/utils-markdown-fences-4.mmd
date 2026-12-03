@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Consumer as "Markdown Consumer"
+    participant Tracker as "FenceTracker"
+    participant Matcher as "Fence Matcher"
+    participant Result as "Consumer Result"
+    Consumer->>Tracker: Create tracker
+    Consumer->>Tracker: push raw line
+    Tracker->>Matcher: Match delimiter without normalization
+    Matcher-->>Tracker: Marker, suffix, or no match
+    Tracker-->>Consumer: FenceLineRole
+    Consumer->>Tracker: Read openChar and openLength when needed
+    Consumer->>Result: Preserve or process line according to role

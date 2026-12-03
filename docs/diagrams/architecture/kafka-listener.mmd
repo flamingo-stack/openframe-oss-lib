@@ -1,0 +1,11 @@
+flowchart LR
+    Kafka["Tenant Kafka Cluster"] --> Topics["Configured Inbound Topics"]
+    Topics --> Listener["JsonKafkaListener"]
+    Listener --> Header["MessageType Header"]
+    Listener --> Envelope["CommonDebeziumMessage Payload"]
+    Header --> Processor["GenericJsonMessageProcessor"]
+    Envelope --> Processor
+    Processor --> Deserialize["Typed Event Deserializer"]
+    Deserialize --> Enrich["Data Enrichment Service"]
+    Enrich --> Route["Message Handler Routing"]
+    Route --> Destinations["Configured Destinations"]

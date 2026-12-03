@@ -13,78 +13,54 @@ function partClasses(container: HTMLElement, part: string): string {
 }
 
 /**
- * A grid-table cell is ONE line. jsdom has no layout, so these lock what makes it one line: which part may shrink
- * (and is cut with an ellipsis) and which part never does, for each of the cell's shapes.
+ * A grid-table cell is a first line and, with `secondary`, a second line under it. jsdom has no layout, so these lock
+ * the structure and which part may shrink (cut with an ellipsis) and which never does.
  */
 describe('DataTable.Cell', () => {
-  it('cuts the main text on one line and keeps a short secondary text whole beside it', () => {
-    const { container } = render(<DataTable.Cell text="Romans-MacBook-Pro.local" secondary="v2.4.1" />);
-
-    const main = screen.getByText('Romans-MacBook-Pro.local');
-    expect(main.className).toContain('truncate');
-    expect(main.className).not.toMatch(/line-clamp/);
-    expect(main.parentElement?.className ?? '').toContain('flex-1');
-
-    expect(screen.getByText('v2.4.1')).toBeTruthy();
-    const secondary = partClasses(container, 'secondary');
-    expect(secondary).toContain('shrink-0');
-    expect(secondary).toContain('whitespace-nowrap');
-  });
-
-  it('cuts a long secondary text once the main text is down to its first characters', () => {
+  it('puts the secondary text on a second line under the main text, each cut with an ellipsis', () => {
     const { container } = render(
       <DataTable.Cell text="Roman Khutornoy" secondary="roman.khutornoy@greenvalleymanufacturing.com" />,
     );
 
-    // The main text is the first to give way (the larger shrink factor), and stops at its minimum.
-    const mainBox = screen.getByText('Roman Khutornoy').parentElement?.className ?? '';
-    expect(mainBox).toContain('flex-[1_9999_auto]');
-    expect(mainBox).toContain('min-w-[9ch]');
+    const main = screen.getByText('Roman Khutornoy');
+    expect(main.className).toContain('truncate');
+    expect(main.parentElement?.className ?? '').toContain('flex-1');
+    // The main text is on the first line, the secondary text is the line after it, not beside it.
+    expect(container.innerHTML).toMatch(
+      /data-part="line"[\s\S]*Roman Khutornoy[\s\S]*<\/div><span data-part="secondary"/,
+    );
 
-    // From there the secondary text is cut with an ellipsis: it never pushes the main text out of the cell.
-    const secondaryText = screen.getByText('roman.khutornoy@greenvalleymanufacturing.com');
-    expect(secondaryText.className).toContain('truncate');
-    expect(secondaryText.className).toContain('text-ods-text-secondary');
-    const secondary = partClasses(container, 'secondary');
-    expect(secondary).toContain('min-w-0');
-    expect(secondary).toContain('shrink');
-    expect(secondary).not.toContain('shrink-0');
+    const secondary = screen.getByText('roman.khutornoy@greenvalleymanufacturing.com');
+    expect(secondary.className).toContain('truncate');
+    expect(secondary.className).toContain('text-ods-text-secondary');
+    expect(partClasses(container, 'secondary')).toContain('min-w-0');
   });
 
-  it('never shrinks a main text that is already at its minimum: the long secondary text beside it is what is cut', () => {
-    render(<DataTable.Cell text="Kept" secondary="Kept by Jerome Park · Legal hold until the audit closes" />);
-
-    const mainBox = screen.getByText('Kept').parentElement?.className ?? '';
-    expect(mainBox).toContain('flex-[1_0_auto]');
-    expect(mainBox).not.toContain('min-w-[9ch]');
-    expect(screen.getByText(/Legal hold/).className).toContain('truncate');
+  it('draws no second line without a secondary text', () => {
+    const { container } = render(<DataTable.Cell text="Dell OptiPlex 7090" />);
+    expect(container.innerHTML).not.toContain('data-part="secondary"');
   });
 
-  it('keeps a secondary text of 8 characters whole and cuts one of 9', () => {
-    const { container, rerender } = render(<DataTable.Cell text="Romans-MacBook-Pro.local" secondary="12:34:56" />);
-    expect(partClasses(container, 'secondary')).toContain('shrink-0');
-    expect(screen.getByText('Romans-MacBook-Pro.local').parentElement?.className ?? '').toContain('flex-1');
-
-    rerender(<DataTable.Cell text="Romans-MacBook-Pro.local" secondary="12:34:567" />);
-    expect(partClasses(container, 'secondary')).not.toContain('shrink-0');
-    expect(screen.getByText('12:34:567').className).toContain('truncate');
-    expect(screen.getByText('Romans-MacBook-Pro.local').parentElement?.className ?? '').toContain('flex-[1_9999_auto]');
+  it('marks a secondary text worth a look in the warning tone', () => {
+    render(<DataTable.Cell text="Acme" secondary="3 seats unused" secondaryTone="warning" />);
+    expect(screen.getByText('3 seats unused').className).toContain('text-ods-warning');
   });
 
-  it('never shrinks a main text of 9 characters beside a long secondary text, and shrinks one of 10', () => {
-    const secondary = 'roman.khutornoy@greenvalleymanufacturing.com';
-    const { rerender } = render(<DataTable.Cell text="123456789" secondary={secondary} />);
-    const nine = screen.getByText('123456789').parentElement?.className ?? '';
-    expect(nine).toContain('flex-[1_0_auto]');
-    expect(nine).not.toContain('min-w-[9ch]');
+  it('never stacks under a tag: with no main text the secondary text is a value beside the tag', () => {
+    const { container } = render(
+      <DataTable.Cell tag={<Tag label="Offline" variant="error" />} secondary="1 hour ago" />,
+    );
 
-    rerender(<DataTable.Cell text="1234567890" secondary={secondary} />);
-    const ten = screen.getByText('1234567890').parentElement?.className ?? '';
-    expect(ten).toContain('flex-[1_9999_auto]');
-    expect(ten).toContain('min-w-[9ch]');
+    expect(screen.getByText('Offline')).toBeTruthy();
+    expect(partClasses(container, 'tag')).toContain('shrink-0');
+    // Inside the first line, after the tag: not a second line.
+    expect(container.innerHTML).toMatch(
+      /data-part="line"[\s\S]*data-part="tag"[\s\S]*data-part="secondary"[^>]*>1 hour ago<\/span><\/div>/,
+    );
+    expect(partClasses(container, 'secondary')).toContain('truncate');
   });
 
-  it('lets the main text take the line when there is no secondary text', () => {
+  it('lets the main text take the line', () => {
     render(<DataTable.Cell text="Dell OptiPlex 7090 Small Form Factor" />);
     const mainBox = screen.getByText('Dell OptiPlex 7090 Small Form Factor').parentElement?.className ?? '';
     expect(mainBox).toContain('flex-1');
@@ -98,20 +74,6 @@ describe('DataTable.Cell', () => {
     rerender(<DataTable.Cell text="12 Nov 2026" />);
     expect(screen.getByText('12 Nov 2026').className).toContain('text-ods-text-primary');
     expect(screen.getByText('12 Nov 2026').className).not.toContain('text-ods-text-secondary');
-  });
-
-  it('never shrinks a tag: with no main text the secondary text is the part that is cut', () => {
-    const { container } = render(
-      <DataTable.Cell tag={<Tag label="Offline" variant="error" />} secondary="1 hour ago" />,
-    );
-
-    expect(screen.getByText('Offline')).toBeTruthy();
-    expect(partClasses(container, 'tag')).toContain('shrink-0');
-
-    const secondary = partClasses(container, 'secondary');
-    expect(secondary).toContain('truncate');
-    expect(secondary).toContain('min-w-0');
-    expect(secondary).not.toContain('shrink-0');
   });
 
   it('draws the tags that do not fit as one +N tag', () => {

@@ -1,0 +1,13 @@
+flowchart TD
+    Request["Remote Access Request"] --> Decision{{"User Decision"}}
+    Decision -->|"Decline"| Denied["Send DENIED"]
+    Decision -->|"Allow Access"| Approved["Send APPROVED"]
+    Approved --> Active["Active Session"]
+    Active --> Summary["Session Summary"]
+    Active --> SessionChat["Session Chat"]
+    Active --> EndConfirm["End Session Confirmation"]
+    Active --> Lost["Connection Lost"]
+    EndConfirm --> Ended["Session Ended"]
+    Lost --> Closed["Close Notice"]
+    Denied --> Closed
+    Ended --> Closed

@@ -1,0 +1,16 @@
+flowchart LR
+    host["Embedding Application"] --> surface["Chat Surface"]
+    surface --> welcome["Mingo Welcome"]
+    surface --> assistant["AI Assistant Info"]
+    surface --> cards["Entity Cards"]
+    surface --> composer["Composer and Interaction UI"]
+    composer --> hooks["Chat Hooks"]
+    hooks --> engine["Chat Engine and Transport"]
+    engine --> processing["Stream Processing"]
+    processing --> state["Dialog and Thread State"]
+    state --> surface
+    types["Shared Chat Types"] --> surface
+    types --> hooks
+    types --> processing
+    utils["Chat Utilities"] --> surface
+    utils --> processing

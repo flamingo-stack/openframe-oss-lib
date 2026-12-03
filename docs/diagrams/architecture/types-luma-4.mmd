@@ -1,0 +1,9 @@
+flowchart TD
+    Start["Receive LumaEvent"] --> CheckTime["Derive EventTimeInfo"]
+    CheckTime --> CheckLocation["Derive EventLocationInfo"]
+    CheckLocation --> HasMedia{{"Media Needed?"}}
+    HasMedia -->|"Yes"| LoadMedia["Load EventMedia by event_id"]
+    HasMedia -->|"No"| RenderEvent["Render Event"]
+    LoadMedia --> OrderMedia["Order by display_order"]
+    OrderMedia --> RenderEvent
+    RenderEvent --> OpenSource["Use event_url or onViewInLuma"]

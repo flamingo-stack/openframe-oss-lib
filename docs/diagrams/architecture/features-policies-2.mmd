@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Source as "Policy Data Source"
+    participant Calc as "Policy Calculations"
+    participant View as "Policies View"
+    participant Cards as "Summary Cards"
+    participant Table as "Policies Table"
+
+    Source->>View: Provide policy records
+    View->>Calc: Pass host counts
+    Calc->>Calc: Classify each policy
+    Calc->>Cards: Return PolicySummaryStats
+    Calc->>Table: Return PolicyTableStatus
+    Cards->>View: Render aggregate cards
+    Table->>View: Render normalized policy rows

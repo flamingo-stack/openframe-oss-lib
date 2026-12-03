@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Host as "Host Page"
+    participant Table as "Knowledge Base Table"
+    participant Data as "Shared Data Table"
+    participant Article as "Knowledge Base Article View"
+    participant Renderer as "Host Content Renderer"
+
+    Host->>Table: Provide rows, mode, loading state, and getHref
+    Table->>Data: Build columns and row model
+    Data-->>Host: Render rows, counts, empty state, and navigation
+    Host->>Article: Provide article metadata and actions
+    Article->>Renderer: Render supplied content node
+    Renderer-->>Article: Return article body node
+    Article-->>Host: Render article shell and extension content

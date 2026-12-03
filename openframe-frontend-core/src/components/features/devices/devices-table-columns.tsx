@@ -11,7 +11,6 @@ import {
   Button,
   type ColumnDef,
   DataTable,
-  type DataTableFilterSection,
   EntityImage,
   GRID_MIN_WIDTH,
   GRID_ACTION_COLUMN_SIZE,
@@ -23,41 +22,27 @@ import {
 import { DATA_TABLE_CELL_HUG_TAG_CLASS, DATA_TABLE_CELL_HUG_TEXT_CLASS } from '../../ui/data-table/data-table-cell';
 import { OSTypeBadge } from '../os-type-badge';
 import { DeviceConnectivityIcon } from './device-connectivity-icon';
-import { directorySourceLabel, directoryUserLines, directoryUserLinkLabel } from './device-directory';
+import { directorySourceLabel, directoryUserLines } from './device-directory';
+import {
+  buildDeviceFilterOptions,
+  type DeviceDirectoryColumnOptions,
+  STATUS_FILTER_TITLE,
+  statusExtraGroups,
+} from './device-filter-options';
 import { formatDeviceDateTime } from './device-last-online';
 import { DeviceLastSeenCell } from './device-last-seen-cell';
 import { DeviceLifecycleTag } from './device-lifecycle-tag';
 import { getDeviceName } from './device-name';
 import { DeviceOutdatedIcon } from './device-outdated-icon';
-import { getDeviceConnectivityConfig, getDeviceLifecycleConfig, getDeviceStatusConfig } from './device-status';
-import { type DeviceStatusDisplay, useDeviceStatusDisplay } from './device-status-display';
+import { useDeviceStatusDisplay } from './device-status-display';
 import { devicePendingHint } from './device-status-hint';
-import {
-  DEFAULT_VISIBLE_STATUSES,
-  DEVICE_CONNECTIVITY_FILTER_SECTION,
-  DEVICE_CONNECTIVITY_VALUES,
-  DEVICE_FILTER_OUTDATED,
-  DEVICE_STATUS,
-  isManagedStatus,
-  joinStatusFilterValue,
-  mergeStatusFacets,
-  showsOutdatedAgentMark,
-} from './device-statuses';
+import { isManagedStatus, showsOutdatedAgentMark } from './device-statuses';
 import { DeviceTagHint } from './device-tag-hint';
 import { renderDeviceTypeIcon } from './device-type-icon';
 import { DeviceTypeTile } from './device-type-tile';
 import { DeviceUnreadIndicator } from './device-unread-indicator';
 import { useDeviceImageUrl, useDevicesViewConfig } from './devices-view-config';
 import type { DeviceFilters, DeviceRow } from './types';
-
-/** Filter options by id, first one wins: the backend can repeat a customer. */
-function uniqueById<T extends { id: string }>(options: T[]): T[] {
-  const seen = new Map<string, T>();
-  for (const option of options) {
-    if (!seen.has(option.id)) seen.set(option.id, option);
-  }
-  return Array.from(seen.values());
-}
 
 /**
  * The row-actions column, declared here beside every other device column so the
@@ -377,165 +362,6 @@ function DirectorySourcesGridCell({ sources }: { sources: readonly string[] | un
   return <DataTable.Cell tag={<Tag label={first} variant="grey" />} moreTags={rest} />;
 }
 
-export interface DeviceFilterColumn {
-  key: string;
-  label: string;
-  filterable?: boolean;
-  filterOptions?: DeviceFilterOption[];
-  /** Filters in the filter window from `lg` until `xl` too: its column's header has no funnel there. */
-  inWindowLgToXl?: boolean;
-}
-
-/** A device filter dropdown entry: `meta.filter.options` plus the facet count. */
-export interface DeviceFilterOption {
-  id: string;
-  label: string;
-  value: string;
-  count?: number;
-}
-
-/** The OS, customer and directory options: the same in either status display. */
-function buildOtherFilterOptions(deviceFilters: DeviceFilters | null | undefined) {
-  const os = (deviceFilters?.osTypes ?? []).map(o => ({ id: o.value, label: o.value, value: o.value, count: o.count }));
-
-  const organization = uniqueById(
-    (deviceFilters?.organizationIds ?? []).map(org => ({
-      id: org.value,
-      label: org.label,
-      value: org.value,
-      count: org.count,
-    })),
-  );
-
-  const user = (deviceFilters?.userLinks ?? []).map(link => ({
-    id: link.value,
-    label: directoryUserLinkLabel(link.value),
-    value: link.value,
-    count: link.count,
-  }));
-
-  const sources = (deviceFilters?.directorySources ?? []).map(source => ({
-    id: source.value,
-    label: directorySourceLabel(source.value),
-    value: source.value,
-    count: source.count,
-  }));
-
-  return { os, organization, user, sources };
-}
-
-/** Status / OS / customer options, shared by the table headers and the grid row. */
-function buildDeviceFilterOptions(
-  deviceFilters: DeviceFilters | null | undefined,
-  statusDisplay: DeviceStatusDisplay,
-): {
-  status: DeviceFilterOption[];
-  connectivity: DeviceFilterOption[];
-  os: DeviceFilterOption[];
-  organization: DeviceFilterOption[];
-  user: DeviceFilterOption[];
-  sources: DeviceFilterOption[];
-} {
-  // Show only DEFAULT_VISIBLE_STATUSES (DELETED and legacy ARCHIVED live on /devices/archive). MANAGED, ONLINE and
-  // OFFLINE are one option, "Managed", with their counts summed: the UI value MANAGED stands for all three.
-  const status = mergeStatusFacets(deviceFilters?.statuses ?? [])
-    .filter(s => (DEFAULT_VISIBLE_STATUSES as readonly string[]).includes(s.value))
-    .map(s => ({ id: s.value, label: getDeviceLifecycleConfig(s.value).label, value: s.value, count: s.count }));
-  // OUTDATED rides in the Status funnel in either display, counted by its own facet; a host without that facet gets
-  // no option.
-  if (deviceFilters?.clientOutdated) {
-    status.push({
-      id: DEVICE_FILTER_OUTDATED,
-      label: getDeviceStatusConfig(DEVICE_FILTER_OUTDATED).label,
-      value: DEVICE_FILTER_OUTDATED,
-      count: deviceFilters.clientOutdated.find(option => option.value === 'true')?.count ?? 0,
-    });
-  }
-
-  // Online / Offline, in that order, from the connectivity facet (none from a backend without one).
-  const connectivityRows = deviceFilters?.connectivity ?? [];
-  const connectivity = DEVICE_CONNECTIVITY_VALUES.flatMap(value => {
-    const row = connectivityRows.find(r => r.value.toUpperCase() === value);
-    return row ? [{ id: value, label: getDeviceConnectivityConfig(value).label, value, count: row.count }] : [];
-  });
-
-  // The legacy display (`DeviceStatusDisplay`) has no Connectivity group: ONLINE and OFFLINE are STATUS options again,
-  // in place of MANAGED, and still filter on connectivity (`connectivity:ONLINE`, split out where the query is built).
-  // A backend with no connectivity facet has nothing to split MANAGED by: MANAGED stays, or managed devices could not
-  // be picked at all.
-  if (statusDisplay === 'legacy') {
-    const legacyStatus = [
-      ...connectivity.map(option => {
-        const [value] = joinStatusFilterValue([], [option.value]);
-        return { ...option, id: value, value, label: getDeviceStatusConfig(option.value).label };
-      }),
-      ...status
-        .filter(option => connectivity.length === 0 || option.value !== DEVICE_STATUS.MANAGED)
-        .map(option => ({ ...option, label: getDeviceStatusConfig(option.value).label })),
-    ];
-    return { ...buildOtherFilterOptions(deviceFilters), status: legacyStatus, connectivity: [] };
-  }
-
-  return { ...buildOtherFilterOptions(deviceFilters), status, connectivity };
-}
-
-/** The STATUS funnel's extra group: Connectivity, when the backend counts it. */
-function connectivitySections(options: DeviceFilterOption[]): DataTableFilterSection[] | undefined {
-  return options.length > 0 ? [{ id: DEVICE_CONNECTIVITY_FILTER_SECTION, title: 'Connectivity', options }] : undefined;
-}
-
-/** The directory columns of a device list: the table and its filter window take the same ones. */
-interface DeviceDirectoryColumnOptions {
-  directoryColumns?: boolean;
-  roomyDirectory?: boolean;
-  /** The host's status display (`useDeviceStatusDisplay()`): the STATUS options follow it. Default `lifecycle`. */
-  statusDisplay?: DeviceStatusDisplay;
-}
-
-// Filter column metadata used by the external filter modal (useTagFilterModal).
-// Kept separate from the table ColumnDef because DataTable doesn't carry the
-// filter metadata that the external mobile filter modal needs.
-// `roomyDirectory` is the table's own (`getDeviceTableColumns`): beside the customer column SOURCES shows only from
-// `xl`, and the header has no funnel for it from `lg` until then, so the window carries it there.
-export function getDeviceFilterColumns(
-  deviceFilters?: DeviceFilters | null,
-  { directoryColumns = false, roomyDirectory = false, statusDisplay = 'lifecycle' }: DeviceDirectoryColumnOptions = {},
-): DeviceFilterColumn[] {
-  const options = buildDeviceFilterOptions(deviceFilters, statusDisplay);
-  return [
-    {
-      key: 'device',
-      label: 'DEVICE',
-    },
-    ...(directoryColumns
-      ? [
-          { key: 'user', label: 'USER', filterable: true, filterOptions: options.user },
-          {
-            key: 'sources',
-            label: 'SOURCES',
-            filterable: true,
-            filterOptions: options.sources,
-            inWindowLgToXl: !roomyDirectory,
-          },
-        ]
-      : []),
-    { key: 'status', label: 'STATUS', filterable: true, filterOptions: options.status },
-    // Only from a backend that counts connectivity: an empty group would offer nothing to pick.
-    ...(options.connectivity.length > 0
-      ? [
-          {
-            key: DEVICE_CONNECTIVITY_FILTER_SECTION,
-            label: 'CONNECTIVITY',
-            filterable: true,
-            filterOptions: options.connectivity,
-          },
-        ]
-      : []),
-    { key: 'os', label: 'OS', filterable: true, filterOptions: options.os },
-    { key: 'organization', label: 'CUSTOMER', filterable: true, filterOptions: options.organization },
-  ];
-}
-
 /**
  * @param filtersPending The `deviceFilters` query is in flight, keeps the
  * funnels drawn (inert) rather than growing them when it answers. Absent means
@@ -549,16 +375,22 @@ export function getDeviceFilterColumns(
 export function getDeviceTableColumns<T extends DeviceRow = DeviceRow>(
   deviceFilters?: DeviceFilters | null,
   filtersPending?: boolean,
-  { directoryColumns = false, roomyDirectory = false, statusDisplay = 'lifecycle' }: DeviceDirectoryColumnOptions = {},
+  {
+    directoryColumns = false,
+    roomyDirectory = false,
+    statusDisplay = 'lifecycle',
+    statusOptions,
+  }: DeviceDirectoryColumnOptions = {},
 ): ColumnDef<T>[] {
   const {
     status: statusFilterOptions,
     connectivity: connectivityFilterOptions,
+    agentVersion: agentVersionFilterOptions,
     os: osFilterOptions,
     organization: orgFilterOptions,
     user: userFilterOptions,
     sources: sourcesFilterOptions,
-  } = buildDeviceFilterOptions(deviceFilters, statusDisplay);
+  } = buildDeviceFilterOptions(deviceFilters, statusDisplay, statusOptions);
 
   const directory: ColumnDef<T>[] = directoryColumns
     ? [
@@ -570,6 +402,7 @@ export function getDeviceTableColumns<T extends DeviceRow = DeviceRow>(
           size: 200,
           meta: {
             label: 'User',
+            gridSecondLine: true,
             gridCell: ({ row }) => <DirectoryUserGridCell device={row.original} />,
             width: 'min-w-0 content-lg:w-[15%]',
             hideAt: 'lg',
@@ -598,7 +431,7 @@ export function getDeviceTableColumns<T extends DeviceRow = DeviceRow>(
   // funnel from the start keeps the label from shifting when they arrive. The dropdown stays shut while it is empty.
   const statusFilter = {
     options: statusFilterOptions,
-    sections: connectivitySections(connectivityFilterOptions),
+    sections: statusExtraGroups(agentVersionFilterOptions, connectivityFilterOptions),
     pending: filtersPending,
   };
   // The lifecycle display (Figma 5262-159608) has no STATUS column: the status is the tag after the name, the status
@@ -666,7 +499,7 @@ export function getDeviceTableColumns<T extends DeviceRow = DeviceRow>(
         label: 'Device',
         width: directoryColumns ? 'flex-1 min-w-0' : 'flex-1 content-md:w-1/4',
         gridCell: ({ row }) => <DeviceNameGridCell device={row.original} />,
-        ...(lifecycle ? { filter: { ...statusFilter, id: 'status', title: 'Status' } } : {}),
+        ...(lifecycle ? { filter: { ...statusFilter, id: 'status', title: STATUS_FILTER_TITLE.lifecycle } } : {}),
       },
     },
     ...directory,

@@ -1,0 +1,22 @@
+classDiagram
+    class ComparisonPricing {
+        +number id
+        +number vendor_id
+        +number min
+        +number max
+        +string currency
+        +string model
+        +number price
+        +string unit
+        +string tier
+        +string billing_cycle
+        +number setup_cost
+        +string notes
+    }
+    class StructuredPricingSummary {
+        +ComparisonPricing[] ranges
+        +string primaryModel
+        +boolean hasFreeTier
+        +string classification
+    }
+    StructuredPricingSummary --> ComparisonPricing : contains

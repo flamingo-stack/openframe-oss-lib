@@ -1,0 +1,8 @@
+flowchart TD
+    TenantStart["Start Tenant Enrichment"] --> ResolverAvailable{{"Cluster Resolver Available?"}}
+    ResolverAvailable -->|"Yes"| ResolveCluster["Resolve From Message Tenant"]
+    ResolverAvailable -->|"No"| ResolveCurrent["Read Tenant Provider Context"]
+    ResolveCluster --> SetTenant["Set Enriched Tenant Id"]
+    ResolveCurrent --> SetTenant
+    SetTenant --> CopyMessage["Copy Tenant Id To Message"]
+    CopyMessage --> TenantDone["Tenant Enrichment Complete"]

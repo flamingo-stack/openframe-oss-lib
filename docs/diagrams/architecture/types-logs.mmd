@@ -1,0 +1,9 @@
+flowchart LR
+    Producer["Log Data Producer"] --> Normalized["LogEntry"]
+    Normalized --> ListProps["LogsListProps"]
+    ListProps --> LogList["Logs List Component"]
+    LogList --> SeverityDot["Severity Dot"]
+    SeverityDot --> DotProps["LogSeverityDotProps"]
+    DotProps --> ColorMap["LOG_SEVERITY_COLORS"]
+    DotProps --> LabelMap["LOG_SEVERITY_LABELS"]
+    LogList --> Consumer["User Interaction Consumer"]

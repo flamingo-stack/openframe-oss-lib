@@ -1,0 +1,12 @@
+flowchart TD
+    Transport["NATS or WebSocket delivery"] --> Chunk["ChunkData"]
+    Chunk --> Text["Text content"]
+    Chunk --> Tool["Tool execution"]
+    Chunk --> Approval["Approval workflow"]
+    Chunk --> Metadata["Model and provider metadata"]
+    Chunk --> Opaque["Opaque backend payload"]
+    Text --> Renderer["Chat renderer"]
+    Tool --> ToolState["Tool state and result handling"]
+    Approval --> ApprovalState["Approval state handling"]
+    Metadata --> Attribution["Model attribution"]
+    Opaque --> Decoder["Decoder-specific validation"]

@@ -1,0 +1,9 @@
+flowchart TD
+    Active["Displayed Keys"] --> Retained["Retained Reducers"]
+    Inactive["Inactive Keys"] --> Lru["LRU Candidate"]
+    Lru --> Decision{{"Live Stream"}}
+    Decision -->|"Yes"| Keep["Keep Reducer"]
+    Decision -->|"No"| Park["Park Evicted State"]
+    Park --> Replace["Create Replacement Reducer"]
+    Replace --> Restore["Restore Messages And Stream State"]
+    Restore --> Continue["Continue With New Epoch"]

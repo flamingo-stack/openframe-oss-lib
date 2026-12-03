@@ -31,6 +31,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -46,6 +47,7 @@ class DeviceOsReportFacadeTest {
     @Mock private DeviceOsStateService deviceOsStateService;
     @Mock private OsUpdateService osUpdateService;
     @Mock private DeviceOsPendingUpdateService deviceOsPendingUpdateService;
+    @Mock private OsUpdateDeviceService osUpdateDeviceService;
     @Mock private DeviceOsUpdateHistoryService deviceOsUpdateHistoryService;
     @Mock private DeviceOsUpdateHistoryLogService deviceOsUpdateHistoryLogService;
     @Mock private DeviceOsReportMetrics deviceOsReportMetrics;
@@ -56,6 +58,7 @@ class DeviceOsReportFacadeTest {
     private DeviceOsState deviceOsState;
     private List<OsUpdate> osUpdates;
     private List<DeviceOsPendingUpdate> pendingUpdates;
+    private List<DeviceOsPendingUpdate> storedPendingUpdates;
     private List<DeviceOsUpdateHistoryEntry> historyEntries;
     private List<DeviceOsUpdateHistoryEntry> newHistoryEntries;
 
@@ -68,6 +71,7 @@ class DeviceOsReportFacadeTest {
         deviceOsState = DeviceOsState.builder().tenantId(TENANT_ID).machineId(MACHINE_ID).receivedAt(RECEIVED_AT).build();
         osUpdates = List.of(OsUpdate.builder().identifier("kb-1").build());
         pendingUpdates = List.of(DeviceOsPendingUpdate.builder().identifier("kb-1").build());
+        storedPendingUpdates = List.of(DeviceOsPendingUpdate.builder().id("stored-1").identifier("kb-1").build());
         historyEntries = List.of(
                 DeviceOsUpdateHistoryEntry.builder().identifier("kb-0").build(),
                 DeviceOsUpdateHistoryEntry.builder().identifier("kb-new").build());
@@ -75,13 +79,15 @@ class DeviceOsReportFacadeTest {
     }
 
     @Test
-    void applyReport_readableReportNotOlderThanTheStoredOne_stateThenUpdatesThenPendingUpdatesThenHistoryThenItsLog() {
+    void applyReport_readableReportNotOlderThanTheStoredOne_stateThenUpdatesThenPendingUpdatesThenUpdateDevicesThenHistoryThenItsLog() {
         // setup
         stubParsedReport(true);
         when(deviceOsStateService.saveIfNotOlder(deviceOsState)).thenReturn(true);
+        when(deviceOsPendingUpdateService.replacePendingUpdates(machine, pendingUpdates, historyEntries))
+                .thenReturn(storedPendingUpdates);
         when(deviceOsUpdateHistoryService.saveMissing(machine, historyEntries)).thenReturn(newHistoryEntries);
         InOrder inOrder = inOrder(deviceOsStateService, osUpdateService, deviceOsPendingUpdateService,
-                deviceOsUpdateHistoryService, deviceOsUpdateHistoryLogService);
+                osUpdateDeviceService, deviceOsUpdateHistoryService, deviceOsUpdateHistoryLogService);
 
         // execution
         facade.applyReport(MACHINE_ID, PAYLOAD, RECEIVED_AT);
@@ -89,7 +95,9 @@ class DeviceOsReportFacadeTest {
         // verifications
         inOrder.verify(deviceOsStateService).saveIfNotOlder(deviceOsState);
         inOrder.verify(osUpdateService).saveReported(osUpdates);
-        inOrder.verify(deviceOsPendingUpdateService).replacePendingUpdates(machine, pendingUpdates);
+        inOrder.verify(deviceOsPendingUpdateService).replacePendingUpdates(machine, pendingUpdates, historyEntries);
+        inOrder.verify(osUpdateDeviceService).replaceOsUpdateDevices(
+                machine, deviceOsState, storedPendingUpdates, historyEntries);
         inOrder.verify(deviceOsUpdateHistoryService).saveMissing(machine, historyEntries);
         inOrder.verify(deviceOsUpdateHistoryLogService).logNewEntries(newHistoryEntries);
     }
@@ -120,8 +128,8 @@ class DeviceOsReportFacadeTest {
 
         // verifications
         verify(deviceOsStateService).saveIfNotOlder(deviceOsState);
-        verifyNoInteractions(osUpdateService, deviceOsPendingUpdateService, deviceOsUpdateHistoryService,
-                deviceOsUpdateHistoryLogService);
+        verifyNoInteractions(osUpdateService, deviceOsPendingUpdateService, osUpdateDeviceService,
+                deviceOsUpdateHistoryService, deviceOsUpdateHistoryLogService);
     }
 
     @Test
@@ -129,6 +137,7 @@ class DeviceOsReportFacadeTest {
         // setup
         stubParsedReport(false);
         when(deviceOsStateService.saveIfNotOlder(deviceOsState)).thenReturn(true);
+        when(deviceOsPendingUpdateService.listPendingUpdates(machine)).thenReturn(storedPendingUpdates);
         when(deviceOsUpdateHistoryService.saveMissing(machine, historyEntries)).thenReturn(newHistoryEntries);
 
         // execution
@@ -138,7 +147,24 @@ class DeviceOsReportFacadeTest {
         verify(deviceOsStateService).saveIfNotOlder(deviceOsState);
         verify(deviceOsUpdateHistoryService).saveMissing(machine, historyEntries);
         verify(deviceOsUpdateHistoryLogService).logNewEntries(newHistoryEntries);
-        verifyNoInteractions(osUpdateService, deviceOsPendingUpdateService);
+        verify(deviceOsPendingUpdateService).listPendingUpdates(machine);
+        verifyNoMoreInteractions(deviceOsPendingUpdateService);
+        verifyNoInteractions(osUpdateService);
+    }
+
+    @Test
+    void applyReport_deviceCouldNotReadItsUpdates_updateDevicesReplacedFromTheStoredPendingUpdates() {
+        // setup
+        stubParsedReport(false);
+        when(deviceOsStateService.saveIfNotOlder(deviceOsState)).thenReturn(true);
+        when(deviceOsPendingUpdateService.listPendingUpdates(machine)).thenReturn(storedPendingUpdates);
+
+        // execution
+        facade.applyReport(MACHINE_ID, PAYLOAD, RECEIVED_AT);
+
+        // verifications
+        verify(osUpdateDeviceService).replaceOsUpdateDevices(
+                machine, deviceOsState, storedPendingUpdates, historyEntries);
     }
 
     @Test
@@ -151,11 +177,12 @@ class DeviceOsReportFacadeTest {
 
         // verifications
         verifyNoInteractions(deviceOsReportParser, deviceOsStateService, osUpdateService,
-                deviceOsPendingUpdateService, deviceOsUpdateHistoryService, deviceOsUpdateHistoryLogService);
+                deviceOsPendingUpdateService, osUpdateDeviceService, deviceOsUpdateHistoryService,
+                deviceOsUpdateHistoryLogService);
     }
 
     @ParameterizedTest
-    @EnumSource(value = DeviceStatus.class, names = {"PENDING_DELETION", "DELETED", "ARCHIVED"})
+    @EnumSource(value = DeviceStatus.class, names = {"PENDING_DELETION", "DELETED", "ARCHIVED", "WIPED"})
     void applyReport_machineInAFrozenStatus_ignoredWithoutParsingOrSaving(DeviceStatus frozen) {
         // setup
         machine.setStatus(frozen);
@@ -166,12 +193,13 @@ class DeviceOsReportFacadeTest {
 
         // verifications
         verifyNoInteractions(deviceOsReportParser, deviceOsStateService, osUpdateService,
-                deviceOsPendingUpdateService, deviceOsUpdateHistoryService, deviceOsUpdateHistoryLogService);
+                deviceOsPendingUpdateService, osUpdateDeviceService, deviceOsUpdateHistoryService,
+                deviceOsUpdateHistoryLogService);
     }
 
     @ParameterizedTest
     @EnumSource(value = DeviceStatus.class, mode = EnumSource.Mode.EXCLUDE,
-            names = {"PENDING_DELETION", "DELETED", "ARCHIVED"})
+            names = {"PENDING_DELETION", "DELETED", "ARCHIVED", "WIPED"})
     void applyReport_machineInAnyOtherStatus_reportApplied(DeviceStatus status) {
         // setup
         machine.setStatus(status);
@@ -198,8 +226,8 @@ class DeviceOsReportFacadeTest {
 
         // verifications
         assertThat(ex.getMessage()).isEqualTo("OS report is empty");
-        verifyNoInteractions(deviceOsStateService, osUpdateService,
-                deviceOsPendingUpdateService, deviceOsUpdateHistoryService, deviceOsUpdateHistoryLogService);
+        verifyNoInteractions(deviceOsStateService, osUpdateService, deviceOsPendingUpdateService,
+                osUpdateDeviceService, deviceOsUpdateHistoryService, deviceOsUpdateHistoryLogService);
     }
 
     @Test
@@ -209,7 +237,27 @@ class DeviceOsReportFacadeTest {
         when(deviceOsStateService.saveIfNotOlder(deviceOsState)).thenReturn(true);
         IllegalStateException mongoDown = new IllegalStateException("mongo is down");
         doThrow(mongoDown)
-                .when(deviceOsPendingUpdateService).replacePendingUpdates(machine, pendingUpdates);
+                .when(deviceOsPendingUpdateService).replacePendingUpdates(machine, pendingUpdates, historyEntries);
+
+        // execution
+        IllegalStateException ex = assertThrows(IllegalStateException.class,
+                () -> facade.applyReport(MACHINE_ID, PAYLOAD, RECEIVED_AT));
+
+        // verifications
+        assertThat(ex.getMessage()).isEqualTo("mongo is down");
+        verifyNoInteractions(osUpdateDeviceService, deviceOsUpdateHistoryService, deviceOsUpdateHistoryLogService);
+    }
+
+    @Test
+    void applyReport_updateDevicesFailToSave_failurePassedOnBeforeTheHistory() {
+        // setup
+        stubParsedReport(true);
+        when(deviceOsStateService.saveIfNotOlder(deviceOsState)).thenReturn(true);
+        when(deviceOsPendingUpdateService.replacePendingUpdates(machine, pendingUpdates, historyEntries))
+                .thenReturn(storedPendingUpdates);
+        IllegalStateException mongoDown = new IllegalStateException("mongo is down");
+        doThrow(mongoDown).when(osUpdateDeviceService).replaceOsUpdateDevices(
+                machine, deviceOsState, storedPendingUpdates, historyEntries);
 
         // execution
         IllegalStateException ex = assertThrows(IllegalStateException.class,

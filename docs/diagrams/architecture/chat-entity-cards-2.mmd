@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Message as Chat message
+    participant Loader as ChatCardLoader
+    participant Runtime as Chat runtime
+    participant API as Card API
+    participant Card as Card renderer
+
+    Message->>Loader: Provide ChatRef
+    Loader->>Runtime: Resolve destination and tab policy
+    Loader->>API: Fetch by content reference and id
+    API-->>Loader: Return row, loading state, or failure
+    Loader->>Card: Render skeleton or mapped card
+    Card-->>Runtime: Route primary anchor click
+    Runtime-->>Message: Navigate or close chat panel

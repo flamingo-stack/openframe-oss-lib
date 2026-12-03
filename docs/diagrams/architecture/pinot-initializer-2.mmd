@@ -1,0 +1,20 @@
+flowchart TD
+    Start["Application Ready"] --> Enabled{"Pinot Configuration Enabled?"}
+    Enabled -->|"No"| Skip["Log Disabled and Return"]
+    Enabled -->|"Yes"| ForEach["Process Each PinotConfig"]
+    ForEach --> Load["Load JSON and Resolve Placeholders"]
+    Load --> Compare["Compare Desired and Stored Columns"]
+    Compare --> Schema["Deploy Schema"]
+    Schema --> Realtime["Update or Create Realtime Table"]
+    Realtime --> Offline{"Offline Configuration Present?"}
+    Offline -->|"Yes"| OfflineDeploy["Update or Create Offline Table"]
+    Offline -->|"No"| Reload["Reload Segments"]
+    OfflineDeploy --> Reload
+    Reload --> Changed{"Schema Columns Changed?"}
+    Changed -->|"Yes"| Commit["Best-Effort Force Commit"]
+    Changed -->|"No"| Success["Table Deployment Complete"]
+    Commit --> Success
+    Success --> More{"More Tables?"}
+    More -->|"Yes"| ForEach
+    More -->|"No"| Finish["Log Overall Result"]
+    Skip --> Finish

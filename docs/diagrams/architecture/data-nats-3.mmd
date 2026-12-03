@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant App as "Spring application"
+    participant Listener as "JetStream listener"
+    participant Nats as "NATS JetStream"
+    participant Handler as "Message handler"
+
+    App->>Listener: ApplicationReadyEvent
+    Listener->>Nats: Get durable consumer
+    Nats-->>Listener: Existing consumer or not found
+    Listener->>Nats: Create or update consumer
+    Listener->>Nats: Subscribe with explicit acknowledgements
+    Nats-->>Handler: Push message
+    Handler->>Nats: Ack or allow retry
+    App->>Listener: Shutdown
+    Listener->>Nats: Unsubscribe and drain dispatcher

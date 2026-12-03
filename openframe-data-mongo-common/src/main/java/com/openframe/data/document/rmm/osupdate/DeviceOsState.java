@@ -21,6 +21,9 @@ import java.time.Instant;
         name = "tenant_machine",
         def = "{'tenantId': 1, 'machineId': 1}",
         unique = true)
+@CompoundIndex(
+        name = "tenant_organization",
+        def = "{'tenantId': 1, 'organizationId': 1}")
 public class DeviceOsState implements TenantScoped {
 
     @Id
@@ -32,6 +35,10 @@ public class DeviceOsState implements TenantScoped {
     private String tenantId;
 
     private String machineId;
+
+    // WARNING: the customer of the device as of its last report: a device registered again under another customer
+    // keeps the old one here until it reports.
+    private String organizationId;
 
     private OsPlatform platform;
 

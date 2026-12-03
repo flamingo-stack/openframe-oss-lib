@@ -1,0 +1,10 @@
+flowchart TD
+    Initial["Initial Values"] --> State["Local Form State"]
+    PackageChanges["Package Selection Changes"] --> State
+    ModeChanges["Run Mode Changes"] --> State
+    ScheduleChanges["Schedule Changes"] --> State
+    PolicyChanges["Update Policy Changes"] --> State
+    State --> Scope["Derived Operating System Scope"]
+    Scope --> Picker["Device Picker Slot"]
+    State --> Payload["Submission Payload"]
+    Payload --> SubmitHandler["Host onSubmit Callback"]

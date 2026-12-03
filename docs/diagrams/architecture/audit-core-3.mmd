@@ -1,0 +1,10 @@
+flowchart TD
+    Request["Servlet Request"] --> Security["Spring Security Authorization"]
+    Security --> Decision{{"Access Granted?"}}
+    Decision -->|"Yes"| Controller["Controller or Service"]
+    Decision -->|"No"| Denied["AccessDeniedException"]
+    Denied --> Duplicate{{"Already Recorded?"}}
+    Duplicate -->|"Yes"| Stop["Stop"]
+    Duplicate -->|"No"| Endpoint["Resolve HTTP Method and Route Pattern"]
+    Endpoint --> Refusal["Build Refused Audit Entry"]
+    Refusal --> Record["Record Once"]

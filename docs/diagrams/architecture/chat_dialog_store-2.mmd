@@ -1,0 +1,12 @@
+flowchart TD
+    Entry["Incoming Chat Stream Entry"] --> Source["Apply To Source Side"]
+    Source --> Scan["Scan Entry Chunks"]
+    Scan --> Approval["Tool Approval Response"]
+    Scan --> Tool["Tool Input Or Output"]
+    Scan --> Other["Text, Thinking, Participant, Or Other"]
+    Approval --> OwnGrant{{"Own Row Grant?"}}
+    OwnGrant -->|"Yes"| Grant["Project Tool Chunk To Other Sides"]
+    OwnGrant -->|"No"| Resolution["Compute Approval Resolution"]
+    Resolution --> OtherSides["Project Approval Status To Other Sides"]
+    Tool --> ToolSides["Project Tool Chunk To Other Sides"]
+    Other --> NoProjection["No Cross-Side Projection"]

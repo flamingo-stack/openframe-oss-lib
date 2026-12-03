@@ -94,9 +94,11 @@ declare module '@tanstack/react-table' {
      * If present, the column filters: the header cell survives on tablet and,
      * when there is something to choose from, renders the funnel + dropdown.
      *
-     * An EMPTY `options` list draws no funnel at all — a control that cannot be
-     * opened is worse than no control, and every table in the design shows the
-     * bare label there. Set `pending` for the other empty case, "the options are
+     * With nothing to choose from — `options` and every group of `sections`
+     * empty — no funnel is drawn at all: a control that cannot be opened is
+     * worse than no control, and every table in the design shows the bare
+     * label there. An empty `options` beside a group that has some leaves only
+     * its own group out. Set `pending` for the other empty case, "the options are
      * still loading": that one keeps the funnel, so it does not appear out of
      * nowhere the moment the query answers.
      */
@@ -162,6 +164,11 @@ declare module '@tanstack/react-table' {
      * both layouts (clipped to one line in the grid).
      */
     gridCell?: (context: CellContext<TData, TValue>) => ReactNode;
+    /**
+     * The column's grid cells have a second line (`DataTable.Cell`'s `secondary`): its loading rows draw a second,
+     * shorter bar under the first, so the column is the same shape loading and loaded.
+     */
+    gridSecondLine?: boolean;
     /**
      * What a non-data column is in the grid layout: the selection column (always first, pinned left) or a row-action
      * column (always last, pinned right). Set by `selectionColumn()` / `actionColumn()`, not by hand.

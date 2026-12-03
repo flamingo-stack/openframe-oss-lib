@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Caller as Invitation Query Caller
+    participant Repository as CustomInvitationRepositoryImpl
+    participant Cursor as InvitationPageCursor
+    participant Mongo as MongoTemplate
+    participant Store as MongoDB
+    Caller->>Repository: findOpenInvitationsPage(filter, now, cursor, backward, limit)
+    Repository->>Cursor: parse(cursor)
+    Cursor-->>Repository: Optional cursor position
+    Repository->>Repository: Build criteria, position predicate, sort, and limit
+    Repository->>Mongo: find(query, Invitation.class)
+    Mongo->>Store: Execute invitation query
+    Store-->>Mongo: Matching documents
+    Mongo-->>Repository: Invitation list
+    Repository-->>Caller: Page of invitations

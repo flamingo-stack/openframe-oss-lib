@@ -1,0 +1,8 @@
+flowchart LR
+    PolicyData["Fleet Policy Data"] --> HostCounts["PolicyHostCounts"]
+    HostCounts --> Status["getPolicyStatus"]
+    Status --> TableStatus["getPolicyTableStatus"]
+    HostCounts --> Summary["computePolicySummary"]
+    Summary --> Cards["PolicySummaryCards"]
+    TableStatus --> Row["PolicyTableRow.status"]
+    Row --> Table["Shared Policies Table"]

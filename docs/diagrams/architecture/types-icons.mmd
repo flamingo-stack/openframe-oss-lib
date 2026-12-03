@@ -1,0 +1,5 @@
+flowchart LR
+    Consumer["Frontend Consumer"] --> Props["IconProps Contract"]
+    Props --> Icon["SVG Icon Component"]
+    Icon --> Svg["Rendered SVG Element"]
+    Props -.-> ReactTypes["React SVG Prop Types"]

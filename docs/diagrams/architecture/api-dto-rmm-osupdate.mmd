@@ -1,0 +1,8 @@
+flowchart LR
+    Client["API Client"] --> ApiLayer["API Resolver or Data Fetcher"]
+    ApiLayer --> UpdateInput["OsUpdateFilterInput"]
+    ApiLayer --> VersionInput["OsVersionFilterInput"]
+    UpdateInput --> RmmQuery["RMM Query Layer"]
+    VersionInput --> RmmQuery
+    RmmQuery --> DomainTypes["RMM OS Update Domain Types"]
+    RmmQuery --> Repositories["RMM Repository or Service"]

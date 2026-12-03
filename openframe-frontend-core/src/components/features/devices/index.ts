@@ -42,11 +42,16 @@ export {
   getLegacyDeviceStatusConfig,
 } from './device-status';
 export {
+  agentVersionStatuses,
   ARCHIVE_LIFECYCLE_STATUSES,
+  clientOutdatedFilter,
   DEFAULT_DASHBOARD_STATUSES,
   DEFAULT_DEVICES_LIST_STATUSES,
   DEFAULT_VISIBLE_STATUSES,
   type DefaultVisibleStatus,
+  DEVICE_AGENT_VERSION,
+  DEVICE_AGENT_VERSION_FILTER_SECTION,
+  DEVICE_AGENT_VERSION_OPTIONS,
   DEVICE_CONNECTIVITY,
   DEVICE_CONNECTIVITY_FILTER_SECTION,
   DEVICE_CONNECTIVITY_VALUES,
@@ -54,6 +59,7 @@ export {
   DEVICE_ENRICHMENT_STATUSES,
   DEVICE_FILTER_OUTDATED,
   DEVICE_STATUS,
+  type DeviceAgentVersion,
   type DeviceConnectivity,
   deviceStatusFilterGroups,
   type DeviceStatus,
@@ -67,8 +73,10 @@ export {
   joinStatusFilterValue,
   MANAGED_STATUSES,
   mergeStatusFacets,
+  offersManagedStatus,
   splitStatusFilterValue,
   toUiDeviceStatus,
+  TRASH_STATUSES,
 } from './device-statuses';
 export { DeviceTagsFilterButton } from './device-tags-filter-button';
 export { renderDeviceTypeIcon } from './device-type-icon';
@@ -96,14 +104,8 @@ export {
   IDLE_DEVICES_TOOLBAR,
 } from './devices-panel-view';
 export { DevicesTableBody, type DevicesTableBodyProps, type DevicesTableMetaRow } from './devices-table-body';
-export {
-  type DeviceFilterColumn,
-  type DeviceFilterOption,
-  getDeviceActionsColumn,
-  getDeviceFilterColumns,
-  getDeviceOpenColumn,
-  getDeviceTableColumns,
-} from './devices-table-columns';
+export { type DeviceFilterColumn, type DeviceFilterOption, getDeviceFilterColumns } from './device-filter-options';
+export { getDeviceActionsColumn, getDeviceOpenColumn, getDeviceTableColumns } from './devices-table-columns';
 export {
   type DevicesViewConfig,
   DevicesViewConfigProvider,

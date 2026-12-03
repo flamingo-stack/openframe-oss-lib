@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant History as "History Endpoint"
+    participant Processor as "Historical Processor"
+    participant Live as "Realtime Reducer"
+    participant Merge as "History Merge"
+    participant UI as "Chat UI"
+
+    History->>Processor: Persisted rows and sequence metadata
+    Processor->>Merge: Chronological ChatMessage history
+    Live->>Merge: Realtime and optimistic messages
+    Merge->>Merge: Compare IDs, content, request keys, and watermarks
+    Merge->>UI: Ordered deduplicated thread

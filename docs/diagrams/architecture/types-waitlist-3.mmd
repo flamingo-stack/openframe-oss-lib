@@ -1,0 +1,6 @@
+flowchart TD
+    Start["Receive WaitlistResponse"] --> Check{{"success is true?"}}
+    Check -->|"yes"| Data["Read optional data"]
+    Check -->|"no"| Error["Read optional error"]
+    Data --> EntryView["Render WaitlistEntry"]
+    Error --> FailureView["Render failure state"]

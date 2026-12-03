@@ -1,0 +1,9 @@
+flowchart TD
+    Host["Application Shell"] --> Provider["TimeTrackerProvider"]
+    Provider --> Context["TimeTracker Context"]
+    Context --> Header["TimeTrackerHeaderButton"]
+    Header --> Panel["TimeTrackerPanel"]
+    Data["TimeTrackerData"] --> Provider
+    Clock["useTrackerClock"] --> Header
+    Layout["App Layout Drawer Coordination"] --> Header
+    Portal["Portal Containers"] --> Header

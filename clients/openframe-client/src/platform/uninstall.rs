@@ -577,6 +577,12 @@ pub async fn uninstall_macos(
         }
     }
 
+    if let Some(channel_dir) = Path::new(openframe_common::chat_channel::ENDPOINT).parent() {
+        if let Err(e) = remove_directory_with_retry(channel_dir, 5).await {
+            warn!("Failed to remove chat channel directory: {}", e);
+        }
+    }
+
     remove_orbit_dir(&orbit_dir()).await;
 
     if install_path.exists() {

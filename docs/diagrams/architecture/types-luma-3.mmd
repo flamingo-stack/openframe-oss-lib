@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant User as User
+    participant Dashboard as Events Dashboard
+    participant Query as Event Query Layer
+    participant Service as Event Service
+    participant Card as Event Card
+    User->>Dashboard: Choose filters
+    Dashboard->>Query: Submit EventFilters
+    Query->>Service: Request filtered page
+    Service-->>Query: Return EventsResponse
+    Query-->>Dashboard: Provide events and pagination
+    Dashboard->>Card: Provide EventCardProps
+    User->>Card: Select view action
+    Card-->>Dashboard: Invoke onViewInLuma with LumaEvent

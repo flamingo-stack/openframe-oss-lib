@@ -1,0 +1,9 @@
+flowchart LR
+    Caller["OpenFrame caller"] --> Contract["EmailService contract"]
+    Contract --> Selection{{"openframe.mail.provider"}}
+    Selection -->|"smtp or missing"| SMTP["SmtpEmailService"]
+    Selection -->|"hubspot-api"| HubSpot["HubspotApiEmailService"]
+    SMTP --> MailSender["Spring JavaMailSender"]
+    MailSender --> SMTPServer["Configured SMTP server"]
+    HubSpot --> WebClient["Spring WebClient"]
+    WebClient --> HubSpotAPI["HubSpot single-send API"]

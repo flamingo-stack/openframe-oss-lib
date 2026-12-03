@@ -1,0 +1,7 @@
+flowchart TD
+    Cursor["UserSortKey cursor"] --> HasDate{"Has createdAt?"}
+    HasDate -->|"Yes"| Dated["Older createdAt, same date with lower id, or missing createdAt"]
+    HasDate -->|"No"| Undated["Missing createdAt with lower id"]
+    Dated --> Sort["Sort by createdAt descending and id descending"]
+    Undated --> Sort
+    Sort --> Limit["Apply page limit"]

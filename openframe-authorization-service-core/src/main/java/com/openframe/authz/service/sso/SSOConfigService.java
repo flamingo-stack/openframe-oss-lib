@@ -1,5 +1,6 @@
 package com.openframe.authz.service.sso;
 
+import com.openframe.core.crypto.service.EncryptionContext;
 import com.openframe.core.crypto.service.EncryptionService;
 import com.openframe.core.exception.AuthFlowException;
 import com.openframe.data.document.sso.SSOConfig;
@@ -12,6 +13,7 @@ import org.springframework.util.StringUtils;
 
 import java.util.*;
 
+import static com.openframe.core.crypto.service.SecretPurpose.SSO_CLIENT_SECRET;
 import static com.openframe.core.exception.AuthErrorCode.PASSWORD_LOGIN_DISABLED;
 
 
@@ -53,8 +55,8 @@ public class SSOConfigService {
         SSOConfig cfg = new SSOConfig();
         cfg.setProvider(provider);
         cfg.setClientId(defaults.getDefaultClientId());
-        // Encrypt so downstream decryption works transparently
-        cfg.setClientSecret(encryptionService.encryptClientSecret(defaults.getDefaultClientSecret()));
+        // Built in memory and never stored: the secret stays as configured, no tenant key is involved
+        cfg.setClientSecret(defaults.getDefaultClientSecret());
         cfg.setTeamId(defaults.getDefaultTeamId());
         cfg.setKeyId(defaults.getDefaultKeyId());
         cfg.setEnabled(true);
@@ -138,12 +140,19 @@ public class SSOConfigService {
     }
 
     /**
-     * Get decrypted client secret for SSO configuration
+     * Client secret ready for use: a stored tenant config is decrypted with its tenant's key, a default from
+     * properties comes back as configured
      */
     public String getDecryptedClientSecret(SSOConfig config) {
         if (config.getClientSecret() == null) {
             return null;
         }
-        return encryptionService.decryptClientSecret(config.getClientSecret());
+        if (!(config instanceof SSOPerTenantConfig)) {
+            return config.getClientSecret();
+        }
+        String tenantId = config.getTenantId();
+        String storedSecret = config.getClientSecret();
+        EncryptionContext context = EncryptionContext.forTenant(tenantId, SSO_CLIENT_SECRET);
+        return encryptionService.decrypt(storedSecret, context);
     }
 }

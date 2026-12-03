@@ -1,0 +1,9 @@
+flowchart LR
+    RegistrationPolicy["Registration Email Policy"] --> AddressSource["Stored Blocked Email Address Source"]
+    RegistrationPolicy --> DomainSource["Stored Blocked Email Domain Source"]
+    AddressSource --> AddressRepository["Blocked Email Address Repository"]
+    DomainSource --> DomainRepository["Blocked Email Domain Repository"]
+    AddressRepository --> MongoDB[("MongoDB")]
+    DomainRepository --> MongoDB
+    AddressSource -.-> AddressFallback["Data Access Failure: allow and warn"]
+    DomainSource -.-> DomainFallback["Data Access Failure: allow and warn"]

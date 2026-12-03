@@ -1,0 +1,10 @@
+flowchart TD
+    Start["Register token"] --> Remove["Remove same token from other tenants"]
+    Remove --> Upsert["Upsert token registration"]
+    Upsert --> Decision{{"Unique-index race?"}}
+    Decision -->|"No"| Result["Return whether a row was inserted"]
+    Decision -->|"Yes"| Update["Update the existing token row"]
+    Update --> Matched{{"Existing row matched?"}}
+    Matched -->|"Yes"| Rebound["Return false after re-association"]
+    Matched -->|"No"| Retry["Perform a final upsert"]
+    Retry --> Result

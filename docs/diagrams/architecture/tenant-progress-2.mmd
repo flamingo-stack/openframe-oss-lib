@@ -1,0 +1,8 @@
+sequenceDiagram
+    participant Caller as SaaS-side caller
+    participant Repo as TenantOnboardingProgressRepository
+    participant Mongo as MongoDB
+    Caller->>Repo: findByTenantId(tenantId)
+    Repo->>Mongo: Query tenantId
+    Mongo-->>Repo: Matching document or no result
+    Repo-->>Caller: Optional progress

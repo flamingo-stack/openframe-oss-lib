@@ -43,8 +43,15 @@
     "color": "var(--social-hacker-news)",
     "secondaryColor": "var(--social-hacker-news-mark)"
   },
+  "brand-logos/hibp-logo": {
+    "color": "var(--color-text-primary)"
+  },
   "brand-logos/hubspot": {
     "color": "var(--social-hubspot)"
+  },
+  "brand-logos/hudson-rock-logo": {
+    "color": "var(--social-hudson-rock)",
+    "secondaryColor": "var(--social-hudson-rock-mark)"
   },
   "brand-logos/icypeas-logo": {
     "color": "var(--social-icypeas)",
@@ -71,6 +78,9 @@
   },
   "brand-logos/openai": {
     "color": "var(--color-text-primary)"
+  },
+  "brand-logos/optery-logo": {
+    "color": "var(--social-optery)"
   },
   "brand-logos/plaid": {
     "color": "var(--color-text-primary)"
