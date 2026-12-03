@@ -1,0 +1,7 @@
+flowchart TD
+    Source["Source Part"] --> Citation["Citation Offset"]
+    Citation --> Number["Reading Order Number"]
+    Number --> Chip["Markdown Citation Chip"]
+    Chip --> Target["Citation Detail"]
+    Record["record URI"] --> Link["Record Markdown Link"]
+    Link --> RecordChip["Record Chip"]

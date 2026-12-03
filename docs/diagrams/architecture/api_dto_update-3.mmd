@@ -1,0 +1,21 @@
+classDiagram
+    class ForceClientUpdateRequest {
+        +List~String~ machineId
+    }
+    class ForceToolAgentUpdateRequest {
+        +List~String~ machineIds
+        +String toolAgentId
+    }
+    class ForceToolAgentUpdateAllRequest {
+        +String toolAgentId
+    }
+    ForceClientUpdateRequest ..> Machine : targets one or more
+    ForceToolAgentUpdateRequest ..> Machine : targets explicitly
+    ForceToolAgentUpdateRequest ..> ToolAgent : identifies
+    ForceToolAgentUpdateAllRequest ..> ToolAgent : identifies
+    class Machine {
+        <<external domain entity>>
+    }
+    class ToolAgent {
+        <<external domain entity>>
+    }

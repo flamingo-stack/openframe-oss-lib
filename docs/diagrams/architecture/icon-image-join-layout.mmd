@@ -1,0 +1,18 @@
+flowchart TD
+    Inputs["Host data and callbacks"] --> IconLayer["Icon and image layer"]
+    Inputs --> NavigationLayer["Navigation layer"]
+    Inputs --> PageState["Page state layer"]
+    Inputs --> LayoutLayer["Layout composition layer"]
+    IconLayer --> EntityIcon["EntityIcon"]
+    IconLayer --> ImageCropper["ImageCropper"]
+    NavigationLayer --> BackButton["BackButton"]
+    NavigationLayer --> ColumnBack["Column back slot"]
+    PageState --> DataSync["Page data sync"]
+    LayoutLayer --> PageLayout["PageLayout and TitleBlock"]
+    LayoutLayer --> ListLayout["ListPageLayout"]
+    LayoutLayer --> HeadingLayer["Page and section headings"]
+    LayoutLayer --> Shells["Page shells"]
+    EntityIcon --> Surfaces["Product surfaces"]
+    ImageCropper --> Surfaces
+    PageLayout --> Surfaces
+    ListLayout --> Surfaces

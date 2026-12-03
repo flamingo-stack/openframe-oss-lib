@@ -1,0 +1,10 @@
+flowchart TD
+    Input["Items And Render Callback"] --> LoadingCheck{{"Loading And Empty?"}}
+    LoadingCheck -->|"Yes"| Skeleton["Inert Sortable Skeleton Rows"]
+    LoadingCheck -->|"No"| Rows["Render Rows In DOM Order"]
+    Rows --> Capability{{"Drag And Drop Available?"}}
+    Capability -->|"Yes"| Grip["Render Keyboard And Pointer Drag Grip"]
+    Capability -->|"No"| Moves["Render Touch Up And Down Buttons"]
+    Grip --> Reorder["Sortable List Emits Old And New Index"]
+    Moves --> Reorder
+    Reorder --> Consumer["Consumer Updates Items"]

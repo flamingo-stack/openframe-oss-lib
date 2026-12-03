@@ -1,0 +1,17 @@
+sequenceDiagram
+    participant User as User
+    participant Button as Header Button
+    participant Tracker as Time Tracker Context
+    participant Coordinator as Drawer Coordinator
+    participant Other as Other Layout Panel
+
+    User->>Button: Activate tracker trigger
+    Button->>Tracker: open()
+    Tracker-->>Button: isOpen becomes true
+    Button->>Coordinator: notifyDrawerDidOpen(selfHandle)
+    Coordinator->>Other: close other registered panel
+    Button->>Button: Render tracker popover
+    User->>Other: Open another layout panel
+    Other->>Coordinator: notify drawer opened
+    Coordinator->>Button: Invoke tracker handle close()
+    Button->>Tracker: close()

@@ -1,0 +1,16 @@
+flowchart TD
+    Registry["PLATFORM_DOMAINS registry"] --> Overrides["Environment URL overrides"]
+    Registry --> Production["Production URL resolver"]
+    Registry --> Canonical["Canonical record URL resolver"]
+    Registry --> Hosts["Reverse hostname resolver"]
+    Registry --> Cookies["Production cookie base domains"]
+    Production --> Hosts
+    Production --> Cookies
+    Runtime["Browser, request, and deployment runtime"] --> Deployment["Deployment origin resolver"]
+    Runtime --> Preview["Preview and local predicates"]
+    Runtime --> CookieRuntime["Page cookie-domain resolver"]
+    Registry --> Deployment
+    Registry --> CookieRuntime
+    Hosts --> PlatformURL["URL-to-platform resolver"]
+    HostPrimitives["Host and redirect primitives"] --> Hosts
+    HostPrimitives --> CookieRuntime

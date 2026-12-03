@@ -1,0 +1,11 @@
+flowchart LR
+    EntityData["Entity Data"] --> ReleaseBuilder["Release Prop Builders"]
+    ChatRuntime["Chat Runtime"] --> LinkHook["Entity Card Link Hook"]
+    PlaceholderRuntime["OG Placeholder Hook"] --> PlaceholderHook["Entity Card Placeholder Hook"]
+    ReleaseBuilder --> ReleaseCard["Product Release Card"]
+    LinkHook --> EntityCard["Entity Card Anchor"]
+    PlaceholderHook --> EntityCard["Entity Card Media"]
+    VoteProps["Vote State and Handler"] --> VoteButton["Roadmap Vote Button"]
+    TaskId["ClickUp Custom Item ID"] --> TaskIcon["Task Type Icon"]
+    VoteButton --> RoadmapCard["Roadmap Card"]
+    TaskIcon --> RoadmapCard

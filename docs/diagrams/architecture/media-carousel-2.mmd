@@ -1,0 +1,20 @@
+flowchart TD
+    Start["Render with Media Items"] --> HasMedia{{"Media Provided?"}}
+    HasMedia -->|"No"| Empty["Render Nothing"]
+    HasMedia -->|"Yes"| Clamp["Clamp Effective Index"]
+    Clamp --> Current["Resolve Current Item"]
+    Current --> Type{{"Item Type?"}}
+    Type -->|"Image"| ImageInput["Trim Image URL"]
+    Type -->|"Video or YouTube"| VideoRender["Render Shared Video Component"]
+    ImageInput --> URL{{"URL Available?"}}
+    URL -->|"No"| Missing["Show Missing URL State"]
+    URL -->|"Yes"| Failed{{"URL Previously Failed?"}}
+    Failed -->|"Yes"| Unavailable["Show Unavailable Image State"]
+    Failed -->|"No"| Loading["Show Skeleton Until Image Loads"]
+    Loading --> Image["Render Image"]
+    Image --> Loaded["Reveal Image After onLoad"]
+    VideoRender --> Controls["Render Navigation Controls"]
+    Loaded --> Controls
+    Missing --> Controls
+    Unavailable --> Controls
+    Controls --> End["Render Dots When Needed"]

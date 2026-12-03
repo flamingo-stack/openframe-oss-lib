@@ -1,0 +1,20 @@
+sequenceDiagram
+    participant Boot as Spring Boot
+    participant Config as LokiConfig
+    participant Props as LokiProperties
+    participant Factory as Client Factory
+    participant Loki as Loki Gateway
+
+    Boot->>Props: Bind openframe.loki properties
+    Boot->>Config: Evaluate conditional configuration
+    alt Loki disabled
+        Config-->>Boot: No Loki beans
+    else Loki enabled
+        Config->>Factory: Create general client with readTimeout
+        Factory->>Props: Read URL and limits
+        Factory->>Factory: Validate URL and build HTTP settings
+        Factory-->>Boot: Register LokiClient
+        Config->>Factory: Create event client with toolEventReadTimeout
+        Factory-->>Boot: Register LokiLogEventRepository
+        Loki-->>Factory: Serve client requests at configured URL
+    end

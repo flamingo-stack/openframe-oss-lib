@@ -1,0 +1,8 @@
+flowchart LR
+    Request["Sequence Name"] --> Query["name = sequenceName"]
+    Query --> Scope["Add Current Tenant Scope"]
+    Scope --> Atomic["findAndModify: increment value"]
+    Atomic --> Existing["Existing Tenant Sequence"]
+    Atomic --> NewDocument["Upsert Tenant Sequence"]
+    Existing --> Result["Return New Value"]
+    NewDocument --> Result

@@ -1,0 +1,6 @@
+flowchart TD
+    Storage["JSONB Related Content"] --> ContentRef["ContentRef"]
+    ContentRef --> EntityRails["Related Content Rails"]
+    ContentRef --> ChatTypes["Chat Type Re-exports"]
+    SuggestionService["Related Content Suggestion Service"] --> ContentRefReason["ContentRefWithReason"]
+    ContentRefReason --> EntityRails

@@ -1,0 +1,40 @@
+classDiagram
+    class CreateInvitationRequest {
+        +String email
+        +List~Role~ roles
+    }
+    class InvitationFilterInput {
+        +List~InvitationStatus~ statuses
+        +List~UserRole~ roles
+        +Boolean expiredOnly()
+    }
+    class InvitationIdInput {
+        +String id
+    }
+    class InviteUsersInput {
+        +List~String~ emails
+    }
+    class UpdateInvitationStatusRequest {
+        +InvitationStatus status
+    }
+    class InvitationResponse {
+        +String id
+        +String email
+        +List~Role~ roles
+        +Instant createdAt
+        +Instant expiresAt
+        +InvitationStatus status
+    }
+    class InvitationPageResponse {
+        +PageResponse~InvitationResponse~ page
+    }
+    class InviteUsersPayload {
+        +List~GenericEdge~InvitationResponse~~ invitationEdges
+        +List~MutationError~ userErrors
+    }
+    CreateInvitationRequest --> InvitationResponse : creates
+    InviteUsersInput --> InviteUsersPayload : produces
+    InvitationPageResponse o-- InvitationResponse : contains
+    InviteUsersPayload o-- InvitationResponse : edges
+    InvitationFilterInput --> InvitationResponse : filters
+    UpdateInvitationStatusRequest --> InvitationResponse : updates

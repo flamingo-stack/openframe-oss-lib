@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Writer as Storage Writer
+    participant Event as Custom Event
+    participant Decoder as Event Decoder
+    participant Listener as Storage Listener
+    Writer->>Event: Dispatch localStorageUpdate with detail
+    Event->>Decoder: Deliver Event
+    Decoder->>Decoder: Validate key and newValue
+    alt Payload is valid
+        Decoder-->>Listener: LocalStorageUpdateDetail
+        Listener->>Listener: Apply key-specific state update
+    else Payload is invalid
+        Decoder-->>Listener: null
+        Listener->>Listener: Ignore malformed event
+    end

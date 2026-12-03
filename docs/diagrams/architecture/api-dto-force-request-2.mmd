@@ -1,0 +1,21 @@
+classDiagram
+    class ForceClientFeatureFlagsRequest {
+        +List~String~ machineIds
+    }
+    class ForceClientUninstallRequest {
+        +List~String~ machineIds
+    }
+    class ForceClientUpdateRequest {
+        +List~String~ machineIds
+    }
+    class ForceToolInstallationAllRequest {
+        +String toolAgentId
+    }
+    class ForceToolReinstallationRequest {
+        +List~String~ machineIds
+        +String toolAgentId
+    }
+    class ForceToolUpdateRequest {
+        +List~String~ machineIds
+        +String toolAgentId
+    }

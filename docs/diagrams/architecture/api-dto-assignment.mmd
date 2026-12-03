@@ -1,0 +1,4 @@
+flowchart LR
+    AssignmentDomain["Assignment Data Model"] -->|"AssignmentTargetType"| AssignedItemCount["AssignedItemCount DTO"]
+    AssignedItemCount --> ApiService["API Service Layer"]
+    ApiService --> ApiConsumer["API Consumer"]

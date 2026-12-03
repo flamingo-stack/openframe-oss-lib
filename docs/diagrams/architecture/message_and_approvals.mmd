@@ -1,0 +1,11 @@
+stateDiagram-v2
+    [*] --> InputAvailable
+    InputAvailable --> ApprovalRequested: approval request
+    InputAvailable --> OutputAvailable: tool runs
+    ApprovalRequested --> ApprovalResponded: user decision
+    ApprovalResponded --> OutputAvailable: approved
+    ApprovalResponded --> OutputDenied: rejected
+    OutputAvailable --> [*]
+    OutputDenied --> [*]
+    InputAvailable --> OutputError: input failure
+    ApprovalResponded --> OutputError: execution failure

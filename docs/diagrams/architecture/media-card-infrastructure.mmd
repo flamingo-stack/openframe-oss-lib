@@ -1,0 +1,9 @@
+flowchart LR
+    Host["Host Media Card"] --> Captions["Caption URL Utilities"]
+    Host --> HitLayer["Card Hit Layer"]
+    Host --> Strip["Cards Strip Engine"]
+    Captions --> Runtime["Runtime Endpoints"]
+    Captions --> CaptionRoute["Captions API Route"]
+    Strip --> Hooks["Viewport and Marquee Hooks"]
+    Strip --> DesignSystem["Buttons and Layout Primitives"]
+    HitLayer --> Navigation["Link or Button Interaction"]

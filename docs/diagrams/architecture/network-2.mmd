@@ -1,0 +1,11 @@
+stateDiagram-v2
+    [*] --> connecting
+    connecting --> connected
+    connecting --> error
+    connected --> disconnected
+    connected --> closed
+    disconnected --> reconnecting
+    reconnecting --> connected
+    reconnecting --> error
+    error --> reconnecting
+    error --> closed

@@ -1,0 +1,11 @@
+flowchart TD
+    Filters["Product Release Filters"] --> Selection["Platform, Tags, Version, Type, Status"]
+    Filters --> Search["Search And Breaking-Change Criteria"]
+    Filters --> Paging["Limit, Offset, And IDs"]
+    Selection --> Query["Release List Query"]
+    Search --> Query
+    Paging --> Query
+    Query --> Response["Product Release List Response"]
+    Response --> Items["Product Release Array"]
+    Response --> Count["Count"]
+    Response --> Sync["Optional Data Sync Metadata"]

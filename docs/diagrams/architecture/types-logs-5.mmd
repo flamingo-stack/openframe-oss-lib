@@ -1,0 +1,5 @@
+flowchart LR
+    ToolTypes["Sibling Tool Types"] --> LogEntry["LogEntry"]
+    LogEntry --> LogsProps["LogsListProps"]
+    LogsProps --> Frontend["Frontend Feature or Component"]
+    SeverityTypes["LogSeverity and Display Maps"] --> Frontend

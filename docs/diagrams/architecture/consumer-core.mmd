@@ -1,0 +1,9 @@
+flowchart LR
+    Client["OpenFrame Client"] --> Context["JetStream Context"]
+    Context --> Stream["JetStream Stream"]
+    Stream --> ConsumerCore["Consumer Core"]
+    ConsumerCore --> Push["Push Consumer API"]
+    ConsumerCore --> Pull["Pull Consumer API"]
+    ConsumerCore --> Server["JetStream Server"]
+    Server --> State["Consumer State and Statistics"]
+    State --> ConsumerCore

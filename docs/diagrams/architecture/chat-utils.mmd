@@ -1,0 +1,12 @@
+flowchart LR
+    Protocol["Chat Protocol And Wire Types"] --> Utils["Chat Utils"]
+    Runtime["Chat Runtime And Host Callbacks"] --> Utils
+    Utils --> Thread["Thread State And History"]
+    Utils --> Navigation["Cards, Chips, And Links"]
+    Utils --> Attachments["Attachment Composer"]
+    Utils --> Presentation["Chat Presentation"]
+    Thread --> ChatUI["Chat Components"]
+    Navigation --> ChatUI
+    Attachments --> ChatUI
+    Presentation --> ChatUI
+    Utils --> Services["SSE, GraphQL, NATS, And Upload Services"]

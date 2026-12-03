@@ -1,0 +1,7 @@
+flowchart LR
+    ServiceCore["openframe-api-service-core"] --> AuditDTO["Api Dto Audit"]
+    AuditDTO --> JavaTime["java.time.LocalDate and Instant"]
+    AuditDTO --> Collections["java.util.List"]
+    AuditDTO --> Lombok["Lombok DTO Annotations"]
+    AuditDTO --> Shared["openframe-api-lib: SortDirection"]
+    AuditDTO --> SortField["Local LogSortField"]

@@ -1,0 +1,7 @@
+flowchart TD
+    TeamData["Team Data"] --> Founder["Founder: Team Member or null"]
+    TeamData --> SectionList["Sections: Team Section array"]
+    SectionList --> Section["Team Section"]
+    Section --> SectionIdentity["Key, title, department"]
+    Section --> Ordering["Display order"]
+    Section --> SectionMembers["Members: Team Member array"]

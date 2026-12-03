@@ -1,0 +1,32 @@
+classDiagram
+    class PackageSearchResult {
+        List~PackageSearchHit~ hits
+        Integer total
+        boolean hasMore
+    }
+    class PackageSearchHit {
+        PackageSearchItem item
+        String cursor
+    }
+    class PackageDetails {
+        String id
+        PackageManagerType packageManager
+        String name
+        String description
+        String publisher
+        String homepage
+        String iconUrl
+        String license
+        String installCommand
+        BrewPackageType packageType
+        Integer popularity
+        List~String~ tags
+        List~PackageVersion~ versions
+    }
+    class PackageVersion {
+        String version
+        Instant releasedAt
+        Boolean prerelease
+    }
+    PackageSearchResult --> PackageSearchHit
+    PackageDetails --> PackageVersion

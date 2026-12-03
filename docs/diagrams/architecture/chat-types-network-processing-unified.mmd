@@ -1,0 +1,10 @@
+flowchart LR
+    Guide["Guide SSE Adapter"] --> Network["Network Contracts"]
+    Mingo["Mingo NATS Adapter"] --> Network
+    Network --> Chunks["ChunkData"]
+    Chunks --> Processing["Processing Contracts"]
+    Processing --> Messages["Processed Chat Messages"]
+    Guide --> Unified["UnifiedChatState"]
+    Mingo --> Unified
+    Messages --> Unified
+    Unified --> Shell["Chat Shell And Embedders"]

@@ -1,0 +1,11 @@
+flowchart TD
+    Input["Host data and configuration"] --> AuthorInput["Author profile"]
+    Input --> QuoteInput["Quote records"]
+    Input --> ContactInput["CTA copy and form overrides"]
+    AuthorInput --> AuthorView["Author detail view"]
+    QuoteInput --> Panel["Entity quotes panel"]
+    QuoteInput --> StripView["Quote cards strip"]
+    ContactInput --> ShareView["Share experience section"]
+    AuthorView --> Slot["Authored content slot"]
+    StripView --> CaseStudy["Case study destination"]
+    ShareView --> Submission["Contact form submission"]

@@ -1,0 +1,7 @@
+sequenceDiagram
+    participant UI as Chat UI
+    participant API as Chat API Client
+    participant Store as Dialog State
+    UI->>API: Create dialog with optional name and metadata
+    API-->>Store: DialogCreateResponse
+    Store-->>UI: Render dialog id, name, and createdAt

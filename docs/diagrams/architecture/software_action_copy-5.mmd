@@ -1,0 +1,28 @@
+classDiagram
+    class SoftwareActionCopy {
+        +string verb
+        +string formTitle
+        +string runLabel
+        +string scheduleLabel
+        +RadioGroupBlockOption[] modes
+        +string started
+        +string scheduled
+        +string failed
+        +string detailTitle
+        +string logsHeading
+    }
+    class SoftwareActionKind {
+        <<union>>
+        INSTALL
+        UPDATE
+    }
+    class ActionCatalog {
+        +SoftwareActionCopy INSTALL
+        +SoftwareActionCopy UPDATE
+    }
+    class ActionLookup {
+        +softwareActionCopy(action: string) SoftwareActionCopy
+    }
+    ActionCatalog --> SoftwareActionCopy : contains
+    ActionLookup --> ActionCatalog : reads
+    ActionLookup ..> SoftwareActionKind : validates keys against

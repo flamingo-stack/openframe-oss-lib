@@ -1,0 +1,15 @@
+flowchart TD
+    Connect["Establish transport"] --> Status["Track connection status"]
+    Status --> Receive["Receive NATS or WebSocket message"]
+    Receive --> Envelope["Read message envelope"]
+    Envelope --> Decode["Decode ChunkData"]
+    Decode --> Buffer["Buffer with message type when required"]
+    Buffer --> Process["Process ordered chunks"]
+    Process --> Render["Update chat state and render output"]
+    Process --> Gap{{"Sequence gap detected?"}}
+    Gap -->|"No"| Render
+    Gap -->|"Yes"| Fetch["Fetch chunks from sequence"]
+    Fetch --> Merge["Merge recovered chunks"]
+    Merge --> Process
+    Status -->|"Failure"| Retry["Apply retry and reconnect configuration"]
+    Retry --> Connect

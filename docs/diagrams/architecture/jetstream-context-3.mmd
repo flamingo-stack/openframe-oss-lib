@@ -1,0 +1,14 @@
+flowchart TD
+    Start["Publish Request"] --> Validate["Validate Subject"]
+    Validate --> Size["Check Payload and Header Size"]
+    Size --> Permit{"Ack Permit Available?"}
+    Permit -->|"No, backpressure enabled"| Wait["Wait for Permit"]
+    Permit -->|"No, backpressure disabled"| Reject["Return MaxAckPending"]
+    Permit -->|"Yes"| Send["Send Request with Reply Inbox"]
+    Wait --> Send
+    Send --> Future["Return PublishAckFuture"]
+    Future --> Await{"Future Awaited?"}
+    Await -->|"Yes"| Parse["Parse PublishAck"]
+    Await -->|"No, Future Dropped"| Background["Background Acker Waits"]
+    Parse --> Release["Release Permit"]
+    Background --> Release

@@ -1,0 +1,8 @@
+flowchart TD
+    Message["JetStream Message"] --> Header{{"Operation Header?"}}
+    Header -->|"PUT"| Put["Entry: Put"]
+    Header -->|"DEL"| Delete["Entry: Delete"]
+    Header -->|"PURGE"| Purge["Entry: Purge"]
+    Header -->|"No Header"| Default["Entry: Put"]
+    Marker["JetStream Marker Reason"] --> Delete
+    Marker --> Purge

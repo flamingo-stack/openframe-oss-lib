@@ -1,0 +1,8 @@
+flowchart TD
+    Host["Chat entity content"] --> HasCard{{"Card has a footer?"}}
+    HasCard -->|"Yes"| CardHook["useChatCardDisclosure"]
+    CardHook --> Footer["Footer action"]
+    CardHook --> Below["Panel below card"]
+    HasCard -->|"No"| Row["ChatCardDisclosureRow"]
+    Row --> RowAction["Standalone action row"]
+    Row --> RowPanel["Panel below row"]

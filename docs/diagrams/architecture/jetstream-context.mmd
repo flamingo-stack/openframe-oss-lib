@@ -1,0 +1,14 @@
+flowchart TD
+    App["OpenFrame Client or Rust Application"] --> Init["JetStream Initialization"]
+    Init --> Context["Jetstream Context"]
+    Context --> Client["NATS Client Transport"]
+    Context --> Stream["Stream Management"]
+    Context --> Consumer["Consumer Management"]
+    Context --> Publish["Publish and Acknowledgement"]
+    Context --> KV["Key-Value Store"]
+    Context --> ObjectStore["Object Store"]
+    Stream --> Server["JetStream Server API"]
+    Consumer --> Server
+    Publish --> Server
+    KV --> Server
+    ObjectStore --> Server

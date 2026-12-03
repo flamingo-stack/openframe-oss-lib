@@ -1,0 +1,19 @@
+flowchart TD
+    Properties["Job Properties"] --> AutoConfig["Event Jobs Auto-Configuration"]
+    AutoConfig --> Lock["Distributed Event Job Lock"]
+    AutoConfig --> Ticker["Event Job Ticker"]
+    AutoConfig --> Backfill["Backfill Configuration"]
+    AutoConfig --> Reconcile["Reconciliation Configuration"]
+    AutoConfig --> Projection["Projection Task Configuration"]
+    Backfill --> BackfillJob["Event Backfill Job"]
+    Reconcile --> ReconcileJob["Reconciliation Job"]
+    Projection --> ProjectionJob["Projection Task Job"]
+    BackfillJob --> EventService["Event Job Service"]
+    ReconcileJob --> EventService
+    ProjectionJob --> TaskService["Projection Task Service"]
+    EventService --> EventRuns[("Event Job Runs")]
+    TaskService --> ProjectionRuns[("Projection Task Runs")]
+    BackfillJob --> Publisher["Published Aggregate Publisher"]
+    ReconcileJob --> Registry["Aggregate Spec Registry"]
+    ProjectionJob --> Registry
+    Publisher --> Outbox[("Publishing Outbox")]

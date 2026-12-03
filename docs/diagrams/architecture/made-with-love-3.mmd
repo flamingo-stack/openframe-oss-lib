@@ -1,0 +1,13 @@
+flowchart TD
+    Start["Render Made With Love"] --> ReadProps["Read props and defaults"]
+    ReadProps --> SelectSize["Select size configuration"]
+    SelectSize --> ResolveUrl["Resolve Flamingo URL"]
+    ResolveUrl --> InitialRender["Render attribution link and mark"]
+    InitialRender --> Measure["Measure viewport after mount"]
+    Measure --> MobileCheck{{"Viewport below 640 pixels?"}}
+    MobileCheck -->|"Yes"| MobileStyles["Use mobile typography"]
+    MobileCheck -->|"No"| DesktopStyles["Use desktop typography"]
+    MobileStyles --> Visibility["Apply mobile visibility option"]
+    DesktopStyles --> Visibility
+    Visibility --> Resize["Respond to later resize events"]
+    Resize --> Measure

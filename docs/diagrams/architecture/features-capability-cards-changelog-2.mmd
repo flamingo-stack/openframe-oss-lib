@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Host as "Host Application"
+    participant Explorer as "Capability Explorer"
+    participant Screen as "Screen Renderer"
+    participant Strip as "Cards Strip"
+    participant Caption as "Caption Utilities"
+
+    Host->>Explorer: Provide items, labels, activeId, and callbacks
+    Explorer->>Screen: Render active item with compact flag
+    Screen-->>Explorer: Return product-screen React node
+    Explorer-->>Host: Emit selected item through onActiveChange
+    Host->>Strip: Provide cards or renderCard function
+    Strip->>Caption: Resolve caption URLs when a card requests them
+    Caption-->>Strip: Return main and highlight track URLs

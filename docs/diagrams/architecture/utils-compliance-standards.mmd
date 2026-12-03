@@ -1,0 +1,8 @@
+flowchart LR
+    Consumer["Frontend consumer"] --> Catalog["COMPLIANCE_STANDARDS"]
+    Consumer --> Resolver["complianceStandardForName()"]
+    Resolver --> Fold["foldStandardName()"]
+    Resolver --> Match["standardForFolded()"]
+    Match --> Catalog
+    Catalog --> Metadata["ComplianceStandard metadata"]
+    Metadata --> Badge["Badge or framework presentation"]

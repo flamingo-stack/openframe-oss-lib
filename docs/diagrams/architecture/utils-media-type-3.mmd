@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Caller as "Uploader or Consumer"
+    participant Utility as "Utils Media Type"
+    participant BlobApi as "Blob or FileReader"
+    participant Crypto as "Web Crypto"
+    Caller->>Utility: "Request fileContentKey(file)"
+    Utility->>BlobApi: "Read file bytes"
+    BlobApi-->>Utility: "ArrayBuffer"
+    Utility->>Crypto: "Digest SHA-256"
+    Crypto-->>Utility: "Digest bytes"
+    Utility-->>Caller: "Lower-case hexadecimal key"

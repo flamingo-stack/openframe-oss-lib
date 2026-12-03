@@ -1,0 +1,6 @@
+flowchart LR
+    Event["Authentication or profile event"] --> Method["Repository method"]
+    Method --> Selector["Build identity-based query"]
+    Selector --> Fields["Build partial field update"]
+    Fields --> UpdateFirst["MongoTemplate.updateFirst"]
+    UpdateFirst --> Document["AuthUser document"]

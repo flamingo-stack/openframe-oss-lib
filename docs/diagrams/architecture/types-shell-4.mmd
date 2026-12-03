@@ -1,0 +1,7 @@
+flowchart TD
+    Start["Receive ShellType"] --> Search["Search SHELL_TYPES by id"]
+    Search --> Found{{"Definition found?"}}
+    Found -->|"Yes"| Return["Use id, label, value, and icon"]
+    Found -->|"No"| Invalid["Handle invalid external input"]
+    Return --> Render["Render or pass metadata to a feature"]
+    Invalid --> Fallback["Use feature-specific fallback"]

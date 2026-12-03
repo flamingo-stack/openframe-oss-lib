@@ -1,0 +1,6 @@
+flowchart TD
+    Caller["API Consumer"] --> Controller["API Controller or Data Fetcher"]
+    Controller --> Request["Api Dto Force Request"]
+    Request --> Service["Force Operation Service"]
+    Service --> Delivery["Client or Tool Delivery Workflow"]
+    Delivery --> Target["Machine or Tool Agent"]

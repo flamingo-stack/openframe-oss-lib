@@ -1,0 +1,8 @@
+flowchart LR
+    IdentityProvider["Identity Provider"] --> AuthImplementation["Authentication Implementation"]
+    AuthImplementation --> AuthContext["Auth Context"]
+    AuthContext --> AuthContextType["AuthContextType"]
+    AuthContextType --> AuthConsumer["Frontend Consumer"]
+    AuthImplementation --> JWTClaims["JWTClaims"]
+    JWTClaims --> AuthUser["AuthUser"]
+    AuthUser --> AuthContext

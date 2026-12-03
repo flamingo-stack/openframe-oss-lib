@@ -1,0 +1,8 @@
+flowchart LR
+    ExternalData["Integrated Tool Timestamp"] --> Debezium["Debezium CDC"]
+    Debezium --> EventPipeline["Stream Event Pipeline"]
+    EventPipeline --> TimestampParser["TimestampParser"]
+    TimestampParser --> ParsedTime["Optional Epoch Milliseconds"]
+    TimestampParser --> InvalidTime["Empty Optional and Warning"]
+    ParsedTime --> Downstream["Event Enrichment or Handling"]
+    InvalidTime --> Downstream

@@ -1,0 +1,12 @@
+flowchart TD
+    Start["Article Request"] --> Choice{{"Create or update?"}}
+    Choice -->|"Create"| Create["CreateArticleInput"]
+    Choice -->|"Update"| Update["UpdateArticleInput"]
+    Create --> ValidateCreate["Require name and validate collection limits"]
+    Update --> ValidateUpdate["Require id and validate collection limits"]
+    ValidateCreate --> Persist["Apply article mutation"]
+    ValidateUpdate --> Persist
+    Persist --> Attachments{{"Staged attachments supplied?"}}
+    Attachments -->|"Yes"| Link["Associate temporary attachments"]
+    Attachments -->|"No"| Complete["Complete article operation"]
+    Link --> Complete

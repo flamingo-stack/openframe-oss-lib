@@ -1,0 +1,9 @@
+flowchart TD
+    Input["URL and loaded platform rows"] --> Parse{{"URL parses?"}}
+    Parse -->|"No"| Null["Return null"]
+    Parse -->|"Yes"| Rows["Inspect each platform row"]
+    Rows --> Match{{"Primary or alternate host matches?"}}
+    Match -->|"Yes"| Name["Return platform.name"]
+    Match -->|"No"| More{{"More rows?"}}
+    More -->|"Yes"| Rows
+    More -->|"No"| Website["Return website"]

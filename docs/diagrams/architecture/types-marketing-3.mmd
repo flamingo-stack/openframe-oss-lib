@@ -1,0 +1,8 @@
+flowchart LR
+    Campaign["Marketing Campaign"] --> Content["AI Content"]
+    Campaign --> Media["AI Media"]
+    Content --> Selection["Selected for Publish"]
+    Media --> Attachment["Attached to Selected Post"]
+    Attachment --> Publication["Publication Workflow"]
+    Selection --> Publication
+    Media --> Asset["Stored Asset and Thumbnail"]

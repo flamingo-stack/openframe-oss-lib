@@ -1,0 +1,7 @@
+flowchart LR
+    ChatParts["Flat Chat Source Parts"] --> Grouping["Utils Source Grouping"]
+    RecordLink["Record Link Parser"] --> Grouping
+    SourceIcons["Source Table Mapping and Labels"] --> Grouping
+    Grouping --> SourceStrip["Source Strip Chips"]
+    Grouping --> CitationText["Compact Citation Text"]
+    Grouping --> ServerPolicy["Server Retrieval Policy"]

@@ -1,0 +1,13 @@
+flowchart LR
+    Host["Chat Thread Host"] --> Store["Chat Dialog Store"]
+    Store --> Registry["Reducer Registry"]
+    Registry --> ReducerA["Reducer: Dialog A, Main"]
+    Registry --> ReducerB["Reducer: Dialog A, Alternate"]
+    Registry --> ReducerC["Reducer: Dialog B, Main"]
+    ReducerA --> StateA["Immutable Chat Snapshot"]
+    ReducerB --> StateB["Immutable Chat Snapshot"]
+    ReducerC --> StateC["Immutable Chat Snapshot"]
+    Store --> Lru["LRU And Retention Policy"]
+    Store --> Subscribers["External Store Subscribers"]
+    ReducerA -.->|"Approval And Tool Projection"| ReducerB
+    ReducerB -.->|"Approval And Tool Projection"| ReducerA

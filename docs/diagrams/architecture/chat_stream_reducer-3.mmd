@@ -1,0 +1,19 @@
+sequenceDiagram
+    participant Host as Host Adapter
+    participant Reducer as Chat Stream Reducer
+    participant Gate as Sequence Gate
+    participant Writer as Wire Accumulator
+    participant Store as Dialog Store
+
+    Host->>Reducer: pushOptimisticSend(text, attachments)
+    Reducer->>Store: onChange()
+    Host->>Reducer: apply(entry)
+    Reducer->>Gate: Check entry sequence
+    Gate-->>Reducer: Accept unseen entry
+    Reducer->>Writer: Apply start and content chunks
+    Writer-->>Reducer: Updated message collection
+    Reducer->>Store: onChange()
+    Reducer-->>Host: state snapshot
+    Host->>Reducer: apply(replayed entry)
+    Reducer->>Gate: Check sequence again
+    Gate-->>Reducer: Drop already applied entry

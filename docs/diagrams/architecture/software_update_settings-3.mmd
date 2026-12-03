@@ -1,0 +1,6 @@
+flowchart TD
+    Start["Open update settings"] --> Notifications{{"User notifications available?"}}
+    Notifications -->|"Yes"| Standard["Wait, seven-day deadline, five-minute countdown"]
+    Notifications -->|"No"| Force["Force update, no finite deadline"]
+    Standard --> Result["Return complete settings value"]
+    Force --> Result

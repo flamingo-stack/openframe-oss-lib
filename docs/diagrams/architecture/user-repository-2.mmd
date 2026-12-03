@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Store as "User persistence"
+    participant Spec as "UserAggregateSpec"
+    participant Bus as "Publication pipeline"
+    participant Projection as "Ticket user projection"
+    participant View as "TicketUserView"
+
+    Store->>Spec: User changed
+    Spec->>Spec: Map id and names to UserEvent
+    Spec->>Bus: Publish users event
+    Bus->>Projection: Apply UserEvent
+    Projection->>View: Reconcile ticket user fields

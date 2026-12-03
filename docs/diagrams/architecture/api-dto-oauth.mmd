@@ -1,0 +1,12 @@
+flowchart LR
+    Client["OAuth Client"] --> Transport["API Transport Layer"]
+    Transport --> Requests["OAuth Request DTOs"]
+    Requests --> Services["OAuth and Social Auth Services"]
+    Services --> Responses["OAuth Response DTOs"]
+    Responses --> Transport
+    Transport --> Client
+
+    Requests --> Google["GoogleTokenRequest"]
+    Requests --> Social["SocialAuthRequest"]
+    Responses --> Authorization["AuthorizationResponse"]
+    Responses --> Token["TokenResponse"]

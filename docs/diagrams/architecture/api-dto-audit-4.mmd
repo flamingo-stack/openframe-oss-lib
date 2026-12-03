@@ -1,0 +1,6 @@
+flowchart LR
+    Input["LogSortInput"] --> Field["LogSortField"]
+    Input --> Direction["SortDirection"]
+    Field --> Order["Ordering Criteria"]
+    Direction --> Order
+    Order --> Query["Audit Log Query"]

@@ -1,0 +1,10 @@
+flowchart TD
+    Unknown["Unknown API Row"] --> Entry["cardEntry<Row>"]
+    Entry --> Decoder["decode(row)"]
+    Decoder --> Typed["Concrete Row"]
+    Typed --> Branch["Entry render(row, context)"]
+    Branch --> Component["Card Component"]
+    Context["RelatedCardContext"] --> Branch
+    Size["Card Size"] --> Skeleton["Entry skeleton"]
+    Extras["Host Extras"] --> Skeleton
+    Skeleton --> Loading["Loading Card"]

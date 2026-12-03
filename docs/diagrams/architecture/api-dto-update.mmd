@@ -1,0 +1,10 @@
+flowchart LR
+    Client["API Client"] --> Boundary["API Input Boundary"]
+    Boundary --> ClientUpdate["ForceClientUpdateRequest"]
+    Boundary --> AgentUpdate["ForceToolAgentUpdateRequest"]
+    Boundary --> AgentUpdateAll["ForceToolAgentUpdateAllRequest"]
+    ClientUpdate --> MachineSelection["Machine Selection"]
+    AgentUpdate --> MachineSelection
+    AgentUpdateAll --> AgentSelection["Tool Agent Selection"]
+    MachineSelection --> UpdateFlow["Update Orchestration"]
+    AgentSelection --> UpdateFlow

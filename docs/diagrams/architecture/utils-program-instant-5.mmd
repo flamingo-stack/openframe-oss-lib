@@ -1,0 +1,8 @@
+flowchart TD
+    Api["API Or Host Row"] --> Normalize["programStr() normalizes fields"]
+    Normalize --> Resolve["programDateInstant() resolves display state"]
+    Resolve --> Timing["webinarTiming() preserves scheduling fields"]
+    Timing --> Dispatch["programMetaLine() dispatches by kind"]
+    Dispatch --> Injected["Injected formatters produce strings"]
+    Injected --> Filter["Remove null and empty parts"]
+    Filter --> Render["Render date, metadata, and audience"]

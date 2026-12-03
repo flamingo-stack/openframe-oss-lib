@@ -1,0 +1,17 @@
+sequenceDiagram
+    participant User
+    participant Form as ScheduleFormFields
+    participant Timing as ScheduleTimingFields
+    participant Scripts as ScheduleScriptsField
+    participant Host as Host Form
+
+    User->>Form: Enter schedule name and note
+    User->>Form: Choose trigger and platforms
+    User->>Timing: Pick date, time, timezone, and recurrence
+    User->>Scripts: Search for a script
+    Scripts->>Host: Request host-owned search results
+    Host-->>Scripts: Return script options
+    User->>Scripts: Select script and configure row
+    User->>Scripts: Add or reorder script rows
+    User->>Host: Submit schedule
+    Host->>Host: Validate and persist form data

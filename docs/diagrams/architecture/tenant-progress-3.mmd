@@ -1,0 +1,8 @@
+flowchart TD
+    Start["Onboarding service needs tenant progress"] --> Input["Receive explicit tenantId"]
+    Input --> Lookup["Call findByTenantId"]
+    Lookup --> Query["Spring Data derives tenantId query"]
+    Query --> Store["MongoDB reads progress document"]
+    Store --> Result{{"Document found?"}}
+    Result -->|"Yes"| Present["Use Optional containing progress"]
+    Result -->|"No"| Missing["Handle Optional.empty"]

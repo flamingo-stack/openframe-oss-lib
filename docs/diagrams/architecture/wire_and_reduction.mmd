@@ -1,0 +1,9 @@
+flowchart TD
+    Bytes["SSE Bytes"] --> Framer["SSE Framer"]
+    Framer --> Validator["Chunk Validation"]
+    Events["NATS or GraphQL Event"] --> Mingo["Mingo Decoder"]
+    Mingo --> Validator
+    Validator --> Entry["Chat Stream Entry"]
+    Entry --> Reducer["applyChunkToMessages"]
+    Reducer --> State["Immutable Chat Messages"]
+    State --> UI["Renderer"]

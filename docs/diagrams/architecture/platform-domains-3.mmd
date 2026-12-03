@@ -1,0 +1,10 @@
+flowchart TD
+    Start["Resolve deployment URL"] --> Browser{{"Browser origin available?"}}
+    Browser -->|"Yes"| BrowserOrigin["Use window.origin"]
+    Browser -->|"No"| Configured{{"Configured URL supplied?"}}
+    Configured -->|"Yes"| ConfiguredOrigin["Normalize configured URL"]
+    Configured -->|"No"| Preview{{"Vercel preview deployment?"}}
+    Preview -->|"Yes"| PreviewOrigin["Use immutable VERCEL_URL"]
+    Preview -->|"No"| Production{{"Production environment?"}}
+    Production -->|"Yes"| ProductionOrigin["Use platform production URL"]
+    Production -->|"No"| Development["Use dev URL or localhost"]

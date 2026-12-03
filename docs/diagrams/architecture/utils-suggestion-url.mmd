@@ -1,0 +1,7 @@
+flowchart LR
+    FaqSection["FAQ Section"] --> Builder["buildSuggestionUrl"]
+    RelatedContent["Related Content Section"] --> Builder
+    Options["SuggestionUrlOptions"] --> Builder
+    Builder --> RequestUrl["Relative or Prefixed Request URL"]
+    RequestUrl --> HttpClient["HTTP Client"]
+    HttpClient --> SuggestionApi["Suggestion API"]

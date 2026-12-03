@@ -1,0 +1,8 @@
+flowchart TD
+    Start["JetStream Response Payload"] --> Shape{"Matches Error Object?"}
+    Shape -->|"Yes"| Error["Deserialize error as Error"]
+    Shape -->|"No"| Value["Deserialize payload as T"]
+    Error --> ErrVariant["Return Err { error } "]
+    Value --> OkVariant["Return Ok(T)"]
+    ErrVariant --> Caller["Return Result to Caller"]
+    OkVariant --> Caller

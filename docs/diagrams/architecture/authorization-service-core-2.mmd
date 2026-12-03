@@ -1,16 +1,18 @@
 sequenceDiagram
     participant Browser
-    participant Auth as "Authorization Service Core"
-    participant Mongo as "MongoDB"
+    participant Filters as "Tenant and Session Filters"
+    participant Login as "Login Security Chain"
+    participant Manager as "Throttling Authentication Manager"
+    participant User as "User Service"
+    participant Session as "Redis Session"
 
-    Browser->>Auth: GET /{tenant}/oauth2/authorize
-    Auth->>Auth: Resolve tenant via TenantContextFilter
-    Auth->>Mongo: Load RegisteredClient
-    Auth->>Browser: Redirect to login (if needed)
-    Browser->>Auth: POST /login
-    Auth->>Auth: Authenticate user
-    Auth->>Mongo: Save OAuth2Authorization (code)
-    Auth->>Browser: Redirect with authorization code
-    Browser->>Auth: POST /oauth2/token
-    Auth->>Mongo: Load + validate authorization code
-    Auth->>Browser: Issue JWT access token
+    Browser->>Filters: GET /login with tenant
+    Filters->>Session: Resolve or create tenant session
+    Filters->>Login: Render login page and CSRF token
+    Browser->>Login: POST /login with credentials
+    Login->>Manager: Authenticate username and password
+    Manager->>User: Validate active tenant and password hash
+    User-->>Manager: Authenticated AuthUser principal
+    Manager-->>Login: Authentication success
+    Login->>Session: Save security context
+    Login-->>Browser: Continue to saved request

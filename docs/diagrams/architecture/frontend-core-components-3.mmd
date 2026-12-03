@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Host as Host Application
+    participant Component as Frontend Core Component
+    participant Service as Host Service
+    participant User as User
+
+    Host->>Component: Provide data, configuration, and callbacks
+    Component->>User: Render accessible interactive UI
+    User->>Component: Trigger an action
+    Component->>Host: Emit a typed callback
+    Host->>Service: Fetch, mutate, or persist data
+    Service-->>Host: Return updated state
+    Host-->>Component: Re-render with new state

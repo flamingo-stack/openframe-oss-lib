@@ -1,0 +1,20 @@
+sequenceDiagram
+    participant Host as "Host Application"
+    participant Viewer as "DocViewer"
+    participant Tree as "useDocumentTree"
+    participant API as "Documentation API"
+    participant Renderer as "Document Renderer"
+
+    Host->>Viewer: Mount with source and route configuration
+    Viewer->>Tree: Initialize with endpoints and initial path
+    Tree->>API: Fetch structure and initial content in parallel
+    API-->>Tree: Return validated tree and content envelopes
+    Tree->>Tree: Resolve root, folder index, or first document
+    Tree-->>Viewer: Publish selection, loading state, and content
+    Viewer->>Renderer: Render content with navigation handlers
+    Host->>Viewer: Select a file, folder, or internal link
+    Viewer->>Tree: Update selection and browser history
+    Tree->>API: Fetch selected document
+    API-->>Tree: Return document content or rich-document metadata
+    Tree-->>Viewer: Publish new content and sections
+    Viewer->>Renderer: Render the selected document

@@ -1,0 +1,7 @@
+flowchart TD
+    Input["Unknown Row"] --> ObjectGuard["asRecord"]
+    ObjectGuard --> FieldGuard["Type Guarded Field Reads"]
+    FieldGuard --> NestedGuard["Nested Join and Array Decoders"]
+    NestedGuard --> Defaults["Entity Defaults Where Required"]
+    Defaults --> SafeRow["Card Specific Row"]
+    SafeRow --> Card["Renderer"]

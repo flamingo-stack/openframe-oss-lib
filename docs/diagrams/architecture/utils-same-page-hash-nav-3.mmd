@@ -1,0 +1,8 @@
+flowchart LR
+    Fragment["Fragment ID"] --> Raw["Raw DOM ID"]
+    Raw -->|"Found"| Target["HTMLElement"]
+    Raw -->|"Missing"| Decode["Percent-Decoded ID"]
+    Decode -->|"Found"| Target
+    Decode -->|"Missing or Malformed"| Normalized["Normalized Heading Match"]
+    Normalized -->|"Found"| Target
+    Normalized -->|"Missing"| None["No Target"]

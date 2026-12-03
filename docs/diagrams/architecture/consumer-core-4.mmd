@@ -1,0 +1,7 @@
+flowchart LR
+    Stream["Stream Sequence"] --> Delivered["Delivered Sequence"]
+    Delivered --> Pending["Pending and In-Flight Counters"]
+    Delivered --> AckFloor["Acknowledgement Floor"]
+    AckFloor --> Redelivered["Redelivery Detection"]
+    Pending --> Health["Consumer Health and Backpressure"]
+    Redelivered --> Health

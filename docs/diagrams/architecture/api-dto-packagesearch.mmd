@@ -1,0 +1,10 @@
+flowchart LR
+    Client["API Consumer"] --> Fetcher["PackageSearchDataFetcher"]
+    Fetcher --> Service["PackageSearchService"]
+    Service --> Clients["Package Manager Clients"]
+    Clients --> Details["PackageDetails"]
+    Clients --> Result["PackageSearchResult"]
+    Details --> Version["PackageVersion"]
+    Result --> Hit["PackageSearchHit"]
+    Hit --> Item["PackageSearchItem"]
+    Clients --> Sources["Brew, Choco, and Winget Sources"]

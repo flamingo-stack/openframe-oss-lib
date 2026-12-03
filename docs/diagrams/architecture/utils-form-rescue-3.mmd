@@ -1,0 +1,21 @@
+sequenceDiagram
+    participant Visitor
+    participant Browser
+    participant Host
+    participant DraftStore
+    participant Analytics
+    Visitor->>Browser: Enter form data
+    Browser->>Browser: Compute filled fields and completion
+    Browser->>Analytics: Emit progress metadata
+    Browser->>Host: Debounced draft save
+    Host->>Host: Parse and reapply shared rules
+    Host->>DraftStore: Upsert by attempt ID
+    Visitor->>Browser: Leave or return with resume link
+    Browser->>Host: Request resume token
+    Host->>DraftStore: Read existing draft
+    DraftStore-->>Host: Safe allowlisted values
+    Host-->>Browser: Form ID and values only
+    Visitor->>Browser: Submit completed form
+    Browser->>Host: Submit with attempt metadata
+    Host->>DraftStore: Mark matching draft submitted
+    Browser->>Analytics: Emit submitted or resumed metadata

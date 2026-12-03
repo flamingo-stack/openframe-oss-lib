@@ -1,0 +1,11 @@
+flowchart LR
+    ListContext["Sortable List Context"] --> ItemHook["useSortableItem"]
+    ListContext --> MoveButtons["Sortable Move Buttons"]
+    ItemHook --> RowRoot["Sortable Row Root"]
+    ItemHook --> HandleBindings["Drag Handle Bindings"]
+    HandleBindings --> DragHandle["Sortable Drag Handle"]
+    RowRoot --> DragAdapter["Pragmatic Drag and Drop"]
+    DragAdapter --> Reorder["Context Reorder"]
+    DragHandle --> Reorder
+    MoveButtons --> Reorder
+    Reorder --> OnReorder["Sortable List onReorder"]

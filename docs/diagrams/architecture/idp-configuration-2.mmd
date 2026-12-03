@@ -1,0 +1,23 @@
+sequenceDiagram
+    participant Spring as "Spring Scheduler"
+    participant Lock as "ShedLock"
+    participant Scheduler as "IdpConfigurationScheduler"
+    participant Repository as "RegisteredClientMongoRepository"
+    participant Mongo as "MongoDB"
+    Spring->>Lock: Acquire startup lock
+    Lock-->>Spring: Lock granted
+    Spring->>Scheduler: initializeDefaultIdp()
+    Scheduler->>Repository: findByClientId(gatewayClientId)
+    Repository->>Mongo: Read registered client
+    Mongo-->>Repository: Existing client or empty result
+    alt Client is absent
+        Scheduler->>Scheduler: Build and encode client secret
+        Scheduler->>Repository: save(new MongoRegisteredClient)
+        Repository->>Mongo: Insert registered client
+    else Client exists
+        Scheduler->>Scheduler: Reconcile grants, auth methods, and secret
+        Scheduler->>Repository: save(client) when changed
+        Repository->>Mongo: Update registered client when changed
+    end
+    Scheduler-->>Spring: Initialization completes
+    Spring->>Lock: Release startup lock

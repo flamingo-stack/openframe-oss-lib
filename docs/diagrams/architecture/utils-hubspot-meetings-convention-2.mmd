@@ -1,0 +1,11 @@
+flowchart TD
+    RawName["Raw Link Name"] --> Split["Split on Pipe Characters"]
+    Split --> First["First Segment becomes Title"]
+    Split --> Second["Second Segment becomes Description"]
+    Split --> Remaining["Remaining Segments become Audience Label"]
+    First --> TrimTitle["Trim Whitespace"]
+    Second --> NullDescription["Empty Description becomes null"]
+    Remaining --> NullAudience["Empty Audience becomes null"]
+    TrimTitle --> Result["ParsedSchedulingLinkName"]
+    NullDescription --> Result
+    NullAudience --> Result

@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Service as "RMM Software Service"
+    participant Matcher as "PackageMatcher"
+    participant Catalog as "Catalog or Correlator"
+    participant Policy as "Candidate Selection Policy"
+
+    Service->>Matcher: Provide ordered InstalledProgram rows
+    Matcher->>Matcher: Identify Fleet source and adoption mode
+    Matcher->>Catalog: Query IDs or correlate program attributes
+    Catalog-->>Matcher: Return catalog entries or candidates
+    Matcher->>Policy: Normalize, corroborate, or narrow candidates
+    Policy-->>Matcher: Exact, ambiguous, or empty decision
+    Matcher-->>Service: Return one PackageMatch per input row

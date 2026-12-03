@@ -1,0 +1,9 @@
+flowchart LR
+    Config["Choose Target Duration"] --> Preconditions["Check Required Fields"]
+    Preconditions --> Generate["Generate Highlight"]
+    Generate --> Processing["Loading, Cancel, Success, or Error"]
+    Processing --> Preview["Preview Result"]
+    Preview --> EditCaptions["Edit Highlight SRT"]
+    Preview --> Upload["Upload Manual Video"]
+    Upload --> Preview
+    Preview --> Delete["Delete Video"]

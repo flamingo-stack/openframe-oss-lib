@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Client as API Client
+    participant Api as API Service Layer
+    participant Dto as ToolFilterInput
+    participant Logic as Tool Query Logic
+    Client->>Api: Send tool filter request
+    Api->>Dto: Bind enabled and category criteria
+    Api->>Logic: Pass ToolFilterInput
+    Logic->>Logic: Apply supported filter semantics
+    Logic-->>Api: Return matching tool data
+    Api-->>Client: Return API response

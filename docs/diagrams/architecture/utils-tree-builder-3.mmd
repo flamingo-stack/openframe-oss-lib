@@ -1,0 +1,18 @@
+sequenceDiagram
+    participant Source as Flat Source
+    participant Builder as Tree Builder
+    participant Map as Node Map
+    participant Parent as Parent Resolver
+    participant Sort as Tree Sorter
+    Source->>Builder: Provide records and callbacks
+    Builder->>Map: Store mapped node by exact path
+    loop For each record
+        Builder->>Parent: Resolve explicit or derived parent
+        Parent-->>Builder: Parent path or no parent
+        Builder->>Map: Find parent node
+        Map-->>Builder: Parent node or no match
+        Builder->>Builder: Attach child or retain as root
+    end
+    Builder->>Sort: Sort roots recursively
+    Sort-->>Builder: Ordered tree
+    Builder-->>Source: Return root nodes

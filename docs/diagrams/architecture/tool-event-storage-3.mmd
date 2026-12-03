@@ -1,0 +1,9 @@
+flowchart TD
+    Input["Tool event input"] --> Model["LokiLogEvent"]
+    Model --> Payload["Complete JSON payload"]
+    Model --> Labels["Repository-selected labels"]
+    Model --> Timestamp["Event timestamp"]
+    Payload --> Push["Loki push entry"]
+    Labels --> Push
+    Timestamp --> Push
+    Push --> Stored["Loki tool-events stream"]

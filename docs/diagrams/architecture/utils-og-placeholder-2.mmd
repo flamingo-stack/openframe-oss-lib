@@ -1,0 +1,12 @@
+flowchart TD
+    Start["Receive Endpoints"] --> Explicit{{"Explicit placeholder URL?"}}
+    Explicit -->|"Yes"| UseExplicit["Use ogPlaceholderUrl"]
+    Explicit -->|"No"| Proxy{{"Image proxy URL available?"}}
+    Proxy -->|"Yes"| Rewrite{{"Trailing image-proxy segment matches?"}}
+    Proxy -->|"No"| Default["Use /api/og-placeholder"]
+    Rewrite -->|"Yes"| UseDerived["Replace route segment with og-placeholder"]
+    Rewrite -->|"No"| Default
+    UseExplicit --> AddParams["Layer title and dimensions"]
+    UseDerived --> AddParams
+    Default --> AddParams
+    AddParams --> Result["Return URL string"]

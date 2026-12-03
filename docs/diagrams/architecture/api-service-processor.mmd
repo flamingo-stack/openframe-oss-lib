@@ -1,0 +1,8 @@
+flowchart LR
+    ApiEntry["API Controllers and Data Fetchers"] --> DomainFlow["API Service Operation"]
+    DomainFlow --> ProcessorContract["Processor Contract"]
+    ProcessorContract --> CustomBean["Application-Specific Processor"]
+    ProcessorContract -.-> DefaultBean["Default Processor"]
+    DefaultBean --> DebugLog["Debug Log Only"]
+    CustomBean --> SideEffects["Optional Integration or Side Effects"]
+    DomainFlow --> ApiResult["API Result"]

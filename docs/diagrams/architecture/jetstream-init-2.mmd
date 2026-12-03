@@ -1,0 +1,11 @@
+flowchart TD
+    Start["Start With Connected NATS Client"] --> Choice{{"Select Context Addressing"}}
+    Choice --> Default["Call new"]
+    Choice --> Domain["Call with_domain"]
+    Choice --> Prefix["Call with_prefix"]
+    Default --> DefaultContext["Context With Default API Prefix"]
+    Domain --> DomainContext["Context With JetStream Domain"]
+    Prefix --> PrefixContext["Context With Explicit API Prefix"]
+    DefaultContext --> Ready["Use JetStream Operations"]
+    DomainContext --> Ready
+    PrefixContext --> Ready

@@ -1,0 +1,12 @@
+flowchart TD
+    Input["KnowledgeBaseFilterInput"] --> Hierarchy["Hierarchy predicate"]
+    Input --> Type["Item type predicate"]
+    Input --> Tags["Tag predicate"]
+    Input --> Scope["Scope predicate"]
+    Input --> Assignment["Assignment predicate"]
+    Hierarchy --> Query["Composed knowledge-base query"]
+    Type --> Query
+    Tags --> Query
+    Scope --> Query
+    Assignment --> Query
+    Query --> Results["Filtered knowledge-base items"]

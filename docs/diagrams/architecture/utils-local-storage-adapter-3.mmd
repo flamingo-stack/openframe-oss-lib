@@ -1,0 +1,13 @@
+flowchart TD
+    Start["load()"] --> Select["Select configured backend"]
+    Select --> Available{{"Storage available?"}}
+    Available -->|"No"| Empty["Return null"]
+    Available -->|"Yes"| Read["Read resolved key"]
+    Read --> Present{{"Stored value present?"}}
+    Present -->|"No"| Empty
+    Present -->|"Yes"| Parse["Parse JSON"]
+    Parse --> Parsed{{"Parse succeeds?"}}
+    Parsed -->|"No"| Warn["Warn and return null"]
+    Parsed -->|"Yes"| Validate{{"Validator accepts value?"}}
+    Validate -->|"No"| Empty
+    Validate -->|"Yes"| Value["Return typed value"]

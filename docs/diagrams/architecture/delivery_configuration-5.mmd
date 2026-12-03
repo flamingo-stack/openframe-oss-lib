@@ -1,0 +1,8 @@
+flowchart LR
+    Delivery["Delivery Runtime"] --> Sink["DeliverySink"]
+    Sink --> Serialize["Serialize Dispatch"]
+    Serialize --> Metrics["Record Delivery Metrics"]
+    Serialize --> Topic["Configured Dispatch Topic"]
+    Topic --> Producer["Selected MessageProducer"]
+    Producer --> Kafka["Tenant Kafka"]
+    Kafka --> Client["Client-Service Consumer"]

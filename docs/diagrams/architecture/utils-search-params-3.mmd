@@ -1,0 +1,6 @@
+flowchart TD
+    Total["Total rows and page size"] --> Count["pageCount"]
+    Count --> Pages["At least one page"]
+    Requested["Requested page"] --> Clamp["clampPageToTotal"]
+    Pages --> Clamp
+    Clamp --> SafePage["Page in valid range"]

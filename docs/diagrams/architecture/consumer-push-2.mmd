@@ -1,0 +1,38 @@
+classDiagram
+    class Consumer~Config~ {
+        +messages() Result~Messages, StreamError~
+    }
+    class Messages {
+        +poll_next() Poll~Option~Result~Message, MessagesError~~~~
+    }
+    class Config {
+        +deliver_subject String
+        +durable_name Option~String~
+        +deliver_group Option~String~
+        +ack_policy AckPolicy
+        +ack_wait Duration
+        +max_deliver i64
+        +idle_heartbeat Duration
+        +flow_control bool
+    }
+    class Consumer~OrderedConfig~ {
+        +messages() Result~Ordered, StreamError~
+    }
+    class Ordered {
+        +poll_next() Poll~Option~Result~Message, OrderedError~~~~
+        -stream_sequence AtomicU64
+        -consumer_sequence AtomicU64
+        -subscriber Subscriber
+    }
+    class OrderedConfig {
+        +deliver_subject String
+        +name Option~String~
+        +filter_subject String
+        +replay_policy ReplayPolicy
+        +headers_only bool
+    }
+    Consumer~Config~ --> Config
+    Consumer~Config~ --> Messages
+    Consumer~OrderedConfig~ --> OrderedConfig
+    Consumer~OrderedConfig~ --> Ordered
+    Ordered --> OrderedConfig

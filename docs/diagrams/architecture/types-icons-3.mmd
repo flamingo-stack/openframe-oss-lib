@@ -1,0 +1,8 @@
+sequenceDiagram
+    participant Caller as "Icon Consumer"
+    participant Component as "SVG Icon Component"
+    participant Element as "SVG Element"
+    Caller->>Component: Pass IconProps
+    Component->>Component: Resolve size and color behavior
+    Component->>Element: Apply SVG attributes and icon paths
+    Element-->>Caller: Display the icon

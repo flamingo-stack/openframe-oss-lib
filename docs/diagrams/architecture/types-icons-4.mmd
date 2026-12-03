@@ -1,0 +1,11 @@
+classDiagram
+    class IconProps {
+        +string className
+        +number size
+        +string color
+        +SVG attributes except width and height
+    }
+    class SvgIconComponent {
+        +render(props: IconProps)
+    }
+    SvgIconComponent ..> IconProps : accepts

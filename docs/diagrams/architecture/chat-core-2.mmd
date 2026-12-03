@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant User
+    participant Surface as Chat Surface
+    participant Hook as Chat Hook
+    participant Transport as Chat Transport
+    participant Stream as Stream Processor
+    participant State as Dialog State
+
+    User->>Surface: Submit prompt or interaction
+    Surface->>Hook: Invoke host-provided action
+    Hook->>Transport: Send request
+    Transport-->>Stream: Receive response chunks
+    Stream->>State: Reduce message and status updates
+    State-->>Surface: Publish updated conversation
+    Surface-->>User: Render response and lifecycle state

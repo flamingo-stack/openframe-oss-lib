@@ -1,0 +1,13 @@
+flowchart TD
+    Start["get object name"] --> Metadata["Read latest metadata"]
+    Metadata --> Deleted{"Deleted?"}
+    Deleted -->|"Yes"| NotFound["Return not found"]
+    Deleted -->|"No"| Link{"Link target present?"}
+    Link -->|"Same bucket"| Resolve["Resolve linked object"]
+    Link -->|"Other bucket"| OtherBucket["Load target bucket and resolve"]
+    Link -->|"No"| Reader["Create lazy Object reader"]
+    Resolve --> Reader
+    OtherBucket --> Reader
+    Reader --> Chunks["Consume ordered chunks"]
+    Chunks --> Digest["Verify SHA-256 digest"]
+    Digest --> Result["Return bytes or I/O error"]

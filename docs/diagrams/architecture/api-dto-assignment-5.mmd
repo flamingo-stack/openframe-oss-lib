@@ -1,0 +1,5 @@
+flowchart TD
+    Start["Receive assignment data"] --> Group["Group items by target type"]
+    Group --> Count["Count items in each group"]
+    Count --> Build["Build AssignedItemCount values"]
+    Build --> Return["Return values through an API contract"]

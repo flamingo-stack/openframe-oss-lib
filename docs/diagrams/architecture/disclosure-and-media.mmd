@@ -1,0 +1,11 @@
+flowchart TD
+    Record["Fetched chat record"] --> Detect["chatCardDisclosureOf"]
+    Detect --> Extract["videoFromItem"]
+    Extract -->|"Video metadata found"| Ref["ChatRef with media metadata"]
+    Extract -->|"No media found"| Empty["No disclosure"]
+    Ref --> Hook["useChatCardDisclosure"]
+    Hook --> Button["ChatCardDisclosureButton"]
+    Hook --> Panel["DisclosurePanel"]
+    Panel --> Card["ChatVideoEntityCard"]
+    Card --> Section["EntityVideoSection"]
+    Section --> Player["Shared video player and tabs"]

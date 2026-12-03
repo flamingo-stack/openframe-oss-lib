@@ -1,0 +1,7 @@
+flowchart LR
+    ContentSource["FAQ Content Source"] --> FaqRecord["Faq Record"]
+    FaqRecord --> FaqSurface["FAQ Accordion"]
+    FaqRecord --> StructuredData["FAQPage JSON-LD"]
+    FaqRecord --> TopicFilter["Topic Filtering"]
+    AssistantPrompts["Assistant Ask Prompts"] --> AssistantSurface["Ask Mingo Surface"]
+    FaqRecord -. "separate content model" .-> AssistantSurface

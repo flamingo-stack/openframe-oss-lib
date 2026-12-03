@@ -1,0 +1,9 @@
+flowchart LR
+    Browser["Browser Runtime"] -->|"navigator.userAgentData.platform and maxTouchPoints"| Detect["detectVisitorOs"]
+    Request["Server Request"] -->|"User-Agent and Sec-CH-UA-Platform"| Detect
+    Detect --> Desktop["desktopOsOf and detectDesktopOs"]
+    Detect --> Shortcuts["usesCommandKey and shortcutLabel"]
+    Browser --> Paint["desktopOsBeforePaintScript"]
+    Paint --> Document["Document Desktop Attribute"]
+    Desktop --> Downloads["Desktop Installer Selection"]
+    Shortcuts --> Hints["Keyboard Shortcut Hints"]

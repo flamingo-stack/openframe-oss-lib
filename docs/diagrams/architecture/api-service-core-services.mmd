@@ -1,0 +1,11 @@
+flowchart LR
+    EntryPoints["API Controllers and API Adapters"] --> Services["Api Service Core Services"]
+    Services --> Repository["SSO Configuration Repository"]
+    Services --> Mapper["SSO Configuration Mapper"]
+    Services --> Crypto["Encryption Service"]
+    Services --> Validation["Domain Validation Services"]
+    Services --> Policy["Email Domain Policy"]
+    Services --> Processor["SSO Configuration Processor"]
+    Repository --> Mongo["Persisted SSO Configuration"]
+    Processor --> Hooks["Post-Change Processing"]
+    Validator["Default Domain Existence Validator"] -.-> Validation

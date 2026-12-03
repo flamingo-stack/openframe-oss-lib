@@ -1,0 +1,19 @@
+sequenceDiagram
+    participant Caller as API Caller
+    participant Controller as Force Agent Controller
+    participant Service as Update Service
+    participant MachineRepo as Machine Repository
+    participant AgentRepo as Tool Agent Repository
+    participant Sender as Device Command Sender
+    Caller->>Controller: POST force/tool-agent/update
+    Controller->>Service: process(request)
+    Service->>Service: Validate tool agent and machine IDs
+    loop For each machine ID
+        Service->>AgentRepo: Load tool-agent configuration
+        Service->>MachineRepo: Check machine support
+        Service->>Sender: Send update command
+        Sender-->>Service: Delivery result
+        Service->>Service: Build response item
+    end
+    Service-->>Controller: ForceToolAgentUpdateResponse
+    Controller-->>Caller: JSON response

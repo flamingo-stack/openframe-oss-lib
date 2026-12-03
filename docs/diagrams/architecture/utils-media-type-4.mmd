@@ -1,0 +1,6 @@
+flowchart TD
+    Record["Media Record"] --> TypeField["media_type Field"]
+    TypeField --> Publishable{{"Publishable Value?"}}
+    Publishable -->|"image"| ImageBranch["Image Handling"]
+    Publishable -->|"video"| VideoBranch["Video Handling"]
+    Publishable -->|"Other or Missing"| Ignore["Not Classified"]

@@ -1,0 +1,9 @@
+flowchart TD
+    Trigger["Date and time trigger"] --> CalendarStep["Choose calendar date"]
+    CalendarStep --> Preserve["Preserve existing time when present"]
+    Preserve --> TimeMode{{"Time selector enabled?"}}
+    TimeMode -->|"No"| CommitDate["Emit date"]
+    TimeMode -->|"Separate fields"| Separate["Change hour, minute, or period"]
+    TimeMode -->|"Simple select"| Interval["Choose interval option"]
+    Separate --> CommitTime["Emit updated date and time"]
+    Interval --> CommitTime

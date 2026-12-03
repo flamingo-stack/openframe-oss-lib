@@ -1,0 +1,8 @@
+sequenceDiagram
+    participant Caller as Status Consumer
+    participant Status as Kv Bucket Status
+    participant Info as JetStream Info
+    Caller->>Status: Request bucket name or metric
+    Status->>Info: Read state or configuration field
+    Info-->>Status: Return stored metadata value
+    Status-->>Caller: Return borrowed or copied result

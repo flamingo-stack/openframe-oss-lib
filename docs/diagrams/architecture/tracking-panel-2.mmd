@@ -1,0 +1,9 @@
+stateDiagram-v2
+    [*] --> Ready
+    Ready --> Tracking: Start
+    Tracking --> Paused: Pause
+    Paused --> Tracking: Resume
+    Tracking --> Ready: Cancel
+    Paused --> Ready: Cancel
+    Tracking --> Ready: Submit
+    Paused --> Ready: Submit

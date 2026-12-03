@@ -1,0 +1,5 @@
+flowchart LR
+    Caller["SaaS-side caller"] --> Repository["TenantOnboardingProgressRepository"]
+    Repository --> SpringData["Spring Data MongoDB"]
+    SpringData --> MongoDB["MongoDB collection"]
+    Repository --> Document["TenantOnboardingProgress document"]

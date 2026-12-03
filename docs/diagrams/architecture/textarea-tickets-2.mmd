@@ -1,0 +1,19 @@
+sequenceDiagram
+    participant User
+    participant Form as "Ticket Form"
+    participant Actions as "useTicketActions"
+    participant API as "Ticket Action API"
+    participant Mirror as "Ticket Mirror"
+    participant Stream as "Ticket Live Stream"
+    participant List as "Ticket List"
+
+    User->>Form: Enter subject, message, and files
+    Form->>Actions: submitTicket(input)
+    Actions->>List: Prepend optimistic row
+    Actions->>API: POST create_ticket
+    API->>Mirror: Create or synchronize ticket
+    API-->>Actions: ticket_id and mirror_synced
+    Actions->>List: Invalidate or watch mirror sync
+    Mirror-->>Stream: Publish ticket event
+    Stream-->>List: Invalidate ticket queries
+    List-->>User: Replace placeholder with real ticket

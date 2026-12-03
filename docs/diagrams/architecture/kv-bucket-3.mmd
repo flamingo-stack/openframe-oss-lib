@@ -1,0 +1,11 @@
+flowchart TD
+    JetStream["JetStream Server"] --> Info["Stream Info"]
+    Info --> Status["Status"]
+    Status --> NameResult["Bucket Name"]
+    Status --> ValueResult["Retained Value Count"]
+    Status --> HistoryResult["Per-Key History"]
+    Status --> AgeResult["Retention Duration"]
+    NameResult --> Consumer["Status Consumer"]
+    ValueResult --> Consumer
+    HistoryResult --> Consumer
+    AgeResult --> Consumer

@@ -1,0 +1,23 @@
+classDiagram
+    class OrganizationFilterInput {
+        +String category
+        +Integer minEmployees
+        +Integer maxEmployees
+        +Boolean hasActiveContract
+        +String status
+        +Instant lastActivityFrom
+        +Instant lastActivityTo
+    }
+    class OrganizationSortInput {
+        +OrganizationSortField field
+        +SortDirection direction
+    }
+    class OrganizationSortField {
+        <<enumeration>>
+        LAST_ACTIVITY
+    }
+    class SortDirection {
+        <<shared sort type>>
+    }
+    OrganizationSortInput --> OrganizationSortField : selects
+    OrganizationSortInput --> SortDirection : uses

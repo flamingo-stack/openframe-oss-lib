@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Caller
+    participant Utils as "Utils Vendor Media Stub"
+    participant Vendor as "VendorWithMedia"
+    Caller->>Utils: Request add or remove
+    Utils->>Vendor: Read vendor_media
+    alt add media
+        Utils-->>Caller: New array with appended record
+    else remove media
+        Utils-->>Caller: New array without matching URLs
+    end
+    Note over Vendor: Original vendor object remains unchanged

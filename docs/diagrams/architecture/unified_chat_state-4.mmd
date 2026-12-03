@@ -1,0 +1,13 @@
+flowchart TD
+    Open["Open Chat Panel"] --> Inspect["Inspect UnifiedChatState"]
+    Inspect --> HasList{"dialogCapabilities present?"}
+    HasList -->|"Yes"| ListView["Render Dialog List And Capabilities"]
+    HasList -->|"No"| ThreadView["Render Single Thread"]
+    ListView --> Choose["Select Or Create Dialog"]
+    ThreadView --> Compose["Compose Message"]
+    Choose --> Compose
+    Compose --> Send["sendMessage(text, options)"]
+    Send --> Thinking["streamingPhase = thinking"]
+    Thinking --> Stream["streamingPhase = streaming"]
+    Stream --> Finish["Update messages and telemetry"]
+    Finish --> Idle["streamingPhase = idle"]

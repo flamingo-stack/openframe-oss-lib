@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Caller as API Consumer
+    participant Boundary as API Boundary
+    participant Dto as Request DTO
+    participant Service as Force Operation Service
+    participant Delivery as Delivery Workflow
+
+    Caller->>Boundary: Submit force-operation payload
+    Boundary->>Dto: Bind machineIds and or toolAgentId
+    Boundary->>Service: Pass typed request
+    Service->>Service: Validate authorization and target scope
+    Service->>Delivery: Start client or tool operation
+    Delivery-->>Service: Report operation outcome
+    Service-->>Boundary: Return API result
+    Boundary-->>Caller: Return response
