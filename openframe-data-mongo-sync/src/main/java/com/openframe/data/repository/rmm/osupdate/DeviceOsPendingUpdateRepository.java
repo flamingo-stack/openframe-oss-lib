@@ -10,8 +10,7 @@ import java.util.Collection;
 import java.util.List;
 
 @Repository
-public interface DeviceOsPendingUpdateRepository
-        extends MongoRepository<DeviceOsPendingUpdate, String>, CustomDeviceOsPendingUpdateRepository {
+public interface DeviceOsPendingUpdateRepository extends MongoRepository<DeviceOsPendingUpdate, String> {
 
     List<DeviceOsPendingUpdate> findByTenantIdAndMachineIdOrderByDiscoveredAtDescIdentifierAsc(
             String tenantId, String machineId);

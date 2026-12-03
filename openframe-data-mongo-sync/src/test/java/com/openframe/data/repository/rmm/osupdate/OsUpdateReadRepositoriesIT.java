@@ -38,8 +38,6 @@ import static org.assertj.core.api.Assertions.tuple;
 @EnabledIfSystemProperty(named = "integration.tests", matches = "true")
 class OsUpdateReadRepositoriesIT extends BaseMongoIntegrationTest {
 
-    private static final List<String> EVERY_DEVICE = null;
-
     private static final String TENANT_ID = "tenant-1";
     private static final String OTHER_TENANT_ID = "tenant-2";
     private static final String CUMULATIVE = "a1b2c3d4-0000-4444-8888-99aabbccddee:201";
@@ -255,36 +253,6 @@ class OsUpdateReadRepositoriesIT extends BaseMongoIntegrationTest {
     }
 
     @Test
-    void findDevicePage_pageByPageWithDevicesDiscoveredTogether_everyDeviceOnceNewestDiscoveredFirst() {
-        // setup
-        deviceOsPendingUpdateRepository.saveAll(List.of(
-                pendingUpdate(TENANT_ID, "machine-1", OsPlatform.WINDOWS, CUMULATIVE, OLDEST),
-                pendingUpdate(TENANT_ID, "machine-2", OsPlatform.WINDOWS, CUMULATIVE, NEWEST),
-                pendingUpdate(TENANT_ID, "machine-3", OsPlatform.WINDOWS, CUMULATIVE, NEWEST),
-                pendingUpdate(TENANT_ID, "machine-4", OsPlatform.WINDOWS, CUMULATIVE, MIDDLE),
-                pendingUpdate(TENANT_ID, "machine-5", OsPlatform.WINDOWS, CUMULATIVE, NEWEST),
-                pendingUpdate(TENANT_ID, "machine-2", OsPlatform.WINDOWS, DRIVER, NEWEST),
-                pendingUpdate(TENANT_ID, "machine-7", OsPlatform.MACOS, CUMULATIVE, NEWEST),
-                pendingUpdate(OTHER_TENANT_ID, "machine-8", OsPlatform.WINDOWS, CUMULATIVE, NEWEST)));
-        List<String> excludedMachineIds = List.of("machine-5");
-
-        // execution
-        List<DeviceOsPendingUpdate> firstPage = deviceOsPendingUpdateRepository.findDevicePage(
-                TENANT_ID, OsPlatform.WINDOWS, CUMULATIVE, excludedMachineIds, EVERY_DEVICE, null, 2);
-        String afterFirstPage = deviceOsPendingUpdateRepository.encodeDeviceCursor(firstPage.getLast());
-        List<DeviceOsPendingUpdate> secondPage = deviceOsPendingUpdateRepository.findDevicePage(
-                TENANT_ID, OsPlatform.WINDOWS, CUMULATIVE, excludedMachineIds, EVERY_DEVICE, afterFirstPage, 2);
-        String afterSecondPage = deviceOsPendingUpdateRepository.encodeDeviceCursor(secondPage.getLast());
-        List<DeviceOsPendingUpdate> thirdPage = deviceOsPendingUpdateRepository.findDevicePage(
-                TENANT_ID, OsPlatform.WINDOWS, CUMULATIVE, excludedMachineIds, EVERY_DEVICE, afterSecondPage, 2);
-
-        // verifications
-        assertThat(firstPage).extracting(DeviceOsPendingUpdate::getMachineId).containsExactly("machine-3", "machine-2");
-        assertThat(secondPage).extracting(DeviceOsPendingUpdate::getMachineId).containsExactly("machine-4", "machine-1");
-        assertThat(thirdPage).isEmpty();
-    }
-
-    @Test
     void countInstalledDevicesByIdentifier_installsOfSeveralOutcomes_eachDeviceOnceAmongSuccessfulInstalls() {
         // setup
         deviceOsUpdateHistoryRepository.saveAll(List.of(
@@ -306,38 +274,6 @@ class OsUpdateReadRepositoriesIT extends BaseMongoIntegrationTest {
         // verifications
         assertThat(deviceCounts)
                 .containsExactlyInAnyOrder(new OsUpdateDeviceCount(CUMULATIVE, 2), new OsUpdateDeviceCount(DRIVER, 1));
-    }
-
-    @Test
-    void findInstalledDevicePage_pageByPage_oneRowPerDeviceWithItsLatestSuccessfulInstallNewestFirst() {
-        // setup
-        deviceOsUpdateHistoryRepository.saveAll(List.of(
-                historyEntry(TENANT_ID, "machine-1", CUMULATIVE, OLDEST, OsUpdateOperation.INSTALL, OsUpdateInstallResult.SUCCEEDED),
-                historyEntry(TENANT_ID, "machine-1", CUMULATIVE, MIDDLE, OsUpdateOperation.INSTALL, OsUpdateInstallResult.SUCCEEDED),
-                historyEntry(TENANT_ID, "machine-1", CUMULATIVE, NEWEST, OsUpdateOperation.INSTALL, OsUpdateInstallResult.FAILED),
-                historyEntry(TENANT_ID, "machine-2", CUMULATIVE, NEWEST, OsUpdateOperation.INSTALL, OsUpdateInstallResult.SUCCEEDED),
-                historyEntry(TENANT_ID, "machine-3", CUMULATIVE, NEWEST, OsUpdateOperation.INSTALL, OsUpdateInstallResult.SUCCEEDED_WITH_ERRORS),
-                historyEntry(TENANT_ID, "machine-4", CUMULATIVE, OLDEST, OsUpdateOperation.INSTALL, OsUpdateInstallResult.SUCCEEDED),
-                historyEntry(TENANT_ID, "machine-5", CUMULATIVE, NEWEST, OsUpdateOperation.UNINSTALL, OsUpdateInstallResult.SUCCEEDED),
-                historyEntry(TENANT_ID, "machine-6", DRIVER, NEWEST, OsUpdateOperation.INSTALL, OsUpdateInstallResult.SUCCEEDED),
-                historyEntry(OTHER_TENANT_ID, "machine-7", CUMULATIVE, NEWEST, OsUpdateOperation.INSTALL, OsUpdateInstallResult.SUCCEEDED)));
-
-        // execution
-        List<InstalledOsUpdateDevice> firstPage =
-                deviceOsUpdateHistoryRepository.findInstalledDevicePage(TENANT_ID, CUMULATIVE, EVERY_DEVICE, null, 2);
-        String afterFirstPage = deviceOsUpdateHistoryRepository.encodeInstalledDeviceCursor(firstPage.getLast());
-        List<InstalledOsUpdateDevice> secondPage =
-                deviceOsUpdateHistoryRepository.findInstalledDevicePage(TENANT_ID, CUMULATIVE, EVERY_DEVICE, afterFirstPage, 2);
-        String afterSecondPage = deviceOsUpdateHistoryRepository.encodeInstalledDeviceCursor(secondPage.getLast());
-        List<InstalledOsUpdateDevice> thirdPage =
-                deviceOsUpdateHistoryRepository.findInstalledDevicePage(TENANT_ID, CUMULATIVE, EVERY_DEVICE, afterSecondPage, 2);
-
-        // verifications
-        assertThat(firstPage).containsExactly(
-                new InstalledOsUpdateDevice("machine-3", NEWEST), new InstalledOsUpdateDevice("machine-2", NEWEST));
-        assertThat(secondPage).containsExactly(
-                new InstalledOsUpdateDevice("machine-1", MIDDLE), new InstalledOsUpdateDevice("machine-4", OLDEST));
-        assertThat(thirdPage).isEmpty();
     }
 
     @Test
@@ -366,12 +302,6 @@ class OsUpdateReadRepositoriesIT extends BaseMongoIntegrationTest {
                 .countInstalledDevicesByIdentifierOnMachines(identifiers, machine1, TENANT_ID);
         List<String> installedIdentifiers =
                 deviceOsUpdateHistoryRepository.findInstalledIdentifiersOnMachines(machine1, TENANT_ID);
-        List<DeviceOsPendingUpdate> pendingPage = deviceOsPendingUpdateRepository.findDevicePage(
-                TENANT_ID, OsPlatform.WINDOWS, CUMULATIVE, NO_MACHINES, List.of("machine-2"), null, 10);
-        List<InstalledOsUpdateDevice> installedPage = deviceOsUpdateHistoryRepository.findInstalledDevicePage(
-                TENANT_ID, CUMULATIVE, List.of("machine-2"), null, 10);
-        List<DeviceOsPendingUpdate> pendingOnNoMachine = deviceOsPendingUpdateRepository.findDevicePage(
-                TENANT_ID, OsPlatform.WINDOWS, CUMULATIVE, NO_MACHINES, NO_MACHINES, null, 10);
 
         // verifications
         assertThat(pendingCounts).containsExactlyInAnyOrder(
@@ -384,9 +314,6 @@ class OsUpdateReadRepositoriesIT extends BaseMongoIntegrationTest {
                         tuple(OsPlatform.MACOS, List.of(SEQUOIA)));
         assertThat(installedCounts).containsExactly(new OsUpdateDeviceCount(CUMULATIVE, 1));
         assertThat(installedIdentifiers).containsExactlyInAnyOrder(CUMULATIVE, "installed-only");
-        assertThat(pendingPage).extracting(DeviceOsPendingUpdate::getMachineId).containsExactly("machine-2");
-        assertThat(installedPage).extracting(InstalledOsUpdateDevice::getMachineId).containsExactly("machine-2");
-        assertThat(pendingOnNoMachine).isEmpty();
     }
 
     @Test
