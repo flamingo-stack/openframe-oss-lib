@@ -79,7 +79,7 @@ export function MadeWithLove({ className = '', size = 'md', showOnMobile = true 
     textDecoration: isHovered ? 'underline' : 'none',
     color: '#ffffff',
     fontSize: '14px',
-    fontFamily: '"Azeret Mono", monospace',
+    fontFamily: 'var(--font-family-heading)',
     transition: 'text-decoration 0.2s ease',
     outline: 'none',
   };
