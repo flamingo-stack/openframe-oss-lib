@@ -1,27 +1,20 @@
 package com.openframe.api.service.rmm.osupdate;
 
 import com.openframe.api.dto.rmm.osupdate.DeviceOsPendingUpdateResponse;
-import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceResponse;
-import com.openframe.api.dto.shared.CursorCodec;
 import com.openframe.api.mapper.DeviceOsResponseMapper;
-import com.openframe.api.mapper.OsUpdateResponseMapper;
 import com.openframe.api.service.device.DeviceService;
 import com.openframe.data.document.rmm.osupdate.DeviceOsPendingUpdate;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsPendingUpdateRepository;
-import com.openframe.data.repository.rmm.osupdate.OsUpdatePendingDeviceCount;
-import com.openframe.data.repository.rmm.osupdate.OsUpdateIdentifiersOfPlatform;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateRepository;
 import com.openframe.data.service.TenantIdProvider;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -32,12 +25,10 @@ import java.util.stream.Collectors;
 public class DeviceOsPendingUpdateService {
 
     private final DeviceOsPendingUpdateRepository deviceOsPendingUpdateRepository;
-    // OsUpdateService counts on this service, so it cannot be one of its dependencies
     private final OsUpdateRepository osUpdateRepository;
     private final DeviceOsStateService deviceOsStateService;
     private final DeviceService deviceService;
     private final DeviceOsResponseMapper deviceOsResponseMapper;
-    private final OsUpdateResponseMapper osUpdateResponseMapper;
     private final TenantIdProvider tenantIdProvider;
 
     // Updates of a device we cannot manage are not shown as pending: nobody can act on them from here.
@@ -57,40 +48,6 @@ public class DeviceOsPendingUpdateService {
                 .toList();
     }
 
-    // Devices we cannot manage are not counted. scopeMachineIds null = every device.
-    public List<OsUpdatePendingDeviceCount> countDevicesByIdentifier(OsPlatform platform, List<String> identifiers,
-                                                                     List<String> scopeMachineIds) {
-        String tenantId = tenantIdProvider.getTenantId();
-        List<String> notManageableMachineIds = deviceOsStateService.listNotManageableMachineIds();
-        if (scopeMachineIds == null) {
-            return deviceOsPendingUpdateRepository.countDevicesByIdentifier(
-                    platform, identifiers, notManageableMachineIds, tenantId);
-        }
-        Set<String> notManageable = new HashSet<>(notManageableMachineIds);
-        List<String> manageableScopeMachineIds = scopeMachineIds.stream()
-                .filter(machineId -> !notManageable.contains(machineId))
-                .toList();
-        return deviceOsPendingUpdateRepository.countDevicesByIdentifierOnMachines(
-                platform, identifiers, manageableScopeMachineIds, tenantId);
-    }
-
-    public List<OsUpdateIdentifiersOfPlatform> listIdentifiersByPlatform(List<String> machineIds) {
-        return deviceOsPendingUpdateRepository.findIdentifiersByPlatformOnMachines(
-                machineIds, tenantIdProvider.getTenantId());
-    }
-
-    // Devices we cannot manage are not listed. scopeMachineIds null = every device.
-    public List<OsUpdateDeviceResponse> listOsUpdateDevices(OsUpdate osUpdate, List<String> scopeMachineIds,
-                                                            String cursor, int limit) {
-        List<String> notManageableMachineIds = deviceOsStateService.listNotManageableMachineIds();
-        List<DeviceOsPendingUpdate> pendingUpdates = deviceOsPendingUpdateRepository.findDevicePage(
-                tenantIdProvider.getTenantId(), osUpdate.getPlatform(), osUpdate.getIdentifier(),
-                notManageableMachineIds, scopeMachineIds, cursor, limit);
-        return pendingUpdates.stream()
-                .map(this::toOsUpdateDeviceResponse)
-                .toList();
-    }
-
     // All pending updates of one device are of its one platform.
     private Map<String, OsUpdate> findOsUpdatesByIdentifier(List<DeviceOsPendingUpdate> pendingUpdates) {
         if (pendingUpdates.isEmpty()) {
@@ -104,10 +61,5 @@ public class DeviceOsPendingUpdateService {
                 tenantIdProvider.getTenantId(), platform, identifiers);
         return osUpdates.stream()
                 .collect(Collectors.toMap(OsUpdate::getIdentifier, Function.identity()));
-    }
-
-    private OsUpdateDeviceResponse toOsUpdateDeviceResponse(DeviceOsPendingUpdate pendingUpdate) {
-        String rawCursor = deviceOsPendingUpdateRepository.encodeDeviceCursor(pendingUpdate);
-        return osUpdateResponseMapper.toPendingDeviceResponse(pendingUpdate, CursorCodec.encode(rawCursor));
     }
 }

@@ -31,9 +31,10 @@ public class DeviceOsPendingUpdateService {
     private final DeviceOsReportMetrics deviceOsReportMetrics;
 
     // The report is the device's whole list: what it no longer names is gone, what it names again keeps its
-    // discoveredAt.
-    public void replacePendingUpdates(Machine machine, List<DeviceOsPendingUpdate> reportedPendingUpdates,
-                                      List<DeviceOsUpdateHistoryEntry> reportedHistoryEntries) {
+    // discoveredAt. Returns the device's pending updates as they are stored now.
+    public List<DeviceOsPendingUpdate> replacePendingUpdates(Machine machine,
+                                                             List<DeviceOsPendingUpdate> reportedPendingUpdates,
+                                                             List<DeviceOsUpdateHistoryEntry> reportedHistoryEntries) {
         Map<String, DeviceOsUpdateHistoryEntry> latestInstallByIdentifier =
                 toLatestInstallByIdentifier(reportedHistoryEntries);
         List<DeviceOsPendingUpdate> storedPendingUpdates =
@@ -41,8 +42,9 @@ public class DeviceOsPendingUpdateService {
                         machine.getTenantId(), machine.getMachineId());
 
         List<DeviceOsPendingUpdate> noLongerReported = findNoLongerReported(storedPendingUpdates, reportedPendingUpdates);
-        List<DeviceOsPendingUpdate> newOrChanged =
-                findNewOrChanged(storedPendingUpdates, reportedPendingUpdates, latestInstallByIdentifier);
+        List<DeviceOsPendingUpdate> pendingUpdates =
+                continueStored(storedPendingUpdates, reportedPendingUpdates, latestInstallByIdentifier);
+        List<DeviceOsPendingUpdate> newOrChanged = findNewOrChanged(storedPendingUpdates, pendingUpdates);
 
         long added = newOrChanged.stream().filter(pendingUpdate -> pendingUpdate.getId() == null).count();
         long changed = newOrChanged.size() - added;
@@ -50,6 +52,12 @@ public class DeviceOsPendingUpdateService {
         deviceOsPendingUpdateRepository.deleteAll(noLongerReported);
         deviceOsPendingUpdateRepository.saveAll(newOrChanged);
         deviceOsReportMetrics.recordPendingUpdatesWritten(added, changed, noLongerReported.size());
+        return pendingUpdates;
+    }
+
+    public List<DeviceOsPendingUpdate> listPendingUpdates(Machine machine) {
+        return deviceOsPendingUpdateRepository.findByTenantIdAndMachineIdOrderByDiscoveredAtDescIdentifierAsc(
+                machine.getTenantId(), machine.getMachineId());
     }
 
     private static List<DeviceOsPendingUpdate> findNoLongerReported(List<DeviceOsPendingUpdate> storedPendingUpdates,
@@ -62,17 +70,28 @@ public class DeviceOsPendingUpdateService {
                 .toList();
     }
 
-    private static List<DeviceOsPendingUpdate> findNewOrChanged(
+    private static List<DeviceOsPendingUpdate> continueStored(
             List<DeviceOsPendingUpdate> storedPendingUpdates, List<DeviceOsPendingUpdate> reportedPendingUpdates,
             Map<String, DeviceOsUpdateHistoryEntry> latestInstallByIdentifier) {
-        Map<String, DeviceOsPendingUpdate> storedByIdentifier = storedPendingUpdates.stream()
-                .collect(Collectors.toMap(DeviceOsPendingUpdate::getIdentifier, Function.identity()));
+        Map<String, DeviceOsPendingUpdate> storedByIdentifier = toByIdentifier(storedPendingUpdates);
         return reportedPendingUpdates.stream()
                 .map(reportedPendingUpdate -> continueStored(
                         reportedPendingUpdate, storedByIdentifier.get(reportedPendingUpdate.getIdentifier()),
                         latestInstallByIdentifier.get(reportedPendingUpdate.getIdentifier())))
+                .toList();
+    }
+
+    private static List<DeviceOsPendingUpdate> findNewOrChanged(List<DeviceOsPendingUpdate> storedPendingUpdates,
+                                                                List<DeviceOsPendingUpdate> pendingUpdates) {
+        Map<String, DeviceOsPendingUpdate> storedByIdentifier = toByIdentifier(storedPendingUpdates);
+        return pendingUpdates.stream()
                 .filter(pendingUpdate -> !pendingUpdate.equals(storedByIdentifier.get(pendingUpdate.getIdentifier())))
                 .toList();
+    }
+
+    private static Map<String, DeviceOsPendingUpdate> toByIdentifier(List<DeviceOsPendingUpdate> pendingUpdates) {
+        return pendingUpdates.stream()
+                .collect(Collectors.toMap(DeviceOsPendingUpdate::getIdentifier, Function.identity()));
     }
 
     // An update the device already had pending stays the same document with the same discoveredAt.

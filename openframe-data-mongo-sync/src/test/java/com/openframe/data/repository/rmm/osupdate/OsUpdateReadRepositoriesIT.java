@@ -6,10 +6,6 @@ import com.openframe.data.document.rmm.osupdate.DeviceOsUpdateHistoryEntry;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
 import com.openframe.data.document.rmm.osupdate.OsUpdateClassification;
-import com.openframe.data.document.rmm.osupdate.OsUpdateInstallResult;
-import com.openframe.data.document.rmm.osupdate.OsUpdateManageability;
-import com.openframe.data.document.rmm.osupdate.OsUpdateManageabilityState;
-import com.openframe.data.document.rmm.osupdate.OsUpdateOperation;
 import com.openframe.data.document.rmm.osupdate.OsUpdateSeverity;
 import com.openframe.data.integration.BaseMongoIntegrationTest;
 import com.openframe.data.integration.support.RmmIntegrationTestApplication;
@@ -38,14 +34,11 @@ import static org.assertj.core.api.Assertions.tuple;
 @EnabledIfSystemProperty(named = "integration.tests", matches = "true")
 class OsUpdateReadRepositoriesIT extends BaseMongoIntegrationTest {
 
-    private static final List<String> EVERY_DEVICE = null;
-
     private static final String TENANT_ID = "tenant-1";
     private static final String OTHER_TENANT_ID = "tenant-2";
     private static final String CUMULATIVE = "a1b2c3d4-0000-4444-8888-99aabbccddee:201";
     private static final String DRIVER = "0d1e2f3a-5555-4666-8777-112233445566:1";
     private static final String SEQUOIA = "macOS Sequoia 15.4-24E248";
-    private static final List<String> NO_MACHINES = List.of();
     private static final OsUpdateSort NEWEST_SEEN_FIRST = new OsUpdateSort("firstSeenAt", false);
     private static final OsUpdateSort NEWEST_PUBLISHED_FIRST = new OsUpdateSort("publishedAt", false);
     private static final OsUpdateSort OLDEST_PUBLISHED_FIRST = new OsUpdateSort("publishedAt", true);
@@ -185,208 +178,6 @@ class OsUpdateReadRepositoriesIT extends BaseMongoIntegrationTest {
         assertThat(otherTenantsFound).isFalse();
         assertThat(ownFound).isTrue();
         assertThat(foundByIds).extracting(OsUpdate::getId).containsExactly(ofTenant.getId());
-    }
-
-    @Test
-    void findByTenantIdAndManageabilityState_notManageable_onlyTheTenantsDevicesInThatState() {
-        // setup
-        deviceOsStateRepository.save(state(TENANT_ID, "machine-1", OsUpdateManageabilityState.NOT_MANAGEABLE));
-        deviceOsStateRepository.save(state(TENANT_ID, "machine-2", OsUpdateManageabilityState.MANAGEABLE));
-        deviceOsStateRepository.save(state(TENANT_ID, "machine-3", null));
-        deviceOsStateRepository.save(state(OTHER_TENANT_ID, "machine-4", OsUpdateManageabilityState.NOT_MANAGEABLE));
-
-        // execution
-        List<DeviceOsState> states = deviceOsStateRepository.findByTenantIdAndManageabilityState(
-                TENANT_ID, OsUpdateManageabilityState.NOT_MANAGEABLE);
-
-        // verifications
-        assertThat(states).extracting(DeviceOsState::getMachineId).containsExactly("machine-1");
-    }
-
-    @Test
-    void countDevicesByIdentifier_pendingOnSeveralDevices_perIdentifierWithoutExcludedDevicesOtherPlatformsAndTenants() {
-        // setup
-        deviceOsPendingUpdateRepository.saveAll(List.of(
-                pendingUpdate(TENANT_ID, "machine-1", OsPlatform.WINDOWS, CUMULATIVE, NEWEST),
-                pendingUpdate(TENANT_ID, "machine-2", OsPlatform.WINDOWS, CUMULATIVE, NEWEST),
-                pendingUpdate(TENANT_ID, "machine-3", OsPlatform.WINDOWS, CUMULATIVE, NEWEST),
-                pendingUpdate(TENANT_ID, "machine-1", OsPlatform.WINDOWS, DRIVER, NEWEST),
-                pendingUpdate(TENANT_ID, "machine-5", OsPlatform.MACOS, CUMULATIVE, NEWEST),
-                pendingUpdate(TENANT_ID, "machine-1", OsPlatform.WINDOWS, "not-asked-for", NEWEST),
-                pendingUpdate(OTHER_TENANT_ID, "machine-6", OsPlatform.WINDOWS, CUMULATIVE, NEWEST)));
-        List<String> identifiers = List.of(CUMULATIVE, DRIVER, "pending-nowhere");
-        List<String> excludedMachineIds = List.of("machine-3");
-
-        // execution
-        List<OsUpdatePendingDeviceCount> deviceCounts = deviceOsPendingUpdateRepository.countDevicesByIdentifier(
-                OsPlatform.WINDOWS, identifiers, excludedMachineIds, TENANT_ID);
-        List<OsUpdatePendingDeviceCount> deviceCountsOfAll = deviceOsPendingUpdateRepository.countDevicesByIdentifier(
-                OsPlatform.WINDOWS, identifiers, NO_MACHINES, TENANT_ID);
-
-        // verifications
-        assertThat(deviceCounts).containsExactlyInAnyOrder(
-                new OsUpdatePendingDeviceCount(CUMULATIVE, 2, 0), new OsUpdatePendingDeviceCount(DRIVER, 1, 0));
-        assertThat(deviceCountsOfAll).containsExactlyInAnyOrder(
-                new OsUpdatePendingDeviceCount(CUMULATIVE, 3, 0), new OsUpdatePendingDeviceCount(DRIVER, 1, 0));
-    }
-
-    @Test
-    void countDevicesByIdentifier_latestInstallFailedOnSomeDevices_failedDevicesCountedAmongThePendingOnes() {
-        // setup
-        deviceOsPendingUpdateRepository.saveAll(List.of(
-                failedPendingUpdate("machine-1", CUMULATIVE),
-                failedPendingUpdate("machine-2", CUMULATIVE),
-                pendingUpdate(TENANT_ID, "machine-3", OsPlatform.WINDOWS, CUMULATIVE, NEWEST),
-                failedPendingUpdate("machine-4", CUMULATIVE),
-                pendingUpdate(TENANT_ID, "machine-1", OsPlatform.WINDOWS, DRIVER, NEWEST)));
-        List<String> identifiers = List.of(CUMULATIVE, DRIVER);
-
-        // execution
-        List<OsUpdatePendingDeviceCount> deviceCounts = deviceOsPendingUpdateRepository.countDevicesByIdentifier(
-                OsPlatform.WINDOWS, identifiers, List.of("machine-4"), TENANT_ID);
-        List<OsUpdatePendingDeviceCount> deviceCountsOnMachines =
-                deviceOsPendingUpdateRepository.countDevicesByIdentifierOnMachines(
-                        OsPlatform.WINDOWS, identifiers, List.of("machine-2", "machine-3"), TENANT_ID);
-
-        // verifications
-        assertThat(deviceCounts).containsExactlyInAnyOrder(
-                new OsUpdatePendingDeviceCount(CUMULATIVE, 3, 2), new OsUpdatePendingDeviceCount(DRIVER, 1, 0));
-        assertThat(deviceCountsOnMachines).containsExactly(new OsUpdatePendingDeviceCount(CUMULATIVE, 2, 1));
-    }
-
-    @Test
-    void findDevicePage_pageByPageWithDevicesDiscoveredTogether_everyDeviceOnceNewestDiscoveredFirst() {
-        // setup
-        deviceOsPendingUpdateRepository.saveAll(List.of(
-                pendingUpdate(TENANT_ID, "machine-1", OsPlatform.WINDOWS, CUMULATIVE, OLDEST),
-                pendingUpdate(TENANT_ID, "machine-2", OsPlatform.WINDOWS, CUMULATIVE, NEWEST),
-                pendingUpdate(TENANT_ID, "machine-3", OsPlatform.WINDOWS, CUMULATIVE, NEWEST),
-                pendingUpdate(TENANT_ID, "machine-4", OsPlatform.WINDOWS, CUMULATIVE, MIDDLE),
-                pendingUpdate(TENANT_ID, "machine-5", OsPlatform.WINDOWS, CUMULATIVE, NEWEST),
-                pendingUpdate(TENANT_ID, "machine-2", OsPlatform.WINDOWS, DRIVER, NEWEST),
-                pendingUpdate(TENANT_ID, "machine-7", OsPlatform.MACOS, CUMULATIVE, NEWEST),
-                pendingUpdate(OTHER_TENANT_ID, "machine-8", OsPlatform.WINDOWS, CUMULATIVE, NEWEST)));
-        List<String> excludedMachineIds = List.of("machine-5");
-
-        // execution
-        List<DeviceOsPendingUpdate> firstPage = deviceOsPendingUpdateRepository.findDevicePage(
-                TENANT_ID, OsPlatform.WINDOWS, CUMULATIVE, excludedMachineIds, EVERY_DEVICE, null, 2);
-        String afterFirstPage = deviceOsPendingUpdateRepository.encodeDeviceCursor(firstPage.getLast());
-        List<DeviceOsPendingUpdate> secondPage = deviceOsPendingUpdateRepository.findDevicePage(
-                TENANT_ID, OsPlatform.WINDOWS, CUMULATIVE, excludedMachineIds, EVERY_DEVICE, afterFirstPage, 2);
-        String afterSecondPage = deviceOsPendingUpdateRepository.encodeDeviceCursor(secondPage.getLast());
-        List<DeviceOsPendingUpdate> thirdPage = deviceOsPendingUpdateRepository.findDevicePage(
-                TENANT_ID, OsPlatform.WINDOWS, CUMULATIVE, excludedMachineIds, EVERY_DEVICE, afterSecondPage, 2);
-
-        // verifications
-        assertThat(firstPage).extracting(DeviceOsPendingUpdate::getMachineId).containsExactly("machine-3", "machine-2");
-        assertThat(secondPage).extracting(DeviceOsPendingUpdate::getMachineId).containsExactly("machine-4", "machine-1");
-        assertThat(thirdPage).isEmpty();
-    }
-
-    @Test
-    void countInstalledDevicesByIdentifier_installsOfSeveralOutcomes_eachDeviceOnceAmongSuccessfulInstalls() {
-        // setup
-        deviceOsUpdateHistoryRepository.saveAll(List.of(
-                historyEntry(TENANT_ID, "machine-1", CUMULATIVE, OLDEST, OsUpdateOperation.INSTALL, OsUpdateInstallResult.SUCCEEDED),
-                historyEntry(TENANT_ID, "machine-1", CUMULATIVE, NEWEST, OsUpdateOperation.INSTALL, OsUpdateInstallResult.SUCCEEDED),
-                historyEntry(TENANT_ID, "machine-2", CUMULATIVE, NEWEST, OsUpdateOperation.INSTALL, OsUpdateInstallResult.SUCCEEDED_WITH_ERRORS),
-                historyEntry(TENANT_ID, "machine-3", CUMULATIVE, NEWEST, OsUpdateOperation.INSTALL, OsUpdateInstallResult.FAILED),
-                historyEntry(TENANT_ID, "machine-4", CUMULATIVE, NEWEST, OsUpdateOperation.UNINSTALL, OsUpdateInstallResult.SUCCEEDED),
-                historyEntry(TENANT_ID, "machine-5", CUMULATIVE, NEWEST, OsUpdateOperation.INSTALL, null),
-                historyEntry(TENANT_ID, "machine-1", DRIVER, NEWEST, OsUpdateOperation.INSTALL, OsUpdateInstallResult.SUCCEEDED),
-                historyEntry(TENANT_ID, "machine-1", "not-asked-for", NEWEST, OsUpdateOperation.INSTALL, OsUpdateInstallResult.SUCCEEDED),
-                historyEntry(OTHER_TENANT_ID, "machine-6", CUMULATIVE, NEWEST, OsUpdateOperation.INSTALL, OsUpdateInstallResult.SUCCEEDED)));
-        List<String> identifiers = List.of(CUMULATIVE, DRIVER, "installed-nowhere");
-
-        // execution
-        List<OsUpdateDeviceCount> deviceCounts =
-                deviceOsUpdateHistoryRepository.countInstalledDevicesByIdentifier(identifiers, TENANT_ID);
-
-        // verifications
-        assertThat(deviceCounts)
-                .containsExactlyInAnyOrder(new OsUpdateDeviceCount(CUMULATIVE, 2), new OsUpdateDeviceCount(DRIVER, 1));
-    }
-
-    @Test
-    void findInstalledDevicePage_pageByPage_oneRowPerDeviceWithItsLatestSuccessfulInstallNewestFirst() {
-        // setup
-        deviceOsUpdateHistoryRepository.saveAll(List.of(
-                historyEntry(TENANT_ID, "machine-1", CUMULATIVE, OLDEST, OsUpdateOperation.INSTALL, OsUpdateInstallResult.SUCCEEDED),
-                historyEntry(TENANT_ID, "machine-1", CUMULATIVE, MIDDLE, OsUpdateOperation.INSTALL, OsUpdateInstallResult.SUCCEEDED),
-                historyEntry(TENANT_ID, "machine-1", CUMULATIVE, NEWEST, OsUpdateOperation.INSTALL, OsUpdateInstallResult.FAILED),
-                historyEntry(TENANT_ID, "machine-2", CUMULATIVE, NEWEST, OsUpdateOperation.INSTALL, OsUpdateInstallResult.SUCCEEDED),
-                historyEntry(TENANT_ID, "machine-3", CUMULATIVE, NEWEST, OsUpdateOperation.INSTALL, OsUpdateInstallResult.SUCCEEDED_WITH_ERRORS),
-                historyEntry(TENANT_ID, "machine-4", CUMULATIVE, OLDEST, OsUpdateOperation.INSTALL, OsUpdateInstallResult.SUCCEEDED),
-                historyEntry(TENANT_ID, "machine-5", CUMULATIVE, NEWEST, OsUpdateOperation.UNINSTALL, OsUpdateInstallResult.SUCCEEDED),
-                historyEntry(TENANT_ID, "machine-6", DRIVER, NEWEST, OsUpdateOperation.INSTALL, OsUpdateInstallResult.SUCCEEDED),
-                historyEntry(OTHER_TENANT_ID, "machine-7", CUMULATIVE, NEWEST, OsUpdateOperation.INSTALL, OsUpdateInstallResult.SUCCEEDED)));
-
-        // execution
-        List<InstalledOsUpdateDevice> firstPage =
-                deviceOsUpdateHistoryRepository.findInstalledDevicePage(TENANT_ID, CUMULATIVE, EVERY_DEVICE, null, 2);
-        String afterFirstPage = deviceOsUpdateHistoryRepository.encodeInstalledDeviceCursor(firstPage.getLast());
-        List<InstalledOsUpdateDevice> secondPage =
-                deviceOsUpdateHistoryRepository.findInstalledDevicePage(TENANT_ID, CUMULATIVE, EVERY_DEVICE, afterFirstPage, 2);
-        String afterSecondPage = deviceOsUpdateHistoryRepository.encodeInstalledDeviceCursor(secondPage.getLast());
-        List<InstalledOsUpdateDevice> thirdPage =
-                deviceOsUpdateHistoryRepository.findInstalledDevicePage(TENANT_ID, CUMULATIVE, EVERY_DEVICE, afterSecondPage, 2);
-
-        // verifications
-        assertThat(firstPage).containsExactly(
-                new InstalledOsUpdateDevice("machine-3", NEWEST), new InstalledOsUpdateDevice("machine-2", NEWEST));
-        assertThat(secondPage).containsExactly(
-                new InstalledOsUpdateDevice("machine-1", MIDDLE), new InstalledOsUpdateDevice("machine-4", OLDEST));
-        assertThat(thirdPage).isEmpty();
-    }
-
-    @Test
-    void machineScopedReads_onlyTheRowsOfTheGivenMachines() {
-        // setup
-        deviceOsPendingUpdateRepository.saveAll(List.of(
-                pendingUpdate(TENANT_ID, "machine-1", OsPlatform.WINDOWS, CUMULATIVE, NEWEST),
-                pendingUpdate(TENANT_ID, "machine-2", OsPlatform.WINDOWS, CUMULATIVE, MIDDLE),
-                pendingUpdate(TENANT_ID, "machine-1", OsPlatform.WINDOWS, DRIVER, NEWEST),
-                pendingUpdate(TENANT_ID, "machine-3", OsPlatform.MACOS, SEQUOIA, NEWEST),
-                pendingUpdate(OTHER_TENANT_ID, "machine-1", OsPlatform.WINDOWS, "of-another-tenant", NEWEST)));
-        deviceOsUpdateHistoryRepository.saveAll(List.of(
-                historyEntry(TENANT_ID, "machine-1", CUMULATIVE, NEWEST, OsUpdateOperation.INSTALL, OsUpdateInstallResult.SUCCEEDED),
-                historyEntry(TENANT_ID, "machine-2", CUMULATIVE, MIDDLE, OsUpdateOperation.INSTALL, OsUpdateInstallResult.SUCCEEDED),
-                historyEntry(TENANT_ID, "machine-1", "installed-only", NEWEST, OsUpdateOperation.INSTALL, OsUpdateInstallResult.SUCCEEDED),
-                historyEntry(TENANT_ID, "machine-1", "failed-only", NEWEST, OsUpdateOperation.INSTALL, OsUpdateInstallResult.FAILED)));
-        List<String> machine1 = List.of("machine-1");
-        List<String> identifiers = List.of(CUMULATIVE, DRIVER);
-
-        // execution
-        List<OsUpdatePendingDeviceCount> pendingCounts = deviceOsPendingUpdateRepository.countDevicesByIdentifierOnMachines(
-                OsPlatform.WINDOWS, identifiers, machine1, TENANT_ID);
-        List<OsUpdateIdentifiersOfPlatform> pendingIdentifiers =
-                deviceOsPendingUpdateRepository.findIdentifiersByPlatformOnMachines(List.of("machine-1", "machine-3"), TENANT_ID);
-        List<OsUpdateDeviceCount> installedCounts = deviceOsUpdateHistoryRepository
-                .countInstalledDevicesByIdentifierOnMachines(identifiers, machine1, TENANT_ID);
-        List<String> installedIdentifiers =
-                deviceOsUpdateHistoryRepository.findInstalledIdentifiersOnMachines(machine1, TENANT_ID);
-        List<DeviceOsPendingUpdate> pendingPage = deviceOsPendingUpdateRepository.findDevicePage(
-                TENANT_ID, OsPlatform.WINDOWS, CUMULATIVE, NO_MACHINES, List.of("machine-2"), null, 10);
-        List<InstalledOsUpdateDevice> installedPage = deviceOsUpdateHistoryRepository.findInstalledDevicePage(
-                TENANT_ID, CUMULATIVE, List.of("machine-2"), null, 10);
-        List<DeviceOsPendingUpdate> pendingOnNoMachine = deviceOsPendingUpdateRepository.findDevicePage(
-                TENANT_ID, OsPlatform.WINDOWS, CUMULATIVE, NO_MACHINES, NO_MACHINES, null, 10);
-
-        // verifications
-        assertThat(pendingCounts).containsExactlyInAnyOrder(
-                new OsUpdatePendingDeviceCount(CUMULATIVE, 1, 0), new OsUpdatePendingDeviceCount(DRIVER, 1, 0));
-        assertThat(pendingIdentifiers)
-                .extracting(OsUpdateIdentifiersOfPlatform::getPlatform,
-                        identifiersOfPlatform -> identifiersOfPlatform.getIdentifiers().stream().sorted().toList())
-                .containsExactlyInAnyOrder(
-                        tuple(OsPlatform.WINDOWS, List.of(DRIVER, CUMULATIVE).stream().sorted().toList()),
-                        tuple(OsPlatform.MACOS, List.of(SEQUOIA)));
-        assertThat(installedCounts).containsExactly(new OsUpdateDeviceCount(CUMULATIVE, 1));
-        assertThat(installedIdentifiers).containsExactlyInAnyOrder(CUMULATIVE, "installed-only");
-        assertThat(pendingPage).extracting(DeviceOsPendingUpdate::getMachineId).containsExactly("machine-2");
-        assertThat(installedPage).extracting(InstalledOsUpdateDevice::getMachineId).containsExactly("machine-2");
-        assertThat(pendingOnNoMachine).isEmpty();
     }
 
     @Test
@@ -615,51 +406,5 @@ class OsUpdateReadRepositoriesIT extends BaseMongoIntegrationTest {
         OsUpdate osUpdate = osUpdate(TENANT_ID, platform, identifier, NEWEST);
         osUpdate.setClassification(classification);
         return osUpdate;
-    }
-
-    private static DeviceOsState state(String tenantId, String machineId, OsUpdateManageabilityState manageabilityState) {
-        OsUpdateManageability manageability = OsUpdateManageability.builder()
-                .state(manageabilityState)
-                .reasons(List.of())
-                .build();
-        return DeviceOsState.builder()
-                .tenantId(tenantId)
-                .machineId(machineId)
-                .platform(OsPlatform.WINDOWS)
-                .manageability(manageability)
-                .receivedAt(NEWEST)
-                .build();
-    }
-
-    private static DeviceOsPendingUpdate failedPendingUpdate(String machineId, String identifier) {
-        DeviceOsPendingUpdate failedPendingUpdate =
-                pendingUpdate(TENANT_ID, machineId, OsPlatform.WINDOWS, identifier, NEWEST);
-        failedPendingUpdate.setLastInstallFailedAt(NEWEST);
-        return failedPendingUpdate;
-    }
-
-    private static DeviceOsPendingUpdate pendingUpdate(String tenantId, String machineId, OsPlatform platform,
-                                                       String identifier, Instant discoveredAt) {
-        return DeviceOsPendingUpdate.builder()
-                .tenantId(tenantId)
-                .machineId(machineId)
-                .platform(platform)
-                .identifier(identifier)
-                .discoveredAt(discoveredAt)
-                .build();
-    }
-
-    private static DeviceOsUpdateHistoryEntry historyEntry(String tenantId, String machineId, String identifier,
-                                                           Instant installedAt, OsUpdateOperation operation,
-                                                           OsUpdateInstallResult result) {
-        return DeviceOsUpdateHistoryEntry.builder()
-                .tenantId(tenantId)
-                .machineId(machineId)
-                .entryKey(identifier + "|" + installedAt.toEpochMilli() + "|" + operation)
-                .identifier(identifier)
-                .installedAt(installedAt)
-                .operation(operation)
-                .result(result)
-                .build();
     }
 }

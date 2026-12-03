@@ -45,6 +45,8 @@ public class DeviceOsPendingUpdate implements TenantScoped {
     private Instant lastInstallFailedAt;
 
     private Boolean downloaded;
+    // True = the device says the update is installed and waits for a restart. Null on macOS.
+    private Boolean rebootRequired;
 
     private MacosUpdatePresence macosPresence;
 }
