@@ -26,6 +26,7 @@ import type { SlackMessageItem } from '../../components/chat/types/entities/slac
 import type { BlogPostSummary } from '../../types/blog';
 import type { CaseStudy } from '../../types/case-study';
 import type { CustomerInterview } from '../../types/customer-interview';
+import { BRAND_NAME } from '../../utils/platform-identity';
 
 // =============================================================================
 // Common
@@ -136,7 +137,7 @@ export const financialKpiItem: GenericEntityCardItem = {
   id: 'kpi-arr-2026-q1',
   title: 'ARR — Annual Recurring Revenue',
   subtitle: 'Q1 2026 snapshot',
-  preview: 'Composite metric across OpenMSP, OpenFrame and Flamingo platforms.',
+  preview: `Composite metric across OpenMSP, OpenFrame and ${BRAND_NAME} platforms.`,
   badge: { text: 'KPI', scheme: 'success' },
   facts: [
     { label: 'Current', value: '$4.82M' },
@@ -386,7 +387,7 @@ export const podcastItem: BaseProgramItem = {
 
 export const webinarItem: BaseProgramItem = {
   id: 'web-2026-06-msp-pricing',
-  title: 'MSP pricing teardown — live from the Flamingo studio',
+  title: `MSP pricing teardown — live from the ${BRAND_NAME} studio`,
   description: 'A live walkthrough of three MSP price books with red-pen annotation and Q&A.',
   cover_url: 'https://images.unsplash.com/photo-1591115765373-5207764f72e4?w=600&h=600&fit=crop',
   date: isoDaysAgo(-5),
@@ -397,7 +398,7 @@ export const webinarItem: BaseProgramItem = {
 export const eventItem: BaseProgramItem = {
   id: 'evt-2026-06-msp-conf-austin',
   title: 'MSP Founders Dinner — Austin',
-  description: 'Invite-only dinner for MSP founders, hosted by Flamingo and Acme Capital. Limited to 30 seats.',
+  description: `Invite-only dinner for MSP founders, hosted by ${BRAND_NAME} and Acme Capital. Limited to 30 seats.`,
   cover_url: 'https://images.unsplash.com/photo-1492684223066-81342ee5ff30?w=600&h=600&fit=crop',
   date: isoDaysAgo(-21),
   external_url: 'https://lu.ma/msp-austin-2026',
