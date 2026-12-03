@@ -35,9 +35,7 @@ public class ClientOwnerScope {
     }
 
     public boolean allows(Ticket ticket) {
-        TicketOwner owner = ticket.getOwner();
-        Instant createdAt = ticket.getCreatedAt();
-        return allows(owner, createdAt) || isLinkedRequesterEmailTicket(ticket);
+        return isOwnerMachineTicket(ticket) || isLinkedRequesterEmailTicket(ticket);
     }
 
     public boolean allows(TicketOwner owner, Instant createdAt) {
@@ -53,6 +51,12 @@ public class ClientOwnerScope {
                 || ownerOrganizationId == null
                 || organizationId.equals(ownerOrganizationId);
         return sameCustomer && isSinceAssignment(createdAt);
+    }
+
+    private boolean isOwnerMachineTicket(Ticket ticket) {
+        TicketOwner owner = ticket.getOwner();
+        Instant createdAt = ticket.getCreatedAt();
+        return allows(owner, createdAt);
     }
 
     private boolean isLinkedRequesterEmailTicket(Ticket ticket) {

@@ -14,6 +14,7 @@ import reactor.util.context.ContextView;
 import java.util.List;
 
 import static com.openframe.gateway.tenant.TenantRoutingHeaders.TENANT_NS_HEADER;
+import static org.springframework.util.StringUtils.hasText;
 
 /**
  * Builds the {@link NatsClientContext} of a session once, at the upgrade. Every client logs in to
@@ -62,10 +63,15 @@ public class NatsClientContextFactory {
 
     private static String bearerTokenOf(HttpHeaders headers) {
         String authorization = headers.getFirst(HttpHeaders.AUTHORIZATION);
-        if (authorization == null || !authorization.startsWith(BEARER_PREFIX)) {
+        if (!isBearerCredential(authorization)) {
             return null;
         }
-        return authorization.substring(BEARER_PREFIX.length());
+        int prefixLength = BEARER_PREFIX.length();
+        return authorization.substring(prefixLength);
+    }
+
+    private static boolean isBearerCredential(String authorization) {
+        return hasText(authorization) && authorization.startsWith(BEARER_PREFIX);
     }
 
     private NatsClientIdentity identityOf(ServerWebExchange exchange) {

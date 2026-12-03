@@ -164,7 +164,9 @@ public class CustomTicketRepositoryImpl extends TenantAwareRepositorySupport imp
         Criteria ownerBranch = withCutOff(ownerCriteria, cutOff);
         Criteria emailBranch = linkedRequesterEmailCriteria(requesterAccountIds);
         Document visible = new Criteria().orOperator(ownerBranch, emailBranch).getCriteriaObject();
-        query.addCriteria(Criteria.where(AND_OPERATOR).is(List.of(visible)));
+        List<Document> visibleBranches = List.of(visible);
+        Criteria visibleCriteria = Criteria.where(AND_OPERATOR).is(visibleBranches);
+        query.addCriteria(visibleCriteria);
     }
 
     private static boolean hasOwnerBranchOnly(ClientOwnerScope ownerScope) {
@@ -172,7 +174,8 @@ public class CustomTicketRepositoryImpl extends TenantAwareRepositorySupport imp
     }
 
     private static Criteria ownerCriteria(ClientOwnerScope ownerScope) {
-        Criteria criteria = Criteria.where(FIELD_OWNER_MACHINE_ID).is(ownerScope.getMachineId());
+        String machineId = ownerScope.getMachineId();
+        Criteria criteria = Criteria.where(FIELD_OWNER_MACHINE_ID).is(machineId);
         String organizationId = ownerScope.getOrganizationId();
         if (organizationId == null) {
             return criteria;
