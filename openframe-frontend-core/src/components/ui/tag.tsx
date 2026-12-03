@@ -96,7 +96,7 @@ const tagVariants = cva([TAG_FRAME_CLASS, 'transition-colors duration-150'], {
       // mono uppercase) so the tag-editor chips render identically to the public
       // tag badges. Used for FilterChipData variant 'tag' (see search-input).
       badge: [
-        'border border-ods-border bg-ods-card font-mono uppercase tracking-wide text-ods-text-primary',
+        'border border-ods-border bg-ods-card font-heading uppercase tracking-wide text-ods-text-primary',
         'transition-colors hover:border-ods-accent',
       ],
     },

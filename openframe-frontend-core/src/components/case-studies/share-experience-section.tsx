@@ -68,7 +68,7 @@ const DEFAULT_TITLE: React.ReactNode = (
 
 const DEFAULT_SUBTITLE: React.ReactNode = (
   <>
-    We know your time is valuable. When you leave an honest review about your Flamingo experience, we&apos;d like to
+    We know your time is valuable. When you leave an honest review about your flamingo experience, we&apos;d like to
     thank you with a gift certificate – not as payment for a review, but as appreciation for the time you invest in
     helping other MSPs make informed decisions.
   </>

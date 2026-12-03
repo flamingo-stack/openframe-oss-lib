@@ -130,7 +130,7 @@ export interface BuildBaseComponentsOptions {
  *
  * The code BLOCK's font is NOT flagged: the raw "JetBrains Mono", "SF Mono",
  * Consolas stack the old renderer inlined is gone, replaced by Tailwind's
- * `font-mono` (→ `var(--font-family-heading)`, the Azeret Mono ODS stack) —
+ * `font-mono` (→ `var(--font-family-mono)`, the ODS monospace stack) —
  * the same class the inline-code branch below already used, so the two code
  * surfaces no longer disagree about their family.
  */
