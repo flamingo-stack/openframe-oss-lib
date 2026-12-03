@@ -5,10 +5,10 @@ use crate::config::update_config::{
 use crate::models::download_configuration::DownloadConfiguration;
 use crate::platform::binary_writer;
 use crate::platform::code_signature::verify_flamingo_signed;
-use crate::platform::directories::get_update_staging_directory;
 use anyhow::{anyhow, Context, Result};
 use bytes::Bytes;
 use reqwest::Client;
+use std::future::Future;
 use std::io::Cursor;
 use std::path::Path;
 #[cfg(target_os = "macos")]
@@ -33,39 +33,40 @@ fn safe_join(target_dir: &Path, entry_path: &Path) -> Result<PathBuf> {
     Ok(target_dir.join(entry_path))
 }
 
-fn settle_signature(checked: Result<()>, enforce: bool, path: &Path, what: &str) -> Result<()> {
+/// Local-mode builds skip the check without running it; otherwise a failure is refused only when enforced.
+async fn require_signature(what: &str, check: impl Future<Output = Result<()>>) -> Result<()> {
+    if cfg!(feature = "local-mode") {
+        return Ok(());
+    }
+    settle_signature(check.await, ENFORCE_CODE_SIGNATURES, what)
+}
+
+fn settle_signature(checked: Result<()>, enforce: bool, what: &str) -> Result<()> {
     match checked {
         Ok(()) => {
-            info!("{what} at {} is signed by Flamingo", path.display());
+            info!("{what} is signed by Flamingo");
             Ok(())
         }
-        Err(e) if enforce => Err(e.context(format!(
-            "{what} at {} is not signed by Flamingo",
-            path.display()
-        ))),
+        Err(e) if enforce => Err(e.context(format!("{what} is not signed by Flamingo"))),
         Err(e) => {
-            warn!(
-                "Code signature check failed (not enforced yet) for {what} at {}: {e:#}",
-                path.display()
-            );
+            warn!("Code signature check failed (not enforced yet) for {what}: {e:#}");
             Ok(())
         }
     }
 }
 
+async fn check_signature(path: &Path, identifier: Option<&str>) -> Result<()> {
+    let (path, identifier) = (path.to_path_buf(), identifier.map(str::to_owned));
+    tokio::task::spawn_blocking(move || verify_flamingo_signed(&path, identifier.as_deref()))
+        .await
+        .context("the code signature check did not finish")?
+}
+
 fn signature_staging_dir() -> Result<tempfile::TempDir> {
-    let parent = get_update_staging_directory();
-    std::fs::create_dir_all(&parent)
-        .with_context(|| format!("Failed to create {}", parent.display()))?;
     tempfile::Builder::new()
         .prefix("openframe-update-verify-")
-        .tempdir_in(&parent)
-        .with_context(|| {
-            format!(
-                "Failed to create a signature check dir in {}",
-                parent.display()
-            )
-        })
+        .tempdir()
+        .context("Failed to create a signature check dir")
 }
 
 #[cfg(all(test, target_os = "macos"))]
@@ -157,15 +158,18 @@ impl GithubDownloadService {
         identifier: Option<&str>,
         what: &str,
     ) -> Result<()> {
-        let dir = signature_staging_dir()?;
-        let name = Path::new(file_name)
-            .file_name()
-            .unwrap_or("download".as_ref());
-        let copy = dir.path().join(name);
-        tokio::fs::write(&copy, bytes).await.with_context(|| {
-            format!("Failed to write {} for its signature check", copy.display())
-        })?;
-        self.require_signed(&copy, identifier, what).await
+        require_signature(what, async {
+            let dir = signature_staging_dir()?;
+            let name = Path::new(file_name)
+                .file_name()
+                .unwrap_or("download".as_ref());
+            let copy = dir.path().join(name);
+            tokio::fs::write(&copy, bytes).await.with_context(|| {
+                format!("Failed to write {} for its signature check", copy.display())
+            })?;
+            check_signature(&copy, identifier).await
+        })
+        .await
     }
 
     /// Refuses `path` unless Flamingo signed it; while signatures are not enforced a failed check is only logged.
@@ -175,37 +179,22 @@ impl GithubDownloadService {
         identifier: Option<&str>,
         what: &str,
     ) -> Result<()> {
-        if cfg!(feature = "local-mode") {
-            info!(
-                "Local mode: not checking the code signature of {what} at {}",
-                path.display()
-            );
-            return Ok(());
-        }
-        let target = path.to_path_buf();
-        let identifier = identifier.map(str::to_owned);
-        let checked = tokio::task::spawn_blocking(move || {
-            verify_flamingo_signed(&target, identifier.as_deref())
-        })
-        .await
-        .context("the code signature check did not finish")
-        .and_then(|checked| checked);
-        settle_signature(checked, ENFORCE_CODE_SIGNATURES, path, what)
+        let what = format!("{what} at {}", path.display());
+        require_signature(&what, check_signature(path, identifier)).await
     }
 
     /// Downloads an archive whose target is a bundle or folder, checked in a private extraction before it is returned.
     #[cfg(target_os = "macos")]
     pub async fn download_bundle(&self, config: &DownloadConfiguration) -> Result<Bytes> {
         let archive_bytes = self.download_archive(config).await?;
-        let dir = signature_staging_dir()?;
-        self.extract_archive(archive_bytes.clone(), config, dir.path())
-            .await?;
-        let target = safe_join(dir.path(), Path::new(&config.target_file_name))?;
-        self.require_signed(
-            &target,
-            config.bundle_id.as_deref(),
-            &format!("downloaded {}", config.target_file_name),
-        )
+        let what = format!("downloaded {}", config.target_file_name);
+        require_signature(&what, async {
+            let dir = signature_staging_dir()?;
+            self.extract_archive(archive_bytes.clone(), config, dir.path())
+                .await?;
+            let target = safe_join(dir.path(), Path::new(&config.target_file_name))?;
+            check_signature(&target, config.bundle_id.as_deref()).await
+        })
         .await?;
         Ok(archive_bytes)
     }
