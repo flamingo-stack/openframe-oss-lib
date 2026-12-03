@@ -22,6 +22,10 @@ public class NatsClientContext {
     NatsSubjectPolicy policy;
     SessionConsumerRegistry consumerRegistry;
     ContextView reactorContext;
+    @Builder.Default
+    String bearerToken = "";
+    @Builder.Default
+    String tenantNamespace = "";
 
     public NatsClientKind getKind() {
         return identity.getKind();

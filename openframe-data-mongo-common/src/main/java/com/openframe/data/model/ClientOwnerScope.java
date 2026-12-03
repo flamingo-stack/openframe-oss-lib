@@ -1,6 +1,7 @@
 package com.openframe.data.model;
 
 import com.openframe.data.document.ticket.ClientTicketOwner;
+import com.openframe.data.document.ticket.Ticket;
 import com.openframe.data.document.ticket.TicketOwner;
 import lombok.AllArgsConstructor;
 import lombok.EqualsAndHashCode;
@@ -8,6 +9,7 @@ import lombok.Getter;
 import lombok.ToString;
 
 import java.time.Instant;
+import java.util.Set;
 
 @Getter
 @ToString
@@ -18,6 +20,15 @@ public class ClientOwnerScope {
     private final String machineId;
     private final String organizationId;
     private final Instant organizationAssignedAt;
+    private final Set<String> requesterAccountIds;
+
+    public ClientOwnerScope(String machineId, String organizationId, Instant organizationAssignedAt) {
+        this(machineId, organizationId, organizationAssignedAt, Set.of());
+    }
+
+    public boolean allows(Ticket ticket) {
+        throw new UnsupportedOperationException();
+    }
 
     public boolean allows(TicketOwner owner, Instant createdAt) {
         return owner instanceof ClientTicketOwner client

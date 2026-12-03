@@ -4,10 +4,12 @@ import com.openframe.core.exception.ErrorCode;
 import com.openframe.core.exception.ForbiddenException;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.model.ClientOwnerScope;
+import com.openframe.data.model.ClientRequesterAccounts;
 import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.security.authentication.AuthPrincipal;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 import static com.openframe.api.util.AuthPrincipalUtils.isAgent;
@@ -21,6 +23,7 @@ import static org.springframework.util.StringUtils.hasText;
 public class ClientOwnerScopeResolver {
 
     private final MachineRepository machineRepository;
+    private final ObjectProvider<ClientRequesterAccounts> requesterAccounts;
 
     // Only AGENT tokens are owner-scoped; admins read everything.
     public boolean isOwnerScoped(AuthPrincipal principal) {
