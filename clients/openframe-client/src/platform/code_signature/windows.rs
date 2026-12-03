@@ -4,7 +4,9 @@ use std::path::Path;
 use anyhow::{anyhow, bail, ensure, Result};
 use tracing::warn;
 use windows::core::{GUID, PCWSTR};
-use windows::Win32::Foundation::{CERT_E_REVOCATION_FAILURE, HANDLE, HWND};
+use windows::Win32::Foundation::{
+    CERT_E_REVOCATION_FAILURE, CRYPT_E_REVOCATION_OFFLINE, HANDLE, HWND,
+};
 use windows::Win32::Security::Cryptography::{
     szOID_ORGANIZATION_NAME, CertGetEnhancedKeyUsage, CertGetNameStringW, CERT_CONTEXT,
     CERT_NAME_ATTR_TYPE, CTL_USAGE,
@@ -26,7 +28,7 @@ pub fn verify(path: &Path) -> Result<()> {
         Err(status) => status,
     };
     // Windows soft-fails an unreachable revocation server the same way; a revoked certificate stays refused.
-    if status != CERT_E_REVOCATION_FAILURE.0 {
+    if status != CERT_E_REVOCATION_FAILURE.0 && status != CRYPT_E_REVOCATION_OFFLINE.0 {
         return Err(untrusted(path, status));
     }
     warn!(

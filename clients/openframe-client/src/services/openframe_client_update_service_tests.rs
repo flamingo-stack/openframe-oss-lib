@@ -250,13 +250,14 @@ mod staged_version_check {
     #[cfg(any(target_os = "macos", windows))]
     #[tokio::test]
     async fn an_unsigned_build_is_refused_before_it_runs_or_the_updater_starts() {
-        let f = fixture_with(GithubDownloadService::new(
-            reqwest::Client::new(),
-            DmgExtractor::new(),
-        ));
+        let f = fixture_with(
+            GithubDownloadService::new(reqwest::Client::new(), DmgExtractor::new())
+                .trusting_the_running_client(),
+        );
         let target_file_name = format!("openframe-client-{}", Uuid::new_v4());
+        // reports another version, so a version probe run before the signature check would fail differently
         let server =
-            mock_server_with_body(&[200], release_archive(&target_file_name, "1.5.107")).await;
+            mock_server_with_body(&[200], release_archive(&target_file_name, "0.0.1")).await;
         let link = format!("{}/openframe-client.tar.gz", server.url);
         let message = update_from("1.5.107", link, &target_file_name);
 

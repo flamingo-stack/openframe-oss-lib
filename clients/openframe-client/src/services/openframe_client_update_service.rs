@@ -276,7 +276,7 @@ impl OpenFrameClientUpdateService {
         // 2. Download and extract binary using GithubDownloadService
         let binary_bytes = match self
             .github_download_service
-            .download_and_extract(download_config)
+            .download_unchecked(download_config)
             .await
         {
             Ok(bytes) => bytes,
@@ -312,7 +312,7 @@ impl OpenFrameClientUpdateService {
 
         if let Err(e) = self
             .github_download_service
-            .require_signed(&staged_path, None, "the staged client update")
+            .require_signed_like_the_running_client(&staged_path, "the staged client update")
             .await
         {
             error!("Staged binary rejected: {:#}", e);

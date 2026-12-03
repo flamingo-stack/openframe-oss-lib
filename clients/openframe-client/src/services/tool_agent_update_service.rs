@@ -503,7 +503,7 @@ impl ToolAgentUpdateService {
             self.github_download_service.download_binary(config).await
         } else {
             self.github_download_service
-                .download_and_extract(config)
+                .download_unchecked(config)
                 .await
         };
         let bytes = download.with_context(|| format!("Failed to download asset: {}", asset_id))?;

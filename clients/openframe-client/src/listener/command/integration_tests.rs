@@ -2231,6 +2231,26 @@ async fn a_failed_download_leaves_the_running_tool_untouched(
     release: crate::test_support::MockServer,
     file_name: &str,
 ) {
+    a_refused_download_leaves_the_running_tool_untouched(
+        tool_agent_id,
+        installation,
+        target_file_name,
+        release,
+        file_name,
+        GithubDownloadService::new(reqwest::Client::new(), DmgExtractor::new())
+            .without_signature_check(),
+    )
+    .await;
+}
+
+async fn a_refused_download_leaves_the_running_tool_untouched(
+    tool_agent_id: &str,
+    installation: Installation,
+    target_file_name: &str,
+    release: crate::test_support::MockServer,
+    file_name: &str,
+    downloads: GithubDownloadService,
+) {
     let Some((mut agent, _gate)) = Agent::start().await else {
         return;
     };
@@ -2254,7 +2274,8 @@ async fn a_failed_download_leaves_the_running_tool_untouched(
         .await;
     let mut exited = run_tool_process(&executable);
     let running_image = std::fs::read(&executable).unwrap();
-    agent.launch_tool_updates().await;
+    let service = agent.tool_update_service_with(downloads);
+    agent.launch_tool_updates_with(service).await;
 
     agent
         .send_tool_update(
@@ -2674,6 +2695,66 @@ async fn an_asset_only_update_stops_the_running_tool_and_replaces_the_asset() {
     assert_eq!(agent.recorded_asset_version(TOOL).await, "2.0.0");
     assert_eq!(agent.recorded_version(TOOL).await, "1.0.0");
     assert_eq!(release.requests().len(), 1);
+}
+
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[tokio::test]
+async fn an_unsigned_executable_asset_is_refused_and_the_old_asset_stays() {
+    const TOOL: &str = "it-unsigned-asset";
+    let Some((mut agent, _gate)) = Agent::start().await else {
+        return;
+    };
+    agent
+        .install_tool_with_asset(
+            TOOL,
+            Installation::Standard {
+                executable_path: None,
+            },
+        )
+        .await;
+    let mut exited = run_tool_process(&agent.directories.get_tool_executable_path(TOOL, None));
+    let (file_name, archive) = release_archive(&[(ASSET, &agent_bytes())]);
+    let release = crate::test_support::mock_server_with_body(&[200], archive).await;
+    let checking = GithubDownloadService::new(reqwest::Client::new(), DmgExtractor::new());
+    let service = agent.tool_update_service_with(checking);
+    agent.launch_tool_updates_with(service).await;
+
+    agent
+        .send_asset_update(TOOL, None, format!("{}/{file_name}", release.url))
+        .await;
+
+    agent.expect("u1", DeliveryResult::Acked).await;
+    let failed = agent.expect("u1", DeliveryResult::Failed).await;
+    assert!(
+        failed
+            .error
+            .as_deref()
+            .unwrap()
+            .contains("failed the Flamingo signature check"),
+        "{failed:?}"
+    );
+    assert!(exited.try_recv().is_err(), "the running tool was stopped");
+    assert_eq!(std::fs::read(agent.asset_path(TOOL)).unwrap(), b"old asset");
+    assert_eq!(agent.recorded_asset_version(TOOL).await, "1.0.0");
+}
+
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn an_unsigned_app_bundle_update_leaves_the_running_bundle_untouched() {
+    const BUNDLE_EXECUTABLE: &str = "Test.app/Contents/MacOS/test";
+    let (file_name, archive) = release_archive(&[(BUNDLE_EXECUTABLE, &agent_bytes())]);
+    a_refused_download_leaves_the_running_tool_untouched(
+        "it-unsigned-bundle",
+        Installation::Service {
+            service_name: "it-no-such-service".into(),
+            executable_path: Some(BUNDLE_EXECUTABLE.into()),
+        },
+        BUNDLE_EXECUTABLE,
+        crate::test_support::mock_server_with_body(&[200], archive).await,
+        file_name,
+        GithubDownloadService::new(reqwest::Client::new(), DmgExtractor::new()),
+    )
+    .await;
 }
 
 #[tokio::test]

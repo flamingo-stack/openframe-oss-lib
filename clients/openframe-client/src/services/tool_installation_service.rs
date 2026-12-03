@@ -1,6 +1,6 @@
 use crate::clients::tool_api_client::ToolApiClient;
 use crate::models::download_configuration::{DownloadConfiguration, InstallationType};
-use crate::models::tool_installation_message::AssetSource;
+use crate::models::tool_installation_message::{Asset, AssetSource};
 use crate::models::ToolInstallationMessage;
 use crate::models::{Installation, InstalledTool, ToolRecordState};
 #[cfg(target_os = "windows")]
@@ -21,6 +21,7 @@ use crate::services::ToolCommandParamsResolver;
 use crate::services::ToolUrlParamsResolver;
 use anyhow::{Context, Result};
 use bytes::Bytes;
+use std::collections::HashMap;
 #[cfg(target_family = "unix")]
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -178,6 +179,21 @@ impl ToolInstallationService {
             .download_tool(&resolved_config)
             .await
             .with_context(|| format!("Failed to download tool agent: {}", tool_agent_id))?;
+        // A reinstall removes the installed tool, so its executable assets are checked before that too
+        let mut prefetched_assets = HashMap::new();
+        if reinstall {
+            for asset in tool_installation_message
+                .assets
+                .iter()
+                .flatten()
+                .filter(|asset| asset.executable)
+            {
+                let bytes = self
+                    .download_asset(&tool_installation_message, asset)
+                    .await?;
+                prefetched_assets.insert(asset.id.clone(), bytes);
+            }
+        }
 
         if let Some(installed_tool) = installed_tool {
             if reinstall {
@@ -500,9 +516,6 @@ impl ToolInstallationService {
                     is_executable,
                 );
 
-                let asset_original_version = asset.original_version();
-                let asset_effective_version = asset.effective_version();
-
                 // On reinstall, always refresh server-generated config assets (e.g. the mesh .msh).
                 let refresh_config_asset =
                     reinstall && matches!(asset.source, AssetSource::ToolApi);
@@ -524,85 +537,11 @@ impl ToolInstallationService {
                             );
                         }
                     }
-                    let asset_bytes = match asset.source {
-                        AssetSource::ToolApi => {
-                            let path = asset.path.as_deref().with_context(|| {
-                                format!("No uri path for tool {} asset {}", tool_agent_id, asset.id)
-                            })?;
-                            info!(
-                                "Downloading tool API asset: {} with original path: {}",
-                                asset.id, path
-                            );
-
-                            // Resolve URL parameters in the path
-                            let resolved_path =
-                                self.url_params_resolver.process(path).with_context(|| {
-                                    format!(
-                                        "Failed to resolve URL parameters for asset: {}",
-                                        asset.id
-                                    )
-                                })?;
-                            info!("Resolved path: {}", resolved_path);
-
-                            let tool_id = tool_installation_message.tool_id.clone();
-                            let bytes = self
-                                .tool_api_client
-                                .get_tool_asset(tool_id, resolved_path)
-                                .await
-                                .with_context(|| {
-                                    format!("Failed to download tool API asset: {}", asset.id)
-                                })?;
-                            if is_executable {
-                                self.github_download_service
-                                    .verify_executable(
-                                        &bytes,
-                                        &local_filename_config.filename,
-                                        None,
-                                        &format!("asset {}", asset.id),
-                                    )
-                                    .await?;
-                            }
-                            bytes
-                        }
-                        AssetSource::Github => {
-                            let download_configs =
-                                asset.download_configurations.as_ref().with_context(|| {
-                                    format!(
-                                        "No download configurations for Github asset: {}",
-                                        asset.id
-                                    )
-                                })?;
-                            let config = self
-                                .github_download_service
-                                .find_config_for_current_os(download_configs)
-                                .with_context(|| {
-                                    format!(
-                                        "Failed to find download configuration for current OS: {}",
-                                        asset.id
-                                    )
-                                })?;
-
-                            let resolved_config = config.with_version_override(
-                                asset_original_version,
-                                asset_effective_version,
-                            );
-                            info!(
-                                "Downloading Github asset: {} from {}",
-                                asset.id, resolved_config.link
-                            );
-
-                            let download = if is_executable {
-                                self.github_download_service
-                                    .download_binary(&resolved_config)
-                                    .await
-                            } else {
-                                self.github_download_service
-                                    .download_and_extract(&resolved_config)
-                                    .await
-                            };
-                            download.with_context(|| {
-                                format!("Failed to download and extract Github asset: {}", asset.id)
-                            })?
+                    let asset_bytes = match prefetched_assets.remove(&asset.id) {
+                        Some(bytes) => bytes,
+                        None => {
+                            self.download_asset(&tool_installation_message, asset)
+                                .await?
                         }
                     };
 
@@ -885,6 +824,84 @@ impl ToolInstallationService {
 
     /// Installs a tool from a download configuration.
     /// Returns the executable path (relative for Standard, absolute for GuiApp).
+    /// Downloads an asset; an executable one is checked to be signed by Flamingo.
+    async fn download_asset(
+        &self,
+        tool_installation_message: &ToolInstallationMessage,
+        asset: &Asset,
+    ) -> Result<Bytes> {
+        let tool_agent_id = &tool_installation_message.tool_agent_id;
+        let is_executable = asset.executable;
+        let asset_original_version = asset.original_version();
+        let asset_effective_version = asset.effective_version();
+        let bytes = match asset.source {
+            AssetSource::ToolApi => {
+                let path = asset.path.as_deref().with_context(|| {
+                    format!("No uri path for tool {} asset {}", tool_agent_id, asset.id)
+                })?;
+                info!(
+                    "Downloading tool API asset: {} with original path: {}",
+                    asset.id, path
+                );
+
+                // Resolve URL parameters in the path
+                let resolved_path = self.url_params_resolver.process(path).with_context(|| {
+                    format!("Failed to resolve URL parameters for asset: {}", asset.id)
+                })?;
+                info!("Resolved path: {}", resolved_path);
+
+                let tool_id = tool_installation_message.tool_id.clone();
+                let bytes = self
+                    .tool_api_client
+                    .get_tool_asset(tool_id, resolved_path)
+                    .await
+                    .with_context(|| format!("Failed to download tool API asset: {}", asset.id))?;
+                if is_executable {
+                    self.github_download_service
+                        .verify_executable(&bytes, &asset.id, None, &format!("asset {}", asset.id))
+                        .await?;
+                }
+                bytes
+            }
+            AssetSource::Github => {
+                let download_configs =
+                    asset.download_configurations.as_ref().with_context(|| {
+                        format!("No download configurations for Github asset: {}", asset.id)
+                    })?;
+                let config = self
+                    .github_download_service
+                    .find_config_for_current_os(download_configs)
+                    .with_context(|| {
+                        format!(
+                            "Failed to find download configuration for current OS: {}",
+                            asset.id
+                        )
+                    })?;
+
+                let resolved_config =
+                    config.with_version_override(asset_original_version, asset_effective_version);
+                info!(
+                    "Downloading Github asset: {} from {}",
+                    asset.id, resolved_config.link
+                );
+
+                let download = if is_executable {
+                    self.github_download_service
+                        .download_binary(&resolved_config)
+                        .await
+                } else {
+                    self.github_download_service
+                        .download_unchecked(&resolved_config)
+                        .await
+                };
+                download.with_context(|| {
+                    format!("Failed to download and extract Github asset: {}", asset.id)
+                })?
+            }
+        };
+        Ok(bytes)
+    }
+
     async fn install_from_download_config(
         &self,
         config: &DownloadConfiguration,
