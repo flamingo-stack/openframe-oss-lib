@@ -102,7 +102,7 @@ impl NatsConnectionManager {
         let config_service = self.config_service.clone();
         let deactivation = self.deactivation.clone();
         let deactivation_for_delay = self.deactivation.clone();
-        let nats_server_url = self.nats_server_url.clone();
+        let reauth_url = connection_url.clone();
         let nats_server_url_for_reconnect = self.nats_server_url.clone();
         let reconnect_tx = self.reconnect_tx.clone();
         let last_activity = self.last_activity.clone();
@@ -148,42 +148,17 @@ impl NatsConnectionManager {
                 info!("Starting reauthentication");
                 let auth_service = auth_service.clone();
                 let deactivation = deactivation.clone();
-                let nats_server_url = nats_server_url.clone();
+                let reauth_url = reauth_url.clone();
 
                 async move {
-                    Self::perform_reauthentication_and_build_url(
-                        auth_service,
-                        deactivation,
-                        nats_server_url,
-                    )
-                    .await
+                    Self::reauthenticate_for_nats(auth_service, deactivation, reauth_url).await
                 }
             })
             .custom_header(MACHINE_ID_HEADER, &local_machine_id)
             // No header rather than Err: an Err never reaches auth_url_callback, a gateway 401 can.
             .websocket_headers_callback(move || {
                 let config_service = config_service.clone();
-                async move {
-                    let mut headers = HeaderMap::new();
-                    match config_service.get_access_token().await {
-                        Ok(token) if !token.is_empty() => {
-                            match HeaderValue::from_str(&format!("Bearer {}", token)) {
-                                Ok(value) => {
-                                    headers.insert(AUTHORIZATION, value);
-                                }
-                                Err(_) => warn!(
-                                    "Access token is not a valid header value; connecting to NATS without it"
-                                ),
-                            }
-                        }
-                        Ok(_) => warn!("No access token stored; connecting to NATS without it"),
-                        Err(e) => warn!(
-                            "Failed to read the access token; connecting to NATS without it: {:#}",
-                            e
-                        ),
-                    }
-                    Ok(headers)
-                }
+                async move { Ok(Self::nats_auth_headers(config_service).await) }
             });
 
         // Only add TLS config in development mode
@@ -291,10 +266,26 @@ impl NatsConnectionManager {
         });
     }
 
-    async fn perform_reauthentication_and_build_url(
+    async fn nats_auth_headers(config_service: AgentConfigurationService) -> HeaderMap {
+        let mut headers = HeaderMap::new();
+        let Some(value) = config_service
+            .get_access_token()
+            .await
+            .ok()
+            .filter(|token| !token.is_empty())
+            .and_then(|token| HeaderValue::from_str(&format!("Bearer {}", token)).ok())
+        else {
+            warn!("No usable access token; connecting to NATS without it");
+            return headers;
+        };
+        headers.insert(AUTHORIZATION, value);
+        headers
+    }
+
+    async fn reauthenticate_for_nats(
         auth_service: AgentAuthService,
         deactivation: Arc<DeactivationService>,
-        nats_server_url: String,
+        connection_url: String,
     ) -> std::result::Result<String, async_nats::AuthError> {
         // Suspended: skip reauth so NATS reconnects fail locally instead of hammering the gateway.
         if deactivation.is_suspended() {
@@ -304,14 +295,14 @@ impl NatsConnectionManager {
         }
 
         info!(
-            hostname = %nats_server_url,
+            url = %connection_url,
             "Auth URL callback triggered - performing reauthentication"
         );
 
         match timeout(Duration::from_secs(10), auth_service.reauthenticate()).await {
             Ok(Ok(_)) => {
                 info!("Reauthentication successful in auth_url_callback");
-                Ok(format!("{}/ws/nats", nats_server_url))
+                Ok(connection_url)
             }
             Ok(Err(e)) => {
                 error!("Reauthentication failed in auth_url_callback: {}", e);
