@@ -17,25 +17,28 @@ public interface OsUpdateDeviceRepository
 
     long deleteByTenantIdAndMachineId(String tenantId, String machineId);
 
+    // tenantId stays the last parameter of every @Aggregation here: saas-lib's TenantRepositoryArchitectureTest
+    // fails its build otherwise.
+
     // A device has one row per update, so the rows of an identifier are its devices. A status no device of an
     // update has is absent.
     @Aggregation(pipeline = {
-            "{ '$match': { 'tenantId': ?0, 'platform': ?1, 'identifier': { '$in': ?2 } } }",
+            "{ '$match': { 'tenantId': ?2, 'platform': ?0, 'identifier': { '$in': ?1 } } }",
             "{ '$group': { '_id': { 'identifier': '$identifier', 'status': '$status' }, 'deviceCount': { '$sum': 1 } } }",
             "{ '$project': { '_id': 0, 'identifier': '$_id.identifier', 'status': '$_id.status', 'deviceCount': 1 } }"})
-    List<OsUpdateDeviceStatusCount> countDevicesByIdentifierAndStatus(String tenantId, OsPlatform platform,
-                                                                     Collection<String> identifiers);
+    List<OsUpdateDeviceStatusCount> countDevicesByIdentifierAndStatus(OsPlatform platform,
+                                                                     Collection<String> identifiers, String tenantId);
 
     @Aggregation(pipeline = {
-            "{ '$match': { 'tenantId': ?0, 'platform': ?1, 'identifier': { '$in': ?2 }, 'organizationId': { '$in': ?3 } } }",
+            "{ '$match': { 'tenantId': ?3, 'platform': ?0, 'identifier': { '$in': ?1 }, 'organizationId': { '$in': ?2 } } }",
             "{ '$group': { '_id': { 'identifier': '$identifier', 'status': '$status' }, 'deviceCount': { '$sum': 1 } } }",
             "{ '$project': { '_id': 0, 'identifier': '$_id.identifier', 'status': '$_id.status', 'deviceCount': 1 } }"})
     List<OsUpdateDeviceStatusCount> countDevicesByIdentifierAndStatusInOrganizations(
-            String tenantId, OsPlatform platform, Collection<String> identifiers, Collection<String> organizationIds);
+            OsPlatform platform, Collection<String> identifiers, Collection<String> organizationIds, String tenantId);
 
     @Aggregation(pipeline = {
-            "{ '$match': { 'tenantId': ?0, 'organizationId': { '$in': ?1 } } }",
+            "{ '$match': { 'tenantId': ?1, 'organizationId': { '$in': ?0 } } }",
             "{ '$group': { '_id': '$platform', 'identifiers': { '$addToSet': '$identifier' } } }"})
-    List<OsUpdateIdentifiersOfPlatform> findIdentifiersByPlatformInOrganizations(String tenantId,
-                                                                                Collection<String> organizationIds);
+    List<OsUpdateIdentifiersOfPlatform> findIdentifiersByPlatformInOrganizations(Collection<String> organizationIds,
+                                                                                String tenantId);
 }

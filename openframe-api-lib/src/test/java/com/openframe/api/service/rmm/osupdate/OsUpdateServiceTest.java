@@ -146,7 +146,7 @@ class OsUpdateServiceTest {
                 new OsUpdateIdentifiersOfPlatform(OsPlatform.MACOS, macIdentifiers));
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
         when(osUpdateRepository.getDefaultSort()).thenReturn(NEWEST_SEEN_FIRST);
-        when(osUpdateDeviceRepository.findIdentifiersByPlatformInOrganizations(TENANT_ID, ORGANIZATIONS))
+        when(osUpdateDeviceRepository.findIdentifiersByPlatformInOrganizations(ORGANIZATIONS, TENANT_ID))
                 .thenReturn(identifiersOfPlatforms);
         when(osUpdateRepository.findByTenantIdAndPlatformAndIdentifierIn(
                 TENANT_ID, OsPlatform.WINDOWS, windowsIdentifiers)).thenReturn(List.of(windowsUpdate));
@@ -170,7 +170,7 @@ class OsUpdateServiceTest {
         CursorPaginationCriteria pagination = CursorPaginationCriteria.builder().limit(2).build();
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
         when(osUpdateRepository.getDefaultSort()).thenReturn(NEWEST_SEEN_FIRST);
-        when(osUpdateDeviceRepository.findIdentifiersByPlatformInOrganizations(TENANT_ID, ORGANIZATIONS))
+        when(osUpdateDeviceRepository.findIdentifiersByPlatformInOrganizations(ORGANIZATIONS, TENANT_ID))
                 .thenReturn(List.of());
         OsUpdateFilter expectedFilter = FILTER.toBuilder().osUpdateIds(List.of()).build();
         when(osUpdateRepository.findPage(TENANT_ID, expectedFilter, NEWEST_SEEN_FIRST, null, 3)).thenReturn(List.of());
@@ -245,7 +245,7 @@ class OsUpdateServiceTest {
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
         when(osUpdateRepository.findByTenantIdAndIdIn(TENANT_ID, osUpdateIds))
                 .thenReturn(List.of(windowsUpdate, otherWindowsUpdate));
-        when(osUpdateDeviceRepository.countDevicesByIdentifierAndStatus(TENANT_ID, OsPlatform.WINDOWS, identifiers))
+        when(osUpdateDeviceRepository.countDevicesByIdentifierAndStatus(OsPlatform.WINDOWS, identifiers, TENANT_ID))
                 .thenReturn(List.of(notInstalled, installedOther, installed));
         when(osUpdateResponseMapper.toOsUpdateDeviceCounts(List.of(notInstalled, installed)))
                 .thenReturn(countsOfWindows);
@@ -277,8 +277,8 @@ class OsUpdateServiceTest {
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
         when(osUpdateRepository.findByTenantIdAndIdIn(TENANT_ID, osUpdateIds)).thenReturn(List.of(windowsUpdate, macUpdate));
         when(osUpdateDeviceRepository.countDevicesByIdentifierAndStatus(
-                TENANT_ID, OsPlatform.WINDOWS, windowsIdentifiers)).thenReturn(List.of(notInstalledOnWindows));
-        when(osUpdateDeviceRepository.countDevicesByIdentifierAndStatus(TENANT_ID, OsPlatform.MACOS, macIdentifiers))
+                OsPlatform.WINDOWS, windowsIdentifiers, TENANT_ID)).thenReturn(List.of(notInstalledOnWindows));
+        when(osUpdateDeviceRepository.countDevicesByIdentifierAndStatus(OsPlatform.MACOS, macIdentifiers, TENANT_ID))
                 .thenReturn(List.of(notInstalledOnMac));
         when(osUpdateResponseMapper.toOsUpdateDeviceCounts(List.of(notInstalledOnWindows)))
                 .thenReturn(countsOfWindows);
@@ -308,7 +308,7 @@ class OsUpdateServiceTest {
         when(osUpdateRepository.findByTenantIdAndIdIn(TENANT_ID, osUpdateIds))
                 .thenReturn(List.of(windowsUpdate, otherWindowsUpdate));
         when(osUpdateDeviceRepository.countDevicesByIdentifierAndStatusInOrganizations(
-                TENANT_ID, OsPlatform.WINDOWS, identifiers, ORGANIZATIONS)).thenReturn(List.of(failed));
+                OsPlatform.WINDOWS, identifiers, ORGANIZATIONS, TENANT_ID)).thenReturn(List.of(failed));
         when(osUpdateResponseMapper.toOsUpdateDeviceCounts(List.of(failed))).thenReturn(countsOfWindows);
         when(osUpdateResponseMapper.toOsUpdateDeviceCounts(List.of())).thenReturn(OsUpdateDeviceCounts.NONE);
 
@@ -321,7 +321,7 @@ class OsUpdateServiceTest {
                 .containsEntry(WINDOWS_ID, countsOfWindows)
                 .containsEntry(OTHER_WINDOWS_ID, OsUpdateDeviceCounts.NONE);
         verify(osUpdateDeviceRepository, never()).countDevicesByIdentifierAndStatus(
-                TENANT_ID, OsPlatform.WINDOWS, identifiers);
+                OsPlatform.WINDOWS, identifiers, TENANT_ID);
     }
 
     @ParameterizedTest
@@ -332,7 +332,7 @@ class OsUpdateServiceTest {
         List<OsUpdateDeviceStatusCount> counted = List.of(
                 new OsUpdateDeviceStatusCount(WINDOWS_IDENTIFIER, OsUpdateDeviceStatus.RESTART_PENDING, 4L));
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
-        when(osUpdateDeviceRepository.countDevicesByIdentifierAndStatus(TENANT_ID, OsPlatform.WINDOWS, identifiers))
+        when(osUpdateDeviceRepository.countDevicesByIdentifierAndStatus(OsPlatform.WINDOWS, identifiers, TENANT_ID))
                 .thenReturn(counted);
 
         // execution
@@ -351,7 +351,7 @@ class OsUpdateServiceTest {
                 new OsUpdateDeviceStatusCount(WINDOWS_IDENTIFIER, OsUpdateDeviceStatus.INSTALLED, 1L));
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
         when(osUpdateDeviceRepository.countDevicesByIdentifierAndStatusInOrganizations(
-                TENANT_ID, OsPlatform.WINDOWS, identifiers, ORGANIZATIONS)).thenReturn(counted);
+                OsPlatform.WINDOWS, identifiers, ORGANIZATIONS, TENANT_ID)).thenReturn(counted);
 
         // execution
         List<OsUpdateDeviceStatusCount> statusCounts =
@@ -469,7 +469,7 @@ class OsUpdateServiceTest {
         List<OsUpdateIdentifiersOfPlatform> identifiersOfPlatforms =
                 List.of(new OsUpdateIdentifiersOfPlatform(OsPlatform.WINDOWS, windowsIdentifiers));
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
-        when(osUpdateDeviceRepository.findIdentifiersByPlatformInOrganizations(TENANT_ID, ORGANIZATIONS))
+        when(osUpdateDeviceRepository.findIdentifiersByPlatformInOrganizations(ORGANIZATIONS, TENANT_ID))
                 .thenReturn(identifiersOfPlatforms);
         when(osUpdateRepository.findByTenantIdAndPlatformAndIdentifierIn(
                 TENANT_ID, OsPlatform.WINDOWS, windowsIdentifiers)).thenReturn(List.of(windowsUpdate));
