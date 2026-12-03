@@ -164,11 +164,11 @@ enum OsUpdateClassification {
 }
 
 enum OsUpdateDeviceStatus {
-    """Pending on the device, never installed."""
+    """Pending on the device, not installed."""
     NOT_INSTALLED
     """Pending on the device, and its latest install of the update failed or was aborted."""
     FAILED
-    """Installed and still pending on the device: it waits for a restart."""
+    """Pending on the device, and the device says a restart is required to finish its install."""
     RESTART_PENDING
     """Installed and no longer pending on the device."""
     INSTALLED

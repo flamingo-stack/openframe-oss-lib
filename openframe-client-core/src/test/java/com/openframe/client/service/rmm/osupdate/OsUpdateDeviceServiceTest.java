@@ -15,6 +15,9 @@ import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -137,8 +140,50 @@ class OsUpdateDeviceServiceTest {
         verify(osUpdateDeviceRepository).saveAll(expectedSaved);
     }
 
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(booleans = false)
+    void replaceOsUpdateDevices_pendingUpdateWithoutARequiredRestart_notInstalledEvenWithAnInstallInTheHistory(
+            Boolean rebootRequired) {
+        // setup
+        DeviceOsUpdateHistoryEntry reportedInstall = install(LATER_INSTALL, OsUpdateInstallResult.SUCCEEDED, null);
+        List<DeviceOsUpdateHistoryEntry> history = List.of(reportedInstall);
+        stubStored(NOTHING_STORED);
+        stubRetained(history, history);
+        OsUpdateDevice expected =
+                row(null, OsUpdateDeviceStatus.NOT_INSTALLED, DISCOVERED_AT, LATER_INSTALL, null, null);
+        DeviceOsPendingUpdate pendingUpdate = pending(null);
+        pendingUpdate.setRebootRequired(rebootRequired);
+        List<DeviceOsPendingUpdate> pendingUpdates = List.of(pendingUpdate);
+        List<OsUpdateDevice> expectedSaved = List.of(expected);
+
+        // execution
+        service.replaceOsUpdateDevices(machine, manageableState, pendingUpdates, history);
+
+        // verifications
+        verify(osUpdateDeviceRepository).saveAll(expectedSaved);
+    }
+
     @Test
-    void replaceOsUpdateDevices_updateInstalledAndStillPending_savedAsRestartPending() {
+    void replaceOsUpdateDevices_restartRequiredAndTheLatestInstallFailed_savedAsFailed() {
+        // setup
+        stubStored(NOTHING_STORED);
+        stubRetained(NO_HISTORY, NO_HISTORY);
+        OsUpdateDevice expected = row(null, OsUpdateDeviceStatus.FAILED, DISCOVERED_AT, null, LATER_INSTALL, null);
+        DeviceOsPendingUpdate pendingUpdate = pending(LATER_INSTALL);
+        pendingUpdate.setRebootRequired(true);
+        List<DeviceOsPendingUpdate> pendingUpdates = List.of(pendingUpdate);
+        List<OsUpdateDevice> expectedSaved = List.of(expected);
+
+        // execution
+        service.replaceOsUpdateDevices(machine, manageableState, pendingUpdates, NO_HISTORY);
+
+        // verifications
+        verify(osUpdateDeviceRepository).saveAll(expectedSaved);
+    }
+
+    @Test
+    void replaceOsUpdateDevices_pendingUpdateTheDeviceSaysNeedsARestart_savedAsRestartPendingWithItsInstallTime() {
         // setup
         DeviceOsUpdateHistoryEntry reportedInstall = install(LATER_INSTALL, OsUpdateInstallResult.SUCCEEDED, null);
         List<DeviceOsUpdateHistoryEntry> history = List.of(reportedInstall);
@@ -147,6 +192,7 @@ class OsUpdateDeviceServiceTest {
         OsUpdateDevice expected =
                 row(null, OsUpdateDeviceStatus.RESTART_PENDING, DISCOVERED_AT, LATER_INSTALL, null, null);
         DeviceOsPendingUpdate pendingUpdate = pending(null);
+        pendingUpdate.setRebootRequired(true);
         List<DeviceOsPendingUpdate> pendingUpdates = List.of(pendingUpdate);
         List<OsUpdateDevice> expectedSaved = List.of(expected);
 

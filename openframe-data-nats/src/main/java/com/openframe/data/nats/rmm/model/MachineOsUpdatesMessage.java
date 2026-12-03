@@ -82,6 +82,7 @@ public class MachineOsUpdatesMessage {
         private Instant publishedAt;
         private Long maxDownloadBytes;
         private Boolean isDownloaded;
+        private Boolean rebootRequired;
         private String rebootBehavior;
         private Boolean browseOnly;
         private String updateType;

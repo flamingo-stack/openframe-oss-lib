@@ -132,7 +132,7 @@ public class OsUpdateDeviceService {
         Instant lastInstallFailedAt = pendingUpdate == null ? null : pendingUpdate.getLastInstallFailedAt();
         String lastInstallErrorCode =
                 toLastInstallErrorCode(lastInstallFailedAt, latestInstall, storedOsUpdateDevice);
-        OsUpdateDeviceStatus status = toStatus(pendingUpdate, installedAt);
+        OsUpdateDeviceStatus status = toStatus(pendingUpdate);
         return OsUpdateDevice.builder()
                 .id(id)
                 .tenantId(machine.getTenantId())
@@ -177,14 +177,14 @@ public class OsUpdateDeviceService {
         return sameFailureStored ? storedOsUpdateDevice.getLastInstallErrorCode() : null;
     }
 
-    // WARNING: installed and still pending is read as "waits for a restart": the device does not say it per update.
-    private static OsUpdateDeviceStatus toStatus(DeviceOsPendingUpdate pendingUpdate, Instant installedAt) {
+    private static OsUpdateDeviceStatus toStatus(DeviceOsPendingUpdate pendingUpdate) {
         if (pendingUpdate == null) {
             return OsUpdateDeviceStatus.INSTALLED;
         }
         if (pendingUpdate.getLastInstallFailedAt() != null) {
             return OsUpdateDeviceStatus.FAILED;
         }
-        return installedAt == null ? OsUpdateDeviceStatus.NOT_INSTALLED : OsUpdateDeviceStatus.RESTART_PENDING;
+        boolean rebootRequired = Boolean.TRUE.equals(pendingUpdate.getRebootRequired());
+        return rebootRequired ? OsUpdateDeviceStatus.RESTART_PENDING : OsUpdateDeviceStatus.NOT_INSTALLED;
     }
 }

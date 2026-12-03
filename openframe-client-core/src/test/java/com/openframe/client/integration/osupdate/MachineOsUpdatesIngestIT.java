@@ -308,6 +308,30 @@ class MachineOsUpdatesIngestIT extends BaseOsReportIngestIT {
     }
 
     @Test
+    void windowsReport_pendingUpdateThatNeedsARestart_listedAsRestartPendingUntilTheDeviceStopsSayingSo() {
+        // setup
+        String machineId = newMachine();
+        ObjectNode waitingForRestart = windowsReport();
+        ((ObjectNode) waitingForRestart.get("manageability")).put("state", "MANAGEABLE").remove("reasons");
+        ObjectNode windowsOfTheItem = (ObjectNode) items(waitingForRestart).get(0).get("windows");
+        windowsOfTheItem.put("rebootRequired", true);
+        ObjectNode later = waitingForRestart.deepCopy();
+        ((ObjectNode) items(later).get(0).get("windows")).put("rebootRequired", false);
+
+        // execution
+        publish(machineId, waitingForRestart.toString());
+        awaitProcessed();
+        Document afterTheFirstReport = osUpdateDeviceRow(machineId, WINDOWS_PENDING);
+        publish(machineId, later.toString());
+        awaitProcessed();
+        Document afterTheLaterReport = osUpdateDeviceRow(machineId, WINDOWS_PENDING);
+
+        // verifications
+        assertThat(afterTheFirstReport).containsEntry("status", "RESTART_PENDING");
+        assertThat(afterTheLaterReport).containsEntry("status", "NOT_INSTALLED");
+    }
+
+    @Test
     void windowsReport_deviceWeCannotManage_onlyTheInstalledUpdateListed() {
         // setup
         String machineId = newMachine();
