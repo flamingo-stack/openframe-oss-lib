@@ -24,8 +24,11 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -37,6 +40,11 @@ class CustomTicketRepositoryFilterTest {
     private static final String ESCALATED_BY_USER = "escalatedByUser";
     private static final String HAS_PENDING_APPROVAL = "hasPendingApproval";
     private static final String CREATION_SOURCE = "creationSource";
+    private static final String OWNER_MACHINE_ID = "owner.machineId";
+    private static final String OWNER_ORGANIZATION_ID = "owner.organizationId";
+    private static final String REQUESTER_ACCOUNT_ID = "requester.accountId";
+    private static final String CREATED_AT = "createdAt";
+    private static final Set<String> ACCOUNT_IDS = Set.of("account-1", "account-2");
 
     @Mock private TenantAwareMongoTemplate mongoTemplate;
     @Mock private ObjectProvider<OutboxPublisher> outboxPublisher;
@@ -277,5 +285,176 @@ class CustomTicketRepositoryFilterTest {
 
         // verifications
         assertThat(query).doesNotContainKeys("owner.machineId", "owner.organizationId", "createdAt");
+    }
+
+    @Test
+    void buildTicketQuery_emptyAccountSet_identicalToToday() {
+        // setup
+        ClientOwnerScope withEmptySet = new ClientOwnerScope("machine-1", "org-b", CUT_OFF, Set.of());
+        TicketQueryFilter filter = TicketQueryFilter.builder().createdAtTo(CUT_OFF.plusSeconds(60)).build();
+        Document expected = new Document(OWNER_MACHINE_ID, "machine-1")
+                .append(OWNER_ORGANIZATION_ID, new Document("$in", Arrays.asList("org-b", null)))
+                .append(CREATED_AT, new Document("$gte", CUT_OFF).append("$lt", CUT_OFF.plusSeconds(60)));
+
+        // execution
+        Document query = repository.buildTicketQuery(filter, null, null, withEmptySet).getQueryObject();
+
+        // verifications
+        assertThat(query).isEqualTo(expected);
+    }
+
+    @Test
+    void buildTicketQuery_accountSet_ownerOrEmailBranches() {
+        // setup
+        ClientOwnerScope scope = new ClientOwnerScope("machine-1", "org-b", null, ACCOUNT_IDS);
+
+        // execution
+        Document query = repository.buildTicketQuery(null, null, null, scope).getQueryObject();
+
+        // verifications
+        assertThat(query).doesNotContainKeys(OWNER_MACHINE_ID, OWNER_ORGANIZATION_ID, REQUESTER_ACCOUNT_ID);
+        assertThat(unionConjuncts(query)).hasSize(1);
+        assertThat(unionBranches(query)).hasSize(2);
+        assertThat(ownerBranchOf(query)).isEqualTo(new Document(OWNER_MACHINE_ID, "machine-1")
+                .append(OWNER_ORGANIZATION_ID, new Document("$in", Arrays.asList("org-b", null))));
+        assertThat(emailBranchOf(query)).containsOnlyKeys(CREATION_SOURCE, REQUESTER_ACCOUNT_ID);
+        assertThat(String.valueOf(emailBranchOf(query).get(CREATION_SOURCE))).isEqualTo("EMAIL");
+        assertThat(accountIdsIn(emailBranchOf(query))).containsExactlyInAnyOrder("account-1", "account-2");
+    }
+
+    @Test
+    void buildTicketQuery_cutOffOnlyOnOwnerBranch() {
+        // setup
+        ClientOwnerScope scope = new ClientOwnerScope("machine-1", "org-b", CUT_OFF, ACCOUNT_IDS);
+
+        // execution
+        Document query = repository.buildTicketQuery(null, null, null, scope).getQueryObject();
+
+        // verifications
+        assertThat(query).doesNotContainKey(CREATED_AT);
+        assertThat(unionConjuncts(query)).hasSize(1);
+        assertThat(unionBranches(query)).hasSize(2);
+        assertThat(ownerBranchOf(query)).containsEntry(CREATED_AT, new Document("$gte", CUT_OFF));
+        assertThat(emailBranchOf(query)).doesNotContainKey(CREATED_AT);
+    }
+
+    @Test
+    void buildTicketQuery_callerCreatedAtFrom_appliesToBothBranches() {
+        // setup
+        ClientOwnerScope scope = new ClientOwnerScope("machine-1", "org-b", CUT_OFF, ACCOUNT_IDS);
+        Instant from = CUT_OFF.minusSeconds(3600);
+        TicketQueryFilter filter = TicketQueryFilter.builder().createdAtFrom(from).build();
+
+        // execution
+        Document query = repository.buildTicketQuery(filter, null, null, scope).getQueryObject();
+
+        // verifications
+        assertThat(query).containsEntry(CREATED_AT, new Document("$gte", from));
+        assertThat(unionConjuncts(query)).hasSize(1);
+        assertThat(unionBranches(query)).hasSize(2);
+        assertThat(ownerBranchOf(query)).containsEntry(CREATED_AT, new Document("$gte", CUT_OFF));
+        assertThat(emailBranchOf(query)).doesNotContainKey(CREATED_AT);
+    }
+
+    @Test
+    void buildTicketQuery_callerCreatedAtTo_appliesToBothBranches() {
+        // setup
+        ClientOwnerScope scope = new ClientOwnerScope("machine-1", "org-b", CUT_OFF, ACCOUNT_IDS);
+        Instant to = CUT_OFF.plusSeconds(3600);
+        TicketQueryFilter filter = TicketQueryFilter.builder().createdAtTo(to).build();
+
+        // execution
+        Document query = repository.buildTicketQuery(filter, null, null, scope).getQueryObject();
+
+        // verifications
+        assertThat(query).containsEntry(CREATED_AT, new Document("$lt", to));
+        assertThat(unionConjuncts(query)).hasSize(1);
+        assertThat(unionBranches(query)).hasSize(2);
+        assertThat(ownerBranchOf(query)).containsEntry(CREATED_AT, new Document("$gte", CUT_OFF));
+        assertThat(emailBranchOf(query)).doesNotContainKey(CREATED_AT);
+    }
+
+    @Test
+    void buildTicketQuery_callerCreatedAtFromLaterThanCutOff_ownerBranchKeepsCutOff() {
+        // setup
+        ClientOwnerScope scope = new ClientOwnerScope("machine-1", "org-b", CUT_OFF, ACCOUNT_IDS);
+        Instant from = CUT_OFF.plusSeconds(3600);
+        TicketQueryFilter filter = TicketQueryFilter.builder().createdAtFrom(from).build();
+
+        // execution
+        Document query = repository.buildTicketQuery(filter, null, null, scope).getQueryObject();
+
+        // verifications
+        assertThat(query).containsEntry(CREATED_AT, new Document("$gte", from));
+        assertThat(unionConjuncts(query)).hasSize(1);
+        assertThat(unionBranches(query)).hasSize(2);
+        assertThat(ownerBranchOf(query)).containsEntry(CREATED_AT, new Document("$gte", CUT_OFF));
+        assertThat(emailBranchOf(query)).doesNotContainKey(CREATED_AT);
+    }
+
+    @Test
+    void buildTicketQuery_searchKeepsTopLevelOr_unionInsideAnd() {
+        // setup
+        ClientOwnerScope scope = new ClientOwnerScope("machine-1", "org-b", null, ACCOUNT_IDS);
+
+        // execution
+        Document query = repository.buildTicketQuery(null, "printer", null, scope).getQueryObject();
+
+        // verifications
+        assertThat(query.getList("$or", Document.class))
+                .extracting(alternative -> alternative.keySet().iterator().next())
+                .containsExactlyInAnyOrder("title", "deviceHostname", "organizationName", "assignedName");
+        assertThat(unionConjuncts(query)).hasSize(1);
+        assertThat(unionBranches(query)).hasSize(2);
+        assertThat(ownerBranchOf(query)).containsEntry(OWNER_MACHINE_ID, "machine-1");
+    }
+
+    @Test
+    void buildTicketQuery_creationSourcesFilter_withUnion() {
+        // setup
+        ClientOwnerScope scope = new ClientOwnerScope("machine-1", "org-b", null, ACCOUNT_IDS);
+        List<TicketCreationSource> sources = List.of(TicketCreationSource.FAE_FORM, TicketCreationSource.EMAIL);
+        TicketQueryFilter filter = TicketQueryFilter.builder().creationSources(sources).build();
+
+        // execution
+        Document query = repository.buildTicketQuery(filter, null, null, scope).getQueryObject();
+
+        // verifications
+        assertThat(query).containsEntry(CREATION_SOURCE, new Document("$in", sources));
+        assertThat(unionConjuncts(query)).hasSize(1);
+        assertThat(unionBranches(query)).hasSize(2);
+        assertThat(accountIdsIn(emailBranchOf(query))).containsExactlyInAnyOrder("account-1", "account-2");
+    }
+
+    private static List<Document> unionConjuncts(Document query) {
+        return query.getList("$and", Document.class, List.of()).stream()
+                .filter(conjunct -> conjunct.containsKey("$or"))
+                .toList();
+    }
+
+    private static List<Document> unionBranches(Document query) {
+        return unionConjuncts(query).stream()
+                .flatMap(conjunct -> conjunct.getList("$or", Document.class).stream())
+                .toList();
+    }
+
+    private static Document ownerBranchOf(Document query) {
+        return unionBranches(query).stream()
+                .filter(branch -> branch.containsKey(OWNER_MACHINE_ID))
+                .findFirst()
+                .orElse(new Document());
+    }
+
+    private static Document emailBranchOf(Document query) {
+        return unionBranches(query).stream()
+                .filter(branch -> branch.containsKey(REQUESTER_ACCOUNT_ID))
+                .findFirst()
+                .orElse(new Document());
+    }
+
+    private static List<Object> accountIdsIn(Document emailBranch) {
+        Document accountIds = emailBranch.get(REQUESTER_ACCOUNT_ID, new Document());
+        Collection<?> ids = accountIds.get("$in", Collection.class);
+        return ids == null ? List.of() : new ArrayList<>(ids);
     }
 }

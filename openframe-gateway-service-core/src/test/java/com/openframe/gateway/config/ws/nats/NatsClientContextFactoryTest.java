@@ -7,12 +7,16 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpHeaders;
+import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
+import org.springframework.mock.web.server.MockServerWebExchange;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.util.context.Context;
 
 import java.util.List;
 import java.util.Optional;
 
+import static com.openframe.gateway.tenant.TenantRoutingHeaders.TENANT_NS_HEADER;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.never;
@@ -28,6 +32,8 @@ class NatsClientContextFactoryTest {
     private static final String PATH = "/ws/nats";
     private static final List<String> AGENT_ROLES = List.of("AGENT");
     private static final List<String> ADMIN_ROLES = List.of("ADMIN", "USER");
+    private static final String BEARER_TOKEN = "eyJhbGciOiJub25lIn0.eyJtYWNoaW5lX2lkIjoibS0xIn0.";
+    private static final String TENANT_NS = "tenant-ns-1";
 
     @Mock private RequestJwtClaimsReader requestJwtClaimsReader;
     @Mock private ServerWebExchange exchange;
@@ -114,5 +120,39 @@ class NatsClientContextFactoryTest {
 
         // verifications
         assertThat(exception.getMessage()).contains("literal NATS token");
+    }
+
+    @Test
+    void create_keepsBearerAndTenantNs() {
+        // setup
+        MockServerWebExchange upgrade = MockServerWebExchange.from(MockServerHttpRequest.get(PATH)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + BEARER_TOKEN)
+                .header(TENANT_NS_HEADER, TENANT_NS));
+        when(requestJwtClaimsReader.getRoles(upgrade)).thenReturn(AGENT_ROLES);
+        when(requestJwtClaimsReader.getMachineId(upgrade)).thenReturn(Optional.of(MACHINE_ID));
+
+        // execution
+        NatsClientContext context = factory.create(upgrade, PATH, TENANT_ID, Context.empty());
+
+        // verifications
+        assertThat(context)
+                .extracting(NatsClientContext::getBearerToken, NatsClientContext::getTenantNamespace)
+                .containsExactly(BEARER_TOKEN, TENANT_NS);
+    }
+
+    @Test
+    void create_noAuthorizationOrNs_nullFields() {
+        // setup
+        MockServerWebExchange upgrade = MockServerWebExchange.from(MockServerHttpRequest.get(PATH));
+        when(requestJwtClaimsReader.getRoles(upgrade)).thenReturn(AGENT_ROLES);
+        when(requestJwtClaimsReader.getMachineId(upgrade)).thenReturn(Optional.of(MACHINE_ID));
+
+        // execution
+        NatsClientContext context = factory.create(upgrade, PATH, TENANT_ID, Context.empty());
+
+        // verifications
+        assertThat(context)
+                .extracting(NatsClientContext::getBearerToken, NatsClientContext::getTenantNamespace)
+                .containsExactly(null, null);
     }
 }

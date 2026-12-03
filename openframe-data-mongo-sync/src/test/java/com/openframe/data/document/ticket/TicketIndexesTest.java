@@ -21,6 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class TicketIndexesTest {
 
     private static final String TENANT_CREATION_SOURCE = "tenant_creation_source";
+    private static final String TENANT_REQUESTER_ACCOUNT = "tenant_requester_account";
 
     @Test
     void tenantCreationSourceIndex_declaredOnTenantIdThenCreationSource() {
@@ -51,7 +52,8 @@ class TicketIndexesTest {
                 "deviceId",
                 "organizationId",
                 "assignedTo",
-                "resolvedById");
+                "resolvedById",
+                TENANT_REQUESTER_ACCOUNT);
         assertIndex(indexes, "tenant_ticketNumber_idx", true, "tenantId:1", "ticketNumber:1");
         assertIndex(indexes, "status_kind", false, "statusKind:1");
         assertIndex(indexes, "status_id_order", false, "statusId:1", "order:1");
@@ -63,6 +65,19 @@ class TicketIndexesTest {
         assertIndex(indexes, "organizationId", false, "organizationId:1");
         assertIndex(indexes, "assignedTo", false, "assignedTo:1");
         assertIndex(indexes, "resolvedById", false, "resolvedById:1");
+    }
+
+    @Test
+    void ticket_declaresRequesterAccountIndex() {
+        // setup
+        String[] expectedKeys = {"tenantId:1", "requester.accountId:1"};
+
+        // execution
+        Map<String, IndexDefinitionHolder> indexes = resolvedTicketIndexes();
+
+        // verifications
+        assertThat(indexes).containsKey(TENANT_REQUESTER_ACCOUNT);
+        assertIndex(indexes, TENANT_REQUESTER_ACCOUNT, false, expectedKeys);
     }
 
     private static void assertIndex(Map<String, IndexDefinitionHolder> indexes, String name, boolean unique,
