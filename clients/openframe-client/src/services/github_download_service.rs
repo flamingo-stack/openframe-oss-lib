@@ -1,9 +1,11 @@
 use crate::config::update_config::{
     DOWNLOAD_RETRY_BUDGET_SECS, DOWNLOAD_RETRY_INITIAL_DELAY_SECS, DOWNLOAD_RETRY_MAX_DELAY_SECS,
-    MIN_BINARY_SIZE_BYTES,
+    ENFORCE_CODE_SIGNATURES, MIN_BINARY_SIZE_BYTES,
 };
 use crate::models::download_configuration::DownloadConfiguration;
 use crate::platform::binary_writer;
+use crate::platform::code_signature::verify_flamingo_signed;
+use crate::platform::directories::get_update_staging_directory;
 use anyhow::{anyhow, Context, Result};
 use bytes::Bytes;
 use reqwest::Client;
@@ -31,6 +33,41 @@ fn safe_join(target_dir: &Path, entry_path: &Path) -> Result<PathBuf> {
     Ok(target_dir.join(entry_path))
 }
 
+fn settle_signature(checked: Result<()>, enforce: bool, path: &Path, what: &str) -> Result<()> {
+    match checked {
+        Ok(()) => {
+            info!("{what} at {} is signed by Flamingo", path.display());
+            Ok(())
+        }
+        Err(e) if enforce => Err(e.context(format!(
+            "{what} at {} is not signed by Flamingo",
+            path.display()
+        ))),
+        Err(e) => {
+            warn!(
+                "Code signature check failed (not enforced yet) for {what} at {}: {e:#}",
+                path.display()
+            );
+            Ok(())
+        }
+    }
+}
+
+fn signature_staging_dir() -> Result<tempfile::TempDir> {
+    let parent = get_update_staging_directory();
+    std::fs::create_dir_all(&parent)
+        .with_context(|| format!("Failed to create {}", parent.display()))?;
+    tempfile::Builder::new()
+        .prefix("openframe-update-verify-")
+        .tempdir_in(&parent)
+        .with_context(|| {
+            format!(
+                "Failed to create a signature check dir in {}",
+                parent.display()
+            )
+        })
+}
+
 #[cfg(all(test, target_os = "macos"))]
 #[path = "github_download_service_tests.rs"]
 mod tests;
@@ -38,6 +75,10 @@ mod tests;
 #[cfg(test)]
 #[path = "github_download_service_retry_tests.rs"]
 mod retry_tests;
+
+#[cfg(test)]
+#[path = "github_download_service_signature_tests.rs"]
+mod signature_tests;
 
 #[derive(Clone)]
 pub struct GithubDownloadService {
@@ -93,6 +134,80 @@ impl GithubDownloadService {
         );
 
         Ok(binary_bytes)
+    }
+
+    /// Downloads and extracts an executable, checked to be signed by Flamingo before anything runs or stores it.
+    pub async fn download_binary(&self, config: &DownloadConfiguration) -> Result<Bytes> {
+        let bytes = self.download_and_extract(config).await?;
+        self.verify_executable(
+            &bytes,
+            &config.target_file_name,
+            config.bundle_id.as_deref(),
+            &format!("downloaded {}", config.target_file_name),
+        )
+        .await?;
+        Ok(bytes)
+    }
+
+    /// Checks the signature of an executable held in memory, through a private temporary copy.
+    pub async fn verify_executable(
+        &self,
+        bytes: &[u8],
+        file_name: &str,
+        identifier: Option<&str>,
+        what: &str,
+    ) -> Result<()> {
+        let dir = signature_staging_dir()?;
+        let name = Path::new(file_name)
+            .file_name()
+            .unwrap_or("download".as_ref());
+        let copy = dir.path().join(name);
+        tokio::fs::write(&copy, bytes).await.with_context(|| {
+            format!("Failed to write {} for its signature check", copy.display())
+        })?;
+        self.require_signed(&copy, identifier, what).await
+    }
+
+    /// Refuses `path` unless Flamingo signed it; while signatures are not enforced a failed check is only logged.
+    pub async fn require_signed(
+        &self,
+        path: &Path,
+        identifier: Option<&str>,
+        what: &str,
+    ) -> Result<()> {
+        if cfg!(feature = "local-mode") {
+            info!(
+                "Local mode: not checking the code signature of {what} at {}",
+                path.display()
+            );
+            return Ok(());
+        }
+        let target = path.to_path_buf();
+        let identifier = identifier.map(str::to_owned);
+        let checked = tokio::task::spawn_blocking(move || {
+            verify_flamingo_signed(&target, identifier.as_deref())
+        })
+        .await
+        .context("the code signature check did not finish")
+        .and_then(|checked| checked);
+        settle_signature(checked, ENFORCE_CODE_SIGNATURES, path, what)
+    }
+
+    /// Downloads an archive whose target is a bundle or folder, checked in a private extraction before it is returned.
+    #[cfg(target_os = "macos")]
+    pub async fn download_bundle(&self, config: &DownloadConfiguration) -> Result<Bytes> {
+        let archive_bytes = self.download_archive(config).await?;
+        let dir = signature_staging_dir()?;
+        self.extract_archive(archive_bytes.clone(), config, dir.path())
+            .await?;
+        let target = safe_join(dir.path(), Path::new(&config.target_file_name))?;
+        self.require_signed(
+            &target,
+            config.bundle_id.as_deref(),
+            &format!("downloaded {}", config.target_file_name),
+        )
+        .await?;
+        Ok(archive_bytes)
     }
 
     /// Downloads the archive with retry and rejects one too small to hold a tool.
@@ -313,7 +428,7 @@ impl GithubDownloadService {
             }
             Ok(Some(config.target_file_name.clone()))
         } else {
-            let bytes = self.download_and_extract(config).await?;
+            let bytes = self.download_binary(config).await?;
             binary_writer::write_executable(&bytes, default_agent_path).await?;
             Ok(None)
         }
@@ -326,7 +441,7 @@ impl GithubDownloadService {
         config: &DownloadConfiguration,
         target_dir: &Path,
     ) -> Result<()> {
-        let archive_bytes = self.download_archive(config).await?;
+        let archive_bytes = self.download_bundle(config).await?;
         self.extract_archive(archive_bytes, config, target_dir)
             .await
     }

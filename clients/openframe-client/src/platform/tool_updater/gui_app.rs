@@ -65,7 +65,7 @@ impl ToolUpdater for GuiAppToolUpdater {
     async fn fetch(&self, _tool: &InstalledTool, config: &DownloadConfiguration) -> Result<Bytes> {
         self.deps
             .github_download_service
-            .download_archive(config)
+            .download_bundle(config)
             .await
     }
 

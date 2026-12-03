@@ -499,11 +499,14 @@ impl ToolAgentUpdateService {
             .find_config_for_current_os(download_configs)
             .with_context(|| format!("No download config for current OS: {}", asset_id))?;
 
-        let bytes = self
-            .github_download_service
-            .download_and_extract(config)
-            .await
-            .with_context(|| format!("Failed to download asset: {}", asset_id))?;
+        let download = if is_executable {
+            self.github_download_service.download_binary(config).await
+        } else {
+            self.github_download_service
+                .download_and_extract(config)
+                .await
+        };
+        let bytes = download.with_context(|| format!("Failed to download asset: {}", asset_id))?;
 
         Ok(FetchedAsset {
             asset_id,

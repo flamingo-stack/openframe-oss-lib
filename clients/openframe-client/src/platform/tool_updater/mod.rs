@@ -246,7 +246,7 @@ pub(crate) async fn download_and_write_binary(
     info!(tool_id = %tool_agent_id, "Downloading binary from: {}", config.link);
     let binary_bytes = deps
         .github_download_service
-        .download_and_extract(config)
+        .download_binary(config)
         .await
         .with_context(|| format!("Failed to download: {}", tool_agent_id))?;
 

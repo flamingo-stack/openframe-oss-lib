@@ -113,10 +113,10 @@ impl ToolUpdater for ServiceToolUpdater {
         // A bundle is extracted whole in apply, so keep its archive.
         #[cfg(target_os = "macos")]
         if Self::is_app_bundle_download(config) {
-            return downloads.download_archive(config).await;
+            return downloads.download_bundle(config).await;
         }
 
-        downloads.download_and_extract(config).await
+        downloads.download_binary(config).await
     }
 
     async fn prepare(&self, tool: &InstalledTool) -> Result<UpdateContext> {

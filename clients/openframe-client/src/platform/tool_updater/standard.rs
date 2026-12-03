@@ -25,7 +25,7 @@ impl ToolUpdater for StandardToolUpdater {
     async fn fetch(&self, _tool: &InstalledTool, config: &DownloadConfiguration) -> Result<Bytes> {
         self.deps
             .github_download_service
-            .download_and_extract(config)
+            .download_binary(config)
             .await
     }
 

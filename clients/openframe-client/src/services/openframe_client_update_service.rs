@@ -1,4 +1,6 @@
-use crate::config::update_config::{ALLOW_DOWNGRADE, STAGED_VERSION_PROBE_TIMEOUT_SECS};
+use crate::config::update_config::{
+    ALLOW_DOWNGRADE, ENFORCE_CODE_SIGNATURES, STAGED_VERSION_PROBE_TIMEOUT_SECS,
+};
 use crate::models::openframe_client_info::ClientUpdateStatus;
 use crate::models::openframe_client_update_message::OpenFrameClientUpdateMessage;
 use crate::models::update_state::{UpdatePhase, UpdateState};
@@ -310,6 +312,16 @@ impl OpenFrameClientUpdateService {
 
         info!("Update binary staged: {}", staged_path.display());
 
+        if let Err(e) = self
+            .github_download_service
+            .require_signed(&staged_path, None, "the staged client update")
+            .await
+        {
+            error!("Staged binary rejected: {:#}", e);
+            Self::remove_staged_binary(&staged_path, "the signature check");
+            return Err(e);
+        }
+
         // Refused before the service stops, so a wrong build costs no restart; the delivery engine re-runs a failed update
         if let Err(e) = Self::verify_staged_version(&staged_path, expected_version).await {
             error!("Staged binary rejected: {:#}", e);
@@ -498,10 +510,16 @@ impl OpenFrameClientUpdateService {
             .with_context(|| format!("Failed to parse version: {}", version))
     }
 
-    /// Refuses the staged binary only when it clearly reports another version; one that cannot tell is installed unverified
+    /// Refuses a staged binary that reports another version; one that cannot tell is installed unverified until signatures are enforced
     async fn verify_staged_version(staged_path: &Path, expected: &Version) -> Result<()> {
         let limit = Duration::from_secs(STAGED_VERSION_PROBE_TIMEOUT_SECS);
         let Some(reported) = binary_version::reported_version(staged_path, limit).await else {
+            if ENFORCE_CODE_SIGNATURES {
+                return Err(anyhow!(
+                    "Could not read the version of the staged binary, expected {}; not installing it",
+                    expected
+                ));
+            }
             warn!(
                 "Could not read the version of the staged binary, installing it unverified as {}",
                 expected

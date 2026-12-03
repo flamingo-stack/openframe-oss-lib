@@ -538,12 +538,24 @@ impl ToolInstallationService {
                             info!("Resolved path: {}", resolved_path);
 
                             let tool_id = tool_installation_message.tool_id.clone();
-                            self.tool_api_client
+                            let bytes = self
+                                .tool_api_client
                                 .get_tool_asset(tool_id, resolved_path)
                                 .await
                                 .with_context(|| {
                                     format!("Failed to download tool API asset: {}", asset.id)
-                                })?
+                                })?;
+                            if is_executable {
+                                self.github_download_service
+                                    .verify_executable(
+                                        &bytes,
+                                        &local_filename_config.filename,
+                                        None,
+                                        &format!("asset {}", asset.id),
+                                    )
+                                    .await?;
+                            }
+                            bytes
                         }
                         AssetSource::Github => {
                             let download_configs =
@@ -572,15 +584,18 @@ impl ToolInstallationService {
                                 asset.id, resolved_config.link
                             );
 
-                            self.github_download_service
-                                .download_and_extract(&resolved_config)
-                                .await
-                                .with_context(|| {
-                                    format!(
-                                        "Failed to download and extract Github asset: {}",
-                                        asset.id
-                                    )
-                                })?
+                            let download = if is_executable {
+                                self.github_download_service
+                                    .download_binary(&resolved_config)
+                                    .await
+                            } else {
+                                self.github_download_service
+                                    .download_and_extract(&resolved_config)
+                                    .await
+                            };
+                            download.with_context(|| {
+                                format!("Failed to download and extract Github asset: {}", asset.id)
+                            })?
                         }
                     };
 
