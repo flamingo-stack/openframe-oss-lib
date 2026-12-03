@@ -116,7 +116,7 @@ export function MadeWithLove({ className = '', size = 'md', showOnMobile = true 
             color="#f357bb" // Direct hex instead of CSS variable for cross-framework compatibility
           />
         </div>
-        <span style={textStyle}>Flamingo</span>
+        <span style={textStyle}>flamingo</span>
       </Link>
     </div>
   );
