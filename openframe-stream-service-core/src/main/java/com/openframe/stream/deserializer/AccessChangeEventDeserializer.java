@@ -197,7 +197,8 @@ public class AccessChangeEventDeserializer implements KafkaMessageDeserializer {
 
     private static String contactAddedMessage(JsonNode after) {
         String actorType = text(after, FIELD_ACTOR_TYPE);
-        return MIGRATION_ACTOR.equals(actorType) ? CONTACT_MOVED_MESSAGE : CONTACT_ADDED_MESSAGE;
+        boolean isMovedFromTheCustomerRecord = MIGRATION_ACTOR.equals(actorType);
+        return isMovedFromTheCustomerRecord ? CONTACT_MOVED_MESSAGE : CONTACT_ADDED_MESSAGE;
     }
 
     private static String profileUpdatedMessage(JsonNode after, String person) {
