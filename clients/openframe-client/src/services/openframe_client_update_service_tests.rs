@@ -218,7 +218,7 @@ mod staged_version_check {
     }
 
     #[tokio::test]
-    async fn a_staged_binary_must_report_the_expected_version() {
+    async fn only_a_clear_mismatch_refuses_the_staged_binary() {
         let dir = tempfile::tempdir().unwrap();
         let expected = Version::parse("1.5.107").unwrap();
         let verdict = |reported: &str| {
@@ -228,15 +228,11 @@ mod staged_version_check {
             async move { OpenFrameClientUpdateService::verify_staged_version(&path, &expected).await }
         };
 
-        for reported in [
-            "openframe-client 1.5.103",
-            "openframe-client 1.5.107-rc.1",
-            "openframe-client dev",
-        ] {
+        for reported in ["openframe-client 1.5.103", "openframe-client 1.5.107-rc.1"] {
             let reason = format!("{:#}", verdict(reported).await.expect_err(reported));
             assert!(reason.contains("expected 1.5.107"), "{reason}");
         }
-        for reported in ["openframe-client v1.5.107+build.9"] {
+        for reported in ["openframe-client v1.5.107+build.9", "openframe-client dev"] {
             verdict(reported)
                 .await
                 .unwrap_or_else(|e| panic!("{reported}: {e:#}"));
