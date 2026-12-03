@@ -3,7 +3,7 @@ package com.openframe.api.service.rmm.osupdate;
 import com.openframe.api.dto.CountedGenericQueryResult;
 import com.openframe.api.dto.device.DeviceFilterCriteria;
 import com.openframe.api.dto.device.DeviceFilters;
-import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyAllAssignableDevicesInput;
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyAllAssignableDevicesCriteria;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyDeviceCounts;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyInput;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyResponse;
@@ -121,11 +121,21 @@ public class OsUpdatePolicyService {
                 .build();
     }
 
+    // osUpdatePolicyAllAssignableDevicesCriteria: Add All Devices. Null = only the devices of the input.
     @Audited(action = OS_UPDATE_POLICY_CREATE, targetId = "#result.id", targetName = "#osUpdatePolicyInput.name")
-    public OsUpdatePolicyResponse createPolicy(OsUpdatePolicyInput osUpdatePolicyInput) {
-        List<String> allAssignableMachineIds = findAllAssignableMachineIds(osUpdatePolicyInput);
+    public OsUpdatePolicyResponse createPolicy(
+            OsUpdatePolicyInput osUpdatePolicyInput,
+            OsUpdatePolicyAllAssignableDevicesCriteria osUpdatePolicyAllAssignableDevicesCriteria) {
+        List<String> allAssignableMachineIds = findAllAssignableMachineIds(osUpdatePolicyAllAssignableDevicesCriteria);
+        boolean allAssignableDevicesAsked = osUpdatePolicyAllAssignableDevicesCriteria != null;
         List<OsUpdatePolicy> osUpdatePolicies = findPolicies();
-        validate(osUpdatePolicyInput, allAssignableMachineIds, List.of(), osUpdatePolicies);
+        OsUpdatePolicyValidationContext osUpdatePolicyValidationContext = OsUpdatePolicyValidationContext.builder()
+                .osUpdatePolicyInput(osUpdatePolicyInput)
+                .allAssignableDevicesAsked(allAssignableDevicesAsked)
+                .allAssignableMachineIds(allAssignableMachineIds)
+                .otherOsUpdatePolicies(osUpdatePolicies)
+                .build();
+        validate(osUpdatePolicyValidationContext, List.of());
         Instant now = Instant.now();
         OsUpdatePolicy osUpdatePolicy = OsUpdatePolicy.builder()
                 .tenantId(tenantIdProvider.getTenantId())
@@ -134,15 +144,24 @@ public class OsUpdatePolicyService {
         return save(osUpdatePolicy, osUpdatePolicyInput, allAssignableMachineIds, now);
     }
 
-    // Replaces the policy as a whole.
+    // Replaces the policy as a whole. osUpdatePolicyAllAssignableDevicesCriteria: as in createPolicy.
     @Audited(action = OS_UPDATE_POLICY_UPDATE, targetId = "#id")
-    public OsUpdatePolicyResponse updatePolicy(String id, OsUpdatePolicyInput osUpdatePolicyInput) {
+    public OsUpdatePolicyResponse updatePolicy(
+            String id, OsUpdatePolicyInput osUpdatePolicyInput,
+            OsUpdatePolicyAllAssignableDevicesCriteria osUpdatePolicyAllAssignableDevicesCriteria) {
         OsUpdatePolicy osUpdatePolicy = requirePolicy(id);
         List<OsUpdatePolicy> otherOsUpdatePolicies = findOtherPolicies(id);
         List<String> storedMachineIds = osUpdatePolicy.getMachineIds() == null
                 ? List.of() : osUpdatePolicy.getMachineIds();
-        List<String> allAssignableMachineIds = findAllAssignableMachineIds(osUpdatePolicyInput);
-        validate(osUpdatePolicyInput, allAssignableMachineIds, storedMachineIds, otherOsUpdatePolicies);
+        List<String> allAssignableMachineIds = findAllAssignableMachineIds(osUpdatePolicyAllAssignableDevicesCriteria);
+        boolean allAssignableDevicesAsked = osUpdatePolicyAllAssignableDevicesCriteria != null;
+        OsUpdatePolicyValidationContext osUpdatePolicyValidationContext = OsUpdatePolicyValidationContext.builder()
+                .osUpdatePolicyInput(osUpdatePolicyInput)
+                .allAssignableDevicesAsked(allAssignableDevicesAsked)
+                .allAssignableMachineIds(allAssignableMachineIds)
+                .otherOsUpdatePolicies(otherOsUpdatePolicies)
+                .build();
+        validate(osUpdatePolicyValidationContext, storedMachineIds);
         return save(osUpdatePolicy, osUpdatePolicyInput, allAssignableMachineIds, Instant.now());
     }
 
@@ -187,14 +206,14 @@ public class OsUpdatePolicyService {
     // Add All Devices: the devices of queryAssignableDevices that match the filter and search asked for.
     // WARNING: read before the save, not with it: a device another policy takes in between fails the save on the
     // unique index, and a device that becomes assignable in between is left out.
-    private List<String> findAllAssignableMachineIds(OsUpdatePolicyInput osUpdatePolicyInput) {
-        OsUpdatePolicyAllAssignableDevicesInput allAssignableDevices = osUpdatePolicyInput.getAllAssignableDevices();
-        if (allAssignableDevices == null) {
+    private List<String> findAllAssignableMachineIds(
+            OsUpdatePolicyAllAssignableDevicesCriteria osUpdatePolicyAllAssignableDevicesCriteria) {
+        if (osUpdatePolicyAllAssignableDevicesCriteria == null) {
             return List.of();
         }
         List<String> assignableMachineIds = findAssignableMachineIds();
-        DeviceFilterCriteria deviceFilterCriteria = allAssignableDevices.getFilter();
-        String search = allAssignableDevices.getSearch();
+        DeviceFilterCriteria deviceFilterCriteria = osUpdatePolicyAllAssignableDevicesCriteria.getDeviceFilterCriteria();
+        String search = osUpdatePolicyAllAssignableDevicesCriteria.getSearch();
         return deviceService.findDeviceIdsAmong(assignableMachineIds, deviceFilterCriteria, search);
     }
 
@@ -217,8 +236,10 @@ public class OsUpdatePolicyService {
     }
 
     // A device the stored policy already names stays, whatever became of it since: only the added ones are checked.
-    private void validate(OsUpdatePolicyInput osUpdatePolicyInput, List<String> allAssignableMachineIds,
-                          List<String> storedMachineIds, List<OsUpdatePolicy> otherOsUpdatePolicies) {
+    // The context comes without the added devices: they are read here.
+    private void validate(OsUpdatePolicyValidationContext osUpdatePolicyValidationContext,
+                          List<String> storedMachineIds) {
+        OsUpdatePolicyInput osUpdatePolicyInput = osUpdatePolicyValidationContext.getOsUpdatePolicyInput();
         List<String> machineIds = osUpdatePolicyInput.getMachineIds() == null
                 ? List.of() : osUpdatePolicyInput.getMachineIds();
         List<String> addedMachineIds = machineIds.stream()
@@ -231,8 +252,12 @@ public class OsUpdatePolicyService {
             addedMachines = deviceService.findByMachineIds(addedMachineIds);
             addedDeviceOsStates = deviceOsStateRepository.findByTenantIdAndMachineIdIn(tenantId, addedMachineIds);
         }
-        osUpdatePolicyValidator.validate(osUpdatePolicyInput, allAssignableMachineIds, otherOsUpdatePolicies,
-                addedMachineIds, addedMachines, addedDeviceOsStates);
+        OsUpdatePolicyValidationContext withTheAddedDevices = osUpdatePolicyValidationContext.toBuilder()
+                .addedMachineIds(addedMachineIds)
+                .addedMachines(addedMachines)
+                .addedDeviceOsStates(addedDeviceOsStates)
+                .build();
+        osUpdatePolicyValidator.validate(withTheAddedDevices);
     }
 
     // WARNING: deleted devices are not filtered out here: deleting a device removes its OS state

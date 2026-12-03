@@ -32,20 +32,17 @@ public class OsUpdatePolicyValidator {
 
     private final OsUpdatePolicyDeviceChecker osUpdatePolicyDeviceChecker;
 
-    // allAssignableMachineIds = the devices allAssignableDevices resolved to: they join machineIds and are not
-    // checked again. addedMachineIds = the devices of machineIds the stored policy does not name yet;
-    // addedMachines and addedDeviceOsStates = what the tenant stores for them.
-    public void validate(OsUpdatePolicyInput osUpdatePolicyInput,
-                         Collection<String> allAssignableMachineIds,
-                         Collection<OsUpdatePolicy> otherOsUpdatePolicies,
-                         Collection<String> addedMachineIds,
-                         Collection<Machine> addedMachines,
-                         Collection<DeviceOsState> addedDeviceOsStates) {
+    public void validate(OsUpdatePolicyValidationContext osUpdatePolicyValidationContext) {
+        OsUpdatePolicyInput osUpdatePolicyInput = osUpdatePolicyValidationContext.getOsUpdatePolicyInput();
+        Collection<OsUpdatePolicy> otherOsUpdatePolicies = osUpdatePolicyValidationContext.getOtherOsUpdatePolicies();
+        Collection<String> addedMachineIds = osUpdatePolicyValidationContext.getAddedMachineIds();
+        Collection<Machine> addedMachines = osUpdatePolicyValidationContext.getAddedMachines();
+        Collection<DeviceOsState> addedDeviceOsStates = osUpdatePolicyValidationContext.getAddedDeviceOsStates();
         List<ValidationException.FieldError> fieldErrors = new ArrayList<>();
         validateName(osUpdatePolicyInput, fieldErrors);
         validateRestart(osUpdatePolicyInput, fieldErrors);
         validateIncidentSettings(osUpdatePolicyInput.getIncidentSettings(), fieldErrors);
-        validateMachineIds(osUpdatePolicyInput, allAssignableMachineIds, fieldErrors);
+        validateMachineIds(osUpdatePolicyValidationContext, fieldErrors);
         throwIfNotValid(fieldErrors);
         verifyNoDeviceOfAnotherPolicy(addedMachineIds, otherOsUpdatePolicies);
         validateAddedDevices(addedMachineIds, addedMachines, addedDeviceOsStates, otherOsUpdatePolicies);
@@ -136,18 +133,24 @@ public class OsUpdatePolicyValidator {
         }
     }
 
-    private void validateMachineIds(OsUpdatePolicyInput osUpdatePolicyInput,
-                                    Collection<String> allAssignableMachineIds,
+    private void validateMachineIds(OsUpdatePolicyValidationContext osUpdatePolicyValidationContext,
                                     List<ValidationException.FieldError> fieldErrors) {
-        if (!CollectionUtils.isEmpty(osUpdatePolicyInput.getMachineIds()) || !allAssignableMachineIds.isEmpty()) {
+        if (namesAnyDevice(osUpdatePolicyValidationContext)) {
             return;
         }
-        if (osUpdatePolicyInput.getAllAssignableDevices() == null) {
+        if (!osUpdatePolicyValidationContext.isAllAssignableDevicesAsked()) {
             fieldErrors.add(new ValidationException.FieldError("machineIds", "must not be empty"));
             return;
         }
         fieldErrors.add(new ValidationException.FieldError("allAssignableDevices",
                 "matches no device and machineIds is empty: the policy would name no device"));
+    }
+
+    private boolean namesAnyDevice(OsUpdatePolicyValidationContext osUpdatePolicyValidationContext) {
+        OsUpdatePolicyInput osUpdatePolicyInput = osUpdatePolicyValidationContext.getOsUpdatePolicyInput();
+        List<String> machineIds = osUpdatePolicyInput.getMachineIds();
+        Collection<String> allAssignableMachineIds = osUpdatePolicyValidationContext.getAllAssignableMachineIds();
+        return !CollectionUtils.isEmpty(machineIds) || !allAssignableMachineIds.isEmpty();
     }
 
     private Optional<String> findConflict(Collection<String> machineIds, OsUpdatePolicy other) {

@@ -12,6 +12,8 @@ import com.openframe.api.dto.GenericEdge;
 import com.openframe.api.dto.device.DeviceFilterCriteria;
 import com.openframe.api.dto.device.DeviceFilterInput;
 import com.openframe.api.dto.device.DeviceFilters;
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyAllAssignableDevicesCriteria;
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyAllAssignableDevicesInput;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyDeviceCounts;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyInput;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyResponse;
@@ -80,14 +82,22 @@ public class OsUpdatePolicyDataFetcher {
     }
 
     @DgsMutation
-    public OsUpdatePolicyResponse createOsUpdatePolicy(@InputArgument OsUpdatePolicyInput input) {
-        return osUpdatePolicyService.createPolicy(input);
+    public OsUpdatePolicyResponse createOsUpdatePolicy(
+            @InputArgument OsUpdatePolicyInput input,
+            @InputArgument OsUpdatePolicyAllAssignableDevicesInput allAssignableDevices) {
+        OsUpdatePolicyAllAssignableDevicesCriteria osUpdatePolicyAllAssignableDevicesCriteria =
+                graphQLDeviceMapper.toOsUpdatePolicyAllAssignableDevicesCriteria(allAssignableDevices);
+        return osUpdatePolicyService.createPolicy(input, osUpdatePolicyAllAssignableDevicesCriteria);
     }
 
     @DgsMutation
-    public OsUpdatePolicyResponse updateOsUpdatePolicy(@InputArgument String id,
-                                                       @InputArgument OsUpdatePolicyInput input) {
-        return osUpdatePolicyService.updatePolicy(id, input);
+    public OsUpdatePolicyResponse updateOsUpdatePolicy(
+            @InputArgument String id,
+            @InputArgument OsUpdatePolicyInput input,
+            @InputArgument OsUpdatePolicyAllAssignableDevicesInput allAssignableDevices) {
+        OsUpdatePolicyAllAssignableDevicesCriteria osUpdatePolicyAllAssignableDevicesCriteria =
+                graphQLDeviceMapper.toOsUpdatePolicyAllAssignableDevicesCriteria(allAssignableDevices);
+        return osUpdatePolicyService.updatePolicy(id, input, osUpdatePolicyAllAssignableDevicesCriteria);
     }
 
     @DgsMutation

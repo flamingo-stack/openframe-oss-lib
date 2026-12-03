@@ -5,10 +5,12 @@ import com.netflix.graphql.dgs.DgsQueryExecutor;
 import com.openframe.api.dto.CountedGenericQueryResult;
 import com.openframe.api.dto.device.DeviceFilterCriteria;
 import com.openframe.api.dto.device.DeviceFilters;
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyAllAssignableDevicesInput;
 import com.openframe.api.dto.shared.ConnectionArgs;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.integration.BaseMongoIntegrationTest;
 import com.openframe.api.integration.support.DeviceOsReadTestApplication;
+import com.openframe.api.mapper.GraphQLDeviceMapper;
 import com.openframe.api.service.rmm.osupdate.OsUpdatePolicyService;
 import com.openframe.data.document.device.Machine;
 import graphql.ExecutionResult;
@@ -18,6 +20,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -61,13 +64,13 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
             machineIds deviceCount
             """;
     private static final String CREATE = """
-            mutation($input: OsUpdatePolicyInput!) {
-              createOsUpdatePolicy(input: $input) { %s }
+            mutation($input: OsUpdatePolicyInput!, $allAssignableDevices: OsUpdatePolicyAllAssignableDevicesInput) {
+              createOsUpdatePolicy(input: $input, allAssignableDevices: $allAssignableDevices) { %s }
             }
             """.formatted(POLICY_FIELDS);
     private static final String UPDATE = """
-            mutation($id: ID!, $input: OsUpdatePolicyInput!) {
-              updateOsUpdatePolicy(id: $id, input: $input) { %s }
+            mutation($id: ID!, $input: OsUpdatePolicyInput!, $allAssignableDevices: OsUpdatePolicyAllAssignableDevicesInput) {
+              updateOsUpdatePolicy(id: $id, input: $input, allAssignableDevices: $allAssignableDevices) { %s }
             }
             """.formatted(POLICY_FIELDS);
     private static final String READ = """
@@ -99,8 +102,12 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
     @Autowired
     private OsUpdatePolicyService osUpdatePolicyService;
 
+    @Autowired
+    private GraphQLDeviceMapper graphQLDeviceMapper;
+
     @BeforeEach
     void storeTheMachinesAndRemoveThePolicies() {
+        mapAllAssignableDevicesAsTheRealMapperDoes();
         mongoTemplate.getCollection(POLICIES).deleteMany(new Document());
         mongoTemplate.getCollection(MACHINES).deleteMany(Filters.regex("machineId", "^" + OWN_MACHINES));
         mongoTemplate.getCollection(OS_STATES).deleteMany(Filters.regex("machineId", "^" + OWN_MACHINES));
@@ -299,11 +306,11 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
         // setup
         create(input("Servers", FIRST_MACHINE_ID));
         Map<String, Object> allAssignableDevices = Map.of("search", OWN_MACHINES);
-        Map<String, Object> input = new HashMap<>(input("Kiosks"));
-        input.put("allAssignableDevices", allAssignableDevices);
+        Map<String, Object> input = input("Kiosks");
 
         // execution
-        ExecutionResult created = queryExecutor.execute(CREATE, Map.of("input", input));
+        ExecutionResult created = queryExecutor.execute(
+                CREATE, Map.of("input", input, "allAssignableDevices", allAssignableDevices));
 
         // verifications
         assertThat(created.getErrors()).isEmpty();
@@ -321,11 +328,11 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
         moveToOrganization("org-1", FIRST_MACHINE_ID, SECOND_MACHINE_ID, MAC_MACHINE_ID);
         Map<String, Object> filter = Map.of("organizationIds", List.of("org-1"), "statuses", List.of("OFFLINE"));
         Map<String, Object> allAssignableDevices = Map.of("filter", filter, "search", OWN_MACHINES);
-        Map<String, Object> input = new HashMap<>(input("Servers", THIRD_MACHINE_ID, SECOND_MACHINE_ID));
-        input.put("allAssignableDevices", allAssignableDevices);
+        Map<String, Object> input = input("Servers", THIRD_MACHINE_ID, SECOND_MACHINE_ID);
 
         // execution
-        ExecutionResult created = queryExecutor.execute(CREATE, Map.of("input", input));
+        ExecutionResult created = queryExecutor.execute(
+                CREATE, Map.of("input", input, "allAssignableDevices", allAssignableDevices));
 
         // verifications
         assertThat(created.getErrors()).isEmpty();
@@ -338,15 +345,32 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
     void policyCreatedWithAllAssignableDevicesThatMatchNoDeviceAndNoGivenDevice_refusedAsNamingNoDevice() {
         // setup
         Map<String, Object> allAssignableDevices = Map.of("search", UNKNOWN_MACHINE_ID);
-        Map<String, Object> input = new HashMap<>(input("Servers"));
-        input.put("allAssignableDevices", allAssignableDevices);
+        Map<String, Object> input = input("Servers");
 
         // execution
-        ExecutionResult created = queryExecutor.execute(CREATE, Map.of("input", input));
+        ExecutionResult created = queryExecutor.execute(
+                CREATE, Map.of("input", input, "allAssignableDevices", allAssignableDevices));
 
         // verifications
         assertError(created, "VALIDATION_ERROR",
                 "allAssignableDevices matches no device and machineIds is empty: the policy would name no device");
+        assertThat(mongoTemplate.getCollection(POLICIES).countDocuments()).isZero();
+    }
+
+    @Test
+    void policyCreatedWithAllAssignableDevicesOfAnMdmState_refusedAsTheAssignableDevicesListRefusesThatFilter() {
+        // setup
+        Map<String, Object> filter = Map.of("mdmStates", List.of("MANAGED"));
+        Map<String, Object> allAssignableDevices = Map.of("filter", filter);
+        Map<String, Object> input = input("Servers", FIRST_MACHINE_ID);
+
+        // execution
+        ExecutionResult created = queryExecutor.execute(
+                CREATE, Map.of("input", input, "allAssignableDevices", allAssignableDevices));
+
+        // verifications
+        assertError(created, "VALIDATION_ERROR",
+                "Filtering devices by MDM or disk encryption state is not available yet");
         assertThat(mongoTemplate.getCollection(POLICIES).countDocuments()).isZero();
     }
 
@@ -356,11 +380,11 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
         create(input("Servers", FIRST_MACHINE_ID));
         Map<String, Object> kiosksPolicy = create(input("Kiosks", SECOND_MACHINE_ID));
         Map<String, Object> allAssignableDevices = Map.of("search", OWN_MACHINES);
-        Map<String, Object> input = new HashMap<>(input("Kiosks", SECOND_MACHINE_ID));
-        input.put("allAssignableDevices", allAssignableDevices);
+        Map<String, Object> input = input("Kiosks", SECOND_MACHINE_ID);
 
         // execution
-        ExecutionResult updated = queryExecutor.execute(UPDATE, Map.of("id", kiosksPolicy.get("id"), "input", input));
+        ExecutionResult updated = queryExecutor.execute(UPDATE,
+                Map.of("id", kiosksPolicy.get("id"), "input", input, "allAssignableDevices", allAssignableDevices));
 
         // verifications
         assertThat(updated.getErrors()).isEmpty();
@@ -569,6 +593,16 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
         assertThat(deviceCounts).containsExactlyInAnyOrderEntriesOf(Map.of(
                 "deviceCount", 4, "enabledPolicyDeviceCount", 1, "enabledPolicyCount", 1,
                 "disabledPolicyDeviceCount", 0, "noPolicyDeviceCount", 2, "notManageableDeviceCount", 1));
+    }
+
+    // WARNING: the mock of the harness answers null, which the mutations read as "Add All Devices not asked for".
+    private void mapAllAssignableDevicesAsTheRealMapperDoes() {
+        GraphQLDeviceMapper realGraphQLDeviceMapper = new GraphQLDeviceMapper();
+        Mockito.when(graphQLDeviceMapper.toOsUpdatePolicyAllAssignableDevicesCriteria(Mockito.any()))
+                .thenAnswer(invocation -> {
+                    OsUpdatePolicyAllAssignableDevicesInput allAssignableDevices = invocation.getArgument(0);
+                    return realGraphQLDeviceMapper.toOsUpdatePolicyAllAssignableDevicesCriteria(allAssignableDevices);
+                });
     }
 
     private Map<String, Object> deviceCounts(List<String> organizationIds) {

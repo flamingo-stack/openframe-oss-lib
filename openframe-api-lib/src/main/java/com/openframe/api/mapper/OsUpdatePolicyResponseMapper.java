@@ -17,6 +17,7 @@ public class OsUpdatePolicyResponseMapper {
         List<String> machineIds = osUpdatePolicy.getMachineIds() == null ? List.of() : osUpdatePolicy.getMachineIds();
         OsUpdateIncidentSettings incidentSettings = osUpdatePolicy.getIncidentSettings() == null
                 ? new OsUpdateIncidentSettings() : osUpdatePolicy.getIncidentSettings();
+        int deviceCount = machineIds.size();
         return OsUpdatePolicyResponse.builder()
                 .id(osUpdatePolicy.getId())
                 .name(osUpdatePolicy.getName())
@@ -25,7 +26,7 @@ public class OsUpdatePolicyResponseMapper {
                 .restartCountdownSeconds(osUpdatePolicy.getRestartCountdownSeconds())
                 .incidentSettings(incidentSettings)
                 .machineIds(machineIds)
-                .deviceCount(machineIds.size())
+                .deviceCount(deviceCount)
                 .createdAt(osUpdatePolicy.getCreatedAt())
                 .updatedAt(osUpdatePolicy.getUpdatedAt())
                 .build();
