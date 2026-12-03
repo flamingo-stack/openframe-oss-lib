@@ -2,16 +2,6 @@ import { filterSectionValue, splitFilterSectionValues } from '../../ui/data-tabl
 import type { DeviceStatusDisplay } from './device-status-display';
 import type { DeviceFilterInput, DeviceFilterValue } from './types';
 
-/**
- * Default visible device statuses (excludes ARCHIVED and DELETED).
- * Deleted devices live on the dedicated /devices/archive page as read-only
- * records. Use this constant for all device queries that should show "active"
- * devices only.
- *
- * NOTE: If new statuses are added to the backend, they must be added here
- * to appear in default views.
- */
-
 export const DEVICE_STATUS = {
   // The lifecycle status of a device the agent, Fleet and MeshCentral have all
   // reached at least once. Replaces ONLINE / OFFLINE, which become connectivity
@@ -30,7 +20,8 @@ export const DEVICE_STATUS = {
   // `schema.graphql` / schema-enums are refreshed. Safe to ship ahead of BE.
   PENDING_DELETION: 'PENDING_DELETION',
   // No archive action exists anymore, ARCHIVED survives only as a legacy
-  // status on devices archived before the delete/archive rework.
+  // status on devices archived before the delete/archive rework. The UI reads
+  // it as DELETED (`toUiDeviceStatus`, `expandDeviceStatuses`).
   ARCHIVED: 'ARCHIVED',
   DELETED: 'DELETED',
 } as const;
@@ -50,15 +41,23 @@ export function isManagedStatus(status: string | null | undefined): boolean {
   return (MANAGED_STATUSES as readonly string[]).includes((status ?? '').toUpperCase());
 }
 
-/** The UI value of a lifecycle status: the legacy ONLINE / OFFLINE read as MANAGED. */
+/**
+ * The statuses the UI value DELETED stands for: a device deleted before the delete/archive rework is still ARCHIVED
+ * until the backend migrates it, and the UI shows both as "Deleted".
+ */
+export const DELETED_STATUSES = [DEVICE_STATUS.DELETED, DEVICE_STATUS.ARCHIVED] as const;
+
+/** The UI value of a lifecycle status: the legacy ONLINE / OFFLINE read as MANAGED, the legacy ARCHIVED as DELETED. */
 export function toUiDeviceStatus(status: string): string {
-  return isManagedStatus(status) ? DEVICE_STATUS.MANAGED : status;
+  if (isManagedStatus(status)) return DEVICE_STATUS.MANAGED;
+  return status.toUpperCase() === DEVICE_STATUS.ARCHIVED ? DEVICE_STATUS.DELETED : status;
 }
 
 /**
  * The statuses a query sends for UI statuses: MANAGED becomes ONLINE and OFFLINE,
  * plus MANAGED itself only when the backend's enum has it (`managedSupported`;
- * a phase-1 backend rejects the value). Order kept, duplicates dropped.
+ * a phase-1 backend rejects the value); DELETED becomes DELETED and the legacy
+ * ARCHIVED. Order kept, duplicates dropped.
  */
 export function expandDeviceStatuses(statuses: readonly string[], managedSupported: boolean): string[] {
   const out: string[] = [];
@@ -67,13 +66,18 @@ export function expandDeviceStatuses(statuses: readonly string[], managedSupport
       ? managedSupported
         ? MANAGED_STATUSES
         : [DEVICE_STATUS.ONLINE, DEVICE_STATUS.OFFLINE]
-      : [status];
+      : status === DEVICE_STATUS.DELETED
+        ? DELETED_STATUSES
+        : [status];
     for (const value of values) if (!out.includes(value)) out.push(value);
   }
   return out;
 }
 
-/** The status facet in UI values: the MANAGED, ONLINE and OFFLINE rows summed into one MANAGED row, where the first was. */
+/**
+ * The status facet in UI values: the MANAGED, ONLINE and OFFLINE rows summed into one MANAGED row, and the DELETED
+ * and ARCHIVED rows into one DELETED row, where the first of each was.
+ */
 export function mergeStatusFacets(statuses: readonly DeviceFilterValue[]): DeviceFilterValue[] {
   const out: DeviceFilterValue[] = [];
   for (const row of statuses) {
@@ -207,15 +211,17 @@ export function isDeviceConnected(connectivity: string | null | undefined): bool
 // The lists below are UI values: MANAGED stands for MANAGED_STATUSES and is
 // expanded where the query is built (`expandDeviceStatuses`).
 
-/** The lifecycle options the status filter offers (DELETED and legacy ARCHIVED live on /devices/archive). */
-export const DEFAULT_VISIBLE_STATUSES = [
-  DEVICE_STATUS.PENDING,
-  DEVICE_STATUS.MANAGED,
-  DEVICE_STATUS.PENDING_DELETION,
-] as const satisfies string[];
+/** The lifecycle options the devices list's status filter offers (PENDING_DELETION and DELETED live in the Trash). */
+export const DEFAULT_VISIBLE_STATUSES = [DEVICE_STATUS.PENDING, DEVICE_STATUS.MANAGED] as const satisfies string[];
 
-// DELETED + legacy ARCHIVED both feed the dashboard's "Archived Devices" card,
-// mirroring what the /devices/archive page lists.
+/**
+ * What the Trash (/devices/trash) lists and its status filter offers: devices waiting to be deleted, and read-only
+ * records of deleted ones (DELETED stands for the legacy ARCHIVED too).
+ */
+export const TRASH_STATUSES = [DEVICE_STATUS.PENDING_DELETION, DEVICE_STATUS.DELETED] as const satisfies string[];
+
+// PENDING_DELETION + DELETED + legacy ARCHIVED feed the dashboard's "Trash"
+// card, mirroring what the Trash lists.
 export const DEFAULT_DASHBOARD_STATUSES = [
   DEVICE_STATUS.PENDING,
   DEVICE_STATUS.MANAGED,
@@ -227,12 +233,9 @@ export const DEFAULT_DASHBOARD_STATUSES = [
 // PENDING is intentionally not part of the default list view, pending
 // (still-enrolling) devices appear only when the user explicitly checks the
 // PENDING status filter. The option itself stays in DEFAULT_VISIBLE_STATUSES.
-// PENDING_DELETION stays in the default view: a device scheduled for uninstall
-// must remain visible until the uninstall actually completes.
-export const DEFAULT_DEVICES_LIST_STATUSES = [
-  DEVICE_STATUS.MANAGED,
-  DEVICE_STATUS.PENDING_DELETION,
-] as const satisfies string[];
+// PENDING_DELETION is not here either: a device scheduled for uninstall is in
+// the Trash (TRASH_STATUSES) until the uninstall completes.
+export const DEFAULT_DEVICES_LIST_STATUSES = [DEVICE_STATUS.MANAGED] as const satisfies string[];
 
 // Statuses fetched when the device list is used as an enrichment registry
 // (e.g. monitoring query/policy tables mapping fleet hosts → device metadata).

@@ -49,6 +49,7 @@ export {
   DEFAULT_DEVICES_LIST_STATUSES,
   DEFAULT_VISIBLE_STATUSES,
   type DefaultVisibleStatus,
+  DELETED_STATUSES,
   DEVICE_AGENT_VERSION,
   DEVICE_AGENT_VERSION_FILTER_SECTION,
   DEVICE_AGENT_VERSION_OPTIONS,
@@ -75,6 +76,7 @@ export {
   mergeStatusFacets,
   splitStatusFilterValue,
   toUiDeviceStatus,
+  TRASH_STATUSES,
 } from './device-statuses';
 export { DeviceTagsFilterButton } from './device-tags-filter-button';
 export { renderDeviceTypeIcon } from './device-type-icon';

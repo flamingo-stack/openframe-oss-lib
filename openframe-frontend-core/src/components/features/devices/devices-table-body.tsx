@@ -53,10 +53,12 @@ export interface DevicesTableBodyProps<T extends DeviceRow = DeviceRow> {
   directoryColumns?: boolean;
   /**
    * Header filters to drop while their column stays visible, by column id or by the key the filter is stored under
-   * (`meta.filter.id`): ['status'] on the archive page drops the status filter wherever it is, on the STATUS column
-   * (legacy display) or on DEVICE (lifecycle display).
+   * (`meta.filter.id`): ['status'] drops the status filter wherever it is, on the STATUS column (legacy display) or on
+   * DEVICE (lifecycle display).
    */
   disableColumnFilters?: string[];
+  /** The lifecycle statuses the status filter offers. Default `DEFAULT_VISIBLE_STATUSES`; the Trash's `TRASH_STATUSES`. */
+  statusOptions?: readonly string[];
   /** The facet query is still in flight, see `getDeviceTableColumns`. */
   filtersPending?: boolean;
   /** Server-side total (for paginated lists). Falls back to loaded-row count when omitted. */
@@ -128,6 +130,7 @@ export function DevicesTableBody<T extends DeviceRow = DeviceRow>({
   hideColumns,
   directoryColumns = false,
   disableColumnFilters,
+  statusOptions,
   filtersPending,
   totalCount,
   showHeader = true,
@@ -153,6 +156,7 @@ export function DevicesTableBody<T extends DeviceRow = DeviceRow>({
       // Without the customer column there is room for the sources from where the customer's column would have started.
       roomyDirectory: hidden.has('organization'),
       statusDisplay,
+      statusOptions,
     })
       .filter(c => !c.id || !hidden.has(c.id))
       .map(c => (filterDisabled(c, unfiltered) ? { ...c, meta: { ...c.meta, filter: undefined } } : c));
@@ -169,6 +173,7 @@ export function DevicesTableBody<T extends DeviceRow = DeviceRow>({
     disableColumnFilters,
     selectable,
     statusDisplay,
+    statusOptions,
   ]);
 
   // While loading the table holds one page of empty rows, drawn with the real cells: every part of a row draws its
