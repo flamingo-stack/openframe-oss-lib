@@ -1,4 +1,5 @@
 import type { NavLink, SiteNav } from '../types/navigation';
+import { BRAND_LEGAL_NAME, BRAND_NAME } from '../utils/platform-identity';
 
 const link = (id: string, label: string, href: string, extra: Partial<NavLink> = {}): NavLink => ({
   id,
@@ -66,7 +67,7 @@ const learn: NavLink[] = [
 
 const company: NavLink[] = [
   link('about', 'About', '/about', { iconName: 'buildings' }),
-  link('careers', 'Careers and life at Flamingo', '/careers', { iconName: 'tags' }),
+  link('careers', `Careers and life at ${BRAND_NAME}`, '/careers', { iconName: 'tags' }),
   link('contact', 'Contact', '/contact', { iconName: 'mobile-phone-shield' }),
 ];
 
@@ -139,12 +140,12 @@ export const siteNav: SiteNav = {
     secondary: link('demo', 'Book a demo', '/schedule-a-call'),
   },
   legal: {
-    company: 'Flamingo AI, Inc.',
+    company: BRAND_LEGAL_NAME,
     notes: ['Apache-licensed core', 'Data hosted in the US'],
     links: [link('privacy', 'Privacy policy', '/legal/privacy'), link('llms', 'llms.txt', '/llms.txt')],
   },
   brand: {
-    name: 'Flamingo',
+    name: BRAND_NAME,
     tagline: 'The open-source, AI-native IT platform.',
     social: [
       link('github', 'GitHub', 'https://github.com/flamingo-stack', { iconName: 'github', external: true }),
@@ -200,6 +201,6 @@ export const adminNav: SiteNav = {
   menus: [],
   footerColumns: [],
   primaryCta: 'none',
-  legal: { company: 'Flamingo AI, Inc.', notes: [], links: [] },
+  legal: { company: BRAND_LEGAL_NAME, notes: [], links: [] },
   brand: { name: 'Product Hub', tagline: '', social: [] },
 };

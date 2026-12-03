@@ -1,3 +1,4 @@
+import { BRAND_NAME } from '../utils/platform-identity';
 import type { EntityPlatformAssoc } from './entity-platform';
 // Announcement system TypeScript types
 import type { LegacyPlatform, PlatformFilter } from './platform';
@@ -340,7 +341,7 @@ export const AVAILABLE_SVG_ICONS: SvgIcon[] = [
 
   // Platform Logos
   { name: 'openmsp-logo', label: 'OpenMSP Logo', component: null },
-  { name: 'flamingo-logo', label: 'flamingo Logo', component: null },
+  { name: 'flamingo-logo', label: `${BRAND_NAME} Logo`, component: null },
 
   // Lucide Icons
   { name: 'megaphone', label: 'Megaphone', component: null },

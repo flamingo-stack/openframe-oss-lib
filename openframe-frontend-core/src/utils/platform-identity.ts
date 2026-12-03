@@ -25,10 +25,13 @@ import type { PlatformName } from '../types/platform';
 /** Human-readable platform names. THE naming source for lib-side presentation. */
 /**
  * THE company name as people read it: "flamingo", lowercase, even at the start of a sentence. Every app, hub,
- * product, check and piece of copy that names the company is built from it, never typed. The legal entity
- * ("Flamingo AI, Inc.") is a different fact and keeps its own spelling.
+ * product, check and piece of copy that names the company is built from it, never typed. The legal entity is a
+ * different fact with its own spelling: {@link BRAND_LEGAL_NAME}.
  */
 export const BRAND_NAME = 'flamingo';
+
+/** The legal entity: copyright lines, licences, JSON-LD `legalName`, installers, contracts. Never lowercased. */
+export const BRAND_LEGAL_NAME = 'Flamingo AI, Inc.';
 
 /** The company's own products whose names reach a person (checks, comments, workflow titles, pull requests). */
 export const BRAND_PRODUCT_NAMES = {

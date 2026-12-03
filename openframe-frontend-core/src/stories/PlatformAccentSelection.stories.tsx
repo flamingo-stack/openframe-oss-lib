@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { MingoChatHistory } from '../components/chat/mingo-chat-history';
 import type { DialogItem } from '../components/chat/types/component.types';
 import { FilterList } from '../components/ui/filter-list';
+import { BRAND_NAME } from '../utils/platform-identity';
 
 /**
  * Selected-row states across platforms. Each column is wrapped in its own
@@ -21,7 +22,7 @@ type Story = StoryObj<typeof meta>;
 const PLATFORMS = [
   { appType: 'openframe', label: 'OpenFrame' },
   { appType: 'product-hub', label: 'Product Hub' },
-  { appType: 'flamingo', label: 'Flamingo' },
+  { appType: 'flamingo', label: BRAND_NAME },
   { appType: 'people-hub', label: 'People Hub' },
   { appType: 'coding-hub', label: 'Coding Hub' },
   { appType: 'security-hub', label: 'Security Hub' },

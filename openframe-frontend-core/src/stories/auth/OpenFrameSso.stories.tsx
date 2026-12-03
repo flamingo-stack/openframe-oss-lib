@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite';
 import { useState } from 'react';
 import { OpenFrameSsoLoginForm, OpenFrameSsoSignUpForm, SsoAuthShell } from '../../components/features/auth';
+import { BRAND_NAME } from '../../utils/platform-identity';
 
 const meta = {
   title: 'Auth/OpenFrame SSO',
@@ -8,8 +9,7 @@ const meta = {
     layout: 'fullscreen',
     docs: {
       description: {
-        component:
-          'OpenFrame SSO (IdP) screens from the auth redesign. Centered single-column SsoAuthShell (logo top, card centered, Powered by Flamingo bottom). Login and Sign Up forms, both presentational + controlled with a password show/hide toggle.',
+        component: `OpenFrame SSO (IdP) screens from the auth redesign. Centered single-column SsoAuthShell (logo top, card centered, Powered by ${BRAND_NAME} bottom). Login and Sign Up forms, both presentational + controlled with a password show/hide toggle.`,
       },
     },
   },
