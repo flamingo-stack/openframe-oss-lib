@@ -1,0 +1,8 @@
+flowchart LR
+    Input["File Input"] --> Pick["Picked File"]
+    Pick --> Classify["fileMediaType"]
+    Classify --> Supported{{"Image or Video?"}}
+    Supported -->|"No"| Reject["Reject or Explain Unsupported File"]
+    Supported -->|"Yes"| NameKey["Optional mediaNameKey"]
+    NameKey --> ContentKey["Optional fileContentKey"]
+    ContentKey --> Upload["Application Upload Logic"]

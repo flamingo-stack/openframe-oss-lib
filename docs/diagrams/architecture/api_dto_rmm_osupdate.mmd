@@ -1,0 +1,8 @@
+flowchart TD
+    Consumer["API Consumer"] --> ApiBinding["API Input Binding"]
+    ApiBinding --> UpdateFilter["OsUpdateFilterInput"]
+    ApiBinding --> VersionFilter["OsVersionFilterInput"]
+    UpdateFilter --> UpdateQuery["OS Update Query"]
+    VersionFilter --> VersionQuery["OS Version Query"]
+    UpdateQuery --> RmmData["RMM Data Layer"]
+    VersionQuery --> RmmData

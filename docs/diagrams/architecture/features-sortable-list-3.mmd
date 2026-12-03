@@ -1,0 +1,8 @@
+flowchart TD
+    Render["Render row"] --> Gate{{"Drag and drop enabled?"}}
+    Gate -->|"Yes"| Grip["Drag grip and arrow keys"]
+    Gate -->|"No"| Move["Up and down buttons"]
+    Grip --> Shared["Shared reorder path"]
+    Move --> Shared
+    Shared --> Callback["Consumer onReorder"]
+    Shared --> Announcement["Polite position announcement"]

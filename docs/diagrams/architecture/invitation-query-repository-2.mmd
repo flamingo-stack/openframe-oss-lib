@@ -1,0 +1,12 @@
+flowchart TD
+    Start["List invitation request"] --> Inputs["Filter, now, cursor, direction, limit"]
+    Inputs --> BaseCriteria["Add status PENDING"]
+    BaseCriteria --> OptionalCriteria["Add expiry, roles, and email criteria"]
+    OptionalCriteria --> CursorCheck{"Cursor supplied?"}
+    CursorCheck -->|"No"| SortSelection["Select fetch sort direction"]
+    CursorCheck -->|"Yes"| ParseCursor["Parse InvitationPageCursor"]
+    ParseCursor --> PositionCriteria["Add position criteria"]
+    PositionCriteria --> SortSelection
+    SortSelection --> BuildQuery["Build MongoDB Query"]
+    BuildQuery --> Execute["MongoTemplate.find"]
+    Execute --> Results["Return Invitation page"]

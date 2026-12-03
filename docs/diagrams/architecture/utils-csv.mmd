@@ -1,0 +1,8 @@
+flowchart LR
+    Caller["Export or import caller"] --> Export["toCsv"]
+    Export --> Column["CsvColumn projections"]
+    Column --> Escape["csvEscape"]
+    Escape --> Document["CSV document"]
+    Document --> Parse["parseCsv"]
+    Parse --> Cells["Rows of trimmed cells"]
+    Cells --> Unescape["csvUnescape when round trip restoration is needed"]

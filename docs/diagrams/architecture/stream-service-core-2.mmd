@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Kafka as Kafka
+    participant Listener as Kafka Listener
+    participant Processor as Stream Processor
+    participant Enricher as Enrichment Service
+    participant Handler as Message Handler
+    participant Destination as Event Destination
+
+    Kafka->>Listener: Debezium record and message type
+    Listener->>Processor: CommonDebeziumMessage
+    Processor->>Processor: Select deserializer
+    Processor->>Enricher: Deserialized event
+    Enricher-->>Processor: Integrated tool context
+    Processor->>Handler: Enriched event
+    Handler->>Destination: Publish or persist result

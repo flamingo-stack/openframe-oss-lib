@@ -1,0 +1,18 @@
+flowchart TD
+    Start["Read Debezium After Payload"] --> Required{{"Tenant And Execution Id Present?"}}
+    Required -->|"No"| Skip["Skip Execution Enrichment"]
+    Required -->|"Yes"| FindScriptExecution["Find Script Execution"]
+    FindScriptExecution --> Found{{"Script Execution Found?"}}
+    Found -->|"Yes"| Stamp["Stamp User And Execution Source"]
+    Found -->|"No"| TestFallback["Check Command Execution"]
+    Stamp --> TestCheck["Determine Test Run"]
+    TestFallback --> TestCheck
+    TestCheck --> Hidden{{"Test Run?"}}
+    Hidden -->|"Yes"| Exclude["Exclude Loki And Kafka Pinot"]
+    Hidden -->|"No"| ScriptId["Resolve Script Id"]
+    Exclude --> ScriptId
+    ScriptId --> ScriptPresent{{"Script Id Present?"}}
+    ScriptPresent -->|"No"| Complete["Complete Execution Enrichment"]
+    ScriptPresent -->|"Yes"| FindScript["Find Script By Tenant And Id"]
+    FindScript --> Creation["Set Script Creation Source"]
+    Creation --> Complete

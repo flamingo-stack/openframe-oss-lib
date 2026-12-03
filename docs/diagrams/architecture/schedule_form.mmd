@@ -1,0 +1,15 @@
+flowchart TD
+    Host["Schedule Page Host"] --> FormContext["React Hook Form Context"]
+    FormContext --> Fields["ScheduleFormFields"]
+    Fields --> Metadata["Name, Note, Trigger, Platforms"]
+    Fields --> Timing["ScheduleTimingFields"]
+    Fields --> Offline["ScheduleOfflineFields"]
+    Fields --> Scripts["ScheduleScriptsField"]
+    Timing --> Interval["ScheduleIntervalInput"]
+    Scripts --> SearchSlot["Host Search Slot"]
+    SearchSlot --> SearchField["ScheduleScriptSearchField"]
+    Scripts --> Picker["Schedule Script Picker Cards"]
+    Picker --> SearchSlot
+    Picker --> Sortable["SortableList"]
+    Fields --> UI["Shared UI Controls"]
+    FormContext --> Submit["Host Schema and Submit"]

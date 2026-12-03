@@ -1,0 +1,11 @@
+flowchart LR
+    Host["Roadmap Host"] --> TaskManager["ClickUpTasksManager"]
+    TaskManager --> ArrayManager["ArrayEntryManager"]
+    ArrayManager --> AddTask["Add task ID"]
+    ArrayManager --> EditTask["Edit or remove task row"]
+    AddTask --> Change["onChange(updated task links)"]
+    EditTask --> Change
+    Change --> Host
+    Host --> Hydrate["Optional task metadata hydration"]
+    Hydrate --> Label["renderLabel(item, index)"]
+    Label --> ArrayManager

@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Host as "Host Integration"
+    participant Provider as "Notifications Provider"
+    participant Popup as "Notification Popups"
+    participant Drawer as "Notification Drawer"
+    participant Persist as "Persistence Callback"
+
+    Host->>Provider: addNotification or upsertNotification
+    Provider->>Popup: expose unread unsettled item
+    Popup->>Provider: markSettled on activation
+    Provider->>Drawer: open when no direct action exists
+    Drawer->>Provider: markRead or markAllRead
+    Provider->>Persist: persist local transition
+    Persist-->>Host: server acknowledgement or refresh trigger

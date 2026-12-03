@@ -1,0 +1,10 @@
+flowchart LR
+    Request["Package Detail Request"] --> Manager["Manager Client"]
+    Manager --> BrewPath["Brew Catalog Lookup"]
+    Manager --> ChocoPath["Chocolatey Latest Package Lookup"]
+    Manager --> WingetPath["Winget Catalog And CDN Lookup"]
+    BrewPath --> BrewDetails["Brew Package Details"]
+    ChocoPath --> ChocoDetails["Chocolatey Package Details"]
+    WingetPath --> Decompress["Decompress MSZIP Version Data"]
+    Decompress --> Manifest["Load Latest Manifest"]
+    Manifest --> WingetDetails["Winget Package Details"]

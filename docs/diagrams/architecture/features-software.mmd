@@ -1,0 +1,10 @@
+flowchart LR
+    Host["Host Application"] --> Form["SoftwareActionForm"]
+    Form --> ActionCopy["Action Copy"]
+    Form --> Rows["Software Row Fields"]
+    Form --> Schedule["Schedule Fields"]
+    Form --> Update["Update Settings Fields"]
+    Form --> Picker["Host Device Picker"]
+    Rows --> Search["Host Package Search"]
+    Form --> Submit["Host Submit Handler"]
+    Schedule --> Timing["Host Scheduling Rules"]

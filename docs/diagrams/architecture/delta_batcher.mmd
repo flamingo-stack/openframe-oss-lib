@@ -1,0 +1,6 @@
+flowchart LR
+    Transport["Raw chat transport"] --> Dispatcher["Stream dispatcher"]
+    Dispatcher --> Batcher["Delta Batcher"]
+    Batcher --> Reducer["Chat stream reducer"]
+    Dispatcher -->|"non-delta entry after flush"| Reducer
+    Reducer --> Store["Thread or dialog store"]

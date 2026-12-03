@@ -1,0 +1,8 @@
+flowchart LR
+    Config["Management Configuration"] --> Scheduler["IdpConfigurationScheduler"]
+    Scheduler --> Repository["RegisteredClientMongoRepository"]
+    Repository --> Mongo["MongoDB Registered Client"]
+    Mongo --> Authorization["Authorization Server"]
+    Gateway["Gateway"] --> Authorization
+    Gateway -->|"client ID and secret"| Authorization
+    Scheduler -->|"distributed startup lock"| ShedLock["ShedLock"]

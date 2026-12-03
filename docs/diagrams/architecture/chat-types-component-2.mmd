@@ -1,0 +1,11 @@
+flowchart TD
+    Inputs["Chat Input And Composer"] --> Dialog["Dialog And Conversation"]
+    Dialog --> Messages["Message List"]
+    Messages --> Message["Enhanced Message"]
+    Message --> Parts["Protocol Message Parts"]
+    Message --> Cards["Entity And Record Renderers"]
+    Message --> Attachments["Attachment Presentation"]
+    Header["Chat Header"] --> Dialog
+    Sidebar["Chat Sidebar"] --> Dialog
+    Status["Connection And Progress Displays"] --> Messages
+    Usage["Model And Usage Displays"] --> Header

@@ -1,0 +1,10 @@
+flowchart TD
+    Input["EntityIconValue and iconsUrl"] --> Uploaded{{"Uploaded URL present?"}}
+    Uploaded -->|"Yes"| Extension["Read URL extension without query or hash"]
+    Extension --> Mime["Infer known MIME type"]
+    Mime --> UploadRecord["Return one record for original URL"]
+    Uploaded -->|"No"| Named{{"Library name present?"}}
+    Named -->|"No"| Empty["Return empty list"]
+    Named -->|"Yes"| Themes["Create light and dark records"]
+    Themes --> Url["Build encoded endpoint URL"]
+    Url --> NamedRecords["Return two themed PNG records"]

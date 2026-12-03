@@ -1,0 +1,9 @@
+flowchart LR
+    Services["OpenFrame Services"] --> RepositoryContracts["Data Mongo Repository"]
+    RepositoryContracts --> Documents["Mongo Documents"]
+    RepositoryContracts --> Sync["Synchronous Mongo Repositories"]
+    RepositoryContracts --> Reactive["Reactive Mongo Repositories"]
+    Sync --> Mongo["MongoDB"]
+    Reactive --> Mongo
+    RepositoryContracts --> PackageSearch["Package Catalog Search"]
+    PackageSearch --> Mongo

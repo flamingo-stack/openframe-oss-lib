@@ -1,0 +1,22 @@
+flowchart LR
+    callers["RMM Services and API Resolvers"] --> contracts["RMM Repository Interfaces"]
+    contracts --> queries["MongoTemplate Queries"]
+    contracts --> bulk["Bulk Policy Writes"]
+    contracts --> aggregate["MongoDB Aggregation Pipelines"]
+    queries --> mongo["MongoDB RMM Collections"]
+    bulk --> mongo
+    aggregate --> mongo
+
+    subgraph lifecycle["RMM Lifecycle Data"]
+        scripts["Scripts"]
+        schedules["Schedules"]
+        executions["Execution Leaves"]
+        policies["Auto Update Policies"]
+        actions["Software Actions"]
+    end
+
+    mongo --> scripts
+    mongo --> schedules
+    mongo --> executions
+    mongo --> policies
+    mongo --> actions

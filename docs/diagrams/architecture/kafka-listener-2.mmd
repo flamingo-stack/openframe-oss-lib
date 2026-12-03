@@ -1,0 +1,7 @@
+flowchart TD
+    Start["Application Startup"] --> Mode{"Tenant Mode?"}
+    Mode -->|"Yes or property missing"| Create["Create JsonKafkaListener"]
+    Mode -->|"No"| Skip["Do Not Create Tenant Listener"]
+    Create --> Resolve["Resolve Tenant Topic and Group Properties"]
+    Resolve --> Subscribe["Subscribe to Kafka Topics"]
+    Skip --> Shared["Use Deployment-Specific Shared Listener"]

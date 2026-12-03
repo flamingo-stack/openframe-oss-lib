@@ -1,0 +1,6 @@
+flowchart TD
+    Caller["Chat dispatcher or application surface"] --> Resolve["Resolve entity data, labels, and routes"]
+    Resolve --> Props["Card props and optional anchor props"]
+    Props --> Card["Entity card presentation"]
+    Card --> Shared["Shared card classes, badges, icons, and skeletons"]
+    Card --> Output["Compact card, row, full card, or tombstone"]

@@ -1,0 +1,9 @@
+flowchart TD
+    Start["Dispatch Request"] --> Aggregate["Create Execution Aggregate"]
+    Aggregate --> MachineRows["Create Per-Machine Rows"]
+    MachineRows --> Agent["Agent Runs Command Or Script"]
+    Agent --> Result["Receive Result Frame"]
+    Result --> Update["Update Status, Output, And Timing"]
+    Update --> Complete["Complete Or Mark Failed"]
+    Agent --> Retry["Persist Delivery Retry"]
+    Retry --> Expire["TTL Removes Expired Retry"]

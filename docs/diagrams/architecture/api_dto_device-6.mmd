@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Client as API Client
+    participant Binding as API Binding
+    participant Input as WipeWindowsDeviceInput
+    participant Security as Authorization and Confirmation Checks
+    participant Service as Wipe Service
+    Client->>Binding: Submit machine ID and confirmation
+    Binding->>Input: Bind required fields
+    Binding->>Security: Pass non-blank input
+    Security->>Service: Approve a valid wipe request
+    Service-->>Client: Return operation result

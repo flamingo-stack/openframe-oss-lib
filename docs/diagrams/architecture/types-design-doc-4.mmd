@@ -1,0 +1,9 @@
+flowchart TD
+    Sections["Participant Sign-Offs"] --> Gate["Derived Gate"]
+    Comments["Open Blocking Comments"] --> Gate
+    Gate --> Ready["Readiness Display"]
+    Person["Person Sets Lifecycle"] --> Lifecycle["Lifecycle Display"]
+    Lifecycle --> Surface["Surface Status"]
+    Ready --> ActiveSurface["Active Surface Status"]
+    ActiveSurface --> Surface
+    Surface --> Stats["Active-Only Statistics"]

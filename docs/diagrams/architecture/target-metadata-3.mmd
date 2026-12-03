@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Audit as Audit subsystem
+    participant Provider as AuditTargetProvider
+    participant Catalog as OssAuditTargets
+    participant Target as Domain object
+    participant Entry as Audit entry builder
+
+    Audit->>Provider: Request target definitions
+    Provider-->>Audit: Return AuditTarget definitions
+    Audit->>Catalog: Select definition by target type and class
+    Catalog-->>Audit: Return name and context extractors
+    Audit->>Target: Read identifier and context fields
+    Target-->>Audit: Return domain values
+    Audit->>Entry: Apply ignored and masked field policies
+    Entry-->>Audit: Produce target-aware audit data

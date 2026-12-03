@@ -1,0 +1,8 @@
+flowchart TD
+    UpdateRequest["OS Update Page Request"] --> BuildFilters["Build Tenant and Optional Filters"]
+    BuildFilters --> ParseCursor["Parse Optional Keyset Cursor"]
+    ParseCursor --> ValueRows["Read Rows with Sort Value"]
+    ValueRows --> ValueComplete{{"Page Still Has Capacity?"}}
+    ValueComplete -->|"Yes"| NullRows["Read Rows without Sort Value"]
+    ValueComplete -->|"No"| UpdatePage["Return Update Page"]
+    NullRows --> UpdatePage

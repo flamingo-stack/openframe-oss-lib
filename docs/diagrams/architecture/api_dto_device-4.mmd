@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Client as API Client
+    participant Binding as API Binding
+    participant Filter as DeviceFilterInput
+    participant Query as Device Query
+    participant Store as Device Store
+    Client->>Binding: Submit device filter criteria
+    Binding->>Filter: Bind enum and scalar values
+    Binding->>Query: Pass validated filter
+    Query->>Store: Apply supported criteria
+    Store-->>Query: Return matching devices
+    Query-->>Client: Return device results

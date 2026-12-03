@@ -1,0 +1,5 @@
+flowchart TD
+    Domain["TenantOnboardingProgress"] --> Repository["TenantOnboardingProgressRepository"]
+    MongoRepository["MongoRepository abstraction"] --> Repository
+    Repository --> Spring["Spring repository proxy"]
+    Spring --> MongoDB["MongoDB"]

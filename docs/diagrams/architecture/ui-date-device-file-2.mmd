@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Consumer as "Consumer"
+    participant Control as "UI control"
+    participant Primitive as "Shared primitive"
+    participant Backend as "Application data layer"
+
+    Consumer->>Control: Pass value and configuration
+    Control->>Primitive: Render calendar, field, menu, or skeleton
+    Consumer->>Control: User changes selection
+    Control-->>Consumer: Emit onChange or draft update
+    Consumer->>Control: Apply or submit
+    Control-->>Backend: Consumer performs query or mutation
+    Backend-->>Consumer: New value or record state
+    Consumer->>Control: Re-render with committed data

@@ -1,0 +1,16 @@
+flowchart TD
+    Record["Kafka record"] --> Payload["Debezium payload"]
+    Payload --> Shape{{"Source shape"}}
+    Shape --> Fleet["Fleet CDC row"]
+    Shape --> Rmm["RMM execution result"]
+    Shape --> Audit["Pre-enriched audit event"]
+    Shape --> Session["Remote session or access audit"]
+    Fleet --> Common["Common field extraction"]
+    Rmm --> Outcome["Outcome and detail extraction"]
+    Audit --> Organization["Organization-scoped identity"]
+    Session --> Explicit["Explicit event mapping"]
+    Common --> Envelope["Normalized event envelope"]
+    Outcome --> Envelope
+    Organization --> Envelope
+    Explicit --> Envelope
+    Envelope --> Downstream["Handlers and storage"]

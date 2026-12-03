@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Service as "Application Service"
+    participant Repo as "Tenant-Aware Repository"
+    participant Mongo as "MongoDB"
+
+    Service->>Repo: Build query with tenant context
+    Repo->>Mongo: Apply tenant predicate and indexes
+    Mongo-->>Repo: Return tenant-local documents
+    Repo-->>Service: Map documents to service result
+    Service->>Repo: Save document with tenantId
+    Repo->>Mongo: Validate uniqueness and persist
+    Mongo-->>Repo: Acknowledge write

@@ -1,0 +1,20 @@
+sequenceDiagram
+    participant Host as "Host Surface"
+    participant Thread as "Comment Thread"
+    participant Composer as "Comment Composer"
+    participant API as "Host Submission Handler"
+    participant Card as "Comment Card"
+
+    Host->>Thread: Provide comments and callbacks
+    Thread->>Card: Render root and reply cards
+    Host->>Thread: Select Reply
+    Thread->>Composer: Open inline composer
+    Host->>Composer: Enter reply body
+    Composer->>API: Submit trimmed draft
+    API-->>Composer: Return success or false
+    alt success
+        Composer-->>Thread: Close composer
+        Thread-->>Host: Refresh or append comment
+    else failure
+        Composer-->>Host: Keep draft visible
+    end

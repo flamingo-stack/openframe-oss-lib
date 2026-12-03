@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Surface as Case Study Surface
+    participant Client as API Client
+    participant Store as Case Study Store
+    participant Relations as Relation Hydration
+    Surface->>Client: Request stories with filters
+    Client->>Store: Fetch base case study records
+    Store-->>Client: Return records and count
+    Client->>Relations: Hydrate user, MSP, platforms, tags, and interview
+    Relations-->>Client: Return optional populated relations
+    Client-->>Surface: Render card or detail projection

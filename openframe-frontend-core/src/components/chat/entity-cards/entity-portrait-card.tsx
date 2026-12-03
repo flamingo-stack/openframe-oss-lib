@@ -9,7 +9,7 @@
  * all content types —
  *   media  : aspect-[1200/630] slot + content-type chip overlay
  *   title  : fixed 72px zone, 3-line clamp (typography per entity via
- *            `titleClassName` — e.g. Azeret Mono for programs)
+ *            `titleClassName` — e.g. Red Hat Display for programs)
  *   footer : fixed 60px person zone (author avatar + name + subtitle, with
  *            the optional bottom-right icon overlay — the case-study MSP
  *            pattern)

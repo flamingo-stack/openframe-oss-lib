@@ -1,0 +1,17 @@
+flowchart TD
+    Start["Start with flat records"] --> Create["Map each record to a node"]
+    Create --> Index["Index node by getPath(record)"]
+    Index --> Attach["Resolve parent for each record"]
+    Attach --> Explicit{{"Explicit parent path available?"}}
+    Explicit -->|"Yes"| UseExplicit["Use getParentPath(record)"]
+    Explicit -->|"No"| Derive["Derive parent from the last path slash"]
+    UseExplicit --> Lookup["Look up parent in node map"]
+    Derive --> Lookup
+    Lookup --> Found{{"Parent exists?"}}
+    Found -->|"Yes"| Child["Initialize children and attach node"]
+    Found -->|"No"| Root["Add node to root nodes"]
+    Child --> More{{"More records?"}}
+    Root --> More
+    More -->|"Yes"| Attach
+    More -->|"No"| Sort["Recursively sort roots and descendants"]
+    Sort --> Finish["Return ordered tree"]

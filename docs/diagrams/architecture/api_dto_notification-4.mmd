@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Client as API Client
+    participant Api as API Service
+    participant Filter as NotificationFilterInput
+    participant Query as Notification Query
+    participant Store as Notification Store
+    Client->>Api: Submit notification filter
+    Api->>Filter: Bind request fields
+    Api->>Query: Pass filter DTO
+    Query->>Query: Translate non-null criteria
+    Query->>Store: Execute notification query
+    Store-->>Query: Return matching notifications
+    Query-->>Api: Return filtered result
+    Api-->>Client: Serialize response

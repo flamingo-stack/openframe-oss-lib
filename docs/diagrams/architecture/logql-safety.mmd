@@ -1,0 +1,7 @@
+flowchart LR
+    Caller["Loki Query Builder"] -->|"untrusted value"| Safety["LogQl Safety"]
+    Safety -->|"quote(value)"| StringLiteral["LogQL String Literal"]
+    Safety -->|"regexLiteral(value)"| RegexPattern["Literal RE2 Pattern"]
+    StringLiteral --> Query["Complete LogQL Query"]
+    RegexPattern --> Query
+    Query --> Loki["Loki Client or Data Access Flow"]

@@ -1,0 +1,10 @@
+sequenceDiagram
+    participant User as User
+    participant Explorer as Capability Explorer
+    participant Host as Host state
+    participant Panel as Active panel or card
+    User->>Explorer: Select capability or move focus
+    Explorer->>Host: onActiveChange(item.id)
+    Host-->>Explorer: New activeId
+    Explorer->>Panel: Render selected item
+    Panel-->>User: Show copy, example, screen, and footer

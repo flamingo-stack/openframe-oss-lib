@@ -1,0 +1,8 @@
+flowchart TD
+    Start["Authorization denial received"] --> Duplicate{"Already recorded?"}
+    Duplicate -->|"Yes"| Stop["Return without recording"]
+    Duplicate -->|"No"| Context["Read current servlet request"]
+    Context --> Endpoint["Build method and matched route pattern"]
+    Endpoint --> Build["Build refused AuditEntry"]
+    Build --> Once["Call recordOnce"]
+    Once --> Complete["Audit refusal recorded"]

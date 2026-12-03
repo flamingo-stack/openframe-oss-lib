@@ -1,0 +1,17 @@
+sequenceDiagram
+    participant Boot as "Application Startup"
+    participant Agent as "Tool Agent Initializer"
+    participant ClientConfig as "Client Configuration Initializer"
+    participant Version as "Client Version Initializer"
+    participant Flags as "Feature Flag Initializer"
+    participant Publish as "Publish Fallback"
+
+    Boot->>Agent: Load agent resources
+    Agent->>Agent: Apply configured agent versions and launch settings
+    Boot->>ClientConfig: Load client-configuration.json
+    ClientConfig->>ClientConfig: Persist client configuration
+    Boot->>Version: Process configured client version
+    Version->>Version: Mark release-managed entities for publication
+    Boot->>Flags: Process configured feature flags
+    Flags->>Flags: Persist flags on client configuration
+    Publish->>Publish: Retry entities with unpublished state

@@ -119,7 +119,7 @@ export function TruncateText({
         className={cn(
           VARIANT_CLASS[variant],
           TONE_CLASS[tone],
-          mono && '[font-family:var(--font-family-heading)]',
+          mono && 'font-mono',
           clampClass,
           className,
         )}

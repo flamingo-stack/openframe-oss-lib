@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant Caller as "Application Caller"
+    participant Proxy as "Spring AOP Proxy"
+    participant Aspect as "Audit Aspect"
+    participant Runner as "Audited Method Runner"
+    participant Target as "Target Method"
+    participant Recorder as "Audit Recorder"
+
+    Caller->>Proxy: Invoke annotated method
+    Proxy->>Aspect: Create join point
+    Aspect->>Aspect: Resolve method and audit metadata
+    Aspect->>Runner: Build AuditCall and execute work
+    Runner->>Target: Proceed with invocation
+    Target-->>Runner: Return result or throw failure
+    Runner->>Recorder: Record outcome and metadata
+    Recorder-->>Caller: Return result or rethrow failure

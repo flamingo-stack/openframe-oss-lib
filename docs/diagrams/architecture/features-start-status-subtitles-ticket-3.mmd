@@ -1,0 +1,13 @@
+flowchart TD
+    Start["Button Props"] --> Mode{{"Which Mode?"}}
+    Mode -->|"outline"| Outline["Outline Variant"]
+    Mode -->|"yellow"| Yellow["Yellow Accent"]
+    Mode -->|"pink or purple"| Pink["Pink Accent"]
+    Mode -->|"cyan"| Cyan["Cyan Accent And Optional Custom Colors"]
+    Outline --> Render["Shared Button With Logo And Beta Badge"]
+    Yellow --> Render
+    Pink --> Render
+    Cyan --> Render
+    Render --> LoadingCheck{{"Loading?"}}
+    LoadingCheck -->|"No"| LogoRender["Render OpenFrame Logo"]
+    LoadingCheck -->|"Yes"| LoadingRender["Render Loading State Without Left Logo"]

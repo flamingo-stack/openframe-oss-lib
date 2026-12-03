@@ -1,0 +1,11 @@
+flowchart LR
+    Hub["Product Hub"] --> Gate["Readiness Gate"]
+    Hub --> Dal["Design Doc DAL"]
+    Dal --> Types["Types Design Doc"]
+    Types --> Employee["Employee Directory Types"]
+    Types --> Department["Department Types"]
+    Types --> Delivery["Delivery Item Types"]
+    Types --> Roadmap["Roadmap Item Types"]
+    Types --> Author["Entity Author Types"]
+    Types --> Api["Dashboard And Editor Contracts"]
+    Gate --> Dal

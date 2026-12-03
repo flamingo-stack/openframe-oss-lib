@@ -1,0 +1,7 @@
+flowchart LR
+    Request["Repository Method Request"] --> Filters["Tenant and Domain Filters"]
+    Filters --> QueryBuilder["Criteria or Aggregation Builder"]
+    Cursor["Optional Keyset Cursor"] --> QueryBuilder
+    Sort["Sort and Page Limit"] --> QueryBuilder
+    QueryBuilder --> Mongo["MongoTemplate"]
+    Mongo --> Result["Documents or Projection Results"]

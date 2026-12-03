@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant View as Category View
+    participant Fetch as Fetch Layer
+    participant Adapter as Presentation Adapter
+    participant Card as Category Card
+    View->>Fetch: Request categories and vendors
+    Fetch-->>View: Return CategoryData state
+    View->>Adapter: Map domain records to card props
+    Adapter-->>Card: Provide CategoryCardProps or RealCategoryCardProps
+    Card-->>View: Render identity, counts, icons, and vendor content
+    Fetch-->>View: Publish updated counts or vendors
+    View->>Adapter: Rebuild affected card props
+    Adapter-->>Card: Provide updated loading and data fields

@@ -28,7 +28,7 @@ interface EntityTagBadgesProps {
   className?: string;
 }
 
-// The ONE tag-badge skin (OpenFrame design): rounded-rect, font-mono uppercase
+// The ONE tag-badge skin (OpenFrame design): rounded-rect, font-heading uppercase
 // StatusBadge on ods-card + ods-border. Clickable badges add the accent hover.
 // Exported so other tag-shaped chips (e.g. FaqAccordion's section badge)
 // render the IDENTICAL skin without re-declaring it.

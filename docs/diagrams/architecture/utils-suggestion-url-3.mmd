@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Section as Suggestion Section
+    participant Builder as URL Builder
+    participant Client as HTTP Client
+    participant Server as Suggestion API
+    Section->>Builder: Provide path and suggestion options
+    Builder->>Builder: Add shared parameters in stable order
+    Builder->>Builder: Add non-empty extra parameters
+    Builder-->>Section: Return serialized URL
+    Section->>Client: Send request to returned URL
+    Client->>Server: Perform HTTP request
+    Server-->>Client: Return suggestion response
+    Client-->>Section: Expose response to section

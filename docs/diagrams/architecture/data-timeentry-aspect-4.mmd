@@ -1,0 +1,4 @@
+flowchart TD
+    SaveRequest["Ticket repository write"] --> Publishing["Ticket aggregate publishing enabled?"]
+    Publishing -->|"Yes"| PublishedPath["Proceed only, stream projection handles propagation"]
+    Publishing -->|"No"| LocalPath["Capture title, save, compare, cascade locally"]

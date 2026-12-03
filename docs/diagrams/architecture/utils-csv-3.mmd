@@ -1,0 +1,12 @@
+stateDiagram-v2
+    [*] --> Unquoted
+    Unquoted --> Unquoted: "Append ordinary character"
+    Unquoted --> Quoted: "Read opening quote"
+    Unquoted --> CellBoundary: "Read comma"
+    Unquoted --> RowBoundary: "Read LF or CRLF"
+    Quoted --> Quoted: "Append ordinary character"
+    Quoted --> Quoted: "Convert doubled quote to one quote"
+    Quoted --> Unquoted: "Read closing quote"
+    CellBoundary --> Unquoted: "Start next cell"
+    RowBoundary --> Unquoted: "Start next row"
+    Unquoted --> [*]: "Finish final cell"

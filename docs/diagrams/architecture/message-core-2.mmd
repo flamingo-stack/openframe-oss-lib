@@ -1,0 +1,44 @@
+classDiagram
+    class Message {
+        +crate::Message message
+        +Context context
+        +split() (crate::Message, Acker)
+        +ack()
+        +ack_with(AckKind)
+        +double_ack()
+        +double_ack_with(AckKind)
+        +info() Info
+    }
+    class Acker {
+        -Context context
+        -Option~Subject~ reply
+        +ack()
+        +ack_with(AckKind)
+        +double_ack()
+        +double_ack_with(AckKind)
+    }
+    class StreamMessage {
+        +Subject subject
+        +u64 sequence
+        +HeaderMap headers
+        +Bytes payload
+        +DateTime time
+    }
+    class PublishMessage {
+        -Bytes payload
+        -Option~HeaderMap~ headers
+        +build()
+        +payload(Bytes)
+        +headers(HeaderMap)
+        +header(name, value)
+        +message_id(id)
+        +expected_stream(stream)
+        +outbound_message(subject)
+    }
+    class OutboundMessage {
+        +Subject subject
+        +Bytes payload
+        +Option~HeaderMap~ headers
+    }
+    Message --> Acker : split produces
+    PublishMessage --> OutboundMessage : builds

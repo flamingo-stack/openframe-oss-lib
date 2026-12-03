@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Host as Application Host
+    participant Sidebar as Navigation Sidebar
+    participant Location as Current Location
+    participant Storage as Browser Storage
+    Host->>Sidebar: Provide config and items
+    Sidebar->>Location: Read current path and query
+    Location-->>Sidebar: Return NavigationSidebarLocation
+    Sidebar->>Sidebar: Resolve active item and presentation variant
+    Sidebar->>Storage: Read persisted collapse, width, or group state
+    Storage-->>Sidebar: Return stored preferences when available
+    Sidebar-->>Host: Invoke slot render functions with sidebar state
+    Host-->>Sidebar: Return host-owned slot content
+    Sidebar-->>Host: Notify navigation or collapse callbacks

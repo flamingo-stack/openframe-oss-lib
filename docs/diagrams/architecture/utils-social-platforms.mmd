@@ -1,0 +1,11 @@
+flowchart LR
+    Table["channel_platforms rows"] -->|"loaded by caller"| Definition["SocialPlatformDefinition"]
+    Definition --> Hosts["socialPlatformHosts"]
+    Url["External URL"] --> Classifier["classifySocialHost"]
+    Hosts --> Classifier
+    Classifier --> PlatformName["Canonical platform name"]
+    Alias["External platform spelling"] --> Normalize["normalizeSocialPlatform"]
+    Normalize --> PlatformName
+    Links["Profile or rendered links"] --> Picker["pickSocialLink"]
+    Normalize --> Picker
+    Picker --> Selected["Selected link"]

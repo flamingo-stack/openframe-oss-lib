@@ -1,0 +1,42 @@
+classDiagram
+    class Account {
+        +u64 memory
+        +u64 storage
+        +u64 reserved_memory
+        +u64 reserved_storage
+        +usize streams
+        +usize consumers
+        +Option~String~ domain
+        +Limits limits
+        +Requests requests
+        +HashMap~String,Tier~ tiers
+    }
+    class Limits {
+        +Option~i64~ max_memory
+        +Option~i64~ max_storage
+        +Option~i64~ max_streams
+        +Option~i64~ max_consumers
+        +bool max_bytes_required
+        +i64 max_ack_pending
+        +Option~i64~ memory_max_stream_bytes
+        +Option~i64~ storage_max_stream_bytes
+    }
+    class Requests {
+        +u64 total
+        +u64 errors
+        +usize level
+        +u64 inflight
+    }
+    class Tier {
+        +u64 memory
+        +u64 storage
+        +u64 reserved_memory
+        +u64 reserved_storage
+        +usize streams
+        +usize consumers
+        +Limits limits
+    }
+    Account *-- Limits
+    Account *-- Requests
+    Account *-- Tier
+    Tier *-- Limits

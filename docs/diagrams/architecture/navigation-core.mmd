@@ -1,0 +1,16 @@
+flowchart TD
+    Host["Host Application"] --> Layout["AppLayout"]
+    Layout --> TopBar["AppHeader and TopNavigation"]
+    Layout --> Sidebar["NavigationSidebar"]
+    Layout --> Mobile["MobileBurgerMenu and MobileSidePanel"]
+    Layout --> WorkArea["AppLayoutWorkArea"]
+    Layout --> SidePanel["AppLayoutSidePanel"]
+    Layout --> Drawer["AppLayoutDrawer"]
+    WorkArea --> Chat["Chat Column"]
+    WorkArea --> Page["Page Column and Main Content"]
+    Page --> Dock["Composer Dock or Sheet"]
+    TopBar --> Signals["Notifications and Ticket Alerts"]
+    Sidebar --> Signals
+    Layout --> Coordination["Drawer Coordination Context"]
+    Coordination --> Drawer
+    Coordination --> Mobile

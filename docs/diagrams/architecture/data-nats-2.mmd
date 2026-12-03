@@ -1,0 +1,9 @@
+flowchart TD
+    Seed["Delivery seed"] --> Select["Select highest reachable route"]
+    Select --> NewRoute["Generation 1 engine route"]
+    Select --> OldRoute["Generation 0 legacy route"]
+    NewRoute --> Enabled["Type enabled and agent floor admits version"]
+    Enabled --> Dispatch["Shared delivery dispatcher"]
+    OldRoute --> LegacySubject["Compatibility subject"]
+    Dispatch --> CurrentAgent["Current agent contract"]
+    LegacySubject --> LegacyAgent["Legacy agent contract"]

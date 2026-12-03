@@ -23,6 +23,8 @@ import {
   type ChatSourcePart,
   type ChatToolMetadata,
 } from './chat-message';
+import { openFrameMessageAttachmentsOf } from './openframe-message-attachments';
+import { openFrameTicketFilesReceiptOf, openFrameTicketFilesText } from './openframe-ticket-files';
 import { policyReviewField } from './policy-review';
 import { normalizeRecordUris, normalizeSourceId } from './record-link';
 import type { ChatStreamEntry, UiChunk } from './ui-chunks';
@@ -458,6 +460,19 @@ export function createMingoDecoder(options: { now?: () => string } = {}): MingoD
         break;
       }
 
+      // Files the chat's ticket took: a system notice, as SYSTEM is (a participant chunk, so a direct-mode chat lets it
+      // through and the history merge keys it by its seq), whose row draws as the receipt chip.
+      case MESSAGE_TYPE.TICKET_FILES_ADDED: {
+        const ticketFiles = openFrameTicketFilesReceiptOf(raw);
+        if (!ticketFiles) break;
+        out.push({
+          type: 'data-chat-participant',
+          transient: true,
+          data: { kind: 'system', text: openFrameTicketFilesText(ticketFiles), ticketFiles },
+        });
+        break;
+      }
+
       // `kind` is the one required field, and deliberately open: an unknown kind renders as a neutral line.
       case MESSAGE_TYPE.TICKET_EVENT: {
         const kind = typeof raw.kind === 'string' ? raw.kind.trim() : '';
@@ -515,7 +530,9 @@ export function createMingoDecoder(options: { now?: () => string } = {}): MingoD
       case MESSAGE_TYPE.MESSAGE_REQUEST:
       case MESSAGE_TYPE.DIRECT_MESSAGE:
       case MESSAGE_TYPE.SYSTEM: {
-        if (raw.type !== MESSAGE_TYPE.MESSAGE_REQUEST && typeof raw.text !== 'string') break;
+        const attachments =
+          raw.type === MESSAGE_TYPE.SYSTEM ? undefined : openFrameMessageAttachmentsOf(raw.attachments);
+        if (raw.type !== MESSAGE_TYPE.MESSAGE_REQUEST && typeof raw.text !== 'string' && !attachments) break;
         const kind =
           raw.type === MESSAGE_TYPE.MESSAGE_REQUEST
             ? ('message-request' as const)
@@ -542,6 +559,7 @@ export function createMingoDecoder(options: { now?: () => string } = {}): MingoD
             ...(displayName !== undefined ? { displayName } : {}),
             ...(userId !== undefined ? { userId } : {}),
             ...(contextItems ? { contextItems } : {}),
+            ...(attachments ? { attachments } : {}),
           },
         });
         break;

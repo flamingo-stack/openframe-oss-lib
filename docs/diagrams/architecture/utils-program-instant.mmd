@@ -1,0 +1,10 @@
+flowchart TD
+    Row["Program Row"] --> Fields["ProgramDateFields"]
+    Fields --> Instant["programDateInstant()"]
+    Fields --> Timing["webinarTiming()"]
+    Instant --> Meta["programMetaLine()"]
+    Timing --> Meta
+    Meta --> Audience["eventAudience()"]
+    Renderers["ProgramMetaRenderers"] --> Adapter["programMetaFormatters()"]
+    Adapter --> Meta
+    Meta --> Result["Program Meta Result"]

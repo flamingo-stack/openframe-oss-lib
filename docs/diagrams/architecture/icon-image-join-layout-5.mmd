@@ -1,0 +1,10 @@
+sequenceDiagram
+    participant Page
+    participant Provider as "PageDataSyncProvider"
+    participant List
+    participant Row as "PageDataSyncRow"
+    Page->>Provider: Render provider and sync row
+    Provider->>Row: Expose loading placeholder
+    List->>Provider: Report sync source and loading state
+    Provider->>Row: Update attribution line
+    List-->>Provider: Clear report on unmount

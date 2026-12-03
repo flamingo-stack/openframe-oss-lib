@@ -1,0 +1,11 @@
+flowchart TD
+    Send["User Sends Turn"] --> EnsureHistory["Read History And Last Sequence"]
+    EnsureHistory --> Subscribe["Subscribe From Last Sequence"]
+    Subscribe --> Publish["Publish After Subscription"]
+    Publish --> Events["Receive Replay And Live Events"]
+    Events --> Deduplicate["Apply Stream Sequence Gate"]
+    Deduplicate --> Reduce["Engine Reduces Chunks"]
+    Reduce --> CatchUpCheck{{"Reconnect Or Gap?"}}
+    CatchUpCheck -->|"Yes"| Refetch["Refetch History After Catch Up"]
+    CatchUpCheck -->|"No"| Complete["Complete Turn"]
+    Refetch --> Complete

@@ -1,0 +1,13 @@
+flowchart LR
+    Caller["Service or API caller"] --> UserRepo["CustomUserRepository"]
+    Caller --> InvitationRepo["CustomInvitationRepository"]
+    UserRepo --> UserImpl["CustomUserRepositoryImpl"]
+    InvitationRepo --> InvitationImpl["CustomInvitationRepositoryImpl"]
+    UserImpl --> Mongo["MongoTemplate"]
+    InvitationImpl --> Mongo
+    Mongo --> UserCollection["User documents"]
+    Mongo --> InvitationCollection["Invitation documents"]
+    User["User aggregate"] --> Aggregate["UserAggregateSpec"]
+    Aggregate --> Event["User event"]
+    Aggregate --> Projection["Ticket user projection"]
+    Projection --> TicketView["TicketUserView"]

@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Host as "Host surface"
+    participant Viewer as "Specialized viewer"
+    participant Frame as "Embed Viewer Frame"
+    participant Iframe as "Embed Iframe"
+    participant External as "External content"
+
+    Host->>Viewer: Provide URL and display options
+    Viewer->>Viewer: Convert or resolve source URL
+    Viewer->>Frame: Provide title, actions, and source
+    Frame->>Iframe: Mount source with loading skeleton
+    Iframe->>External: Load embedded document
+    External-->>Iframe: Load event
+    Iframe-->>Frame: Mark exact source as loaded
+    Frame-->>Host: Display interactive content

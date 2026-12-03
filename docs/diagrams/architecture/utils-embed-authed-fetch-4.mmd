@@ -1,0 +1,17 @@
+flowchart TD
+    Asset["Asset URL"] --> Browser["Browser Environment?"]
+    Browser -->|"No"| Native["native"]
+    Browser -->|"Yes"| Adapter["Adapter Registered?"]
+    Adapter -->|"No"| Native
+    Adapter -->|"Yes"| Resolve["Resolve URL And Origin"]
+    Resolve --> Scheme{"HTTP(S) URL?"}
+    Scheme -->|"No"| Native
+    Scheme -->|"Yes"| CredentialModel{"hasCredential Declared?"}
+    CredentialModel -->|"No"| HeaderNow{"Authorization Present?"}
+    HeaderNow -->|"No"| Native
+    HeaderNow -->|"Yes"| Bearer["bearer"]
+    CredentialModel -->|"Yes"| CredentialNow{"Credential Available?"}
+    CredentialNow -->|"Yes"| Bearer
+    CredentialNow -->|"No"| PageOrigin{"Page Origin?"}
+    PageOrigin -->|"Yes"| Native
+    PageOrigin -->|"No"| Waiting["awaiting-credential"]

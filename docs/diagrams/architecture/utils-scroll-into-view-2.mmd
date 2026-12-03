@@ -1,0 +1,7 @@
+flowchart TD
+    Start["Target element"] --> Parent["Inspect parent ancestor"]
+    Parent --> IsContainer{{"Scrollable overflow and extra height?"}}
+    IsContainer -->|"Yes"| ElementScroller["Use ancestor scrollTop"]
+    IsContainer -->|"No"| MoreParents{{"Another ancestor?"}}
+    MoreParents -->|"Yes"| Parent
+    MoreParents -->|"No"| WindowScroller["Use window scrollY"]

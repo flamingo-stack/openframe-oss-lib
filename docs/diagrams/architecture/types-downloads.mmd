@@ -1,0 +1,8 @@
+flowchart LR
+    Server["Downloads API"] -->|"GET /api/downloads"| Projection["DownloadsPublic projection"]
+    Projection --> Desktop["Desktop installers and commands"]
+    Projection --> Mobile["Mobile store links and QR data"]
+    Desktop --> Host["Download page host"]
+    Mobile --> Host
+    VisitorOs["DesktopOs from visitor OS utilities"] --> Desktop
+    Host --> Action["DownloadActionEvent telemetry"]

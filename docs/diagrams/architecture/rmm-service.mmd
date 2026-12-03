@@ -1,0 +1,9 @@
+flowchart LR
+    Caller["Wipe Result Caller"] --> Recorder["DeviceWipeRecorder"]
+    Recorder --> MachineRepo["MachineRepository"]
+    MachineRepo --> MachineStore["Machine Persistence"]
+    Recorder --> Cleanup["DeletedMachineCleanup"]
+    Cleanup --> Schedules["Script And Software Schedules"]
+    Cleanup --> Inventory["Software Inventory"]
+    Cleanup --> OsState["OS Update State"]
+    Cleanup --> Projections["Software Projections"]

@@ -1,0 +1,11 @@
+flowchart LR
+    ContentRefs["Content Reference Types"] --> Registry["CONTENT_REF_GROUPS Registry"]
+    Registry --> Labels["Shared Label Resolution"]
+    Registry --> Ordering["Canonical Type Ordering"]
+    Registry --> Presentation["Layout And Card Metadata"]
+    Labels --> Rail["Related Content Rail"]
+    Ordering --> Rail
+    Presentation --> Rail
+    Labels --> Email["Investor Email Builder"]
+    Ordering --> Email
+    Pagination["GROUP_PAGE_SIZE = 12"] --> Rail

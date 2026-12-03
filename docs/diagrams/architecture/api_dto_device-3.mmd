@@ -1,0 +1,10 @@
+flowchart TD
+    Start["Incoming API Request"] --> Bind["Bind Request Fields"]
+    Bind --> Select["Select Device DTO"]
+    Select --> Validate["Run Jakarta Validation"]
+    Validate --> Valid{{"Input valid?"}}
+    Valid -->|"No"| Reject["Return Validation Error"]
+    Valid -->|"Yes"| Dispatch["Dispatch to API Consumer"]
+    Dispatch --> FilterQuery["Build Device or Log Query"]
+    Dispatch --> WipeCheck["Run Authorization and Wipe Checks"]
+    WipeCheck --> Execute["Execute Wipe Workflow"]

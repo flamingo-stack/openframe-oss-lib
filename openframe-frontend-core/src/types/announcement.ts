@@ -340,7 +340,7 @@ export const AVAILABLE_SVG_ICONS: SvgIcon[] = [
 
   // Platform Logos
   { name: 'openmsp-logo', label: 'OpenMSP Logo', component: null },
-  { name: 'flamingo-logo', label: 'Flamingo Logo', component: null },
+  { name: 'flamingo-logo', label: 'flamingo Logo', component: null },
 
   // Lucide Icons
   { name: 'megaphone', label: 'Megaphone', component: null },

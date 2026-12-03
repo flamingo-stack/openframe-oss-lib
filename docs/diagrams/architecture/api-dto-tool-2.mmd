@@ -1,0 +1,9 @@
+flowchart TD
+    Start["Incoming Tool Filter Criteria"] --> Bind["Bind Request Values"]
+    Bind --> Dto["Create ToolFilterInput"]
+    Dto --> Check["API Logic Interprets Present Fields"]
+    Check --> Enabled["Apply Enabled Criterion"]
+    Check --> Text["Apply Type, Category, and Platform Criteria"]
+    Enabled --> Combine["Combine Applicable Criteria"]
+    Text --> Combine
+    Combine --> Response["Return Tool Results"]

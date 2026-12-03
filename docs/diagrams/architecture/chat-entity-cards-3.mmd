@@ -1,0 +1,9 @@
+flowchart TD
+    Record["Fetched record"] --> Detect{{"Playable video present?"}}
+    Detect -->|"No"| Compact["Render compact card"]
+    Detect -->|"Yes"| Action["Reserve Watch video action"]
+    Action --> Toggle{{"Reader opens disclosure?"}}
+    Toggle -->|"No"| Compact
+    Toggle -->|"Yes"| Player["Render ChatVideoEntityCard"]
+    Player --> Section["EntityVideoSection"]
+    Section --> Sources["YouTube, Mux, or approved media source"]

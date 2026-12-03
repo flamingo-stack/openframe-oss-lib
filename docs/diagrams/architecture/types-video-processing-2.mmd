@@ -1,0 +1,10 @@
+flowchart TD
+    Upload["Main video upload"] --> Fields["VideoProcessingFields"]
+    Fields --> Transcript["Transcript and word timing"]
+    Transcript --> Mapping["SpeakerMapping"]
+    Transcript --> Quote["EntityQuote"]
+    Fields --> Analysis["AI clip analysis"]
+    Analysis --> Clip["VideoClip"]
+    Clip --> Teaser["VideoTeaser persistence"]
+    Teaser --> Visibility["Published or featured visibility"]
+    Fields --> Highlight["Highlight video metadata"]

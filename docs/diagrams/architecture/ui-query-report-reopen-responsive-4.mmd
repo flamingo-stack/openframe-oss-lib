@@ -1,0 +1,9 @@
+flowchart TD
+    State["Consumer State"] --> Props["Component Props"]
+    Props --> Render["Responsive Render"]
+    Render --> User["User Interaction"]
+    User --> Callback["Callback Payload"]
+    Callback --> Mutation["Consumer Mutation or Navigation"]
+    Mutation --> State
+    Props --> LoadingState["Loading or Pending State"]
+    LoadingState --> Skeleton["Geometry-Preserving Skeleton"]

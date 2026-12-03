@@ -1,0 +1,7 @@
+flowchart LR
+    GoogleSync["Google Workspace Sync"] --> DepartmentTable["Departments Table"]
+    DepartmentTable --> DepartmentType["Department Contract"]
+    ProfileRows["Profile Rows"] --> DepartmentTable
+    DepartmentType --> AdminApi["Department Count API"]
+    DepartmentType --> EmbeddedReaders["Embedded Record Readers"]
+    DepartmentType --> Pickers["Active Department Pickers"]

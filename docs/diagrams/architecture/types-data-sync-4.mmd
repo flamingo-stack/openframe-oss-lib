@@ -1,0 +1,9 @@
+flowchart TD
+    Start["Receive DataSync"] --> Validate["Validate source"]
+    Validate -->|"Invalid"| Reject["Reject or handle malformed metadata"]
+    Validate -->|"Valid"| HasTimestamp{{"Has syncedAt?"}}
+    HasTimestamp -->|"No"| NeverRun["Show source has not synchronized"]
+    HasTimestamp -->|"Yes"| ParseTimestamp["Parse ISO instant"]
+    ParseTimestamp --> TimestampValid{{"Timestamp valid?"}}
+    TimestampValid -->|"No"| InvalidTimestamp["Handle malformed timestamp"]
+    TimestampValid -->|"Yes"| ShowFreshness["Show last successful read"]

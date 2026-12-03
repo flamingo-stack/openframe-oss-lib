@@ -1,0 +1,8 @@
+flowchart TD
+    Start["Time Entry Query Filter"] --> FilterPresent{"Filter Present?"}
+    FilterPresent -->|"No"| Empty["Empty Query"]
+    FilterPresent -->|"Yes"| Dimensions["Apply User, Ticket, Organization, and Source Criteria"]
+    Dimensions --> Dates["Apply Started At Range"]
+    Dates --> Search["Apply Notes, Ticket Title, and Ticket Number Search"]
+    Search --> State["Apply Active or Completed State"]
+    State --> Query["MongoDB Query"]

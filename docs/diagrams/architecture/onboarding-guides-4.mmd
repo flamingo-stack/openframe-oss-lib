@@ -1,0 +1,11 @@
+stateDiagram-v2
+    [*] --> Reading
+    Reading --> ScopedLoading: "Host loading scope active"
+    Reading --> Fetching: "Self-fetch URL available"
+    Fetching --> Loaded: "Guide returned"
+    Fetching --> Failed: "Error or missing guide"
+    ScopedLoading --> SkeletonPage: "Render empty guide"
+    SkeletonPage --> Loaded: "Host supplies guide"
+    Loaded --> [*]
+    Failed --> Retry: "User selects retry"
+    Retry --> Fetching

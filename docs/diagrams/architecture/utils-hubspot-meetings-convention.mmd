@@ -1,0 +1,10 @@
+flowchart LR
+    NameInput["HubSpot Link Name"] --> Parser["parseSchedulingLinkName"]
+    Parser --> Parsed["Parsed Link Metadata"]
+    Parsed --> Listing["isListedSchedulingName"]
+    Parsed --> Grouping["schedulingAudienceKey"]
+    Listing --> Directory["Booking Directory Eligibility"]
+    Grouping --> DirectoryGroups["Audience Groups"]
+    SlugInput["Deep-Link Slug"] --> Normalize["normalizeSchedulingSlug"]
+    Normalize --> SlugValidation["isValidSchedulingSlug"]
+    SlugValidation --> Lookup["Path Lookup Safety"]

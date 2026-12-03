@@ -1,0 +1,13 @@
+classDiagram
+    class BiteIdentity {
+        +string id
+        +string url
+        +string source_url
+    }
+    class VideoTeaser {
+        +string id
+        +string url
+        +string source_url
+        +videoMetadata
+    }
+    VideoTeaser ..|> BiteIdentity : identity subset

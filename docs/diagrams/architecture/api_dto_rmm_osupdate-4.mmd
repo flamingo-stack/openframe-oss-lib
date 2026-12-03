@@ -1,0 +1,17 @@
+classDiagram
+    class OsUpdateFilterInput {
+        +OsPlatform platform
+        +List classifications
+        +List severities
+        +String search
+        +List organizationIds
+    }
+    class OsVersionFilterInput {
+        +List organizationIds
+    }
+    class OsPlatform
+    class OsUpdateClassification
+    class OsUpdateSeverityFilter
+    OsUpdateFilterInput --> OsPlatform : selects
+    OsUpdateFilterInput --> OsUpdateClassification : filters by
+    OsUpdateFilterInput --> OsUpdateSeverityFilter : filters by

@@ -1,0 +1,6 @@
+flowchart TD
+    VendorMediaStub["Utils Vendor Media Stub"] --> MediaType["Media Type Utility"]
+    VendorMediaStub --> UrlFix["URL Fix Utility"]
+    MediaType --> ImagePredicate["isImageMedia"]
+    MediaType --> VideoPredicate["isVideoMedia"]
+    UrlFix --> StorageCleanup["Storage path cleanup"]

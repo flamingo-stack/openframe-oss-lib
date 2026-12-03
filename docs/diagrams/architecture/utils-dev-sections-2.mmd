@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant User
+    participant Control as "Section controls"
+    participant URL as "URL search parameters"
+    participant List as "Section list"
+    participant Source as "Section data source"
+
+    User->>Control: Enter text or select a filter
+    Control->>URL: Write configured paramKey
+    URL-->>List: Provide search and filter state
+    List->>Source: Fetch or query records
+    Source-->>List: Return matching records
+    List-->>User: Render filtered section
+    User->>Control: Clear search
+    Control->>URL: Remove search and clearParamKeys

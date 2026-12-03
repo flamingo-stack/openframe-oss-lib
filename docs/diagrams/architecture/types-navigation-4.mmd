@@ -1,0 +1,10 @@
+flowchart TD
+    Location["currentPath"] --> Parse["Parse Pathname and Query"]
+    Parse --> Explicit["Explicit isActive?"]
+    Explicit -->|"Yes"| Result["Use Host Decision"]
+    Explicit -->|"No"| Rule["Evaluate match or path"]
+    Rule --> Function["Function Rule"]
+    Rule --> Declarative["String or Object Rule"]
+    Function --> Result
+    Declarative --> Specificity["Rank Path Segments and Query Constraints"]
+    Specificity --> Result

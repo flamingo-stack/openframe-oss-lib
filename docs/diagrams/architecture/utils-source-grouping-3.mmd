@@ -1,0 +1,15 @@
+flowchart TD
+    Start["Read Next Source Row"] --> SeenCheck{"Source ID Already Seen?"}
+    SeenCheck -->|"Yes"| Next["Skip Row"]
+    SeenCheck -->|"No"| MarkSeen["Remember Source ID"]
+    MarkSeen --> Parse["Parse Record URI"]
+    Parse --> TableMap["Resolve Table ID"]
+    TableMap --> ExistingCheck{"Existing Table Group?"}
+    ExistingCheck -->|"Yes"| Append["Append Row to Group"]
+    ExistingCheck -->|"No"| Create["Create Group at Current Position"]
+    Append --> More{"More Rows?"}
+    Create --> More
+    Next --> More
+    More -->|"Yes"| Start
+    More -->|"No"| Relabel["Apply Table Label and Record Count"]
+    Relabel --> Done["Return Ordered Groups"]

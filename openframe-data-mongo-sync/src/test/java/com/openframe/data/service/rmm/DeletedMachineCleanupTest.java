@@ -23,6 +23,7 @@ import com.openframe.data.repository.rmm.SoftwareScheduleRepository;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsPendingUpdateRepository;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsUpdateHistoryRepository;
+import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdatePolicyRepository;
 import com.openframe.data.repository.rmm.software.DeviceSoftwareRepository;
 import com.openframe.data.service.machine.MachineUpdate;
@@ -72,6 +73,7 @@ class DeletedMachineCleanupTest {
     @Mock private DeviceOsStateRepository deviceOsStateRepository;
     @Mock private DeviceOsPendingUpdateRepository deviceOsPendingUpdateRepository;
     @Mock private DeviceOsUpdateHistoryRepository deviceOsUpdateHistoryRepository;
+    @Mock private OsUpdateDeviceRepository osUpdateDeviceRepository;
     @Mock private OsUpdatePolicyRepository osUpdatePolicyRepository;
 
     @InjectMocks private DeletedMachineCleanup cleanup;
@@ -93,6 +95,7 @@ class DeletedMachineCleanupTest {
         verify(deviceOsStateRepository).deleteByTenantIdAndMachineId("t-1", "m-1");
         verify(deviceOsPendingUpdateRepository).deleteByTenantIdAndMachineId("t-1", "m-1");
         verify(deviceOsUpdateHistoryRepository).deleteByTenantIdAndMachineId("t-1", "m-1");
+        verify(osUpdateDeviceRepository).deleteByTenantIdAndMachineId("t-1", "m-1");
     }
 
     @Test
@@ -115,6 +118,7 @@ class DeletedMachineCleanupTest {
         verify(deviceOsStateRepository).deleteByTenantIdAndMachineId("t-1", "m-1");
         verify(deviceOsPendingUpdateRepository).deleteByTenantIdAndMachineId("t-1", "m-1");
         verify(deviceOsUpdateHistoryRepository).deleteByTenantIdAndMachineId("t-1", "m-1");
+        verify(osUpdateDeviceRepository).deleteByTenantIdAndMachineId("t-1", "m-1");
         verify(osUpdatePolicyRepository).findByTenantIdAndMachineIdsContaining("t-1", "m-1");
         verifyNoInteractions(machineWriter);
     }
@@ -128,7 +132,8 @@ class DeletedMachineCleanupTest {
         verify(scheduleTransaction).runWithoutResult(any());
         verifyNoInteractions(assignedRepository, onlineDeviceDispatchRepository, softwareAssignedRepository,
                 softwareOnlineDispatchRepository, deviceSoftwareRepository, deviceOsStateRepository,
-                deviceOsPendingUpdateRepository, deviceOsUpdateHistoryRepository, osUpdatePolicyRepository);
+                deviceOsPendingUpdateRepository, deviceOsUpdateHistoryRepository, osUpdateDeviceRepository,
+                osUpdatePolicyRepository);
     }
 
     @Test
@@ -150,7 +155,7 @@ class DeletedMachineCleanupTest {
         verifyNoInteractions(assignedRepository, softwareAssignedRepository, softwareOnlineDispatchRepository,
                 onlineDeviceDispatchRepository, deviceSoftwareRepository, projectionTrigger,
                 deviceOsStateRepository, deviceOsPendingUpdateRepository, deviceOsUpdateHistoryRepository,
-                osUpdatePolicyRepository);
+                osUpdateDeviceRepository, osUpdatePolicyRepository);
     }
 
     @Test
@@ -289,11 +294,12 @@ class DeletedMachineCleanupTest {
     }
 
     @Test
-    void cleanUpDeletedMachine_deviceWithOsReport_stateAndPendingUpdatesAndHistoryOfThatDeviceRemoved() {
+    void cleanUpDeletedMachine_deviceWithOsReport_stateAndPendingUpdatesAndHistoryAndUpdateDevicesOfThatDeviceRemoved() {
         // setup
         when(deviceOsStateRepository.deleteByTenantIdAndMachineId("t-1", "m-1")).thenReturn(1L);
         when(deviceOsPendingUpdateRepository.deleteByTenantIdAndMachineId("t-1", "m-1")).thenReturn(3L);
         when(deviceOsUpdateHistoryRepository.deleteByTenantIdAndMachineId("t-1", "m-1")).thenReturn(7L);
+        when(osUpdateDeviceRepository.deleteByTenantIdAndMachineId("t-1", "m-1")).thenReturn(9L);
 
         // execution
         cleanup.cleanUpDeletedMachine("t-1", "m-1");
@@ -302,6 +308,7 @@ class DeletedMachineCleanupTest {
         verify(deviceOsStateRepository).deleteByTenantIdAndMachineId("t-1", "m-1");
         verify(deviceOsPendingUpdateRepository).deleteByTenantIdAndMachineId("t-1", "m-1");
         verify(deviceOsUpdateHistoryRepository).deleteByTenantIdAndMachineId("t-1", "m-1");
+        verify(osUpdateDeviceRepository).deleteByTenantIdAndMachineId("t-1", "m-1");
     }
 
     @Test
@@ -333,5 +340,6 @@ class DeletedMachineCleanupTest {
         verify(deviceOsStateRepository).deleteByTenantIdAndMachineId("t-1", "m-1");
         verify(deviceOsPendingUpdateRepository).deleteByTenantIdAndMachineId("t-1", "m-1");
         verify(deviceOsUpdateHistoryRepository).deleteByTenantIdAndMachineId("t-1", "m-1");
+        verify(osUpdateDeviceRepository).deleteByTenantIdAndMachineId("t-1", "m-1");
     }
 }

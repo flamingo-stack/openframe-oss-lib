@@ -1,0 +1,14 @@
+flowchart LR
+    Client["API Client"] --> Controller["REST Controller or GraphQL Resolver"]
+    Controller --> RequestDto["Request and Filter DTOs"]
+    RequestDto --> Service["Application Service"]
+    Service --> ResponseDto["Response DTOs"]
+    ResponseDto --> Controller
+    Service --> Connection["Generic Connection DTOs"]
+    Connection --> Client
+
+    subgraph api_dto["Api Dto Module"]
+        RequestDto
+        ResponseDto
+        Connection
+    end

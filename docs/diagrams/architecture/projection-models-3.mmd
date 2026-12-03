@@ -1,0 +1,37 @@
+classDiagram
+    class InstalledOsUpdateDevice {
+        +String machineId
+        +Instant installedAt
+    }
+    class OsUpdateDeviceCount {
+        +String identifier
+        +long deviceCount
+    }
+    class OsUpdateIdentifiersOfPlatform {
+        +OsPlatform platform
+        +List~String~ identifiers
+    }
+    class OsUpdateOptionCount {
+        +String value
+        +long updateCount
+    }
+    class OsUpdatePendingDeviceCount {
+        +String identifier
+        +long deviceCount
+        +long failedDeviceCount
+    }
+    class OsVersionDeviceCounts {
+        +String osVersion
+        +List~OsVersionBuildCount~ osVersionBuildCounts
+        +List~OsVersionProductNameCount~ osVersionProductNameCounts
+    }
+    class OsVersionBuildCount {
+        +String osBuild
+        +long deviceCount
+    }
+    class OsVersionProductNameCount {
+        +String osProductName
+        +long deviceCount
+    }
+    OsVersionDeviceCounts "1" *-- "0..*" OsVersionBuildCount
+    OsVersionDeviceCounts "1" *-- "0..*" OsVersionProductNameCount

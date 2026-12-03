@@ -1,28 +1,35 @@
 package com.openframe.api.mapper;
 
+import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceCounts;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceFilters;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceResponse;
-import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceStatus;
+import com.openframe.data.document.rmm.osupdate.OsUpdateDevice;
+import com.openframe.data.document.rmm.osupdate.OsUpdateDeviceStatus;
+import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceFilter;
+import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceStatusCount;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateFilterOption;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateFilters;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateSeverityFilter;
-import com.openframe.data.document.rmm.osupdate.DeviceOsPendingUpdate;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
 import com.openframe.data.document.rmm.osupdate.OsUpdateClassification;
 import com.openframe.data.document.rmm.osupdate.OsUpdateRebootBehavior;
 import com.openframe.data.document.rmm.osupdate.OsUpdateSeverity;
 import com.openframe.data.document.rmm.osupdate.OsUpdateType;
-import com.openframe.data.repository.rmm.osupdate.InstalledOsUpdateDevice;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateOptionCount;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 class OsUpdateResponseMapperTest {
 
@@ -38,6 +45,44 @@ class OsUpdateResponseMapperTest {
     @BeforeEach
     void setUp() {
         mapper = new OsUpdateResponseMapper();
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {
+            "5051987, https://support.microsoft.com/help/5051987",
+            "KB5051987, https://support.microsoft.com/help/5051987",
+            "kb5051987, https://support.microsoft.com/help/5051987",
+            "' 5051987 ', https://support.microsoft.com/help/5051987",
+            "not-a-kb, NULL",
+            "'', NULL"}, nullValues = "NULL")
+    void toResponse_firstKbArticleId_linksToItsMicrosoftArticle_noLinkWhenItIsNotAKbNumber(
+            String firstKbArticleId, String expectedReleaseNotesUrl) {
+        // setup
+        OsUpdate osUpdate = OsUpdate.builder()
+                .kbArticleIds(List.of(firstKbArticleId, "5051988"))
+                .build();
+
+        // execution
+        OsUpdateResponse response = mapper.toResponse(osUpdate, CURSOR);
+
+        // verifications
+        assertThat(response.getReleaseNotesUrl()).isEqualTo(expectedReleaseNotesUrl);
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    void toResponse_updateWithoutAKbArticle_noReleaseNotesLink(List<String> kbArticleIds) {
+        // setup
+        OsUpdate osUpdate = OsUpdate.builder()
+                .kbArticleIds(kbArticleIds)
+                .build();
+
+        // execution
+        OsUpdateResponse response = mapper.toResponse(osUpdate, CURSOR);
+
+        // verifications
+        assertThat(response.getReleaseNotesUrl()).isNull();
+        assertThat(response.getKbArticleIds()).isEmpty();
     }
 
     @Test
@@ -72,6 +117,7 @@ class OsUpdateResponseMapperTest {
                 .displayName("2026-11 Cumulative Update (KB5051987)")
                 .displayVersion("24H2")
                 .kbArticleIds(List.of("5051987"))
+                .releaseNotesUrl("https://support.microsoft.com/help/5051987")
                 .severity(OsUpdateSeverity.CRITICAL)
                 .categories(List.of("Security Updates"))
                 .categoryIds(List.of("0fa1201d-4330-4fa8-8ae9-b877473b6441"))
@@ -119,43 +165,107 @@ class OsUpdateResponseMapperTest {
     }
 
     @Test
-    void toPendingDeviceResponse_pendingUpdate_deviceInPendingWithItsDiscoveryTime() {
+    void toDeviceResponse_deviceWhoseInstallFailed_everyValueOfTheRowWithTheLastScanAndTheCursor() {
         // setup
-        DeviceOsPendingUpdate pendingUpdate = DeviceOsPendingUpdate.builder()
+        OsUpdateDevice osUpdateDevice = OsUpdateDevice.builder()
+                .id("row-1")
                 .machineId(MACHINE_ID)
-                .identifier(IDENTIFIER)
-                .discoveredAt(FIRST_SEEN_AT)
+                .status(OsUpdateDeviceStatus.FAILED)
+                .pendingSince(FIRST_SEEN_AT)
+                .installedAt(null)
+                .lastInstallFailedAt(PUBLISHED_AT)
+                .lastInstallErrorCode("0x80070002")
                 .build();
+        Instant lastScanAt = Instant.parse("2026-11-21T08:44:00Z");
         OsUpdateDeviceResponse expected = OsUpdateDeviceResponse.builder()
                 .machineId(MACHINE_ID)
-                .status(OsUpdateDeviceStatus.PENDING)
-                .discoveredAt(FIRST_SEEN_AT)
+                .status(OsUpdateDeviceStatus.FAILED)
+                .pendingSince(FIRST_SEEN_AT)
+                .lastInstallFailedAt(PUBLISHED_AT)
+                .lastInstallErrorCode("0x80070002")
+                .lastScanAt(lastScanAt)
                 .cursor(CURSOR)
                 .build();
 
         // execution
-        OsUpdateDeviceResponse response = mapper.toPendingDeviceResponse(pendingUpdate, CURSOR);
+        OsUpdateDeviceResponse response = mapper.toDeviceResponse(osUpdateDevice, lastScanAt, CURSOR);
 
         // verifications
         assertThat(response).isEqualTo(expected);
     }
 
     @Test
-    void toInstalledDeviceResponse_installedDevice_deviceInInstalledWithItsInstallTime() {
+    void toOsUpdateDeviceFilters_everyStatusRequested_everyStatusIsAnOptionAndTheFilteredCountIsTheirSum() {
         // setup
-        InstalledOsUpdateDevice installedDevice = new InstalledOsUpdateDevice(MACHINE_ID, PUBLISHED_AT);
-        OsUpdateDeviceResponse expected = OsUpdateDeviceResponse.builder()
-                .machineId(MACHINE_ID)
-                .status(OsUpdateDeviceStatus.INSTALLED)
-                .installedAt(PUBLISHED_AT)
-                .cursor(CURSOR)
+        List<OsUpdateDeviceStatusCount> statusCounts = List.of(
+                new OsUpdateDeviceStatusCount(IDENTIFIER, OsUpdateDeviceStatus.INSTALLED, 19L),
+                new OsUpdateDeviceStatusCount(IDENTIFIER, OsUpdateDeviceStatus.FAILED, 2L));
+
+        // execution
+        OsUpdateDeviceFilters filters = mapper.toOsUpdateDeviceFilters(statusCounts, OsUpdateDeviceFilter.NONE, 3L);
+
+        // verifications
+        assertThat(filters.getStatuses())
+                .extracting(OsUpdateFilterOption::getValue, OsUpdateFilterOption::getCount)
+                .containsExactly(
+                        tuple("NOT_INSTALLED", 0), tuple("FAILED", 2), tuple("RESTART_PENDING", 0),
+                        tuple("INSTALLED", 19));
+        assertThat(filters.getFilteredCount()).isEqualTo(21);
+        assertThat(filters.getNotManageableDeviceCount()).isEqualTo(3);
+    }
+
+    @Test
+    void toOsUpdateDeviceFilters_someStatusesRequested_filteredCountOfThoseStatusesOnly() {
+        // setup
+        List<OsUpdateDeviceStatusCount> statusCounts = List.of(
+                new OsUpdateDeviceStatusCount(IDENTIFIER, OsUpdateDeviceStatus.INSTALLED, 19L),
+                new OsUpdateDeviceStatusCount(IDENTIFIER, OsUpdateDeviceStatus.FAILED, 2L),
+                new OsUpdateDeviceStatusCount(IDENTIFIER, OsUpdateDeviceStatus.NOT_INSTALLED, 7L));
+        List<OsUpdateDeviceStatus> requestedStatuses =
+                List.of(OsUpdateDeviceStatus.FAILED, OsUpdateDeviceStatus.RESTART_PENDING, OsUpdateDeviceStatus.FAILED);
+        OsUpdateDeviceFilter failedOrRestartPending = OsUpdateDeviceFilter.builder()
+                .statuses(requestedStatuses)
                 .build();
 
         // execution
-        OsUpdateDeviceResponse response = mapper.toInstalledDeviceResponse(installedDevice, CURSOR);
+        OsUpdateDeviceFilters filters = mapper.toOsUpdateDeviceFilters(statusCounts, failedOrRestartPending, 0L);
 
         // verifications
-        assertThat(response).isEqualTo(expected);
+        assertThat(filters.getFilteredCount()).isEqualTo(2);
+        assertThat(filters.getStatuses()).extracting(OsUpdateFilterOption::getCount).containsExactly(7, 2, 0, 19);
+    }
+
+    @Test
+    void toOsUpdateDeviceCounts_devicesInEveryStatus_pendingIsEveryStatusButInstalledAndFailedIsCountedInItToo() {
+        // setup
+        List<OsUpdateDeviceStatusCount> statusCounts = List.of(
+                new OsUpdateDeviceStatusCount(IDENTIFIER, OsUpdateDeviceStatus.NOT_INSTALLED, 7L),
+                new OsUpdateDeviceStatusCount(IDENTIFIER, OsUpdateDeviceStatus.FAILED, 2L),
+                new OsUpdateDeviceStatusCount(IDENTIFIER, OsUpdateDeviceStatus.RESTART_PENDING, 4L),
+                new OsUpdateDeviceStatusCount(IDENTIFIER, OsUpdateDeviceStatus.INSTALLED, 19L));
+        OsUpdateDeviceCounts expected = OsUpdateDeviceCounts.builder()
+                .pendingDeviceCount(13)
+                .installedDeviceCount(19)
+                .failedDeviceCount(2)
+                .build();
+
+        // execution
+        OsUpdateDeviceCounts deviceCounts = mapper.toOsUpdateDeviceCounts(statusCounts);
+
+        // verifications
+        assertThat(deviceCounts).isEqualTo(expected);
+    }
+
+    @Test
+    void toOsUpdateDeviceCounts_noDeviceInAnyStatus_zeroes() {
+        // setup
+        List<OsUpdateDeviceStatusCount> statusCounts = List.of();
+
+        // execution
+        OsUpdateDeviceCounts deviceCounts = mapper.toOsUpdateDeviceCounts(statusCounts);
+
+        // verifications
+        assertThat(deviceCounts).isEqualTo(OsUpdateDeviceCounts.NONE);
     }
 
     @Test

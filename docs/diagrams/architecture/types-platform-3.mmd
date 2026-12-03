@@ -1,0 +1,10 @@
+sequenceDiagram
+    participant Store as Platform Data Store
+    participant Api as API Consumer
+    participant Selector as Platform Selector
+    participant View as Content View
+    Store-->>Api: PlatformRecord or PlatformConfig
+    Api-->>Selector: PlatformOption values
+    Selector-->>View: PlatformName or all filter
+    View-->>Api: Platform-scoped query context
+    Api-->>View: PlatformStats and content results

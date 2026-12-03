@@ -1,0 +1,11 @@
+flowchart TD
+    Host["Host Application"] --> Explorer["Capability Explorer"]
+    Host --> Strip["Cards Strip"]
+    Host --> Changelog["Changelog Managers"]
+    Host --> Tasks["ClickUp Tasks Manager"]
+    Explorer --> Screens["Host Rendered Product Screens"]
+    Explorer --> CardLayer["Card Hit Layer"]
+    Strip --> CardLayer
+    Strip --> Captions["Caption URL Utilities"]
+    Changelog --> ReleaseTypes["Product Release Types"]
+    Tasks --> ArrayManager["Array Entry Manager"]

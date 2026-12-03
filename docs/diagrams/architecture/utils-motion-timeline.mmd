@@ -1,0 +1,8 @@
+flowchart LR
+    Host["Scene Host"] -->|"start, setHeld, stop"| Timeline["Motion Timeline"]
+    Host -->|"at delay and callback"| Queue["Beat Queue"]
+    Host -->|"animate element and keyframes"| WebAnimations["Web Animations API"]
+    Timeline -->|"playing-time clock"| Queue
+    Timeline -->|"pause or play"| LiveAnimations["Live Animation Set"]
+    Queue -->|"due callback"| Host
+    LiveAnimations --> Elements["DOM Elements"]

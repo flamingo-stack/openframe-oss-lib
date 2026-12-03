@@ -1,0 +1,13 @@
+flowchart LR
+    MarkdownInput["Markdown content"] --> ExtractSections["extractSections"]
+    Options["ExtractSectionsOptions"] --> ExtractSections
+    ExtractSections --> HeadingScanner["scanHeadings"]
+    ExtractSections --> PlainText["stripInlineMarkdown"]
+    ExtractSections --> EmojiCleaner["stripHeadingEmojis"]
+    ExtractSections --> Slugger["slugifyHeadingBase"]
+    ExtractSections --> Deduper["createHeadingIdDeduper"]
+    HeadingScanner --> Sections["MarkdownSection[]"]
+    PlainText --> Sections
+    EmojiCleaner --> Sections
+    Slugger --> Sections
+    Deduper --> Sections

@@ -34,9 +34,12 @@ public interface DeviceOsStateRepository
     List<DeviceOsState> findByTenantIdAndPlatformAndOrganizationIdIn(String tenantId, OsPlatform platform,
                                                                      Collection<String> organizationIds);
 
-    @Query(fields = "{ 'machineId': 1 }")
-    List<DeviceOsState> findByTenantIdAndManageabilityState(String tenantId,
-                                                            OsUpdateManageabilityState manageabilityState);
+    long countByTenantIdAndPlatformAndManageabilityState(String tenantId, OsPlatform platform,
+                                                         OsUpdateManageabilityState manageabilityState);
+
+    long countByTenantIdAndPlatformAndManageabilityStateAndOrganizationIdIn(
+            String tenantId, OsPlatform platform, OsUpdateManageabilityState manageabilityState,
+            Collection<String> organizationIds);
 
     @Query(value = "{ 'tenantId': ?0, 'platform': ?1, 'osVersion': ?2, 'machineId': { $gt: ?3 } }",
             sort = "{ 'machineId': 1 }")

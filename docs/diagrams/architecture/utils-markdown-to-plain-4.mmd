@@ -1,0 +1,17 @@
+sequenceDiagram
+    participant Caller
+    participant Converter as Utils Markdown To Plain
+    participant Parser as GFM parser
+    participant Tree as HAST and raw HTML utilities
+    participant Extractor as Text extractor
+    Caller->>Converter: Provide Markdown and options
+    Converter->>Parser: Parse Markdown with GFM
+    Parser-->>Converter: Return MDAST
+    Converter->>Parser: Convert newlines to break nodes
+    Converter->>Tree: Convert MDAST and parse raw HTML
+    Tree-->>Converter: Return HAST
+    Converter->>Tree: Remove code and image subtrees
+    Converter->>Extractor: Extract readable text
+    Extractor-->>Converter: Return text with structural whitespace
+    Converter->>Converter: Normalize by mode and apply maxChars
+    Converter-->>Caller: Return plain text

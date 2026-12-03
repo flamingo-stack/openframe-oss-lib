@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Form as Signup Form
+    participant Client as Frontend Client
+    participant Service as Waitlist Service
+    participant Store as Persistence Layer
+    participant Enricher as Integration Enrichment
+    Form->>Client: Collect CreateWaitlistEntry
+    Client->>Service: Submit signup payload
+    Service->>Store: Persist signup fields and tracking data
+    Store-->>Service: Return stored WaitlistEntry
+    Service->>Enricher: Resolve platform, HubSpot, and cohort data
+    Enricher-->>Service: Add optional relationship and enrichment fields
+    Service-->>Client: Return WaitlistResponse
+    Client-->>Form: Render success or error state

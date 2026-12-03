@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Consumer
+    participant URLParser as "hostOf"
+    participant Resolver as "getPlatformByHostname"
+    participant Registry as "PLATFORM_DOMAINS"
+    Consumer->>URLParser: Absolute URL or host
+    URLParser-->>Consumer: Lowercased hostname
+    Consumer->>Resolver: Hostname
+    Resolver->>Registry: Scan entries in order
+    Registry-->>Resolver: Resolved, default, site, or alias host
+    Resolver-->>Consumer: Platform key or null

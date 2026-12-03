@@ -1,0 +1,12 @@
+flowchart TD
+    Start["Application Starts"] --> Classpath{{"OssTenantKafkaProducer on Classpath?"}}
+    Classpath -->|"No"| NoKafka["No Kafka Delivery Sink from This Configuration"]
+    Classpath -->|"Yes"| Properties{{"Dispatch Topic and Kafka Enabled?"}}
+    Properties -->|"No"| NoBean["No Delivery Sink Bean Created"]
+    Properties -->|"Yes"| SinkCheck{{"Application Already Defines DeliverySink?"}}
+    SinkCheck -->|"Yes"| Preserve["Preserve Application Sink"]
+    SinkCheck -->|"No"| ProducerCheck{{"Dual-Write Producer Available?"}}
+    ProducerCheck -->|"Yes"| Dual["Use DualWriteKafkaProducer"]
+    ProducerCheck -->|"No"| Tenant["Use OssTenantKafkaProducer"]
+    Dual --> Create["Create KafkaDeliverySink"]
+    Tenant --> Create

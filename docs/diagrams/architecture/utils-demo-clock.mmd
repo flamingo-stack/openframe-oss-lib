@@ -1,0 +1,9 @@
+flowchart TD
+    Caller["UI component or scripted card"] --> DemoClockTimes["demoClockTimes(seed, options)"]
+    DemoClockTimes --> SeededRandom["seededRandom(seed)"]
+    SeededRandom --> HashSeed["hashSeed(seed)"]
+    DemoClockTimes --> FirstTurn["Select first turn in hour range"]
+    DemoClockTimes --> GapLoop["Add a bounded gap for later turns"]
+    FirstTurn --> Formatter["formatDemoClock(minutesOfDay)"]
+    GapLoop --> Formatter
+    Formatter --> Output["Array of formatted timestamps"]

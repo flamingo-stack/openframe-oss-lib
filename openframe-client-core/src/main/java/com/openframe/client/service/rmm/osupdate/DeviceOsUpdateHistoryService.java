@@ -38,7 +38,7 @@ public class DeviceOsUpdateHistoryService {
         return savedEntries;
     }
 
-    private static List<DeviceOsUpdateHistoryEntry> findWithinRetention(
+    public List<DeviceOsUpdateHistoryEntry> findWithinRetention(
             List<DeviceOsUpdateHistoryEntry> reportedHistoryEntries) {
         Instant oldestRetained = Instant.now().minus(DeviceOsUpdateHistoryEntry.RETENTION);
         return reportedHistoryEntries.stream()

@@ -1,0 +1,11 @@
+flowchart TD
+    LogRequest["Device Log Request"] --> LevelFilter["Optional Log Levels"]
+    LogRequest --> TextFilter["Contains and Excludes"]
+    LogRequest --> TimeFilter["From and To Instants"]
+    TextFilter --> CountCheck{{"At most 5 terms each"}}
+    TextFilter --> LengthCheck{{"At most 256 characters per term"}}
+    LevelFilter --> LogQuery["Log Query"]
+    CountCheck --> LogQuery
+    LengthCheck --> LogQuery
+    TimeFilter --> RangeCheck["Backend Time Range Validation"]
+    RangeCheck --> LogQuery

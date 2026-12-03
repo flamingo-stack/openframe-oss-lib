@@ -1,0 +1,13 @@
+flowchart TD
+    Start["Render Detail View"] --> HasInitial{{"Has initial data?"}}
+    HasInitial -->|"Yes"| Controlled["Use Controlled Data"]
+    HasInitial -->|"No"| HasConfig{{"Has slug and endpoint?"}}
+    HasConfig -->|"Yes"| SelfFetch["Fetch Guide with useSelfFetch"]
+    HasConfig -->|"No"| Missing["No Guide Data"]
+    Controlled --> LoadingScope{{"Loading scope active?"}}
+    SelfFetch --> LoadingScope
+    Missing --> LoadingScope
+    LoadingScope -->|"Yes"| Empty["Render Empty Guide Skeleton"]
+    LoadingScope -->|"No"| Result{{"Guide or error available?"}}
+    Result -->|"Guide"| Loaded["Render Guide"]
+    Result -->|"Error or missing"| Error["Render Guide Not Found"]

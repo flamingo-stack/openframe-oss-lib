@@ -1,0 +1,10 @@
+sequenceDiagram
+    participant Runtime as Sortable list runtime
+    participant DOM as List item elements
+    participant Geometry as Slot Geometry
+    Runtime->>Geometry: measureSlots(items, from, gap, origin)
+    Geometry->>DOM: Read each bounding rectangle
+    DOM-->>Geometry: Top, bottom, and height values
+    Geometry-->>Runtime: DragSlots snapshot
+    Runtime->>Geometry: resolveSlot or shiftFor using numeric state
+    Geometry-->>Runtime: Target index or translation

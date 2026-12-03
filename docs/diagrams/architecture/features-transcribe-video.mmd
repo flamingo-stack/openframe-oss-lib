@@ -1,0 +1,16 @@
+flowchart TD
+    Host["Entity or Page Host"] --> Source["Video Source Selector"]
+    Source --> FileSource["Uploaded File URL"]
+    Source --> YouTubeSource["YouTube URL"]
+    FileSource --> Video["Video Dispatcher"]
+    YouTubeSource --> Video
+    Video --> FilePlayer["File Player"]
+    Video --> YouTubeFacade["YouTube Facade"]
+    FilePlayer --> Playback["Playback Hooks"]
+    Playback --> Captions["Caption Track"]
+    Playback --> Recovery["Health and Retry"]
+    Host --> Enrichment["Transcription and Clip Actions"]
+    Enrichment --> Editor["Transcript Summary Editor"]
+    Editor --> Subtitles["SRT Subtitles Editor"]
+    Video --> Preview["Hover Preview Surface"]
+    Preview --> Bites["Video Bites and Walkthrough Surfaces"]

@@ -1,0 +1,9 @@
+flowchart TD
+    Source["Written FAQ Record"] --> Shape["Faq Interface"]
+    Shape --> ActiveCheck{{"Active?"}}
+    ActiveCheck -->|"No"| Exclude["Exclude From Published Surface"]
+    ActiveCheck -->|"Yes"| TopicCheck{{"Topic Match?"}}
+    TopicCheck -->|"No"| OtherContext["Use In Another Context"]
+    TopicCheck -->|"Yes"| Order["Order By display_order"]
+    Order --> Accordion["Render Question And Answer"]
+    Order --> JsonLd["Build FAQPage JSON-LD"]

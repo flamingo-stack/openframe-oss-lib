@@ -1,0 +1,11 @@
+flowchart LR
+    Client["API Client"] --> ApiBinding["API Binding Layer"]
+    ApiBinding --> DeviceFilter["DeviceFilterInput"]
+    ApiBinding --> LogFilter["DeviceLogFilterInput"]
+    ApiBinding --> WipeInput["WipeWindowsDeviceInput"]
+    DeviceFilter --> DeviceQuery["Device Query or Data Fetcher"]
+    LogFilter --> LogQuery["Device Log Query"]
+    WipeInput --> WipeCommand["Device Wipe Command"]
+    DeviceQuery --> DeviceDomain["Device Domain Types"]
+    LogQuery --> LogDomain["Device Log Types"]
+    WipeCommand --> DeviceService["Device Service"]

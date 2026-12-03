@@ -1,0 +1,8 @@
+flowchart LR
+    CategoryModel["RealCategory domain model"] --> CategoryData["CategoryData fetch state"]
+    VendorModel["Vendor domain model"] --> CategoryData
+    CategoryData --> CategoryView["Category list or page"]
+    CardInput["CategoryCardProps"] --> CategoryCard["General category card"]
+    RealCardInput["RealCategoryCardProps"] --> RealCategoryCard["Vendor-aware category card"]
+    CategoryView --> CardInput
+    CategoryView --> RealCardInput

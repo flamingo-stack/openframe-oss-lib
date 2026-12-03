@@ -1,0 +1,6 @@
+flowchart TD
+    Startup["Application Startup"] --> Scan["Spring scans repository interfaces"]
+    Scan --> Register["@Repository interface registered"]
+    Register --> Proxy["Spring Data runtime proxy created"]
+    Proxy --> Inject["Proxy injected into caller"]
+    Inject --> Use["Caller performs onboarding persistence"]

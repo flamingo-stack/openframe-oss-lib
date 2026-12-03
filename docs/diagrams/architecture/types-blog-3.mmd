@@ -1,0 +1,7 @@
+flowchart LR
+    Post["Post"] --> PostCategory["BlogPostCategory"]
+    PostCategory --> Category["BlogCategory"]
+    Post --> FlatTag["TagAssoc"]
+    FlatTag --> Tag["BlogTag vocabulary fields"]
+    Post --> PlatformAssoc["BlogPostPlatform"]
+    PlatformAssoc --> PlatformContract["EntityPlatformAssoc"]

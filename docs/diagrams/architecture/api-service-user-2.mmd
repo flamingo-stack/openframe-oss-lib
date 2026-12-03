@@ -1,0 +1,9 @@
+flowchart LR
+    Query["Filter, Search, and Cursor"] --> Normalize["Normalize Pagination"]
+    Normalize --> Convert["Build UserListFilter"]
+    Convert --> Count["Count Matching Users"]
+    Convert --> Fetch["Fetch Limit Plus One"]
+    Fetch --> Assemble["Assemble CursorPage"]
+    Assemble --> Map["Map to UserResponse"]
+    Map --> Result["Items, PageInfo, and Filtered Count"]
+    Count --> Result
