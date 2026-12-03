@@ -2278,6 +2278,23 @@ async fn an_unreachable_app_bundle_download_leaves_the_running_bundle_untouched(
     .await;
 }
 
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn a_corrupt_app_bundle_archive_leaves_the_running_bundle_untouched() {
+    const BUNDLE_EXECUTABLE: &str = "Test.app/Contents/MacOS/test";
+    a_failed_download_leaves_the_running_tool_untouched(
+        "it-corrupt-bundle",
+        Installation::Service {
+            service_name: "it-no-such-service".into(),
+            executable_path: Some(BUNDLE_EXECUTABLE.into()),
+        },
+        BUNDLE_EXECUTABLE,
+        crate::test_support::mock_server_with_body(&[200], agent_bytes()).await,
+        "release.tar.gz",
+    )
+    .await;
+}
+
 #[tokio::test]
 async fn an_update_stops_the_running_tool_and_replaces_its_binary() {
     const TOOL: &str = "it-replaced-tool";

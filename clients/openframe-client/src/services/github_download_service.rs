@@ -211,14 +211,18 @@ impl GithubDownloadService {
     pub async fn download_bundle(&self, config: &DownloadConfiguration) -> Result<Bytes> {
         let archive_bytes = self.download_archive(config).await?;
         let what = format!("downloaded {}", config.target_file_name);
-        self.require_signature(&what, async {
-            let dir = signature_staging_dir()?;
-            self.extract_archive(archive_bytes.clone(), config, dir.path())
-                .await?;
-            let target = safe_join(dir.path(), Path::new(&config.target_file_name))?;
-            check_signature(&target, config.bundle_id.as_deref()).await
-        })
-        .await?;
+        let dir = match signature_staging_dir() {
+            Ok(dir) => dir,
+            Err(e) => {
+                self.require_signature(&what, async { Err(e) }).await?;
+                return Ok(archive_bytes);
+            }
+        };
+        self.extract_archive(archive_bytes.clone(), config, dir.path())
+            .await?;
+        let target = safe_join(dir.path(), Path::new(&config.target_file_name))?;
+        self.require_signature(&what, check_signature(&target, config.bundle_id.as_deref()))
+            .await?;
         Ok(archive_bytes)
     }
 
