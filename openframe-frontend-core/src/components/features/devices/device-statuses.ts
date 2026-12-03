@@ -45,7 +45,7 @@ export function isManagedStatus(status: string | null | undefined): boolean {
  * The statuses the UI value DELETED stands for: a device deleted before the delete/archive rework is still ARCHIVED
  * until the backend migrates it, and the UI shows both as "Deleted".
  */
-export const DELETED_STATUSES = [DEVICE_STATUS.DELETED, DEVICE_STATUS.ARCHIVED] as const;
+const DELETED_STATUSES = [DEVICE_STATUS.DELETED, DEVICE_STATUS.ARCHIVED] as const;
 
 /** The UI value of a lifecycle status: the legacy ONLINE / OFFLINE read as MANAGED, the legacy ARCHIVED as DELETED. */
 export function toUiDeviceStatus(status: string): string {
@@ -219,6 +219,11 @@ export const DEFAULT_VISIBLE_STATUSES = [DEVICE_STATUS.PENDING, DEVICE_STATUS.MA
  * records of deleted ones (DELETED stands for the legacy ARCHIVED too).
  */
 export const TRASH_STATUSES = [DEVICE_STATUS.PENDING_DELETION, DEVICE_STATUS.DELETED] as const satisfies string[];
+
+/** Whether these status options include MANAGED: the list can show managed devices. Default: the devices list's. */
+export function offersManagedStatus(statusOptions: readonly string[] = DEFAULT_VISIBLE_STATUSES): boolean {
+  return statusOptions.includes(DEVICE_STATUS.MANAGED);
+}
 
 // PENDING_DELETION + DELETED + legacy ARCHIVED feed the dashboard's "Trash"
 // card, mirroring what the Trash lists.

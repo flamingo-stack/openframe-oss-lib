@@ -109,7 +109,7 @@ export interface DevicesPanelViewProps<T extends DeviceRow = DeviceRow> {
   hideColumns?: string[];
   /** Filter keys to drop from the funnels and the grid row; the column itself stays. */
   hideFilters?: string[];
-  /** The lifecycle statuses the status filter offers. Default `DEFAULT_VISIBLE_STATUSES`; the Trash's `TRASH_STATUSES`. */
+  /** The statuses the status filter offers. Default `DEFAULT_VISIBLE_STATUSES`; the Trash's `TRASH_STATUSES`. */
   statusOptions?: readonly string[];
   /** Adds the USER and SOURCES columns and funnels, for a tenant with directories. Default: neither. */
   directoryColumns?: boolean;

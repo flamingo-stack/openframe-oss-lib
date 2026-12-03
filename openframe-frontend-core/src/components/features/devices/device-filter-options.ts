@@ -10,6 +10,7 @@ import {
   DEVICE_STATUS,
   joinStatusFilterValue,
   mergeStatusFacets,
+  offersManagedStatus,
 } from './device-statuses';
 import type { DeviceFilters } from './types';
 
@@ -98,7 +99,7 @@ export function buildDeviceFilterOptions(
 } {
   // Show only `statusOptions`. MANAGED, ONLINE and OFFLINE are one option, "Managed", with their counts summed: the UI
   // value MANAGED stands for all three, as DELETED does for the legacy ARCHIVED.
-  const offersManaged = statusOptions.includes(DEVICE_STATUS.MANAGED);
+  const offersManaged = offersManagedStatus(statusOptions);
   const status = mergeStatusFacets(deviceFilters?.statuses ?? [])
     .filter(s => statusOptions.includes(s.value))
     .map(s => ({
@@ -174,7 +175,7 @@ export interface DeviceDirectoryColumnOptions {
   roomyDirectory?: boolean;
   /** The host's status display (`useDeviceStatusDisplay()`): the STATUS options follow it. Default `lifecycle`. */
   statusDisplay?: DeviceStatusDisplay;
-  /** The lifecycle statuses the STATUS filter offers (`buildDeviceFilterOptions`). Default `DEFAULT_VISIBLE_STATUSES`. */
+  /** The statuses the STATUS filter offers (`buildDeviceFilterOptions`). Default `DEFAULT_VISIBLE_STATUSES`. */
   statusOptions?: readonly string[];
 }
 

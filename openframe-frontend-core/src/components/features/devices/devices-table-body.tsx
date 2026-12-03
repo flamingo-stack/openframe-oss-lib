@@ -57,7 +57,7 @@ export interface DevicesTableBodyProps<T extends DeviceRow = DeviceRow> {
    * DEVICE (lifecycle display).
    */
   disableColumnFilters?: string[];
-  /** The lifecycle statuses the status filter offers. Default `DEFAULT_VISIBLE_STATUSES`; the Trash's `TRASH_STATUSES`. */
+  /** The statuses the status filter offers. Default `DEFAULT_VISIBLE_STATUSES`; the Trash's `TRASH_STATUSES`. */
   statusOptions?: readonly string[];
   /** The facet query is still in flight, see `getDeviceTableColumns`. */
   filtersPending?: boolean;
