@@ -42,15 +42,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class OsUpdateDataFetcherTest {
 
     private static final List<String> ORGANIZATION_IDS = List.of("org-1");
-    private static final OsUpdateDeviceScope ORGANIZATION_DEVICES =
-            new OsUpdateDeviceScope(List.of("machine-1"));
+    private static final OsUpdateDeviceScope ORGANIZATION_DEVICES = new OsUpdateDeviceScope(ORGANIZATION_IDS);
 
     private static final String OS_UPDATE_ID = "6aff19c07ce86a3f0386ff82";
     private static final String MACHINE_ID = "machine-1";
@@ -86,8 +84,7 @@ class OsUpdateDataFetcherTest {
                 GenericConnection.<GenericEdge<OsUpdateResponse>>builder().edges(List.of()).build();
         when(osUpdateGraphQLMapper.toOsUpdateFilter(filterInput)).thenReturn(osUpdateFilter);
         when(osUpdateGraphQLMapper.toCursorPaginationCriteria(5, AFTER)).thenReturn(pagination);
-        when(osUpdateGraphQLMapper.toOrganizationIds(filterInput)).thenReturn(ORGANIZATION_IDS);
-        when(osUpdateService.findDeviceScope(ORGANIZATION_IDS)).thenReturn(ORGANIZATION_DEVICES);
+        when(osUpdateGraphQLMapper.toOsUpdateDeviceScope(filterInput)).thenReturn(ORGANIZATION_DEVICES);
         SortInput sortInput = SortInput.builder().field("publishedAt").direction(SortDirection.DESC).build();
         when(osUpdateService.listOsUpdates(osUpdateFilter, ORGANIZATION_DEVICES, sortInput, pagination))
                 .thenReturn(osUpdates);
@@ -100,7 +97,6 @@ class OsUpdateDataFetcherTest {
         // verifications
         assertThat(found.getData()).isSameAs(connection);
         assertThat(found.getLocalContext()).isSameAs(ORGANIZATION_DEVICES);
-        verify(osUpdateService).findDeviceScope(ORGANIZATION_IDS);
     }
 
     @Test
@@ -110,8 +106,7 @@ class OsUpdateDataFetcherTest {
         OsUpdateFilter osUpdateFilter = OsUpdateFilter.builder().search("KB5051987").build();
         OsUpdateFilters osUpdateFilters = OsUpdateFilters.builder().filteredCount(4).build();
         when(osUpdateGraphQLMapper.toOsUpdateFilter(filterInput)).thenReturn(osUpdateFilter);
-        when(osUpdateGraphQLMapper.toOrganizationIds(filterInput)).thenReturn(ORGANIZATION_IDS);
-        when(osUpdateService.findDeviceScope(ORGANIZATION_IDS)).thenReturn(ORGANIZATION_DEVICES);
+        when(osUpdateGraphQLMapper.toOsUpdateDeviceScope(filterInput)).thenReturn(ORGANIZATION_DEVICES);
         when(osUpdateService.getOsUpdateFilters(osUpdateFilter, ORGANIZATION_DEVICES)).thenReturn(osUpdateFilters);
 
         // execution

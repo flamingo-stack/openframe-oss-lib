@@ -42,6 +42,7 @@ import static org.mockito.Mockito.when;
 class OsUpdateDeviceServiceTest {
 
     private static final String OS_UPDATE_ID = "id-windows";
+    private static final String IDENTIFIER = "a1b2c3d4-0000-4444-8888-99aabbccddee:201";
     private static final String FIELD_PENDING_SINCE = "pendingSince";
     private static final String FIELD_INSTALLED_AT = "installedAt";
     private static final Instant PENDING_SINCE = Instant.parse("2026-11-18T07:02:11Z");
@@ -65,7 +66,7 @@ class OsUpdateDeviceServiceTest {
             .id(OS_UPDATE_ID)
             .tenantId("tenant-1")
             .platform(OsPlatform.WINDOWS)
-            .identifier("a1b2c3d4-0000-4444-8888-99aabbccddee:201")
+            .identifier(IDENTIFIER)
             .build();
 
     @Test
@@ -203,12 +204,15 @@ class OsUpdateDeviceServiceTest {
     @Test
     void getDeviceFilters_statusCountsOfTheUpdate_optionsWithTheFilteredCountAndTheDevicesWeCannotManage() {
         // setup
+        List<String> identifiers = List.of(IDENTIFIER);
+        List<String> organizationIds = List.of("org-1");
         List<OsUpdateDeviceStatusCount> statusCounts = List.of(
-                new OsUpdateDeviceStatusCount(OsUpdateDeviceStatus.FAILED, 2L),
-                new OsUpdateDeviceStatusCount(OsUpdateDeviceStatus.INSTALLED, 19L));
+                new OsUpdateDeviceStatusCount(IDENTIFIER, OsUpdateDeviceStatus.FAILED, 2L),
+                new OsUpdateDeviceStatusCount(IDENTIFIER, OsUpdateDeviceStatus.INSTALLED, 19L));
         when(osUpdateService.getOsUpdate(OS_UPDATE_ID)).thenReturn(osUpdate);
-        when(osUpdateDeviceRepository.countByStatus(osUpdate, FAILED_OF_ONE_ORGANIZATION)).thenReturn(statusCounts);
-        when(deviceOsStateService.countNotManageableDevices(OsPlatform.WINDOWS, List.of("org-1"))).thenReturn(3L);
+        when(osUpdateService.countDevicesByStatus(OsPlatform.WINDOWS, identifiers, organizationIds))
+                .thenReturn(statusCounts);
+        when(deviceOsStateService.countNotManageableDevices(OsPlatform.WINDOWS, organizationIds)).thenReturn(3L);
 
         // execution
         OsUpdateDeviceFilters filters = osUpdateDeviceService.getDeviceFilters(OS_UPDATE_ID, FAILED_OF_ONE_ORGANIZATION);

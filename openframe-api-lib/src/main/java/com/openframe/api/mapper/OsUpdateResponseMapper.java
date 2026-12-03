@@ -1,5 +1,6 @@
 package com.openframe.api.mapper;
 
+import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceCounts;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceFilters;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateFilterOption;
@@ -21,9 +22,11 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -36,6 +39,8 @@ public class OsUpdateResponseMapper {
 
     private static final String KB_ARTICLE_URL = "https://support.microsoft.com/help/";
     private static final Pattern KB_ARTICLE_ID = Pattern.compile("(?i)(?:KB)?(\\d+)");
+    private static final Set<OsUpdateDeviceStatus> PENDING_STATUSES = EnumSet.of(
+            OsUpdateDeviceStatus.NOT_INSTALLED, OsUpdateDeviceStatus.FAILED, OsUpdateDeviceStatus.RESTART_PENDING);
 
     public OsUpdateResponse toResponse(OsUpdate osUpdate, String cursor) {
         List<String> kbArticleIds = requireNonNullElse(osUpdate.getKbArticleIds(), List.of());
@@ -110,9 +115,7 @@ public class OsUpdateResponseMapper {
     public OsUpdateDeviceFilters toOsUpdateDeviceFilters(List<OsUpdateDeviceStatusCount> statusCounts,
                                                          OsUpdateDeviceFilter osUpdateDeviceFilter,
                                                          long notManageableDeviceCount) {
-        Map<OsUpdateDeviceStatus, Long> deviceCountByStatus = new EnumMap<>(OsUpdateDeviceStatus.class);
-        statusCounts.forEach(
-                statusCount -> deviceCountByStatus.put(statusCount.getStatus(), statusCount.getDeviceCount()));
+        Map<OsUpdateDeviceStatus, Long> deviceCountByStatus = toDeviceCountByStatus(statusCounts);
         List<OsUpdateFilterOption> statuses = Arrays.stream(OsUpdateDeviceStatus.values())
                 .map(status -> toFilterOption(status.name(), deviceCountByStatus.get(status)))
                 .toList();
@@ -129,6 +132,32 @@ public class OsUpdateResponseMapper {
                 .filteredCount(Math.toIntExact(filteredDeviceCount))
                 .notManageableDeviceCount(Math.toIntExact(notManageableDeviceCount))
                 .build();
+    }
+
+    // The status counts of one update. Pending = every status but INSTALLED.
+    public OsUpdateDeviceCounts toOsUpdateDeviceCounts(List<OsUpdateDeviceStatusCount> statusCounts) {
+        Map<OsUpdateDeviceStatus, Long> deviceCountByStatus = toDeviceCountByStatus(statusCounts);
+        long pendingDevices = PENDING_STATUSES.stream()
+                .mapToLong(status -> deviceCountByStatus.getOrDefault(status, 0L))
+                .sum();
+        long installedDevices = deviceCountByStatus.getOrDefault(OsUpdateDeviceStatus.INSTALLED, 0L);
+        long failedDevices = deviceCountByStatus.getOrDefault(OsUpdateDeviceStatus.FAILED, 0L);
+        int pendingDeviceCount = Math.toIntExact(pendingDevices);
+        int installedDeviceCount = Math.toIntExact(installedDevices);
+        int failedDeviceCount = Math.toIntExact(failedDevices);
+        return OsUpdateDeviceCounts.builder()
+                .pendingDeviceCount(pendingDeviceCount)
+                .installedDeviceCount(installedDeviceCount)
+                .failedDeviceCount(failedDeviceCount)
+                .build();
+    }
+
+    private static Map<OsUpdateDeviceStatus, Long> toDeviceCountByStatus(
+            List<OsUpdateDeviceStatusCount> statusCounts) {
+        Map<OsUpdateDeviceStatus, Long> deviceCountByStatus = new EnumMap<>(OsUpdateDeviceStatus.class);
+        statusCounts.forEach(
+                statusCount -> deviceCountByStatus.put(statusCount.getStatus(), statusCount.getDeviceCount()));
+        return deviceCountByStatus;
     }
 
     // The updates that have no value are counted under the null key.

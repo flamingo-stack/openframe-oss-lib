@@ -5,7 +5,6 @@ import com.netflix.graphql.dgs.DgsQueryExecutor;
 import com.openframe.api.integration.BaseMongoIntegrationTest;
 import com.openframe.api.integration.support.DeviceOsReadTestApplication;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceScope;
-import com.openframe.api.service.device.DeviceService;
 import com.openframe.api.service.rmm.osupdate.OsUpdateService;
 import com.openframe.data.document.rmm.osupdate.DeviceOsUpdateHistoryEntry;
 import graphql.ExecutionResult;
@@ -41,9 +40,7 @@ import java.util.stream.Stream;
 import static com.openframe.api.integration.support.DeviceOsReadTestApplication.TENANT_ID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.clearInvocations;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 @SpringBootTest(
@@ -153,15 +150,13 @@ class OsUpdatesReadIT extends BaseMongoIntegrationTest {
     @MockitoSpyBean
     private OsUpdateService osUpdateService;
 
-    @MockitoSpyBean
-    private DeviceService deviceService;
-
     private String cumulativeId;
     private String driverId;
     private String safariId;
     private String otherTenantCumulativeId;
 
     // WARNING: deleteMany, not drop: the unique indexes of the feature collections must outlive a test
+    // WARNING: the lists count the device rows only: the pending and history rows here give other numbers
     @BeforeEach
     void storeTheUpdatesAndDevicesOfTheTenant() {
         machines().deleteMany(new Document("machineId", new Document("$regex", "^" + OWN_MACHINES)));
@@ -215,6 +210,9 @@ class OsUpdatesReadIT extends BaseMongoIntegrationTest {
                 osUpdateDevice(WIN_4, TENANT_ID, CUMULATIVE, "INSTALLED").append("installedAt", date(EARLIER_INSTALL)),
                 osUpdateDevice(GONE, TENANT_ID, CUMULATIVE, "INSTALLED").append("installedAt", date(EARLIEST_INSTALL)),
                 osUpdateDevice(WIN_1, TENANT_ID, DRIVER, "NOT_INSTALLED").append("pendingSince", date(MIDDLE_SEEN)),
+                osUpdateDevice(MAC_1, TENANT_ID, SAFARI, "NOT_INSTALLED")
+                        .append("platform", "MACOS")
+                        .append("pendingSince", date(OLDEST_SEEN)),
                 osUpdateDevice(OTHER_TENANT_MACHINE, OTHER_TENANT_ID, CUMULATIVE, "NOT_INSTALLED")
                         .append("pendingSince", date(NEWEST_SEEN))));
         clearInvocations(osUpdateService);
@@ -245,7 +243,7 @@ class OsUpdatesReadIT extends BaseMongoIntegrationTest {
         assertThat(page.nodes())
                 .extracting(node -> node.get("identifier"), node -> node.get("pendingDeviceCount"),
                         node -> node.get("installedDeviceCount"))
-                .containsExactly(tuple(CUMULATIVE, 2, 3), tuple(DRIVER, 1, 0), tuple(SAFARI, 1, 0));
+                .containsExactly(tuple(CUMULATIVE, 2, 2), tuple(DRIVER, 1, 0), tuple(SAFARI, 1, 0));
         assertThat(page.hasNextPage()).isFalse();
         verify(osUpdateService).countDevices(List.of(cumulativeId, driverId, safariId), OsUpdateDeviceScope.EVERY_DEVICE);
     }
@@ -275,7 +273,7 @@ class OsUpdatesReadIT extends BaseMongoIntegrationTest {
         expected.put("exploited", true);
         expected.put("enrichedAt", ENRICHED_AT);
         expected.put("pendingDeviceCount", 2);
-        expected.put("installedDeviceCount", 3);
+        expected.put("installedDeviceCount", 2);
         expected.put("failedDeviceCount", 1);
 
         // execution
@@ -395,7 +393,7 @@ class OsUpdatesReadIT extends BaseMongoIntegrationTest {
                 "identifier", CUMULATIVE,
                 "classification", "SECURITY",
                 "pendingDeviceCount", 2,
-                "installedDeviceCount", 3);
+                "installedDeviceCount", 2);
 
         // execution
         Map<String, Object> osUpdate = osUpdate(cumulativeId);
@@ -529,7 +527,7 @@ class OsUpdatesReadIT extends BaseMongoIntegrationTest {
     }
 
     @Test
-    void osUpdateDevices_updateOfAnotherPlatformOrOnNoDevice_onlyItsOwnRows() {
+    void osUpdateDevices_anotherUpdateOrPlatform_onlyItsOwnRows() {
         // setup
 
         // execution
@@ -538,7 +536,7 @@ class OsUpdatesReadIT extends BaseMongoIntegrationTest {
 
         // verifications
         assertThat(machineIds(ofDriver)).containsExactly(WIN_1);
-        assertThat(machineIds(ofSafari)).isEmpty();
+        assertThat(machineIds(ofSafari)).containsExactly(MAC_1);
     }
 
     @Test
@@ -603,7 +601,7 @@ class OsUpdatesReadIT extends BaseMongoIntegrationTest {
         assertThat(orgA.nodes())
                 .extracting(node -> node.get("identifier"), node -> node.get("pendingDeviceCount"),
                         node -> node.get("installedDeviceCount"))
-                .containsExactly(tuple(CUMULATIVE, 1, 1), tuple(DRIVER, 1, 0));
+                .containsExactly(tuple(CUMULATIVE, 1, 0), tuple(DRIVER, 1, 0));
         assertThat(orgB.nodes())
                 .extracting(node -> node.get("identifier"), node -> node.get("pendingDeviceCount"),
                         node -> node.get("installedDeviceCount"))
@@ -611,20 +609,7 @@ class OsUpdatesReadIT extends BaseMongoIntegrationTest {
         assertThat(both.nodes())
                 .extracting(node -> node.get("identifier"), node -> node.get("pendingDeviceCount"),
                         node -> node.get("installedDeviceCount"))
-                .containsExactly(tuple(CUMULATIVE, 2, 2), tuple(DRIVER, 1, 0), tuple(SAFARI, 1, 0));
-    }
-
-    @Test
-    void osUpdates_organizationPageWithBothCounts_devicesOfTheOrganizationReadOnce() {
-        // setup
-        clearInvocations(deviceService);
-
-        // execution
-        Page page = osUpdates(Map.of("organizationIds", List.of(ORG_A, ORG_B)), null, null);
-
-        // verifications
-        assertThat(page.nodes()).hasSize(3);
-        verify(deviceService, times(1)).findDeviceIdsOfOrganizations(any());
+                .containsExactly(tuple(CUMULATIVE, 2, 1), tuple(DRIVER, 1, 0), tuple(SAFARI, 1, 0));
     }
 
     @Test
@@ -650,7 +635,7 @@ class OsUpdatesReadIT extends BaseMongoIntegrationTest {
         assertThat(page.nodes())
                 .extracting(node -> node.get("identifier"), node -> node.get("pendingDeviceCount"),
                         node -> node.get("installedDeviceCount"))
-                .containsExactly(tuple(CUMULATIVE, 2, 3), tuple(DRIVER, 1, 0), tuple(SAFARI, 1, 0));
+                .containsExactly(tuple(CUMULATIVE, 2, 2), tuple(DRIVER, 1, 0), tuple(SAFARI, 1, 0));
     }
 
     @Test
@@ -670,16 +655,15 @@ class OsUpdatesReadIT extends BaseMongoIntegrationTest {
     }
 
     @Test
-    void osUpdates_failedDeviceCount_pendingManageableDevicesWhoseLatestInstallFailed() {
+    void osUpdates_failedDeviceCount_devicesInStatusFailed() {
         // setup
-        pendingCollection().insertOne(pendingUpdate(WIN_2, TENANT_ID, "WINDOWS", DRIVER, NEWEST_SEEN)
+        osUpdateDeviceCollection().insertOne(osUpdateDevice(WIN_2, TENANT_ID, DRIVER, "FAILED")
+                .append("pendingSince", date(NEWEST_SEEN))
                 .append("lastInstallFailedAt", date(LATER_INSTALL)));
-        Document cumulativeOnDevicesOutOfTheCount = new Document("identifier", CUMULATIVE)
-                .append("machineId", new Document("$in", List.of(WIN_NOT_MANAGEABLE, OTHER_TENANT_MACHINE)));
-        Document failed = new Document("$set", new Document("lastInstallFailedAt", date(LATER_INSTALL)));
-        pendingCollection().updateMany(cumulativeOnDevicesOutOfTheCount, failed);
-        historyCollection().insertOne(
-                historyEntry(WIN_4, TENANT_ID, CUMULATIVE, LATER_INSTALL, "INSTALL", "FAILED"));
+        Document cumulativeOfTheOtherTenant = new Document("identifier", CUMULATIVE)
+                .append("machineId", OTHER_TENANT_MACHINE);
+        Document failed = new Document("$set", new Document("status", "FAILED"));
+        osUpdateDeviceCollection().updateOne(cumulativeOfTheOtherTenant, failed);
 
         // execution
         Page everyOrganization = osUpdates(null, null, null);

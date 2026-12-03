@@ -5,6 +5,7 @@ import com.openframe.api.dto.GenericEdge;
 import com.openframe.api.dto.GenericQueryResult;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceFilterInput;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceScope;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateFilterInput;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateSeverityFilter;
@@ -22,6 +23,7 @@ import java.util.List;
 import java.util.function.Function;
 
 import static java.util.Objects.requireNonNullElse;
+import static org.springframework.util.CollectionUtils.isEmpty;
 
 @Component
 @ConditionalOnProperty(name = "openframe.rmm.os-update.enabled", havingValue = "true")
@@ -57,11 +59,12 @@ public class OsUpdateGraphQLMapper {
                 .build();
     }
 
-    public List<String> toOrganizationIds(OsUpdateFilterInput osUpdateFilterInput) {
-        if (osUpdateFilterInput == null || osUpdateFilterInput.getOrganizationIds() == null) {
-            return List.of();
+    public OsUpdateDeviceScope toOsUpdateDeviceScope(OsUpdateFilterInput osUpdateFilterInput) {
+        if (osUpdateFilterInput == null || isEmpty(osUpdateFilterInput.getOrganizationIds())) {
+            return OsUpdateDeviceScope.EVERY_DEVICE;
         }
-        return osUpdateFilterInput.getOrganizationIds();
+        List<String> organizationIds = osUpdateFilterInput.getOrganizationIds();
+        return new OsUpdateDeviceScope(organizationIds);
     }
 
     public CursorPaginationCriteria toCursorPaginationCriteria(Integer first, String after) {

@@ -9,10 +9,6 @@ import lombok.RequiredArgsConstructor;
 import org.bson.types.ObjectId;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
-import org.springframework.data.mongodb.core.aggregation.Aggregation;
-import org.springframework.data.mongodb.core.aggregation.AggregationResults;
-import org.springframework.data.mongodb.core.aggregation.GroupOperation;
-import org.springframework.data.mongodb.core.aggregation.MatchOperation;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.stereotype.Repository;
@@ -37,7 +33,6 @@ public class CustomOsUpdateDeviceRepositoryImpl implements CustomOsUpdateDeviceR
     private static final String FIELD_ORGANIZATION_ID = "organizationId";
     private static final String FIELD_PENDING_SINCE = "pendingSince";
     private static final String FIELD_INSTALLED_AT = "installedAt";
-    private static final String FIELD_DEVICE_COUNT = "deviceCount";
 
     private static final Set<String> SORTABLE_FIELDS = Set.of(FIELD_PENDING_SINCE, FIELD_INSTALLED_AT);
     private static final OsUpdateSort NEWEST_PENDING_FIRST = new OsUpdateSort(FIELD_PENDING_SINCE, false);
@@ -94,21 +89,6 @@ public class CustomOsUpdateDeviceRepositoryImpl implements CustomOsUpdateDeviceR
     @Override
     public OsUpdateSort getDefaultSort() {
         return NEWEST_PENDING_FIRST;
-    }
-
-    @Override
-    public List<OsUpdateDeviceStatusCount> countByStatus(OsUpdate osUpdate, OsUpdateDeviceFilter filter) {
-        OsUpdateDeviceFilter everyStatusFilter = filter.toBuilder()
-                .statuses(List.of())
-                .build();
-        List<Criteria> matchingEveryStatus = matching(osUpdate, everyStatusFilter);
-        Criteria devices = new Criteria().andOperator(matchingEveryStatus);
-        MatchOperation matchDevices = Aggregation.match(devices);
-        GroupOperation countPerStatus = Aggregation.group(FIELD_STATUS).count().as(FIELD_DEVICE_COUNT);
-        Aggregation statusCounts = Aggregation.newAggregation(matchDevices, countPerStatus);
-        AggregationResults<OsUpdateDeviceStatusCount> results =
-                mongoTemplate.aggregate(statusCounts, OsUpdateDevice.class, OsUpdateDeviceStatusCount.class);
-        return results.getMappedResults();
     }
 
     private static List<Criteria> matching(OsUpdate osUpdate, OsUpdateDeviceFilter filter) {

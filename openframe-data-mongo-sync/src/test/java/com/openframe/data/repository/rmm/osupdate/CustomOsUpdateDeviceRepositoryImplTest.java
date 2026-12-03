@@ -19,8 +19,6 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.mongodb.core.MongoTemplate;
-import org.springframework.data.mongodb.core.aggregation.Aggregation;
-import org.springframework.data.mongodb.core.aggregation.AggregationResults;
 import org.springframework.data.mongodb.core.query.Query;
 
 import java.time.Instant;
@@ -30,7 +28,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -55,7 +52,6 @@ class CustomOsUpdateDeviceRepositoryImplTest {
     @Mock private MongoTemplate mongoTemplate;
 
     @Captor private ArgumentCaptor<Query> queryCaptor;
-    @Captor private ArgumentCaptor<Aggregation> aggregationCaptor;
 
     @InjectMocks private CustomOsUpdateDeviceRepositoryImpl repository;
 
@@ -253,34 +249,5 @@ class CustomOsUpdateDeviceRepositoryImplTest {
 
         // verifications
         assertThat(defaultSort).isEqualTo(NEWEST_PENDING_FIRST);
-    }
-
-    @Test
-    @SuppressWarnings("unchecked")
-    void countByStatus_filterWithStatusesAndOrganizations_devicesOfTheOrganizationsInEveryStatusGroupedByStatus() {
-        // setup
-        List<String> organizationIds = List.of("org-1");
-        OsUpdateDeviceFilter filter = OsUpdateDeviceFilter.builder()
-                .statuses(List.of(OsUpdateDeviceStatus.FAILED))
-                .organizationIds(organizationIds)
-                .build();
-        List<OsUpdateDeviceStatusCount> counted =
-                List.of(new OsUpdateDeviceStatusCount(OsUpdateDeviceStatus.INSTALLED, 19L));
-        AggregationResults<OsUpdateDeviceStatusCount> results = mock(AggregationResults.class);
-        when(results.getMappedResults()).thenReturn(counted);
-        when(mongoTemplate.aggregate(aggregationCaptor.capture(), eq(OsUpdateDevice.class),
-                eq(OsUpdateDeviceStatusCount.class))).thenReturn(results);
-        Document ofOrganizations = new Document("organizationId", new Document("$in", organizationIds));
-        Document expectedMatch = new Document("$match", new Document("$and", List.of(OF_UPDATE, ofOrganizations)));
-        Document expectedGroup = new Document("$group",
-                new Document("_id", "$status").append("deviceCount", new Document("$sum", 1)));
-
-        // execution
-        List<OsUpdateDeviceStatusCount> statusCounts = repository.countByStatus(osUpdate, filter);
-
-        // verifications
-        assertThat(statusCounts).isEqualTo(counted);
-        List<Document> pipeline = aggregationCaptor.getValue().toPipeline(Aggregation.DEFAULT_CONTEXT);
-        assertThat(pipeline).containsExactly(expectedMatch, expectedGroup);
     }
 }

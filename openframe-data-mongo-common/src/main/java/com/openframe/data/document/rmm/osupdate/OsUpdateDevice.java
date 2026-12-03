@@ -31,6 +31,9 @@ import java.time.Instant;
 @CompoundIndex(
         name = "tenant_platform_identifier_status",
         def = "{'tenantId': 1, 'platform': 1, 'identifier': 1, 'status': 1, 'organizationId': 1}")
+@CompoundIndex(
+        name = "tenant_organization_platform_identifier",
+        def = "{'tenantId': 1, 'organizationId': 1, 'platform': 1, 'identifier': 1}")
 public class OsUpdateDevice implements TenantScoped {
 
     @Id

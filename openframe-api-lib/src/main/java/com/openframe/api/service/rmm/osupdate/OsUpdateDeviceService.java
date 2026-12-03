@@ -10,6 +10,7 @@ import com.openframe.api.dto.shared.SortInput;
 import com.openframe.api.mapper.OsUpdateResponseMapper;
 import com.openframe.api.service.shared.CursorPageAssembler;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
+import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
 import com.openframe.data.document.rmm.osupdate.OsUpdateDevice;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceFilter;
@@ -64,10 +65,13 @@ public class OsUpdateDeviceService {
     // keeps every status it can switch to.
     public OsUpdateDeviceFilters getDeviceFilters(String osUpdateId, OsUpdateDeviceFilter osUpdateDeviceFilter) {
         OsUpdate osUpdate = osUpdateService.getOsUpdate(osUpdateId);
+        OsPlatform platform = osUpdate.getPlatform();
+        String identifier = osUpdate.getIdentifier();
+        List<String> identifiers = List.of(identifier);
+        List<String> organizationIds = osUpdateDeviceFilter.getOrganizationIds();
         List<OsUpdateDeviceStatusCount> statusCounts =
-                osUpdateDeviceRepository.countByStatus(osUpdate, osUpdateDeviceFilter);
-        long notManageableDeviceCount = deviceOsStateService.countNotManageableDevices(
-                osUpdate.getPlatform(), osUpdateDeviceFilter.getOrganizationIds());
+                osUpdateService.countDevicesByStatus(platform, identifiers, organizationIds);
+        long notManageableDeviceCount = deviceOsStateService.countNotManageableDevices(platform, organizationIds);
         return osUpdateResponseMapper.toOsUpdateDeviceFilters(
                 statusCounts, osUpdateDeviceFilter, notManageableDeviceCount);
     }

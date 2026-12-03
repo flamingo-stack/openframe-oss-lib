@@ -1,5 +1,6 @@
 package com.openframe.api.mapper;
 
+import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceCounts;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceFilters;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceResponse;
 import com.openframe.data.document.rmm.osupdate.OsUpdateDevice;
@@ -197,8 +198,8 @@ class OsUpdateResponseMapperTest {
     void toOsUpdateDeviceFilters_everyStatusRequested_everyStatusIsAnOptionAndTheFilteredCountIsTheirSum() {
         // setup
         List<OsUpdateDeviceStatusCount> statusCounts = List.of(
-                new OsUpdateDeviceStatusCount(OsUpdateDeviceStatus.INSTALLED, 19L),
-                new OsUpdateDeviceStatusCount(OsUpdateDeviceStatus.FAILED, 2L));
+                new OsUpdateDeviceStatusCount(IDENTIFIER, OsUpdateDeviceStatus.INSTALLED, 19L),
+                new OsUpdateDeviceStatusCount(IDENTIFIER, OsUpdateDeviceStatus.FAILED, 2L));
 
         // execution
         OsUpdateDeviceFilters filters = mapper.toOsUpdateDeviceFilters(statusCounts, OsUpdateDeviceFilter.NONE, 3L);
@@ -217,9 +218,9 @@ class OsUpdateResponseMapperTest {
     void toOsUpdateDeviceFilters_someStatusesRequested_filteredCountOfThoseStatusesOnly() {
         // setup
         List<OsUpdateDeviceStatusCount> statusCounts = List.of(
-                new OsUpdateDeviceStatusCount(OsUpdateDeviceStatus.INSTALLED, 19L),
-                new OsUpdateDeviceStatusCount(OsUpdateDeviceStatus.FAILED, 2L),
-                new OsUpdateDeviceStatusCount(OsUpdateDeviceStatus.NOT_INSTALLED, 7L));
+                new OsUpdateDeviceStatusCount(IDENTIFIER, OsUpdateDeviceStatus.INSTALLED, 19L),
+                new OsUpdateDeviceStatusCount(IDENTIFIER, OsUpdateDeviceStatus.FAILED, 2L),
+                new OsUpdateDeviceStatusCount(IDENTIFIER, OsUpdateDeviceStatus.NOT_INSTALLED, 7L));
         List<OsUpdateDeviceStatus> requestedStatuses =
                 List.of(OsUpdateDeviceStatus.FAILED, OsUpdateDeviceStatus.RESTART_PENDING, OsUpdateDeviceStatus.FAILED);
         OsUpdateDeviceFilter failedOrRestartPending = OsUpdateDeviceFilter.builder()
@@ -232,6 +233,39 @@ class OsUpdateResponseMapperTest {
         // verifications
         assertThat(filters.getFilteredCount()).isEqualTo(2);
         assertThat(filters.getStatuses()).extracting(OsUpdateFilterOption::getCount).containsExactly(7, 2, 0, 19);
+    }
+
+    @Test
+    void toOsUpdateDeviceCounts_devicesInEveryStatus_pendingIsEveryStatusButInstalledAndFailedIsCountedInItToo() {
+        // setup
+        List<OsUpdateDeviceStatusCount> statusCounts = List.of(
+                new OsUpdateDeviceStatusCount(IDENTIFIER, OsUpdateDeviceStatus.NOT_INSTALLED, 7L),
+                new OsUpdateDeviceStatusCount(IDENTIFIER, OsUpdateDeviceStatus.FAILED, 2L),
+                new OsUpdateDeviceStatusCount(IDENTIFIER, OsUpdateDeviceStatus.RESTART_PENDING, 4L),
+                new OsUpdateDeviceStatusCount(IDENTIFIER, OsUpdateDeviceStatus.INSTALLED, 19L));
+        OsUpdateDeviceCounts expected = OsUpdateDeviceCounts.builder()
+                .pendingDeviceCount(13)
+                .installedDeviceCount(19)
+                .failedDeviceCount(2)
+                .build();
+
+        // execution
+        OsUpdateDeviceCounts deviceCounts = mapper.toOsUpdateDeviceCounts(statusCounts);
+
+        // verifications
+        assertThat(deviceCounts).isEqualTo(expected);
+    }
+
+    @Test
+    void toOsUpdateDeviceCounts_noDeviceInAnyStatus_zeroes() {
+        // setup
+        List<OsUpdateDeviceStatusCount> statusCounts = List.of();
+
+        // execution
+        OsUpdateDeviceCounts deviceCounts = mapper.toOsUpdateDeviceCounts(statusCounts);
+
+        // verifications
+        assertThat(deviceCounts).isEqualTo(OsUpdateDeviceCounts.NONE);
     }
 
     @Test

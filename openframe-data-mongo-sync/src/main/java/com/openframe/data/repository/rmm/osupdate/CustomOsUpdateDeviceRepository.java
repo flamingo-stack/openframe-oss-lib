@@ -16,7 +16,4 @@ public interface CustomOsUpdateDeviceRepository {
     boolean isSortableField(String field);
 
     OsUpdateSort getDefaultSort();
-
-    // The devices of the filter without its statuses, per status. A status no device has is absent.
-    List<OsUpdateDeviceStatusCount> countByStatus(OsUpdate osUpdate, OsUpdateDeviceFilter filter);
 }

@@ -7,6 +7,7 @@ import com.openframe.api.dto.GenericConnection;
 import com.openframe.api.dto.GenericEdge;
 import com.openframe.api.dto.GenericQueryResult;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceScope;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateFilterInput;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateSeverityFilter;
@@ -101,29 +102,36 @@ class OsUpdateGraphQLMapperTest {
     }
 
     @Test
-    void toOrganizationIds_inputWithOrganizations_thoseOrganizations() {
+    void toOsUpdateDeviceScope_inputWithOrganizations_scopeOfThoseOrganizations() {
         // setup
-        OsUpdateFilterInput input = OsUpdateFilterInput.builder().organizationIds(List.of("org-1")).build();
+        List<String> organizationIds = List.of("org-1");
+        OsUpdateFilterInput input = OsUpdateFilterInput.builder().organizationIds(organizationIds).build();
+        OsUpdateDeviceScope expected = new OsUpdateDeviceScope(organizationIds);
 
         // execution
-        List<String> organizationIds = mapper.toOrganizationIds(input);
+        OsUpdateDeviceScope osUpdateDeviceScope = mapper.toOsUpdateDeviceScope(input);
 
         // verifications
-        assertThat(organizationIds).containsExactly("org-1");
+        assertThat(osUpdateDeviceScope).isEqualTo(expected);
     }
 
     @Test
-    void toOrganizationIds_noInputOrNoOrganizations_empty() {
+    void toOsUpdateDeviceScope_noInputOrNoOrganizations_everyDevice() {
         // setup
+        List<String> noOrganization = List.of();
         OsUpdateFilterInput withoutOrganizations = OsUpdateFilterInput.builder().search("KB").build();
+        OsUpdateFilterInput withEmptyOrganizations =
+                OsUpdateFilterInput.builder().organizationIds(noOrganization).build();
 
         // execution
-        List<String> ofNoInput = mapper.toOrganizationIds(null);
-        List<String> ofNoOrganizations = mapper.toOrganizationIds(withoutOrganizations);
+        OsUpdateDeviceScope ofNoInput = mapper.toOsUpdateDeviceScope(null);
+        OsUpdateDeviceScope ofNoOrganizations = mapper.toOsUpdateDeviceScope(withoutOrganizations);
+        OsUpdateDeviceScope ofEmptyOrganizations = mapper.toOsUpdateDeviceScope(withEmptyOrganizations);
 
         // verifications
-        assertThat(ofNoInput).isEmpty();
-        assertThat(ofNoOrganizations).isEmpty();
+        assertThat(ofNoInput).isSameAs(OsUpdateDeviceScope.EVERY_DEVICE);
+        assertThat(ofNoOrganizations).isSameAs(OsUpdateDeviceScope.EVERY_DEVICE);
+        assertThat(ofEmptyOrganizations).isSameAs(OsUpdateDeviceScope.EVERY_DEVICE);
     }
 
     @Test

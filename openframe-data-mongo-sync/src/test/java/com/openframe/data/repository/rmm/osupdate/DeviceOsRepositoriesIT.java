@@ -45,6 +45,8 @@ class DeviceOsRepositoriesIT extends BaseMongoIntegrationTest {
     private static final String OTHER_TENANT_ID = "tenant-2";
     private static final String MACHINE_ID = "machine-1";
     private static final String OTHER_MACHINE_ID = "machine-2";
+    private static final String ORGANIZATION_ID = "org-1";
+    private static final String OTHER_ORGANIZATION_ID = "org-2";
     // WARNING: history rows older than the retention are deleted by the TTL monitor of the container, so every
     // install time of this class is counted from now
     private static final Duration RETENTION = DeviceOsUpdateHistoryEntry.RETENTION;
@@ -353,6 +355,95 @@ class DeviceOsRepositoriesIT extends BaseMongoIntegrationTest {
     }
 
     @Test
+    void countDevicesByIdentifierAndStatus_rowsOfOtherUpdatesPlatformsAndTenants_devicesOfTheAskedUpdatesPerStatus() {
+        // setup
+        List<OsUpdateDevice> osUpdateDevices = osUpdateDevicesOfTwoOrganizations();
+        osUpdateDeviceRepository.saveAll(osUpdateDevices);
+        List<String> identifiers = List.of("kb-1", "kb-2");
+
+        // execution
+        List<OsUpdateDeviceStatusCount> statusCounts =
+                osUpdateDeviceRepository.countDevicesByIdentifierAndStatus(TENANT_ID, OsPlatform.WINDOWS, identifiers);
+
+        // verifications
+        assertThat(statusCounts).containsExactlyInAnyOrder(
+                new OsUpdateDeviceStatusCount("kb-1", OsUpdateDeviceStatus.NOT_INSTALLED, 2L),
+                new OsUpdateDeviceStatusCount("kb-1", OsUpdateDeviceStatus.FAILED, 1L),
+                new OsUpdateDeviceStatusCount("kb-1", OsUpdateDeviceStatus.INSTALLED, 1L),
+                new OsUpdateDeviceStatusCount("kb-2", OsUpdateDeviceStatus.RESTART_PENDING, 1L));
+    }
+
+    @Test
+    void countDevicesByIdentifierAndStatusInOrganizations_devicesOfAnotherOrganization_notCounted() {
+        // setup
+        List<OsUpdateDevice> osUpdateDevices = osUpdateDevicesOfTwoOrganizations();
+        osUpdateDeviceRepository.saveAll(osUpdateDevices);
+        List<String> identifiers = List.of("kb-1", "kb-2");
+        List<String> organizationIds = List.of(ORGANIZATION_ID);
+
+        // execution
+        List<OsUpdateDeviceStatusCount> statusCounts =
+                osUpdateDeviceRepository.countDevicesByIdentifierAndStatusInOrganizations(
+                        TENANT_ID, OsPlatform.WINDOWS, identifiers, organizationIds);
+
+        // verifications
+        assertThat(statusCounts).containsExactlyInAnyOrder(
+                new OsUpdateDeviceStatusCount("kb-1", OsUpdateDeviceStatus.NOT_INSTALLED, 1L),
+                new OsUpdateDeviceStatusCount("kb-1", OsUpdateDeviceStatus.FAILED, 1L),
+                new OsUpdateDeviceStatusCount("kb-2", OsUpdateDeviceStatus.RESTART_PENDING, 1L));
+    }
+
+    @Test
+    void findIdentifiersByPlatformInOrganizations_rowsOfTwoPlatforms_distinctIdentifiersOfTheOrganizationsPerPlatform() {
+        // setup
+        List<OsUpdateDevice> osUpdateDevices = osUpdateDevicesOfTwoOrganizations();
+        osUpdateDeviceRepository.saveAll(osUpdateDevices);
+        List<String> organizationIds = List.of(ORGANIZATION_ID);
+        List<String> otherOrganizationIds = List.of(OTHER_ORGANIZATION_ID);
+        List<String> unknownOrganizationIds = List.of("org-unknown");
+
+        // execution
+        List<OsUpdateIdentifiersOfPlatform> ofOrganization =
+                osUpdateDeviceRepository.findIdentifiersByPlatformInOrganizations(TENANT_ID, organizationIds);
+        List<OsUpdateIdentifiersOfPlatform> ofOtherOrganization =
+                osUpdateDeviceRepository.findIdentifiersByPlatformInOrganizations(TENANT_ID, otherOrganizationIds);
+        List<OsUpdateIdentifiersOfPlatform> ofUnknownOrganization =
+                osUpdateDeviceRepository.findIdentifiersByPlatformInOrganizations(TENANT_ID, unknownOrganizationIds);
+
+        // verifications
+        assertThat(ofOrganization).extracting(OsUpdateIdentifiersOfPlatform::getPlatform)
+                .containsExactlyInAnyOrder(OsPlatform.WINDOWS, OsPlatform.MACOS);
+        assertThat(ofOrganization)
+                .filteredOn(identifiersOfPlatform -> identifiersOfPlatform.getPlatform() == OsPlatform.WINDOWS)
+                .flatExtracting(OsUpdateIdentifiersOfPlatform::getIdentifiers)
+                .containsExactlyInAnyOrder("kb-1", "kb-2", "kb-3");
+        assertThat(ofOrganization)
+                .filteredOn(identifiersOfPlatform -> identifiersOfPlatform.getPlatform() == OsPlatform.MACOS)
+                .flatExtracting(OsUpdateIdentifiersOfPlatform::getIdentifiers)
+                .containsExactly("kb-1");
+        assertThat(ofOtherOrganization).singleElement().satisfies(identifiersOfPlatform -> {
+            assertThat(identifiersOfPlatform.getPlatform()).isEqualTo(OsPlatform.WINDOWS);
+            assertThat(identifiersOfPlatform.getIdentifiers()).containsExactly("kb-1");
+        });
+        assertThat(ofUnknownOrganization).isEmpty();
+    }
+
+    @Test
+    void osUpdateDevices_organizationScope_indexFromTheOrganizationToTheIdentifier() {
+        // setup
+
+        // execution
+        List<Document> osUpdateDeviceIndexes = indexes("os_update_devices");
+
+        // verifications
+        assertThat(osUpdateDeviceIndexes)
+                .filteredOn(index -> "tenant_organization_platform_identifier".equals(index.getString("name")))
+                .singleElement()
+                .satisfies(index -> assertThat(index.get("key", Document.class).toJson()).isEqualTo(
+                        "{\"tenantId\": 1, \"organizationId\": 1, \"platform\": 1, \"identifier\": 1}"));
+    }
+
+    @Test
     void initIndexes_osUpdateDevices_ttlIndexOnTheInstallTimeWithTheRetentionOfTheHistory() {
         // setup
         MongoIndexConfig mongoIndexConfig = new MongoIndexConfig();
@@ -431,6 +522,40 @@ class DeviceOsRepositoriesIT extends BaseMongoIntegrationTest {
                 .filter(index -> Boolean.TRUE.equals(index.getBoolean("unique")))
                 .map(index -> tuple(index.getString("name"), index.get("key", Document.class).toJson()))
                 .toList();
+    }
+
+    // kb-1 and kb-2 are the asked updates of Windows; machine-1 and machine-3 are of the organization.
+    private static List<OsUpdateDevice> osUpdateDevicesOfTwoOrganizations() {
+        return List.of(
+                osUpdateDevice(TENANT_ID, "machine-1", ORGANIZATION_ID, OsPlatform.WINDOWS, "kb-1",
+                        OsUpdateDeviceStatus.NOT_INSTALLED),
+                osUpdateDevice(TENANT_ID, "machine-2", OTHER_ORGANIZATION_ID, OsPlatform.WINDOWS, "kb-1",
+                        OsUpdateDeviceStatus.NOT_INSTALLED),
+                osUpdateDevice(TENANT_ID, "machine-3", ORGANIZATION_ID, OsPlatform.WINDOWS, "kb-1",
+                        OsUpdateDeviceStatus.FAILED),
+                osUpdateDevice(TENANT_ID, "machine-4", OTHER_ORGANIZATION_ID, OsPlatform.WINDOWS, "kb-1",
+                        OsUpdateDeviceStatus.INSTALLED),
+                osUpdateDevice(TENANT_ID, "machine-1", ORGANIZATION_ID, OsPlatform.WINDOWS, "kb-2",
+                        OsUpdateDeviceStatus.RESTART_PENDING),
+                osUpdateDevice(TENANT_ID, "machine-1", ORGANIZATION_ID, OsPlatform.WINDOWS, "kb-3",
+                        OsUpdateDeviceStatus.NOT_INSTALLED),
+                osUpdateDevice(TENANT_ID, "machine-5", ORGANIZATION_ID, OsPlatform.MACOS, "kb-1",
+                        OsUpdateDeviceStatus.NOT_INSTALLED),
+                osUpdateDevice(OTHER_TENANT_ID, "machine-1", ORGANIZATION_ID, OsPlatform.WINDOWS, "kb-1",
+                        OsUpdateDeviceStatus.NOT_INSTALLED));
+    }
+
+    private static OsUpdateDevice osUpdateDevice(String tenantId, String machineId, String organizationId,
+                                                 OsPlatform platform, String identifier,
+                                                 OsUpdateDeviceStatus status) {
+        return OsUpdateDevice.builder()
+                .tenantId(tenantId)
+                .machineId(machineId)
+                .organizationId(organizationId)
+                .platform(platform)
+                .identifier(identifier)
+                .status(status)
+                .build();
     }
 
     private static OsUpdateDevice osUpdateDevice(String tenantId, String machineId, String identifier) {
