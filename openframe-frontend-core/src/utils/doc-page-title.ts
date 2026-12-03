@@ -23,18 +23,41 @@ function stemOf(path: string): string {
   return name.replace(/\.[^.]+$/, '').toLowerCase();
 }
 
+/** A path compared as an address: no trailing slash, no document extension, case ignored. */
+const addressOf = (path: string): string =>
+  path
+    .replace(/\/+$/, '')
+    .replace(/\.(md|mmd)$/i, '')
+    .toLowerCase();
+
 /**
  * Whether the document shown is the node's OWN: the node itself, or a folder's index (`README`) or the document named
- * after it (`x/x.md`). A folder with neither shows its first document's body, which is not the folder's page.
+ * after it (`x/x.md`). A folder with neither shows its first document's body, which is not the folder's page. The
+ * folder's index may be served under the folder's own path (the docs API answers `repo` for `repo/README.md`).
  */
 export function isOwnDocument(node: Pick<DocNode, 'type' | 'path'> | null | undefined, contentPath: string): boolean {
   if (!node || node.type !== 'folder') return true;
   const folder = node.path.replace(/\/+$/, '');
+  if (addressOf(contentPath) === addressOf(folder)) return true;
   if (!contentPath.toLowerCase().startsWith(`${folder.toLowerCase()}/`)) return false;
   const rest = contentPath.slice(folder.length + 1);
   if (rest.includes('/')) return false;
   const stem = stemOf(rest);
   return stem === 'readme' || stem === stemOf(folder);
+}
+
+/**
+ * Whether the content read is the selected node's: the node itself, or (for a folder) any document under it. Right
+ * after a click the selection has moved and the previous document is still loaded; its heading is not the new page's.
+ */
+export function isSelectedDocument(
+  node: Pick<DocNode, 'type' | 'path'> | null | undefined,
+  contentPath: string,
+): boolean {
+  if (!node) return true;
+  const selected = addressOf(node.path);
+  const shown = addressOf(contentPath);
+  return shown === selected || (node.type === 'folder' && shown.startsWith(`${selected}/`));
 }
 
 /**

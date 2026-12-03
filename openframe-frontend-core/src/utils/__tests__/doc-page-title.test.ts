@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DocContent } from '../../types/doc-source';
-import { documentPageTitle, isOwnDocument, withoutTitleHeading } from '../doc-page-title';
+import { documentPageTitle, isOwnDocument, isSelectedDocument, withoutTitleHeading } from '../doc-page-title';
 
 const doc = (content: string, path = 'repo/guides/setup', sections: DocContent['sections'] = []): DocContent => ({
   content,
@@ -52,5 +52,39 @@ describe('a document whose leading heading heads the page', () => {
   it('keeps a heading that does not open the document', () => {
     const content = doc('Intro text\n\n# Set up\n', file.path, [{ id: 'set-up', title: 'Set up', level: 1 }]);
     expect(withoutTitleHeading(content)).toBe(content);
+  });
+});
+
+describe("a folder's own document", () => {
+  it("is its index served under the folder's own path (the docs API answers `repo` for `repo/README.md`)", () => {
+    const repo = { type: 'folder' as const, path: 'openframe-cli', name: 'OpenFrame CLI' };
+    const readme = doc('# Project Documentation', 'openframe-cli', [
+      { id: 'a', title: 'Project Documentation', level: 1 },
+    ]);
+    expect(isOwnDocument(repo, 'openframe-cli')).toBe(true);
+    expect(documentPageTitle(readme, repo)).toBe('Project Documentation');
+  });
+});
+
+describe('the content read', () => {
+  const security = { type: 'file' as const, path: 'repo/security.md', name: 'Security' };
+
+  it("is the selected node's when it is that document, addressed with or without its extension", () => {
+    expect(isSelectedDocument(security, 'repo/security.md')).toBe(true);
+    expect(isSelectedDocument(security, 'repo/security')).toBe(true);
+  });
+
+  it("is a folder's when it is the folder's own or any document under it", () => {
+    expect(isSelectedDocument(folder, 'repo/reference/utils-latch')).toBe(true);
+    expect(isSelectedDocument(folder, 'repo/reference/utils-latch/sub/child.md')).toBe(true);
+  });
+
+  it("is not the selected node's right after a click, while the previous document is still held", () => {
+    expect(isSelectedDocument(security, 'repo/development/setup')).toBe(false);
+    expect(isSelectedDocument(folder, 'repo/reference/other')).toBe(false);
+  });
+
+  it('is taken as the selection before the tree is read', () => {
+    expect(isSelectedDocument(null, 'anything')).toBe(true);
   });
 });
