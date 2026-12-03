@@ -5,7 +5,7 @@ use crate::config::update_config::{
 use crate::models::download_configuration::DownloadConfiguration;
 use crate::platform::binary_writer;
 use crate::platform::code_signature::verify_flamingo_signed;
-use crate::platform::directories::{get_app_support_directory, get_update_staging_directory};
+use crate::platform::directories::get_signature_check_directory;
 use anyhow::{anyhow, Context, Result};
 use bytes::Bytes;
 use reqwest::Client;
@@ -15,7 +15,7 @@ use std::path::Path;
 #[cfg(target_os = "macos")]
 use std::path::{Component, PathBuf};
 use tokio::time::{Duration, Instant};
-use tracing::{error, info, warn};
+use tracing::{info, warn};
 
 /// `Path::join` with an absolute entry replaces the base, and `..` is resolved by the OS.
 #[cfg(target_os = "macos")]
@@ -41,15 +41,8 @@ async fn check_signature(path: &Path, identifier: Option<&str>) -> Result<()> {
         .context("the code signature check did not finish")?
 }
 
-/// Under the paths the published antivirus exclusions cover; tests use the system temp dir.
 fn signature_staging_dir() -> Result<tempfile::TempDir> {
-    let parent = if cfg!(test) {
-        std::env::temp_dir()
-    } else if cfg!(target_os = "macos") {
-        get_app_support_directory().join("signature-check")
-    } else {
-        get_update_staging_directory()
-    };
+    let parent = get_signature_check_directory();
     std::fs::create_dir_all(&parent)
         .with_context(|| format!("Failed to create {}", parent.display()))?;
     tempfile::Builder::new()
@@ -79,8 +72,6 @@ mod signature_tests;
 pub struct GithubDownloadService {
     http_client: Client,
     check_signatures: bool,
-    #[cfg(test)]
-    running_client_trusted: bool,
     #[allow(dead_code)] // read only by macos-only dmg extraction path
     dmg_extractor: crate::platform::DmgExtractor,
 }
@@ -90,8 +81,6 @@ impl GithubDownloadService {
         Self {
             http_client,
             check_signatures: !cfg!(feature = "local-mode"),
-            #[cfg(test)]
-            running_client_trusted: false,
             dmg_extractor,
         }
     }
@@ -101,44 +90,6 @@ impl GithubDownloadService {
     pub(crate) fn without_signature_check(mut self) -> Self {
         self.check_signatures = false;
         self
-    }
-
-    /// Tests have no Flamingo-signed test binary to stand for the running client.
-    #[cfg(test)]
-    pub(crate) fn trusting_the_running_client(mut self) -> Self {
-        self.running_client_trusted = true;
-        self
-    }
-
-    /// For the client's own update: a refusal stands only when the running client passes the same check.
-    /// When it fails too, this host cannot verify our signatures, and refusing would end every later update.
-    pub async fn require_signed_like_the_running_client(
-        &self,
-        path: &Path,
-        what: &str,
-    ) -> Result<()> {
-        let Err(refused) = self.require_signed(path, None, what).await else {
-            return Ok(());
-        };
-        if self.running_client_signed().await {
-            return Err(refused);
-        }
-        error!("The running client fails the same signature check, so this host cannot verify signatures; accepting {what}: {refused:#}");
-        Ok(())
-    }
-
-    async fn running_client_signed(&self) -> bool {
-        #[cfg(test)]
-        if self.running_client_trusted {
-            return true;
-        }
-        match std::env::current_exe() {
-            Ok(exe) => self
-                .require_signed(&exe, None, "the running client")
-                .await
-                .is_ok(),
-            Err(_) => false,
-        }
     }
 
     /// Refuses `what` unless `check` proves Flamingo signed it; local-mode builds skip it without running it.

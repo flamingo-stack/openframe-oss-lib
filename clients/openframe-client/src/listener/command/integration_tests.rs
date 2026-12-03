@@ -1893,6 +1893,77 @@ async fn an_unsigned_reinstall_is_refused_before_the_installed_tool_is_removed()
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 #[tokio::test]
+async fn a_reinstall_whose_executable_asset_fails_to_download_keeps_the_installed_tool() {
+    const TOOL: &str = "it-reinstall-asset";
+    let Some((mut agent, _gate)) = Agent::start().await else {
+        return;
+    };
+    agent
+        .install_tool_with_asset(
+            TOOL,
+            Installation::Standard {
+                executable_path: None,
+            },
+        )
+        .await;
+    let binary = agent.directories.get_tool_executable_path(TOOL, None);
+    std::fs::write(&binary, b"old agent").unwrap();
+    let (file_name, archive) = release_archive(&[(agent_file_name(), &agent_bytes())]);
+    let release = crate::test_support::mock_server_with_body(&[200], archive).await;
+    let unreachable_asset = crate::test_support::mock_server(&[404]).await;
+
+    let handler = ToolInstallationHandler::new(
+        agent.tool_installation_service(),
+        ToolOps::default(),
+        agent.tool_run_manager.client_update_pending(),
+    );
+    agent.launch_command(handler).await;
+    agent
+        .send_to(
+            ToolInstallationHandler::subject(MACHINE),
+            json!({
+                "delivery": {"type": "TOOL_INSTALLATION", "targetId": TOOL, "dispatchId": "i1", "sequence": 1},
+                "toolAgentId": TOOL,
+                "toolId": "it-reinstall-asset-server",
+                "toolType": "",
+                "version": "2.0.0",
+                "reinstall": true,
+                "downloadConfigurations": [{
+                    "os": CURRENT_OS,
+                    "fileName": file_name,
+                    "agentFileName": agent_file_name(),
+                    "link": format!("{}/{file_name}", release.url),
+                    "installationType": "STANDARD",
+                }],
+                "assets": [{
+                    "id": ASSET,
+                    "localFilenameConfiguration": [{"filename": ASSET, "os": CURRENT_OS}],
+                    "source": "GITHUB",
+                    "executable": true,
+                    "version": "2.0.0",
+                    "downloadConfigurations": [{
+                        "os": CURRENT_OS,
+                        "fileName": file_name,
+                        "assetFileName": ASSET,
+                        "link": format!("{}/{file_name}", unreachable_asset.url),
+                    }],
+                }],
+                "runCommandArgs": [],
+            }),
+        )
+        .await;
+
+    agent.expect("i1", DeliveryResult::Acked).await;
+    agent.expect("i1", DeliveryResult::Failed).await;
+    assert_eq!(std::fs::read(&binary).unwrap(), b"old agent");
+    assert_eq!(std::fs::read(agent.asset_path(TOOL)).unwrap(), b"old asset");
+    let recorded = agent.recorded_tool(TOOL).await;
+    assert_eq!(recorded.version, "1.0.0");
+    assert_eq!(recorded.state, ToolRecordState::Installed);
+}
+
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[tokio::test]
 async fn an_update_below_the_minimum_os_is_done_not_supported_and_keeps_the_version() {
     const TOOL: &str = "it-min-os-update";
     let Some((mut agent, _gate)) = Agent::start().await else {

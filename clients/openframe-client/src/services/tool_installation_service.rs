@@ -188,8 +188,22 @@ impl ToolInstallationService {
                 .flatten()
                 .filter(|asset| asset.executable)
             {
+                let local_filename_config = asset
+                    .local_filename_configuration
+                    .iter()
+                    .find(|c| c.matches_current_os())
+                    .with_context(|| {
+                        format!(
+                            "No local filename configuration for current OS for asset: {}",
+                            asset.id
+                        )
+                    })?;
                 let bytes = self
-                    .download_asset(&tool_installation_message, asset)
+                    .download_asset(
+                        &tool_installation_message,
+                        asset,
+                        &local_filename_config.filename,
+                    )
                     .await?;
                 prefetched_assets.insert(asset.id.clone(), bytes);
             }
@@ -540,8 +554,12 @@ impl ToolInstallationService {
                     let asset_bytes = match prefetched_assets.remove(&asset.id) {
                         Some(bytes) => bytes,
                         None => {
-                            self.download_asset(&tool_installation_message, asset)
-                                .await?
+                            self.download_asset(
+                                &tool_installation_message,
+                                asset,
+                                &local_filename_config.filename,
+                            )
+                            .await?
                         }
                     };
 
@@ -822,13 +840,12 @@ impl ToolInstallationService {
         Ok(())
     }
 
-    /// Installs a tool from a download configuration.
-    /// Returns the executable path (relative for Standard, absolute for GuiApp).
     /// Downloads an asset; an executable one is checked to be signed by Flamingo.
     async fn download_asset(
         &self,
         tool_installation_message: &ToolInstallationMessage,
         asset: &Asset,
+        local_filename: &str,
     ) -> Result<Bytes> {
         let tool_agent_id = &tool_installation_message.tool_agent_id;
         let is_executable = asset.executable;
@@ -858,7 +875,12 @@ impl ToolInstallationService {
                     .with_context(|| format!("Failed to download tool API asset: {}", asset.id))?;
                 if is_executable {
                     self.github_download_service
-                        .verify_executable(&bytes, &asset.id, None, &format!("asset {}", asset.id))
+                        .verify_executable(
+                            &bytes,
+                            local_filename,
+                            None,
+                            &format!("asset {}", asset.id),
+                        )
                         .await?;
                 }
                 bytes
@@ -902,6 +924,8 @@ impl ToolInstallationService {
         Ok(bytes)
     }
 
+    /// Installs a tool from a download configuration.
+    /// Returns the executable path (relative for Standard, absolute for GuiApp).
     async fn install_from_download_config(
         &self,
         config: &DownloadConfiguration,

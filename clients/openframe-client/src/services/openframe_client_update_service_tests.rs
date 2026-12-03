@@ -249,11 +249,37 @@ mod staged_version_check {
 
     #[cfg(any(target_os = "macos", windows))]
     #[tokio::test]
+    async fn an_update_is_refused_only_where_the_running_client_passes_the_same_check() {
+        let dir = tempfile::tempdir().unwrap();
+        let update = dir.path().join("openframe-client");
+        std::fs::write(&update, vec![0x5a; 4096]).unwrap();
+        let running_client = std::env::current_exe().unwrap();
+        let downloads = || GithubDownloadService::new(reqwest::Client::new(), DmgExtractor::new());
+
+        fixture_with(downloads())
+            .service
+            .require_signed_update(&update, &running_client)
+            .await
+            .expect(
+                "the unsigned test binary cannot vouch for this host, so the update goes through",
+            );
+        let refused = fixture_with(downloads())
+            .service
+            .trusting_the_running_client()
+            .require_signed_update(&update, &running_client)
+            .await
+            .unwrap_err();
+        assert!(format!("{refused:#}").contains("failed the Flamingo signature check"));
+    }
+
+    #[cfg(any(target_os = "macos", windows))]
+    #[tokio::test]
     async fn an_unsigned_build_is_refused_before_it_runs_or_the_updater_starts() {
-        let f = fixture_with(
-            GithubDownloadService::new(reqwest::Client::new(), DmgExtractor::new())
-                .trusting_the_running_client(),
-        );
+        let mut f = fixture_with(GithubDownloadService::new(
+            reqwest::Client::new(),
+            DmgExtractor::new(),
+        ));
+        f.service = f.service.trusting_the_running_client();
         let target_file_name = format!("openframe-client-{}", Uuid::new_v4());
         // reports another version, so a version probe run before the signature check would fail differently
         let server =
