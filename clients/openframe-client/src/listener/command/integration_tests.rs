@@ -341,9 +341,16 @@ impl Agent {
     }
 
     fn tool_update_service(&self) -> ToolAgentUpdateService {
+        self.tool_update_service_with(GithubDownloadService::new(
+            reqwest::Client::new(),
+            DmgExtractor::new(),
+        ))
+    }
+
+    fn tool_update_service_with(&self, downloads: GithubDownloadService) -> ToolAgentUpdateService {
         let initial = InitialConfigurationService::new(self.directories.clone()).unwrap();
         ToolAgentUpdateService::new(
-            GithubDownloadService::new(reqwest::Client::new(), DmgExtractor::new()),
+            downloads,
             InstalledToolsService::new(self.directories.clone()).unwrap(),
             ToolKillService::new(),
             self.tool_run_manager.clone(),
@@ -2103,8 +2110,13 @@ fn release_archive(entries: &[(&str, &[u8])]) -> (&'static str, Vec<u8>) {
 
 impl Agent {
     async fn launch_tool_updates(&mut self) {
+        let service = self.tool_update_service();
+        self.launch_tool_updates_with(service).await;
+    }
+
+    async fn launch_tool_updates_with(&mut self, service: ToolAgentUpdateService) {
         let handler = ToolUpdateHandler::new(
-            self.tool_update_service(),
+            service,
             ToolOps::default(),
             self.tool_run_manager.client_update_pending(),
         );
@@ -2310,6 +2322,60 @@ async fn an_update_stops_the_running_tool_and_replaces_its_binary() {
     assert_eq!(std::fs::read(&executable).unwrap(), new_agent);
     assert!(!executable.with_extension("backup").exists());
     assert_eq!(agent.recorded_version(TOOL).await, "2.0.0");
+    assert_eq!(release.requests().len(), 1);
+}
+
+#[cfg(any(target_os = "macos", windows))]
+#[tokio::test]
+async fn an_unsigned_update_is_refused_when_signatures_are_enforced_and_the_tool_keeps_running() {
+    const TOOL: &str = "it-unsigned-tool";
+    let Some((mut agent, _gate)) = Agent::start().await else {
+        return;
+    };
+    agent
+        .install_tool(installed_tool(
+            TOOL,
+            "1.0.0",
+            ToolRecordState::Installed,
+            Vec::new(),
+        ))
+        .await;
+    let executable = agent.directories.get_tool_executable_path(TOOL, None);
+    let mut exited = run_tool_process(&executable);
+    let running = std::fs::read(&executable).unwrap();
+    let (file_name, archive) = release_archive(&[(agent_file_name(), &agent_bytes())]);
+    let release = crate::test_support::mock_server_with_body(&[200], archive).await;
+    let enforcing = GithubDownloadService::new(reqwest::Client::new(), DmgExtractor::new())
+        .enforcing_signatures();
+    let service = agent.tool_update_service_with(enforcing);
+    agent.launch_tool_updates_with(service).await;
+
+    agent
+        .send_tool_update(
+            TOOL,
+            json!({
+                "os": CURRENT_OS,
+                "fileName": file_name,
+                "agentFileName": agent_file_name(),
+                "link": format!("{}/{file_name}", release.url),
+                "installationType": "STANDARD",
+            }),
+        )
+        .await;
+
+    agent.expect("u1", DeliveryResult::Acked).await;
+    let failed = agent.expect("u1", DeliveryResult::Failed).await;
+    assert!(
+        failed
+            .error
+            .as_deref()
+            .unwrap()
+            .contains("is not signed by Flamingo"),
+        "{failed:?}"
+    );
+    assert!(exited.try_recv().is_err(), "the running tool was stopped");
+    assert_eq!(std::fs::read(&executable).unwrap(), running);
+    assert_eq!(agent.recorded_version(TOOL).await, "1.0.0");
     assert_eq!(release.requests().len(), 1);
 }
 

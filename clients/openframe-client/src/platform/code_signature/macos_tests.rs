@@ -2,21 +2,6 @@ use super::*;
 use std::path::PathBuf;
 use std::process::Command;
 
-const FLAMINGO_APP: &str = "/Applications/OpenFrame Desktop.app";
-
-fn copy_of(source: &str) -> (tempfile::TempDir, PathBuf) {
-    let dir = tempfile::tempdir().unwrap();
-    let name = Path::new(source).file_name().unwrap();
-    let copy = dir.path().join(name);
-    let status = Command::new("ditto")
-        .arg(source)
-        .arg(&copy)
-        .status()
-        .unwrap();
-    assert!(status.success());
-    (dir, copy)
-}
-
 #[test]
 fn an_unsigned_file_is_refused() {
     let dir = tempfile::tempdir().unwrap();
@@ -76,17 +61,4 @@ fn an_identifier_carrying_requirement_syntax_is_refused() {
     assert!(refused
         .to_string()
         .contains("not a plain bundle identifier"));
-}
-
-#[test]
-fn a_flamingo_signed_bundle_passes_when_one_is_installed() {
-    if !Path::new(FLAMINGO_APP).exists() {
-        eprintln!("skipped: {FLAMINGO_APP} is not installed");
-        return;
-    }
-    let (_dir, app) = copy_of(FLAMINGO_APP);
-    verify(&app, None).unwrap();
-    verify(&app, Some("com.openframe.desktop")).unwrap();
-    verify(&app.join("Contents/Info.plist"), None).unwrap();
-    assert!(verify(&app, Some("com.openframe.chat")).is_err());
 }

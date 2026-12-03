@@ -5,6 +5,7 @@ use crate::config::update_config::{
 use crate::models::download_configuration::DownloadConfiguration;
 use crate::platform::binary_writer;
 use crate::platform::code_signature::verify_flamingo_signed;
+use crate::platform::directories::get_update_staging_directory;
 use anyhow::{anyhow, Context, Result};
 use bytes::Bytes;
 use reqwest::Client;
@@ -33,14 +34,6 @@ fn safe_join(target_dir: &Path, entry_path: &Path) -> Result<PathBuf> {
     Ok(target_dir.join(entry_path))
 }
 
-/// Local-mode builds skip the check without running it; otherwise a failure is refused only when enforced.
-async fn require_signature(what: &str, check: impl Future<Output = Result<()>>) -> Result<()> {
-    if cfg!(feature = "local-mode") {
-        return Ok(());
-    }
-    settle_signature(check.await, ENFORCE_CODE_SIGNATURES, what)
-}
-
 fn settle_signature(checked: Result<()>, enforce: bool, what: &str) -> Result<()> {
     match checked {
         Ok(()) => {
@@ -62,11 +55,20 @@ async fn check_signature(path: &Path, identifier: Option<&str>) -> Result<()> {
         .context("the code signature check did not finish")?
 }
 
+/// Under the update staging dir, which the published antivirus exclusions cover on Windows.
 fn signature_staging_dir() -> Result<tempfile::TempDir> {
+    let parent = get_update_staging_directory();
+    std::fs::create_dir_all(&parent)
+        .with_context(|| format!("Failed to create {}", parent.display()))?;
     tempfile::Builder::new()
         .prefix("openframe-update-verify-")
-        .tempdir()
-        .context("Failed to create a signature check dir")
+        .tempdir_in(&parent)
+        .with_context(|| {
+            format!(
+                "Failed to create a signature check dir in {}",
+                parent.display()
+            )
+        })
 }
 
 #[cfg(all(test, target_os = "macos"))]
@@ -84,6 +86,7 @@ mod signature_tests;
 #[derive(Clone)]
 pub struct GithubDownloadService {
     http_client: Client,
+    enforce_signatures: bool,
     #[allow(dead_code)] // read only by macos-only dmg extraction path
     dmg_extractor: crate::platform::DmgExtractor,
 }
@@ -92,8 +95,27 @@ impl GithubDownloadService {
     pub fn new(http_client: Client, dmg_extractor: crate::platform::DmgExtractor) -> Self {
         Self {
             http_client,
+            enforce_signatures: ENFORCE_CODE_SIGNATURES,
             dmg_extractor,
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn enforcing_signatures(mut self) -> Self {
+        self.enforce_signatures = true;
+        self
+    }
+
+    /// Local-mode builds skip the check without running it; otherwise a failure is refused only when enforced.
+    async fn require_signature(
+        &self,
+        what: &str,
+        check: impl Future<Output = Result<()>>,
+    ) -> Result<()> {
+        if cfg!(feature = "local-mode") {
+            return Ok(());
+        }
+        settle_signature(check.await, self.enforce_signatures, what)
     }
 
     /// Downloads and extracts agent binary from the given download configuration
@@ -158,7 +180,7 @@ impl GithubDownloadService {
         identifier: Option<&str>,
         what: &str,
     ) -> Result<()> {
-        require_signature(what, async {
+        self.require_signature(what, async {
             let dir = signature_staging_dir()?;
             let name = Path::new(file_name)
                 .file_name()
@@ -180,7 +202,8 @@ impl GithubDownloadService {
         what: &str,
     ) -> Result<()> {
         let what = format!("{what} at {}", path.display());
-        require_signature(&what, check_signature(path, identifier)).await
+        self.require_signature(&what, check_signature(path, identifier))
+            .await
     }
 
     /// Downloads an archive whose target is a bundle or folder, checked in a private extraction before it is returned.
@@ -188,7 +211,7 @@ impl GithubDownloadService {
     pub async fn download_bundle(&self, config: &DownloadConfiguration) -> Result<Bytes> {
         let archive_bytes = self.download_archive(config).await?;
         let what = format!("downloaded {}", config.target_file_name);
-        require_signature(&what, async {
+        self.require_signature(&what, async {
             let dir = signature_staging_dir()?;
             self.extract_archive(archive_bytes.clone(), config, dir.path())
                 .await?;
