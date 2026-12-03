@@ -4,6 +4,7 @@ import com.openframe.api.dto.rmm.osupdate.DeviceOsStateResponse;
 import com.openframe.api.mapper.DeviceOsResponseMapper;
 import com.openframe.api.service.device.DeviceService;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
+import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdateManageability;
 import com.openframe.data.document.rmm.osupdate.OsUpdateManageabilityState;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
@@ -12,8 +13,11 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+
+import static org.springframework.util.CollectionUtils.isEmpty;
 
 // WARNING: client-core has a DeviceOsStateService bean too; the name keeps both in one context
 @Service("apiDeviceOsStateService")
@@ -52,5 +56,20 @@ public class DeviceOsStateService {
         return notManageableStates.stream()
                 .map(DeviceOsState::getMachineId)
                 .toList();
+    }
+
+    public List<DeviceOsState> listDeviceOsStates(Collection<String> machineIds) {
+        return deviceOsStateRepository.findByTenantIdAndMachineIdIn(tenantIdProvider.getTenantId(), machineIds);
+    }
+
+    // Organizations null or empty = every organization.
+    public long countNotManageableDevices(OsPlatform platform, List<String> organizationIds) {
+        String tenantId = tenantIdProvider.getTenantId();
+        if (isEmpty(organizationIds)) {
+            return deviceOsStateRepository.countByTenantIdAndPlatformAndManageabilityState(
+                    tenantId, platform, OsUpdateManageabilityState.NOT_MANAGEABLE);
+        }
+        return deviceOsStateRepository.countByTenantIdAndPlatformAndManageabilityStateAndOrganizationIdIn(
+                tenantId, platform, OsUpdateManageabilityState.NOT_MANAGEABLE, organizationIds);
     }
 }

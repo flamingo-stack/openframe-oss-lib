@@ -1,5 +1,7 @@
 package com.openframe.api.service.rmm.osupdate;
 
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsStateResponse;
 import com.openframe.api.exception.DeviceNotFoundException;
 import com.openframe.api.mapper.DeviceOsResponseMapper;
@@ -147,5 +149,53 @@ class DeviceOsStateServiceTest {
                 .reasons(List.of())
                 .build();
         return DeviceOsState.builder().tenantId(TENANT_ID).machineId(MACHINE_ID).manageability(manageability).build();
+    }
+
+    @Test
+    void listDeviceOsStates_machines_theirStatesOfTheCallersTenant() {
+        // setup
+        List<String> machineIds = List.of("machine-1", "machine-2");
+        List<DeviceOsState> states = List.of(DeviceOsState.builder().machineId("machine-1").build());
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        when(deviceOsStateRepository.findByTenantIdAndMachineIdIn(TENANT_ID, machineIds)).thenReturn(states);
+
+        // execution
+        List<DeviceOsState> deviceOsStates = deviceOsStateService.listDeviceOsStates(machineIds);
+
+        // verifications
+        assertThat(deviceOsStates).isEqualTo(states);
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    void countNotManageableDevices_everyOrganization_countOfThePlatformInTheTenant(List<String> organizationIds) {
+        // setup
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        when(deviceOsStateRepository.countByTenantIdAndPlatformAndManageabilityState(
+                TENANT_ID, OsPlatform.WINDOWS, OsUpdateManageabilityState.NOT_MANAGEABLE)).thenReturn(4L);
+
+        // execution
+        long notManageableDeviceCount =
+                deviceOsStateService.countNotManageableDevices(OsPlatform.WINDOWS, organizationIds);
+
+        // verifications
+        assertThat(notManageableDeviceCount).isEqualTo(4L);
+    }
+
+    @Test
+    void countNotManageableDevices_someOrganizations_countOfTheirDevicesOnly() {
+        // setup
+        List<String> organizationIds = List.of("org-1", "org-2");
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        when(deviceOsStateRepository.countByTenantIdAndPlatformAndManageabilityStateAndOrganizationIdIn(
+                TENANT_ID, OsPlatform.WINDOWS, OsUpdateManageabilityState.NOT_MANAGEABLE, organizationIds))
+                .thenReturn(1L);
+
+        // execution
+        long notManageableDeviceCount =
+                deviceOsStateService.countNotManageableDevices(OsPlatform.WINDOWS, organizationIds);
+
+        // verifications
+        assertThat(notManageableDeviceCount).isEqualTo(1L);
     }
 }

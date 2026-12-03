@@ -3,6 +3,7 @@ package com.openframe.api.mapper;
 import com.openframe.api.dto.GenericConnection;
 import com.openframe.api.dto.GenericEdge;
 import com.openframe.api.dto.GenericQueryResult;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceFilterInput;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateFilterInput;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateResponse;
@@ -12,6 +13,7 @@ import com.openframe.api.dto.rmm.osupdate.OsVersionResponse;
 import com.openframe.api.dto.shared.ConnectionArgs;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.data.document.rmm.osupdate.OsUpdateSeverity;
+import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceFilter;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateFilter;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -42,6 +44,16 @@ public class OsUpdateGraphQLMapper {
                 .severities(severities)
                 .withoutSeverity(withoutSeverity)
                 .search(osUpdateFilterInput.getSearch())
+                .build();
+    }
+
+    public OsUpdateDeviceFilter toOsUpdateDeviceFilter(OsUpdateDeviceFilterInput osUpdateDeviceFilterInput) {
+        if (osUpdateDeviceFilterInput == null) {
+            return OsUpdateDeviceFilter.NONE;
+        }
+        return OsUpdateDeviceFilter.builder()
+                .statuses(osUpdateDeviceFilterInput.getStatuses())
+                .organizationIds(osUpdateDeviceFilterInput.getOrganizationIds())
                 .build();
     }
 

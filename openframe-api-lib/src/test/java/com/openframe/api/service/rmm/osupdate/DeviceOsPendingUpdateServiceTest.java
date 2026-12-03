@@ -1,11 +1,8 @@
 package com.openframe.api.service.rmm.osupdate;
 
 import com.openframe.api.dto.rmm.osupdate.DeviceOsPendingUpdateResponse;
-import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceResponse;
-import com.openframe.api.dto.shared.CursorCodec;
 import com.openframe.api.exception.DeviceNotFoundException;
 import com.openframe.api.mapper.DeviceOsResponseMapper;
-import com.openframe.api.mapper.OsUpdateResponseMapper;
 import com.openframe.api.service.device.DeviceService;
 import com.openframe.data.document.rmm.osupdate.DeviceOsPendingUpdate;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
@@ -49,7 +46,6 @@ class DeviceOsPendingUpdateServiceTest {
     @Mock private DeviceOsStateService deviceOsStateService;
     @Mock private DeviceService deviceService;
     @Mock private DeviceOsResponseMapper deviceOsResponseMapper;
-    @Mock private OsUpdateResponseMapper osUpdateResponseMapper;
     @Mock private TenantIdProvider tenantIdProvider;
 
     @InjectMocks private DeviceOsPendingUpdateService deviceOsPendingUpdateService;
@@ -199,28 +195,6 @@ class DeviceOsPendingUpdateServiceTest {
 
         // verifications
         assertThat(found).isSameAs(identifiers);
-    }
-
-    @Test
-    void listOsUpdateDevices_pageOfRows_withoutNotManageableDevicesWithinTheScopeEachWithItsCursor() {
-        // setup
-        OsUpdate osUpdate = osUpdate(IDENTIFIER);
-        DeviceOsPendingUpdate pending = pendingUpdate("machine-2", IDENTIFIER, NEWEST);
-        OsUpdateDeviceResponse response = OsUpdateDeviceResponse.builder().machineId("machine-2").build();
-        List<String> scopeMachineIds = List.of("machine-2");
-        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
-        when(deviceOsStateService.listNotManageableMachineIds()).thenReturn(NOT_MANAGEABLE_MACHINE_IDS);
-        when(deviceOsPendingUpdateRepository.findDevicePage(TENANT_ID, OsPlatform.WINDOWS, IDENTIFIER,
-                NOT_MANAGEABLE_MACHINE_IDS, scopeMachineIds, "raw-0", 2)).thenReturn(List.of(pending));
-        when(deviceOsPendingUpdateRepository.encodeDeviceCursor(pending)).thenReturn("raw-2");
-        when(osUpdateResponseMapper.toPendingDeviceResponse(pending, CursorCodec.encode("raw-2"))).thenReturn(response);
-
-        // execution
-        List<OsUpdateDeviceResponse> found =
-                deviceOsPendingUpdateService.listOsUpdateDevices(osUpdate, scopeMachineIds, "raw-0", 2);
-
-        // verifications
-        assertThat(found).containsExactly(response);
     }
 
     private void stubManageableDevice() {

@@ -1,5 +1,8 @@
 package com.openframe.api.mapper;
 
+import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceFilter;
+import com.openframe.data.document.rmm.osupdate.OsUpdateDeviceStatus;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceFilterInput;
 import com.openframe.api.dto.GenericConnection;
 import com.openframe.api.dto.GenericEdge;
 import com.openframe.api.dto.GenericQueryResult;
@@ -204,5 +207,36 @@ class OsUpdateGraphQLMapperTest {
 
         // verifications
         assertThat(connection.getEdges()).isEmpty();
+    }
+
+    @Test
+    void toOsUpdateDeviceFilter_statusesAndOrganizations_bothKept() {
+        // setup
+        OsUpdateDeviceFilterInput filterInput = OsUpdateDeviceFilterInput.builder()
+                .statuses(List.of(OsUpdateDeviceStatus.FAILED, OsUpdateDeviceStatus.RESTART_PENDING))
+                .organizationIds(List.of("org-1"))
+                .build();
+        OsUpdateDeviceFilter expected = OsUpdateDeviceFilter.builder()
+                .statuses(List.of(OsUpdateDeviceStatus.FAILED, OsUpdateDeviceStatus.RESTART_PENDING))
+                .organizationIds(List.of("org-1"))
+                .build();
+
+        // execution
+        OsUpdateDeviceFilter osUpdateDeviceFilter = mapper.toOsUpdateDeviceFilter(filterInput);
+
+        // verifications
+        assertThat(osUpdateDeviceFilter).isEqualTo(expected);
+    }
+
+    @Test
+    void toOsUpdateDeviceFilter_noFilter_everyDeviceOfTheUpdate() {
+        // setup
+        OsUpdateDeviceFilterInput noFilter = null;
+
+        // execution
+        OsUpdateDeviceFilter osUpdateDeviceFilter = mapper.toOsUpdateDeviceFilter(noFilter);
+
+        // verifications
+        assertThat(osUpdateDeviceFilter).isSameAs(OsUpdateDeviceFilter.NONE);
     }
 }

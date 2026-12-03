@@ -7,7 +7,8 @@ import org.springframework.stereotype.Repository;
 import java.util.List;
 
 @Repository
-public interface OsUpdateDeviceRepository extends MongoRepository<OsUpdateDevice, String> {
+public interface OsUpdateDeviceRepository
+        extends MongoRepository<OsUpdateDevice, String>, CustomOsUpdateDeviceRepository {
 
     List<OsUpdateDevice> findByTenantIdAndMachineId(String tenantId, String machineId);
 

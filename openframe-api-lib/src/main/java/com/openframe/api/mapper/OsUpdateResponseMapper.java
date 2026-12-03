@@ -1,27 +1,32 @@
 package com.openframe.api.mapper;
 
+import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceFilters;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceResponse;
-import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceStatus;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateFilterOption;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateFilters;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateSeverityFilter;
-import com.openframe.data.document.rmm.osupdate.DeviceOsPendingUpdate;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
 import com.openframe.data.document.rmm.osupdate.OsUpdateClassification;
+import com.openframe.data.document.rmm.osupdate.OsUpdateDevice;
+import com.openframe.data.document.rmm.osupdate.OsUpdateDeviceStatus;
 import com.openframe.data.document.rmm.osupdate.OsUpdateSeverity;
-import com.openframe.data.repository.rmm.osupdate.InstalledOsUpdateDevice;
+import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceFilter;
+import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceStatusCount;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateOptionCount;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 import static java.util.Objects.requireNonNullElse;
+import static org.springframework.util.CollectionUtils.isEmpty;
 
 @Component
 @ConditionalOnProperty(name = "openframe.rmm.os-update.enabled", havingValue = "true")
@@ -79,21 +84,42 @@ public class OsUpdateResponseMapper {
                 .build();
     }
 
-    public OsUpdateDeviceResponse toPendingDeviceResponse(DeviceOsPendingUpdate pendingUpdate, String cursor) {
+    // lastScanAt null = the device has no OS state or never scanned.
+    public OsUpdateDeviceResponse toDeviceResponse(OsUpdateDevice osUpdateDevice, Instant lastScanAt, String cursor) {
         return OsUpdateDeviceResponse.builder()
-                .machineId(pendingUpdate.getMachineId())
-                .status(OsUpdateDeviceStatus.PENDING)
-                .discoveredAt(pendingUpdate.getDiscoveredAt())
+                .machineId(osUpdateDevice.getMachineId())
+                .status(osUpdateDevice.getStatus())
+                .pendingSince(osUpdateDevice.getPendingSince())
+                .installedAt(osUpdateDevice.getInstalledAt())
+                .lastInstallFailedAt(osUpdateDevice.getLastInstallFailedAt())
+                .lastInstallErrorCode(osUpdateDevice.getLastInstallErrorCode())
+                .lastScanAt(lastScanAt)
                 .cursor(cursor)
                 .build();
     }
 
-    public OsUpdateDeviceResponse toInstalledDeviceResponse(InstalledOsUpdateDevice installedDevice, String cursor) {
-        return OsUpdateDeviceResponse.builder()
-                .machineId(installedDevice.getMachineId())
-                .status(OsUpdateDeviceStatus.INSTALLED)
-                .installedAt(installedDevice.getInstalledAt())
-                .cursor(cursor)
+    // Every status, the ones no device has too. filteredCount = the devices in the statuses of the filter.
+    public OsUpdateDeviceFilters toOsUpdateDeviceFilters(List<OsUpdateDeviceStatusCount> statusCounts,
+                                                         OsUpdateDeviceFilter osUpdateDeviceFilter,
+                                                         long notManageableDeviceCount) {
+        Map<OsUpdateDeviceStatus, Long> deviceCountByStatus = new EnumMap<>(OsUpdateDeviceStatus.class);
+        statusCounts.forEach(
+                statusCount -> deviceCountByStatus.put(statusCount.getStatus(), statusCount.getDeviceCount()));
+        List<OsUpdateFilterOption> statuses = Arrays.stream(OsUpdateDeviceStatus.values())
+                .map(status -> toFilterOption(status.name(), deviceCountByStatus.get(status)))
+                .toList();
+        List<OsUpdateDeviceStatus> requestedStatuses = osUpdateDeviceFilter.getStatuses();
+        List<OsUpdateDeviceStatus> filteredStatuses = isEmpty(requestedStatuses)
+                ? Arrays.asList(OsUpdateDeviceStatus.values())
+                : requestedStatuses;
+        long filteredDeviceCount = filteredStatuses.stream()
+                .distinct()
+                .mapToLong(status -> deviceCountByStatus.getOrDefault(status, 0L))
+                .sum();
+        return OsUpdateDeviceFilters.builder()
+                .statuses(statuses)
+                .filteredCount(Math.toIntExact(filteredDeviceCount))
+                .notManageableDeviceCount(Math.toIntExact(notManageableDeviceCount))
                 .build();
     }
 

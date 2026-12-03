@@ -22,6 +22,15 @@ import java.time.Instant;
         name = "tenant_machine_identifier",
         def = "{'tenantId': 1, 'machineId': 1, 'identifier': 1}",
         unique = true)
+@CompoundIndex(
+        name = "tenant_platform_identifier_pending",
+        def = "{'tenantId': 1, 'platform': 1, 'identifier': 1, 'pendingSince': -1, '_id': -1}")
+@CompoundIndex(
+        name = "tenant_platform_identifier_installed",
+        def = "{'tenantId': 1, 'platform': 1, 'identifier': 1, 'installedAt': -1, '_id': -1}")
+@CompoundIndex(
+        name = "tenant_platform_identifier_status",
+        def = "{'tenantId': 1, 'platform': 1, 'identifier': 1, 'status': 1, 'organizationId': 1}")
 public class OsUpdateDevice implements TenantScoped {
 
     @Id

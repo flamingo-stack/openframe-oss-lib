@@ -118,15 +118,28 @@ class OsUpdatesReadIT extends BaseMongoIntegrationTest {
             }
             """;
     private static final String DEVICES = """
-            query($osUpdateId: ID!, $status: OsUpdateDeviceStatus!, $organizationIds: [String!], $first: Int,
+            query($osUpdateId: ID!, $filter: OsUpdateDeviceFilterInput, $sort: SortInput, $first: Int,
                   $after: String) {
-              osUpdateDevices(osUpdateId: $osUpdateId, status: $status, organizationIds: $organizationIds,
-                  first: $first, after: $after) {
-                edges { cursor node { machineId status discoveredAt installedAt machine { machineId hostname } } }
+              osUpdateDevices(osUpdateId: $osUpdateId, filter: $filter, sort: $sort, first: $first, after: $after) {
+                edges { cursor node { machineId status pendingSince installedAt lastInstallFailedAt
+                  lastInstallErrorCode lastScanAt machine { machineId hostname } } }
                 pageInfo { hasNextPage hasPreviousPage startCursor endCursor }
               }
             }
             """;
+    private static final String DEVICE_FILTERS = """
+            query($osUpdateId: ID!, $filter: OsUpdateDeviceFilterInput) {
+              osUpdateDeviceFilters(osUpdateId: $osUpdateId, filter: $filter) {
+                statuses { value count }
+                filteredCount
+                notManageableDeviceCount
+              }
+            }
+            """;
+    private static final List<String> EVERY_STATUS = null;
+    private static final List<String> EVERY_ORGANIZATION = null;
+    private static final Map<String, Object> DEFAULT_SORT = null;
+    private static final String ERROR_CODE = "0x80070002";
 
     @Autowired
     private DgsQueryExecutor queryExecutor;
@@ -155,14 +168,17 @@ class OsUpdatesReadIT extends BaseMongoIntegrationTest {
         stateCollection().deleteMany(new Document());
         pendingCollection().deleteMany(new Document());
         historyCollection().deleteMany(new Document());
+        osUpdateDeviceCollection().deleteMany(new Document());
         osUpdateCollection().deleteMany(new Document());
 
         Stream.of(WIN_1, WIN_NOT_MANAGEABLE, WIN_2, WIN_4, MAC_1).forEach(machineId -> machines().insertOne(
                 machine(machineId, TENANT_ID, ORGANIZATION_ID_BY_MACHINE_ID.get(machineId))));
         machines().insertOne(machine(OTHER_TENANT_MACHINE, OTHER_TENANT_ID,
                 ORGANIZATION_ID_BY_MACHINE_ID.get(OTHER_TENANT_MACHINE)));
-        stateCollection().insertOne(state(WIN_1, TENANT_ID, "MANAGEABLE"));
-        stateCollection().insertOne(state(WIN_NOT_MANAGEABLE, TENANT_ID, "NOT_MANAGEABLE"));
+        stateCollection().insertOne(state(WIN_1, TENANT_ID, "MANAGEABLE")
+                .append("organizationId", ORG_A).append("lastScanAt", date(MIDDLE_SEEN)));
+        stateCollection().insertOne(state(WIN_NOT_MANAGEABLE, TENANT_ID, "NOT_MANAGEABLE")
+                .append("organizationId", ORG_A));
         stateCollection().insertOne(state(OTHER_TENANT_MACHINE, OTHER_TENANT_ID, "MANAGEABLE"));
 
         cumulativeId = saveOsUpdate(cumulative(TENANT_ID));
@@ -188,6 +204,19 @@ class OsUpdatesReadIT extends BaseMongoIntegrationTest {
                 historyEntry(WIN_NOT_MANAGEABLE, TENANT_ID, CUMULATIVE, LATER_INSTALL, "UNINSTALL", "SUCCEEDED"),
                 historyEntry(GONE, TENANT_ID, CUMULATIVE, EARLIEST_INSTALL, "INSTALL", "SUCCEEDED"),
                 historyEntry(OTHER_TENANT_MACHINE, OTHER_TENANT_ID, CUMULATIVE, LATER_INSTALL, "INSTALL", "SUCCEEDED")));
+        osUpdateDeviceCollection().insertMany(List.of(
+                osUpdateDevice(WIN_2, TENANT_ID, CUMULATIVE, "FAILED")
+                        .append("pendingSince", date(NEWEST_SEEN))
+                        .append("lastInstallFailedAt", date(LATER_INSTALL))
+                        .append("lastInstallErrorCode", ERROR_CODE),
+                osUpdateDevice(WIN_1, TENANT_ID, CUMULATIVE, "RESTART_PENDING")
+                        .append("pendingSince", date(MIDDLE_SEEN))
+                        .append("installedAt", date(LATER_INSTALL)),
+                osUpdateDevice(WIN_4, TENANT_ID, CUMULATIVE, "INSTALLED").append("installedAt", date(EARLIER_INSTALL)),
+                osUpdateDevice(GONE, TENANT_ID, CUMULATIVE, "INSTALLED").append("installedAt", date(EARLIEST_INSTALL)),
+                osUpdateDevice(WIN_1, TENANT_ID, DRIVER, "NOT_INSTALLED").append("pendingSince", date(MIDDLE_SEEN)),
+                osUpdateDevice(OTHER_TENANT_MACHINE, OTHER_TENANT_ID, CUMULATIVE, "NOT_INSTALLED")
+                        .append("pendingSince", date(NEWEST_SEEN))));
         clearInvocations(osUpdateService);
     }
 
@@ -404,120 +433,160 @@ class OsUpdatesReadIT extends BaseMongoIntegrationTest {
     }
 
     @Test
-    void osUpdateDevices_pending_newestDiscoveredFirst_withoutTheDeviceThatIsNotManageable_machineResolved() {
+    void osUpdateDevices_everyStatus_pendingNewestFirstThenTheInstalledOnes_eachWithItsValuesAndMachine() {
         // setup
+        Map<String, Object> goneMachine = null;
 
         // execution
-        Page page = devices(cumulativeId, "PENDING", null, null);
+        Page page = devices(cumulativeId, EVERY_STATUS, EVERY_ORGANIZATION, DEFAULT_SORT, null, null);
 
         // verifications
         assertThat(page.nodes())
                 .extracting(node -> node.get("machineId"), node -> node.get("status"),
-                        node -> node.get("discoveredAt"), node -> node.get("installedAt"))
+                        node -> node.get("pendingSince"), node -> node.get("installedAt"))
                 .containsExactly(
-                        tuple(WIN_2, "PENDING", NEWEST_SEEN, null),
-                        tuple(WIN_1, "PENDING", MIDDLE_SEEN, null));
+                        tuple(WIN_2, "FAILED", NEWEST_SEEN, null),
+                        tuple(WIN_1, "RESTART_PENDING", MIDDLE_SEEN, LATER_INSTALL),
+                        tuple(GONE, "INSTALLED", null, EARLIEST_INSTALL),
+                        tuple(WIN_4, "INSTALLED", null, EARLIER_INSTALL));
         assertThat(page.nodes())
-                .extracting(node -> node.get("machine"))
+                .extracting(node -> node.get("lastInstallFailedAt"), node -> node.get("lastInstallErrorCode"),
+                        node -> node.get("lastScanAt"))
                 .containsExactly(
-                        Map.of("machineId", WIN_2, "hostname", "host-" + WIN_2),
-                        Map.of("machineId", WIN_1, "hostname", "host-" + WIN_1));
+                        tuple(LATER_INSTALL, ERROR_CODE, null),
+                        tuple(null, null, MIDDLE_SEEN),
+                        tuple(null, null, null),
+                        tuple(null, null, null));
+        assertThat(page.nodes().get(0).get("machine")).isEqualTo(Map.of("machineId", WIN_2, "hostname", "host-" + WIN_2));
+        assertThat(page.nodes().get(2).get("machine")).isEqualTo(goneMachine);
         assertThat(page.hasNextPage()).isFalse();
     }
 
     @Test
-    void osUpdateDevices_pendingInPagesOfOne_everyDeviceOnce() {
+    void osUpdateDevices_inPagesOfOne_everyDeviceOnceAcrossTheRowsWithAndWithoutTheSortValue() {
         // setup
+        List<String> machineIds = new ArrayList<>();
+        String after = null;
+        boolean hasNextPage = true;
 
         // execution
-        Page firstPage = devices(cumulativeId, "PENDING", 1, null);
-        Page secondPage = devices(cumulativeId, "PENDING", 1, firstPage.endCursor());
+        while (hasNextPage) {
+            Page page = devices(cumulativeId, EVERY_STATUS, EVERY_ORGANIZATION, DEFAULT_SORT, 1, after);
+            machineIds.addAll(machineIds(page));
+            after = page.endCursor();
+            hasNextPage = page.hasNextPage();
+        }
 
         // verifications
-        assertThat(machineIds(firstPage)).containsExactly(WIN_2);
-        assertThat(firstPage.hasNextPage()).isTrue();
-        assertThat(machineIds(secondPage)).containsExactly(WIN_1);
-        assertThat(secondPage.hasNextPage()).isFalse();
-        assertThat(secondPage.hasPreviousPage()).isTrue();
+        assertThat(machineIds).containsExactly(WIN_2, WIN_1, GONE, WIN_4);
     }
 
     @Test
-    void osUpdateDevices_installed_oneRowPerDeviceWithItsLatestSuccessfulInstall_latestInstalledFirst() {
+    void osUpdateDevices_sortedByInstallTime_installedDevicesInThatOrderThenTheOnesNeverInstalled() {
         // setup
+        Map<String, Object> oldestInstalledFirst = Map.of("field", "installedAt", "direction", "ASC");
+        Map<String, Object> latestInstalledFirst = Map.of("field", "installedAt", "direction", "DESC");
 
         // execution
-        Page page = devices(cumulativeId, "INSTALLED", null, null);
+        Page ascending = devices(cumulativeId, EVERY_STATUS, EVERY_ORGANIZATION, oldestInstalledFirst, null, null);
+        Page descending = devices(cumulativeId, EVERY_STATUS, EVERY_ORGANIZATION, latestInstalledFirst, null, null);
 
         // verifications
-        assertThat(page.nodes())
-                .extracting(node -> node.get("machineId"), node -> node.get("status"),
-                        node -> node.get("installedAt"), node -> node.get("discoveredAt"))
-                .containsExactly(
-                        tuple(WIN_1, "INSTALLED", LATER_INSTALL, null),
-                        tuple(WIN_4, "INSTALLED", EARLIER_INSTALL, null),
-                        tuple(GONE, "INSTALLED", EARLIEST_INSTALL, null));
-        assertThat(page.nodes().getLast()).as("a device no longer in the tenant").containsEntry("machine", null);
-        assertThat(page.nodes().getFirst())
-                .containsEntry("machine", Map.of("machineId", WIN_1, "hostname", "host-" + WIN_1));
+        assertThat(machineIds(ascending)).containsExactly(GONE, WIN_4, WIN_1, WIN_2);
+        assertThat(machineIds(descending)).containsExactly(WIN_1, WIN_4, GONE, WIN_2);
     }
 
     @Test
-    void osUpdateDevices_installedInPagesOfTwo_everyDeviceOnce() {
+    void osUpdateDevices_someStatuses_onlyTheDevicesInThem() {
         // setup
 
         // execution
-        Page firstPage = devices(cumulativeId, "INSTALLED", 2, null);
-        Page secondPage = devices(cumulativeId, "INSTALLED", 2, firstPage.endCursor());
+        Page failedOrInstalled = devices(
+                cumulativeId, List.of("FAILED", "INSTALLED"), EVERY_ORGANIZATION, DEFAULT_SORT, null, null);
+        Page notInstalled = devices(cumulativeId, List.of("NOT_INSTALLED"), EVERY_ORGANIZATION, DEFAULT_SORT, null, null);
 
         // verifications
-        assertThat(machineIds(firstPage)).containsExactly(WIN_1, WIN_4);
-        assertThat(firstPage.hasNextPage()).isTrue();
-        assertThat(machineIds(secondPage)).containsExactly(GONE);
-        assertThat(secondPage.hasNextPage()).isFalse();
+        assertThat(machineIds(failedOrInstalled)).containsExactly(WIN_2, GONE, WIN_4);
+        assertThat(machineIds(notInstalled)).isEmpty();
     }
 
     @Test
-    void osUpdateDevices_updateNobodyInstalledAndMacUpdate_emptyInstalledPages() {
+    void osUpdateDevices_organizations_onlyTheirDevices_noneForAnOrganizationWithoutDevices_allForAnEmptyList() {
         // setup
 
         // execution
-        Page installedDriver = devices(driverId, "INSTALLED", null, null);
-        Page installedSafari = devices(safariId, "INSTALLED", null, null);
-        Page pendingSafari = devices(safariId, "PENDING", null, null);
+        Page ofOrgA = devices(cumulativeId, EVERY_STATUS, List.of(ORG_A), DEFAULT_SORT, null, null);
+        Page ofOrgB = devices(cumulativeId, EVERY_STATUS, List.of(ORG_B), DEFAULT_SORT, null, null);
+        Page ofNoDevices = devices(cumulativeId, EVERY_STATUS, List.of(ORG_WITHOUT_DEVICES), DEFAULT_SORT, null, null);
+        Page ofEmptyList = devices(cumulativeId, EVERY_STATUS, List.of(), DEFAULT_SORT, null, null);
 
         // verifications
-        assertThat(installedDriver.nodes()).isEmpty();
-        assertThat(installedSafari.nodes()).isEmpty();
-        assertThat(machineIds(pendingSafari)).containsExactly(MAC_1);
+        assertThat(machineIds(ofOrgA)).containsExactly(WIN_1);
+        assertThat(machineIds(ofOrgB)).containsExactly(WIN_2, WIN_4);
+        assertThat(machineIds(ofNoDevices)).isEmpty();
+        assertThat(machineIds(ofEmptyList)).containsExactly(WIN_2, WIN_1, GONE, WIN_4);
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"PENDING", "INSTALLED"})
-    void osUpdateDevices_idTheTenantDoesNotHave_answersOsUpdateNotFound(String status) {
+    @Test
+    void osUpdateDevices_updateOfAnotherPlatformOrOnNoDevice_onlyItsOwnRows() {
         // setup
-        Map<String, Object> unknown = Map.of("osUpdateId", UNKNOWN_ID, "status", status);
-        Map<String, Object> ofAnotherTenant = Map.of("osUpdateId", otherTenantCumulativeId, "status", status);
+
+        // execution
+        Page ofDriver = devices(driverId, EVERY_STATUS, EVERY_ORGANIZATION, DEFAULT_SORT, null, null);
+        Page ofSafari = devices(safariId, EVERY_STATUS, EVERY_ORGANIZATION, DEFAULT_SORT, null, null);
+
+        // verifications
+        assertThat(machineIds(ofDriver)).containsExactly(WIN_1);
+        assertThat(machineIds(ofSafari)).isEmpty();
+    }
+
+    @Test
+    void osUpdateDevices_idTheTenantDoesNotHave_answersOsUpdateNotFound() {
+        // setup
+        Map<String, Object> unknown = Map.of("osUpdateId", UNKNOWN_ID);
+        Map<String, Object> ofAnotherTenant = Map.of("osUpdateId", otherTenantCumulativeId);
 
         // execution
         ExecutionResult unknownResult = queryExecutor.execute(DEVICES, unknown);
         ExecutionResult otherTenantResult = queryExecutor.execute(DEVICES, ofAnotherTenant);
+        ExecutionResult unknownFiltersResult = queryExecutor.execute(DEVICE_FILTERS, unknown);
 
         // verifications
         assertOsUpdateNotFound(unknownResult);
         assertOsUpdateNotFound(otherTenantResult);
+        assertOsUpdateNotFound(unknownFiltersResult);
     }
 
     @Test
-    void osUpdateDevices_withoutAStatus_refusedByTheSchema() {
+    void osUpdateDeviceFilters_everyDevice_everyStatusWithItsCount_theFilteredCountAndTheDevicesWeCannotManage() {
         // setup
-        String withoutStatus = "query($osUpdateId: ID!) { osUpdateDevices(osUpdateId: $osUpdateId) { pageInfo { hasNextPage } } }";
 
         // execution
-        ExecutionResult result = queryExecutor.execute(withoutStatus, Map.of("osUpdateId", cumulativeId));
+        Map<String, Object> filters = deviceFilters(cumulativeId, EVERY_STATUS, EVERY_ORGANIZATION);
 
         // verifications
-        assertThat(result.getErrors()).extracting(GraphQLError::getMessage)
-                .singleElement().asString().contains("status");
+        assertThat(list(filters.get("statuses")))
+                .extracting(option -> option.get("value"), option -> option.get("count"))
+                .containsExactly(
+                        tuple("NOT_INSTALLED", 0), tuple("FAILED", 1), tuple("RESTART_PENDING", 1),
+                        tuple("INSTALLED", 2));
+        assertThat(filters).containsEntry("filteredCount", 4).containsEntry("notManageableDeviceCount", 1);
+    }
+
+    @Test
+    void osUpdateDeviceFilters_statusesAndAnOrganization_optionsOfTheOrganizationAndTheCountOfThoseStatuses() {
+        // setup
+
+        // execution
+        Map<String, Object> filtersOfOrgB = deviceFilters(cumulativeId, List.of("FAILED"), List.of(ORG_B));
+
+        // verifications
+        assertThat(list(filtersOfOrgB.get("statuses")))
+                .extracting(option -> option.get("value"), option -> option.get("count"))
+                .containsExactly(
+                        tuple("NOT_INSTALLED", 0), tuple("FAILED", 1), tuple("RESTART_PENDING", 0),
+                        tuple("INSTALLED", 1));
+        assertThat(filtersOfOrgB).containsEntry("filteredCount", 1).containsEntry("notManageableDeviceCount", 0);
     }
 
     @Test
@@ -597,49 +666,6 @@ class OsUpdatesReadIT extends BaseMongoIntegrationTest {
         assertThat(firstPage.hasNextPage()).isTrue();
         assertThat(identifiers(secondPage)).containsExactly(DRIVER);
         assertThat(secondPage.hasNextPage()).isFalse();
-    }
-
-    @Test
-    void osUpdateDevices_oneOrganization_onlyItsDevices() {
-        // setup
-
-        // execution
-        Page pendingOfOrgB = devices(cumulativeId, "PENDING", List.of(ORG_B), null, null);
-        Page installedOfOrgA = devices(cumulativeId, "INSTALLED", List.of(ORG_A), null, null);
-        Page installedOfOrgBInPagesOfOne = devices(cumulativeId, "INSTALLED", List.of(ORG_B), 1, null);
-
-        // verifications
-        assertThat(machineIds(pendingOfOrgB)).containsExactly(WIN_2);
-        assertThat(machineIds(installedOfOrgA)).containsExactly(WIN_1);
-        assertThat(machineIds(installedOfOrgBInPagesOfOne)).containsExactly(WIN_4);
-        assertThat(installedOfOrgBInPagesOfOne.hasNextPage()).isFalse();
-    }
-
-    @Test
-    void osUpdateDevices_organizationWithoutDevices_noDevice() {
-        // setup
-        List<String> withoutDevices = List.of(ORG_WITHOUT_DEVICES);
-
-        // execution
-        Page pending = devices(cumulativeId, "PENDING", withoutDevices, null, null);
-        Page installed = devices(cumulativeId, "INSTALLED", withoutDevices, null, null);
-
-        // verifications
-        assertThat(pending.nodes()).isEmpty();
-        assertThat(installed.nodes()).isEmpty();
-    }
-
-    @Test
-    void osUpdateDevices_emptyOrganizationList_everyDevice() {
-        // setup
-
-        // execution
-        Page pending = devices(cumulativeId, "PENDING", List.of(), null, null);
-        Page installed = devices(cumulativeId, "INSTALLED", List.of(), null, null);
-
-        // verifications
-        assertThat(machineIds(pending)).containsExactly(WIN_2, WIN_1);
-        assertThat(machineIds(installed)).containsExactly(WIN_1, WIN_4, GONE);
     }
 
     @Test
@@ -867,19 +893,29 @@ class OsUpdatesReadIT extends BaseMongoIntegrationTest {
         return map(data(OS_UPDATE, Map.of("id", id)).get("osUpdate"));
     }
 
-    private Page devices(String osUpdateId, String status, Integer first, String after) {
-        return devices(osUpdateId, status, null, first, after);
-    }
-
-    private Page devices(String osUpdateId, String status, List<String> organizationIds, Integer first,
-                         String after) {
+    private Page devices(String osUpdateId, List<String> statuses, List<String> organizationIds,
+                         Map<String, Object> sort, Integer first, String after) {
         Map<String, Object> variables = new HashMap<>();
         variables.put("osUpdateId", osUpdateId);
-        variables.put("status", status);
-        variables.put("organizationIds", organizationIds);
+        variables.put("filter", deviceFilter(statuses, organizationIds));
+        variables.put("sort", sort);
         variables.put("first", first);
         variables.put("after", after);
         return page(data(DEVICES, variables).get("osUpdateDevices"));
+    }
+
+    private Map<String, Object> deviceFilters(String osUpdateId, List<String> statuses, List<String> organizationIds) {
+        Map<String, Object> variables = new HashMap<>();
+        variables.put("osUpdateId", osUpdateId);
+        variables.put("filter", deviceFilter(statuses, organizationIds));
+        return map(data(DEVICE_FILTERS, variables).get("osUpdateDeviceFilters"));
+    }
+
+    private static Map<String, Object> deviceFilter(List<String> statuses, List<String> organizationIds) {
+        Map<String, Object> filter = new HashMap<>();
+        filter.put("statuses", statuses);
+        filter.put("organizationIds", organizationIds);
+        return filter;
     }
 
     private Map<String, Object> data(String query, Map<String, Object> variables) {
@@ -944,6 +980,15 @@ class OsUpdatesReadIT extends BaseMongoIntegrationTest {
                 .append("manageability", new Document("state", manageabilityState).append("reasons", List.of()))
                 .append("version", 0L)
                 .append("receivedAt", date(NEWEST_SEEN));
+    }
+
+    private static Document osUpdateDevice(String machineId, String tenantId, String identifier, String status) {
+        return new Document("tenantId", tenantId)
+                .append("machineId", machineId)
+                .append("organizationId", ORGANIZATION_ID_BY_MACHINE_ID.get(machineId))
+                .append("platform", "WINDOWS")
+                .append("identifier", identifier)
+                .append("status", status);
     }
 
     private static Document osUpdate(String tenantId, String platform, String identifier, String displayName,
@@ -1027,5 +1072,9 @@ class OsUpdatesReadIT extends BaseMongoIntegrationTest {
 
     private MongoCollection<Document> historyCollection() {
         return mongoTemplate.getCollection("device_os_update_history");
+    }
+
+    private MongoCollection<Document> osUpdateDeviceCollection() {
+        return mongoTemplate.getCollection("os_update_devices");
     }
 }

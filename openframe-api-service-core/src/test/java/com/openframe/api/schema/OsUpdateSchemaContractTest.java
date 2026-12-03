@@ -1,6 +1,5 @@
 package com.openframe.api.schema;
 
-import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceStatus;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateSeverityFilter;
 import com.openframe.data.document.rmm.osupdate.MacosUpdatePresence;
 import com.openframe.data.document.rmm.osupdate.OsPatchState;
@@ -8,6 +7,7 @@ import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsRebootPending;
 import com.openframe.data.document.rmm.osupdate.OsUpdateAuthorization;
 import com.openframe.data.document.rmm.osupdate.OsUpdateClassification;
+import com.openframe.data.document.rmm.osupdate.OsUpdateDeviceStatus;
 import com.openframe.data.document.rmm.osupdate.OsUpdateIncidentSeverity;
 import com.openframe.data.document.rmm.osupdate.OsUpdateInstallResult;
 import com.openframe.data.document.rmm.osupdate.OsUpdateListConfidence;
@@ -146,7 +146,7 @@ class OsUpdateSchemaContractTest {
     }
 
     @Test
-    void osUpdateDevices_forwardPagedConnectionOfTheDevicesOfOneRequiredStatus() {
+    void osUpdateDevices_forwardPagedConnectionOfTheDevicesWithAFilterAndASort() {
         // setup
 
         // execution
@@ -155,8 +155,10 @@ class OsUpdateSchemaContractTest {
         // verifications
         assertThat(query).as("Query.osUpdateDevices").isPresent();
         assertThat(arguments(query.get())).containsExactlyInAnyOrderEntriesOf(Map.of(
-                "osUpdateId", "ID!", "status", "OsUpdateDeviceStatus!", "organizationIds", "[String!]", "first", "Int",
+                "osUpdateId", "ID!", "filter", "OsUpdateDeviceFilterInput", "sort", "SortInput", "first", "Int",
                 "after", "String"));
+        assertThat(inputFields("OsUpdateDeviceFilterInput")).containsExactlyInAnyOrderEntriesOf(Map.of(
+                "statuses", "[OsUpdateDeviceStatus!]", "organizationIds", "[String!]"));
         assertThat(print(query.get().getType())).isEqualTo("OsUpdateDeviceConnection!");
         assertThat(fields("OsUpdateDeviceConnection")).containsExactlyInAnyOrderEntriesOf(
                 Map.of("edges", "[OsUpdateDeviceEdge!]!", "pageInfo", "PageInfo!"));
@@ -165,9 +167,30 @@ class OsUpdateSchemaContractTest {
         assertThat(fields("OsUpdateDevice")).containsExactlyInAnyOrderEntriesOf(Map.of(
                 "machineId", "String!",
                 "status", "OsUpdateDeviceStatus!",
-                "discoveredAt", "Instant",
+                "pendingSince", "Instant",
                 "installedAt", "Instant",
+                "lastInstallFailedAt", "Instant",
+                "lastInstallErrorCode", "String",
+                "lastScanAt", "Instant",
                 "machine", "Machine"));
+    }
+
+    @Test
+    void osUpdateDeviceFilters_optionsOfTheSameFilterAsTheDeviceList() {
+        // setup
+
+        // execution
+        Optional<FieldDefinition> query = queryField("osUpdateDeviceFilters");
+
+        // verifications
+        assertThat(query).as("Query.osUpdateDeviceFilters").isPresent();
+        assertThat(arguments(query.get())).containsExactlyInAnyOrderEntriesOf(
+                Map.of("osUpdateId", "ID!", "filter", "OsUpdateDeviceFilterInput"));
+        assertThat(print(query.get().getType())).isEqualTo("OsUpdateDeviceFilters!");
+        assertThat(fields("OsUpdateDeviceFilters")).containsExactlyInAnyOrderEntriesOf(Map.of(
+                "statuses", "[OsUpdateFilterOption!]!",
+                "filteredCount", "Int!",
+                "notManageableDeviceCount", "Int!"));
     }
 
     @Test

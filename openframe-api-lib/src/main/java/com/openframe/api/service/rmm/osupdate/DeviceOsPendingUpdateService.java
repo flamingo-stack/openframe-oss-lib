@@ -1,10 +1,7 @@
 package com.openframe.api.service.rmm.osupdate;
 
 import com.openframe.api.dto.rmm.osupdate.DeviceOsPendingUpdateResponse;
-import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceResponse;
-import com.openframe.api.dto.shared.CursorCodec;
 import com.openframe.api.mapper.DeviceOsResponseMapper;
-import com.openframe.api.mapper.OsUpdateResponseMapper;
 import com.openframe.api.service.device.DeviceService;
 import com.openframe.data.document.rmm.osupdate.DeviceOsPendingUpdate;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
@@ -37,7 +34,6 @@ public class DeviceOsPendingUpdateService {
     private final DeviceOsStateService deviceOsStateService;
     private final DeviceService deviceService;
     private final DeviceOsResponseMapper deviceOsResponseMapper;
-    private final OsUpdateResponseMapper osUpdateResponseMapper;
     private final TenantIdProvider tenantIdProvider;
 
     // Updates of a device we cannot manage are not shown as pending: nobody can act on them from here.
@@ -79,18 +75,6 @@ public class DeviceOsPendingUpdateService {
                 machineIds, tenantIdProvider.getTenantId());
     }
 
-    // Devices we cannot manage are not listed. scopeMachineIds null = every device.
-    public List<OsUpdateDeviceResponse> listOsUpdateDevices(OsUpdate osUpdate, List<String> scopeMachineIds,
-                                                            String cursor, int limit) {
-        List<String> notManageableMachineIds = deviceOsStateService.listNotManageableMachineIds();
-        List<DeviceOsPendingUpdate> pendingUpdates = deviceOsPendingUpdateRepository.findDevicePage(
-                tenantIdProvider.getTenantId(), osUpdate.getPlatform(), osUpdate.getIdentifier(),
-                notManageableMachineIds, scopeMachineIds, cursor, limit);
-        return pendingUpdates.stream()
-                .map(this::toOsUpdateDeviceResponse)
-                .toList();
-    }
-
     // All pending updates of one device are of its one platform.
     private Map<String, OsUpdate> findOsUpdatesByIdentifier(List<DeviceOsPendingUpdate> pendingUpdates) {
         if (pendingUpdates.isEmpty()) {
@@ -104,10 +88,5 @@ public class DeviceOsPendingUpdateService {
                 tenantIdProvider.getTenantId(), platform, identifiers);
         return osUpdates.stream()
                 .collect(Collectors.toMap(OsUpdate::getIdentifier, Function.identity()));
-    }
-
-    private OsUpdateDeviceResponse toOsUpdateDeviceResponse(DeviceOsPendingUpdate pendingUpdate) {
-        String rawCursor = deviceOsPendingUpdateRepository.encodeDeviceCursor(pendingUpdate);
-        return osUpdateResponseMapper.toPendingDeviceResponse(pendingUpdate, CursorCodec.encode(rawCursor));
     }
 }

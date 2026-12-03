@@ -2,16 +2,13 @@ package com.openframe.api.service.rmm.osupdate;
 
 import com.openframe.api.dto.GenericQueryResult;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateHistoryEntryResponse;
-import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceResponse;
 import com.openframe.api.dto.shared.CursorCodec;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.mapper.DeviceOsResponseMapper;
-import com.openframe.api.mapper.OsUpdateResponseMapper;
 import com.openframe.api.service.device.DeviceService;
 import com.openframe.api.service.shared.CursorPageAssembler;
 import com.openframe.data.document.rmm.osupdate.DeviceOsUpdateHistoryEntry;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsUpdateHistoryRepository;
-import com.openframe.data.repository.rmm.osupdate.InstalledOsUpdateDevice;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceCount;
 import com.openframe.data.service.TenantIdProvider;
 import lombok.RequiredArgsConstructor;
@@ -30,7 +27,6 @@ public class DeviceOsUpdateHistoryService {
     private final DeviceService deviceService;
     private final CursorPageAssembler cursorPageAssembler;
     private final DeviceOsResponseMapper deviceOsResponseMapper;
-    private final OsUpdateResponseMapper osUpdateResponseMapper;
     private final TenantIdProvider tenantIdProvider;
 
     public GenericQueryResult<DeviceOsUpdateHistoryEntryResponse> listUpdateHistory(
@@ -59,23 +55,8 @@ public class DeviceOsUpdateHistoryService {
                 machineIds, tenantIdProvider.getTenantId());
     }
 
-    // One row per device: its latest successful install. scopeMachineIds null = every device.
-    public List<OsUpdateDeviceResponse> listOsUpdateDevices(String identifier, List<String> scopeMachineIds,
-                                                            String cursor, int limit) {
-        List<InstalledOsUpdateDevice> installedDevices = deviceOsUpdateHistoryRepository.findInstalledDevicePage(
-                tenantIdProvider.getTenantId(), identifier, scopeMachineIds, cursor, limit);
-        return installedDevices.stream()
-                .map(this::toOsUpdateDeviceResponse)
-                .toList();
-    }
-
     private DeviceOsUpdateHistoryEntryResponse toResponse(DeviceOsUpdateHistoryEntry historyEntry) {
         String rawCursor = deviceOsUpdateHistoryRepository.encodeCursor(historyEntry);
         return deviceOsResponseMapper.toResponse(historyEntry, CursorCodec.encode(rawCursor));
-    }
-
-    private OsUpdateDeviceResponse toOsUpdateDeviceResponse(InstalledOsUpdateDevice installedDevice) {
-        String rawCursor = deviceOsUpdateHistoryRepository.encodeInstalledDeviceCursor(installedDevice);
-        return osUpdateResponseMapper.toInstalledDeviceResponse(installedDevice, CursorCodec.encode(rawCursor));
     }
 }
