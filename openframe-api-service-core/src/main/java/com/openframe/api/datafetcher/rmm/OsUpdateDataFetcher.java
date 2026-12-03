@@ -11,8 +11,9 @@ import com.openframe.api.dto.GenericEdge;
 import com.openframe.api.dto.GenericQueryResult;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceCounts;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceScope;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceFilterInput;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceFilters;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceResponse;
-import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceStatus;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateFilterInput;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateFilters;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateResponse;
@@ -22,13 +23,13 @@ import com.openframe.api.mapper.OsUpdateGraphQLMapper;
 import com.openframe.api.service.rmm.osupdate.OsUpdateDeviceService;
 import com.openframe.api.service.rmm.osupdate.OsUpdateService;
 import com.openframe.data.document.device.Machine;
+import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceFilter;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateFilter;
 import graphql.execution.DataFetcherResult;
 import lombok.RequiredArgsConstructor;
 import org.dataloader.DataLoader;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 
-import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -46,13 +47,12 @@ public class OsUpdateDataFetcher {
     private final OsUpdateGraphQLMapper osUpdateGraphQLMapper;
 
     @DgsQuery
-    // The devices of the organizations are read once and go down as the local context to the device counts.
+    // The organizations of the filter go down as the local context to the device counts.
     public DataFetcherResult<GenericConnection<GenericEdge<OsUpdateResponse>>> osUpdates(
             @InputArgument OsUpdateFilterInput filter, @InputArgument SortInput sort,
             @InputArgument Integer first, @InputArgument String after) {
         OsUpdateFilter osUpdateFilter = osUpdateGraphQLMapper.toOsUpdateFilter(filter);
-        List<String> organizationIds = osUpdateGraphQLMapper.toOrganizationIds(filter);
-        OsUpdateDeviceScope osUpdateDeviceScope = osUpdateService.findDeviceScope(organizationIds);
+        OsUpdateDeviceScope osUpdateDeviceScope = osUpdateGraphQLMapper.toOsUpdateDeviceScope(filter);
         CursorPaginationCriteria pagination = osUpdateGraphQLMapper.toCursorPaginationCriteria(first, after);
         GenericQueryResult<OsUpdateResponse> osUpdates =
                 osUpdateService.listOsUpdates(osUpdateFilter, osUpdateDeviceScope, sort, pagination);
@@ -65,8 +65,7 @@ public class OsUpdateDataFetcher {
     @DgsQuery
     public OsUpdateFilters osUpdateFilters(@InputArgument OsUpdateFilterInput filter) {
         OsUpdateFilter osUpdateFilter = osUpdateGraphQLMapper.toOsUpdateFilter(filter);
-        List<String> organizationIds = osUpdateGraphQLMapper.toOrganizationIds(filter);
-        OsUpdateDeviceScope osUpdateDeviceScope = osUpdateService.findDeviceScope(organizationIds);
+        OsUpdateDeviceScope osUpdateDeviceScope = osUpdateGraphQLMapper.toOsUpdateDeviceScope(filter);
         return osUpdateService.getOsUpdateFilters(osUpdateFilter, osUpdateDeviceScope);
     }
 
@@ -78,12 +77,20 @@ public class OsUpdateDataFetcher {
 
     @DgsQuery
     public GenericConnection<GenericEdge<OsUpdateDeviceResponse>> osUpdateDevices(
-            @InputArgument String osUpdateId, @InputArgument OsUpdateDeviceStatus status,
-            @InputArgument List<String> organizationIds, @InputArgument Integer first, @InputArgument String after) {
+            @InputArgument String osUpdateId, @InputArgument OsUpdateDeviceFilterInput filter,
+            @InputArgument SortInput sort, @InputArgument Integer first, @InputArgument String after) {
+        OsUpdateDeviceFilter osUpdateDeviceFilter = osUpdateGraphQLMapper.toOsUpdateDeviceFilter(filter);
         CursorPaginationCriteria pagination = osUpdateGraphQLMapper.toCursorPaginationCriteria(first, after);
         GenericQueryResult<OsUpdateDeviceResponse> devices =
-                osUpdateDeviceService.listDevices(osUpdateId, status, organizationIds, pagination);
+                osUpdateDeviceService.listDevices(osUpdateId, osUpdateDeviceFilter, sort, pagination);
         return osUpdateGraphQLMapper.toDeviceConnection(devices);
+    }
+
+    @DgsQuery
+    public OsUpdateDeviceFilters osUpdateDeviceFilters(@InputArgument String osUpdateId,
+                                                       @InputArgument OsUpdateDeviceFilterInput filter) {
+        OsUpdateDeviceFilter osUpdateDeviceFilter = osUpdateGraphQLMapper.toOsUpdateDeviceFilter(filter);
+        return osUpdateDeviceService.getDeviceFilters(osUpdateId, osUpdateDeviceFilter);
     }
 
     @DgsData(parentType = "OsUpdate", field = "pendingDeviceCount")

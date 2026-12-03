@@ -26,7 +26,7 @@ ui-kit/src/styles/
 ├── ods-responsive-tokens.css  # Breakpoints, fluid font-size clamps
 ├── dark_theme.tokens.json     # Source of truth for dark primitives (1:1 with ods-colors.css)
 ├── light_theme.tokens.json    # Source of truth for light primitives
-├── fonts.css                  # THE font loader: self-hosted Azeret Mono + DM Sans (@font-face), all apps
+├── fonts.css                  # THE font loader: self-hosted Red Hat Display + DM Sans + Azeret Mono (@font-face), all apps
 ├── fonts/                     # The woff2 files it serves (SIL OFL 1.1, licenses included)
 ├── vendor-react-easy-crop.css # Vendor override for react-easy-crop
 ├── vendor-react-scroll.css    # Vendor override for react-scroll
@@ -220,8 +220,9 @@ All typography is driven by CSS variables defined in `ods-design-tokens.css`. Bo
 
 ```css
 /* Font families */
---font-family-heading: "Azeret Mono", "SF Mono", Monaco, …, monospace;
+--font-family-heading: "Red Hat Display", -apple-system, …, sans-serif;
 --font-family-body:    "DM Sans", -apple-system, BlinkMacSystemFont, …, sans-serif;
+--font-family-mono:    "Azeret Mono", "SF Mono", Monaco, …, monospace;
 
 /* Per-heading family overrides */
 --font-h1-family: var(--font-family-heading);
@@ -238,7 +239,7 @@ Tailwind `fontFamily` references the variables, not raw names:
 // tailwind.config.ts
 fontFamily: {
   sans:    ["var(--font-family-body)"],
-  mono:    ["var(--font-family-heading)"],
+  mono:    ["var(--font-family-mono)"],
   body:    ["var(--font-family-body)"],
   heading: ["var(--font-family-heading)"],
 }
@@ -381,7 +382,7 @@ You're importing both the umbrella (`@flamingo/ui-kit/styles`) and individual OD
 
 - The legacy `ods-dynamic-theming.css` and `ods-fluid-typography.css` have been folded into `ods-colors.css` and `ods-responsive-tokens.css` respectively — drop those imports if you still reference them.
 - Previous releases conflated *platform* and *theme* (e.g. "openframe = dark only"). Theme is now a **per-user** choice that exists independently of platform; both axes compose. If you previously branched layout on platform to imply theme, switch to reading `useTheme()`.
-- Hardcoded `"DM Sans"` / `"Azeret Mono"` references should become `var(--font-family-body)` / `var(--font-family-heading)`.
+- Hardcoded family names (`"DM Sans"`, `"Red Hat Display"`, `"Azeret Mono"`) should become `var(--font-family-body)` / `var(--font-family-heading)` / `var(--font-family-mono)`.
 
 ## Contributing
 

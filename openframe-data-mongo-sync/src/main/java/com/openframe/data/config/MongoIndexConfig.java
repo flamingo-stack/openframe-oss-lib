@@ -2,6 +2,8 @@ package com.openframe.data.config;
 
 import com.openframe.data.document.audit.AuditEvent;
 import com.openframe.data.document.rmm.osupdate.DeviceOsUpdateHistoryEntry;
+import com.openframe.data.document.rmm.osupdate.OsUpdateDevice;
+import com.openframe.data.document.rmm.osupdate.OsUpdateDeviceStatus;
 import com.openframe.data.document.rmm.script.ScriptStatus;
 import com.openframe.data.repository.knowledgebase.CustomKnowledgeBaseItemRepositoryImpl;
 import lombok.extern.slf4j.Slf4j;
@@ -102,6 +104,15 @@ public class MongoIndexConfig implements SmartLifecycle {
                                     .named("audit_events_ttl"));
 
         ensureTtlIndex(DeviceOsUpdateHistoryEntry.class, "device_os_update_history_ttl", "installedAt", DeviceOsUpdateHistoryEntry.RETENTION);
+        // WARNING: only installed rows expire: a row still pending keeps its install time while the device waits
+        // for a restart.
+        Criteria installed = Criteria.where("status").is(OsUpdateDeviceStatus.INSTALLED.name());
+        PartialIndexFilter installedOnly = PartialIndexFilter.of(installed);
+        Index osUpdateDevicesTtl = new Index().on("installedAt", Sort.Direction.ASC)
+                .expire(DeviceOsUpdateHistoryEntry.RETENTION)
+                .named("os_update_devices_ttl")
+                .partial(installedOnly);
+        ensureTtlIndex(OsUpdateDevice.class, osUpdateDevicesTtl, "os_update_devices_ttl", DeviceOsUpdateHistoryEntry.RETENTION);
 
         // Drop stale 'name' unique index from tags collection (legacy schema)
         dropStaleIndex("tags", "name");
@@ -179,11 +190,15 @@ public class MongoIndexConfig implements SmartLifecycle {
     }
 
     private void ensureTtlIndex(Class<?> documentClass, String indexName, String field, Duration retention) {
+        Index ttlIndex = new Index().on(field, Sort.Direction.ASC).expire(retention).named(indexName);
+        ensureTtlIndex(documentClass, ttlIndex, indexName, retention);
+    }
+
+    private void ensureTtlIndex(Class<?> documentClass, Index ttlIndex, String indexName, Duration retention) {
         Optional<IndexInfo> existingIndex = mongoTemplate.indexOps(documentClass).getIndexInfo().stream()
                 .filter(indexInfo -> indexName.equals(indexInfo.getName()))
                 .findFirst();
         if (existingIndex.isEmpty()) {
-            Index ttlIndex = new Index().on(field, Sort.Direction.ASC).expire(retention).named(indexName);
             mongoTemplate.indexOps(documentClass).createIndex(ttlIndex);
             return;
         }

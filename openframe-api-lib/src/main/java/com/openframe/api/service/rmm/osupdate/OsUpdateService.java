@@ -11,14 +11,14 @@ import com.openframe.api.dto.shared.SortDirection;
 import com.openframe.api.dto.shared.SortInput;
 import com.openframe.api.exception.OsUpdateNotFoundException;
 import com.openframe.api.mapper.OsUpdateResponseMapper;
-import com.openframe.api.service.device.DeviceService;
 import com.openframe.api.service.shared.CursorPageAssembler;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
-import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceCount;
+import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceRepository;
+import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceStatusCount;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateFilter;
+import com.openframe.data.repository.rmm.osupdate.OsUpdateIdentifiersOfPlatform;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateOptionCount;
-import com.openframe.data.repository.rmm.osupdate.OsUpdatePendingDeviceCount;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateSort;
 import com.openframe.data.service.TenantIdProvider;
@@ -27,14 +27,12 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
 import java.util.Collection;
-import java.util.EnumMap;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.stream.Collectors;
 
 import static org.apache.commons.lang3.StringUtils.isBlank;
@@ -48,21 +46,12 @@ import static org.springframework.util.CollectionUtils.isEmpty;
 public class OsUpdateService {
 
     private final OsUpdateRepository osUpdateRepository;
-    private final DeviceOsPendingUpdateService deviceOsPendingUpdateService;
-    private final DeviceOsUpdateHistoryService deviceOsUpdateHistoryService;
-    private final DeviceService deviceService;
+    private final OsUpdateDeviceRepository osUpdateDeviceRepository;
     private final CursorPageAssembler cursorPageAssembler;
     private final OsUpdateResponseMapper osUpdateResponseMapper;
     private final TenantIdProvider tenantIdProvider;
 
-    // Empty organizations = every device.
-    public OsUpdateDeviceScope findDeviceScope(List<String> organizationIds) {
-        return isEmpty(organizationIds)
-                ? OsUpdateDeviceScope.EVERY_DEVICE
-                : new OsUpdateDeviceScope(deviceService.findDeviceIdsOfOrganizations(organizationIds));
-    }
-
-    // A scope of some devices: only the updates pending on or installed by them.
+    // A scope of some organizations: only the updates pending on or installed by their devices.
     public GenericQueryResult<OsUpdateResponse> listOsUpdates(OsUpdateFilter osUpdateFilter,
                                                               OsUpdateDeviceScope osUpdateDeviceScope,
                                                               SortInput sortInput,
@@ -101,27 +90,41 @@ public class OsUpdateService {
         return osUpdate.orElseThrow(() -> new OsUpdateNotFoundException("OS update not found: " + osUpdateId));
     }
 
-    // Pending: devices that list the update now, without the devices we cannot manage. Installed: devices whose
-    // stored history has a successful install of it. Failed: pending devices whose latest install of it failed or
-    // was aborted. Only Windows reports a history. Only the devices of the scope are counted.
+    // The device rows of the updates (os_update_devices) per status: pending = NOT_INSTALLED, FAILED and
+    // RESTART_PENDING, failed = FAILED, installed = INSTALLED. Only the devices of the scope are counted.
     public Map<String, OsUpdateDeviceCounts> countDevices(Collection<String> osUpdateIds,
                                                           OsUpdateDeviceScope osUpdateDeviceScope) {
-        List<OsUpdate> osUpdates = osUpdateRepository.findByTenantIdAndIdIn(tenantIdProvider.getTenantId(), osUpdateIds);
+        String tenantId = tenantIdProvider.getTenantId();
+        List<OsUpdate> osUpdates = osUpdateRepository.findByTenantIdAndIdIn(tenantId, osUpdateIds);
         if (osUpdates.isEmpty()) {
             return Map.of();
         }
-        List<String> scopeMachineIds = osUpdateDeviceScope.getMachineIds();
+        List<String> organizationIds = osUpdateDeviceScope.getOrganizationIds();
         Map<OsPlatform, List<OsUpdate>> osUpdatesByPlatform = osUpdates.stream()
                 .collect(Collectors.groupingBy(OsUpdate::getPlatform));
         Map<String, OsUpdateDeviceCounts> deviceCountsByOsUpdateId = new HashMap<>();
-        osUpdatesByPlatform.forEach((platform, platformOsUpdates) -> deviceCountsByOsUpdateId.putAll(
-                countDevicesOfPlatform(platform, platformOsUpdates, scopeMachineIds)));
+        osUpdatesByPlatform.forEach((platform, platformOsUpdates) -> {
+            Map<String, OsUpdateDeviceCounts> deviceCountsOfPlatform =
+                    countDevicesOfPlatform(platform, platformOsUpdates, organizationIds);
+            deviceCountsByOsUpdateId.putAll(deviceCountsOfPlatform);
+        });
         return deviceCountsByOsUpdateId;
     }
 
+    // An identifier names one update within one platform. Organizations null or empty = every organization.
+    // A status no device of an update has is absent.
+    public List<OsUpdateDeviceStatusCount> countDevicesByStatus(OsPlatform platform, Collection<String> identifiers,
+                                                                List<String> organizationIds) {
+        String tenantId = tenantIdProvider.getTenantId();
+        if (isEmpty(organizationIds)) {
+            return osUpdateDeviceRepository.countDevicesByIdentifierAndStatus(tenantId, platform, identifiers);
+        }
+        return osUpdateDeviceRepository.countDevicesByIdentifierAndStatusInOrganizations(
+                tenantId, platform, identifiers, organizationIds);
+    }
+
     private OsUpdateFilter toScopedFilter(OsUpdateFilter osUpdateFilter, OsUpdateDeviceScope osUpdateDeviceScope) {
-        List<String> scopeMachineIds = osUpdateDeviceScope.getMachineIds();
-        Collection<String> osUpdateIdsOfScope = findOsUpdateIdsOfScope(osUpdateFilter, scopeMachineIds);
+        Collection<String> osUpdateIdsOfScope = findOsUpdateIdsOfScope(osUpdateFilter, osUpdateDeviceScope);
         return osUpdateFilter.toBuilder()
                 .osUpdateIds(osUpdateIdsOfScope)
                 .build();
@@ -141,63 +144,50 @@ public class OsUpdateService {
     }
 
     // Null = every update.
-    private Collection<String> findOsUpdateIdsOfScope(OsUpdateFilter osUpdateFilter, List<String> scopeMachineIds) {
-        return scopeMachineIds == null ? osUpdateFilter.getOsUpdateIds() : findOsUpdateIdsOfMachines(scopeMachineIds);
-    }
-
-    // An identifier names one update within one platform; only Windows reports a history.
-    private List<String> findOsUpdateIdsOfMachines(List<String> machineIds) {
-        String tenantId = tenantIdProvider.getTenantId();
-        Map<OsPlatform, Set<String>> identifiersByPlatform = new EnumMap<>(OsPlatform.class);
-        deviceOsPendingUpdateService.listIdentifiersByPlatform(machineIds)
-                .forEach(identifiersOfPlatform -> identifiersByPlatform
-                        .computeIfAbsent(identifiersOfPlatform.getPlatform(), platform -> new HashSet<>())
-                        .addAll(identifiersOfPlatform.getIdentifiers()));
-        List<String> installedIdentifiers = deviceOsUpdateHistoryService.listInstalledIdentifiers(machineIds);
-        if (!installedIdentifiers.isEmpty()) {
-            identifiersByPlatform.computeIfAbsent(OsPlatform.WINDOWS, platform -> new HashSet<>())
-                    .addAll(installedIdentifiers);
-        }
-        return identifiersByPlatform.entrySet().stream()
-                .flatMap(platformIdentifiers -> osUpdateRepository.findByTenantIdAndPlatformAndIdentifierIn(
-                        tenantId, platformIdentifiers.getKey(), platformIdentifiers.getValue()).stream())
-                .map(OsUpdate::getId)
-                .toList();
+    private Collection<String> findOsUpdateIdsOfScope(OsUpdateFilter osUpdateFilter,
+                                                      OsUpdateDeviceScope osUpdateDeviceScope) {
+        List<String> organizationIds = osUpdateDeviceScope.getOrganizationIds();
+        return isEmpty(organizationIds)
+                ? osUpdateFilter.getOsUpdateIds()
+                : findOsUpdateIdsOfOrganizations(organizationIds);
     }
 
     // An identifier names one update within one platform.
+    private List<String> findOsUpdateIdsOfOrganizations(List<String> organizationIds) {
+        String tenantId = tenantIdProvider.getTenantId();
+        List<OsUpdateIdentifiersOfPlatform> identifiersOfPlatforms =
+                osUpdateDeviceRepository.findIdentifiersByPlatformInOrganizations(tenantId, organizationIds);
+        List<String> osUpdateIds = new ArrayList<>();
+        for (OsUpdateIdentifiersOfPlatform identifiersOfPlatform : identifiersOfPlatforms) {
+            OsPlatform platform = identifiersOfPlatform.getPlatform();
+            List<String> identifiers = identifiersOfPlatform.getIdentifiers();
+            List<OsUpdate> osUpdatesOfPlatform =
+                    osUpdateRepository.findByTenantIdAndPlatformAndIdentifierIn(tenantId, platform, identifiers);
+            osUpdatesOfPlatform.stream()
+                    .map(OsUpdate::getId)
+                    .forEach(osUpdateIds::add);
+        }
+        return osUpdateIds;
+    }
+
     private Map<String, OsUpdateDeviceCounts> countDevicesOfPlatform(OsPlatform platform, List<OsUpdate> osUpdates,
-                                                                     List<String> scopeMachineIds) {
+                                                                     List<String> organizationIds) {
         List<String> identifiers = osUpdates.stream()
                 .map(OsUpdate::getIdentifier)
                 .toList();
-        List<OsUpdatePendingDeviceCount> pendingDeviceCounts =
-                deviceOsPendingUpdateService.countDevicesByIdentifier(platform, identifiers, scopeMachineIds);
-        List<OsUpdateDeviceCount> installedDeviceCounts = platform == OsPlatform.WINDOWS
-                ? deviceOsUpdateHistoryService.countInstalledDevicesByIdentifier(identifiers, scopeMachineIds)
-                : List.of();
-        Map<String, Integer> pendingByIdentifier = pendingDeviceCounts.stream()
-                .collect(Collectors.toMap(
-                        OsUpdatePendingDeviceCount::getIdentifier,
-                        pendingDeviceCount -> Math.toIntExact(pendingDeviceCount.getDeviceCount())));
-        Map<String, Integer> failedByIdentifier = pendingDeviceCounts.stream()
-                .collect(Collectors.toMap(
-                        OsUpdatePendingDeviceCount::getIdentifier,
-                        pendingDeviceCount -> Math.toIntExact(pendingDeviceCount.getFailedDeviceCount())));
-        Map<String, Integer> installedByIdentifier = toCountByIdentifier(installedDeviceCounts);
-        return osUpdates.stream()
-                .collect(Collectors.toMap(OsUpdate::getId, osUpdate -> OsUpdateDeviceCounts.builder()
-                        .pendingDeviceCount(pendingByIdentifier.getOrDefault(osUpdate.getIdentifier(), 0))
-                        .installedDeviceCount(installedByIdentifier.getOrDefault(osUpdate.getIdentifier(), 0))
-                        .failedDeviceCount(failedByIdentifier.getOrDefault(osUpdate.getIdentifier(), 0))
-                        .build()));
-    }
-
-    private static Map<String, Integer> toCountByIdentifier(List<OsUpdateDeviceCount> deviceCounts) {
-        return deviceCounts.stream()
-                .collect(Collectors.toMap(
-                        OsUpdateDeviceCount::getIdentifier,
-                        deviceCount -> Math.toIntExact(deviceCount.getDeviceCount())));
+        List<OsUpdateDeviceStatusCount> statusCounts = countDevicesByStatus(platform, identifiers, organizationIds);
+        Map<String, List<OsUpdateDeviceStatusCount>> statusCountsByIdentifier = statusCounts.stream()
+                .collect(Collectors.groupingBy(OsUpdateDeviceStatusCount::getIdentifier));
+        Map<String, OsUpdateDeviceCounts> deviceCountsByOsUpdateId = new HashMap<>();
+        for (OsUpdate osUpdate : osUpdates) {
+            String identifier = osUpdate.getIdentifier();
+            List<OsUpdateDeviceStatusCount> statusCountsOfUpdate =
+                    statusCountsByIdentifier.getOrDefault(identifier, List.of());
+            OsUpdateDeviceCounts deviceCounts = osUpdateResponseMapper.toOsUpdateDeviceCounts(statusCountsOfUpdate);
+            String osUpdateId = osUpdate.getId();
+            deviceCountsByOsUpdateId.put(osUpdateId, deviceCounts);
+        }
+        return deviceCountsByOsUpdateId;
     }
 
     private OsUpdateResponse toResponse(OsUpdate osUpdate, OsUpdateSort osUpdateSort) {
