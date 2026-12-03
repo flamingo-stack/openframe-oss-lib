@@ -13,6 +13,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.Instant;
 import java.util.HashSet;
@@ -155,6 +156,23 @@ class ClientOwnerScopeTest {
 
         // verifications
         assertThat(allowed).isFalse();
+    }
+
+    @Test
+    void allows_emailTicketWithRequesterWithoutAccountId_false() {
+        // setup
+        TicketRequester storedRequester = requester(ACCOUNT_ID);
+        ReflectionTestUtils.setField(storedRequester, "accountId", null);
+        Ticket ticket = emailTicket(storedRequester, "org-b", ASSIGNED_AT.plusSeconds(60));
+        ClientOwnerScope withoutAccounts = new ClientOwnerScope("machine-1", "org-b", ASSIGNED_AT, Set.of());
+
+        // execution
+        boolean allowedWithAccounts = LINKED_UNDER_ORG_B.allows(ticket);
+        boolean allowedWithoutAccounts = withoutAccounts.allows(ticket);
+
+        // verifications
+        assertThat(allowedWithAccounts).isFalse();
+        assertThat(allowedWithoutAccounts).isFalse();
     }
 
     @Test
