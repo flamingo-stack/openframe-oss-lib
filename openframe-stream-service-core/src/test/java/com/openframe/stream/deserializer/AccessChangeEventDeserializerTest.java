@@ -20,6 +20,7 @@ import tools.jackson.databind.node.NullNode;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -140,6 +141,21 @@ class AccessChangeEventDeserializerTest {
         // verifications
         assertThat(result.getMessage())
                 .isEqualTo("Linked Google Workspace account to Rhea Patel (created by the sync)");
+    }
+
+    @Test
+    void deserialize_profileCreatedWithoutSystem_messageSaysADirectory() {
+        // setup
+        after.put("action", "PROFILE_CREATED").remove(List.of("evidence", "system"));
+        CommonDebeziumMessage message = message(after);
+
+        // execution
+        DeserializedDebeziumMessage result = deserializer.deserialize(message, MessageType.ACCESS_CHANGE_EVENT);
+
+        // verifications
+        assertThat(result)
+                .returns(UnifiedEventType.IDENTITY_PROFILE_CREATED, DeserializedDebeziumMessage::getUnifiedEventType)
+                .returns("Created profile for Rhea Patel from a directory", DeserializedDebeziumMessage::getMessage);
     }
 
     @Test

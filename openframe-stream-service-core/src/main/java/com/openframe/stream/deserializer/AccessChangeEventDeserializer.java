@@ -20,7 +20,8 @@ import java.time.format.DateTimeParseException;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
+
+import static org.apache.commons.lang3.StringUtils.isBlank;
 
 @Slf4j
 @Component
@@ -72,6 +73,7 @@ public class AccessChangeEventDeserializer implements KafkaMessageDeserializer {
     private static final String PROFILE_UPDATED_MESSAGE = "Updated profile of %s";
     private static final String PROFILE_FIELDS_UPDATED_MESSAGE = "Updated profile of %s (%s)";
     private static final String CONTACT_REMOVED_MESSAGE = "Removed contact %s";
+    private static final String UNNAMED_SYSTEM = "a directory";
     private static final String UNKNOWN_ACTION_MESSAGE = "Access change %s for %s";
     private static final String FIELD_SEPARATOR = ",";
     private static final String FIELD_LABEL_SEPARATOR = ", ";
@@ -188,7 +190,7 @@ public class AccessChangeEventDeserializer implements KafkaMessageDeserializer {
     private static String systemName(JsonNode after) {
         String systemCode = text(after, FIELD_SYSTEM);
         if (systemCode == null) {
-            return null;
+            return UNNAMED_SYSTEM;
         }
         return SYSTEM_NAMES.getOrDefault(systemCode, systemCode);
     }
@@ -200,15 +202,16 @@ public class AccessChangeEventDeserializer implements KafkaMessageDeserializer {
 
     private static String profileUpdatedMessage(JsonNode after, String person) {
         String changedFields = text(after, FIELD_CHANGED_FIELDS);
-        if (changedFields == null || changedFields.isBlank()) {
+        if (isBlank(changedFields)) {
             return PROFILE_UPDATED_MESSAGE.formatted(person);
         }
         String[] fieldNames = changedFields.split(FIELD_SEPARATOR);
-        String labels = Arrays.stream(fieldNames)
+        List<String> labels = Arrays.stream(fieldNames)
                 .map(String::trim)
                 .map(AccessChangeEventDeserializer::fieldLabel)
-                .collect(Collectors.joining(FIELD_LABEL_SEPARATOR));
-        return PROFILE_FIELDS_UPDATED_MESSAGE.formatted(person, labels);
+                .toList();
+        String namedFields = String.join(FIELD_LABEL_SEPARATOR, labels);
+        return PROFILE_FIELDS_UPDATED_MESSAGE.formatted(person, namedFields);
     }
 
     private static String fieldLabel(String field) {
