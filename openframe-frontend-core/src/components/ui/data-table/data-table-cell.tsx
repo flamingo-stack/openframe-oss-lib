@@ -35,8 +35,8 @@ export interface DataTableCellProps {
   moreTags?: string[];
   /**
    * The cell's second line, under the main text: a detail, a time, an email, a reason. Muted, one line, cut with an
-   * ellipsis when the column is narrow, its full value in a tooltip; the column states `meta.gridSecondLine` so the
-   * table's rows are tall enough for two lines (64px). A cell with no main text (a tag alone) never stacks: its
+   * ellipsis when the column is narrow, its full value in a tooltip; the column states `meta.gridSecondLine`. Both
+   * lines fit the 48px row (`text-h4` over `text-h6`). A cell with no main text (a tag alone) never stacks: its
    * secondary text is a short value beside the tag on the same line ("85", "1 hour ago"), as a lozenge's metric is.
    */
   secondary?: string;

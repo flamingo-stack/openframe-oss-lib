@@ -71,7 +71,7 @@ function DataTableGridRowSkeleton({ layout, ...props }: { layout: GridLayout; [k
     // Decoration: the table's own status line says it is loading.
     <div aria-hidden="true" {...loadingItemProps(props)} className={GRID_ROW_CLASS}>
       {layout.columns.map(column => (
-        <div key={column.id} className={gridCellClass(column, 'body', layout.twoLine)} style={gridCellStyle(column)}>
+        <div key={column.id} className={gridCellClass(column, 'body')} style={gridCellStyle(column)}>
           {column.kind === 'data' &&
             (column.secondLine ? (
               <span className="flex min-w-0 flex-1 flex-col justify-center">
@@ -136,13 +136,7 @@ function DataTableGridRowImpl<T>({
   // The first data column leads with the row's chevron when the table's rows open (`rowTree`).
   const firstDataId = layout.columns.find(column => column.kind === 'data')?.id;
   const cells = layout.columns.map(column => (
-    <GridCell
-      key={column.id}
-      column={column}
-      cell={cellsById.get(column.id)}
-      leading={column.id === firstDataId}
-      twoLine={layout.twoLine}
-    />
+    <GridCell key={column.id} column={column} cell={cellsById.get(column.id)} leading={column.id === firstDataId} />
   ));
 
   const rowClassName = cn(GRID_ROW_CLASS, 'group/gridrow text-inherit no-underline');
@@ -210,15 +204,12 @@ function GridCell<T>({
   column,
   cell,
   leading,
-  twoLine,
 }: {
   column: GridColumn;
   cell: Cell<T, unknown> | undefined;
   leading?: boolean;
-  /** The table has two-line cells: its body rows are 64px. */
-  twoLine: boolean;
 }) {
-  const className = gridCellClass(column, 'body', twoLine);
+  const className = gridCellClass(column, 'body');
   const style = gridCellStyle(column);
   if (!cell || column.kind === 'filler') return <div className={className} style={style} />;
 
