@@ -6,7 +6,6 @@ import com.openframe.core.exception.ValidationException;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsUpdateIncidentSettings;
-import com.openframe.data.document.rmm.osupdate.OsUpdateInstallWindow;
 import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
@@ -14,12 +13,10 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.util.CollectionUtils;
 
-import java.time.DayOfWeek;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Component
@@ -32,8 +29,6 @@ public class OsUpdatePolicyValidator {
     private static final long MAX_RESTART_DEADLINE_SECONDS = 2_592_000;
     private static final int MIN_RESTART_COUNTDOWN_SECONDS = 60;
     private static final int MAX_RESTART_COUNTDOWN_SECONDS = 1_800;
-    private static final int MAX_DAYS_AFTER_RELEASE = 365;
-    private static final Pattern TIME_OF_DAY = Pattern.compile("([01]\\d|2[0-3]):[0-5]\\d");
 
     private final OsUpdatePolicyDeviceChecker osUpdatePolicyDeviceChecker;
 
@@ -47,8 +42,6 @@ public class OsUpdatePolicyValidator {
         List<ValidationException.FieldError> fieldErrors = new ArrayList<>();
         validateName(osUpdatePolicyInput, fieldErrors);
         validateRestart(osUpdatePolicyInput, fieldErrors);
-        validateInstallWindow(osUpdatePolicyInput.getInstallWindow(), fieldErrors);
-        validateDaysAfterRelease(osUpdatePolicyInput, fieldErrors);
         validateIncidentSettings(osUpdatePolicyInput.getIncidentSettings(), fieldErrors);
         validateMachineIds(osUpdatePolicyInput, fieldErrors);
         throwIfNotValid(fieldErrors);
@@ -122,44 +115,6 @@ public class OsUpdatePolicyValidator {
                 || restartCountdownSeconds > MAX_RESTART_COUNTDOWN_SECONDS) {
             fieldErrors.add(new ValidationException.FieldError(
                     "restartCountdownSeconds", "must be from 60 (1 minute) up to 1800 (30 minutes)"));
-        }
-    }
-
-    private void validateInstallWindow(OsUpdateInstallWindow osUpdateInstallWindow,
-                                       List<ValidationException.FieldError> fieldErrors) {
-        if (osUpdateInstallWindow == null) {
-            return;
-        }
-        if (CollectionUtils.isEmpty(osUpdateInstallWindow.getDaysOfWeek())) {
-            fieldErrors.add(new ValidationException.FieldError("installWindow.daysOfWeek", "must not be empty"));
-        } else if (hasRepeatedDay(osUpdateInstallWindow)) {
-            fieldErrors.add(new ValidationException.FieldError(
-                    "installWindow.daysOfWeek", "must not list a day twice"));
-        }
-        if (isNotTimeOfDay(osUpdateInstallWindow.getFromTime())) {
-            fieldErrors.add(new ValidationException.FieldError("installWindow.fromTime", "must be a time as HH:mm"));
-        }
-        if (isNotTimeOfDay(osUpdateInstallWindow.getToTime())) {
-            fieldErrors.add(new ValidationException.FieldError("installWindow.toTime", "must be a time as HH:mm"));
-        } else if (osUpdateInstallWindow.getToTime().equals(osUpdateInstallWindow.getFromTime())) {
-            fieldErrors.add(new ValidationException.FieldError("installWindow.toTime", "must differ from fromTime"));
-        }
-    }
-
-    private boolean hasRepeatedDay(OsUpdateInstallWindow osUpdateInstallWindow) {
-        List<DayOfWeek> daysOfWeek = osUpdateInstallWindow.getDaysOfWeek();
-        return daysOfWeek.stream().distinct().count() < daysOfWeek.size();
-    }
-
-    private boolean isNotTimeOfDay(String time) {
-        return time == null || !TIME_OF_DAY.matcher(time).matches();
-    }
-
-    private void validateDaysAfterRelease(OsUpdatePolicyInput osUpdatePolicyInput,
-                                          List<ValidationException.FieldError> fieldErrors) {
-        int daysAfterRelease = osUpdatePolicyInput.getDaysAfterRelease();
-        if (daysAfterRelease < 0 || daysAfterRelease > MAX_DAYS_AFTER_RELEASE) {
-            fieldErrors.add(new ValidationException.FieldError("daysAfterRelease", "must be from 0 up to 365"));
         }
     }
 

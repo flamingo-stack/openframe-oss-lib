@@ -39,7 +39,6 @@ import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.time.DayOfWeek;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -395,9 +394,6 @@ class OsUpdateSchemaContractTest {
         expected.put("enabled", "Boolean!");
         expected.put("restartDeadlineSeconds", "Long");
         expected.put("restartCountdownSeconds", "Int");
-        expected.put("installWindow", "OsUpdateInstallWindow");
-        expected.put("daysAfterRelease", "Int!");
-        expected.put("securityOnly", "Boolean!");
         expected.put("incidentSettings", "OsUpdateIncidentSettings!");
         expected.put("machineIds", "[String!]!");
         expected.put("createdAt", "Instant!");
@@ -407,21 +403,14 @@ class OsUpdateSchemaContractTest {
         expectedInput.put("enabled", "Boolean!");
         expectedInput.put("restartDeadlineSeconds", "Long");
         expectedInput.put("restartCountdownSeconds", "Int");
-        expectedInput.put("installWindow", "OsUpdateInstallWindowInput");
-        expectedInput.put("daysAfterRelease", "Int!");
-        expectedInput.put("securityOnly", "Boolean!");
         expectedInput.put("incidentSettings", "OsUpdateIncidentSettingsInput");
         expectedInput.put("machineIds", "[String!]!");
-        Map<String, String> expectedWindow = Map.of(
-                "daysOfWeek", "[DayOfWeek!]!", "fromTime", "String!", "toTime", "String!");
         Map<String, String> expectedIncidentSettings = Map.of(
                 "createIncident", "Boolean!", "severity", "OsUpdateIncidentSeverity", "createTicket", "Boolean!");
 
         // execution, verifications
         assertThat(fields("OsUpdatePolicy")).containsExactlyInAnyOrderEntriesOf(expected);
         assertThat(inputFields("OsUpdatePolicyInput")).containsExactlyInAnyOrderEntriesOf(expectedInput);
-        assertThat(fields("OsUpdateInstallWindow")).containsExactlyInAnyOrderEntriesOf(expectedWindow);
-        assertThat(inputFields("OsUpdateInstallWindowInput")).containsExactlyInAnyOrderEntriesOf(expectedWindow);
         assertThat(fields("OsUpdateIncidentSettings")).containsExactlyInAnyOrderEntriesOf(expectedIncidentSettings);
         assertThat(inputFields("OsUpdateIncidentSettingsInput"))
                 .containsExactlyInAnyOrderEntriesOf(expectedIncidentSettings);
@@ -486,7 +475,6 @@ class OsUpdateSchemaContractTest {
                 Arguments.of("OsUpdateType", OsUpdateType.class),
                 Arguments.of("OsUpdateClassification", OsUpdateClassification.class),
                 Arguments.of("OsUpdateDeviceStatus", OsUpdateDeviceStatus.class),
-                Arguments.of("DayOfWeek", DayOfWeek.class),
                 Arguments.of("OsUpdateIncidentSeverity", OsUpdateIncidentSeverity.class));
     }
 
