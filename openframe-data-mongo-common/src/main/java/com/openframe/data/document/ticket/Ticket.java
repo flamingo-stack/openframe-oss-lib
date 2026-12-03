@@ -36,7 +36,8 @@ import java.time.Instant;
         @CompoundIndex(name = "tenant_creation_source", def = "{'tenantId': 1, 'creationSource': 1}"),
         // Rule 3 of the inbound email pipeline's Match: the email tickets of a sender with a normalised subject.
         @CompoundIndex(name = "tenant_email_sender_subject",
-                def = "{'tenantId': 1, 'emailOrigin.senderAddress': 1, 'emailOrigin.subjectKey': 1}")
+                def = "{'tenantId': 1, 'emailOrigin.senderAddress': 1, 'emailOrigin.subjectKey': 1}"),
+        @CompoundIndex(name = "tenant_requester_account", def = "{'tenantId': 1, 'requester.accountId': 1}")
 })
 public class Ticket implements TenantScoped {
     @Id
