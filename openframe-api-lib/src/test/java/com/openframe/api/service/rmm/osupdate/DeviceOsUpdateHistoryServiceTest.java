@@ -11,7 +11,6 @@ import com.openframe.api.service.device.DeviceService;
 import com.openframe.api.service.shared.CursorPageAssembler;
 import com.openframe.data.document.rmm.osupdate.DeviceOsUpdateHistoryEntry;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsUpdateHistoryRepository;
-import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceCount;
 import com.openframe.data.service.TenantIdProvider;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -38,8 +37,6 @@ class DeviceOsUpdateHistoryServiceTest {
 
     private static final String TENANT_ID = "tenant-1";
     private static final String MACHINE_ID = "machine-1";
-    private static final String IDENTIFIER = "a1b2c3d4-0000-4444-8888-99aabbccddee:201";
-    private static final List<String> EVERY_DEVICE = null;
     private static final Instant NEWEST = Instant.parse("2026-11-20T09:14:03.120Z");
     private static final Instant OLDER = Instant.parse("2026-11-18T07:02:11Z");
     private static final Instant OLDEST = Instant.parse("2026-10-15T03:12:44Z");
@@ -151,42 +148,6 @@ class DeviceOsUpdateHistoryServiceTest {
         // verifications
         assertThat(ex.getMessage()).isEqualTo("Device not found: " + MACHINE_ID);
         verifyNoInteractions(deviceOsUpdateHistoryRepository);
-    }
-
-    @Test
-    void countInstalledDevicesByIdentifier_everyDeviceOrAScope_countOfTheMatchingQuery() {
-        // setup
-        List<OsUpdateDeviceCount> ofAll = List.of(new OsUpdateDeviceCount(IDENTIFIER, 3));
-        List<OsUpdateDeviceCount> ofScope = List.of(new OsUpdateDeviceCount(IDENTIFIER, 1));
-        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
-        when(deviceOsUpdateHistoryRepository.countInstalledDevicesByIdentifier(List.of(IDENTIFIER), TENANT_ID))
-                .thenReturn(ofAll);
-        when(deviceOsUpdateHistoryRepository.countInstalledDevicesByIdentifierOnMachines(
-                List.of(IDENTIFIER), List.of(MACHINE_ID), TENANT_ID)).thenReturn(ofScope);
-
-        // execution
-        List<OsUpdateDeviceCount> everyDevice =
-                deviceOsUpdateHistoryService.countInstalledDevicesByIdentifier(List.of(IDENTIFIER), EVERY_DEVICE);
-        List<OsUpdateDeviceCount> scoped =
-                deviceOsUpdateHistoryService.countInstalledDevicesByIdentifier(List.of(IDENTIFIER), List.of(MACHINE_ID));
-
-        // verifications
-        assertThat(everyDevice).isSameAs(ofAll);
-        assertThat(scoped).isSameAs(ofScope);
-    }
-
-    @Test
-    void listInstalledIdentifiers_machines_identifiersTheyInstalled() {
-        // setup
-        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
-        when(deviceOsUpdateHistoryRepository.findInstalledIdentifiersOnMachines(List.of(MACHINE_ID), TENANT_ID))
-                .thenReturn(List.of(IDENTIFIER));
-
-        // execution
-        List<String> identifiers = deviceOsUpdateHistoryService.listInstalledIdentifiers(List.of(MACHINE_ID));
-
-        // verifications
-        assertThat(identifiers).containsExactly(IDENTIFIER);
     }
 
     private void stubHistoryResponses() {

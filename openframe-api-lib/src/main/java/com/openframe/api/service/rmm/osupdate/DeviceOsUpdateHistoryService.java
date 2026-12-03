@@ -9,7 +9,6 @@ import com.openframe.api.service.device.DeviceService;
 import com.openframe.api.service.shared.CursorPageAssembler;
 import com.openframe.data.document.rmm.osupdate.DeviceOsUpdateHistoryEntry;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsUpdateHistoryRepository;
-import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceCount;
 import com.openframe.data.service.TenantIdProvider;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -38,21 +37,6 @@ public class DeviceOsUpdateHistoryService {
                 normalizedPagination.getLimit() + 1);
         return cursorPageAssembler.toPage(fetchedEntries, normalizedPagination, this::toResponse,
                 DeviceOsUpdateHistoryEntryResponse::getCursor);
-    }
-
-    // A device that installed an update more than once is counted once. scopeMachineIds null = every device.
-    public List<OsUpdateDeviceCount> countInstalledDevicesByIdentifier(List<String> identifiers,
-                                                                       List<String> scopeMachineIds) {
-        String tenantId = tenantIdProvider.getTenantId();
-        return scopeMachineIds == null
-                ? deviceOsUpdateHistoryRepository.countInstalledDevicesByIdentifier(identifiers, tenantId)
-                : deviceOsUpdateHistoryRepository.countInstalledDevicesByIdentifierOnMachines(
-                        identifiers, scopeMachineIds, tenantId);
-    }
-
-    public List<String> listInstalledIdentifiers(List<String> machineIds) {
-        return deviceOsUpdateHistoryRepository.findInstalledIdentifiersOnMachines(
-                machineIds, tenantIdProvider.getTenantId());
     }
 
     private DeviceOsUpdateHistoryEntryResponse toResponse(DeviceOsUpdateHistoryEntry historyEntry) {

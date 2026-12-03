@@ -119,21 +119,6 @@ class DeviceOsStateServiceTest {
         assertThat(notManageable).isFalse();
     }
 
-    @Test
-    void listNotManageableMachineIds_statesInThatState_theirMachineIds() {
-        // setup
-        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
-        when(deviceOsStateRepository.findByTenantIdAndManageabilityState(
-                TENANT_ID, OsUpdateManageabilityState.NOT_MANAGEABLE))
-                .thenReturn(List.of(DeviceOsState.builder().machineId("machine-9").build()));
-
-        // execution
-        List<String> machineIds = deviceOsStateService.listNotManageableMachineIds();
-
-        // verifications
-        assertThat(machineIds).containsExactly("machine-9");
-    }
-
     private static Stream<Arguments> statesNotKnownToBeNotManageable() {
         DeviceOsState withoutManageability = DeviceOsState.builder().tenantId(TENANT_ID).machineId(MACHINE_ID).build();
         return Stream.of(

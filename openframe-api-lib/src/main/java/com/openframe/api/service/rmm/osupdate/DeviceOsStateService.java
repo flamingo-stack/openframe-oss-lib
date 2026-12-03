@@ -50,14 +50,6 @@ public class DeviceOsStateService {
                 .isPresent();
     }
 
-    public List<String> listNotManageableMachineIds() {
-        List<DeviceOsState> notManageableStates = deviceOsStateRepository.findByTenantIdAndManageabilityState(
-                tenantIdProvider.getTenantId(), OsUpdateManageabilityState.NOT_MANAGEABLE);
-        return notManageableStates.stream()
-                .map(DeviceOsState::getMachineId)
-                .toList();
-    }
-
     public List<DeviceOsState> listDeviceOsStates(Collection<String> machineIds) {
         return deviceOsStateRepository.findByTenantIdAndMachineIdIn(tenantIdProvider.getTenantId(), machineIds);
     }

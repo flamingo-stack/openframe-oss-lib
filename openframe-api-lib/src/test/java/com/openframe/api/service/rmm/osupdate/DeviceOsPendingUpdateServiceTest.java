@@ -8,8 +8,6 @@ import com.openframe.data.document.rmm.osupdate.DeviceOsPendingUpdate;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsPendingUpdateRepository;
-import com.openframe.data.repository.rmm.osupdate.OsUpdatePendingDeviceCount;
-import com.openframe.data.repository.rmm.osupdate.OsUpdateIdentifiersOfPlatform;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateRepository;
 import com.openframe.data.service.TenantIdProvider;
 import org.junit.jupiter.api.Test;
@@ -23,10 +21,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -35,9 +30,6 @@ class DeviceOsPendingUpdateServiceTest {
 
     private static final String TENANT_ID = "tenant-1";
     private static final String MACHINE_ID = "machine-1";
-    private static final String IDENTIFIER = "a1b2c3d4-0000-4444-8888-99aabbccddee:201";
-    private static final List<String> NOT_MANAGEABLE_MACHINE_IDS = List.of("machine-9");
-    private static final List<String> EVERY_DEVICE = null;
     private static final Instant NEWEST = Instant.parse("2026-11-20T09:14:03.120Z");
     private static final Instant OLDER = Instant.parse("2026-11-18T07:02:11Z");
 
@@ -141,60 +133,6 @@ class DeviceOsPendingUpdateServiceTest {
         // verifications
         assertThat(ex.getMessage()).isEqualTo("Device not found: " + MACHINE_ID);
         verifyNoInteractions(deviceOsPendingUpdateRepository, osUpdateRepository);
-    }
-
-    @Test
-    void countDevicesByIdentifier_everyDevice_countedWithoutTheNotManageableDevices() {
-        // setup
-        List<OsUpdatePendingDeviceCount> deviceCounts = List.of(new OsUpdatePendingDeviceCount(IDENTIFIER, 7, 1));
-        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
-        when(deviceOsStateService.listNotManageableMachineIds()).thenReturn(NOT_MANAGEABLE_MACHINE_IDS);
-        when(deviceOsPendingUpdateRepository.countDevicesByIdentifier(
-                OsPlatform.WINDOWS, List.of(IDENTIFIER), NOT_MANAGEABLE_MACHINE_IDS, TENANT_ID))
-                .thenReturn(deviceCounts);
-
-        // execution
-        List<OsUpdatePendingDeviceCount> found = deviceOsPendingUpdateService.countDevicesByIdentifier(
-                OsPlatform.WINDOWS, List.of(IDENTIFIER), EVERY_DEVICE);
-
-        // verifications
-        assertThat(found).isSameAs(deviceCounts);
-    }
-
-    @Test
-    void countDevicesByIdentifier_scopeOfMachines_countedOnTheManageableOnesOfThemOnly() {
-        // setup
-        List<OsUpdatePendingDeviceCount> deviceCounts = List.of(new OsUpdatePendingDeviceCount(IDENTIFIER, 1, 1));
-        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
-        when(deviceOsStateService.listNotManageableMachineIds()).thenReturn(NOT_MANAGEABLE_MACHINE_IDS);
-        when(deviceOsPendingUpdateRepository.countDevicesByIdentifierOnMachines(
-                OsPlatform.WINDOWS, List.of(IDENTIFIER), List.of(MACHINE_ID), TENANT_ID))
-                .thenReturn(deviceCounts);
-
-        // execution
-        List<OsUpdatePendingDeviceCount> found = deviceOsPendingUpdateService.countDevicesByIdentifier(
-                OsPlatform.WINDOWS, List.of(IDENTIFIER), List.of(MACHINE_ID, "machine-9"));
-
-        // verifications
-        assertThat(found).isSameAs(deviceCounts);
-        verify(deviceOsPendingUpdateRepository, never()).countDevicesByIdentifier(any(), any(), any(), any());
-    }
-
-    @Test
-    void listIdentifiersByPlatform_machines_identifiersOfTheirPendingRows() {
-        // setup
-        List<OsUpdateIdentifiersOfPlatform> identifiers =
-                List.of(new OsUpdateIdentifiersOfPlatform(OsPlatform.WINDOWS, List.of(IDENTIFIER)));
-        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
-        when(deviceOsPendingUpdateRepository.findIdentifiersByPlatformOnMachines(List.of(MACHINE_ID), TENANT_ID))
-                .thenReturn(identifiers);
-
-        // execution
-        List<OsUpdateIdentifiersOfPlatform> found =
-                deviceOsPendingUpdateService.listIdentifiersByPlatform(List.of(MACHINE_ID));
-
-        // verifications
-        assertThat(found).isSameAs(identifiers);
     }
 
     private void stubManageableDevice() {

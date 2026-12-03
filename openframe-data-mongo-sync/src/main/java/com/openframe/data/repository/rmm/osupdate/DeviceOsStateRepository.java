@@ -34,10 +34,6 @@ public interface DeviceOsStateRepository
     List<DeviceOsState> findByTenantIdAndPlatformAndOrganizationIdIn(String tenantId, OsPlatform platform,
                                                                      Collection<String> organizationIds);
 
-    @Query(fields = "{ 'machineId': 1 }")
-    List<DeviceOsState> findByTenantIdAndManageabilityState(String tenantId,
-                                                            OsUpdateManageabilityState manageabilityState);
-
     long countByTenantIdAndPlatformAndManageabilityState(String tenantId, OsPlatform platform,
                                                          OsUpdateManageabilityState manageabilityState);
 
