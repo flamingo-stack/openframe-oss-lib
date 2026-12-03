@@ -5,6 +5,7 @@ import {
   TextLineSkeleton,
   TextLinesByBreakpointSkeleton,
 } from '../loading/unified-skeleton';
+import { PageTitle } from './page-picture';
 
 /**
  * THE page-title style — the ODS `text-h1` token (`--font-size-h1-title` =
@@ -65,9 +66,12 @@ export function PageHeading({
   // boolean `false` — exclude it (and empty string) so we never render an empty
   // <p> that adds phantom vertical gap beneath the heading.
   const hasDescription = description != null && description !== '' && typeof description !== 'boolean';
+  // The page's `<h1>` is THE page title element (`PageTitle`): a plain box inside a loading state, so a streamed page
+  // that carries its loading copy beside the loaded one still holds one `<h1>`.
+  const Heading = Tag === 'h1' ? PageTitle : Tag;
   return (
     <>
-      <Tag className={headingClass}>{accentSentenceMarks(children)}</Tag>
+      <Heading className={headingClass}>{accentSentenceMarks(children)}</Heading>
       {hasDescription && <p className={descClass}>{description}</p>}
     </>
   );
@@ -308,7 +312,8 @@ export function SectionHeading({
   }
   const accentClassName = headingAccentClass(platform, tone);
   const layout = SECTION_HEADING_LAYOUT[level];
-  const Tag = presentational ? 'div' : level === 'page' ? 'h1' : 'h2';
+  // A hero's `<h1>` is THE page title element (`PageTitle`, a plain box inside a loading state); a section's is `<h2>`.
+  const Tag = presentational ? 'div' : level === 'page' ? PageTitle : 'h2';
   const eyebrowNode = eyebrow ? (
     <SectionEyebrow platform={platform} tone={tone}>
       {eyebrow}
