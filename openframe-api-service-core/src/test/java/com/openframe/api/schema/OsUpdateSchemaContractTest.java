@@ -203,6 +203,7 @@ class OsUpdateSchemaContractTest {
         expected.put("displayName", "String");
         expected.put("displayVersion", "String");
         expected.put("kbArticleIds", "[String!]!");
+        expected.put("releaseNotesUrl", "String");
         expected.put("severity", "OsUpdateSeverity");
         expected.put("categories", "[String!]!");
         expected.put("categoryIds", "[String!]!");

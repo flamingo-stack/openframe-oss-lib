@@ -24,6 +24,8 @@ import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static java.util.Objects.requireNonNullElse;
 import static org.springframework.util.CollectionUtils.isEmpty;
@@ -32,14 +34,20 @@ import static org.springframework.util.CollectionUtils.isEmpty;
 @ConditionalOnProperty(name = "openframe.rmm.os-update.enabled", havingValue = "true")
 public class OsUpdateResponseMapper {
 
+    private static final String KB_ARTICLE_URL = "https://support.microsoft.com/help/";
+    private static final Pattern KB_ARTICLE_ID = Pattern.compile("(?i)(?:KB)?(\\d+)");
+
     public OsUpdateResponse toResponse(OsUpdate osUpdate, String cursor) {
+        List<String> kbArticleIds = requireNonNullElse(osUpdate.getKbArticleIds(), List.of());
+        String releaseNotesUrl = toReleaseNotesUrl(kbArticleIds);
         return OsUpdateResponse.builder()
                 .id(osUpdate.getId())
                 .platform(osUpdate.getPlatform())
                 .identifier(osUpdate.getIdentifier())
                 .displayName(osUpdate.getDisplayName())
                 .displayVersion(osUpdate.getDisplayVersion())
-                .kbArticleIds(requireNonNullElse(osUpdate.getKbArticleIds(), List.of()))
+                .kbArticleIds(kbArticleIds)
+                .releaseNotesUrl(releaseNotesUrl)
                 .severity(osUpdate.getSeverity())
                 .categories(requireNonNullElse(osUpdate.getCategories(), List.of()))
                 .categoryIds(requireNonNullElse(osUpdate.getCategoryIds(), List.of()))
@@ -143,5 +151,19 @@ public class OsUpdateResponseMapper {
                 .label(value)
                 .count(count)
                 .build();
+    }
+
+    // Null = the update names no KB article (a driver, for one): there is nothing to link to.
+    private static String toReleaseNotesUrl(List<String> kbArticleIds) {
+        if (kbArticleIds.isEmpty()) {
+            return null;
+        }
+        String firstKbArticleId = kbArticleIds.get(0).trim();
+        Matcher kbArticleId = KB_ARTICLE_ID.matcher(firstKbArticleId);
+        if (!kbArticleId.matches()) {
+            return null;
+        }
+        String kbNumber = kbArticleId.group(1);
+        return KB_ARTICLE_URL + kbNumber;
     }
 }

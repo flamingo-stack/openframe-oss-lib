@@ -94,9 +94,9 @@ class OsUpdatesReadIT extends BaseMongoIntegrationTest {
             query($filter: OsUpdateFilterInput, $sort: SortInput, $first: Int, $after: String) {
               osUpdates(filter: $filter, sort: $sort, first: $first, after: $after) {
                 edges { cursor node {
-                  id platform identifier displayName displayVersion kbArticleIds severity categories categoryIds
-                  updateType classification cveIds publishedAt sizeBytes rebootBehavior browseOnly firstSeenAt
-                  exploited enrichedAt
+                  id platform identifier displayName displayVersion kbArticleIds releaseNotesUrl severity categories
+                  categoryIds updateType classification cveIds publishedAt sizeBytes rebootBehavior browseOnly
+                  firstSeenAt exploited enrichedAt
                   pendingDeviceCount installedDeviceCount failedDeviceCount
                 } }
                 pageInfo { hasNextPage hasPreviousPage startCursor endCursor }
@@ -260,6 +260,7 @@ class OsUpdatesReadIT extends BaseMongoIntegrationTest {
         expected.put("displayName", CUMULATIVE_NAME);
         expected.put("displayVersion", null);
         expected.put("kbArticleIds", List.of("5051987"));
+        expected.put("releaseNotesUrl", "https://support.microsoft.com/help/5051987");
         expected.put("severity", "CRITICAL");
         expected.put("categories", List.of("Security Updates"));
         expected.put("categoryIds", List.of("0fa1201d-4330-4fa8-8ae9-b877473b6441"));

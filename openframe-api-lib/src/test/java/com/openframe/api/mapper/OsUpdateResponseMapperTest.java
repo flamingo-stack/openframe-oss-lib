@@ -19,6 +19,9 @@ import com.openframe.data.document.rmm.osupdate.OsUpdateType;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateOptionCount;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 
 import java.time.Instant;
 import java.util.Arrays;
@@ -41,6 +44,44 @@ class OsUpdateResponseMapperTest {
     @BeforeEach
     void setUp() {
         mapper = new OsUpdateResponseMapper();
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {
+            "5051987, https://support.microsoft.com/help/5051987",
+            "KB5051987, https://support.microsoft.com/help/5051987",
+            "kb5051987, https://support.microsoft.com/help/5051987",
+            "' 5051987 ', https://support.microsoft.com/help/5051987",
+            "not-a-kb, NULL",
+            "'', NULL"}, nullValues = "NULL")
+    void toResponse_firstKbArticleId_linksToItsMicrosoftArticle_noLinkWhenItIsNotAKbNumber(
+            String firstKbArticleId, String expectedReleaseNotesUrl) {
+        // setup
+        OsUpdate osUpdate = OsUpdate.builder()
+                .kbArticleIds(List.of(firstKbArticleId, "5051988"))
+                .build();
+
+        // execution
+        OsUpdateResponse response = mapper.toResponse(osUpdate, CURSOR);
+
+        // verifications
+        assertThat(response.getReleaseNotesUrl()).isEqualTo(expectedReleaseNotesUrl);
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    void toResponse_updateWithoutAKbArticle_noReleaseNotesLink(List<String> kbArticleIds) {
+        // setup
+        OsUpdate osUpdate = OsUpdate.builder()
+                .kbArticleIds(kbArticleIds)
+                .build();
+
+        // execution
+        OsUpdateResponse response = mapper.toResponse(osUpdate, CURSOR);
+
+        // verifications
+        assertThat(response.getReleaseNotesUrl()).isNull();
+        assertThat(response.getKbArticleIds()).isEmpty();
     }
 
     @Test
@@ -75,6 +116,7 @@ class OsUpdateResponseMapperTest {
                 .displayName("2026-11 Cumulative Update (KB5051987)")
                 .displayVersion("24H2")
                 .kbArticleIds(List.of("5051987"))
+                .releaseNotesUrl("https://support.microsoft.com/help/5051987")
                 .severity(OsUpdateSeverity.CRITICAL)
                 .categories(List.of("Security Updates"))
                 .categoryIds(List.of("0fa1201d-4330-4fa8-8ae9-b877473b6441"))

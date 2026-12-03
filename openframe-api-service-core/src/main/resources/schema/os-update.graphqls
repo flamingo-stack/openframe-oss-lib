@@ -112,6 +112,8 @@ type OsUpdate {
     displayName: String
     displayVersion: String
     kbArticleIds: [String!]!
+    """Microsoft's article about the update, by its first KB id. Null = the update names no KB article."""
+    releaseNotesUrl: String
     """The vendor's own severity, as the device reported it or else from Microsoft's bulletin. Null = the vendor
     gave none; always null on macOS for now."""
     severity: OsUpdateSeverity
