@@ -23,17 +23,34 @@ import type { PlatformName } from '../types/platform';
 // ── Strings ─────────────────────────────────────────────────────────────────
 
 /** Human-readable platform names. THE naming source for lib-side presentation. */
+/**
+ * THE company name as people read it: "flamingo", lowercase, even at the start of a sentence. Every app, hub,
+ * product, check and piece of copy that names the company is built from it, never typed. The legal entity
+ * ("Flamingo AI, Inc.") is a different fact and keeps its own spelling.
+ */
+export const BRAND_NAME = 'flamingo';
+
+/** The company's own products whose names reach a person (checks, comments, workflow titles, pull requests). */
+export const BRAND_PRODUCT_NAMES = {
+  codeReview: `${BRAND_NAME} Code Review`,
+  codeGraph: `${BRAND_NAME} Code Graph`,
+  codeDocumentation: `${BRAND_NAME} Code Documentation`,
+} as const;
+
+/** A hub's full name: the company name and the hub's own ("flamingo Coding Hub"). */
+const brandHub = (hub: string) => `${BRAND_NAME} ${hub}`;
+
 export const platformDisplayNames = {
   openmsp: 'OpenMSP',
   openframe: 'OpenFrame',
-  flamingo: 'flamingo',
-  'marketing-hub': 'flamingo Marketing Hub',
-  'product-hub': 'flamingo Product Hub',
-  'revenue-hub': 'flamingo Revenue Hub',
-  'people-hub': 'flamingo People Hub',
-  'coding-hub': 'flamingo Coding Hub',
-  'security-hub': 'flamingo Security Hub',
-  'company-hub': 'flamingo Company Hub',
+  flamingo: BRAND_NAME,
+  'marketing-hub': brandHub('Marketing Hub'),
+  'product-hub': brandHub('Product Hub'),
+  'revenue-hub': brandHub('Revenue Hub'),
+  'people-hub': brandHub('People Hub'),
+  'coding-hub': brandHub('Coding Hub'),
+  'security-hub': brandHub('Security Hub'),
+  'company-hub': brandHub('Company Hub'),
   tmcg: 'TMCG',
   mlg: 'Major League GitHub',
   universal: 'Universal',
