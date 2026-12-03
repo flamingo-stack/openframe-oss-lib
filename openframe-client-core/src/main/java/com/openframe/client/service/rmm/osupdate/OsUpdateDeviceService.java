@@ -33,8 +33,6 @@ public class OsUpdateDeviceService {
 
     private static final Set<OsUpdateInstallResult> SUCCEEDED_RESULTS =
             EnumSet.of(OsUpdateInstallResult.SUCCEEDED, OsUpdateInstallResult.SUCCEEDED_WITH_ERRORS);
-    private static final Set<OsUpdateInstallResult> FAILED_RESULTS =
-            EnumSet.of(OsUpdateInstallResult.FAILED, OsUpdateInstallResult.ABORTED);
 
     private final OsUpdateDeviceRepository osUpdateDeviceRepository;
     private final DeviceOsUpdateHistoryService deviceOsUpdateHistoryService;
@@ -56,8 +54,8 @@ public class OsUpdateDeviceService {
                 deviceOsUpdateHistoryService.findWithinRetention(reportedHistoryEntries);
         Map<String, DeviceOsUpdateHistoryEntry> latestSucceededByIdentifier =
                 toLatestByIdentifier(retainedHistoryEntries, OsUpdateDeviceService::isSucceeded);
-        Map<String, DeviceOsUpdateHistoryEntry> latestFailedInstallByIdentifier =
-                toLatestByIdentifier(reportedHistoryEntries, OsUpdateDeviceService::isFailedInstall);
+        Map<String, DeviceOsUpdateHistoryEntry> latestInstallByIdentifier =
+                toLatestByIdentifier(reportedHistoryEntries, OsUpdateDeviceService::isInstall);
 
         Set<String> identifiers = new LinkedHashSet<>(storedByIdentifier.keySet());
         identifiers.addAll(pendingByIdentifier.keySet());
@@ -67,12 +65,12 @@ public class OsUpdateDeviceService {
             OsUpdateDevice storedOsUpdateDevice = storedByIdentifier.get(identifier);
             DeviceOsPendingUpdate pendingUpdate = pendingByIdentifier.get(identifier);
             DeviceOsUpdateHistoryEntry latestSucceeded = latestSucceededByIdentifier.get(identifier);
-            DeviceOsUpdateHistoryEntry latestFailedInstall = latestFailedInstallByIdentifier.get(identifier);
+            DeviceOsUpdateHistoryEntry latestInstall = latestInstallByIdentifier.get(identifier);
             Instant installedAt = toInstalledAt(latestSucceeded, storedOsUpdateDevice);
             boolean pendingOrInstalled = pendingUpdate != null || installedAt != null;
             if (pendingOrInstalled) {
                 OsUpdateDevice osUpdateDevice = toOsUpdateDevice(machine, deviceOsState, identifier,
-                        storedOsUpdateDevice, pendingUpdate, installedAt, latestFailedInstall);
+                        storedOsUpdateDevice, pendingUpdate, installedAt, latestInstall);
                 osUpdateDevices.add(osUpdateDevice);
             }
         }
@@ -120,21 +118,20 @@ public class OsUpdateDeviceService {
         return historyEntry.getOperation() != null && SUCCEEDED_RESULTS.contains(historyEntry.getResult());
     }
 
-    private static boolean isFailedInstall(DeviceOsUpdateHistoryEntry historyEntry) {
-        return historyEntry.getOperation() == OsUpdateOperation.INSTALL
-                && FAILED_RESULTS.contains(historyEntry.getResult());
+    private static boolean isInstall(DeviceOsUpdateHistoryEntry historyEntry) {
+        return historyEntry.getOperation() == OsUpdateOperation.INSTALL;
     }
 
     // WARNING: only for an update that is pending on the device or installed on it (pendingUpdate or installedAt).
     private static OsUpdateDevice toOsUpdateDevice(Machine machine, DeviceOsState deviceOsState, String identifier,
                                                    OsUpdateDevice storedOsUpdateDevice,
                                                    DeviceOsPendingUpdate pendingUpdate, Instant installedAt,
-                                                   DeviceOsUpdateHistoryEntry latestFailedInstall) {
+                                                   DeviceOsUpdateHistoryEntry latestInstall) {
         String id = storedOsUpdateDevice == null ? null : storedOsUpdateDevice.getId();
         Instant pendingSince = pendingUpdate == null ? null : pendingUpdate.getDiscoveredAt();
         Instant lastInstallFailedAt = pendingUpdate == null ? null : pendingUpdate.getLastInstallFailedAt();
         String lastInstallErrorCode =
-                toLastInstallErrorCode(lastInstallFailedAt, latestFailedInstall, storedOsUpdateDevice);
+                toLastInstallErrorCode(lastInstallFailedAt, latestInstall, storedOsUpdateDevice);
         OsUpdateDeviceStatus status = toStatus(pendingUpdate, installedAt);
         return OsUpdateDevice.builder()
                 .id(id)
@@ -164,15 +161,16 @@ public class OsUpdateDeviceService {
         return latestSucceeded.getOperation() == OsUpdateOperation.INSTALL ? latestSucceeded.getInstalledAt() : null;
     }
 
+    // lastInstallFailedAt is the time of the device's latest install when that install failed.
     // WARNING: the failed install may be missing from this report: then the code stored with the same failure stays.
     private static String toLastInstallErrorCode(Instant lastInstallFailedAt,
-                                                 DeviceOsUpdateHistoryEntry latestFailedInstall,
+                                                 DeviceOsUpdateHistoryEntry latestInstall,
                                                  OsUpdateDevice storedOsUpdateDevice) {
         if (lastInstallFailedAt == null) {
             return null;
         }
-        if (latestFailedInstall != null && lastInstallFailedAt.equals(latestFailedInstall.getInstalledAt())) {
-            return latestFailedInstall.getErrorCode();
+        if (latestInstall != null && lastInstallFailedAt.equals(latestInstall.getInstalledAt())) {
+            return latestInstall.getErrorCode();
         }
         boolean sameFailureStored = storedOsUpdateDevice != null
                 && lastInstallFailedAt.equals(storedOsUpdateDevice.getLastInstallFailedAt());

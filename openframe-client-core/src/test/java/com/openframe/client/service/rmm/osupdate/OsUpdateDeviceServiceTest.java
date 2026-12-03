@@ -37,6 +37,7 @@ class OsUpdateDeviceServiceTest {
     private static final Instant LATER_INSTALL = Instant.parse("2026-11-20T02:10:00Z");
     private static final List<DeviceOsPendingUpdate> NOTHING_PENDING = List.of();
     private static final List<DeviceOsUpdateHistoryEntry> NO_HISTORY = List.of();
+    private static final List<OsUpdateDevice> NOTHING_STORED = List.of();
     private static final List<OsUpdateDevice> NOTHING_REMOVED = List.of();
     private static final List<OsUpdateDevice> NOTHING_SAVED = List.of();
 
@@ -60,34 +61,41 @@ class OsUpdateDeviceServiceTest {
     @Test
     void replaceOsUpdateDevices_updatePendingAndNeverInstalled_savedAsNotInstalledSinceItsDiscovery() {
         // setup
-        stubStored(List.of());
+        stubStored(NOTHING_STORED);
         stubRetained(NO_HISTORY, NO_HISTORY);
         OsUpdateDevice expected = row(null, OsUpdateDeviceStatus.NOT_INSTALLED, DISCOVERED_AT, null, null, null);
+        DeviceOsPendingUpdate pendingUpdate = pending(null);
+        List<DeviceOsPendingUpdate> pendingUpdates = List.of(pendingUpdate);
+        List<OsUpdateDevice> expectedSaved = List.of(expected);
 
         // execution
-        service.replaceOsUpdateDevices(machine, manageableState, List.of(pending(null)), NO_HISTORY);
+        service.replaceOsUpdateDevices(machine, manageableState, pendingUpdates, NO_HISTORY);
 
         // verifications
         verify(osUpdateDeviceRepository).deleteAll(NOTHING_REMOVED);
-        verify(osUpdateDeviceRepository).saveAll(List.of(expected));
+        verify(osUpdateDeviceRepository).saveAll(expectedSaved);
     }
 
     @Test
     void replaceOsUpdateDevices_pendingUpdateWhoseLatestInstallFailed_savedAsFailedWithTheCodeOfThatInstall() {
         // setup
-        List<DeviceOsUpdateHistoryEntry> history = List.of(
-                install(EARLIER_INSTALL, OsUpdateInstallResult.FAILED, "0x8024200d"),
-                install(LATER_INSTALL, OsUpdateInstallResult.FAILED, ERROR_CODE));
-        stubStored(List.of());
+        DeviceOsUpdateHistoryEntry earlierFailure =
+                install(EARLIER_INSTALL, OsUpdateInstallResult.FAILED, "0x8024200d");
+        DeviceOsUpdateHistoryEntry laterFailure = install(LATER_INSTALL, OsUpdateInstallResult.FAILED, ERROR_CODE);
+        List<DeviceOsUpdateHistoryEntry> history = List.of(earlierFailure, laterFailure);
+        stubStored(NOTHING_STORED);
         stubRetained(history, history);
         OsUpdateDevice expected =
                 row(null, OsUpdateDeviceStatus.FAILED, DISCOVERED_AT, null, LATER_INSTALL, ERROR_CODE);
+        DeviceOsPendingUpdate pendingUpdate = pending(LATER_INSTALL);
+        List<DeviceOsPendingUpdate> pendingUpdates = List.of(pendingUpdate);
+        List<OsUpdateDevice> expectedSaved = List.of(expected);
 
         // execution
-        service.replaceOsUpdateDevices(machine, manageableState, List.of(pending(LATER_INSTALL)), history);
+        service.replaceOsUpdateDevices(machine, manageableState, pendingUpdates, history);
 
         // verifications
-        verify(osUpdateDeviceRepository).saveAll(List.of(expected));
+        verify(osUpdateDeviceRepository).saveAll(expectedSaved);
     }
 
     @Test
@@ -95,11 +103,14 @@ class OsUpdateDeviceServiceTest {
         // setup
         OsUpdateDevice stored =
                 row("id-1", OsUpdateDeviceStatus.FAILED, DISCOVERED_AT, null, LATER_INSTALL, ERROR_CODE);
-        stubStored(List.of(stored));
+        List<OsUpdateDevice> storedOsUpdateDevices = List.of(stored);
+        stubStored(storedOsUpdateDevices);
         stubRetained(NO_HISTORY, NO_HISTORY);
+        DeviceOsPendingUpdate pendingUpdate = pending(LATER_INSTALL);
+        List<DeviceOsPendingUpdate> pendingUpdates = List.of(pendingUpdate);
 
         // execution
-        service.replaceOsUpdateDevices(machine, manageableState, List.of(pending(LATER_INSTALL)), NO_HISTORY);
+        service.replaceOsUpdateDevices(machine, manageableState, pendingUpdates, NO_HISTORY);
 
         // verifications
         verify(osUpdateDeviceRepository).deleteAll(NOTHING_REMOVED);
@@ -111,55 +122,70 @@ class OsUpdateDeviceServiceTest {
         // setup
         OsUpdateDevice stored =
                 row("id-1", OsUpdateDeviceStatus.FAILED, DISCOVERED_AT, null, EARLIER_INSTALL, ERROR_CODE);
-        stubStored(List.of(stored));
+        List<OsUpdateDevice> storedOsUpdateDevices = List.of(stored);
+        stubStored(storedOsUpdateDevices);
         stubRetained(NO_HISTORY, NO_HISTORY);
         OsUpdateDevice expected = row("id-1", OsUpdateDeviceStatus.FAILED, DISCOVERED_AT, null, LATER_INSTALL, null);
+        DeviceOsPendingUpdate pendingUpdate = pending(LATER_INSTALL);
+        List<DeviceOsPendingUpdate> pendingUpdates = List.of(pendingUpdate);
+        List<OsUpdateDevice> expectedSaved = List.of(expected);
 
         // execution
-        service.replaceOsUpdateDevices(machine, manageableState, List.of(pending(LATER_INSTALL)), NO_HISTORY);
+        service.replaceOsUpdateDevices(machine, manageableState, pendingUpdates, NO_HISTORY);
 
         // verifications
-        verify(osUpdateDeviceRepository).saveAll(List.of(expected));
+        verify(osUpdateDeviceRepository).saveAll(expectedSaved);
     }
 
     @Test
     void replaceOsUpdateDevices_updateInstalledAndStillPending_savedAsRestartPending() {
         // setup
-        List<DeviceOsUpdateHistoryEntry> history =
-                List.of(install(LATER_INSTALL, OsUpdateInstallResult.SUCCEEDED, null));
-        stubStored(List.of());
+        DeviceOsUpdateHistoryEntry reportedInstall = install(LATER_INSTALL, OsUpdateInstallResult.SUCCEEDED, null);
+        List<DeviceOsUpdateHistoryEntry> history = List.of(reportedInstall);
+        stubStored(NOTHING_STORED);
         stubRetained(history, history);
         OsUpdateDevice expected =
                 row(null, OsUpdateDeviceStatus.RESTART_PENDING, DISCOVERED_AT, LATER_INSTALL, null, null);
+        DeviceOsPendingUpdate pendingUpdate = pending(null);
+        List<DeviceOsPendingUpdate> pendingUpdates = List.of(pendingUpdate);
+        List<OsUpdateDevice> expectedSaved = List.of(expected);
 
         // execution
-        service.replaceOsUpdateDevices(machine, manageableState, List.of(pending(null)), history);
+        service.replaceOsUpdateDevices(machine, manageableState, pendingUpdates, history);
 
         // verifications
-        verify(osUpdateDeviceRepository).saveAll(List.of(expected));
+        verify(osUpdateDeviceRepository).saveAll(expectedSaved);
     }
 
     @Test
     void replaceOsUpdateDevices_updateInstalledAndNoLongerPending_storedRowBecomesInstalled() {
         // setup
-        List<DeviceOsUpdateHistoryEntry> history =
-                List.of(install(LATER_INSTALL, OsUpdateInstallResult.SUCCEEDED_WITH_ERRORS, null));
-        stubStored(List.of(row("id-1", OsUpdateDeviceStatus.NOT_INSTALLED, DISCOVERED_AT, null, null, null)));
+        DeviceOsUpdateHistoryEntry reportedInstall =
+                install(LATER_INSTALL, OsUpdateInstallResult.SUCCEEDED_WITH_ERRORS, null);
+        List<DeviceOsUpdateHistoryEntry> history = List.of(reportedInstall);
+        OsUpdateDevice storedOsUpdateDevice =
+                row("id-1", OsUpdateDeviceStatus.NOT_INSTALLED, DISCOVERED_AT, null, null, null);
+        List<OsUpdateDevice> storedOsUpdateDevices = List.of(storedOsUpdateDevice);
+        stubStored(storedOsUpdateDevices);
         stubRetained(history, history);
         OsUpdateDevice expected = row("id-1", OsUpdateDeviceStatus.INSTALLED, null, LATER_INSTALL, null, null);
+        List<OsUpdateDevice> expectedSaved = List.of(expected);
 
         // execution
         service.replaceOsUpdateDevices(machine, manageableState, NOTHING_PENDING, history);
 
         // verifications
         verify(osUpdateDeviceRepository).deleteAll(NOTHING_REMOVED);
-        verify(osUpdateDeviceRepository).saveAll(List.of(expected));
+        verify(osUpdateDeviceRepository).saveAll(expectedSaved);
     }
 
     @Test
     void replaceOsUpdateDevices_installedUpdateMissingFromAShorterHistory_storedRowNeitherRemovedNorWritten() {
         // setup
-        stubStored(List.of(row("id-1", OsUpdateDeviceStatus.INSTALLED, null, LATER_INSTALL, null, null)));
+        OsUpdateDevice storedOsUpdateDevice =
+                row("id-1", OsUpdateDeviceStatus.INSTALLED, null, LATER_INSTALL, null, null);
+        List<OsUpdateDevice> storedOsUpdateDevices = List.of(storedOsUpdateDevice);
+        stubStored(storedOsUpdateDevices);
         stubRetained(NO_HISTORY, NO_HISTORY);
 
         // execution
@@ -173,9 +199,12 @@ class OsUpdateDeviceServiceTest {
     @Test
     void replaceOsUpdateDevices_installEarlierThanTheStoredOneReported_storedInstallStays() {
         // setup
-        List<DeviceOsUpdateHistoryEntry> history =
-                List.of(install(EARLIER_INSTALL, OsUpdateInstallResult.SUCCEEDED, null));
-        stubStored(List.of(row("id-1", OsUpdateDeviceStatus.INSTALLED, null, LATER_INSTALL, null, null)));
+        DeviceOsUpdateHistoryEntry reportedInstall = install(EARLIER_INSTALL, OsUpdateInstallResult.SUCCEEDED, null);
+        List<DeviceOsUpdateHistoryEntry> history = List.of(reportedInstall);
+        OsUpdateDevice storedOsUpdateDevice =
+                row("id-1", OsUpdateDeviceStatus.INSTALLED, null, LATER_INSTALL, null, null);
+        List<OsUpdateDevice> storedOsUpdateDevices = List.of(storedOsUpdateDevice);
+        stubStored(storedOsUpdateDevices);
         stubRetained(history, history);
 
         // execution
@@ -189,14 +218,16 @@ class OsUpdateDeviceServiceTest {
     void replaceOsUpdateDevices_pendingUpdateNeitherReportedAgainNorInstalled_storedRowRemoved() {
         // setup
         OsUpdateDevice gone = row("id-1", OsUpdateDeviceStatus.NOT_INSTALLED, DISCOVERED_AT, null, null, null);
-        stubStored(List.of(gone));
+        List<OsUpdateDevice> storedOsUpdateDevices = List.of(gone);
+        stubStored(storedOsUpdateDevices);
         stubRetained(NO_HISTORY, NO_HISTORY);
+        List<OsUpdateDevice> expectedRemoved = List.of(gone);
 
         // execution
         service.replaceOsUpdateDevices(machine, manageableState, NOTHING_PENDING, NO_HISTORY);
 
         // verifications
-        verify(osUpdateDeviceRepository).deleteAll(List.of(gone));
+        verify(osUpdateDeviceRepository).deleteAll(expectedRemoved);
         verify(osUpdateDeviceRepository).saveAll(NOTHING_SAVED);
     }
 
@@ -207,62 +238,74 @@ class OsUpdateDeviceServiceTest {
         List<DeviceOsUpdateHistoryEntry> history = List.of(
                 install(EARLIER_INSTALL, OsUpdateInstallResult.SUCCEEDED, null),
                 historyEntry(LATER_INSTALL, OsUpdateOperation.UNINSTALL, OsUpdateInstallResult.SUCCEEDED, null));
-        stubStored(List.of(uninstalled));
+        List<OsUpdateDevice> storedOsUpdateDevices = List.of(uninstalled);
+        stubStored(storedOsUpdateDevices);
         stubRetained(history, history);
+        List<OsUpdateDevice> expectedRemoved = List.of(uninstalled);
 
         // execution
         service.replaceOsUpdateDevices(machine, manageableState, NOTHING_PENDING, history);
 
         // verifications
-        verify(osUpdateDeviceRepository).deleteAll(List.of(uninstalled));
+        verify(osUpdateDeviceRepository).deleteAll(expectedRemoved);
         verify(osUpdateDeviceRepository).saveAll(NOTHING_SAVED);
     }
 
     @Test
     void replaceOsUpdateDevices_installOutsideTheRetention_updateStaysNotInstalled() {
         // setup
-        List<DeviceOsUpdateHistoryEntry> history =
-                List.of(install(EARLIER_INSTALL, OsUpdateInstallResult.SUCCEEDED, null));
-        stubStored(List.of());
+        DeviceOsUpdateHistoryEntry reportedInstall = install(EARLIER_INSTALL, OsUpdateInstallResult.SUCCEEDED, null);
+        List<DeviceOsUpdateHistoryEntry> history = List.of(reportedInstall);
+        stubStored(NOTHING_STORED);
         stubRetained(history, NO_HISTORY);
         OsUpdateDevice expected = row(null, OsUpdateDeviceStatus.NOT_INSTALLED, DISCOVERED_AT, null, null, null);
+        DeviceOsPendingUpdate pendingUpdate = pending(null);
+        List<DeviceOsPendingUpdate> pendingUpdates = List.of(pendingUpdate);
+        List<OsUpdateDevice> expectedSaved = List.of(expected);
 
         // execution
-        service.replaceOsUpdateDevices(machine, manageableState, List.of(pending(null)), history);
+        service.replaceOsUpdateDevices(machine, manageableState, pendingUpdates, history);
 
         // verifications
-        verify(osUpdateDeviceRepository).saveAll(List.of(expected));
+        verify(osUpdateDeviceRepository).saveAll(expectedSaved);
     }
 
     @Test
     void replaceOsUpdateDevices_deviceWeCannotManage_pendingUpdateNotListedAndItsStoredRowRemoved() {
         // setup
         OsUpdateDevice gone = row("id-1", OsUpdateDeviceStatus.NOT_INSTALLED, DISCOVERED_AT, null, null, null);
-        stubStored(List.of(gone));
+        List<OsUpdateDevice> storedOsUpdateDevices = List.of(gone);
+        stubStored(storedOsUpdateDevices);
         stubRetained(NO_HISTORY, NO_HISTORY);
         DeviceOsState notManageableState = stateOf(OsUpdateManageabilityState.NOT_MANAGEABLE);
+        DeviceOsPendingUpdate pendingUpdate = pending(null);
+        List<DeviceOsPendingUpdate> pendingUpdates = List.of(pendingUpdate);
+        List<OsUpdateDevice> expectedRemoved = List.of(gone);
 
         // execution
-        service.replaceOsUpdateDevices(machine, notManageableState, List.of(pending(null)), NO_HISTORY);
+        service.replaceOsUpdateDevices(machine, notManageableState, pendingUpdates, NO_HISTORY);
 
         // verifications
-        verify(osUpdateDeviceRepository).deleteAll(List.of(gone));
+        verify(osUpdateDeviceRepository).deleteAll(expectedRemoved);
         verify(osUpdateDeviceRepository).saveAll(NOTHING_SAVED);
     }
 
     @Test
     void replaceOsUpdateDevices_deviceThatDidNotSayWhetherWeCanManageIt_pendingUpdateListed() {
         // setup
-        stubStored(List.of());
+        stubStored(NOTHING_STORED);
         stubRetained(NO_HISTORY, NO_HISTORY);
         DeviceOsState stateWithoutManageability = DeviceOsState.builder().platform(OsPlatform.WINDOWS).build();
         OsUpdateDevice expected = row(null, OsUpdateDeviceStatus.NOT_INSTALLED, DISCOVERED_AT, null, null, null);
+        DeviceOsPendingUpdate pendingUpdate = pending(null);
+        List<DeviceOsPendingUpdate> pendingUpdates = List.of(pendingUpdate);
+        List<OsUpdateDevice> expectedSaved = List.of(expected);
 
         // execution
-        service.replaceOsUpdateDevices(machine, stateWithoutManageability, List.of(pending(null)), NO_HISTORY);
+        service.replaceOsUpdateDevices(machine, stateWithoutManageability, pendingUpdates, NO_HISTORY);
 
         // verifications
-        verify(osUpdateDeviceRepository).saveAll(List.of(expected));
+        verify(osUpdateDeviceRepository).saveAll(expectedSaved);
     }
 
     private void stubStored(List<OsUpdateDevice> stored) {
