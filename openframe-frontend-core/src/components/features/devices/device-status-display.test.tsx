@@ -6,7 +6,7 @@ import { getDeviceFilterColumns } from './device-filter-options';
 import { DeviceLifecycleTag, deviceLifecycleTagProps } from './device-lifecycle-tag';
 import { getLegacyDeviceStatusConfig } from './device-status';
 import { DeviceStatusDisplayProvider } from './device-status-display';
-import { deviceStatusFilterGroups, splitStatusFilterValue } from './device-statuses';
+import { deviceStatusFilterGroups, splitStatusFilterValue, TRASH_STATUSES } from './device-statuses';
 import { DevicesGrid } from './devices-grid';
 import type { DeviceFilters } from './types';
 import { useTagFilterModal } from './use-tag-filter-modal';
@@ -180,8 +180,19 @@ describe('getDeviceFilterColumns in the legacy display', () => {
   const status = columns.find(column => column.key === 'status')?.filterOptions ?? [];
 
   it('offers Online and Offline as STATUS options in place of Managed, with no Connectivity group', () => {
-    expect(status.map(option => option.label)).toEqual(['Online', 'Offline', 'Pending', 'Pending deletion']);
+    expect(status.map(option => option.label)).toEqual(['Online', 'Offline', 'Pending']);
     expect(columns.some(column => column.key === 'connectivity')).toBe(false);
+  });
+
+  it('offers only the Trash statuses in the Trash, with no Online or Offline', () => {
+    const trash = getDeviceFilterColumns(
+      { ...FACETS, statuses: [...FACETS.statuses, { value: 'ARCHIVED', count: 2 }] },
+      { statusDisplay: 'legacy', statusOptions: TRASH_STATUSES },
+    );
+    expect(trash.find(column => column.key === 'status')?.filterOptions?.map(option => option.label)).toEqual([
+      'Pending deletion',
+      'Deleted',
+    ]);
   });
 
   it('filters ONLINE and OFFLINE on connectivity, counted by the connectivity facet', () => {
@@ -199,7 +210,6 @@ describe('getDeviceFilterColumns in the legacy display', () => {
     expect(noConnectivity.find(column => column.key === 'status')?.filterOptions?.map(option => option.label)).toEqual([
       'Managed',
       'Pending',
-      'Pending deletion',
     ]);
   });
 
@@ -207,7 +217,7 @@ describe('getDeviceFilterColumns in the legacy display', () => {
     const lifecycle = getDeviceFilterColumns(FACETS);
     const management = lifecycle.find(column => column.key === 'status');
     expect(management?.label).toBe('MANAGEMENT');
-    expect(management?.filterOptions?.map(option => option.label)).toEqual(['Managed', 'Pending', 'Pending deletion']);
+    expect(management?.filterOptions?.map(option => option.label)).toEqual(['Managed', 'Pending']);
     expect(lifecycle.some(column => column.key === 'connectivity')).toBe(true);
   });
 });

@@ -21,7 +21,7 @@ const meta: Meta<typeof DevicesPanelView<DeviceRow>> = {
     devices: DEVICES_FIXTURE.devices,
     deviceFilters: DEVICES_FIXTURE.deviceFilters,
     totalCount: DEVICES_FIXTURE.totalCount,
-    actions: buildDevicePanelActions({ archiveHref: '#', onAddDevice: () => {} }),
+    actions: buildDevicePanelActions({ trashHref: '#', onAddDevice: () => {} }),
     className: 'px-[var(--spacing-system-l)] pb-[var(--spacing-system-l)]',
   },
   decorators: [
