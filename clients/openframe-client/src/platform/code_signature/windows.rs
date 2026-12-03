@@ -1,9 +1,10 @@
 use std::os::windows::ffi::OsStrExt;
 use std::path::Path;
 
-use anyhow::{bail, ensure, Result};
+use anyhow::{anyhow, bail, ensure, Result};
+use tracing::warn;
 use windows::core::{GUID, PCWSTR};
-use windows::Win32::Foundation::{HANDLE, HWND};
+use windows::Win32::Foundation::{CERT_E_REVOCATION_FAILURE, HANDLE, HWND};
 use windows::Win32::Security::Cryptography::{
     szOID_ORGANIZATION_NAME, CertGetEnhancedKeyUsage, CertGetNameStringW, CERT_CONTEXT,
     CERT_NAME_ATTR_TYPE, CTL_USAGE,
@@ -11,8 +12,8 @@ use windows::Win32::Security::Cryptography::{
 use windows::Win32::Security::WinTrust::{
     WTHelperGetProvCertFromChain, WTHelperGetProvSignerFromChain, WTHelperProvDataFromStateData,
     WinVerifyTrust, WINTRUST_ACTION_GENERIC_VERIFY_V2, WINTRUST_DATA, WINTRUST_DATA_0,
-    WINTRUST_FILE_INFO, WTD_CHOICE_FILE, WTD_REVOKE_WHOLECHAIN, WTD_STATEACTION_CLOSE,
-    WTD_STATEACTION_VERIFY, WTD_UI_NONE,
+    WINTRUST_DATA_REVOCATION_CHECKS, WINTRUST_FILE_INFO, WTD_CHOICE_FILE, WTD_REVOKE_NONE,
+    WTD_REVOKE_WHOLECHAIN, WTD_STATEACTION_CLOSE, WTD_STATEACTION_VERIFY, WTD_UI_NONE,
 };
 
 const FLAMINGO_ORGANIZATION: &str = "Flamingo AI, Inc.";
@@ -20,6 +21,34 @@ const FLAMINGO_ORGANIZATION: &str = "Flamingo AI, Inc.";
 const FLAMINGO_SIGNING_EKU: &str = "1.3.6.1.4.1.311.97.69987927.201857781.97069573.164642049";
 
 pub fn verify(path: &Path) -> Result<()> {
+    let status = match trusted(path, WTD_REVOKE_WHOLECHAIN) {
+        Ok(signer) => return signer,
+        Err(status) => status,
+    };
+    // Windows soft-fails an unreachable revocation server the same way; a revoked certificate stays refused.
+    if status != CERT_E_REVOCATION_FAILURE.0 {
+        return Err(untrusted(path, status));
+    }
+    warn!(
+        "Could not check the revocation of the signature of {} (offline?), checking it without",
+        path.display()
+    );
+    match trusted(path, WTD_REVOKE_NONE) {
+        Ok(signer) => signer,
+        Err(status) => Err(untrusted(path, status)),
+    }
+}
+
+fn untrusted(path: &Path, status: i32) -> anyhow::Error {
+    anyhow!(
+        "{} has no trusted Authenticode signature (WinVerifyTrust 0x{:08X})",
+        path.display(),
+        status as u32
+    )
+}
+
+/// `Err` carries the WinVerifyTrust status; `Ok` the result of the signer check on a trusted signature.
+fn trusted(path: &Path, revocation: WINTRUST_DATA_REVOCATION_CHECKS) -> Result<Result<()>, i32> {
     let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
     let mut file = WINTRUST_FILE_INFO {
         cbStruct: std::mem::size_of::<WINTRUST_FILE_INFO>() as u32,
@@ -29,7 +58,7 @@ pub fn verify(path: &Path) -> Result<()> {
     let mut data = WINTRUST_DATA {
         cbStruct: std::mem::size_of::<WINTRUST_DATA>() as u32,
         dwUIChoice: WTD_UI_NONE,
-        fdwRevocationChecks: WTD_REVOKE_WHOLECHAIN,
+        fdwRevocationChecks: revocation,
         dwUnionChoice: WTD_CHOICE_FILE,
         Anonymous: WINTRUST_DATA_0 { pFile: &mut file },
         dwStateAction: WTD_STATEACTION_VERIFY,
@@ -44,13 +73,9 @@ pub fn verify(path: &Path) -> Result<()> {
         )
     };
     let checked = if status == 0 {
-        check_signer(data.hWVTStateData)
+        Ok(check_signer(data.hWVTStateData))
     } else {
-        Err(anyhow::anyhow!(
-            "{} has no trusted Authenticode signature (WinVerifyTrust 0x{:08X})",
-            path.display(),
-            status as u32
-        ))
+        Err(status)
     };
     data.dwStateAction = WTD_STATEACTION_CLOSE;
     unsafe {

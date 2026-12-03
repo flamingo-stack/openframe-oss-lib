@@ -1,6 +1,4 @@
-use crate::config::update_config::{
-    ALLOW_DOWNGRADE, ENFORCE_CODE_SIGNATURES, STAGED_VERSION_PROBE_TIMEOUT_SECS,
-};
+use crate::config::update_config::{ALLOW_DOWNGRADE, STAGED_VERSION_PROBE_TIMEOUT_SECS};
 use crate::models::openframe_client_info::ClientUpdateStatus;
 use crate::models::openframe_client_update_message::OpenFrameClientUpdateMessage;
 use crate::models::update_state::{UpdatePhase, UpdateState};
@@ -510,21 +508,14 @@ impl OpenFrameClientUpdateService {
             .with_context(|| format!("Failed to parse version: {}", version))
     }
 
-    /// Refuses a staged binary that reports another version; one that cannot tell is installed unverified until signatures are enforced
+    /// Refuses a staged binary that reports another version or cannot tell its version
     async fn verify_staged_version(staged_path: &Path, expected: &Version) -> Result<()> {
         let limit = Duration::from_secs(STAGED_VERSION_PROBE_TIMEOUT_SECS);
         let Some(reported) = binary_version::reported_version(staged_path, limit).await else {
-            if ENFORCE_CODE_SIGNATURES {
-                return Err(anyhow!(
-                    "Could not read the version of the staged binary, expected {}; not installing it",
-                    expected
-                ));
-            }
-            warn!(
-                "Could not read the version of the staged binary, installing it unverified as {}",
+            return Err(anyhow!(
+                "Could not read the version of the staged binary, expected {}; not installing it",
                 expected
-            );
-            return Ok(());
+            ));
         };
         if version_comparator::precedence(&reported, expected) != std::cmp::Ordering::Equal {
             return Err(anyhow!(

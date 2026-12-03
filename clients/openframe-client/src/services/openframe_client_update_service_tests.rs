@@ -30,6 +30,13 @@ struct Fixture {
 }
 
 fn fixture() -> Fixture {
+    fixture_with(
+        GithubDownloadService::new(reqwest::Client::new(), DmgExtractor::new())
+            .without_signature_check(),
+    )
+}
+
+fn fixture_with(downloads: GithubDownloadService) -> Fixture {
     let dir = tempfile::tempdir().unwrap();
     let directories = directories(&dir);
     let config = AgentConfigurationService::new(directories.clone()).unwrap();
@@ -77,7 +84,7 @@ fn fixture() -> Fixture {
     let package_upgrades = InProgress::default();
     let service = OpenFrameClientUpdateService::new(
         client_info,
-        GithubDownloadService::new(reqwest::Client::new(), DmgExtractor::new()),
+        downloads,
         update_state,
         last_known_good,
         tool_run_manager.clone(),
@@ -211,7 +218,7 @@ mod staged_version_check {
     }
 
     #[tokio::test]
-    async fn only_a_clear_mismatch_refuses_the_staged_binary() {
+    async fn a_staged_binary_must_report_the_expected_version() {
         let dir = tempfile::tempdir().unwrap();
         let expected = Version::parse("1.5.107").unwrap();
         let verdict = |reported: &str| {
@@ -221,11 +228,15 @@ mod staged_version_check {
             async move { OpenFrameClientUpdateService::verify_staged_version(&path, &expected).await }
         };
 
-        for reported in ["openframe-client 1.5.103", "openframe-client 1.5.107-rc.1"] {
+        for reported in [
+            "openframe-client 1.5.103",
+            "openframe-client 1.5.107-rc.1",
+            "openframe-client dev",
+        ] {
             let reason = format!("{:#}", verdict(reported).await.expect_err(reported));
             assert!(reason.contains("expected 1.5.107"), "{reason}");
         }
-        for reported in ["openframe-client v1.5.107+build.9", "openframe-client dev"] {
+        for reported in ["openframe-client v1.5.107+build.9"] {
             verdict(reported)
                 .await
                 .unwrap_or_else(|e| panic!("{reported}: {e:#}"));
@@ -238,6 +249,30 @@ mod staged_version_check {
             .filter_map(|e| e.ok().map(|e| e.path()))
             .filter(|p| p.to_string_lossy().ends_with(target_file_name))
             .collect()
+    }
+
+    #[cfg(any(target_os = "macos", windows))]
+    #[tokio::test]
+    async fn an_unsigned_build_is_refused_before_it_runs_or_the_updater_starts() {
+        let f = fixture_with(GithubDownloadService::new(
+            reqwest::Client::new(),
+            DmgExtractor::new(),
+        ));
+        let target_file_name = format!("openframe-client-{}", Uuid::new_v4());
+        let server =
+            mock_server_with_body(&[200], release_archive(&target_file_name, "1.5.107")).await;
+        let link = format!("{}/openframe-client.tar.gz", server.url);
+        let message = update_from("1.5.107", link, &target_file_name);
+
+        let guard = f.service.reserve(&message).unwrap();
+        let err = f.service.apply(message, guard).await.err().unwrap();
+
+        let reason = format!("{err:#}");
+        assert!(
+            reason.contains("failed the Flamingo signature check"),
+            "{reason}"
+        );
+        assert!(staged_copies(&target_file_name).is_empty());
     }
 
     #[tokio::test]

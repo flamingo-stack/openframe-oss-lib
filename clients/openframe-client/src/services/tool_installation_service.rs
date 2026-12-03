@@ -20,6 +20,7 @@ use crate::services::InstalledToolsService;
 use crate::services::ToolCommandParamsResolver;
 use crate::services::ToolUrlParamsResolver;
 use anyhow::{Context, Result};
+use bytes::Bytes;
 #[cfg(target_family = "unix")]
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -166,12 +167,17 @@ impl ToolInstallationService {
             }
         }
 
-        // Resolve the download before any destructive step
+        // Resolve and download (signature checked) before any destructive step
         let resolved_config = self
             .github_download_service
             .find_config_for_current_os(&tool_installation_message.download_configurations)
             .with_context(|| format!("No download config for current OS: {}", tool_agent_id))?
             .with_version_override(&version_clone, &effective_version);
+        let downloaded = self
+            .github_download_service
+            .download_tool(&resolved_config)
+            .await
+            .with_context(|| format!("Failed to download tool agent: {}", tool_agent_id))?;
 
         if let Some(installed_tool) = installed_tool {
             if reinstall {
@@ -445,10 +451,11 @@ impl ToolInstallationService {
                 })?;
         }
 
-        // Download and install the tool
+        // Install the downloaded tool
         let executable_path = self
             .install_from_download_config(
                 &resolved_config,
+                downloaded,
                 tool_agent_id,
                 &tool_folder_path,
                 &default_agent_path,
@@ -881,17 +888,21 @@ impl ToolInstallationService {
     async fn install_from_download_config(
         &self,
         config: &DownloadConfiguration,
+        downloaded: Bytes,
         tool_agent_id: &str,
         tool_folder_path: &Path,
         default_agent_path: &Path,
     ) -> Result<Option<String>> {
         match config.installation_type {
-            InstallationType::GuiApp => self.install_gui_app(config, tool_agent_id).await,
+            InstallationType::GuiApp => {
+                self.install_gui_app(config, downloaded, tool_agent_id)
+                    .await
+            }
             InstallationType::Standard | InstallationType::Service => self
                 .github_download_service
-                .download_and_save(config, tool_folder_path, default_agent_path)
+                .save_tool(config, downloaded, tool_folder_path, default_agent_path)
                 .await
-                .with_context(|| format!("Failed to download tool agent: {}", tool_agent_id)),
+                .with_context(|| format!("Failed to save tool agent: {}", tool_agent_id)),
         }
     }
 
@@ -899,12 +910,18 @@ impl ToolInstallationService {
     async fn install_gui_app(
         &self,
         config: &DownloadConfiguration,
+        downloaded: Bytes,
         tool_agent_id: &str,
     ) -> Result<Option<String>> {
         let applications_dir = PathBuf::from("/Applications");
 
         self.github_download_service
-            .download_and_save(config, &applications_dir, &applications_dir.join("dummy"))
+            .save_tool(
+                config,
+                downloaded,
+                &applications_dir,
+                &applications_dir.join("dummy"),
+            )
             .await
             .with_context(|| {
                 format!(
@@ -926,6 +943,7 @@ impl ToolInstallationService {
     async fn install_gui_app(
         &self,
         config: &DownloadConfiguration,
+        downloaded: Bytes,
         tool_agent_id: &str,
     ) -> Result<Option<String>> {
         let tool_folder_path = self.directory_manager.app_support_dir().join(tool_agent_id);
@@ -933,9 +951,9 @@ impl ToolInstallationService {
 
         let relative_path = self
             .github_download_service
-            .download_and_save(config, &tool_folder_path, &default_agent_path)
+            .save_tool(config, downloaded, &tool_folder_path, &default_agent_path)
             .await
-            .with_context(|| format!("Failed to download GUI app: {}", tool_agent_id))?;
+            .with_context(|| format!("Failed to save GUI app: {}", tool_agent_id))?;
 
         let abs_path = match relative_path {
             Some(rel) => tool_folder_path.join(rel),

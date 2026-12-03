@@ -41,8 +41,6 @@ pub const BOOT_MARKER_WAIT_SECS: u64 = 90;
 pub const CRASH_LOOP_MAX_BOOT_ATTEMPTS: u32 = 3;
 /// Refuse client updates below the LKG anchor and tool updates below the installed version (flip to force a downgrade).
 pub const ALLOW_DOWNGRADE: bool = false;
-/// Refuse a downloaded client or tool binary not signed by Flamingo; while false a failed check is only logged.
-pub const ENFORCE_CODE_SIGNATURES: bool = false;
 /// Updater transcripts kept after pruning; one is written per update attempt.
 pub const UPDATER_TRANSCRIPTS_KEPT: usize = 5;
 /// Minimum age before a temp update leftover is swept (a live updater's files are younger).

@@ -1,6 +1,6 @@
 use crate::config::update_config::{
     DOWNLOAD_RETRY_BUDGET_SECS, DOWNLOAD_RETRY_INITIAL_DELAY_SECS, DOWNLOAD_RETRY_MAX_DELAY_SECS,
-    ENFORCE_CODE_SIGNATURES, MIN_BINARY_SIZE_BYTES,
+    MIN_BINARY_SIZE_BYTES,
 };
 use crate::models::download_configuration::DownloadConfiguration;
 use crate::platform::binary_writer;
@@ -32,20 +32,6 @@ fn safe_join(target_dir: &Path, entry_path: &Path) -> Result<PathBuf> {
         }
     }
     Ok(target_dir.join(entry_path))
-}
-
-fn settle_signature(checked: Result<()>, enforce: bool, what: &str) -> Result<()> {
-    match checked {
-        Ok(()) => {
-            info!("{what} is signed by Flamingo");
-            Ok(())
-        }
-        Err(e) if enforce => Err(e.context(format!("{what} is not signed by Flamingo"))),
-        Err(e) => {
-            warn!("Code signature check failed (not enforced yet) for {what}: {e:#}");
-            Ok(())
-        }
-    }
 }
 
 async fn check_signature(path: &Path, identifier: Option<&str>) -> Result<()> {
@@ -86,7 +72,7 @@ mod signature_tests;
 #[derive(Clone)]
 pub struct GithubDownloadService {
     http_client: Client,
-    enforce_signatures: bool,
+    check_signatures: bool,
     #[allow(dead_code)] // read only by macos-only dmg extraction path
     dmg_extractor: crate::platform::DmgExtractor,
 }
@@ -95,27 +81,32 @@ impl GithubDownloadService {
     pub fn new(http_client: Client, dmg_extractor: crate::platform::DmgExtractor) -> Self {
         Self {
             http_client,
-            enforce_signatures: ENFORCE_CODE_SIGNATURES,
+            check_signatures: !cfg!(feature = "local-mode"),
             dmg_extractor,
         }
     }
 
+    /// Tests serve unsigned stand-ins for tool binaries.
     #[cfg(test)]
-    pub(crate) fn enforcing_signatures(mut self) -> Self {
-        self.enforce_signatures = true;
+    pub(crate) fn without_signature_check(mut self) -> Self {
+        self.check_signatures = false;
         self
     }
 
-    /// Local-mode builds skip the check without running it; otherwise a failure is refused only when enforced.
+    /// Refuses `what` unless `check` proves Flamingo signed it; local-mode builds skip it without running it.
     async fn require_signature(
         &self,
         what: &str,
         check: impl Future<Output = Result<()>>,
     ) -> Result<()> {
-        if cfg!(feature = "local-mode") {
+        if !self.check_signatures {
             return Ok(());
         }
-        settle_signature(check.await, self.enforce_signatures, what)
+        check
+            .await
+            .with_context(|| format!("{what} failed the Flamingo signature check"))?;
+        info!("{what} is signed by Flamingo");
+        Ok(())
     }
 
     /// Downloads and extracts agent binary from the given download configuration
@@ -194,7 +185,7 @@ impl GithubDownloadService {
         .await
     }
 
-    /// Refuses `path` unless Flamingo signed it; while signatures are not enforced a failed check is only logged.
+    /// Refuses `path` unless Flamingo signed it.
     pub async fn require_signed(
         &self,
         path: &Path,
@@ -211,13 +202,7 @@ impl GithubDownloadService {
     pub async fn download_bundle(&self, config: &DownloadConfiguration) -> Result<Bytes> {
         let archive_bytes = self.download_archive(config).await?;
         let what = format!("downloaded {}", config.target_file_name);
-        let dir = match signature_staging_dir() {
-            Ok(dir) => dir,
-            Err(e) => {
-                self.require_signature(&what, async { Err(e) }).await?;
-                return Ok(archive_bytes);
-            }
-        };
+        let dir = signature_staging_dir()?;
         self.extract_archive(archive_bytes.clone(), config, dir.path())
             .await?;
         let target = safe_join(dir.path(), Path::new(&config.target_file_name))?;
@@ -424,30 +409,38 @@ impl GithubDownloadService {
             .ok_or_else(|| anyhow!("No download configuration found for current OS"))
     }
 
-    /// Downloads and saves tool agent. Returns executable path for folder extraction, None for single binary.
-    pub async fn download_and_save(
+    /// Downloads a tool's executable, or the archive of a folder install, checked before anything on disk changes.
+    pub async fn download_tool(&self, config: &DownloadConfiguration) -> Result<Bytes> {
+        if config.is_folder_extraction() {
+            self.download_bundle(config).await
+        } else {
+            self.download_binary(config).await
+        }
+    }
+
+    /// Saves what `download_tool` returned. Returns executable path for folder extraction, None for single binary.
+    pub async fn save_tool(
         &self,
         config: &DownloadConfiguration,
+        downloaded: Bytes,
         tool_folder_path: &Path,
         default_agent_path: &Path,
     ) -> Result<Option<String>> {
-        if config.is_folder_extraction() {
-            let file_path = tool_folder_path.join(&config.target_file_name);
-            self.download_and_extract_all(config, tool_folder_path)
-                .await?;
-            binary_writer::set_executable_permissions(&file_path).await?;
-            if !file_path.exists() {
-                warn!(
-                    "Executable not found at {} after extraction",
-                    file_path.display()
-                );
-            }
-            Ok(Some(config.target_file_name.clone()))
-        } else {
-            let bytes = self.download_binary(config).await?;
-            binary_writer::write_executable(&bytes, default_agent_path).await?;
-            Ok(None)
+        if !config.is_folder_extraction() {
+            binary_writer::write_executable(&downloaded, default_agent_path).await?;
+            return Ok(None);
         }
+        let file_path = tool_folder_path.join(&config.target_file_name);
+        self.extract_archive(downloaded, config, tool_folder_path)
+            .await?;
+        binary_writer::set_executable_permissions(&file_path).await?;
+        if !file_path.exists() {
+            warn!(
+                "Executable not found at {} after extraction",
+                file_path.display()
+            );
+        }
+        Ok(Some(config.target_file_name.clone()))
     }
 
     /// Downloads archive and extracts all contents to target path (macOS only).
@@ -491,6 +484,27 @@ impl GithubDownloadService {
 
         info!("Archive extracted to {}", target_dir.display());
         Ok(())
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    pub async fn download_bundle(&self, config: &DownloadConfiguration) -> Result<Bytes> {
+        Err(anyhow!(
+            "Archive extraction is only supported on macOS. Config: {}",
+            config.file_name
+        ))
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    pub async fn extract_archive(
+        &self,
+        _archive_bytes: Bytes,
+        config: &DownloadConfiguration,
+        _target_dir: &Path,
+    ) -> Result<()> {
+        Err(anyhow!(
+            "Archive extraction is only supported on macOS. Config: {}",
+            config.file_name
+        ))
     }
 
     #[cfg(not(target_os = "macos"))]
