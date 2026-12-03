@@ -3,6 +3,8 @@ package com.openframe.api.integration.osupdate;
 import com.mongodb.client.model.Filters;
 import com.netflix.graphql.dgs.DgsQueryExecutor;
 import com.openframe.api.dto.CountedGenericQueryResult;
+import com.openframe.api.dto.device.DeviceFilterCriteria;
+import com.openframe.api.dto.device.DeviceFilters;
 import com.openframe.api.dto.shared.ConnectionArgs;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.integration.BaseMongoIntegrationTest;
@@ -10,6 +12,7 @@ import com.openframe.api.integration.support.DeviceOsReadTestApplication;
 import com.openframe.api.service.rmm.osupdate.OsUpdatePolicyService;
 import com.openframe.data.document.device.Machine;
 import graphql.ExecutionResult;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.bson.Document;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -55,7 +58,7 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
     private static final String POLICY_FIELDS = """
             id name enabled restartDeadlineSeconds restartCountdownSeconds
             incidentSettings { createIncident severity createTicket }
-            machineIds
+            machineIds deviceCount
             """;
     private static final String CREATE = """
             mutation($input: OsUpdatePolicyInput!) {
@@ -91,7 +94,8 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
     @Autowired
     private MongoTemplate mongoTemplate;
 
-    // The harness mocks the GraphQL device mapper, so the assignable devices are asked of the service.
+    // The harness mocks the GraphQL device mapper, so the assignable devices and their filters are asked of the
+    // service, and assignedDevices of a policy is not asked at all.
     @Autowired
     private OsUpdatePolicyService osUpdatePolicyService;
 
@@ -286,7 +290,116 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
         assertThat(policies).singleElement().satisfies(oldShapePolicy -> assertThat(oldShapePolicy)
                 .containsEntry("name", "Old shape")
                 .containsEntry("enabled", false)
-                .containsEntry("machineIds", List.of()));
+                .containsEntry("machineIds", List.of())
+                .containsEntry("deviceCount", 0));
+    }
+
+    @Test
+    void policyCreatedWithAllAssignableDevices_everyDeviceNoPolicyNamesThatMatchesTheSearchJoinsIt() {
+        // setup
+        create(input("Servers", FIRST_MACHINE_ID));
+        Map<String, Object> allAssignableDevices = Map.of("search", OWN_MACHINES);
+        Map<String, Object> input = new HashMap<>(input("Kiosks"));
+        input.put("allAssignableDevices", allAssignableDevices);
+
+        // execution
+        ExecutionResult created = queryExecutor.execute(CREATE, Map.of("input", input));
+
+        // verifications
+        assertThat(created.getErrors()).isEmpty();
+        Map<String, Object> createdPolicy = policy(created, "createOsUpdatePolicy");
+        assertThat(createdPolicy.get("machineIds")).asInstanceOf(InstanceOfAssertFactories.LIST)
+                .containsExactlyInAnyOrder(SECOND_MACHINE_ID, THIRD_MACHINE_ID);
+        assertThat(createdPolicy).containsEntry("deviceCount", 2);
+        Document storedPolicy = mongoTemplate.getCollection(POLICIES).find(Filters.eq("name", "Kiosks")).first();
+        assertThat(storedPolicy).doesNotContainKey("allAssignableDevices");
+    }
+
+    @Test
+    void policyCreatedWithAllAssignableDevicesOfAnOrganizationAndAStatus_onlyThoseJoinTheGivenDevicesEachOnce() {
+        // setup
+        moveToOrganization("org-1", FIRST_MACHINE_ID, SECOND_MACHINE_ID, MAC_MACHINE_ID);
+        Map<String, Object> filter = Map.of("organizationIds", List.of("org-1"), "statuses", List.of("OFFLINE"));
+        Map<String, Object> allAssignableDevices = Map.of("filter", filter, "search", OWN_MACHINES);
+        Map<String, Object> input = new HashMap<>(input("Servers", THIRD_MACHINE_ID, SECOND_MACHINE_ID));
+        input.put("allAssignableDevices", allAssignableDevices);
+
+        // execution
+        ExecutionResult created = queryExecutor.execute(CREATE, Map.of("input", input));
+
+        // verifications
+        assertThat(created.getErrors()).isEmpty();
+        assertThat(policy(created, "createOsUpdatePolicy"))
+                .containsEntry("machineIds", List.of(THIRD_MACHINE_ID, SECOND_MACHINE_ID))
+                .containsEntry("deviceCount", 2);
+    }
+
+    @Test
+    void policyCreatedWithAllAssignableDevicesThatMatchNoDeviceAndNoGivenDevice_refusedAsNamingNoDevice() {
+        // setup
+        Map<String, Object> allAssignableDevices = Map.of("search", UNKNOWN_MACHINE_ID);
+        Map<String, Object> input = new HashMap<>(input("Servers"));
+        input.put("allAssignableDevices", allAssignableDevices);
+
+        // execution
+        ExecutionResult created = queryExecutor.execute(CREATE, Map.of("input", input));
+
+        // verifications
+        assertError(created, "VALIDATION_ERROR",
+                "allAssignableDevices matches no device and machineIds is empty: the policy would name no device");
+        assertThat(mongoTemplate.getCollection(POLICIES).countDocuments()).isZero();
+    }
+
+    @Test
+    void policyUpdatedWithAllAssignableDevices_theyJoinTheDevicesItKeepsAndNoDeviceOfAnotherPolicy() {
+        // setup
+        create(input("Servers", FIRST_MACHINE_ID));
+        Map<String, Object> kiosksPolicy = create(input("Kiosks", SECOND_MACHINE_ID));
+        Map<String, Object> allAssignableDevices = Map.of("search", OWN_MACHINES);
+        Map<String, Object> input = new HashMap<>(input("Kiosks", SECOND_MACHINE_ID));
+        input.put("allAssignableDevices", allAssignableDevices);
+
+        // execution
+        ExecutionResult updated = queryExecutor.execute(UPDATE, Map.of("id", kiosksPolicy.get("id"), "input", input));
+
+        // verifications
+        assertThat(updated.getErrors()).isEmpty();
+        assertThat(policy(updated, "updateOsUpdatePolicy"))
+                .containsEntry("machineIds", List.of(SECOND_MACHINE_ID, THIRD_MACHINE_ID))
+                .containsEntry("deviceCount", 2);
+    }
+
+    @Test
+    void assignableDevices_filterOfAnOrganization_itsAssignableDevicesOnly() {
+        // setup
+        moveToOrganization("org-1", SECOND_MACHINE_ID, MAC_MACHINE_ID);
+        DeviceFilterCriteria deviceFilterCriteria = DeviceFilterCriteria.builder().organizationIds(List.of("org-1")).build();
+        CursorPaginationCriteria cursorPaginationCriteria = CursorPaginationCriteria.builder().limit(50).build();
+
+        // execution
+        CountedGenericQueryResult<Machine> assignableDevices = osUpdatePolicyService.queryAssignableDevices(
+                deviceFilterCriteria, cursorPaginationCriteria, OWN_MACHINES, null);
+
+        // verifications
+        assertThat(assignableDevices.getItems()).extracting(Machine::getMachineId).containsExactly(SECOND_MACHINE_ID);
+        assertThat(assignableDevices.getFilteredCount()).isEqualTo(1);
+    }
+
+    @Test
+    void assignableDeviceFilters_policyNamingOneDevice_countsTheDevicesNoPolicyNamesUnderTheFilterAndSearch() {
+        // setup
+        create(input("Servers", FIRST_MACHINE_ID));
+        moveToOrganization("org-1", SECOND_MACHINE_ID, MAC_MACHINE_ID);
+        DeviceFilterCriteria deviceFilterCriteria = DeviceFilterCriteria.builder().organizationIds(List.of("org-1")).build();
+
+        // execution
+        DeviceFilters everyAssignableDevice = osUpdatePolicyService.getAssignableDeviceFilters(null, OWN_MACHINES);
+        DeviceFilters ofTheOrganization =
+                osUpdatePolicyService.getAssignableDeviceFilters(deviceFilterCriteria, OWN_MACHINES);
+
+        // verifications
+        assertThat(everyAssignableDevice.getFilteredCount()).isEqualTo(2);
+        assertThat(ofTheOrganization.getFilteredCount()).isEqualTo(1);
     }
 
     @Test
@@ -298,7 +411,7 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
 
         // execution
         CountedGenericQueryResult<Machine> assignableDevices =
-                osUpdatePolicyService.queryAssignableDevices(cursorPaginationCriteria, OWN_MACHINES, null);
+                osUpdatePolicyService.queryAssignableDevices(null, cursorPaginationCriteria, OWN_MACHINES, null);
 
         // verifications
         assertThat(assignableDevices.getItems()).extracting(Machine::getMachineId)
@@ -313,7 +426,7 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
 
         // execution
         CountedGenericQueryResult<Machine> assignableDevices =
-                osUpdatePolicyService.queryAssignableDevices(cursorPaginationCriteria, OWN_MACHINES, null);
+                osUpdatePolicyService.queryAssignableDevices(null, cursorPaginationCriteria, OWN_MACHINES, null);
 
         // verifications
         assertThat(assignableDevices.getItems()).extracting(Machine::getMachineId)
@@ -327,7 +440,7 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
 
         // execution
         CountedGenericQueryResult<Machine> assignableDevices =
-                osUpdatePolicyService.queryAssignableDevices(cursorPaginationCriteria, THIRD_MACHINE_ID, null);
+                osUpdatePolicyService.queryAssignableDevices(null, cursorPaginationCriteria, THIRD_MACHINE_ID, null);
 
         // verifications
         assertThat(assignableDevices.getItems()).extracting(Machine::getMachineId).containsExactly(THIRD_MACHINE_ID);
@@ -341,13 +454,13 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
 
         // execution
         CountedGenericQueryResult<Machine> firstPage =
-                osUpdatePolicyService.queryAssignableDevices(firstPageCriteria, OWN_MACHINES, null);
+                osUpdatePolicyService.queryAssignableDevices(null, firstPageCriteria, OWN_MACHINES, null);
         ConnectionArgs secondPageArgs = ConnectionArgs.builder()
                 .first(2).after(firstPage.getPageInfo().getEndCursor())
                 .build();
         CursorPaginationCriteria secondPageCriteria = CursorPaginationCriteria.fromConnectionArgs(secondPageArgs);
         CountedGenericQueryResult<Machine> secondPage =
-                osUpdatePolicyService.queryAssignableDevices(secondPageCriteria, OWN_MACHINES, null);
+                osUpdatePolicyService.queryAssignableDevices(null, secondPageCriteria, OWN_MACHINES, null);
 
         // verifications
         assertThat(firstPage.getItems()).hasSize(2);
@@ -370,7 +483,7 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
 
         // execution
         CountedGenericQueryResult<Machine> assignableDevices =
-                osUpdatePolicyService.queryAssignableDevices(cursorPaginationCriteria, OWN_MACHINES, null);
+                osUpdatePolicyService.queryAssignableDevices(null, cursorPaginationCriteria, OWN_MACHINES, null);
 
         // verifications
         assertThat(assignableDevices.getItems()).isEmpty();
@@ -388,7 +501,7 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
         saveOldShapePolicy();
         CursorPaginationCriteria cursorPaginationCriteria = CursorPaginationCriteria.builder().limit(50).build();
         CountedGenericQueryResult<Machine> assignableDevices =
-                osUpdatePolicyService.queryAssignableDevices(cursorPaginationCriteria, OWN_MACHINES, null);
+                osUpdatePolicyService.queryAssignableDevices(null, cursorPaginationCriteria, OWN_MACHINES, null);
 
         // execution
         Map<String, Object> deviceCounts = deviceCounts(null);

@@ -20,4 +20,6 @@ public class OsUpdatePolicyInput {
     private Integer restartCountdownSeconds;
     private OsUpdateIncidentSettings incidentSettings;
     private List<String> machineIds;
+    // Null = only machineIds.
+    private OsUpdatePolicyAllAssignableDevicesInput allAssignableDevices;
 }

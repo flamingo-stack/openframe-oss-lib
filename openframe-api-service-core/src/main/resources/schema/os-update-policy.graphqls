@@ -9,8 +9,9 @@ extend type Query {
     deviceOsUpdatePolicy(machineId: String!): OsUpdatePolicy
 
     """The devices a policy can still take: the device reported its OS, the OS is Windows, it is manageable and no
-    policy names it. Paged, searched and sorted as devices."""
+    policy names it. Filtered, paged, searched and sorted as devices."""
     osUpdatePolicyAssignableDevices(
+        filter: DeviceFilterInput
         first: Int
         after: String
         last: Int
@@ -18,6 +19,9 @@ extend type Query {
         search: String
         sort: SortInput
     ): DeviceConnection!
+
+    """The filter options of osUpdatePolicyAssignableDevices, each with the number of those devices it leaves."""
+    osUpdatePolicyAssignableDeviceFilters(filter: DeviceFilterInput, search: String): DeviceFilters!
 
     """How the Windows devices that reported their OS stand with the policies. `organizationIds`: only devices of
     these organizations; omitted or empty = every organization."""
@@ -43,7 +47,8 @@ type OsUpdatePolicyDeviceCounts {
 extend type Mutation {
     """Refused with OS_UPDATE_POLICY_CONFLICT when another policy already names one of the devices; the message
     names the other policy and up to 10 of the devices. Refused with VALIDATION_ERROR when a setting is out of
-    range or a device is not one of osUpdatePolicyAssignableDevices; the message names up to 10 of those devices."""
+    range, a device of `machineIds` is not one of osUpdatePolicyAssignableDevices (the message names up to 10 of
+    those devices) or the policy would name no device."""
     createOsUpdatePolicy(input: OsUpdatePolicyInput!): OsUpdatePolicy!
 
     """Replaces the policy as a whole. Refused like createOsUpdatePolicy; a device the policy already names is
@@ -69,6 +74,16 @@ type OsUpdatePolicy {
     incidentSettings: OsUpdateIncidentSettings!
     """The devices the policy names. A device is named by one policy at most."""
     machineIds: [String!]!
+    """Number of `machineIds`."""
+    deviceCount: Int!
+    """
+    The devices the policy names. Same filter/search/sort/pagination as the top-level devices query.
+    Sortable fields and default order as on devices. When both directions are sent, last/before wins.
+    Only pageInfo.startCursor / endCursor are valid paging cursors.
+    """
+    assignedDevices(filter: DeviceFilterInput, first: Int, after: String, last: Int, before: String, search: String, sort: SortInput): DeviceConnection!
+    """The filter options of assignedDevices, each with the number of those devices it leaves."""
+    assignedDeviceFilters(filter: DeviceFilterInput, search: String): DeviceFilters!
     createdAt: Instant!
     updatedAt: Instant!
 }
@@ -96,8 +111,19 @@ input OsUpdatePolicyInput {
     restartCountdownSeconds: Int
     """Null = no incident and no ticket."""
     incidentSettings: OsUpdateIncidentSettingsInput
-    """At least one device."""
+    """At least one device, counted together with the devices of `allAssignableDevices`."""
     machineIds: [String!]!
+    """Add All Devices: every device of osUpdatePolicyAssignableDevices that matches this filter and search joins
+    the policy at save, together with `machineIds`. Not stored. Null = only `machineIds`."""
+    allAssignableDevices: OsUpdatePolicyAllAssignableDevicesInput
+}
+
+"""Both null = every device of osUpdatePolicyAssignableDevices."""
+input OsUpdatePolicyAllAssignableDevicesInput {
+    """`mdmStates` and `diskEncryptionStates` are not applied here: osUpdatePolicyAssignableDevices refuses them,
+    so the list never shows a result narrowed by them."""
+    filter: DeviceFilterInput
+    search: String
 }
 
 input OsUpdateIncidentSettingsInput {

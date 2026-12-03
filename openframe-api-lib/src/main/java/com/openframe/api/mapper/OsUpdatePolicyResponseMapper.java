@@ -25,6 +25,7 @@ public class OsUpdatePolicyResponseMapper {
                 .restartCountdownSeconds(osUpdatePolicy.getRestartCountdownSeconds())
                 .incidentSettings(incidentSettings)
                 .machineIds(machineIds)
+                .deviceCount(machineIds.size())
                 .createdAt(osUpdatePolicy.getCreatedAt())
                 .updatedAt(osUpdatePolicy.getUpdatedAt())
                 .build();

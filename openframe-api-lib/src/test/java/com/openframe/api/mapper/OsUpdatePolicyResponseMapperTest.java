@@ -46,6 +46,7 @@ class OsUpdatePolicyResponseMapperTest {
         assertThat(response.getRestartCountdownSeconds()).isEqualTo(300);
         assertThat(response.getIncidentSettings()).isEqualTo(incidentSettings);
         assertThat(response.getMachineIds()).containsExactly("machine-1", "machine-2");
+        assertThat(response.getDeviceCount()).isEqualTo(2);
         assertThat(response.getCreatedAt()).isEqualTo(CREATED_AT);
         assertThat(response.getUpdatedAt()).isEqualTo(UPDATED_AT);
     }
@@ -60,6 +61,7 @@ class OsUpdatePolicyResponseMapperTest {
 
         // verifications
         assertThat(response.getMachineIds()).isEmpty();
+        assertThat(response.getDeviceCount()).isZero();
         assertThat(response.isEnabled()).isFalse();
         assertThat(response.getRestartDeadlineSeconds()).isNull();
         assertThat(response.getIncidentSettings()).isEqualTo(new OsUpdateIncidentSettings());
