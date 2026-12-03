@@ -117,10 +117,10 @@ public class OsUpdateService {
                                                                 List<String> organizationIds) {
         String tenantId = tenantIdProvider.getTenantId();
         if (isEmpty(organizationIds)) {
-            return osUpdateDeviceRepository.countDevicesByIdentifierAndStatus(tenantId, platform, identifiers);
+            return osUpdateDeviceRepository.countDevicesByIdentifierAndStatus(platform, identifiers, tenantId);
         }
         return osUpdateDeviceRepository.countDevicesByIdentifierAndStatusInOrganizations(
-                tenantId, platform, identifiers, organizationIds);
+                platform, identifiers, organizationIds, tenantId);
     }
 
     private OsUpdateFilter toScopedFilter(OsUpdateFilter osUpdateFilter, OsUpdateDeviceScope osUpdateDeviceScope) {
@@ -156,7 +156,7 @@ public class OsUpdateService {
     private List<String> findOsUpdateIdsOfOrganizations(List<String> organizationIds) {
         String tenantId = tenantIdProvider.getTenantId();
         List<OsUpdateIdentifiersOfPlatform> identifiersOfPlatforms =
-                osUpdateDeviceRepository.findIdentifiersByPlatformInOrganizations(tenantId, organizationIds);
+                osUpdateDeviceRepository.findIdentifiersByPlatformInOrganizations(organizationIds, tenantId);
         List<String> osUpdateIds = new ArrayList<>();
         for (OsUpdateIdentifiersOfPlatform identifiersOfPlatform : identifiersOfPlatforms) {
             OsPlatform platform = identifiersOfPlatform.getPlatform();

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { getDeviceFilterColumns } from './device-filter-options';
 import { getDeviceRowStatusConfig, getDeviceStatusConfig } from './device-status';
-import { DEVICE_FILTER_OUTDATED } from './device-statuses';
+import { DEVICE_FILTER_OUTDATED, TRASH_STATUSES } from './device-statuses';
 import type { DeviceFilters } from './types';
 
 describe('getDeviceRowStatusConfig', () => {
@@ -23,6 +23,10 @@ describe('getDeviceRowStatusConfig', () => {
 
   it('labels the OUTDATED filter value like the tag', () => {
     expect(getDeviceStatusConfig(DEVICE_FILTER_OUTDATED).label).toBe('OUTDATED');
+  });
+
+  it('reads the legacy ARCHIVED as DELETED', () => {
+    expect(getDeviceStatusConfig('ARCHIVED')).toEqual(getDeviceStatusConfig('DELETED'));
   });
 });
 
@@ -57,13 +61,32 @@ describe('the device funnel groups (Figma 5263:161987)', () => {
     ],
   };
 
-  it('offers the lifecycle statuses only, in sentence case', () => {
+  it('offers the lifecycle statuses only, in sentence case, and leaves Pending deletion to the Trash', () => {
     // The lifecycle display reads the ONLINE / OFFLINE statuses as one MANAGED option (`mergeStatusFacets`).
     expect(statusOptions(withOutdatedFacet).map(option => [option.value, option.label])).toEqual([
       ['MANAGED', 'Managed'],
-      ['PENDING_DELETION', 'Pending deletion'],
       ['PENDING', 'Pending'],
     ]);
+  });
+
+  it('offers Pending deletion and Deleted in the Trash, the legacy ARCHIVED counted as Deleted, and no other group', () => {
+    const trash = getDeviceFilterColumns(
+      {
+        ...withOutdatedFacet,
+        statuses: [
+          { value: 'PENDING_DELETION', count: 1 },
+          { value: 'DELETED', count: 2 },
+          { value: 'ARCHIVED', count: 3 },
+        ],
+      },
+      { statusOptions: TRASH_STATUSES },
+    );
+    expect(trash.find(column => column.key === 'status')?.filterOptions).toEqual([
+      { id: 'PENDING_DELETION', label: 'Pending deletion', value: 'PENDING_DELETION', count: 1 },
+      { id: 'DELETED', label: 'Deleted', value: 'DELETED', count: 5 },
+    ]);
+    expect(trash.map(column => column.key)).not.toContain('agentVersion');
+    expect(trash.map(column => column.key)).not.toContain('connectivity');
   });
 
   it('offers Outdated and Up to date with the "true" and "false" counts of the clientOutdated facet', () => {
