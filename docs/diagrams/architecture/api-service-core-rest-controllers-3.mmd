@@ -1,9 +1,0 @@
-sequenceDiagram
-    participant Client
-    participant ApiKeyController
-    participant ApiKeyService
-
-    Client->>ApiKeyController: POST /api-keys
-    ApiKeyController->>ApiKeyService: createApiKey(userId, request)
-    ApiKeyService-->>ApiKeyController: CreateApiKeyResponse
-    ApiKeyController-->>Client: 201 Created
