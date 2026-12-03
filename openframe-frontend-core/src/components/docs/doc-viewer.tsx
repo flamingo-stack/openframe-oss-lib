@@ -4,7 +4,13 @@ import type React from 'react';
 import { useMemo } from 'react';
 import { useRouter } from '../../embed-shims/next-navigation';
 import type { DocContent, DocNode, DocRenderHandlers, DocSourceId } from '../../types/doc-source';
-import { documentPageTitle, findDocumentNode, isOwnDocument, withoutTitleHeading } from '../../utils/doc-page-title';
+import {
+  documentPageTitle,
+  findDocumentNode,
+  isOwnDocument,
+  isSelectedDocument,
+  withoutTitleHeading,
+} from '../../utils/doc-page-title';
 import { findDocNodeByPath, rootDocumentPath } from '../../utils/doc-tree-nav';
 import { PageShell } from '../layout/article-detail-layout';
 import { PageLayout } from '../layout/page-layout';
@@ -294,16 +300,18 @@ function DocViewerContent({
   const stickyNavSections = pageContent?.sections?.map(s => ({ id: s.id, label: s.title })) ?? [];
 
   // A page that shows a document or a folder is headed with ITS title (`documentPageTitle`), and the source's own name
-  // moves under it; the source's landing keeps the source's name and subtitle. While a document loads, the heading is
-  // the host's (the page's own document) or the tree's name for the one being opened, never the one being left.
+  // moves under it; the source's landing keeps the source's name and subtitle. Until the document being opened is the
+  // one read (it loads, or the previous one is still held right after a click), the heading is the host's (the page's
+  // own document, read on the server) or its loading form: never the document being left, and never a guess such as
+  // the tree's name, which then changed to the document's own title and flashed.
   const showsDocument = !!(selectedPath || docPath);
   const openingHostsDocument = !selectedPath || selectedPath === docPath;
   const hostsTitle = openingHostsDocument ? documentTitle : undefined;
+  const opening = isLoadingDocument || (!!content && !isSelectedDocument(selectedNode, content.path));
+  const headingLoading = showsDocument && opening && !hostsTitle;
   const pageTitle = !showsDocument
     ? title
-    : ((isLoadingDocument
-        ? (hostsTitle ?? documentPageTitle(null, selectedNode))
-        : (documentPageTitle(content, selectedNode) ?? hostsTitle)) ?? title);
+    : ((opening ? hostsTitle : (documentPageTitle(content, selectedNode) ?? hostsTitle)) ?? title);
   const pageSubtitle = showsDocument && pageTitle !== title ? title : subtitle;
 
   const isColorValue =
@@ -328,7 +336,14 @@ function DocViewerContent({
   // shell's contentClassName + an inner style-passthrough wrapper.
   const inner = (
     <div style={{ ...bgStyle, ...containerBgStyle }}>
-      <PageLayout title={pageTitle} subtitle={pageSubtitle} titleSize="h1" titleWrap backButton={backCfg ?? undefined}>
+      <PageLayout
+        title={pageTitle}
+        subtitle={headingLoading ? title : pageSubtitle}
+        titleSize="h1"
+        titleWrap
+        loading={headingLoading}
+        backButton={backCfg ?? undefined}
+      >
         <div className="flex w-full flex-col gap-10">
           {/* Where the document is mirrored from: the first row under the title, as on every synced page. */}
           {/* Loading until the document is here: the structure read comes first, so the server's HTML holds the line too. */}
