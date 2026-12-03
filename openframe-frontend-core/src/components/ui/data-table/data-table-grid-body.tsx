@@ -14,7 +14,7 @@ import {
   GRID_PIN_RIGHT_VAR,
   gridCellStyle,
   GridGradient,
-  gridRowHeight,
+  GRID_ROW_HEIGHT,
   useGridScroll,
   useGridScrollElements,
   type GridLayout,
@@ -80,7 +80,7 @@ export function DataTableGridBody<T = unknown>({
   );
   const visibleColumns = table.getVisibleFlatColumns();
   const layout = useGridStructure(visibleColumns);
-  const reservedHeight = minRows && minRows > 0 ? minRows * gridRowHeight(layout) : 0;
+  const reservedHeight = minRows && minRows > 0 ? minRows * GRID_ROW_HEIGHT : 0;
   // The empty state's box, measured: the room under the block is what the message leaves of a full page.
   const [emptyBox, setEmptyBox] = useState<HTMLDivElement | null>(null);
   const emptyReserve = useGridEmptyReserve(emptyBox, reservedHeight);
@@ -149,7 +149,7 @@ export function DataTableGridBody<T = unknown>({
     const padCount = minRows
       ? Math.max(0, minRows - rows.length - loadMorePageSize - pendingChildRowsTotal(table, rows))
       : 0;
-    reserve = padCount * gridRowHeight(layout);
+    reserve = padCount * GRID_ROW_HEIGHT;
     content = (
       <div className={GRID_STACK_CLASS}>
         {rows.map(row => {
