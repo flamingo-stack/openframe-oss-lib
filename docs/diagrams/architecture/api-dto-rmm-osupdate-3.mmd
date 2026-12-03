@@ -1,0 +1,7 @@
+flowchart TD
+    UpdateFetcher["OS Update Data Fetcher"] --> UpdateFilter["OsUpdateFilterInput"]
+    VersionFetcher["OS Version Data Fetcher"] --> VersionFilter["OsVersionFilterInput"]
+    UpdateFilter --> UpdateCriteria["Platform, Classification, Severity, Search, Organizations"]
+    VersionFilter --> VersionCriteria["Organizations"]
+    UpdateCriteria --> UpdateQuery["Update Query or Repository"]
+    VersionCriteria --> VersionQuery["Version Query or Repository"]

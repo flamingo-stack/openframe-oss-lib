@@ -265,6 +265,7 @@ export function LogsTableView<T extends UiLogEntry = UiLogEntry>({
           alwaysShowHeader: true,
           dateFilter,
           // The time stays whole; the id after it is the part a narrow column cuts.
+          gridSecondLine: true,
           gridCell: ({ row }) => <GridTextWithDetailCell text={row.original.timestamp} detail={row.original.logId} />,
         },
       },
@@ -341,6 +342,7 @@ export function LogsTableView<T extends UiLogEntry = UiLogEntry>({
           label: 'Source',
           width: LOG_COLUMN_WIDTHS.source,
           hideAt: 'md',
+          gridSecondLine: true,
           gridCell: ({ row }) => <LogSourceGridCell device={row.original.device} />,
           filter: organizationLocked ? undefined : { options: [...(facets?.organizations ?? [])] },
         },

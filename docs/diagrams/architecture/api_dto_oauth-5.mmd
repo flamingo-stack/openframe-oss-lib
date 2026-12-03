@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant User as User Agent
+    participant Api as API Service
+    participant IdP as Identity Provider
+    participant Client as OAuth Client
+    User->>Api: Request social authorization
+    Api-->>User: Authorization redirect
+    User->>IdP: Authenticate and approve
+    IdP-->>Client: Authorization code and state
+    Client->>Api: SocialAuthRequest
+    Api->>IdP: Exchange code and PKCE verifier
+    IdP-->>Api: Provider token result
+    Api-->>Client: TokenResponse
+    Client->>Api: Authenticated request with access token

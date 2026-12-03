@@ -1,0 +1,12 @@
+flowchart LR
+    Row["Entity row"] --> Binding["Prompt, How I Work, or What I Shipped binding"]
+    Binding --> Date["Format entity date"]
+    Binding --> Badges["Build entity-specific badges"]
+    Binding --> Shared["Pass normalized props"]
+    Shared --> LoadingCheck{{"Loading scope or loading prop?"}}
+    LoadingCheck -->|"Yes"| Skeleton["AdminContentCard loading form"]
+    LoadingCheck -->|"No"| Cover["Select featured image or video thumbnail"]
+    Cover --> Content["Render title, summary, status, author, date, and actions"]
+    Content --> Navigation{{"anchorProps provided?"}}
+    Navigation -->|"Yes"| Linked["Wrap the whole card in a link"]
+    Navigation -->|"No"| Static["Render the card without navigation"]

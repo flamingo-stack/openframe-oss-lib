@@ -1,0 +1,18 @@
+sequenceDiagram
+    participant Parent as Parent Component
+    participant MadeWithLove as Made With Love
+    participant Browser as Browser Window
+    participant UrlResolver as Platform URL Resolver
+    participant Icon as Flamingo Mark Icon
+
+    Parent->>MadeWithLove: Render props
+    MadeWithLove->>UrlResolver: Resolve flamingo destination
+    UrlResolver-->>MadeWithLove: Platform URL
+    MadeWithLove->>Browser: Register resize listener
+    MadeWithLove->>Browser: Read innerWidth
+    Browser-->>MadeWithLove: Viewport width
+    MadeWithLove->>Icon: Render configured mark
+    MadeWithLove-->>Parent: Attribution UI
+    Browser-->>MadeWithLove: Resize event
+    MadeWithLove->>MadeWithLove: Update mobile state and styles
+    MadeWithLove->>Browser: Remove listener on unmount

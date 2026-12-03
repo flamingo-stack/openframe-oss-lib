@@ -1,0 +1,20 @@
+sequenceDiagram
+    participant App as "Application"
+    participant Client as "Client API"
+    participant Connector as "Connector"
+    participant Server as "NATS Server"
+    participant Handler as "Connection Handler"
+
+    App->>Client: connect with server addresses and options
+    Client->>Connector: parse pool and validate TLS configuration
+    Connector->>Server: resolve and open transport
+    Server-->>Connector: INFO
+    Connector->>Server: CONNECT and PING
+    Server-->>Connector: PONG
+    Connector-->>Handler: connected connection and server info
+    Handler-->>Client: publish client handle and state watchers
+    App->>Client: publish, subscribe, or request
+    Client->>Handler: enqueue command
+    Handler->>Server: serialize PUB, SUB, or request
+    Server-->>Handler: MSG or HMSG
+    Handler-->>App: deliver message or request response

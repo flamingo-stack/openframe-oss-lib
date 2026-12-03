@@ -1,0 +1,10 @@
+flowchart LR
+    PlatformKey["Platform Key"] --> BrandLookup["getPlatformBrand"]
+    BrandLookup --> Known["Known Platform Row"]
+    BrandLookup --> Universal["Universal Fallback"]
+    Known --> AccentStem["Accent Stem"]
+    Known --> SecondaryStem["Secondary Stem"]
+    Universal --> AccentStem
+    Universal --> SecondaryStem
+    AccentStem --> DerivedOutputs["Token, CSS Variable, And Class Outputs"]
+    SecondaryStem --> DerivedOutputs

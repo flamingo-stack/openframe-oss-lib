@@ -1,0 +1,23 @@
+sequenceDiagram
+    participant Executor as Spring Retry Executor
+    participant Listener as Retry Listener
+    participant Context as Retry Context
+    participant Logs as Application Logs
+    Executor->>Listener: onError(context, callback, throwable)
+    Listener->>Context: Read retry count
+    Listener->>Context: Read context.name
+    alt Throwable is retryable
+        Listener->>Logs: Write warning for failed attempt
+    else Throwable is not retryable
+        Listener-->>Executor: Return without logging
+    end
+    Executor->>Listener: close(context, callback, final throwable)
+    alt No retries occurred
+        Listener-->>Executor: Return without logging
+    else Retry succeeded
+        Listener->>Logs: Write recovery at info level
+    else Retry exhausted with retryable throwable
+        Listener->>Logs: Write stable update-not-saved marker at error level
+    else Other final throwable
+        Listener-->>Executor: Return without logging
+    end

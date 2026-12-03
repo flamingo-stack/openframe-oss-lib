@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Client as API Client
+    participant Upload as Attachment API
+    participant Temp as Temporary Attachment Store
+    participant Article as Article Service
+
+    Client->>Upload: Create temporary attachment metadata
+    Upload->>Temp: Store temporary attachment
+    Temp-->>Upload: Return temporary identifier
+    Upload-->>Client: Return temporary identifier
+    Client->>Article: Link article identifier and temporary identifiers
+    Article->>Temp: Resolve temporary attachments
+    Temp-->>Article: Return attachment metadata
+    Article->>Article: Associate attachments with article
+    Article-->>Client: Return link result

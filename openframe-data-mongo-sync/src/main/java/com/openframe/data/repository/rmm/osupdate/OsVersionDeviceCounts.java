@@ -18,4 +18,5 @@ public class OsVersionDeviceCounts {
     @Id
     private String osVersion;
     private List<OsVersionBuildCount> osVersionBuildCounts;
+    private List<OsVersionProductNameCount> osVersionProductNameCounts;
 }

@@ -1,0 +1,10 @@
+flowchart TD
+    Connect["Connect NATS Client"] --> Init["Create JetStream Context"]
+    Init --> Retrieve["Get Or Create Stream"]
+    Retrieve --> Inspect["Inspect Config And State"]
+    Inspect --> Publish["Publish Messages Through Context"]
+    Publish --> Read["Read Through Direct Or Raw API"]
+    Read --> Consume["Create Typed Consumer"]
+    Consume --> Iterate["Fetch And Acknowledge Messages"]
+    Iterate --> Observe["List Consumer Or Subject State"]
+    Observe --> Maintain["Pause Reset Delete Or Purge As Needed"]

@@ -1,0 +1,10 @@
+flowchart TD
+    Request["Repository Method Call"] --> Parameters["User, Time, Type, or Tag Parameters"]
+    Parameters --> QuerySelection{{"Which Query?"}}
+    QuerySelection -->|"User and time"| DerivedQuery["Derived MongoDB Query"]
+    QuerySelection -->|"Type and tags"| ExplicitQuery["Explicit MongoDB Query"]
+    QuerySelection -->|"CRUD operation"| CrudQuery["Standard Repository Operation"]
+    DerivedQuery --> Mongo["MongoDB"]
+    ExplicitQuery --> Mongo
+    CrudQuery --> Mongo
+    Mongo --> Events["ExternalApplicationEvent Results"]

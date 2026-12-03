@@ -1,0 +1,8 @@
+flowchart TD
+    Start["Read PublishState"] --> Exists{{"State exists?"}}
+    Exists -->|"No"| None["none"]
+    Exists -->|"Yes"| Published{{"isPublished() is true?"}}
+    Published -->|"Yes"| PublishedState["published"]
+    Published -->|"No"| Attempts{{"Attempts equal zero?"}}
+    Attempts -->|"Yes"| Pending["pending"]
+    Attempts -->|"No"| PendingAttempts["pending(attempts=N)"]

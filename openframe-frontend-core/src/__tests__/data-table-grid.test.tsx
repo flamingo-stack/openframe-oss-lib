@@ -66,6 +66,7 @@ function Grid({
   maxHeight,
   minRows,
   header = true,
+  columns = COLUMNS,
 }: {
   items?: Item[];
   layout?: 'grid' | 'cards';
@@ -73,12 +74,13 @@ function Grid({
   maxHeight?: number | 'fill';
   minRows?: number;
   header?: boolean;
+  columns?: ColumnDef<Item>[];
 }) {
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
   const [sort, setSort] = useState<DataTableSortState | null>(null);
   const table = useDataTable<Item>({
     data: loading ? [] : items,
-    columns: COLUMNS,
+    columns,
     getRowId: item => item.id,
     enableRowSelection: true,
     state: { rowSelection },
@@ -314,11 +316,23 @@ describe('DataTable grid layout', () => {
   it('draws every grid cell 48px high and the plain text cell on one line', () => {
     const { container } = render(<Grid />);
     const gridBody = gridBodyMarkup(container);
-    const cellBoxes = [...gridBody.matchAll(/class="(flex h-12 items-center border-b[^"]*)"/g)].map(match => match[1]);
+    const cellBoxes = [...gridBody.matchAll(/class="(flex h-12 items-center border-b border-ods-border[^"]*)"/g)].map(
+      match => match[1],
+    );
     // 3 rows x (select, name, owner, more).
     expect(cellBoxes).toHaveLength(12);
     // A string cell (the owner column's grid form) is the default one-line text.
     expect(screen.getByText('grid:Ada').className).toContain('truncate');
+  });
+
+  it('keeps every row 48px high when a column has two-line cells', () => {
+    const twoLine = COLUMNS.map(column =>
+      column.id === 'owner' ? { ...column, meta: { ...column.meta, gridSecondLine: true } } : column,
+    );
+    const { container } = render(<Grid columns={twoLine} />);
+    expect(gridBodyMarkup(container)).not.toContain('h-16');
+    expect(gridBodyMarkup(container)).toContain('flex h-12 items-center border-b border-ods-border');
+    expect(gridHeaderMarkup(container)).toContain('flex h-12 items-center border-b border-ods-border');
   });
 
   it('joins the body to the header: the body drops its top edge under a grid header', () => {
@@ -448,6 +462,17 @@ describe('DataTable grid layout', () => {
     expect(rows).toHaveLength(2);
     // name + owner.
     expect((rows[0]?.match(/w-3\/4/g) ?? []).length).toBe(2);
+    expect(rows[0]).not.toContain('w-1/2');
+  });
+
+  it('draws a second, shorter bar in the loading cells of a column whose cells have a second line', () => {
+    const twoLine = COLUMNS.map(column =>
+      column.id === 'owner' ? { ...column, meta: { ...column.meta, gridSecondLine: true } } : column,
+    );
+    const { container } = render(<Grid loading columns={twoLine} />);
+    const rows = gridBodyMarkup(container).split('aria-hidden="true" data-loading-item').slice(1);
+    expect((rows[0]?.match(/w-3\/4/g) ?? []).length).toBe(2);
+    expect((rows[0]?.match(/w-1\/2/g) ?? []).length).toBe(1);
   });
 
   it('names no column while loading: a bar in each data header cell, no sort control, no resize handle', () => {

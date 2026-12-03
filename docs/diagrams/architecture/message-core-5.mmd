@@ -1,0 +1,14 @@
+flowchart TD
+    Consumer["Pull or Push Consumer"] --> Message["Message"]
+    StreamRead["Direct Stream Read"] --> Convert["StreamMessage Conversion"]
+    Convert --> StreamMessage["StreamMessage"]
+    Message --> AckChoice{"Acknowledgement Choice"}
+    AckChoice --> Ack["Ack or Ack With"]
+    AckChoice --> DoubleAck["Double Ack"]
+    AckChoice --> Split["Split Into Message And Acker"]
+    Split --> Acker["Acker"]
+    Ack --> ReplySubject["JetStream Reply Subject"]
+    DoubleAck --> Inbox["Temporary Inbox"]
+    Inbox --> ReplySubject
+    Acker --> AckChoice
+    ReplySubject --> Server["NATS JetStream Server"]

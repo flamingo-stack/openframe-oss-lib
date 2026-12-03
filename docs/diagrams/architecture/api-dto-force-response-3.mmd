@@ -1,0 +1,8 @@
+flowchart TD
+    Start["Receive all-machine update request"] --> Validate["Validate tool-agent ID"]
+    Validate --> LoadMachines["Load all machines"]
+    LoadMachines --> SendAll["Send update for every machine"]
+    SendAll --> Outcome["Determine processed or failed outcome"]
+    Outcome --> MapItems["Create one response item per machine"]
+    MapItems --> Envelope["Set items on response envelope"]
+    Envelope --> Return["Return response to controller"]

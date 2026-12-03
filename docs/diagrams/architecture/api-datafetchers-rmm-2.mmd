@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Client as "GraphQL Client"
+    participant Resolver as "Script Resolver"
+    participant Codec as "Relay ID Codec"
+    participant Service as "Script Service"
+    participant Loader as "DataLoader Registry"
+
+    Client->>Resolver: Query scripts or execute script
+    Resolver->>Codec: Decode script, tag, and user IDs
+    Codec-->>Resolver: Raw identifiers
+    Resolver->>Service: Validate, scope, and execute operation
+    Service-->>Resolver: Script or dispatch response
+    Resolver->>Loader: Batch related tags, users, or machines
+    Loader-->>Resolver: Related records
+    Resolver-->>Client: GraphQL response

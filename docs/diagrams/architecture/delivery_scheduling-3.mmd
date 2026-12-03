@@ -1,0 +1,20 @@
+sequenceDiagram
+    participant Timer as Spring Scheduler
+    participant Lock as ShedLock
+    participant Scheduler as Delivery Sweep Scheduler
+    participant Metrics as Delivery Metrics
+    participant Sweep as Delivery Sweep Service
+    participant Watchdog as Delivery Watchdog Service
+
+    Timer->>Lock: Acquire deliverySweep
+    Lock-->>Timer: Lock granted
+    Timer->>Scheduler: tick()
+    Scheduler->>Metrics: Time retry pass
+    Metrics->>Sweep: retryPending()
+    Sweep-->>Metrics: Return or throw
+    Metrics-->>Scheduler: Pass completed or failed
+    Scheduler->>Metrics: Time watchdog pass
+    Metrics->>Watchdog: reapAcked()
+    Watchdog-->>Metrics: Return or throw
+    Metrics-->>Scheduler: Pass completed or failed
+    Scheduler-->>Timer: Return

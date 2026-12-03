@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Server as Server Render
+    participant Browser as Browser
+    participant Script as Pre-Paint Script
+    participant Document as Document Root
+    participant CSS as Host CSS
+    Server->>Browser: Send page with platform variants
+    Browser->>Script: Execute before first paint
+    Script->>Script: Detect Client Hint or User-Agent
+    Script->>Script: Apply touch-point correction
+    Script->>Document: Set desktop attribute for mac, windows, or linux
+    Document->>CSS: Expose the matching desktop variant
+    CSS-->>Browser: Render the selected variant

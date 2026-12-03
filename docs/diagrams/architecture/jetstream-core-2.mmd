@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant App as OpenFrame Client
+    participant Ctx as JetStream Context
+    participant Con as Consumer
+    participant Server as JetStream Server
+    participant Msg as Message Core
+
+    App->>Ctx: Request or publish operation
+    Ctx->>Con: Create or use consumer
+    Con->>Server: Send pull request or subscribe to delivery subject
+    Server-->>Con: Deliver JetStream message
+    Con-->>Msg: Wrap message with delivery context
+    Msg-->>App: Expose typed message
+    App->>Msg: Acknowledge or reject message
+    Msg->>Server: Send acknowledgement command

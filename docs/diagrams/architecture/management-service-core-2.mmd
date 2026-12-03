@@ -1,0 +1,9 @@
+flowchart TD
+    Trigger["Scheduled Trigger"] --> Enabled{{"Feature Enabled?"}}
+    Enabled -->|"No"| Skip["No Scheduled Bean"]
+    Enabled -->|"Yes"| Lock["Acquire Redis ShedLock"]
+    Lock --> Acquired{{"Lock Acquired?"}}
+    Acquired -->|"No"| Wait["Another Instance Runs"]
+    Acquired -->|"Yes"| Work["Execute Service Operation"]
+    Work --> Success["Record Success"]
+    Work --> Failure["Log Failure and Retry Later"]

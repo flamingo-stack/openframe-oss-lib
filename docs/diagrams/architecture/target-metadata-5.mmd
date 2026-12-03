@@ -1,0 +1,7 @@
+flowchart LR
+    Domain["Domain object"] --> Fields["Changed or inspected fields"]
+    Fields --> Ignore{{"Ignored field?"}}
+    Ignore -->|"Yes"| Drop["Exclude from audit representation"]
+    Ignore -->|"No"| Mask{{"Masked field?"}}
+    Mask -->|"Yes"| Protect["Keep field identity, protect value"]
+    Mask -->|"No"| Keep["Retain ordinary audit value"]

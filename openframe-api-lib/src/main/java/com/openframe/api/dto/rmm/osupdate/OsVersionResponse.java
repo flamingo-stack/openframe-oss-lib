@@ -4,6 +4,7 @@ import lombok.Builder;
 import lombok.Value;
 
 import java.time.LocalDate;
+import java.util.List;
 
 @Value
 @Builder
@@ -11,6 +12,7 @@ public class OsVersionResponse {
 
     private String osVersion;
     int deviceCount;
+    List<String> osProductNames;
     // Null = no latest security build is stored for the version.
     private Integer devicesBehindCount;
     private String currentBuild;

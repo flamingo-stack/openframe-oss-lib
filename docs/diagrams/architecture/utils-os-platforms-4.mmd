@@ -1,0 +1,9 @@
+flowchart TD
+    Start["Initialize selector"] --> ReadDefault["Read DEFAULT_OS_PLATFORM"]
+    ReadDefault --> LoadOptions["Load OS_PLATFORMS"]
+    LoadOptions --> FindOption["Find option with matching id"]
+    FindOption --> Render["Render name and icon"]
+    Render --> UserChoice["User chooses a platform"]
+    UserChoice --> Validate["Validate against OSPlatformId options"]
+    Validate --> Update["Update consumer-owned selection state"]
+    Update --> Render

@@ -1,0 +1,19 @@
+flowchart LR
+    Host["Host Application"] --> Provider["Provider Actions"]
+    Host --> Selector["Push Button Selector"]
+    Host --> Session["Remote Session Surfaces"]
+
+    Provider --> AuthCallback["Authentication Callback"]
+    Selector --> SelectionCallback["Selection Callback"]
+
+    Session --> Consent["Access Consent"]
+    Session --> Block["Session Block"]
+    Session --> Desktop["Remote Desktop View"]
+    Session --> Recording["Recording And Retention"]
+
+    Block --> Chat["Session Chat"]
+    Block --> Viewers["Viewer Presence"]
+    Desktop --> DesktopChat["Desktop Chat"]
+    Desktop --> Stream["Host-Owned Screen Stream"]
+    Recording --> Events["Timeline Events"]
+    Recording --> Keep["Keep And Release"]

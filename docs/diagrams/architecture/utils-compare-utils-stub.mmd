@@ -1,0 +1,5 @@
+flowchart LR
+    Caller["Frontend Caller"] --> SummaryFunction["getStructuredPricingSummary"]
+    SummaryFunction --> Summary["StructuredPricingSummary"]
+    Summary --> Ranges["ComparisonPricing[]"]
+    SummaryFunction -.-> Ignored["Vendor Input Not Read"]

@@ -1,0 +1,9 @@
+flowchart TD
+    Input["Token Value"] --> Method{{"Access or refresh lookup?"}}
+    Method -->|"Access token"| Access["findByAccessToken"]
+    Method -->|"Refresh token"| Refresh["findByRefreshToken"]
+    Access --> Proxy["Spring Data Repository Proxy"]
+    Refresh --> Proxy
+    Proxy --> Mapping["OAuthToken Mapping"]
+    Mapping --> Database["MongoDB Document Store"]
+    Database --> Result["Optional<OAuthToken>"]

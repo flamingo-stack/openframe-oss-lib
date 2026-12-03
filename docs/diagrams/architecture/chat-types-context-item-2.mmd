@@ -1,0 +1,30 @@
+classDiagram
+    class ChatContextEntityType {
+        +string type
+        +string label
+        +ReactNode icon
+        +string marker
+    }
+    class ChatContextItem {
+        +string type
+        +string id
+        +string label
+        +string description
+    }
+    class ContextItemsRenderArgs {
+        +string type
+        +string query
+        +Set~string~ selectedKeys
+        +onToggle(item)
+        +boolean atLimit
+    }
+    class ChatContextPickerConfig {
+        +ChatContextEntityType[] entityTypes
+        +renderItems(args)
+        +number maxItems
+        +onUploadFile()
+    }
+    ChatContextPickerConfig --> ChatContextEntityType : orders
+    ChatContextPickerConfig --> ContextItemsRenderArgs : supplies to renderItems
+    ContextItemsRenderArgs --> ChatContextItem : toggles
+    ChatContextEntityType --> ChatContextItem : type discriminator

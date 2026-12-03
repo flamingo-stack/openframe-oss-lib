@@ -1,0 +1,15 @@
+flowchart LR
+    Host["Case Studies Hub or Embed Host"] --> Profile["AuthorDetailView"]
+    Host --> Quotes["EntityQuotesPanel"]
+    Host --> Strip["QuoteCardsStrip"]
+    Host --> Share["ShareExperienceSection"]
+    Profile --> Identity["AgentMark and Agent Identity"]
+    Profile --> AuthorData["AuthorProfile"]
+    Quotes --> QuoteData["EntityQuote collection"]
+    Strip --> StripEngine["CardsStrip"]
+    Strip --> QuoteCard["QuoteCardTile"]
+    Share --> Contact["ContactForm"]
+    Share --> ReviewCards["Review destination cards"]
+    Loading["Loading scope or loading prop"] --> Profile
+    Loading --> Quotes
+    Loading --> Strip

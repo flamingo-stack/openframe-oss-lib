@@ -1,0 +1,9 @@
+flowchart TD
+    Scheduler["Enrichment Worker"] --> Cutoff["Choose Enrichment Cutoff"]
+    Cutoff --> Query["findEnrichedBefore"]
+    Query --> Batch["Receive Ascending ID Batch"]
+    Batch --> Enrich["Enrich Update Records"]
+    Enrich --> Persist["Persist Enrichment State"]
+    Persist --> More{{"More Records?"}}
+    More -->|"Yes"| Query
+    More -->|"No"| Complete["Complete Run"]

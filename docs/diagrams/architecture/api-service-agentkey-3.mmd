@@ -1,0 +1,5 @@
+flowchart LR
+    Provider["RegistrationAgentKeyProvider"] --> Service["AgentRegistrationSecretService"]
+    Service --> Secret["AgentRegistrationSecretResponse"]
+    Secret --> Convert["toResponse conversion"]
+    Convert --> Response["AgentKeyResponse"]

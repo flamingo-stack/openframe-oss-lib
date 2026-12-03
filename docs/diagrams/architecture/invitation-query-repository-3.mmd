@@ -1,0 +1,5 @@
+flowchart LR
+    CountRequest["Count invitation request"] --> Criteria["Build common criteria"]
+    Criteria --> CountQuery["Create count Query"]
+    CountQuery --> MongoTemplate["MongoTemplate.count"]
+    MongoTemplate --> Count["Return matching document count"]

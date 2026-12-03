@@ -1,0 +1,6 @@
+flowchart TD
+    Startup["Spring Application Startup"] --> Property{"Tenant Isolation Enabled?"}
+    Property -->|"Missing or false"| Register["Register DefaultSequenceRepository"]
+    Property -->|"true"| Skip["Do Not Register DefaultSequenceRepository"]
+    Register --> Single["Use One Counter Per Sequence Name"]
+    Skip --> Tenant["Use Tenant-Scoped Repository"]

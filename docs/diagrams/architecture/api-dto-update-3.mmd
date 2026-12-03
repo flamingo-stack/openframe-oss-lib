@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Caller as "API Client"
+    participant Api as "API Service"
+    participant Dto as "Update Request DTO"
+    participant Service as "Update Consumer"
+    participant Agent as "Client or Tool Agent"
+
+    Caller->>Api: Submit update request
+    Api->>Dto: Bind request fields
+    Api->>Service: Pass identifiers from DTO
+    Service->>Service: Validate scope and authorization
+    Service->>Agent: Dispatch update operation
+    Agent-->>Service: Return operation result
+    Service-->>Api: Return application result
+    Api-->>Caller: Return API response

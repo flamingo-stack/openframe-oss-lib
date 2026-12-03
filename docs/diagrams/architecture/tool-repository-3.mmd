@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Service as "Tool Service"
+    participant Repository as "Custom Integrated Tool Repository"
+    participant Mongo as "MongoTemplate"
+    participant Store as "IntegratedTool Collection"
+
+    Service->>Repository: Request tools with filter, search, and optional sort
+    Repository->>Repository: Build equality criteria
+    Repository->>Repository: Add literal case-insensitive name or description search
+    Repository->>Mongo: Execute Query for IntegratedTool
+    Mongo->>Store: Read matching documents
+    Store-->>Mongo: Matching documents
+    Mongo-->>Repository: IntegratedTool list
+    Repository-->>Service: Results

@@ -165,6 +165,22 @@ function buildDirs(root, info) {
 }
 
 /**
+ * Where a server build keeps the prerendered pages of its DYNAMIC routes: Next 16.3 writes `/blog/x` (a page
+ * `generateStaticParams` built ahead) to `<distDir>/server/route-cache/APP_PAGE/<hash>/$/blog/x.html`, never under
+ * `server/app`. Missed, every such page kept the unfilled placeholder (no route rules in its HTML) and a route
+ * without a sampled page, so a re-render inlined the complete sheet: 268 KB before a blog post's H1.
+ */
+function routeCacheBases(build) {
+  const pagesDir = join(build, 'server', 'route-cache', 'APP_PAGE');
+  if (!fs.existsSync(pagesDir)) return [];
+  return fs
+    .readdirSync(pagesDir, { withFileTypes: true })
+    .filter(entry => entry.isDirectory())
+    .map(entry => join(pagesDir, entry.name, '$'))
+    .filter(dir => fs.existsSync(dir));
+}
+
+/**
  * The prerendered pages of the build, each with the route it belongs to: `{ file, path, route }`. A server build keeps
  * them under `<distDir>/server/app` (its static 404 under `<distDir>/server/pages`), a static export writes them
  * into its site folder (`buildDirs`).
@@ -189,7 +205,9 @@ function prerenderedPages(root, info) {
     return path === '' ? '/' : path;
   };
   const bases =
-    info.output === 'export' ? [dirs.site] : [join(dirs.build, 'server', 'app'), join(dirs.build, 'server', 'pages')];
+    info.output === 'export'
+      ? [dirs.site]
+      : [join(dirs.build, 'server', 'app'), join(dirs.build, 'server', 'pages'), ...routeCacheBases(dirs.build)];
   const pages = [];
   for (const base of bases) {
     for (const file of filesUnder(base, '.html')) {

@@ -1,0 +1,9 @@
+flowchart LR
+    Host["Host application"] --> Provider["TimeTrackerProvider"]
+    Provider --> Context["Time tracker context"]
+    Context --> Header["TimeTrackerHeaderButton"]
+    Header --> Panel["TimeTrackerPanel"]
+    Panel --> Clock["useTrackerClock"]
+    Panel --> Callbacks["Host callbacks"]
+    Callbacks --> Backend["Host services and persistence"]
+    Panel --> UI["Shared UI primitives"]

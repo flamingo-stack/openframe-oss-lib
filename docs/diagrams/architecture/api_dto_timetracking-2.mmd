@@ -1,0 +1,13 @@
+flowchart TD
+    Request["Incoming API Request"] --> Choice{{"Tracking operation?"}}
+    Choice -->|"Create entry"| Create["CreateTimeEntryInput"]
+    Choice -->|"Start timer"| Start["StartTimerInput"]
+    Choice -->|"Stop timer"| Stop["StopTimerInput"]
+    Choice -->|"Update entry"| Update["UpdateTimeEntryInput"]
+    Choice -->|"Date filtering"| Range["DateRangeInput"]
+    Create --> Validate["Validate constraints"]
+    Start --> Validate
+    Stop --> Validate
+    Update --> Validate
+    Range --> Validate
+    Validate --> Operation["Time-Tracking Operation"]

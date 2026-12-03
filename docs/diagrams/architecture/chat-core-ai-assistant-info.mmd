@@ -1,0 +1,14 @@
+flowchart LR
+    Host["Host Application"] --> Runtime["Chat Runtime Context"]
+    Runtime --> Shell["Embeddable Chat"]
+    Shell --> Transport["Guide SSE or Mingo NATS Adapter"]
+    Shell --> Dialogs["Dialog and Archive Management"]
+    Shell --> Thread["Message Thread"]
+    Shell --> Composer["Chat Composer"]
+    Shell --> Navigation["Headers and Chat History"]
+    Composer --> Context["Entity Context and Attachments"]
+    Thread --> Cards["Approvals, Records, Citations, and Lifecycle Cards"]
+    Transport --> Thread
+    Dialogs --> Navigation
+    Host --> Context
+    Host --> Cards

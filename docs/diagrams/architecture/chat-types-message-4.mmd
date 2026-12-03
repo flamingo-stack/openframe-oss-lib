@@ -1,0 +1,10 @@
+sequenceDiagram
+    participant History as History API
+    participant Decoder as History Decoder
+    participant Merge as Realtime Merge
+    participant Thread as Chat Thread
+    History->>Decoder: HistoricalMessage with parts
+    Decoder->>Merge: Decoded persisted parts and stream sequence
+    Merge->>Merge: Compare role and last chunk sequence
+    Merge->>Thread: Keep history and add uncovered realtime parts
+    Thread->>Thread: Render ordered message parts

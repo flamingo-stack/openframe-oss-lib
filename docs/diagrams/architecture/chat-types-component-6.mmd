@@ -1,0 +1,8 @@
+flowchart TD
+    Draft["Draft Starts With Slash"] --> Fetch["Fetch Commands By Prefix"]
+    Fetch --> Summaries["Command Summaries"]
+    Summaries --> Dropdown["Autocomplete Dropdown"]
+    Dropdown --> Select["Default Selection"]
+    Dropdown --> Action["Declared Action"]
+    Action --> HostMutation["Host Input Mutation"]
+    HostMutation --> Draft

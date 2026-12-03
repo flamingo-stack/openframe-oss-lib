@@ -1,0 +1,9 @@
+flowchart TD
+    Create["Create MediaItem"] --> Declare["Declare Type and Source"]
+    Declare --> ReadType["Read Media Type"]
+    Declare --> ReadSrc["Read Media Source"]
+    Declare --> ReadPoster["Read Optional Poster"]
+    ReadType --> Render["Choose Presentation Path"]
+    ReadSrc --> Render
+    ReadPoster --> Render
+    Render --> Display["Display Media"]

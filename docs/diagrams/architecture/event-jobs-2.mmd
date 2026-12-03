@@ -1,0 +1,20 @@
+sequenceDiagram
+    participant Scheduler as "Scheduled Job"
+    participant Lock as "Event Job Lock"
+    participant Ticker as "Event Job Ticker"
+    participant Service as "Job Service"
+    participant Mongo as "MongoDB"
+
+    Scheduler->>Lock: Acquire distributed lock
+    Lock-->>Scheduler: Lock granted
+    Scheduler->>Ticker: Start or resume run
+    Ticker->>Service: Read current progress
+    Service->>Mongo: Load run document
+    Mongo-->>Service: Progress document
+    loop Until complete or paused
+        Ticker->>Service: Execute next batch
+        Service->>Mongo: Save status and cursor
+        Mongo-->>Service: Saved progress
+    end
+    Ticker-->>Scheduler: Return final status
+    Scheduler->>Lock: Release lock

@@ -1,0 +1,5 @@
+flowchart LR
+    Seed["String seed"] --> Fnv["FNV-1a 32-bit hash"]
+    Fnv --> State["Unsigned generator state"]
+    State --> Transition["Mulberry32 state transition"]
+    Transition --> RandomValue["Random value in [0, 1)"]

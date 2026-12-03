@@ -1,0 +1,21 @@
+classDiagram
+    class DeleteUserInput {
+        +String id
+    }
+    class TransferOwnershipInput {
+        +String newOwnerId
+    }
+    class UpdateUserInput {
+        +String id
+        +String firstName
+        +String lastName
+    }
+    class UserFilterInput {
+        +List~UserStatus~ statuses
+        +List~UserRole~ roles
+        +List~String~ excludeIds
+    }
+    class UserStatus
+    class UserRole
+    UserFilterInput --> UserStatus
+    UserFilterInput --> UserRole

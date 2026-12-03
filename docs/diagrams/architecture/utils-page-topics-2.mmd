@@ -1,0 +1,6 @@
+flowchart LR
+    Browser["Browser or server request"] --> Page["Page pathname"]
+    Page --> TopicResolver["Utils Page Topics"]
+    TopicResolver --> Query["Topic candidates"]
+    Query --> Content["FAQs, assistant cards, or quick actions"]
+    Content --> Surface["Rendered page surface"]

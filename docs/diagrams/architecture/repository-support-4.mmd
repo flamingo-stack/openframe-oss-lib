@@ -1,0 +1,8 @@
+flowchart TD
+    Request["Incoming repository request"] --> Decode["Decode optional cursor"]
+    Decode --> Query["Create Spring Data query"]
+    Query --> Tenant["Add current tenant criteria"]
+    Tenant --> Ids["Apply optional identifier restriction"]
+    Ids --> Run["Run through TenantAwareMongoTemplate"]
+    Run --> Results["Return tenant-scoped results"]
+    Decode -->|"Invalid encoding"| Reject["Raise InvalidCursorException"]

@@ -1,0 +1,9 @@
+flowchart LR
+    Data["Quick Action Data"] --> Mapper["QuickActionChipFromData"]
+    Mapper --> Chip["QuickActionChipButton"]
+    Chip --> Tag["Tag Presentation"]
+    Chip --> EntityIcon["Entity Icon Resolution"]
+    Data --> Row["QuickActionRow"]
+    Data --> Wall["QuickActionWall"]
+    Wall --> Marquee["QuickActionMarquee"]
+    Row --> Menu["Desktop Menu or Mobile Sheet"]

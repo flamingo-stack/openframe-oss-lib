@@ -1,0 +1,29 @@
+classDiagram
+    class LokiProperties {
+        +boolean enabled
+        +String url
+        +String maxQueryBytesRead
+        +Duration connectTimeout
+        +Duration readTimeout
+        +Duration toolEventReadTimeout
+    }
+
+    class LokiConfig {
+        +LokiClient lokiClient(ObjectProvider, LokiProperties)
+        +LokiLogEventRepository lokiLogEventRepository(ObjectProvider, LokiProperties)
+        -LokiClient lokiClient(ObjectProvider, LokiProperties, Duration)
+    }
+
+    class LokiClient {
+        +RestClient restClient
+        +String maxQueryBytesRead
+    }
+
+    class LokiLogEventRepository {
+        +LokiClient lokiClient
+    }
+
+    LokiConfig --> LokiProperties : binds
+    LokiConfig ..> LokiClient : creates
+    LokiConfig ..> LokiLogEventRepository : creates
+    LokiLogEventRepository --> LokiClient : delegates Loki operations

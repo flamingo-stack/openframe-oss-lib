@@ -1,0 +1,17 @@
+flowchart TD
+    Start["fetchWithHierarchy called"] --> MemoryLookup["Read memory cache by URL"]
+    MemoryLookup --> ValidMemory{{"Cached payload validates?"}}
+    ValidMemory -->|"Yes"| CachedData["onDataUpdate cached data"]
+    CachedData --> LoadingDone["onLoading false"]
+    ValidMemory -->|"No"| ProxyRequest["GET proxy endpoint with encoded URL"]
+    ProxyRequest --> ResponseCheck{{"Response status"}}
+    ResponseCheck -->|"2xx"| BodyParse["Parse JSON and validate payload"]
+    BodyParse --> PayloadValid{{"Payload validates?"}}
+    PayloadValid -->|"Yes"| StoreData["Store and publish data"]
+    StoreData --> LoadingDone
+    PayloadValid -->|"No"| Failure["Report load failure"]
+    ResponseCheck -->|"404"| Unavailable["Report content unavailable"]
+    ResponseCheck -->|"Other error"| Failure
+    ProxyRequest -->|"Network or timeout error"| Failure
+    Unavailable --> LoadingDone
+    Failure --> LoadingDone

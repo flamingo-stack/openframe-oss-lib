@@ -72,10 +72,7 @@ public class SSOConfigService {
             return openframeLoginConfig(provider);
         }
         return ssoConfigRepository.findByProvider(provider)
-                .map(config -> ssoConfigMapper.toResponse(
-                        config,
-                        encryptionService.decryptClientSecret(config.getClientSecret())
-                ))
+                .map(this::toResponseWithClientSecret)
                 .orElse(SSOConfigResponse.builder()
                         .id(null)
                         .provider(provider)
@@ -85,6 +82,11 @@ public class SSOConfigService {
                         .autoProvisionUsers(false)
                         .enabled(false)
                         .build());
+    }
+
+    private SSOConfigResponse toResponseWithClientSecret(SSOConfig config) {
+        String clientSecret = ssoConfigMapper.decryptClientSecret(config, encryptionService);
+        return ssoConfigMapper.toResponse(config, clientSecret);
     }
 
     private SSOConfigResponse saveConfig(String provider, @Valid SSOConfigRequest request) {

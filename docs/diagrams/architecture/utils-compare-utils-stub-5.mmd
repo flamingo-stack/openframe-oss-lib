@@ -1,0 +1,4 @@
+flowchart LR
+    Function["getStructuredPricingSummary"] --> Result["StructuredPricingSummary"]
+    Result --> Pricing["ComparisonPricing"]
+    External["Vendor Data or Caller Context"] -.-> Function

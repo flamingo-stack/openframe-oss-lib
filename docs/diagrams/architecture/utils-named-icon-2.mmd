@@ -1,0 +1,18 @@
+flowchart TD
+    Start["Receive icon name, size, and color"] --> Resolve["Resolve name with iconRefFor"]
+    Resolve --> HasSet{{"Generated set present?"}}
+    HasSet -->|"Yes"| LoadSet["Import generated ICON_LOADERS"]
+    LoadSet --> FindSet["Find loader for ref.set"]
+    FindSet --> SetLoader{{"Loader exists?"}}
+    SetLoader -->|"No"| NoIcon["Return null"]
+    SetLoader -->|"Yes"| LoadGenerated["Load generated component"]
+    LoadGenerated --> BuildProps["Build props from icon reference"]
+    HasSet -->|"No"| HasLucide{{"Lucide name present?"}}
+    HasLucide -->|"Yes"| LoadLucide["Import Lucide dynamicIconImports"]
+    LoadLucide --> FindLucide["Find Lucide loader"]
+    FindLucide --> LucideLoader{{"Loader exists?"}}
+    LucideLoader -->|"No"| NoIcon
+    LucideLoader -->|"Yes"| WrapLucide["Wrap plain SVG tree"]
+    WrapLucide --> ReturnLucide["Return component and size/color props"]
+    HasLucide -->|"No"| NoIcon
+    BuildProps --> ReturnGenerated["Return component and prepared props"]

@@ -1,0 +1,7 @@
+flowchart LR
+    History["Update History Documents"] --> InstallFilter["Tenant, Identifier, Operation, and Result Filter"]
+    InstallFilter --> Latest["Group by Machine and Keep Latest Install"]
+    Latest --> HistoryCursor["Apply Installation Cursor"]
+    HistoryCursor --> HistorySort["Sort Newest First"]
+    HistorySort --> HistoryLimit["Limit Page"]
+    HistoryLimit --> InstalledDevices["Installed Device Projection"]

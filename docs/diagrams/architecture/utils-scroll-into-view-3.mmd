@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant Caller as Caller
+    participant Helper as Scroll helper
+    participant Browser as Browser layout
+    participant Scroller as Selected scroller
+    Caller->>Helper: Request smooth scroll
+    Helper->>Helper: Cancel previous request
+    Helper->>Helper: Resolve window or ancestor
+    loop Until duration completes
+        Helper->>Browser: Read target geometry and scroll bounds
+        Browser-->>Helper: Current layout values
+        Helper->>Scroller: Write eased position immediately
+    end
+    Helper->>Browser: Recompute final target
+    Helper->>Scroller: Write exact final position
+    Helper-->>Caller: Animation state is complete

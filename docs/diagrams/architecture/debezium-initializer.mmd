@@ -1,0 +1,19 @@
+flowchart LR
+    Ready["Application Ready"] --> Init["Debezium Connector Initializer"]
+    Schedule["Scheduled Health Check"] --> Health["Debezium Health Check Scheduler"]
+    Init --> Specs["Connector Specs"]
+    Health --> Specs
+    Specs --> Tools["Integrated Tools in MongoDB"]
+    Init --> Service["Debezium Service"]
+    Health --> Service
+    Service --> Connect["Kafka Connect"]
+    Health --> Recovery["Connector Recovery Manager"]
+    Recovery --> Naming["Connector Name Strategy"]
+    Recovery --> Limit["Recreation Tracker"]
+    Recovery --> Recreate["Connector Recreator"]
+    Recreate --> Gap["Source Gap Recovery"]
+    Gap --> Mongo["Mongo Source Dialect"]
+    Gap --> MySql["MySQL Source Dialect"]
+    Gap --> Backfill["Checkpoint and Backfill Dispatch"]
+    Connect --> Events["Debezium Events"]
+    Events --> Stream["Stream Service Debezium Handlers"]

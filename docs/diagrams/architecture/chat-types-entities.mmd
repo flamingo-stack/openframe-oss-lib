@@ -1,0 +1,7 @@
+flowchart LR
+    Sources["RAG tables and content APIs"] --> Projection["Server-side projection and redaction"]
+    Projection --> Contracts["Chat Types Entities"]
+    Contracts --> Messages["Chat message and transport types"]
+    Contracts --> Cards["Entity-card components"]
+    Cards --> Navigation["Internal or external destination"]
+    Contracts --> Queries["List and detail query responses"]

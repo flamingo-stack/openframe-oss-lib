@@ -1,0 +1,45 @@
+classDiagram
+    class VendorLink {
+        +string id
+        +number vendor_id
+        +VendorLinkType link_type
+        +string link_url
+        +string link_title
+        +boolean is_primary
+        +number display_order
+        +string created_at
+        +string updated_at
+    }
+    class VendorLinkInput {
+        +number vendor_id
+        +VendorLinkType link_type
+        +string link_url
+        +string link_title
+        +boolean is_primary
+        +number display_order
+    }
+    class VendorWithLinks {
+        +number id
+        +string title
+        +string slug
+        +VendorLink[] vendor_links
+        +string website
+        +string repository
+        +string other_link
+    }
+    class VendorLinkFallback {
+        +string url
+        +string title
+        +VendorLinkType type
+        +Source source
+    }
+    class LinkDisplayConfig {
+        +ComponentType icon
+        +string label
+        +string color
+        +number priority
+    }
+    VendorLinkInput ..> VendorLink : creates or updates
+    VendorWithLinks o-- VendorLink : contains
+    VendorLinkFallback ..> VendorLink : normalized result
+    LinkDisplayConfig ..> VendorLinkType : presents

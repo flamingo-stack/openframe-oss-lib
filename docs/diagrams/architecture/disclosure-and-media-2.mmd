@@ -1,0 +1,13 @@
+flowchart LR
+    Item["Source record"] --> Metadata["metadata"]
+    Item --> Fields["Canonical media fields"]
+    Metadata --> Pick["First non-empty value"]
+    Fields --> Pick
+    Pick --> Main["Main video URL"]
+    Pick --> Youtube["YouTube URL"]
+    Pick --> Highlight["Highlight video URL"]
+    Main --> HasVideo{{"Any playable URL?"}}
+    Youtube --> HasVideo
+    Highlight --> HasVideo
+    HasVideo -->|"Yes"| Derived["Derived ChatRef"]
+    HasVideo -->|"No"| None["Null"]

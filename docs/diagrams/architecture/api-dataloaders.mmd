@@ -1,0 +1,9 @@
+flowchart LR
+    GraphQL["GraphQL Field Resolver"] --> Registry["DGS DataLoader Registry"]
+    Registry --> Loaders["Api Dataloaders"]
+    Loaders --> Services["API Services"]
+    Loaders --> Repositories["Data Repositories"]
+    Services --> Persistence["Persistence And External Services"]
+    Repositories --> Persistence
+    Loaders --> Ordered["Ordered Completion Stage Results"]
+    Ordered --> GraphQL

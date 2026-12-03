@@ -1,0 +1,18 @@
+flowchart TD
+    Start["ChatRef arrives"] --> Lookup["Look up registry entry"]
+    Lookup --> Known{{"Registered type?"}}
+    Known -->|"No"| Empty["Render nothing"]
+    Known -->|"Yes"| Destination["Resolve canonical destination"]
+    Destination --> FetchMode{{"Fetch mode?"}}
+    FetchMode -->|"No"| RefRender["Render from ChatRef"]
+    FetchMode -->|"Yes"| Loading{{"Loading?"}}
+    Loading -->|"Yes"| Skeleton["Render type skeleton"]
+    Loading -->|"No"| Hydrate["Read hydrated item"]
+    Hydrate --> Result{{"Item available?"}}
+    Result -->|"No"| Failure["Render chip or visible failure card"]
+    Result -->|"Yes"| Disclosure{{"Playable content?"}}
+    Disclosure -->|"Yes"| CardAndPanel["Render card with disclosure"]
+    Disclosure -->|"No"| Card["Render compact card"]
+    RefRender --> Finish["Apply navigation and action chrome"]
+    CardAndPanel --> Finish
+    Card --> Finish

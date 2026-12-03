@@ -1,0 +1,12 @@
+flowchart TD
+    Host["Host page or feature"] --> Data["CapabilityExplorerItem data"]
+    Host --> State["activeId and onActiveChange"]
+    Host --> Screen["renderScreen callback"]
+    Host --> Labels["CapabilityExplorerLabels"]
+    Data --> Explorer["Capability Explorer"]
+    State --> Explorer
+    Screen --> Explorer
+    Labels --> Explorer
+    Explorer --> Wide["Large-screen tab and panel"]
+    Explorer --> Compact["Compact snap carousel"]
+    Explorer --> Loading["Responsive loading skeleton"]

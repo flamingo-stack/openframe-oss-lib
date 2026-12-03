@@ -1,0 +1,5 @@
+flowchart LR
+    React["React Type Definitions"] -->|"ReactNode"| Permissions["Types Permissions"]
+    ToolModule["Tool Type Definitions"] -->|"ToolType"| Permissions
+    Permissions -->|"Permission Contracts"| Frontend["Frontend Consumers"]
+    Frontend -->|"callbacks and state"| Services["Application State or API Layer"]

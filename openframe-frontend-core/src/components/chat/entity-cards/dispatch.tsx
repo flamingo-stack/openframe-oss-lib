@@ -46,7 +46,7 @@ import {
   type TrustCenterPublic,
   type TrustFrameworkMonitoringEntry,
 } from '../../../types/trust-center';
-import { isAppOriginUrl } from '../../../utils/app-origins';
+import { blockedMediaUrl, isAppMediaUrl } from '../../../utils/app-origins';
 import { formatDateShort } from '../../../utils/date-formatters';
 import { designDocStatusDisplay, formatCompletionLabel } from '../../../utils/design-doc-readiness';
 import { formatDateUTC as formatDate } from '../../../utils/format';
@@ -2482,8 +2482,8 @@ export function renderChatInlineEntityCard(
       const externalUrl = chatRef.id.startsWith('mp4-') && decoded.videoUrl;
       return (
         <BlockCard inline={<ChatInlineVideoPill chatRef={displayRef} />}>
-          {externalUrl && !isAppOriginUrl(externalUrl) ? (
-            <ExternalMediaNotice url={externalUrl} kind="video" label={displayRef.title} />
+          {externalUrl && !isAppMediaUrl(externalUrl) ? (
+            <ExternalMediaNotice url={blockedMediaUrl(externalUrl)} kind="video" label={displayRef.title} />
           ) : (
             <ChatCardDisclosureRow kind={CHAT_CARD_DISCLOSURE.VIDEO} chatRef={displayRef} />
           )}

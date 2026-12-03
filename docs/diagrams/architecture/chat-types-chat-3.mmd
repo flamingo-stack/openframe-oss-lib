@@ -1,0 +1,23 @@
+classDiagram
+    class MessageOwner {
+        +OwnerType type
+        +string machineId
+        +string userId
+        +string model
+        +string modelName
+        +string providerName
+        +string address
+        +string name
+        +UserProfile user
+    }
+    class UserProfile {
+        +string id
+        +string firstName
+        +string lastName
+        +UserImage image
+    }
+    class UserImage {
+        +string imageUrl
+    }
+    MessageOwner --> UserProfile
+    UserProfile --> UserImage

@@ -1,0 +1,12 @@
+flowchart TD
+    ApiFetcher["Package Search Data Fetcher"] --> ClientContract["Package Manager Client"]
+    ClientContract --> BrewClient["Brew Package Client"]
+    ClientContract --> ChocoClient["Choco Package Client"]
+    ClientContract --> WingetClient["Winget Package Client"]
+    BrewClient --> CatalogRepository["Package Catalog Repository"]
+    WingetClient --> CatalogRepository
+    ChocoClient --> ChocolateyFeed["Chocolatey Community Feed"]
+    WingetClient --> WingetCdn["Winget CDN"]
+    WingetCdn --> MszipDecoder["MSZIP Decoder"]
+    MszipDecoder --> VersionParser["Version Data Parser"]
+    ClientContract --> SearchDtos["Search And Detail DTOs"]

@@ -1,0 +1,19 @@
+classDiagram
+    class ForceToolAgentUpdateResponse {
+        -List~ForceToolAgentUpdateResponseItem~ items
+        +getItems() List~ForceToolAgentUpdateResponseItem~
+        +setItems(List~ForceToolAgentUpdateResponseItem~ items) void
+    }
+
+    class ForceToolAgentUpdateResponseItem {
+        -String machineId
+        -String toolAgentId
+        -ForceAgentStatus status
+    }
+
+    class ForceAgentStatus {
+        <<enumeration>>
+    }
+
+    ForceToolAgentUpdateResponse "1" o-- "0..*" ForceToolAgentUpdateResponseItem : contains
+    ForceToolAgentUpdateResponseItem --> ForceAgentStatus : reports

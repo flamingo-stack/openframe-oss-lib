@@ -1,0 +1,14 @@
+flowchart LR
+    Consumer["TicketLiveProvider or Stream Hook"] --> Factory["createSseSubscription"]
+    Factory --> Fetch["embedAuthedFetch"]
+    Fetch --> Response["Fetch Response Body"]
+    Response --> Reader["ReadableStream Reader"]
+    Reader --> Parser["SSE Frame Parser"]
+    Parser --> Lifecycle["Lifecycle Policy"]
+    Parser --> Handler["onEvent Callback"]
+    Lifecycle --> Status["onStatusChange"]
+    Lifecycle --> Connected["onConnectedChange"]
+    Lifecycle --> Reconnect["Reconnect Scheduler"]
+    Reconnect --> Fetch
+    Visibility["Visibility and Network Signals"] --> Lifecycle
+    Credentials["Embed Credential Changes"] --> Lifecycle

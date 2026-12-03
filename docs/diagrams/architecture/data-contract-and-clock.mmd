@@ -1,0 +1,7 @@
+flowchart LR
+    Host["Host application"] -->|"TimeTrackerData"| Contract["Data contract"]
+    Contract --> Panel["Time-tracker UI"]
+    Panel -->|"User callbacks"| Host
+    Contract --> Clock["useTrackerClock"]
+    Clock -->|"HH:MM:SS"| Panel
+    Clock --> WallClock["Browser wall clock"]

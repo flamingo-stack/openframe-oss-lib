@@ -1,0 +1,16 @@
+flowchart TD
+    Start["Render Mingo Welcome"] --> DialogProvided{{"Dialog history provided?"}}
+    DialogProvided -->|"Yes"| HistoryContent["Render Host-Owned History"]
+    DialogProvided -->|"No"| LoadFailed{{"Load error?"}}
+    LoadFailed -->|"Yes"| ErrorState["Render Error and Retry"]
+    LoadFailed -->|"No"| HistoryLoading{{"History loading?"}}
+    HistoryLoading -->|"Yes"| HistorySkeleton["Render History Skeleton"]
+    HistoryLoading -->|"No"| NewUser["Render Greeting and Scrollable Welcome Region"]
+    HistoryContent --> Pinned["Render Pinned Quick Actions"]
+    NewUser --> Pinned
+    ErrorState --> Hidden["Hide Promo and Quick Actions"]
+    HistorySkeleton --> Hidden
+    Pinned --> PromoDecision{{"Promo resolved and not dismissed?"}}
+    PromoDecision -->|"Yes"| PromoCard["Render Guide Promo"]
+    PromoDecision -->|"No"| Actions["Render Quick Action Wall"]
+    PromoCard --> Actions

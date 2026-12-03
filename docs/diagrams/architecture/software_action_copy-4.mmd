@@ -1,0 +1,9 @@
+flowchart LR
+    RunRecord["Run record or form action"] --> Normalize["Read action string"]
+    Normalize --> Lookup["softwareActionCopy"]
+    Lookup --> Catalog["SOFTWARE_ACTION_COPY"]
+    Catalog --> Copy["SoftwareActionCopy"]
+    Copy --> FormText["Form titles and labels"]
+    Copy --> Modes["Radio mode options"]
+    Copy --> Feedback["Started, scheduled, and failed messages"]
+    Copy --> Details["Detail title and log heading"]

@@ -1,0 +1,14 @@
+flowchart LR
+    Properties["jwt configuration"] --> JwtConfig["JwtConfig"]
+    JwtConfig --> KeyMaterial["RSA key material"]
+    KeyMaterial --> JwtSecurity["JwtSecurityConfig"]
+    JwtSecurity --> Encoder["Nimbus JwtEncoder"]
+    JwtSecurity --> Decoder["Nimbus JwtDecoder"]
+    GatewayConfig["GatewayAuthSecurityConfig"] --> GatewayChain["Spring Security filter chain"]
+    GatewayConfig --> VerifiedDecoder["Gateway verified JWT decoder"]
+    GatewayConfig --> Authorities["roles and scope authorities"]
+    PKCE["PKCEUtils"] --> OAuthFlow["OAuth authorization code flow"]
+    Constants["SecurityConstants"] --> OAuthFlow
+    Encoder --> Services["OpenFrame services"]
+    Decoder --> Services
+    GatewayChain --> Services

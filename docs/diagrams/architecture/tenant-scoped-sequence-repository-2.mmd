@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Consumer as Sequence Consumer
+    participant Repository as SequenceRepositoryImpl
+    participant Template as TenantAwareMongoTemplate
+    participant Mongo as MongoDB
+
+    Consumer->>Repository: getNextValue(sequenceName)
+    Repository->>Repository: Match name and increment value
+    Repository->>Template: findAndModify(query, update, options, TenantSequence)
+    Template->>Template: Add current tenant scope
+    Template->>Mongo: Atomic find and modify with upsert
+    Mongo-->>Template: Updated TenantSequence
+    Template-->>Repository: Tenant-scoped result
+    Repository-->>Consumer: Incremented integer

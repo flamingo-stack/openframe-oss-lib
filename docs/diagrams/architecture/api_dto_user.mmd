@@ -1,0 +1,7 @@
+flowchart LR
+    Client["API Client"] --> Boundary["API Boundary"]
+    Boundary --> Inputs["Api Dto User Inputs"]
+    Inputs --> Validation["Jakarta Validation"]
+    Validation --> UserService["User Management Service"]
+    UserService --> UserData["User Data Access"]
+    Inputs -.-> UserEnums["User Status and Role Types"]

@@ -216,6 +216,7 @@ export function PoliciesTable({
         meta: {
           label: 'Name',
           width: 'flex-1 min-w-0',
+          gridSecondLine: true,
           gridCell: ({ row }) => <GridTextWithDetailCell text={row.original.name} detail={row.original.description} />,
         },
       },

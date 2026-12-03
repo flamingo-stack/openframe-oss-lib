@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Client as GraphQL Client
+    participant Boundary as API Boundary
+    participant Filter as OrganizationFilterInput
+    participant Sort as OrganizationSortInput
+    participant Service as Organization Query Service
+    participant Store as Organization Data Access
+    Client->>Boundary: Submit organizations query
+    Boundary->>Filter: Bind optional filter arguments
+    Boundary->>Sort: Bind optional sort arguments
+    Boundary->>Boundary: Apply Jakarta validation
+    Boundary->>Service: Pass filter and sort criteria
+    Service->>Store: Execute translated organization query
+    Store-->>Service: Return matching organizations
+    Service-->>Client: Return organization page or collection

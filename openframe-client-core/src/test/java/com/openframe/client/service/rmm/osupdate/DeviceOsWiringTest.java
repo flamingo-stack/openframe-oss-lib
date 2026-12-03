@@ -26,6 +26,7 @@ class DeviceOsWiringTest {
             .withBean(DeviceOsStateService.class, () -> mock(DeviceOsStateService.class))
             .withBean(OsUpdateService.class, () -> mock(OsUpdateService.class))
             .withBean(DeviceOsPendingUpdateService.class, () -> mock(DeviceOsPendingUpdateService.class))
+            .withBean(OsUpdateDeviceService.class, () -> mock(OsUpdateDeviceService.class))
             .withBean(DeviceOsUpdateHistoryService.class, () -> mock(DeviceOsUpdateHistoryService.class))
             .withBean(DeviceOsUpdateHistoryLogService.class, () -> mock(DeviceOsUpdateHistoryLogService.class))
             .withBean(DeviceOsReportMetrics.class, () -> mock(DeviceOsReportMetrics.class))

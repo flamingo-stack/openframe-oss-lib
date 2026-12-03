@@ -1,0 +1,18 @@
+sequenceDiagram
+    participant App as "OpenFrame Service"
+    participant Context as "Spring Application Context"
+    participant Infra as "Mongo Infra Config"
+    participant Mode as "Repository Mode"
+    participant Index as "Mongo Index Config"
+    participant Mongo as "MongoDB"
+
+    App->>Context: Start application
+    Context->>Infra: Activate when MongoDB is enabled
+    Infra->>Context: Register converter and auditing infrastructure
+    Context->>Mode: Evaluate tenant isolation property
+    Mode->>Context: Register shared or tenant-aware repositories
+    Context->>Index: Start lifecycle at phase 0
+    Index->>Mongo: Ensure indexes and remove stale indexes
+    Mongo-->>Index: Index state available
+    Index-->>Context: Mark lifecycle running
+    Context-->>App: Application ready for Mongo operations

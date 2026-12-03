@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Provider as Identity Provider
+    participant Auth as Authentication Implementation
+    participant Context as Auth Context
+    participant UI as Frontend Consumer
+
+    UI->>Context: Read authentication state
+    Context-->>UI: AuthContextType
+    UI->>Context: signInWithSSO(provider)
+    Context->>Auth: Start provider flow
+    Auth->>Provider: Authenticate user
+    Provider-->>Auth: Identity and token
+    Auth->>Auth: Validate JWTClaims and normalize AuthUser
+    Auth-->>Context: Update user and status
+    Context-->>UI: authenticated state

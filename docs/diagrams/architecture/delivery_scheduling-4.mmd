@@ -1,0 +1,8 @@
+flowchart TD
+    FastTimer["Fast Schedule Fires"] --> FastLock["Acquire deliveryFastSweep"]
+    FastLock --> FastPass["Time fast_retry Pass"]
+    FastPass --> FastService["DeliverySweepService.retryPendingFast"]
+    FastService --> FastSuccess{{"Pass Succeeds?"}}
+    FastSuccess -->|"yes"| FastReturn["Return Normally"]
+    FastSuccess -->|"no"| FastLog["Log Fast Pass Failure"]
+    FastLog --> FastReturn

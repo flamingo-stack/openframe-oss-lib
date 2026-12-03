@@ -1,0 +1,7 @@
+flowchart LR
+    Client["API Client"] --> ApiLayer["API Controllers and Data Fetchers"]
+    ApiLayer --> Dto["Api Dto Knowledgebase"]
+    Dto --> KnowledgeService["Knowledge-Base Services"]
+    KnowledgeService --> Repository["Knowledge-Base Repository"]
+    Repository --> Store["Knowledge-Base Data Store"]
+    Dto --> Domain["Knowledge-Base Domain Types"]

@@ -1,0 +1,10 @@
+flowchart LR
+    Input["Stored or selected ShellType"] --> Lookup["Find catalog definition"]
+    Lookup --> Identity["Read id"]
+    Lookup --> Runtime["Read runtime value"]
+    Lookup --> Label["Read display label"]
+    Lookup --> Icon["Render icon component"]
+    Identity --> State["Typed UI state"]
+    Runtime --> Adapter["Script or command adapter"]
+    Label --> Text["Visible interface text"]
+    Icon --> Visual["Shell identity visual"]

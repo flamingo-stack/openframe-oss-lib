@@ -397,6 +397,7 @@ export function getDeviceTableColumns<T extends DeviceRow = DeviceRow>(
           size: 200,
           meta: {
             label: 'User',
+            gridSecondLine: true,
             gridCell: ({ row }) => <DirectoryUserGridCell device={row.original} />,
             width: 'min-w-0 content-lg:w-[15%]',
             hideAt: 'lg',

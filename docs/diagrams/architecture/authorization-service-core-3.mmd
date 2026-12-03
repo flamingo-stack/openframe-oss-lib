@@ -1,7 +1,16 @@
 flowchart TD
-    Principal["Authenticated Principal"] --> TokenCustomizer["OAuth2TokenCustomizer"]
-    TokenCustomizer --> UserService["UserService"]
-    UserService --> MongoUser[("AuthUser in MongoDB")]
-    TokenCustomizer --> Claims["Add tenant_id, userId, roles"]
-    Claims --> JwtEncoder["JwtEncoder"]
-    JwtEncoder --> AccessToken["Signed JWT"]
+    Start["Start Email-less SSO"] --> Cookie["Issue Signed Flow Cookie"]
+    Cookie --> Provider["OIDC Provider Authentication"]
+    Provider --> Callback["Validate OAuth State and Identity"]
+    Callback --> Link{"Existing Subject Link?"}
+    Link -->|"Yes"| Account["Resolve Linked Account"]
+    Link -->|"No"| Trust["Validate Email Trust"]
+    Trust --> Existing{"Existing Email Account?"}
+    Existing -->|"Yes"| Account
+    Existing -->|"No"| Domain{"Shared Domain Auto-Provision?"}
+    Domain -->|"Yes"| Provision["Provision or Request Consent"]
+    Domain -->|"No"| Register["Continue to Tenant Registration"]
+    Provision --> Continue["Redirect to OAuth Continue"]
+    Account --> Tenant["Validate Tenant and Provider"]
+    Tenant --> Continue
+    Register --> Continue

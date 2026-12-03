@@ -1,0 +1,8 @@
+flowchart LR
+    Host["Host Application"] -->|"categories and edit mode"| Contracts["Types Permissions Contracts"]
+    Contracts -->|"PolicyConfigurationPanelProps"| Panel["Policy Configuration Panel"]
+    Panel -->|"single policy change"| Host
+    Panel -->|"category bulk change"| Host
+    Host -->|"updated policy snapshot"| Contracts
+    ToolTypes["Tool Type Definitions"] -->|"toolName constraint"| Policy["Permission Policy"]
+    Contracts --> Policy

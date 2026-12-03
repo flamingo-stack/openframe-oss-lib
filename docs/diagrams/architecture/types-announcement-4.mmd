@@ -1,0 +1,7 @@
+flowchart TD
+    Registry["AVAILABLE SVG ICONS"] --> Selection["Icon Selection"]
+    Selection --> Form["Announcement Form Data"]
+    Selection --> Record["Announcement Icon Name"]
+    Record --> Resolver["Shared Icon Resolver"]
+    Resolver --> Bar["Announcement Bar Icon"]
+    Default["Default OpenFrame Icon"] --> Record

@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Msg as Chat Message
+    participant Grouping as Utils Source Grouping
+    participant LinkParser as Record Link Parser
+    participant IconMap as Source Icons
+    participant Strip as Source Strip
+    Msg->>Grouping: Provide flat source rows
+    Grouping->>LinkParser: Parse each source identifier
+    LinkParser-->>Grouping: Document type and record ID, or no match
+    Grouping->>IconMap: Resolve table ID and display label
+    IconMap-->>Grouping: Table metadata
+    Grouping-->>Strip: Return ordered source groups
+    Strip->>Grouping: Format grouped citation indices when needed
+    Grouping-->>Strip: Return compact citation text

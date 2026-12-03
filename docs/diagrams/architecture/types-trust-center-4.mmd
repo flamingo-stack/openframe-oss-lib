@@ -1,0 +1,7 @@
+flowchart LR
+    Endpoint["Page endpoint"] --> Split["Separate path and query"]
+    Split --> Public{{"Public document?"}}
+    Public -->|"No"| Request["Return null"]
+    Public -->|"External URL"| External["Return externalUrl"]
+    Public -->|"Hub file"| File["Append documents/{id}"]
+    Split --> Pdf["Append pdf for PDF download"]

@@ -1,0 +1,9 @@
+flowchart LR
+    HostForm["Software Feature Form"] --> RowState["Software Row State"]
+    RowState --> RowFields["Software Row Fields"]
+    RowFields --> ManagerRegistry["Package Manager Registry"]
+    RowFields --> SearchSlot["Package Search Slot"]
+    RowFields --> SharedUI["Shared UI Components"]
+    SearchSlot --> Catalog["Host Package Catalog"]
+    RowFields --> Callbacks["onChange and onRemove"]
+    Callbacks --> RowState

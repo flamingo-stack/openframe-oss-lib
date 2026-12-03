@@ -3,6 +3,7 @@ package com.openframe.api.datafetcher.rmm;
 import com.openframe.api.dto.CountedGenericConnection;
 import com.openframe.api.dto.CountedGenericQueryResult;
 import com.openframe.api.dto.GenericEdge;
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyDeviceCounts;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyInput;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyResponse;
 import com.openframe.api.dto.shared.ConnectionArgs;
@@ -49,6 +50,20 @@ class OsUpdatePolicyDataFetcherTest {
 
         // verifications
         assertThat(returned).isSameAs(deviceConnection);
+    }
+
+    @Test
+    void osUpdatePolicyDeviceCounts_organizations_countsTheServiceReturnsForThem() {
+        // setup
+        List<String> organizationIds = List.of("org-1");
+        OsUpdatePolicyDeviceCounts deviceCounts = OsUpdatePolicyDeviceCounts.builder().deviceCount(40).build();
+        when(osUpdatePolicyService.countDevices(organizationIds)).thenReturn(deviceCounts);
+
+        // execution
+        OsUpdatePolicyDeviceCounts returned = osUpdatePolicyDataFetcher.osUpdatePolicyDeviceCounts(organizationIds);
+
+        // verifications
+        assertThat(returned).isSameAs(deviceCounts);
     }
 
     @Test

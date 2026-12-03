@@ -1,0 +1,8 @@
+flowchart LR
+    Consumer["Frontend Consumer"] --> CountryApi["Country Lookup API"]
+    Consumer --> PhoneApi["Phone Validation And Formatting API"]
+    CountryApi --> CountryCache["Module Country Cache"]
+    CountryCache --> Builder["Country Data Builder"]
+    Builder --> LibMetadata["libphonenumber-js Metadata"]
+    Builder --> IntlNames["Intl.DisplayNames English Region Names"]
+    PhoneApi --> LibPhone["libphonenumber-js Parsing And Validation"]

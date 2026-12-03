@@ -1,0 +1,9 @@
+flowchart TD
+    Request["Search Request"] --> Manager["Filter by Package Manager"]
+    Manager --> Score["Calculate Name Score"]
+    Score --> Match["Keep Score Greater Than Zero"]
+    Match --> CursorFilter["Apply Continuation Cursor"]
+    CursorFilter --> Sort["Sort by Score and Tie Breakers"]
+    Sort --> Extra["Read Limit Plus One"]
+    Extra --> Shape["Shape Hits, Total, and Has More"]
+    Shape --> Response["Package Catalog Page"]

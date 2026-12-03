@@ -29,7 +29,8 @@ export function participantLineOf(payload: unknown): ParticipantLine | null {
   // A person's line is whole in its chunk: nothing carries across chunks, so a decoder per chunk.
   const entry = createMingoDecoder().decode(payload);
   const chunk = entry.chunks.find(decoded => decoded.type === 'data-chat-participant');
-  if (chunk?.type !== 'data-chat-participant' || !chunk.data.text) return null;
+  // The files a ticket took are a thread's chip, not a line: a feed of lines leaves them out, as it does their stored row.
+  if (chunk?.type !== 'data-chat-participant' || !chunk.data.text || chunk.data.ticketFiles) return null;
   const seq = typeof entry.seq === 'number' && entry.seq > 0 ? entry.seq : undefined;
   const at = seq !== undefined ? { seq } : {};
   if (chunk.data.kind === 'system') return { author: 'system', text: chunk.data.text, ...at };

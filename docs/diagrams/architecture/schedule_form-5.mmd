@@ -1,0 +1,10 @@
+flowchart TD
+    Card["Script card"] --> Search["Host-backed autocomplete"]
+    Search --> Pick{{"Script selected?"}}
+    Pick -->|"Yes"| Seed["Seed row defaults and script metadata"]
+    Pick -->|"No"| Empty["Keep empty row"]
+    Seed --> Params["Edit timeout, arguments, and environment values"]
+    Empty --> Add["Select a script later"]
+    Params --> Move["Drag or move card"]
+    Add --> Move
+    Move --> Order["Field-array order becomes run order"]

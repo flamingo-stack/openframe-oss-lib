@@ -1,0 +1,13 @@
+flowchart TD
+    Catalog["OS Update Catalog"] --> CatalogContract["CustomOsUpdateRepository"]
+    CatalogContract --> Update["OsUpdate"]
+    CatalogContract --> Options["OsUpdateOptionCount"]
+    CatalogContract --> Filter["OsUpdateFilter"]
+    CatalogContract --> Sort["OsUpdateSort"]
+    DeviceState["Device OS State"] --> StateContract["CustomDeviceOsStateRepository"]
+    StateContract --> VersionCounts["OsVersionDeviceCounts"]
+    Pending["Pending Device Updates"] --> PendingContract["CustomDeviceOsPendingUpdateRepository"]
+    PendingContract --> PendingDocument["DeviceOsPendingUpdate"]
+    History["Update History"] --> HistoryContract["CustomDeviceOsUpdateHistoryRepository"]
+    HistoryContract --> HistoryEntry["DeviceOsUpdateHistoryEntry"]
+    HistoryContract --> Installed["InstalledOsUpdateDevice"]

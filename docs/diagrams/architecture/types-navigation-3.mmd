@@ -1,0 +1,10 @@
+flowchart TD
+    Config["NavigationSidebarConfig"] --> Items["NavigationSidebarItem[]"]
+    Items --> Children["Optional One-Level Children"]
+    Config --> Loading["Loading Placeholder Configuration"]
+    Config --> Active["currentPath and Match Rules"]
+    Config --> Layout["Responsive and Width Options"]
+    Config --> Slots["Top, Section, and Footer Slots"]
+    Config --> Groups["flat, grouped, or sectioned Variants"]
+    Config --> Persistence["Collapse, Width, and Group Persistence"]
+    Config --> Controls["Reveal and Dismiss Signals"]

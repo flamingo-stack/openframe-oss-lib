@@ -1,0 +1,12 @@
+flowchart LR
+    Host["Chat Host"] --> Engine["Chat Engine"]
+    Engine --> Transport["Chat Transport"]
+    Engine --> History["Chat History Backend"]
+    Transport --> LiveTail["Live Tail Adapter"]
+    Transport --> Stream["Request Stream"]
+    LiveTail --> Nats["NATS WebSocket"]
+    LiveTail --> JetStream["JetStream Consumer"]
+    LiveTail --> Bridge["Native Or Tauri Bridge"]
+    Stream --> ChatEndpoint["Streaming Chat Endpoint"]
+    History --> GraphqlHistory["GraphQL History Adapter"]
+    GraphqlHistory --> Graphql["OpenFrame GraphQL"]

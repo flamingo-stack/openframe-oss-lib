@@ -1,0 +1,18 @@
+sequenceDiagram
+    participant Visitor
+    participant Widget
+    participant Host
+    participant Upstream as "Meeting provider"
+    Visitor->>Widget: Choose link and enter details
+    Widget->>Host: Request availability
+    Host->>Upstream: Fetch metadata and slots
+    Upstream-->>Host: Link metadata and availability
+    Host-->>Widget: Sanitized MeetingAvailability
+    Widget->>Widget: Resolve fields and build schema
+    Visitor->>Widget: Select slot and submit
+    Widget->>Host: Booking payload plus optional context
+    Host->>Host: Read bot signals and rebuild schema
+    Host->>Host: Validate slot, answers, consent, timezone, and locale
+    Host->>Upstream: Submit authoritative booking request
+    Upstream-->>Host: Booking result
+    Host-->>Widget: BookingConfirmation or typed error

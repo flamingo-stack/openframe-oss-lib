@@ -1,0 +1,42 @@
+classDiagram
+    class Vendor {
+        +number id
+        +string title
+        +string slug
+        +string description
+        +VendorMedia[] vendor_media
+        +VendorPricing[] vendor_pricing
+        +VendorGithub vendor_github
+        +VendorClassification[] vendor_classification
+        +VendorSubcategory[] vendor_subcategories
+        +string selection_source
+    }
+    class VendorMedia {
+        +string media_type
+        +string media_url
+    }
+    class VendorPricing {
+        +number vendor_id
+        +string model
+        +string price
+    }
+    class VendorGithub {
+        +number vendor_id
+        +number github_stars
+        +number github_forks
+        +number github_score
+    }
+    class VendorClassification {
+        +number vendor_id
+        +string classification
+    }
+    class VendorSubcategory {
+        +number id
+        +string name
+        +string slug
+    }
+    Vendor "1" --> "0..*" VendorMedia
+    Vendor "1" --> "0..*" VendorPricing
+    Vendor "1" --> "0..1" VendorGithub
+    Vendor "1" --> "0..*" VendorClassification
+    Vendor "1" --> "0..*" VendorSubcategory

@@ -1,0 +1,38 @@
+classDiagram
+    class NotificationFilterInput {
+        +Boolean read
+        +List~NotificationCategory~ categories
+        +List~String~ types
+        +List~NotificationSeverity~ severities
+        +NotificationEntityFilterInput entity
+    }
+    class NotificationEntityFilterInput {
+        +NotificationEntityType type
+        +String id
+    }
+    class NotificationCategory {
+        <<enumeration>>
+        DASHBOARD
+        CUSTOMERS
+        DEVICES
+        SCRIPTS
+        MONITORING
+        SOFTWARE
+        LOGS
+        TICKETS
+        INSIGHTS
+        MINGO
+        INTEGRATIONS
+        BILLING
+        GENERIC
+    }
+    class NotificationSeverity {
+        <<enumeration>>
+        INFO
+        SUCCESS
+        WARNING
+        DANGER
+    }
+    NotificationFilterInput --> NotificationEntityFilterInput : contains
+    NotificationFilterInput --> NotificationCategory : selects many
+    NotificationFilterInput --> NotificationSeverity : selects many

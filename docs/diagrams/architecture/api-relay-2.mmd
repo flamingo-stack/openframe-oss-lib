@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Client as "GraphQL Client"
+    participant Node as "Relay Node Resolver"
+    participant Loader as "NodeLoader"
+    participant Service as "API Service or Repository"
+    participant Result as "Domain Object"
+
+    Client->>Node: Request node by encoded identifier
+    Node->>Loader: Decode type and raw identifier
+    Loader->>Service: Execute type-specific lookup
+    Service-->>Loader: Optional domain object or empty result
+    Loader-->>Node: Resolved node or unresolved node
+    Node-->>Client: GraphQL node response

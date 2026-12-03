@@ -1,0 +1,8 @@
+flowchart LR
+    Caller["User service or API caller"] --> Contract["CustomUserRepository"]
+    Contract --> Implementation["CustomUserRepositoryImpl"]
+    Implementation --> Filters["User filters and cursor values"]
+    Implementation --> Criteria["MongoDB Criteria"]
+    Criteria --> Template["MongoTemplate"]
+    Template --> Tenant["Tenant-aware persistence context"]
+    Tenant --> Collection["User documents"]

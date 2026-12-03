@@ -1,0 +1,11 @@
+flowchart TD
+    Markdown["Markdown Content"] --> Scan["Heading Discovery"]
+    Markdown --> Render["Markdown Rendering"]
+    Scan --> Extract["Sections and Table of Contents"]
+    Scan --> SharedIds["Shared Heading Metadata"]
+    Render --> SharedIds
+    SharedIds --> Slug["Emoji Strip and Slugify"]
+    Slug --> Dedup["Duplicate ID Suffixing"]
+    Dedup --> Anchors["Stable Anchor IDs"]
+    Extract --> Links["Navigation Links"]
+    Anchors --> Links

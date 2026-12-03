@@ -1,0 +1,11 @@
+flowchart LR
+    CohortQuery["Request Cohort Statistics"] --> Service["Cohort Service"]
+    Service --> CohortRecord["Access Code Cohort"]
+    Service --> MemberCount["Count Memberships"]
+    Service --> GeneratedCount["Count Generated Codes"]
+    Service --> UsedCount["Count Used Codes"]
+    CohortRecord --> Aggregate["Cohort With Stats"]
+    MemberCount --> Aggregate
+    GeneratedCount --> Aggregate
+    UsedCount --> Aggregate
+    Aggregate --> Client["Frontend Client"]

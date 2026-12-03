@@ -24,6 +24,7 @@ import com.openframe.data.repository.rmm.SoftwareScheduleRepository;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsPendingUpdateRepository;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsUpdateHistoryRepository;
+import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdatePolicyRepository;
 import com.openframe.data.repository.rmm.software.DeviceSoftwareRepository;
 import com.openframe.data.service.machine.MachineUpdate;
@@ -68,6 +69,7 @@ public class DeletedMachineCleanup {
     private final DeviceOsStateRepository deviceOsStateRepository;
     private final DeviceOsPendingUpdateRepository deviceOsPendingUpdateRepository;
     private final DeviceOsUpdateHistoryRepository deviceOsUpdateHistoryRepository;
+    private final OsUpdateDeviceRepository osUpdateDeviceRepository;
     private final OsUpdatePolicyRepository osUpdatePolicyRepository;
 
     public record LifecycleChange(Machine machine, List<AuditEntry> scheduleRemovals) { }
@@ -97,10 +99,12 @@ public class DeletedMachineCleanup {
         long removedStates = deviceOsStateRepository.deleteByTenantIdAndMachineId(tenantId, machineId);
         long removedPending = deviceOsPendingUpdateRepository.deleteByTenantIdAndMachineId(tenantId, machineId);
         long removedHistory = deviceOsUpdateHistoryRepository.deleteByTenantIdAndMachineId(tenantId, machineId);
+        long removedOsUpdateDevices = osUpdateDeviceRepository.deleteByTenantIdAndMachineId(tenantId, machineId);
         removeFromOsUpdatePolicies(tenantId, machineId);
-        if (removedStates > 0 || removedPending > 0 || removedHistory > 0) {
-            log.info("Removed {} OS state(s), {} pending OS update row(s) and {} OS update history row(s) for machineId={} tenantId={}",
-                    removedStates, removedPending, removedHistory, machineId, tenantId);
+        if (removedStates > 0 || removedPending > 0 || removedHistory > 0 || removedOsUpdateDevices > 0) {
+            log.info("Removed {} OS state(s), {} pending OS update row(s), {} OS update history row(s) and {} OS update "
+                            + "device row(s) for machineId={} tenantId={}",
+                    removedStates, removedPending, removedHistory, removedOsUpdateDevices, machineId, tenantId);
         }
     }
 

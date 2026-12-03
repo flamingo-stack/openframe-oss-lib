@@ -1,0 +1,13 @@
+flowchart LR
+    App["Application service"] --> Config["Spring Boot auto-configuration"]
+    App --> Repository["Spring Data repository"]
+    Repository --> Interceptor["Publishing repository interceptor"]
+    Interceptor --> Transaction["Mongo transaction runner"]
+    Transaction --> Aggregate["Aggregate document"]
+    Transaction --> Outbox["MongoDB event_outbox"]
+    Outbox --> Debezium["Outbox transport or Debezium router"]
+    Debezium --> Topics["Event topic and dead-letter topic"]
+    Topics --> Consumer["Event processing consumers"]
+    Registry["Aggregate specification registry"] --> Interceptor
+    Registry --> Catalog["Event topic catalog"]
+    Catalog --> Topics

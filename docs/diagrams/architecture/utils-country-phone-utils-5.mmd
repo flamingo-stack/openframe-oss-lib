@@ -1,0 +1,7 @@
+flowchart TD
+    Input["Country Name Input"] --> Normalize["Trim And Lowercase"]
+    Normalize --> Alias{"Alias Match?"}
+    Alias -->|"Yes"| CodeLookup["Look Up Mapped ISO Code"]
+    Alias -->|"No"| NameLookup["Match Generated English Name"]
+    CodeLookup --> Result["Return Country Flag Or Undefined"]
+    NameLookup --> Result

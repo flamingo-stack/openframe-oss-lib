@@ -1,0 +1,8 @@
+flowchart TD
+    Host["Software action or auto-update host"] --> Settings["SoftwareUpdateSettingsFields"]
+    Settings --> Policy["SoftwareUpdatePolicyFields"]
+    Settings --> Auto["Auto-update controls"]
+    Policy --> Deadline["Deadline selection"]
+    Policy --> Countdown["Countdown selection"]
+    Settings --> Change["Immutable onChange value"]
+    Change --> Host

@@ -1,0 +1,9 @@
+flowchart TD
+    Start["Tag Assignment Write"] --> DeviceCheck{{"Entity Type Is Device?"}}
+    DeviceCheck -->|"No"| Ignore["Ignore Assignment"]
+    DeviceCheck -->|"Yes"| ResolveMachine["Resolve Machine"]
+    ResolveMachine --> Found{{"Machine Found?"}}
+    Found -->|"No"| Stop["Log Warning And Stop"]
+    Found -->|"Yes"| ResolveTags["Resolve Current Device Tags"]
+    ResolveTags --> Build["Build Machine Pinot Message"]
+    Build --> Publish["Publish Snapshot"]

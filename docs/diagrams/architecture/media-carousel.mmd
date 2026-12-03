@@ -1,0 +1,12 @@
+flowchart LR
+    Caller["Feature or Page"] --> Props["MediaCarouselProps"]
+    Props --> Carousel["MediaCarousel"]
+    Carousel --> State["Index, Touch, Load, Error State"]
+    Carousel --> Router["Media Type Router"]
+    Router --> ImagePath["Image Rendering Path"]
+    Router --> VideoPath["Video Rendering Path"]
+    ImagePath --> ImageShim["Image Shim"]
+    ImagePath --> Skeleton["Unified Skeleton"]
+    ImagePath --> Failure["Unavailable Image State"]
+    VideoPath --> Video["Shared Video Component"]
+    Carousel --> Controls["Arrows, Dots, Keyboard, Swipe"]

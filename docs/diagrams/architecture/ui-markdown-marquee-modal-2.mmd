@@ -1,0 +1,15 @@
+flowchart TD
+    MarkdownEditor["Markdown Editor"] --> LinkCommand["Link Command and Dialog"]
+    MarkdownEditor --> Uploads["File Upload and Paste Handling"]
+    MarkdownEditor --> Preview["Live Preview"]
+    Preview --> MarkdownEngine["Markdown Engine"]
+    MarkdownEngine --> BaseComponents["Standard Leaf and Block Components"]
+    MarkdownEngine --> Safety["Raw HTML and Media Safety"]
+    MarkdownEngine --> HeadingIds["Stable Heading IDs"]
+    MarkdownEngine --> Streaming["Atomic Streaming Blocks"]
+    RichRenderer["Rich Markdown Renderer"] --> MarkdownEngine
+    RichRenderer --> EmbedOverrides["Embed Overrides"]
+    MarqueeWall["Marquee Wall"] --> MarqueeEngine["Shared Marquee Engine"]
+    PhotoWall["Photo Wall"] --> MarqueeWall
+    ModalGuard["Guarded Close"] --> Confirm["Promise-Based Confirmation"]
+    OverlayRegistry["Overlay Open Registry"] --> Surface["Surface Motion Coordination"]

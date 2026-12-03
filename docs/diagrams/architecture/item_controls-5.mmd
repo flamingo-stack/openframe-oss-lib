@@ -1,0 +1,8 @@
+flowchart LR
+    Wide["Wide or pointer input"] --> GripMode["Grip plus keyboard arrows"]
+    Touch["Touch or narrow viewport"] --> ButtonMode["Explicit up and down buttons"]
+    SSR["Server-side rendering"] --> ButtonMode
+    GripMode --> Shared["Shared reorder path"]
+    ButtonMode --> Shared
+    Shared --> Focus["Restore focus"]
+    Shared --> Live["Announce result"]

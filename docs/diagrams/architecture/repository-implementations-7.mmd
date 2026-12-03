@@ -1,0 +1,9 @@
+flowchart TD
+    EnrichmentRequest["Enrichment Work Request"] --> TenantScope["Match Tenant"]
+    TenantScope --> StaleCheck["Match Never Enriched or Enriched Before Threshold"]
+    StaleCheck --> IdBoundary{{"After ID Supplied?"}}
+    IdBoundary -->|"Yes"| ApplyId["Require Higher Object ID"]
+    IdBoundary -->|"No"| EnrichmentSort["Sort by Object ID Ascending"]
+    ApplyId --> EnrichmentSort
+    EnrichmentSort --> EnrichmentLimit["Limit Work Page"]
+    EnrichmentLimit --> EnrichmentRows["OS Updates for Enrichment"]

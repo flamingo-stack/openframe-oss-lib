@@ -1,0 +1,9 @@
+flowchart LR
+    Network["Network stream"] --> Chunk["ChunkData"]
+    Chunk --> Buffer["BufferManager"]
+    Buffer --> Processor["StreamProcessor"]
+    Options["MessageProcessingOptions"] --> Processor
+    Processor --> State["StreamState"]
+    Processor --> Messages["Processed chat messages"]
+    BufferOptions["BufferOptions"] --> Buffer
+    Approval["Approval and escalation state"] --> Options

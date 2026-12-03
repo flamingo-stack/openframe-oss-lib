@@ -1,0 +1,8 @@
+flowchart TD
+    Start["Repository builds query"] --> CheckIds{{"Identifier filter supplied?"}}
+    CheckIds -->|"No, null"| Unrestricted["Leave query unchanged"]
+    CheckIds -->|"Yes, non-empty"| Include["Add _id in included identifiers"]
+    CheckIds -->|"Yes, empty"| None["Add _id is null"]
+    Unrestricted --> Execute["Execute with tenant-aware template"]
+    Include --> Execute
+    None --> Execute

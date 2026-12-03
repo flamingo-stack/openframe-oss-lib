@@ -1,0 +1,11 @@
+flowchart TD
+    Record["Fetched record"] --> Media["Inspect video metadata"]
+    Media --> HasMedia{{"Playable content?"}}
+    HasMedia -->|"No"| Compact["Compact entity card"]
+    HasMedia -->|"Yes"| Reserve["Reserve disclosure action"]
+    Reserve --> User["User selects Watch video"]
+    User --> Panel["Render video panel below card"]
+    SelfVideo["Self-describing video ref"] --> Decode["Decode safe marker"]
+    Decode --> Valid{{"Valid marker?"}}
+    Valid -->|"No"| TextFallback["Loader fallback"]
+    Valid -->|"Yes"| Inline["Inline video disclosure"]

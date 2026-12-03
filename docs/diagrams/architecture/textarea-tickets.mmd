@@ -1,0 +1,23 @@
+flowchart TD
+    Identity["Chat Identity"] --> Gate["Authentication Gate"]
+    Gate --> Center["TicketCenter"]
+    Gate --> Help["HelpCenterList"]
+    Center --> ListHook["useTicketsList"]
+    Help --> ListHook
+    ListHook --> FindTicket["POST /api/chat/agent/find-ticket"]
+    Center --> Actions["useTicketActions"]
+    Help --> Actions
+    Actions --> TicketAction["POST /api/chat/agent/ticket-action"]
+    Actions --> QueryCache["TanStack Query Cache"]
+    Center --> Row["TicketRow"]
+    Help --> Card["HelpCenterCard"]
+    Row --> Drawer["TicketDetailDrawer"]
+    Card --> Drawer
+    Drawer --> Engagements["useTicketEngagements"]
+    Engagements --> ListEngagements["POST /api/chat/agent/list-engagements"]
+    Drawer --> Composer["TicketReplyComposer"]
+    Actions --> Composer
+    Live["TicketLiveProvider"] --> QueryCache
+    Live --> Drawer
+    Live --> Row
+    Live --> Card

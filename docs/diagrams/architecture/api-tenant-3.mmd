@@ -1,0 +1,8 @@
+flowchart TD
+    Start["Tenant domain requested"] --> Attributes["Read current request attributes"]
+    Attributes --> Servlet{{"Servlet request available?"}}
+    Servlet -->|"Yes"| Header["Read X-Tenant-Domain"]
+    Servlet -->|"No"| Empty["Return Optional.empty()"]
+    Header --> Present{{"Header present?"}}
+    Present -->|"Yes"| Domain["Return tenant domain"]
+    Present -->|"No"| Empty

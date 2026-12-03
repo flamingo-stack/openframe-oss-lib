@@ -1,0 +1,7 @@
+flowchart LR
+    Properties[\"MongoDB and Tenant Properties\"] --> Mode{{\"Tenant Isolation Enabled?\"}}
+    Mode -->|\"No\"| Shared[\"Shared MongoDB Configuration\"]
+    Mode -->|\"Yes\"| Tenant[\"Tenant-Aware MongoDB Configuration\"]
+    Shared --> Repository[\"Synchronous Repositories\"]
+    Tenant --> Repository
+    Repository --> Collections[\"Tenant-Scoped or Shared Collections\"]

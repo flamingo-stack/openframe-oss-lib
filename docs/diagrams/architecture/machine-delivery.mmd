@@ -1,0 +1,12 @@
+flowchart LR
+    Producer["Delivery producer"] --> Seed["DeliverySeed"]
+    Seed --> Orchestrator["Delivery orchestration"]
+    Config["DeliveryProperties"] --> Orchestrator
+    Orchestrator --> Persistence["Delivery persistence and sequencing"]
+    Orchestrator --> Sink["DeliverySink"]
+    Sink --> Transport["Local or Kafka transport"]
+    Transport --> Client["OpenFrame client"]
+    Client --> Results["Delivery results and acknowledgements"]
+    Results --> Persistence
+    Retry["Retry and watchdog schedulers"] --> Orchestrator
+    Rollout["Rollout scheduler"] --> Orchestrator

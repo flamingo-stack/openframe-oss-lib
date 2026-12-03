@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Service as "User service"
+    participant Repo as "CustomUserRepository"
+    participant Impl as "CustomUserRepositoryImpl"
+    participant Mongo as "MongoTemplate"
+    participant Store as "Tenant-scoped user collection"
+
+    Service->>Repo: Request users with filter and limit
+    Repo->>Impl: Dispatch repository operation
+    Impl->>Impl: Build criteria, cursor predicate, and sort
+    Impl->>Mongo: Execute query or count
+    Mongo->>Store: Apply local criteria and tenant scope
+    Store-->>Mongo: Users or count
+    Mongo-->>Impl: Query result
+    Impl-->>Service: Bounded page or count

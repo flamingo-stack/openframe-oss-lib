@@ -35,13 +35,19 @@
  */
 
 import { applyChunkToMessages, createWireState, messageHoldingChunk } from '../../../chat-protocol/apply-chunk';
+import type { OpenFrameMessageAttachment } from '../../../chat-protocol/attachment-profiles';
 import {
   isSourcePart,
   textOfParts,
   type ChatFilePart,
   type ChatMessage,
   type ChatMessageMetadata,
+  type OpenFrameTicketFilesReceipt,
 } from '../../../chat-protocol/chat-message';
+import {
+  openFrameMessageContentKey,
+  openFrameRowContentKey,
+} from '../../../chat-protocol/openframe-message-attachments';
 import {
   approvalStatusOfResponse,
   isOwnRowGrant,
@@ -271,8 +277,20 @@ export interface ChatStreamReducer {
   // ── Thread commands (adapter-driven, not wire events) ──────────────────
   setMessages(messages: ChatMessage[]): void;
   prependMessages(messages: ChatMessage[]): void;
-  /** Optimistic local send: user bubble (+ echo record) + assistant placeholder. */
-  pushOptimisticSend(text: string, hidden?: boolean): void;
+  /** Optimistic local send: user bubble (+ echo record) + assistant placeholder. `attachments`: the OpenFrame files the
+   *  message carries, drawn under the bubble; a send of files alone draws its bubble too. Returns the bubble's id
+   *  (undefined for a send that draws none), for `retractOptimisticSend`. */
+  pushOptimisticSend(
+    text: string,
+    hidden?: boolean,
+    attachments?: readonly OpenFrameMessageAttachment[],
+  ): string | undefined;
+  /**
+   * Take back a send the server refused before storing it: its bubble (`userRowId`, from `pushOptimisticSend`), its
+   * placeholder while nothing was written into it, and its echo entry go, and the composer is free. Rows that arrived
+   * since stay.
+   */
+  retractOptimisticSend(userRowId: string | undefined, text: string): void;
   /** Wipe the thread, keep approval statuses. */
   clearThread(): void;
   /** Per-dialog reset (keeps approval statuses: request-ids are global). */
@@ -399,6 +417,17 @@ function raisesCoverage(chunk: UiChunk): boolean {
 /** A row this client minted (a live synthetic or an optimistic send), not one read from the history. */
 function isClientMinted(id: string): boolean {
   return id.startsWith('optimistic-') || SYNTHETIC_REALTIME_ID_PREFIXES.some(prefix => id.startsWith(prefix));
+}
+
+/** The parts and the files of a person's row: no empty text part for a message of files alone. */
+function userRowContent(
+  text: string,
+  attachments: readonly OpenFrameMessageAttachment[] | undefined,
+): Pick<ChatMessage, 'parts'> & { files: Pick<ChatMessageMetadata, 'openframeAttachments'> } {
+  return {
+    parts: text ? [{ type: 'text', text }] : [],
+    files: attachments && attachments.length > 0 ? { openframeAttachments: [...attachments] } : {},
+  };
 }
 
 /** The last row read from the history, past the ones this client minted after it. */
@@ -811,7 +840,7 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
    * A replayed `MESSAGE_REQUEST` echo of the prompt the thread already holds as its last persisted row. An older user
    * row can lack a stream seq (rows saved before the backend stamped requests), so after a reload the history has the
    * prompt but its seq cannot move the live tail past the echo: the tail replays it. Its twin is the trailing persisted
-   * user row with the same text, when nothing in the thread reached the echo's seq. A new send that repeats an answered
+   * user row with the same text and files, when nothing in the thread reached the echo's seq. A new send that repeats an answered
    * prompt is not one: the answer, stamped with its seq, sits after the older twin. A tail that opened on new messages
    * or finished its replay (`setTailReplaysHistory(false)`) delivers fresh requests.
    *
@@ -819,10 +848,10 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
    * (`createdAt`, the same server side), a fresh repeat later; so a repeat of a stopped prompt whose turn has left the
    * stream is a new send, whatever the tail is doing. The rows the tab minted itself (an optimistic send and its
    * placeholder) are skipped: the prompt they follow is still the trailing persisted one. And a request replays once:
-   * after a match the next same-text echo is a send.
+   * after a match the next echo with the same text and files is a send.
    */
   function isReplayOfTrailingPrompt(
-    text: string,
+    key: string,
     authorType: 'admin' | 'user',
     seq: number,
     at: number | undefined,
@@ -832,7 +861,8 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
     if (!last || last.role !== 'user' || isClientMinted(last.id)) return false;
     // A direct or system row carries its persisted seq: seq coverage, not text, decides those.
     if (typeof last.metadata?.streamSeq === 'number') return false;
-    if ((last.metadata?.author?.authorType ?? 'user') !== authorType || textOfParts(last.parts) !== text) return false;
+    if ((last.metadata?.author?.authorType ?? 'user') !== authorType || openFrameRowContentKey(last) !== key)
+      return false;
     if (messages.some(m => typeof m.metadata?.streamSeq === 'number' && m.metadata.streamSeq >= seq)) return false;
     if (at !== undefined) {
       const written = Date.parse(last.metadata?.createdAt ?? '');
@@ -843,8 +873,9 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
   }
 
   function applyUserMessage(data: ChatParticipantChunk['data'], seq: number | undefined, at: number | undefined): void {
-    const { text } = data;
-    if (!text) return;
+    const { text, attachments } = data;
+    const key = openFrameMessageContentKey(text, attachments);
+    if (!key) return;
     // ADMIN rows are only echo-consumable when the host declares that its
     // operator IS the admin (see `ownEchoIncludesAdmin`). Otherwise an
     // ADMIN row is someone else's message and must always render.
@@ -871,9 +902,9 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
     // with the same text, whose own echo then draws a second bubble. Undated, the check cannot tell the replay from that
     // send's own echo, so the entry goes first, as before.
     const dated = typeof seq === 'number' && at !== undefined;
-    if (dated && isReplayOfTrailingPrompt(text, authorType, seq, at)) return;
+    if (dated && isReplayOfTrailingPrompt(key, authorType, seq, at)) return;
     if (adminEchoAllowed && authorEchoAllowed && consumeOwnEcho(text, authorMatched)) return;
-    if (typeof seq === 'number' && !dated && isReplayOfTrailingPrompt(text, authorType, seq, undefined)) return;
+    if (typeof seq === 'number' && !dated && isReplayOfTrailingPrompt(key, authorType, seq, undefined)) return;
     if (
       typeof seq !== 'number' &&
       hasRecentMessage(
@@ -881,12 +912,13 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
         m =>
           m.role === 'user' &&
           (m.metadata?.author?.authorType ?? 'user') === authorType &&
-          textOfParts(m.parts) === text,
+          openFrameRowContentKey(m) === key,
         CONTENT_DEDUP_WINDOW,
       )
     ) {
       return;
     }
+    const { parts, files } = userRowContent(text, attachments);
     setMessagesInternal([
       ...messages,
       {
@@ -899,16 +931,18 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
           ...(typeof seq === 'number' ? { streamSeq: seq } : {}),
           author: { ...(data.displayName ? { name: data.displayName } : {}), authorType },
           ...(data.contextItems && data.contextItems.length > 0 ? { contextItems: data.contextItems } : {}),
+          ...files,
         },
-        parts: [{ type: 'text', text }],
+        parts,
       },
     ]);
   }
 
   /** Technician / admin direct message into the dialog. */
   function applyDirectMessage(data: ChatParticipantChunk['data'], seq: number | undefined): void {
-    const { text } = data;
-    if (!text) return;
+    const { text, attachments } = data;
+    const key = openFrameMessageContentKey(text, attachments);
+    if (!key) return;
     // A person wrote into the chat: the technician (ADMIN, and a row naming no owner), or the end user (any other
     // owner), whose reply a ticket's client chat carries beside the technician's.
     const authorType = data.ownerType && data.ownerType !== OWNER_TYPE.ADMIN ? ('user' as const) : ('admin' as const);
@@ -918,12 +952,13 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
       typeof seq !== 'number' &&
       hasRecentMessage(
         messages,
-        m => m.role === 'user' && m.metadata?.author?.authorType === authorType && textOfParts(m.parts) === text,
+        m => m.role === 'user' && m.metadata?.author?.authorType === authorType && openFrameRowContentKey(m) === key,
         CONTENT_DEDUP_WINDOW,
       )
     ) {
       return;
     }
+    const { parts, files } = userRowContent(text, attachments);
     setMessagesInternal([
       ...messages,
       {
@@ -936,35 +971,69 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
             authorType === 'admin'
               ? { name: data.displayName ?? 'Admin', authorType }
               : { ...(data.displayName ? { name: data.displayName } : {}), authorType },
+          ...files,
         },
-        parts: [{ type: 'text', text }],
+        parts,
       },
     ]);
   }
 
+  /**
+   * The thread already draws this ticket receipt: the row of this seq (a replay over the stored row, whose seq never
+   * moves the resume point), or, when the stored row has none (its stamp failed, or the history was read before it), the
+   * same receipt since the last message a person sent.
+   */
+  function holdsTicketFiles(receipt: OpenFrameTicketFilesReceipt, seq: number | undefined): boolean {
+    if (
+      typeof seq === 'number' &&
+      messages.some(message => message.metadata?.openframeTicketFiles && message.metadata.streamSeq === seq)
+    ) {
+      return true;
+    }
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const { role, metadata } = messages[i];
+      if (role === 'user') return false;
+      const held = metadata?.openframeTicketFiles;
+      if (
+        held &&
+        metadata?.streamSeq === undefined &&
+        held.ticketId === receipt.ticketId &&
+        held.attachedFileCount === receipt.attachedFileCount
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   /** System notice: a row of its own, the shape history gives it. */
   function applySystemMessage(data: ChatParticipantChunk['data'], seq: number | undefined): void {
-    const { text } = data;
+    const { text, ticketFiles } = data;
     if (!text) return;
+    if (ticketFiles && holdsTicketFiles(ticketFiles, seq)) return;
     if (
       typeof seq !== 'number' &&
       hasRecentMessage(messages, m => m.role === 'system' && textOfParts(m.parts) === text, SYSTEM_DEDUP_WINDOW)
     ) {
       return;
     }
-    setMessagesInternal([
-      ...messages,
-      {
-        id: `system-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        role: 'system',
-        metadata: {
-          createdAt: nowIso(),
-          ...(typeof seq === 'number' ? { streamSeq: seq } : {}),
-          author: { authorType: 'system' },
-        },
-        parts: [{ type: 'text', text }],
+    const row: ChatMessage = {
+      id: `system-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      role: 'system',
+      metadata: {
+        createdAt: nowIso(),
+        ...(typeof seq === 'number' ? { streamSeq: seq } : {}),
+        author: { authorType: 'system' },
+        ...(ticketFiles ? { openframeTicketFiles: ticketFiles } : {}),
       },
-    ]);
+      parts: [{ type: 'text', text }],
+    };
+    // A ticket's files are saved with the message that sent them, before its reply, but published after the reply has
+    // started: the row goes above the reply being written (or the send's still empty placeholder), where history has it.
+    const reply = ticketFiles ? messages.findIndex(message => message.id === wire.messageId) : -1;
+    const aboveReply =
+      reply !== -1 && messages[reply].role === 'assistant' && (isInStream || messages[reply].parts.length === 0);
+    setMessagesInternal(aboveReply ? [...messages.slice(0, reply), row, ...messages.slice(reply)] : [...messages, row]);
   }
 
   function applyParticipant(chunk: ChatParticipantChunk, seq: number | undefined, at: number | undefined): void {
@@ -1246,7 +1315,7 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
       messages = [...older, ...messages];
       invalidate();
     },
-    pushOptimisticSend(text, hidden = false) {
+    pushOptimisticSend(text, hidden, attachments) {
       // Record the text so the backend's MESSAGE_REQUEST echo consumes this
       // send instead of rendering a duplicate row (cap keeps the list from
       // growing if a backend never echoes).
@@ -1254,16 +1323,19 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
       if (pendingEchoTexts.length > MAX_PENDING_ECHOES) pendingEchoTexts.shift();
       const placeholder = nextId('assistant');
       const createdAt = nowIso();
+      const optimistic = userRowContent(text, attachments);
+      // An EMPTY-text send without files is out-of-band metadata, not something the user said. Never materialize a row
+      // for it. A send of files alone is something the user sent: its row draws the files.
+      const userRowId = openFrameMessageContentKey(text, attachments) !== '' ? nextId('user') : undefined;
       messages = [
         ...messages,
-        // An EMPTY-text send is out-of-band metadata, not something the user said. Never materialize a row for it.
-        ...(text.length > 0
+        ...(userRowId !== undefined
           ? ([
               {
-                id: nextId('user'),
+                id: userRowId,
                 role: 'user',
-                metadata: { createdAt, ...(hidden ? { hidden: true } : {}) },
-                parts: [{ type: 'text', text }],
+                metadata: { createdAt, ...(hidden ? { hidden: true } : {}), ...optimistic.files },
+                parts: optimistic.parts,
               },
             ] satisfies ChatMessage[])
           : []),
@@ -1271,6 +1343,22 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
       ];
       wire.setMessageId(placeholder);
       streamingPhase = 'thinking';
+      invalidate();
+      return userRowId;
+    },
+    retractOptimisticSend(userRowId, text) {
+      const userAt = userRowId === undefined ? -1 : messages.findIndex(message => message.id === userRowId);
+      // The placeholder sits right below its bubble (every later row lands below both); a send that drew no bubble
+      // left only the placeholder, which the wire still writes into.
+      const placeholderAt = userAt !== -1 ? userAt + 1 : messages.findIndex(message => message.id === wire.messageId);
+      const placeholder = messages[placeholderAt];
+      const emptyPlaceholderId =
+        placeholder?.role === 'assistant' && placeholder.parts.length === 0 ? placeholder.id : undefined;
+      messages = messages.filter(message => message.id !== userRowId && message.id !== emptyPlaceholderId);
+      if (emptyPlaceholderId !== undefined && wire.messageId === emptyPlaceholderId) wire.setMessageId(null);
+      if (emptyPlaceholderId !== undefined && parkedPlaceholderId === emptyPlaceholderId) parkedPlaceholderId = null;
+      consumeOwnEcho(text);
+      streamingPhase = 'idle';
       invalidate();
     },
     clearThread() {

@@ -1,0 +1,11 @@
+flowchart TD
+    Start["Capability Explorer receives props"] --> ScopeCheck{{"Loading scope or loading prop?"}}
+    ScopeCheck -->|"Yes"| Loading["Render loading skeleton"]
+    ScopeCheck -->|"No"| EmptyCheck{{"No capability items?"}}
+    EmptyCheck -->|"Yes"| Null["Render nothing"]
+    EmptyCheck -->|"No"| Breakpoint["Read content-large breakpoint"]
+    Breakpoint --> UnknownCheck{{"Breakpoint unknown?"}}
+    UnknownCheck -->|"Yes"| MeasuredSkeleton["Render skeleton using item count"]
+    UnknownCheck -->|"No"| LayoutCheck{{"Content-large screen?"}}
+    LayoutCheck -->|"Yes"| TabPanel["Render vertical tab list and detail panel"]
+    LayoutCheck -->|"No"| Carousel["Render snap carousel cards"]

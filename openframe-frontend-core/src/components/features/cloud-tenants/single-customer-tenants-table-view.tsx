@@ -212,6 +212,7 @@ export function SingleCustomerTenantsTableView({
         meta: {
           ...columnMeta(SINGLE_CUSTOMER_TENANT_COLUMNS.customer),
           label: 'Customers',
+          gridSecondLine: true,
           gridCell: ({ row }) => (
             <TenantCustomerGridCell
               name={row.original.customer.name}
@@ -236,6 +237,7 @@ export function SingleCustomerTenantsTableView({
         meta: {
           ...columnMeta(SINGLE_CUSTOMER_TENANT_COLUMNS.access),
           label: 'Access',
+          gridSecondLine: true,
           gridCell: ({ row }) => (
             <TenantAccessGridCell
               accessState={row.original.accessState}

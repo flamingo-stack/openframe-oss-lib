@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Caller
+    participant Client
+    participant API as Validation endpoint
+    Caller->>Client: validateAccessCode(email, code, endpoints)
+    Client->>API: POST JSON { email, code }
+    API-->>Client: HTTP response
+    alt response is successful
+        Client-->>Caller: AccessCodeValidationResponse
+    else response is not successful or fetch fails
+        Client-->>Caller: valid false and message
+    end

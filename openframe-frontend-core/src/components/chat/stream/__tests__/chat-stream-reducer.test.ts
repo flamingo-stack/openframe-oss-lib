@@ -12,7 +12,13 @@
  */
 
 import { describe, it, expect, vi } from 'vitest';
-import { approvalStatusOf, isToolPart, type ChatMessage, type ChatPart } from '../../../../chat-protocol/chat-message';
+import {
+  approvalStatusOf,
+  isToolPart,
+  textOfParts,
+  type ChatMessage,
+  type ChatPart,
+} from '../../../../chat-protocol/chat-message';
 import { createMingoDecoder } from '../../../../chat-protocol/message-decoder';
 import type { ChatStreamEntry, UiChunk } from '../../../../chat-protocol/ui-chunks';
 import {
@@ -526,6 +532,47 @@ describe('createChatStreamReducer — the message a stream builds', () => {
     // …and a stream that writes nothing leaves the thread exactly as it was: no blank bubble.
     r.endSseTurn();
     expect(r.state.messages.map(m => m.role)).toEqual(['user', 'assistant']);
+  });
+});
+
+describe('createChatStreamReducer — a send the server refused before storing it', () => {
+  const file = { id: 'att_1', name: 'big.pdf', mediaType: 'application/pdf' };
+
+  it('takes back its bubble, its empty placeholder and its echo, keeps the rows around them, and frees the composer', () => {
+    const r = createChatStreamReducer();
+    r.apply(participant({ kind: 'direct-message', text: 'earlier', ownerType: 'ADMIN', seq: 1 }));
+    const userRowId = r.pushOptimisticSend('read this', false, [file]);
+    expect(userRowId).toBe(r.state.messages[1].id);
+    // A row that lands before the refusal does: below the send, and the wire no longer on its placeholder.
+    r.apply(participant({ kind: 'system', text: 'Technician joined', seq: 2 }));
+
+    r.retractOptimisticSend(userRowId, 'read this');
+
+    expect(r.state.messages.map(m => textOfParts(m.parts))).toEqual(['earlier', 'Technician joined']);
+    expect(r.state.streamingPhase).toBe('idle');
+    expect(r.getPendingEchoes()).toEqual([]);
+    // Nothing waits for an echo any more: the same words from another session are that session's message.
+    r.apply(participant({ text: 'read this' }));
+    expect(r.state.messages.map(m => textOfParts(m.parts))).toEqual(['earlier', 'Technician joined', 'read this']);
+  });
+
+  it('keeps a placeholder something was written into', () => {
+    const r = createChatStreamReducer();
+    const userRowId = r.pushOptimisticSend('read this', false, [file]);
+    r.apply(text('already answering'));
+    r.retractOptimisticSend(userRowId, 'read this');
+    expect(r.state.messages.map(m => [m.role, textOfParts(m.parts)])).toEqual([['assistant', 'already answering']]);
+  });
+
+  it('takes back the placeholder alone of a send that drew no bubble, and a new turn opens a message of its own', () => {
+    const r = createChatStreamReducer();
+    const userRowId = r.pushOptimisticSend('');
+    expect(userRowId).toBeUndefined();
+    r.retractOptimisticSend(userRowId, '');
+    expect(r.state.messages).toEqual([]);
+    r.apply(start(1));
+    r.apply(text('hello', 2));
+    expect(r.state.messages.map(m => [m.role, textOfParts(m.parts)])).toEqual([['assistant', 'hello']]);
   });
 });
 

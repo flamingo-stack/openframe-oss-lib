@@ -1,12 +1,13 @@
 package com.openframe.api.schema;
 
-import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceStatus;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateSeverityFilter;
 import com.openframe.data.document.rmm.osupdate.MacosUpdatePresence;
 import com.openframe.data.document.rmm.osupdate.OsPatchState;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsRebootPending;
 import com.openframe.data.document.rmm.osupdate.OsUpdateAuthorization;
 import com.openframe.data.document.rmm.osupdate.OsUpdateClassification;
+import com.openframe.data.document.rmm.osupdate.OsUpdateDeviceStatus;
 import com.openframe.data.document.rmm.osupdate.OsUpdateIncidentSeverity;
 import com.openframe.data.document.rmm.osupdate.OsUpdateInstallResult;
 import com.openframe.data.document.rmm.osupdate.OsUpdateListConfidence;
@@ -39,6 +40,7 @@ import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.DayOfWeek;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -116,7 +118,7 @@ class OsUpdateSchemaContractTest {
         // verifications
         assertThat(query).as("Query.osUpdates").isPresent();
         assertThat(arguments(query.get())).containsExactlyInAnyOrderEntriesOf(
-                Map.of("filter", "OsUpdateFilterInput", "first", "Int", "after", "String"));
+                Map.of("filter", "OsUpdateFilterInput", "sort", "SortInput", "first", "Int", "after", "String"));
         assertThat(print(query.get().getType())).isEqualTo("OsUpdateConnection!");
         assertThat(fields("OsUpdateConnection")).containsExactlyInAnyOrderEntriesOf(
                 Map.of("edges", "[OsUpdateEdge!]!", "pageInfo", "PageInfo!"));
@@ -125,6 +127,7 @@ class OsUpdateSchemaContractTest {
         assertThat(inputFields("OsUpdateFilterInput")).containsExactlyInAnyOrderEntriesOf(Map.of(
                 "platform", "OsPlatform",
                 "classifications", "[OsUpdateClassification!]",
+                "severities", "[OsUpdateSeverityFilter!]",
                 "search", "String",
                 "organizationIds", "[String!]"));
     }
@@ -143,7 +146,7 @@ class OsUpdateSchemaContractTest {
     }
 
     @Test
-    void osUpdateDevices_forwardPagedConnectionOfTheDevicesOfOneRequiredStatus() {
+    void osUpdateDevices_forwardPagedConnectionOfTheDevicesWithAFilterAndASort() {
         // setup
 
         // execution
@@ -152,8 +155,10 @@ class OsUpdateSchemaContractTest {
         // verifications
         assertThat(query).as("Query.osUpdateDevices").isPresent();
         assertThat(arguments(query.get())).containsExactlyInAnyOrderEntriesOf(Map.of(
-                "osUpdateId", "ID!", "status", "OsUpdateDeviceStatus!", "organizationIds", "[String!]", "first", "Int",
+                "osUpdateId", "ID!", "filter", "OsUpdateDeviceFilterInput", "sort", "SortInput", "first", "Int",
                 "after", "String"));
+        assertThat(inputFields("OsUpdateDeviceFilterInput")).containsExactlyInAnyOrderEntriesOf(Map.of(
+                "statuses", "[OsUpdateDeviceStatus!]", "organizationIds", "[String!]"));
         assertThat(print(query.get().getType())).isEqualTo("OsUpdateDeviceConnection!");
         assertThat(fields("OsUpdateDeviceConnection")).containsExactlyInAnyOrderEntriesOf(
                 Map.of("edges", "[OsUpdateDeviceEdge!]!", "pageInfo", "PageInfo!"));
@@ -162,13 +167,34 @@ class OsUpdateSchemaContractTest {
         assertThat(fields("OsUpdateDevice")).containsExactlyInAnyOrderEntriesOf(Map.of(
                 "machineId", "String!",
                 "status", "OsUpdateDeviceStatus!",
-                "discoveredAt", "Instant",
+                "pendingSince", "Instant",
                 "installedAt", "Instant",
+                "lastInstallFailedAt", "Instant",
+                "lastInstallErrorCode", "String",
+                "lastScanAt", "Instant",
                 "machine", "Machine"));
     }
 
     @Test
-    void osUpdate_exactlyItsFieldsWithBothDeviceCounts() {
+    void osUpdateDeviceFilters_optionsOfTheSameFilterAsTheDeviceList() {
+        // setup
+
+        // execution
+        Optional<FieldDefinition> query = queryField("osUpdateDeviceFilters");
+
+        // verifications
+        assertThat(query).as("Query.osUpdateDeviceFilters").isPresent();
+        assertThat(arguments(query.get())).containsExactlyInAnyOrderEntriesOf(
+                Map.of("osUpdateId", "ID!", "filter", "OsUpdateDeviceFilterInput"));
+        assertThat(print(query.get().getType())).isEqualTo("OsUpdateDeviceFilters!");
+        assertThat(fields("OsUpdateDeviceFilters")).containsExactlyInAnyOrderEntriesOf(Map.of(
+                "statuses", "[OsUpdateFilterOption!]!",
+                "filteredCount", "Int!",
+                "notManageableDeviceCount", "Int!"));
+    }
+
+    @Test
+    void osUpdate_exactlyItsFieldsWithItsDeviceCounts() {
         // setup
         Map<String, String> expected = new LinkedHashMap<>();
         expected.put("id", "ID!");
@@ -177,6 +203,7 @@ class OsUpdateSchemaContractTest {
         expected.put("displayName", "String");
         expected.put("displayVersion", "String");
         expected.put("kbArticleIds", "[String!]!");
+        expected.put("releaseNotesUrl", "String");
         expected.put("severity", "OsUpdateSeverity");
         expected.put("categories", "[String!]!");
         expected.put("categoryIds", "[String!]!");
@@ -192,12 +219,66 @@ class OsUpdateSchemaContractTest {
         expected.put("firstSeenAt", "Instant!");
         expected.put("pendingDeviceCount", "Int!");
         expected.put("installedDeviceCount", "Int!");
+        expected.put("failedDeviceCount", "Int!");
 
         // execution
         Map<String, String> osUpdate = fields("OsUpdate");
 
         // verifications
         assertThat(osUpdate).containsExactlyInAnyOrderEntriesOf(expected);
+    }
+
+    @Test
+    void osUpdateFilters_optionsOfTheSameFilterAsTheList() {
+        // setup
+
+        // execution
+        Optional<FieldDefinition> query = queryField("osUpdateFilters");
+
+        // verifications
+        assertThat(query).as("Query.osUpdateFilters").isPresent();
+        assertThat(arguments(query.get())).containsExactlyInAnyOrderEntriesOf(Map.of("filter", "OsUpdateFilterInput"));
+        assertThat(print(query.get().getType())).isEqualTo("OsUpdateFilters!");
+        assertThat(fields("OsUpdateFilters")).containsExactlyInAnyOrderEntriesOf(Map.of(
+                "classifications", "[OsUpdateFilterOption!]!",
+                "severities", "[OsUpdateFilterOption!]!",
+                "filteredCount", "Int!"));
+        assertThat(fields("OsUpdateFilterOption")).containsExactlyInAnyOrderEntriesOf(
+                Map.of("value", "String!", "label", "String!", "count", "Int!"));
+    }
+
+    @Test
+    void osUpdateSeverityFilter_everyStoredSeverityInItsOrderThenNone() {
+        // setup
+        List<String> expected = new ArrayList<>(Arrays.stream(OsUpdateSeverity.values()).map(Enum::name).toList());
+        expected.add("NONE");
+
+        // execution
+        List<String> severityFilterValues = enumValues("OsUpdateSeverityFilter");
+
+        // verifications
+        assertThat(severityFilterValues).containsExactlyElementsOf(expected);
+    }
+
+    @Test
+    void osUpdatePolicyDeviceCounts_countsOfTheOrganizationsAskedFor() {
+        // setup
+        Map<String, String> expectedFields = Map.of(
+                "deviceCount", "Int!",
+                "enabledPolicyDeviceCount", "Int!",
+                "enabledPolicyCount", "Int!",
+                "disabledPolicyDeviceCount", "Int!",
+                "noPolicyDeviceCount", "Int!",
+                "notManageableDeviceCount", "Int!");
+
+        // execution
+        Optional<FieldDefinition> query = queryField("osUpdatePolicyDeviceCounts");
+
+        // verifications
+        assertThat(query).as("Query.osUpdatePolicyDeviceCounts").isPresent();
+        assertThat(arguments(query.get())).containsExactlyInAnyOrderEntriesOf(Map.of("organizationIds", "[String!]"));
+        assertThat(print(query.get().getType())).isEqualTo("OsUpdatePolicyDeviceCounts!");
+        assertThat(fields("OsUpdatePolicyDeviceCounts")).containsExactlyInAnyOrderEntriesOf(expectedFields);
     }
 
     @ParameterizedTest
@@ -397,6 +478,7 @@ class OsUpdateSchemaContractTest {
                         "OsUpdateManageabilityState", OsUpdateManageabilityState.class),
                 Arguments.of("OsUpdateAuthorization", OsUpdateAuthorization.class),
                 Arguments.of("OsUpdateSeverity", OsUpdateSeverity.class),
+                Arguments.of("OsUpdateSeverityFilter", OsUpdateSeverityFilter.class),
                 Arguments.of("OsUpdateRebootBehavior", OsUpdateRebootBehavior.class),
                 Arguments.of("MacosUpdatePresence", MacosUpdatePresence.class),
                 Arguments.of("OsUpdateOperation", OsUpdateOperation.class),

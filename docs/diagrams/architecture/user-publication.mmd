@@ -1,0 +1,9 @@
+flowchart LR
+    UserAggregate["User aggregate"] --> AggregateSpec["UserAggregateSpec"]
+    AggregateSpec --> UserEvent["UserEvent"]
+    UserEvent --> Projection["UserOnTicketsProjection"]
+    Projection --> TicketRepository["TicketProjectionRepository"]
+    TicketRepository --> TicketView["TicketUserView"]
+    Projection --> UserRepository["UserRepository"]
+    UserRepository --> FullNames["UserFullNames"]
+    FullNames --> Reconciliation["Reconciliation result"]

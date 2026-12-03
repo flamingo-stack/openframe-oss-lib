@@ -1,0 +1,8 @@
+flowchart LR
+    Query["Host capability query"] --> Scope["Loading scope"]
+    Scope --> Announce["LoadingRegion announcement"]
+    Scope --> ListSkeleton["Capability list skeleton"]
+    Scope --> PanelSkeleton["Capability panel skeleton"]
+    ListSkeleton --> Stable["Stable layout dimensions"]
+    PanelSkeleton --> Stable
+    Stable --> Loaded["Loaded capability content"]

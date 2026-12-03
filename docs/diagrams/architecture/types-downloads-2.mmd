@@ -1,0 +1,15 @@
+flowchart TD
+    Request["Host requests the downloads route"] --> Response["Server returns DownloadsPublic"]
+    Response --> DesktopRows["Read desktop rows in server order"]
+    Response --> MobileLinks["Read mobile store links"]
+    DesktopRows --> KindCheck{{"Binary or command?"}}
+    KindCheck -->|"binary"| Installer["Render installer action from url"]
+    KindCheck -->|"command"| Command["Render copy action from command"]
+    Installer --> InstallerEvent["Emit installer DownloadActionEvent"]
+    Command --> CommandEvent["Emit command DownloadActionEvent"]
+    MobileLinks --> StoreCheck{{"Store URL present?"}}
+    StoreCheck -->|"yes"| StoreButton["Render store button"]
+    StoreCheck -->|"no"| NoStore["Do not render that store"]
+    MobileLinks --> QrCheck{{"Install data present?"}}
+    QrCheck -->|"yes"| Qr["Render QR path with qrViewBoxSize"]
+    QrCheck -->|"no"| NoQr["Do not render QR code"]

@@ -1,0 +1,17 @@
+sequenceDiagram
+    participant Feature as Feature
+    participant Region as LoadingRegion
+    participant Scope as Loading scope
+    participant ScreenReader as Screen reader
+    participant Content as Loaded content
+    Feature->>Region: Render loading state
+    Region->>Scope: Check current scope
+    alt Region owns announcement
+        Region->>ScreenReader: Set aria-busy and announce label
+    else Nested or silent region
+        Region-->>ScreenReader: Draw container without duplicate status
+    end
+    Region->>Region: Render decorative skeletons
+    Feature->>Content: Receive or derive data
+    Content->>Region: Replace loading children
+    Region-->>ScreenReader: Remove loading status with loading region

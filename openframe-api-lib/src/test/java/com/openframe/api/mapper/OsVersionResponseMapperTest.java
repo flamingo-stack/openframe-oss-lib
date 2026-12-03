@@ -7,6 +7,7 @@ import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsVersionBuild;
 import com.openframe.data.repository.rmm.osupdate.OsVersionBuildCount;
 import com.openframe.data.repository.rmm.osupdate.OsVersionDeviceCounts;
+import com.openframe.data.repository.rmm.osupdate.OsVersionProductNameCount;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -28,12 +29,16 @@ class OsVersionResponseMapperTest {
     private static final WindowsRelease ENTERPRISE = WindowsRelease.builder()
             .cycle("11-24h2-e").latestBuild("26100").endOfSupportAt(LocalDate.parse("2027-10-12")).build();
 
+    private static final List<String> PRODUCT_NAMES = List.of("Windows 11 Pro", "Windows 11 Enterprise");
+
     private final OsVersionResponseMapper osVersionResponseMapper = new OsVersionResponseMapper();
 
     private final OsVersionDeviceCounts osVersionDeviceCounts = new OsVersionDeviceCounts("11 24H2", List.of(
             new OsVersionBuildCount("26100.4061", 2), new OsVersionBuildCount("22631.1", 3),
             new OsVersionBuildCount("26100.9974", 4), new OsVersionBuildCount("26100.10075", 1),
-            new OsVersionBuildCount(null, 1)));
+            new OsVersionBuildCount(null, 1)),
+            List.of(new OsVersionProductNameCount("Windows 11 Enterprise", 4),
+                    new OsVersionProductNameCount("Windows 11 Pro", 6), new OsVersionProductNameCount(null, 1)));
 
     @Test
     void toResponse_bothReleasesAndALatestBuild_everyField() {
@@ -41,6 +46,7 @@ class OsVersionResponseMapperTest {
         OsVersionResponse expected = OsVersionResponse.builder()
                 .osVersion("11 24H2")
                 .deviceCount(11)
+                .osProductNames(PRODUCT_NAMES)
                 .devicesBehindCount(5)
                 .currentBuild("26100.9974")
                 .endOfSupportAt(LocalDate.parse("2026-10-13"))
@@ -56,6 +62,42 @@ class OsVersionResponseMapperTest {
 
         // verifications
         assertThat(response).isEqualTo(expected);
+    }
+
+    @Test
+    void toResponse_productNamesOnSeveralBuilds_eachOnceMostDevicesFirstThenByNameWithoutTheDevicesThatHaveNone() {
+        // setup
+        OsVersionDeviceCounts severalEditions = new OsVersionDeviceCounts("11 24H2",
+                List.of(new OsVersionBuildCount("26100.4061", 12)),
+                List.of(new OsVersionProductNameCount("Windows 11 Home", 2),
+                        new OsVersionProductNameCount("Windows 11 Pro", 1),
+                        new OsVersionProductNameCount("Windows 11 Enterprise", 3),
+                        new OsVersionProductNameCount("Windows 11 Pro", 4),
+                        new OsVersionProductNameCount("Windows 11 Education", 3),
+                        new OsVersionProductNameCount(null, 9),
+                        new OsVersionProductNameCount(" ", 9)));
+
+        // execution
+        OsVersionResponse response =
+                osVersionResponseMapper.toResponse(severalEditions, null, null, null, TODAY, "cursor-1");
+
+        // verifications
+        assertThat(response.getOsProductNames()).containsExactly(
+                "Windows 11 Pro", "Windows 11 Education", "Windows 11 Enterprise", "Windows 11 Home");
+    }
+
+    @Test
+    void toResponse_noDeviceReportedAProductName_noProductNames() {
+        // setup
+        OsVersionDeviceCounts withoutProductNames = new OsVersionDeviceCounts("11 24H2",
+                List.of(new OsVersionBuildCount("26100.4061", 2)), List.of(new OsVersionProductNameCount(null, 2)));
+
+        // execution
+        OsVersionResponse response =
+                osVersionResponseMapper.toResponse(withoutProductNames, null, null, null, TODAY, "cursor-1");
+
+        // verifications
+        assertThat(response.getOsProductNames()).isEmpty();
     }
 
     @Test
@@ -113,7 +155,7 @@ class OsVersionResponseMapperTest {
 
         // verifications
         assertThat(response).isEqualTo(OsVersionResponse.builder()
-                .osVersion("11 24H2").deviceCount(11).cursor("cursor-1").build());
+                .osVersion("11 24H2").deviceCount(11).osProductNames(PRODUCT_NAMES).cursor("cursor-1").build());
     }
 
     @Test
@@ -138,7 +180,7 @@ class OsVersionResponseMapperTest {
     void toResponse_buildAgainstTheLatestBuild_behindOnlyWhenNumericallyBelow(String osBuild, int expectedBehind) {
         // setup
         OsVersionDeviceCounts oneBuild =
-                new OsVersionDeviceCounts("11 24H2", List.of(new OsVersionBuildCount(osBuild, 1)));
+                new OsVersionDeviceCounts("11 24H2", List.of(new OsVersionBuildCount(osBuild, 1)), List.of());
 
         // execution
         OsVersionResponse response =
@@ -219,7 +261,7 @@ class OsVersionResponseMapperTest {
         // setup
         OsVersionDeviceCounts hotpatchedAndNot = new OsVersionDeviceCounts("11 24H2", List.of(
                 new OsVersionBuildCount("26100.9974", 1), new OsVersionBuildCount("26100.9911", 2),
-                new OsVersionBuildCount("26100.9711", 3), new OsVersionBuildCount(null, 1)));
+                new OsVersionBuildCount("26100.9711", 3), new OsVersionBuildCount(null, 1)), List.of());
 
         // execution
         OsVersionResponse response = osVersionResponseMapper.toResponse(
