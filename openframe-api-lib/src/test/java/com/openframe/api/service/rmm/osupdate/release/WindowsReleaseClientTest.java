@@ -27,6 +27,7 @@ class WindowsReleaseClientTest {
     private String baseUrl;
     private final AtomicInteger requests = new AtomicInteger();
     private volatile int status = 200;
+    private volatile String answer = ANSWER;
     private HttpServer httpServer;
     private WindowsReleaseClient windowsReleaseClient;
 
@@ -35,7 +36,7 @@ class WindowsReleaseClientTest {
         httpServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         httpServer.createContext(PATH, exchange -> {
             requests.incrementAndGet();
-            byte[] body = ANSWER.getBytes(StandardCharsets.UTF_8);
+            byte[] body = answer.getBytes(StandardCharsets.UTF_8);
             exchange.sendResponseHeaders(status, body.length);
             try (OutputStream responseBody = exchange.getResponseBody()) {
                 responseBody.write(body);
@@ -105,6 +106,19 @@ class WindowsReleaseClientTest {
     void listWindowsReleases_sourceUnreachable_emptyAndCounted() {
         // setup
         httpServer.stop(0);
+
+        // execution
+        List<WindowsRelease> windowsReleases = windowsReleaseClient.listWindowsReleases();
+
+        // verifications
+        assertThat(windowsReleases).isEmpty();
+        assertThat(meterRegistry.get(SOURCE_FAILED).counter().count()).isEqualTo(1.0);
+    }
+
+    @Test
+    void listWindowsReleases_endOfSupportThatIsNoDate_emptyAndCountedAsAFailedRead() {
+        // setup
+        answer = "[{\"cycle\": \"11-24h2-w\", \"latest\": \"10.0.26100\", \"eol\": \"October 2026\"}]";
 
         // execution
         List<WindowsRelease> windowsReleases = windowsReleaseClient.listWindowsReleases();

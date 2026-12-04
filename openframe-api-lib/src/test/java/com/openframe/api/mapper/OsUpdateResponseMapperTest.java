@@ -1,6 +1,7 @@
 package com.openframe.api.mapper;
 
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceCounts;
+import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceFilters;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateOnDeviceResponse;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOnDevice;
@@ -189,6 +190,92 @@ class OsUpdateResponseMapperTest {
 
         // execution
         OsUpdateOnDeviceResponse response = mapper.toDeviceResponse(osUpdateOnDevice, lastScanAt, CURSOR);
+
+        // verifications
+        assertThat(response).isEqualTo(expected);
+    }
+
+    @Test
+    void toDeviceUpdateResponse_updateOfTheTenant_everyValueOfTheRowWithTheUpdateAndItsNameAsTheTitle() {
+        // setup
+        OsUpdateOnDevice osUpdateOnDevice = OsUpdateOnDevice.builder()
+                .id("row-1")
+                .machineId(MACHINE_ID)
+                .identifier(IDENTIFIER)
+                .status(OsUpdateOnDeviceStatus.FAILED)
+                .pendingSince(FIRST_SEEN_AT)
+                .installedAt(null)
+                .lastInstallFailedAt(PUBLISHED_AT)
+                .lastInstallErrorCode("0x80070002")
+                .build();
+        OsUpdateResponse osUpdateResponse = OsUpdateResponse.builder()
+                .id(OS_UPDATE_ID)
+                .identifier(IDENTIFIER)
+                .displayName("Name of the update")
+                .build();
+        DeviceOsUpdateResponse expected = DeviceOsUpdateResponse.builder()
+                .identifier(IDENTIFIER)
+                .osUpdate(osUpdateResponse)
+                .title("Name of the update")
+                .status(OsUpdateOnDeviceStatus.FAILED)
+                .pendingSince(FIRST_SEEN_AT)
+                .lastInstallFailedAt(PUBLISHED_AT)
+                .lastInstallErrorCode("0x80070002")
+                .build();
+
+        // execution
+        DeviceOsUpdateResponse response =
+                mapper.toDeviceUpdateResponse(osUpdateOnDevice, osUpdateResponse, "Title of the history");
+
+        // verifications
+        assertThat(response).isEqualTo(expected);
+    }
+
+    @Test
+    void toDeviceUpdateResponse_updateOfTheTenantWithoutAName_theUpdateAndTheTitleOfTheHistory() {
+        // setup
+        OsUpdateOnDevice osUpdateOnDevice = OsUpdateOnDevice.builder()
+                .id("row-1")
+                .machineId(MACHINE_ID)
+                .identifier(IDENTIFIER)
+                .status(OsUpdateOnDeviceStatus.INSTALLED)
+                .installedAt(PUBLISHED_AT)
+                .build();
+        OsUpdateResponse namelessOsUpdateResponse = OsUpdateResponse.builder()
+                .id(OS_UPDATE_ID)
+                .identifier(IDENTIFIER)
+                .displayName(" ")
+                .build();
+
+        // execution
+        DeviceOsUpdateResponse response =
+                mapper.toDeviceUpdateResponse(osUpdateOnDevice, namelessOsUpdateResponse, "Title of the history");
+
+        // verifications
+        assertThat(response.getOsUpdate()).isSameAs(namelessOsUpdateResponse);
+        assertThat(response.getTitle()).isEqualTo("Title of the history");
+    }
+
+    @Test
+    void toDeviceUpdateResponse_updateTheTenantDoesNotHave_noUpdateAndTheTitleOfTheHistory() {
+        // setup
+        OsUpdateOnDevice osUpdateOnDevice = OsUpdateOnDevice.builder()
+                .id("row-1")
+                .machineId(MACHINE_ID)
+                .identifier(IDENTIFIER)
+                .status(OsUpdateOnDeviceStatus.INSTALLED)
+                .installedAt(PUBLISHED_AT)
+                .build();
+        DeviceOsUpdateResponse expected = DeviceOsUpdateResponse.builder()
+                .identifier(IDENTIFIER)
+                .osUpdate(null)
+                .title("Title of the history")
+                .status(OsUpdateOnDeviceStatus.INSTALLED)
+                .installedAt(PUBLISHED_AT)
+                .build();
+
+        // execution
+        DeviceOsUpdateResponse response = mapper.toDeviceUpdateResponse(osUpdateOnDevice, null, "Title of the history");
 
         // verifications
         assertThat(response).isEqualTo(expected);

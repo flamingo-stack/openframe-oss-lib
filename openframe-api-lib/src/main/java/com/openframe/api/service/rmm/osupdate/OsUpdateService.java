@@ -33,6 +33,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import static org.apache.commons.lang3.StringUtils.isBlank;
@@ -83,6 +84,29 @@ public class OsUpdateService {
         Optional<OsUpdate> osUpdate = osUpdateRepository.findByTenantIdAndId(tenantIdProvider.getTenantId(), osUpdateId);
         OsUpdateSort defaultOsUpdateSort = osUpdateRepository.getDefaultSort();
         return osUpdate.map(foundOsUpdate -> toResponse(foundOsUpdate, defaultOsUpdateSort));
+    }
+
+    // An identifier names one update within one platform. An identifier the tenant has no update of is absent.
+    public Map<String, OsUpdate> findOsUpdatesByIdentifier(OsPlatform platform, Collection<String> identifiers) {
+        if (identifiers.isEmpty()) {
+            return Map.of();
+        }
+        List<OsUpdate> osUpdates = osUpdateRepository.findByTenantIdAndPlatformAndIdentifierIn(
+                tenantIdProvider.getTenantId(), platform, identifiers);
+        return osUpdates.stream()
+                .collect(Collectors.toMap(OsUpdate::getIdentifier, Function.identity()));
+    }
+
+    public Map<String, OsUpdateResponse> findOsUpdateResponsesByIdentifier(OsPlatform platform,
+                                                                         Collection<String> identifiers) {
+        Map<String, OsUpdate> osUpdateByIdentifier = findOsUpdatesByIdentifier(platform, identifiers);
+        if (osUpdateByIdentifier.isEmpty()) {
+            return Map.of();
+        }
+        OsUpdateSort defaultOsUpdateSort = osUpdateRepository.getDefaultSort();
+        return osUpdateByIdentifier.values().stream()
+                .collect(Collectors.toMap(OsUpdate::getIdentifier,
+                        osUpdate -> toResponse(osUpdate, defaultOsUpdateSort)));
     }
 
     public OsUpdate getOsUpdate(String osUpdateId) {

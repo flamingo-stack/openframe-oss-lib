@@ -8,6 +8,13 @@ extend type Query {
     (`deviceOsState.manageability.state` NOT_MANAGEABLE). Unknown machineId → DEVICE_NOT_FOUND."""
     deviceOsPendingUpdates(machineId: String!): [DeviceOsPendingUpdate!]!
 
+    """The OS updates of the device with their status on it now, one row per update: the ones still pending first,
+    the latest reported first, then the installed ones, the latest installed first. Not paged: the pending updates
+    and the ones installed within the last 90 days. A device we cannot manage has only its installed updates.
+    Not the install history: `deviceOsUpdateHistory` has every install attempt. Unknown machineId →
+    DEVICE_NOT_FOUND."""
+    deviceOsUpdates(machineId: String!): [DeviceOsUpdate!]!
+
     """OS updates the device installed or failed to install, newest first. Windows only: a Mac reports no history.
     `first`: 1-100, default 20. Unknown machineId → DEVICE_NOT_FOUND."""
     deviceOsUpdateHistory(machineId: String!, first: Int, after: String): DeviceOsUpdateHistoryConnection!
@@ -162,6 +169,25 @@ enum OsUpdateClassification {
     OTHER
 }
 
+type DeviceOsUpdate {
+    """Opaque id of the update, as the OS names it."""
+    identifier: String!
+    """The update as `osUpdates` has it. Null = the device installed it without ever reporting it as pending."""
+    osUpdate: OsUpdate
+    """The name of `osUpdate`, else the name in the install history of the device. Null = neither names it."""
+    title: String
+    status: OsUpdateOnDeviceStatus!
+    """When the device first reported the update as pending. Null = INSTALLED."""
+    pendingSince: Instant
+    """The last successful install of the update the device is known to have made. Null = none is known. An
+    update that is pending again after an install keeps the date of that install."""
+    installedAt: Instant
+    """FAILED only: when the device's latest install of the update failed."""
+    lastInstallFailedAt: Instant
+    """FAILED only: the code the device gave for that install. Null = it gave none."""
+    lastInstallErrorCode: String
+}
+
 enum OsUpdateOnDeviceStatus {
     """Pending on the device, not installed."""
     NOT_INSTALLED
@@ -188,7 +214,8 @@ type OsUpdateOnDevice {
     status: OsUpdateOnDeviceStatus!
     """When the device first reported the update as pending. Null = INSTALLED."""
     pendingSince: Instant
-    """The device's latest successful install of the update. Null = NOT_INSTALLED or FAILED."""
+    """The last successful install of the update the device is known to have made. Null = none is known. An
+    update that is pending again after an install keeps the date of that install."""
     installedAt: Instant
     """FAILED only: when the device's latest install of the update failed."""
     lastInstallFailedAt: Instant
@@ -224,6 +251,13 @@ type DeviceOsState {
     """Null = the agent has not determined it."""
     osUpdateAuthorization: OsUpdateAuthorization
     lastOsInstall: LastOsInstall
+
+    """End of support of the device's Windows version for its edition, the same date as
+    `OsVersionDevice.endOfSupportAt`. Read apart from the rest of the state, only when asked for. Null = not a
+    Windows device, endoflife.date is off or cannot be read, or has no date for the edition of this version."""
+    endOfSupportAt: Date
+    """Null = `endOfSupportAt` is null."""
+    supportEnded: Boolean
 
     """When the agent built the report."""
     reportedAt: Instant

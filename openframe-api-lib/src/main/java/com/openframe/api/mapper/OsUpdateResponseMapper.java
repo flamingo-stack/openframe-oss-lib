@@ -1,5 +1,6 @@
 package com.openframe.api.mapper;
 
+import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceCounts;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceFilters;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateOnDeviceResponse;
@@ -31,6 +32,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static java.util.Objects.requireNonNullElse;
+import static org.apache.commons.lang3.StringUtils.isBlank;
 import static org.springframework.util.CollectionUtils.isEmpty;
 
 @Component
@@ -108,6 +110,24 @@ public class OsUpdateResponseMapper {
                 .lastInstallErrorCode(osUpdateOnDevice.getLastInstallErrorCode())
                 .lastScanAt(lastScanAt)
                 .cursor(cursor)
+                .build();
+    }
+
+    // osUpdateResponse null = the updates of the tenant do not have it. The title is the name of the tenant's
+    // update, else the one the install history of the device gives.
+    public DeviceOsUpdateResponse toDeviceUpdateResponse(OsUpdateOnDevice osUpdateOnDevice,
+                                                         OsUpdateResponse osUpdateResponse, String historyTitle) {
+        String displayName = osUpdateResponse == null ? null : osUpdateResponse.getDisplayName();
+        String title = isBlank(displayName) ? historyTitle : displayName;
+        return DeviceOsUpdateResponse.builder()
+                .identifier(osUpdateOnDevice.getIdentifier())
+                .osUpdate(osUpdateResponse)
+                .title(title)
+                .status(osUpdateOnDevice.getStatus())
+                .pendingSince(osUpdateOnDevice.getPendingSince())
+                .installedAt(osUpdateOnDevice.getInstalledAt())
+                .lastInstallFailedAt(osUpdateOnDevice.getLastInstallFailedAt())
+                .lastInstallErrorCode(osUpdateOnDevice.getLastInstallErrorCode())
                 .build();
     }
 
