@@ -27,6 +27,7 @@ describe('ticketReceiptMessage', () => {
     expect(ticketHasReceipt({ creationSource: 'FAE_FORM' })).toBe(true);
     expect(ticketHasReceipt({ creationSource: 'ADMIN_DASHBOARD' })).toBe(true);
     expect(ticketHasReceipt({ creationSource: 'EMAIL' })).toBe(false);
+    expect(TICKET_CREATION_SOURCE.EMAIL).toBe('EMAIL');
     expect(ticketHasReceipt({ creationSource: TICKET_CREATION_SOURCE.EMAIL })).toBe(false);
     expect(ticketReceiptMessage({ id: 't', creationSource: 'EMAIL' }, FAE)).toBeNull();
     expect(ticketReceiptMessage(null, FAE)).toBeNull();
