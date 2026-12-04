@@ -105,14 +105,16 @@ public class PinotClientAuditEventRepository extends AbstractPinotRepository imp
 
     @Override
     public Map<String, Integer> countEventsBy(AuditEventColumn column, AuditEventQueryFilter filter) {
-        return executeKeyCountQuery(countPerValueQuery(column.getColumnName(), filtered(filter)));
+        String query = countPerValueQuery(column.getColumnName(), filtered(filter));
+        return executeKeyCountQuery(query);
     }
 
     @Override
     public Map<String, Integer> countChildren(String tenantId, List<String> parentEventIds, Instant from) {
         PinotQueryBuilder queryBuilder = shownToTenant(tenantId, from, null)
                 .whereIn(PARENT_EVENT_ID, parentEventIds);
-        return executeKeyCountQuery(countPerValueQuery(PARENT_EVENT_ID, queryBuilder));
+        String query = countPerValueQuery(PARENT_EVENT_ID, queryBuilder);
+        return executeKeyCountQuery(query);
     }
 
     private static String countPerValueQuery(String column, PinotQueryBuilder queryBuilder) {
@@ -193,10 +195,11 @@ public class PinotClientAuditEventRepository extends AbstractPinotRepository imp
         Map<String, Integer> columnIndexes = buildColumnIndexMap(resultSet);
         return rowIndex -> {
             Function<String, String> text = column -> readNullableString(resultSet, rowIndex, columnIndexes, column);
+            long occurredAt = resultSet.getLong(rowIndex, columnIndexes.get(OCCURRED_AT));
             return AuditEventProjection.builder()
                     .id(text.apply(ID))
                     .schemaVersion(text.apply("schemaVersion"))
-                    .occurredAt(Instant.ofEpochMilli(resultSet.getLong(rowIndex, columnIndexes.get(OCCURRED_AT))))
+                    .occurredAt(Instant.ofEpochMilli(occurredAt))
                     .action(text.apply(ACTION))
                     .outcome(text.apply(OUTCOME))
                     .reason(text.apply("reason"))

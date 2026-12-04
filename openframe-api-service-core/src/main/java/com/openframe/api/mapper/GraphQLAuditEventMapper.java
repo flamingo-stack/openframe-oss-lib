@@ -37,8 +37,11 @@ public abstract class GraphQLAuditEventMapper {
     public abstract AuditEventFilterCriteria toFilterCriteria(AuditEventFilterInput filter, String search);
 
     public GenericConnection<GenericEdge<AuditEventSummary>> toConnection(GenericQueryResult<AuditEventSummary> result) {
+        List<GenericEdge<AuditEventSummary>> edges = result.getItems().stream()
+                .map(GraphQLAuditEventMapper::toEdge)
+                .toList();
         return GenericConnection.<GenericEdge<AuditEventSummary>>builder()
-                .edges(result.getItems().stream().map(GraphQLAuditEventMapper::toEdge).toList())
+                .edges(edges)
                 .pageInfo(result.getPageInfo())
                 .build();
     }

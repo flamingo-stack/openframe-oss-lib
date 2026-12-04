@@ -23,6 +23,7 @@ public class AuditEventChildCountDataLoader implements BatchLoader<String, Integ
     @Override
     public CompletionStage<List<Integer>> load(List<String> eventIds) {
         Map<String, Integer> counts = auditEventQueryService.countChildren(eventIds);
-        return CompletableFuture.completedFuture(eventIds.stream().map(id -> counts.getOrDefault(id, 0)).toList());
+        List<Integer> countsInOrder = eventIds.stream().map(id -> counts.getOrDefault(id, 0)).toList();
+        return CompletableFuture.completedFuture(countsInOrder);
     }
 }
