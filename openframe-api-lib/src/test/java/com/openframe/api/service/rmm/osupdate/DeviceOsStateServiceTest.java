@@ -51,22 +51,20 @@ class DeviceOsStateServiceTest {
     @InjectMocks private DeviceOsStateService deviceOsStateService;
 
     @Test
-    void findOsState_deviceThatReported_itsStateOfTheCallersTenantWithTheReleaseOfItsVersion() {
+    void findOsState_deviceThatReported_itsStateOfTheCallersTenant() {
         // setup
         DeviceOsState state = DeviceOsState.builder().tenantId(TENANT_ID).machineId(MACHINE_ID).receivedAt(NEWEST).build();
         DeviceOsStateResponse response = DeviceOsStateResponse.builder().receivedAt(NEWEST).build();
-        WindowsRelease windowsRelease = WindowsRelease.builder().cycle("11-24h2-w").build();
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
         when(deviceOsStateRepository.findByTenantIdAndMachineId(TENANT_ID, MACHINE_ID)).thenReturn(Optional.of(state));
-        when(osVersionService.findWindowsRelease(state)).thenReturn(windowsRelease);
-        when(deviceOsResponseMapper.toResponse(eq(state), eq(windowsRelease), any(LocalDate.class)))
-                .thenReturn(response);
+        when(deviceOsResponseMapper.toResponse(state)).thenReturn(response);
 
         // execution
         DeviceOsStateResponse found = deviceOsStateService.findOsState(MACHINE_ID);
 
         // verifications
         assertThat(found).isSameAs(response);
+        verifyNoInteractions(osVersionService);
     }
 
     @Test
@@ -80,7 +78,7 @@ class DeviceOsStateServiceTest {
 
         // verifications
         assertThat(found).isNull();
-        verifyNoInteractions(deviceOsResponseMapper, osVersionService);
+        verifyNoInteractions(deviceOsResponseMapper);
     }
 
     @Test
@@ -96,6 +94,41 @@ class DeviceOsStateServiceTest {
         // verifications
         assertThat(ex.getMessage()).isEqualTo("Device not found: " + MACHINE_ID);
         verifyNoInteractions(deviceOsStateRepository);
+    }
+
+    @Test
+    void findEndOfSupportAt_windowsState_endOfSupportOfTheReleaseOfItsVersionAndProduct() {
+        // setup
+        DeviceOsStateResponse response = DeviceOsStateResponse.builder()
+                .platform(OsPlatform.WINDOWS).osVersion("11 24H2").osProductName("Windows 11 Pro").build();
+        WindowsRelease windowsRelease = WindowsRelease.builder().cycle("11-24h2-w").build();
+        LocalDate endOfSupportAt = LocalDate.parse("2026-10-13");
+        when(osVersionService.findWindowsRelease(OsPlatform.WINDOWS, "11 24H2", "Windows 11 Pro"))
+                .thenReturn(windowsRelease);
+        when(deviceOsResponseMapper.toEndOfSupportAt(windowsRelease)).thenReturn(endOfSupportAt);
+
+        // execution
+        LocalDate found = deviceOsStateService.findEndOfSupportAt(response);
+
+        // verifications
+        assertThat(found).isEqualTo(endOfSupportAt);
+    }
+
+    @Test
+    void findSupportEnded_windowsState_ruleOfTheMapperOnTheReleaseOfItsVersionAndProduct() {
+        // setup
+        DeviceOsStateResponse response = DeviceOsStateResponse.builder()
+                .platform(OsPlatform.WINDOWS).osVersion("11 24H2").osProductName("Windows 11 Pro").build();
+        WindowsRelease windowsRelease = WindowsRelease.builder().cycle("11-24h2-w").build();
+        when(osVersionService.findWindowsRelease(OsPlatform.WINDOWS, "11 24H2", "Windows 11 Pro"))
+                .thenReturn(windowsRelease);
+        when(deviceOsResponseMapper.toSupportEnded(eq(windowsRelease), any(LocalDate.class))).thenReturn(true);
+
+        // execution
+        Boolean supportEnded = deviceOsStateService.findSupportEnded(response);
+
+        // verifications
+        assertThat(supportEnded).isTrue();
     }
 
     @Test

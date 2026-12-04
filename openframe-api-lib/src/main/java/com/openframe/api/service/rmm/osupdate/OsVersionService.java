@@ -96,13 +96,14 @@ public class OsVersionService {
                 OsVersionDeviceResponse::getCursor);
     }
 
-    // null = the device is not a Windows device, or endoflife has no row for its version and edition group.
-    public WindowsRelease findWindowsRelease(DeviceOsState deviceOsState) {
-        if (deviceOsState.getPlatform() != OsPlatform.WINDOWS) {
+    // The row of the edition group of a device. null = not a Windows device, the reference is off or could not
+    // be read, or it has no row for that version and edition group.
+    public WindowsRelease findWindowsRelease(OsPlatform platform, String osVersion, String osProductName) {
+        if (platform != OsPlatform.WINDOWS) {
             return null;
         }
         List<WindowsRelease> windowsReleases = listWindowsReleases();
-        return findWindowsRelease(windowsReleases, deviceOsState.getOsVersion(), deviceOsState.getOsProductName());
+        return findWindowsRelease(windowsReleases, osVersion, osProductName);
     }
 
     private OsVersionDeviceResponse toDeviceResponse(DeviceOsState deviceOsState, String osVersion,

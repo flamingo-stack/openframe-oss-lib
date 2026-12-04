@@ -1,6 +1,8 @@
 package com.openframe.api.datafetcher.rmm;
 
 import com.netflix.graphql.dgs.DgsComponent;
+import com.netflix.graphql.dgs.DgsData;
+import com.netflix.graphql.dgs.DgsDataFetchingEnvironment;
 import com.netflix.graphql.dgs.DgsQuery;
 import com.netflix.graphql.dgs.InputArgument;
 import com.openframe.api.dto.GenericConnection;
@@ -19,6 +21,7 @@ import com.openframe.api.service.rmm.osupdate.OsUpdateOnDeviceService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 
+import java.time.LocalDate;
 import java.util.List;
 
 @DgsComponent
@@ -35,6 +38,18 @@ public class DeviceOsDataFetcher {
     @DgsQuery
     public DeviceOsStateResponse deviceOsState(@InputArgument String machineId) {
         return deviceOsStateService.findOsState(machineId);
+    }
+
+    @DgsData(parentType = "DeviceOsState", field = "endOfSupportAt")
+    public LocalDate endOfSupportAt(DgsDataFetchingEnvironment dfe) {
+        DeviceOsStateResponse deviceOsStateResponse = dfe.getSource();
+        return deviceOsStateService.findEndOfSupportAt(deviceOsStateResponse);
+    }
+
+    @DgsData(parentType = "DeviceOsState", field = "supportEnded")
+    public Boolean supportEnded(DgsDataFetchingEnvironment dfe) {
+        DeviceOsStateResponse deviceOsStateResponse = dfe.getSource();
+        return deviceOsStateService.findSupportEnded(deviceOsStateResponse);
     }
 
     @DgsQuery

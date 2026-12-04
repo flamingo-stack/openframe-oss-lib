@@ -22,6 +22,8 @@ import java.util.Optional;
 
 import static org.springframework.util.CollectionUtils.isEmpty;
 
+// Reads the OS state a device reported. The end of support of its Windows version is not part of that state:
+// it comes from the reference, on demand.
 // WARNING: client-core has a DeviceOsStateService bean too; the name keeps both in one context
 @Service("apiDeviceOsStateService")
 @ConditionalOnProperty(name = "openframe.rmm.os-update.enabled", havingValue = "true")
@@ -40,14 +42,26 @@ public class DeviceOsStateService {
         Optional<DeviceOsState> deviceOsState =
                 deviceOsStateRepository.findByTenantIdAndMachineId(tenantIdProvider.getTenantId(), machineId);
         return deviceOsState
-                .map(this::toResponse)
+                .map(deviceOsResponseMapper::toResponse)
                 .orElse(null);
     }
 
-    private DeviceOsStateResponse toResponse(DeviceOsState deviceOsState) {
-        WindowsRelease windowsRelease = osVersionService.findWindowsRelease(deviceOsState);
+    // WARNING: read apart from the state, only when the field is asked for: the reference is another system and
+    // must neither slow the state down nor fail it. null = no end of support is known for the device.
+    public LocalDate findEndOfSupportAt(DeviceOsStateResponse deviceOsStateResponse) {
+        WindowsRelease windowsRelease = findWindowsRelease(deviceOsStateResponse);
+        return deviceOsResponseMapper.toEndOfSupportAt(windowsRelease);
+    }
+
+    public Boolean findSupportEnded(DeviceOsStateResponse deviceOsStateResponse) {
+        WindowsRelease windowsRelease = findWindowsRelease(deviceOsStateResponse);
         LocalDate today = LocalDate.now(ZoneOffset.UTC);
-        return deviceOsResponseMapper.toResponse(deviceOsState, windowsRelease, today);
+        return deviceOsResponseMapper.toSupportEnded(windowsRelease, today);
+    }
+
+    private WindowsRelease findWindowsRelease(DeviceOsStateResponse deviceOsStateResponse) {
+        return osVersionService.findWindowsRelease(deviceOsStateResponse.getPlatform(),
+                deviceOsStateResponse.getOsVersion(), deviceOsStateResponse.getOsProductName());
     }
 
     public boolean isNotManageable(String machineId) {

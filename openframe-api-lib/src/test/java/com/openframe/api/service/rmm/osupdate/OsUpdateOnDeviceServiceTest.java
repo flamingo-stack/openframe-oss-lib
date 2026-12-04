@@ -28,6 +28,7 @@ import com.openframe.data.service.TenantIdProvider;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
@@ -290,6 +291,61 @@ class OsUpdateOnDeviceServiceTest {
 
         // verifications
         assertThat(deviceUpdates).containsExactly(expectedFailed, expectedInstalled);
+    }
+
+    @Test
+    void listDeviceUpdates_deviceThatIsNotManageable_onlyItsInstalledRows() {
+        // setup
+        OsUpdateOnDevice stalePending = deviceRow(IDENTIFIER, OsUpdateOnDeviceStatus.NOT_INSTALLED, PENDING_SINCE, null);
+        OsUpdateOnDevice staleRestartPending =
+                deviceRow("restart-pending:1", OsUpdateOnDeviceStatus.RESTART_PENDING, PENDING_SINCE, null);
+        OsUpdateOnDevice installed =
+                deviceRow(INSTALLED_IDENTIFIER, OsUpdateOnDeviceStatus.INSTALLED, null, INSTALLED_AT);
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        when(osUpdateOnDeviceRepository.findByTenantIdAndMachineIdOrderByPendingSinceDescInstalledAtDescIdentifierAsc(
+                TENANT_ID, MACHINE_ID)).thenReturn(List.of(stalePending, staleRestartPending, installed));
+        when(deviceOsStateService.isNotManageable(MACHINE_ID)).thenReturn(true);
+        when(osUpdateService.findOsUpdateResponsesByIdentifier(OsPlatform.WINDOWS, List.of(INSTALLED_IDENTIFIER)))
+                .thenReturn(Map.of());
+        when(deviceOsUpdateHistoryService.findTitlesByIdentifier(MACHINE_ID, List.of(INSTALLED_IDENTIFIER)))
+                .thenReturn(Map.of());
+
+        // execution
+        List<DeviceOsUpdateResponse> deviceUpdates = osUpdateOnDeviceService.listDeviceUpdates(MACHINE_ID);
+
+        // verifications
+        assertThat(deviceUpdates).extracting(DeviceOsUpdateResponse::getIdentifier)
+                .containsExactly(INSTALLED_IDENTIFIER);
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = " ")
+    void listDeviceUpdates_updateOfTheTenantWithoutAName_titleOfTheHistory(String displayName) {
+        // setup
+        OsUpdateOnDevice installed = deviceRow(IDENTIFIER, OsUpdateOnDeviceStatus.INSTALLED, null, INSTALLED_AT);
+        OsUpdateResponse namelessOsUpdateResponse = OsUpdateResponse.builder()
+                .id(OS_UPDATE_ID)
+                .identifier(IDENTIFIER)
+                .displayName(displayName)
+                .build();
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        when(osUpdateOnDeviceRepository.findByTenantIdAndMachineIdOrderByPendingSinceDescInstalledAtDescIdentifierAsc(
+                TENANT_ID, MACHINE_ID)).thenReturn(List.of(installed));
+        when(osUpdateService.findOsUpdateResponsesByIdentifier(OsPlatform.WINDOWS, List.of(IDENTIFIER)))
+                .thenReturn(Map.of(IDENTIFIER, namelessOsUpdateResponse));
+        when(deviceOsUpdateHistoryService.findTitlesByIdentifier(MACHINE_ID, List.of(IDENTIFIER)))
+                .thenReturn(Map.of(IDENTIFIER, "Security Intelligence Update (KB2267602)"));
+
+        // execution
+        List<DeviceOsUpdateResponse> deviceUpdates = osUpdateOnDeviceService.listDeviceUpdates(MACHINE_ID);
+
+        // verifications
+        assertThat(deviceUpdates).singleElement()
+                .satisfies(deviceUpdate -> {
+                    assertThat(deviceUpdate.getOsUpdate()).isSameAs(namelessOsUpdateResponse);
+                    assertThat(deviceUpdate.getTitle()).isEqualTo("Security Intelligence Update (KB2267602)");
+                });
     }
 
     @Test

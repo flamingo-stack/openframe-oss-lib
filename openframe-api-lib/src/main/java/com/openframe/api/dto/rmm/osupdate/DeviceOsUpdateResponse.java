@@ -8,6 +8,9 @@ import lombok.NoArgsConstructor;
 
 import java.time.Instant;
 
+// One update on one device as it is now: pending, failed, waiting for a restart or installed. Not an entry of the
+// install history (DeviceOsUpdateHistoryEntryResponse has every attempt) and not only a pending update
+// (DeviceOsPendingUpdateResponse).
 @Data
 @Builder
 @NoArgsConstructor

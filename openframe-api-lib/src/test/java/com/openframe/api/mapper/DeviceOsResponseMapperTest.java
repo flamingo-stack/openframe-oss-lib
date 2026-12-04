@@ -92,46 +92,26 @@ class DeviceOsResponseMapperTest {
                 .manageability(manageability)
                 .osUpdateAuthorization(OsUpdateAuthorization.NOT_REQUIRED)
                 .lastOsInstall(lastOsInstall)
-                .endOfSupportAt(LocalDate.parse("2026-10-13"))
-                .supportEnded(true)
                 .reportedAt(REPORTED_AT)
                 .receivedAt(RECEIVED_AT)
                 .build();
-        WindowsRelease windowsRelease = WindowsRelease.builder()
-                .cycle("11-24h2-w").endOfSupportAt(LocalDate.parse("2026-10-13")).build();
 
         // execution
-        DeviceOsStateResponse response = mapper.toResponse(state, windowsRelease, LocalDate.parse("2026-10-14"));
+        DeviceOsStateResponse response = mapper.toResponse(state);
 
         // verifications
         assertThat(response).isEqualTo(expected);
     }
 
     @Test
-    void toResponse_stateOnTheLastDayOfSupport_supportNotEnded() {
-        // setup
-        DeviceOsState state = DeviceOsState.builder().tenantId(TENANT_ID).machineId(MACHINE_ID)
-                .receivedAt(RECEIVED_AT).build();
-        WindowsRelease windowsRelease = WindowsRelease.builder()
-                .cycle("11-24h2-w").endOfSupportAt(LocalDate.parse("2026-10-13")).build();
-
-        // execution
-        DeviceOsStateResponse response = mapper.toResponse(state, windowsRelease, LocalDate.parse("2026-10-13"));
-
-        // verifications
-        assertThat(response.getEndOfSupportAt()).isEqualTo(LocalDate.parse("2026-10-13"));
-        assertThat(response.getSupportEnded()).isFalse();
-    }
-
-    @Test
-    void toResponse_stateWithOnlyItsReceiveTimeAndNoRelease_restIsNull() {
+    void toResponse_stateWithOnlyItsReceiveTime_restIsNull() {
         // setup
         DeviceOsState state = DeviceOsState.builder().tenantId(TENANT_ID).machineId(MACHINE_ID)
                 .receivedAt(RECEIVED_AT).build();
         DeviceOsStateResponse expected = DeviceOsStateResponse.builder().receivedAt(RECEIVED_AT).build();
 
         // execution
-        DeviceOsStateResponse response = mapper.toResponse(state, null, LocalDate.parse("2026-10-14"));
+        DeviceOsStateResponse response = mapper.toResponse(state);
 
         // verifications
         assertThat(response).isEqualTo(expected);
@@ -259,5 +239,49 @@ class DeviceOsResponseMapperTest {
 
         // verifications
         assertThat(response).isEqualTo(expected);
+    }
+
+    @Test
+    void toEndOfSupportAtAndSupportEnded_dayAfterTheEndOfSupport_thatDateAndEnded() {
+        // setup
+        WindowsRelease windowsRelease = WindowsRelease.builder()
+                .cycle("11-24h2-w").endOfSupportAt(LocalDate.parse("2026-10-13")).build();
+        LocalDate dayAfter = LocalDate.parse("2026-10-14");
+
+        // execution
+        LocalDate endOfSupportAt = mapper.toEndOfSupportAt(windowsRelease);
+        Boolean supportEnded = mapper.toSupportEnded(windowsRelease, dayAfter);
+
+        // verifications
+        assertThat(endOfSupportAt).isEqualTo(LocalDate.parse("2026-10-13"));
+        assertThat(supportEnded).isTrue();
+    }
+
+    @Test
+    void toSupportEnded_lastDayOfSupport_notEnded() {
+        // setup
+        WindowsRelease windowsRelease = WindowsRelease.builder()
+                .cycle("11-24h2-w").endOfSupportAt(LocalDate.parse("2026-10-13")).build();
+        LocalDate lastDay = LocalDate.parse("2026-10-13");
+
+        // execution
+        Boolean supportEnded = mapper.toSupportEnded(windowsRelease, lastDay);
+
+        // verifications
+        assertThat(supportEnded).isFalse();
+    }
+
+    @Test
+    void toEndOfSupportAtAndSupportEnded_noRelease_bothNull() {
+        // setup
+        LocalDate today = LocalDate.parse("2026-12-04");
+
+        // execution
+        LocalDate endOfSupportAt = mapper.toEndOfSupportAt(null);
+        Boolean supportEnded = mapper.toSupportEnded(null, today);
+
+        // verifications
+        assertThat(endOfSupportAt).isNull();
+        assertThat(supportEnded).isNull();
     }
 }

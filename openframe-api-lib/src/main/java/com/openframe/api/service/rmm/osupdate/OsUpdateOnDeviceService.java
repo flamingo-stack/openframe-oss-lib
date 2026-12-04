@@ -16,6 +16,7 @@ import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOnDevice;
+import com.openframe.data.document.rmm.osupdate.OsUpdateOnDeviceStatus;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceFilter;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceStatusCount;
@@ -34,6 +35,8 @@ import java.util.stream.Collectors;
 
 import static org.apache.commons.lang3.StringUtils.isBlank;
 
+// Reads the status updates have on devices now (os_update_devices), from both sides: the devices of an update
+// and the updates of a device.
 // WARNING: client-core has an OsUpdateOnDeviceService bean too; the name keeps both in one context
 @Slf4j
 @Service("apiOsUpdateOnDeviceService")
@@ -87,9 +90,7 @@ public class OsUpdateOnDeviceService {
     // Not paged: a device has its pending updates and the ones it installed within the history retention.
     public List<DeviceOsUpdateResponse> listDeviceUpdates(String machineId) {
         deviceService.verifyExists(machineId);
-        List<OsUpdateOnDevice> osUpdateOnDevices = osUpdateOnDeviceRepository
-                .findByTenantIdAndMachineIdOrderByPendingSinceDescInstalledAtDescIdentifierAsc(
-                        tenantIdProvider.getTenantId(), machineId);
+        List<OsUpdateOnDevice> osUpdateOnDevices = findShownOsUpdateOnDevices(machineId);
         if (osUpdateOnDevices.isEmpty()) {
             return List.of();
         }
@@ -100,15 +101,35 @@ public class OsUpdateOnDeviceService {
                 .toList();
         Map<String, OsUpdateResponse> osUpdateResponseByIdentifier =
                 osUpdateService.findOsUpdateResponsesByIdentifier(platform, identifiers);
-        List<String> identifiersWithoutOsUpdate = identifiers.stream()
-                .filter(identifier -> !osUpdateResponseByIdentifier.containsKey(identifier))
+        List<String> identifiersWithoutName = identifiers.stream()
+                .filter(identifier -> hasNoName(osUpdateResponseByIdentifier.get(identifier)))
                 .toList();
         Map<String, String> historyTitleByIdentifier =
-                deviceOsUpdateHistoryService.findTitlesByIdentifier(machineId, identifiersWithoutOsUpdate);
+                deviceOsUpdateHistoryService.findTitlesByIdentifier(machineId, identifiersWithoutName);
         return osUpdateOnDevices.stream()
                 .map(osUpdateOnDevice -> toDeviceUpdateResponse(
                         osUpdateOnDevice, osUpdateResponseByIdentifier, historyTitleByIdentifier))
                 .toList();
+    }
+
+    // WARNING: the report of a device saves its state before it replaces these rows, so the rows of a device
+    // that became not manageable may still say "pending": only its installed ones are shown, as in every list
+    // of pending updates.
+    private List<OsUpdateOnDevice> findShownOsUpdateOnDevices(String machineId) {
+        List<OsUpdateOnDevice> osUpdateOnDevices = osUpdateOnDeviceRepository
+                .findByTenantIdAndMachineIdOrderByPendingSinceDescInstalledAtDescIdentifierAsc(
+                        tenantIdProvider.getTenantId(), machineId);
+        if (osUpdateOnDevices.isEmpty() || !deviceOsStateService.isNotManageable(machineId)) {
+            return osUpdateOnDevices;
+        }
+        return osUpdateOnDevices.stream()
+                .filter(osUpdateOnDevice -> osUpdateOnDevice.getStatus() == OsUpdateOnDeviceStatus.INSTALLED)
+                .toList();
+    }
+
+    // The update is not one of the tenant's, or the tenant's one came without a name.
+    private static boolean hasNoName(OsUpdateResponse osUpdateResponse) {
+        return osUpdateResponse == null || isBlank(osUpdateResponse.getDisplayName());
     }
 
     private DeviceOsUpdateResponse toDeviceUpdateResponse(OsUpdateOnDevice osUpdateOnDevice,

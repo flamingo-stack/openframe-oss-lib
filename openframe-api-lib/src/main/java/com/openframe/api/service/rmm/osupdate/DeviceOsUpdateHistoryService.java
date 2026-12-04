@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+// Reads the install history of a device: every install attempt it reported, kept for the retention.
 // WARNING: client-core has a DeviceOsUpdateHistoryService bean too; the name keeps both in one context
 @Service("apiDeviceOsUpdateHistoryService")
 @ConditionalOnProperty(name = "openframe.rmm.os-update.enabled", havingValue = "true")

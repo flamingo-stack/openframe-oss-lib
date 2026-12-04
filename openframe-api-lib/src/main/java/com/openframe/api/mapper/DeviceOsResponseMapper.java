@@ -18,11 +18,7 @@ import java.util.List;
 @ConditionalOnProperty(name = "openframe.rmm.os-update.enabled", havingValue = "true")
 public class DeviceOsResponseMapper {
 
-    // windowsRelease is the row of the edition group of the device; null = no end of support is known.
-    public DeviceOsStateResponse toResponse(DeviceOsState deviceOsState, WindowsRelease windowsRelease,
-                                            LocalDate today) {
-        LocalDate endOfSupportAt = OsVersionResponseMapper.toEndOfSupportAt(windowsRelease);
-        Boolean supportEnded = OsVersionResponseMapper.toSupportEnded(endOfSupportAt, today);
+    public DeviceOsStateResponse toResponse(DeviceOsState deviceOsState) {
         return DeviceOsStateResponse.builder()
                 .platform(deviceOsState.getPlatform())
                 .osVersion(deviceOsState.getOsVersion())
@@ -37,11 +33,19 @@ public class DeviceOsResponseMapper {
                 .manageability(deviceOsState.getManageability())
                 .osUpdateAuthorization(deviceOsState.getOsUpdateAuthorization())
                 .lastOsInstall(deviceOsState.getLastOsInstall())
-                .endOfSupportAt(endOfSupportAt)
-                .supportEnded(supportEnded)
                 .reportedAt(deviceOsState.getReportedAt())
                 .receivedAt(deviceOsState.getReceivedAt())
                 .build();
+    }
+
+    // windowsRelease is the row of the edition group of the device; null = no end of support is known.
+    public LocalDate toEndOfSupportAt(WindowsRelease windowsRelease) {
+        return OsVersionResponseMapper.toEndOfSupportAt(windowsRelease);
+    }
+
+    public Boolean toSupportEnded(WindowsRelease windowsRelease, LocalDate today) {
+        LocalDate endOfSupportAt = OsVersionResponseMapper.toEndOfSupportAt(windowsRelease);
+        return OsVersionResponseMapper.toSupportEnded(endOfSupportAt, today);
     }
 
     // The pending update says what waits on this device, the OS update says what it is.

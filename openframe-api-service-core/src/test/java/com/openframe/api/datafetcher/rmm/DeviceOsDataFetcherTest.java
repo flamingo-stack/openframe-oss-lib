@@ -1,5 +1,6 @@
 package com.openframe.api.datafetcher.rmm;
 
+import com.netflix.graphql.dgs.DgsDataFetchingEnvironment;
 import com.openframe.api.dto.GenericConnection;
 import com.openframe.api.dto.GenericEdge;
 import com.openframe.api.dto.GenericQueryResult;
@@ -20,6 +21,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.LocalDate;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -38,6 +40,7 @@ class DeviceOsDataFetcherTest {
     @Mock private DeviceOsUpdateHistoryService deviceOsUpdateHistoryService;
     @Mock private OsUpdateOnDeviceService osUpdateOnDeviceService;
     @Mock private DeviceOsGraphQLMapper deviceOsGraphQLMapper;
+    @Mock private DgsDataFetchingEnvironment dfe;
 
     @InjectMocks private DeviceOsDataFetcher dataFetcher;
 
@@ -77,6 +80,35 @@ class DeviceOsDataFetcherTest {
 
         // verifications
         assertThat(ex.getMessage()).isEqualTo(NOT_FOUND);
+    }
+
+    @Test
+    void endOfSupportAt_stateOfTheDevice_endOfSupportTheServiceFindsForIt() {
+        // setup
+        DeviceOsStateResponse state = DeviceOsStateResponse.builder().osVersion("11 24H2").build();
+        LocalDate endOfSupportAt = LocalDate.parse("2026-10-13");
+        when(dfe.getSource()).thenReturn(state);
+        when(deviceOsStateService.findEndOfSupportAt(state)).thenReturn(endOfSupportAt);
+
+        // execution
+        LocalDate found = dataFetcher.endOfSupportAt(dfe);
+
+        // verifications
+        assertThat(found).isEqualTo(endOfSupportAt);
+    }
+
+    @Test
+    void supportEnded_stateOfTheDevice_answerOfTheServiceForIt() {
+        // setup
+        DeviceOsStateResponse state = DeviceOsStateResponse.builder().osVersion("11 24H2").build();
+        when(dfe.getSource()).thenReturn(state);
+        when(deviceOsStateService.findSupportEnded(state)).thenReturn(true);
+
+        // execution
+        Boolean supportEnded = dataFetcher.supportEnded(dfe);
+
+        // verifications
+        assertThat(supportEnded).isTrue();
     }
 
     @Test

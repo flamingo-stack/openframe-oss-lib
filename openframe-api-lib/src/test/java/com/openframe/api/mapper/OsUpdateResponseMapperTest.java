@@ -232,6 +232,31 @@ class OsUpdateResponseMapperTest {
     }
 
     @Test
+    void toDeviceUpdateResponse_updateOfTheTenantWithoutAName_theUpdateAndTheTitleOfTheHistory() {
+        // setup
+        OsUpdateOnDevice osUpdateOnDevice = OsUpdateOnDevice.builder()
+                .id("row-1")
+                .machineId(MACHINE_ID)
+                .identifier(IDENTIFIER)
+                .status(OsUpdateOnDeviceStatus.INSTALLED)
+                .installedAt(PUBLISHED_AT)
+                .build();
+        OsUpdateResponse namelessOsUpdateResponse = OsUpdateResponse.builder()
+                .id(OS_UPDATE_ID)
+                .identifier(IDENTIFIER)
+                .displayName(" ")
+                .build();
+
+        // execution
+        DeviceOsUpdateResponse response =
+                mapper.toDeviceUpdateResponse(osUpdateOnDevice, namelessOsUpdateResponse, "Title of the history");
+
+        // verifications
+        assertThat(response.getOsUpdate()).isSameAs(namelessOsUpdateResponse);
+        assertThat(response.getTitle()).isEqualTo("Title of the history");
+    }
+
+    @Test
     void toDeviceUpdateResponse_updateTheTenantDoesNotHave_noUpdateAndTheTitleOfTheHistory() {
         // setup
         OsUpdateOnDevice osUpdateOnDevice = OsUpdateOnDevice.builder()

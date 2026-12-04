@@ -196,14 +196,13 @@ class OsVersionServiceTest {
     @Test
     void findWindowsRelease_windowsDevice_releaseOfItsVersionForItsEditionGroup() {
         // setup
-        DeviceOsState enterpriseDevice = DeviceOsState.builder().platform(OsPlatform.WINDOWS)
-                .osVersion("11 24H2").osProductName("Windows 11 Enterprise").build();
         when(windowsReleaseClientProvider.getIfAvailable()).thenReturn(windowsReleaseClient);
         when(windowsReleaseClient.listWindowsReleases())
                 .thenReturn(List.of(WINDOWS_11_24H2_ENTERPRISE, WINDOWS_11_24H2));
 
         // execution
-        WindowsRelease windowsRelease = osVersionService.findWindowsRelease(enterpriseDevice);
+        WindowsRelease windowsRelease =
+                osVersionService.findWindowsRelease(OsPlatform.WINDOWS, "11 24H2", "Windows 11 Enterprise");
 
         // verifications
         assertThat(windowsRelease).isSameAs(WINDOWS_11_24H2_ENTERPRISE);
@@ -212,11 +211,10 @@ class OsVersionServiceTest {
     @Test
     void findWindowsRelease_windowsDeviceWithoutReference_null() {
         // setup
-        DeviceOsState windowsDevice = DeviceOsState.builder().platform(OsPlatform.WINDOWS)
-                .osVersion("11 24H2").osProductName("Windows 11 Pro").build();
 
         // execution
-        WindowsRelease windowsRelease = osVersionService.findWindowsRelease(windowsDevice);
+        WindowsRelease windowsRelease =
+                osVersionService.findWindowsRelease(OsPlatform.WINDOWS, "11 24H2", "Windows 11 Pro");
 
         // verifications
         assertThat(windowsRelease).isNull();
@@ -225,10 +223,9 @@ class OsVersionServiceTest {
     @Test
     void findWindowsRelease_macDevice_nullWithoutReadingTheReference() {
         // setup
-        DeviceOsState macDevice = DeviceOsState.builder().platform(OsPlatform.MACOS).osVersion("15.1").build();
 
         // execution
-        WindowsRelease windowsRelease = osVersionService.findWindowsRelease(macDevice);
+        WindowsRelease windowsRelease = osVersionService.findWindowsRelease(OsPlatform.MACOS, "15.1", null);
 
         // verifications
         assertThat(windowsRelease).isNull();

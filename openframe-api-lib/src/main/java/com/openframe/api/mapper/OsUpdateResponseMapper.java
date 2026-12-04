@@ -32,6 +32,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static java.util.Objects.requireNonNullElse;
+import static org.apache.commons.lang3.StringUtils.isBlank;
 import static org.springframework.util.CollectionUtils.isEmpty;
 
 @Component
@@ -112,10 +113,12 @@ public class OsUpdateResponseMapper {
                 .build();
     }
 
-    // osUpdateResponse null = the updates of the tenant do not have it; historyTitle names it then.
+    // osUpdateResponse null = the updates of the tenant do not have it. The title is the name of the tenant's
+    // update, else the one the install history of the device gives.
     public DeviceOsUpdateResponse toDeviceUpdateResponse(OsUpdateOnDevice osUpdateOnDevice,
                                                          OsUpdateResponse osUpdateResponse, String historyTitle) {
-        String title = osUpdateResponse == null ? historyTitle : osUpdateResponse.getDisplayName();
+        String displayName = osUpdateResponse == null ? null : osUpdateResponse.getDisplayName();
+        String title = isBlank(displayName) ? historyTitle : displayName;
         return DeviceOsUpdateResponse.builder()
                 .identifier(osUpdateOnDevice.getIdentifier())
                 .osUpdate(osUpdateResponse)
