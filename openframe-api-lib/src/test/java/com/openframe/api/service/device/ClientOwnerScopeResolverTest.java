@@ -106,11 +106,12 @@ class ClientOwnerScopeResolverTest {
     }
 
     @Test
-    void scopeOf_withSpi_fillsAccountIds() {
+    void scopeOf_withSpi_fillsAccountIdsFromTheMachine() {
         // setup
-        when(machineRepository.findByMachineId("machine-1")).thenReturn(Optional.of(machineUnderOrgB()));
+        Machine machine = machineUnderOrgB();
+        when(machineRepository.findByMachineId("machine-1")).thenReturn(Optional.of(machine));
         when(requesterAccountsProvider.getIfAvailable()).thenReturn(requesterAccounts);
-        when(requesterAccounts.accountIdsOf("machine-1")).thenReturn(LINKED_ACCOUNT_IDS);
+        when(requesterAccounts.accountIdsOf(machine)).thenReturn(LINKED_ACCOUNT_IDS);
 
         // execution
         ClientOwnerScope scope = resolver.scopeOf(AGENT);
@@ -134,11 +135,11 @@ class ClientOwnerScopeResolverTest {
     }
 
     @Test
-    void forMachine_unknownMachine_stillAsksSpi() {
+    void forMachine_unknownMachine_asksSpiWithoutMachine() {
         // setup
         when(machineRepository.findByMachineId("machine-1")).thenReturn(Optional.empty());
         when(requesterAccountsProvider.getIfAvailable()).thenReturn(requesterAccounts);
-        when(requesterAccounts.accountIdsOf("machine-1")).thenReturn(Set.of("account-1"));
+        when(requesterAccounts.accountIdsOf(null)).thenReturn(Set.of("account-1"));
 
         // execution
         ClientOwnerScope scope = resolver.forMachine("machine-1");

@@ -1,5 +1,6 @@
 package com.openframe.data.model;
 
+import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.ticket.AdminTicketOwner;
 import com.openframe.data.document.ticket.ClientTicketOwner;
 import com.openframe.data.document.ticket.EmailTicketOwner;
@@ -17,6 +18,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.Instant;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
 
@@ -261,6 +263,74 @@ class ClientOwnerScopeTest {
         assertThat(withoutAccounts.getRequesterAccountIds()).isNotNull().isEmpty();
         assertThat(accountIds).containsExactly(ACCOUNT_ID);
         assertThatThrownBy(() -> accountIds.add(OTHER_ACCOUNT_ID)).isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    @Test
+    void of_machineUnderOrganization_carriesOrganizationAssignmentAndAccounts() {
+        // setup
+        Machine machine = machine("org-b", ASSIGNED_AT, List.of(ACCOUNT_ID));
+
+        // execution
+        ClientOwnerScope scope = ClientOwnerScope.of("machine-1", machine, Set.of(ACCOUNT_ID));
+
+        // verifications
+        assertThat(scope).isEqualTo(LINKED_UNDER_ORG_B);
+    }
+
+    @Test
+    void of_unknownMachine_machineOnlyWithGivenAccounts() {
+        // execution
+        ClientOwnerScope scope = ClientOwnerScope.of("machine-1", null, Set.of(ACCOUNT_ID));
+
+        // verifications
+        assertThat(scope).isEqualTo(new ClientOwnerScope("machine-1", null, null, Set.of(ACCOUNT_ID)));
+    }
+
+    @Test
+    void of_machineWithoutOrganization_noAssignmentCutOff() {
+        // setup
+        Machine machine = machine(null, ASSIGNED_AT, null);
+
+        // execution
+        ClientOwnerScope scope = ClientOwnerScope.of("machine-1", machine, Set.of());
+
+        // verifications
+        assertThat(scope).isEqualTo(new ClientOwnerScope("machine-1", null, null, Set.of()));
+    }
+
+    @Test
+    void linkedAccountIdsOf_storedSummary_itsAccountIds() {
+        // setup
+        Machine machine = machine("org-b", ASSIGNED_AT, List.of(ACCOUNT_ID, OTHER_ACCOUNT_ID));
+
+        // execution
+        Set<String> accountIds = ClientOwnerScope.linkedAccountIdsOf(machine);
+
+        // verifications
+        assertThat(accountIds).containsExactlyInAnyOrder(ACCOUNT_ID, OTHER_ACCOUNT_ID);
+    }
+
+    @Test
+    void linkedAccountIdsOf_noMachineOrNoSummary_empty() {
+        // setup
+        Machine withoutSummary = machine("org-b", ASSIGNED_AT, null);
+
+        // execution
+        Set<String> ofUnknown = ClientOwnerScope.linkedAccountIdsOf(null);
+        Set<String> ofUnsummarized = ClientOwnerScope.linkedAccountIdsOf(withoutSummary);
+
+        // verifications
+        assertThat(ofUnknown).isEmpty();
+        assertThat(ofUnsummarized).isEmpty();
+    }
+
+    private static Machine machine(String organizationId, Instant assignedAt, List<String> directoryUserIds) {
+        Machine machine = new Machine();
+        machine.setMachineId("machine-1");
+        machine.setOrganizationId(organizationId);
+        machine.setOrganizationAssignedAt(assignedAt);
+        machine.setDirectoryUserIds(directoryUserIds);
+        return machine;
     }
 
     private static Stream<Arguments> ownerMachineTickets() {
