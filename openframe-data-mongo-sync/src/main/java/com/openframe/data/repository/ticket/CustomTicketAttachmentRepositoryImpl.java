@@ -33,16 +33,34 @@ public class CustomTicketAttachmentRepositoryImpl implements CustomTicketAttachm
 
     @Override
     public InsertionResult insertIfAbsentWithResult(TicketAttachment attachment) {
-        String tenantId = attachment.getTenantId();
         String storagePath = attachment.getStoragePath();
-        Query query = Query.query(Criteria.where(Fields.tenantId).is(tenantId)
-                .and(Fields.ticketId).is(attachment.getTicketId())
-                .and(Fields.storagePath).is(storagePath));
+        Query query = Query.query(ticketScope(attachment).and(Fields.storagePath).is(storagePath));
+        String id = attachmentId(attachment.getTenantId(), storagePath);
+        return insertTicketAttachment(attachment, query, id);
+    }
+
+    @Override
+    public InsertionResult insertIfAbsentWithResult(TicketAttachment attachment, String logicalStoragePath) {
+        String id = attachmentId(attachment.getTenantId(), logicalStoragePath);
+        Query query = Query.query(ticketScope(attachment).and(DOCUMENT_ID).is(id));
+        return insertTicketAttachment(attachment, query, id);
+    }
+
+    private Criteria ticketScope(TicketAttachment attachment) {
+        return Criteria.where(Fields.tenantId).is(attachment.getTenantId())
+                .and(Fields.ticketId).is(attachment.getTicketId());
+    }
+
+    private String attachmentId(String tenantId, String storagePath) {
         String identity = tenantId + "/" + storagePath;
-        String id = UUID.nameUUIDFromBytes(identity.getBytes(UTF_8)).toString();
+        return UUID.nameUUIDFromBytes(identity.getBytes(UTF_8)).toString();
+    }
+
+    private InsertionResult insertTicketAttachment(TicketAttachment attachment, Query query, String id) {
         Instant uploadedAt = Instant.now().truncatedTo(MILLIS);
         Update update = new Update()
                 .setOnInsert(DOCUMENT_ID, id)
+                .setOnInsert(Fields.storagePath, attachment.getStoragePath())
                 .setOnInsert(Fields.fileName, attachment.getFileName())
                 .setOnInsert(Fields.contentType, attachment.getContentType())
                 .setOnInsert(Fields.fileSize, attachment.getFileSize())

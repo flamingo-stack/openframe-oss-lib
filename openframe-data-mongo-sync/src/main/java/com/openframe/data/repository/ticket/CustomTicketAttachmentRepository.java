@@ -10,9 +10,13 @@ public interface CustomTicketAttachmentRepository {
 
     InsertionResult insertIfAbsentWithResult(TicketAttachment attachment);
 
+    /** Keeps one link for the logical path while storing the actual path of the committed copy. */
+    InsertionResult insertIfAbsentWithResult(TicketAttachment attachment, String logicalStoragePath);
+
     @Value
     class InsertionResult {
         TicketAttachment attachment;
+        /** True only when this operation creates the link. */
         boolean inserted;
     }
 }

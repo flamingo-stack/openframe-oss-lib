@@ -1,31 +1,33 @@
 package com.openframe.data.service;
 
+import com.google.cloud.ReadChannel;
+import com.google.cloud.storage.Blob;
 import com.google.cloud.storage.BlobId;
 import com.google.cloud.storage.BlobInfo;
-import com.google.cloud.storage.Blob;
 import com.google.cloud.storage.HttpMethod;
 import com.google.cloud.storage.Storage;
-import com.google.cloud.storage.StorageOptions;
 import com.google.cloud.storage.StorageException;
+import com.google.cloud.storage.StorageOptions;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
-import java.time.Duration;
+import java.io.IOException;
 import java.net.URLEncoder;
-import java.util.Map;
+import java.nio.channels.Channels;
+import java.time.Duration;
 import java.util.Arrays;
+import java.util.Map;
 import java.util.Objects;
+import java.util.OptionalLong;
 import java.util.concurrent.TimeUnit;
+
 import static java.nio.charset.StandardCharsets.UTF_8;
 
 /**
- * Service for generating presigned URLs using GCS SDK with ADC.
- * Uses Application Default Credentials (same as Images).
- *
- * Requires IAM role: roles/iam.serviceAccountTokenCreator
+ * Signs GCS file URLs and protects attachment contents with bounded reads and immutable copies.
  */
 @Service
 @Slf4j
@@ -35,10 +37,14 @@ public class GcsPresignedUrlService {
     public static final String CONTENT_LENGTH_RANGE_HEADER = "x-goog-content-length-range";
     private static final String INLINE_DISPOSITION = "inline";
     private static final String ATTACHMENT_DISPOSITION = "attachment";
+    private static final String ENCODED_FILE_NAME_PARAMETER = "; filename*=UTF-8''";
     private static final String RESPONSE_CONTENT_DISPOSITION = "response-content-disposition";
     private static final String RESPONSE_CONTENT_TYPE = "response-content-type";
     private static final String COPY_ORIGIN_PATH = "immutable-copy-origin-path";
     private static final String COPY_ORIGIN_GENERATION = "immutable-copy-origin-generation";
+    private static final String FILE_EXCEEDS_SIZE_LIMIT = "File exceeds the allowed size";
+    private static final String IMMUTABLE_FILE_CONFLICT = "Immutable file already contains different bytes";
+    private static final int NOT_FOUND = 404;
     private static final int PRECONDITION_FAILED = 412;
 
     private final Storage storage;
@@ -142,7 +148,7 @@ public class GcsPresignedUrlService {
                                    String disposition) {
         String encodedName = URLEncoder.encode(fileName, UTF_8).replace("+", "%20").replace("*", "%2A");
         Map<String, String> responseHeaders = Map.of(
-                RESPONSE_CONTENT_DISPOSITION, disposition + "; filename*=UTF-8''" + encodedName,
+                RESPONSE_CONTENT_DISPOSITION, disposition + ENCODED_FILE_NAME_PARAMETER + encodedName,
                 RESPONSE_CONTENT_TYPE, contentType);
         return storage.signUrl(BlobInfo.newBuilder(bucketName, withPrefix(path)).build(),
                 expiration.toMinutes(), TimeUnit.MINUTES,
@@ -161,19 +167,42 @@ public class GcsPresignedUrlService {
         }
     }
 
+    /** Removes only the immutable object produced by a particular copy attempt. */
+    public void deleteFileGeneration(String path, long generation) {
+        BlobId objectId = BlobId.of(bucketName, withPrefix(path), generation);
+        storage.delete(objectId, Storage.BlobSourceOption.generationMatch(generation));
+    }
+
     public byte[] readFile(String path, long maxSizeBytes) {
         Blob blob = storage.get(BlobId.of(bucketName, withPrefix(path)));
         if (blob == null) {
             throw new IllegalArgumentException("Uploaded file not found");
         }
-        if (blob.getSize() > maxSizeBytes) {
-            throw new IllegalArgumentException("File exceeds the allowed size");
+        long sizeLimit = Math.min(maxSizeBytes, Integer.MAX_VALUE - 1L);
+        if (blob.getSize() > sizeLimit) {
+            throw new IllegalArgumentException(FILE_EXCEEDS_SIZE_LIMIT);
         }
-        byte[] content = blob.getContent();
-        if (content.length > maxSizeBytes) {
-            throw new IllegalArgumentException("File exceeds the allowed size");
+        byte[] content = readWithOverflowCheck(blob, Math.toIntExact(sizeLimit));
+        if (content.length > sizeLimit) {
+            throw new IllegalArgumentException(FILE_EXCEEDS_SIZE_LIMIT);
         }
         return content;
+    }
+
+    private byte[] readWithOverflowCheck(Blob blob, int sizeLimit) {
+        // The extra byte distinguishes an oversized response from a file of exactly the allowed size.
+        int readLimit = sizeLimit + 1;
+        try (ReadChannel reader = blob.reader()) {
+            reader.limit(readLimit);
+            return Channels.newInputStream(reader).readNBytes(readLimit);
+        } catch (IOException failure) {
+            throw readFailure(failure);
+        }
+    }
+
+    private StorageException readFailure(IOException failure) {
+        return failure.getCause() instanceof StorageException storageFailure
+                ? storageFailure : new StorageException(failure);
     }
 
     public boolean fileExists(String path) {
@@ -191,7 +220,7 @@ public class GcsPresignedUrlService {
 
     public void copyImmutableFile(String sourcePath, String targetPath, String contentType) {
         Blob source = requireCopySource(sourcePath);
-        Map<String, String> origin = sourceGeneration(source);
+        Map<String, String> origin = sourceVersionMetadata(source);
         BlobInfo target = BlobInfo.newBuilder(bucketName, withPrefix(targetPath))
                 .setContentType(contentType)
                 .setMetadata(origin)
@@ -200,6 +229,11 @@ public class GcsPresignedUrlService {
     }
 
     public void copyImmutableDownload(String sourcePath, String targetPath, String contentType) {
+        copyImmutableDownloadGeneration(sourcePath, targetPath, contentType);
+    }
+
+    /** Returns the generation this call created, or empty when it reused a verified existing object. */
+    public OptionalLong copyImmutableDownloadGeneration(String sourcePath, String targetPath, String contentType) {
         Blob source = requireCopySource(sourcePath);
         Map<String, String> origin = copyOrigin(source);
         BlobInfo target = BlobInfo.newBuilder(bucketName, withPrefix(targetPath))
@@ -208,10 +242,20 @@ public class GcsPresignedUrlService {
                 .setMetadata(origin)
                 .build();
         try {
-            copyIfAbsent(source, target);
+            Blob copied = copyIfAbsent(source, target);
+            return OptionalLong.of(requireCopiedGeneration(copied));
         } catch (StorageException exception) {
             verifyExistingCopy(source, target, exception);
+            return OptionalLong.empty();
         }
+    }
+
+    private long requireCopiedGeneration(Blob copied) {
+        Long generation = copied.getGeneration();
+        if (generation == null) {
+            throw new IllegalStateException("Immutable copy generation is unavailable");
+        }
+        return generation;
     }
 
     private void verifyExistingCopy(Blob source, BlobInfo target, StorageException exception) {
@@ -224,13 +268,16 @@ public class GcsPresignedUrlService {
     private Blob requireCopySource(String path) {
         BlobId id = BlobId.of(bucketName, withPrefix(path));
         Blob source = storage.get(id);
-        if (source == null || source.getGeneration() == null) {
+        if (source == null) {
+            throw new GcsCopySourceNotFoundException();
+        }
+        if (source.getGeneration() == null) {
             throw new IllegalStateException("Immutable copy source is unavailable");
         }
         return source;
     }
 
-    private Map<String, String> sourceGeneration(Blob source) {
+    private Map<String, String> sourceVersionMetadata(Blob source) {
         String generation = source.getGeneration().toString();
         return Map.of(COPY_ORIGIN_PATH, source.getName(), COPY_ORIGIN_GENERATION, generation);
     }
@@ -238,17 +285,17 @@ public class GcsPresignedUrlService {
     private Map<String, String> copyOrigin(Blob source) {
         Map<String, String> metadata = source.getMetadata();
         if (metadata == null) {
-            return sourceGeneration(source);
+            return sourceVersionMetadata(source);
         }
         String path = metadata.get(COPY_ORIGIN_PATH);
         String generation = metadata.get(COPY_ORIGIN_GENERATION);
         if (path == null || generation == null) {
-            return sourceGeneration(source);
+            return sourceVersionMetadata(source);
         }
         return Map.of(COPY_ORIGIN_PATH, path, COPY_ORIGIN_GENERATION, generation);
     }
 
-    private void copyIfAbsent(Blob source, BlobInfo target) {
+    private Blob copyIfAbsent(Blob source, BlobInfo target) {
         BlobId sourceId = source.getBlobId();
         long generation = source.getGeneration();
         Storage.CopyRequest request = Storage.CopyRequest.newBuilder()
@@ -256,7 +303,15 @@ public class GcsPresignedUrlService {
                 .setSourceOptions(Storage.BlobSourceOption.generationMatch(generation))
                 .setTarget(target, Storage.BlobTargetOption.doesNotExist())
                 .build();
-        storage.copy(request).getResult();
+        try {
+            return storage.copy(request).getResult();
+        } catch (StorageException failure) {
+            throw copyFailure(failure);
+        }
+    }
+
+    private RuntimeException copyFailure(StorageException failure) {
+        return failure.getCode() == NOT_FOUND ? new GcsCopySourceNotFoundException(failure) : failure;
     }
 
     private void requireMatchingCopy(Blob source, BlobInfo target) {
@@ -276,10 +331,18 @@ public class GcsPresignedUrlService {
         if (exception.getCode() != PRECONDITION_FAILED) {
             throw exception;
         }
-        byte[] existing = readFile(path, content.length);
-        if (!Arrays.equals(existing, content)) {
-            throw new IllegalStateException("Immutable file already contains different bytes");
+        Blob existing = storage.get(BlobId.of(bucketName, withPrefix(path)));
+        if (existing == null) {
+            throw exception;
         }
+        if (!matchesExistingContent(existing, content)) {
+            throw new IllegalStateException(IMMUTABLE_FILE_CONFLICT);
+        }
+    }
+
+    private boolean matchesExistingContent(Blob existing, byte[] content) {
+        return existing.getSize() == content.length
+                && Arrays.equals(readWithOverflowCheck(existing, content.length), content);
     }
 
     public void moveFile(String sourcePath, String destPath) {
