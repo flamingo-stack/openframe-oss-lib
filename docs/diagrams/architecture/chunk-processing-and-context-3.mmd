@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Host as Chat Host
+    participant Engine as Unified Chat Engine
+    participant Provider as Chat Engine Provider
+    participant Panel as Chat Panel
+    participant Context as Chat Engine Context
+
+    Host->>Engine: Create one session engine
+    Host->>Provider: Provide engine and children
+    Panel->>Context: Read useChatEngineContext
+    Context-->>Panel: Shared engine or null
+    Panel->>Engine: Use transport, history, and dialog state
+    Engine-->>Panel: Live updates and rendered state

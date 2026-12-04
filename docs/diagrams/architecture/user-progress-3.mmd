@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Caller as Onboarding Caller
+    participant Repo as UserOnboardingProgressRepository
+    participant Spring as Spring Data MongoDB
+    participant Store as MongoDB
+    Caller->>Repo: findByUserIdAndTenantId(userId, tenantId)
+    Repo->>Spring: Execute derived query
+    Spring->>Store: Match userId and tenantId
+    Store-->>Spring: Document or no match
+    Spring-->>Repo: Optional<UserOnboardingProgress>
+    Repo-->>Caller: Progress result

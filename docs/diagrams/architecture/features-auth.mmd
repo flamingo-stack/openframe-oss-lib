@@ -1,0 +1,7 @@
+flowchart LR
+    Host["Host application"] --> Shells["Auth shells"]
+    Shells --> Forms["Flow forms"]
+    Forms --> Shared["Shared auth controls"]
+    Shared --> UI["Core UI primitives"]
+    Forms --> Host
+    Host --> Services["Auth, tenant discovery, and navigation services"]

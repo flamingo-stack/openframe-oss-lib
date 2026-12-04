@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant User
+    participant Section as "AI Enrich Section"
+    participant Consumer as "Feature Controller"
+    participant Service as "Enrichment Service"
+
+    User->>Section: Click enrichment action
+    Section->>Consumer: Invoke onEnrich
+    Consumer->>Section: Set loading true and status loading
+    Consumer->>Service: Submit source data and instructions
+    Service-->>Consumer: Result, confidence, and warnings
+    Consumer->>Section: Set status success or error
+    Section-->>User: Render result, confidence, and warnings
+    User->>Section: Clear results or cancel processing
+    Section->>Consumer: Invoke onClear or onCancel

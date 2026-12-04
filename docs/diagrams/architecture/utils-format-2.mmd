@@ -1,0 +1,12 @@
+flowchart TD
+    Input["Date Input"] --> Parse["Parse Date"]
+    Parse -->|"Invalid Or Missing"| Empty["Return Empty String"]
+    Parse -->|"Valid"| Zone["Resolve Explicit Zone"]
+    Zone -->|"Viewer Zone"| Runtime["Use Runtime Timezone"]
+    Zone -->|"No Zone"| UTC["Use UTC"]
+    Zone -->|"IANA Zone"| Named["Use Named Zone"]
+    Zone -->|"Unresolvable"| UTC
+    Runtime --> Formatter["Cached Intl Formatter"]
+    UTC --> Formatter
+    Named --> Formatter
+    Formatter --> Result["Formatted Date"]

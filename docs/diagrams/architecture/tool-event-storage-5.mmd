@@ -1,0 +1,8 @@
+flowchart TD
+    Application["Application event producer"] --> ToolEvent["Tool Event Storage"]
+    ToolEvent --> Jackson["Jackson serialization"]
+    ToolEvent --> Repository["Data Loki repository"]
+    Repository --> Safety["Logql Safety"]
+    Repository --> Configuration["Loki Configuration"]
+    Configuration --> Client["Loki client"]
+    Client --> External["Loki HTTP API"]

@@ -1,0 +1,19 @@
+stateDiagram-v2
+    [*] --> Pending
+    Pending --> Due: due time reached
+    Due --> Published: dispatch recorded
+    Published --> Acked: acknowledgement recorded
+    Acked --> Done: completion recorded
+    Published --> Failed: failure recorded
+    Acked --> Failed: failure recorded
+    Published --> Postponed: postpone or error delay
+    Postponed --> Due: next due time reached
+    Published --> RerunScheduled: rerun scheduled
+    Failed --> RerunScheduled: rerun requested
+    RerunScheduled --> Published: rerun publication recorded
+    Pending --> Replaced: payload replaced
+    Replaced --> Due: replacement due time reached
+    Published --> Cancelled: cancellation recorded
+    Acked --> Cancelled: cancellation recorded
+    Done --> [*]
+    Cancelled --> [*]

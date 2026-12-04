@@ -1,0 +1,7 @@
+flowchart LR
+    Signup["Signup Form"] --> Create["CreateWaitlistEntry"]
+    Create --> Service["Waitlist Service"]
+    Service --> Store["Waitlist Store"]
+    Store --> Entry["WaitlistEntry"]
+    Entry --> Response["WaitlistResponse"]
+    Entry --> Enrichment["Platform, HubSpot, and Cohort Data"]

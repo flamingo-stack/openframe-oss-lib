@@ -24,6 +24,7 @@ import com.openframe.data.repository.rmm.SoftwareScheduleRepository;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsPendingUpdateRepository;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsUpdateHistoryRepository;
+import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdatePolicyRepository;
 import com.openframe.data.repository.rmm.software.DeviceSoftwareRepository;
 import com.openframe.data.service.machine.MachineUpdate;
@@ -49,7 +50,7 @@ import static com.openframe.data.service.machine.MachineFields.STATUS;
 import static com.openframe.data.service.machine.MachineUpdate.machineUpdate;
 import static java.util.stream.Collectors.toSet;
 
-/** Removes a deleted device's schedule memberships, software inventory and OS update data. */
+/** Removes a deleted or wiped device's schedule memberships, software inventory and OS update data. */
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -68,6 +69,7 @@ public class DeletedMachineCleanup {
     private final DeviceOsStateRepository deviceOsStateRepository;
     private final DeviceOsPendingUpdateRepository deviceOsPendingUpdateRepository;
     private final DeviceOsUpdateHistoryRepository deviceOsUpdateHistoryRepository;
+    private final OsUpdateOnDeviceRepository osUpdateOnDeviceRepository;
     private final OsUpdatePolicyRepository osUpdatePolicyRepository;
 
     public record LifecycleChange(Machine machine, List<AuditEntry> scheduleRemovals) { }
@@ -77,7 +79,12 @@ public class DeletedMachineCleanup {
             return;
         }
         removeScriptSchedules(tenantId, machineId);
+        removeSoftwareSchedules(tenantId, machineId);
         cleanUpInventory(tenantId, machineId);
+    }
+
+    public void cleanUpWipedMachine(String tenantId, String machineId) {
+        scheduleTransaction.runWithoutResult(() -> cleanUpDeletedMachine(tenantId, machineId));
     }
 
     private void cleanUpInventory(String tenantId, String machineId) {
@@ -92,10 +99,12 @@ public class DeletedMachineCleanup {
         long removedStates = deviceOsStateRepository.deleteByTenantIdAndMachineId(tenantId, machineId);
         long removedPending = deviceOsPendingUpdateRepository.deleteByTenantIdAndMachineId(tenantId, machineId);
         long removedHistory = deviceOsUpdateHistoryRepository.deleteByTenantIdAndMachineId(tenantId, machineId);
+        long removedOsUpdateOnDevices = osUpdateOnDeviceRepository.deleteByTenantIdAndMachineId(tenantId, machineId);
         removeFromOsUpdatePolicies(tenantId, machineId);
-        if (removedStates > 0 || removedPending > 0 || removedHistory > 0) {
-            log.info("Removed {} OS state(s), {} pending OS update row(s) and {} OS update history row(s) for deleted machineId={} tenantId={}",
-                    removedStates, removedPending, removedHistory, machineId, tenantId);
+        if (removedStates > 0 || removedPending > 0 || removedHistory > 0 || removedOsUpdateOnDevices > 0) {
+            log.info("Removed {} OS state(s), {} pending OS update row(s), {} OS update history row(s) and {} OS update "
+                            + "device row(s) for machineId={} tenantId={}",
+                    removedStates, removedPending, removedHistory, removedOsUpdateOnDevices, machineId, tenantId);
         }
     }
 
@@ -172,11 +181,11 @@ public class DeletedMachineCleanup {
         long removed = assignedRepository.deleteByTenantIdAndMachineId(tenantId, machineId);
         long removedDispatch = onlineDeviceDispatchRepository.deleteByTenantIdAndMachineId(tenantId, machineId);
         if (removed > 0) {
-            log.info("Removed deleted device {} from {} schedule assignment(s) tenantId={}",
+            log.info("Removed device {} from {} schedule assignment(s) tenantId={}",
                     machineId, removed, tenantId);
         }
         if (removedDispatch > 0) {
-            log.info("Removed first-online dispatch record(s) for deleted machineId={}, count={}", machineId, removedDispatch);
+            log.info("Removed first-online dispatch record(s) for machineId={}, count={}", machineId, removedDispatch);
         }
         return scheduleRemovals;
     }
@@ -193,7 +202,7 @@ public class DeletedMachineCleanup {
         long removedReconnect = softwareOnlineDispatchRepository.deleteByTenantIdAndMachineIdAndStatus(
                 tenantId, machineId, DeviceOnlineDispatchStatus.NEW);
         if (removedSoftware > 0 || removedReconnect > 0) {
-            log.info("Removed software schedule assignments and pending reconnects for deleted machineId={} tenantId={}: assignments={}, reconnects={}",
+            log.info("Removed software schedule assignments and pending reconnects for machineId={} tenantId={}: assignments={}, reconnects={}",
                     machineId, tenantId, removedSoftware, removedReconnect);
         }
         return scheduleRemovals;
@@ -236,7 +245,7 @@ public class DeletedMachineCleanup {
 
         int titleCount = affectedTitles.size();
         int cveCount = affectedCves.size();
-        log.info("Removed {} device_software row(s) for deleted machineId={} tenantId={}; re-projected {} title(s), {} CVE(s)",
+        log.info("Removed {} device_software row(s) for machineId={} tenantId={}; re-projected {} title(s), {} CVE(s)",
                 removed, machineId, tenantId, titleCount, cveCount);
     }
 }

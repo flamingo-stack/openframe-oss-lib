@@ -1,0 +1,10 @@
+flowchart TD
+    Detail["Stack Detail"] --> Cost["Stack Cost Calculation"]
+    Detail --> Margin["Margin Analysis"]
+    Cost --> Categories["Category Breakdowns"]
+    Categories --> Subcategories["Subcategory Breakdowns"]
+    Subcategories --> Current["Commercial or Current Cost"]
+    Subcategories --> Alternative["Open Source or Alternative Cost"]
+    Current --> Savings["Savings and Margin Inputs"]
+    Alternative --> Savings
+    Savings --> Margin

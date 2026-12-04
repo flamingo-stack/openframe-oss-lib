@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Host as "Host page"
+    participant Form as "Schedule form"
+    participant Search as "Script search slot"
+    participant List as "Ordered script list"
+    participant Submit as "Host submit handler"
+
+    Host->>Form: Provide React Hook Form context
+    Form->>Search: Render search field props
+    Search-->>Form: Return selected script row
+    Form->>List: Seed or update script card
+    List-->>Form: Return ordered script rows
+    Form-->>Host: Keep ScheduleFormData current
+    Host->>Submit: Validate and persist form values

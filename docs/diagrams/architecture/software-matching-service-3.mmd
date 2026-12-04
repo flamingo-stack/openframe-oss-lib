@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Caller as "RMM software service"
+    participant Handler as "Package manager handler"
+    participant Domain as "Software action and script types"
+    participant Agent as "Device agent"
+
+    Caller->>Handler: Select handler by package manager
+    Caller->>Handler: Resolve script code for action
+    Handler->>Domain: Map action to SoftwareScriptCode
+    Caller->>Handler: Build arguments for package name
+    Handler-->>Caller: Return manager-specific arguments
+    Caller->>Agent: Deliver script and arguments
+    Agent-->>Caller: Report operation result

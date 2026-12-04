@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Client as "API Client"
+    participant Adapter as "Invitation API Adapter"
+    participant Validator as "Bean Validation"
+    participant Processor as "Invitation Processor"
+    participant Response as "Invitation DTOs"
+
+    Client->>Adapter: Submit invitation input
+    Adapter->>Validator: Validate request fields
+    Validator-->>Adapter: Valid input or validation errors
+    Adapter->>Processor: Create, filter, resend, revoke, or update
+    Processor-->>Response: Build invitation response or mutation payload
+    Response-->>Adapter: Return typed result
+    Adapter-->>Client: Serialize API response

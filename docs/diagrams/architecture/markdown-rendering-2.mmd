@@ -1,0 +1,12 @@
+flowchart LR
+    Input["Raw Markdown"] --> Preprocess["Composition Preprocess"]
+    Preprocess --> Tail["Complete Streaming Fence Tail"]
+    Tail --> Escape["Escape Unknown HTML Tags"]
+    Escape --> Remark["remarkGfm and remarkBreaks"]
+    Remark --> Raw["rehypeRaw"]
+    Raw --> Allowlist["rehypeSanitize"]
+    Allowlist --> Strip["rehypeStripUnsafe"]
+    Strip --> FenceLabel["Label Bare Fences"]
+    FenceLabel --> Highlight["Lazy Syntax Highlighting"]
+    Highlight --> Urls["Record-Aware URL Transform"]
+    Urls --> Render["React Component Map"]

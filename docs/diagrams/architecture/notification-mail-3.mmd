@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Caller
+    participant SMTPService as "SmtpEmailService"
+    participant Sender as "JavaMailSender"
+    participant SMTP as "SMTP server"
+
+    Caller->>SMTPService: Send operation with address and token
+    SMTPService->>SMTPService: Build link and plain-text message
+    SMTPService->>Sender: Send SimpleMailMessage
+    Sender->>SMTP: Submit message
+    SMTP-->>Sender: Delivery result
+    Sender-->>SMTPService: Return or throw
+    SMTPService-->>Caller: Complete or propagate failure

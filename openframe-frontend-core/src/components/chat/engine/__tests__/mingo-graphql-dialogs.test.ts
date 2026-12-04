@@ -84,6 +84,44 @@ describe('createMingoGraphqlDialogs', () => {
     expect(MINGO_DIALOG_QUERY).toContain('unreadMessageCount');
   });
 
+  it("counts the open dialog's files only with chat attachments on, asked on every read; the list never asks", async () => {
+    let attachments = false;
+    const post = vi.fn((query: string) =>
+      Promise.resolve(
+        query.includes('GetDialogs')
+          ? { dialogs: { edges: [{ cursor: 'c1', node }], pageInfo: { hasNextPage: false, endCursor: null } } }
+          : { dialog: { ...node, attachmentCount: 7 } },
+      ),
+    ) as unknown as MingoGraphqlPost & ReturnType<typeof vi.fn>;
+    const dialogs = createMingoGraphqlDialogs(post, {
+      agentTypes: ['ADMIN'],
+      statuses: ['ACTIVE'],
+      attachments: () => attachments,
+    });
+
+    await dialogs.fetchDialog('d1');
+    expect(post).toHaveBeenLastCalledWith(MINGO_DIALOG_QUERY, { id: 'd1' });
+
+    attachments = true;
+    const record = await dialogs.fetchDialog('d1');
+    expect(post).toHaveBeenLastCalledWith(expect.stringMatching(/unreadMessageCount\s+attachmentCount/), { id: 'd1' });
+    expect(record?.dialog.attachmentCount).toBe(7);
+
+    await dialogs.fetchDialogs({ limit: 20 });
+    expect(post).toHaveBeenLastCalledWith(expect.not.stringContaining('attachmentCount'), expect.anything());
+  });
+
+  it('leaves the count out of a record that has none', async () => {
+    const options = { agentTypes: ['ADMIN'], statuses: ['ACTIVE'], attachments: true };
+    for (const attachmentCount of [null, undefined, '7']) {
+      const post = vi.fn(() =>
+        Promise.resolve({ dialog: { ...node, attachmentCount } }),
+      ) as unknown as MingoGraphqlPost;
+      const record = await createMingoGraphqlDialogs(post, options).fetchDialog('d1');
+      expect(record?.dialog).not.toHaveProperty('attachmentCount');
+    }
+  });
+
   it("a mutation that refuses says why, in the API's words", async () => {
     const { post, dialogs } = backend({ renameDialog: { userErrors: [{ message: 'Title too long' }] } });
     await expect(dialogs.renameDialog('d1', 'x'.repeat(500))).rejects.toThrow('Title too long');

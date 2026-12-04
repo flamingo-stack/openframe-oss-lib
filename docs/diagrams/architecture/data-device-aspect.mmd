@@ -1,0 +1,15 @@
+flowchart LR
+    MachineRepo["Machine Repository"] --> MachineAspect["Machine Tag Event Aspect"]
+    MachineWriter["Machine Writer"] --> MachineAspect
+    AssignmentRepo["Tag Assignment Repository"] --> AssignmentAspect["Machine Tag Event Aspect"]
+    TagRepo["Tag Repository"] --> TagAspect["Machine Tag Event Aspect"]
+    MachineAspect --> EventService["Machine Tag Event Service"]
+    AssignmentAspect --> EventService
+    TagAspect --> EventService
+    EventService --> MachineRepo
+    EventService --> AssignmentRepo
+    EventService --> TagRepo
+    EventService --> Snapshot["Machine Pinot Message"]
+    Snapshot --> Kafka["Tenant Kafka Producer"]
+    Kafka --> DevicesTopic["Outbound Devices Topic"]
+    DevicesTopic --> Pinot["Device Projection Consumers"]

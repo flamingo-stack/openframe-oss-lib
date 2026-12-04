@@ -1,0 +1,8 @@
+flowchart LR
+    Caller["API Caller"] --> Controller["Force Agent Controller"]
+    Controller --> Service["Force Tool Agent Update Service"]
+    Service --> Repositories["Machine And Tool Agent Repositories"]
+    Service --> Sender["Device Command Sender"]
+    Service --> Response["Force Tool Agent Update Response"]
+    Response --> Controller
+    Controller --> Caller

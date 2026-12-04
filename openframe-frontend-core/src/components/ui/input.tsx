@@ -33,6 +33,11 @@ export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   loading?: boolean;
   /** The value is typed by the person (a search or filter box), never read: drawn as is in a loading scope. */
   userValue?: boolean;
+  /**
+   * `cell`: the field for a table cell, 32px tall with the body's smaller type and no fill until hovered, so it sits
+   * inside a 48px row (a form's field is 48px, the whole row). Default `field`. `SelectTrigger` takes the same.
+   */
+  density?: 'field' | 'cell';
 }
 
 const invalidBorderClasses = {
@@ -54,8 +59,10 @@ const Input = forwardRef<HTMLInputElement, InputProps>((allProps, ref) => {
     pending: pendingProp = false,
     loading: deprecatedLoading = false,
     userValue = false,
+    density = 'field',
     ...props
   } = allProps;
+  const cell = density === 'cell';
   const pending = pendingProp || deprecatedLoading;
   // Wired for a message even while `error` is undefined — see `FieldWrapper.errorSlot`.
   const errorSlot = 'error' in allProps;
@@ -113,8 +120,8 @@ const Input = forwardRef<HTMLInputElement, InputProps>((allProps, ref) => {
       data-invalid={isInvalid || undefined}
       className={cn(
         // Layout & spacing
-        'flex w-full cursor-text items-center gap-2 border px-3',
-        INPUT_HEIGHT_CLASS,
+        'flex w-full cursor-text items-center gap-2 border',
+        cell ? 'h-8 px-2 md:h-8' : cn('px-3', INPUT_HEIGHT_CLASS),
         INPUT_RADIUS_CLASS,
         // Focus-within states
         'has-[:focus-visible]:outline-none',
@@ -122,7 +129,9 @@ const Input = forwardRef<HTMLInputElement, InputProps>((allProps, ref) => {
         // Animations & touch UX
         'transition-colors duration-200',
         // Theme palette
-        'border-ods-border bg-ods-card has-[:focus]:border-ods-accent',
+        cell
+          ? 'border-transparent bg-transparent has-[:focus]:border-ods-accent'
+          : 'border-ods-border bg-ods-card has-[:focus]:border-ods-accent',
         // Hover & active (not disabled)
         !props.disabled &&
           'hover:border-ods-border-hover hover:bg-ods-bg-hover active:border-ods-border-active active:bg-ods-bg-active',
@@ -152,8 +161,8 @@ const Input = forwardRef<HTMLInputElement, InputProps>((allProps, ref) => {
         className={cn(
           // Layout
           'min-w-0 flex-1 border-none bg-transparent outline-none',
-          // Typography
-          'text-h4',
+          // Typography (a cell's field: the body's smaller type)
+          cell ? 'text-h6' : 'text-h4',
           // Colors
           'text-ods-text-primary placeholder:text-ods-text-secondary',
           // File input adjustments

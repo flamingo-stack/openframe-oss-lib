@@ -1,18 +1,27 @@
 package com.openframe.api.datafetcher.rmm;
 
 import com.netflix.graphql.dgs.DgsComponent;
+import com.netflix.graphql.dgs.DgsData;
+import com.netflix.graphql.dgs.DgsDataFetchingEnvironment;
 import com.netflix.graphql.dgs.DgsMutation;
 import com.netflix.graphql.dgs.DgsQuery;
 import com.netflix.graphql.dgs.InputArgument;
 import com.openframe.api.dto.CountedGenericConnection;
 import com.openframe.api.dto.CountedGenericQueryResult;
 import com.openframe.api.dto.GenericEdge;
+import com.openframe.api.dto.device.DeviceFilterCriteria;
+import com.openframe.api.dto.device.DeviceFilterInput;
+import com.openframe.api.dto.device.DeviceFilters;
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyAllAssignableDevicesCriteria;
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyAllAssignableDevicesInput;
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyDeviceCounts;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyInput;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyResponse;
 import com.openframe.api.dto.shared.ConnectionArgs;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.SortInput;
 import com.openframe.api.mapper.GraphQLDeviceMapper;
+import com.openframe.api.service.device.DeviceService;
 import com.openframe.api.service.rmm.osupdate.OsUpdatePolicyService;
 import com.openframe.data.document.device.Machine;
 import lombok.RequiredArgsConstructor;
@@ -27,6 +36,7 @@ public class OsUpdatePolicyDataFetcher {
 
     private final OsUpdatePolicyService osUpdatePolicyService;
     private final GraphQLDeviceMapper graphQLDeviceMapper;
+    private final DeviceService deviceService;
 
     @DgsQuery
     public List<OsUpdatePolicyResponse> osUpdatePolicies() {
@@ -45,32 +55,83 @@ public class OsUpdatePolicyDataFetcher {
 
     @DgsQuery
     public CountedGenericConnection<GenericEdge<Machine>> osUpdatePolicyAssignableDevices(
+            @InputArgument DeviceFilterInput filter,
             @InputArgument Integer first, @InputArgument String after,
             @InputArgument Integer last, @InputArgument String before,
             @InputArgument String search, @InputArgument SortInput sort) {
+        DeviceFilterCriteria deviceFilterCriteria = graphQLDeviceMapper.toDeviceFilterCriteria(filter);
         ConnectionArgs connectionArgs = ConnectionArgs.builder()
                 .first(first).after(after).last(last).before(before)
                 .build();
         CursorPaginationCriteria cursorPaginationCriteria = graphQLDeviceMapper.toCursorPaginationCriteria(connectionArgs);
-        CountedGenericQueryResult<Machine> assignableDevices =
-                osUpdatePolicyService.queryAssignableDevices(cursorPaginationCriteria, search, sort);
+        CountedGenericQueryResult<Machine> assignableDevices = osUpdatePolicyService.queryAssignableDevices(
+                deviceFilterCriteria, cursorPaginationCriteria, search, sort);
         return graphQLDeviceMapper.toDeviceConnection(assignableDevices);
     }
 
-    @DgsMutation
-    public OsUpdatePolicyResponse createOsUpdatePolicy(@InputArgument OsUpdatePolicyInput input) {
-        return osUpdatePolicyService.createPolicy(input);
+    @DgsQuery
+    public DeviceFilters osUpdatePolicyAssignableDeviceFilters(@InputArgument DeviceFilterInput filter,
+                                                               @InputArgument String search) {
+        DeviceFilterCriteria deviceFilterCriteria = graphQLDeviceMapper.toDeviceFilterCriteria(filter);
+        return osUpdatePolicyService.getAssignableDeviceFilters(deviceFilterCriteria, search);
+    }
+
+    @DgsQuery
+    public OsUpdatePolicyDeviceCounts osUpdatePolicyDeviceCounts(@InputArgument List<String> organizationIds) {
+        return osUpdatePolicyService.countDevices(organizationIds);
     }
 
     @DgsMutation
-    public OsUpdatePolicyResponse updateOsUpdatePolicy(@InputArgument String id,
-                                                       @InputArgument OsUpdatePolicyInput input) {
-        return osUpdatePolicyService.updatePolicy(id, input);
+    public OsUpdatePolicyResponse createOsUpdatePolicy(
+            @InputArgument OsUpdatePolicyInput input,
+            @InputArgument OsUpdatePolicyAllAssignableDevicesInput allAssignableDevices) {
+        OsUpdatePolicyAllAssignableDevicesCriteria osUpdatePolicyAllAssignableDevicesCriteria =
+                graphQLDeviceMapper.toOsUpdatePolicyAllAssignableDevicesCriteria(allAssignableDevices);
+        return osUpdatePolicyService.createPolicy(input, osUpdatePolicyAllAssignableDevicesCriteria);
+    }
+
+    @DgsMutation
+    public OsUpdatePolicyResponse updateOsUpdatePolicy(
+            @InputArgument String id,
+            @InputArgument OsUpdatePolicyInput input,
+            @InputArgument OsUpdatePolicyAllAssignableDevicesInput allAssignableDevices) {
+        OsUpdatePolicyAllAssignableDevicesCriteria osUpdatePolicyAllAssignableDevicesCriteria =
+                graphQLDeviceMapper.toOsUpdatePolicyAllAssignableDevicesCriteria(allAssignableDevices);
+        return osUpdatePolicyService.updatePolicy(id, input, osUpdatePolicyAllAssignableDevicesCriteria);
     }
 
     @DgsMutation
     public String deleteOsUpdatePolicy(@InputArgument String id) {
         osUpdatePolicyService.deletePolicy(id);
         return id;
+    }
+
+    @DgsData(parentType = "OsUpdatePolicy", field = "assignedDevices")
+    public CountedGenericConnection<GenericEdge<Machine>> assignedDevices(
+            DgsDataFetchingEnvironment dgsDataFetchingEnvironment,
+            @InputArgument DeviceFilterInput filter,
+            @InputArgument Integer first, @InputArgument String after,
+            @InputArgument Integer last, @InputArgument String before,
+            @InputArgument String search, @InputArgument SortInput sort) {
+        OsUpdatePolicyResponse osUpdatePolicyResponse = dgsDataFetchingEnvironment.getSource();
+        List<String> machineIds = osUpdatePolicyResponse.getMachineIds();
+        DeviceFilterCriteria deviceFilterCriteria = graphQLDeviceMapper.toDeviceFilterCriteria(filter);
+        ConnectionArgs connectionArgs = ConnectionArgs.builder()
+                .first(first).after(after).last(last).before(before)
+                .build();
+        CursorPaginationCriteria cursorPaginationCriteria = graphQLDeviceMapper.toCursorPaginationCriteria(connectionArgs);
+        CountedGenericQueryResult<Machine> assignedDevices = deviceService.queryDevicesAmong(
+                machineIds, deviceFilterCriteria, cursorPaginationCriteria, search, sort);
+        return graphQLDeviceMapper.toDeviceConnection(assignedDevices);
+    }
+
+    @DgsData(parentType = "OsUpdatePolicy", field = "assignedDeviceFilters")
+    public DeviceFilters assignedDeviceFilters(DgsDataFetchingEnvironment dgsDataFetchingEnvironment,
+                                               @InputArgument DeviceFilterInput filter,
+                                               @InputArgument String search) {
+        OsUpdatePolicyResponse osUpdatePolicyResponse = dgsDataFetchingEnvironment.getSource();
+        List<String> machineIds = osUpdatePolicyResponse.getMachineIds();
+        DeviceFilterCriteria deviceFilterCriteria = graphQLDeviceMapper.toDeviceFilterCriteria(filter);
+        return deviceService.getDeviceFiltersAmong(machineIds, deviceFilterCriteria, search);
     }
 }

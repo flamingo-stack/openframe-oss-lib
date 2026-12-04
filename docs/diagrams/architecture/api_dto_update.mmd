@@ -1,0 +1,6 @@
+flowchart TD
+    Caller["API Client"] --> Controller["API Controller"]
+    Controller --> UpdateDto["Api Dto Update"]
+    UpdateDto --> UpdateService["Update Application Service"]
+    UpdateService --> Delivery["Agent or Machine Delivery"]
+    Delivery --> Target["Client Machine or Tool Agent"]

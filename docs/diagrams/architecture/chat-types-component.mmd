@@ -1,0 +1,9 @@
+flowchart LR
+    Host["Host Application"] --> Types["Chat Types Component"]
+    Protocol["Chat Protocol Types"] --> Types
+    Types --> Components["Chat UI Components"]
+    Types --> Engine["Chat Engine And Transport"]
+    Types --> Stream["Chat Stream Processing"]
+    Components --> User["Chat User Experience"]
+    Engine --> Components
+    Stream --> Components

@@ -2,19 +2,15 @@ package com.openframe.api.service.rmm.osupdate;
 
 import com.openframe.api.dto.GenericQueryResult;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateHistoryEntryResponse;
-import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceResponse;
 import com.openframe.api.dto.shared.CursorCodec;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.PageInfo;
 import com.openframe.api.exception.DeviceNotFoundException;
 import com.openframe.api.mapper.DeviceOsResponseMapper;
-import com.openframe.api.mapper.OsUpdateResponseMapper;
 import com.openframe.api.service.device.DeviceService;
 import com.openframe.api.service.shared.CursorPageAssembler;
 import com.openframe.data.document.rmm.osupdate.DeviceOsUpdateHistoryEntry;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsUpdateHistoryRepository;
-import com.openframe.data.repository.rmm.osupdate.InstalledOsUpdateDevice;
-import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceCount;
 import com.openframe.data.service.TenantIdProvider;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,6 +24,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -41,8 +38,6 @@ class DeviceOsUpdateHistoryServiceTest {
 
     private static final String TENANT_ID = "tenant-1";
     private static final String MACHINE_ID = "machine-1";
-    private static final String IDENTIFIER = "a1b2c3d4-0000-4444-8888-99aabbccddee:201";
-    private static final List<String> EVERY_DEVICE = null;
     private static final Instant NEWEST = Instant.parse("2026-11-20T09:14:03.120Z");
     private static final Instant OLDER = Instant.parse("2026-11-18T07:02:11Z");
     private static final Instant OLDEST = Instant.parse("2026-10-15T03:12:44Z");
@@ -51,7 +46,6 @@ class DeviceOsUpdateHistoryServiceTest {
     @Mock private DeviceService deviceService;
     @Spy private CursorPageAssembler cursorPageAssembler = new CursorPageAssembler();
     @Mock private DeviceOsResponseMapper deviceOsResponseMapper;
-    @Mock private OsUpdateResponseMapper osUpdateResponseMapper;
     @Mock private TenantIdProvider tenantIdProvider;
 
     @InjectMocks private DeviceOsUpdateHistoryService deviceOsUpdateHistoryService;
@@ -158,59 +152,38 @@ class DeviceOsUpdateHistoryServiceTest {
     }
 
     @Test
-    void countInstalledDevicesByIdentifier_everyDeviceOrAScope_countOfTheMatchingQuery() {
+    void findTitlesByIdentifier_twoEntriesOfOneUpdateAndOneWithoutATitle_titleOfTheLatestEntryAndTheUntitledAbsent() {
         // setup
-        List<OsUpdateDeviceCount> ofAll = List.of(new OsUpdateDeviceCount(IDENTIFIER, 3));
-        List<OsUpdateDeviceCount> ofScope = List.of(new OsUpdateDeviceCount(IDENTIFIER, 1));
+        List<String> identifiers = List.of("kb-1", "kb-2");
+        DeviceOsUpdateHistoryEntry latestOfTheFirst = DeviceOsUpdateHistoryEntry.builder()
+                .identifier("kb-1").title("Latest title").installedAt(NEWEST).build();
+        DeviceOsUpdateHistoryEntry earlierOfTheFirst = DeviceOsUpdateHistoryEntry.builder()
+                .identifier("kb-1").title("Earlier title").installedAt(OLDER).build();
+        DeviceOsUpdateHistoryEntry untitled = DeviceOsUpdateHistoryEntry.builder()
+                .identifier("kb-2").title(null).installedAt(OLDEST).build();
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
-        when(deviceOsUpdateHistoryRepository.countInstalledDevicesByIdentifier(List.of(IDENTIFIER), TENANT_ID))
-                .thenReturn(ofAll);
-        when(deviceOsUpdateHistoryRepository.countInstalledDevicesByIdentifierOnMachines(
-                List.of(IDENTIFIER), List.of(MACHINE_ID), TENANT_ID)).thenReturn(ofScope);
+        when(deviceOsUpdateHistoryRepository.findByTenantIdAndMachineIdAndIdentifierInOrderByInstalledAtDesc(
+                TENANT_ID, MACHINE_ID, identifiers))
+                .thenReturn(List.of(latestOfTheFirst, earlierOfTheFirst, untitled));
 
         // execution
-        List<OsUpdateDeviceCount> everyDevice =
-                deviceOsUpdateHistoryService.countInstalledDevicesByIdentifier(List.of(IDENTIFIER), EVERY_DEVICE);
-        List<OsUpdateDeviceCount> scoped =
-                deviceOsUpdateHistoryService.countInstalledDevicesByIdentifier(List.of(IDENTIFIER), List.of(MACHINE_ID));
+        Map<String, String> titles = deviceOsUpdateHistoryService.findTitlesByIdentifier(MACHINE_ID, identifiers);
 
         // verifications
-        assertThat(everyDevice).isSameAs(ofAll);
-        assertThat(scoped).isSameAs(ofScope);
+        assertThat(titles).containsExactly(Map.entry("kb-1", "Latest title"));
     }
 
     @Test
-    void listInstalledIdentifiers_machines_identifiersTheyInstalled() {
+    void findTitlesByIdentifier_noIdentifiers_emptyWithoutReadingTheHistory() {
         // setup
-        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
-        when(deviceOsUpdateHistoryRepository.findInstalledIdentifiersOnMachines(List.of(MACHINE_ID), TENANT_ID))
-                .thenReturn(List.of(IDENTIFIER));
+        List<String> identifiers = List.of();
 
         // execution
-        List<String> identifiers = deviceOsUpdateHistoryService.listInstalledIdentifiers(List.of(MACHINE_ID));
+        Map<String, String> titles = deviceOsUpdateHistoryService.findTitlesByIdentifier(MACHINE_ID, identifiers);
 
         // verifications
-        assertThat(identifiers).containsExactly(IDENTIFIER);
-    }
-
-    @Test
-    void listOsUpdateDevices_pageOfInstalledDevices_eachWithItsCursor() {
-        // setup
-        InstalledOsUpdateDevice installedDevice = new InstalledOsUpdateDevice(MACHINE_ID, NEWEST);
-        OsUpdateDeviceResponse response = OsUpdateDeviceResponse.builder().machineId(MACHINE_ID).build();
-        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
-        when(deviceOsUpdateHistoryRepository.findInstalledDevicePage(TENANT_ID, IDENTIFIER, EVERY_DEVICE, null, 6))
-                .thenReturn(List.of(installedDevice));
-        when(deviceOsUpdateHistoryRepository.encodeInstalledDeviceCursor(installedDevice)).thenReturn("raw-1");
-        when(osUpdateResponseMapper.toInstalledDeviceResponse(installedDevice, CursorCodec.encode("raw-1")))
-                .thenReturn(response);
-
-        // execution
-        List<OsUpdateDeviceResponse> found =
-                deviceOsUpdateHistoryService.listOsUpdateDevices(IDENTIFIER, EVERY_DEVICE, null, 6);
-
-        // verifications
-        assertThat(found).containsExactly(response);
+        assertThat(titles).isEmpty();
+        verifyNoInteractions(deviceOsUpdateHistoryRepository);
     }
 
     private void stubHistoryResponses() {

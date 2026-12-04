@@ -1,0 +1,7 @@
+flowchart TD
+    Contracts["OS Update Repository Interfaces"] --> Implementations["Repository Implementations"]
+    Implementations --> Template["Spring Data MongoTemplate"]
+    Template --> Queries["MongoDB Queries"]
+    Template --> Aggregations["MongoDB Aggregation Pipelines"]
+    Queries --> Documents["OS Update Documents"]
+    Aggregations --> Projections["OS Update Projection Models"]

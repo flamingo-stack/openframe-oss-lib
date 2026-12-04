@@ -1,0 +1,14 @@
+flowchart TD
+    Input["User Selects Header Button"] --> ContextOpen["Context open()"]
+    ContextOpen --> OpenState["isOpen = true"]
+    OpenState --> PopoverOpen["Radix Popover Opens"]
+    PopoverOpen --> Overlay["Backdrop Is Portaled"]
+    PopoverOpen --> Panel["TimeTrackerPanel Renders"]
+    Status["Tracker Status"] --> Clock["useTrackerClock"]
+    Since["runningSince"] --> Clock
+    Accumulated["accumulatedMs"] --> Clock
+    Clock --> Label["Elapsed-Time Label"]
+    Status --> Icon["Icon And Text Styling"]
+    UserClose["User Dismisses Popover"] --> ContextClose["Context close()"]
+    ContextClose --> ClosedState["isOpen = false"]
+    ClosedState --> CloseAnimation["Popover And Backdrop Close"]

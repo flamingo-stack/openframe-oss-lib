@@ -1,0 +1,12 @@
+flowchart LR
+    Consumer["Feature screen"] --> Section["AI Enrich Section"]
+    Consumer --> Status["AI Status Indicator"]
+    Consumer --> Confidence["Confidence Badge"]
+    Consumer --> Required["AI Required Badge"]
+    Section --> Action["AI Enrich Button"]
+    Section --> Warnings["AI Warnings Section"]
+    Section --> UI["Shared UI primitives"]
+    Status --> Helpers["Confidence helpers"]
+    Confidence --> Helpers
+    Consumer --> Backend["Enrichment service"]
+    Backend --> Consumer

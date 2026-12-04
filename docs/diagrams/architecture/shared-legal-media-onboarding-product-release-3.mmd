@@ -1,0 +1,8 @@
+flowchart LR
+    URL["Search, status, and page URL"] --> View["ProductReleasesView"]
+    View --> Fetch["useSelfFetch release page"]
+    Fetch --> Slots["Stable release slots"]
+    Slots --> Card["ProductReleaseCard"]
+    Card --> Detail["Release detail route"]
+    View --> Pager["Unified pagination"]
+    View --> Empty["Filtered or unfiltered empty state"]

@@ -1,0 +1,8 @@
+flowchart LR
+    AuthorInput["Author Props"] --> Runtime["Optional Image Proxy Runtime"]
+    AuthorInput --> Byline["Article Author Byline"]
+    Runtime --> Byline
+    Byline --> Avatar["Avatar or Placeholder"]
+    Byline --> Metadata["Name, Role, and Date"]
+    Byline --> Biography["Biography or Fallback"]
+    Loading["Loading Scope"] --> Skeleton["Byline Skeleton"]

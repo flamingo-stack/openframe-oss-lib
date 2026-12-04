@@ -1,0 +1,11 @@
+flowchart LR
+    ChatShell["Chat shell"] --> Dispatch["Dispatch And Navigation"]
+    MessageRenderer["Message renderer"] --> Dispatch
+    RecordLinks["Record links and chips"] --> Dispatch
+    Dispatch --> Registry["CHAT_CARD_REGISTRY"]
+    Dispatch --> Destination["Destination resolution"]
+    Dispatch --> Runtime["Chat runtime navigation"]
+    Dispatch --> Cards["Compact entity cards"]
+    Dispatch --> Disclosure["Video and content disclosure"]
+    Registry --> Hydration["useChatCardItem"]
+    Hydration --> PublicApis["Per-type public APIs"]

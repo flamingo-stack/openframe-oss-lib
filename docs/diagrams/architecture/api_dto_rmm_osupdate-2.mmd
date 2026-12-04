@@ -1,0 +1,8 @@
+flowchart LR
+    Request["API Request"] --> Binding["Request Binding"]
+    Binding --> UpdateInput["OsUpdateFilterInput"]
+    Binding --> VersionInput["OsVersionFilterInput"]
+    UpdateInput --> UpdateService["Update Lookup Logic"]
+    VersionInput --> VersionService["Version Lookup Logic"]
+    UpdateService --> DataSources["RMM Data Sources"]
+    VersionService --> DataSources

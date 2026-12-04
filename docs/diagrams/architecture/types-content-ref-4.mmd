@@ -1,0 +1,7 @@
+stateDiagram-v2
+    [*] --> Produced
+    Produced --> Stored: Persist reference
+    Stored --> Loaded: Read owning entity
+    Loaded --> Ordered: Sort by display_order
+    Ordered --> Presented: Apply consumer presentation rules
+    Presented --> [*]

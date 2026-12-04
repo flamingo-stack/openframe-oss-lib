@@ -1,0 +1,23 @@
+sequenceDiagram
+    participant Host as "Host page"
+    participant Section as "Related content section"
+    participant Suggestion as "Suggestion endpoint"
+    participant List as "Type list endpoint"
+    participant Registry as "Card registry"
+
+    Host->>Section: Provide refs or entity scope
+    Section->>Section: Apply include and exclude type rules
+    alt Suggestion or author mode without hydrated refs
+        Section->>Suggestion: GET related-content with scope and filters
+        Suggestion-->>Section: ContentRef items with optional reasons
+    else Controlled or hydrated mode
+        Section->>Section: Use supplied references
+    end
+    Section->>Section: Group refs and order types
+    loop Each visible type page
+        Section->>List: GET rows for visible IDs
+        List-->>Section: Unknown row collection
+        Section->>Registry: Decode and render by type
+        Registry-->>Section: Sized card or host-injected card
+    end
+    Section-->>Host: Loading region with grouped cards

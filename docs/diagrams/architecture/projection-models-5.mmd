@@ -1,0 +1,8 @@
+flowchart TD
+    VersionDoc["osVersion group"] --> VersionProjection["OsVersionDeviceCounts"]
+    VersionProjection --> BuildRows["osVersionBuildCounts"]
+    VersionProjection --> ProductRows["osVersionProductNameCounts"]
+    BuildRows --> BuildEntry["OsVersionBuildCount rows"]
+    ProductRows --> ProductEntry["OsVersionProductNameCount rows"]
+    BuildEntry --> BuildAggregate["Aggregate by build when needed"]
+    ProductEntry --> ProductAggregate["Aggregate by product name when needed"]

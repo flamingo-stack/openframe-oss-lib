@@ -1,0 +1,14 @@
+flowchart LR
+    Data["ScheduleFormData"] --> Identity["name and description"]
+    Data --> Trigger["trigger"]
+    Trigger --> DateTime["scheduledDate and scheduledTime"]
+    Trigger --> Online["device-online execution"]
+    Data --> Clock["timeReference"]
+    DateTime --> Clock
+    Data --> Repeat["repeatEnabled, repeatInterval, repeatUnit"]
+    Data --> Offline["offlineBehavior and reconnect window"]
+    Data --> Platforms["supportedPlatforms"]
+    Data --> Rows["scripts[]"]
+    Rows --> Script["scriptId and name"]
+    Rows --> Overrides["args and envVars"]
+    Rows --> Defaults["defaultArgs and defaultEnvVars"]

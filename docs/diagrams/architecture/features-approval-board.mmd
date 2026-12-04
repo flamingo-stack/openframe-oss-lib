@@ -1,0 +1,15 @@
+flowchart TD
+    Host["Host application"] -->|"columns and callbacks"| Board["Board"]
+    Board --> Mode["Input mode selection"]
+    Mode --> Drag["Drag board"]
+    Mode --> Touch["Touch board"]
+    Drag --> Columns["Board columns"]
+    Touch --> Columns
+    Columns --> Header["Column header"]
+    Columns --> Cards["Ticket cards"]
+    Cards --> Approval["Inline approval section"]
+    Drag --> Aim["Drop aim and keyboard aim"]
+    Aim --> Change["Board change"]
+    Change --> Host
+    Board --> Pending["Pending move view"]
+    Pending --> Columns

@@ -1,0 +1,8 @@
+flowchart TD
+    Start["Receive status and timing inputs"] --> State{"Status is tracking?"}
+    State -->|"Yes"| Running["Compute now minus runningSince"]
+    State -->|"No"| Static["Use accumulatedMs only"]
+    Running --> Add["Add accumulatedMs"]
+    Static --> Format["Clamp at zero and format"]
+    Add --> Format
+    Format --> Label["Return HH:MM:SS"]

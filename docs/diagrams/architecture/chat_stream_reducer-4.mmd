@@ -1,0 +1,10 @@
+stateDiagram-v2
+    [*] --> Idle
+    Idle --> Thinking: optimistic send or begin send
+    Thinking --> Streaming: first text delta
+    Thinking --> Streaming: assistant content arrives
+    Streaming --> Idle: finish, abort, or error
+    Thinking --> Idle: terminal event before content
+    Streaming --> Idle: direct participant takes over
+    Idle --> Thinking: approved tool work
+    Thinking --> Thinking: tool work outside open turn

@@ -447,6 +447,8 @@ public enum AuditAction {
     TENANT_UNBLOCK("tenant.unblock", "Tenant unblocked", CHANGE, TENANT),
     TENANT_SESSIONS_REVOKE("tenant.sessions.revoke", "All tenant sessions revoked", CHANGE, TENANT),
     USER_SESSIONS_REVOKE("user.sessions.revoke", "User sessions revoked", CHANGE, USER),
+    TENANT_SIGNING_KEY_REVOKE("tenant.signing_key.revoke", "Tenant signing key revoked", CHANGE, TENANT),
+    TENANT_SIGNING_KEYS_REVOKE_ALL("tenant.signing_keys.revoke_all", "All tenant signing keys revoked", CHANGE, TENANT),
     TENANT_TRUST_OVERRIDE_SET("tenant.trust_override.set", "Tenant trust level set", CHANGE, TENANT_TRUST),
     TENANT_TRUST_OVERRIDE_DELETE("tenant.trust_override.delete", "Tenant trust level deleted", CHANGE, TENANT_TRUST),
     TENANT_DELETION_REQUEST("tenant.deletion.request", "Tenant deletion scheduled", CHANGE, TENANT),

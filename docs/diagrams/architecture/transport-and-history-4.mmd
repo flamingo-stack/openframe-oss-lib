@@ -1,0 +1,9 @@
+flowchart TD
+    HistoryRead["History Read"] --> Sequence["History Last Stream Sequence"]
+    Sequence --> OpenConsumer["Open JetStream Consumer"]
+    OpenConsumer --> Replay["Replay From Sequence"]
+    Replay --> Gate["Redelivery Gate"]
+    Gate --> Engine["Deliver Event To Engine"]
+    ConsumerReconnect["Consumer Reconnect"] --> CatchUp["Catch Up Events"]
+    CatchUp --> Resync["Refetch History"]
+    Resync --> Engine

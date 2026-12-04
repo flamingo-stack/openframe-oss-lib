@@ -19,6 +19,8 @@ export const OWNER_TYPE = {
   ASSISTANT: 'ASSISTANT',
   /** The sender of an inbound email (email-to-ticket): a person, by their address. */
   EMAIL: 'EMAIL',
+  /** A notice of the system (`SystemOwner`): a ticket's event, the files a ticket took. */
+  SYSTEM: 'SYSTEM',
 } as const;
 
 export type OwnerType = (typeof OWNER_TYPE)[keyof typeof OWNER_TYPE];

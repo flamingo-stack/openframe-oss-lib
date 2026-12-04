@@ -1,0 +1,7 @@
+flowchart LR
+    Existing["Existing Delivery"] --> Schedule["scheduleRerun"]
+    Schedule --> Waiting["Rerun waiting for due time"]
+    Waiting --> Publish["Publish rerun"]
+    Publish --> Command["Build RerunPublication"]
+    Command --> Record["markRerunPublished"]
+    Record --> Answer["Agent may acknowledge rerun"]

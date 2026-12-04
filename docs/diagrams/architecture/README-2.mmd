@@ -1,12 +1,17 @@
 sequenceDiagram
-    participant Browser
-    participant Auth as Authorization Service
-    participant Mongo
+    participant User as "User or Agent"
+    participant Edge as "Gateway"
+    participant Service as "OpenFrame Service"
+    participant Data as "Data and Messaging Modules"
+    participant Worker as "Event or Delivery Worker"
+    participant Target as "Projection or Agent"
 
-    Browser->>Auth: /oauth2/authorize
-    Auth->>Auth: Resolve tenant
-    Auth->>Mongo: Load client + user
-    Auth-->>Browser: Authorization code
-    Browser->>Auth: /oauth2/token
-    Auth->>Mongo: Validate code
-    Auth-->>Browser: Signed JWT
+    User->>Edge: Request or machine event
+    Edge->>Service: Authenticated, tenant-scoped call
+    Service->>Data: Read, write, publish, or schedule work
+    Data-->>Service: Domain result or event record
+    Data->>Worker: Kafka, NATS, or outbox event
+    Worker->>Target: Apply projection or deliver command
+    Target-->>Worker: Acknowledgement or result
+    Worker->>Data: Persist result and update state
+    Data-->>Service: Updated state for subsequent requests

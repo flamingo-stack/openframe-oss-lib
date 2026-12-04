@@ -89,7 +89,7 @@ class CustomMachineRepositoryDueForFleetHostFactsIT extends BaseMongoIntegration
     }
 
     @ParameterizedTest
-    @EnumSource(value = DeviceStatus.class, names = {"PENDING_DELETION", "DELETED", "ARCHIVED"})
+    @EnumSource(value = DeviceStatus.class, names = {"PENDING_DELETION", "DELETED", "ARCHIVED", "WIPED"})
     void findDueForFleetHostFacts_retiredMachine_notDue(DeviceStatus status) {
         // setup
         Machine retired = blank("m-1");

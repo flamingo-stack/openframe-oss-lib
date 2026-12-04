@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Directory as Booking Directory
+    participant Convention as Utils Hubspot Meetings Convention
+    participant Name as Link Name
+    Directory->>Convention: parseSchedulingLinkName(name)
+    Convention-->>Directory: title, description, audienceLabel
+    Directory->>Convention: isListedSchedulingName(name)
+    Convention->>Convention: schedulingAudienceKey(audienceLabel)
+    Convention-->>Directory: listed or unlisted
+    Directory->>Convention: schedulingAudienceKey(audienceLabel)
+    Convention-->>Directory: audience group key or null

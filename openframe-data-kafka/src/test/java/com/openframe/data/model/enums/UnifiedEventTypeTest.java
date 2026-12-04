@@ -41,7 +41,10 @@ class UnifiedEventTypeTest {
     @CsvSource({
             "IDENTITY_PROFILE_CREATED, Profile created",
             "IDENTITY_ACCOUNT_LINKED, Account linked",
-            "IDENTITY_ACCOUNT_UNLINKED, Account unlinked"
+            "IDENTITY_ACCOUNT_UNLINKED, Account unlinked",
+            "IDENTITY_CONTACT_ADDED, Contact added",
+            "IDENTITY_PROFILE_UPDATED, Profile updated",
+            "IDENTITY_CONTACT_REMOVED, Contact removed"
     })
     void identityEventTypes_allInfoSeverityWithTheirSummaries(String name, String expectedSummary) {
         // setup

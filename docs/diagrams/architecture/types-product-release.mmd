@@ -1,0 +1,10 @@
+flowchart LR
+    ProductRelease["Product Release Aggregate"] --> Changelog["Changelog Entries"]
+    ProductRelease --> Relations["External And Content Relations"]
+    ProductRelease --> Video["Video And Transcript Data"]
+    ProductRelease --> Organization["Platform And Tag Associations"]
+    ProductRelease --> Author["Entity Author"]
+    ProductRelease --> Platform["Platform Record"]
+    ProductRelease --> Tags["Blog Tag And Tag Association"]
+    ProductReleaseList["Product Release List Response"] --> DataSync["Data Sync"]
+    ProductReleaseList --> ProductRelease

@@ -1,0 +1,7 @@
+stateDiagram-v2
+    [*] --> loading
+    loading --> authenticated: session accepted
+    loading --> unauthenticated: no valid session
+    unauthenticated --> loading: sign-in started
+    authenticated --> loading: session refresh or transition
+    authenticated --> unauthenticated: sign-out or session expiry

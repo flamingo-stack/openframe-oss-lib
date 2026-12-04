@@ -1,0 +1,9 @@
+flowchart TD
+    Provider["NatsProvider"] --> Shared["Shared Connection Registry"]
+    Shared --> Client["NatsClient"]
+    Client --> Publish["Publish And Request"]
+    Client --> Subscribe["Subject Subscriptions"]
+    Client --> JetStream["Ordered JetStream Consumer"]
+    Subscription["useNatsSubscription"] --> Provider
+    Subscription --> Subscribe
+    Reconnect["Lifecycle And Backoff"] --> Shared

@@ -1,0 +1,45 @@
+classDiagram
+    class ShellTypeValues {
+        <<constant>>
+        +POWERSHELL
+        +CMD
+        +BASH
+        +PYTHON
+        +NUSHELL
+        +DENO
+        +SHELL
+    }
+    class ShellType {
+        <<union>>
+        +POWERSHELL
+        +CMD
+        +BASH
+        +PYTHON
+        +NUSHELL
+        +DENO
+        +SHELL
+    }
+    class ShellTypeDefinition {
+        +ShellType id
+        +string label
+        +string value
+        +ComponentType icon
+    }
+    class SHELL_TYPES {
+        <<catalog>>
+        +ShellTypeDefinition[] entries
+    }
+    class shellLabels {
+        <<lookup>>
+        +Record~ShellType, string~ entries
+    }
+    class IconComponent {
+        <<React component>>
+        +IconProps props
+    }
+
+    ShellTypeValues --> ShellType : derives
+    ShellType --> ShellTypeDefinition : constrains id
+    SHELL_TYPES --> ShellTypeDefinition : contains
+    ShellTypeDefinition --> IconComponent : references
+    shellLabels --> ShellType : keyed by

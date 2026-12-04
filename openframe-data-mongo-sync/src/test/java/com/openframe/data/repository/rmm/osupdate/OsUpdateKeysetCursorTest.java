@@ -58,13 +58,67 @@ class OsUpdateKeysetCursorTest {
             "1795142470000|,             no key",
             "'1795142470000| ',          no key",
             "yesterday|machine-1,        Unparseable epoch millis",
-            "|machine-1,                 Unparseable epoch millis"
+            "|machine-1,                 no time"
     })
     void parse_cursorOfAnotherShape_throwsBadRequest(String cursor, String expectedMessage) {
         // setup
 
         // execution
         BadRequestException ex = assertThrows(BadRequestException.class, () -> OsUpdateKeysetCursor.parse(cursor));
+
+        // verifications
+        assertThat(ex.getMessage()).contains(expectedMessage);
+    }
+
+    @Test
+    void encode_noInstant_nothingBeforeTheSeparator() {
+        // setup
+
+        // execution
+        String cursor = OsUpdateKeysetCursor.encode(null, KEY);
+
+        // verifications
+        assertThat(cursor).isEqualTo("|" + KEY);
+    }
+
+    @Test
+    void parseWithOptionalInstant_cursorWithoutATime_keyAndNoInstant() {
+        // setup
+
+        // execution
+        OsUpdateKeysetCursor keysetCursor = OsUpdateKeysetCursor.parseWithOptionalInstant("|" + KEY);
+
+        // verifications
+        assertThat(keysetCursor)
+                .extracting(OsUpdateKeysetCursor::getInstant, OsUpdateKeysetCursor::getKey)
+                .containsExactly(null, KEY);
+    }
+
+    @Test
+    void parseWithOptionalInstant_cursorWithATime_sameInstantAndKey() {
+        // setup
+
+        // execution
+        OsUpdateKeysetCursor keysetCursor = OsUpdateKeysetCursor.parseWithOptionalInstant(CURSOR);
+
+        // verifications
+        assertThat(keysetCursor)
+                .extracting(OsUpdateKeysetCursor::getInstant, OsUpdateKeysetCursor::getKey)
+                .containsExactly(INSTANT, KEY);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "1795142470000,              no separator",
+            "'| ',                       no key",
+            "yesterday|machine-1,        Unparseable epoch millis"
+    })
+    void parseWithOptionalInstant_cursorOfAnotherShape_throwsBadRequest(String cursor, String expectedMessage) {
+        // setup
+
+        // execution
+        BadRequestException ex = assertThrows(BadRequestException.class,
+                () -> OsUpdateKeysetCursor.parseWithOptionalInstant(cursor));
 
         // verifications
         assertThat(ex.getMessage()).contains(expectedMessage);

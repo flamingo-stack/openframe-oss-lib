@@ -1,0 +1,12 @@
+flowchart LR
+    Caller["Delivery Scheduler or Agent Handler"] --> DeliveryPort["Custom Machine Delivery Repository"]
+    Caller --> SequencePort["Machine Delivery Sequence Repository"]
+    DeliveryPort --> DeliveryImpl["Custom Machine Delivery Repository Implementation"]
+    SequencePort --> SequenceImpl["Machine Delivery Sequence Repository Implementation"]
+    DeliveryImpl --> Support["Tenant Aware Repository Support"]
+    SequenceImpl --> Support
+    Support --> Mongo["Tenant Aware Mongo Template"]
+    Mongo --> DeliveryCollection["Machine Delivery Documents"]
+    Mongo --> SequenceCollection["Tenant Sequence Document"]
+    DeliveryImpl --> Replacement["Payload Replacement"]
+    DeliveryImpl --> Publication["Rerun Publication"]

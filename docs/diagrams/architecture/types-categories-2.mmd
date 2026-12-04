@@ -1,0 +1,48 @@
+classDiagram
+    class Category {
+        +string id
+        +string title
+        +string description
+        +number subcategoriesCount
+        +number productsCount
+        +string[] iconUrls
+        +string slug
+    }
+    class RealCategory {
+        +number id
+        +string name
+        +string slug
+        +string description
+        +string created_at
+        +VendorSubcategory[] vendor_subcategory
+    }
+    class VendorSubcategory {
+        +number id
+        +string name
+        +string slug
+        +string description
+    }
+    class CategoryWithStats {
+        +number vendorCount
+        +number subcategoryCount
+    }
+    class CategoryCardProps {
+        +LegacyCategory category
+        +string className
+    }
+    class RealCategoryCardProps {
+        +RealCategory category
+        +string className
+    }
+    class LegacyCategory {
+        +string name
+        +string description
+        +number categoryCount
+        +number productCount
+        +string[] iconUrls
+    }
+
+    RealCategory "1" *-- "0..*" VendorSubcategory
+    CategoryWithStats --|> RealCategory
+    CategoryCardProps "1" *-- "1" LegacyCategory
+    RealCategoryCardProps "1" --> "1" RealCategory

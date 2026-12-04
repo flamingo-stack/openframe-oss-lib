@@ -1,0 +1,12 @@
+flowchart LR
+    Directory["Meeting Scheduler Directory"] -->|"selects a link"| Scheduler["HubSpot Meeting Scheduler"]
+    Scheduler --> Context["Context Panel or Modal Header"]
+    Scheduler --> Slots["Slot Picker"]
+    Scheduler --> Form["Booking Form"]
+    Scheduler --> Confirmation["Confirmation"]
+    Scheduler --> Proxy["Host Meeting Proxy"]
+    Proxy --> Availability["Availability Endpoint"]
+    Proxy --> Booking["Booking Endpoint"]
+    Form --> Schema["Meeting Booking Schema"]
+    Slots --> Schema
+    Confirmation --> Format["Timezone and Duration Formatting"]

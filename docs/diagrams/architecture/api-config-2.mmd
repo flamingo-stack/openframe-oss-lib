@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Client as "API Client"
+    participant Gateway as "Gateway Security"
+    participant Context as "Security Context"
+    participant Resolver as "MVC or DGS Resolver"
+    participant Handler as "Controller or Data Fetcher"
+
+    Client->>Gateway: Send request with bearer token
+    Gateway->>Context: Store JWT authentication
+    Context->>Resolver: Resolve authenticated parameter
+    Resolver->>Resolver: Convert JWT to AuthPrincipal
+    Resolver->>Handler: Supply AuthPrincipal or null
+    Handler->>Client: Return API response

@@ -1,0 +1,38 @@
+classDiagram
+    class TimeTrackerData {
+        +TimeTrackerStatus status
+        +number runningSince
+        +number accumulatedMs
+        +TimeTrackerTicketOption[] ticketOptions
+        +string selectedTicketId
+        +TimeTrackerCustomerOption[] customerOptions
+        +string selectedCustomerId
+        +string notes
+        +TimeTrackerEntry[] lastEntries
+        +callbacks lifecycle and selection
+    }
+    class TimeTrackerTicketOption {
+        +string id
+        +string label
+    }
+    class TimeTrackerCustomerOption {
+        +string id
+        +string label
+        +string imageUrl
+    }
+    class TimeTrackerEntry {
+        +string id
+        +string durationLabel
+        +string dateLabel
+        +string title
+        +string description
+    }
+    class UseTrackerClockArgs {
+        +TimeTrackerStatus status
+        +number runningSince
+        +number accumulatedMs
+    }
+    TimeTrackerData --> TimeTrackerTicketOption
+    TimeTrackerData --> TimeTrackerCustomerOption
+    TimeTrackerData --> TimeTrackerEntry
+    UseTrackerClockArgs --> TimeTrackerData

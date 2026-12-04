@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Surface as Card Surface
+    participant Resolver as Cover Resolver
+    participant Card as Product Release Card
+    Surface->>Resolver: Pass release image fields
+    Resolver->>Resolver: Evaluate fallback priority
+    Resolver-->>Surface: Return cover and video flag
+    Surface->>Card: Provide selected cover
+    Card->>Card: Render image or placeholder
+    alt Active cover is a video thumbnail
+        Card->>Card: Render play overlay
+    else Active cover is a still image or null
+        Card->>Card: Suppress play overlay
+    end

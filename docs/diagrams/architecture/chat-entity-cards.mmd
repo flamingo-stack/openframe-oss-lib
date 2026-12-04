@@ -1,0 +1,12 @@
+flowchart LR
+    Message["Chat message with record reference"] --> Dispatch["renderChatInlineEntityCard"]
+    Dispatch --> Registry["CHAT_CARD_REGISTRY"]
+    Registry --> Loader["ChatCardLoader"]
+    Loader --> Destination["Resolve destination once"]
+    Destination --> Hydrate["Fetch full record when required"]
+    Hydrate --> Skeleton["Type-specific skeleton"]
+    Hydrate --> Card["Compact entity card"]
+    Card --> Navigation["RecordNavWrap and runtime navigation"]
+    Hydrate --> Disclosure["Optional video disclosure"]
+    Registry --> RefOnly["Ref-only tombstone or embedded video"]
+    RefOnly --> Block["BlockCard or compact pill"]

@@ -28,6 +28,9 @@ import java.util.List;
         name = "tenant_first_seen",
         def = "{'tenantId': 1, 'firstSeenAt': -1, '_id': -1}")
 @CompoundIndex(
+        name = "tenant_published",
+        def = "{'tenantId': 1, 'publishedAt': -1, '_id': -1}")
+@CompoundIndex(
         name = "tenant_id",
         def = "{'tenantId': 1, '_id': 1}")
 public class OsUpdate implements TenantScoped, Persistable<String> {

@@ -1,0 +1,13 @@
+flowchart LR
+    Published["Published Aggregate Topics"] --> Check["Event Topic Check"]
+    Published --> Listener["Published Event Listeners"]
+    Kafka["Kafka Event Topic"] --> Listener
+    Listener --> Runner["Projection Runner"]
+    Runner --> Projection["Service Projection Specifications"]
+    Runner --> Mongo["Mongo Projection State"]
+    Runner --> Version["Projection Version Repository"]
+    Runner --> Transaction["Mongo Transaction Runner"]
+    Listener --> Error["Kafka Error Handler"]
+    Error --> Retry["Exponential Retry"]
+    Error --> DLT["Dead Letter Topic"]
+    Large["Large Update Policy"] --> Runner

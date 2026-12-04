@@ -1,0 +1,12 @@
+flowchart LR
+    Create["Create event"] --> Populate["Populate event context"]
+    Populate --> Serialize["Serialize with Jackson"]
+    Serialize --> Split{{"Record exceeds storage size?"}}
+    Split -->|"No"| Push["Push one Loki entry"]
+    Split -->|"Yes"| Parts["Repository splits serialized data"]
+    Parts --> PushParts["Push ordered parts"]
+    Push --> Query["Query by tenant, tool, time, and event ID"]
+    PushParts --> Query
+    Query --> Collect["Collect returned records"]
+    Collect --> Deserialize["Deserialize JSON payload"]
+    Deserialize --> Complete["Return complete LokiLogEvent"]

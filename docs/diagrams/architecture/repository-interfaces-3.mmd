@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Service as RMM Service
+    participant Contract as Repository Contract
+    participant Store as MongoDB Implementation
+    Service->>Contract: Request page with filters, cursor, and limit
+    Contract->>Store: Execute repository query
+    Store-->>Contract: Return domain records or projections
+    Contract-->>Service: Return page
+    Service->>Contract: Encode the last result as a cursor
+    Contract-->>Service: Return opaque continuation value
+    Service->>Contract: Request next page with cursor

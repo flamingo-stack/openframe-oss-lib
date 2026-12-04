@@ -76,6 +76,7 @@ class OsVersionSchemaContractTest {
         Map<String, String> expected = new LinkedHashMap<>();
         expected.put("osVersion", "String!");
         expected.put("deviceCount", "Int!");
+        expected.put("osProductNames", "[String!]!");
         expected.put("devicesBehindCount", "Int");
         expected.put("currentBuild", "String");
         expected.put("endOfSupportAt", "Date");

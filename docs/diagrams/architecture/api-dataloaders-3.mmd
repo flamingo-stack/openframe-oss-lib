@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Resolver as "GraphQL Resolver"
+    participant Loader as "DataLoader"
+    participant Backend as "Service Or Repository"
+
+    Resolver->>Loader: Submit keys during field resolution
+    Loader->>Loader: Collect and dispatch keys as one batch
+    Loader->>Backend: Execute bulk lookup or aggregation
+    Backend-->>Loader: Return entities, groups, or counts
+    Loader->>Loader: Rebuild input order and defaults
+    Loader-->>Resolver: Complete CompletionStage

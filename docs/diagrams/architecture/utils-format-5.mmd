@@ -1,0 +1,8 @@
+flowchart TD
+    Raw["Raw Value"] --> Normalize["Normalize Input"]
+    Normalize --> Valid["Valid Value"]
+    Normalize --> Invalid["Missing Or Invalid"]
+    Valid --> Policy["Apply Display Policy"]
+    Policy --> Format["Intl Or String Formatting"]
+    Format --> Output["Display String"]
+    Invalid --> Fallback["Empty String, N/A, Or Caller Fallback"]

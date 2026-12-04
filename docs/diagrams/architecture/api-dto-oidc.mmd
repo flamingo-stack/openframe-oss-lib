@@ -1,0 +1,8 @@
+flowchart LR
+    Client["OIDC Client"] --> Api["API Service"]
+    Api --> Config["OpenIDConfiguration"]
+    Api --> Request["UserInfoRequest"]
+    Request --> Identity["Identity Resolution"]
+    Identity --> Info["UserInfo"]
+    Config --> Client
+    Info --> Client

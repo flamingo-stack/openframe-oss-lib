@@ -1,0 +1,9 @@
+stateDiagram-v2
+    [*] --> ACTIVE
+    ACTIVE --> DELETED: Administrative deletion
+    ACTIVE --> SELF_DELETED: Self deletion
+    ACTIVE --> ACTIVE: Profile update
+    ACTIVE --> OWNER: Ownership granted
+    OWNER --> ADMIN: Ownership transferred
+    DELETED --> [*]
+    SELF_DELETED --> [*]

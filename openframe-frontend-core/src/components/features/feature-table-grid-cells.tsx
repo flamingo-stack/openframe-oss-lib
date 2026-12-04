@@ -1,6 +1,6 @@
 'use client';
 
-import { TruncateText } from '../ui/truncate-text';
+import { DataTable } from '../ui/data-table';
 
 /**
  * The bare 40px icon button of a grid table's action cell (with `variant="transparent"`): the 56px cell is its frame,
@@ -9,29 +9,16 @@ import { TruncateText } from '../ui/truncate-text';
 export const GRID_ACTION_BUTTON_CLASS = 'size-10 border-0 md:size-10';
 
 export interface GridTextWithDetailCellProps {
-  /** The cell's subject (a name, a time): kept whole while the column has room for it. */
+  /** The cell's subject (a name, a time). */
   text: string;
-  /** What a card row prints on its second line (a description, an id): takes the width left, cut with an ellipsis. */
+  /** What a card row prints on its second line (a description, an id): the grid cell's second line too. */
   detail?: string;
 }
 
 /**
- * A grid cell of a card row's two lines on one: the subject, then its detail in the secondary tone. The subject keeps
- * its width and the detail takes what is left, cut with an ellipsis and shown whole in a tooltip; only a column
- * narrower than the subject cuts the subject too.
- *
- * `DataTable.Cell` cuts the other way round (its main text gives way to the secondary one), which suits a short
- * secondary text ("1 hour ago") and not a description as long as the row.
+ * A card row's two lines as a grid cell: the subject, then its detail on the line under it. It is `DataTable.Cell`
+ * with `secondary`, the one form of a cell's second line; new code writes that directly.
  */
 export function GridTextWithDetailCell({ text, detail }: GridTextWithDetailCellProps) {
-  return (
-    <div className="flex min-w-0 flex-1 items-center gap-[var(--spacing-system-xsf)]">
-      <TruncateText as="span">{text}</TruncateText>
-      {detail ? (
-        <TruncateText as="span" variant="h6" tone="secondary" triggerClassName="flex-1">
-          {detail}
-        </TruncateText>
-      ) : null}
-    </div>
-  );
+  return <DataTable.Cell text={text} secondary={detail || undefined} />;
 }

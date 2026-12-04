@@ -1,0 +1,15 @@
+flowchart TD
+    Start["Form Initialization"] --> Values["Initial Form Values"]
+    Values --> Rows["Package Rows"]
+    Values --> Mode["Run Mode"]
+    Values --> TimingState["Date, Time, and Timezone"]
+    Values --> Policy["Update Policy"]
+    Rows --> OsScope["Derived OS Scope"]
+    OsScope --> Devices["Host Device Picker"]
+    Mode --> ScheduleCheck{{"Scheduled mode?"}}
+    ScheduleCheck -->|"Yes"| Schedule["Schedule Fields"]
+    ScheduleCheck -->|"No"| Submit["Submit Action"]
+    Schedule --> Submit
+    Policy --> Submit
+    Devices --> Submit
+    Submit --> Host["Host onSubmit Callback"]

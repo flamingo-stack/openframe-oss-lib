@@ -1,0 +1,11 @@
+flowchart TD
+    Start["Application starts"] --> Switch["Evaluate global and per-type switches"]
+    Switch -->|"Publishing disabled"| Plain["Keep repositories plain and log enabled-topic warnings"]
+    Switch -->|"Publishing enabled"| Specs["Load aggregate specifications"]
+    Specs --> Validate["Validate enabled types and repository proxies"]
+    Validate -->|"Invalid"| Fail["Fail startup"]
+    Validate -->|"Valid"| Index["Ensure seven-day outbox TTL index"]
+    Index --> Write["Capture versioned aggregate write"]
+    Write --> Atomic["Commit aggregate and outbox row together"]
+    Atomic --> Route["Route by catalog topic"]
+    Route --> Consume["Consume event or dead-letter record"]

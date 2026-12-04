@@ -1,0 +1,14 @@
+flowchart TD
+    Start["Retry Processing Starts"] --> Failure["An Attempt Fails"]
+    Failure --> Retryable{{"Recognized Retryable Exception?"}}
+    Retryable -->|"No"| Ignore["No Listener Log"]
+    Retryable -->|"Yes"| Warn["Log OLE Retry Attempt at Warn"]
+    Warn --> More["Retry Executor Continues or Finishes"]
+    More --> Finished["Retry Lifecycle Closes"]
+    Finished --> Count{{"Any Retries Recorded?"}}
+    Count -->|"No"| CloseQuietly["Return Without Logging"]
+    Count -->|"Yes"| Outcome{{"Final Throwable Is Null?"}}
+    Outcome -->|"Yes"| Success["Log Recovery at Info"]
+    Outcome -->|"No"| ExhaustedType{{"Final Throwable Is Recognized?"}}
+    ExhaustedType -->|"No"| CloseQuietly
+    ExhaustedType -->|"Yes"| Exhausted["Log Update Not Saved at Error"]

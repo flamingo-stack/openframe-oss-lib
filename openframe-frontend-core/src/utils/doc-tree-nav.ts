@@ -119,6 +119,18 @@ export function findFirstDocPath(folder: DocNode): string | null {
 }
 
 /**
+ * The document a folder with no README shows: its own, named after it (`x/x.md`), else its first document. The host's
+ * server reads the same self-named document as the folder's page, so the page is served and drawn as one document.
+ */
+export function folderDocumentPath(folder: DocNode): string | null {
+  const stem = (path: string) => (path.split('/').filter(Boolean).pop() ?? '').replace(/\.md$/i, '').toLowerCase();
+  const own = (folder.children ?? []).find(
+    child => child.type === 'file' && /\.md$/i.test(child.path) && stem(child.path) === stem(folder.path),
+  );
+  return own?.path ?? findFirstDocPath(folder);
+}
+
+/**
  * The document a source's root shows: its folder index when the tree has one, else its first document (the rule a
  * folder with no README follows), else null (a tree with no document at all).
  */

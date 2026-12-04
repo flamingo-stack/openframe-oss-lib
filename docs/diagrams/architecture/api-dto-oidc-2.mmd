@@ -1,0 +1,8 @@
+flowchart TD
+    Start["User information request"] --> Resolve["Resolve authenticated identity"]
+    Resolve --> Valid{{"Identity available?"}}
+    Valid -->|"yes"| Claims["Build UserInfo with claims"]
+    Valid -->|"no"| Error["Build UserInfo with error fields"]
+    Claims --> Serialize["Serialize non-null properties"]
+    Error --> Serialize
+    Serialize --> Response["Return JSON response"]

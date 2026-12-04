@@ -1,0 +1,8 @@
+flowchart TD
+    Input["Domain Data or Form State"] --> Props["Typed Component Props"]
+    Props --> Normalize["Normalize Labels and Select Visual Configuration"]
+    Normalize --> Render["Render Accessible Platform UI"]
+    Render --> User["User Interaction"]
+    User --> Change["Argument Change Callback"]
+    Change --> FormState["Parent Form State"]
+    Render --> External["NIST or Platform Navigation"]

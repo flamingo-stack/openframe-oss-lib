@@ -1,0 +1,22 @@
+classDiagram
+    class SlackCommunityData {
+        +SlackCommunityStats stats
+        +SlackChannel[] channels
+        +SlackMessage[] recentMessages
+        +SlackUser[] onlineUsers
+        +SlackUser currentUser
+    }
+    class SlackCommunityStats {
+        +number totalMembers
+        +number onlineMembers
+        +number activeToday
+        +number channelCount
+        +number messagesThisWeek
+    }
+    class SlackChannel
+    class SlackMessage
+    class SlackUser
+    SlackCommunityData *-- SlackCommunityStats
+    SlackCommunityData *-- SlackChannel
+    SlackCommunityData *-- SlackMessage
+    SlackCommunityData o-- SlackUser

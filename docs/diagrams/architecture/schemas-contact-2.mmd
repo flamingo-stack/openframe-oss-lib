@@ -1,0 +1,7 @@
+flowchart LR
+    Input["Untrusted Form Input"] --> BaseCheck["Validate Shared Fields"]
+    BaseCheck --> LinkedInCheck["Validate Optional LinkedIn URL"]
+    LinkedInCheck --> DropdownCheck["Validate Company Size and Referral Source"]
+    DropdownCheck --> Result["Zod Parse Result"]
+    Result -->|"success"| Data["Contact Form Data"]
+    Result -->|"failure"| Errors["Validation Issues"]

@@ -1,19 +1,30 @@
-flowchart TD
-    Client["Browser / Agent / External System"] --> Gateway["Gateway Service Core"]
+flowchart LR
+    User["Technician or Client"] --> Frontend["Frontend Core Components"]
+    Frontend --> Chat["Chat Protocol and Runtime"]
+    Frontend --> Gateway["Gateway Service Core"]
 
-    Gateway --> Authz["Authorization Service Core"]
-    Gateway --> Api["API Service Core (REST + GraphQL)"]
-    Gateway --> ExternalApi["External REST API Service"]
-    Gateway --> ClientAgent["Client Agent Service Core"]
+    Gateway --> Auth["Authorization and Security"]
+    Gateway --> Api["API Service Core"]
+    Gateway --> External["External API Service Core"]
 
-    Api --> Repos["Data Mongo Sync Repositories"]
-    ExternalApi --> Repos
-    ClientAgent --> Repos
+    Api --> ApiLib["API Lib Core"]
+    External --> ApiLib
+    ApiLib --> Domain["Core, Audit, Notification, and Management Libraries"]
 
-    Repos --> Domain["Data Mongo Domain Model"]
-    Domain --> Mongo[("MongoDB")]
+    Domain --> Mongo["MongoDB Data Modules"]
+    Domain --> Redis["Redis Data Module"]
+    Domain --> Kafka["Kafka Data Module"]
+    Domain --> Nats["NATS Data Module"]
 
-    ClientAgent --> Kafka["Kafka"]
-    Gateway --> Kafka
-    Kafka --> Stream["Stream Processing Core"]
-    Stream --> Mongo
+    Kafka --> Stream["Stream Service Core"]
+    Kafka --> Events["Event Publishing and Processing"]
+    Events --> Debezium["Debezium Initializer"]
+
+    Nats --> Delivery["Machine Delivery"]
+    Delivery --> Client["Client Core"]
+    Client --> Agent["OpenFrame Agent"]
+    Agent --> Rust["Rust Agent Libraries"]
+
+    Domain --> Fleet["Fleet MDM SDK"]
+    Domain --> Pinot["Pinot Query and Initialization Modules"]
+    Domain --> Loki["Loki Data Module"]

@@ -1,0 +1,10 @@
+sequenceDiagram
+    participant Processor as Force Update Processor
+    participant Item as Response Item
+    participant Response as Response Wrapper
+    participant Client as API Client
+    Processor->>Item: Create machine and agent result
+    Item-->>Processor: Provide identifiers and status
+    Processor->>Response: Add item to items
+    Response-->>Client: Return aggregated response
+    Client->>Client: Correlate status with target identifiers

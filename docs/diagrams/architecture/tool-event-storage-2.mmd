@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Service as "OpenFrame service"
+    participant Model as "LokiLogEvent"
+    participant Jackson as "Jackson mapper"
+    participant Repo as "Tool event repository"
+    participant Loki as "Loki gateway"
+
+    Service->>Model: Build event fields
+    Model->>Jackson: Provide serializable object
+    Jackson->>Repo: Produce JSON line without null fields
+    Repo->>Loki: Push event with timestamp and stream metadata
+    Loki-->>Repo: Return stored event record
+    Repo->>Jackson: Read JSON line
+    Jackson->>Model: Ignore unknown fields and bind known fields
+    Model-->>Service: Return reconstructed event

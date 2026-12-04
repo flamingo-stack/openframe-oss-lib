@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant User as "User or Technician"
+    participant Dialog as "Reopen Dialog"
+    participant Consumer as "Feature Consumer"
+    participant Backend as "Ticket Backend"
+
+    User->>Dialog: Open reopen workflow
+    Dialog->>Dialog: Seed selections and reason
+    User->>Dialog: Choose options and enter reason
+    User->>Dialog: Confirm reopen
+    Dialog->>Consumer: Return trimmed selection
+    Consumer->>Backend: Execute reopen mutation
+    Backend-->>Consumer: Return mutation result
+    Consumer-->>Dialog: Update pending or close state

@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Caller as "Sequence Consumer"
+    participant Repo as "Active Repository"
+    participant Mongo as "MongoDB Template"
+    participant Store as "TenantSequence collection"
+
+    Caller->>Repo: getNextValue(sequenceName)
+    Repo->>Repo: Build query for name
+    Repo->>Repo: Increment value by one
+    Repo->>Mongo: findAndModify with returnNew and upsert
+    Mongo->>Store: Match or create counter document
+    Store-->>Mongo: Updated TenantSequence
+    Mongo-->>Repo: Updated document
+    Repo-->>Caller: New integer value

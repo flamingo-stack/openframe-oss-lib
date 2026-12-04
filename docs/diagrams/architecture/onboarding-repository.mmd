@@ -1,0 +1,7 @@
+flowchart LR
+    Caller["Onboarding Service or Application"] --> TenantRepo["TenantOnboardingProgressRepository"]
+    Caller --> UserRepo["UserOnboardingProgressRepository"]
+    TenantRepo --> TenantDocument["TenantOnboardingProgress document"]
+    UserRepo --> UserDocument["UserOnboardingProgress document"]
+    TenantRepo --> Mongo["MongoDB via Spring Data"]
+    UserRepo --> Mongo

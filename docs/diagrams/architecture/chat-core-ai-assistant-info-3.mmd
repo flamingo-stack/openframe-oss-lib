@@ -1,0 +1,18 @@
+sequenceDiagram
+    participant Host as "Host Application"
+    participant Runtime as "Chat Runtime"
+    participant Panel as "Embeddable Chat"
+    participant Adapter as "Active Transport"
+    participant Composer as "Chat Composer"
+    participant Thread as "Message Thread"
+
+    Host->>Runtime: Provide identity, source, endpoints, and navigation
+    Host->>Panel: Mount props and optional shell
+    Panel->>Adapter: Resolve Guide or Mingo mode
+    Adapter-->>Panel: Dialogs, messages, capabilities, and usage
+    Panel->>Thread: Render history, cards, citations, and lifecycle states
+    Host->>Composer: Provide context and attachment callbacks
+    Composer->>Panel: Send text, context items, and ready attachments
+    Panel->>Adapter: Publish message
+    Adapter-->>Thread: Stream response and execution updates
+    Thread-->>Host: Invoke navigation, approval, display, or discuss callbacks

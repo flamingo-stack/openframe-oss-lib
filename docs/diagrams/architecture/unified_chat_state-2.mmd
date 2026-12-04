@@ -1,0 +1,10 @@
+flowchart TD
+    State["UnifiedChatState"] --> Common["Common Thread And Action Fields"]
+    State --> Guide["Guide And SSE Fields"]
+    State --> Mingo["Mingo And NATS Fields"]
+    Common --> Messages["messages, actions, isLoading"]
+    Common --> Operations["sendMessage, stopMessage, clearMessages"]
+    Guide --> TurnUsage["Provider, model, token, and cache telemetry"]
+    Guide --> References["discussRef and optional displayRef"]
+    Mingo --> DialogUsage["dialogTokenUsage"]
+    Mingo --> Socket["connectionState and dialog management"]

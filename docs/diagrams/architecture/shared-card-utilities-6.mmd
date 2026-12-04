@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Card as Roadmap Card
+    participant CardLink as Entity Card Link Hook
+    participant ChatRuntime as Chat Runtime
+    participant TaskIcon as Task Type Icon
+    participant VoteButton as Roadmap Vote Button
+    Card->>CardLink: Provide href and target platform
+    CardLink->>ChatRuntime: Resolve navigation decision
+    ChatRuntime-->>CardLink: Return same-tab or new-tab decision
+    CardLink-->>Card: Return target and rel
+    Card->>TaskIcon: Provide custom item ID
+    TaskIcon-->>Card: Render task-type icon
+    Card->>VoteButton: Provide count, active state, and handler
+    VoteButton-->>Card: Invoke parent handler on click

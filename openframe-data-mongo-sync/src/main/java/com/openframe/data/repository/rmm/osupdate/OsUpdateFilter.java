@@ -2,6 +2,7 @@ package com.openframe.data.repository.rmm.osupdate;
 
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdateClassification;
+import com.openframe.data.document.rmm.osupdate.OsUpdateSeverity;
 import lombok.Builder;
 import lombok.Value;
 
@@ -16,6 +17,8 @@ public class OsUpdateFilter {
 
     OsPlatform platform;
     List<OsUpdateClassification> classifications;
+    List<OsUpdateSeverity> severities;
+    boolean withoutSeverity;
     String search;
     // null = every update; empty = none
     Collection<String> osUpdateIds;

@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Content as Content Detail Loader
+    participant Hydrator as Author Hydration Layer
+    participant Row as Content Author Row
+    participant Profile as Public Author Loader
+    participant View as Author Detail View
+    Content->>Hydrator: Resolve author for a detail record
+    Hydrator-->>Row: Attach EntityAuthor
+    Row-->>View: Render byline and author link
+    Profile->>Profile: Map public profile and ordered social rows
+    Profile-->>View: Provide AuthorProfile
+    View->>View: Render profile fields and AuthorSocialLink entries

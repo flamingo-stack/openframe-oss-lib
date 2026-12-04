@@ -1,0 +1,8 @@
+flowchart TD
+    Begin["Compare Existing And Incoming"] --> IdCheck{"Both Ids Exist And Match?"}
+    IdCheck -->|"Yes"| Same["Match"]
+    IdCheck -->|"No"| UrlCheck{"Incoming Url Equals Existing Url?"}
+    UrlCheck -->|"Yes"| Same
+    UrlCheck -->|"No"| SourceCheck{"Incoming Url Equals Existing Source Url?"}
+    SourceCheck -->|"Yes"| Same
+    SourceCheck -->|"No"| Different["No Match"]

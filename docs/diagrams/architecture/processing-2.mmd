@@ -1,0 +1,47 @@
+classDiagram
+    class MessageProcessingOptions {
+        +string assistantName
+        +AssistantType assistantType
+        +string assistantAvatar
+        +string chatTypeFilter
+        +Record approvalStatuses
+        +Record escalationOfferStates
+    }
+
+    class StreamProcessor {
+        +start()
+        +stop()
+        +pause()
+        +resume()
+        +reset()
+        +getState() StreamState
+    }
+
+    class StreamState {
+        +boolean isActive
+        +boolean isPaused
+        +number messagesProcessed
+        +number chunksBuffered
+        +Date lastProcessedAt
+        +Array errors
+    }
+
+    class BufferManager {
+        +add(chunk)
+        +flush() ChunkData[]
+        +clear()
+        +size() number
+        +isEmpty() boolean
+        +isFull() boolean
+    }
+
+    class BufferOptions {
+        +number maxSize
+        +number flushInterval
+        +Function onFlush
+        +Function onOverflow
+    }
+
+    StreamProcessor --> StreamState : reports
+    BufferManager --> BufferOptions : configured by
+    StreamProcessor --> BufferManager : consumes

@@ -1,0 +1,10 @@
+flowchart TD
+    Caller["API Service Caller"] --> Provider["AgentKeyProvider"]
+    Provider --> Registration["RegistrationAgentKeyProvider"]
+    Provider --> Log["LogAgentKeyProvider"]
+    Registration --> SecretService["AgentRegistrationSecretService"]
+    Log --> LogService["AgentLogKeyService"]
+    SecretService --> RegistrationResponse["AgentRegistrationSecretResponse"]
+    RegistrationResponse --> CommonResponse["AgentKeyResponse"]
+    LogService --> CommonResponse
+    CommonResponse --> Caller

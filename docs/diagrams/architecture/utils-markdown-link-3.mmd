@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Editor as "Markdown Editor"
+    participant Finder as "Utils Markdown Link"
+    participant Dialog as "Link Dialog"
+    Editor->>Finder: "findMarkdownLinkAt(text, start, end)"
+    Finder->>Finder: "Normalize selection bounds"
+    Finder->>Finder: "Check HTML anchor candidates"
+    Finder->>Finder: "Check Markdown link candidates"
+    Finder-->>Editor: "MarkdownLinkMatch or null"
+    Editor->>Dialog: "Populate text, url, and rel"
+    Dialog-->>Editor: "Edited MarkdownLinkFields"
+    Editor->>Finder: "formatMarkdownLink(fields)"
+    Finder-->>Editor: "Replacement link text"

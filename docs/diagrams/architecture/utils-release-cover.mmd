@@ -1,0 +1,9 @@
+flowchart LR
+    CatalogRow["Catalog Row"] --> Resolver["resolveReleaseCover"]
+    ChatDispatcher["Chat Inline Dispatcher"] --> Resolver
+    ChatWrapper["Chat Wrapper"] --> Resolver
+    Source["ReleaseCoverSource"] --> Resolver
+    Resolver --> Result["ReleaseCoverResult"]
+    Result --> Card["Product Release Card"]
+    Card --> Placeholder["Entity Placeholder"]
+    Card --> PlayOverlay["Play Overlay"]

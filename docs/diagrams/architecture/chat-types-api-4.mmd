@@ -1,0 +1,7 @@
+flowchart TD
+    ApprovalMessage["Approval request message"] --> Decision["User chooses approve or reject"]
+    Decision --> Payload["ApprovalRequest with requestId and approved"]
+    Payload --> Endpoint["Approval API"]
+    Endpoint --> Result{{"Successful response?"}}
+    Result -->|"Yes"| Continue["Continue tool or workflow"]
+    Result -->|"No"| Error["Show error and retain decision context"]

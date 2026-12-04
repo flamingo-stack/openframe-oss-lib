@@ -1,0 +1,8 @@
+flowchart LR
+    Form["Filter or pagination state"] --> SchemaWriter["serializeSchemaParams"]
+    SchemaWriter --> Encoding["URLSearchParams encoding"]
+    Encoding --> Route["Path plus query"]
+    Route --> Request["HTTP request"]
+    Request --> ServerReader["parseSchemaParams"]
+    ServerReader --> Handler["Typed route or data-access logic"]
+    Handler --> Response["Response data"]

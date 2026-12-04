@@ -11,4 +11,5 @@ public class OsUpdateDeviceCounts {
 
     int pendingDeviceCount;
     int installedDeviceCount;
+    int failedDeviceCount;
 }

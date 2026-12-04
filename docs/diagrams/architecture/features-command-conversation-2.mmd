@@ -1,0 +1,13 @@
+flowchart TD
+    Start["Host supplies command props"] --> LoadingCheck{{"Loading scope or loading prop?"}}
+    LoadingCheck -->|"Yes"| Skeleton["Render command skeleton"]
+    LoadingCheck -->|"No"| HeightCheck{{"Fixed visible lines?"}}
+    HeightCheck -->|"Yes"| Fade["Render fixed-height FadePreview"]
+    HeightCheck -->|"No"| ClampCheck{{"maxLines greater than zero?"}}
+    ClampCheck -->|"Yes"| Clamp["Apply static line-clamp class"]
+    ClampCheck -->|"No"| Full["Render unrestricted command text"]
+    Fade --> Controls["Render copy and action controls"]
+    Clamp --> Controls
+    Full --> Controls
+    Controls --> End["Host callbacks handle actions"]
+    Skeleton --> End

@@ -3,6 +3,12 @@ use std::os::windows::ffi::OsStrExt;
 
 use anyhow::{Context, Result};
 use tracing::{info, warn};
+use windows::core::PCWSTR;
+use windows::Win32::Foundation::{LocalFree, HLOCAL};
+use windows::Win32::Security::Authorization::{
+    ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
+};
+use windows::Win32::Security::PSECURITY_DESCRIPTOR;
 use winreg::{enums::HKEY_LOCAL_MACHINE, RegKey};
 
 // 64-bit HKLM Run key — where we register a GuiApp for per-user autostart at logon.
@@ -27,6 +33,37 @@ pub(crate) fn wcslen(ptr: *const u16) -> usize {
         }
     }
     len
+}
+
+/// A security descriptor built from SDDL, freed on drop.
+pub(crate) struct SecurityDescriptor(PSECURITY_DESCRIPTOR);
+
+impl SecurityDescriptor {
+    pub(crate) fn from_sddl(sddl: &str) -> Result<Self> {
+        let wide = to_wide(sddl);
+        let mut descriptor = PSECURITY_DESCRIPTOR::default();
+        unsafe {
+            ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                PCWSTR(wide.as_ptr()),
+                SDDL_REVISION_1,
+                &mut descriptor,
+                None,
+            )
+        }
+        .with_context(|| format!("Failed to build the security descriptor {}", sddl))?;
+        Ok(Self(descriptor))
+    }
+
+    pub(crate) fn get(&self) -> PSECURITY_DESCRIPTOR {
+        self.0
+    }
+}
+
+impl Drop for SecurityDescriptor {
+    fn drop(&mut self) {
+        // Nothing actionable on failure.
+        let _ = unsafe { LocalFree(HLOCAL(self.0 .0)) };
+    }
 }
 
 pub(crate) fn build_command_line(command_path: &str, args: &[String]) -> String {

@@ -1,0 +1,10 @@
+flowchart TD
+    Start["Message Read Requested"] --> Choice{{"Which Read Path?"}}
+    Choice -->|"Direct Get"| Direct["DirectGetBuilder"]
+    Choice -->|"Raw Message"| Raw["RawMessageBuilder"]
+    Direct --> Replica["Replica-Aware Direct API"]
+    Replica --> DirectDecode["StreamMessage Or StreamValue"]
+    Raw --> Leader["Stream Leader API"]
+    Leader --> RawDecode["Decode Base64 Payload And Headers"]
+    DirectDecode --> Result["Return Message Or Typed Error"]
+    RawDecode --> Result

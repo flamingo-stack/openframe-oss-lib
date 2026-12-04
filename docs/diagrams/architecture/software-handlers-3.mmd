@@ -1,0 +1,10 @@
+flowchart TD
+    Start["Reconciliation starts"] --> LoadFleet["Load complete Fleet title list"]
+    LoadFleet --> LoadExisting["Load existing device software rows"]
+    LoadExisting --> Compare["Compare by software title ID"]
+    Compare --> Changed["Collect changed or new rows"]
+    Compare --> Stale["Collect unreported rows for deletion"]
+    Changed --> Persist["Save changed rows"]
+    Stale --> Persist
+    Persist --> Notify["Notify affected titles and CVEs"]
+    Notify --> Finish["Reconciliation complete"]

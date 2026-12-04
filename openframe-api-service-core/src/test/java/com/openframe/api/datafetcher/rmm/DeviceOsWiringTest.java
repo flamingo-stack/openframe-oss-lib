@@ -6,17 +6,23 @@ import com.openframe.api.mapper.DeviceOsResponseMapper;
 import com.openframe.api.mapper.GraphQLDeviceMapper;
 import com.openframe.api.mapper.OsUpdateGraphQLMapper;
 import com.openframe.api.mapper.OsUpdateResponseMapper;
+import com.openframe.api.mapper.OsVersionResponseMapper;
+import com.openframe.api.service.rmm.osupdate.OsVersionService;
+import com.openframe.api.service.rmm.osupdate.release.WindowsEditionGroupResolver;
+import com.openframe.api.service.rmm.osupdate.release.WindowsReleaseMatcher;
+import com.openframe.data.repository.rmm.osupdate.OsVersionBuildRepository;
 import com.openframe.api.service.device.DeviceService;
 import com.openframe.api.service.shared.CursorPageAssembler;
 import com.openframe.api.service.rmm.osupdate.DeviceOsPendingUpdateService;
 import com.openframe.api.service.rmm.osupdate.DeviceOsStateService;
 import com.openframe.api.service.rmm.osupdate.DeviceOsUpdateHistoryService;
-import com.openframe.api.service.rmm.osupdate.OsUpdateDeviceService;
+import com.openframe.api.service.rmm.osupdate.OsUpdateOnDeviceService;
 import com.openframe.api.service.rmm.osupdate.OsUpdateService;
 import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsPendingUpdateRepository;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsUpdateHistoryRepository;
+import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateRepository;
 import com.openframe.data.service.TenantIdProvider;
 import com.openframe.api.mapper.OsUpdatePolicyResponseMapper;
@@ -41,7 +47,9 @@ class DeviceOsWiringTest {
             .withBean(DeviceOsStateRepository.class, () -> mock(DeviceOsStateRepository.class))
             .withBean(DeviceOsPendingUpdateRepository.class, () -> mock(DeviceOsPendingUpdateRepository.class))
             .withBean(OsUpdateRepository.class, () -> mock(OsUpdateRepository.class))
+            .withBean(OsVersionBuildRepository.class, () -> mock(OsVersionBuildRepository.class))
             .withBean(DeviceOsUpdateHistoryRepository.class, () -> mock(DeviceOsUpdateHistoryRepository.class))
+            .withBean(OsUpdateOnDeviceRepository.class, () -> mock(OsUpdateOnDeviceRepository.class))
             .withBean(DeviceService.class, () -> mock(DeviceService.class))
             .withBean(TenantIdProvider.class, () -> mock(TenantIdProvider.class))
             .withBean(OsUpdatePolicyRepository.class, () -> mock(OsUpdatePolicyRepository.class))
@@ -49,10 +57,12 @@ class DeviceOsWiringTest {
             .withUserConfiguration(DeviceOsDataFetcher.class, DeviceOsStateService.class,
                     DeviceOsPendingUpdateService.class, DeviceOsUpdateHistoryService.class, CursorPageAssembler.class,
                     DeviceOsResponseMapper.class, DeviceOsGraphQLMapper.class,
-                    OsUpdateDataFetcher.class, OsUpdateService.class, OsUpdateDeviceService.class, OsUpdateResponseMapper.class,
+                    OsUpdateDataFetcher.class, OsUpdateService.class, OsUpdateOnDeviceService.class, OsUpdateResponseMapper.class,
                     OsUpdateGraphQLMapper.class, OsUpdateDeviceCountsDataLoader.class,
                     OsUpdatePolicyDataFetcher.class, OsUpdatePolicyService.class,
-                    OsUpdatePolicyValidator.class, OsUpdatePolicyDeviceChecker.class, OsUpdatePolicyResponseMapper.class);
+                    OsUpdatePolicyValidator.class, OsUpdatePolicyDeviceChecker.class, OsUpdatePolicyResponseMapper.class,
+                    OsVersionService.class, OsVersionResponseMapper.class, WindowsReleaseMatcher.class,
+                    WindowsEditionGroupResolver.class);
 
     @Test
     void osUpdateFlagAbsent_nothingOfTheReadSideRuns() {
@@ -66,7 +76,7 @@ class DeviceOsWiringTest {
                 .doesNotHaveBean(DeviceOsGraphQLMapper.class)
                 .doesNotHaveBean(OsUpdateDataFetcher.class)
                 .doesNotHaveBean(OsUpdateService.class)
-                .doesNotHaveBean(OsUpdateDeviceService.class)
+                .doesNotHaveBean(OsUpdateOnDeviceService.class)
                 .doesNotHaveBean(OsUpdateResponseMapper.class)
                 .doesNotHaveBean(OsUpdateGraphQLMapper.class)
                 .doesNotHaveBean(OsUpdateDeviceCountsDataLoader.class)
@@ -74,7 +84,8 @@ class DeviceOsWiringTest {
                 .doesNotHaveBean(OsUpdatePolicyService.class)
                 .doesNotHaveBean(OsUpdatePolicyValidator.class)
                 .doesNotHaveBean(OsUpdatePolicyDeviceChecker.class)
-                .doesNotHaveBean(OsUpdatePolicyResponseMapper.class));
+                .doesNotHaveBean(OsUpdatePolicyResponseMapper.class)
+                .doesNotHaveBean(OsVersionService.class));
     }
 
     @ParameterizedTest
@@ -90,7 +101,7 @@ class DeviceOsWiringTest {
                 .doesNotHaveBean(DeviceOsGraphQLMapper.class)
                 .doesNotHaveBean(OsUpdateDataFetcher.class)
                 .doesNotHaveBean(OsUpdateService.class)
-                .doesNotHaveBean(OsUpdateDeviceService.class)
+                .doesNotHaveBean(OsUpdateOnDeviceService.class)
                 .doesNotHaveBean(OsUpdateResponseMapper.class)
                 .doesNotHaveBean(OsUpdateGraphQLMapper.class)
                 .doesNotHaveBean(OsUpdateDeviceCountsDataLoader.class)
@@ -98,7 +109,8 @@ class DeviceOsWiringTest {
                 .doesNotHaveBean(OsUpdatePolicyService.class)
                 .doesNotHaveBean(OsUpdatePolicyValidator.class)
                 .doesNotHaveBean(OsUpdatePolicyDeviceChecker.class)
-                .doesNotHaveBean(OsUpdatePolicyResponseMapper.class));
+                .doesNotHaveBean(OsUpdatePolicyResponseMapper.class)
+                .doesNotHaveBean(OsVersionService.class));
     }
 
     @Test
@@ -114,7 +126,7 @@ class DeviceOsWiringTest {
                 .hasSingleBean(DeviceOsGraphQLMapper.class)
                 .hasSingleBean(OsUpdateDataFetcher.class)
                 .hasSingleBean(OsUpdateService.class)
-                .hasSingleBean(OsUpdateDeviceService.class)
+                .hasSingleBean(OsUpdateOnDeviceService.class)
                 .hasSingleBean(OsUpdateResponseMapper.class)
                 .hasSingleBean(OsUpdateGraphQLMapper.class)
                 .hasSingleBean(OsUpdateDeviceCountsDataLoader.class)
@@ -122,7 +134,8 @@ class DeviceOsWiringTest {
                 .hasSingleBean(OsUpdatePolicyService.class)
                 .hasSingleBean(OsUpdatePolicyValidator.class)
                 .hasSingleBean(OsUpdatePolicyDeviceChecker.class)
-                .hasSingleBean(OsUpdatePolicyResponseMapper.class));
+                .hasSingleBean(OsUpdatePolicyResponseMapper.class)
+                .hasSingleBean(OsVersionService.class));
     }
 
     @Test
@@ -133,6 +146,7 @@ class DeviceOsWiringTest {
                 .hasBean("apiDeviceOsPendingUpdateService")
                 .hasBean("apiDeviceOsUpdateHistoryService")
                 .hasBean("apiOsUpdateService")
+                .hasBean("apiOsUpdateOnDeviceService")
                 .hasBean("apiCursorPageAssembler"));
     }
 }

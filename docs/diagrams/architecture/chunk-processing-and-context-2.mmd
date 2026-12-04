@@ -1,0 +1,13 @@
+flowchart TD
+    Start["Raw Unknown Chunk"] --> Decode["Decode Through Bound Thread"]
+    Decode --> HasEntry{{"Entry Has Chunks?"}}
+    HasEntry -->|"No"| Drop["Drop Entry"]
+    HasEntry -->|"Yes"| Own["Classify Own Direct Echoes"]
+    Own --> Transform["Remove Own Echoes and Name Other Messages"]
+    Transform --> Apply["Apply Entry to Thread"]
+    Apply --> Scan["Scan Original Entry for Observers"]
+    Scan --> Approval{{"Approval Request and Debug Enabled?"}}
+    Approval -->|"Yes"| Inspect["Log Resulting Message Parts"]
+    Approval -->|"No"| Finish["Finish"]
+    Inspect --> Finish
+    Drop --> Finish

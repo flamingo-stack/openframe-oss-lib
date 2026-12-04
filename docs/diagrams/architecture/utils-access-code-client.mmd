@@ -1,0 +1,7 @@
+flowchart LR
+    Caller["Registration or onboarding caller"] --> Client["Utils Access Code Client"]
+    Config["AccessCodeEndpoints"] --> Client
+    Client --> Validate["Validation endpoint"]
+    Client --> Consume["Consumption endpoint"]
+    Client --> CohortTypes["Access-code cohort response types"]
+    Client --> ErrorHelper["Shared API error formatter"]

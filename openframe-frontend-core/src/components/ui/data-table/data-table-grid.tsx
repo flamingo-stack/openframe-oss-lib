@@ -52,6 +52,8 @@ export interface GridColumn {
   /** The table's last column when it has settings: its header cell holds the gear that opens the settings menu. */
   settings: boolean;
   align?: 'left' | 'center' | 'right';
+  /** Its cells have a second line (`meta.gridSecondLine`): its loading bars are two. */
+  secondLine?: boolean;
 }
 
 export interface GridLayout {
@@ -63,6 +65,12 @@ export interface GridLayout {
   pinnedLeft: number;
   pinnedRight: number;
 }
+
+/**
+ * Every row's height in px, header and body, one line or two: a two-line cell (`text-h4` over `text-h6`, 44px) fits
+ * inside it, and so does every tag and control sized for the grid.
+ */
+export const GRID_ROW_HEIGHT = 48;
 
 /**
  * The filler is not a table column: it is the free width of a table that has no data column to give it to (selection
@@ -155,6 +163,7 @@ export function buildGridLayout<T>(
       grow: false,
       settings: false,
       align: meta?.align,
+      secondLine: meta?.gridSecondLine,
     };
     (kind === 'select' ? select : kind === 'action' ? action : designed).push(entry);
   }
@@ -270,10 +279,16 @@ export const GRID_VIEWPORT_WIDTH_VAR = '--dt-viewport-w';
 export const GRID_SUB_ROW_CLASS =
   'sticky left-0 z-[3] w-0 min-w-[min(100%,var(--dt-viewport-w,100%))] overflow-x-clip break-words';
 
-/** A grid cell's box: 48px, its dividers, its fill, and its pin. The content goes inside. */
+/**
+ * A grid cell's box: 48px (`GRID_ROW_HEIGHT`), its dividers, its fill, and its pin. The content goes inside.
+ */
 export function gridCellClass(column: GridColumn, section: 'header' | 'body'): string {
   return cn(
-    'flex h-12 items-center border-b border-ods-border',
+    // `isolate`: a cell is its own stacking context, so nothing drawn inside it (an input at `z-10`, a badge, a
+    // control's icon) can climb over the table's own layers listed above: a cell that scrolls stays under the pinned
+    // cells, the gradients, the sub-rows and the header. The People Hub roster's picker (`relative z-10`) painted over
+    // the pinned Employee column. Menus and popovers are portalled, so this holds nothing a cell means to escape.
+    'isolate flex h-12 items-center border-b border-ods-border',
     section === 'header'
       ? 'bg-ods-bg transition-colors duration-200'
       : 'bg-ods-card transition-colors group-hover/gridrow:bg-ods-bg-hover',

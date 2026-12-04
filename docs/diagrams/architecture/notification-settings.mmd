@@ -1,0 +1,13 @@
+flowchart LR
+    Caller["Settings Request"] --> Query["Tenant scope plus user ID"]
+    Query --> Upsert["MongoDB upsert"]
+    Upsert --> Existing{{"Existing settings row?"}}
+    Existing -->|"Yes"| Update["Update enabled and updatedAt"]
+    Existing -->|"No"| Insert["Insert row with createdAt"]
+    Caller --> Groups{{"Muted groups supplied?"}}
+    Groups -->|"Yes"| SetGroups["Set mutedGroups"]
+    Groups -->|"No"| Preserve["Preserve stored mutedGroups"]
+    SetGroups --> Update
+    SetGroups --> Insert
+    Preserve --> Update
+    Preserve --> Insert

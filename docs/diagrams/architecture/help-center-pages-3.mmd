@@ -1,0 +1,12 @@
+flowchart LR
+    Projection["TrustCenterPublic"] --> Visibility["Visible section selection"]
+    Visibility --> Compliance["Compliance"]
+    Visibility --> Controls["Controls search"]
+    Visibility --> Documents["Documents"]
+    Visibility --> Subprocessors["Subprocessors"]
+    Visibility --> AI["AI and data use"]
+    Visibility --> Contact["Contact"]
+    Visibility --> FAQ["FAQ"]
+    Documents --> Request["Document request modal"]
+    Sections["Sticky section navigation"] --> Visibility
+    Sections --> Hash["URL hash and scroll spy"]

@@ -73,8 +73,10 @@ export {
   joinStatusFilterValue,
   MANAGED_STATUSES,
   mergeStatusFacets,
+  offersManagedStatus,
   splitStatusFilterValue,
   toUiDeviceStatus,
+  TRASH_STATUSES,
 } from './device-statuses';
 export { DeviceTagsFilterButton } from './device-tags-filter-button';
 export { renderDeviceTypeIcon } from './device-type-icon';

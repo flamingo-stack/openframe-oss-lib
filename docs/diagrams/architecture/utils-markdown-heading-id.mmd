@@ -1,0 +1,9 @@
+flowchart LR
+    Source["Markdown Source"] --> Scanner["scanHeadings"]
+    Source --> Slugger["slugifyHeadingText"]
+    Scanner --> HeadingRecords["Scanned Heading Records"]
+    HeadingRecords --> IdMap["Renderer ID Map"]
+    Slugger --> Deduper["createHeadingIdDeduper"]
+    IdMap --> Rendered["Rendered Heading Anchors"]
+    Deduper --> Rendered
+    Rendered --> Navigation["Deep Links and Scroll Spy"]

@@ -1,0 +1,9 @@
+flowchart LR
+    Transport["NATS Or Streaming Transport"] --> Wire["Message Wire Parts"]
+    History["GraphQL Message History"] --> Wire
+    Wire --> Types["Chat Types Message"]
+    Types --> Normalize["Protocol And History Decoders"]
+    Normalize --> State["Chat Reducer And Thread State"]
+    State --> Cards["Message Rows And Cards"]
+    Cards --> Actions["Chat Message Actions"]
+    Actions --> Transport

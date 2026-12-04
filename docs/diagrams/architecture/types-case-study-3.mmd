@@ -1,0 +1,10 @@
+flowchart TD
+    FilterState["Case Study Filters"] --> ListRequest["List Request"]
+    ListRequest --> ListResponse["Case Study List Response"]
+    ListResponse --> CaseStudyRows["Case Study Records"]
+    CaseStudyRows --> CardProjection["Case Study Card Data"]
+    CaseStudyRows --> DetailView["Case Study Detail View"]
+    DetailView --> EditForm["Create Or Update Form"]
+    EditForm --> WritePayload["Create Or Update Data"]
+    WritePayload --> StoredRecord["Persisted Case Study"]
+    StoredRecord --> ListRequest

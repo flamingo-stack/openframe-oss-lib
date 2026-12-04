@@ -1,0 +1,6 @@
+flowchart TD
+    Request["TMCG Request"] --> Response["Response Envelope"]
+    Response --> Success{{"Successful response?"}}
+    Success -->|"Yes"| Collection["Members payload or member payload"]
+    Success -->|"No"| Error["Optional error message"]
+    Collection --> Grid["Grid or detail presentation"]

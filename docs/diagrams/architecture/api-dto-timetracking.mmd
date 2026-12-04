@@ -1,0 +1,10 @@
+flowchart LR
+    Client["API Client"] --> Boundary["API Boundary"]
+    Boundary --> Validation["Bean Validation"]
+    Validation --> Inputs["Time-Tracking Input DTOs"]
+    Inputs --> Fetcher["TimeEntryDataFetcher"]
+    Fetcher --> Service["Time-Tracking Service"]
+    Service --> Repository["Time-Tracking Repository"]
+    Repository --> Storage["Time-Entry Storage"]
+    Inputs --> DateFilter["Date Range Filter"]
+    DateFilter --> Fetcher

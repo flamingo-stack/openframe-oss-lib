@@ -16,7 +16,7 @@ const statusBadgeVariants = cva(
   {
     variants: {
       // Two densities, not one style at two paddings. Both are the ODS h5
-      // label treatment (Azeret Mono 500, uppercase, -0.02em); they differ in
+      // label treatment (Red Hat Display 500, uppercase, -0.02em); they differ in
       // scale. Putting BOTH on `text-h5` is what regressed the stamp: at
       // 14/20 on desktop every inline badge grew ~40% and its box doubled,
       // because the caption line-height replaced `leading-none`.

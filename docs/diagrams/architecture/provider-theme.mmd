@@ -1,0 +1,10 @@
+flowchart TD
+    App["Consumer Application"] --> Standard["ThemeProvider"]
+    App --> Dynamic["DynamicThemeProvider"]
+    Standard --> NextThemes["next-themes"]
+    NextThemes --> Html["HTML data-theme attribute"]
+    NextThemes --> Storage["localStorage: ods-theme"]
+    Dynamic --> DynamicHook["useDynamicTheming"]
+    DynamicHook --> DynamicContext["DynamicThemeContext"]
+    DynamicContext --> DynamicConsumer["useDynamicTheme consumer"]
+    Html --> Css["ODS color primitives"]

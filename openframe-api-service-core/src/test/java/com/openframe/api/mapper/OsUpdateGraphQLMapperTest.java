@@ -1,16 +1,22 @@
 package com.openframe.api.mapper;
 
+import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceFilter;
+import com.openframe.data.document.rmm.osupdate.OsUpdateOnDeviceStatus;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceFilterInput;
 import com.openframe.api.dto.GenericConnection;
 import com.openframe.api.dto.GenericEdge;
 import com.openframe.api.dto.GenericQueryResult;
-import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateOnDeviceResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceScope;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateFilterInput;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateSeverityFilter;
 import com.openframe.api.dto.shared.CursorCodec;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.PageInfo;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdateClassification;
+import com.openframe.data.document.rmm.osupdate.OsUpdateSeverity;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateFilter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -37,11 +43,16 @@ class OsUpdateGraphQLMapperTest {
         OsUpdateFilterInput input = OsUpdateFilterInput.builder()
                 .platform(OsPlatform.WINDOWS)
                 .classifications(List.of(OsUpdateClassification.SECURITY))
+                .severities(List.of(OsUpdateSeverityFilter.CRITICAL, OsUpdateSeverityFilter.NONE,
+                        OsUpdateSeverityFilter.IMPORTANT, OsUpdateSeverityFilter.MODERATE, OsUpdateSeverityFilter.LOW))
                 .search("KB5051987")
                 .build();
         OsUpdateFilter expected = OsUpdateFilter.builder()
                 .platform(OsPlatform.WINDOWS)
                 .classifications(List.of(OsUpdateClassification.SECURITY))
+                .severities(List.of(OsUpdateSeverity.CRITICAL, OsUpdateSeverity.IMPORTANT, OsUpdateSeverity.MODERATE,
+                        OsUpdateSeverity.LOW))
+                .withoutSeverity(true)
                 .search("KB5051987")
                 .build();
 
@@ -50,6 +61,33 @@ class OsUpdateGraphQLMapperTest {
 
         // verifications
         assertThat(osUpdateFilter).isEqualTo(expected);
+    }
+
+    @Test
+    void toOsUpdateFilter_inputWithoutSeverities_noSeverityAskedFor() {
+        // setup
+        OsUpdateFilterInput input = OsUpdateFilterInput.builder().search("KB5051987").build();
+
+        // execution
+        OsUpdateFilter osUpdateFilter = mapper.toOsUpdateFilter(input);
+
+        // verifications
+        assertThat(osUpdateFilter.getSeverities()).isEmpty();
+        assertThat(osUpdateFilter.isWithoutSeverity()).isFalse();
+    }
+
+    @Test
+    void toOsUpdateFilter_onlyNone_theUpdatesWithoutASeverityAndNoStoredSeverity() {
+        // setup
+        OsUpdateFilterInput input =
+                OsUpdateFilterInput.builder().severities(List.of(OsUpdateSeverityFilter.NONE)).build();
+
+        // execution
+        OsUpdateFilter osUpdateFilter = mapper.toOsUpdateFilter(input);
+
+        // verifications
+        assertThat(osUpdateFilter.getSeverities()).isEmpty();
+        assertThat(osUpdateFilter.isWithoutSeverity()).isTrue();
     }
 
     @Test
@@ -64,29 +102,36 @@ class OsUpdateGraphQLMapperTest {
     }
 
     @Test
-    void toOrganizationIds_inputWithOrganizations_thoseOrganizations() {
+    void toOsUpdateDeviceScope_inputWithOrganizations_scopeOfThoseOrganizations() {
         // setup
-        OsUpdateFilterInput input = OsUpdateFilterInput.builder().organizationIds(List.of("org-1")).build();
+        List<String> organizationIds = List.of("org-1");
+        OsUpdateFilterInput input = OsUpdateFilterInput.builder().organizationIds(organizationIds).build();
+        OsUpdateDeviceScope expected = new OsUpdateDeviceScope(organizationIds);
 
         // execution
-        List<String> organizationIds = mapper.toOrganizationIds(input);
+        OsUpdateDeviceScope osUpdateDeviceScope = mapper.toOsUpdateDeviceScope(input);
 
         // verifications
-        assertThat(organizationIds).containsExactly("org-1");
+        assertThat(osUpdateDeviceScope).isEqualTo(expected);
     }
 
     @Test
-    void toOrganizationIds_noInputOrNoOrganizations_empty() {
+    void toOsUpdateDeviceScope_noInputOrNoOrganizations_everyDevice() {
         // setup
+        List<String> noOrganization = List.of();
         OsUpdateFilterInput withoutOrganizations = OsUpdateFilterInput.builder().search("KB").build();
+        OsUpdateFilterInput withEmptyOrganizations =
+                OsUpdateFilterInput.builder().organizationIds(noOrganization).build();
 
         // execution
-        List<String> ofNoInput = mapper.toOrganizationIds(null);
-        List<String> ofNoOrganizations = mapper.toOrganizationIds(withoutOrganizations);
+        OsUpdateDeviceScope ofNoInput = mapper.toOsUpdateDeviceScope(null);
+        OsUpdateDeviceScope ofNoOrganizations = mapper.toOsUpdateDeviceScope(withoutOrganizations);
+        OsUpdateDeviceScope ofEmptyOrganizations = mapper.toOsUpdateDeviceScope(withEmptyOrganizations);
 
         // verifications
-        assertThat(ofNoInput).isEmpty();
-        assertThat(ofNoOrganizations).isEmpty();
+        assertThat(ofNoInput).isSameAs(OsUpdateDeviceScope.EVERY_DEVICE);
+        assertThat(ofNoOrganizations).isSameAs(OsUpdateDeviceScope.EVERY_DEVICE);
+        assertThat(ofEmptyOrganizations).isSameAs(OsUpdateDeviceScope.EVERY_DEVICE);
     }
 
     @Test
@@ -140,15 +185,15 @@ class OsUpdateGraphQLMapperTest {
     @Test
     void toDeviceConnection_page_oneEdgePerDeviceWithItsCursorAndThePageInfoOfThePage() {
         // setup
-        OsUpdateDeviceResponse first = OsUpdateDeviceResponse.builder().machineId("machine-1").cursor("cursor-1").build();
-        OsUpdateDeviceResponse second = OsUpdateDeviceResponse.builder().machineId("machine-2").cursor("cursor-2").build();
-        GenericQueryResult<OsUpdateDeviceResponse> devices = GenericQueryResult.<OsUpdateDeviceResponse>builder()
+        OsUpdateOnDeviceResponse first = OsUpdateOnDeviceResponse.builder().machineId("machine-1").cursor("cursor-1").build();
+        OsUpdateOnDeviceResponse second = OsUpdateOnDeviceResponse.builder().machineId("machine-2").cursor("cursor-2").build();
+        GenericQueryResult<OsUpdateOnDeviceResponse> devices = GenericQueryResult.<OsUpdateOnDeviceResponse>builder()
                 .items(List.of(first, second))
                 .pageInfo(pageInfo)
                 .build();
 
         // execution
-        GenericConnection<GenericEdge<OsUpdateDeviceResponse>> connection = mapper.toDeviceConnection(devices);
+        GenericConnection<GenericEdge<OsUpdateOnDeviceResponse>> connection = mapper.toDeviceConnection(devices);
 
         // verifications
         assertThat(connection.getEdges())
@@ -160,15 +205,46 @@ class OsUpdateGraphQLMapperTest {
     @Test
     void toDeviceConnection_emptyPage_noEdges() {
         // setup
-        GenericQueryResult<OsUpdateDeviceResponse> devices = GenericQueryResult.<OsUpdateDeviceResponse>builder()
+        GenericQueryResult<OsUpdateOnDeviceResponse> devices = GenericQueryResult.<OsUpdateOnDeviceResponse>builder()
                 .items(List.of())
                 .pageInfo(pageInfo)
                 .build();
 
         // execution
-        GenericConnection<GenericEdge<OsUpdateDeviceResponse>> connection = mapper.toDeviceConnection(devices);
+        GenericConnection<GenericEdge<OsUpdateOnDeviceResponse>> connection = mapper.toDeviceConnection(devices);
 
         // verifications
         assertThat(connection.getEdges()).isEmpty();
+    }
+
+    @Test
+    void toOsUpdateDeviceFilter_statusesAndOrganizations_bothKept() {
+        // setup
+        OsUpdateDeviceFilterInput filterInput = OsUpdateDeviceFilterInput.builder()
+                .statuses(List.of(OsUpdateOnDeviceStatus.FAILED, OsUpdateOnDeviceStatus.RESTART_PENDING))
+                .organizationIds(List.of("org-1"))
+                .build();
+        OsUpdateDeviceFilter expected = OsUpdateDeviceFilter.builder()
+                .statuses(List.of(OsUpdateOnDeviceStatus.FAILED, OsUpdateOnDeviceStatus.RESTART_PENDING))
+                .organizationIds(List.of("org-1"))
+                .build();
+
+        // execution
+        OsUpdateDeviceFilter osUpdateDeviceFilter = mapper.toOsUpdateDeviceFilter(filterInput);
+
+        // verifications
+        assertThat(osUpdateDeviceFilter).isEqualTo(expected);
+    }
+
+    @Test
+    void toOsUpdateDeviceFilter_noFilter_everyDeviceOfTheUpdate() {
+        // setup
+        OsUpdateDeviceFilterInput noFilter = null;
+
+        // execution
+        OsUpdateDeviceFilter osUpdateDeviceFilter = mapper.toOsUpdateDeviceFilter(noFilter);
+
+        // verifications
+        assertThat(osUpdateDeviceFilter).isSameAs(OsUpdateDeviceFilter.NONE);
     }
 }

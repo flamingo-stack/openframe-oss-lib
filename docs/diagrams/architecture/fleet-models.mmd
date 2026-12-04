@@ -1,0 +1,11 @@
+flowchart LR
+    Source["Fleet change event"] --> Deserialize["Event deserializer"]
+    Deserialize --> ActivityMessage["ActivityMessage"]
+    Deserialize --> HostActivityMessage["HostActivityMessage"]
+    ActivityMessage --> Activity["Activity payload"]
+    HostActivityMessage --> HostActivity["HostActivity payload"]
+    HostActivity --> HostLink["Host and activity identifiers"]
+    PolicyEvent["Policy membership event"] --> PolicyMembership["PolicyMembership"]
+    ActivityMessage --> Handler["Stream message handler"]
+    HostActivityMessage --> Handler
+    PolicyMembership --> Handler

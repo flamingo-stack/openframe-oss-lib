@@ -7,11 +7,15 @@
 
   /* Font Families */
   --font-family-heading:
-    'Azeret Mono', 'Azeret Mono Fallback', 'SF Mono', Monaco, Inconsolata, 'Roboto Mono', Consolas, 'Courier New',
-    monospace;
+    'Red Hat Display', 'Red Hat Display Fallback', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
+    'Helvetica Neue', Arial, sans-serif;
   --font-family-body:
     'DM Sans', 'DM Sans Fallback', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
     sans-serif;
+  /* Code, commands, ids, paths: a real monospace, never the heading face */
+  --font-family-mono:
+    'Azeret Mono', 'Azeret Mono Fallback', 'SF Mono', Monaco, Inconsolata, 'Roboto Mono', Consolas, 'Courier New',
+    monospace;
 
   /* Font Weights */
   --font-weight-medium: 500;
@@ -23,11 +27,11 @@
   /* Sizes come from --font-size-h* responsive vars      */
   /* =================================================== */
 
-  /* h1 - title: Azeret Mono semibold */
+  /* h1 - title: Red Hat Display semibold */
   --font-h1-family: var(--font-family-heading);
   --font-h1-weight: var(--font-weight-semibold);
 
-  /* h2 - sub-title: Azeret Mono semibold */
+  /* h2 - sub-title: Red Hat Display semibold */
   --font-h2-family: var(--font-family-heading);
   --font-h2-weight: var(--font-weight-semibold);
 
@@ -39,7 +43,7 @@
   --font-h4-family: var(--font-family-body);
   --font-h4-weight: var(--font-weight-medium);
 
-  /* h5 - title captions: Azeret Mono semibold UPPERCASE */
+  /* h5 - title captions: Red Hat Display UPPERCASE */
   --font-h5-family: var(--font-family-heading);
   --font-h5-weight: var(--font-weight-medium);
 

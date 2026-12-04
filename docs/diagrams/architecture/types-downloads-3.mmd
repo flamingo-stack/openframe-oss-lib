@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Host as Download page host
+    participant Route as Public downloads route
+    participant Types as Types Downloads contract
+    participant Visitor as Visitor
+    Host->>Route: Request /api/downloads
+    Route-->>Host: DownloadsPublic
+    Host->>Types: Interpret desktop and mobile fields
+    Types-->>Host: Shared labels and discriminants
+    Visitor->>Host: Select installer or copy command
+    Host-->>Types: Create DownloadActionEvent shape
+    Host-->>Visitor: Start download or copy command

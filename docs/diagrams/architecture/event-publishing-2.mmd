@@ -1,0 +1,18 @@
+sequenceDiagram
+    participant Caller as "Application caller"
+    participant Repo as "Spring Data repository"
+    participant Interceptor as "Publishing interceptor"
+    participant Tx as "Mongo transaction runner"
+    participant Mongo as "MongoDB"
+    participant Transport as "Outbox transport"
+
+    Caller->>Repo: Save or delete aggregate
+    Repo->>Interceptor: Intercept repository write
+    Interceptor->>Tx: Start required transaction
+    Tx->>Mongo: Write aggregate document
+    Tx->>Mongo: Insert event_outbox row
+    Mongo-->>Tx: Commit result
+    Tx-->>Interceptor: Return document or result
+    Interceptor-->>Caller: Return repository result
+    Transport->>Mongo: Read committed outbox row
+    Transport->>Transport: Route by aggregate type

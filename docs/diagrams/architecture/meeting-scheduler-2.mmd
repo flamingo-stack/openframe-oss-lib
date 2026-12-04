@@ -1,0 +1,12 @@
+stateDiagram-v2
+    [*] --> Slot
+    Slot --> Details: slot-first selects a time
+    Details --> Slot: back or slot taken
+    Details --> Confirmed: booking accepted
+    Slot --> Confirmed: details-first slot submits frozen details
+    Slot --> Details: modal Continue
+    Details --> Details: validation error in details-first
+    Confirmed --> Slot: book another
+    Slot --> Unavailable: load or capability failure
+    Details --> Unavailable: unrecoverable flow failure
+    Unavailable --> [*]

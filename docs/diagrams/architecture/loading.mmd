@@ -1,0 +1,11 @@
+flowchart TD
+    Consumer["Feature or page"] --> Region["LoadingRegion"]
+    Region --> Scope["Loading scope state"]
+    Region --> Status["LoadingStatus announcement"]
+    Region --> SurfaceTree["Skeleton surface tree"]
+    SurfaceTree --> Unified["UnifiedSkeleton"]
+    Unified --> Text["Text skeletons"]
+    Unified --> Interactive["Interactive presets"]
+    Unified --> Media["Media presets"]
+    Unified --> Styles["Shared ODS and component styles"]
+    Scope --> Policy["Suppress nested announcements"]

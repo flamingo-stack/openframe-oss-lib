@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Admin as "Cohort Administrator"
+    participant Client as "Frontend Client"
+    participant Service as "Cohort Service"
+    participant Store as "Cohort And Waitlist Store"
+    Admin->>Client: Enter cohort details
+    Client->>Service: Submit CreateAccessCodeCohort
+    Service->>Store: Create cohort and audit fields
+    Store-->>Service: Return AccessCodeCohort
+    Service-->>Client: Return AccessCodeCohort
+    Service->>Store: Generate AccessCode for eligible waitlist entry
+    Store-->>Service: Persist code association

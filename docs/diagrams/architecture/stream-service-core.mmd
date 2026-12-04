@@ -1,0 +1,16 @@
+flowchart LR
+    Kafka[\"Kafka and Debezium Events\"] --> Listener[\"Kafka Listener\"]
+    Listener --> Deserializers[\"Event Deserializers\"]
+    Deserializers --> Enrichment[\"Enrichment Services\"]
+    Enrichment --> Mapping[\"Event Mapping\"]
+    Mapping --> Handlers[\"Message Handlers\"]
+    Handlers --> KafkaOut[\"Kafka Destinations\"]
+    Handlers --> Loki[\"Loki Event Storage\"]
+    Handlers --> Rmm[\"RMM Handlers\"]
+    Handlers --> Software[\"Software Handlers\"]
+    Models[\"Fleet Models\"] --> Deserializers
+    Models --> Enrichment
+    Config[\"Kafka Config\"] --> Listener
+    Config --> KafkaOut
+    Util[\"Util\"] --> Deserializers
+    Util --> Handlers

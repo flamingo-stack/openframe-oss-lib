@@ -1,0 +1,11 @@
+flowchart TD
+    Source["Vanta data"] --> Safe["Public-safe projection"]
+    Safe --> Payload["TrustCenterPublic"]
+    Payload --> Freshness["Client freshness evaluation"]
+    Payload --> Sections["Visible section selection"]
+    Payload --> Documents["Document URL resolution"]
+    Payload --> Summary["Framework summary"]
+    Freshness --> Claim["Monitoring claim"]
+    Sections --> Render["Page and PDF sections"]
+    Documents --> Render
+    Summary --> Render

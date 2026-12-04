@@ -1,0 +1,12 @@
+flowchart TD
+    Contracts["Repository Contracts"] --> ApiKey["Base API Key Repository"]
+    Contracts --> Tenant["Base Tenant Repository"]
+    Contracts --> Tool["Base Integrated Tool Repository"]
+    Contracts --> User["Base User Repository"]
+    TenantContext["Default Tenant ID Provider"] --> TenantAware["Tenant-Aware Implementations"]
+    PackageApi["Package Catalog Repository Custom"] --> PackageImpl["Package Catalog Repository Implementation"]
+    PackageImpl --> Scoring["Relevance Scoring"]
+    PackageImpl --> Ordering["Stable Ordering"]
+    PackageImpl --> Cursor["Cursor Pagination"]
+    PackageImpl --> MongoTemplate["MongoTemplate"]
+    MongoTemplate --> MongoDB["MongoDB"]

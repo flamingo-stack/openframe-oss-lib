@@ -1,0 +1,8 @@
+flowchart TD
+    Start["Actual and minimum versions"] --> ActualCheck{"Actual version has text?"}
+    ActualCheck -->|"No"| FalseResult["Return false"]
+    ActualCheck -->|"Yes"| MinimumCheck{"Minimum version has text?"}
+    MinimumCheck -->|"No"| TrueResult["Return true"]
+    MinimumCheck -->|"Yes"| Split["Split versions into dotted parts"]
+    Split --> Compare["Compare numeric prefixes"]
+    Compare --> Result["Return actual greater than or equal to minimum"]

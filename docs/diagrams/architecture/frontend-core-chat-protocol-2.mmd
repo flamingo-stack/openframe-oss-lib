@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Host as "Chat Host"
+    participant Server as "Chat Server"
+    participant Decoder as "UI Chunk Decoder"
+    participant Reducer as "Message Reducer"
+
+    Host->>Server: Send message or approval
+    Server-->>Host: SSE start
+    Server-->>Decoder: text and tool chunks
+    Decoder->>Reducer: Validated UiChunk values
+    Reducer-->>Host: Updated ChatMessage list
+    Server-->>Host: finish or abort
+    Server-->>Host: data DONE
+    Host->>Reducer: Close open state if transport was cut

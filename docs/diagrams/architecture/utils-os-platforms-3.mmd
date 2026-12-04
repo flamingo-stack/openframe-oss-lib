@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Consumer as UI Consumer
+    participant Registry as OS_PLATFORMS
+    participant PlatformOption as OSPlatformOption
+    participant Icon as SVG Icon Component
+    Consumer->>Registry: Read supported options
+    Registry-->>Consumer: Return ordered platform metadata
+    Consumer->>PlatformOption: Select by id
+    PlatformOption-->>Consumer: Return name and icon reference
+    Consumer->>Icon: Render with SVG properties
+    Icon-->>Consumer: Render platform icon
