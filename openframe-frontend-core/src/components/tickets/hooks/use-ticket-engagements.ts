@@ -14,20 +14,14 @@
  * guessing ticket ids.
  */
 
-import { type Query, useQuery } from '@tanstack/react-query';
+import { type Query, type QueryClient, type QueryKey, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRequiredChatRuntime } from '../../../contexts/chat-runtime-context';
 import { embedAuthedFetch } from '../../../utils/embed-authed-fetch';
 import { useChatIdentity } from '../../chat/hooks/use-chat-identity';
 
 const LIST_ENGAGEMENTS_ENDPOINT = '/api/chat/agent/list-engagements';
-// The hub signs a ticket's files on each read, under a short budget, and keeps no link it failed to sign. A file it
-// could not sign in time comes without a link, and the drawer can neither show nor download it. Nothing else reads the
-// timeline again while the drawer is open, so such a read is followed by a few more, each after a longer wait. A file
-// that never gets a link costs those three reads each time the drawer opens.
 const RELINK_DELAYS_MS = [2_000, 4_000, 8_000];
 
-// Kept on the query, not the component: every drawer showing the ticket shares it, and only results the query keeps
-// move it, never a read that a newer one replaced.
 interface RelinkBudget {
   /** Each file seen without a link, and whether a read brought its link since. */
   files: Map<string, boolean>;
@@ -42,16 +36,25 @@ function unlinkedFiles(engagements: readonly TicketEngagement[] | undefined): Se
   );
 }
 
-// Failed reads count as results too, so a run of errors cannot keep the re-reads going. A file starts the re-reads over
-// when it first comes without a link, and when it loses its link again after a run is over: never during a run, so a
-// file that keeps losing and getting its link cannot extend one.
+function resultCount(query: Query<TicketEngagement[], Error>): number {
+  return query.state.dataUpdateCount + query.state.errorUpdateCount;
+}
+
+/**
+ * The hub signs a ticket's files on each read, within a short budget, so a file can come without its link. Such a read
+ * is followed by up to three more, 2, 4 and 8 s apart, until one brings every link.
+ *
+ * - The count belongs to the query, so every drawer on the ticket shares it. Failed reads count; replaced reads do not.
+ * - A file starts the count over when it first comes without a link, or loses it again after a run is over.
+ * - A read during a run is not retried ({@link relinking}), so a run sends at most three requests.
+ */
 function relinkInterval(query: Query<TicketEngagement[], Error>): number | false {
   const unlinked = unlinkedFiles(query.state.data);
   if (unlinked.size === 0) {
     relinkBudgets.delete(query);
     return false;
   }
-  const results = query.state.dataUpdateCount + query.state.errorUpdateCount;
+  const results = resultCount(query);
   const budget = relinkBudgets.get(query) ?? { files: new Map<string, boolean>(), since: results };
   const runOver = results - budget.since > RELINK_DELAYS_MS.length;
   const startsOver = [...unlinked].some(file => {
@@ -63,6 +66,20 @@ function relinkInterval(query: Query<TicketEngagement[], Error>): number | false
   if (startsOver) budget.since = results;
   relinkBudgets.set(query, budget);
   return RELINK_DELAYS_MS[results - budget.since] ?? false;
+}
+
+/** Whether a read of the timeline now belongs to a run of re-reads that is not over. */
+function relinking(query: Query<TicketEngagement[], Error>): boolean {
+  const budget = relinkBudgets.get(query);
+  return budget !== undefined && resultCount(query) - budget.since < RELINK_DELAYS_MS.length;
+}
+
+/** Whether the host's client would retry this read: its own `retry`, or query-core's three in the browser. */
+function hostRetries(queryClient: QueryClient, queryKey: QueryKey, failureCount: number, error: Error): boolean {
+  const retry = queryClient.defaultQueryOptions({ queryKey }).retry ?? 3;
+  if (typeof retry === 'function') return retry(failureCount, error);
+  if (typeof retry === 'number') return failureCount < retry;
+  return retry;
 }
 
 export interface TicketEngagementFile {
@@ -135,9 +152,11 @@ export function useTicketEngagements(
   const fetchable = enabled && !!externalTicketId && !externalTicketId.startsWith('temp-'); // optimistic placeholders have no real id yet
 
   const queryEnabled = fetchable && identity.authTier !== 'anon' && !!identity.user?.email;
+  const queryClient = useQueryClient();
+  const queryKey = ['ticket-engagements', externalTicketId, identityKey];
 
   const query = useQuery({
-    queryKey: ['ticket-engagements', externalTicketId, identityKey],
+    queryKey,
     enabled: queryEnabled,
     // Caches OFF — same reasoning as `useTicketsList`. The conversation
     // timeline must reflect HubSpot truth on every drawer-open; a stale
@@ -149,9 +168,12 @@ export function useTicketEngagements(
     // NO interval polling (deleted 2026-08): new agent replies arrive via
     // `TicketLiveProvider`'s stream-driven invalidation of
     // `['ticket-engagements', id]`; focus/mount refetch is the no-stream
-    // fallback. The one timer left is the bounded re-read of a file that
-    // came without its link.
+    // fallback. The one timer left is `relinkInterval`'s.
     refetchInterval: relinkInterval,
+    retry: (failureCount, error) => {
+      const cached = queryClient.getQueryCache().find<TicketEngagement[], Error>({ queryKey, exact: true });
+      return !(cached && relinking(cached)) && hostRetries(queryClient, queryKey, failureCount, error);
+    },
     queryFn: async (): Promise<TicketEngagement[]> => {
       const response = await embedAuthedFetch(listEngagementsEndpoint, {
         method: 'POST',

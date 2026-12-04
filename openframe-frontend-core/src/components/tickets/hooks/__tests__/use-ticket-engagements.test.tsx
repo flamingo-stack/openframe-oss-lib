@@ -64,7 +64,7 @@ function heldRead() {
   return answer;
 }
 
-function renderEngagements(client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
+function renderEngagements(client = new QueryClient()) {
   const rendered = renderHook(() => useTicketEngagements('52119670862'), {
     wrapper: ({ children }: { children: ReactNode }) => (
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
@@ -171,14 +171,17 @@ describe('useTicketEngagements: a file the server could not link yet', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it('stops when the reads after a file without a link keep failing', async () => {
+  it('sends one request per re-read when they keep failing, without the client’s retries', async () => {
     respondWith(unlinked);
     fetchMock.mockRejectedValue(new Error('network down'));
     const { result } = renderEngagements();
     await advance(0);
 
     await advance(2_000);
-    await advance(4_000);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await advance(1_000);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await advance(3_000);
     await advance(8_000);
     await advance(60_000);
 
@@ -186,14 +189,61 @@ describe('useTicketEngagements: a file the server could not link yet', () => {
     expect(result.current.engagements[0]?.attachments[0]?.url).toBeNull();
   });
 
-  it('does not read again after a failed read that brought no timeline', async () => {
+  it('retries a failed first read as the client does, and does not read again after it', async () => {
     fetchMock.mockRejectedValue(new Error('network down'));
     const { result } = renderEngagements();
     await advance(0);
+    await advance(1_000);
+    await advance(2_000);
+    await advance(4_000);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
     expect(result.current.error).not.toBeNull();
 
     await advance(60_000);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  it.each([
+    { policy: 'retry: 1', retry: 1, requests: 2 },
+    { policy: 'a retry function', retry: (failureCount: number) => failureCount < 2, requests: 3 },
+    { policy: 'retry: false', retry: false, requests: 1 },
+  ])('retries a failed first read as the client’s $policy says', async ({ retry, requests }) => {
+    fetchMock.mockRejectedValue(new Error('network down'));
+    renderEngagements(new QueryClient({ defaultOptions: { queries: { retry } } }));
+    await advance(0);
+
+    await advance(60_000);
+    expect(fetchMock).toHaveBeenCalledTimes(requests);
+  });
+
+  it('retries a failed first read as the client’s defaults for ticket timelines say', async () => {
+    fetchMock.mockRejectedValue(new Error('network down'));
+    const client = new QueryClient();
+    client.setQueryDefaults(['ticket-engagements'], { retry: false });
+    renderEngagements(client);
+    await advance(0);
+
+    await advance(60_000);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('retries a failed read after the re-reads ran out, as the client does', async () => {
+    for (let read = 0; read < 4; read++) fetchMock.mockResolvedValueOnce(reply(unlinked));
+    fetchMock.mockRejectedValueOnce(new Error('network down'));
+    fetchMock.mockResolvedValue(reply(linked));
+    const { result } = renderEngagements();
+    await advance(0);
+    await advance(2_000);
+    await advance(4_000);
+    await advance(8_000);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+
+    act(() => result.current.refetch());
+    await advance(0);
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+    await advance(1_000);
+    expect(fetchMock).toHaveBeenCalledTimes(6);
+    expect(result.current.engagements[0]?.attachments[0]?.url).toBe(signedUrl);
   });
 
   it('reads again when a later read brings the file without its link once more', async () => {
