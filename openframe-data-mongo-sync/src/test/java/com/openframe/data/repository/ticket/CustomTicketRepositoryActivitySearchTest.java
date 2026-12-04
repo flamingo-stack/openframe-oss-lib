@@ -4,11 +4,13 @@ import com.openframe.data.document.ticket.Ticket;
 import com.openframe.data.document.ticket.filter.TicketActivityCriteria;
 import com.openframe.data.document.ticket.filter.TicketActivityFilter;
 import com.openframe.data.document.ticket.filter.TicketQueryFilter;
+import com.openframe.data.model.ClientOwnerScope;
 import com.openframe.data.mongo.TenantAwareMongoTemplate;
 import com.openframe.data.repository.cursor.CursorPosition;
 import com.openframe.data.repository.ticket.publishing.TicketAggregateSpec;
 import com.openframe.publishing.api.OutboxPublisher;
 import org.bson.Document;
+import org.bson.types.ObjectId;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -28,6 +30,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.InstanceOfAssertFactories.list;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
@@ -42,6 +45,12 @@ class CustomTicketRepositoryActivitySearchTest {
     private static final String SEARCH = "printer";
     private static final String CURSOR_HEX = "65f1a2b3c4d5e6f708192a3b";
     private static final int TEXT_ALTERNATIVES = 4;
+    private static final String TITLE = "title";
+    private static final String LAST_ACTIVITY_AT = "lastActivityAt";
+    private static final Map<TicketActivityFilter, String> ACTIVITY_FIELDS = Map.of(
+            TicketActivityFilter.ACTIVE, LAST_ACTIVITY_AT,
+            TicketActivityFilter.STALE, LAST_ACTIVITY_AT,
+            TicketActivityFilter.AWAITING_EXTERNAL, "awaitingClientSince");
 
     @Mock private TenantAwareMongoTemplate mongoTemplate;
     @Mock private ObjectProvider<OutboxPublisher> outboxPublisher;
@@ -66,10 +75,10 @@ class CustomTicketRepositoryActivitySearchTest {
 
         // verifications
         assertThat(query).doesNotContainKey(OR_OPERATOR);
+        assertThat(alternativeCountsOf(query)).containsExactly(1, TEXT_ALTERNATIVES);
         List<Document> conjuncts = conjunctsOf(query);
-        assertThat(conjuncts).hasSize(2);
-        assertThat(alternativesOf(conjuncts.get(0))).hasSize(1);
-        assertThat(alternativesOf(conjuncts.get(1))).hasSize(TEXT_ALTERNATIVES);
+        assertThat(conjuncts).first().asString().contains(ACTIVITY_FIELDS.get(value)).doesNotContain(TITLE);
+        assertThat(conjuncts).last().asString().contains(TITLE, SEARCH).doesNotContain(ACTIVITY_FIELDS.get(value));
     }
 
     @Test
@@ -81,9 +90,8 @@ class CustomTicketRepositoryActivitySearchTest {
         Document query = repository.buildTicketQuery(filter, SEARCH, null, null).getQueryObject();
 
         // verifications
-        List<Document> conjuncts = conjunctsOf(query);
-        assertThat(alternativesOf(conjuncts.get(0))).hasSize(TicketActivityFilter.values().length);
-        assertThat(alternativesOf(conjuncts.get(1))).hasSize(TEXT_ALTERNATIVES);
+        assertThat(alternativeCountsOf(query))
+                .containsExactly(TicketActivityFilter.values().length, TEXT_ALTERNATIVES);
     }
 
     @Test
@@ -99,9 +107,8 @@ class CustomTicketRepositoryActivitySearchTest {
         Document query = repository.buildTicketQuery(filterOf(activity), SEARCH, null, null).getQueryObject();
 
         // verifications
-        List<Document> conjuncts = conjunctsOf(query);
-        assertThat(conjuncts).hasSize(2);
-        assertThat(alternativesOf(conjuncts.get(0))).hasSize(2);
+        assertThat(alternativeCountsOf(query)).containsExactly(2, TEXT_ALTERNATIVES);
+        assertThat(conjunctsOf(query)).first().asString().contains("status-1", "$nin");
         assertThat(query).doesNotContainKey("statusId");
     }
 
@@ -114,9 +121,11 @@ class CustomTicketRepositoryActivitySearchTest {
         Document query = repository.buildTicketQuery(filter, "4217", null, null).getQueryObject();
 
         // verifications
-        List<Document> search = alternativesOf(conjunctsOf(query).get(1));
-        assertThat(search).hasSize(TEXT_ALTERNATIVES + 1);
-        assertThat(search.get(TEXT_ALTERNATIVES)).containsEntry("ticketNumber", 4217);
+        assertThat(alternativeCountsOf(query)).containsExactly(1, TEXT_ALTERNATIVES + 1);
+        assertThat(conjunctsOf(query)).last()
+                .extracting(CustomTicketRepositoryActivitySearchTest::alternativesOf, list(Document.class))
+                .last()
+                .isEqualTo(new Document("ticketNumber", 4217));
     }
 
     @Test
@@ -127,13 +136,17 @@ class CustomTicketRepositoryActivitySearchTest {
                 .statusIds(List.of("status-1"))
                 .escalatedByUser(true)
                 .build();
+        List<String> restrictToTicketIds = List.of("ticket-1");
+        ClientOwnerScope scope = new ClientOwnerScope("machine-1", "org-b", null);
 
         // execution
-        Document query = repository.buildTicketQuery(filter, SEARCH, null, null).getQueryObject();
+        Document query = repository.buildTicketQuery(filter, SEARCH, restrictToTicketIds, scope).getQueryObject();
 
         // verifications
-        assertThat(query).containsKeys("statusId", "escalatedByUser", AND_OPERATOR);
-        assertThat(conjunctsOf(query)).hasSize(2);
+        assertThat(query).containsKeys("statusId", "escalatedByUser", "_id", "owner.machineId",
+                "owner.organizationId", AND_OPERATOR);
+        assertThat(query).doesNotContainKey(OR_OPERATOR);
+        assertThat(alternativeCountsOf(query)).containsExactly(1, TEXT_ALTERNATIVES);
     }
 
     @ParameterizedTest
@@ -153,8 +166,11 @@ class CustomTicketRepositoryActivitySearchTest {
 
     @Test
     void buildTicketQuery_searchWithoutFilter_searchAloneOwnsTheTopLevelOr() {
+        // setup
+        TicketQueryFilter noFilter = null;
+
         // execution
-        Document query = repository.buildTicketQuery(null, SEARCH, null, null).getQueryObject();
+        Document query = repository.buildTicketQuery(noFilter, SEARCH, null, null).getQueryObject();
 
         // verifications
         assertThat(query).doesNotContainKey(AND_OPERATOR);
@@ -194,8 +210,11 @@ class CustomTicketRepositoryActivitySearchTest {
 
     @Test
     void buildTicketQuery_neitherSearchNorActivity_noKeylessClause() {
+        // setup
+        TicketQueryFilter filter = filterOf(null);
+
         // execution
-        Document query = repository.buildTicketQuery(filterOf(null), null, null, null).getQueryObject();
+        Document query = repository.buildTicketQuery(filter, null, null, null).getQueryObject();
 
         // verifications
         assertThat(query).doesNotContainKeys(AND_OPERATOR, OR_OPERATOR);
@@ -216,9 +235,9 @@ class CustomTicketRepositoryActivitySearchTest {
         verify(mongoTemplate).find(queryCaptor.capture(), eq(Ticket.class));
         List<Document> conjuncts = conjunctsOf(queryCaptor.getValue().getQueryObject());
         assertThat(conjuncts).hasSize(3);
-        assertThat(alternativesOf(conjuncts.get(0))).hasSize(1);
-        assertThat(alternativesOf(conjuncts.get(1))).hasSize(TEXT_ALTERNATIVES);
-        assertThat(conjuncts.get(2)).containsKey("_id");
+        assertThat(conjuncts).first().asString().contains(LAST_ACTIVITY_AT);
+        assertThat(conjuncts).element(1).asString().contains(TITLE, SEARCH);
+        assertThat(conjuncts).last().isEqualTo(new Document("_id", new Document("$lt", new ObjectId(CURSOR_HEX))));
     }
 
     private static TicketActivityCriteria activityOf(TicketActivityFilter... values) {
@@ -234,6 +253,13 @@ class CustomTicketRepositoryActivitySearchTest {
 
     private static List<Document> conjunctsOf(Document query) {
         return query.getList(AND_OPERATOR, Document.class);
+    }
+
+    private static List<Integer> alternativeCountsOf(Document query) {
+        return conjunctsOf(query).stream()
+                .map(CustomTicketRepositoryActivitySearchTest::alternativesOf)
+                .map(List::size)
+                .toList();
     }
 
     private static List<Document> alternativesOf(Document clause) {

@@ -132,7 +132,9 @@ public class CustomTicketRepositoryImpl extends TenantAwareRepositorySupport imp
 
         applyOwnerScope(query, ownerScope);
         applyCreatedAtRange(query, createdAtFrom(filter, ownerScope), filter == null ? null : filter.getCreatedAtTo());
-        List<Criteria> keyless = Stream.of(activityCriteria(filter), searchCriteria(search))
+        Optional<Criteria> activity = activityCriteria(filter);
+        Optional<Criteria> searchText = searchCriteria(search);
+        List<Criteria> keyless = Stream.of(activity, searchText)
                 .flatMap(Optional::stream)
                 .toList();
         applyKeylessCriteria(query, keyless);
@@ -140,11 +142,13 @@ public class CustomTicketRepositoryImpl extends TenantAwareRepositorySupport imp
     }
 
     private void applyKeylessCriteria(Query query, List<Criteria> keyless) {
-        if (keyless.size() == 1) {
-            query.addCriteria(keyless.get(0));
-        } else if (!keyless.isEmpty()) {
-            query.addCriteria(new Criteria().andOperator(keyless));
+        if (keyless.isEmpty()) {
+            return;
         }
+        Criteria combined = keyless.size() == 1
+                ? keyless.getFirst()
+                : new Criteria().andOperator(keyless);
+        query.addCriteria(combined);
     }
 
     private static Instant createdAtFrom(TicketQueryFilter filter, ClientOwnerScope ownerScope) {
@@ -192,7 +196,8 @@ public class CustomTicketRepositoryImpl extends TenantAwareRepositorySupport imp
         ticketNumber.map(number -> Criteria.where(FIELD_TICKET_NUMBER).is(number))
                 .ifPresent(alternatives::add);
 
-        return Optional.of(new Criteria().orOperator(alternatives));
+        Criteria searchCriteria = new Criteria().orOperator(alternatives);
+        return Optional.of(searchCriteria);
     }
 
     private List<Criteria> buildTextAlternatives(String searchTrimmed) {
