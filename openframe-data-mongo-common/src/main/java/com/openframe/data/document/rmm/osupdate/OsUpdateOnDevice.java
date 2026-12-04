@@ -11,8 +11,10 @@ import org.springframework.data.mongodb.core.mapping.Document;
 
 import java.time.Instant;
 
-// WARNING: derived from the device's pending updates and install history at every report, for the lists of an
-// update's devices: never the source of either.
+// One row per update on one device, with its status there now.
+// WARNING: derived at every report of the device from DeviceOsPendingUpdate (what waits on it) and
+// DeviceOsUpdateHistoryEntry (its install attempts): never the source of either. Read from both sides: the
+// devices of an update and the updates of a device.
 @Data
 @Builder
 @NoArgsConstructor
@@ -34,7 +36,7 @@ import java.time.Instant;
 @CompoundIndex(
         name = "tenant_organization_platform_identifier",
         def = "{'tenantId': 1, 'organizationId': 1, 'platform': 1, 'identifier': 1}")
-public class OsUpdateDevice implements TenantScoped {
+public class OsUpdateOnDevice implements TenantScoped {
 
     @Id
     private String id;
@@ -51,7 +53,7 @@ public class OsUpdateDevice implements TenantScoped {
 
     private String identifier;
 
-    private OsUpdateDeviceStatus status;
+    private OsUpdateOnDeviceStatus status;
 
     // Null = the device does not list the update as pending.
     private Instant pendingSince;

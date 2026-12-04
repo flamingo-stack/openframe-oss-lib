@@ -3,8 +3,8 @@ package com.openframe.data.repository.rmm.osupdate;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
-import com.openframe.data.document.rmm.osupdate.OsUpdateDevice;
-import com.openframe.data.document.rmm.osupdate.OsUpdateDeviceStatus;
+import com.openframe.data.document.rmm.osupdate.OsUpdateOnDevice;
+import com.openframe.data.document.rmm.osupdate.OsUpdateOnDeviceStatus;
 import org.bson.Document;
 import org.bson.types.ObjectId;
 import org.junit.jupiter.api.Test;
@@ -34,7 +34,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
-class CustomOsUpdateDeviceRepositoryImplTest {
+class CustomOsUpdateOnDeviceRepositoryImplTest {
 
     private static final String TENANT_ID = "tenant-1";
     private static final String IDENTIFIER = "a1b2c3d4-0000-4444-8888-99aabbccddee:201";
@@ -53,18 +53,18 @@ class CustomOsUpdateDeviceRepositoryImplTest {
 
     @Captor private ArgumentCaptor<Query> queryCaptor;
 
-    @InjectMocks private CustomOsUpdateDeviceRepositoryImpl repository;
+    @InjectMocks private CustomOsUpdateOnDeviceRepositoryImpl repository;
 
     private final OsUpdate osUpdate = OsUpdate.builder()
             .tenantId(TENANT_ID)
             .platform(OsPlatform.WINDOWS)
             .identifier(IDENTIFIER)
             .build();
-    private final OsUpdateDevice pendingRow = OsUpdateDevice.builder()
+    private final OsUpdateOnDevice pendingRow = OsUpdateOnDevice.builder()
             .id(ROW_ID)
             .pendingSince(PENDING_SINCE)
             .build();
-    private final OsUpdateDevice installedRow = OsUpdateDevice.builder()
+    private final OsUpdateOnDevice installedRow = OsUpdateOnDevice.builder()
             .id("6aff19c07ce86a3f0386ff83")
             .installedAt(INSTALLED_AT)
             .build();
@@ -75,14 +75,14 @@ class CustomOsUpdateDeviceRepositoryImplTest {
     void findPage_noCursorAndFewerRowsWithTheSortValueThanThePage_thoseRowsThenTheRowsWithoutItByIdOfTheSameDirection(
             String cursor) {
         // setup
-        when(mongoTemplate.find(queryCaptor.capture(), eq(OsUpdateDevice.class)))
+        when(mongoTemplate.find(queryCaptor.capture(), eq(OsUpdateOnDevice.class)))
                 .thenReturn(List.of(pendingRow))
                 .thenReturn(List.of(installedRow));
         Document expectedRowsWithValue = new Document("$and", List.of(OF_UPDATE, PENDING));
         Document expectedRowsWithoutValue = new Document("$and", List.of(OF_UPDATE, NOT_PENDING));
 
         // execution
-        List<OsUpdateDevice> page =
+        List<OsUpdateOnDevice> page =
                 repository.findPage(osUpdate, OsUpdateDeviceFilter.NONE, NEWEST_PENDING_FIRST, cursor, 3);
 
         // verifications
@@ -101,21 +101,21 @@ class CustomOsUpdateDeviceRepositoryImplTest {
     @Test
     void findPage_rowsWithTheSortValueFillThePage_rowsWithoutItNotRead() {
         // setup
-        when(mongoTemplate.find(any(Query.class), eq(OsUpdateDevice.class))).thenReturn(List.of(pendingRow));
+        when(mongoTemplate.find(any(Query.class), eq(OsUpdateOnDevice.class))).thenReturn(List.of(pendingRow));
 
         // execution
-        List<OsUpdateDevice> page =
+        List<OsUpdateOnDevice> page =
                 repository.findPage(osUpdate, OsUpdateDeviceFilter.NONE, NEWEST_PENDING_FIRST, null, 1);
 
         // verifications
         assertThat(page).containsExactly(pendingRow);
-        verify(mongoTemplate, times(1)).find(any(Query.class), eq(OsUpdateDevice.class));
+        verify(mongoTemplate, times(1)).find(any(Query.class), eq(OsUpdateOnDevice.class));
     }
 
     @Test
     void findPage_statusesAndOrganizations_bothInTheMatchOfBothReads() {
         // setup
-        List<OsUpdateDeviceStatus> statuses = List.of(OsUpdateDeviceStatus.FAILED, OsUpdateDeviceStatus.INSTALLED);
+        List<OsUpdateOnDeviceStatus> statuses = List.of(OsUpdateOnDeviceStatus.FAILED, OsUpdateOnDeviceStatus.INSTALLED);
         List<String> organizationIds = List.of("org-1");
         OsUpdateDeviceFilter filter = OsUpdateDeviceFilter.builder()
                 .statuses(statuses)
@@ -123,7 +123,7 @@ class CustomOsUpdateDeviceRepositoryImplTest {
                 .build();
         Document ofStatuses = new Document("status", new Document("$in", statuses));
         Document ofOrganizations = new Document("organizationId", new Document("$in", organizationIds));
-        when(mongoTemplate.find(queryCaptor.capture(), eq(OsUpdateDevice.class))).thenReturn(List.of());
+        when(mongoTemplate.find(queryCaptor.capture(), eq(OsUpdateOnDevice.class))).thenReturn(List.of());
 
         // execution
         repository.findPage(osUpdate, filter, NEWEST_PENDING_FIRST, null, 20);
@@ -144,7 +144,7 @@ class CustomOsUpdateDeviceRepositoryImplTest {
         Document togetherHigherId = new Document("installedAt", INSTALLED_AT).append("_id", new Document("$gt", rowId));
         Document afterCursor = new Document("$or", List.of(later, togetherHigherId));
         Document installed = new Document("installedAt", new Document("$ne", null));
-        when(mongoTemplate.find(queryCaptor.capture(), eq(OsUpdateDevice.class))).thenReturn(List.of(installedRow));
+        when(mongoTemplate.find(queryCaptor.capture(), eq(OsUpdateOnDevice.class))).thenReturn(List.of(installedRow));
 
         // execution
         repository.findPage(osUpdate, OsUpdateDeviceFilter.NONE, OLDEST_INSTALLED_FIRST, cursor, 1);
@@ -164,7 +164,7 @@ class CustomOsUpdateDeviceRepositoryImplTest {
         Document earlier = new Document("pendingSince", new Document("$lt", PENDING_SINCE));
         Document togetherLowerId = new Document("pendingSince", PENDING_SINCE).append("_id", new Document("$lt", rowId));
         Document afterCursor = new Document("$or", List.of(earlier, togetherLowerId));
-        when(mongoTemplate.find(queryCaptor.capture(), eq(OsUpdateDevice.class))).thenReturn(List.of(pendingRow));
+        when(mongoTemplate.find(queryCaptor.capture(), eq(OsUpdateOnDevice.class))).thenReturn(List.of(pendingRow));
 
         // execution
         repository.findPage(osUpdate, OsUpdateDeviceFilter.NONE, NEWEST_PENDING_FIRST, cursor, 1);
@@ -181,17 +181,17 @@ class CustomOsUpdateDeviceRepositoryImplTest {
         OsUpdateSort sort = new OsUpdateSort("pendingSince", ascending);
         String cursor = OsUpdateKeysetCursor.encode(null, ROW_ID);
         Document afterId = new Document("_id", new Document(operator, new ObjectId(ROW_ID)));
-        when(mongoTemplate.find(queryCaptor.capture(), eq(OsUpdateDevice.class))).thenReturn(List.of(installedRow));
+        when(mongoTemplate.find(queryCaptor.capture(), eq(OsUpdateOnDevice.class))).thenReturn(List.of(installedRow));
 
         // execution
-        List<OsUpdateDevice> page = repository.findPage(osUpdate, OsUpdateDeviceFilter.NONE, sort, cursor, 5);
+        List<OsUpdateOnDevice> page = repository.findPage(osUpdate, OsUpdateDeviceFilter.NONE, sort, cursor, 5);
 
         // verifications
         assertThat(page).containsExactly(installedRow);
         assertThat(queryCaptor.getValue().getQueryObject())
                 .isEqualTo(new Document("$and", List.of(OF_UPDATE, NOT_PENDING, afterId)));
         assertThat(queryCaptor.getValue().getLimit()).isEqualTo(5);
-        verify(mongoTemplate, times(1)).find(any(Query.class), eq(OsUpdateDevice.class));
+        verify(mongoTemplate, times(1)).find(any(Query.class), eq(OsUpdateOnDevice.class));
     }
 
     @Test
@@ -211,7 +211,7 @@ class CustomOsUpdateDeviceRepositoryImplTest {
     @Test
     void encodeCursor_sortByPendingOrByInstallTime_thatTimeOfTheRowWithItsId() {
         // setup
-        OsUpdateDevice restartPendingRow = OsUpdateDevice.builder()
+        OsUpdateOnDevice restartPendingRow = OsUpdateOnDevice.builder()
                 .id(ROW_ID)
                 .pendingSince(PENDING_SINCE)
                 .installedAt(INSTALLED_AT)

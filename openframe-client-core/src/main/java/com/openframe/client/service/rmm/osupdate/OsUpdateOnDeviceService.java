@@ -4,13 +4,13 @@ import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.rmm.osupdate.DeviceOsPendingUpdate;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.DeviceOsUpdateHistoryEntry;
-import com.openframe.data.document.rmm.osupdate.OsUpdateDevice;
-import com.openframe.data.document.rmm.osupdate.OsUpdateDeviceStatus;
+import com.openframe.data.document.rmm.osupdate.OsUpdateOnDevice;
+import com.openframe.data.document.rmm.osupdate.OsUpdateOnDeviceStatus;
 import com.openframe.data.document.rmm.osupdate.OsUpdateInstallResult;
 import com.openframe.data.document.rmm.osupdate.OsUpdateManageability;
 import com.openframe.data.document.rmm.osupdate.OsUpdateManageabilityState;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOperation;
-import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceRepository;
+import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -29,64 +29,64 @@ import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
-public class OsUpdateDeviceService {
+public class OsUpdateOnDeviceService {
 
     private static final Set<OsUpdateInstallResult> SUCCEEDED_RESULTS =
             EnumSet.of(OsUpdateInstallResult.SUCCEEDED, OsUpdateInstallResult.SUCCEEDED_WITH_ERRORS);
 
-    private final OsUpdateDeviceRepository osUpdateDeviceRepository;
+    private final OsUpdateOnDeviceRepository osUpdateOnDeviceRepository;
     private final DeviceOsUpdateHistoryService deviceOsUpdateHistoryService;
 
     // pendingUpdates: the device's pending updates as they are stored now.
     // WARNING: an installed update stays until its retention ends, whatever the later reports name: a report may
     // carry a shorter history than the one before.
-    public void replaceOsUpdateDevices(Machine machine, DeviceOsState deviceOsState,
+    public void replaceOsUpdateOnDevices(Machine machine, DeviceOsState deviceOsState,
                                        List<DeviceOsPendingUpdate> pendingUpdates,
                                        List<DeviceOsUpdateHistoryEntry> reportedHistoryEntries) {
         String tenantId = machine.getTenantId();
         String machineId = machine.getMachineId();
-        List<OsUpdateDevice> storedOsUpdateDevices =
-                osUpdateDeviceRepository.findByTenantIdAndMachineId(tenantId, machineId);
-        Map<String, OsUpdateDevice> storedByIdentifier = storedOsUpdateDevices.stream()
-                .collect(Collectors.toMap(OsUpdateDevice::getIdentifier, Function.identity()));
+        List<OsUpdateOnDevice> storedOsUpdateOnDevices =
+                osUpdateOnDeviceRepository.findByTenantIdAndMachineId(tenantId, machineId);
+        Map<String, OsUpdateOnDevice> storedByIdentifier = storedOsUpdateOnDevices.stream()
+                .collect(Collectors.toMap(OsUpdateOnDevice::getIdentifier, Function.identity()));
         Map<String, DeviceOsPendingUpdate> pendingByIdentifier = toPendingByIdentifier(deviceOsState, pendingUpdates);
         List<DeviceOsUpdateHistoryEntry> retainedHistoryEntries =
                 deviceOsUpdateHistoryService.findWithinRetention(reportedHistoryEntries);
         Map<String, DeviceOsUpdateHistoryEntry> latestSucceededByIdentifier =
-                toLatestByIdentifier(retainedHistoryEntries, OsUpdateDeviceService::isSucceeded);
+                toLatestByIdentifier(retainedHistoryEntries, OsUpdateOnDeviceService::isSucceeded);
         Map<String, DeviceOsUpdateHistoryEntry> latestInstallByIdentifier =
-                toLatestByIdentifier(reportedHistoryEntries, OsUpdateDeviceService::isInstall);
+                toLatestByIdentifier(reportedHistoryEntries, OsUpdateOnDeviceService::isInstall);
 
         Set<String> identifiers = new LinkedHashSet<>(storedByIdentifier.keySet());
         identifiers.addAll(pendingByIdentifier.keySet());
         identifiers.addAll(latestSucceededByIdentifier.keySet());
-        List<OsUpdateDevice> osUpdateDevices = new ArrayList<>();
+        List<OsUpdateOnDevice> osUpdateOnDevices = new ArrayList<>();
         for (String identifier : identifiers) {
-            OsUpdateDevice storedOsUpdateDevice = storedByIdentifier.get(identifier);
+            OsUpdateOnDevice storedOsUpdateOnDevice = storedByIdentifier.get(identifier);
             DeviceOsPendingUpdate pendingUpdate = pendingByIdentifier.get(identifier);
             DeviceOsUpdateHistoryEntry latestSucceeded = latestSucceededByIdentifier.get(identifier);
             DeviceOsUpdateHistoryEntry latestInstall = latestInstallByIdentifier.get(identifier);
-            Instant installedAt = toInstalledAt(latestSucceeded, storedOsUpdateDevice);
+            Instant installedAt = toInstalledAt(latestSucceeded, storedOsUpdateOnDevice);
             boolean pendingOrInstalled = pendingUpdate != null || installedAt != null;
             if (pendingOrInstalled) {
-                OsUpdateDevice osUpdateDevice = toOsUpdateDevice(machine, deviceOsState, identifier,
-                        storedOsUpdateDevice, pendingUpdate, installedAt, latestInstall);
-                osUpdateDevices.add(osUpdateDevice);
+                OsUpdateOnDevice osUpdateOnDevice = toOsUpdateOnDevice(machine, deviceOsState, identifier,
+                        storedOsUpdateOnDevice, pendingUpdate, installedAt, latestInstall);
+                osUpdateOnDevices.add(osUpdateOnDevice);
             }
         }
 
-        Set<String> listedIdentifiers = osUpdateDevices.stream()
-                .map(OsUpdateDevice::getIdentifier)
+        Set<String> listedIdentifiers = osUpdateOnDevices.stream()
+                .map(OsUpdateOnDevice::getIdentifier)
                 .collect(Collectors.toSet());
-        List<OsUpdateDevice> noLongerListed = storedOsUpdateDevices.stream()
-                .filter(storedOsUpdateDevice -> !listedIdentifiers.contains(storedOsUpdateDevice.getIdentifier()))
+        List<OsUpdateOnDevice> noLongerListed = storedOsUpdateOnDevices.stream()
+                .filter(storedOsUpdateOnDevice -> !listedIdentifiers.contains(storedOsUpdateOnDevice.getIdentifier()))
                 .toList();
-        List<OsUpdateDevice> newOrChanged = osUpdateDevices.stream()
-                .filter(osUpdateDevice -> !osUpdateDevice.equals(storedByIdentifier.get(osUpdateDevice.getIdentifier())))
+        List<OsUpdateOnDevice> newOrChanged = osUpdateOnDevices.stream()
+                .filter(osUpdateOnDevice -> !osUpdateOnDevice.equals(storedByIdentifier.get(osUpdateOnDevice.getIdentifier())))
                 .toList();
 
-        osUpdateDeviceRepository.deleteAll(noLongerListed);
-        osUpdateDeviceRepository.saveAll(newOrChanged);
+        osUpdateOnDeviceRepository.deleteAll(noLongerListed);
+        osUpdateOnDeviceRepository.saveAll(newOrChanged);
     }
 
     // WARNING: a device we cannot manage has no pending part here, as in every list and count of pending updates.
@@ -123,17 +123,17 @@ public class OsUpdateDeviceService {
     }
 
     // WARNING: only for an update that is pending on the device or installed on it (pendingUpdate or installedAt).
-    private static OsUpdateDevice toOsUpdateDevice(Machine machine, DeviceOsState deviceOsState, String identifier,
-                                                   OsUpdateDevice storedOsUpdateDevice,
+    private static OsUpdateOnDevice toOsUpdateOnDevice(Machine machine, DeviceOsState deviceOsState, String identifier,
+                                                   OsUpdateOnDevice storedOsUpdateOnDevice,
                                                    DeviceOsPendingUpdate pendingUpdate, Instant installedAt,
                                                    DeviceOsUpdateHistoryEntry latestInstall) {
-        String id = storedOsUpdateDevice == null ? null : storedOsUpdateDevice.getId();
+        String id = storedOsUpdateOnDevice == null ? null : storedOsUpdateOnDevice.getId();
         Instant pendingSince = pendingUpdate == null ? null : pendingUpdate.getDiscoveredAt();
         Instant lastInstallFailedAt = pendingUpdate == null ? null : pendingUpdate.getLastInstallFailedAt();
         String lastInstallErrorCode =
-                toLastInstallErrorCode(lastInstallFailedAt, latestInstall, storedOsUpdateDevice);
-        OsUpdateDeviceStatus status = toStatus(pendingUpdate);
-        return OsUpdateDevice.builder()
+                toLastInstallErrorCode(lastInstallFailedAt, latestInstall, storedOsUpdateOnDevice);
+        OsUpdateOnDeviceStatus status = toStatus(pendingUpdate);
+        return OsUpdateOnDevice.builder()
                 .id(id)
                 .tenantId(machine.getTenantId())
                 .machineId(machine.getMachineId())
@@ -151,8 +151,8 @@ public class OsUpdateDeviceService {
     // WARNING: a report may carry a shorter history than the one before: without a later successful install or
     // uninstall in it the stored install stays.
     private static Instant toInstalledAt(DeviceOsUpdateHistoryEntry latestSucceeded,
-                                         OsUpdateDevice storedOsUpdateDevice) {
-        Instant storedInstalledAt = storedOsUpdateDevice == null ? null : storedOsUpdateDevice.getInstalledAt();
+                                         OsUpdateOnDevice storedOsUpdateOnDevice) {
+        Instant storedInstalledAt = storedOsUpdateOnDevice == null ? null : storedOsUpdateOnDevice.getInstalledAt();
         boolean laterReported = latestSucceeded != null
                 && (storedInstalledAt == null || !latestSucceeded.getInstalledAt().isBefore(storedInstalledAt));
         if (!laterReported) {
@@ -165,26 +165,26 @@ public class OsUpdateDeviceService {
     // WARNING: the failed install may be missing from this report: then the code stored with the same failure stays.
     private static String toLastInstallErrorCode(Instant lastInstallFailedAt,
                                                  DeviceOsUpdateHistoryEntry latestInstall,
-                                                 OsUpdateDevice storedOsUpdateDevice) {
+                                                 OsUpdateOnDevice storedOsUpdateOnDevice) {
         if (lastInstallFailedAt == null) {
             return null;
         }
         if (latestInstall != null && lastInstallFailedAt.equals(latestInstall.getInstalledAt())) {
             return latestInstall.getErrorCode();
         }
-        boolean sameFailureStored = storedOsUpdateDevice != null
-                && lastInstallFailedAt.equals(storedOsUpdateDevice.getLastInstallFailedAt());
-        return sameFailureStored ? storedOsUpdateDevice.getLastInstallErrorCode() : null;
+        boolean sameFailureStored = storedOsUpdateOnDevice != null
+                && lastInstallFailedAt.equals(storedOsUpdateOnDevice.getLastInstallFailedAt());
+        return sameFailureStored ? storedOsUpdateOnDevice.getLastInstallErrorCode() : null;
     }
 
-    private static OsUpdateDeviceStatus toStatus(DeviceOsPendingUpdate pendingUpdate) {
+    private static OsUpdateOnDeviceStatus toStatus(DeviceOsPendingUpdate pendingUpdate) {
         if (pendingUpdate == null) {
-            return OsUpdateDeviceStatus.INSTALLED;
+            return OsUpdateOnDeviceStatus.INSTALLED;
         }
         if (pendingUpdate.getLastInstallFailedAt() != null) {
-            return OsUpdateDeviceStatus.FAILED;
+            return OsUpdateOnDeviceStatus.FAILED;
         }
         boolean rebootRequired = Boolean.TRUE.equals(pendingUpdate.getRebootRequired());
-        return rebootRequired ? OsUpdateDeviceStatus.RESTART_PENDING : OsUpdateDeviceStatus.NOT_INSTALLED;
+        return rebootRequired ? OsUpdateOnDeviceStatus.RESTART_PENDING : OsUpdateOnDeviceStatus.NOT_INSTALLED;
     }
 }

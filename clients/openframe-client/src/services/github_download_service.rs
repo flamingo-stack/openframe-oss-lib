@@ -56,9 +56,31 @@ fn signature_staging_dir() -> Result<tempfile::TempDir> {
         })
 }
 
+#[cfg(target_os = "windows")]
+const MAX_LISTED_ZIP_ENTRIES: usize = 10;
+#[cfg(target_os = "windows")]
+const MAX_LISTED_ZIP_NAME_CHARS: usize = 64;
+
+/// Exact path match: case-insensitive, `/` and `\` are the same separator, `.` and empty parts are ignored.
+#[cfg(any(target_os = "windows", test))]
+fn zip_entry_matches(entry_name: &str, target: &str) -> bool {
+    fn parts(path: &str) -> Vec<String> {
+        path.split(['/', '\\'])
+            .filter(|part| !part.is_empty() && *part != ".")
+            .map(str::to_lowercase)
+            .collect()
+    }
+    let target_parts = parts(target);
+    !target_parts.is_empty() && parts(entry_name) == target_parts
+}
+
 #[cfg(all(test, target_os = "macos"))]
 #[path = "github_download_service_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "github_download_service_zip_tests.rs"]
+mod zip_tests;
 
 #[cfg(test)]
 #[path = "github_download_service_retry_tests.rs"]
@@ -317,33 +339,48 @@ impl GithubDownloadService {
         let cursor = Cursor::new(archive_bytes);
         let mut archive = ZipArchive::new(cursor).context("Failed to read ZIP archive")?;
 
-        // Search for the target file in the archive
+        let mut found = None;
+        let mut seen = Vec::new();
         for i in 0..archive.len() {
-            let mut file = archive.by_index(i).context("Failed to read ZIP entry")?;
+            let file = archive
+                .by_index_raw(i)
+                .context("Failed to read ZIP entry")?;
 
             let file_name = file
                 .name()
                 .context("Failed to read ZIP entry name")?
                 .to_string();
 
-            // Check if this is the target file (case-insensitive, check basename)
-            if file_name
-                .to_lowercase()
-                .ends_with(&target_filename.to_lowercase())
-            {
-                info!("Found target file: {}", file_name);
-
-                let mut buffer = Vec::new();
-                std::io::copy(&mut file, &mut buffer).context("Failed to read file from ZIP")?;
-
-                return Ok(Bytes::from(buffer));
+            if !file.is_dir() && zip_entry_matches(&file_name, target_filename) {
+                if found.is_some() {
+                    return Err(anyhow!(
+                        "File '{}' matches more than one ZIP entry",
+                        target_filename
+                    ));
+                }
+                found = Some((i, file_name));
+            } else if seen.len() < MAX_LISTED_ZIP_ENTRIES {
+                let name: String = file_name.chars().take(MAX_LISTED_ZIP_NAME_CHARS).collect();
+                seen.push(format!("{:?}", name));
             }
         }
 
-        Err(anyhow!(
-            "File '{}' not found in ZIP archive",
-            target_filename
-        ))
+        let Some((index, file_name)) = found else {
+            return Err(anyhow!(
+                "File '{}' not found in ZIP archive (entries: {})",
+                target_filename,
+                seen.join(", ")
+            ));
+        };
+        info!("Found target file: {}", file_name);
+
+        let mut file = archive
+            .by_index(index)
+            .context("Failed to read ZIP entry")?;
+        let mut buffer = Vec::new();
+        std::io::copy(&mut file, &mut buffer).context("Failed to read file from ZIP")?;
+
+        Ok(Bytes::from(buffer))
     }
 
     /// Placeholder for non-Windows platforms
@@ -536,6 +573,7 @@ impl GithubDownloadService {
     /// Extracts all contents from tar.gz archive to target path (macOS only)
     #[cfg(target_os = "macos")]
     fn extract_all_from_tar_gz(&self, archive_bytes: Bytes, target_dir: &Path) -> Result<()> {
+        use crate::platform::archive_permissions;
         use flate2::read::GzDecoder;
         use std::fs;
         use std::os::unix::fs::PermissionsExt;
@@ -550,12 +588,23 @@ impl GithubDownloadService {
         for entry_result in archive.entries().context("Failed to read tar entries")? {
             let mut entry = entry_result.context("Failed to read tar entry")?;
             let path = entry.path().context("Failed to get entry path")?;
+            if !path
+                .components()
+                .any(|part| matches!(part, std::path::Component::Normal(_)))
+            {
+                continue;
+            }
             let dest_path = safe_join(target_dir, &path)?;
 
             if entry.header().entry_type().is_dir() {
                 fs::create_dir_all(&dest_path).with_context(|| {
                     format!("Failed to create directory: {}", dest_path.display())
                 })?;
+                let mode =
+                    archive_permissions::normalized_mode(true, entry.header().mode().unwrap_or(0));
+                fs::set_permissions(&dest_path, fs::Permissions::from_mode(mode)).with_context(
+                    || format!("Failed to set permissions: {}", dest_path.display()),
+                )?;
             } else {
                 if let Some(parent) = dest_path.parent() {
                     fs::create_dir_all(parent).with_context(|| {
@@ -568,9 +617,11 @@ impl GithubDownloadService {
                 std::io::copy(&mut entry, &mut file)
                     .with_context(|| format!("Failed to write file: {}", dest_path.display()))?;
 
-                if let Ok(mode) = entry.header().mode() {
-                    fs::set_permissions(&dest_path, fs::Permissions::from_mode(mode)).ok();
-                }
+                let mode =
+                    archive_permissions::normalized_mode(false, entry.header().mode().unwrap_or(0));
+                fs::set_permissions(&dest_path, fs::Permissions::from_mode(mode)).with_context(
+                    || format!("Failed to set permissions: {}", dest_path.display()),
+                )?;
             }
 
             extracted_count += 1;
