@@ -22,6 +22,7 @@ public class DeviceOsResponseMapper {
     public DeviceOsStateResponse toResponse(DeviceOsState deviceOsState, WindowsRelease windowsRelease,
                                             LocalDate today) {
         LocalDate endOfSupportAt = OsVersionResponseMapper.toEndOfSupportAt(windowsRelease);
+        Boolean supportEnded = OsVersionResponseMapper.toSupportEnded(endOfSupportAt, today);
         return DeviceOsStateResponse.builder()
                 .platform(deviceOsState.getPlatform())
                 .osVersion(deviceOsState.getOsVersion())
@@ -37,7 +38,7 @@ public class DeviceOsResponseMapper {
                 .osUpdateAuthorization(deviceOsState.getOsUpdateAuthorization())
                 .lastOsInstall(deviceOsState.getLastOsInstall())
                 .endOfSupportAt(endOfSupportAt)
-                .supportEnded(OsVersionResponseMapper.toSupportEnded(endOfSupportAt, today))
+                .supportEnded(supportEnded)
                 .reportedAt(deviceOsState.getReportedAt())
                 .receivedAt(deviceOsState.getReceivedAt())
                 .build();

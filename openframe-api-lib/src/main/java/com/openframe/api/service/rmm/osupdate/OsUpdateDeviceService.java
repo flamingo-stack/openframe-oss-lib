@@ -99,17 +99,25 @@ public class OsUpdateDeviceService {
                 .map(OsUpdateDevice::getIdentifier)
                 .toList();
         Map<String, OsUpdateResponse> osUpdateResponseByIdentifier =
-                osUpdateService.findOsUpdatesByIdentifier(platform, identifiers);
+                osUpdateService.findOsUpdateResponsesByIdentifier(platform, identifiers);
         List<String> identifiersWithoutOsUpdate = identifiers.stream()
                 .filter(identifier -> !osUpdateResponseByIdentifier.containsKey(identifier))
                 .toList();
         Map<String, String> historyTitleByIdentifier =
                 deviceOsUpdateHistoryService.findTitlesByIdentifier(machineId, identifiersWithoutOsUpdate);
         return osUpdateDevices.stream()
-                .map(osUpdateDevice -> osUpdateResponseMapper.toDeviceUpdateResponse(osUpdateDevice,
-                        osUpdateResponseByIdentifier.get(osUpdateDevice.getIdentifier()),
-                        historyTitleByIdentifier.get(osUpdateDevice.getIdentifier())))
+                .map(osUpdateDevice -> toDeviceUpdateResponse(
+                        osUpdateDevice, osUpdateResponseByIdentifier, historyTitleByIdentifier))
                 .toList();
+    }
+
+    private DeviceOsUpdateResponse toDeviceUpdateResponse(OsUpdateDevice osUpdateDevice,
+                                                          Map<String, OsUpdateResponse> osUpdateResponseByIdentifier,
+                                                          Map<String, String> historyTitleByIdentifier) {
+        String identifier = osUpdateDevice.getIdentifier();
+        OsUpdateResponse osUpdateResponse = osUpdateResponseByIdentifier.get(identifier);
+        String historyTitle = historyTitleByIdentifier.get(identifier);
+        return osUpdateResponseMapper.toDeviceUpdateResponse(osUpdateDevice, osUpdateResponse, historyTitle);
     }
 
     private OsUpdateSort toOsUpdateSort(SortInput sortInput) {

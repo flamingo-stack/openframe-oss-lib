@@ -1,13 +1,17 @@
 package com.openframe.api.dto.rmm.osupdate;
 
 import com.openframe.data.document.rmm.osupdate.OsUpdateDeviceStatus;
+import lombok.AllArgsConstructor;
 import lombok.Builder;
-import lombok.Value;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 
 import java.time.Instant;
 
-@Value
+@Data
 @Builder
+@NoArgsConstructor
+@AllArgsConstructor
 public class DeviceOsUpdateResponse {
 
     private String identifier;

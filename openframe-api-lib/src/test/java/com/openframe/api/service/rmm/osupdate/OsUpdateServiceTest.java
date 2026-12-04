@@ -201,7 +201,22 @@ class OsUpdateServiceTest {
     }
 
     @Test
-    void findOsUpdatesByIdentifier_oneOfTheIdentifiersIsAnUpdateOfTheTenant_itsResponseUnderItsIdentifier() {
+    void findOsUpdatesByIdentifier_oneOfTheIdentifiersIsAnUpdateOfTheTenant_thatUpdateUnderItsIdentifier() {
+        // setup
+        List<String> identifiers = List.of(WINDOWS_IDENTIFIER, OTHER_WINDOWS_IDENTIFIER);
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        when(osUpdateRepository.findByTenantIdAndPlatformAndIdentifierIn(TENANT_ID, OsPlatform.WINDOWS, identifiers))
+                .thenReturn(List.of(windowsUpdate));
+
+        // execution
+        Map<String, OsUpdate> found = osUpdateService.findOsUpdatesByIdentifier(OsPlatform.WINDOWS, identifiers);
+
+        // verifications
+        assertThat(found).containsExactly(Map.entry(WINDOWS_IDENTIFIER, windowsUpdate));
+    }
+
+    @Test
+    void findOsUpdateResponsesByIdentifier_oneOfTheIdentifiersIsAnUpdateOfTheTenant_itsResponseUnderItsIdentifier() {
         // setup
         List<String> identifiers = List.of(WINDOWS_IDENTIFIER, OTHER_WINDOWS_IDENTIFIER);
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
@@ -213,20 +228,20 @@ class OsUpdateServiceTest {
 
         // execution
         Map<String, OsUpdateResponse> found =
-                osUpdateService.findOsUpdatesByIdentifier(OsPlatform.WINDOWS, identifiers);
+                osUpdateService.findOsUpdateResponsesByIdentifier(OsPlatform.WINDOWS, identifiers);
 
         // verifications
         assertThat(found).containsExactly(Map.entry(WINDOWS_IDENTIFIER, windowsResponse));
     }
 
     @Test
-    void findOsUpdatesByIdentifier_noIdentifiers_emptyWithoutReadingTheUpdates() {
+    void findOsUpdateResponsesByIdentifier_noIdentifiers_emptyWithoutReadingTheUpdates() {
         // setup
         List<String> identifiers = List.of();
 
         // execution
         Map<String, OsUpdateResponse> found =
-                osUpdateService.findOsUpdatesByIdentifier(OsPlatform.WINDOWS, identifiers);
+                osUpdateService.findOsUpdateResponsesByIdentifier(OsPlatform.WINDOWS, identifiers);
 
         // verifications
         assertThat(found).isEmpty();

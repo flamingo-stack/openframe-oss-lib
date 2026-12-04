@@ -265,7 +265,8 @@ class OsUpdateDeviceServiceTest {
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
         when(osUpdateDeviceRepository.findByTenantIdAndMachineIdOrderByPendingSinceDescInstalledAtDescIdentifierAsc(
                 TENANT_ID, MACHINE_ID)).thenReturn(List.of(failed, installed));
-        when(osUpdateService.findOsUpdatesByIdentifier(OsPlatform.WINDOWS, List.of(IDENTIFIER, INSTALLED_IDENTIFIER)))
+        when(osUpdateService.findOsUpdateResponsesByIdentifier(
+                OsPlatform.WINDOWS, List.of(IDENTIFIER, INSTALLED_IDENTIFIER)))
                 .thenReturn(Map.of(IDENTIFIER, osUpdateResponse));
         when(deviceOsUpdateHistoryService.findTitlesByIdentifier(MACHINE_ID, List.of(INSTALLED_IDENTIFIER)))
                 .thenReturn(Map.of(INSTALLED_IDENTIFIER, "Security Intelligence Update (KB2267602)"));
