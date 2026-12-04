@@ -284,7 +284,11 @@ export const GRID_SUB_ROW_CLASS =
  */
 export function gridCellClass(column: GridColumn, section: 'header' | 'body'): string {
   return cn(
-    'flex h-12 items-center border-b border-ods-border',
+    // `isolate`: a cell is its own stacking context, so nothing drawn inside it (an input at `z-10`, a badge, a
+    // control's icon) can climb over the table's own layers listed above: a cell that scrolls stays under the pinned
+    // cells, the gradients, the sub-rows and the header. The People Hub roster's picker (`relative z-10`) painted over
+    // the pinned Employee column. Menus and popovers are portalled, so this holds nothing a cell means to escape.
+    'isolate flex h-12 items-center border-b border-ods-border',
     section === 'header'
       ? 'bg-ods-bg transition-colors duration-200'
       : 'bg-ods-card transition-colors group-hover/gridrow:bg-ods-bg-hover',
