@@ -163,7 +163,7 @@ class OsUpdatesReadIT extends BaseMongoIntegrationTest {
         stateCollection().deleteMany(new Document());
         pendingCollection().deleteMany(new Document());
         historyCollection().deleteMany(new Document());
-        osUpdateDeviceCollection().deleteMany(new Document());
+        osUpdateOnDeviceCollection().deleteMany(new Document());
         osUpdateCollection().deleteMany(new Document());
 
         Stream.of(WIN_1, WIN_NOT_MANAGEABLE, WIN_2, WIN_4, MAC_1).forEach(machineId -> machines().insertOne(
@@ -199,21 +199,21 @@ class OsUpdatesReadIT extends BaseMongoIntegrationTest {
                 historyEntry(WIN_NOT_MANAGEABLE, TENANT_ID, CUMULATIVE, LATER_INSTALL, "UNINSTALL", "SUCCEEDED"),
                 historyEntry(GONE, TENANT_ID, CUMULATIVE, EARLIEST_INSTALL, "INSTALL", "SUCCEEDED"),
                 historyEntry(OTHER_TENANT_MACHINE, OTHER_TENANT_ID, CUMULATIVE, LATER_INSTALL, "INSTALL", "SUCCEEDED")));
-        osUpdateDeviceCollection().insertMany(List.of(
-                osUpdateDevice(WIN_2, TENANT_ID, CUMULATIVE, "FAILED")
+        osUpdateOnDeviceCollection().insertMany(List.of(
+                osUpdateOnDevice(WIN_2, TENANT_ID, CUMULATIVE, "FAILED")
                         .append("pendingSince", date(NEWEST_SEEN))
                         .append("lastInstallFailedAt", date(LATER_INSTALL))
                         .append("lastInstallErrorCode", ERROR_CODE),
-                osUpdateDevice(WIN_1, TENANT_ID, CUMULATIVE, "RESTART_PENDING")
+                osUpdateOnDevice(WIN_1, TENANT_ID, CUMULATIVE, "RESTART_PENDING")
                         .append("pendingSince", date(MIDDLE_SEEN))
                         .append("installedAt", date(LATER_INSTALL)),
-                osUpdateDevice(WIN_4, TENANT_ID, CUMULATIVE, "INSTALLED").append("installedAt", date(EARLIER_INSTALL)),
-                osUpdateDevice(GONE, TENANT_ID, CUMULATIVE, "INSTALLED").append("installedAt", date(EARLIEST_INSTALL)),
-                osUpdateDevice(WIN_1, TENANT_ID, DRIVER, "NOT_INSTALLED").append("pendingSince", date(MIDDLE_SEEN)),
-                osUpdateDevice(MAC_1, TENANT_ID, SAFARI, "NOT_INSTALLED")
+                osUpdateOnDevice(WIN_4, TENANT_ID, CUMULATIVE, "INSTALLED").append("installedAt", date(EARLIER_INSTALL)),
+                osUpdateOnDevice(GONE, TENANT_ID, CUMULATIVE, "INSTALLED").append("installedAt", date(EARLIEST_INSTALL)),
+                osUpdateOnDevice(WIN_1, TENANT_ID, DRIVER, "NOT_INSTALLED").append("pendingSince", date(MIDDLE_SEEN)),
+                osUpdateOnDevice(MAC_1, TENANT_ID, SAFARI, "NOT_INSTALLED")
                         .append("platform", "MACOS")
                         .append("pendingSince", date(OLDEST_SEEN)),
-                osUpdateDevice(OTHER_TENANT_MACHINE, OTHER_TENANT_ID, CUMULATIVE, "NOT_INSTALLED")
+                osUpdateOnDevice(OTHER_TENANT_MACHINE, OTHER_TENANT_ID, CUMULATIVE, "NOT_INSTALLED")
                         .append("pendingSince", date(NEWEST_SEEN))));
         clearInvocations(osUpdateService);
     }
@@ -228,7 +228,7 @@ class OsUpdatesReadIT extends BaseMongoIntegrationTest {
                 .map(ClassUtils::getUserClass).map(Class::getSimpleName).toList();
 
         // verifications
-        assertThat(beans).contains("OsUpdateDataFetcher", "OsUpdateService", "OsUpdateDeviceService", "OsUpdateResponseMapper",
+        assertThat(beans).contains("OsUpdateDataFetcher", "OsUpdateService", "OsUpdateOnDeviceService", "OsUpdateResponseMapper",
                 "OsUpdateGraphQLMapper", "OsUpdateDeviceCountsDataLoader");
     }
 
@@ -657,13 +657,13 @@ class OsUpdatesReadIT extends BaseMongoIntegrationTest {
     @Test
     void osUpdates_failedDeviceCount_devicesInStatusFailed() {
         // setup
-        osUpdateDeviceCollection().insertOne(osUpdateDevice(WIN_2, TENANT_ID, DRIVER, "FAILED")
+        osUpdateOnDeviceCollection().insertOne(osUpdateOnDevice(WIN_2, TENANT_ID, DRIVER, "FAILED")
                 .append("pendingSince", date(NEWEST_SEEN))
                 .append("lastInstallFailedAt", date(LATER_INSTALL)));
         Document cumulativeOfTheOtherTenant = new Document("identifier", CUMULATIVE)
                 .append("machineId", OTHER_TENANT_MACHINE);
         Document failed = new Document("$set", new Document("status", "FAILED"));
-        osUpdateDeviceCollection().updateOne(cumulativeOfTheOtherTenant, failed);
+        osUpdateOnDeviceCollection().updateOne(cumulativeOfTheOtherTenant, failed);
 
         // execution
         Page everyOrganization = osUpdates(null, null, null);
@@ -967,7 +967,7 @@ class OsUpdatesReadIT extends BaseMongoIntegrationTest {
                 .append("receivedAt", date(NEWEST_SEEN));
     }
 
-    private static Document osUpdateDevice(String machineId, String tenantId, String identifier, String status) {
+    private static Document osUpdateOnDevice(String machineId, String tenantId, String identifier, String status) {
         return new Document("tenantId", tenantId)
                 .append("machineId", machineId)
                 .append("organizationId", ORGANIZATION_ID_BY_MACHINE_ID.get(machineId))
@@ -1059,7 +1059,7 @@ class OsUpdatesReadIT extends BaseMongoIntegrationTest {
         return mongoTemplate.getCollection("device_os_update_history");
     }
 
-    private MongoCollection<Document> osUpdateDeviceCollection() {
+    private MongoCollection<Document> osUpdateOnDeviceCollection() {
         return mongoTemplate.getCollection("os_update_devices");
     }
 }

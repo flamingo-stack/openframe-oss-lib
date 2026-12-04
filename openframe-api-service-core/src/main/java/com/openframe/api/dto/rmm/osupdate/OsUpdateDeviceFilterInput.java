@@ -1,6 +1,6 @@
 package com.openframe.api.dto.rmm.osupdate;
 
-import com.openframe.data.document.rmm.osupdate.OsUpdateDeviceStatus;
+import com.openframe.data.document.rmm.osupdate.OsUpdateOnDeviceStatus;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -14,6 +14,6 @@ import java.util.List;
 @AllArgsConstructor
 public class OsUpdateDeviceFilterInput {
 
-    private List<OsUpdateDeviceStatus> statuses;
+    private List<OsUpdateOnDeviceStatus> statuses;
     private List<String> organizationIds;
 }

@@ -7,7 +7,6 @@ import com.openframe.data.document.rmm.osupdate.DeviceOsPendingUpdate;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsPendingUpdateRepository;
-import com.openframe.data.repository.rmm.osupdate.OsUpdateRepository;
 import com.openframe.data.service.TenantIdProvider;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -15,8 +14,6 @@ import org.springframework.stereotype.Service;
 
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 // WARNING: client-core has a DeviceOsPendingUpdateService bean too; the name keeps both in one context
 @Service("apiDeviceOsPendingUpdateService")
@@ -25,7 +22,7 @@ import java.util.stream.Collectors;
 public class DeviceOsPendingUpdateService {
 
     private final DeviceOsPendingUpdateRepository deviceOsPendingUpdateRepository;
-    private final OsUpdateRepository osUpdateRepository;
+    private final OsUpdateService osUpdateService;
     private final DeviceOsStateService deviceOsStateService;
     private final DeviceService deviceService;
     private final DeviceOsResponseMapper deviceOsResponseMapper;
@@ -57,9 +54,6 @@ public class DeviceOsPendingUpdateService {
         List<String> identifiers = pendingUpdates.stream()
                 .map(DeviceOsPendingUpdate::getIdentifier)
                 .toList();
-        List<OsUpdate> osUpdates = osUpdateRepository.findByTenantIdAndPlatformAndIdentifierIn(
-                tenantIdProvider.getTenantId(), platform, identifiers);
-        return osUpdates.stream()
-                .collect(Collectors.toMap(OsUpdate::getIdentifier, Function.identity()));
+        return osUpdateService.findOsUpdatesByIdentifier(platform, identifiers);
     }
 }

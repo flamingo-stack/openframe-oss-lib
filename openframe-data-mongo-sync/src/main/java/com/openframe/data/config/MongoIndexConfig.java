@@ -3,8 +3,8 @@ package com.openframe.data.config;
 import com.openframe.data.document.audit.AuditEvent;
 import com.openframe.data.document.device.mdm.WindowsMdmProfile;
 import com.openframe.data.document.rmm.osupdate.DeviceOsUpdateHistoryEntry;
-import com.openframe.data.document.rmm.osupdate.OsUpdateDevice;
-import com.openframe.data.document.rmm.osupdate.OsUpdateDeviceStatus;
+import com.openframe.data.document.rmm.osupdate.OsUpdateOnDevice;
+import com.openframe.data.document.rmm.osupdate.OsUpdateOnDeviceStatus;
 import com.openframe.data.document.rmm.script.ScriptStatus;
 import com.openframe.data.repository.knowledgebase.CustomKnowledgeBaseItemRepositoryImpl;
 import lombok.Getter;
@@ -110,13 +110,13 @@ public class MongoIndexConfig implements SmartLifecycle {
         ensureTtlIndex(DeviceOsUpdateHistoryEntry.class, "device_os_update_history_ttl", "installedAt", DeviceOsUpdateHistoryEntry.RETENTION);
         // WARNING: only installed rows expire: a row still pending keeps its install time while the device waits
         // for a restart.
-        Criteria installed = Criteria.where("status").is(OsUpdateDeviceStatus.INSTALLED.name());
+        Criteria installed = Criteria.where("status").is(OsUpdateOnDeviceStatus.INSTALLED.name());
         PartialIndexFilter installedOnly = PartialIndexFilter.of(installed);
-        Index osUpdateDevicesTtl = new Index().on("installedAt", Sort.Direction.ASC)
+        Index osUpdateOnDevicesTtl = new Index().on("installedAt", Sort.Direction.ASC)
                 .expire(DeviceOsUpdateHistoryEntry.RETENTION)
                 .named("os_update_devices_ttl")
                 .partial(installedOnly);
-        ensureTtlIndex(OsUpdateDevice.class, osUpdateDevicesTtl, "os_update_devices_ttl", DeviceOsUpdateHistoryEntry.RETENTION);
+        ensureTtlIndex(OsUpdateOnDevice.class, osUpdateOnDevicesTtl, "os_update_devices_ttl", DeviceOsUpdateHistoryEntry.RETENTION);
 
         // Drop stale 'name' unique index from tags collection (legacy schema)
         dropStaleIndex("tags", "name");

@@ -1,23 +1,27 @@
 package com.openframe.api.datafetcher.rmm;
 
+import com.netflix.graphql.dgs.DgsDataFetchingEnvironment;
 import com.openframe.api.dto.GenericConnection;
 import com.openframe.api.dto.GenericEdge;
 import com.openframe.api.dto.GenericQueryResult;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsPendingUpdateResponse;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsStateResponse;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateHistoryEntryResponse;
+import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateResponse;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.exception.DeviceNotFoundException;
 import com.openframe.api.mapper.DeviceOsGraphQLMapper;
 import com.openframe.api.service.rmm.osupdate.DeviceOsPendingUpdateService;
 import com.openframe.api.service.rmm.osupdate.DeviceOsStateService;
 import com.openframe.api.service.rmm.osupdate.DeviceOsUpdateHistoryService;
+import com.openframe.api.service.rmm.osupdate.OsUpdateOnDeviceService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.LocalDate;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -34,7 +38,9 @@ class DeviceOsDataFetcherTest {
     @Mock private DeviceOsStateService deviceOsStateService;
     @Mock private DeviceOsPendingUpdateService deviceOsPendingUpdateService;
     @Mock private DeviceOsUpdateHistoryService deviceOsUpdateHistoryService;
+    @Mock private OsUpdateOnDeviceService osUpdateOnDeviceService;
     @Mock private DeviceOsGraphQLMapper deviceOsGraphQLMapper;
+    @Mock private DgsDataFetchingEnvironment dfe;
 
     @InjectMocks private DeviceOsDataFetcher dataFetcher;
 
@@ -74,6 +80,35 @@ class DeviceOsDataFetcherTest {
 
         // verifications
         assertThat(ex.getMessage()).isEqualTo(NOT_FOUND);
+    }
+
+    @Test
+    void endOfSupportAt_stateOfTheDevice_endOfSupportTheServiceFindsForIt() {
+        // setup
+        DeviceOsStateResponse state = DeviceOsStateResponse.builder().osVersion("11 24H2").build();
+        LocalDate endOfSupportAt = LocalDate.parse("2026-10-13");
+        when(dfe.getSource()).thenReturn(state);
+        when(deviceOsStateService.findEndOfSupportAt(state)).thenReturn(endOfSupportAt);
+
+        // execution
+        LocalDate found = dataFetcher.endOfSupportAt(dfe);
+
+        // verifications
+        assertThat(found).isEqualTo(endOfSupportAt);
+    }
+
+    @Test
+    void supportEnded_stateOfTheDevice_answerOfTheServiceForIt() {
+        // setup
+        DeviceOsStateResponse state = DeviceOsStateResponse.builder().osVersion("11 24H2").build();
+        when(dfe.getSource()).thenReturn(state);
+        when(deviceOsStateService.findSupportEnded(state)).thenReturn(true);
+
+        // execution
+        Boolean supportEnded = dataFetcher.supportEnded(dfe);
+
+        // verifications
+        assertThat(supportEnded).isTrue();
     }
 
     @Test
@@ -134,6 +169,35 @@ class DeviceOsDataFetcherTest {
         // execution
         DeviceNotFoundException ex = assertThrows(DeviceNotFoundException.class,
                 () -> dataFetcher.deviceOsUpdateHistory(MACHINE_ID, null, null));
+
+        // verifications
+        assertThat(ex.getMessage()).isEqualTo(NOT_FOUND);
+    }
+
+    @Test
+    void deviceOsUpdates_deviceWithUpdates_listOfTheServiceAsIs() {
+        // setup
+        List<DeviceOsUpdateResponse> deviceUpdates = List.of(
+                DeviceOsUpdateResponse.builder().identifier("kb-1").build(),
+                DeviceOsUpdateResponse.builder().identifier("kb-2").build());
+        when(osUpdateOnDeviceService.listDeviceUpdates(MACHINE_ID)).thenReturn(deviceUpdates);
+
+        // execution
+        List<DeviceOsUpdateResponse> found = dataFetcher.deviceOsUpdates(MACHINE_ID);
+
+        // verifications
+        assertThat(found).isSameAs(deviceUpdates);
+    }
+
+    @Test
+    void deviceOsUpdates_unknownDevice_deviceNotFoundPassedOn() {
+        // setup
+        when(osUpdateOnDeviceService.listDeviceUpdates(MACHINE_ID))
+                .thenThrow(new DeviceNotFoundException(NOT_FOUND));
+
+        // execution
+        DeviceNotFoundException ex = assertThrows(DeviceNotFoundException.class,
+                () -> dataFetcher.deviceOsUpdates(MACHINE_ID));
 
         // verifications
         assertThat(ex.getMessage()).isEqualTo(NOT_FOUND);

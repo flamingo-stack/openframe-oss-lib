@@ -353,4 +353,22 @@ class CustomMachineRepositoryImplTest {
         assertThat(nickIsNull(q)).isFalse();
         assertThat(nickHasOp(q, "$ne")).isFalse();
     }
+
+    @Test
+    void findMachineIdsByName_nameWithRegexSigns_isSearchedLiterallyInTheTenant() {
+        MongoTemplate mongoTemplate = mock(MongoTemplate.class);
+        CustomMachineRepositoryImpl repository =
+                new CustomMachineRepositoryImpl(mongoTemplate, new ClientVersionThreshold("1.6.0"));
+
+        repository.findMachineIdsByName(TENANT_ID, "pc (1).*");
+
+        ArgumentCaptor<Query> queryCaptor = ArgumentCaptor.forClass(Query.class);
+        verify(mongoTemplate).find(queryCaptor.capture(), eq(Machine.class));
+        Document query = queryCaptor.getValue().getQueryObject();
+        assertThat(query).containsEntry("tenantId", TENANT_ID);
+        assertThat(query.getList("$or", Document.class))
+                .flatExtracting(Document::values)
+                .extracting(Object::toString)
+                .containsExactly("\\Qpc (1).*\\E", "\\Qpc (1).*\\E", "\\Qpc (1).*\\E");
+    }
 }

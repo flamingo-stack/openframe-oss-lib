@@ -108,6 +108,7 @@ export { PaypalIcon } from './paypal-icon';
 export { PinterestIcon } from './pinterest-icon';
 export { PlaidIcon } from './plaid-icon';
 export { PodbeanIcon } from './podbean-icon';
+export { PosthogIcon } from './posthog-icon';
 export { PowershellLogoGreyIcon } from './powershell-logo-grey-icon';
 export { PowershellLogoIcon } from './powershell-logo-icon';
 export { PythonLogoIcon } from './python-logo-icon';

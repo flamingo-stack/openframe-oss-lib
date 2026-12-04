@@ -123,11 +123,12 @@ public class OsVersionResponseMapper {
         return enterpriseWindowsRelease == null ? null : enterpriseWindowsRelease.getLatestBuild();
     }
 
-    private static LocalDate toEndOfSupportAt(WindowsRelease windowsRelease) {
+    static LocalDate toEndOfSupportAt(WindowsRelease windowsRelease) {
         return windowsRelease == null ? null : windowsRelease.getEndOfSupportAt();
     }
 
-    private static Boolean toSupportEnded(LocalDate endOfSupportAt, LocalDate today) {
+    // WARNING: the one rule of "support ended", for a version and for a device.
+    static Boolean toSupportEnded(LocalDate endOfSupportAt, LocalDate today) {
         return endOfSupportAt == null ? null : endOfSupportAt.isBefore(today);
     }
 }

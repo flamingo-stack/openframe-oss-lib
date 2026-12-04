@@ -21,6 +21,8 @@ public enum NodeType {
     INSTALLED_AGENT("InstalledAgent", "id"),
     LOG_EVENT("LogEvent", "id"),
     LOG_DETAILS("LogDetails", "id"),
+    AUDIT_EVENT("AuditEvent", "eventId"),
+    AUDIT_EVENT_DETAILS("AuditEventDetails", "eventId"),
     SCRIPT("Script", "id"),
     SCRIPT_EXECUTION("ScriptExecution", "id"),
     SCRIPT_SCHEDULE("ScriptSchedule", "id"),

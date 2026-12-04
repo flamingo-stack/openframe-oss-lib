@@ -3,6 +3,7 @@ package com.openframe.api.mapper;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsPendingUpdateResponse;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsStateResponse;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateHistoryEntryResponse;
+import com.openframe.api.service.rmm.osupdate.release.WindowsRelease;
 import com.openframe.data.document.rmm.osupdate.DeviceOsPendingUpdate;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.DeviceOsUpdateHistoryEntry;
@@ -10,6 +11,7 @@ import com.openframe.data.document.rmm.osupdate.OsUpdate;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
+import java.time.LocalDate;
 import java.util.List;
 
 @Component
@@ -34,6 +36,16 @@ public class DeviceOsResponseMapper {
                 .reportedAt(deviceOsState.getReportedAt())
                 .receivedAt(deviceOsState.getReceivedAt())
                 .build();
+    }
+
+    // windowsRelease is the row of the edition group of the device; null = no end of support is known.
+    public LocalDate toEndOfSupportAt(WindowsRelease windowsRelease) {
+        return OsVersionResponseMapper.toEndOfSupportAt(windowsRelease);
+    }
+
+    public Boolean toSupportEnded(WindowsRelease windowsRelease, LocalDate today) {
+        LocalDate endOfSupportAt = OsVersionResponseMapper.toEndOfSupportAt(windowsRelease);
+        return OsVersionResponseMapper.toSupportEnded(endOfSupportAt, today);
     }
 
     // The pending update says what waits on this device, the OS update says what it is.

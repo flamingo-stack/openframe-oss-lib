@@ -24,6 +24,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -147,6 +148,41 @@ class DeviceOsUpdateHistoryServiceTest {
 
         // verifications
         assertThat(ex.getMessage()).isEqualTo("Device not found: " + MACHINE_ID);
+        verifyNoInteractions(deviceOsUpdateHistoryRepository);
+    }
+
+    @Test
+    void findTitlesByIdentifier_twoEntriesOfOneUpdateAndOneWithoutATitle_titleOfTheLatestEntryAndTheUntitledAbsent() {
+        // setup
+        List<String> identifiers = List.of("kb-1", "kb-2");
+        DeviceOsUpdateHistoryEntry latestOfTheFirst = DeviceOsUpdateHistoryEntry.builder()
+                .identifier("kb-1").title("Latest title").installedAt(NEWEST).build();
+        DeviceOsUpdateHistoryEntry earlierOfTheFirst = DeviceOsUpdateHistoryEntry.builder()
+                .identifier("kb-1").title("Earlier title").installedAt(OLDER).build();
+        DeviceOsUpdateHistoryEntry untitled = DeviceOsUpdateHistoryEntry.builder()
+                .identifier("kb-2").title(null).installedAt(OLDEST).build();
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        when(deviceOsUpdateHistoryRepository.findByTenantIdAndMachineIdAndIdentifierInOrderByInstalledAtDesc(
+                TENANT_ID, MACHINE_ID, identifiers))
+                .thenReturn(List.of(latestOfTheFirst, earlierOfTheFirst, untitled));
+
+        // execution
+        Map<String, String> titles = deviceOsUpdateHistoryService.findTitlesByIdentifier(MACHINE_ID, identifiers);
+
+        // verifications
+        assertThat(titles).containsExactly(Map.entry("kb-1", "Latest title"));
+    }
+
+    @Test
+    void findTitlesByIdentifier_noIdentifiers_emptyWithoutReadingTheHistory() {
+        // setup
+        List<String> identifiers = List.of();
+
+        // execution
+        Map<String, String> titles = deviceOsUpdateHistoryService.findTitlesByIdentifier(MACHINE_ID, identifiers);
+
+        // verifications
+        assertThat(titles).isEmpty();
         verifyNoInteractions(deviceOsUpdateHistoryRepository);
     }
 

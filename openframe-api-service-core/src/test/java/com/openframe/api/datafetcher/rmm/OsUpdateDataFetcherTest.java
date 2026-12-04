@@ -9,7 +9,7 @@ import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceCounts;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceScope;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceFilterInput;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceFilters;
-import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateOnDeviceResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateFilterInput;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateFilters;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateResponse;
@@ -18,9 +18,9 @@ import com.openframe.api.dto.shared.SortDirection;
 import com.openframe.api.dto.shared.SortInput;
 import com.openframe.api.exception.OsUpdateNotFoundException;
 import com.openframe.api.mapper.OsUpdateGraphQLMapper;
-import com.openframe.api.service.rmm.osupdate.OsUpdateDeviceService;
+import com.openframe.api.service.rmm.osupdate.OsUpdateOnDeviceService;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceFilter;
-import com.openframe.data.document.rmm.osupdate.OsUpdateDeviceStatus;
+import com.openframe.data.document.rmm.osupdate.OsUpdateOnDeviceStatus;
 import com.openframe.api.service.rmm.osupdate.OsUpdateService;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
@@ -56,7 +56,7 @@ class OsUpdateDataFetcherTest {
     private static final String NOT_FOUND = "OS update not found: " + OS_UPDATE_ID;
 
     @Mock private OsUpdateService osUpdateService;
-    @Mock private OsUpdateDeviceService osUpdateDeviceService;
+    @Mock private OsUpdateOnDeviceService osUpdateOnDeviceService;
     @Mock private OsUpdateGraphQLMapper osUpdateGraphQLMapper;
     @Mock private DgsDataFetchingEnvironment dfe;
     @Mock private DataLoader<OsUpdateDeviceCountsKey, OsUpdateDeviceCounts> deviceCountsDataLoader;
@@ -144,26 +144,26 @@ class OsUpdateDataFetcherTest {
     void osUpdateDevices_filterSortAndPage_connectionOfThePageTheServiceReturns() {
         // setup
         OsUpdateDeviceFilterInput filterInput = OsUpdateDeviceFilterInput.builder()
-                .statuses(List.of(OsUpdateDeviceStatus.INSTALLED))
+                .statuses(List.of(OsUpdateOnDeviceStatus.INSTALLED))
                 .organizationIds(ORGANIZATION_IDS)
                 .build();
         OsUpdateDeviceFilter osUpdateDeviceFilter = OsUpdateDeviceFilter.builder()
-                .statuses(List.of(OsUpdateDeviceStatus.INSTALLED))
+                .statuses(List.of(OsUpdateOnDeviceStatus.INSTALLED))
                 .organizationIds(ORGANIZATION_IDS)
                 .build();
         SortInput sort = SortInput.from("installedAt", "ASC");
-        GenericQueryResult<OsUpdateDeviceResponse> devices =
-                GenericQueryResult.<OsUpdateDeviceResponse>builder().items(List.of()).build();
-        GenericConnection<GenericEdge<OsUpdateDeviceResponse>> connection =
-                GenericConnection.<GenericEdge<OsUpdateDeviceResponse>>builder().edges(List.of()).build();
+        GenericQueryResult<OsUpdateOnDeviceResponse> devices =
+                GenericQueryResult.<OsUpdateOnDeviceResponse>builder().items(List.of()).build();
+        GenericConnection<GenericEdge<OsUpdateOnDeviceResponse>> connection =
+                GenericConnection.<GenericEdge<OsUpdateOnDeviceResponse>>builder().edges(List.of()).build();
         when(osUpdateGraphQLMapper.toOsUpdateDeviceFilter(filterInput)).thenReturn(osUpdateDeviceFilter);
         when(osUpdateGraphQLMapper.toCursorPaginationCriteria(5, AFTER)).thenReturn(pagination);
-        when(osUpdateDeviceService.listDevices(OS_UPDATE_ID, osUpdateDeviceFilter, sort, pagination))
+        when(osUpdateOnDeviceService.listDevices(OS_UPDATE_ID, osUpdateDeviceFilter, sort, pagination))
                 .thenReturn(devices);
         when(osUpdateGraphQLMapper.toDeviceConnection(devices)).thenReturn(connection);
 
         // execution
-        GenericConnection<GenericEdge<OsUpdateDeviceResponse>> found =
+        GenericConnection<GenericEdge<OsUpdateOnDeviceResponse>> found =
                 dataFetcher.osUpdateDevices(OS_UPDATE_ID, filterInput, sort, 5, AFTER);
 
         // verifications
@@ -175,7 +175,7 @@ class OsUpdateDataFetcherTest {
         // setup
         when(osUpdateGraphQLMapper.toOsUpdateDeviceFilter(null)).thenReturn(OsUpdateDeviceFilter.NONE);
         when(osUpdateGraphQLMapper.toCursorPaginationCriteria(null, null)).thenReturn(pagination);
-        when(osUpdateDeviceService.listDevices(OS_UPDATE_ID, OsUpdateDeviceFilter.NONE, null, pagination))
+        when(osUpdateOnDeviceService.listDevices(OS_UPDATE_ID, OsUpdateDeviceFilter.NONE, null, pagination))
                 .thenThrow(new OsUpdateNotFoundException(NOT_FOUND));
 
         // execution
@@ -201,7 +201,7 @@ class OsUpdateDataFetcherTest {
                 .notManageableDeviceCount(2)
                 .build();
         when(osUpdateGraphQLMapper.toOsUpdateDeviceFilter(filterInput)).thenReturn(osUpdateDeviceFilter);
-        when(osUpdateDeviceService.getDeviceFilters(OS_UPDATE_ID, osUpdateDeviceFilter)).thenReturn(filters);
+        when(osUpdateOnDeviceService.getDeviceFilters(OS_UPDATE_ID, osUpdateDeviceFilter)).thenReturn(filters);
 
         // execution
         OsUpdateDeviceFilters found = dataFetcher.osUpdateDeviceFilters(OS_UPDATE_ID, filterInput);
@@ -271,7 +271,7 @@ class OsUpdateDataFetcherTest {
     @Test
     void machine_deviceOfAnUpdate_machineOfTheMachineLoaderByItsMachineId() {
         // setup
-        OsUpdateDeviceResponse device = OsUpdateDeviceResponse.builder().machineId(MACHINE_ID).build();
+        OsUpdateOnDeviceResponse device = OsUpdateOnDeviceResponse.builder().machineId(MACHINE_ID).build();
         Machine machine = new Machine();
         doReturn(device).when(dfe).getSource();
         doReturn(machineDataLoader).when(dfe).getDataLoader("machineDataLoader");
