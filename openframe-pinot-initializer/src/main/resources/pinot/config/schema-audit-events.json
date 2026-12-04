@@ -29,7 +29,12 @@
     { "name": "targetId",       "dataType": "STRING", "singleValueField": true },
     { "name": "targetName",     "dataType": "STRING", "singleValueField": true, "maxLength": 2048 },
     { "name": "details",        "dataType": "JSON",   "singleValueField": true },
-    { "name": "changes",        "dataType": "JSON",   "singleValueField": true }
+    { "name": "changes",        "dataType": "JSON",   "singleValueField": true },
+    { "name": "actorNameWords", "dataType": "STRING", "singleValueField": true, "maxLength": 2048 },
+    { "name": "actorEmailWords", "dataType": "STRING", "singleValueField": true, "maxLength": 2048 },
+    { "name": "onBehalfOfNameWords", "dataType": "STRING", "singleValueField": true, "maxLength": 2048 },
+    { "name": "approverNameWords", "dataType": "STRING", "singleValueField": true, "maxLength": 2048 },
+    { "name": "targetNameWords", "dataType": "STRING", "singleValueField": true, "maxLength": 2048 }
   ],
   "dateTimeFieldSpecs": [
     {

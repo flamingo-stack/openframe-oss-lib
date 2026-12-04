@@ -31,15 +31,24 @@
     "loadMode": "MMAP",
     "nullHandlingEnabled": true,
     "optimizeDictionary": true,
+    "noDictionaryColumns": [
+      "actorNameWords",
+      "actorEmailWords",
+      "onBehalfOfNameWords",
+      "approverNameWords",
+      "targetNameWords"
+    ],
     "invertedIndexColumns": [
       "tenantId",
       "action",
       "outcome",
+      "actorType",
       "actorId",
       "targetType",
       "targetId",
       "organizationId",
       "deviceId",
+      "correlationId",
       "parentEventId"
     ],
     "rangeIndexColumns": [
@@ -56,6 +65,72 @@
       "realtime.segment.flush.threshold.time": "6h",
       "realtime.segment.flush.threshold.rows": "100000"
     }
+  },
+  "fieldConfigList": [
+    {
+      "name": "actorNameWords",
+      "encodingType": "RAW",
+      "indexTypes": ["TEXT"],
+      "properties": {
+        "luceneAnalyzerClass": "org.apache.lucene.analysis.core.WhitespaceAnalyzer"
+      }
+    },
+    {
+      "name": "actorEmailWords",
+      "encodingType": "RAW",
+      "indexTypes": ["TEXT"],
+      "properties": {
+        "luceneAnalyzerClass": "org.apache.lucene.analysis.core.WhitespaceAnalyzer"
+      }
+    },
+    {
+      "name": "onBehalfOfNameWords",
+      "encodingType": "RAW",
+      "indexTypes": ["TEXT"],
+      "properties": {
+        "luceneAnalyzerClass": "org.apache.lucene.analysis.core.WhitespaceAnalyzer"
+      }
+    },
+    {
+      "name": "approverNameWords",
+      "encodingType": "RAW",
+      "indexTypes": ["TEXT"],
+      "properties": {
+        "luceneAnalyzerClass": "org.apache.lucene.analysis.core.WhitespaceAnalyzer"
+      }
+    },
+    {
+      "name": "targetNameWords",
+      "encodingType": "RAW",
+      "indexTypes": ["TEXT"],
+      "properties": {
+        "luceneAnalyzerClass": "org.apache.lucene.analysis.core.WhitespaceAnalyzer"
+      }
+    }
+  ],
+  "ingestionConfig": {
+    "transformConfigs": [
+      {
+        "columnName": "actorNameWords",
+        "transformFunction": "lower(regexpReplace(regexpReplace(normalize(actorName, 'NFD'), '\\p{M}+', ''), '[^\\p{L}\\p{N}]+', ' '))"
+      },
+      {
+        "columnName": "actorEmailWords",
+        "transformFunction": "lower(regexpReplace(regexpReplace(normalize(actorEmail, 'NFD'), '\\p{M}+', ''), '[^\\p{L}\\p{N}]+', ' '))"
+      },
+      {
+        "columnName": "onBehalfOfNameWords",
+        "transformFunction": "lower(regexpReplace(regexpReplace(normalize(onBehalfOfName, 'NFD'), '\\p{M}+', ''), '[^\\p{L}\\p{N}]+', ' '))"
+      },
+      {
+        "columnName": "approverNameWords",
+        "transformFunction": "lower(regexpReplace(regexpReplace(normalize(approverName, 'NFD'), '\\p{M}+', ''), '[^\\p{L}\\p{N}]+', ' '))"
+      },
+      {
+        "columnName": "targetNameWords",
+        "transformFunction": "lower(regexpReplace(regexpReplace(normalize(targetName, 'NFD'), '\\p{M}+', ''), '[^\\p{L}\\p{N}]+', ' '))"
+      }
+    ]
   },
   "routing": {
     "instanceSelectorType": "strictReplicaGroup"

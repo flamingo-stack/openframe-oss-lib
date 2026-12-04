@@ -31,6 +31,7 @@ public enum AuditTargetType {
     INVOICE,
     KB_ARTICLE,
     KB_FOLDER,
+    LOG,
     OAUTH_CLIENT,
     ORGANIZATION,
     OS_UPDATE,

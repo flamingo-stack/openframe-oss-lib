@@ -29,6 +29,8 @@ public interface CustomMachineRepository {
 
     List<String> findMachineIds(String tenantId, MachineQueryFilter filter, String search);
 
+    List<String> findMachineIdsByName(String tenantId, String name);
+
     List<Machine> findMachinesWithCursor(String tenantId, MachineQueryFilter filter, String search,
                                          CursorPosition position, boolean backward, int limit,
                                          String sortField, String sortDirection);
