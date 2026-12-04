@@ -7,12 +7,16 @@ use std::path::Path;
 #[path = "archive_permissions_tests.rs"]
 mod tests;
 
+const EXECUTABLE_BITS: u32 = 0o111;
+const EXECUTABLE_MODE: u32 = 0o755;
+const FILE_MODE: u32 = 0o644;
+
 /// Archive mode bits only say whether a file is executable; setuid, setgid, sticky and group/other write never reach disk.
 pub fn normalized_mode(is_dir: bool, source_mode: u32) -> u32 {
-    if is_dir || source_mode & 0o111 != 0 {
-        0o755
+    if is_dir || source_mode & EXECUTABLE_BITS != 0 {
+        EXECUTABLE_MODE
     } else {
-        0o644
+        FILE_MODE
     }
 }
 

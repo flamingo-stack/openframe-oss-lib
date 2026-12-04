@@ -33,6 +33,8 @@ fn safe_join(target_dir: &Path, entry_path: &Path) -> Result<PathBuf> {
 
 #[cfg(target_os = "windows")]
 const MAX_LISTED_ZIP_ENTRIES: usize = 10;
+#[cfg(target_os = "windows")]
+const MAX_LISTED_ZIP_NAME_CHARS: usize = 64;
 
 /// Exact path match: case-insensitive, `/` and `\` are the same separator, `.` and empty parts are ignored.
 #[cfg(any(target_os = "windows", test))]
@@ -207,9 +209,10 @@ impl GithubDownloadService {
         let cursor = Cursor::new(archive_bytes);
         let mut archive = ZipArchive::new(cursor).context("Failed to read ZIP archive")?;
 
+        let mut found = None;
         let mut seen = Vec::new();
         for i in 0..archive.len() {
-            let mut file = archive.by_index(i).context("Failed to read ZIP entry")?;
+            let file = archive.by_index(i).context("Failed to read ZIP entry")?;
 
             let file_name = file
                 .name()
@@ -217,23 +220,35 @@ impl GithubDownloadService {
                 .to_string();
 
             if !file.is_dir() && zip_entry_matches(&file_name, target_filename) {
-                info!("Found target file: {}", file_name);
-
-                let mut buffer = Vec::new();
-                std::io::copy(&mut file, &mut buffer).context("Failed to read file from ZIP")?;
-
-                return Ok(Bytes::from(buffer));
-            }
-            if seen.len() < MAX_LISTED_ZIP_ENTRIES {
-                seen.push(file_name);
+                if found.is_some() {
+                    return Err(anyhow!(
+                        "File '{}' matches more than one ZIP entry",
+                        target_filename
+                    ));
+                }
+                found = Some((i, file_name));
+            } else if seen.len() < MAX_LISTED_ZIP_ENTRIES {
+                let name: String = file_name.chars().take(MAX_LISTED_ZIP_NAME_CHARS).collect();
+                seen.push(format!("{:?}", name));
             }
         }
 
-        Err(anyhow!(
-            "File '{}' not found in ZIP archive (entries: {})",
-            target_filename,
-            seen.join(", ")
-        ))
+        let Some((index, file_name)) = found else {
+            return Err(anyhow!(
+                "File '{}' not found in ZIP archive (entries: {})",
+                target_filename,
+                seen.join(", ")
+            ));
+        };
+        info!("Found target file: {}", file_name);
+
+        let mut file = archive
+            .by_index(index)
+            .context("Failed to read ZIP entry")?;
+        let mut buffer = Vec::new();
+        std::io::copy(&mut file, &mut buffer).context("Failed to read file from ZIP")?;
+
+        Ok(Bytes::from(buffer))
     }
 
     /// Placeholder for non-Windows platforms

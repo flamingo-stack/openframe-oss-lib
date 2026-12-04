@@ -53,3 +53,73 @@ fn empty_target_matches_nothing() {
     assert!(!zip_entry_matches("", ""));
     assert!(!zip_entry_matches("./", "."));
 }
+
+#[cfg(target_os = "windows")]
+mod extract {
+    use crate::platform::DmgExtractor;
+    use crate::services::github_download_service::GithubDownloadService;
+    use bytes::Bytes;
+    use std::io::Write;
+
+    fn zip_of(entries: &[(&str, Option<&[u8]>)]) -> Bytes {
+        let mut archive = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        let options = zip::write::SimpleFileOptions::default();
+        for (name, contents) in entries {
+            match contents {
+                Some(contents) => {
+                    archive.start_file(*name, options).unwrap();
+                    archive.write_all(contents).unwrap();
+                }
+                None => archive.add_directory(*name, options).unwrap(),
+            }
+        }
+        Bytes::from(archive.finish().unwrap().into_inner())
+    }
+
+    fn extract(archive: Bytes, target: &str) -> anyhow::Result<Bytes> {
+        GithubDownloadService::new(reqwest::Client::new(), DmgExtractor::new())
+            .extract_from_zip(archive, target)
+    }
+
+    #[test]
+    fn directory_entries_are_skipped_and_the_file_contents_returned() {
+        let archive = zip_of(&[
+            ("fleet.exe/", None),
+            ("fleet-osqueryd.exe", Some(b"wrong")),
+            ("fleet.exe", Some(b"right")),
+        ]);
+
+        assert_eq!(
+            extract(archive, "fleet.exe").unwrap(),
+            Bytes::from_static(b"right")
+        );
+    }
+
+    #[test]
+    fn two_matching_entries_are_rejected() {
+        let archive = zip_of(&[("Fleet.exe", Some(b"one")), ("fleet.exe", Some(b"two"))]);
+
+        let error = extract(archive, "fleet.exe").unwrap_err().to_string();
+
+        assert!(error.contains("more than one ZIP entry"), "{error}");
+    }
+
+    #[test]
+    fn missing_file_error_lists_escaped_and_shortened_names_on_one_line() {
+        let long_name = "a".repeat(200);
+        let archive = zip_of(&[
+            ("evil\nfleet.exe", Some(b"x")),
+            (long_name.as_str(), Some(b"y")),
+        ]);
+
+        let error = extract(archive, "fleet.exe").unwrap_err().to_string();
+
+        assert!(!error.contains('\n'), "{error}");
+        assert!(error.contains(r#""evil\nfleet.exe""#), "{error}");
+        assert!(
+            error.contains(&format!("\"{}\"", "a".repeat(64))),
+            "{error}"
+        );
+        assert!(!error.contains(&"a".repeat(65)), "{error}");
+    }
+}
