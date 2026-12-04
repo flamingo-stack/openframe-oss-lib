@@ -8,15 +8,15 @@ The module is implemented in `openframe-data-mongo-sync` and is enabled only whe
 
 | Component | Responsibility |
 | --- | --- |
-| `CustomTicketRepository` | Defines the ticket query, pagination, reporting, transition, synchronization, and activity-stamping contract. |
-| `CustomTicketRepositoryImpl` | Implements the contract with Spring Data MongoDB queries, aggregations, targeted updates, tenant criteria, and cursor handling. |
+| `TicketRepositoryOperations` | Defines the ticket query, pagination, reporting, transition, synchronization, and activity-stamping contract. |
+| `TicketRepositoryOperationsImpl` | Implements the contract with Spring Data MongoDB queries, aggregations, targeted updates, tenant criteria, and cursor handling. |
 | `TicketAggregateSpec` | Describes the ticket aggregate for event publication and connects ticket changes to projections. |
 | `TimeEntryTicketView` | Stores the ticket fields reconciled by the time-entry projection. |
 
 Source files:
 
-- [`CustomTicketRepository.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-data-mongo-sync/src/main/java/com/openframe/data/repository/ticket/CustomTicketRepository.java)
-- [`CustomTicketRepositoryImpl.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-data-mongo-sync/src/main/java/com/openframe/data/repository/ticket/CustomTicketRepositoryImpl.java)
+- [`TicketRepositoryOperations.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-data-mongo-sync/src/main/java/com/openframe/data/repository/ticket/TicketRepositoryOperations.java)
+- [`TicketRepositoryOperationsImpl.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-data-mongo-sync/src/main/java/com/openframe/data/repository/ticket/TicketRepositoryOperationsImpl.java)
 - [`TicketAggregateSpec.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-data-mongo-sync/src/main/java/com/openframe/data/repository/ticket/publishing/TicketAggregateSpec.java)
 - [`TimeEntryTicketView.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-data-mongo-sync/src/main/java/com/openframe/data/repository/ticket/publishing/TimeEntryTicketView.java)
 
@@ -26,8 +26,8 @@ The repository separates read composition, persistence operations, and publicati
 
 ```mermaid
 flowchart LR
-    Caller["Ticket Service or API Caller"] --> Contract["Custom Ticket Repository"]
-    Contract --> Impl["Custom Ticket Repository Implementation"]
+    Caller["Ticket Service or API Caller"] --> Contract["Ticket Repository Operations"]
+    Contract --> Impl["Ticket Repository Operations Implementation"]
     Impl --> TenantSupport["Tenant-Aware Repository Support"]
     TenantSupport --> Mongo["Tenant-Aware Mongo Template"]
     Mongo --> Tickets[("Ticket Documents")]
@@ -41,7 +41,7 @@ flowchart LR
 
 ## Runtime Conditions and Tenant Isolation
 
-`CustomTicketRepositoryImpl` extends `TenantAwareRepositorySupport`, so tenant criteria are applied through the shared repository infrastructure for tenant-bound operations. The implementation is conditionally registered only when tenant isolation is enabled. This prevents the custom repository from being active in an application configuration that has not opted into the tenant-aware data path.
+`TicketRepositoryOperationsImpl` extends `TenantAwareRepositorySupport`, so tenant criteria are applied through the shared repository infrastructure for tenant-bound operations. The implementation is conditionally registered only when tenant isolation is enabled. This prevents the repository fragment from being active in an application configuration that has not opted into the tenant-aware data path.
 
 Owner-scoped reads add a second layer of visibility control for agent principals:
 
@@ -174,7 +174,7 @@ The activity methods return the newly written ticket when available. Their versi
 
 `TicketAggregateSpec` identifies the aggregate type as `tickets`. It converts a `Ticket` into a compact `TicketEvent` containing the ticket ID and title, then exposes the `TicketOnTimeEntriesProjection` as its projection.
 
-This means a ticket change can update the ticket-related fields used by time-entry processing without requiring the projection to consume the entire ticket document. `CustomTicketRepositoryImpl.updateTitle` explicitly uses the same specification for title writes that occur outside the normal repository save path, preserving publication behavior for that special mutation.
+This means a ticket change can update the ticket-related fields used by time-entry processing without requiring the projection to consume the entire ticket document. `TicketRepositoryOperationsImpl.updateTitle` explicitly uses the same specification for title writes that occur outside the normal repository save path, preserving publication behavior for that special mutation.
 
 `TimeEntryTicketView` is the projection's persisted read model. It contains:
 

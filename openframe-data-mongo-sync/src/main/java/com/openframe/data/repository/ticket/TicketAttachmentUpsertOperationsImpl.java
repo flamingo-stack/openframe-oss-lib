@@ -21,7 +21,7 @@ import static java.time.temporal.ChronoUnit.MILLIS;
 
 /** Atomically inserts ticket attachment metadata while preserving an existing copy on retry. */
 @RequiredArgsConstructor
-public class CustomTicketAttachmentRepositoryImpl implements CustomTicketAttachmentRepository {
+public class TicketAttachmentUpsertOperationsImpl implements TicketAttachmentUpsertOperations {
     private static final String DOCUMENT_ID = "_id";
 
     private final MongoTemplate mongoTemplate;

@@ -30,7 +30,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @ExtendWith(MockitoExtension.class)
-class CustomTicketRepositoryFilterTest {
+class TicketRepositoryOperationsFilterTest {
 
     private static final Instant CUT_OFF = Instant.parse("2026-10-20T10:00:00Z");
 
@@ -44,11 +44,11 @@ class CustomTicketRepositoryFilterTest {
     @Captor private ArgumentCaptor<Query> queryCaptor;
     @Captor private ArgumentCaptor<Update> updateCaptor;
 
-    private CustomTicketRepositoryImpl repository;
+    private TicketRepositoryOperationsImpl repository;
 
     @BeforeEach
     void setUp() {
-        repository = new CustomTicketRepositoryImpl(mongoTemplate, outboxPublisher, ticketSpec);
+        repository = new TicketRepositoryOperationsImpl(mongoTemplate, outboxPublisher, ticketSpec);
     }
 
     @Test
