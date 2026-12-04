@@ -197,6 +197,9 @@ public enum UnifiedEventType {
     IDENTITY_PROFILE_CREATED(Severity.INFO, "Profile created"),
     IDENTITY_ACCOUNT_LINKED(Severity.INFO, "Account linked"),
     IDENTITY_ACCOUNT_UNLINKED(Severity.INFO, "Account unlinked"),
+    IDENTITY_CONTACT_ADDED(Severity.INFO, "Contact added"),
+    IDENTITY_PROFILE_UPDATED(Severity.INFO, "Profile updated"),
+    IDENTITY_CONTACT_REMOVED(Severity.INFO, "Contact removed"),
 
     // Unknown events
     UNKNOWN(Severity.WARNING, "Unknown event");

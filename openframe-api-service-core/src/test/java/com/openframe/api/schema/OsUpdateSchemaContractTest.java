@@ -39,7 +39,6 @@ import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.time.DayOfWeek;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -395,11 +394,11 @@ class OsUpdateSchemaContractTest {
         expected.put("enabled", "Boolean!");
         expected.put("restartDeadlineSeconds", "Long");
         expected.put("restartCountdownSeconds", "Int");
-        expected.put("installWindow", "OsUpdateInstallWindow");
-        expected.put("daysAfterRelease", "Int!");
-        expected.put("securityOnly", "Boolean!");
         expected.put("incidentSettings", "OsUpdateIncidentSettings!");
         expected.put("machineIds", "[String!]!");
+        expected.put("deviceCount", "Int!");
+        expected.put("assignedDevices", "DeviceConnection!");
+        expected.put("assignedDeviceFilters", "DeviceFilters!");
         expected.put("createdAt", "Instant!");
         expected.put("updatedAt", "Instant!");
         Map<String, String> expectedInput = new LinkedHashMap<>();
@@ -407,31 +406,88 @@ class OsUpdateSchemaContractTest {
         expectedInput.put("enabled", "Boolean!");
         expectedInput.put("restartDeadlineSeconds", "Long");
         expectedInput.put("restartCountdownSeconds", "Int");
-        expectedInput.put("installWindow", "OsUpdateInstallWindowInput");
-        expectedInput.put("daysAfterRelease", "Int!");
-        expectedInput.put("securityOnly", "Boolean!");
         expectedInput.put("incidentSettings", "OsUpdateIncidentSettingsInput");
         expectedInput.put("machineIds", "[String!]!");
-        Map<String, String> expectedWindow = Map.of(
-                "daysOfWeek", "[DayOfWeek!]!", "fromTime", "String!", "toTime", "String!");
         Map<String, String> expectedIncidentSettings = Map.of(
                 "createIncident", "Boolean!", "severity", "OsUpdateIncidentSeverity", "createTicket", "Boolean!");
 
         // execution, verifications
         assertThat(fields("OsUpdatePolicy")).containsExactlyInAnyOrderEntriesOf(expected);
         assertThat(inputFields("OsUpdatePolicyInput")).containsExactlyInAnyOrderEntriesOf(expectedInput);
-        assertThat(fields("OsUpdateInstallWindow")).containsExactlyInAnyOrderEntriesOf(expectedWindow);
-        assertThat(inputFields("OsUpdateInstallWindowInput")).containsExactlyInAnyOrderEntriesOf(expectedWindow);
         assertThat(fields("OsUpdateIncidentSettings")).containsExactlyInAnyOrderEntriesOf(expectedIncidentSettings);
         assertThat(inputFields("OsUpdateIncidentSettingsInput"))
                 .containsExactlyInAnyOrderEntriesOf(expectedIncidentSettings);
     }
 
     @Test
-    void osUpdatePolicyAssignableDevices_pagedSearchedAndSortedAsDevicesWithNoFilter() {
+    void osUpdatePolicyDeviceLists_filteredPagedSearchedAndSortedAsTheAssignedDevicesOfASoftwareBundle() {
         // setup
-        Map<String, String> expectedArguments = Map.of("first", "Int", "after", "String", "last", "Int",
-                "before", "String", "search", "String", "sort", "SortInput");
+        ObjectTypeDefinition softwareBundleType =
+                schema.getType("SoftwareBundle", ObjectTypeDefinition.class).orElseThrow();
+        ObjectTypeDefinition osUpdatePolicyType =
+                schema.getType("OsUpdatePolicy", ObjectTypeDefinition.class).orElseThrow();
+        FieldDefinition bundleAssignedDevices = field(softwareBundleType, "assignedDevices").orElseThrow();
+        FieldDefinition bundleAssignedDeviceFilters = field(softwareBundleType, "assignedDeviceFilters").orElseThrow();
+        Map<String, String> bundleAssignedDevicesArguments = arguments(bundleAssignedDevices);
+        Map<String, String> bundleAssignedDeviceFiltersArguments = arguments(bundleAssignedDeviceFilters);
+
+        // execution
+        FieldDefinition assignedDevices = field(osUpdatePolicyType, "assignedDevices").orElseThrow();
+        FieldDefinition assignedDeviceFilters = field(osUpdatePolicyType, "assignedDeviceFilters").orElseThrow();
+
+        // verifications
+        assertThat(arguments(assignedDevices)).containsExactlyInAnyOrderEntriesOf(bundleAssignedDevicesArguments);
+        assertThat(arguments(assignedDeviceFilters))
+                .containsExactlyInAnyOrderEntriesOf(bundleAssignedDeviceFiltersArguments);
+    }
+
+    @Test
+    void osUpdatePolicyMutations_addAllDevicesIsAnOptionalArgumentBesideTheInput() {
+        // setup
+        Map<String, String> expectedCreateArguments = Map.of(
+                "input", "OsUpdatePolicyInput!", "allAssignableDevices", "OsUpdatePolicyAllAssignableDevicesInput");
+        Map<String, String> expectedUpdateArguments = Map.of("id", "ID!",
+                "input", "OsUpdatePolicyInput!", "allAssignableDevices", "OsUpdatePolicyAllAssignableDevicesInput");
+
+        // execution
+        FieldDefinition createOsUpdatePolicy = mutationField("createOsUpdatePolicy").orElseThrow();
+        FieldDefinition updateOsUpdatePolicy = mutationField("updateOsUpdatePolicy").orElseThrow();
+
+        // verifications
+        assertThat(arguments(createOsUpdatePolicy)).containsExactlyInAnyOrderEntriesOf(expectedCreateArguments);
+        assertThat(arguments(updateOsUpdatePolicy)).containsExactlyInAnyOrderEntriesOf(expectedUpdateArguments);
+    }
+
+    @Test
+    void osUpdatePolicyAllAssignableDevicesInput_theFilterAndSearchOfTheAssignableDevices() {
+        // setup
+        Map<String, String> expectedFields = Map.of("filter", "DeviceFilterInput", "search", "String");
+
+        // execution
+        Map<String, String> allAssignableDevicesFields = inputFields("OsUpdatePolicyAllAssignableDevicesInput");
+
+        // verifications
+        assertThat(allAssignableDevicesFields).containsExactlyInAnyOrderEntriesOf(expectedFields);
+    }
+
+    @Test
+    void osUpdatePolicyAssignableDeviceFilters_optionsOfTheSameFilterAndSearchAsTheAssignableDevices() {
+        // setup
+        Map<String, String> expectedArguments = Map.of("filter", "DeviceFilterInput", "search", "String");
+
+        // execution
+        FieldDefinition query = queryField("osUpdatePolicyAssignableDeviceFilters").orElseThrow();
+
+        // verifications
+        assertThat(arguments(query)).containsExactlyInAnyOrderEntriesOf(expectedArguments);
+        assertThat(print(query.getType())).isEqualTo("DeviceFilters!");
+    }
+
+    @Test
+    void osUpdatePolicyAssignableDevices_filteredPagedSearchedAndSortedAsDevices() {
+        // setup
+        Map<String, String> expectedArguments = Map.of("filter", "DeviceFilterInput", "first", "Int",
+                "after", "String", "last", "Int", "before", "String", "search", "String", "sort", "SortInput");
 
         // execution
         Optional<FieldDefinition> query = queryField("osUpdatePolicyAssignableDevices");
@@ -443,6 +499,9 @@ class OsUpdateSchemaContractTest {
         Optional<FieldDefinition> devices = queryField("devices");
         assertThat(devices).as("Query.devices").isPresent();
         assertThat(print(devices.get().getType())).isEqualTo("DeviceConnection!");
+        FieldDefinition devicesQuery = devices.orElseThrow();
+        Map<String, String> devicesArguments = arguments(devicesQuery);
+        assertThat(expectedArguments).containsExactlyInAnyOrderEntriesOf(devicesArguments);
     }
 
     @Test
@@ -486,7 +545,6 @@ class OsUpdateSchemaContractTest {
                 Arguments.of("OsUpdateType", OsUpdateType.class),
                 Arguments.of("OsUpdateClassification", OsUpdateClassification.class),
                 Arguments.of("OsUpdateDeviceStatus", OsUpdateDeviceStatus.class),
-                Arguments.of("DayOfWeek", DayOfWeek.class),
                 Arguments.of("OsUpdateIncidentSeverity", OsUpdateIncidentSeverity.class));
     }
 
@@ -523,6 +581,19 @@ class OsUpdateSchemaContractTest {
                 .map(ObjectTypeExtensionDefinition::getFieldDefinitions)
                 .flatMap(List::stream);
         return Stream.concat(declared, extended).filter(field -> field.getName().equals(name)).findFirst();
+    }
+
+    private static Optional<FieldDefinition> mutationField(String name) {
+        Stream<FieldDefinition> declared = schema.getType("Mutation", ObjectTypeDefinition.class).stream()
+                .flatMap(mutation -> mutation.getFieldDefinitions().stream());
+        Stream<FieldDefinition> extended = schema.objectTypeExtensions().getOrDefault("Mutation", List.of()).stream()
+                .map(ObjectTypeExtensionDefinition::getFieldDefinitions)
+                .flatMap(List::stream);
+        return Stream.concat(declared, extended).filter(field -> field.getName().equals(name)).findFirst();
+    }
+
+    private static Optional<FieldDefinition> field(ObjectTypeDefinition type, String name) {
+        return type.getFieldDefinitions().stream().filter(field -> field.getName().equals(name)).findFirst();
     }
 
     private static Map<String, String> arguments(FieldDefinition field) {

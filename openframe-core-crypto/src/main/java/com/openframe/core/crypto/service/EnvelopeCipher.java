@@ -13,6 +13,7 @@ import javax.crypto.SecretKey;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -24,6 +25,7 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * Envelope encryption under one Cloud KMS key per tenant. A value is sealed with a local data key (AES-256-GCM);
  * the data key, wrapped by the tenant's KMS key, travels inside the value: {@code [len][wrapped key][sealed]}.
+ * A new data key is unwrapped through KMS once before first use, so nothing is written that KMS cannot read back.
  * Unwrapped keys are cached by tenant and wrapped bytes, so KMS is called once per data key, not per value.
  * A KMS outage or missing key/permission is {@link ErrorCode#ENCRYPTION_KEY_UNAVAILABLE}; a value that does not
  * belong to the context (another tenant, purpose or a broken value) is {@link ErrorCode#DECRYPTION_FAILED}.
@@ -108,12 +110,23 @@ final class EnvelopeCipher {
         byte[] associatedData = wrapAssociatedData(tenantId);
         try {
             byte[] wrapped = tenantKey.encrypt(rawKey, associatedData);
+            verifyUnwrap(tenantKey, wrapped, rawKey, associatedData);
             ReadKeyId id = new ReadKeyId(tenantId, wrapped);
             readKeys.put(id, key);
             Instant expiresAt = now.plus(WRITE_KEY_LIFETIME);
             return new WriteKey(key, wrapped, expiresAt);
         } catch (GeneralSecurityException | RuntimeException e) {
             throw unavailable("wrap a data key with", tenantId, e);
+        }
+    }
+
+    // Nothing is sealed with a data key KMS will not give back: a key that wraps but cannot unwrap (no decrypt
+    // permission, a wrong key) would leave every value written with it unreadable.
+    private static void verifyUnwrap(Aead tenantKey, byte[] wrapped, byte[] rawKey, byte[] associatedData)
+            throws GeneralSecurityException {
+        byte[] unwrapped = tenantKey.decrypt(wrapped, associatedData);
+        if (!MessageDigest.isEqual(rawKey, unwrapped)) {
+            throw new GeneralSecurityException("Cloud KMS unwrapped a different data key");
         }
     }
 
