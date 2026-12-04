@@ -8,6 +8,12 @@ extend type Query {
     (`deviceOsState.manageability.state` NOT_MANAGEABLE). Unknown machineId → DEVICE_NOT_FOUND."""
     deviceOsPendingUpdates(machineId: String!): [DeviceOsPendingUpdate!]!
 
+    """The OS updates of the device with their status on it, one row per update: the ones still pending first, the
+    latest reported first, then the installed ones, the latest installed first. Not paged: the pending updates and
+    the ones installed within the last 90 days. A device we cannot manage has only its installed updates. Unknown
+    machineId → DEVICE_NOT_FOUND."""
+    deviceOsUpdates(machineId: String!): [DeviceOsUpdate!]!
+
     """OS updates the device installed or failed to install, newest first. Windows only: a Mac reports no history.
     `first`: 1-100, default 20. Unknown machineId → DEVICE_NOT_FOUND."""
     deviceOsUpdateHistory(machineId: String!, first: Int, after: String): DeviceOsUpdateHistoryConnection!
@@ -160,6 +166,24 @@ enum OsUpdateClassification {
     OS_VERSION
     DRIVER
     OTHER
+}
+
+type DeviceOsUpdate {
+    """Opaque id of the update, as the OS names it."""
+    identifier: String!
+    """The update as `osUpdates` has it. Null = the device installed it without ever reporting it as pending."""
+    osUpdate: OsUpdate
+    """The name of `osUpdate`, else the name in the install history of the device. Null = neither names it."""
+    title: String
+    status: OsUpdateDeviceStatus!
+    """When the device first reported the update as pending. Null = INSTALLED."""
+    pendingSince: Instant
+    """The device's latest successful install of the update. Null = NOT_INSTALLED or FAILED."""
+    installedAt: Instant
+    """FAILED only: when the device's latest install of the update failed."""
+    lastInstallFailedAt: Instant
+    """FAILED only: the code the device gave for that install. Null = it gave none."""
+    lastInstallErrorCode: String
 }
 
 enum OsUpdateDeviceStatus {

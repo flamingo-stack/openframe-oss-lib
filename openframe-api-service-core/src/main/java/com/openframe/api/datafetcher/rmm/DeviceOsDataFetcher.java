@@ -9,11 +9,13 @@ import com.openframe.api.dto.GenericQueryResult;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsPendingUpdateResponse;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsStateResponse;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateHistoryEntryResponse;
+import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateResponse;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.mapper.DeviceOsGraphQLMapper;
 import com.openframe.api.service.rmm.osupdate.DeviceOsPendingUpdateService;
 import com.openframe.api.service.rmm.osupdate.DeviceOsStateService;
 import com.openframe.api.service.rmm.osupdate.DeviceOsUpdateHistoryService;
+import com.openframe.api.service.rmm.osupdate.OsUpdateDeviceService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 
@@ -27,6 +29,7 @@ public class DeviceOsDataFetcher {
     private final DeviceOsStateService deviceOsStateService;
     private final DeviceOsPendingUpdateService deviceOsPendingUpdateService;
     private final DeviceOsUpdateHistoryService deviceOsUpdateHistoryService;
+    private final OsUpdateDeviceService osUpdateDeviceService;
     private final DeviceOsGraphQLMapper deviceOsGraphQLMapper;
 
     @DgsQuery
@@ -37,6 +40,11 @@ public class DeviceOsDataFetcher {
     @DgsQuery
     public List<DeviceOsPendingUpdateResponse> deviceOsPendingUpdates(@InputArgument String machineId) {
         return deviceOsPendingUpdateService.listPendingUpdates(machineId);
+    }
+
+    @DgsQuery
+    public List<DeviceOsUpdateResponse> deviceOsUpdates(@InputArgument String machineId) {
+        return osUpdateDeviceService.listDeviceUpdates(machineId);
     }
 
     @DgsQuery

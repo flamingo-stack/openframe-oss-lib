@@ -6,6 +6,11 @@ import com.openframe.api.mapper.DeviceOsResponseMapper;
 import com.openframe.api.mapper.GraphQLDeviceMapper;
 import com.openframe.api.mapper.OsUpdateGraphQLMapper;
 import com.openframe.api.mapper.OsUpdateResponseMapper;
+import com.openframe.api.mapper.OsVersionResponseMapper;
+import com.openframe.api.service.rmm.osupdate.OsVersionService;
+import com.openframe.api.service.rmm.osupdate.release.WindowsEditionGroupResolver;
+import com.openframe.api.service.rmm.osupdate.release.WindowsReleaseMatcher;
+import com.openframe.data.repository.rmm.osupdate.OsVersionBuildRepository;
 import com.openframe.api.service.device.DeviceService;
 import com.openframe.api.service.shared.CursorPageAssembler;
 import com.openframe.api.service.rmm.osupdate.DeviceOsPendingUpdateService;
@@ -42,6 +47,7 @@ class DeviceOsWiringTest {
             .withBean(DeviceOsStateRepository.class, () -> mock(DeviceOsStateRepository.class))
             .withBean(DeviceOsPendingUpdateRepository.class, () -> mock(DeviceOsPendingUpdateRepository.class))
             .withBean(OsUpdateRepository.class, () -> mock(OsUpdateRepository.class))
+            .withBean(OsVersionBuildRepository.class, () -> mock(OsVersionBuildRepository.class))
             .withBean(DeviceOsUpdateHistoryRepository.class, () -> mock(DeviceOsUpdateHistoryRepository.class))
             .withBean(OsUpdateDeviceRepository.class, () -> mock(OsUpdateDeviceRepository.class))
             .withBean(DeviceService.class, () -> mock(DeviceService.class))
@@ -54,7 +60,9 @@ class DeviceOsWiringTest {
                     OsUpdateDataFetcher.class, OsUpdateService.class, OsUpdateDeviceService.class, OsUpdateResponseMapper.class,
                     OsUpdateGraphQLMapper.class, OsUpdateDeviceCountsDataLoader.class,
                     OsUpdatePolicyDataFetcher.class, OsUpdatePolicyService.class,
-                    OsUpdatePolicyValidator.class, OsUpdatePolicyDeviceChecker.class, OsUpdatePolicyResponseMapper.class);
+                    OsUpdatePolicyValidator.class, OsUpdatePolicyDeviceChecker.class, OsUpdatePolicyResponseMapper.class,
+                    OsVersionService.class, OsVersionResponseMapper.class, WindowsReleaseMatcher.class,
+                    WindowsEditionGroupResolver.class);
 
     @Test
     void osUpdateFlagAbsent_nothingOfTheReadSideRuns() {
@@ -76,7 +84,8 @@ class DeviceOsWiringTest {
                 .doesNotHaveBean(OsUpdatePolicyService.class)
                 .doesNotHaveBean(OsUpdatePolicyValidator.class)
                 .doesNotHaveBean(OsUpdatePolicyDeviceChecker.class)
-                .doesNotHaveBean(OsUpdatePolicyResponseMapper.class));
+                .doesNotHaveBean(OsUpdatePolicyResponseMapper.class)
+                .doesNotHaveBean(OsVersionService.class));
     }
 
     @ParameterizedTest
@@ -100,7 +109,8 @@ class DeviceOsWiringTest {
                 .doesNotHaveBean(OsUpdatePolicyService.class)
                 .doesNotHaveBean(OsUpdatePolicyValidator.class)
                 .doesNotHaveBean(OsUpdatePolicyDeviceChecker.class)
-                .doesNotHaveBean(OsUpdatePolicyResponseMapper.class));
+                .doesNotHaveBean(OsUpdatePolicyResponseMapper.class)
+                .doesNotHaveBean(OsVersionService.class));
     }
 
     @Test
@@ -124,7 +134,8 @@ class DeviceOsWiringTest {
                 .hasSingleBean(OsUpdatePolicyService.class)
                 .hasSingleBean(OsUpdatePolicyValidator.class)
                 .hasSingleBean(OsUpdatePolicyDeviceChecker.class)
-                .hasSingleBean(OsUpdatePolicyResponseMapper.class));
+                .hasSingleBean(OsUpdatePolicyResponseMapper.class)
+                .hasSingleBean(OsVersionService.class));
     }
 
     @Test

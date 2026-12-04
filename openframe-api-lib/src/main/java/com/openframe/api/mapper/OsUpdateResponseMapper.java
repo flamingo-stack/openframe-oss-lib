@@ -1,5 +1,6 @@
 package com.openframe.api.mapper;
 
+import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceCounts;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceFilters;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceResponse;
@@ -108,6 +109,22 @@ public class OsUpdateResponseMapper {
                 .lastInstallErrorCode(osUpdateDevice.getLastInstallErrorCode())
                 .lastScanAt(lastScanAt)
                 .cursor(cursor)
+                .build();
+    }
+
+    // osUpdateResponse null = the updates of the tenant do not have it; historyTitle names it then.
+    public DeviceOsUpdateResponse toDeviceUpdateResponse(OsUpdateDevice osUpdateDevice,
+                                                         OsUpdateResponse osUpdateResponse, String historyTitle) {
+        String title = osUpdateResponse == null ? historyTitle : osUpdateResponse.getDisplayName();
+        return DeviceOsUpdateResponse.builder()
+                .identifier(osUpdateDevice.getIdentifier())
+                .osUpdate(osUpdateResponse)
+                .title(title)
+                .status(osUpdateDevice.getStatus())
+                .pendingSince(osUpdateDevice.getPendingSince())
+                .installedAt(osUpdateDevice.getInstalledAt())
+                .lastInstallFailedAt(osUpdateDevice.getLastInstallFailedAt())
+                .lastInstallErrorCode(osUpdateDevice.getLastInstallErrorCode())
                 .build();
     }
 

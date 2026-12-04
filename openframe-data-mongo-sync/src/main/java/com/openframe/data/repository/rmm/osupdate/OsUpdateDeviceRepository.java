@@ -15,6 +15,11 @@ public interface OsUpdateDeviceRepository
 
     List<OsUpdateDevice> findByTenantIdAndMachineId(String tenantId, String machineId);
 
+    // The updates still pending on the device first, the latest reported first, then the ones only installed,
+    // the latest installed first: a null sorts last in a descending order.
+    List<OsUpdateDevice> findByTenantIdAndMachineIdOrderByPendingSinceDescInstalledAtDescIdentifierAsc(
+            String tenantId, String machineId);
+
     long deleteByTenantIdAndMachineId(String tenantId, String machineId);
 
     // tenantId stays the last parameter of every @Aggregation here: saas-lib's TenantRepositoryArchitectureTest

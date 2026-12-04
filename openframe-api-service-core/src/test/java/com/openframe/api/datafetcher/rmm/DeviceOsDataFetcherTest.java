@@ -6,12 +6,14 @@ import com.openframe.api.dto.GenericQueryResult;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsPendingUpdateResponse;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsStateResponse;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateHistoryEntryResponse;
+import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateResponse;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.exception.DeviceNotFoundException;
 import com.openframe.api.mapper.DeviceOsGraphQLMapper;
 import com.openframe.api.service.rmm.osupdate.DeviceOsPendingUpdateService;
 import com.openframe.api.service.rmm.osupdate.DeviceOsStateService;
 import com.openframe.api.service.rmm.osupdate.DeviceOsUpdateHistoryService;
+import com.openframe.api.service.rmm.osupdate.OsUpdateDeviceService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -34,6 +36,7 @@ class DeviceOsDataFetcherTest {
     @Mock private DeviceOsStateService deviceOsStateService;
     @Mock private DeviceOsPendingUpdateService deviceOsPendingUpdateService;
     @Mock private DeviceOsUpdateHistoryService deviceOsUpdateHistoryService;
+    @Mock private OsUpdateDeviceService osUpdateDeviceService;
     @Mock private DeviceOsGraphQLMapper deviceOsGraphQLMapper;
 
     @InjectMocks private DeviceOsDataFetcher dataFetcher;
@@ -134,6 +137,35 @@ class DeviceOsDataFetcherTest {
         // execution
         DeviceNotFoundException ex = assertThrows(DeviceNotFoundException.class,
                 () -> dataFetcher.deviceOsUpdateHistory(MACHINE_ID, null, null));
+
+        // verifications
+        assertThat(ex.getMessage()).isEqualTo(NOT_FOUND);
+    }
+
+    @Test
+    void deviceOsUpdates_deviceWithUpdates_listOfTheServiceAsIs() {
+        // setup
+        List<DeviceOsUpdateResponse> deviceUpdates = List.of(
+                DeviceOsUpdateResponse.builder().identifier("kb-1").build(),
+                DeviceOsUpdateResponse.builder().identifier("kb-2").build());
+        when(osUpdateDeviceService.listDeviceUpdates(MACHINE_ID)).thenReturn(deviceUpdates);
+
+        // execution
+        List<DeviceOsUpdateResponse> found = dataFetcher.deviceOsUpdates(MACHINE_ID);
+
+        // verifications
+        assertThat(found).isSameAs(deviceUpdates);
+    }
+
+    @Test
+    void deviceOsUpdates_unknownDevice_deviceNotFoundPassedOn() {
+        // setup
+        when(osUpdateDeviceService.listDeviceUpdates(MACHINE_ID))
+                .thenThrow(new DeviceNotFoundException(NOT_FOUND));
+
+        // execution
+        DeviceNotFoundException ex = assertThrows(DeviceNotFoundException.class,
+                () -> dataFetcher.deviceOsUpdates(MACHINE_ID));
 
         // verifications
         assertThat(ex.getMessage()).isEqualTo(NOT_FOUND);

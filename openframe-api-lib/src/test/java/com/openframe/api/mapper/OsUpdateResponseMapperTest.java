@@ -1,6 +1,7 @@
 package com.openframe.api.mapper;
 
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceCounts;
+import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceFilters;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceResponse;
 import com.openframe.data.document.rmm.osupdate.OsUpdateDevice;
@@ -189,6 +190,67 @@ class OsUpdateResponseMapperTest {
 
         // execution
         OsUpdateDeviceResponse response = mapper.toDeviceResponse(osUpdateDevice, lastScanAt, CURSOR);
+
+        // verifications
+        assertThat(response).isEqualTo(expected);
+    }
+
+    @Test
+    void toDeviceUpdateResponse_updateOfTheTenant_everyValueOfTheRowWithTheUpdateAndItsNameAsTheTitle() {
+        // setup
+        OsUpdateDevice osUpdateDevice = OsUpdateDevice.builder()
+                .id("row-1")
+                .machineId(MACHINE_ID)
+                .identifier(IDENTIFIER)
+                .status(OsUpdateDeviceStatus.FAILED)
+                .pendingSince(FIRST_SEEN_AT)
+                .installedAt(null)
+                .lastInstallFailedAt(PUBLISHED_AT)
+                .lastInstallErrorCode("0x80070002")
+                .build();
+        OsUpdateResponse osUpdateResponse = OsUpdateResponse.builder()
+                .id(OS_UPDATE_ID)
+                .identifier(IDENTIFIER)
+                .displayName("Name of the update")
+                .build();
+        DeviceOsUpdateResponse expected = DeviceOsUpdateResponse.builder()
+                .identifier(IDENTIFIER)
+                .osUpdate(osUpdateResponse)
+                .title("Name of the update")
+                .status(OsUpdateDeviceStatus.FAILED)
+                .pendingSince(FIRST_SEEN_AT)
+                .lastInstallFailedAt(PUBLISHED_AT)
+                .lastInstallErrorCode("0x80070002")
+                .build();
+
+        // execution
+        DeviceOsUpdateResponse response =
+                mapper.toDeviceUpdateResponse(osUpdateDevice, osUpdateResponse, "Title of the history");
+
+        // verifications
+        assertThat(response).isEqualTo(expected);
+    }
+
+    @Test
+    void toDeviceUpdateResponse_updateTheTenantDoesNotHave_noUpdateAndTheTitleOfTheHistory() {
+        // setup
+        OsUpdateDevice osUpdateDevice = OsUpdateDevice.builder()
+                .id("row-1")
+                .machineId(MACHINE_ID)
+                .identifier(IDENTIFIER)
+                .status(OsUpdateDeviceStatus.INSTALLED)
+                .installedAt(PUBLISHED_AT)
+                .build();
+        DeviceOsUpdateResponse expected = DeviceOsUpdateResponse.builder()
+                .identifier(IDENTIFIER)
+                .osUpdate(null)
+                .title("Title of the history")
+                .status(OsUpdateDeviceStatus.INSTALLED)
+                .installedAt(PUBLISHED_AT)
+                .build();
+
+        // execution
+        DeviceOsUpdateResponse response = mapper.toDeviceUpdateResponse(osUpdateDevice, null, "Title of the history");
 
         // verifications
         assertThat(response).isEqualTo(expected);

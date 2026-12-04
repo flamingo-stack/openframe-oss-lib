@@ -85,6 +85,20 @@ public class OsUpdateService {
         return osUpdate.map(foundOsUpdate -> toResponse(foundOsUpdate, defaultOsUpdateSort));
     }
 
+    // An identifier names one update within one platform. An identifier the tenant has no update of is absent.
+    public Map<String, OsUpdateResponse> findOsUpdatesByIdentifier(OsPlatform platform,
+                                                                 Collection<String> identifiers) {
+        if (identifiers.isEmpty()) {
+            return Map.of();
+        }
+        List<OsUpdate> osUpdates = osUpdateRepository.findByTenantIdAndPlatformAndIdentifierIn(
+                tenantIdProvider.getTenantId(), platform, identifiers);
+        OsUpdateSort defaultOsUpdateSort = osUpdateRepository.getDefaultSort();
+        return osUpdates.stream()
+                .collect(Collectors.toMap(OsUpdate::getIdentifier,
+                        osUpdate -> toResponse(osUpdate, defaultOsUpdateSort)));
+    }
+
     public OsUpdate getOsUpdate(String osUpdateId) {
         Optional<OsUpdate> osUpdate = osUpdateRepository.findByTenantIdAndId(tenantIdProvider.getTenantId(), osUpdateId);
         return osUpdate.orElseThrow(() -> new OsUpdateNotFoundException("OS update not found: " + osUpdateId));

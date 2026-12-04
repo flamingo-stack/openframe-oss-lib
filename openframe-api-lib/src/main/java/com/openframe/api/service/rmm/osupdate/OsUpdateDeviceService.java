@@ -1,13 +1,16 @@
 package com.openframe.api.service.rmm.osupdate;
 
 import com.openframe.api.dto.GenericQueryResult;
+import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceFilters;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateResponse;
 import com.openframe.api.dto.shared.CursorCodec;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.SortDirection;
 import com.openframe.api.dto.shared.SortInput;
 import com.openframe.api.mapper.OsUpdateResponseMapper;
+import com.openframe.api.service.device.DeviceService;
 import com.openframe.api.service.shared.CursorPageAssembler;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
@@ -17,6 +20,7 @@ import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceFilter;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceStatusCount;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateSort;
+import com.openframe.data.service.TenantIdProvider;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -40,8 +44,11 @@ public class OsUpdateDeviceService {
     private final OsUpdateService osUpdateService;
     private final OsUpdateDeviceRepository osUpdateDeviceRepository;
     private final DeviceOsStateService deviceOsStateService;
+    private final DeviceOsUpdateHistoryService deviceOsUpdateHistoryService;
+    private final DeviceService deviceService;
     private final CursorPageAssembler cursorPageAssembler;
     private final OsUpdateResponseMapper osUpdateResponseMapper;
+    private final TenantIdProvider tenantIdProvider;
 
     // The devices the update is pending on or installed on. A device that has no value in the sort field comes
     // after the ones that have it.
@@ -74,6 +81,35 @@ public class OsUpdateDeviceService {
         long notManageableDeviceCount = deviceOsStateService.countNotManageableDevices(platform, organizationIds);
         return osUpdateResponseMapper.toOsUpdateDeviceFilters(
                 statusCounts, osUpdateDeviceFilter, notManageableDeviceCount);
+    }
+
+    // The updates of one device with their status on it: the ones still pending first, then the installed ones.
+    // Not paged: a device has its pending updates and the ones it installed within the history retention.
+    public List<DeviceOsUpdateResponse> listDeviceUpdates(String machineId) {
+        deviceService.verifyExists(machineId);
+        List<OsUpdateDevice> osUpdateDevices = osUpdateDeviceRepository
+                .findByTenantIdAndMachineIdOrderByPendingSinceDescInstalledAtDescIdentifierAsc(
+                        tenantIdProvider.getTenantId(), machineId);
+        if (osUpdateDevices.isEmpty()) {
+            return List.of();
+        }
+        // All rows of one device are of its one platform.
+        OsPlatform platform = osUpdateDevices.getFirst().getPlatform();
+        List<String> identifiers = osUpdateDevices.stream()
+                .map(OsUpdateDevice::getIdentifier)
+                .toList();
+        Map<String, OsUpdateResponse> osUpdateResponseByIdentifier =
+                osUpdateService.findOsUpdatesByIdentifier(platform, identifiers);
+        List<String> identifiersWithoutOsUpdate = identifiers.stream()
+                .filter(identifier -> !osUpdateResponseByIdentifier.containsKey(identifier))
+                .toList();
+        Map<String, String> historyTitleByIdentifier =
+                deviceOsUpdateHistoryService.findTitlesByIdentifier(machineId, identifiersWithoutOsUpdate);
+        return osUpdateDevices.stream()
+                .map(osUpdateDevice -> osUpdateResponseMapper.toDeviceUpdateResponse(osUpdateDevice,
+                        osUpdateResponseByIdentifier.get(osUpdateDevice.getIdentifier()),
+                        historyTitleByIdentifier.get(osUpdateDevice.getIdentifier())))
+                .toList();
     }
 
     private OsUpdateSort toOsUpdateSort(SortInput sortInput) {

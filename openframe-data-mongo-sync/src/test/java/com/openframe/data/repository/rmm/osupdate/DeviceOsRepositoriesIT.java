@@ -219,6 +219,47 @@ class DeviceOsRepositoriesIT extends BaseMongoIntegrationTest {
     }
 
     @Test
+    void findDeviceRowsInTheOrderOfTheDevicePage_pendingAndInstalledRows_pendingNewestFirstThenInstalledNewestFirst() {
+        // setup
+        osUpdateDeviceRepository.saveAll(List.of(
+                osUpdateDevice(MACHINE_ID, "installed-earlier", null, EARLIER),
+                osUpdateDevice(MACHINE_ID, "pending-earlier", EARLIER, null),
+                osUpdateDevice(MACHINE_ID, "installed-later", null, LATER),
+                osUpdateDevice(MACHINE_ID, "pending-later-b", LATER, null),
+                osUpdateDevice(MACHINE_ID, "pending-later-a", LATER, null),
+                osUpdateDevice(OTHER_MACHINE_ID, "of-another-machine", LATER, null)));
+
+        // execution
+        List<OsUpdateDevice> found = osUpdateDeviceRepository
+                .findByTenantIdAndMachineIdOrderByPendingSinceDescInstalledAtDescIdentifierAsc(TENANT_ID, MACHINE_ID);
+
+        // verifications
+        assertThat(found).extracting(OsUpdateDevice::getIdentifier).containsExactly(
+                "pending-later-a", "pending-later-b", "pending-earlier", "installed-later", "installed-earlier");
+    }
+
+    @Test
+    void findHistoryByIdentifierIn_entriesOfOtherUpdatesAndMachines_theAskedOnesOfTheMachineNewestFirst() {
+        // setup
+        deviceOsUpdateHistoryRepository.saveAll(List.of(
+                historyEntry(TENANT_ID, MACHINE_ID, "kb-1", EARLIER),
+                historyEntry(TENANT_ID, MACHINE_ID, "kb-1", LATER),
+                historyEntry(TENANT_ID, MACHINE_ID, "kb-2", RECEIVED_AT),
+                historyEntry(TENANT_ID, MACHINE_ID, "not-asked", LATER),
+                historyEntry(TENANT_ID, OTHER_MACHINE_ID, "kb-1", LATER),
+                historyEntry(OTHER_TENANT_ID, MACHINE_ID, "kb-1", LATER)));
+
+        // execution
+        List<DeviceOsUpdateHistoryEntry> found = deviceOsUpdateHistoryRepository
+                .findByTenantIdAndMachineIdAndIdentifierInOrderByInstalledAtDesc(
+                        TENANT_ID, MACHINE_ID, List.of("kb-1", "kb-2"));
+
+        // verifications
+        assertThat(found).extracting(DeviceOsUpdateHistoryEntry::getIdentifier, DeviceOsUpdateHistoryEntry::getInstalledAt)
+                .containsExactly(tuple("kb-1", LATER), tuple("kb-2", RECEIVED_AT), tuple("kb-1", EARLIER));
+    }
+
+    @Test
     void findPendingUpdates_sameDiscoveredAt_newestFirstThenByIdentifier() {
         // setup
         deviceOsPendingUpdateRepository.saveAll(List.of(
@@ -555,6 +596,21 @@ class DeviceOsRepositoriesIT extends BaseMongoIntegrationTest {
                 .platform(platform)
                 .identifier(identifier)
                 .status(status)
+                .build();
+    }
+
+    private static OsUpdateDevice osUpdateDevice(String machineId, String identifier, Instant pendingSince,
+                                                 Instant installedAt) {
+        OsUpdateDeviceStatus status =
+                pendingSince == null ? OsUpdateDeviceStatus.INSTALLED : OsUpdateDeviceStatus.NOT_INSTALLED;
+        return OsUpdateDevice.builder()
+                .tenantId(TENANT_ID)
+                .machineId(machineId)
+                .platform(OsPlatform.WINDOWS)
+                .identifier(identifier)
+                .status(status)
+                .pendingSince(pendingSince)
+                .installedAt(installedAt)
                 .build();
     }
 

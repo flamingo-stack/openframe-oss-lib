@@ -33,7 +33,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 
@@ -74,6 +73,28 @@ class OsUpdateSchemaContractTest {
         assertThat(query).as("Query.deviceOsState").isPresent();
         assertThat(arguments(query.get())).containsExactlyInAnyOrderEntriesOf(Map.of("machineId", "String!"));
         assertThat(print(query.get().getType())).isEqualTo("DeviceOsState");
+    }
+
+    @Test
+    void deviceOsUpdates_listOfTheDevice_notPaginatedWithExactlyTheFieldsOfTheUpdatesTable() {
+        // setup
+
+        // execution
+        Optional<FieldDefinition> query = queryField("deviceOsUpdates");
+
+        // verifications
+        assertThat(query).as("Query.deviceOsUpdates").isPresent();
+        assertThat(arguments(query.get())).containsExactlyInAnyOrderEntriesOf(Map.of("machineId", "String!"));
+        assertThat(print(query.get().getType())).isEqualTo("[DeviceOsUpdate!]!");
+        assertThat(fields("DeviceOsUpdate")).containsExactlyInAnyOrderEntriesOf(Map.of(
+                "identifier", "String!",
+                "osUpdate", "OsUpdate",
+                "title", "String",
+                "status", "OsUpdateDeviceStatus!",
+                "pendingSince", "Instant",
+                "installedAt", "Instant",
+                "lastInstallFailedAt", "Instant",
+                "lastInstallErrorCode", "String"));
     }
 
     @Test
@@ -280,16 +301,15 @@ class OsUpdateSchemaContractTest {
         assertThat(fields("OsUpdatePolicyDeviceCounts")).containsExactlyInAnyOrderEntriesOf(expectedFields);
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"deviceOsUpdates", "deviceOsReport"})
-    void queriesOfTheEarlierDesign_notInTheSchema(String name) {
+    @Test
+    void queryOfTheEarlierDesign_notInTheSchema() {
         // setup
 
         // execution
-        Optional<FieldDefinition> query = queryField(name);
+        Optional<FieldDefinition> query = queryField("deviceOsReport");
 
         // verifications
-        assertThat(query).as("Query.%s", name).isEmpty();
+        assertThat(query).as("Query.deviceOsReport").isEmpty();
     }
 
     @Test
