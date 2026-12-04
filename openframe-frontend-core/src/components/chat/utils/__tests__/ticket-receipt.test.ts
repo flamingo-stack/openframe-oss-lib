@@ -3,7 +3,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { ticketHasReceipt, ticketReceiptMessage, ticketReceiptText } from '../ticket-receipt';
+import { TICKET_CREATION_SOURCE, ticketHasReceipt, ticketReceiptMessage, ticketReceiptText } from '../ticket-receipt';
 
 const FAE = { name: 'Fae', authorType: 'fae' as const, assistantType: 'fae' as const };
 
@@ -27,6 +27,7 @@ describe('ticketReceiptMessage', () => {
     expect(ticketHasReceipt({ creationSource: 'FAE_FORM' })).toBe(true);
     expect(ticketHasReceipt({ creationSource: 'ADMIN_DASHBOARD' })).toBe(true);
     expect(ticketHasReceipt({ creationSource: 'EMAIL' })).toBe(false);
+    expect(ticketHasReceipt({ creationSource: TICKET_CREATION_SOURCE.EMAIL })).toBe(false);
     expect(ticketReceiptMessage({ id: 't', creationSource: 'EMAIL' }, FAE)).toBeNull();
     expect(ticketReceiptMessage(null, FAE)).toBeNull();
   });
