@@ -27,6 +27,8 @@ pub mod user_session;
 
 #[cfg(target_os = "windows")]
 pub mod apps_entry;
+#[cfg(target_os = "macos")]
+pub mod archive_permissions;
 #[cfg(any(target_os = "macos", windows))]
 pub(crate) mod chat_channel;
 #[cfg(target_os = "windows")]
