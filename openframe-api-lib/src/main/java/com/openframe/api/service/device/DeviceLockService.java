@@ -1,0 +1,117 @@
+package com.openframe.api.service.device;
+
+import com.openframe.api.exception.DeviceNotFoundException;
+import com.openframe.api.service.rmm.fleet.FleetHostIds;
+import com.openframe.api.service.rmm.fleet.FleetMdmClientProvider;
+import com.openframe.audit.Audited;
+import com.openframe.core.exception.BadRequestException;
+import com.openframe.core.exception.ConflictException;
+import com.openframe.data.document.device.DeviceLock;
+import com.openframe.data.document.device.DeviceLockState;
+import com.openframe.data.document.device.Machine;
+import com.openframe.data.repository.device.MachineRepository;
+import com.openframe.sdk.fleetmdm.FleetMdmClient;
+import com.openframe.sdk.fleetmdm.exception.FleetMdmApiException;
+import jakarta.validation.constraints.NotBlank;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.validation.annotation.Validated;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.UUID;
+
+import static com.openframe.api.service.device.FleetDeviceActions.isManagedWindows;
+import static com.openframe.api.service.device.FleetDeviceActions.isRefusal;
+import static com.openframe.data.document.audit.AuditAction.DEVICE_LOCK;
+import static org.apache.commons.lang3.StringUtils.isBlank;
+
+@Slf4j
+@Service
+@Validated
+@RequiredArgsConstructor
+public class DeviceLockService {
+
+    static final int MAX_MESSAGE_LENGTH = 240;
+
+    private static final Duration FLEET_ANSWER_WINDOW = Duration.ofMinutes(1);
+
+    private final DeviceService deviceService;
+    private final FleetHostIds fleetHostIds;
+    private final FleetMdmClientProvider fleetMdmClientProvider;
+    private final MachineRepository machineRepository;
+
+    @Audited(action = DEVICE_LOCK, targetId = "#machineId", storeIfUnchanged = true)
+    public Machine lockWindowsDevice(@NotBlank String machineId, String message, @NotBlank String requestedBy) {
+        Machine machine = deviceService.findByMachineId(machineId)
+                .orElseThrow(() -> new DeviceNotFoundException("Device not found: " + machineId));
+        if (!isManagedWindows(machine)) {
+            throw new BadRequestException("Only a managed Windows device can be locked");
+        }
+        String recoveryScreenMessage = recoveryScreenMessage(message);
+        long hostId = fleetHostIds.of(machineId)
+                .orElseThrow(() -> new BadRequestException("The device is not connected to Fleet"));
+        FleetMdmClient fleet = fleetMdmClientProvider.client();
+
+        DeviceLock lock = pendingLock(recoveryScreenMessage, requestedBy);
+        Machine locking = startLock(machineId, lock);
+        DeviceLock previousLock = locking.getLock();
+        locking.setLock(lock);
+        locking.setUpdatedAt(lock.getRequestedAt());
+        requestLock(fleet, hostId, locking, previousLock);
+        log.info("Lock requested for machineId={}, Fleet host {}", machineId, hostId);
+        return locking;
+    }
+
+    private static String recoveryScreenMessage(String message) {
+        if (isBlank(message)) {
+            return null;
+        }
+        String oneLine = message.strip();
+        if (oneLine.length() > MAX_MESSAGE_LENGTH) {
+            throw new BadRequestException("The message can have up to " + MAX_MESSAGE_LENGTH + " characters");
+        }
+        if (oneLine.chars().anyMatch(Character::isISOControl)) {
+            throw new BadRequestException("The message must be one line without control characters");
+        }
+        return oneLine;
+    }
+
+    private static DeviceLock pendingLock(String message, String requestedBy) {
+        return DeviceLock.builder()
+                .requestId(UUID.randomUUID().toString())
+                .state(DeviceLockState.LOCK_PENDING)
+                .message(message)
+                .requestedBy(requestedBy)
+                .requestedAt(Instant.now())
+                .build();
+    }
+
+    private Machine startLock(String machineId, DeviceLock lock) {
+        Instant stillInFlightSince = lock.getRequestedAt().minus(FLEET_ANSWER_WINDOW);
+        return machineRepository.startLock(machineId, lock, stillInFlightSince)
+                .orElseThrow(() -> new ConflictException("The device has changed or its lock was requested less than a minute ago"));
+    }
+
+    private void requestLock(FleetMdmClient fleet, long hostId, Machine locking, DeviceLock previousLock) {
+        try {
+            fleet.lockHost(hostId, locking.getLock().getMessage());
+        } catch (FleetMdmApiException failure) {
+            if (isRefusal(failure)) {
+                takeBackLock(locking, previousLock, failure);
+            }
+            throw failure;
+        }
+    }
+
+    private void takeBackLock(Machine locking, DeviceLock previousLock, FleetMdmApiException refusal) {
+        String machineId = locking.getMachineId();
+        try {
+            machineRepository.takeBackLock(machineId, locking.getLock().getRequestId(), previousLock);
+        } catch (RuntimeException takeBackFailure) {
+            log.error("Failed to take back the refused lock of machineId={}", machineId, takeBackFailure);
+            refusal.addSuppressed(takeBackFailure);
+        }
+    }
+}

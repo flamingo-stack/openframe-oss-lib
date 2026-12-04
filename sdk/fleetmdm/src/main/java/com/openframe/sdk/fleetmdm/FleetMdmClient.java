@@ -12,6 +12,7 @@ import com.openframe.sdk.fleetmdm.exception.FleetMdmException;
 import com.openframe.sdk.fleetmdm.exception.FleetMdmNotFoundException;
 import com.openframe.sdk.fleetmdm.model.AffectedSoftware;
 import com.openframe.sdk.fleetmdm.model.FleetSoftware;
+import com.openframe.sdk.fleetmdm.model.HostEncryptionKey;
 import com.openframe.sdk.fleetmdm.model.Host;
 import com.openframe.sdk.fleetmdm.model.HostSearchRequest;
 import com.openframe.sdk.fleetmdm.model.HostSearchResponse;
@@ -45,6 +46,8 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -70,6 +73,7 @@ public class FleetMdmClient {
     private static final String VULNERABILITY_DETAIL_URL = "/api/latest/fleet/vulnerabilities/";
     private static final String INCLUDE_MANAGED_QUERY = "?include_openframe_managed=1";
     private static final String CONFIG_URL = "/api/latest/fleet/config";
+    private static final String DISK_ENCRYPTION_HOSTS_URL = "/api/v1/fleet/disk_encryption/hosts";
 
     static final String TENANT_ID_HEADER = "X-Tenant-Id";
 
@@ -206,6 +210,76 @@ public class FleetMdmClient {
             checkResponse(response, action);
             return null;
         });
+    }
+
+    public void lockHost(long hostId, String message) {
+        String action = "lock Fleet host " + hostId;
+        call(action, () -> {
+            Map<String, String> payload = message == null ? Map.of() : Map.of("message", message);
+            HttpResponse<String> response = sendRequest(HOSTS_URL + "/" + hostId + "/lock", "POST",
+                    MAPPER.writeValueAsString(payload));
+            if (response.statusCode() == 404) {
+                throw new FleetMdmNotFoundException("Fleet host not found: " + hostId, response.body());
+            }
+            checkResponse(response, action);
+            return null;
+        });
+    }
+
+    public HostEncryptionKey getHostEncryptionKey(long hostId) {
+        String action = "read the disk encryption key of Fleet host " + hostId;
+        return call(action, () -> {
+            HttpResponse<String> response = sendRequest(HOSTS_URL + "/" + hostId + "/encryption_key", "GET", null);
+            if (response.statusCode() == 404) {
+                throw new FleetMdmNotFoundException("No disk encryption key for Fleet host " + hostId, response.body());
+            }
+            checkResponse(response, action);
+            return parseEncryptionKey(response.body(), hostId);
+        });
+    }
+
+    public long requireHostDiskEncryption(List<Long> hostIds) {
+        return setHostDiskEncryption(hostIds, "POST", "require disk encryption on Fleet hosts");
+    }
+
+    public long liftHostDiskEncryption(List<Long> hostIds) {
+        return setHostDiskEncryption(hostIds, "DELETE", "lift the disk encryption requirement on Fleet hosts");
+    }
+
+    private long setHostDiskEncryption(List<Long> hostIds, String method, String action) {
+        if (hostIds == null || hostIds.isEmpty()) {
+            throw new FleetMdmArgumentException("hostIds must not be empty");
+        }
+        return call(action, () -> {
+            String body = MAPPER.writeValueAsString(Map.of("host_ids", hostIds));
+            HttpResponse<String> response = sendRequest(DISK_ENCRYPTION_HOSTS_URL, method, body);
+            checkResponse(response, action);
+            JsonNode applied = MAPPER.readTree(response.body()).path("hosts");
+            if (!applied.canConvertToLong()) {
+                throw new FleetMdmException("Fleet did not say how many hosts it applied the change to");
+            }
+            return applied.asLong();
+        });
+    }
+
+    private static HostEncryptionKey parseEncryptionKey(String body, long hostId) {
+        JsonNode encryptionKey;
+        try {
+            encryptionKey = MAPPER.readTree(body).path("encryption_key");
+        } catch (RuntimeException unreadable) {
+            throw new FleetMdmException("Fleet answered the disk encryption key of host " + hostId + " with unreadable JSON");
+        }
+        String key = encryptionKey.path("key").asString("");
+        String updatedAt = encryptionKey.path("updated_at").asString("");
+        if (key.isBlank() || updatedAt.isBlank()) {
+            throw new FleetMdmException("Fleet answered without the disk encryption key of host " + hostId);
+        }
+        try {
+            return new HostEncryptionKey(key, Instant.parse(updatedAt));
+        } catch (DateTimeParseException unparsable) {
+            throw new FleetMdmException("Fleet answered the disk encryption key of host " + hostId
+                    + " with an unreadable time: " + updatedAt);
+        }
     }
 
     public void setWindowsMdmServerUrl(String windowsServerUrl) {

@@ -2,6 +2,8 @@ package com.openframe.data.repository.device;
 
 import com.openframe.core.exception.InvalidCursorException;
 import com.openframe.data.config.ClientVersionThreshold;
+import com.openframe.data.document.device.DeviceLock;
+import com.openframe.data.document.device.DeviceLockState;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.DeviceWipe;
 import com.openframe.data.document.device.DeviceWipeState;
@@ -67,6 +69,10 @@ public class CustomMachineRepositoryImpl implements CustomMachineRepository {
     private static final String LAST_SEEN_FIELD = "lastSeen";
     private static final String HOST_FACTS_CHECKED_AT_FIELD = "hostFactsCheckedAt";
     private static final String UPDATED_AT_FIELD = "updatedAt";
+    private static final String LOCK_FIELD = "lock";
+    private static final String LOCK_REQUEST_ID_FIELD = "lock.requestId";
+    private static final String LOCK_STATE_FIELD = "lock.state";
+    private static final String LOCK_REQUESTED_AT_FIELD = "lock.requestedAt";
     private static final String WIPE_FIELD = "wipe";
     private static final String WIPE_REQUEST_ID_FIELD = "wipe.requestId";
     private static final String WIPE_STATE_FIELD = "wipe.state";
@@ -960,6 +966,28 @@ public class CustomMachineRepositoryImpl implements CustomMachineRepository {
         // $inc by 0 as in updateLastSeen: a background stamp never conflicts with a user edit.
         Update update = new Update().set(HOST_FACTS_CHECKED_AT_FIELD, checkedAt).inc(VERSION_FIELD, 0);
         mongoTemplate.updateFirst(query, update, Machine.class);
+    }
+
+    @Override
+    public Optional<Machine> startLock(String machineId, DeviceLock pendingLock, Instant stillInFlightSince) {
+        Criteria notPending = Criteria.where(LOCK_STATE_FIELD).ne(DeviceLockState.LOCK_PENDING);
+        Criteria noLongerInFlight = Criteria.where(LOCK_REQUESTED_AT_FIELD).lt(stillInFlightSince);
+        Criteria noRequestInFlight = new Criteria().orOperator(notPending, noLongerInFlight);
+        Criteria connectedMachine = Criteria.where(MACHINE_ID_FIELD).is(machineId)
+                .and(STATUS_FIELD).in(DeviceStatus.CONNECTED);
+        Query query = new Query(new Criteria().andOperator(connectedMachine, noRequestInFlight));
+        Update update = new Update().set(LOCK_FIELD, pendingLock).set(UPDATED_AT_FIELD, pendingLock.getRequestedAt());
+        FindAndModifyOptions returnOld = FindAndModifyOptions.options().returnNew(false);
+        return Optional.ofNullable(mongoTemplate.findAndModify(query, update, returnOld, Machine.class));
+    }
+
+    @Override
+    public void takeBackLock(String machineId, String requestId, DeviceLock previousLock) {
+        Criteria stillThisRequest = Criteria.where(MACHINE_ID_FIELD).is(machineId)
+                .and(LOCK_REQUEST_ID_FIELD).is(requestId)
+                .and(LOCK_STATE_FIELD).is(DeviceLockState.LOCK_PENDING);
+        Update update = new Update().set(LOCK_FIELD, previousLock).set(UPDATED_AT_FIELD, Instant.now());
+        mongoTemplate.updateFirst(new Query(stillThisRequest), update, Machine.class);
     }
 
     @Override
