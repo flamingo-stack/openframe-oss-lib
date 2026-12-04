@@ -6,6 +6,7 @@ import com.netflix.graphql.dgs.DgsDataFetchingEnvironment;
 import com.netflix.graphql.dgs.DgsQuery;
 import com.netflix.graphql.dgs.InputArgument;
 import com.openframe.api.dataloader.AuditEventChildCountDataLoader;
+import com.openframe.api.dataloader.AuditEventHasFailuresDataLoader;
 import com.openframe.api.dataloader.OrganizationDataLoader;
 import com.openframe.api.dto.GenericConnection;
 import com.openframe.api.dto.GenericEdge;
@@ -107,6 +108,14 @@ public class AuditEventDataFetcher {
         return dataLoader.load(event.getEventId());
     }
 
+    @DgsData(parentType = AUDIT_EVENT, field = "hasFailures")
+    @DgsData(parentType = AUDIT_EVENT_DETAILS, field = "hasFailures")
+    public CompletableFuture<Boolean> hasFailures(DgsDataFetchingEnvironment dfe) {
+        AuditEventSummary event = dfe.getSource();
+        DataLoader<String, Boolean> dataLoader = dfe.getDataLoader(AuditEventHasFailuresDataLoader.NAME);
+        return dataLoader.load(event.getEventId());
+    }
+
     @DgsData(parentType = AUDIT_EVENT, field = "organization")
     @DgsData(parentType = AUDIT_EVENT_DETAILS, field = "organization")
     public CompletableFuture<Organization> organization(DgsDataFetchingEnvironment dfe) {
@@ -135,7 +144,8 @@ public class AuditEventDataFetcher {
 
     private static boolean isPartOfAnotherPage(AuditEventFilterCriteria criteria) {
         return isOneId(criteria.getDeviceIds()) || isOneId(criteria.getTargetIds())
-                || hasText(criteria.getCorrelationId()) || hasText(criteria.getParentEventId());
+                || hasText(criteria.getCorrelationId()) || hasText(criteria.getParentEventId())
+                || hasText(criteria.getRootEventId());
     }
 
     private static AuditCall logView(AuditEventFilterCriteria criteria) {

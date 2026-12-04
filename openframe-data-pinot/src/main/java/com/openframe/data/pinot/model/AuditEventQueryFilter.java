@@ -23,6 +23,7 @@ public class AuditEventQueryFilter {
     List<String> deviceIds;
     String correlationId;
     String parentEventId;
+    String rootEventId;
     boolean topLevelOnly;
     AuditEventSearch search;
 }

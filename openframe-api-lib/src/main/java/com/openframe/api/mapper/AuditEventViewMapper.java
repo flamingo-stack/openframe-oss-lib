@@ -4,6 +4,7 @@ import com.openframe.api.dto.audit.AuditEventDetails;
 import com.openframe.api.dto.audit.AuditEventFilterCriteria;
 import com.openframe.api.dto.audit.AuditEventSummary;
 import com.openframe.data.document.audit.AuditAction;
+import com.openframe.data.document.audit.AuditTargetType;
 import com.openframe.data.pinot.model.AuditEventProjection;
 import com.openframe.data.pinot.model.AuditEventQueryFilter;
 import com.openframe.data.pinot.model.AuditEventSearch;
@@ -21,10 +22,12 @@ public abstract class AuditEventViewMapper {
 
     @Mapping(target = "eventId", source = "id")
     @Mapping(target = "actionLabel", source = "action", qualifiedByName = "labelOfAction")
+    @Mapping(target = "targetTypeLabel", source = "targetType", qualifiedByName = "labelOfTargetType")
     public abstract AuditEventSummary toSummary(AuditEventProjection event);
 
     @Mapping(target = "eventId", source = "id")
     @Mapping(target = "actionLabel", source = "action", qualifiedByName = "labelOfAction")
+    @Mapping(target = "targetTypeLabel", source = "targetType", qualifiedByName = "labelOfTargetType")
     @Mapping(target = "details", qualifiedByName = "fieldsOfJson")
     @Mapping(target = "changes", qualifiedByName = "fieldsOfJson")
     public abstract AuditEventDetails toDetails(AuditEventProjection event);
@@ -39,6 +42,11 @@ public abstract class AuditEventViewMapper {
     @Named("labelOfAction")
     protected String labelOfAction(String action) {
         return AuditAction.labelOf(action);
+    }
+
+    @Named("labelOfTargetType")
+    protected String labelOfTargetType(String targetType) {
+        return AuditTargetType.labelOf(targetType);
     }
 
     @Named("fieldsOfJson")

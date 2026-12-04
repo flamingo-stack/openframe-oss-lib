@@ -23,6 +23,7 @@
     { "name": "sessionId",      "dataType": "STRING", "singleValueField": true },
     { "name": "correlationId",  "dataType": "STRING", "singleValueField": true },
     { "name": "parentEventId",  "dataType": "STRING", "singleValueField": true },
+    { "name": "rootEventId",    "dataType": "STRING", "singleValueField": true },
     { "name": "organizationId", "dataType": "STRING", "singleValueField": true },
     { "name": "deviceId",       "dataType": "STRING", "singleValueField": true },
     { "name": "targetType",     "dataType": "STRING", "singleValueField": true },

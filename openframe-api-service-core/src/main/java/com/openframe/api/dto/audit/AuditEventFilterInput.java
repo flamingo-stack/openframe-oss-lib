@@ -22,5 +22,6 @@ public class AuditEventFilterInput {
     private List<String> deviceIds;
     private String correlationId;
     private String parentEventId;
+    private String rootEventId;
     private Boolean topLevelOnly;
 }

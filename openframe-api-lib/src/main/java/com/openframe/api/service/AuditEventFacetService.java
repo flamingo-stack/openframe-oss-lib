@@ -6,6 +6,7 @@ import com.openframe.api.dto.audit.AuditEventFilterCriteria;
 import com.openframe.api.dto.audit.AuditEventFilterOption;
 import com.openframe.api.dto.audit.AuditEventFilters;
 import com.openframe.data.document.audit.AuditAction;
+import com.openframe.data.document.audit.AuditTargetType;
 import com.openframe.data.document.organization.Organization;
 import com.openframe.data.pinot.model.AuditEventColumn;
 import com.openframe.data.pinot.model.AuditEventQueryFilter;
@@ -22,6 +23,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 
 import static com.openframe.api.dto.audit.AuditEventFacet.ACTIONS;
@@ -83,9 +85,9 @@ public class AuditEventFacetService {
                         withoutOrganizationCount, filteredCount)
                 .thenApply(_ -> AuditEventFilters.builder()
                         .actorTypes(options(actorTypes.join()))
-                        .actions(actionOptions(actions.join()))
+                        .actions(options(actions.join(), AuditAction::labelOf))
                         .outcomes(options(outcomes.join()))
-                        .targetTypes(options(targetTypes.join()))
+                        .targetTypes(options(targetTypes.join(), AuditTargetType::labelOf))
                         .organizations(organizationOptions(organizations.join()))
                         .withoutOrganizationCount(withoutOrganizationCount.join())
                         .filteredCount(filteredCount.join())
@@ -106,9 +108,9 @@ public class AuditEventFacetService {
         return options(counts, Map.of());
     }
 
-    private static List<AuditEventFilterOption> actionOptions(Map<String, Integer> counts) {
+    private static List<AuditEventFilterOption> options(Map<String, Integer> counts, UnaryOperator<String> labelOf) {
         Map<String, String> labels = counts.keySet().stream()
-                .collect(Collectors.toMap(Function.identity(), AuditAction::labelOf));
+                .collect(Collectors.toMap(Function.identity(), labelOf));
         return options(counts, labels);
     }
 

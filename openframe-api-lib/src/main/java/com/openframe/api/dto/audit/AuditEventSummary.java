@@ -26,11 +26,14 @@ public class AuditEventSummary {
     private String approverId;
     private String approverName;
     private String originTool;
+    private String sourceIp;
     private String correlationId;
     private String parentEventId;
+    private String rootEventId;
     private String organizationId;
     private String deviceId;
     private String targetType;
+    private String targetTypeLabel;
     private String targetId;
     private String targetName;
 }

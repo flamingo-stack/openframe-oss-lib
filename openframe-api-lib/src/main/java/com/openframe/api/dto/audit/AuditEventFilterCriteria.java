@@ -24,6 +24,7 @@ public class AuditEventFilterCriteria {
     List<String> deviceIds;
     String correlationId;
     String parentEventId;
+    String rootEventId;
     boolean topLevelOnly;
     String search;
 }

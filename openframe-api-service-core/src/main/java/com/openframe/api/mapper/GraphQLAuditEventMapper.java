@@ -33,6 +33,7 @@ public abstract class GraphQLAuditEventMapper {
     @Mapping(target = "organizationIds", source = "filter.organizationIds", qualifiedByName = "organizationIds")
     @Mapping(target = "deviceIds", source = "filter.deviceIds", qualifiedByName = "deviceIds")
     @Mapping(target = "parentEventId", source = "filter.parentEventId", qualifiedByName = "eventId")
+    @Mapping(target = "rootEventId", source = "filter.rootEventId", qualifiedByName = "eventId")
     @Mapping(target = "search", source = "search")
     public abstract AuditEventFilterCriteria toFilterCriteria(AuditEventFilterInput filter, String search);
 

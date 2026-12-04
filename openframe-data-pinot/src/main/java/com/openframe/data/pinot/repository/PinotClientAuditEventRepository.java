@@ -1,6 +1,7 @@
 package com.openframe.data.pinot.repository;
 
 import com.openframe.data.document.audit.AuditAction;
+import com.openframe.data.document.audit.AuditOutcome;
 import com.openframe.data.pinot.model.AuditEventColumn;
 import com.openframe.data.pinot.model.AuditEventProjection;
 import com.openframe.data.pinot.model.AuditEventQueryFilter;
@@ -45,6 +46,7 @@ public class PinotClientAuditEventRepository extends AbstractPinotRepository imp
     private static final String APPROVER_NAME = "approverName";
     private static final String CORRELATION_ID = "correlationId";
     private static final String PARENT_EVENT_ID = "parentEventId";
+    private static final String ROOT_EVENT_ID = "rootEventId";
     private static final String ORGANIZATION_ID = "organizationId";
     private static final String DEVICE_ID = "deviceId";
     private static final String TARGET_TYPE = "targetType";
@@ -52,11 +54,14 @@ public class PinotClientAuditEventRepository extends AbstractPinotRepository imp
     private static final String TARGET_NAME = "targetName";
     private static final String[] LIST_COLUMNS = {ID, OCCURRED_AT, ACTION, OUTCOME, "reason", ACTOR_TYPE, ACTOR_ID,
             ACTOR_NAME, ACTOR_EMAIL, "onBehalfOfId", ON_BEHALF_OF_NAME, "approverId", APPROVER_NAME, "originTool",
-            CORRELATION_ID, PARENT_EVENT_ID, ORGANIZATION_ID, DEVICE_ID, TARGET_TYPE, TARGET_ID, TARGET_NAME};
-    private static final String[] DETAIL_COLUMNS = {"schemaVersion", "actorRoles", "sourceIp", "userAgent",
-            "sessionId", "tenantId", "details", "changes"};
+            "sourceIp", CORRELATION_ID, PARENT_EVENT_ID, ROOT_EVENT_ID, ORGANIZATION_ID, DEVICE_ID, TARGET_TYPE,
+            TARGET_ID, TARGET_NAME};
+    private static final String[] DETAIL_COLUMNS = {"schemaVersion", "actorRoles", "userAgent", "sessionId",
+            "tenantId", "details", "changes"};
     private static final List<String> SEARCHED_NAME_COLUMNS =
             List.of(ACTOR_NAME, ACTOR_EMAIL, ON_BEHALF_OF_NAME, APPROVER_NAME, TARGET_NAME);
+    private static final List<String> FAILED_OR_REFUSED =
+            List.of(AuditOutcome.FAILURE.name(), AuditOutcome.REFUSED.name());
     private static final String NEWEST_FIRST = Sort.Direction.DESC.name();
     private static final int MAX_GROUPS = 10000;
 
@@ -117,6 +122,15 @@ public class PinotClientAuditEventRepository extends AbstractPinotRepository imp
         return executeKeyCountQuery(query);
     }
 
+    @Override
+    public Map<String, Integer> countFailedInChains(String tenantId, List<String> rootEventIds, Instant from) {
+        PinotQueryBuilder queryBuilder = shownToTenant(tenantId, from, null)
+                .whereIn(ROOT_EVENT_ID, rootEventIds)
+                .whereIn(OUTCOME, FAILED_OR_REFUSED);
+        String query = countPerValueQuery(ROOT_EVENT_ID, queryBuilder);
+        return executeKeyCountQuery(query);
+    }
+
     private static String countPerValueQuery(String column, PinotQueryBuilder queryBuilder) {
         return queryBuilder
                 .select(column)
@@ -145,6 +159,7 @@ public class PinotClientAuditEventRepository extends AbstractPinotRepository imp
         filterNullable(queryBuilder, DEVICE_ID, filter.getDeviceIds());
         filterNullable(queryBuilder, CORRELATION_ID, filter.getCorrelationId());
         filterNullable(queryBuilder, PARENT_EVENT_ID, filter.getParentEventId());
+        filterNullable(queryBuilder, ROOT_EVENT_ID, filter.getRootEventId());
         if (filter.isTopLevelOnly()) {
             queryBuilder.whereNull(PARENT_EVENT_ID);
         }
@@ -218,6 +233,7 @@ public class PinotClientAuditEventRepository extends AbstractPinotRepository imp
                     .sessionId(text.apply("sessionId"))
                     .correlationId(text.apply(CORRELATION_ID))
                     .parentEventId(text.apply(PARENT_EVENT_ID))
+                    .rootEventId(text.apply(ROOT_EVENT_ID))
                     .tenantId(text.apply("tenantId"))
                     .organizationId(text.apply(ORGANIZATION_ID))
                     .deviceId(text.apply(DEVICE_ID))

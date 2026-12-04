@@ -21,6 +21,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -58,5 +59,10 @@ public class AuditEventQueryService {
 
     public Map<String, Integer> countChildren(List<String> eventIds) {
         return auditEventRepository.countChildren(tenantIdProvider.getTenantId(), eventIds, filterFactory.searchableFrom());
+    }
+
+    public Set<String> findChainsWithFailures(List<String> rootEventIds) {
+        return auditEventRepository.countFailedInChains(tenantIdProvider.getTenantId(), rootEventIds,
+                filterFactory.searchableFrom()).keySet();
     }
 }

@@ -21,4 +21,6 @@ public interface PinotAuditEventRepository {
     Map<String, Integer> countEventsBy(AuditEventColumn column, AuditEventQueryFilter filter);
 
     Map<String, Integer> countChildren(String tenantId, List<String> parentEventIds, Instant from);
+
+    Map<String, Integer> countFailedInChains(String tenantId, List<String> rootEventIds, Instant from);
 }

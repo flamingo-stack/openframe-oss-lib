@@ -11,7 +11,6 @@ import java.util.Map;
 public class AuditEventDetails extends AuditEventSummary {
     private int schemaVersion;
     private List<String> actorRoles;
-    private String sourceIp;
     private String userAgent;
     private String sessionId;
     private String tenantId;
