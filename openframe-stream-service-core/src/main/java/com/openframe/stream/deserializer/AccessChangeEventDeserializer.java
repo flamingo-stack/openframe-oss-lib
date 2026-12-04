@@ -17,8 +17,11 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+
+import static org.apache.commons.lang3.StringUtils.isBlank;
 
 @Slf4j
 @Component
@@ -37,17 +40,27 @@ public class AccessChangeEventDeserializer implements KafkaMessageDeserializer {
     private static final String FIELD_SYSTEM = "system";
     private static final String FIELD_EVIDENCE = "evidence";
     private static final String FIELD_OCCURRED_AT = "occurredAt";
-    private static final List<String> DETAIL_FIELDS = List.of("actorType", "targetPersonId", FIELD_SYSTEM,
-            FIELD_EVIDENCE, "reason", "connectionId", "externalKey", "signInName");
+    private static final String FIELD_ACTOR_TYPE = "actorType";
+    private static final String FIELD_CHANGED_FIELDS = "fields";
+    private static final List<String> DETAIL_FIELDS = List.of(FIELD_ACTOR_TYPE, "actorUserId", "targetPersonId",
+            FIELD_SYSTEM, FIELD_EVIDENCE, "reason", "connectionId", "externalKey", "signInName", FIELD_CHANGED_FIELDS,
+            "customersAdded", "customersRemoved");
 
     private static final String PROFILE_CREATED = "PROFILE_CREATED";
     private static final String ACCOUNT_LINKED = "DIRECTORY_ACCOUNT_LINKED";
     private static final String ACCOUNT_UNLINKED = "DIRECTORY_ACCOUNT_UNLINKED";
+    private static final String CONTACT_ADDED = "CONTACT_ADDED";
+    private static final String PROFILE_UPDATED = "PROFILE_UPDATED";
+    private static final String CONTACT_REMOVED = "CONTACT_REMOVED";
     private static final String VERIFIED_EMAIL = "VERIFIED_EMAIL";
+    private static final String MIGRATION_ACTOR = "MIGRATION";
     private static final Map<String, UnifiedEventType> EVENT_TYPES = Map.of(
             PROFILE_CREATED, UnifiedEventType.IDENTITY_PROFILE_CREATED,
             ACCOUNT_LINKED, UnifiedEventType.IDENTITY_ACCOUNT_LINKED,
-            ACCOUNT_UNLINKED, UnifiedEventType.IDENTITY_ACCOUNT_UNLINKED);
+            ACCOUNT_UNLINKED, UnifiedEventType.IDENTITY_ACCOUNT_UNLINKED,
+            CONTACT_ADDED, UnifiedEventType.IDENTITY_CONTACT_ADDED,
+            PROFILE_UPDATED, UnifiedEventType.IDENTITY_PROFILE_UPDATED,
+            CONTACT_REMOVED, UnifiedEventType.IDENTITY_CONTACT_REMOVED);
     private static final Map<String, String> SYSTEM_NAMES = Map.of(
             "MICROSOFT_365", "Microsoft 365",
             "GOOGLE_WORKSPACE", "Google Workspace");
@@ -55,7 +68,19 @@ public class AccessChangeEventDeserializer implements KafkaMessageDeserializer {
     private static final String LINKED_VERIFIED_MESSAGE = "Linked %s account to %s (verified address)";
     private static final String LINKED_BY_SYNC_MESSAGE = "Linked %s account to %s (created by the sync)";
     private static final String UNLINKED_MESSAGE = "Unlinked %s account from %s (account gone)";
+    private static final String CONTACT_ADDED_MESSAGE = "Added contact %s";
+    private static final String CONTACT_MOVED_MESSAGE = "Added contact %s (moved from the customer record)";
+    private static final String PROFILE_UPDATED_MESSAGE = "Updated profile of %s";
+    private static final String PROFILE_FIELDS_UPDATED_MESSAGE = "Updated profile of %s (%s)";
+    private static final String CONTACT_REMOVED_MESSAGE = "Removed contact %s";
+    private static final String UNNAMED_SYSTEM = "a directory";
     private static final String UNKNOWN_ACTION_MESSAGE = "Access change %s for %s";
+    private static final String FIELD_SEPARATOR = ",";
+    private static final String FIELD_LABEL_SEPARATOR = ", ";
+    private static final Map<String, String> FIELD_LABELS = Map.of(
+            "displayName", "name",
+            "jobTitle", "title",
+            "organizationIds", "customers");
 
     private final ObjectMapper mapper;
 
@@ -150,14 +175,48 @@ public class AccessChangeEventDeserializer implements KafkaMessageDeserializer {
 
     private static String readableMessage(JsonNode after, UnifiedEventType eventType, String action) {
         String person = text(after, FIELD_TARGET_PERSON_NAME);
-        String systemCode = text(after, FIELD_SYSTEM);
-        String system = SYSTEM_NAMES.getOrDefault(systemCode, systemCode);
+        String system = systemName(after);
         return switch (eventType) {
             case IDENTITY_PROFILE_CREATED -> CREATED_MESSAGE.formatted(person, system);
             case IDENTITY_ACCOUNT_LINKED -> linkedMessage(after).formatted(system, person);
             case IDENTITY_ACCOUNT_UNLINKED -> UNLINKED_MESSAGE.formatted(system, person);
+            case IDENTITY_CONTACT_ADDED -> contactAddedMessage(after).formatted(person);
+            case IDENTITY_PROFILE_UPDATED -> profileUpdatedMessage(after, person);
+            case IDENTITY_CONTACT_REMOVED -> CONTACT_REMOVED_MESSAGE.formatted(person);
             default -> UNKNOWN_ACTION_MESSAGE.formatted(action, person);
         };
+    }
+
+    private static String systemName(JsonNode after) {
+        String systemCode = text(after, FIELD_SYSTEM);
+        if (systemCode == null) {
+            return UNNAMED_SYSTEM;
+        }
+        return SYSTEM_NAMES.getOrDefault(systemCode, systemCode);
+    }
+
+    private static String contactAddedMessage(JsonNode after) {
+        String actorType = text(after, FIELD_ACTOR_TYPE);
+        boolean isMovedFromTheCustomerRecord = MIGRATION_ACTOR.equals(actorType);
+        return isMovedFromTheCustomerRecord ? CONTACT_MOVED_MESSAGE : CONTACT_ADDED_MESSAGE;
+    }
+
+    private static String profileUpdatedMessage(JsonNode after, String person) {
+        String changedFields = text(after, FIELD_CHANGED_FIELDS);
+        if (isBlank(changedFields)) {
+            return PROFILE_UPDATED_MESSAGE.formatted(person);
+        }
+        String[] fieldNames = changedFields.split(FIELD_SEPARATOR);
+        List<String> labels = Arrays.stream(fieldNames)
+                .map(String::trim)
+                .map(AccessChangeEventDeserializer::fieldLabel)
+                .toList();
+        String namedFields = String.join(FIELD_LABEL_SEPARATOR, labels);
+        return PROFILE_FIELDS_UPDATED_MESSAGE.formatted(person, namedFields);
+    }
+
+    private static String fieldLabel(String field) {
+        return FIELD_LABELS.getOrDefault(field, field);
     }
 
     private static String linkedMessage(JsonNode after) {
