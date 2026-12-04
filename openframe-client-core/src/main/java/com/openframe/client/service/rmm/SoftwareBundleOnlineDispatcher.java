@@ -66,6 +66,11 @@ public class SoftwareBundleOnlineDispatcher {
 
     private void dispatchPackage(SoftwareBundle bundle, SoftwareBundlePackage pkg, Machine machine, boolean viaOrder) {
         String machineId = machine.getMachineId();
+        if (packageManagerRegistry.isDisabled(pkg.getPackageManager())) {
+            log.info("Skipping package {}/{} of bundle {} for machine {} — package manager {} is disabled",
+                    pkg.getPackageManager(), pkg.getPackageName(), bundle.getId(), machineId, pkg.getPackageManager());
+            return;
+        }
         PackageManagerHandler handler = packageManagerRegistry.handlerFor(pkg.getPackageManager());
         SoftwareScriptCode code = handler.scriptCode(bundle.getAction());
 

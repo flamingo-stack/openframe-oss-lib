@@ -19,11 +19,13 @@ import com.openframe.data.nats.delivery.PackageAdoptReach;
 import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.packagesearch.PackageCatalogRepository;
 import com.openframe.data.service.TenantIdProvider;
+import com.openframe.data.service.rmm.software.ChocoOwnershipRule;
 import com.openframe.data.service.rmm.software.ChocoPackageOwnership;
 import com.openframe.data.service.rmm.software.PackageManagerAvailability;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
+import org.springframework.util.function.SingletonSupplier;
 
 import java.util.Comparator;
 import java.util.IdentityHashMap;
@@ -33,6 +35,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 import static java.util.stream.Collectors.groupingBy;
 import static java.util.stream.Collectors.toSet;
@@ -70,15 +73,18 @@ public class SoftwareCatalogStatus {
     private void applyOn(Machine device, List<SoftwareResponse> rows, Set<String> installedCasks) {
         String machineId = device.getMachineId();
         boolean reachable = packageAdoptReach.isReachable(machineId);
-        apply(rows, entry -> managesOn(device, entry),
+        Supplier<ChocoOwnershipRule> chocoOwnership = SingletonSupplier.of(chocoPackageOwnership::forCurrentTenant);
+        apply(rows, entry -> managesOn(device, entry, chocoOwnership),
                 entry -> reachable && packageManagerAvailability.isAdoptableOn(device, entry.getManager()),
                 installedCasks);
     }
 
-    private boolean managesOn(Machine device, PackageCatalogEntry entry) {
+    private static boolean managesOn(Machine device, PackageCatalogEntry entry,
+                                     Supplier<ChocoOwnershipRule> chocoOwnership) {
         PackageManagerType manager = entry.getManager();
         if (manager == PackageManagerType.CHOCO) {
-            return chocoPackageOwnership.owns(device, entry.getPackageId());
+            ChocoOwnershipRule ownership = chocoOwnership.get();
+            return ownership.owns(device, entry.getPackageId());
         }
         return PackageManagerAvailability.isPresentOn(device, manager);
     }

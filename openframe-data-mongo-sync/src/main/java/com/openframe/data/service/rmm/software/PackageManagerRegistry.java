@@ -31,8 +31,12 @@ public class PackageManagerRegistry {
         this.packageManagerProperties = packageManagerProperties;
     }
 
+    public boolean isDisabled(PackageManagerType manager) {
+        return packageManagerProperties.isDisabled(manager);
+    }
+
     public PackageManagerHandler handlerFor(PackageManagerType manager) {
-        if (packageManagerProperties.isDisabled(manager)) {
+        if (isDisabled(manager)) {
             throw new BadRequestException("Package manager is disabled: " + manager);
         }
         PackageManagerHandler handler = byManager.get(manager);

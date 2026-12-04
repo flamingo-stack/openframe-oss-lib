@@ -67,6 +67,11 @@ public class PackageAutoUpdateTrigger {
                 .stream()
                 .collect(groupingBy(PackageKey::of, LinkedHashMap::new, toList()));
         byPackage.forEach((pkg, policies) -> {
+            if (packageManagerRegistry.isDisabled(pkg.manager())) {
+                log.debug("Auto-update of {}/{} skipped — package manager {} is disabled",
+                        pkg.manager(), pkg.name(), pkg.manager());
+                return;
+            }
             try {
                 if (catalogVersions.hasLatest(pkg.manager(), pkg.name(), pkg.brewType())) {
                     orderOutdated(tenantId, pkg, catalogVersions.latest(pkg.manager(), pkg.name(), pkg.brewType()),

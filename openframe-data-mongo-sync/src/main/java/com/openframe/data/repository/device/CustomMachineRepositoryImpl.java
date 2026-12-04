@@ -1075,9 +1075,15 @@ public class CustomMachineRepositoryImpl implements CustomMachineRepository {
 
     private static Criteria softwareManageableCriteria(Collection<PackageManagerType> manageableBy) {
         List<Criteria> anyManageable = new ArrayList<>();
-        anyManageable.add(Criteria.where(PACKAGE_MANAGERS_FIELD).exists(false));
+        if (!isChocoOnly(manageableBy)) {
+            anyManageable.add(Criteria.where(PACKAGE_MANAGERS_FIELD).exists(false));
+        }
         manageableBy.forEach(manager -> anyManageable.addAll(manageableCriteria(manager)));
         return new Criteria().orOperator(anyManageable.toArray(new Criteria[0]));
+    }
+
+    private static boolean isChocoOnly(Collection<PackageManagerType> managers) {
+        return !managers.isEmpty() && managers.stream().allMatch(PackageManagerType.CHOCO::equals);
     }
 
     private static List<Criteria> manageableCriteria(PackageManagerType manager) {

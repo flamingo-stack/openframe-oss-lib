@@ -60,7 +60,8 @@ public class MachinePackageManagersService {
             log.info("Updated package managers for machineId={}: {}", machineId, states);
         }
         MachineChocolatey chocolatey = reportedChocolatey(states, report.getChocolatey());
-        applyChocolatey(machineId, machine, chocolatey);
+        boolean chocolateyUnknown = isChocoPresent(states) && report.getChocolatey() == null;
+        applyChocolatey(machineId, machine, chocolatey, chocolateyUnknown);
 
         states.forEach((manager, state) -> bootstrapIfMissing(machineId, manager, state));
         report.getDependencies().forEach(dependency -> bootstrapIfMissing(machineId, dependency));
@@ -87,13 +88,14 @@ public class MachinePackageManagersService {
         }
     }
 
-    private void applyChocolatey(String machineId, Machine machine, MachineChocolatey reported) {
+    private void applyChocolatey(String machineId, Machine machine, MachineChocolatey reported,
+                                 boolean unknownThisRound) {
         if (!ChocolateyReport.isSame(reported, machine.getChocolatey())) {
             machineWriter.update(machineId, machineUpdate().set(CHOCOLATEY, reported));
             log.info("Updated chocolatey for machineId={}: {}", machineId, reported);
         }
         ChocolateyDecision decision = machine.getChocolateyDecision();
-        if (decision != null) {
+        if (decision != null && !unknownThisRound) {
             applyDecision(machineId, decision, reported);
         }
         if (hasStatus(reported, ChocolateyStatus.UPGRADE_REQUIRED) && isChocoEnabled()) {
@@ -149,8 +151,11 @@ public class MachinePackageManagersService {
 
     private static MachineChocolatey reportedChocolatey(Map<PackageManagerType, PackageManagerState> states,
                                                         MachinePackageManagersMessage.Chocolatey reported) {
-        boolean chocoPresent = states.get(PackageManagerType.CHOCO) == PackageManagerState.PRESENT;
-        return chocoPresent && reported != null ? ChocolateyReport.toDocument(reported) : null;
+        return isChocoPresent(states) && reported != null ? ChocolateyReport.toDocument(reported) : null;
+    }
+
+    private static boolean isChocoPresent(Map<PackageManagerType, PackageManagerState> states) {
+        return states.get(PackageManagerType.CHOCO) == PackageManagerState.PRESENT;
     }
 
     private static boolean isAnswerTo(ChocolateyDecision decision, MachineChocolatey reported) {

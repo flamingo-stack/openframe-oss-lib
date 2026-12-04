@@ -67,6 +67,11 @@ public class SoftwareScheduleFireDispatcher {
 
     private void dispatchPackage(SoftwareSchedule schedule, SoftwareSchedulePackage pkg, List<String> machineIds,
                                  Map<String, OsType> osTypes, Set<String> orderMachines) {
+        if (packageManagerRegistry.isDisabled(pkg.getPackageManager())) {
+            log.info("Skipping package {}/{} of schedule {} — package manager {} is disabled",
+                    pkg.getPackageManager(), pkg.getPackageName(), schedule.getId(), pkg.getPackageManager());
+            return;
+        }
         PackageManagerHandler handler = packageManagerRegistry.handlerFor(pkg.getPackageManager());
         SoftwareScriptCode code = handler.scriptCode(schedule.getAction());
 

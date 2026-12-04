@@ -70,6 +70,7 @@ import com.openframe.sdk.fleetmdm.model.Vulnerability;
 import com.openframe.data.document.packagesearch.BrewPackageType;
 import com.openframe.data.document.packagesearch.PackageCatalogEntry;
 import com.openframe.data.document.packagesearch.PackageManagerType;
+import com.openframe.data.service.rmm.software.ChocoOwnershipRule;
 import com.openframe.data.service.rmm.software.ChocoPackageOwnership;
 import com.openframe.data.service.rmm.software.PackageManagerAvailability;
 import com.openframe.data.nats.delivery.PackageAdoptReach;
@@ -92,6 +93,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.BinaryOperator;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -1088,22 +1090,30 @@ public class SoftwareInventoryService {
 
     private void markManagedBy(List<SoftwareOnDeviceResponse> rows, SoftwareSource managedBy,
                                PackageCatalogEntry managingPackage) {
-        rows.forEach(row -> row.setInstalledBy(managedByOn(row.getDevice(), managedBy, managingPackage)));
+        if (rows.isEmpty()) {
+            return;
+        }
+        Predicate<Machine> manages = managesOn(managedBy, managingPackage);
+        rows.forEach(row -> row.setInstalledBy(manages.test(row.getDevice()) ? managedBy : null));
     }
 
-    private SoftwareSource managedByOn(Machine device, SoftwareSource managedBy, PackageCatalogEntry managingPackage) {
+    private Predicate<Machine> managesOn(SoftwareSource managedBy, PackageCatalogEntry managingPackage) {
         if (managedBy == SoftwareSource.WINGET) {
-            return PackageManagerAvailability.isPresentOn(device, PackageManagerType.WINGET) ? managedBy : null;
+            return device -> PackageManagerAvailability.isPresentOn(device, PackageManagerType.WINGET);
         }
-        if (managedBy == SoftwareSource.CHOCOLATEY) {
-            return ownsChocoPackage(device, managingPackage) ? managedBy : null;
+        if (managedBy == SoftwareSource.CHOCOLATEY && packageManagerAvailability.isEnabled(PackageManagerType.CHOCO)) {
+            return ownsChocoPackage(managingPackage);
         }
-        return managedBy;
+        return device -> true;
     }
 
-    private boolean ownsChocoPackage(Machine device, PackageCatalogEntry managingPackage) {
-        return managingPackage != null && managingPackage.getManager() == PackageManagerType.CHOCO
-                && chocoPackageOwnership.owns(device, managingPackage.getPackageId());
+    private Predicate<Machine> ownsChocoPackage(PackageCatalogEntry managingPackage) {
+        if (managingPackage == null || managingPackage.getManager() != PackageManagerType.CHOCO) {
+            return device -> false;
+        }
+        ChocoOwnershipRule ownership = chocoPackageOwnership.forCurrentTenant();
+        String packageId = managingPackage.getPackageId();
+        return device -> ownership.owns(device, packageId);
     }
 
     private List<HostVersion> hostVersionsOf(SoftwareTitleVersion version) {

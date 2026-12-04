@@ -53,9 +53,11 @@ public class PackageManagerAvailability {
     // a manager updates a program only on a device where it runs; a device that never reported its managers counts as
     // having it, as everywhere else in Software Management
     public static boolean isPresentOn(Machine machine, PackageManagerType manager) {
+        if (manager == PackageManagerType.CHOCO) {
+            return isManagedChocoPresentOn(machine);
+        }
         Map<PackageManagerType, PackageManagerState> reported = machine.getPackageManagers();
-        return reported == null
-                || (reported.get(manager) == PackageManagerState.PRESENT && !isBlockedChoco(machine, manager));
+        return reported == null || reported.get(manager) == PackageManagerState.PRESENT;
     }
 
     // unlike isPresentOn, a device that never reported its managers cannot adopt: only a manager known PRESENT may
@@ -89,10 +91,11 @@ public class PackageManagerAvailability {
 
     // an order of a manager the device cannot run would only fail there; MISSING and UNKNOWN change over time
     public static boolean isSupportedOn(Machine machine, PackageManagerType manager) {
+        if (manager == PackageManagerType.CHOCO) {
+            return isManagedChocoPresentOn(machine) || isChocoToInstallOn(machine);
+        }
         Map<PackageManagerType, PackageManagerState> reported = machine.getPackageManagers();
-        return reported == null
-                || (reported.get(manager) != PackageManagerState.UNSUPPORTED
-                && !isBlockedChoco(machine, manager) && !isUnreportedChoco(reported, manager));
+        return reported == null || reported.get(manager) != PackageManagerState.UNSUPPORTED;
     }
 
     // in the order of machineIds; a machine that is not found is left out
@@ -153,15 +156,23 @@ public class PackageManagerAvailability {
     }
 
     private static boolean isBlockedChoco(Machine machine, PackageManagerType manager) {
-        Map<PackageManagerType, PackageManagerState> reported = machine.getPackageManagers();
         return manager == PackageManagerType.CHOCO
-                && reported != null && reported.get(manager) == PackageManagerState.PRESENT
+                && reportedChocoState(machine) == PackageManagerState.PRESENT
                 && !hasManagedChocolatey(machine);
     }
 
-    private static boolean isUnreportedChoco(Map<PackageManagerType, PackageManagerState> reported,
-                                             PackageManagerType manager) {
-        return manager == PackageManagerType.CHOCO && !reported.isEmpty() && reported.get(manager) == null;
+    private static boolean isManagedChocoPresentOn(Machine machine) {
+        return reportedChocoState(machine) == PackageManagerState.PRESENT && hasManagedChocolatey(machine);
+    }
+
+    private static boolean isChocoToInstallOn(Machine machine) {
+        PackageManagerState state = reportedChocoState(machine);
+        return PackageManagerState.NOT_YET_USABLE.contains(state);
+    }
+
+    private static PackageManagerState reportedChocoState(Machine machine) {
+        Map<PackageManagerType, PackageManagerState> reported = machine.getPackageManagers();
+        return reported == null ? null : reported.get(PackageManagerType.CHOCO);
     }
 
     private List<Machine> machines(Collection<String> machineIds) {
