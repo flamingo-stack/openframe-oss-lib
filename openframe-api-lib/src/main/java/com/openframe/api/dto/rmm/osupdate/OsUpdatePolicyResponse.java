@@ -17,6 +17,7 @@ public class OsUpdatePolicyResponse {
     private Integer restartCountdownSeconds;
     private OsUpdateIncidentSettings incidentSettings;
     private List<String> machineIds;
+    private int deviceCount;
     private Instant createdAt;
     private Instant updatedAt;
 }
