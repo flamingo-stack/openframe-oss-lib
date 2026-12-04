@@ -15,12 +15,12 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-class CustomTicketRepositoryTitleTest {
+class TicketRepositoryOperationsTitleTest {
 
     private final TenantAwareMongoTemplate mongoTemplate = mock(TenantAwareMongoTemplate.class);
     private final OutboxPublisher publisher = mock(OutboxPublisher.class);
     private final TicketAggregateSpec spec = mock(TicketAggregateSpec.class);
-    private final CustomTicketRepositoryImpl repository = buildRepository();
+    private final TicketRepositoryOperationsImpl repository = buildRepository();
 
     // The generated title arrives while the user may save the same ticket; a lost title would stay null for good.
     @Test
@@ -43,11 +43,11 @@ class CustomTicketRepositoryTitleTest {
     }
 
     @SuppressWarnings("unchecked")
-    private CustomTicketRepositoryImpl buildRepository() {
+    private TicketRepositoryOperationsImpl buildRepository() {
         ObjectProvider<OutboxPublisher> outboxPublisher = mock(ObjectProvider.class);
         when(outboxPublisher.getIfAvailable()).thenReturn(publisher);
         ObjectProvider<TicketAggregateSpec> ticketSpec = mock(ObjectProvider.class);
         when(ticketSpec.getIfAvailable()).thenReturn(spec);
-        return new CustomTicketRepositoryImpl(mongoTemplate, outboxPublisher, ticketSpec);
+        return new TicketRepositoryOperationsImpl(mongoTemplate, outboxPublisher, ticketSpec);
     }
 }

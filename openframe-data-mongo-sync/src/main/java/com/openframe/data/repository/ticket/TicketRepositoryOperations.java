@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-public interface CustomTicketRepository {
+public interface TicketRepositoryOperations {
 
     default Query buildTicketQuery(TicketQueryFilter filter) {
         return buildTicketQuery(filter, null, null, null);

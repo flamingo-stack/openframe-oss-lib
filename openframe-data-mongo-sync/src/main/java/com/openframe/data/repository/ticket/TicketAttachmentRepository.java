@@ -12,7 +12,7 @@ import java.util.Optional;
 /** Reads and writes metadata for files linked to tickets. */
 @Repository
 public interface TicketAttachmentRepository extends MongoRepository<TicketAttachment, String>,
-        CustomTicketAttachmentRepository {
+        TicketAttachmentUpsertOperations {
 
     List<TicketAttachment> findByTicketId(String ticketId);
 
