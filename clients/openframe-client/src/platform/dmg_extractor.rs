@@ -104,18 +104,24 @@ impl DmgExtractor {
             warn!("[DMG] Failed to remove temp DMG file: {:#}", e);
         }
 
-        if result.is_ok() {
-            if let Some(name) = source.file_name() {
-                let copied = target_dir.join(name);
-                info!(
-                    "[DMG] Verifying copied item: {}, exists={}",
-                    copied.display(),
-                    copied.exists()
-                );
-            }
+        result?;
+
+        if let Some(name) = source.file_name() {
+            let copied = target_dir.join(name);
+            info!(
+                "[DMG] Verifying copied item: {}, exists={}",
+                copied.display(),
+                copied.exists()
+            );
+            tokio::task::spawn_blocking(move || {
+                crate::platform::archive_permissions::normalize_tree(&copied)
+            })
+            .await
+            .context("Permission normalization task failed")?
+            .context("Failed to normalize permissions of the copied item")?;
         }
 
-        result
+        Ok(())
     }
 
     #[cfg(not(target_os = "macos"))]
