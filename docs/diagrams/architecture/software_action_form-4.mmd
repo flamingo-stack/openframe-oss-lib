@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant User
+    participant Form as Software Action Form
+    participant Host
+    participant Service as Host Action Service
+    User->>Form: Select packages or open a software target
+    Form->>Host: Render package search and device picker slots
+    User->>Form: Choose run mode and optional schedule
+    Form->>Form: Derive operating system scope
+    User->>Form: Activate primary action
+    Form->>Host: onSubmit(values)
+    Host->>Service: Validate and execute or schedule action
+    Service-->>Host: Action result

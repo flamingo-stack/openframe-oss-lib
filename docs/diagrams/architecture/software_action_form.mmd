@@ -1,0 +1,11 @@
+flowchart LR
+    Host["Host Feature"] --> Form["Software Action Form"]
+    Form --> Rows["Software Row Fields"]
+    Form --> Schedule["Software Schedule Fields"]
+    Form --> Updates["Software Update Settings Fields"]
+    Form --> UI["Page Layout and Shared UI"]
+    Form --> PackageSlot["Package Search Slot"]
+    Form --> DeviceSlot["Device Picker Slot"]
+    Rows --> PackageSlot
+    Form --> Submit["Software Action Form Values"]
+    Submit --> Host

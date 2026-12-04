@@ -1,0 +1,9 @@
+flowchart TD
+    Start["Pointer moves"] --> Origin["Read current list origin"]
+    Origin --> Offset["Calculate vertical offset"]
+    Offset --> Active["Transform active row immediately"]
+    Active --> Slot["Resolve destination slot"]
+    Slot --> Same{{"Destination unchanged?"}}
+    Same -->|"Yes"| Wait["Keep existing neighbor transitions"]
+    Same -->|"No"| Neighbors["Apply measured shifts to neighbors"]
+    Neighbors --> Wait

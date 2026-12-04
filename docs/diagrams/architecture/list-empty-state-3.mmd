@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant List as List View
+    participant State as List State
+    participant Empty as List Empty State
+    participant Base as Empty State
+    participant User as User
+
+    List->>State: Apply search or filters
+    State-->>List: No visible rows and isFiltered = true
+    List->>Empty: Render filtered copy and onClearFilters
+    Empty->>Base: Configure search icon and secondary reset CTA
+    Base-->>User: Show filtered-miss state
+    User->>Base: Select reset CTA
+    Base->>Empty: Invoke onClearFilters
+    Empty->>State: Forward reset request
+    State-->>List: Restore unfiltered list

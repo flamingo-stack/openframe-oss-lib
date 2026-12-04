@@ -1,0 +1,9 @@
+flowchart TD
+    Row["Software Row Fields"] --> Manager["Package Manager Select"]
+    Row --> Search["Software Name Search Slot"]
+    Row --> Description["Description Info Cell"]
+    Row --> Version["Current Version Info Cell"]
+    Row --> Remove["Remove Button"]
+    Manager -->|"Manager changes"| Reset["Clear Selected Package"]
+    Search -->|"Package changes"| Updated["Emit Updated Row"]
+    Remove -->|"Enabled only when removable"| RemoveRequest["Emit Remove Request"]

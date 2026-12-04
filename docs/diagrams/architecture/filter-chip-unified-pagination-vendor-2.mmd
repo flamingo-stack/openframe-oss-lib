@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant User
+    participant Hook as "useUnifiedFiltering"
+    participant Router
+    participant Page
+    User->>Hook: Toggle category or pricing
+    Hook->>Hook: Read current URL state
+    Hook->>Hook: Apply AND-based update
+    Hook->>Hook: Reset page unless explicitly supplied
+    Hook->>Router: Push serialized query
+    Router->>Page: Render URL-backed result state
+    Page-->>User: Show filtered results and chips

@@ -1,0 +1,8 @@
+flowchart TD
+    Luma["Luma event row"] --> Event["Event item"]
+    Podbean["Podbean episode row"] --> Podcast["Podcast item"]
+    Livestorm["Livestorm webinar row"] --> Webinar["Webinar item"]
+    Event --> Base["Base program item contract"]
+    Podcast --> Base
+    Webinar --> Base
+    Base --> Generic["Generic program list and detail UI"]

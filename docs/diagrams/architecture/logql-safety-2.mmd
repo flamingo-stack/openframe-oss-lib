@@ -1,0 +1,8 @@
+flowchart TD
+    Input["Untrusted Input"] --> Context{{"Which Query Context?"}}
+    Context -->|"String literal"| Quote["quote(value)"]
+    Context -->|"Regex pattern"| Regex["regexLiteral(value)"]
+    Regex --> Embedded["Pattern Embedded In LogQL String"]
+    Embedded --> QuoteRegex["quote(regexLiteral(value))"]
+    Quote --> Selector["Safe LogQL Fragment"]
+    QuoteRegex --> Selector

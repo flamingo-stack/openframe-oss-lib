@@ -50,10 +50,10 @@ export function getDeviceLifecycleConfig(status: string | null | undefined): Dev
       return { label: 'PENDING', variant: 'warning', icon: DotsLoaderIcon };
     case 'PENDING_DELETION':
       return { label: 'PENDING DELETION', variant: 'error', icon: TrashClockIcon };
+    // The legacy ARCHIVED is a device deleted before the delete/archive rework.
     case 'DELETED':
-      return { label: 'DELETED', variant: 'grey', icon: TrashIcon };
     case 'ARCHIVED':
-      return { label: 'ARCHIVED', variant: 'grey' };
+      return { label: 'DELETED', variant: 'grey', icon: TrashIcon };
     case 'INACTIVE':
     case 'IDLE':
       return { label: 'INACTIVE', variant: 'grey' };
@@ -141,13 +141,8 @@ export function getDeviceStatusConfig(status: string | null | undefined): Device
         variant: 'error',
         cardStatus: 'error',
       };
-    case 'ARCHIVED':
-      return {
-        label: 'ARCHIVED',
-        variant: 'grey',
-        cardStatus: 'inactive',
-      };
     case 'DELETED':
+    case 'ARCHIVED':
       return {
         label: 'DELETED',
         variant: 'error',

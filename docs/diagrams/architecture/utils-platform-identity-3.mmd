@@ -1,0 +1,7 @@
+flowchart TD
+    Input["platformName: string"] --> Lookup["getPlatformBrand"]
+    Lookup --> Stem["accentStem Or secondaryStem"]
+    Stem --> TokenLookup["ODS_STEM_TOKENS"]
+    TokenLookup --> Token["ODS Token Name"]
+    Token --> VarName["--ods- CSS Variable Name"]
+    VarName --> VarValue["var(--ods-...) CSS Value"]

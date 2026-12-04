@@ -363,7 +363,7 @@ class DeviceOsRepositoriesIT extends BaseMongoIntegrationTest {
 
         // execution
         List<OsUpdateDeviceStatusCount> statusCounts =
-                osUpdateDeviceRepository.countDevicesByIdentifierAndStatus(TENANT_ID, OsPlatform.WINDOWS, identifiers);
+                osUpdateDeviceRepository.countDevicesByIdentifierAndStatus(OsPlatform.WINDOWS, identifiers, TENANT_ID);
 
         // verifications
         assertThat(statusCounts).containsExactlyInAnyOrder(
@@ -384,7 +384,7 @@ class DeviceOsRepositoriesIT extends BaseMongoIntegrationTest {
         // execution
         List<OsUpdateDeviceStatusCount> statusCounts =
                 osUpdateDeviceRepository.countDevicesByIdentifierAndStatusInOrganizations(
-                        TENANT_ID, OsPlatform.WINDOWS, identifiers, organizationIds);
+                        OsPlatform.WINDOWS, identifiers, organizationIds, TENANT_ID);
 
         // verifications
         assertThat(statusCounts).containsExactlyInAnyOrder(
@@ -404,11 +404,11 @@ class DeviceOsRepositoriesIT extends BaseMongoIntegrationTest {
 
         // execution
         List<OsUpdateIdentifiersOfPlatform> ofOrganization =
-                osUpdateDeviceRepository.findIdentifiersByPlatformInOrganizations(TENANT_ID, organizationIds);
+                osUpdateDeviceRepository.findIdentifiersByPlatformInOrganizations(organizationIds, TENANT_ID);
         List<OsUpdateIdentifiersOfPlatform> ofOtherOrganization =
-                osUpdateDeviceRepository.findIdentifiersByPlatformInOrganizations(TENANT_ID, otherOrganizationIds);
+                osUpdateDeviceRepository.findIdentifiersByPlatformInOrganizations(otherOrganizationIds, TENANT_ID);
         List<OsUpdateIdentifiersOfPlatform> ofUnknownOrganization =
-                osUpdateDeviceRepository.findIdentifiersByPlatformInOrganizations(TENANT_ID, unknownOrganizationIds);
+                osUpdateDeviceRepository.findIdentifiersByPlatformInOrganizations(unknownOrganizationIds, TENANT_ID);
 
         // verifications
         assertThat(ofOrganization).extracting(OsUpdateIdentifiersOfPlatform::getPlatform)

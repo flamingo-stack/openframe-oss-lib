@@ -1,0 +1,15 @@
+flowchart TD
+    Start["Poll ordered stream"] --> State["Check connection state"]
+    State -->|"Disconnected or pending"| Invalidate["Invalidate subscriber"]
+    State -->|"Connected"| Subscriber["Poll subscriber"]
+    Invalidate --> Recreate["Recreate consumer and subscription"]
+    Subscriber -->|"Data message"| Sequence["Validate next consumer sequence"]
+    Subscriber -->|"Heartbeat"| Heartbeat["Validate heartbeat and answer flow control"]
+    Subscriber -->|"No message"| Timer["Check five-second heartbeat timer"]
+    Sequence -->|"Consecutive"| Deliver["Update sequences and return message"]
+    Sequence -->|"Gap"| Reset["Reset sequence and invalidate subscriber"]
+    Heartbeat --> Subscriber
+    Timer -->|"Live"| Wait["Return pending"]
+    Timer -->|"Missing"| Reset
+    Reset --> Recreate
+    Recreate --> Subscriber

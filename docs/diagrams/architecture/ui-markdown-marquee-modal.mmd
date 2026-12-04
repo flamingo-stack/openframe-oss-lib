@@ -1,0 +1,15 @@
+flowchart LR
+    Author["Markdown Editor"] --> Source["Markdown Source"]
+    Source --> Simple["Simple Markdown Renderer"]
+    Source --> Rich["Rich Markdown Renderer"]
+    Simple --> Engine["Unified Markdown Engine"]
+    Rich --> Engine
+    Engine --> Sanitize["Sanitize and URL Policy"]
+    Engine --> Components["Base Component Renderers"]
+    Engine --> Stream["Streaming Block Renderer"]
+    Components --> Output["Safe Rendered Content"]
+    Sanitize --> Output
+    Stream --> Output
+    Output --> Visual["UI and Content Surfaces"]
+    Visual --> Marquee["Marquee and Photo Walls"]
+    Visual --> Modal["Modal and Overlay Flows"]

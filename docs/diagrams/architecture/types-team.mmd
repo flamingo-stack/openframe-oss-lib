@@ -1,0 +1,8 @@
+flowchart LR
+    Options["Get Team Options"] --> Provider["Team Data Provider"]
+    Provider --> Data["Team Data"]
+    Data --> Founder["Founder"]
+    Data --> Sections["Team Sections"]
+    Sections --> Members["Team Members"]
+    Founder --> Directory["Team Directory UI"]
+    Members --> Directory

@@ -1,0 +1,17 @@
+sequenceDiagram
+    participant User as "Visitor"
+    participant Nav as "Category Navigation"
+    participant Browser as "Browser Hash"
+    participant List as "Grouped FAQ List"
+    participant Accordion as "FAQ Accordion"
+
+    User->>Nav: Click category pill
+    Nav->>Browser: Replace hash
+    Browser-->>List: Hash change notification
+    List->>List: Update active pill
+    List->>List: Scroll with sticky-header offset
+    User->>Browser: Open item hash directly
+    Browser-->>List: Parse item target
+    List->>Accordion: Remount matching group
+    Accordion-->>List: Expand cited question
+    List->>List: Scroll to final expanded position

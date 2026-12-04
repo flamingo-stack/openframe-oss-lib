@@ -1,0 +1,9 @@
+flowchart TD
+    Request["Section Request"] --> Envelope["API Response Envelope"]
+    Envelope --> FavoritesEnvelope["FavoritesApiResponse"]
+    Envelope --> CommentsEnvelope["CommentsApiResponse"]
+    Envelope --> ActivitiesEnvelope["ActivitiesApiResponse"]
+    CommentsEnvelope --> More{{"More Comments?"}}
+    More -->|"Yes"| LoadMore["Invoke onLoadMore"]
+    More -->|"No"| Complete["Render Current Comments"]
+    LoadMore --> CommentsEnvelope

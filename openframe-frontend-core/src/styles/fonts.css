@@ -17,7 +17,8 @@
   font-style: normal;
   font-weight: 300 900;
   font-display: swap;
-  src: url('./fonts/red-hat-display-latin-wght-normal.woff2') format('woff2-variations'),
+  src:
+    url('./fonts/red-hat-display-latin-wght-normal.woff2') format('woff2-variations'),
     url('./fonts/red-hat-display-latin-wght-normal.woff2') format('woff2');
 }
 

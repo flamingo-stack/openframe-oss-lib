@@ -1,0 +1,39 @@
+classDiagram
+    class DeviceFilterInput {
+        +List~DeviceStatus~ statuses
+        +List~TelemetryStatus~ connectivity
+        +Boolean clientOutdated
+        +List~DeviceType~ deviceTypes
+        +List~OsType~ osTypes
+        +List~String~ organizationIds
+        +List~String~ tagKeys
+        +List~String~ tagValues
+        +List~DirectorySource~ directorySources
+        +List~DirectoryUserLink~ userLinks
+        +List~String~ mdmStates
+        +List~String~ diskEncryptionStates
+    }
+    class DeviceLogFilterInput {
+        +List~DeviceLogLevel~ levels
+        +List~String~ contains
+        +List~String~ excludes
+        +Instant from
+        +Instant to
+    }
+    class WipeWindowsDeviceInput {
+        +String machineId
+        +String confirmation
+    }
+    class DeviceDomainTypes {
+        DeviceStatus
+        DeviceType
+        TelemetryStatus
+        DirectorySource
+        DirectoryUserLink
+        OsType
+    }
+    class DeviceLogLevel {
+        Device log severity enum
+    }
+    DeviceFilterInput --> DeviceDomainTypes : references
+    DeviceLogFilterInput --> DeviceLogLevel : references

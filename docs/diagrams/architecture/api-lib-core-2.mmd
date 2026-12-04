@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Client as "API client"
+    participant Adapter as "API adapter"
+    participant Service as "Api Lib Core service"
+    participant Executor as "Device facet executor"
+    participant Pinot as "Pinot repository"
+
+    Client->>Adapter: Request device filters
+    Adapter->>Service: Build filter criteria
+    Service->>Executor: Fan out blocking facet queries
+    Executor->>Pinot: Query facet and count
+    Pinot-->>Executor: Facet results
+    Executor-->>Service: Aggregate options and counts
+    Service-->>Adapter: DeviceFilters
+    Adapter-->>Client: Filter response

@@ -10,6 +10,7 @@ import {
   DEVICE_STATUS,
   joinStatusFilterValue,
   mergeStatusFacets,
+  offersManagedStatus,
 } from './device-statuses';
 import type { DeviceFilters } from './types';
 
@@ -78,10 +79,15 @@ function statusOptionLabel(tagLabel: string): string {
   return lower.charAt(0).toUpperCase() + lower.slice(1);
 }
 
-/** Status / OS / customer options, shared by the table headers and the grid row. */
+/**
+ * Status / OS / customer options, shared by the table headers and the grid row.
+ * @param statusOptions The lifecycle statuses the STATUS filter offers (UI values). A set without MANAGED (the Trash's
+ * `TRASH_STATUSES`) gets no Agent version or Connectivity group: neither narrows devices on their way out.
+ */
 export function buildDeviceFilterOptions(
   deviceFilters: DeviceFilters | null | undefined,
   statusDisplay: DeviceStatusDisplay,
+  statusOptions: readonly string[] = DEFAULT_VISIBLE_STATUSES,
 ): {
   status: DeviceFilterOption[];
   connectivity: DeviceFilterOption[];
@@ -91,10 +97,11 @@ export function buildDeviceFilterOptions(
   user: DeviceFilterOption[];
   sources: DeviceFilterOption[];
 } {
-  // Show only DEFAULT_VISIBLE_STATUSES (DELETED and legacy ARCHIVED live on /devices/archive). MANAGED, ONLINE and
-  // OFFLINE are one option, "Managed", with their counts summed: the UI value MANAGED stands for all three.
+  // Show only `statusOptions`. MANAGED, ONLINE and OFFLINE are one option, "Managed", with their counts summed: the UI
+  // value MANAGED stands for all three, as DELETED does for the legacy ARCHIVED.
+  const offersManaged = offersManagedStatus(statusOptions);
   const status = mergeStatusFacets(deviceFilters?.statuses ?? [])
-    .filter(s => (DEFAULT_VISIBLE_STATUSES as readonly string[]).includes(s.value))
+    .filter(s => statusOptions.includes(s.value))
     .map(s => ({
       id: s.value,
       label: statusOptionLabel(getDeviceLifecycleConfig(s.value).label),
@@ -104,7 +111,7 @@ export function buildDeviceFilterOptions(
 
   // Outdated / Up to date, a group of their own in either display, counted by the `clientOutdated` facet's "true" and
   // "false" rows. A host without that facet gets no group.
-  const outdatedRows = deviceFilters?.clientOutdated;
+  const outdatedRows = offersManaged ? deviceFilters?.clientOutdated : undefined;
   const agentVersion = outdatedRows
     ? DEVICE_AGENT_VERSION_OPTIONS.map(({ value, label, facetValue }) => ({
         id: value,
@@ -115,7 +122,7 @@ export function buildDeviceFilterOptions(
     : [];
 
   // Online / Offline, in that order, from the connectivity facet (none from a backend without one).
-  const connectivityRows = deviceFilters?.connectivity ?? [];
+  const connectivityRows = offersManaged ? (deviceFilters?.connectivity ?? []) : [];
   const connectivity = DEVICE_CONNECTIVITY_VALUES.flatMap(value => {
     const row = connectivityRows.find(r => r.value.toUpperCase() === value);
     return row ? [{ id: value, label: getDeviceConnectivityConfig(value).label, value, count: row.count }] : [];
@@ -168,6 +175,8 @@ export interface DeviceDirectoryColumnOptions {
   roomyDirectory?: boolean;
   /** The host's status display (`useDeviceStatusDisplay()`): the STATUS options follow it. Default `lifecycle`. */
   statusDisplay?: DeviceStatusDisplay;
+  /** The statuses the STATUS filter offers (`buildDeviceFilterOptions`). Default `DEFAULT_VISIBLE_STATUSES`. */
+  statusOptions?: readonly string[];
 }
 
 // Filter column metadata used by the external filter modal (useTagFilterModal).
@@ -177,9 +186,14 @@ export interface DeviceDirectoryColumnOptions {
 // `xl`, and the header has no funnel for it from `lg` until then, so the window carries it there.
 export function getDeviceFilterColumns(
   deviceFilters?: DeviceFilters | null,
-  { directoryColumns = false, roomyDirectory = false, statusDisplay = 'lifecycle' }: DeviceDirectoryColumnOptions = {},
+  {
+    directoryColumns = false,
+    roomyDirectory = false,
+    statusDisplay = 'lifecycle',
+    statusOptions,
+  }: DeviceDirectoryColumnOptions = {},
 ): DeviceFilterColumn[] {
-  const options = buildDeviceFilterOptions(deviceFilters, statusDisplay);
+  const options = buildDeviceFilterOptions(deviceFilters, statusDisplay, statusOptions);
   return [
     {
       key: 'device',

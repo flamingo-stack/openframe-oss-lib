@@ -1,0 +1,10 @@
+flowchart LR
+    File["Blob"] --> Send["XMLHttpRequest.send"]
+    Url["Signed URL"] --> Open["XMLHttpRequest.open PUT"]
+    Headers["Signed URL Headers"] --> SetHeaders["setRequestHeader"]
+    Timeout["timeoutMs or 30 Minute Default"] --> XhrTimeout["xhr.timeout"]
+    Send --> Storage["Storage Service"]
+    Storage --> Status["HTTP Status"]
+    Storage --> Events["Upload Events"]
+    Events --> Callback["onProgress"]
+    Status --> Promise["Resolve or Reject Promise"]

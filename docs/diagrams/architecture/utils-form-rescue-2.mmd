@@ -1,0 +1,10 @@
+flowchart TD
+    Start["Untrusted draft body"] --> Identity{"Registered form and UUID attempt?"}
+    Identity -->|"No"| Reject["Return null"]
+    Identity -->|"Yes"| Values["Sanitize allowlisted values"]
+    Values --> Fields["Bound field names and last field"]
+    Fields --> Progress["Clamp completion percentage"]
+    Progress --> Path["Keep same-site source path"]
+    Path --> Attribution["Keep approved UTM fields"]
+    Attribution --> ResumeToken["Validate optional resume token"]
+    ResumeToken --> Result["Return normalized request and dropped names"]

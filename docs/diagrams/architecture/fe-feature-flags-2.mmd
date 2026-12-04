@@ -1,0 +1,21 @@
+sequenceDiagram
+    participant Client as "GraphQL Client"
+    participant Fetcher as "Fe Feature Flag Data Fetcher"
+    participant Service as "Fe Feature Flag Service"
+    participant Cache as "Tenant Override Cache"
+    participant Repo as "Fe Feature Flags Repository"
+    participant Mongo as "MongoDB"
+
+    Client->>Fetcher: Query feFeatureFlags with optional names
+    Fetcher->>Service: Get effective flags
+    Service->>Cache: Look up current tenant overrides
+    alt Cache miss
+        Cache->>Repo: Find tenant feature flag document
+        Repo->>Mongo: Read fe_feature_flags
+        Mongo-->>Repo: Flags or no document
+        Repo-->>Cache: Override map
+    else Cache hit
+        Cache-->>Service: Cached override map
+    end
+    Service-->>Fetcher: Defaults merged with overrides
+    Fetcher-->>Client: Requested flags with false for unknown names

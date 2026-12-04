@@ -1,0 +1,10 @@
+flowchart LR
+    Client["OpenFrame Client"] --> Context["JetStream Context"]
+    Context --> Store["ObjectStore"]
+    Store --> Metadata["Metadata Subjects"]
+    Store --> Chunks["Chunk Subjects"]
+    Store --> Consumers["Ordered Consumers"]
+    Metadata --> Stream["JetStream Object Stream"]
+    Chunks --> Stream
+    Consumers --> Stream
+    Stream --> Backend["File Or Memory Storage"]

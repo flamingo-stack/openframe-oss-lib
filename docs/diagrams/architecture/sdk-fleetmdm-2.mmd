@@ -1,0 +1,19 @@
+sequenceDiagram
+    participant Caller as "Caller"
+    participant Client as "FleetMdmClient"
+    participant Fleet as "Fleet MDM"
+    participant Mapper as "Jackson mapper"
+
+    Caller->>Client: Invoke typed operation
+    Client->>Client: Validate arguments and build URL
+    Client->>Fleet: HTTP request with bearer and tenant headers
+    Fleet-->>Client: Status and JSON body
+    alt Successful response
+        Client->>Mapper: Deserialize response
+        Mapper-->>Client: Typed model
+        Client-->>Caller: Value or future result
+    else HTTP failure
+        Client-->>Caller: FleetMdmApiException
+    else Transport or parsing failure
+        Client-->>Caller: FleetMdmException
+    end

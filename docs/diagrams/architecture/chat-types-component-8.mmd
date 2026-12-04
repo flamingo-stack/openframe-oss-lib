@@ -1,0 +1,11 @@
+flowchart TD
+    Configure["Host Configures Chat Props"] --> Load["Load Dialog And Messages"]
+    Load --> HeaderState["Render Header And Connection"]
+    Load --> History["Render Dialog History"]
+    History --> InputState["Render Input And Optional Attachments"]
+    InputState --> Send["Submit Text Or Attachment Message"]
+    Send --> Stream["Receive Streamed Message Parts"]
+    Stream --> Update["Update Message List And Progress"]
+    Update --> Scroll["Apply Scroll Policy"]
+    Scroll --> Complete["Render Completion, Tool, Ask, Or Error State"]
+    Complete -->|"new turn"| InputState

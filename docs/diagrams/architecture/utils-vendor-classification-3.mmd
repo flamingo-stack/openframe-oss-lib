@@ -1,0 +1,14 @@
+flowchart TD
+    Start["Compare Two Classification Values"] --> FindA["Find First Value in Curated Order"]
+    FindA --> FindB["Find Second Value in Curated Order"]
+    FindB --> KnownCheck{"Either Value Is Known?"}
+    KnownCheck -->|"No"| Alphabetical["Use localeCompare"]
+    KnownCheck -->|"Yes"| FirstUnknown{"First Value Is Unknown?"}
+    FirstUnknown -->|"Yes"| SecondKnown["Place First Value After Second"]
+    FirstUnknown -->|"No"| SecondUnknown{"Second Value Is Unknown?"}
+    SecondUnknown -->|"Yes"| FirstKnown["Place First Value Before Second"]
+    SecondUnknown -->|"No"| Curated["Compare Curated Positions"]
+    Alphabetical --> Result["Return Sort Result"]
+    SecondKnown --> Result
+    FirstKnown --> Result
+    Curated --> Result

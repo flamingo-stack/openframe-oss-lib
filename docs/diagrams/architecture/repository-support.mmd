@@ -1,0 +1,8 @@
+flowchart LR
+    Caller["Tenant Service or API"] --> Repository["Custom Repository Implementation"]
+    Repository --> Support["TenantAwareRepositorySupport"]
+    Support --> Template["TenantAwareMongoTemplate"]
+    Template --> MongoDB["MongoDB"]
+    Caller --> Cursor["CursorBase64"]
+    Cursor --> CursorValue["Decoded UTF-8 Cursor"]
+    Cursor --> CursorError["InvalidCursorException"]

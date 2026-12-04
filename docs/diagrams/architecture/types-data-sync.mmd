@@ -1,0 +1,9 @@
+flowchart TD
+    Registry["DATA_SYNC_SOURCES registry"] --> SourceType["DataSyncSource type"]
+    Registry --> SourceGuard["isDataSyncSource guard"]
+    SourceType --> SyncContract["DataSync interface"]
+    SourceGuard --> SyncContract
+    SyncContract --> SharedPage["Shared page synchronization metadata"]
+    SyncContract --> DataSyncLine["DataSyncLine presentation"]
+    SyncContract --> DocumentationHook["Documentation hook"]
+    SyncContract --> SyncHost["Host answering a sync read"]

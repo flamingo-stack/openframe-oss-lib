@@ -1,0 +1,11 @@
+flowchart TD
+    Article["Authored Article"] --> Runtime["Rich Markdown Runtime"]
+    Runtime --> Process["Process Shortcodes"]
+    Process --> RichEngine["Markdown Engine"]
+    RichEngine --> FenceOverrides["Embed Fence Overrides"]
+    RichEngine --> DivOverrides["Shortcode Div Overrides"]
+    RichEngine --> MediaOverrides["Image, Iframe, and Video Overrides"]
+    FenceOverrides --> Embed["Video, Social, Figma, OG, or Claude Embed"]
+    DivOverrides --> Embed
+    MediaOverrides --> Embed
+    Embed --> ArticleOutput["Article Output"]

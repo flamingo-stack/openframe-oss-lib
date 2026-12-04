@@ -11,6 +11,8 @@
  * - Default: Primary text color (#fafafa)
  */
 
+import { BRAND_NAME } from '../../utils/platform-identity';
+
 export function OdsCurrentTest() {
   return (
     <div className="min-h-screen space-y-8 bg-ods-bg p-8">
@@ -27,7 +29,7 @@ export function OdsCurrentTest() {
           <h2 className="mb-4 text-xl font-semibold text-ods-text-primary">Text Color Test</h2>
           <p className="text-2xl font-bold text-ods-current">This text uses text-ods-current</p>
           <p className="mt-2 text-sm text-ods-text-secondary">
-            Expected: Yellow (OpenFrame), Pink (Flamingo/TMCG), White (Default)
+            Expected: Yellow (OpenFrame), Pink ({BRAND_NAME}/TMCG), White (Default)
           </p>
         </div>
 
@@ -38,7 +40,7 @@ export function OdsCurrentTest() {
             <p className="font-semibold text-black">This box uses bg-ods-current</p>
           </div>
           <p className="mt-2 text-sm text-ods-text-secondary">
-            Expected background: Yellow (OpenFrame), Pink (Flamingo/TMCG), White (Default)
+            Expected background: Yellow (OpenFrame), Pink ({BRAND_NAME}/TMCG), White (Default)
           </p>
         </div>
 
@@ -49,7 +51,7 @@ export function OdsCurrentTest() {
             <p className="text-ods-text-primary">This box uses border-ods-current</p>
           </div>
           <p className="mt-2 text-sm text-ods-text-secondary">
-            Expected border: Yellow (OpenFrame), Pink (Flamingo/TMCG), White (Default)
+            Expected border: Yellow (OpenFrame), Pink ({BRAND_NAME}/TMCG), White (Default)
           </p>
         </div>
 
@@ -60,7 +62,7 @@ export function OdsCurrentTest() {
             <circle cx="50" cy="50" r="40" />
           </svg>
           <p className="mt-2 text-sm text-ods-text-secondary">
-            Expected fill: Yellow (OpenFrame), Pink (Flamingo/TMCG), White (Default)
+            Expected fill: Yellow (OpenFrame), Pink ({BRAND_NAME}/TMCG), White (Default)
           </p>
         </div>
 
@@ -77,7 +79,7 @@ export function OdsCurrentTest() {
             This text uses CSS variable directly
           </div>
           <p className="mt-2 text-sm text-ods-text-secondary">
-            Expected: Yellow (OpenFrame), Pink (Flamingo/TMCG), White (Default)
+            Expected: Yellow (OpenFrame), Pink ({BRAND_NAME}/TMCG), White (Default)
           </p>
         </div>
 
@@ -94,7 +96,7 @@ export function OdsCurrentTest() {
               <span className="text-[#ffc008]">Yellow (#ffc008)</span>
             </div>
             <div className="flex gap-2">
-              <span className="text-ods-text-secondary">Flamingo:</span>
+              <span className="text-ods-text-secondary">{BRAND_NAME}:</span>
               <span className="text-[#f357bb]">Pink (#f357bb)</span>
             </div>
             <div className="flex gap-2">

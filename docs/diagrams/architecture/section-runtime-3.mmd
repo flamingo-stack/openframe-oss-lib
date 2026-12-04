@@ -1,0 +1,9 @@
+flowchart TD
+    Type["Content Type"] --> Campaign{{"Administrative Campaign?"}}
+    Campaign -->|"Yes"| HostSlot["Host Campaign Card Slot"]
+    Campaign -->|"No"| Lookup["RELATED_CARD_REGISTRY Lookup"]
+    Lookup --> Found{{"Registry Entry Found?"}}
+    Found -->|"Yes"| Entry["Typed Card and Skeleton Entry"]
+    Found -->|"No"| Omit["Omit Unsupported Card"]
+    HostSlot --> Render["Render Card or Skeleton"]
+    Entry --> Render

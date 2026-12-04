@@ -1,0 +1,13 @@
+flowchart TD
+    Host["Host application"] --> Page["LogsPageView"]
+    Host --> Table["LogsTableView"]
+    Host --> Drawer["LogDrawer"]
+    Host --> Types["UiLogEntry and filter types"]
+    Page --> Toolbar["Search and refresh chrome"]
+    Page --> Table
+    Table --> Columns["Responsive log columns"]
+    Table --> Filters["Desktop filters and mobile FilterModal"]
+    Table --> States["Loading, empty, and pagination states"]
+    Table --> Source["logSourceLabels"]
+    Source --> SourceLabel["System or device source label"]
+    Drawer --> DrawerFields["Description, metadata, and device card"]

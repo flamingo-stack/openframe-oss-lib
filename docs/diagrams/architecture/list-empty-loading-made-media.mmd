@@ -1,0 +1,12 @@
+flowchart LR
+    Consumers["Product and marketing surfaces"] --> Empty["List Empty State"]
+    Consumers --> Loading["Loading Region and Skeletons"]
+    Consumers --> Attribution["Made With Love"]
+    Consumers --> Carousel["Media Carousel"]
+    Empty --> EmptyBase["Empty State primitive"]
+    Loading --> LoadingScope["Loading scope and status"]
+    Loading --> SkeletonSurface["Unified skeleton surface"]
+    Attribution --> Platform["Flamingo platform URL"]
+    Carousel --> MediaTypes["Media item model"]
+    Carousel --> Video["Shared video renderer"]
+    Carousel --> Image["Image shim"]

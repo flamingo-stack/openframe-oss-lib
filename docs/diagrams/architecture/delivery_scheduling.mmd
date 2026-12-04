@@ -1,0 +1,5 @@
+flowchart LR
+    Regular["Regular Sweep"] --> Retry["Retry Pending"]
+    Regular --> Watchdog["Reap Acknowledged"]
+    Fast["Fast Sweep"] --> FastRetry["Retry Pending Fast"]
+    Rollout["Rollout Pass"] --> Advance["Advance Rollout"]

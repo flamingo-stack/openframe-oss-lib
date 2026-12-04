@@ -1,0 +1,15 @@
+flowchart LR
+    Client["NATS Client"] --> Init["Jetstream Init"]
+    Init --> Context["JetStream Context"]
+    Context --> Stream["Stream Core"]
+    Context --> Consumer["Consumer Core"]
+    Context --> Message["Message Core"]
+    Context --> Kv["Kv Core"]
+    Context --> ObjectStore["Object Store Core"]
+    Context --> Account["Account Management"]
+    Context --> Response["Response Core"]
+    Stream --> Server["NATS JetStream Server"]
+    Consumer --> Server
+    Message --> Server
+    Kv --> Server
+    ObjectStore --> Server

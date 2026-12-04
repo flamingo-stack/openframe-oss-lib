@@ -1,0 +1,11 @@
+flowchart TD
+    Aggregation["Aggregation result"] --> Scalar["Scalar projection models"]
+    Aggregation --> Nested["Nested grouped projection"]
+    Scalar --> Installed["InstalledOsUpdateDevice"]
+    Scalar --> DeviceCount["OsUpdateDeviceCount"]
+    Scalar --> Platform["OsUpdateIdentifiersOfPlatform"]
+    Scalar --> Option["OsUpdateOptionCount"]
+    Scalar --> Pending["OsUpdatePendingDeviceCount"]
+    Nested --> Version["OsVersionDeviceCounts"]
+    Version --> Build["OsVersionBuildCount"]
+    Version --> Product["OsVersionProductNameCount"]

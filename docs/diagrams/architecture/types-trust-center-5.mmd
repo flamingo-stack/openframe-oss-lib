@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant User as User
+    participant Page as Trust Center page
+    participant Route as Controls endpoint
+    participant Data as Published controls
+    User->>Page: Select domain or type search text
+    Page->>Page: Trim and cap query
+    Page->>Route: Request controls with domain and q
+    Route->>Data: Filter names and descriptions
+    Data-->>Route: Matching categories and controls
+    Route-->>Page: TrustCenterControlsPage
+    Page-->>User: Render categories, counts, and controls

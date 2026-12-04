@@ -20,6 +20,7 @@ import tools.jackson.databind.node.NullNode;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -37,6 +38,7 @@ class AccessChangeEventDeserializerTest {
     private static final String CONNECTION_ID = "conn-1";
     private static final String EXTERNAL_KEY = "graph-id-1";
     private static final String SIGN_IN_NAME = "rhea@acme.com";
+    private static final String ACTOR_USER_ID = "user-1";
 
     private final ObjectMapper mapper = new JsonMapper();
     private final AccessChangeEventDeserializer deserializer = new AccessChangeEventDeserializer(mapper);
@@ -142,6 +144,21 @@ class AccessChangeEventDeserializerTest {
     }
 
     @Test
+    void deserialize_profileCreatedWithoutSystem_messageSaysADirectory() {
+        // setup
+        after.put("action", "PROFILE_CREATED").remove(List.of("evidence", "system"));
+        CommonDebeziumMessage message = message(after);
+
+        // execution
+        DeserializedDebeziumMessage result = deserializer.deserialize(message, MessageType.ACCESS_CHANGE_EVENT);
+
+        // verifications
+        assertThat(result)
+                .returns(UnifiedEventType.IDENTITY_PROFILE_CREATED, DeserializedDebeziumMessage::getUnifiedEventType)
+                .returns("Created profile for Rhea Patel from a directory", DeserializedDebeziumMessage::getMessage);
+    }
+
+    @Test
     void deserialize_accountUnlinked_unlinkedEventTypeAndGoneReason() {
         // setup
         after.put("action", "DIRECTORY_ACCOUNT_UNLINKED").put("system", "GOOGLE_WORKSPACE")
@@ -156,6 +173,122 @@ class AccessChangeEventDeserializerTest {
                 .returns(UnifiedEventType.IDENTITY_ACCOUNT_UNLINKED, DeserializedDebeziumMessage::getUnifiedEventType)
                 .returns("Unlinked Google Workspace account from Rhea Patel (account gone)",
                         DeserializedDebeziumMessage::getMessage);
+    }
+
+    @Test
+    void deserialize_contactAdded_mappedWithReadableMessage() {
+        // setup
+        ObjectNode contactAdded = technicianChange("CONTACT_ADDED");
+        CommonDebeziumMessage message = message(contactAdded);
+
+        // execution
+        DeserializedDebeziumMessage result = deserializer.deserialize(message, MessageType.ACCESS_CHANGE_EVENT);
+
+        // verifications
+        assertThat(result)
+                .returns(false, DeserializedDebeziumMessage::getSkipProcessing)
+                .returns(UnifiedEventType.IDENTITY_CONTACT_ADDED, DeserializedDebeziumMessage::getUnifiedEventType)
+                .returns("Added contact Rhea Patel", DeserializedDebeziumMessage::getMessage);
+    }
+
+    @Test
+    void deserialize_contactAddedByTheMove_messageSaysMovedFromTheCustomerRecord() {
+        // setup
+        ObjectNode contactMoved = technicianChange("CONTACT_ADDED").put("actorType", "MIGRATION");
+        contactMoved.remove("actorUserId");
+        CommonDebeziumMessage message = message(contactMoved);
+
+        // execution
+        DeserializedDebeziumMessage result = deserializer.deserialize(message, MessageType.ACCESS_CHANGE_EVENT);
+
+        // verifications
+        assertThat(result)
+                .returns(UnifiedEventType.IDENTITY_CONTACT_ADDED, DeserializedDebeziumMessage::getUnifiedEventType)
+                .returns("Added contact Rhea Patel (moved from the customer record)",
+                        DeserializedDebeziumMessage::getMessage);
+    }
+
+    @Test
+    void deserialize_profileUpdated_messageNamesChangedFields() {
+        // setup
+        ObjectNode profileUpdated = technicianChange("PROFILE_UPDATED")
+                .put("fields", "displayName,jobTitle,notes,organizationIds");
+        CommonDebeziumMessage message = message(profileUpdated);
+
+        // execution
+        DeserializedDebeziumMessage result = deserializer.deserialize(message, MessageType.ACCESS_CHANGE_EVENT);
+
+        // verifications
+        assertThat(result)
+                .returns(UnifiedEventType.IDENTITY_PROFILE_UPDATED, DeserializedDebeziumMessage::getUnifiedEventType)
+                .returns("Updated profile of Rhea Patel (name, title, notes, customers)",
+                        DeserializedDebeziumMessage::getMessage);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", " "})
+    void deserialize_profileUpdatedWithoutFieldNames_messageNamesThePersonOnly(String fields) {
+        // setup
+        ObjectNode profileUpdated = technicianChange("PROFILE_UPDATED").put("fields", fields);
+        CommonDebeziumMessage message = message(profileUpdated);
+
+        // execution
+        DeserializedDebeziumMessage result = deserializer.deserialize(message, MessageType.ACCESS_CHANGE_EVENT);
+
+        // verifications
+        assertThat(result.getMessage()).isEqualTo("Updated profile of Rhea Patel");
+    }
+
+    @Test
+    void deserialize_contactRemoved_messageKeepsPersonName() {
+        // setup
+        ObjectNode contactRemoved = technicianChange("CONTACT_REMOVED");
+        CommonDebeziumMessage message = message(contactRemoved);
+
+        // execution
+        DeserializedDebeziumMessage result = deserializer.deserialize(message, MessageType.ACCESS_CHANGE_EVENT);
+
+        // verifications
+        assertThat(result)
+                .returns(UnifiedEventType.IDENTITY_CONTACT_REMOVED, DeserializedDebeziumMessage::getUnifiedEventType)
+                .returns("Removed contact Rhea Patel", DeserializedDebeziumMessage::getMessage);
+    }
+
+    @Test
+    void deserialize_technicianAction_detailsCarryActorUserId() {
+        // setup
+        ObjectNode contactAdded = technicianChange("CONTACT_ADDED");
+        CommonDebeziumMessage message = message(contactAdded);
+
+        // execution
+        DeserializedDebeziumMessage result = deserializer.deserialize(message, MessageType.ACCESS_CHANGE_EVENT);
+
+        // verifications
+        JsonNode details = mapper.readTree(result.getDetails());
+        assertThat(details.path("actorType").asString()).isEqualTo("TECHNICIAN");
+        assertThat(details.path("actorUserId").asString()).isEqualTo(ACTOR_USER_ID);
+        assertThat(details.path("targetPersonId").asString()).isEqualTo(PERSON_ID);
+        assertThat(details.has("system")).isFalse();
+    }
+
+    @Test
+    void deserialize_customersChanged_detailsCarryAddedAndRemoved() {
+        // setup
+        ObjectNode profileUpdated = technicianChange("PROFILE_UPDATED")
+                .put("fields", "organizationIds")
+                .put("customersAdded", "org-2")
+                .put("customersRemoved", "org-1");
+        CommonDebeziumMessage message = message(profileUpdated);
+
+        // execution
+        DeserializedDebeziumMessage result = deserializer.deserialize(message, MessageType.ACCESS_CHANGE_EVENT);
+
+        // verifications
+        JsonNode details = mapper.readTree(result.getDetails());
+        assertThat(details.path("fields").asString()).isEqualTo("organizationIds");
+        assertThat(details.path("customersAdded").asString()).isEqualTo("org-2");
+        assertThat(details.path("customersRemoved").asString()).isEqualTo("org-1");
     }
 
     @Test
@@ -268,6 +401,20 @@ class AccessChangeEventDeserializerTest {
         assertThat(result)
                 .returns(ACCESS_CHANGE_ID, DeserializedDebeziumMessage::getToolEventId)
                 .returns(null, DeserializedDebeziumMessage::getOrganizationId);
+    }
+
+    private ObjectNode technicianChange(String action) {
+        return mapper.createObjectNode()
+                .put("accessChangeId", ACCESS_CHANGE_ID)
+                .put("tenantId", TENANT_ID)
+                .put("organizationId", ORGANIZATION_ID)
+                .put("organizationName", ORGANIZATION_NAME)
+                .put("action", action)
+                .put("actorType", "TECHNICIAN")
+                .put("actorUserId", ACTOR_USER_ID)
+                .put("targetPersonId", PERSON_ID)
+                .put("targetPersonName", PERSON_NAME)
+                .put("occurredAt", OCCURRED_AT);
     }
 
     private static Stream<Arguments> absentAfterNodes() {

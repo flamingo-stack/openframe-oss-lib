@@ -1,0 +1,11 @@
+flowchart LR
+    Figma["Figma Embed"] --> Frame["Embed Viewer Frame"]
+    Claude["Claude Embed"] --> Frame
+    Sheets["Google Sheets Viewer"] --> Frame
+    PDF["PDF Viewer"] --> Frame
+    Frame --> Iframe["Embed Iframe"]
+    File["File Download Card"] --> Button["Download action"]
+    OG["Open Graph Link Preview"] --> Card["Responsive link card"]
+    Container["Embed Container"] --> Cards["Media and link cards"]
+    Markdown["Rich Markdown Runtime"] --> OG
+    Markdown --> Satellites["Reddit, Twitter, image clients"]

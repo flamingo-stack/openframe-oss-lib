@@ -812,7 +812,6 @@ export const ICON_LOADERS: Readonly<Record<string, () => Promise<IconModule>>> =
   Flag01Icon: () => import('./map-and-travel/flag-01-icon').then(module => ({ default: module.Flag01Icon })),
   Flag02Icon: () => import('./map-and-travel/flag-02-icon').then(module => ({ default: module.Flag02Icon })),
   Flag03Icon: () => import('./map-and-travel/flag-03-icon').then(module => ({ default: module.Flag03Icon })),
-  FlamingoLogoIcon: () => import('./logos/flamingo-logo-icon').then(module => ({ default: module.FlamingoLogoIcon })),
   FlamingoMarkIcon: () => import('./logos/flamingo-mark-icon').then(module => ({ default: module.FlamingoMarkIcon })),
   FlashAutoIcon: () => import('./audio-and-visual/flash-auto-icon').then(module => ({ default: module.FlashAutoIcon })),
   FlashIcon: () => import('./audio-and-visual/flash-icon').then(module => ({ default: module.FlashIcon })),

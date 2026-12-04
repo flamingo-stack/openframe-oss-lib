@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Consumer as "Frontend Consumer"
+    participant Module as "Feature Component"
+    participant Shared as "Shared UI Primitive"
+    participant State as "Consumer State"
+
+    Consumer->>Module: Provide props and current state
+    Module->>Shared: Render themed controls and loading state
+    Consumer->>Module: Click, type, or reorder
+    Module->>State: Invoke callback with normalized value
+    State-->>Consumer: Update application state
+    Consumer->>Module: Render updated props

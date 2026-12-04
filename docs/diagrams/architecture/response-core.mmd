@@ -1,0 +1,8 @@
+flowchart LR
+    Client["OpenFrame Client"] --> JetStream["JetStream Request API"]
+    JetStream --> Decoder["Serde Deserializer"]
+    Decoder --> Response["Response<T>"]
+    Response --> Success["Ok(T)"]
+    Response --> Failure["Err { error: Error }"]
+    Success --> Consumer["Operation Consumer"]
+    Failure --> Consumer

@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant App as "Application"
+    participant Purge as "Purge Builder"
+    participant Context as "JetStream Context"
+    participant Server as "JetStream Server"
+    App->>Purge: "purge().filter(subject)"
+    App->>Purge: "await builder"
+    Purge->>Context: "Serialize PurgeRequest"
+    Context->>Server: "STREAM.PURGE.<stream>"
+    Server-->>Context: "PurgeResponse"
+    Context-->>Purge: "Decode response or error"
+    Purge-->>App: "Result<PurgeResponse>"

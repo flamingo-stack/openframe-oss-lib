@@ -1,0 +1,6 @@
+flowchart TD
+    InputSlug["Slug Input"] --> TrimLower["Trim and Lowercase"]
+    TrimLower --> ShapeCheck["Match Slash-separated Kebab Segments"]
+    ShapeCheck --> Valid{{"Shape Valid?"}}
+    Valid -->|"Yes"| Safe["Safe for Path Lookup"]
+    Valid -->|"No"| Reject["Reject as Invalid Deep-link Input"]

@@ -1,0 +1,7 @@
+flowchart LR
+    Original["Original cell value"] --> Write["csvEscape"]
+    Write --> File["CSV text"]
+    File --> Read["parseCsv"]
+    Read --> Neutralized["Parsed cell text"]
+    Neutralized --> Restore["csvUnescape"]
+    Restore --> Recovered["Recovered cell representation"]

@@ -1,0 +1,20 @@
+flowchart TD
+    Start["Strip Rendered"] --> Measure["Measure Overflow"]
+    Measure --> Overflow{"Content Overflows?"}
+    Overflow -->|"No"| Static["One Copy and No Chevrons"]
+    Overflow -->|"Yes"| Eligible{"Motion Allowed and Eligible?"}
+    Eligible -->|"No"| Navigable["One Copy with Chevrons"]
+    Eligible -->|"Yes"| Marquee["Two Copies and Animation"]
+    Marquee --> Pause{"Pause Reason Active?"}
+    Pause -->|"Yes"| Hold["Hold Position"]
+    Pause -->|"No"| Advance["Advance with Animation Frame"]
+    Advance --> Seam{"Crossed Seam Zone?"}
+    Seam -->|"Yes"| Recenter["Shift by One Copy Width"]
+    Seam -->|"No"| Continue["Continue"]
+    Recenter --> Pause
+    Continue --> Pause
+    Static --> Input["User Input"]
+    Navigable --> Input
+    Hold --> Input
+    Input --> Suppress["Apply Interaction Suppression"]
+    Suppress --> Pause

@@ -3,6 +3,7 @@ import { MonitorIcon } from '../components/icons-v2-generated/devices/monitor-ic
 import { FaceSmile01Icon } from '../components/icons-v2-generated/users/face-smile-01-icon';
 import { DashboardInfoCard } from '../components/ui/dashboard-info-card';
 import { Tag } from '../components/ui/tag';
+import { BRAND_NAME } from '../utils/platform-identity';
 
 const meta = {
   title: 'UI/DashboardInfoCard',
@@ -414,8 +415,8 @@ export const WithIcon: Story = {
 export const WithImage: Story = {
   args: {
     title: 'Organization',
-    value: 'Flamingo',
-    icon: <img src="https://github.com/flamingo-stack.png" alt="Flamingo" className="rounded-[2px] object-cover" />,
+    value: BRAND_NAME,
+    icon: <img src="https://github.com/flamingo-stack.png" alt={BRAND_NAME} className="rounded-[2px] object-cover" />,
   },
 };
 

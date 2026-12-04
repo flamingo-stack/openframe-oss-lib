@@ -1,0 +1,14 @@
+flowchart TD
+    Source["Markdown Source"] --> Composition{"Renderer Composition"}
+    Composition --> Simple["Simple Markdown Renderer"]
+    Composition --> Rich["Rich Markdown Renderer"]
+    Simple --> Engine["Markdown Engine"]
+    Rich --> Shortcodes["Shortcode Preprocessing"]
+    Shortcodes --> Engine
+    Engine --> Prepass["HTML and Streaming Prepass"]
+    Prepass --> Remark["Remark GFM and Breaks"]
+    Remark --> Rehype["Rehype Raw and Sanitization"]
+    Rehype --> Components["Standard Component Renderers"]
+    Rich --> Embeds["Rich Embed Overrides"]
+    Embeds --> Components
+    Components --> React["Styled React Output"]

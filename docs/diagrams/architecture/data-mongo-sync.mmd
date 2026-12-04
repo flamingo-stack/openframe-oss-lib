@@ -1,0 +1,11 @@
+flowchart TD
+    Application[\"OpenFrame Application Services\"] --> Contracts[\"Repository Contracts\"]
+    Contracts --> Repositories[\"Domain Repository Implementations\"]
+    Repositories --> Support[\"Repository Support\"]
+    Support --> Config[\"Mongo Config\"]
+    Config --> Template[\"MongoTemplate or TenantAwareMongoTemplate\"]
+    Template --> MongoDB[(\"MongoDB\")]
+    Repositories --> Aggregations[\"Queries, Updates, and Aggregations\"]
+    Aggregations --> MongoDB
+    Config --> Conversions[\"Custom Conversions and Mapping\"]
+    Config --> Indexes[\"Indexes, Migrations, and TTL Maintenance\"]

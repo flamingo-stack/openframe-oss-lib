@@ -1,0 +1,7 @@
+flowchart TD
+    Page["Detail page"] --> Title["TitleBlock"]
+    Title --> SlotCheck{{"Enabled column slot?"}}
+    SlotCheck -->|"no"| LocalBack["Render BackButton above title"]
+    SlotCheck -->|"yes"| Register["Register page back handler"]
+    Register --> Header["Column header reads useColumnBack"]
+    Header --> OneBack["Render one back control in column header"]

@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Consumer as "Component consumer"
+    participant Surface as "Module surface"
+    participant Primitive as "Shared primitive"
+    participant Browser as "Browser"
+
+    Consumer->>Surface: Provide props and callbacks
+    Surface->>Primitive: Render standardized UI
+    Primitive->>Browser: Emit markup and accessibility state
+    Browser-->>Surface: Report load, resize, keyboard, or touch events
+    Surface-->>Consumer: Invoke clear, CTA, navigation, or media callbacks

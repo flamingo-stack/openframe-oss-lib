@@ -1,0 +1,10 @@
+flowchart LR
+    Host["Host Application"] --> Runtime["Runtime Contexts"]
+    Host --> Shims["Framework Shims"]
+    Runtime --> Surfaces["Reusable Components"]
+    Shims --> State["URL And Navigation State"]
+    State --> Data["API And GraphQL Data"]
+    Nats["NATS Provider And Client"] --> Realtime["Realtime Consumers"]
+    UI["UI And Accessibility Hooks"] --> Surfaces
+    Data --> Surfaces
+    Realtime --> Surfaces

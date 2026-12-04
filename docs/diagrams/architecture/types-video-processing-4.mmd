@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Entity as Entity workflow
+    participant Types as Shared type boundary
+    participant AI as Processing workflow
+    participant Editor as Editor
+    participant Surface as Preview surface
+    Entity->>Types: Provide main video fields
+    Types-->>AI: Transcript and processing inputs
+    AI-->>Types: Transcript words, speakers, clips, and confidence
+    Types-->>Editor: Present reviewable results
+    Editor->>Types: Save quotes, highlights, or teasers
+    Types-->>Surface: Expose published teaser data

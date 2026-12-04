@@ -1,0 +1,9 @@
+flowchart LR
+    App["OpenFrame application"] --> Config["LokiConfig"]
+    Properties["openframe.loki properties"] --> Config
+    Config --> Client["LokiClient"]
+    Config --> Repository["LokiLogEventRepository"]
+    Repository --> Query["LogQl"]
+    Repository --> Client
+    Client --> Http["Loki HTTP API"]
+    Repository --> Event["LokiLogEvent"]

@@ -1,0 +1,10 @@
+flowchart TD
+    Start["useEntityCardLink called"] --> Explicit{{"Target or rel supplied?"}}
+    Explicit -->|"Yes"| SafeRel{{"Target is _blank and rel is missing?"}}
+    SafeRel -->|"Yes"| Pair["Pair target with safe rel"]
+    SafeRel -->|"No"| ExplicitResult["Return explicit attributes"]
+    Pair --> ExplicitResult
+    Explicit -->|"No"| Runtime["Read chat runtime"]
+    Runtime --> Resolve["Resolve navigation target"]
+    Resolve --> Anchor["Build target and rel attributes"]
+    Anchor --> RuntimeResult["Return derived attributes"]

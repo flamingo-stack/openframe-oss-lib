@@ -1,0 +1,11 @@
+flowchart LR
+    Ref["Content Reference"] --> Dispatcher["Related Content Dispatcher"]
+    Dispatcher --> Registry["RELATED_CARD_REGISTRY"]
+    Registry --> Decode["Type Specific Decoder"]
+    Decode --> Render["Card Renderer"]
+    Render --> Card["Sized Content Card"]
+    Dispatcher --> Context["RelatedCardContext"]
+    Context --> Render
+    Registry --> Skeleton["Loading Skeleton"]
+    Skeleton --> Rail["Related Content Rail"]
+    Card --> Rail

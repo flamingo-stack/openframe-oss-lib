@@ -1,0 +1,53 @@
+classDiagram
+    class CaseStudy {
+        +number id
+        +string title
+        +string slug
+        +string summary
+        +CaseStudyMetric[] metrics
+        +CaseStudyStatus status
+        +number view_count
+    }
+    class CaseStudyMetric {
+        +string value
+        +string label
+    }
+    class CaseStudyCardData {
+        +number id
+        +string title
+        +string summary
+        +string featured_image
+        +UserCardIdentity user
+        +MspCardIdentity msp
+    }
+    class CreateCaseStudyData {
+        +string title
+        +string slug
+        +CaseStudyStatus status
+        +string[] platforms
+        +number[] tags
+    }
+    class UpdateCaseStudyData {
+        +Partial CreateCaseStudyData
+    }
+    class CaseStudyFilters {
+        +string platform
+        +string[] tags
+        +string industry
+        +string company_size
+        +boolean featured
+        +boolean withMetrics
+        +number limit
+        +number offset
+    }
+    class CaseStudyListResponse {
+        +CaseStudy[] data
+        +number count
+    }
+
+    CaseStudy "1" *-- "0..3" CaseStudyMetric
+    CaseStudyCardData ..> CaseStudy : projection of
+    CreateCaseStudyData ..> CaseStudy : write shape for
+    UpdateCaseStudyData ..> CreateCaseStudyData : partial form
+    CaseStudyFilters ..> CaseStudy : query constraints
+    CaseStudyListResponse "1" o-- "many" CaseStudy

@@ -1,0 +1,9 @@
+flowchart LR
+    Caller["Sequence Consumer"] --> Contract["SequenceRepository Contract"]
+    Contract --> Default["DefaultSequenceRepository"]
+    Default --> Template["MongoTemplate"]
+    Template --> Mongo["MongoDB"]
+    Mongo --> Counter["TenantSequence Counter Document"]
+    Counter --> Template
+    Template --> Default
+    Default --> Caller

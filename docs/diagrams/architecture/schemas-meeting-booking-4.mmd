@@ -1,0 +1,8 @@
+flowchart LR
+    Page["Host page context"] --> Has["hasBookingContext"]
+    Has -->|"Valid"| Add["bookingContextFields"]
+    Has -->|"Empty"| None["No context field"]
+    Add --> Body["Booking request body"]
+    Body --> Read["readBookingContext"]
+    Read -->|"Valid"| Note["Host records visitor context"]
+    Read -->|"Invalid or absent"| Null["Null context"]

@@ -1,0 +1,11 @@
+flowchart TD
+    Layout["Page Layout"] --> Tags["Guide Tags"]
+    Tags --> Metadata["Section, Step, Date, and Author"]
+    Metadata --> Video{{"Main or YouTube video?"}}
+    Video -->|"Yes"| VideoSection["Video Section and Captions"]
+    Video -->|"No"| Body["Markdown Body"]
+    VideoSection --> Body
+    Body --> Bites["Published Video Bites"]
+    Bites --> Byline["Author Byline"]
+    Byline --> SameSection["Same-Section Related Guides"]
+    SameSection --> HostSlot["Host Related-Content Slot"]

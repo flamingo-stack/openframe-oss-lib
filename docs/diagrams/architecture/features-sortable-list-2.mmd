@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant User
+    participant Control as "Row control"
+    participant List as "SortableList"
+    participant Geometry as "Slot geometry"
+    participant App as "Consumer state"
+    participant Assistive as "Live region"
+    User->>Control: Start drag, press arrow, or click move button
+    Control->>List: Provide source row or call shared reorder
+    List->>Geometry: Measure once and resolve target during drag
+    Geometry-->>List: Target index and neighbor shifts
+    List->>App: Call onReorder once on completed move
+    App-->>List: Commit the new rendered order
+    List->>Assistive: Announce item position

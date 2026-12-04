@@ -1,0 +1,6 @@
+flowchart LR
+    RetryExecutor["Spring Retry Executor"] -->|"lifecycle callbacks"| Listener["OptimisticLockingRetryListener"]
+    RetryExecutor -->|"invokes"| Operation["MongoDB Update Operation"]
+    Listener -->|"reads retry count and context.name"| Context["RetryContext"]
+    Listener -->|"writes warnings, info, and errors"| Logs["Application Logs"]
+    Operation -->|"data-access outcome"| RetryExecutor

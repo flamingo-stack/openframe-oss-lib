@@ -1,0 +1,8 @@
+flowchart TD
+    Start["Build Tool Query"] --> FilterCheck{{"Filter supplied?"}}
+    FilterCheck -->|"Yes"| FilterFields["Add non-null enabled, type, category, and platform criteria"]
+    FilterCheck -->|"No"| SearchCheck{{"Search has non-whitespace text?"}}
+    FilterFields --> SearchCheck
+    SearchCheck -->|"Yes"| SearchCriteria["Quote search and match name or description case-insensitively"]
+    SearchCheck -->|"No"| QueryReady["Return query"]
+    SearchCriteria --> QueryReady

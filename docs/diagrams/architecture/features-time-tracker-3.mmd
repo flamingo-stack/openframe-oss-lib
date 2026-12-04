@@ -1,0 +1,7 @@
+flowchart TD
+    State["Host-owned session state"] --> Props["TimeTrackerData props"]
+    Props --> Render["Pure UI rendering"]
+    Render --> Events["User action callbacks"]
+    Events --> State
+    Tick["Local wall-clock interval"] --> Display["Formatted display only"]
+    Display -.-> Props

@@ -1,0 +1,11 @@
+flowchart TD
+    Release["Product Release"] --> Media["Release Media"]
+    Release --> GitHub["GitHub Release Links"]
+    Release --> KnowledgeBase["Knowledge Base Links"]
+    Release --> Roadmap["ClickUp Roadmap Tasks"]
+    Release --> Delivery["ClickUp Delivery Tasks"]
+    Media --> MediaType["Image, Video, Screenshot, Or Demo"]
+    GitHub --> GitHubUrl["Full Release URL"]
+    KnowledgeBase --> ArticlePath["Relative Article Path"]
+    Roadmap --> RoadmapId["Roadmap Task ID"]
+    Delivery --> DeliveryId["Delivery Task ID"]

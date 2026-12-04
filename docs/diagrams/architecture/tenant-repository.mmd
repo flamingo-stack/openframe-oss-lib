@@ -1,0 +1,5 @@
+flowchart TD
+    ApplicationService["Application Service"] --> TenantRepository["Tenant Repository"]
+    TenantRepository --> SpringData["Spring Data MongoDB"]
+    SpringData --> MongoDB["MongoDB Tenant Collection"]
+    TenantRepository --> TenantDocument["Tenant Document"]

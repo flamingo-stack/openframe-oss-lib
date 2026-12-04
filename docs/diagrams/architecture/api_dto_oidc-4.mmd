@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Client
+    participant OidcService
+    participant UserStore
+    participant Jackson
+    Client->>OidcService: Request provider metadata
+    OidcService->>Jackson: Serialize OpenIDConfiguration
+    Jackson-->>Client: Discovery JSON
+    Client->>OidcService: Request UserInfo
+    OidcService->>UserStore: Resolve application user
+    UserStore-->>OidcService: User attributes
+    OidcService->>OidcService: Build UserInfoRequest and UserInfo
+    OidcService->>Jackson: Serialize UserInfo
+    Jackson-->>Client: Claims or non-null error fields

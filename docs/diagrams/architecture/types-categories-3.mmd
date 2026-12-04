@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Source as Category Data Source
+    participant Adapter as Category Adapter
+    participant State as Frontend State
+    participant Card as Category Card
+
+    Source->>Adapter: Return RealCategory records
+    Adapter->>State: Store category records
+    State->>Card: Provide RealCategoryCardProps
+    Card->>Card: Render name, description, slug, and subcategories
+    Adapter->>State: Add vendorCount and subcategoryCount when available
+    State->>Card: Provide aggregated category data

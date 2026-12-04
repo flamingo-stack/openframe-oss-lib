@@ -1,0 +1,9 @@
+flowchart TD
+    Request["Sequence Request"] --> Tenant["Resolve Tenant"]
+    Tenant --> Query["Match _id To Tenant"]
+    Query --> Atomic["Atomic Increment Of value"]
+    Atomic --> Exists{{"Counter Exists?"}}
+    Exists -->|"Yes"| Update["Update Existing Counter"]
+    Exists -->|"No"| Create["Upsert Counter With Initial Value"]
+    Update --> Return["Return Updated value"]
+    Create --> Return

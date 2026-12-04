@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant App as Spring Boot Application
+    participant Binder as Configuration Binder
+    participant Props as DeliveryProperties
+    participant Auto as DeliveryAutoConfiguration
+    participant Sink as KafkaDeliverySink
+    participant Kafka as Tenant Kafka
+
+    App->>Binder: Bind openframe.delivery properties
+    Binder->>Props: Populate sweep, defaults, types, enabled, topic
+    Binder->>Props: Validate required and numeric constraints
+    App->>Auto: Process auto-configuration
+    Auto->>Auto: Scan com.openframe.delivery
+    Auto->>Auto: Check Kafka classpath and properties
+    Auto->>Sink: Create sink when no sink already exists
+    Sink->>Kafka: Publish delivery dispatches

@@ -1,0 +1,8 @@
+flowchart LR
+    CategoryData["Category Data"] --> StackContracts["Types Stack Contracts"]
+    VendorData["Vendor Data and Pricing"] --> StackContracts
+    ApiLayer["API Client or Service"] --> StackContracts
+    StackContracts --> Builder["Stack Builder UI"]
+    StackContracts --> Selector["Category and Vendor Selectors"]
+    StackContracts --> Analysis["Cost and Margin Views"]
+    StackContracts --> Sharing["Sharing and Collaboration UI"]

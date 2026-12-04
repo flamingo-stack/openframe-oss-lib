@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Surface as "Program Surface"
+    participant Adapter as "programMetaFormatters()"
+    participant Line as "programMetaLine()"
+    participant DateFmt as "Date Formatter"
+    participant WebinarFmt as "Webinar Formatter"
+    Surface->>Adapter: "Provide ProgramMetaRenderers and zone-label option"
+    Adapter-->>Surface: "Return compact formatter set"
+    Surface->>Line: "Provide row, kind, and compact formatters"
+    Line->>DateFmt: "Format resolved ProgramInstant as medium date"
+    Line->>WebinarFmt: "Format instant and start/end when kind is webinar"
+    Line-->>Surface: "Return resolved instant, metadata, audience, and line"

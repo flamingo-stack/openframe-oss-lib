@@ -1,0 +1,7 @@
+flowchart TD
+    Start["Publish request"] --> Mode{"Atomic batch?"}
+    Mode -->|"No"| Single["Decode stream and sequence"]
+    Mode -->|"Yes"| Batch["Decode final batch acknowledgment"]
+    Batch --> BatchData["Read batch ID and persisted count"]
+    Single --> Result["Return PublishAck"]
+    BatchData --> Result

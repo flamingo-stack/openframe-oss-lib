@@ -1,0 +1,11 @@
+flowchart TD
+    DeliveryRequest["Delivery Request"] --> DeliveryRepository["Delivery Repository"]
+    DeliveryRepository --> SequenceContract["Sequence Contract"]
+    SequenceContract --> SequenceImplementation["Sequence Implementation"]
+    SequenceImplementation --> TenantContext["Tenant Context"]
+    SequenceImplementation --> MongoOperations["Mongo Operations"]
+    TenantContext --> TenantKey["Tenant Identifier"]
+    TenantKey --> MongoOperations
+    MongoOperations --> SequenceDocument["Machine Delivery Sequence Document"]
+    SequenceDocument --> SequenceImplementation
+    SequenceImplementation --> DeliveryRepository

@@ -1,0 +1,11 @@
+flowchart TD
+    Delta["Incoming Markdown Delta"] --> Complete["Complete Open Fence Tail"]
+    Complete --> Split["Split at Proven Atomic Boundaries"]
+    Split --> Stable["Memoize Completed Safe Blocks"]
+    Split --> Tail["Reparse Live Tail"]
+    Stable --> HeadingOffset["Apply Document Line Offset"]
+    Tail --> HeadingOffset
+    HeadingOffset --> Live["Polite Aria-Live Output"]
+    Live --> Settled{"Stream Complete?"}
+    Settled -->|"No"| Delta
+    Settled -->|"Yes"| Whole["Authoritative Whole-Document Parse"]

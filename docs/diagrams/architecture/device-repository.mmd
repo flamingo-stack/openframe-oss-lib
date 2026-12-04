@@ -1,0 +1,13 @@
+flowchart LR
+    Caller["API, management, or RMM caller"] --> Contract["CustomMachineRepository"]
+    Contract --> Implementation["CustomMachineRepositoryImpl"]
+    Implementation --> Mongo["MongoTemplate"]
+    Mongo --> Machines["Machine documents"]
+    Implementation --> Tags["Tag and TagAssignment documents"]
+    Implementation --> Threshold["ClientVersionThreshold"]
+    Implementation --> Cursor["KeysetCursor and CursorPosition"]
+    Implementation --> Wipe["Device wipe state"]
+    Implementation --> Reservation["Software reservation version"]
+    MachineSpec["MachineAggregateSpec"] --> Event["MachineEvent"]
+    Event --> Projections["Ticket machine projections"]
+    Machines --> MachineSpec

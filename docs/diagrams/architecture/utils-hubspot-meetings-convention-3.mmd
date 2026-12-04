@@ -1,0 +1,8 @@
+flowchart TD
+    LinkName["Meeting Link Name"] --> ParseName["Parse Link Name"]
+    ParseName --> Audience["Read Audience Label"]
+    Audience --> Key["Create Audience Key"]
+    Key --> HasKey{{"Non-empty Key?"}}
+    HasKey -->|"Yes"| Listed["Listed in Booking Directory"]
+    HasKey -->|"No"| Unlisted["Not Listed"]
+    Unlisted --> DeepLink["Still Bookable through Native Deep Link"]

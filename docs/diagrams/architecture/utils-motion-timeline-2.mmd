@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Host
+    participant Timeline
+    participant Timer
+    participant Beat
+    Host->>Timeline: at(delay, callback)
+    Timeline->>Timeline: Store target at now plus delay
+    Host->>Timeline: start()
+    Timeline->>Timer: Schedule wake for next target
+    Timer-->>Timeline: Wake near target
+    Timeline->>Timeline: Catch up, capped for late wakes
+    Timeline->>Beat: Run due callbacks in time order

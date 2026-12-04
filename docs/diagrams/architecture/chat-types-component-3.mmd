@@ -1,0 +1,7 @@
+flowchart TD
+    HeaderProps["Chat Header Props"] --> Identity["Identity Row"]
+    HeaderProps --> Connection["Connection Line"]
+    HeaderProps --> Ticket["Ticket Information"]
+    HeaderProps --> Branding["MSP Organization Branding"]
+    HeaderProps --> Actions["Header Actions"]
+    Ticket -->|"takes precedence"| Branding

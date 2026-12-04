@@ -1,0 +1,7 @@
+stateDiagram-v2
+    [*] --> Normal
+    [*] --> Loading
+    Normal --> Normal: Severity supplied
+    Loading --> Loading: Loading form displayed
+    Normal --> [*]
+    Loading --> [*]

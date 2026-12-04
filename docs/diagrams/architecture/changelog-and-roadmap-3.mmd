@@ -1,0 +1,15 @@
+flowchart TD
+    Start["Section rendered"] --> Add["User selects Add Entry"]
+    Add --> Create["Create blank ChangelogEntry"]
+    Create --> Expand["Mark new row as expanded"]
+    Expand --> Edit["Edit title, description, or tag"]
+    Edit --> Emit["Emit updated entries"]
+    Emit --> Review["Review collapsed or expanded row"]
+    Review --> Visibility{"Visibility toggle enabled?"}
+    Visibility -->|"Yes"| Toggle["Switch public or internal"]
+    Visibility -->|"No"| Remove{"Remove entry?"}
+    Toggle --> Emit
+    Review --> Remove
+    Remove -->|"Yes"| Delete["Filter entry and reindex expanded rows"]
+    Remove -->|"No"| Edit
+    Delete --> Emit

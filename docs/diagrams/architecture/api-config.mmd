@@ -1,0 +1,16 @@
+flowchart TD
+    Application["Spring Boot API Application"] --> Config["Api Config Module"]
+    Config --> Beans["Application Beans"]
+    Config --> Security["Gateway Security"]
+    Config --> MVC["Spring MVC Argument Resolution"]
+    Config --> GraphQL["DGS GraphQL Runtime"]
+    Config --> Startup["Startup Initialization"]
+    Beans --> Password["BCrypt Password Encoder"]
+    Beans --> HTTP["RestTemplate"]
+    Security --> Principal["Authenticated Principal"]
+    MVC --> Principal
+    GraphQL --> Principal
+    GraphQL --> Scalars["Date, Instant, JSON, Long"]
+    Startup --> OAuth["Default OAuth Client"]
+    OAuth --> Repository["OAuth Client Repository"]
+    OAuth --> Audit["Audit Runner"]

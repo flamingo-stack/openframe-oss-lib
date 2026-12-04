@@ -1,0 +1,7 @@
+flowchart TD
+    Media["Media URL"] --> ResolveMedia["resolveAppOriginUrl"]
+    ResolveMedia -->|"No URL"| Deny["Deny Media"]
+    ResolveMedia -->|"Resolved URL"| Path["Normalize and Decode Path"]
+    Path --> Fetcher{{"URL Fetcher Path?"}}
+    Fetcher -->|"Yes"| Deny
+    Fetcher -->|"No"| Allow["Allow App Media"]

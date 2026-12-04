@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant App as Application
+    participant Consumer as Consumer Core
+    participant Context as JetStream Context
+    participant Server as JetStream Server
+    App->>Consumer: info or get_info
+    Consumer->>Context: Request CONSUMER.INFO.stream.consumer
+    Context->>Server: JetStream request
+    Server-->>Context: Consumer Info or error
+    Context-->>Consumer: Response
+    Consumer-->>App: Refreshed or uncached Info

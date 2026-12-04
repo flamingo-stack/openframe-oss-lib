@@ -1,0 +1,10 @@
+flowchart TD
+    Start["User selects a page"] --> Read["Read current pathname and query"]
+    Read --> Build["Set or remove page parameter"]
+    Build --> Callback["Notify caller"]
+    Callback --> Sync{"Sync URL?"}
+    Sync -->|"Yes"| Replace["Replace address bar"]
+    Sync -->|"No"| Caller["Caller owns URL"]
+    Replace --> Restore["Restore scroll position"]
+    Caller --> Restore
+    Restore --> Render["Render page results"]

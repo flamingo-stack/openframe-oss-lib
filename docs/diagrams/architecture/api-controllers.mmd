@@ -1,0 +1,10 @@
+flowchart LR
+    Client["API Client"] --> Web["Spring MVC Routing"]
+    Web --> Controllers["Api Controllers"]
+    Controllers --> Security["Authentication and Method Authorization"]
+    Controllers --> Validation["Request Validation"]
+    Controllers --> Services["Application Services"]
+    Services --> Domain["Domain and Data Services"]
+    Services --> Responses["DTOs and HTTP Responses"]
+    Controllers --> Responses
+    Controllers --> Audit["Audit Interceptors"]

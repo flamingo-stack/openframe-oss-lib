@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant Markdown as Markdown Renderer
+    participant Handlers as DocRenderHandlers
+    participant Endpoint as Resolve-Link Endpoint
+    participant Viewer as Document Viewer
+    Markdown->>Handlers: onResolveLink(href, currentPath)
+    Handlers->>Endpoint: Resolve href for sourceId and currentPath
+    Endpoint-->>Handlers: ResolveLinkResult
+    alt resolution succeeds
+        Handlers-->>Markdown: resolvedPath and action
+        Markdown->>Handlers: onInternalLinkClick(resolvedPath, options)
+        Handlers->>Viewer: Navigate and optionally expand folder
+    else resolution fails
+        Handlers-->>Markdown: failure result and diagnostic
+        Markdown->>Markdown: Show broken-link state
+    end

@@ -1,0 +1,6 @@
+flowchart LR
+    Filter["CustomerInterviewFilters"] --> Query["Interview list query"]
+    Query --> Scope["Platform, status, search, and MSP-derived filters"]
+    Scope --> Envelope["CustomerInterviewListResponse"]
+    Envelope --> Rows["data: CustomerInterview[]"]
+    Envelope --> Count["count: number"]

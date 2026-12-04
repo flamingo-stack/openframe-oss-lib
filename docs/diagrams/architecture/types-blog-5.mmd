@@ -1,0 +1,7 @@
+flowchart TD
+    Params["BlogSearchParams"] --> Query["Query construction"]
+    Options["GetBlogPostsOptions"] --> Query
+    Query --> Results["BlogPagination"]
+    Results --> FilterOptions["BlogFilterOption lists"]
+    FilterOptions --> Sidebar["BlogFilterSidebarProps"]
+    Sidebar --> Query

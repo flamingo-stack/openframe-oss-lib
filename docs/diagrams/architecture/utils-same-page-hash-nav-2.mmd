@@ -1,0 +1,19 @@
+flowchart TD
+    Start["Receive Target and Options"] --> BrowserCheck{{"Browser Environment?"}}
+    BrowserCheck -->|"No"| Decline["Return False"]
+    BrowserCheck -->|"Yes"| Expand["Expand Bare Hash with Current Path and Query"]
+    Expand --> Parse["Parse Target as URL"]
+    Parse --> ParseOK{{"URL Parses?"}}
+    ParseOK -->|"No"| Decline
+    ParseOK -->|"Yes"| SamePage{{"Same Origin, Path, and Query?"}}
+    SamePage -->|"No"| Decline
+    SamePage -->|"Yes"| Normalize["Normalize First Hash Fragment"]
+    Normalize --> ExactHash{{"Hash Target or Exact URL Re-click?"}}
+    ExactHash -->|"No"| Decline
+    ExactHash -->|"Yes"| Changed{{"URL Changed?"}}
+    Changed -->|"Yes"| WriteHistory["Push or Replace History Entry"]
+    WriteHistory --> Emit["Dispatch Synthetic Hashchange"]
+    Changed -->|"No"| Resolve["Resolve Anchor Element"]
+    Emit --> Resolve
+    Resolve --> Scroll["Smooth Scroll with Header Offset"]
+    Scroll --> Claim["Return True"]

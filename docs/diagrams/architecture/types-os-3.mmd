@@ -1,0 +1,7 @@
+flowchart TD
+    TypesOs["Types Os"] --> Normalization["Normalization and filtering"]
+    TypesOs --> PlatformLogic["Platform-aware logic"]
+    TypesOs --> DeviceViews["Device and OS views"]
+    Normalization --> CanonicalState["Canonical OSType state"]
+    PlatformLogic --> PlatformActions["Platform-specific behavior"]
+    DeviceViews --> IconRender["Render SVG icon and label"]

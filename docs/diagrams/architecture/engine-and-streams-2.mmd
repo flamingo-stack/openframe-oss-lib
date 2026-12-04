@@ -1,0 +1,7 @@
+flowchart TD
+    Config["UseChatEngineConfig"] --> Mode{{"Transport Kind?"}}
+    Mode -->|"stream"| Stream["useStreamTurns"]
+    Mode -->|"live tail"| TailEngine["Live Tail Coordination"]
+    Stream --> Reducer["ChatThreadStore Reducers"]
+    TailEngine --> Reducer
+    Reducer --> Unified["UnifiedChatState"]

@@ -1,0 +1,12 @@
+flowchart TD
+    Host["Dashboard, related rail, chat, or content surface"] --> Binding["Entity-specific card binding"]
+    Binding --> Entry["EmployeeEntryCard"]
+    Entry --> Admin["AdminContentCard"]
+    Entry --> Status["StatusBadge and EmployeeEntryBadge"]
+    Entry --> Author["Proxied author avatar and date metadata"]
+    Binding --> Portrait["EntityPortraitCard"]
+    Portrait --> Cover["Cover image fallback and edge-color handling"]
+    Portrait --> Person["Portrait person footer"]
+    Host --> AuthorCard["EntityAuthorCard"]
+    AuthorCard --> Metadata["Metadata value cells and author cell"]
+    Host --> BlogPlaceholder["BlogImagePlaceholder"]

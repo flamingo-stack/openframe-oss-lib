@@ -1,0 +1,10 @@
+flowchart LR
+    Source["Fleet host software CDC"] --> Debezium["Deserialized Debezium message"]
+    Debezium --> Handler["Device Software Handler"]
+    Handler --> Resolver["Fleet host resolver"]
+    Handler --> Membership["Machine Fleet membership"]
+    Handler --> Cache["Fleet host software cache"]
+    Cache --> Handler
+    Handler --> Repository["Device software repository"]
+    Repository --> Projection["Software projection trigger"]
+    Handler --> RowFields["Fleet row field helpers"]

@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Search as Catalog Search
+    participant View as Vendor View
+    participant Features as Feature Service
+    participant Compare as Comparison UI
+    Search->>View: Return VendorSearchResult records
+    View->>View: Select a vendor by id or slug
+    View->>Features: Load feature and category data
+    Features-->>View: Return feature values and definitions
+    View->>Compare: Build RelatedVendorFeature records
+    Compare-->>View: Render advantages, disadvantages, and neutral results

@@ -1,0 +1,14 @@
+flowchart TD
+    Push["push entry"] --> KeyCheck{"Same routing key?"}
+    KeyCheck -->|"No"| PreviousFlush["Flush pending entries with previous key"]
+    PreviousFlush --> Validate["Validate single delta"]
+    KeyCheck -->|"Yes"| Validate
+    Validate -->|"Invalid"| Reject["Return false to caller"]
+    Validate -->|"Valid"| Coalesce{"Safe consecutive delta?"}
+    Coalesce -->|"Yes"| Merge["Concatenate delta and keep latest sequence"]
+    Coalesce -->|"No"| Queue["Append separate pending entry"]
+    Merge --> Schedule["Arm frame and fallback timer"]
+    Queue --> Schedule
+    Schedule --> FlushTrigger["Frame or timer fires"]
+    FlushTrigger --> Apply["Apply entries in order"]
+    Apply --> Notify["Call onFlushed with applied count"]

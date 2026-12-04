@@ -1,0 +1,30 @@
+classDiagram
+    class MessageDataBase {
+        +MessageType type
+    }
+    class TextMessageData {
+        +TEXT type
+        +string text
+        +ContextItem[] contextItems
+    }
+    class ToolMessageData {
+        +EXECUTING_TOOL or EXECUTED_TOOL type
+        +string integratedToolType
+        +string toolFunction
+        +Record parameters
+    }
+    class ApprovalMessageData {
+        +APPROVAL_REQUEST or APPROVAL_RESULT type
+        +string approvalRequestId
+        +string approvalType
+    }
+    class HistoricalMessage {
+        +string id
+        +string createdAt
+        +MessageData[] parts
+        +number lastChunkStreamSeq
+    }
+    MessageDataBase <|-- TextMessageData
+    MessageDataBase <|-- ToolMessageData
+    MessageDataBase <|-- ApprovalMessageData
+    HistoricalMessage o-- MessageDataBase

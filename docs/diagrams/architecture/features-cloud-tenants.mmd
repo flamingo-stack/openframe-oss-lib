@@ -1,0 +1,11 @@
+flowchart LR
+    Host["Host Application"] --> Props["Tenant Table Props"]
+    Props --> View["TenantsTableView"]
+    View --> Single["Single-Customer View"]
+    View --> Multi["Multi-Customer View"]
+    Single --> Shared["Shared Tenant Cells and Presentation"]
+    Multi --> Shared
+    Shared --> Table["DataTable Primitives"]
+    Shared --> Rows["Tenant Row Contracts"]
+    Shared --> Layout["Responsive Column Metadata"]
+    Table --> UI["Cards or Grid UI"]

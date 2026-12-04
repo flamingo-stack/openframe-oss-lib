@@ -1,0 +1,11 @@
+flowchart LR
+    Host["Embedded React host"] --> Provider["AssistantRuntimeProvider"]
+    Provider --> Identity["useAssistantIdentity"]
+    Identity --> EmptyState["useEmptyStateConfig"]
+    EmptyState --> Content["Content proxy"]
+    Identity --> AgentQuery["React Query fallback"]
+    AgentQuery --> AgentApi["Admin AI-agent endpoint"]
+    Identity --> Runtime["AssistantRuntimeContext"]
+    Runtime --> AskSurfaces["Shared ask surfaces"]
+    Runtime --> EmbedOpener["openEmbedChat"]
+    EmbedOpener --> HostChat["Embed chat shell"]

@@ -1,0 +1,31 @@
+classDiagram
+    class SoftwareTitleQuery {
+        +String tenantId
+        +String nameLower
+        +boolean vulnerableOnly
+        +Boolean manageable
+        +Collection managerSources
+        +Collection osSources
+        +Collection installerSources
+        +Collection autoUpdateStatuses
+        +Collection adoptionManagers
+    }
+    class CustomSoftwareRepository {
+        +findTitles(SoftwareTitleQuery, Pageable) Page~Software~
+    }
+    class CustomSoftwareRepositoryImpl {
+        -MongoTemplate mongoTemplate
+        +findTitles(SoftwareTitleQuery, Pageable) Page~Software~
+    }
+    class DeviceSoftwareAggregationRepositoryImpl {
+        -MongoTemplate mongoTemplate
+        +rollUpTitle(String, Long) Optional
+        +rollUpCve(String, String) Optional
+        +machineIdsWithCve(String, String) List
+        +machineIdsByTitleWithCve(String, String) Map
+        +machineIdsWithTitle(String, Long) List
+    }
+    SoftwareTitleQuery --> CustomSoftwareRepository : configures
+    CustomSoftwareRepository <|.. CustomSoftwareRepositoryImpl : implements
+    CustomSoftwareRepositoryImpl --> Software : queries
+    DeviceSoftwareAggregationRepositoryImpl --> DeviceSoftware : aggregates

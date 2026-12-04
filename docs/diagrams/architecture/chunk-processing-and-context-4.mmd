@@ -1,0 +1,40 @@
+classDiagram
+    class UseChatChunkProcessorOptions {
+        +BoundChatThread thread
+        +ChatMessage[] messages
+        +Record approvalStatuses
+        +ChatChunkObservers observers
+        +debug()
+    }
+    class ChatChunkObservers {
+        +onTokenUsage(data)
+        +onDialogClosed()
+        +onTicketEvent(event)
+        +onOwnDirectEcho(streamSeq)
+        +onApprovalResolved(id, status, name)
+        +onError()
+    }
+    class ChatEngineProviderProps {
+        +UnifiedChatState engine
+        +ReactNode children
+    }
+    class BoundChatThread {
+        +decode(chunk)
+        +apply(entry)
+        +hydrate(messages, options)
+        +mergeApprovalStatuses(statuses)
+        +mutate(callback)
+        +evictionEpoch
+    }
+    class ChatEngineProvider {
+        +provide(engine, children)
+    }
+    class ChatPanel {
+        +useChatEngineContext()
+    }
+
+    UseChatChunkProcessorOptions --> ChatChunkObservers
+    UseChatChunkProcessorOptions --> BoundChatThread
+    ChatEngineProviderProps --> ChatEngineProvider
+    ChatEngineProvider --> ChatPanel
+    ChatPanel --> ChatEngineProviderProps

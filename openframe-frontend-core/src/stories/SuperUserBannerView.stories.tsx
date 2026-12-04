@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite';
 import { SuperUserBannerView } from '../components/ui/super-user-banner-view';
+import { BRAND_NAME } from '../utils/platform-identity';
 
 const meta = {
   title: 'UI/SuperUserBannerView',
@@ -20,7 +21,7 @@ export const NoEnvironment: Story = {
 
 export const LongTenantName: Story = {
   args: {
-    tenantName: 'Flamingo Managed Services and Technology Solutions International Holdings Limited',
+    tenantName: `${BRAND_NAME} Managed Services and Technology Solutions International Holdings Limited`,
     environmentLabel: 'Production environment',
   },
 };

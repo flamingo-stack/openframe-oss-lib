@@ -1,0 +1,6 @@
+flowchart LR
+    Resolved["Resolved standard"] --> HasLogo{{"Official logo configured?"}}
+    HasLogo -->|"Yes"| Official["Render configured compliance logo"]
+    HasLogo -->|"No"| Generic["Render drawn ComplianceBadge"]
+    Official --> BadgeOutput["Consistent compliance presentation"]
+    Generic --> BadgeOutput

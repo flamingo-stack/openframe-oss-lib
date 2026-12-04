@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Surface as Embedded Surface
+    participant Fetch as Fetch Wrapper
+    participant Refresh as Host Refresh
+    participant Gateway as Gateway
+    Surface->>Fetch: Request with adapter
+    Fetch->>Gateway: Request with current headers
+    Gateway-->>Fetch: 401 Unauthorized
+    Fetch->>Refresh: Refresh once
+    Refresh-->>Fetch: true
+    Fetch->>Gateway: Retry with recomputed headers
+    Gateway-->>Fetch: Response
+    Fetch-->>Surface: Return retry response

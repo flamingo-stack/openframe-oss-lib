@@ -1,0 +1,8 @@
+flowchart LR
+    PackageClients["Package Manager Clients"] --> PackageService["Package Search Services"]
+    PackageService --> SearchResult["Package Search Result"]
+    PackageService --> PackageDetails["Package Details"]
+    PackageDetails --> PackageVersion["Package Version"]
+    PackageDetails --> PackageEnums["Package Search Enums"]
+    SearchResult --> SearchHit["Package Search Hit"]
+    PackageEnums --> DataDocuments["Data Document Package Types"]

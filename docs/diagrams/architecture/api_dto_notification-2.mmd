@@ -1,0 +1,13 @@
+flowchart TD
+    Request["Notification Filter Request"] --> Input["NotificationFilterInput"]
+    Input --> Read["Read State"]
+    Input --> Categories["Notification Categories"]
+    Input --> Types["Notification Types"]
+    Input --> Severities["Notification Severities"]
+    Input --> Entity["Entity Filter"]
+    Read --> Query["Notification Query"]
+    Categories --> Query
+    Types --> Query
+    Severities --> Query
+    Entity --> Query
+    Query --> Results["Filtered Notifications"]

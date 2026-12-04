@@ -1,0 +1,33 @@
+classDiagram
+    class OptionSets {
+        +companySizeOptions
+        +referralSourceOptions
+        +defaultHelpCategoryOptions
+    }
+    class LinkedInUrlSchema {
+        +optional URL validation
+        +LinkedIn hostname validation
+    }
+    class ContactBaseSchema {
+        +name
+        +email
+        +linkedin_url
+        +helpCategory
+        +message
+        +rdt_cid
+    }
+    class ContactSchema {
+        +companySize
+        +referralSource
+    }
+    class ContactFormData {
+        <<type>>
+    }
+    class ContactApiResponse {
+        +success: boolean
+        +error: string
+    }
+    OptionSets --> ContactSchema : allowed values
+    LinkedInUrlSchema --> ContactBaseSchema : field validator
+    ContactBaseSchema <|-- ContactSchema : extends
+    ContactSchema --> ContactFormData : infers

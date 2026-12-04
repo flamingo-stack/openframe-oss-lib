@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant Form as Host Form
+    participant Fields as Software Row Fields
+    participant Search as Package Search Slot
+    participant Catalog as Package Catalog
+
+    Form->>Fields: Pass row and callbacks
+    Fields->>Search: Pass manager, value, and onChange
+    Search->>Catalog: Query packages for manager
+    Catalog-->>Search: Return catalog results
+    Search-->>Fields: Return selected package
+    Fields-->>Form: Emit updated row
+    Form->>Fields: Change package manager
+    Fields-->>Form: Emit manager change with package cleared
+    Form->>Fields: Set removable state
+    Fields-->>Form: Emit remove request when enabled

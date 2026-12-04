@@ -1,0 +1,10 @@
+flowchart TD
+    Source["ClickUp tasks"] --> Normalize["Normalize task fields"]
+    Profile["Resolved profile records"] --> Enrich["Build public assignee identities"]
+    Normalize --> Enrich
+    Enrich --> Item["Create DeliveryItem"]
+    Item --> Classify{{"Completed or in progress?"}}
+    Classify -->|"Completed"| Completed["DeliveryResponse.completed"]
+    Classify -->|"Active"| InProgress["DeliveryResponse.inProgress"]
+    Completed --> Render["Render delivery surfaces"]
+    InProgress --> Render

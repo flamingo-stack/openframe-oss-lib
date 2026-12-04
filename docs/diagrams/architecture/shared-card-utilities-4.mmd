@@ -1,0 +1,14 @@
+flowchart TD
+    ReleaseRow["Release API Row"] --> Compact["Compact Builder"]
+    ReleaseRow --> Rich["Rich Builder"]
+    Compact --> CompactFields["Cover, video flag, formatted date"]
+    Rich --> Cover["Resolve cover"]
+    Rich --> Type["Validate type and derive badge color"]
+    Rich --> Counts["Count changelog arrays"]
+    Rich --> Author["Normalize author"]
+    Cover --> RichProps["Rich card props"]
+    Type --> RichProps
+    Counts --> RichProps
+    Author --> RichProps
+    CompactFields --> SmallCard["Small Product Release Card"]
+    RichProps --> LargeCard["Large Product Release Card"]

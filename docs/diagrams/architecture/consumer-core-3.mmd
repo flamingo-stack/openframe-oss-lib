@@ -1,0 +1,9 @@
+flowchart TD
+    Start["Consumer Configuration"] --> Delivery{"deliver_subject set?"}
+    Delivery -->|"yes"| PushMode["Push Delivery"]
+    Delivery -->|"no"| PullMode["Pull Delivery"]
+    PushMode --> PushAck["Push Acknowledgement Policy"]
+    PullMode --> PullAck["Explicit Acknowledgement"]
+    PushAck --> Redelivery["Ack Wait and Redelivery Rules"]
+    PullAck --> Redelivery
+    Redelivery --> Info["Updated Consumer Info"]

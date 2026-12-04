@@ -1,0 +1,10 @@
+stateDiagram-v2
+    [*] --> Minimized
+    Minimized --> Expanded: Toggle or reveal signal
+    Expanded --> Minimized: Collapse toggle
+    Minimized --> OverlayOpen: Tablet reveal
+    Expanded --> OverlayOpen: Overlay mode
+    OverlayOpen --> Minimized: Escape, outside click, dismiss signal, or pick
+    OverlayOpen --> Expanded: Close overlay and restore desktop state
+    Expanded --> DrawerOpen: Drawer reveal
+    DrawerOpen --> Minimized: Drawer dismiss

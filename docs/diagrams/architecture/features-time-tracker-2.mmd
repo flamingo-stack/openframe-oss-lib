@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Host as "Host application"
+    participant Provider as "TimeTrackerProvider"
+    participant Header as "Header button"
+    participant Panel as "Tracker panel"
+    participant Clock as "Display clock"
+
+    Host->>Provider: Supply TimeTrackerData and enabled state
+    Provider-->>Header: Context value or null
+    Header->>Clock: Read status and timestamps
+    Header->>Panel: Render context data and close handler
+    Panel->>Host: Emit selection and note changes
+    Panel->>Host: Emit start, pause, resume, cancel, or submit
+    Host->>Provider: Re-render with authoritative session state
+    Clock-->>Header: Refresh formatted elapsed label each second while tracking

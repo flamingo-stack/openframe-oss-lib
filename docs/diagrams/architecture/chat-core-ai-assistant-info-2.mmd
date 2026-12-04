@@ -1,0 +1,9 @@
+flowchart TD
+    Wire["Lifecycle Message"] --> Kind{"Approval or Receipt?"}
+    Kind -->|"Approval"| Batch["Approval Batch"]
+    Batch --> Variant{"Viewer Variant"}
+    Variant -->|"Admin"| Admin["Commands, Policy, Execution, Actions"]
+    Variant -->|"Client"| Client["Explanation, Status, Actions"]
+    Kind -->|"Escalation offer"| Escalation["Escalation Offer"]
+    Escalation --> Client
+    Kind -->|"Lifecycle receipt"| Info["Assistant Info"]

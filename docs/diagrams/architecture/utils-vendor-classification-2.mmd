@@ -1,0 +1,24 @@
+classDiagram
+    class VendorClassificationCopy {
+        +string label
+        +string description
+        +VendorClassificationGroup group
+        +string word
+        +VendorClassificationIconConfig icon
+    }
+    class VendorClassificationIconConfig {
+        +string name
+        +IconTone tone
+    }
+    class VendorClassificationValue {
+        <<type>>
+        string
+    }
+    class VendorClassificationGroup {
+        <<union>>
+        license
+        lifecycle
+        openframe
+    }
+    VendorClassificationCopy --> VendorClassificationIconConfig : optional icon
+    VendorClassificationCopy --> VendorClassificationGroup : assigns group
