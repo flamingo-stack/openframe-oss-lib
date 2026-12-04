@@ -1,6 +1,6 @@
-use anyhow::{Context, Result};
+use anyhow::{anyhow, Context, Result};
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::Path;
 
 #[cfg(test)]
@@ -20,7 +20,7 @@ pub fn normalized_mode(is_dir: bool, source_mode: u32) -> u32 {
     }
 }
 
-/// Applies `normalized_mode` to `root` and everything under it; symlinks are skipped, never followed.
+/// Applies `normalized_mode` to `root` and everything under it; symlinks are skipped, never followed, and a hard-linked file is refused.
 pub fn normalize_tree(root: &Path) -> Result<()> {
     let metadata = fs::symlink_metadata(root)
         .with_context(|| format!("Failed to read metadata: {}", root.display()))?;
@@ -28,8 +28,23 @@ pub fn normalize_tree(root: &Path) -> Result<()> {
         return Ok(());
     }
 
+    let item = fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(root)
+        .with_context(|| format!("Failed to open: {}", root.display()))?;
+    let metadata = item
+        .metadata()
+        .with_context(|| format!("Failed to read metadata: {}", root.display()))?;
+    if metadata.is_file() && metadata.nlink() > 1 {
+        return Err(anyhow!(
+            "Refusing to change the mode of a hard-linked file: {}",
+            root.display()
+        ));
+    }
+
     let mode = normalized_mode(metadata.is_dir(), metadata.permissions().mode());
-    fs::set_permissions(root, fs::Permissions::from_mode(mode))
+    item.set_permissions(fs::Permissions::from_mode(mode))
         .with_context(|| format!("Failed to set permissions: {}", root.display()))?;
 
     if metadata.is_dir() {

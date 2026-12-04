@@ -136,3 +136,16 @@ fn existing_directory_listed_in_the_archive_gets_0755() {
 
     assert_eq!(mode_of(&existing), 0o755);
 }
+
+#[test]
+fn current_dir_entry_leaves_the_target_folder_mode_alone() {
+    let target = tempfile::tempdir().unwrap();
+    fs::set_permissions(target.path(), fs::Permissions::from_mode(0o775)).unwrap();
+
+    service()
+        .extract_all_from_tar_gz(tar_gz(&[("./", 0o755), ("./tool", 0o755)]), target.path())
+        .unwrap();
+
+    assert_eq!(mode_of(target.path()), 0o775);
+    assert_eq!(mode_of(&target.path().join("tool")), 0o755);
+}

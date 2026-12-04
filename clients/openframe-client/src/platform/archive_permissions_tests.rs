@@ -79,3 +79,19 @@ fn missing_root_is_an_error() {
     let temp = tempfile::tempdir().unwrap();
     assert!(normalize_tree(&temp.path().join("absent")).is_err());
 }
+
+#[test]
+fn hard_linked_file_is_refused_and_keeps_its_mode() {
+    let temp = tempfile::tempdir().unwrap();
+    let outside = temp.path().join("outside");
+    fs::write(&outside, b"secret").unwrap();
+    chmod(&outside, 0o600);
+    let tree = temp.path().join("tree");
+    fs::create_dir(&tree).unwrap();
+    fs::hard_link(&outside, tree.join("link")).unwrap();
+
+    let error = normalize_tree(&tree).unwrap_err().to_string();
+
+    assert!(error.contains("hard-linked"), "{error}");
+    assert_eq!(mode_of(&outside), 0o600);
+}

@@ -429,6 +429,12 @@ impl GithubDownloadService {
         for entry_result in archive.entries().context("Failed to read tar entries")? {
             let mut entry = entry_result.context("Failed to read tar entry")?;
             let path = entry.path().context("Failed to get entry path")?;
+            if !path
+                .components()
+                .any(|part| matches!(part, std::path::Component::Normal(_)))
+            {
+                continue;
+            }
             let dest_path = safe_join(target_dir, &path)?;
 
             if entry.header().entry_type().is_dir() {
