@@ -158,12 +158,47 @@ export function openFrameMaxFileMegabytes(profile: OpenFrameAttachmentProfile): 
   return Math.round(profile.maxFileBytes / MB);
 }
 
+/** Every {@link OpenFrameAttachmentErrorCode}, for reading a backend's codes ({@link isOpenFrameAttachmentErrorCode}). */
+export const OPENFRAME_ATTACHMENT_ERROR_CODES = [
+  'TOO_LARGE',
+  'EMPTY_FILE',
+  'TYPE_NOT_ALLOWED',
+  'ARCHIVE_NOT_ALLOWED',
+  'CHAT_LIMIT',
+  'MESSAGE_LIMIT',
+  'UNREADABLE',
+  'TEXT_TOO_LONG',
+  'NOT_FOUND',
+  'BLOCKED',
+  'UPLOAD_FAILED',
+] as const;
+
 /**
- * Why a file cannot be sent. The first four are the client's checks; `BLOCKED` (the malware scan) and `UPLOAD_FAILED`
- * come from the upload.
+ * Why a file cannot be sent. The client's checks give the first six (`EMPTY_FILE`: a 0-byte file of an allowed type;
+ * `ARCHIVE_NOT_ALLOWED`: a zip / 7z / rar, by name or content, while the profile's `allowArchives` is off); the server
+ * gives the last five, `UNREADABLE`, `TEXT_TOO_LONG`, `NOT_FOUND`, `BLOCKED` (the malware scan) and `UPLOAD_FAILED`,
+ * and can repeat a client check.
+ *
+ * `UNREADABLE`: the server could not read the file's content (a damaged PDF), so sending it again will not help. The
+ * server's own `UNREADABLE` passes through at any step, a stored failure repeated at send included. Until a backend
+ * sends it, a host reads it from a code only where that code means it and nothing else: OpenFrame's
+ * `INVALID_ATTACHMENT` on the refusal of `completeUpload` and on a `failed` status. Elsewhere that code also means a
+ * bad name, a file of another chat or a storage failure at send, which stay `UPLOAD_FAILED`.
+ *
+ * `TEXT_TOO_LONG`: the server read the file, but its text (a PDF's, DOCX's or XLSX's too) is over the server's limit,
+ * so sending it again will not help and a shorter file will. The limit is the server's setting: no client check gives
+ * this code. `NOT_FOUND`: the server no longer holds the file for this chat (an expired or removed draft), so it has to
+ * be attached again.
  */
-export type OpenFrameAttachmentErrorCode =
-  'TOO_LARGE' | 'TYPE_NOT_ALLOWED' | 'CHAT_LIMIT' | 'MESSAGE_LIMIT' | 'BLOCKED' | 'UPLOAD_FAILED';
+export type OpenFrameAttachmentErrorCode = (typeof OPENFRAME_ATTACHMENT_ERROR_CODES)[number];
+
+/** Whether a backend's code is one a tile can name. */
+export function isOpenFrameAttachmentErrorCode(code: unknown): code is OpenFrameAttachmentErrorCode {
+  return OPENFRAME_ATTACHMENT_ERROR_CODES.some(known => known === code);
+}
+
+/** The type of a file whose type nobody settled (the checks, or the server). */
+export const OPENFRAME_UNKNOWN_MEDIA_TYPE = 'application/octet-stream';
 
 /** Where a staged file is: on its way up, being scanned, ready to send, or refused (`error` names why). */
 export type OpenFrameAttachmentState = 'uploading' | 'scanning' | 'ready' | 'error';

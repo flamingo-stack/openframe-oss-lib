@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Caller as "Repository Caller"
+    participant Repo as "Custom Notification Repository"
+    participant States as "Read State Collection"
+    participant Docs as "Notification Collection"
+
+    Caller->>Repo: Request page with recipient, filters, cursor, and limit
+    Repo->>States: Query tenant and recipient criteria
+    States-->>Repo: Ordered notification IDs and read statuses
+    Repo->>Docs: Fetch notifications by ObjectId set
+    Docs-->>Repo: Matching notification documents
+    Repo->>Repo: Restore read-state order and attach statuses
+    Repo-->>Caller: Notification page

@@ -1,0 +1,12 @@
+flowchart LR
+    Context["Jetstream Context"] --> Lookup["Consumer Lookup"]
+    Context --> Create["Create or Update Consumer"]
+    Context --> Strict["Strict Create"]
+    Context --> Update["Strict Update"]
+    Context --> Delete["Delete Consumer"]
+    Lookup --> ConsumerHandle["Typed Consumer Handle"]
+    Create --> ConsumerHandle
+    Strict --> ConsumerHandle
+    Update --> ConsumerHandle
+    ConsumerHandle --> Pull["Pull Consumer Operations"]
+    ConsumerHandle --> Push["Push Consumer Operations"]

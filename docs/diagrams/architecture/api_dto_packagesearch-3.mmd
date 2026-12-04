@@ -1,0 +1,46 @@
+classDiagram
+    class PackageSearchResult {
+        +List~PackageSearchHit~ hits
+        +Integer total
+        +boolean hasMore
+    }
+    class PackageSearchHit {
+        +PackageSearchItem item
+        +String cursor
+    }
+    class PackageDetails {
+        +String id
+        +PackageManagerType packageManager
+        +String name
+        +String description
+        +String publisher
+        +String homepage
+        +String iconUrl
+        +String license
+        +String installCommand
+        +BrewPackageType packageType
+        +Integer popularity
+        +List~String~ tags
+        +List~PackageVersion~ versions
+    }
+    class PackageVersion {
+        +String version
+        +Instant releasedAt
+        +Boolean prerelease
+    }
+    class PackageManagerType {
+        <<enumeration>>
+        BREW
+        CHOCO
+        WINGET
+    }
+    class BrewPackageType {
+        <<enumeration>>
+        FORMULA
+        CASK
+    }
+    PackageSearchResult "1" o-- "many" PackageSearchHit
+    PackageDetails "1" o-- "many" PackageVersion
+    PackageDetails --> PackageManagerType
+    PackageDetails --> BrewPackageType
+    PackageSearchHit --> PackageSearchItem

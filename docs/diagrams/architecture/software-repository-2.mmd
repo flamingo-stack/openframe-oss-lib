@@ -1,0 +1,9 @@
+flowchart TD
+    Start["Connected Device Software"] --> Match["Match Tenant and Software Title"]
+    Match --> Sort["Sort by Machine ID"]
+    Sort --> Facet["Run Summary and Version Facets"]
+    Facet --> Summary["Collect Title Metadata"]
+    Facet --> Versions["Count Devices by Version"]
+    Summary --> Normalize["Remove Null and Blank Values"]
+    Versions --> Result["Build SoftwareTitleRollup"]
+    Normalize --> Result

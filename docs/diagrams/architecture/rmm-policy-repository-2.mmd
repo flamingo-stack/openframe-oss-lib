@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant Service as "RMM Service"
+    participant Repo as "RMM Repository"
+    participant Mongo as "MongoDB"
+    participant Agent as "RMM Agent"
+
+    Service->>Repo: Create queued or running execution leaves
+    Repo->>Mongo: Insert one leaf per machine
+    Service->>Agent: Dispatch script or package action
+    Agent-->>Service: Return execution result
+    Service->>Repo: Complete package state conditionally
+    Repo->>Mongo: Update only IN_PROGRESS state
+    Service->>Repo: Read execution or action summary
+    Repo->>Mongo: Aggregate per-machine leaves
+    Mongo-->>Repo: Return counts and reconciled status
+    Repo-->>Service: Return page or summary

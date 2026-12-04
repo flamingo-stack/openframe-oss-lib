@@ -1,0 +1,6 @@
+flowchart TD
+    Start["Receive vendor"] --> Source["Inspect supported fields"]
+    Source --> Match{{"Matching media found?"}}
+    Match -->|"No"| Empty["Return null or empty result"]
+    Match -->|"Yes"| Normalize["Normalize selected URL"]
+    Normalize --> Result["Return URL or grouped result"]

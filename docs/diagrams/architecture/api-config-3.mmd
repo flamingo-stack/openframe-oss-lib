@@ -1,0 +1,13 @@
+flowchart TD
+    Start["Application Startup"] --> Read["Read OAuth Client Properties"]
+    Read --> Lookup["Find Client by Client ID"]
+    Lookup --> Exists{{"Client Exists?"}}
+    Exists -->|"No"| Create["Create Client with Password and Refresh Token Grants"]
+    Exists -->|"Yes"| Compare["Compare Stored and Configured Secret"]
+    Compare --> Same{{"Secret Matches?"}}
+    Same -->|"Yes"| Noop["Log Existing Correct Configuration"]
+    Same -->|"No"| Update["Update Client Secret"]
+    Create --> Audit["Run Audited Persistence"]
+    Update --> Audit
+    Audit --> Complete["Initialization Complete"]
+    Noop --> Complete

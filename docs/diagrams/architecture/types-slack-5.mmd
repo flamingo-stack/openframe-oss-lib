@@ -1,0 +1,6 @@
+flowchart TD
+    Select["User selects a channel"] --> Validate["Validate channel identifier"]
+    Validate --> State["Call switchChannel"]
+    State --> Active["Update activeChannelId"]
+    Active --> Load["Load or filter channel messages"]
+    Load --> Render["Render selected channel"]

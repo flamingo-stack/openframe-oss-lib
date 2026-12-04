@@ -1,0 +1,7 @@
+flowchart TD
+    Guide["Guide Attachment Uploader"] --> Supabase["Supabase Signed URL"]
+    OpenFrame["OpenFrame Attachment Uploader"] --> Tenant["Tenant Presigned URL"]
+    Supabase --> Shared["Utils Put File With Progress"]
+    Tenant --> Shared
+    Shared --> Progress["Shared Progress and Cancellation Behavior"]
+    Shared --> Storage["Signed Storage PUT"]

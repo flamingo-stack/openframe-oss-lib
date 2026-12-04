@@ -267,6 +267,7 @@ export { IconTile } from './icon-tile';
 export { PolicyLink } from './policy-link';
 export type { DateRange } from 'react-day-picker';
 export { TitleBlock, TITLE_BLOCK_MIN_HEIGHT } from '../layout/title-block';
+export { PageTitle } from '../layout/page-picture';
 export type { TitleBlockProps } from '../layout/title-block';
 export type { SortableColumn, SortConfig, SortDirection } from './sort-column-item';
 export {

@@ -1,0 +1,8 @@
+flowchart LR
+    UI["Chat UI and Hooks"] --> Contracts["Chat Types Api"]
+    Contracts --> Http["Dialog, Message, Approval, and Settings API"]
+    Contracts --> Nats["NATS WebSocket Transport"]
+    Contracts --> JetStream["JetStream Ordered Consumer"]
+    Contracts --> Network["Network and Chunk Types"]
+    Contracts --> ChatTypes["Chat Domain Types"]
+    Contracts --> Reconnect["NATS Reconnect Contract"]

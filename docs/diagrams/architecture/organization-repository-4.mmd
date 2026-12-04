@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Store as "Organization store"
+    participant Spec as "OrganizationAggregateSpec"
+    participant Bus as "Publishing pipeline"
+    participant Projection as "OrganizationOnTicketsProjection"
+    participant Ticket as "TicketOrganizationView"
+
+    Store->>Spec: Provide Organization aggregate
+    Spec->>Spec: Map identity, name, default flag, and status
+    Spec->>Bus: Publish organizations event
+    Bus->>Projection: Apply organization projection
+    Projection->>Ticket: Reconcile ticket organization fields

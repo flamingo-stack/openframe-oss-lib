@@ -1,0 +1,6 @@
+flowchart TD
+    Start["Management Startup"] --> Definitions["Built-in Stream Definitions"]
+    Definitions --> Additional["Additional Stream Provider"]
+    Additional --> Save["Save or Update Streams"]
+    Save --> Cleanup["Delete Obsolete Streams"]
+    Cleanup --> Ready["NATS Event Topology Ready"]

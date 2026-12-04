@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Client as API Client
+    participant Boundary as Request Boundary
+    participant DTO as Api Dto Audit DTOs
+    participant Query as Audit Log Query Handler
+    participant Store as Audit Log Store
+
+    Client->>Boundary: Submit log filter and sort arguments
+    Boundary->>DTO: Construct LogFilterInput and LogSortInput
+    DTO->>Query: Provide typed query criteria
+    Query->>Query: Interpret dates, timestamps, dimensions, and ordering
+    Query->>Store: Execute audit-log query
+    Store-->>Query: Return matching records
+    Query-->>Boundary: Return ordered audit-log results
+    Boundary-->>Client: Serialize response

@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Host as Host surface
+    participant Resolver as Runtime resolver
+    participant Card as Card component
+    participant User as User
+    Host->>Resolver: Provide record reference
+    Resolver-->>Host: Return normalized data and route decisions
+    Host->>Card: Pass entity props and optional anchor props
+    Card-->>User: Render card content and affordances
+    User->>Card: Select linked or interactive card
+    Card-->>Host: Invoke supplied link or click callback

@@ -1,0 +1,8 @@
+flowchart TD
+    ToolRequest["Tool Request"] --> Review["Policy Review"]
+    Review --> Level["Approval Level"]
+    Level --> Approval["Approval Request"]
+    Approval -->|"approved"| Execute["Executing Tool"]
+    Execute --> Complete["Executed Tool"]
+    Approval -->|"rejected"| Refused["Refused Or Rejected Result"]
+    Complete --> Batch["Approval Batch Execution State"]

@@ -375,7 +375,12 @@ function DirectorySourcesGridCell({ sources }: { sources: readonly string[] | un
 export function getDeviceTableColumns<T extends DeviceRow = DeviceRow>(
   deviceFilters?: DeviceFilters | null,
   filtersPending?: boolean,
-  { directoryColumns = false, roomyDirectory = false, statusDisplay = 'lifecycle' }: DeviceDirectoryColumnOptions = {},
+  {
+    directoryColumns = false,
+    roomyDirectory = false,
+    statusDisplay = 'lifecycle',
+    statusOptions,
+  }: DeviceDirectoryColumnOptions = {},
 ): ColumnDef<T>[] {
   const {
     status: statusFilterOptions,
@@ -385,7 +390,7 @@ export function getDeviceTableColumns<T extends DeviceRow = DeviceRow>(
     organization: orgFilterOptions,
     user: userFilterOptions,
     sources: sourcesFilterOptions,
-  } = buildDeviceFilterOptions(deviceFilters, statusDisplay);
+  } = buildDeviceFilterOptions(deviceFilters, statusDisplay, statusOptions);
 
   const directory: ColumnDef<T>[] = directoryColumns
     ? [
@@ -397,6 +402,7 @@ export function getDeviceTableColumns<T extends DeviceRow = DeviceRow>(
           size: 200,
           meta: {
             label: 'User',
+            gridSecondLine: true,
             gridCell: ({ row }) => <DirectoryUserGridCell device={row.original} />,
             width: 'min-w-0 content-lg:w-[15%]',
             hideAt: 'lg',

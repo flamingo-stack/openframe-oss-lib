@@ -1,0 +1,18 @@
+sequenceDiagram
+    participant Consumer
+    participant Client
+    participant Fetch
+    participant Server
+
+    Consumer->>Client: createSseSubscription(options)
+    Client->>Fetch: GET with Accept text/event-stream
+    Fetch->>Server: Authenticated SSE request
+    Server-->>Fetch: HTTP stream
+    Fetch-->>Client: ReadableStream response body
+    Client-->>Consumer: status connecting, then open
+    Server-->>Client: status subscribed
+    Client-->>Consumer: connected true
+    Server-->>Client: event and data frames
+    Client-->>Consumer: onEvent(eventName, parsedData)
+    Server-->>Client: comment keepalive or data bytes
+    Client->>Client: Reset silence timer

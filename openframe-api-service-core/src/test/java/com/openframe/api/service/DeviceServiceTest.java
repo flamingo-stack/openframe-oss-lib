@@ -962,6 +962,53 @@ class DeviceServiceTest {
         assertThat(capturedFilter().getRestrictToMachineIds()).containsExactly("m1", "m2");
     }
 
+    @Test
+    void findDeviceIdsAmong_restrictedToTheMachines_hidingWhatTheDevicesListHides() {
+        // setup
+        DeviceService s = service();
+        when(machineRepository.findMachineIds(eq(TENANT_ID), machineQueryFilterCaptor.capture(), isNull()))
+                .thenReturn(List.of("m1"));
+
+        // execution
+        List<String> result = s.findDeviceIdsAmong(List.of("m1", "m2"), null, null);
+
+        // verifications
+        assertThat(result).containsExactly("m1");
+        MachineQueryFilter filter = machineQueryFilterCaptor.getValue();
+        assertThat(filter.getRestrictToMachineIds()).containsExactly("m1", "m2");
+        assertThat(filter.getStatuses()).isNull();
+        assertThat(filter.getExcludeStatuses()).isNull();
+    }
+
+    @Test
+    void findDeviceIdsAmong_customerFilterAndSearch_narrowTheQuery() {
+        // setup
+        DeviceService s = service();
+        DeviceFilterCriteria criteria = DeviceFilterCriteria.builder().organizationIds(List.of("org-a")).build();
+
+        // execution
+        s.findDeviceIdsAmong(List.of("m1"), criteria, "mac");
+
+        // verifications
+        verify(machineRepository).findMachineIds(eq(TENANT_ID), machineQueryFilterCaptor.capture(), eq("mac"));
+        MachineQueryFilter filter = machineQueryFilterCaptor.getValue();
+        assertThat(filter.getOrganizationIds()).containsExactly("org-a");
+        assertThat(filter.getRestrictToMachineIds()).containsExactly("m1");
+    }
+
+    @Test
+    void findDeviceIdsAmong_noMachines_restrictedToNoDevice() {
+        // setup
+        DeviceService s = service();
+
+        // execution
+        s.findDeviceIdsAmong(null, null, null);
+
+        // verifications
+        verify(machineRepository).findMachineIds(eq(TENANT_ID), machineQueryFilterCaptor.capture(), isNull());
+        assertThat(machineQueryFilterCaptor.getValue().getRestrictToMachineIds()).isEmpty();
+    }
+
     @ParameterizedTest
     @MethodSource("deviceSorts")
     void queryDevices_pageOneThenPageTwoThenBeforePageTwo_returnsPageOneAgain(String sortField, SortDirection direction) {
@@ -1251,8 +1298,8 @@ class DeviceServiceTest {
                         KeysetCursor.ofInstant("lastSeen", Sort.Direction.DESC, LAST_SEEN.plusSeconds(1), ROW_1),
                         KeysetCursor.ofInstant("lastSeen", Sort.Direction.DESC, LAST_SEEN.plusSeconds(2), ROW_2)),
                 arguments("status", SortDirection.DESC,
-                        new KeysetCursor("status", Sort.Direction.DESC, "5", ROW_1),
-                        new KeysetCursor("status", Sort.Direction.DESC, "2", ROW_2)),
+                        new KeysetCursor("status", Sort.Direction.DESC, "6", ROW_1),
+                        new KeysetCursor("status", Sort.Direction.DESC, "3", ROW_2)),
                 arguments("connectivity", SortDirection.DESC,
                         new KeysetCursor("connectivity", Sort.Direction.DESC, "1", ROW_1),
                         new KeysetCursor("connectivity", Sort.Direction.DESC, "0", ROW_2)),

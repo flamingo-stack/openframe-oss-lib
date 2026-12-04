@@ -10,6 +10,7 @@ import {
   getDocAncestorNodeIds,
   DEFAULT_FOLDER_INDEX_FILE,
   findFirstDocPath,
+  folderDocumentPath,
   rootDocumentPath,
 } from '../../utils/doc-tree-nav';
 import { contentFetch } from '../../utils/embed-content-fetch';
@@ -516,11 +517,11 @@ export function useDocumentTree(config: UseDocumentTreeConfig, initialPath?: str
       const node = findDocNodeByPath(selectedPath, structure);
 
       if (node && node.type === 'folder' && !node.hasReadme) {
-        // No-README folder has no body of its own — show its FIRST child doc
-        // (mirrors a README folder showing its README). selectedPath stays the
+        // No-README folder: show its own self-named document (`x/x.md`), else
+        // its FIRST child doc (mirrors a README folder showing its README). selectedPath stays the
         // folder, so the sidebar keeps it highlighted/expanded; the sidebar is
         // the directory browser, so we render NO separate in-page listing.
-        const firstDocPath = findFirstDocPath(node);
+        const firstDocPath = folderDocumentPath(node);
         if (!firstDocPath) {
           // Genuinely empty folder — nothing to fetch. The empty state itself
           // is DERIVED (see `isEmptyFolder` below); clearing content/error/

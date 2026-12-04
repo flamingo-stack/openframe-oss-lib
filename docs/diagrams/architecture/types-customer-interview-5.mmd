@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant Editor
+    participant Client
+    participant Store
+    participant AI
+    participant Viewer
+    Editor->>Client: Submit CreateCustomerInterviewData
+    Client->>Store: Create draft with platform associations
+    Store-->>Client: CustomerInterview with pending fields
+    Client->>AI: Start transcription, summary, and clip processing
+    AI-->>Store: Update independent AI statuses and outputs
+    Store-->>Client: Return enriched CustomerInterview
+    Editor->>Client: Review transcript, quotes, clips, and SEO fields
+    Client->>Store: UpdateCustomerInterviewData and complete record
+    Viewer->>Client: Request completed interview
+    Client-->>Viewer: Render media, summary, transcript, and metadata

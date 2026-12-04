@@ -1,0 +1,7 @@
+flowchart LR
+    Item["Assignment Item Type"] --> ItemMap["AssignmentNodeTypes.forItem"]
+    Target["Assignment Target Type"] --> TargetMap["AssignmentNodeTypes.forTarget"]
+    ItemMap --> ItemNode["Relay Item NodeType"]
+    TargetMap --> TargetNode["Relay Target NodeType"]
+    ItemNode --> Identifier["Relay Identifier Encoding"]
+    TargetNode --> Identifier

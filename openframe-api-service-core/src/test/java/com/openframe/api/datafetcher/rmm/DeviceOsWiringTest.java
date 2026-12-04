@@ -17,6 +17,7 @@ import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsPendingUpdateRepository;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsUpdateHistoryRepository;
+import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateRepository;
 import com.openframe.data.service.TenantIdProvider;
 import com.openframe.api.mapper.OsUpdatePolicyResponseMapper;
@@ -42,6 +43,7 @@ class DeviceOsWiringTest {
             .withBean(DeviceOsPendingUpdateRepository.class, () -> mock(DeviceOsPendingUpdateRepository.class))
             .withBean(OsUpdateRepository.class, () -> mock(OsUpdateRepository.class))
             .withBean(DeviceOsUpdateHistoryRepository.class, () -> mock(DeviceOsUpdateHistoryRepository.class))
+            .withBean(OsUpdateDeviceRepository.class, () -> mock(OsUpdateDeviceRepository.class))
             .withBean(DeviceService.class, () -> mock(DeviceService.class))
             .withBean(TenantIdProvider.class, () -> mock(TenantIdProvider.class))
             .withBean(OsUpdatePolicyRepository.class, () -> mock(OsUpdatePolicyRepository.class))
@@ -133,6 +135,7 @@ class DeviceOsWiringTest {
                 .hasBean("apiDeviceOsPendingUpdateService")
                 .hasBean("apiDeviceOsUpdateHistoryService")
                 .hasBean("apiOsUpdateService")
+                .hasBean("apiOsUpdateDeviceService")
                 .hasBean("apiCursorPageAssembler"));
     }
 }

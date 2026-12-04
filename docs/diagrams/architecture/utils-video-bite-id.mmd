@@ -1,0 +1,11 @@
+flowchart LR
+    Editor["Admin Editor"] --> Identity["Utils Video Bite Id"]
+    Ingest["Video Ingest"] --> Identity
+    Mux["Mux Reconciliation"] --> Identity
+    Identity --> Stamp["ensureBiteIds"]
+    Identity --> Match["matchBiteElement"]
+    Stamp --> Stored["Stored Video Bites"]
+    Match --> Merge["Merge Or Clobber Guard"]
+    Merge --> Stored
+    Identity --> Contract["BiteIdentity Contract"]
+    Contract --> Teaser["Video Teaser Data"]

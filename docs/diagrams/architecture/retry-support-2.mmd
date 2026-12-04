@@ -1,0 +1,6 @@
+flowchart TD
+    SpringRetry["Spring Retry APIs"] --> Listener["OptimisticLockingRetryListener"]
+    SpringDao["Spring DAO Exceptions"] --> Listener
+    SpringContext["Spring Component Scanning"] --> Listener
+    Lombok["Lombok Logging"] --> Listener
+    Listener --> LogBackend["Configured Logging Backend"]

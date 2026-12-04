@@ -1,0 +1,8 @@
+flowchart LR
+    Caller["Tenant Service"] --> Request["Tenant ID, Name, Website, Timestamp"]
+    Request --> Method["updateProfile()"]
+    Method --> Query["Match _id"]
+    Query --> Update["Set name, website, updatedAt"]
+    Update --> Store["MongoDB Tenant Document"]
+    Store --> Result["Updated Count"]
+    Result --> Caller

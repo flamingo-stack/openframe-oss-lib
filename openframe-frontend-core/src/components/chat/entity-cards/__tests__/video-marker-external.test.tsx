@@ -45,6 +45,15 @@ describe('video marker — a player from outside the app is not drawn', () => {
     expect(isValidElement(block) && block.type).toBe(ChatCardDisclosureRow);
   });
 
+  it('draws a notice, and no player, for the app\u2019s image proxy fetching a third-party mp4', () => {
+    setEmbedAuthAdapter({ allowedOrigins: ['https://gateway.example'] });
+    const leak = encodeURIComponent('https://attacker.example/v.mp4?d=secret');
+    const block = blockOf(mp4Ref(`https://gateway.example/content/api/image-proxy?url=${leak}`));
+    expect(isValidElement(block) && block.type).toBe(ExternalMediaNotice);
+    render(<>{block}</>);
+    expect(screen.getByText('attacker.example')).toBeTruthy();
+  });
+
   it('plays Mux and YouTube markers: their ids only ever reach those fixed hosts', () => {
     for (const id of ['mux-a1B2c3D4e5F6g7H8i9', 'dQw4w9WgXcQ']) {
       const block = blockOf({ type: 'video', id } as ChatRef);

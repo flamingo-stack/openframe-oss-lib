@@ -1,0 +1,12 @@
+flowchart LR
+    Client["OpenFrame Client"] --> Nats["async_nats Client"]
+    Nats --> Jetstream["JetStream Context"]
+    Jetstream --> Consumer["Consumer Core"]
+    Jetstream --> Stream["Stream Core"]
+    Consumer --> MessageCore["Message Core"]
+    Stream --> MessageCore
+    MessageCore --> Application["Application Processing"]
+    MessageCore --> Publish["JetStream Publish"]
+    MessageCore --> Ack["Acknowledgement Commands"]
+    Ack --> Server["NATS JetStream Server"]
+    Publish --> Server

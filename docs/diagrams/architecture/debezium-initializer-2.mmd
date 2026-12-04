@@ -1,0 +1,16 @@
+flowchart TD
+    Start["Application Ready"] --> DeleteCheck{{"Orphan deletion enabled?"}}
+    DeleteCheck -->|"No"| TenantCheck["Check tenant registration"]
+    DeleteCheck -->|"Yes"| ServiceCheck["Integrated Tool Service available?"]
+    ServiceCheck -->|"No"| TenantCheck
+    ServiceCheck -->|"Yes"| RegisteredCheck{{"Tenant registered?"}}
+    RegisteredCheck -->|"No"| TenantCheck
+    RegisteredCheck -->|"Yes"| Known["Collect known connector bases"]
+    Known --> Existing["List Kafka Connect connectors"]
+    Existing -->|"Empty or unavailable"| TenantCheck
+    Existing -->|"Present"| Prune["Delete orphaned and stale versions"]
+    Prune --> TenantCheck
+    TenantCheck -->|"No"| Stop["Skip initialization"]
+    TenantCheck -->|"Yes"| List["List existing connectors"]
+    List -->|"Present"| Stop
+    List -->|"Empty"| Create["Create connectors from tool specs"]

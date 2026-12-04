@@ -1,0 +1,11 @@
+flowchart TD
+    TaskPayload["Task custom fields"] --> FieldLookup["fieldOf: locate field by id"]
+    FieldLookup --> FieldValue["Read field value"]
+    FieldValue --> EmptyCheck{{"Value present?"}}
+    EmptyCheck -->|"No"| NoResult["Return null"]
+    EmptyCheck -->|"Yes"| OptionsLookup["optionsOf: read configured options"]
+    OptionsLookup --> IdLookup["Try option id lookup"]
+    IdLookup --> PositionLookup["Fallback to orderindex lookup"]
+    PositionLookup --> ResolvedOption["Return id and trimmed name"]
+    PositionLookup --> NoMatch["No matching option"]
+    NoMatch --> NoResult

@@ -1,0 +1,7 @@
+flowchart LR
+    Outer["Outer Media URL"] --> Inspect["Resolve and Inspect Path"]
+    Inspect --> Wrapped{{"App Fetcher with url or src?"}}
+    Wrapped -->|"Yes, up to three hops"| Inner["Inner Destination"]
+    Inner --> Inspect
+    Wrapped -->|"No"| Absolute["absoluteHttpUrl"]
+    Absolute --> Notice["Effective URL for Notice"]

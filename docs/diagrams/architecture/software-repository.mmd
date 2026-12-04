@@ -1,0 +1,10 @@
+flowchart LR
+    Service["RMM or API Service"] --> TitleQuery["SoftwareTitleQuery"]
+    TitleQuery --> Search["CustomSoftwareRepository"]
+    Search --> Software["Software Documents"]
+    Service --> Rollup["Device Software Aggregation Repository"]
+    Rollup --> DeviceSoftware["DeviceSoftware Documents"]
+    Software --> Mongo["MongoDB"]
+    DeviceSoftware --> Mongo
+    Mongo --> Page["Paginated Title Results"]
+    Mongo --> Summary["Title and CVE Rollups"]

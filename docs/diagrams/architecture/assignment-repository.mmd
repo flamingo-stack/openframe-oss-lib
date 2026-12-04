@@ -1,0 +1,7 @@
+flowchart LR
+    caller["Application Service"] --> contract["Custom Item Assignment Repository"]
+    contract --> implementation["Custom Item Assignment Repository Implementation"]
+    implementation --> tenant["Tenant Aware Mongo Template"]
+    tenant --> mongo["MongoDB Item Assignment Documents"]
+    implementation --> cursor["Keyset Cursor Support"]
+    cursor --> caller

@@ -1,0 +1,8 @@
+flowchart TD
+    Error["Throwable Raised"] --> Causes["Enumerate Throwable Cause Chain"]
+    Causes --> Cache["Weak-Key Caffeine Cache"]
+    Cache --> Mark["Failure Marked Recorded"]
+    Later["Later Failure Handling"] --> Lookup["Check Failure And Causes"]
+    Lookup --> Known{{"Already Recorded?"}}
+    Known -->|"Yes"| Avoid["Avoid Duplicate Handling"]
+    Known -->|"No"| Record["Record Failure And Mark It"]

@@ -1,0 +1,10 @@
+flowchart TD
+    Source["Profile and Content Data"] --> Gate["Visibility and Payload Selection"]
+    Gate --> Hydrated["EntityAuthor Payload"]
+    Hydrated --> ContentUI["Byline, Metadata, and Author Link"]
+    Gate --> PublicRecord["Public Author Record"]
+    PublicRecord --> ProfileMap["AuthorProfile Mapping"]
+    SocialRows["Ordered Social Link Rows"] --> LinkMap["AuthorSocialLink Mapping"]
+    LinkMap --> ProfileMap
+    ProfileMap --> AuthorPage["Author Detail Page"]
+    ProfileMap --> SocialPresentation["Social Link Presentation"]

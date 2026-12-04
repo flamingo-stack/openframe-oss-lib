@@ -1,0 +1,9 @@
+flowchart LR
+    ClientOps["Client Force Requests"] --> ClientTargets["machineIds"]
+    ToolAll["Force Tool Installation All"] --> ToolId["toolAgentId"]
+    ToolScoped["Tool Reinstallation and Update"] --> ToolTargets["machineIds"]
+    ToolScoped --> ToolId
+    ClientTargets --> ForceService["Force Operation Service"]
+    ToolTargets --> ForceService
+    ToolId --> ForceService
+    ForceService --> Execution["Client or Tool Execution"]

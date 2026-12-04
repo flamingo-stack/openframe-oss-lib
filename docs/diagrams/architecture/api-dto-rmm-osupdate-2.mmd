@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Client as "API Client"
+    participant Binding as "API Binding"
+    participant Input as "DTO Input Object"
+    participant Query as "RMM Query Layer"
+
+    Client->>Binding: Submit filter arguments
+    Binding->>Input: Construct with no-args constructor
+    Binding->>Input: Populate fields through setters
+    Binding->>Query: Pass populated filter
+    Query->>Input: Read criteria through getters
+    Query-->>Binding: Return filtered result
+    Binding-->>Client: Return API response

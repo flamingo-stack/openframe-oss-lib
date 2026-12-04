@@ -1,0 +1,9 @@
+flowchart TD
+    Start["Receive filter and search"] --> Base["Create empty MongoDB query"]
+    Base --> Status["Add status criterion"]
+    Status --> Optional["Add category, employee, contract, activity, and exclusion criteria"]
+    Optional --> SearchCheck{{"Search text present?"}}
+    SearchCheck -->|"Yes"| Search["Match name, organizationId, or category"]
+    SearchCheck -->|"No"| Combine["Combine criteria with logical AND"]
+    Search --> Combine
+    Combine --> Query["Return base query"]

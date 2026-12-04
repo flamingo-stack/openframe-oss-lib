@@ -1,0 +1,18 @@
+flowchart TD
+    Send["User Sends Message"] --> Optimistic["Push Optimistic Send"]
+    Optimistic --> StreamCheck{{"Stream Transport?"}}
+    StreamCheck -->|"yes"| OpenTurn["Open Stream Turn"]
+    StreamCheck -->|"no"| FirstPage{{"First Page Ready?"}}
+    FirstPage -->|"no"| WaitPage["Await History Page"]
+    WaitPage --> PageResult{{"Readable?"}}
+    PageResult -->|"no"| ConnectFailure["Fail Connection"]
+    PageResult -->|"yes"| Subscribe
+    FirstPage -->|"yes"| Subscribe{{"Tail Subscription Needed?"}}
+    Subscribe -->|"yes"| WaitSubscription["Await Subscription"]
+    Subscribe -->|"no"| Publish["Publish"]
+    WaitSubscription -->|"subscribed"| Publish
+    WaitSubscription -->|"timeout or left"| ConnectFailure
+    OpenTurn --> Chunks["Apply Stream Chunks"]
+    Publish --> Events["Process Echo and Answer Events"]
+    Chunks --> Finish["Finish or Abort Turn"]
+    Events --> Finish

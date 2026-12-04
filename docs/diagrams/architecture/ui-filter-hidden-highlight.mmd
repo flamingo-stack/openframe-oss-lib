@@ -1,0 +1,10 @@
+flowchart LR
+    Consumer["Feature Consumer"] --> Filters["Filtering and Selection"]
+    Consumer --> Presentation["Information Presentation"]
+    Consumer --> Interaction["Input and Interaction"]
+    Consumer --> Loading["Loading and Layout Stability"]
+    Filters --> Shared["Shared UI Primitives"]
+    Presentation --> Shared
+    Interaction --> Shared
+    Loading --> Shared
+    Shared --> Output["Accessible Responsive UI"]

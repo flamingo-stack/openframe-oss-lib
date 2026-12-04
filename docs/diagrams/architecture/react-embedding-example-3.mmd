@@ -1,0 +1,19 @@
+sequenceDiagram
+    participant Host as "Embedded host"
+    participant Provider as "AssistantRuntimeProvider"
+    participant Config as "Empty-state config"
+    participant Agent as "Admin agent endpoint"
+    participant Surface as "Shared ask surface"
+
+    Host->>Provider: Mount provider
+    Provider->>Config: Read configured identity
+    Config-->>Provider: Name and icon, or missing fields
+    alt Identity is incomplete
+        Provider->>Agent: Read agents with authenticated fetch
+        Agent-->>Provider: Agent list
+    else Identity is complete
+        Config-->>Provider: Use configured identity
+    end
+    Provider->>Surface: Provide runtime context
+    Surface->>Provider: Invoke open action
+    Provider-->>Host: Delegate to embed chat opener

@@ -1,0 +1,6 @@
+stateDiagram-v2
+    [*] --> Closed
+    Closed --> Open: open()
+    Open --> Closed: close()
+    Closed --> Open: toggle()
+    Open --> Closed: toggle()

@@ -1,0 +1,12 @@
+flowchart LR
+    Host["Host Application"] --> Contracts["Typed Component Contracts"]
+    Contracts --> Identity["Identity And Visuals"]
+    Contracts --> Interaction["Interaction Primitives"]
+    Contracts --> Surfaces["Surface Composition"]
+    Contracts --> DataState["Data State Presentation"]
+    Interaction --> Overlay["Popover And Menu Overlays"]
+    SurfaceTokens["ODS Tokens And Shared Utilities"] --> Identity
+    SurfaceTokens --> Interaction
+    SurfaceTokens --> Surfaces
+    SurfaceTokens --> DataState
+    Overlay --> SurfaceTokens

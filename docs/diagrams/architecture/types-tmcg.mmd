@@ -1,0 +1,8 @@
+flowchart LR
+    Api["TMCG API"] -->|"Collection or member payload"| Contracts["Types Tmcg Contracts"]
+    Contracts --> Hooks["Member Hooks"]
+    Contracts --> ApiClients["API Clients"]
+    Contracts --> Cards["Member Cards and Grids"]
+    Contracts --> Social["Social Links UI"]
+    Roles["Role Constants and Labels"] --> Cards
+    Roles --> Social

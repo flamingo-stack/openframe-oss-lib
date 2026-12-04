@@ -1,0 +1,8 @@
+flowchart LR
+    Entity["Video-enabled entity"] --> Fields["VideoProcessingFields"]
+    Fields --> Transcript["TranscriptWord and SpeakerMapping"]
+    Transcript --> Quotes["EntityQuote"]
+    Transcript --> Clips["VideoClip"]
+    Clips --> Teasers["VideoTeaser"]
+    Teasers --> Preview["Preview or featured surface"]
+    Fields --> Highlight["Highlight video fields"]

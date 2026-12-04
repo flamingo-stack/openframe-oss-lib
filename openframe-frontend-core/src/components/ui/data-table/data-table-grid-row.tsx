@@ -62,14 +62,25 @@ function DataTableGridRowSwitch<T>(props: DataTableGridRowProps<T>) {
   return <DataTableGridRowImpl {...props} row={props.row} />;
 }
 
-/** A grid row while it is read: the row's own boxes, a `text-h4` bar in every data cell. */
+/**
+ * A grid row while it is read: the row's own boxes, a `text-h4` bar in every data cell, and under it a `text-h6` bar
+ * in a column whose cells have a second line (`meta.gridSecondLine`), so it loads in the shape it loads into.
+ */
 function DataTableGridRowSkeleton({ layout, ...props }: { layout: GridLayout; [key: `data-${string}`]: unknown }) {
   return (
     // Decoration: the table's own status line says it is loading.
     <div aria-hidden="true" {...loadingItemProps(props)} className={GRID_ROW_CLASS}>
       {layout.columns.map(column => (
         <div key={column.id} className={gridCellClass(column, 'body')} style={gridCellStyle(column)}>
-          {column.kind === 'data' && <TextLineSkeleton type="h4" className="w-3/4" />}
+          {column.kind === 'data' &&
+            (column.secondLine ? (
+              <span className="flex min-w-0 flex-1 flex-col justify-center">
+                <TextLineSkeleton type="h4" className="w-3/4" />
+                <TextLineSkeleton type="h6" className="w-1/2" />
+              </span>
+            ) : (
+              <TextLineSkeleton type="h4" className="w-3/4" />
+            ))}
         </div>
       ))}
     </div>

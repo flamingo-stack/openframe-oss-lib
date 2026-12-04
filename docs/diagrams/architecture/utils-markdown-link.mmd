@@ -1,0 +1,8 @@
+flowchart LR
+    StoredContent["Stored Markdown Or HTML"] --> Parser["Utils Markdown Link"]
+    Editor["Markdown Editor"] --> Parser
+    Parser --> Fields["Markdown Link Fields"]
+    Fields --> Formatter["Link Formatter"]
+    Formatter --> EditedContent["Edited Link Content"]
+    Renderer["Link Renderer"] --> RelPolicy["Rendered rel Policy"]
+    RelPolicy --> Parser

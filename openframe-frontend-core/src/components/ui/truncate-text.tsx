@@ -116,13 +116,7 @@ export function TruncateText({
     >
       <span
         ref={ref}
-        className={cn(
-          VARIANT_CLASS[variant],
-          TONE_CLASS[tone],
-          mono && '[font-family:var(--font-family-heading)]',
-          clampClass,
-          className,
-        )}
+        className={cn(VARIANT_CLASS[variant], TONE_CLASS[tone], mono && 'font-mono', clampClass, className)}
       >
         {children}
       </span>

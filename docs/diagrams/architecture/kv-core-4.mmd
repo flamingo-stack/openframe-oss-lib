@@ -1,0 +1,10 @@
+flowchart TD
+    Start["Watch Request"] --> Policy{{"Delivery Policy"}}
+    Policy -->|"New"| Live["Only New Changes"]
+    Policy -->|"Last Per Subject"| Current["Latest Value Then Changes"]
+    Policy -->|"By Start Sequence"| Resume["Changes From Revision"]
+    Live --> Consumer["Ordered Push Consumer"]
+    Current --> Consumer
+    Resume --> Consumer
+    Consumer --> EntryStream["Watch Stream of Entry"]
+    EntryStream --> CurrentFlag["seen_current Marks Live Phase"]

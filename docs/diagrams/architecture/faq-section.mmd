@@ -1,0 +1,13 @@
+flowchart LR
+    HostPage["Host Page"] --> DocumentPage["FaqDocumentPage"]
+    HostEmbed["Embedded Host"] --> Section["FaqSection"]
+    DocumentPage --> Section
+    Section --> Runtime["Page Topic and Runtime Contexts"]
+    Section --> Fetch["FAQ Fetch or Initial Data"]
+    Fetch --> Grouping["Category Grouping"]
+    Grouping --> Accordion["Grouped Accordion List"]
+    Grouping --> Nav["Category Jump Navigation"]
+    Section --> Ask["FaqAskCard"]
+    Ask --> Assistant["Assistant Ask Prompts"]
+    Section --> Skeleton["FaqSectionSkeleton"]
+    Section --> Schema["FAQPage JSON-LD"]

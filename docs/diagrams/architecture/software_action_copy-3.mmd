@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant User as "User"
+    participant Form as "Software Form"
+    participant API as "Software Bundle API"
+    participant Device as "Target Device"
+
+    User->>Form: Select install or update mode
+    Form->>API: Submit software bundle
+    alt Immediate mode
+        API->>Device: Arm online dispatch
+        Device-->>API: Start now or on reconnect
+    else Scheduled mode
+        API->>Device: Create scheduled delivery
+        Device-->>API: Run at time or reconnect within seven days
+    end

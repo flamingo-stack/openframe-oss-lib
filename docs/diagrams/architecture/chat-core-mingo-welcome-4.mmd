@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant User
+    participant NavLink as "Runtime Link"
+    participant Runtime as "Chat Runtime"
+    participant Panel as "Chat Panel"
+    User->>NavLink: Activate destination
+    NavLink->>Runtime: Resolve target and platform
+    Runtime-->>NavLink: Same-tab or new-tab decision
+    NavLink->>Runtime: Execute navigation
+    alt Same-tab navigation
+        NavLink->>Panel: Close chat panel
+    else New-tab navigation
+        NavLink-->>User: Keep chat panel open
+    end

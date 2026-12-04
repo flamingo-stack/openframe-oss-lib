@@ -1,0 +1,7 @@
+flowchart LR
+    OidcService["OIDC Service Logic"] -->|"builds"| Configuration["OpenIDConfiguration"]
+    OidcService -->|"builds"| UserInfo["UserInfo"]
+    OidcService -->|"accepts or assembles"| UserRequest["UserInfoRequest"]
+    Configuration -->|"Jackson serialization"| DiscoveryJson["Discovery JSON"]
+    UserInfo -->|"Jackson serialization"| UserInfoJson["UserInfo JSON"]
+    UserRequest -->|"Java input object"| OidcService

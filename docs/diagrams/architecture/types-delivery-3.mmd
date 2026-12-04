@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Producer as Delivery API producer
+    participant Types as Types Delivery contract
+    participant Surface as Delivery UI surface
+    participant User as User
+    Producer->>Types: Assemble DeliveryItem values
+    Producer->>Types: Group items into completed and inProgress
+    Types-->>Surface: Provide DeliveryResponse
+    Surface->>Surface: Map task type to label and color
+    Surface->>Surface: Render status, lists, dates, and assignees
+    Surface-->>User: Display delivery information

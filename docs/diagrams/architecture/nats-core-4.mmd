@@ -1,0 +1,9 @@
+flowchart LR
+    Caller["Service Caller"] --> Verb["$SRV PING, INFO, or STATS"]
+    Verb --> Service["Service Instance"]
+    Service --> Endpoint["Queue Subscription Endpoint"]
+    Endpoint --> Request["Request Stream"]
+    Request --> Handler["Application Handler"]
+    Handler --> Response["Reply with payload and headers"]
+    Response --> Caller
+    Service --> Metrics["Endpoint Statistics"]

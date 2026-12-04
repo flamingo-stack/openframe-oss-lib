@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Service as "OpenFrame service"
+    participant Repo as "LokiLogEventRepository"
+    participant Client as "LokiClient"
+    participant Loki as "Loki gateway"
+
+    Service->>Repo: find(tenant, tool, timestamp, eventId)
+    Repo->>Repo: Quote all selector and filter values
+    Repo->>Client: queryRange(LogQL, narrow time window, tenant actor)
+    Client->>Loki: Query range request
+    Loki-->>Client: Streams and values
+    Client->>Client: Flatten, sort, and limit entries
+    Client-->>Repo: Ordered Loki entries
+    Repo->>Repo: Collect and validate all parts
+    Repo-->>Service: Event or empty result

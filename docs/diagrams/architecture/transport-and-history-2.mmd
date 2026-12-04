@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Engine as Chat Engine
+    participant Tail as Live Tail
+    participant Backend as Chat Backend
+    Engine->>Tail: enable subscription for dialog
+    Tail-->>Engine: onSubscribed
+    Engine->>Tail: publish text and options
+    Backend-->>Tail: answer event
+    Tail-->>Engine: onEvent payload and message type
+    Backend-->>Tail: completion or more events
+    Tail-->>Engine: onReplayComplete or onResync

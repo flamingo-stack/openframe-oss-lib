@@ -1,0 +1,6 @@
+sequenceDiagram
+    participant Producer as Assignment Producer
+    participant Dto as AssignedItemCount
+    participant Consumer as API Consumer
+    Producer->>Dto: Supply targetType and count
+    Dto-->>Consumer: Expose assignment count value

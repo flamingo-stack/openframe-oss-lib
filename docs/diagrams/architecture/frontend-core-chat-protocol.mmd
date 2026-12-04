@@ -1,0 +1,12 @@
+flowchart LR
+    Hub["Hub Contracts"] --> Stream["SSE UI Stream"]
+    Nats["NATS or GraphQL Events"] --> Decoder["Mingo Decoder"]
+    Stream --> ChunkReader["UI Chunk Decoder"]
+    Decoder --> ChunkReader
+    History["GraphQL History"] --> HistoryReader["Stored Row Reader"]
+    ChunkReader --> Reducer["Chunk Reducer"]
+    HistoryReader --> Reducer
+    Reducer --> Messages["Chat Messages"]
+    Messages --> Renderer["Chat UI"]
+    Files["Attachment Uploader"] --> Messages
+    Records["Record Links and Citations"] --> Messages

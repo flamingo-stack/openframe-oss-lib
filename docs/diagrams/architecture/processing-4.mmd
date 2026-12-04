@@ -1,0 +1,10 @@
+stateDiagram-v2
+    [*] --> Idle
+    Idle --> Active: start
+    Active --> Paused: pause
+    Paused --> Active: resume
+    Active --> Idle: stop
+    Paused --> Idle: stop
+    Active --> Idle: reset
+    Paused --> Idle: reset
+    Idle --> [*]

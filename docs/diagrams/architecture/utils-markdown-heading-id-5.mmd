@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Source as Markdown Source
+    participant Slugger as Slug Generator
+    participant Deduper as ID Deduper
+    participant Renderer as Renderer
+    Source->>Slugger: Read heading text
+    Slugger->>Deduper: Submit clean slug
+    alt First occurrence
+        Deduper-->>Renderer: Return bare slug
+    else Repeated occurrence
+        Deduper-->>Renderer: Return slug with numeric suffix
+    end
+    Renderer-->>Source: Emit anchor target

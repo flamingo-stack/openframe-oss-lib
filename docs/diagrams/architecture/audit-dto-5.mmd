@@ -1,0 +1,6 @@
+flowchart TD
+    Scan["Spring Component Scan"] --> Bean["IntegratedToolAgentChangeLogger Bean"]
+    Bean --> Registration["MongoDB Event Listener Registration"]
+    Save["IntegratedToolAgent Save"] --> Registration
+    Registration --> Callbacks["Before-Save or After-Save Callback"]
+    Callbacks --> Info["Info-Level Audit Log"]

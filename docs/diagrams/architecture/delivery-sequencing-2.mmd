@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Caller as Delivery Persistence
+    participant Repository as Sequence Repository
+    participant Support as Tenant Aware Support
+    participant Mongo as MongoDB
+    Caller->>Repository: Request next sequence value
+    Repository->>Support: Resolve current tenant
+    Support-->>Repository: Tenant identifier
+    Repository->>Mongo: Find and modify document by _id
+    Mongo->>Mongo: Increment value atomically
+    Mongo-->>Repository: Return updated document
+    Repository-->>Caller: Return sequence value

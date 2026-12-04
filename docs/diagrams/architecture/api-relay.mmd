@@ -1,0 +1,9 @@
+flowchart LR
+    Client["GraphQL Client"] --> Relay["Relay Node Identifier"]
+    Relay --> Loaders["ApiNodeLoaderConfiguration"]
+    Loaders --> Services["API Services and Repositories"]
+    Services --> Domain["Domain Objects and API Responses"]
+    Domain --> TargetResolver["AssignableTargetTypeResolver"]
+    TargetResolver --> GraphQL["Concrete GraphQL Type"]
+    Assignment["Assignment Item or Target"] --> TypeMap["AssignmentNodeTypes"]
+    TypeMap --> Relay

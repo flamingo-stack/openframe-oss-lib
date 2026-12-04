@@ -1,0 +1,12 @@
+flowchart LR
+    Consumers["OpenFrame Services"] --> Foundation["Core Foundation"]
+    Foundation --> Client["Client Compatibility"]
+    Foundation --> Email["Email Policy"]
+    Foundation --> Json["Jackson Compatibility"]
+    Foundation --> Ops["Operational Utilities"]
+    Foundation --> Validation["Tool Validation"]
+    Foundation --> Shared["Shared Constants and DTOs"]
+    Email --> External["Optional Disposable Domain Service"]
+    Json --> Spring["Spring Managed JsonMapper"]
+    Json --> Http["WebClient and RestClient Codecs"]
+    Ops --> Loki["Loki Agent Log Queries"]

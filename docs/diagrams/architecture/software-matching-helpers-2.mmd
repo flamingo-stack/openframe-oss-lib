@@ -1,0 +1,16 @@
+flowchart TD
+    App["Installed macOS Application"] --> Bundle["Read Bundle Identifier"]
+    Bundle --> Valid{{"Usable and eligible?"}}
+    Valid -->|"No"| NoMatch["No Package Match"]
+    Valid -->|"Yes"| Names["Normalize Display and File Names"]
+    Names --> Strong["Find Strong Name Casks"]
+    Names --> Weak["Find Weak Name Casks"]
+    Bundle --> Ids["Find Exact and Prefix ID Casks"]
+    Strong --> Agreement["Intersect ID and Name Evidence"]
+    Weak --> Agreement
+    Ids --> Agreement
+    Agreement -->|"Agreement exists"| Choose["Remove Variants and Rank"]
+    Agreement -->|"Exact ID only"| Shared["Require a Meaningful Shared Word"]
+    Shared -->|"No shared word"| NoMatch
+    Shared -->|"Shared word"| Choose
+    Choose --> Result["Exact or Ambiguous Package Match"]

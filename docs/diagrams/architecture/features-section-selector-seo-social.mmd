@@ -1,0 +1,11 @@
+flowchart LR
+    Consumer["Feature Screen or Content Editor"] --> Selector["SectionSelector"]
+    Consumer --> Choice["SelectButton"]
+    Consumer --> Seo["SEOEditorPreview"]
+    Consumer --> Social["SocialLinksManager"]
+    Selector --> Button["Shared Button and StatusBadge"]
+    Choice --> FieldUi["Shared Button, Tag, and Image"]
+    Seo --> SeoUi["Shared Field, Input, Textarea, Image, and AI Badges"]
+    Social --> SocialUi["Shared Select, Input, Button, and Social Icons"]
+    Seo --> Constants["SEO and Media Utilities"]
+    Social --> PlatformUtils["Social Platform Normalization"]

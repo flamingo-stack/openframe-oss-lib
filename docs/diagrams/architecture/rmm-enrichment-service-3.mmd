@@ -1,0 +1,21 @@
+sequenceDiagram
+    participant Message as Debezium Message
+    participant Service as Rmm Enrichment Service
+    participant Cache as Machine Id Cache Service
+    participant Result as Enriched Data
+    Message->>Service: Read agentId
+    Service->>Cache: Find machine by machineId
+    alt machine found
+        Cache-->>Service: Cached machine info
+        Service->>Result: Set machineId, hostname, nickname
+        Service->>Cache: Find organization by organizationId
+        alt organization found
+            Cache-->>Service: Cached organization info
+            Service->>Result: Set organizationId and organizationName
+        else organization missing
+            Cache-->>Service: No organization
+        end
+    else machine missing
+        Cache-->>Service: No machine
+        Service->>Service: Log warning and continue
+    end

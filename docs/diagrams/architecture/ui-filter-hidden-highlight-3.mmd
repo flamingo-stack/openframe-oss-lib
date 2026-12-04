@@ -1,0 +1,10 @@
+flowchart TD
+    Start["User activates a filter row"] --> Disabled{"Disabled?"}
+    Disabled -->|"Yes"| Ignore["Ignore activation"]
+    Disabled -->|"No"| Toggle["Compute next selected state"]
+    Toggle --> Multiple{"Multiple selection?"}
+    Multiple -->|"Yes"| Merge["Add or remove the identifier"]
+    Multiple -->|"No"| Replace["Replace selection with one identifier or empty"]
+    Merge --> Notify["Call onChange"]
+    Replace --> Notify
+    Notify --> End["Render updated selection"]

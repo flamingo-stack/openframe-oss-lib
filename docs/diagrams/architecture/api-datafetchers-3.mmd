@@ -1,0 +1,11 @@
+flowchart TD
+    Fetchers["Api Datafetchers"] --> GraphQL["DGS GraphQL Runtime"]
+    Fetchers --> Mappers["GraphQL Mappers and DTOs"]
+    Fetchers --> Services["API Service Layer"]
+    Fetchers --> RelaySupport["Relay and Node Support"]
+    Fetchers --> DataLoaders["API Dataloaders"]
+    Services --> Foundation["Core and Foundation Modules"]
+    Services --> Mongo["Mongo Data Modules"]
+    Services --> Analytics["Pinot and Loki Data Modules"]
+    Services --> Messaging["NATS and Event Modules"]
+    Fetchers --> Security["Security and Audit Modules"]

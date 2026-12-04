@@ -1,0 +1,11 @@
+flowchart TD
+    Drop["Files Dragged Over Composer"] --> Overlay["Drop Overlay"]
+    Select["File Picker or Drop"] --> Items["Attachment Items"]
+    Items --> Tray["Attachment Tray"]
+    Tray --> Tile["Attachment Tile"]
+    Tile --> Notes["Attachment Notes"]
+    Send["Sent Chat Message"] --> Sent["Message Attachments"]
+    Sent --> FileTiles["File Tiles"]
+    Sent --> ImageGrid["Image Thumbnail Grid"]
+    ImageGrid --> Gallery["Image Gallery Modal"]
+    FileTiles --> HostOpen["Host Open Callback"]

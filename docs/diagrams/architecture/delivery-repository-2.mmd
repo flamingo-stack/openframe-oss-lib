@@ -1,0 +1,15 @@
+stateDiagram-v2
+    [*] --> PENDING
+    PENDING --> PENDING: postpone or republish
+    PENDING --> ACKED: agent acknowledgement
+    PENDING --> DONE: completion for published dispatch
+    PENDING --> CANCELLED: cancellation
+    PENDING --> FAILED: terminal failure
+    ACKED --> DONE: completion
+    ACKED --> FAILED: terminal failure
+    PENDING --> PENDING: schedule rerun
+    PENDING --> PENDING: publish rerun
+    PENDING --> PENDING: replace payload
+    DONE --> [*]
+    CANCELLED --> [*]
+    FAILED --> [*]

@@ -1,0 +1,6 @@
+flowchart LR
+    Client["API Client"] -->|"Filter Criteria"| ApiLayer["API Service Layer"]
+    ApiLayer -->|"Deserialize or Construct"| ToolFilter["ToolFilterInput"]
+    ToolFilter -->|"Optional Criteria"| ToolService["Tool Query or Service Logic"]
+    ToolService -->|"Filtered Result"| ApiLayer
+    ApiLayer -->|"API Response"| Client

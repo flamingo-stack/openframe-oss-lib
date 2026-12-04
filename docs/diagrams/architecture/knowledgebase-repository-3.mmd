@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Caller as "Repository caller"
+    participant Repo as "Knowledgebase repository"
+    participant Query as "Spring Data query builder"
+    participant Mongo as "MongoDB"
+
+    Caller->>Repo: Request page or count
+    Repo->>Query: Build type, scope, search, and status criteria
+    Query->>Query: Add cursor position and composite predicates
+    Query->>Query: Apply collation, sort, and limit when needed
+    Query->>Mongo: Execute find or count
+    Mongo-->>Query: Documents or count
+    Query-->>Repo: Map result to KnowledgeBaseItem
+    Repo-->>Caller: Return page, count, or Optional item

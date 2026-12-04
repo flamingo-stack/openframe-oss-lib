@@ -1,0 +1,11 @@
+flowchart TD
+    Inputs["Controlled values and timing policy"] --> Derive["Derive time options and start error"]
+    Derive --> DateRules["Get earliest selectable day"]
+    DateRules --> DateField["Render date field"]
+    Derive --> TimeField["Render generated time choices"]
+    Inputs --> ZoneField["Render timezone choices"]
+    DateField --> Events["Emit change callbacks"]
+    TimeField --> Events
+    ZoneField --> Events
+    Events --> HostState["Host updates state"]
+    HostState --> Inputs

@@ -1,0 +1,5 @@
+flowchart LR
+    Label["Audience Label"] --> Lower["Lowercase"]
+    Lower --> Replace["Replace Non-alphanumeric Runs with Hyphens"]
+    Replace --> Trim["Trim Leading and Trailing Hyphens"]
+    Trim --> KeyResult["Audience Group Key or null"]

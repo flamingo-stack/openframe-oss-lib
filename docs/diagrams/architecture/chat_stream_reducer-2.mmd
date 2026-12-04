@@ -1,0 +1,25 @@
+flowchart TD
+    Options["Reducer Options"] --> Factory["createChatStreamReducer"]
+    Factory --> PublicApi["Chat Stream Reducer API"]
+    PublicApi --> ApplyPath["Apply Stream Entries"]
+    PublicApi --> CommandPath["Adapter Commands"]
+    PublicApi --> ProjectionPath["Cross-Side Projections"]
+    ApplyPath --> SeqGate["Sequence Gate"]
+    SeqGate --> DirectBarrier["Direct-Mode Barrier"]
+    DirectBarrier --> ChunkDispatch["Chunk Dispatch"]
+    ChunkDispatch --> ParticipantLogic["Participant Handling"]
+    ChunkDispatch --> TurnLogic["Turn Handling"]
+    ChunkDispatch --> MetadataLogic["Metadata and Usage"]
+    ChunkDispatch --> WireAccumulator["Wire Accumulator"]
+    CommandPath --> WireAccumulator
+    CommandPath --> OptimisticLogic["Optimistic Send and Echo Tracking"]
+    ProjectionPath --> ApprovalProjection["Approval Resolution"]
+    ProjectionPath --> ToolProjection["Existing Tool Row Merge"]
+    ParticipantLogic --> StateSnapshot["Cached State Snapshot"]
+    TurnLogic --> StateSnapshot
+    MetadataLogic --> StateSnapshot
+    WireAccumulator --> StateSnapshot
+    OptimisticLogic --> StateSnapshot
+    ApprovalProjection --> StateSnapshot
+    ToolProjection --> StateSnapshot
+    StateSnapshot --> Consumer["Dialog Store or Host"]

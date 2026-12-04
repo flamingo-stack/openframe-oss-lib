@@ -1,0 +1,11 @@
+flowchart TD
+    Start["Receive Log Query"] --> Filters["Apply Tenant, Date, Time, And Facet Filters"]
+    Filters --> SortCheck{"Sort Field Supported?"}
+    SortCheck -->|"No"| Error["Throw PinotQueryException"]
+    SortCheck -->|"Yes"| Direction["Resolve Fetch Direction"]
+    Direction --> Cursor{"Cursor Present?"}
+    Cursor -->|"No"| Order["Order By Sort Field And Tool Event ID"]
+    Cursor -->|"Yes"| Seek["Apply Keyset-After Predicate"]
+    Seek --> Order
+    Order --> Limit["Apply Page Limit"]
+    Limit --> Execute["Execute And Map Result Set"]

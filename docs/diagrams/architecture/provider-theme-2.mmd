@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant App as "Application Root"
+    participant Provider as "ThemeProvider"
+    participant Themes as "next-themes"
+    participant Document as "HTML Document"
+    participant Store as "localStorage"
+
+    App->>Provider: Render application children
+    Provider->>Themes: Apply ODS defaults and overrides
+    Themes->>Document: Set data-theme
+    Themes->>Store: Read or persist ods-theme
+    App->>Themes: Call useTheme or useThemeToggle
+    Themes->>Document: Update data-theme after selection
+    Themes->>Store: Persist light or dark preference

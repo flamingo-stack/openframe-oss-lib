@@ -1,0 +1,10 @@
+flowchart LR
+    ApiCaller["API Caller"] --> ApiLayer["API Controllers and Data Fetchers"]
+    ApiLayer --> Inputs["Invitation Input DTOs"]
+    Inputs --> Validation["Jakarta Validation and Domain Mapping"]
+    Validation --> InvitationService["Invitation Service Layer"]
+    InvitationService --> Persistence["Invitation Persistence"]
+    InvitationService --> Delivery["Invitation Delivery"]
+    InvitationService --> Outputs["Invitation Response DTOs"]
+    Outputs --> ApiLayer
+    ApiLayer --> ApiCaller

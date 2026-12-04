@@ -1,0 +1,9 @@
+flowchart LR
+    DebeziumEvent["Debezium RMM Event"] --> Deserializer["Event Deserializer"]
+    Deserializer --> Message["Deserialized Debezium Message"]
+    Message --> Selector["Enrichment Service Selector"]
+    Selector --> RmmService["Rmm Enrichment Service"]
+    RmmService --> EnrichedData["Integrated Tool Enriched Data"]
+    EnrichedData --> Handlers["Stream Handlers"]
+    Message --> Handlers
+    Handlers --> Destinations["Event Destinations"]

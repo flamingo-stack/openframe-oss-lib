@@ -1,0 +1,10 @@
+flowchart TD
+    Addressing["Context Addressing"] --> Standard["Standard Server"]
+    Addressing --> Named["Named JetStream Domain"]
+    Addressing --> Custom["Custom API Prefix"]
+    Standard --> StandardApi["Default JetStream API Subjects"]
+    Named --> DomainApi["Domain-Resolved API Subjects"]
+    Custom --> CustomApi["Caller-Supplied API Subjects"]
+    StandardApi --> Operations["Stream, Consumer, Publish, KV, and Object Operations"]
+    DomainApi --> Operations
+    CustomApi --> Operations

@@ -3,6 +3,7 @@ package com.openframe.stream.handler.software;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.openframe.data.document.device.DeviceStatus;
+import com.openframe.data.document.device.DeviceWipeState;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.stream.handler.software.FleetHostResolver.FleetHostRef;
@@ -29,7 +30,13 @@ public class MachineFleetMembership {
             .build();
 
     public boolean isInFleet(FleetHostRef host) {
-        return inFleetByHost.get(host, this::lookUp);
+        return inFleetByHost.get(host, this::lookUp) && !isWiped(host);
+    }
+
+    private boolean isWiped(FleetHostRef host) {
+        String tenantId = host.tenantId();
+        String machineId = host.machineId();
+        return machineRepository.existsByTenantIdAndMachineIdAndWipeState(tenantId, machineId, DeviceWipeState.WIPED);
     }
 
     private Boolean lookUp(FleetHostRef host) {

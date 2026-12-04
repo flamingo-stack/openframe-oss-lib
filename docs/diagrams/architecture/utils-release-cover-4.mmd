@@ -1,0 +1,8 @@
+flowchart TD
+    ReleaseData["Product Release Data"] --> Input["ReleaseCoverSource"]
+    Input --> Resolve["resolveReleaseCover"]
+    Resolve --> Cover["cover"]
+    Resolve --> VideoFlag["hasVideoCover"]
+    Cover --> Image["Card Image"]
+    Cover --> Fallback["Entity Placeholder when null"]
+    VideoFlag --> Overlay["Play Overlay when true"]

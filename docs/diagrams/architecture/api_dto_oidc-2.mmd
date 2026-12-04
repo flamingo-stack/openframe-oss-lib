@@ -1,0 +1,32 @@
+classDiagram
+    class OpenIDConfiguration {
+        +String issuer
+        +String authorizationEndpoint
+        +String tokenEndpoint
+        +String userinfoEndpoint
+        +String jwksUri
+        +List~String~ responseTypesSupported
+        +List~String~ subjectTypesSupported
+        +List~String~ idTokenSigningAlgValuesSupported
+        +List~String~ scopesSupported
+        +List~String~ tokenEndpointAuthMethodsSupported
+        +List~String~ claimsSupported
+    }
+    class UserInfoRequest {
+        +String userId
+        +String email
+        +String firstName
+        +String lastName
+    }
+    class UserInfo {
+        +String sub
+        +String name
+        +String email
+        +String givenName
+        +String familyName
+        +Boolean emailVerified
+        +String error
+        +String errorDescription
+    }
+    UserInfoRequest ..> UserInfo : supplies user attributes
+    OpenIDConfiguration ..> UserInfo : describes provider capability

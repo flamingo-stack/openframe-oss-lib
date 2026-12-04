@@ -4,6 +4,7 @@ import com.openframe.client.metrics.DeviceOsReportMetrics;
 import com.openframe.client.service.rmm.osupdate.parser.DeviceOsReportParser;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.Machine;
+import com.openframe.data.document.rmm.osupdate.DeviceOsPendingUpdate;
 import com.openframe.data.document.rmm.osupdate.DeviceOsUpdateHistoryEntry;
 import com.openframe.data.repository.device.MachineRepository;
 import lombok.RequiredArgsConstructor;
@@ -25,6 +26,7 @@ public class DeviceOsReportFacade {
     private final DeviceOsStateService deviceOsStateService;
     private final OsUpdateService osUpdateService;
     private final DeviceOsPendingUpdateService deviceOsPendingUpdateService;
+    private final OsUpdateDeviceService osUpdateDeviceService;
     private final DeviceOsUpdateHistoryService deviceOsUpdateHistoryService;
     private final DeviceOsUpdateHistoryLogService deviceOsUpdateHistoryLogService;
     private final DeviceOsReportMetrics deviceOsReportMetrics;
@@ -55,10 +57,9 @@ public class DeviceOsReportFacade {
             return DeviceOsReportOutcome.IGNORED_OLDER;
         }
 
-        if (deviceOsReport.isPendingUpdatesReadable()) {
-            osUpdateService.saveReported(deviceOsReport.getOsUpdates());
-            deviceOsPendingUpdateService.replacePendingUpdates(machine, deviceOsReport.getPendingUpdates());
-        }
+        List<DeviceOsPendingUpdate> pendingUpdates = replaceOrKeepPendingUpdates(machine, deviceOsReport);
+        osUpdateDeviceService.replaceOsUpdateDevices(
+                machine, deviceOsReport.getDeviceOsState(), pendingUpdates, deviceOsReport.getHistoryEntries());
 
         List<DeviceOsUpdateHistoryEntry> newHistoryEntries =
                 deviceOsUpdateHistoryService.saveMissing(machine, deviceOsReport.getHistoryEntries());
@@ -66,5 +67,15 @@ public class DeviceOsReportFacade {
 
         deviceOsReportMetrics.recordApplied(deviceOsReport);
         return DeviceOsReportOutcome.APPLIED;
+    }
+
+    // The device could not read its updates = its stored pending updates stay as they are.
+    private List<DeviceOsPendingUpdate> replaceOrKeepPendingUpdates(Machine machine, DeviceOsReport deviceOsReport) {
+        if (!deviceOsReport.isPendingUpdatesReadable()) {
+            return deviceOsPendingUpdateService.listPendingUpdates(machine);
+        }
+        osUpdateService.saveReported(deviceOsReport.getOsUpdates());
+        return deviceOsPendingUpdateService.replacePendingUpdates(
+                machine, deviceOsReport.getPendingUpdates(), deviceOsReport.getHistoryEntries());
     }
 }

@@ -1,0 +1,12 @@
+flowchart LR
+    Authoring["Interview authoring"] --> Contract["Types Customer Interview"]
+    Contract --> Create["CreateCustomerInterviewData"]
+    Contract --> Record["CustomerInterview"]
+    Contract --> Filters["CustomerInterviewFilters"]
+    Record --> Video["Video processing types"]
+    Record --> Platform["PlatformRecord and EntityPlatformAssoc"]
+    Record --> Identity["UserProfile and MSP"]
+    Record --> CaseStudy["CaseStudy"]
+    Create --> Api["Frontend API or data-access layer"]
+    Record --> Presentation["Interview detail and public content views"]
+    Filters --> Listing["Interview list queries"]

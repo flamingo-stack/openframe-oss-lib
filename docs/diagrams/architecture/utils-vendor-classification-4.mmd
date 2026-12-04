@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant Data as Vendor Data
+    participant UI as Frontend Component
+    participant Utils as Utils Vendor Classification
+    participant Icons as Shared Icon Resolver
+    Data->>UI: Provide raw classification string
+    UI->>Utils: Call vendorClassificationCopy(value)
+    alt Curated value
+        Utils-->>UI: Return label, description, group, and icon metadata
+        UI->>Icons: Resolve configured icon name
+        Icons-->>UI: Return icon definition
+        UI-->>UI: Render curated tag, filter, or tooltip
+    else Unknown or empty value
+        Utils-->>UI: Return undefined
+        UI-->>UI: Render title-case fallback or omit optional enrichment
+    end

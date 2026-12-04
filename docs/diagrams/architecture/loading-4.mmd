@@ -1,0 +1,11 @@
+flowchart LR
+    Props["Component props"] --> Dimensions["Width, height, variant"]
+    Props --> Semantics["Label and announcement options"]
+    Props --> Responsive["Text type and line counts"]
+    Dimensions --> Classes["Shared class composition"]
+    Classes --> Surface["ODS skeleton surface"]
+    Semantics --> A11y["aria-busy, status, aria-hidden"]
+    Responsive --> TextShape["Line-height-preserving shape"]
+    Surface --> Visual["Rendered placeholder"]
+    A11y --> Assistive["Assistive technology output"]
+    TextShape --> Visual

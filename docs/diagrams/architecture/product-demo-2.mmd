@@ -1,0 +1,8 @@
+flowchart LR
+    HostMedia["Host Portraits And Logos"] --> Provider["Product Demo Cast Provider"]
+    Provider --> Resolver["Resolve Product Demo Cast"]
+    Defaults["Canonical Demo People And Organizations"] --> Resolver
+    Resolver --> Person["Resolved Person"]
+    Resolver --> Organization["Resolved Organization"]
+    Person --> Fallback["Avatar Or Initials"]
+    Organization --> Fallback

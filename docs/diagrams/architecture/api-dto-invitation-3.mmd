@@ -1,0 +1,11 @@
+flowchart TD
+    Create["CreateInvitationRequest"] --> Role["Role"]
+    Filter["InvitationFilterInput"] --> Status["InvitationStatus"]
+    Filter --> UserRole["UserRole"]
+    Id["InvitationIdInput"] --> Validation["Jakarta Validation"]
+    Update["UpdateInvitationStatusRequest"] --> Status
+    Page["InvitationPageResponse"] --> PageResponse["PageResponse of InvitationResponse"]
+    Payload["InviteUsersPayload"] --> Edge["GenericEdge of InvitationResponse"]
+    Payload --> Error["MutationError"]
+    Response["InvitationResponse"] --> Role
+    Response --> Status

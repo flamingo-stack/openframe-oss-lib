@@ -1,0 +1,14 @@
+classDiagram
+    class Response~T~ {
+        <<enum>>
+        Ok(T)
+        Err(Error)
+    }
+    class Error {
+        <<JetStream protocol error>>
+    }
+    class Deserialize {
+        <<Serde trait>>
+    }
+    Response~T~ ..> Error : stores in Err
+    Response~T~ ..> Deserialize : derives

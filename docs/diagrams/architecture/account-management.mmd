@@ -1,0 +1,7 @@
+flowchart LR
+    Server["NATS JetStream Server"] -->|"Account response payload"| Client["async_nats Client"]
+    Client -->|"Deserialization"| Account["Account Management"]
+    Account --> Context["JetStream Context"]
+    Context --> OpenFrame["OpenFrame Client"]
+    Account --> Usage["Usage and quota inspection"]
+    Account --> Telemetry["Request telemetry"]

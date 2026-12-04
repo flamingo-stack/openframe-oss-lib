@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant User
+    participant Panel as Tracking Panel
+    participant Host as Time Tracker Host
+    participant Clock as Tracker Clock
+    User->>Panel: Select Start
+    Panel->>Host: onStart()
+    Host-->>Panel: status tracking, runningSince
+    Panel->>Clock: Read timing inputs
+    Clock-->>Panel: Update elapsed label locally
+    User->>Panel: Select Pause
+    Panel->>Host: onPause()
+    Host-->>Panel: status paused, accumulatedMs
+    Panel->>Clock: Read paused timing inputs
+    Clock-->>Panel: Hold elapsed label

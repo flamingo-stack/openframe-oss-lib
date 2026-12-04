@@ -1,0 +1,8 @@
+flowchart LR
+    Request["API Notification Request"] --> Filter["NotificationFilterInput"]
+    Filter --> Fetcher["Notification Data Fetcher"]
+    Fetcher --> Repository["Notification Data Access"]
+    Repository --> Result["Notification Results"]
+    Category["NotificationCategory"] --> Filter
+    Severity["NotificationSeverity"] --> Filter
+    Entity["NotificationEntityFilterInput"] --> Filter

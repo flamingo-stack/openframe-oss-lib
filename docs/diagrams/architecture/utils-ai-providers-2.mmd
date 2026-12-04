@@ -1,0 +1,19 @@
+flowchart TD
+    Start["Receive provider key and optional stated metadata"] --> Label["Resolve label"]
+    Start --> Icon["Resolve icon"]
+    Label --> LabelStated{{"Stated label available?"}}
+    LabelStated -->|"Yes"| LabelResult["Use stated label"]
+    LabelStated -->|"No"| LabelKnown{{"Known catalog entry?"}}
+    LabelKnown -->|"Yes"| LabelCatalog["Use catalog label"]
+    LabelKnown -->|"No"| LabelFallback["Title-case key words"]
+    Icon --> IconStated{{"Stated icon available?"}}
+    IconStated -->|"Yes"| IconResult["Use stated icon"]
+    IconStated -->|"No"| IconKnown{{"Known catalog entry?"}}
+    IconKnown -->|"Yes"| IconCatalog["Use catalog icon"]
+    IconKnown -->|"No"| IconFallback["Use key-based logo name"]
+    LabelResult --> Result["Return AiProvider"]
+    LabelCatalog --> Result
+    LabelFallback --> Result
+    IconResult --> Result
+    IconCatalog --> Result
+    IconFallback --> Result

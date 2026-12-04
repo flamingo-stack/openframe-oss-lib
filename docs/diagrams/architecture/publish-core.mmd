@@ -1,0 +1,7 @@
+flowchart LR
+    Client["OpenFrame Client"] --> Context["JetStream Context"]
+    Context --> Message["Publish Message"]
+    Message --> Server["NATS JetStream Server"]
+    Server --> AckPayload["Publish Acknowledgment Payload"]
+    AckPayload --> PublishAck["PublishAck"]
+    PublishAck --> Consumer["Application Result Handling"]

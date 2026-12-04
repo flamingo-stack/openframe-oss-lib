@@ -59,6 +59,8 @@ use crate::models::{
 use crate::platform::DirectoryManager;
 use crate::platform::DmgExtractor;
 use crate::services::agent_configuration_service::AgentConfigurationService;
+#[cfg(any(target_os = "macos", windows))]
+use crate::services::chat_channel_service::ChatChannelService;
 use crate::services::deactivation_service::DeactivationService;
 use crate::services::delivery_results::DeliveryResults;
 use crate::services::device_data_fetcher::DeviceDataFetcher;
@@ -226,6 +228,8 @@ pub struct Client {
     log_key_service: Arc<LogKeyService>,
     remote_access_mode_service: Arc<RemoteAccessModeService>,
     deactivation_service: Arc<DeactivationService>,
+    #[cfg(any(target_os = "macos", windows))]
+    chat_channel_service: ChatChannelService,
 }
 
 impl Client {
@@ -233,7 +237,8 @@ impl Client {
         let config = Arc::new(RwLock::new(ClientConfiguration::default()));
 
         // Check if in development mode
-        let directory_manager = if std::env::var("OPENFRAME_DEV_MODE").is_ok() {
+        let dev_mode = std::env::var("OPENFRAME_DEV_MODE").is_ok();
+        let directory_manager = if dev_mode {
             info!("Client running in development mode, using user directories");
             DirectoryManager::for_development()
         } else {
@@ -370,6 +375,15 @@ impl Client {
         // Initialize installed tools service
         let installed_tools_service = InstalledToolsService::new(directory_manager.clone())
             .context("Failed to initialize installed tools service")?;
+
+        #[cfg(any(target_os = "macos", windows))]
+        let chat_channel_service = ChatChannelService::new(
+            config_service.clone(),
+            initial_configuration_service.clone(),
+            installed_tools_service.clone(),
+            directory_manager.clone(),
+            dev_mode,
+        );
 
         // Initialize NATS message publisher
         let nats_message_publisher = NatsMessagePublisher::new(nats_connection_manager.clone());
@@ -774,6 +788,8 @@ impl Client {
             log_key_service,
             remote_access_mode_service,
             deactivation_service,
+            #[cfg(any(target_os = "macos", windows))]
+            chat_channel_service,
         })
     }
 
@@ -783,6 +799,10 @@ impl Client {
         // Deactivation supervisor, started first so its commands drain even if the startup auth below blocks.
         self.deactivation_service
             .start(self.tool_run_manager.clone());
+
+        #[cfg(any(target_os = "macos", windows))]
+        self.chat_channel_service.start();
+        crate::platform::system_service::restore_saved_failure_actions().await;
 
         if let Err(e) = self
             .openframe_client_info_service

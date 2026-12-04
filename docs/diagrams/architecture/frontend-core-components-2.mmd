@@ -1,0 +1,33 @@
+flowchart TD
+    Components["Frontend Core Components"] --> ChatCore["Chat Core"]
+    Components --> FeatureAreas["Feature Areas"]
+    Components --> NavigationCore["Navigation Core"]
+    Components --> UiAreas["UI Areas"]
+    Components --> ContentAreas["Content and Media"]
+    Components --> SharedPrimitives["Shared Primitives"]
+
+    ChatCore --> ChatEngine["Chat Engine and Transport"]
+    ChatCore --> ChatCards["Chat Entity Cards"]
+    ChatCore --> ChatTypes["Chat Types"]
+    ChatCore --> ChatUtils["Chat Utilities"]
+
+    FeatureAreas --> Devices["Devices"]
+    FeatureAreas --> Scripts["Scripts"]
+    FeatureAreas --> Software["Software"]
+    FeatureAreas --> Policies["Policies"]
+    FeatureAreas --> Tickets["Tickets and Conversations"]
+
+    UiAreas --> DataTable["Data Table"]
+    UiAreas --> Markdown["Markdown"]
+    UiAreas --> DateDeviceFile["Date, Device, and File UI"]
+    UiAreas --> QueryResponsive["Query and Responsive UI"]
+
+    ContentAreas --> Docs["Documentation"]
+    ContentAreas --> Embeds["Embeds"]
+    ContentAreas --> Video["Video and Transcription"]
+    ContentAreas --> Related["Related Content"]
+
+    SharedPrimitives --> Forms["Forms and Inputs"]
+    SharedPrimitives --> Loading["Loading and Empty States"]
+    SharedPrimitives --> Media["Media and Icons"]
+    SharedPrimitives --> Theme["Theme and Providers"]

@@ -56,7 +56,9 @@ export const IDLE_DEVICES_TOOLBAR: DevicesFilterToolbarProps = {
 export interface DevicesPanelViewProps<T extends DeviceRow = DeviceRow> {
   /** Page title shown in the PageLayout header. */
   title?: string;
-  /** Back button rendered above the title (e.g. on the archive page). */
+  /** The line under the title (e.g. what the Trash holds). */
+  subtitle?: string;
+  /** Back button rendered above the title (e.g. on the Trash page). */
   backButton?: { label?: string; onClick: () => void };
   /** The PageLayout wrapper's className, already resolved by the caller. */
   className?: string;
@@ -107,6 +109,8 @@ export interface DevicesPanelViewProps<T extends DeviceRow = DeviceRow> {
   hideColumns?: string[];
   /** Filter keys to drop from the funnels and the grid row; the column itself stays. */
   hideFilters?: string[];
+  /** The statuses the status filter offers. Default `DEFAULT_VISIBLE_STATUSES`; the Trash's `TRASH_STATUSES`. */
+  statusOptions?: readonly string[];
   /** Adds the USER and SOURCES columns and funnels, for a tenant with directories. Default: neither. */
   directoryColumns?: boolean;
   /**
@@ -231,6 +235,7 @@ function DevicesTilesBody<T extends DeviceRow>({
  */
 export function DevicesPanelView<T extends DeviceRow = DeviceRow>({
   title = 'Devices',
+  subtitle,
   backButton,
   className = '',
   headerSlot,
@@ -252,6 +257,7 @@ export function DevicesPanelView<T extends DeviceRow = DeviceRow>({
   actionsColumn,
   hideColumns,
   hideFilters,
+  statusOptions,
   tableLayout,
   tableMaxHeight,
   tableSettings,
@@ -280,7 +286,7 @@ export function DevicesPanelView<T extends DeviceRow = DeviceRow>({
   const metaRow = metaRowGiven && { ...metaRowGiven, loading: !!metaRowGiven.loading || isNarrowing };
   const gridColumns =
     filterColumns ??
-    getDeviceFilterColumns(deviceFilters, { directoryColumns, statusDisplay }).filter(
+    getDeviceFilterColumns(deviceFilters, { directoryColumns, statusDisplay, statusOptions }).filter(
       column => !hideFilters?.includes(column.key),
     );
 
@@ -318,6 +324,7 @@ export function DevicesPanelView<T extends DeviceRow = DeviceRow>({
           tableSettings={tableSettings}
           directoryColumns={directoryColumns}
           disableColumnFilters={hideFilters}
+          statusOptions={statusOptions}
           totalCount={loading ? undefined : totalCount}
           metaRow={metaRow}
           footerSlot={
@@ -349,6 +356,7 @@ export function DevicesPanelView<T extends DeviceRow = DeviceRow>({
   return (
     <PageLayout
       title={title}
+      subtitle={subtitle}
       backButton={backButton}
       showHeader={!headerSlot}
       actionsVariant="icon-buttons"

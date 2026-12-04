@@ -1,0 +1,7 @@
+flowchart LR
+    Live["Live Reducer"] --> Capture["Capture State Before Drop"]
+    Capture --> Parked["Evicted Reducer State"]
+    Parked --> Callback["onEvict Callback"]
+    Callback --> Recreate["Create Fresh Reducer"]
+    Recreate --> Restore["initializeWithState"]
+    Restore --> Resumed["Reducer Resumes With Cursor And Dedupe State"]

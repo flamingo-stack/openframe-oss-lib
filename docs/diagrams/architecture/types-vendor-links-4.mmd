@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Client as Data Client
+    participant Adapter as Vendor Adapter
+    participant Registry as Display Registry
+    participant View as Vendor View
+    Client->>Adapter: Receive VendorWithLinks
+    Adapter->>Adapter: Prefer normalized vendor_links
+    Adapter->>Adapter: Convert legacy fields when needed
+    Adapter->>Registry: Resolve LinkDisplayConfig
+    Registry-->>Adapter: Return icon, label, color, priority
+    Adapter->>View: Provide display-ready link data
+    View->>View: Sort and render destinations

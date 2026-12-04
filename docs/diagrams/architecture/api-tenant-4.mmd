@@ -1,0 +1,6 @@
+flowchart TD
+    Spring["Spring Web Request Context"] --> RequestContext["RequestContextHolder"]
+    RequestContext --> ServletAttributes["ServletRequestAttributes"]
+    ServletAttributes --> Provider["GatewayTenantDomainProvider"]
+    Provider --> Interface["RequestTenantDomainProvider"]
+    Interface --> Consumers["Tenant Resolution Consumers"]

@@ -1,0 +1,6 @@
+flowchart LR
+    SourceMarkdown["Markdown source"] --> MarkdownToPlain["Utils Markdown To Plain"]
+    MarkdownToPlain --> ArticleEcho["Article body echo"]
+    MarkdownToPlain --> ChatPreview["Chat card preview"]
+    MarkdownToPlain --> OgSnippet["Open Graph snippet"]
+    Renderer["Frontend Markdown renderer"] -.->|"same parsing and HTML semantics"| MarkdownToPlain

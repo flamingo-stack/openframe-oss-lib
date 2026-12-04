@@ -1,0 +1,7 @@
+flowchart TD
+    Input["Host Cast And Screen Key"] --> Context["Cast Context"]
+    Context --> Resolved["Resolved Cast"]
+    Resolved --> Builder["Fixture Builder"]
+    Builder --> Props["Feature Props"]
+    Props --> ScreenView["Product-Native Screen View"]
+    ScreenView --> Shell["Framed Demo Presentation"]

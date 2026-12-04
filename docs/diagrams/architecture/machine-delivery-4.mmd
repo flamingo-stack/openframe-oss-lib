@@ -1,0 +1,12 @@
+flowchart LR
+    Clock["Scheduled clocks"] --> Regular["Regular sweep"]
+    Clock --> Fast["Fast sweep"]
+    Clock --> Rollout["Rollout pass"]
+    Regular --> Retry["Retry pending"]
+    Regular --> Watchdog["Reap acknowledged or stalled work"]
+    Fast --> FastRetry["Retry fast-sweep types"]
+    Rollout --> Advance["Advance rollout"]
+    Retry --> Metrics["Delivery metrics"]
+    Watchdog --> Metrics
+    FastRetry --> Metrics
+    Advance --> Metrics

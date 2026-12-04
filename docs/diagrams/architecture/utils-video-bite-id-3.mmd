@@ -1,0 +1,12 @@
+flowchart TD
+    Start["Receive Bite Array"] --> Inspect["Inspect Next Element"]
+    Inspect --> Valid{"Valid, Unique Id?"}
+    Valid -->|"Yes"| Keep["Keep Existing Element"]
+    Valid -->|"No"| Generate["Generate New Id"]
+    Generate --> Collision{"Id Already Seen?"}
+    Collision -->|"Yes"| Generate
+    Collision -->|"No"| Stamp["Copy Element With New Id"]
+    Keep --> More{"More Elements?"}
+    Stamp --> More
+    More -->|"Yes"| Inspect
+    More -->|"No"| Result["Return Array And Changed Flag"]

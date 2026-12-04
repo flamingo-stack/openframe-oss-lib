@@ -1,0 +1,36 @@
+classDiagram
+    class VisitorOsHints {
+        +string platform
+        +number maxTouchPoints
+    }
+    class VisitorOs {
+        <<union>>
+        mac
+        windows
+        linux
+        ios
+        android
+    }
+    class DesktopOs {
+        <<union>>
+        mac
+        windows
+        linux
+    }
+    class DetectionFunctions {
+        +detectVisitorOs()
+        +desktopOsOf()
+        +detectDesktopOs()
+    }
+    class ShortcutFunctions {
+        +usesCommandKey()
+        +shortcutLabel()
+    }
+    class PaintFunctions {
+        +desktopOsBeforePaintScript()
+    }
+    DetectionFunctions --> VisitorOsHints
+    DetectionFunctions --> VisitorOs
+    DetectionFunctions --> DesktopOs
+    ShortcutFunctions --> VisitorOs
+    PaintFunctions --> VisitorOs

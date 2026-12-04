@@ -1,0 +1,7 @@
+flowchart TD
+    Start["Initialize first-turn minutes"] --> HasTurn["More turns remaining?"]
+    HasTurn -->|"No"| Return["Return formatted timestamp array"]
+    HasTurn -->|"Yes"| NextGap["Generate integer gap"]
+    NextGap --> AddGap["Add gap to current minutes"]
+    AddGap --> Format["Format current minutes"]
+    Format --> HasTurn

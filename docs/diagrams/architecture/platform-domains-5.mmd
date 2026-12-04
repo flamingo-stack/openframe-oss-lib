@@ -1,0 +1,8 @@
+flowchart TD
+    Page["Current page"] --> Local{{"Local or private host?"}}
+    Local -->|"Yes"| HostOnly["Use host-only cookie"]
+    Local -->|"No"| Vercel{{"Vercel preview host or env?"}}
+    Vercel -->|"Yes"| PreviewCookie["Use host-only preview cookie"]
+    Vercel -->|"No"| Bases["Derive production base domains"]
+    Bases --> Match["Match current hostname"]
+    Match --> Domain["Use dotted cookie domain for SSO"]

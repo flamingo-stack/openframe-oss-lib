@@ -1,0 +1,15 @@
+flowchart TD
+    Start["Identity hook starts"] --> ReadConfig["Read empty-state chat configuration"]
+    ReadConfig --> Loaded{{"Configuration loaded?"}}
+    Loaded -->|"No"| Loading["Return loading-compatible identity"]
+    Loaded -->|"Yes"| Complete{{"Name and icon both configured?"}}
+    Complete -->|"Yes"| UseConfig["Use configured name and icon"]
+    Complete -->|"No"| ReadAgent["Read admin-audience agents"]
+    ReadAgent --> AgentFound{{"Matching agent found?"}}
+    AgentFound -->|"Yes"| Merge["Fill missing values from agent"]
+    AgentFound -->|"No"| Partial["Keep configured values or null"]
+    UseConfig --> Render["Memoize icon element"]
+    Merge --> Render
+    Partial --> Render
+    Loading --> Render
+    Render --> Result["Return AssistantIdentity"]

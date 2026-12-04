@@ -1,0 +1,11 @@
+stateDiagram-v2
+    [*] --> Ready
+    Ready --> EditingPackages: "Change package row"
+    EditingPackages --> Ready: "Package row updated"
+    Ready --> Scheduling: "Choose schedule"
+    Scheduling --> Ready: "Choose run now"
+    Scheduling --> Scheduling: "Change date or time"
+    Ready --> UpdatingPolicy: "Open update settings"
+    UpdatingPolicy --> Ready: "Update policy changed"
+    Ready --> Submitted: "Submit action"
+    Submitted --> [*]
