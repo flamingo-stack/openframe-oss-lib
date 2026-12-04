@@ -81,6 +81,32 @@ class EncryptionServiceTest {
         }
     }
 
+    @FunctionalInterface
+    private interface Unwrap {
+        byte[] apply(Aead delegate, byte[] wrapped, byte[] associatedData) throws GeneralSecurityException;
+    }
+
+    /** The fake KMS with the given unwrap; wrapping stays real. */
+    private static KmsClient kmsUnwrappingWith(Unwrap unwrap) {
+        return new FakeKmsClient() {
+            @Override
+            public Aead getAead(String keyUri) throws GeneralSecurityException {
+                Aead delegate = super.getAead(keyUri);
+                return new Aead() {
+                    @Override
+                    public byte[] encrypt(byte[] plaintext, byte[] associatedData) throws GeneralSecurityException {
+                        return delegate.encrypt(plaintext, associatedData);
+                    }
+
+                    @Override
+                    public byte[] decrypt(byte[] ciphertext, byte[] associatedData) throws GeneralSecurityException {
+                        return unwrap.apply(delegate, ciphertext, associatedData);
+                    }
+                };
+            }
+        };
+    }
+
     private static final class MutableClock extends Clock {
         private Instant now = Instant.parse("2026-12-01T00:00:00Z");
 
@@ -255,6 +281,62 @@ class EncryptionServiceTest {
             assertThatThrownBy(() -> service(denied).decrypt(encrypted, ACME_SSO))
                     .isInstanceOf(EncryptionException.class)
                     .hasMessageContaining("acme");
+        }
+
+        @Test
+        void shouldRefuseToWriteWhenKmsCannotUnwrapTheNewDataKey() {
+            KmsClient wrapOnly = kmsUnwrappingWith((delegate, wrapped, ad) -> {
+                throw new GeneralSecurityException("PERMISSION_DENIED");
+            });
+
+            assertThatThrownBy(() -> service(wrapOnly).encrypt("secret", ACME_SSO))
+                    .isInstanceOfSatisfying(EncryptionException.class,
+                            e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.ENCRYPTION_KEY_UNAVAILABLE))
+                    .hasMessageContaining("acme");
+        }
+
+        @Test
+        void shouldRefuseToWriteWhenKmsUnwrapsADifferentDataKey() {
+            KmsClient garbling = kmsUnwrappingWith((delegate, wrapped, ad) -> {
+                byte[] key = delegate.decrypt(wrapped, ad);
+                key[0] ^= 1;
+                return key;
+            });
+
+            assertThatThrownBy(() -> service(garbling).encrypt("secret", ACME_SSO))
+                    .isInstanceOfSatisfying(EncryptionException.class,
+                            e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.ENCRYPTION_KEY_UNAVAILABLE));
+        }
+
+        @Test
+        void shouldNotKeepADataKeyThatFailedTheUnwrapCheck() {
+            AtomicInteger unwraps = new AtomicInteger();
+            KmsClient failsOnce = kmsUnwrappingWith((delegate, wrapped, ad) -> {
+                if (unwraps.getAndIncrement() == 0) {
+                    throw new GeneralSecurityException("UNAVAILABLE");
+                }
+                return delegate.decrypt(wrapped, ad);
+            });
+            EncryptionService service = service(failsOnce);
+
+            assertThatThrownBy(() -> service.encrypt("first", ACME_SSO)).isInstanceOf(EncryptionException.class);
+            String encrypted = service.encrypt("second", ACME_SSO);
+            String readByAnotherPod = service().decrypt(encrypted, ACME_SSO);
+
+            assertThat(unwraps).hasValue(2);
+            assertThat(readByAnotherPod).isEqualTo("second");
+        }
+
+        @Test
+        void shouldNotReencryptALegacyValueWhenKmsCannotUnwrap() {
+            String legacy = legacyCiphertext("secret");
+            KmsClient wrapOnly = kmsUnwrappingWith((delegate, wrapped, ad) -> {
+                throw new GeneralSecurityException("PERMISSION_DENIED");
+            });
+
+            assertThatThrownBy(() -> service(wrapOnly).reencrypt(legacy, ACME_SSO))
+                    .isInstanceOfSatisfying(EncryptionException.class,
+                            e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.ENCRYPTION_KEY_UNAVAILABLE));
         }
 
         @Test
@@ -440,14 +522,17 @@ class EncryptionServiceTest {
         }
 
         @Test
-        void shouldNotCallKmsToReadItsOwnWrites() {
+        void shouldUnwrapANewDataKeyOnceAndReadItsOwnWritesWithoutKms() {
             CountingKms kms = new CountingKms();
             EncryptionService service = service(kms);
 
             String encrypted = service.encrypt("secret", ACME_SSO);
+            int afterWrite = kms.decrypts.get();
             service.decrypt(encrypted, ACME_SSO);
+            service.encrypt("another", ACME_SSO);
 
-            assertThat(kms.decrypts).hasValue(0);
+            assertThat(afterWrite).isEqualTo(1);
+            assertThat(kms.decrypts).hasValue(1);
         }
 
         @Test
