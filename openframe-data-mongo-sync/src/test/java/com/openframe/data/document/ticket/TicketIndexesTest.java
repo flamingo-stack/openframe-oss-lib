@@ -21,7 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class TicketIndexesTest {
 
     private static final String TENANT_CREATION_SOURCE = "tenant_creation_source";
-    private static final String TENANT_REQUESTER_ACCOUNT = "tenant_requester_account";
+    private static final String TENANT_REQUESTER_ACCOUNT = "tenant_requester_account_source";
 
     @Test
     void tenantCreationSourceIndex_declaredOnTenantIdThenCreationSource() {
@@ -70,7 +70,7 @@ class TicketIndexesTest {
     @Test
     void ticket_declaresRequesterAccountIndex() {
         // setup
-        String[] expectedKeys = {"tenantId:1", "requester.accountId:1"};
+        String[] expectedKeys = {"tenantId:1", "requester.accountId:1", "creationSource:1"};
 
         // execution
         Map<String, IndexDefinitionHolder> indexes = resolvedTicketIndexes();
