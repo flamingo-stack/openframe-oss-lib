@@ -43,9 +43,14 @@ fn current_dir_prefix_is_ignored() {
 }
 
 #[test]
-fn parent_and_absolute_entries_do_not_match_a_bare_target() {
+fn parent_and_drive_entries_do_not_match_a_bare_target() {
     assert!(!zip_entry_matches("../fleet.exe", "fleet.exe"));
     assert!(!zip_entry_matches("C:\\fleet.exe", "fleet.exe"));
+}
+
+#[test]
+fn leading_slash_is_ignored_like_an_empty_part() {
+    assert!(zip_entry_matches("/fleet.exe", "fleet.exe"));
 }
 
 #[test]
