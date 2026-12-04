@@ -31,6 +31,7 @@ jobs:
           -DdeployAtEnd=true
           -DskipTests
           -Dmaven.javadoc.skip=true
+          -Dmaven.source.skip=true
           -s .mvn/settings.xml
           --threads 2C
           --batch-mode
