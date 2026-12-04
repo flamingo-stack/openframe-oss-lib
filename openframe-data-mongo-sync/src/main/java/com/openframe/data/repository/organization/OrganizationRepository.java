@@ -1,6 +1,7 @@
 package com.openframe.data.repository.organization;
 
 import com.openframe.data.document.organization.Organization;
+import com.openframe.data.document.organization.OrganizationStatus;
 import org.springframework.data.mongodb.repository.MongoRepository;
 import org.springframework.stereotype.Repository;
 
@@ -52,5 +53,7 @@ public interface OrganizationRepository extends MongoRepository<Organization, St
      * @return list of organizations
      */
     List<Organization> findByOrganizationIdIn(Set<String> organizationIds);
+
+    List<Organization> findByStatusNot(OrganizationStatus status);
 }
 

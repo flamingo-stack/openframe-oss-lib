@@ -1,6 +1,7 @@
 package com.openframe.api.service.device;
 
 import com.openframe.api.exception.DeviceNotFoundException;
+import com.openframe.api.service.rmm.fleet.FleetHostIds;
 import com.openframe.api.service.rmm.fleet.FleetMdmClientProvider;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.core.exception.ConflictException;
@@ -9,10 +10,7 @@ import com.openframe.data.document.device.DeviceWipe;
 import com.openframe.data.document.device.DeviceWipeState;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.rmm.script.OsType;
-import com.openframe.data.document.tool.ToolConnection;
-import com.openframe.data.document.tool.ToolType;
 import com.openframe.data.repository.device.MachineRepository;
-import com.openframe.data.repository.tool.ToolConnectionRepository;
 import com.openframe.sdk.fleetmdm.FleetMdmClient;
 import com.openframe.sdk.fleetmdm.exception.FleetMdmApiException;
 import com.openframe.sdk.fleetmdm.exception.FleetMdmException;
@@ -55,7 +53,7 @@ class DeviceWipeServiceTest {
     private static final String USER_ID = "user-1";
 
     @Mock private DeviceService deviceService;
-    @Mock private ToolConnectionRepository toolConnectionRepository;
+    @Mock private FleetHostIds fleetHostIds;
     @Mock private FleetMdmClientProvider fleetMdmClientProvider;
     @Mock private FleetMdmClient fleet;
     @Mock private MachineRepository machineRepository;
@@ -174,8 +172,7 @@ class DeviceWipeServiceTest {
     void wipeWindowsDevice_deviceWithoutFleetConnection_refusedWithoutCallingFleet() {
         // setup
         when(deviceService.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(windowsMachine(DeviceStatus.MANAGED)));
-        when(toolConnectionRepository.findByMachineIdAndToolType(MACHINE_ID, ToolType.FLEET_MDM))
-                .thenReturn(Optional.empty());
+        when(fleetHostIds.of(MACHINE_ID)).thenReturn(Optional.empty());
 
         // execution / verifications
         assertThatThrownBy(() -> service.wipeWindowsDevice(MACHINE_ID, HOSTNAME, USER_ID))
@@ -183,18 +180,6 @@ class DeviceWipeServiceTest {
         verifyNoInteractions(fleetMdmClientProvider);
     }
 
-    @Test
-    void wipeWindowsDevice_nonNumericFleetAgentId_refusedWithoutCallingFleet() {
-        // setup
-        when(deviceService.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(windowsMachine(DeviceStatus.MANAGED)));
-        when(toolConnectionRepository.findByMachineIdAndToolType(MACHINE_ID, ToolType.FLEET_MDM))
-                .thenReturn(Optional.of(connection("4C4C4544-0044-3510-8052-B4C04F4B4E33")));
-
-        // execution / verifications
-        assertThatThrownBy(() -> service.wipeWindowsDevice(MACHINE_ID, HOSTNAME, USER_ID))
-                .isInstanceOf(BadRequestException.class);
-        verifyNoInteractions(fleetMdmClientProvider);
-    }
 
     @Test
     void wipeWindowsDevice_fleetNotConfigured_nothingWritten() {
@@ -319,8 +304,7 @@ class DeviceWipeServiceTest {
     private void givenDeviceOnHost(Machine machine) {
         stored = machine;
         when(deviceService.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(machine));
-        when(toolConnectionRepository.findByMachineIdAndToolType(MACHINE_ID, ToolType.FLEET_MDM))
-                .thenReturn(Optional.of(connection(String.valueOf(HOST_ID))));
+        when(fleetHostIds.of(MACHINE_ID)).thenReturn(Optional.of(HOST_ID));
     }
 
     private static Machine windowsMachine(DeviceStatus status) {
@@ -330,13 +314,5 @@ class DeviceWipeServiceTest {
         machine.setStatus(status);
         machine.setOsType(OsType.WINDOWS);
         return machine;
-    }
-
-    private static ToolConnection connection(String agentToolId) {
-        ToolConnection connection = new ToolConnection();
-        connection.setMachineId(MACHINE_ID);
-        connection.setToolType(ToolType.FLEET_MDM);
-        connection.setAgentToolId(agentToolId);
-        return connection;
     }
 }
