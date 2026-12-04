@@ -151,9 +151,6 @@ public class OsUpdatePolicyService {
         osUpdatePolicy.setEnabled(osUpdatePolicyInput.isEnabled());
         osUpdatePolicy.setRestartDeadlineSeconds(restartDeadlineSeconds);
         osUpdatePolicy.setRestartCountdownSeconds(restartCountdownSeconds);
-        osUpdatePolicy.setInstallWindow(osUpdatePolicyInput.getInstallWindow());
-        osUpdatePolicy.setDaysAfterRelease(osUpdatePolicyInput.getDaysAfterRelease());
-        osUpdatePolicy.setSecurityOnly(osUpdatePolicyInput.isSecurityOnly());
         osUpdatePolicy.setIncidentSettings(osUpdatePolicyInput.getIncidentSettings());
         osUpdatePolicy.setMachineIds(osUpdatePolicyInput.getMachineIds());
         osUpdatePolicy.setUpdatedAt(now);
