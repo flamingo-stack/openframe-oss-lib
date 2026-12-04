@@ -18,6 +18,7 @@ import com.openframe.data.nats.rmm.model.ScriptMessage;
 import com.openframe.data.nats.rmm.publisher.SoftwareNatsPublisher;
 import com.openframe.data.repository.rmm.ScriptExecutionRepository;
 import com.openframe.data.repository.rmm.ScriptRepository;
+import com.openframe.data.service.rmm.software.ChocoOwnershipRule;
 import com.openframe.data.service.rmm.software.ChocoPackageOwnership;
 import com.openframe.data.service.rmm.software.PackageAutoUpdatePolicyService;
 import com.openframe.data.service.rmm.software.PackageManagerAvailability;
@@ -28,9 +29,11 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
+import org.springframework.util.function.SingletonSupplier;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 @Component
 @ConditionalOnProperty(name = "openframe.rmm.software.enabled", havingValue = "true")
@@ -59,12 +62,14 @@ public class SoftwareBundleOnlineDispatcher {
             return;
         }
         boolean viaOrder = packageUpdateEligibility.isEligible(bundle.getAction(), machine);
+        Supplier<ChocoOwnershipRule> chocoOwnership = SingletonSupplier.of(chocoPackageOwnership::forCurrentTenant);
         for (SoftwareBundlePackage pkg : bundle.getPackages()) {
-            dispatchPackage(bundle, pkg, machine, viaOrder);
+            dispatchPackage(bundle, pkg, machine, viaOrder, chocoOwnership);
         }
     }
 
-    private void dispatchPackage(SoftwareBundle bundle, SoftwareBundlePackage pkg, Machine machine, boolean viaOrder) {
+    private void dispatchPackage(SoftwareBundle bundle, SoftwareBundlePackage pkg, Machine machine, boolean viaOrder,
+                                 Supplier<ChocoOwnershipRule> chocoOwnership) {
         String machineId = machine.getMachineId();
         if (packageManagerRegistry.isDisabled(pkg.getPackageManager())) {
             log.info("Skipping package {}/{} of bundle {} for machine {} — package manager {} is disabled",
@@ -96,7 +101,7 @@ public class SoftwareBundleOnlineDispatcher {
                     code.canonicalName(), script.getSupportedPlatforms());
             return;
         }
-        if (isChocoUpdate(bundle, pkg) && !chocoPackageOwnership.owns(machine, pkg.getPackageName())) {
+        if (isChocoUpdate(bundle, pkg) && !chocoOwnership.get().owns(machine, pkg.getPackageName())) {
             log.debug("Skipping package {}/{} for machine {} — the device does not own the package",
                     pkg.getPackageManager(), pkg.getPackageName(), machineId);
             return;

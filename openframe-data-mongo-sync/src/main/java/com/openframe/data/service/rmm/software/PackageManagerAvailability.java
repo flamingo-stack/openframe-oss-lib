@@ -51,7 +51,7 @@ public class PackageManagerAvailability {
     }
 
     // a manager updates a program only on a device where it runs; a device that never reported its managers counts as
-    // having it, as everywhere else in Software Management
+    // having it, except Chocolatey, which counts only where it is reported PRESENT and MANAGED
     public static boolean isPresentOn(Machine machine, PackageManagerType manager) {
         if (manager == PackageManagerType.CHOCO) {
             return isManagedChocoPresentOn(machine);
@@ -105,6 +105,14 @@ public class PackageManagerAvailability {
                 .map(Machine::getMachineId)
                 .collect(toSet());
         return machineIds.stream().filter(supporting::contains).toList();
+    }
+
+    public void requireEnabled(Collection<PackageManagerType> packageManagers) {
+        for (PackageManagerType manager : packageManagers) {
+            if (!isEnabled(manager)) {
+                throw new BadRequestException("Package manager is disabled: " + manager);
+            }
+        }
     }
 
     public void requireSoftwareManageable(Collection<String> machineIds, Collection<PackageManagerType> packageManagers) {
