@@ -28,11 +28,11 @@ public class CustomTicketAttachmentRepositoryImpl implements CustomTicketAttachm
 
     @Override
     public TicketAttachment insertIfAbsent(TicketAttachment attachment) {
-        return insertIfAbsentWithResult(attachment).getAttachment();
+        return insertIfAbsentWithResult(attachment).attachment();
     }
 
     @Override
-    public InsertionResult insertIfAbsentWithResult(TicketAttachment attachment) {
+    public TicketAttachmentInsertionResult insertIfAbsentWithResult(TicketAttachment attachment) {
         String storagePath = attachment.getStoragePath();
         Query query = Query.query(ticketScope(attachment).and(Fields.storagePath).is(storagePath));
         String id = attachmentId(attachment.getTenantId(), storagePath);
@@ -40,7 +40,8 @@ public class CustomTicketAttachmentRepositoryImpl implements CustomTicketAttachm
     }
 
     @Override
-    public InsertionResult insertIfAbsentWithResult(TicketAttachment attachment, String logicalStoragePath) {
+    public TicketAttachmentInsertionResult insertIfAbsentWithResult(TicketAttachment attachment,
+                                                                    String logicalStoragePath) {
         String id = attachmentId(attachment.getTenantId(), logicalStoragePath);
         Query query = Query.query(ticketScope(attachment).and(DOCUMENT_ID).is(id));
         return insertTicketAttachment(attachment, query, id);
@@ -56,7 +57,7 @@ public class CustomTicketAttachmentRepositoryImpl implements CustomTicketAttachm
         return UUID.nameUUIDFromBytes(identity.getBytes(UTF_8)).toString();
     }
 
-    private InsertionResult insertTicketAttachment(TicketAttachment attachment, Query query, String id) {
+    private TicketAttachmentInsertionResult insertTicketAttachment(TicketAttachment attachment, Query query, String id) {
         Instant uploadedAt = Instant.now().truncatedTo(MILLIS);
         Update update = new Update()
                 .setOnInsert(DOCUMENT_ID, id)
@@ -69,10 +70,10 @@ public class CustomTicketAttachmentRepositoryImpl implements CustomTicketAttachm
 
         TicketAttachment existing = findOrInsert(query, update);
         if (existing != null) {
-            return new InsertionResult(existing, false);
+            return new TicketAttachmentInsertionResult(existing, false);
         }
         TicketAttachment inserted = attachment.toBuilder().id(id).uploadedAt(uploadedAt).build();
-        return new InsertionResult(inserted, true);
+        return new TicketAttachmentInsertionResult(inserted, true);
     }
 
     private TicketAttachment findOrInsert(Query query, Update update) {
