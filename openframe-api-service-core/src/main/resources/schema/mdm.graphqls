@@ -134,8 +134,7 @@ extend type Organization {
 }
 
 extend type Machine {
-    """Null for a device MDM has never managed, except Windows PCs, which always have it: their state says why one is
-    not managed."""
+    """Windows MDM details. Null for non-Windows devices or when enrollment cannot be determined."""
     mdm: DeviceMdm
 }
 

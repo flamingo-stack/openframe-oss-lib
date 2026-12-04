@@ -46,6 +46,127 @@ class WindowsProfileStatusProjectorIT extends BaseMongoIntegrationTest {
     private MongoTemplate mongo;
 
     @Test
+    void project_failureBeforeFleetConnection_keepsTheOrderedStatusUntilItCanBeLinked() {
+        String tenant = UUID.randomUUID().toString();
+        String profile = "w" + UUID.randomUUID();
+        String machine = UUID.randomUUID().toString();
+        WindowsProfileStatusUpdate failure = new WindowsProfileStatusUpdate(
+                tenant, profile, "Storage Settings", FLEET_HOST, "02", FAILED_AT, false, INSTALL, FAILED, "Rejected");
+        WindowsProfileStatusUpdate older = new WindowsProfileStatusUpdate(
+                tenant, profile, null, FLEET_HOST, "01", FAILED_AT.minusSeconds(1), false, INSTALL, PENDING, null);
+        Instant reportedAgainAt = FAILED_AT.plusSeconds(5);
+        WindowsProfileStatusUpdate repeatedFailure = new WindowsProfileStatusUpdate(
+                tenant, profile, null, FLEET_HOST, "03", reportedAgainAt, false, INSTALL, FAILED, "Still rejected");
+        List<WindowsProfileStatusChanged> changes = new ArrayList<>();
+        WindowsProfileStatusProjector projector = new WindowsProfileStatusProjector(repository,
+                event -> changes.add((WindowsProfileStatusChanged) event), new WindowsProfileStatusProjectionMapperImpl());
+
+        projector.project(failure, null);
+        projector.project(older, null);
+
+        assertThat(repository.findForProjection(failure.projectionId(), tenant)).hasValueSatisfying(stored -> {
+            assertThat(stored.getMachineId()).isNull();
+            assertThat(stored.getSourcePosition()).isEqualTo(failure.getSourcePosition());
+            assertThat(stored.getStatus()).isEqualTo(FAILED);
+        });
+        assertThat(changes).isEmpty();
+
+        projector.project(repeatedFailure, null);
+        projector.attachMachine(tenant, failure.projectionId(), machine);
+
+        assertThat(changes).singleElement().satisfies(change -> {
+            assertThat(change.getCurrent().getMachineId()).isEqualTo(machine);
+            assertThat(change.getCurrent().getFailureCycleId()).isEqualTo(failure.getSourcePosition());
+            assertThat(change.getOccurredAt()).isEqualTo(reportedAgainAt);
+            assertThat(change.getFailureOccurredAt()).isEqualTo(FAILED_AT);
+        });
+        assertThat(repository.findForProjection(failure.projectionId(), tenant)).hasValueSatisfying(stored -> {
+            assertThat(stored.getSourcePosition()).isEqualTo(repeatedFailure.getSourcePosition());
+            assertThat(stored.getUnlinkedFailureAt()).isNull();
+        });
+    }
+
+    @Test
+    void attachMachine_failureFromSnapshot_neverBecomesAnIncidentCandidate() {
+        String tenant = UUID.randomUUID().toString();
+        String profile = "w" + UUID.randomUUID();
+        String machine = UUID.randomUUID().toString();
+        WindowsProfileStatusUpdate snapshot = new WindowsProfileStatusUpdate(tenant, profile, "Storage Settings",
+                FLEET_HOST, "snapshot", FAILED_AT, true, INSTALL, FAILED, "Rejected");
+        WindowsProfileStatusUpdate repeatedFailure = new WindowsProfileStatusUpdate(tenant, profile, null,
+                FLEET_HOST, "02", FAILED_AT.plusSeconds(1), false, INSTALL, FAILED, "Still rejected");
+        List<WindowsProfileStatusChanged> changes = new ArrayList<>();
+        WindowsProfileStatusProjector projector = new WindowsProfileStatusProjector(repository,
+                event -> changes.add((WindowsProfileStatusChanged) event), new WindowsProfileStatusProjectionMapperImpl());
+
+        projector.project(snapshot, null);
+        projector.project(repeatedFailure, null);
+        projector.attachMachine(tenant, snapshot.projectionId(), machine);
+
+        assertThat(changes).singleElement().satisfies(change -> {
+            assertThat(change.getCurrent().getMachineId()).isEqualTo(machine);
+            assertThat(change.getCurrent().getStatus()).isEqualTo(FAILED);
+            assertThat(change.getFailureOccurredAt()).isNull();
+        });
+    }
+
+    @Test
+    void project_verifiedWhileFleetConnectionIsMissing_publishesRecoveryOnlyAfterRelinking() {
+        String tenant = UUID.randomUUID().toString();
+        String profile = "w" + UUID.randomUUID();
+        String machine = UUID.randomUUID().toString();
+        Instant verifiedAt = FAILED_AT.plusSeconds(5);
+        WindowsProfileStatusUpdate failure = new WindowsProfileStatusUpdate(
+                tenant, profile, "Storage Settings", FLEET_HOST, "01", FAILED_AT, false, INSTALL, FAILED, "Rejected");
+        WindowsProfileStatusUpdate verified = new WindowsProfileStatusUpdate(
+                tenant, profile, null, FLEET_HOST, "02", verifiedAt, false, INSTALL, VERIFIED, null);
+        List<WindowsProfileStatusChanged> changes = new ArrayList<>();
+        WindowsProfileStatusProjector projector = new WindowsProfileStatusProjector(repository,
+                event -> changes.add((WindowsProfileStatusChanged) event), new WindowsProfileStatusProjectionMapperImpl());
+
+        projector.project(failure, machine);
+        projector.project(verified, null);
+        projector.project(failure, machine);
+
+        assertThat(changes).hasSize(1);
+        assertThat(repository.findForProjection(verified.projectionId(), tenant)).hasValueSatisfying(stored -> {
+            assertThat(stored.getMachineId()).isNull();
+            assertThat(stored.getSourcePosition()).isEqualTo(verified.getSourcePosition());
+            assertThat(stored.getStatus()).isEqualTo(VERIFIED);
+        });
+
+        projector.attachMachine(tenant, verified.projectionId(), machine);
+
+        assertThat(changes).hasSize(2);
+        WindowsProfileStatusChanged recovery = changes.getLast();
+        assertThat(recovery.getCurrent().getMachineId()).isEqualTo(machine);
+        assertThat(recovery.getCurrent().getStatus()).isEqualTo(VERIFIED);
+        assertThat(recovery.getOccurredAt()).isEqualTo(verifiedAt);
+        assertThat(recovery.getFailureOccurredAt()).isNull();
+    }
+
+    @Test
+    void project_retriesFailureAfterFleetConnectionIsLost_waitsForCurrentMachineLink() {
+        String tenant = UUID.randomUUID().toString();
+        String profile = "w" + UUID.randomUUID();
+        String originalMachine = UUID.randomUUID().toString();
+        String currentMachine = UUID.randomUUID().toString();
+        WindowsProfileStatusUpdate failure = new WindowsProfileStatusUpdate(
+                tenant, profile, "Storage Settings", FLEET_HOST, "01", FAILED_AT, false, INSTALL, FAILED, "Rejected");
+        List<WindowsProfileStatusChanged> changes = new ArrayList<>();
+        WindowsProfileStatusProjector projector = new WindowsProfileStatusProjector(repository,
+                event -> changes.add((WindowsProfileStatusChanged) event), new WindowsProfileStatusProjectionMapperImpl());
+
+        projector.project(failure, originalMachine);
+        projector.project(failure, null);
+        projector.project(failure, currentMachine);
+
+        assertThat(changes).extracting(change -> change.getCurrent().getMachineId())
+                .containsExactly(originalMachine, currentMachine);
+        assertThat(changes.getLast().getFailureOccurredAt()).isEqualTo(FAILED_AT);
+    }
+
+    @Test
     void project_replayedOrOutOfOrderChangesAndRemoval_preserveLatestTenantScopedState() {
         // setup
         String tenant = UUID.randomUUID().toString();

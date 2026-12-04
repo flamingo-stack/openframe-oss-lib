@@ -25,6 +25,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import static org.apache.commons.lang3.StringUtils.EMPTY;
 import static org.springframework.data.domain.Sort.Direction.ASC;
 import static org.springframework.data.mongodb.core.aggregation.Aggregation.limit;
 import static org.springframework.data.mongodb.core.aggregation.Aggregation.match;
@@ -50,6 +51,12 @@ public class WindowsProfileStatusReadRepository {
     private static final String ID = "_id";
     private static final String ORGANIZATIONS = "organizationIds";
     private static final String FLEET_ID = "fleetHostId";
+    private static final String REMOVED = "removed";
+    private static final String AGENT_TOOL_ID = "agentToolId";
+    private static final String TOOL_TYPE = "toolType";
+    private static final String FLEET_LOOKUP_ID = "fleetId";
+    private static final String CONNECTED_AT = "connectedAt";
+    private static final String STATUS_ID = "statusId";
     private static final List<String> VISIBLE_STATUSES = names(List.of(WindowsProfileStatus.values()));
     private static final List<String> CONNECTED = DeviceStatus.CONNECTED.stream().map(Enum::name).toList();
     private static final AggregationOptions READ_ON_PRIMARY = AggregationOptions.builder()
@@ -101,6 +108,15 @@ public class WindowsProfileStatusReadRepository {
         return aggregate(stages, Row.class);
     }
 
+    public List<PendingFleetLink> findStatusesReadyToLink(String tenantId, int size) {
+        Criteria unlinked = where(TENANT).is(tenantId).and(MACHINE_ID).isNull()
+                .orOperator(where(STATUS).in(VISIBLE_STATUSES), where(REMOVED).is(true));
+        Criteria hasConnectedHost = where(CONNECTION + "." + STATUS).is(ConnectionStatus.CONNECTED.name())
+                .and(CONNECTION + "." + MACHINE_ID).nin(null, EMPTY);
+        return aggregate(List.of(match(unlinked), sort(ASC, ID), fleetHostLookupKey(), latestFleetConnection(tenantId),
+                unwind(CONNECTION), match(hasConnectedHost), limit(size), pendingLinkProjection()), PendingFleetLink.class);
+    }
+
     private <T> List<T> aggregate(List<AggregationOperation> stages, Class<T> projection) {
         String collection = mongo.getCollectionName(WindowsProfileDeviceStatus.class);
         return mongo.aggregate(newAggregation(stages).withOptions(READ_ON_PRIMARY), collection, projection)
@@ -113,13 +129,30 @@ public class WindowsProfileStatusReadRepository {
     }
 
     private AggregationOperation currentConnection(String tenant) {
-        Document sameFleetHost = new Document("$expr", new Document("$eq", List.of(field("agentToolId"), "$$fleetId")));
-        Document connection = new Document(TENANT, tenant).append("toolType", ToolType.FLEET_MDM.name())
+        Document sameFleetHost = new Document("$expr",
+                new Document("$eq", List.of(field(AGENT_TOOL_ID), "$$" + FLEET_LOOKUP_ID)));
+        Document connection = new Document(TENANT, tenant).append(TOOL_TYPE, ToolType.FLEET_MDM.name())
                 .append(STATUS, ConnectionStatus.CONNECTED.name());
         return lookup(ToolConnection.class, MACHINE_ID, MACHINE_ID, CONNECTION,
-                new Document("fleetId", new Document("$toString", field(FLEET_ID))),
+                new Document(FLEET_LOOKUP_ID, new Document("$toString", field(FLEET_ID))),
                 List.of(new Document("$match", connection), new Document("$match", sameFleetHost),
                         new Document("$project", new Document(ID, 1))));
+    }
+
+    private static AggregationOperation fleetHostLookupKey() {
+        return stage(new Document("$set", new Document(FLEET_LOOKUP_ID, new Document("$toString", field(FLEET_ID)))));
+    }
+
+    private AggregationOperation latestFleetConnection(String tenantId) {
+        Document connection = new Document(TENANT, tenantId).append(TOOL_TYPE, ToolType.FLEET_MDM.name());
+        return lookup(ToolConnection.class, FLEET_LOOKUP_ID, AGENT_TOOL_ID, CONNECTION, new Document(),
+                List.of(new Document("$match", connection), new Document("$sort", new Document(CONNECTED_AT, -1)
+                        .append(ID, 1)), new Document("$limit", 1)));
+    }
+
+    private static AggregationOperation pendingLinkProjection() {
+        return stage(new Document("$project", new Document(ID, 0).append(STATUS_ID, field(ID))
+                .append(MACHINE_ID, field(CONNECTION + "." + MACHINE_ID)).append(FLEET_ID, 1)));
     }
 
     private AggregationOperation profileLookup(String tenant, String customer) {
@@ -155,7 +188,7 @@ public class WindowsProfileStatusReadRepository {
     }
 
     private static Criteria visibleRows(String tenant, List<String> statuses) {
-        return where(TENANT).is(tenant).and("removed").is(false).and(STATUS).in(statuses);
+        return where(TENANT).is(tenant).and(REMOVED).is(false).and(STATUS).in(statuses);
     }
 
     private static Map<String, Map<WindowsProfileStatus, Integer>> groupCounts(List<Document> totals) {
@@ -181,4 +214,7 @@ public class WindowsProfileStatusReadRepository {
     /** A PC's current profile result as displayed in OpenFrame. */
     public record Row(String profileUuid, String exposedProfileId, String profileName, String machineId, Machine machine,
                       WindowsProfileStatus status, String detail, Instant updatedAt) {}
+
+    /** Identifies an ordered Fleet status and its now-connected PC in the same workspace. */
+    public record PendingFleetLink(String statusId, String machineId, long fleetHostId) {}
 }

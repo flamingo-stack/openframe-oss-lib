@@ -2,6 +2,7 @@ package com.openframe.data.document.device.mdm;
 
 import com.openframe.data.document.TenantScoped;
 import lombok.Data;
+import lombok.Setter;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.annotation.Version;
 import org.springframework.data.mongodb.core.index.CompoundIndex;
@@ -34,4 +35,6 @@ public class WindowsProfileDeviceStatus implements TenantScoped {
     private boolean snapshot;
     private boolean removed;
     private String failureCycleId;
+    @Setter
+    private Instant unlinkedFailureAt;
 }

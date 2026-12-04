@@ -28,10 +28,12 @@ public class WindowsDeviceMdmReader {
 
     private static final String FLEET_ENROLLMENT_ON_PREFIX = "On";
     private static final String FLEET_ENROLLMENT_PENDING = "Pending";
+    private static final String FLEET_ENROLLMENT_OFF = "Off";
 
     private static final String STATE_MANAGED = "MANAGED";
     private static final String STATE_OTHER_MDM = "OTHER_MDM";
     private static final String STATE_PENDING = "PENDING";
+    private static final String STATE_UNENROLLED = "UNENROLLED";
     private static final String ENROLLMENT_METHOD_AGENT = "AGENT";
 
     private final WindowsMdmProfileReader profiles;
@@ -55,7 +57,7 @@ public class WindowsDeviceMdmReader {
     }
 
     private Optional<Host.Mdm> hostMdm(Machine machine) {
-        List<Long> hosts = connections.findByTenantIdAndMachineIdInAndToolTypeAndStatus(
+        List<Long> hosts = connections.findOnPrimaryByTenantIdAndMachineIdInAndToolTypeAndStatus(
                         machine.getTenantId(), List.of(machine.getMachineId()), ToolType.FLEET_MDM,
                         ConnectionStatus.CONNECTED).stream()
                 .map(connection -> toLong(connection.getAgentToolId(), 0)).filter(id -> id > 0).distinct().toList();
@@ -82,7 +84,16 @@ public class WindowsDeviceMdmReader {
         if (FLEET_ENROLLMENT_PENDING.equals(mdm.enrollmentStatus())) {
             return Optional.of(new View(STATE_PENDING, null, List.of()));
         }
+        if (isUnenrolled(mdm)) {
+            return Optional.of(new View(STATE_UNENROLLED, null, List.of()));
+        }
         return Optional.empty();
+    }
+
+    private static boolean isUnenrolled(Host.Mdm mdm) {
+        String enrollmentStatus = mdm.enrollmentStatus();
+        return Boolean.FALSE.equals(mdm.connectedToFleet())
+                && (!hasText(enrollmentStatus) || FLEET_ENROLLMENT_OFF.equals(enrollmentStatus));
     }
 
     /** The Windows management state and profiles visible on the PC details page. */

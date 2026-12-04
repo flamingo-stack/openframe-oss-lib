@@ -35,13 +35,14 @@ public interface WindowsProfileStatusProjectionMapper {
     @Mapping(target = "profileName", conditionQualifiedByName = "hasProfileName",
             nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
     @Mapping(target = "machineId", source = "machineId",
-            nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
+            nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.SET_TO_NULL)
     @Mapping(target = "updatedAt", source = "update.occurredAt")
     @Mapping(target = "version", ignore = true)
     @Mapping(target = "status", ignore = true)
     @Mapping(target = "detail", ignore = true)
     @Mapping(target = "removed", ignore = true)
     @Mapping(target = "failureCycleId", ignore = true)
+    @Mapping(target = "unlinkedFailureAt", ignore = true)
     void updateProjectionMetadata(WindowsProfileStatusUpdate update, String machineId,
                                   @MappingTarget WindowsProfileDeviceStatus projection);
 

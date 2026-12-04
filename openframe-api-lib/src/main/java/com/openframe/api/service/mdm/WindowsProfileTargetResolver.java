@@ -67,7 +67,7 @@ public class WindowsProfileTargetResolver {
         if (ids.isEmpty()) {
             return Map.of();
         }
-        return connections.findByTenantIdAndMachineIdInAndToolTypeAndStatus(
+        return connections.findOnPrimaryByTenantIdAndMachineIdInAndToolTypeAndStatus(
                         tenantId, ids, ToolType.FLEET_MDM, ConnectionStatus.CONNECTED)
                 .stream().filter(connection -> fleetId(connection) > 0)
                 .collect(Collectors.groupingBy(ToolConnection::getMachineId))
@@ -85,7 +85,7 @@ public class WindowsProfileTargetResolver {
     }
 
     private List<String> existingCustomers(String tenantId, List<String> organizationIds) {
-        return organizations.findByTenantIdInAndOrganizationIdIn(List.of(tenantId), organizationIds)
+        return organizations.findOnPrimaryByTenantIdAndOrganizationIdIn(tenantId, organizationIds)
                 .stream().map(Organization::getOrganizationId).toList();
     }
 

@@ -14,7 +14,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.ComponentScan;
+import org.springframework.context.annotation.FilterType;
 import org.springframework.data.mongodb.core.MongoTemplate;
 
 import java.time.Instant;
@@ -216,7 +217,8 @@ class WindowsMdmProfileStoreIT extends BaseMongoIntegrationTest {
 
     @SpringBootConfiguration
     @EnableAutoConfiguration
-    @Import(WindowsMdmProfileStore.class)
+    @ComponentScan(basePackageClasses = WindowsMdmProfileStore.class,
+            excludeFilters = @ComponentScan.Filter(type = FilterType.ANNOTATION, classes = SpringBootConfiguration.class))
     static class StoreApplication {
     }
 }
