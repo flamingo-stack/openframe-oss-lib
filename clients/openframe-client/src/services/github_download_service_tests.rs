@@ -72,11 +72,15 @@ fn service() -> GithubDownloadService {
 fn tar_gz(entries: &[(&str, u32)]) -> Bytes {
     let mut builder = tar::Builder::new(GzEncoder::new(Vec::new(), Compression::fast()));
     for (path, mode) in entries {
+        let contents: &[u8] = if path.ends_with('/') { b"" } else { b"bin" };
         let mut header = tar::Header::new_gnu();
-        header.set_size(3);
+        if contents.is_empty() {
+            header.set_entry_type(tar::EntryType::Directory);
+        }
+        header.set_size(contents.len() as u64);
         header.set_mode(*mode);
         header.set_cksum();
-        builder.append_data(&mut header, path, &b"bin"[..]).unwrap();
+        builder.append_data(&mut header, path, contents).unwrap();
     }
     Bytes::from(builder.into_inner().unwrap().finish().unwrap())
 }
@@ -114,6 +118,20 @@ fn existing_setuid_file_is_reset_when_overwritten() {
 
     service()
         .extract_all_from_tar_gz(tar_gz(&[("tool", 0o4755)]), target.path())
+        .unwrap();
+
+    assert_eq!(mode_of(&existing), 0o755);
+}
+
+#[test]
+fn existing_directory_listed_in_the_archive_gets_0755() {
+    let target = tempfile::tempdir().unwrap();
+    let existing = target.path().join("bin");
+    fs::create_dir(&existing).unwrap();
+    fs::set_permissions(&existing, fs::Permissions::from_mode(0o777)).unwrap();
+
+    service()
+        .extract_all_from_tar_gz(tar_gz(&[("bin/", 0o1777)]), target.path())
         .unwrap();
 
     assert_eq!(mode_of(&existing), 0o755);

@@ -212,7 +212,9 @@ impl GithubDownloadService {
         let mut found = None;
         let mut seen = Vec::new();
         for i in 0..archive.len() {
-            let file = archive.by_index(i).context("Failed to read ZIP entry")?;
+            let file = archive
+                .by_index_raw(i)
+                .context("Failed to read ZIP entry")?;
 
             let file_name = file
                 .name()
@@ -433,6 +435,11 @@ impl GithubDownloadService {
                 fs::create_dir_all(&dest_path).with_context(|| {
                     format!("Failed to create directory: {}", dest_path.display())
                 })?;
+                let mode =
+                    archive_permissions::normalized_mode(true, entry.header().mode().unwrap_or(0));
+                fs::set_permissions(&dest_path, fs::Permissions::from_mode(mode)).with_context(
+                    || format!("Failed to set permissions: {}", dest_path.display()),
+                )?;
             } else {
                 if let Some(parent) = dest_path.parent() {
                     fs::create_dir_all(parent).with_context(|| {

@@ -10,6 +10,10 @@ use tokio::fs;
 #[cfg(target_os = "macos")]
 use tokio::process::Command;
 
+#[cfg(all(test, target_os = "macos"))]
+#[path = "dmg_extractor_tests.rs"]
+mod tests;
+
 #[derive(Clone)]
 pub struct DmgExtractor;
 

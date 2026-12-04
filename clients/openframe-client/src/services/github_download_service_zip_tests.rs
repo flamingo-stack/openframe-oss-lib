@@ -96,6 +96,26 @@ mod extract {
     }
 
     #[test]
+    fn an_entry_that_cannot_be_opened_does_not_block_the_target() {
+        let mut archive =
+            zip_of(&[("fleet.exe", Some(b"right")), ("locked.bin", Some(b"x"))]).to_vec();
+        for (signature, flags_at, name_at) in [(b"PK\x03\x04", 6, 30), (b"PK\x01\x02", 8, 46)] {
+            let header = (0..archive.len() - name_at)
+                .find(|&i| {
+                    archive[i..].starts_with(signature)
+                        && archive[i + name_at..].starts_with(b"locked.bin")
+                })
+                .unwrap();
+            archive[header + flags_at] |= 1;
+        }
+
+        assert_eq!(
+            extract(Bytes::from(archive), "fleet.exe").unwrap(),
+            Bytes::from_static(b"right")
+        );
+    }
+
+    #[test]
     fn two_matching_entries_are_rejected() {
         let archive = zip_of(&[("Fleet.exe", Some(b"one")), ("fleet.exe", Some(b"two"))]);
 
