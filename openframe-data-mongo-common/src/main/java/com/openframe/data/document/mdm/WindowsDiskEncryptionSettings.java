@@ -29,6 +29,9 @@ public class WindowsDiskEncryptionSettings implements TenantScoped {
     @Builder.Default
     private List<String> organizationIds = new ArrayList<>();
 
+    @Builder.Default
+    private List<String> organizationIdsSentToFleet = new ArrayList<>();
+
     private Instant updatedAt;
 
     private String updatedBy;
