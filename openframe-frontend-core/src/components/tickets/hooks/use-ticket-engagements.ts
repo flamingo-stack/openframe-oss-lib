@@ -27,21 +27,14 @@ import { useEffect } from 'react';
 import { useRequiredChatRuntime } from '../../../contexts/chat-runtime-context';
 import { embedAuthedFetch } from '../../../utils/embed-authed-fetch';
 import { useChatIdentity } from '../../chat/hooks/use-chat-identity';
+import { nextRelink, type RelinkBudget } from './relink-budget';
 
 const LIST_ENGAGEMENTS_ENDPOINT = '/api/chat/agent/list-engagements';
-const RELINK_DELAYS_MS = [2_000, 4_000, 8_000];
 /** A re-read's fetch meta: the query keeps it while that fetch runs and resets it when another starts. */
 const RELINK_META = {};
 
-interface RelinkBudget {
-  /** Each file seen without a link, and whether a read brought its link since. */
-  files: Map<string, boolean>;
-  /** The query's result count when the re-reads last started. */
-  since: number;
-  /** The pending re-read. */
-  timer?: ReturnType<typeof setTimeout>;
-}
-const relinkBudgets = new WeakMap<object, RelinkBudget>();
+/** Each query's re-read budget and its pending re-read. */
+const relinks = new WeakMap<object, { budget: RelinkBudget; timer?: ReturnType<typeof setTimeout> }>();
 
 function unlinkedFiles(engagements: readonly TicketEngagement[] | undefined): Set<string> {
   return new Set(
@@ -62,37 +55,33 @@ function unlinkedFiles(engagements: readonly TicketEngagement[] | undefined): Se
  *   sends its own request keeps the client's retry.
  */
 function scheduleRelink(query: Query<TicketEngagement[], Error>): void {
-  clearTimeout(relinkBudgets.get(query)?.timer);
-  const unlinked = unlinkedFiles(query.state.data);
-  if (unlinked.size === 0) {
-    relinkBudgets.delete(query);
+  const previous = relinks.get(query);
+  clearTimeout(previous?.timer);
+  const next = nextRelink(
+    previous?.budget,
+    unlinkedFiles(query.state.data),
+    query.state.dataUpdateCount + query.state.errorUpdateCount,
+  );
+  if (!next) {
+    relinks.delete(query);
     return;
   }
-  const results = query.state.dataUpdateCount + query.state.errorUpdateCount;
-  const budget = relinkBudgets.get(query) ?? { files: new Map<string, boolean>(), since: results };
-  const runOver = results - budget.since > RELINK_DELAYS_MS.length;
-  const startsOver = [...unlinked].some(file => {
-    const linkedSince = budget.files.get(file);
-    return linkedSince === undefined || (runOver && linkedSince);
+  relinks.set(query, {
+    budget: next.budget,
+    timer:
+      next.delay === undefined
+        ? undefined
+        : setTimeout(() => {
+            if (
+              query.isActive() &&
+              query.state.fetchStatus === 'idle' &&
+              focusManager.isFocused() &&
+              onlineManager.isOnline()
+            ) {
+              void query.fetch(undefined, { meta: RELINK_META }).catch(() => undefined);
+            }
+          }, next.delay),
   });
-  for (const file of budget.files.keys()) budget.files.set(file, !unlinked.has(file));
-  for (const file of unlinked) budget.files.set(file, false);
-  if (startsOver) budget.since = results;
-  const delay = RELINK_DELAYS_MS[results - budget.since];
-  budget.timer =
-    delay === undefined
-      ? undefined
-      : setTimeout(() => {
-          if (
-            query.isActive() &&
-            query.state.fetchStatus === 'idle' &&
-            focusManager.isFocused() &&
-            onlineManager.isOnline()
-          ) {
-            void query.fetch(undefined, { meta: RELINK_META }).catch(() => undefined);
-          }
-        }, delay);
-  relinkBudgets.set(query, budget);
 }
 
 /** Whether the host's client would retry this read: its own `retry`, or query-core's three in the browser. */
