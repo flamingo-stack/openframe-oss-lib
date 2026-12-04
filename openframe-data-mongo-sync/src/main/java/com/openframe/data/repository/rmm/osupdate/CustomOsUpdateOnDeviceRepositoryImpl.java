@@ -3,8 +3,8 @@ package com.openframe.data.repository.rmm.osupdate;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
-import com.openframe.data.document.rmm.osupdate.OsUpdateDevice;
-import com.openframe.data.document.rmm.osupdate.OsUpdateDeviceStatus;
+import com.openframe.data.document.rmm.osupdate.OsUpdateOnDevice;
+import com.openframe.data.document.rmm.osupdate.OsUpdateOnDeviceStatus;
 import lombok.RequiredArgsConstructor;
 import org.bson.types.ObjectId;
 import org.springframework.data.domain.Sort;
@@ -23,7 +23,7 @@ import static org.springframework.util.CollectionUtils.isEmpty;
 
 @Repository
 @RequiredArgsConstructor
-public class CustomOsUpdateDeviceRepositoryImpl implements CustomOsUpdateDeviceRepository {
+public class CustomOsUpdateOnDeviceRepositoryImpl implements CustomOsUpdateOnDeviceRepository {
 
     private static final String FIELD_ID = "_id";
     private static final String FIELD_TENANT_ID = "tenantId";
@@ -41,39 +41,39 @@ public class CustomOsUpdateDeviceRepositoryImpl implements CustomOsUpdateDeviceR
 
     // The rows that have a value in the sort field first, then the rows that have none, by id.
     @Override
-    public List<OsUpdateDevice> findPage(OsUpdate osUpdate, OsUpdateDeviceFilter filter, OsUpdateSort sort,
+    public List<OsUpdateOnDevice> findPage(OsUpdate osUpdate, OsUpdateDeviceFilter filter, OsUpdateSort sort,
                                          String cursor, int limit) {
         List<Criteria> matching = matching(osUpdate, filter);
         OsUpdateKeysetCursor keysetCursor =
                 isBlank(cursor) ? null : OsUpdateKeysetCursor.parseWithOptionalInstant(cursor);
         boolean cursorAmongRowsWithoutValue = keysetCursor != null && keysetCursor.getInstant() == null;
-        List<OsUpdateDevice> page = new ArrayList<>();
+        List<OsUpdateOnDevice> page = new ArrayList<>();
         if (!cursorAmongRowsWithoutValue) {
-            List<OsUpdateDevice> rowsWithValue = findRowsWithValue(matching, sort, keysetCursor, limit);
+            List<OsUpdateOnDevice> rowsWithValue = findRowsWithValue(matching, sort, keysetCursor, limit);
             page.addAll(rowsWithValue);
         }
         int missing = limit - page.size();
         if (missing > 0) {
             ObjectId afterId = cursorAmongRowsWithoutValue ? toId(keysetCursor) : null;
-            List<OsUpdateDevice> rowsWithoutValue = findRowsWithoutValue(matching, sort, afterId, missing);
+            List<OsUpdateOnDevice> rowsWithoutValue = findRowsWithoutValue(matching, sort, afterId, missing);
             page.addAll(rowsWithoutValue);
         }
         return page;
     }
 
     @Override
-    public String encodeCursor(OsUpdateDevice osUpdateDevice, OsUpdateSort sort) {
-        Instant sortValue = toSortValue(osUpdateDevice, sort);
-        String id = osUpdateDevice.getId();
+    public String encodeCursor(OsUpdateOnDevice osUpdateOnDevice, OsUpdateSort sort) {
+        Instant sortValue = toSortValue(osUpdateOnDevice, sort);
+        String id = osUpdateOnDevice.getId();
         return OsUpdateKeysetCursor.encode(sortValue, id);
     }
 
-    private static Instant toSortValue(OsUpdateDevice osUpdateDevice, OsUpdateSort sort) {
+    private static Instant toSortValue(OsUpdateOnDevice osUpdateOnDevice, OsUpdateSort sort) {
         String sortField = sort.getField();
         if (FIELD_INSTALLED_AT.equals(sortField)) {
-            return osUpdateDevice.getInstalledAt();
+            return osUpdateOnDevice.getInstalledAt();
         }
-        return osUpdateDevice.getPendingSince();
+        return osUpdateOnDevice.getPendingSince();
     }
 
     private static ObjectId toId(OsUpdateKeysetCursor keysetCursor) {
@@ -100,7 +100,7 @@ public class CustomOsUpdateDeviceRepositoryImpl implements CustomOsUpdateDeviceR
                 .and(FIELD_IDENTIFIER).is(identifier);
         List<Criteria> conditions = new ArrayList<>();
         conditions.add(ofUpdate);
-        List<OsUpdateDeviceStatus> statuses = filter.getStatuses();
+        List<OsUpdateOnDeviceStatus> statuses = filter.getStatuses();
         if (!isEmpty(statuses)) {
             Criteria ofStatuses = Criteria.where(FIELD_STATUS).in(statuses);
             conditions.add(ofStatuses);
@@ -113,7 +113,7 @@ public class CustomOsUpdateDeviceRepositoryImpl implements CustomOsUpdateDeviceR
         return conditions;
     }
 
-    private List<OsUpdateDevice> findRowsWithValue(List<Criteria> matching, OsUpdateSort sort,
+    private List<OsUpdateOnDevice> findRowsWithValue(List<Criteria> matching, OsUpdateSort sort,
                                                    OsUpdateKeysetCursor keysetCursor, int limit) {
         String sortField = sort.getField();
         Criteria withValue = Criteria.where(sortField).ne(null);
@@ -127,11 +127,11 @@ public class CustomOsUpdateDeviceRepositoryImpl implements CustomOsUpdateDeviceR
         Sort.Direction direction = directionOf(sort);
         Sort byValueThenId = Sort.by(direction, sortField, FIELD_ID);
         Query query = Query.query(rowsWithValue).with(byValueThenId).limit(limit);
-        return mongoTemplate.find(query, OsUpdateDevice.class);
+        return mongoTemplate.find(query, OsUpdateOnDevice.class);
     }
 
     // afterId null = from the first of them.
-    private List<OsUpdateDevice> findRowsWithoutValue(List<Criteria> matching, OsUpdateSort sort, ObjectId afterId,
+    private List<OsUpdateOnDevice> findRowsWithoutValue(List<Criteria> matching, OsUpdateSort sort, ObjectId afterId,
                                                       int limit) {
         Criteria withoutValue = Criteria.where(sort.getField()).is(null);
         List<Criteria> conditions = new ArrayList<>(matching);
@@ -146,7 +146,7 @@ public class CustomOsUpdateDeviceRepositoryImpl implements CustomOsUpdateDeviceR
         Sort.Direction direction = directionOf(sort);
         Sort byId = Sort.by(direction, FIELD_ID);
         Query query = Query.query(rowsWithoutValue).with(byId).limit(limit);
-        return mongoTemplate.find(query, OsUpdateDevice.class);
+        return mongoTemplate.find(query, OsUpdateOnDevice.class);
     }
 
     private static Criteria after(OsUpdateKeysetCursor keysetCursor, OsUpdateSort sort) {

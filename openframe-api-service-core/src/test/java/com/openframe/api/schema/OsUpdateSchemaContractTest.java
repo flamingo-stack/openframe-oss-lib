@@ -7,7 +7,7 @@ import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsRebootPending;
 import com.openframe.data.document.rmm.osupdate.OsUpdateAuthorization;
 import com.openframe.data.document.rmm.osupdate.OsUpdateClassification;
-import com.openframe.data.document.rmm.osupdate.OsUpdateDeviceStatus;
+import com.openframe.data.document.rmm.osupdate.OsUpdateOnDeviceStatus;
 import com.openframe.data.document.rmm.osupdate.OsUpdateIncidentSeverity;
 import com.openframe.data.document.rmm.osupdate.OsUpdateInstallResult;
 import com.openframe.data.document.rmm.osupdate.OsUpdateListConfidence;
@@ -157,15 +157,15 @@ class OsUpdateSchemaContractTest {
                 "osUpdateId", "ID!", "filter", "OsUpdateDeviceFilterInput", "sort", "SortInput", "first", "Int",
                 "after", "String"));
         assertThat(inputFields("OsUpdateDeviceFilterInput")).containsExactlyInAnyOrderEntriesOf(Map.of(
-                "statuses", "[OsUpdateDeviceStatus!]", "organizationIds", "[String!]"));
-        assertThat(print(query.get().getType())).isEqualTo("OsUpdateDeviceConnection!");
-        assertThat(fields("OsUpdateDeviceConnection")).containsExactlyInAnyOrderEntriesOf(
-                Map.of("edges", "[OsUpdateDeviceEdge!]!", "pageInfo", "PageInfo!"));
-        assertThat(fields("OsUpdateDeviceEdge")).containsExactlyInAnyOrderEntriesOf(
-                Map.of("node", "OsUpdateDevice!", "cursor", "String!"));
-        assertThat(fields("OsUpdateDevice")).containsExactlyInAnyOrderEntriesOf(Map.of(
+                "statuses", "[OsUpdateOnDeviceStatus!]", "organizationIds", "[String!]"));
+        assertThat(print(query.get().getType())).isEqualTo("OsUpdateOnDeviceConnection!");
+        assertThat(fields("OsUpdateOnDeviceConnection")).containsExactlyInAnyOrderEntriesOf(
+                Map.of("edges", "[OsUpdateOnDeviceEdge!]!", "pageInfo", "PageInfo!"));
+        assertThat(fields("OsUpdateOnDeviceEdge")).containsExactlyInAnyOrderEntriesOf(
+                Map.of("node", "OsUpdateOnDevice!", "cursor", "String!"));
+        assertThat(fields("OsUpdateOnDevice")).containsExactlyInAnyOrderEntriesOf(Map.of(
                 "machineId", "String!",
-                "status", "OsUpdateDeviceStatus!",
+                "status", "OsUpdateOnDeviceStatus!",
                 "pendingSince", "Instant",
                 "installedAt", "Instant",
                 "lastInstallFailedAt", "Instant",
@@ -544,7 +544,7 @@ class OsUpdateSchemaContractTest {
                 Arguments.of("OsUpdateInstallResult", OsUpdateInstallResult.class),
                 Arguments.of("OsUpdateType", OsUpdateType.class),
                 Arguments.of("OsUpdateClassification", OsUpdateClassification.class),
-                Arguments.of("OsUpdateDeviceStatus", OsUpdateDeviceStatus.class),
+                Arguments.of("OsUpdateOnDeviceStatus", OsUpdateOnDeviceStatus.class),
                 Arguments.of("OsUpdateIncidentSeverity", OsUpdateIncidentSeverity.class));
     }
 

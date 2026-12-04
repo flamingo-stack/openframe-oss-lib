@@ -14,8 +14,8 @@ import com.openframe.api.mapper.OsUpdateResponseMapper;
 import com.openframe.api.service.shared.CursorPageAssembler;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
-import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceRepository;
-import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceStatusCount;
+import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceRepository;
+import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceStatusCount;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateFilter;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateIdentifiersOfPlatform;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateOptionCount;
@@ -46,7 +46,7 @@ import static org.springframework.util.CollectionUtils.isEmpty;
 public class OsUpdateService {
 
     private final OsUpdateRepository osUpdateRepository;
-    private final OsUpdateDeviceRepository osUpdateDeviceRepository;
+    private final OsUpdateOnDeviceRepository osUpdateOnDeviceRepository;
     private final CursorPageAssembler cursorPageAssembler;
     private final OsUpdateResponseMapper osUpdateResponseMapper;
     private final TenantIdProvider tenantIdProvider;
@@ -113,13 +113,13 @@ public class OsUpdateService {
 
     // An identifier names one update within one platform. Organizations null or empty = every organization.
     // A status no device of an update has is absent.
-    public List<OsUpdateDeviceStatusCount> countDevicesByStatus(OsPlatform platform, Collection<String> identifiers,
+    public List<OsUpdateOnDeviceStatusCount> countDevicesByStatus(OsPlatform platform, Collection<String> identifiers,
                                                                 List<String> organizationIds) {
         String tenantId = tenantIdProvider.getTenantId();
         if (isEmpty(organizationIds)) {
-            return osUpdateDeviceRepository.countDevicesByIdentifierAndStatus(platform, identifiers, tenantId);
+            return osUpdateOnDeviceRepository.countDevicesByIdentifierAndStatus(platform, identifiers, tenantId);
         }
-        return osUpdateDeviceRepository.countDevicesByIdentifierAndStatusInOrganizations(
+        return osUpdateOnDeviceRepository.countDevicesByIdentifierAndStatusInOrganizations(
                 platform, identifiers, organizationIds, tenantId);
     }
 
@@ -156,7 +156,7 @@ public class OsUpdateService {
     private List<String> findOsUpdateIdsOfOrganizations(List<String> organizationIds) {
         String tenantId = tenantIdProvider.getTenantId();
         List<OsUpdateIdentifiersOfPlatform> identifiersOfPlatforms =
-                osUpdateDeviceRepository.findIdentifiersByPlatformInOrganizations(organizationIds, tenantId);
+                osUpdateOnDeviceRepository.findIdentifiersByPlatformInOrganizations(organizationIds, tenantId);
         List<String> osUpdateIds = new ArrayList<>();
         for (OsUpdateIdentifiersOfPlatform identifiersOfPlatform : identifiersOfPlatforms) {
             OsPlatform platform = identifiersOfPlatform.getPlatform();
@@ -175,13 +175,13 @@ public class OsUpdateService {
         List<String> identifiers = osUpdates.stream()
                 .map(OsUpdate::getIdentifier)
                 .toList();
-        List<OsUpdateDeviceStatusCount> statusCounts = countDevicesByStatus(platform, identifiers, organizationIds);
-        Map<String, List<OsUpdateDeviceStatusCount>> statusCountsByIdentifier = statusCounts.stream()
-                .collect(Collectors.groupingBy(OsUpdateDeviceStatusCount::getIdentifier));
+        List<OsUpdateOnDeviceStatusCount> statusCounts = countDevicesByStatus(platform, identifiers, organizationIds);
+        Map<String, List<OsUpdateOnDeviceStatusCount>> statusCountsByIdentifier = statusCounts.stream()
+                .collect(Collectors.groupingBy(OsUpdateOnDeviceStatusCount::getIdentifier));
         Map<String, OsUpdateDeviceCounts> deviceCountsByOsUpdateId = new HashMap<>();
         for (OsUpdate osUpdate : osUpdates) {
             String identifier = osUpdate.getIdentifier();
-            List<OsUpdateDeviceStatusCount> statusCountsOfUpdate =
+            List<OsUpdateOnDeviceStatusCount> statusCountsOfUpdate =
                     statusCountsByIdentifier.getOrDefault(identifier, List.of());
             OsUpdateDeviceCounts deviceCounts = osUpdateResponseMapper.toOsUpdateDeviceCounts(statusCountsOfUpdate);
             String osUpdateId = osUpdate.getId();
