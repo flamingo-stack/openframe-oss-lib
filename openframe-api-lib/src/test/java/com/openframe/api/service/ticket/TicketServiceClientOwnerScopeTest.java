@@ -4,8 +4,13 @@ import com.openframe.api.service.AssignmentService;
 import com.openframe.api.service.device.ClientOwnerScopeResolver;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.organization.Organization;
+import com.openframe.data.document.ticket.AdminTicketOwner;
 import com.openframe.data.document.ticket.ClientTicketOwner;
+import com.openframe.data.document.ticket.EmailTicketOwner;
 import com.openframe.data.document.ticket.Ticket;
+import com.openframe.data.document.ticket.TicketCreationSource;
+import com.openframe.data.document.ticket.TicketRequester;
+import com.openframe.data.document.ticket.TicketRequesterMatch;
 import com.openframe.data.model.ClientOwnerScope;
 import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.organization.OrganizationRepository;
@@ -21,6 +26,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Instant;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -38,6 +44,8 @@ class TicketServiceClientOwnerScopeTest {
     private static final AuthPrincipal AGENT = AuthPrincipal.builder().machineId("machine-1").actorType(ActorType.AGENT).build();
     private static final AuthPrincipal ADMIN = AuthPrincipal.builder().id("admin-1").actorType(ActorType.ADMIN).build();
     private static final ClientOwnerScope UNDER_ORG_B = new ClientOwnerScope("machine-1", "org-b", null);
+    private static final ClientOwnerScope LINKED_UNDER_ORG_B =
+            new ClientOwnerScope("machine-1", "org-b", null, Set.of("account-1"));
 
     @Mock private TicketRepository ticketRepository;
     @Mock private TicketNumberService ticketNumberService;
@@ -60,7 +68,7 @@ class TicketServiceClientOwnerScopeTest {
         when(clientOwnerScopeResolver.isOwnerScoped(AGENT)).thenReturn(true);
         when(clientOwnerScopeResolver.scopeOf(AGENT)).thenReturn(UNDER_ORG_B);
         Ticket ticket = ownedBy("machine-1", "org-b");
-        when(ticketRepository.findByIdAndOwnerMachineId("t-1", "machine-1")).thenReturn(Optional.of(ticket));
+        when(ticketRepository.findById("t-1")).thenReturn(Optional.of(ticket));
 
         // execution
         Optional<Ticket> found = service.getTicket(AGENT, "t-1");
@@ -74,7 +82,7 @@ class TicketServiceClientOwnerScopeTest {
         // setup
         when(clientOwnerScopeResolver.isOwnerScoped(AGENT)).thenReturn(true);
         when(clientOwnerScopeResolver.scopeOf(AGENT)).thenReturn(UNDER_ORG_B);
-        when(ticketRepository.findByIdAndOwnerMachineId("t-1", "machine-1"))
+        when(ticketRepository.findById("t-1"))
                 .thenReturn(Optional.of(ownedBy("machine-1", "org-a")));
 
         // execution
@@ -90,7 +98,7 @@ class TicketServiceClientOwnerScopeTest {
         when(clientOwnerScopeResolver.isOwnerScoped(AGENT)).thenReturn(true);
         when(clientOwnerScopeResolver.scopeOf(AGENT)).thenReturn(UNDER_ORG_B);
         Ticket legacy = ownedBy("machine-1", null);
-        when(ticketRepository.findByIdAndOwnerMachineId("t-1", "machine-1")).thenReturn(Optional.of(legacy));
+        when(ticketRepository.findById("t-1")).thenReturn(Optional.of(legacy));
 
         // execution
         Optional<Ticket> found = service.getTicket(AGENT, "t-1");
@@ -107,7 +115,7 @@ class TicketServiceClientOwnerScopeTest {
         when(clientOwnerScopeResolver.scopeOf(AGENT)).thenReturn(new ClientOwnerScope("machine-1", "org-b", assignedAt));
         Ticket older = ownedBy("machine-1", "org-b");
         older.setCreatedAt(assignedAt.minusSeconds(1));
-        when(ticketRepository.findByIdAndOwnerMachineId("t-1", "machine-1")).thenReturn(Optional.of(older));
+        when(ticketRepository.findById("t-1")).thenReturn(Optional.of(older));
 
         // execution
         Optional<Ticket> found = service.getTicket(AGENT, "t-1");
@@ -124,7 +132,7 @@ class TicketServiceClientOwnerScopeTest {
         when(clientOwnerScopeResolver.scopeOf(AGENT)).thenReturn(new ClientOwnerScope("machine-1", "org-b", assignedAt));
         Ticket older = ownedBy("machine-1", "org-b");
         older.setCreatedAt(assignedAt.minusSeconds(1));
-        when(ticketRepository.findByTicketNumberAndOwnerMachineId(7, "machine-1")).thenReturn(Optional.of(older));
+        when(ticketRepository.findByTicketNumber(7)).thenReturn(Optional.of(older));
 
         // execution
         Optional<Ticket> found = service.getTicketByNumber(AGENT, 7);
@@ -138,7 +146,7 @@ class TicketServiceClientOwnerScopeTest {
         // setup
         when(clientOwnerScopeResolver.isOwnerScoped(AGENT)).thenReturn(true);
         when(clientOwnerScopeResolver.scopeOf(AGENT)).thenReturn(UNDER_ORG_B);
-        when(ticketRepository.findByTicketNumberAndOwnerMachineId(42, "machine-1"))
+        when(ticketRepository.findByTicketNumber(42))
                 .thenReturn(Optional.of(ownedBy("machine-1", "org-a")));
 
         // execution
@@ -185,6 +193,125 @@ class TicketServiceClientOwnerScopeTest {
         assertThat(created.getDeviceId()).isEqualTo("machine-1");
         assertThat(created.getOrganizationId()).isEqualTo("org-b");
         verify(ticketRepository).save(created);
+    }
+
+    @Test
+    void getTicket_agentVisibleEmailTicket_present() {
+        // setup
+        when(clientOwnerScopeResolver.isOwnerScoped(AGENT)).thenReturn(true);
+        when(clientOwnerScopeResolver.scopeOf(AGENT)).thenReturn(LINKED_UNDER_ORG_B);
+        Ticket ticket = emailTicketOf("account-1");
+        when(ticketRepository.findById("t-1")).thenReturn(Optional.of(ticket));
+
+        // execution
+        Optional<Ticket> found = service.getTicket(AGENT, "t-1");
+
+        // verifications
+        assertThat(found).contains(ticket);
+    }
+
+    @Test
+    void getTicket_agentInvisibleEmailTicket_empty() {
+        // setup
+        when(clientOwnerScopeResolver.isOwnerScoped(AGENT)).thenReturn(true);
+        when(clientOwnerScopeResolver.scopeOf(AGENT)).thenReturn(LINKED_UNDER_ORG_B);
+        when(ticketRepository.findById("t-1")).thenReturn(Optional.of(emailTicketOf("account-2")));
+
+        // execution
+        Optional<Ticket> found = service.getTicket(AGENT, "t-1");
+
+        // verifications
+        assertThat(found).isEmpty();
+        verify(ticketRepository).findById("t-1");
+    }
+
+    @Test
+    void getTicketByNumber_agentVisibleEmailTicket_present() {
+        // setup
+        when(clientOwnerScopeResolver.isOwnerScoped(AGENT)).thenReturn(true);
+        when(clientOwnerScopeResolver.scopeOf(AGENT)).thenReturn(LINKED_UNDER_ORG_B);
+        Ticket ticket = emailTicketOf("account-1");
+        when(ticketRepository.findByTicketNumber(42)).thenReturn(Optional.of(ticket));
+
+        // execution
+        Optional<Ticket> found = service.getTicketByNumber(AGENT, 42);
+
+        // verifications
+        assertThat(found).contains(ticket);
+    }
+
+    @Test
+    void getTicket_agentAndOtherMachinesTicket_notFound() {
+        // setup
+        when(clientOwnerScopeResolver.isOwnerScoped(AGENT)).thenReturn(true);
+        when(clientOwnerScopeResolver.scopeOf(AGENT)).thenReturn(LINKED_UNDER_ORG_B);
+        when(ticketRepository.findById("t-1")).thenReturn(Optional.of(ownedBy("machine-2", "org-b")));
+
+        // execution
+        Optional<Ticket> found = service.getTicket(AGENT, "t-1");
+
+        // verifications
+        assertThat(found).isEmpty();
+    }
+
+    @Test
+    void getTicketByNumber_agentAndOtherMachinesTicket_notFound() {
+        // setup
+        when(clientOwnerScopeResolver.isOwnerScoped(AGENT)).thenReturn(true);
+        when(clientOwnerScopeResolver.scopeOf(AGENT)).thenReturn(LINKED_UNDER_ORG_B);
+        when(ticketRepository.findByTicketNumber(42)).thenReturn(Optional.of(ownedBy("machine-2", "org-b")));
+
+        // execution
+        Optional<Ticket> found = service.getTicketByNumber(AGENT, 42);
+
+        // verifications
+        assertThat(found).isEmpty();
+    }
+
+    @Test
+    void getTicket_agentAndAdminOwnedTicket_notFound() {
+        // setup
+        when(clientOwnerScopeResolver.isOwnerScoped(AGENT)).thenReturn(true);
+        when(clientOwnerScopeResolver.scopeOf(AGENT)).thenReturn(LINKED_UNDER_ORG_B);
+        Ticket adminTicket = Ticket.builder().id("t-1").owner(new AdminTicketOwner("admin-1")).build();
+        when(ticketRepository.findById("t-1")).thenReturn(Optional.of(adminTicket));
+
+        // execution
+        Optional<Ticket> found = service.getTicket(AGENT, "t-1");
+
+        // verifications
+        assertThat(found).isEmpty();
+    }
+
+    @Test
+    void getTicketByNumber_agentInvisibleEmailTicket_empty() {
+        // setup
+        when(clientOwnerScopeResolver.isOwnerScoped(AGENT)).thenReturn(true);
+        when(clientOwnerScopeResolver.scopeOf(AGENT)).thenReturn(LINKED_UNDER_ORG_B);
+        when(ticketRepository.findByTicketNumber(42)).thenReturn(Optional.of(emailTicketOf("account-2")));
+
+        // execution
+        Optional<Ticket> found = service.getTicketByNumber(AGENT, 42);
+
+        // verifications
+        assertThat(found).isEmpty();
+        verify(ticketRepository).findByTicketNumber(42);
+    }
+
+    private static Ticket emailTicketOf(String accountId) {
+        TicketRequester requester = TicketRequester.builder()
+                .accountId(accountId)
+                .matchedBy(TicketRequesterMatch.EMAIL)
+                .matchedAddress("ann@acme.com")
+                .build();
+        return Ticket.builder()
+                .id("t-1")
+                .ticketNumber(42)
+                .creationSource(TicketCreationSource.EMAIL)
+                .owner(new EmailTicketOwner("ann@acme.com"))
+                .requester(requester)
+                .organizationId("org-a")
+                .build();
     }
 
     private static Ticket ownedBy(String machineId, String organizationId) {
