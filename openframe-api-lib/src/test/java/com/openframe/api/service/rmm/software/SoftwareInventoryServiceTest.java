@@ -23,6 +23,8 @@ import com.openframe.api.service.rmm.fleet.FleetHostMachineResolver;
 import com.openframe.api.service.rmm.fleet.HostInventory;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.Machine;
+import com.openframe.data.document.device.chocolatey.ChocolateyStatus;
+import com.openframe.data.document.device.chocolatey.MachineChocolatey;
 import com.openframe.data.document.organization.Organization;
 import com.openframe.data.document.rmm.schedule.SoftwareSchedule;
 import com.openframe.data.document.rmm.schedule.SoftwareSchedulePackage;
@@ -34,11 +36,14 @@ import com.openframe.data.document.rmm.software.SoftwareBundlePackage;
 import com.openframe.data.document.packagesearch.BrewPackageType;
 import com.openframe.data.document.tag.TagAssignment;
 import com.openframe.data.document.tag.TagEntityType;
+import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.organization.OrganizationRepository;
 import com.openframe.data.repository.rmm.SoftwareScheduleRepository;
 import com.openframe.data.repository.tag.TagAssignmentRepository;
 import com.openframe.data.service.TenantIdProvider;
+import com.openframe.data.service.rmm.software.ChocoOwnershipRule;
 import com.openframe.data.service.rmm.software.ChocoPackageOwnership;
+import com.openframe.data.service.rmm.software.SoftwareSettingsService;
 import com.openframe.data.service.rmm.software.PackageManagerAvailability;
 import com.openframe.data.nats.delivery.PackageAdoptReach;
 import com.openframe.data.service.rmm.SoftwareScheduleTargetResolver;
@@ -69,6 +74,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -88,6 +94,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -1332,8 +1339,7 @@ class SoftwareInventoryServiceTest {
         Machine notOwner = device("m-2", "24.09");
         stubDevices("chocolatey_packages", owner, notOwner);
         catalogManagesWith(chocoPackage("7zip"));
-        when(chocoPackageOwnership.owns(owner, "7zip")).thenReturn(true);
-        when(chocoPackageOwnership.owns(notOwner, "7zip")).thenReturn(false);
+        chocoEnabledAndOwnedBy("7zip", owner);
 
         // execution
         List<SoftwareOnDeviceResponse> rows = service.listDevicesForSoftware("42", null, null, 0, 50, null).items();
@@ -1353,8 +1359,7 @@ class SoftwareInventoryServiceTest {
         Machine notOwner = device("m-2", "24.09");
         stubDevices("chocolatey_packages", owner, notOwner);
         catalogManagesWith(chocoPackage("7zip"));
-        when(chocoPackageOwnership.owns(owner, "7zip")).thenReturn(true);
-        when(chocoPackageOwnership.owns(notOwner, "7zip")).thenReturn(false);
+        chocoEnabledAndOwnedBy("7zip", owner);
         SoftwareOnDeviceFilterInput filter = new SoftwareOnDeviceFilterInput();
         filter.setInstalledBy(List.of(SoftwareSource.CHOCOLATEY));
 
@@ -1372,8 +1377,7 @@ class SoftwareInventoryServiceTest {
         Machine notOwner = device("m-2", "24.09");
         stubDevices("chocolatey_packages", owner, notOwner);
         catalogManagesWith(chocoPackage("7zip"));
-        when(chocoPackageOwnership.owns(owner, "7zip")).thenReturn(true);
-        when(chocoPackageOwnership.owns(notOwner, "7zip")).thenReturn(false);
+        chocoEnabledAndOwnedBy("7zip", owner);
         SoftwareOnDeviceFilterInput rest = new SoftwareOnDeviceFilterInput();
         rest.setManageable(false);
 
@@ -1382,6 +1386,94 @@ class SoftwareInventoryServiceTest {
 
         // verifications
         assertThat(notManageable).extracting(row -> row.getDevice().getMachineId()).containsExactly("m-2");
+    }
+
+    @Test
+    void listDevicesForSoftware_chocolateyTitleWhileChocoIsDisabled_installedByChocolateyOnEveryDevice() {
+        // setup
+        stubDevices("chocolatey_packages", device("m-1", "24.08"), device("m-2", "24.09"));
+        when(packageManagerAvailability.isEnabled(PackageManagerType.CHOCO)).thenReturn(false);
+
+        // execution
+        List<SoftwareOnDeviceResponse> rows = service.listDevicesForSoftware("42", null, null, 0, 50, null).items();
+
+        // verifications
+        assertThat(rows)
+                .extracting(row -> row.getDevice().getMachineId(), SoftwareOnDeviceResponse::getInstalledBy,
+                        SoftwareOnDeviceResponse::getAutoUpdate)
+                .containsExactly(tuple("m-1", SoftwareSource.CHOCOLATEY, SoftwareAutoUpdateStatus.OFF),
+                        tuple("m-2", SoftwareSource.CHOCOLATEY, SoftwareAutoUpdateStatus.OFF));
+        verifyNoInteractions(chocoPackageOwnership);
+    }
+
+    @Test
+    void listDevicesForSoftware_installedByChocolateyFilterWhileChocoIsDisabled_everyDeviceOfTheTitle() {
+        // setup
+        stubDevices("chocolatey_packages", device("m-1", "24.08"), device("m-2", "24.09"));
+        when(packageManagerAvailability.isEnabled(PackageManagerType.CHOCO)).thenReturn(false);
+        SoftwareOnDeviceFilterInput filter = new SoftwareOnDeviceFilterInput();
+        filter.setInstalledBy(List.of(SoftwareSource.CHOCOLATEY));
+
+        // execution
+        List<SoftwareOnDeviceResponse> rows = service.listDevicesForSoftware("42", filter, null, 0, 50, null).items();
+
+        // verifications
+        assertThat(rows).extracting(row -> row.getDevice().getMachineId()).containsExactly("m-1", "m-2");
+    }
+
+    @Test
+    void listDevicesForSoftware_chocolateyTitleWithACatalogEntryWhileChocoIsDisabled_ownershipNotAsked() {
+        // setup
+        stubDevices("chocolatey_packages", device("m-1", "24.08"), device("m-2", "24.09"));
+        catalogManagesWith(chocoPackage("7zip"));
+        when(packageManagerAvailability.isEnabled(PackageManagerType.CHOCO)).thenReturn(false);
+
+        // execution
+        List<SoftwareOnDeviceResponse> rows = service.listDevicesForSoftware("42", null, null, 0, 50, null).items();
+
+        // verifications
+        assertThat(rows).extracting(SoftwareOnDeviceResponse::getInstalledBy)
+                .containsExactly(SoftwareSource.CHOCOLATEY, SoftwareSource.CHOCOLATEY);
+        verifyNoInteractions(chocoPackageOwnership);
+    }
+
+    @Test
+    void listDevicesForSoftware_chocolateyTitleWithoutACatalogEntryWhileChocoIsEnabled_installedByUnknown() {
+        // setup
+        stubDevices("chocolatey_packages", device("m-1", "24.08"), device("m-2", "24.09"));
+        when(packageManagerAvailability.isEnabled(PackageManagerType.CHOCO)).thenReturn(true);
+
+        // execution
+        List<SoftwareOnDeviceResponse> rows = service.listDevicesForSoftware("42", null, null, 0, 50, null).items();
+
+        // verifications
+        assertThat(rows).extracting(SoftwareOnDeviceResponse::getInstalledBy).containsOnlyNulls();
+        verifyNoInteractions(chocoPackageOwnership);
+    }
+
+    @Test
+    void listDevicesForSoftware_chocolateyTitleOnSeveralDevices_tenantSettingReadOnce() {
+        // setup
+        SoftwareSettingsService softwareSettingsService = mock(SoftwareSettingsService.class);
+        when(softwareSettingsService.updatesExistingChocolateyPackages()).thenReturn(true);
+        ChocoPackageOwnership ownership = new ChocoPackageOwnership(
+                mock(MachineRepository.class), tenantIdProvider, softwareSettingsService);
+        SoftwareInventoryService serviceReadingTheSetting = serviceWith(ownership);
+        Machine first = withExistingChocoPackage(device("m-1", "24.08"), "7zip");
+        Machine second = withExistingChocoPackage(device("m-2", "24.09"), "7zip");
+        Machine third = withExistingChocoPackage(device("m-3", "24.07"), "7zip");
+        stubDevices("chocolatey_packages", first, second, third);
+        catalogManagesWith(chocoPackage("7zip"));
+        when(packageManagerAvailability.isEnabled(PackageManagerType.CHOCO)).thenReturn(true);
+
+        // execution
+        List<SoftwareOnDeviceResponse> rows =
+                serviceReadingTheSetting.listDevicesForSoftware("42", null, null, 0, 50, null).items();
+
+        // verifications
+        assertThat(rows).extracting(SoftwareOnDeviceResponse::getInstalledBy)
+                .containsExactly(SoftwareSource.CHOCOLATEY, SoftwareSource.CHOCOLATEY, SoftwareSource.CHOCOLATEY);
+        verify(softwareSettingsService, times(1)).updatesExistingChocolateyPackages();
     }
 
     @Test
@@ -1837,6 +1929,29 @@ class SoftwareInventoryServiceTest {
                 .thenAnswer(call -> List.of(hostByVersion.get(call.<HostSearchRequest>getArgument(0).getSoftwareVersionId())));
         when(tenantIdProvider.getTenantId()).thenReturn("t1");
         when(hostMachineResolver.resolve(eq("t1"), anyList())).thenReturn(machineByHost);
+    }
+
+    private void chocoEnabledAndOwnedBy(String packageId, Machine... owners) {
+        when(packageManagerAvailability.isEnabled(PackageManagerType.CHOCO)).thenReturn(true);
+        when(chocoPackageOwnership.forCurrentTenant()).thenReturn(new ChocoOwnershipRule(false));
+        Arrays.stream(owners).forEach(owner -> owner.setChocolatey(MachineChocolatey.builder()
+                .status(ChocolateyStatus.MANAGED).packages(List.of(packageId)).build()));
+    }
+
+    private static Machine withExistingChocoPackage(Machine machine, String packageId) {
+        machine.setChocolatey(MachineChocolatey.builder()
+                .status(ChocolateyStatus.MANAGED).packages(List.of()).existingPackages(List.of(packageId)).build());
+        return machine;
+    }
+
+    private SoftwareInventoryService serviceWith(ChocoPackageOwnership ownership) {
+        SoftwareInventoryService built = new SoftwareInventoryService(integratedToolRepository, deviceCountEnricher,
+                hostMachineResolver, tenantIdProvider, deviceHostInventoryLoader, deviceSoftwareReadModelQuery,
+                tenantSoftwareReadModelQuery, autoUpdateService, catalogStatus, tagAssignmentRepository,
+                organizationRepository, softwareScheduleRepository, softwareScheduleTargetResolver,
+                softwareAdoptionService, packageManagerAvailability, packageAdoptReach, ownership);
+        ReflectionTestUtils.setField(built, "fleet", fleet);
+        return built;
     }
 
     private static PackageCatalogEntry chocoPackage(String id) {

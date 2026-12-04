@@ -519,7 +519,60 @@ class PackageManagerAvailabilityTest {
         List<String> result = availability.supporting(machineIds, CHOCO);
 
         // verifications
-        assertThat(result).containsExactly("m-old-agent", "m-missing", "m-managed");
+        assertThat(result).containsExactly("m-missing", "m-managed");
+    }
+
+    @Test
+    void supporting_chocoOnDevicesWithoutAReport_leftOutWhileWingetKeepsThem() {
+        // setup
+        Machine oldAgent = machine("m-old-agent", null);
+        Machine emptyReport = machine("m-empty", Map.of());
+        Machine missing = machine("m-missing", Map.of(CHOCO, MISSING));
+        stubMachines(Set.of("m-old-agent", "m-empty", "m-missing"), oldAgent, emptyReport, missing);
+        List<String> machineIds = List.of("m-old-agent", "m-empty", "m-missing");
+
+        // execution
+        List<String> choco = availability.supporting(machineIds, CHOCO);
+        List<String> winget = availability.supporting(machineIds, WINGET);
+
+        // verifications
+        assertThat(choco).containsExactly("m-missing");
+        assertThat(winget).containsExactly("m-old-agent", "m-empty", "m-missing");
+    }
+
+    @Test
+    void requireSoftwareManageable_chocoOnlyForADeviceWithoutAReport_badRequestNamesOnlyIt() {
+        // setup
+        packageManagerProperties.setChocoEnabled(true);
+        Machine oldAgent = machine("m-old-agent", null);
+        Machine managed = machine("m-managed", Map.of(WINGET, UNSUPPORTED, CHOCO, PRESENT), ChocolateyStatus.MANAGED);
+        stubMachines(Set.of("m-old-agent", "m-managed"), oldAgent, managed);
+        List<String> machineIds = List.of("m-old-agent", "m-managed");
+        List<PackageManagerType> managers = List.of(CHOCO);
+
+        // execution
+        Throwable thrown = catchThrowable(() -> availability.requireSoftwareManageable(machineIds, managers));
+
+        // verifications
+        assertThat(thrown).isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("support none of the requested package managers")
+                .hasMessageContaining("m-old-agent").hasMessageNotContaining("m-managed");
+    }
+
+    @Test
+    void requireSoftwareManageable_chocoWithWingetForADeviceWithoutAReport_passes() {
+        // setup
+        packageManagerProperties.setChocoEnabled(true);
+        Machine oldAgent = machine("m-old-agent", null);
+        stubMachines(Set.of("m-old-agent"), oldAgent);
+        List<String> machineIds = List.of("m-old-agent");
+        List<PackageManagerType> managers = List.of(CHOCO, WINGET);
+
+        // execution
+        Throwable thrown = catchThrowable(() -> availability.requireSoftwareManageable(machineIds, managers));
+
+        // verifications
+        assertThat(thrown).isNull();
     }
 
     @Test
@@ -574,7 +627,7 @@ class PackageManagerAvailabilityTest {
     }
 
     @Test
-    void isPresentOn_chocoOnDeviceThatNeverReportedItsManagers_true() {
+    void isPresentOn_chocoOnDeviceThatNeverReportedItsManagers_false() {
         // setup
         Machine machine = machine("m-old-agent", null);
 
@@ -582,7 +635,31 @@ class PackageManagerAvailabilityTest {
         boolean result = PackageManagerAvailability.isPresentOn(machine, CHOCO);
 
         // verifications
-        assertThat(result).isTrue();
+        assertThat(result).isFalse();
+    }
+
+    @Test
+    void isPresentOn_chocoManagedObjectOnDeviceThatNeverReportedItsManagers_false() {
+        // setup
+        Machine machine = machine("m-old-agent", null, ChocolateyStatus.MANAGED);
+
+        // execution
+        boolean result = PackageManagerAvailability.isPresentOn(machine, CHOCO);
+
+        // verifications
+        assertThat(result).isFalse();
+    }
+
+    @Test
+    void isPresentOn_chocoOnAnEmptyReport_false() {
+        // setup
+        Machine machine = machine("m-win", Map.of());
+
+        // execution
+        boolean result = PackageManagerAvailability.isPresentOn(machine, CHOCO);
+
+        // verifications
+        assertThat(result).isFalse();
     }
 
     @Test
@@ -673,12 +750,25 @@ class PackageManagerAvailabilityTest {
     }
 
     @Test
-    void isSupportedOn_chocoOnAnEmptyReport_true() {
+    void isSupportedOn_chocoOnAnEmptyReport_false() {
         // setup
         Machine machine = machine("m-win", Map.of());
 
         // execution
         boolean result = PackageManagerAvailability.isSupportedOn(machine, CHOCO);
+
+        // verifications
+        assertThat(result).isFalse();
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = PackageManagerType.class, names = {"BREW", "WINGET"})
+    void isSupportedOn_otherManagerOnAnEmptyReport_true(PackageManagerType manager) {
+        // setup
+        Machine machine = machine("m-win", Map.of());
+
+        // execution
+        boolean result = PackageManagerAvailability.isSupportedOn(machine, manager);
 
         // verifications
         assertThat(result).isTrue();
@@ -697,12 +787,37 @@ class PackageManagerAvailabilityTest {
     }
 
     @Test
-    void isSupportedOn_chocoOnDeviceThatNeverReportedItsManagers_true() {
+    void isSupportedOn_chocoOnDeviceThatNeverReportedItsManagers_false() {
         // setup
         Machine machine = machine("m-old-agent", null);
 
         // execution
         boolean result = PackageManagerAvailability.isSupportedOn(machine, CHOCO);
+
+        // verifications
+        assertThat(result).isFalse();
+    }
+
+    @Test
+    void isSupportedOn_chocoManagedObjectOnDeviceThatNeverReportedItsManagers_false() {
+        // setup
+        Machine machine = machine("m-old-agent", null, ChocolateyStatus.MANAGED);
+
+        // execution
+        boolean result = PackageManagerAvailability.isSupportedOn(machine, CHOCO);
+
+        // verifications
+        assertThat(result).isFalse();
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = PackageManagerType.class, names = {"BREW", "WINGET"})
+    void isSupportedOn_otherManagerOnDeviceThatNeverReportedItsManagers_true(PackageManagerType manager) {
+        // setup
+        Machine machine = machine("m-old-agent", null);
+
+        // execution
+        boolean result = PackageManagerAvailability.isSupportedOn(machine, manager);
 
         // verifications
         assertThat(result).isTrue();

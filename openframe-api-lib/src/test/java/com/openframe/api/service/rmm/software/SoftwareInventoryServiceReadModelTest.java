@@ -19,6 +19,8 @@ import com.openframe.api.service.rmm.fleet.FleetHostMachineResolver;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.core.exception.NotFoundException;
 import com.openframe.data.document.device.Machine;
+import com.openframe.data.document.device.chocolatey.ChocolateyStatus;
+import com.openframe.data.document.device.chocolatey.MachineChocolatey;
 import com.openframe.data.document.packagesearch.BrewPackageType;
 import com.openframe.data.document.packagesearch.PackageCatalogEntry;
 import com.openframe.data.document.rmm.schedule.ScheduleScriptTrigger;
@@ -35,12 +37,15 @@ import com.openframe.api.dto.rmm.software.SoftwareAdoptionResponse;
 import com.openframe.api.dto.rmm.software.SoftwareAdoptionStatus;
 import com.openframe.data.document.packagesearch.PackageManagerState;
 import com.openframe.data.document.packagesearch.PackageManagerType;
+import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.organization.OrganizationRepository;
 import com.openframe.data.repository.rmm.SoftwareScheduleRepository;
 import com.openframe.data.repository.tag.TagAssignmentRepository;
 import com.openframe.data.repository.tool.IntegratedToolRepository;
 import com.openframe.data.service.TenantIdProvider;
+import com.openframe.data.service.rmm.software.ChocoOwnershipRule;
 import com.openframe.data.service.rmm.software.ChocoPackageOwnership;
+import com.openframe.data.service.rmm.software.SoftwareSettingsService;
 import com.openframe.data.service.rmm.software.PackageManagerAvailability;
 import com.openframe.data.nats.delivery.PackageAdoptReach;
 import com.openframe.data.service.rmm.SoftwareScheduleTargetResolver;
@@ -71,7 +76,9 @@ import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -180,6 +187,23 @@ class SoftwareInventoryServiceReadModelTest {
             rows.forEach(r -> r.setManagingPackage(managingPackage));
             return null;
         }).when(catalogStatus).apply(anyList());
+    }
+
+    private void chocoEnabledAndOwnedBy(String packageId, Machine owner) {
+        when(packageManagerAvailability.isEnabled(PackageManagerType.CHOCO)).thenReturn(true);
+        when(chocoPackageOwnership.forCurrentTenant()).thenReturn(new ChocoOwnershipRule(false));
+        owner.setChocolatey(MachineChocolatey.builder()
+                .status(ChocolateyStatus.MANAGED).packages(List.of(packageId)).build());
+    }
+
+    private SoftwareInventoryService serviceWith(ChocoPackageOwnership ownership) {
+        SoftwareInventoryService built = new SoftwareInventoryService(integratedToolRepository, deviceCountEnricher,
+                hostMachineResolver, tenantIdProvider, deviceHostInventoryLoader, deviceSoftwareReadModelQuery,
+                tenantSoftwareReadModelQuery, autoUpdateService, catalogStatus, tagAssignmentRepository,
+                organizationRepository, softwareScheduleRepository, softwareScheduleTargetResolver,
+                softwareAdoptionService, packageManagerAvailability, packageAdoptReach, ownership);
+        ReflectionTestUtils.setField(built, "softwareReadModel", true);
+        return built;
     }
 
     @Test
@@ -846,8 +870,7 @@ class SoftwareInventoryServiceReadModelTest {
         catalogManagesWith(sevenZip);
         when(tenantSoftwareReadModelQuery.devicesForSoftwareRows(TENANT, "42", null, null))
                 .thenReturn(List.of(owner, notOwner));
-        when(chocoPackageOwnership.owns(owner.getDevice(), "7zip")).thenReturn(true);
-        when(chocoPackageOwnership.owns(notOwner.getDevice(), "7zip")).thenReturn(false);
+        chocoEnabledAndOwnedBy("7zip", owner.getDevice());
 
         // execution
         PageResult<SoftwareOnDeviceResponse> result = service.listDevicesForSoftware("42", null, null, 0, 20, null);
@@ -872,8 +895,7 @@ class SoftwareInventoryServiceReadModelTest {
         catalogManagesWith(sevenZip);
         when(tenantSoftwareReadModelQuery.devicesForSoftwareRows(TENANT, "42", null, null))
                 .thenReturn(List.of(owner, notOwner));
-        when(chocoPackageOwnership.owns(owner.getDevice(), "7zip")).thenReturn(true);
-        when(chocoPackageOwnership.owns(notOwner.getDevice(), "7zip")).thenReturn(false);
+        chocoEnabledAndOwnedBy("7zip", owner.getDevice());
         SoftwareOnDeviceFilterInput filter = new SoftwareOnDeviceFilterInput();
         filter.setInstalledBy(List.of(SoftwareSource.CHOCOLATEY));
 
@@ -882,6 +904,91 @@ class SoftwareInventoryServiceReadModelTest {
 
         // verifications
         assertThat(result.items()).extracting(row -> row.getDevice().getMachineId()).containsExactly("m1");
+    }
+
+    @Test
+    void listDevicesForSoftware_chocolateyTitleWhileChocoIsDisabled_installedByChocolateyOnEveryDevice() {
+        // setup
+        when(tenantSoftwareReadModelQuery.exists(TENANT, "42")).thenReturn(true);
+        when(tenantSoftwareReadModelQuery.get(TENANT, "42")).thenReturn(row("42", SoftwareSource.CHOCOLATEY));
+        when(tenantSoftwareReadModelQuery.devicesForSoftwareRows(TENANT, "42", null, null))
+                .thenReturn(List.of(onDevice("m1"), onDevice("m2")));
+        when(packageManagerAvailability.isEnabled(PackageManagerType.CHOCO)).thenReturn(false);
+
+        // execution
+        PageResult<SoftwareOnDeviceResponse> result = service.listDevicesForSoftware("42", null, null, 0, 20, null);
+
+        // verifications
+        assertThat(result.items())
+                .extracting(row -> row.getDevice().getMachineId(), SoftwareOnDeviceResponse::getInstalledBy,
+                        SoftwareOnDeviceResponse::getAutoUpdate)
+                .containsExactly(tuple("m1", SoftwareSource.CHOCOLATEY, SoftwareAutoUpdateStatus.OFF),
+                        tuple("m2", SoftwareSource.CHOCOLATEY, SoftwareAutoUpdateStatus.OFF));
+        verifyNoInteractions(chocoPackageOwnership);
+    }
+
+    @Test
+    void listDevicesForSoftware_installedByChocolateyFilterWhileChocoIsDisabled_everyDeviceOfTheTitle() {
+        // setup
+        when(tenantSoftwareReadModelQuery.exists(TENANT, "42")).thenReturn(true);
+        when(tenantSoftwareReadModelQuery.get(TENANT, "42")).thenReturn(row("42", SoftwareSource.CHOCOLATEY));
+        when(tenantSoftwareReadModelQuery.devicesForSoftwareRows(TENANT, "42", null, null))
+                .thenReturn(List.of(onDevice("m1"), onDevice("m2")));
+        when(packageManagerAvailability.isEnabled(PackageManagerType.CHOCO)).thenReturn(false);
+        SoftwareOnDeviceFilterInput filter = new SoftwareOnDeviceFilterInput();
+        filter.setInstalledBy(List.of(SoftwareSource.CHOCOLATEY));
+
+        // execution
+        PageResult<SoftwareOnDeviceResponse> result = service.listDevicesForSoftware("42", filter, null, 0, 20, null);
+
+        // verifications
+        assertThat(result.items()).extracting(row -> row.getDevice().getMachineId()).containsExactly("m1", "m2");
+    }
+
+    @Test
+    void listDevicesForSoftware_chocolateyTitleWithoutACatalogEntryWhileChocoIsEnabled_installedByUnknown() {
+        // setup
+        when(tenantSoftwareReadModelQuery.exists(TENANT, "42")).thenReturn(true);
+        when(tenantSoftwareReadModelQuery.get(TENANT, "42")).thenReturn(row("42", SoftwareSource.CHOCOLATEY));
+        when(tenantSoftwareReadModelQuery.devicesForSoftwareRows(TENANT, "42", null, null))
+                .thenReturn(List.of(onDevice("m1"), onDevice("m2")));
+        when(packageManagerAvailability.isEnabled(PackageManagerType.CHOCO)).thenReturn(true);
+
+        // execution
+        PageResult<SoftwareOnDeviceResponse> result = service.listDevicesForSoftware("42", null, null, 0, 20, null);
+
+        // verifications
+        assertThat(result.items()).extracting(SoftwareOnDeviceResponse::getInstalledBy).containsOnlyNulls();
+        verifyNoInteractions(chocoPackageOwnership);
+    }
+
+    @Test
+    void listDevicesForSoftware_chocolateyTitleOnSeveralDevices_tenantSettingReadOnce() {
+        // setup
+        SoftwareSettingsService softwareSettingsService = mock(SoftwareSettingsService.class);
+        when(softwareSettingsService.updatesExistingChocolateyPackages()).thenReturn(true);
+        ChocoPackageOwnership ownership = new ChocoPackageOwnership(
+                mock(MachineRepository.class), tenantIdProvider, softwareSettingsService);
+        SoftwareInventoryService serviceReadingTheSetting = serviceWith(ownership);
+        List<SoftwareOnDeviceResponse> devices = List.of(onDevice("m1"), onDevice("m2"), onDevice("m3"));
+        devices.forEach(row -> row.getDevice().setChocolatey(MachineChocolatey.builder()
+                .status(ChocolateyStatus.MANAGED).packages(List.of()).existingPackages(List.of("7zip")).build()));
+        PackageCatalogEntry sevenZip = PackageCatalogEntry.builder()
+                .manager(PackageManagerType.CHOCO).packageId("7zip").build();
+        when(tenantSoftwareReadModelQuery.exists(TENANT, "42")).thenReturn(true);
+        when(tenantSoftwareReadModelQuery.get(TENANT, "42")).thenReturn(row("42", SoftwareSource.CHOCOLATEY));
+        catalogManagesWith(sevenZip);
+        when(tenantSoftwareReadModelQuery.devicesForSoftwareRows(TENANT, "42", null, null)).thenReturn(devices);
+        when(packageManagerAvailability.isEnabled(PackageManagerType.CHOCO)).thenReturn(true);
+
+        // execution
+        PageResult<SoftwareOnDeviceResponse> result =
+                serviceReadingTheSetting.listDevicesForSoftware("42", null, null, 0, 20, null);
+
+        // verifications
+        assertThat(result.items()).extracting(SoftwareOnDeviceResponse::getInstalledBy)
+                .containsExactly(SoftwareSource.CHOCOLATEY, SoftwareSource.CHOCOLATEY, SoftwareSource.CHOCOLATEY);
+        verify(softwareSettingsService, times(1)).updatesExistingChocolateyPackages();
     }
 
     @Test

@@ -52,6 +52,8 @@ import java.util.Optional;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
@@ -376,6 +378,74 @@ class SoftwareScheduleFireDispatcherTest {
         verify(scriptExecutionRepository).saveQueued(rowsCaptor.capture());
         assertThat(rowsCaptor.getValue().getMachineIds()).containsExactly("m-1", "m-2");
         verifyNoInteractions(chocoPackageOwnership);
+    }
+
+    @Test
+    void dispatch_packageOfADisabledManagerBetweenTwoOthers_othersDispatchedAndItSkipped() {
+        // setup
+        packageManagerProperties.setChocoEnabled(false);
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT);
+        when(machineRepository.findByTenantIdAndMachineIdIn(eq(TENANT), anyCollection()))
+                .thenReturn(List.of(machine("m-1", OsType.WINDOWS), machine("m-2", OsType.WINDOWS)));
+        when(scriptRepository.findByTenantIdAndNameAndType(TENANT, "__software__winget-install", ScriptType.SOFTWARE))
+                .thenReturn(Optional.of(script("winget-install-id", OsType.WINDOWS)));
+        SoftwareSchedule schedule = SoftwareSchedule.builder()
+                .id("ss-1").tenantId(TENANT).createdBy("user-1").action(SoftwareAction.INSTALL)
+                .packages(List.of(
+                        SoftwareSchedulePackage.builder()
+                                .packageManager(PackageManagerType.WINGET).packageName("7zip.7zip").build(),
+                        SoftwareSchedulePackage.builder()
+                                .packageManager(PackageManagerType.CHOCO).packageName(CHOCO_PACKAGE).build(),
+                        SoftwareSchedulePackage.builder()
+                                .packageManager(PackageManagerType.WINGET).packageName("VideoLAN.VLC").build()))
+                .build();
+
+        // execution
+        dispatcher.dispatch(schedule, List.of("m-1", "m-2"), Instant.now());
+
+        // verifications
+        verify(scriptExecutionRepository, times(2)).saveQueued(rowsCaptor.capture());
+        assertThat(rowsCaptor.getAllValues())
+                .extracting(RunningExecutionRows::getPackageName, RunningExecutionRows::getMachineIds)
+                .containsExactly(tuple("7zip.7zip", List.of("m-1", "m-2")),
+                        tuple("VideoLAN.VLC", List.of("m-1", "m-2")));
+        verify(softwareNatsPublisher, times(4)).publishSoftware(any(), any(ScriptMessage.class));
+        verify(scriptRepository, never()).findByTenantIdAndNameAndType(
+                TENANT, SoftwareScriptCode.CHOCO_INSTALL.canonicalName(), ScriptType.SOFTWARE);
+    }
+
+    @Test
+    void dispatch_chocoUpdateWhileChocoIsDisabled_nothingDispatchedWithoutAnError() {
+        // setup
+        packageManagerProperties.setChocoEnabled(false);
+        stubChocoManagedMachines("m-1", "m-2");
+
+        // execution
+        Throwable thrown = catchThrowable(
+                () -> dispatcher.dispatch(chocoSchedule(SoftwareAction.UPDATE), List.of("m-1", "m-2"), Instant.now()));
+
+        // verifications
+        assertThat(thrown).isNull();
+        verifyNoInteractions(scriptRepository, chocoPackageOwnership, packageUpdateDispatchService,
+                autoUpdatePolicyService, scriptExecutionRepository, softwareNatsPublisher, retryStore);
+    }
+
+    @Test
+    void dispatch_chocoInstall_devicesThatNeverReportedTheirManagersAreNotTargets() {
+        // setup
+        packageManagerProperties.setChocoEnabled(true);
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT);
+        when(machineRepository.findByTenantIdAndMachineIdIn(eq(TENANT), anyCollection()))
+                .thenReturn(List.of(machine("m-silent", OsType.WINDOWS), chocoManagedMachine("m-managed")));
+        stubChocoScript(SoftwareScriptCode.CHOCO_INSTALL, "choco-install-id");
+
+        // execution
+        dispatcher.dispatch(chocoSchedule(SoftwareAction.INSTALL), List.of("m-silent", "m-managed"), Instant.now());
+
+        // verifications
+        verify(scriptExecutionRepository).saveQueued(rowsCaptor.capture());
+        assertThat(rowsCaptor.getValue().getMachineIds()).containsExactly("m-managed");
+        verify(softwareNatsPublisher, never()).publishSoftware(eq("m-silent"), any(ScriptMessage.class));
     }
 
     private void stubChocoManagedMachines(String firstMachineId, String secondMachineId) {

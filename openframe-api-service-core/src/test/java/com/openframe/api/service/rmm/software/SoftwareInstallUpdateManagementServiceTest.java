@@ -466,6 +466,46 @@ class SoftwareInstallUpdateManagementServiceTest {
         verifyNoInteractions(chocoPackageOwnership);
     }
 
+    @Test
+    void install_chocoPackage_deviceThatNeverReportedItsManagersIsNotATarget() {
+        // setup
+        packageManagerProperties.setChocoEnabled(true);
+        packageManagerProperties.getChoco().setFeedUrl(FEED_URL);
+        when(machineRepository.findByTenantIdAndMachineIdIn(eq(TENANT), any()))
+                .thenReturn(List.of(machine("w-silent", OsType.WINDOWS), managedChocoMachine("w1")));
+        ScriptResponse chocoInstall = script("choco-install-id", OsType.WINDOWS);
+        when(registry.handlerFor(PackageManagerType.CHOCO)).thenReturn(new ChocoPackageManagerHandler(packageManagerProperties));
+        when(scriptService.getSoftwareScript(SoftwareScriptCode.CHOCO_INSTALL)).thenReturn(chocoInstall);
+        SoftwareManagementInput input = input(List.of("w-silent", "w1"), pkg(PackageManagerType.CHOCO, "7zip", null));
+
+        // execution
+        service.install(input, USER, ExecutionSource.MANUAL);
+
+        // verifications
+        verify(softwareDispatchService).dispatch(anyString(), eq(chocoInstall), eq(List.of("w1")),
+                eq(List.of("7zip", FEED_URL)), eq(USER), eq(ExecutionSource.MANUAL), eq(PackageManagerType.CHOCO),
+                eq("7zip"), eq(SoftwareAction.INSTALL));
+    }
+
+    @Test
+    void install_wingetPackage_deviceThatNeverReportedItsManagersIsStillATarget() {
+        // setup
+        when(machineRepository.findByTenantIdAndMachineIdIn(eq(TENANT), any()))
+                .thenReturn(List.of(machine("w-silent", OsType.WINDOWS), managedChocoMachine("w1")));
+        ScriptResponse wingetInstall = script("winget-install-id", OsType.WINDOWS);
+        when(registry.handlerFor(PackageManagerType.WINGET)).thenReturn(new WingetPackageManagerHandler());
+        when(scriptService.getSoftwareScript(SoftwareScriptCode.WINGET_INSTALL)).thenReturn(wingetInstall);
+        SoftwareManagementInput input = input(List.of("w-silent", "w1"), pkg(PackageManagerType.WINGET, "7zip.7zip", null));
+
+        // execution
+        service.install(input, USER, ExecutionSource.MANUAL);
+
+        // verifications
+        verify(softwareDispatchService).dispatch(anyString(), eq(wingetInstall), eq(List.of("w-silent", "w1")),
+                eq(List.of("--id", "7zip.7zip", "-e")), eq(USER), eq(ExecutionSource.MANUAL),
+                eq(PackageManagerType.WINGET), eq("7zip.7zip"), eq(SoftwareAction.INSTALL));
+    }
+
     private ScriptResponse stubChocoUpdateOnWindowsMachines() {
         stubWindowsMachines();
         ScriptResponse chocoUpdate = script("choco-update-id", OsType.WINDOWS);

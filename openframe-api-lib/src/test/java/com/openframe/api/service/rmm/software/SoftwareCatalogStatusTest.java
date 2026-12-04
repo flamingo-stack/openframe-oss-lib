@@ -21,8 +21,10 @@ import com.openframe.data.nats.delivery.PackageAdoptReach;
 import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.packagesearch.PackageCatalogRepository;
 import com.openframe.data.service.TenantIdProvider;
+import com.openframe.data.service.rmm.software.ChocoOwnershipRule;
 import com.openframe.data.service.rmm.software.ChocoPackageOwnership;
 import com.openframe.data.service.rmm.software.PackageManagerAvailability;
+import com.openframe.data.service.rmm.software.SoftwareSettingsService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -46,6 +48,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.never;
@@ -509,9 +513,9 @@ class SoftwareCatalogStatusTest {
         // setup
         SoftwareResponse sevenZip = chocolateyTitle("7zip", "24.08");
         PackageCatalogEntry choco7zip = chocoPackage("7zip", "24.09");
-        Machine device = stubManagedChocoDevice();
+        stubManagedChocoDevice();
         stubMatch(sevenZip, PackageMatch.of(choco7zip));
-        when(chocoPackageOwnership.owns(device, "7zip")).thenReturn(true);
+        when(chocoPackageOwnership.forCurrentTenant()).thenReturn(new ChocoOwnershipRule(false));
 
         // execution
         status().applyOnDevice(MACHINE_ID, List.of(sevenZip), Set.of());
@@ -530,8 +534,9 @@ class SoftwareCatalogStatusTest {
         // setup
         SoftwareResponse sevenZip = chocolateyTitle("7zip", "24.08");
         Machine device = stubManagedChocoDevice();
+        device.getChocolatey().setPackages(List.of("git"));
         stubMatch(sevenZip, PackageMatch.of(chocoPackage("7zip", "24.09")));
-        when(chocoPackageOwnership.owns(device, "7zip")).thenReturn(false);
+        when(chocoPackageOwnership.forCurrentTenant()).thenReturn(new ChocoOwnershipRule(false));
 
         // execution
         status().applyOnDevice(MACHINE_ID, List.of(sevenZip), Set.of());
@@ -548,15 +553,59 @@ class SoftwareCatalogStatusTest {
     void applyOnDevice_chocoPackageOnADeviceThatNeverReportedItsManagers_ownershipStillDecides() {
         // setup
         SoftwareResponse sevenZip = chocolateyTitle("7zip", "24.08");
-        Machine device = stubDevice(null);
+        stubDevice(null);
         stubMatch(sevenZip, PackageMatch.of(chocoPackage("7zip", "24.09")));
-        when(chocoPackageOwnership.owns(device, "7zip")).thenReturn(false);
+        when(chocoPackageOwnership.forCurrentTenant()).thenReturn(new ChocoOwnershipRule(false));
 
         // execution
         status().applyOnDevice(MACHINE_ID, List.of(sevenZip), Set.of());
 
         // verifications
         assertThat(sevenZip.getManagingPackage()).isNull();
+    }
+
+    @Test
+    void applyOnDevice_severalChocoRowsOfPackagesThatWereAlreadyThere_tenantSettingReadOnce() {
+        // setup
+        SoftwareSettingsService softwareSettingsService = mock(SoftwareSettingsService.class);
+        when(softwareSettingsService.updatesExistingChocolateyPackages()).thenReturn(true);
+        ChocoPackageOwnership ownership =
+                new ChocoPackageOwnership(machineRepository, tenantIdProvider, softwareSettingsService);
+        SoftwareCatalogStatus statusReadingTheSetting = new SoftwareCatalogStatus(catalogRepository, packageMatcher,
+                packageManagerAvailability, packageAdoptReach, machineRepository, tenantIdProvider, ownership);
+        Machine device = stubManagedChocoDevice();
+        device.getChocolatey().setPackages(List.of());
+        device.getChocolatey().setExistingPackages(List.of("7zip", "git", "vlc"));
+        List<SoftwareResponse> rows = List.of(chocolateyTitle("7zip", "24.08"), chocolateyTitle("git", "2.50"),
+                chocolateyTitle("vlc", "3.0.20"));
+        stubMatches(Map.of("7zip", PackageMatch.of(chocoPackage("7zip", "24.09")),
+                "git", PackageMatch.of(chocoPackage("git", "2.51")),
+                "vlc", PackageMatch.of(chocoPackage("vlc", "3.0.21"))));
+
+        // execution
+        statusReadingTheSetting.applyOnDevice(MACHINE_ID, rows, Set.of());
+
+        // verifications
+        assertThat(rows).extracting(row -> row.getManagingPackage().getPackageId())
+                .containsExactly("7zip", "git", "vlc");
+        verify(softwareSettingsService, times(1)).updatesExistingChocolateyPackages();
+    }
+
+    @Test
+    void apply_chocolateyTitleTheCatalogDoesNotCarry_sourceStaysChocolateyWithoutAManagingPackage() {
+        // setup
+        SoftwareResponse sevenZip = chocolateyTitle("7zip", "24.08");
+        stubMatch(sevenZip, PackageMatch.noPackage());
+
+        // execution
+        status().apply(List.of(sevenZip));
+
+        // verifications
+        assertThat(sevenZip)
+                .extracting(SoftwareResponse::getSource, SoftwareResponse::getManagingPackage,
+                        SoftwareResponse::getAdoptionPackage)
+                .containsExactly(SoftwareSource.CHOCOLATEY, null, null);
+        verifyNoInteractions(chocoPackageOwnership);
     }
 
     @Test
@@ -796,6 +845,15 @@ class SoftwareCatalogStatusTest {
                 .packageId(id)
                 .version(version)
                 .build();
+    }
+
+    private void stubMatches(Map<String, PackageMatch> matchByName) {
+        when(packageMatcher.match(anyList())).thenAnswer(invocation -> {
+            List<InstalledProgram> programs = invocation.getArgument(0);
+            Map<InstalledProgram, PackageMatch> matches = new IdentityHashMap<>();
+            programs.forEach(program -> matches.put(program, matchByName.get(program.getName())));
+            return matches;
+        });
     }
 
     private void stubMatch(SoftwareResponse row, PackageMatch match) {

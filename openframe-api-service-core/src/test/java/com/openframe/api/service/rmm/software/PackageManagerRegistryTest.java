@@ -13,7 +13,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.List;
 import java.util.stream.Stream;
@@ -115,6 +117,32 @@ class PackageManagerRegistryTest {
 
         // verifications
         assertThat(refused.getMessage()).isEqualTo("Unsupported package manager: CHOCO");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void isDisabled_choco_oppositeOfTheChocoSwitch(boolean chocoEnabled) {
+        // setup
+        properties.setChocoEnabled(chocoEnabled);
+
+        // execution
+        boolean disabled = registry.isDisabled(PackageManagerType.CHOCO);
+
+        // verifications
+        assertThat(disabled).isEqualTo(!chocoEnabled);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = PackageManagerType.class, names = {"BREW", "WINGET"})
+    void isDisabled_brewOrWingetWhileChocoIsDisabled_false(PackageManagerType manager) {
+        // setup
+        properties.setChocoEnabled(false);
+
+        // execution
+        boolean disabled = registry.isDisabled(manager);
+
+        // verifications
+        assertThat(disabled).isFalse();
     }
 
     @ParameterizedTest

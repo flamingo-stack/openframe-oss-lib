@@ -573,7 +573,7 @@ class MachinePackageManagersServiceTest {
     }
 
     @Test
-    void apply_chocolateyObjectDisappeared_decisionReset() {
+    void apply_chocolateyObjectDisappeared_decisionKept() {
         // setup
         machine.setPackageManagers(Map.of(CHOCO, PRESENT));
         machine.setChocolatey(stored(ChocolateyStatus.ACTION_REQUIRED, VERSION_1));
@@ -582,6 +582,112 @@ class MachinePackageManagersServiceTest {
 
         // execution
         service.apply(MACHINE_ID, report(Map.of("CHOCO", PRESENT)));
+
+        // verifications
+        verify(machineWriter).update(eq(MACHINE_ID), updateCaptor.capture());
+        assertThat(updateCaptor.getValue().paths()).containsExactly(CHOCOLATEY_PATH);
+        assertThat(afterWrites())
+                .returns(null, Machine::getChocolatey)
+                .returns(decision(VERSION_1, false), Machine::getChocolateyDecision);
+    }
+
+    @Test
+    void apply_chocolateyObjectMissingNothingStored_decisionKeptWithoutAWrite() {
+        // setup
+        machine.setPackageManagers(Map.of(CHOCO, PRESENT));
+        machine.setChocolateyDecision(decision(VERSION_1, false));
+        stubMachine();
+
+        // execution
+        service.apply(MACHINE_ID, report(Map.of("CHOCO", PRESENT)));
+
+        // verifications
+        verify(machineWriter, never()).update(eq(MACHINE_ID), any(MachineUpdate.class));
+        assertThat(machine.getChocolateyDecision()).isEqualTo(decision(VERSION_1, false));
+    }
+
+    @Test
+    void apply_chocolateyObjectDisappearedWithAPendingRetry_noResendRetryStaysPending() {
+        // setup
+        packageManagerProperties.setChocoEnabled(true);
+        machine.setPackageManagers(Map.of(CHOCO, PRESENT));
+        machine.setChocolatey(stored(ChocolateyStatus.ACTION_REQUIRED, UPGRADE_BLOCKED));
+        machine.setChocolateyDecision(decision(UPGRADE_BLOCKED, true));
+        stubMachine();
+
+        // execution
+        service.apply(MACHINE_ID, report(Map.of("CHOCO", PRESENT)));
+
+        // verifications
+        verify(bootstrapService, never()).resendChocolateyUpgrade(MACHINE_ID);
+        verify(bootstrapService, never()).dispatchChocolateyUpgrade(MACHINE_ID);
+        verify(machineWriter).update(eq(MACHINE_ID), updateCaptor.capture());
+        assertThat(updateCaptor.getValue().paths()).containsExactly(CHOCOLATEY_PATH);
+        assertThat(afterWrites().getChocolateyDecision()).isEqualTo(decision(UPGRADE_BLOCKED, true));
+    }
+
+    @Test
+    void apply_chocolateyObjectBackWithTheSameReasonAfterAMissingRound_pendingRetryResent() {
+        // setup
+        packageManagerProperties.setChocoEnabled(true);
+        machine.setPackageManagers(Map.of(CHOCO, PRESENT));
+        machine.setChocolateyDecision(decision(UPGRADE_BLOCKED, true));
+        stubMachine();
+        when(bootstrapService.resendChocolateyUpgrade(MACHINE_ID)).thenReturn(true);
+
+        // execution
+        service.apply(MACHINE_ID, chocolateyReport(Map.of("CHOCO", PRESENT), chocolatey("ACTION_REQUIRED", UPGRADE_BLOCKED)));
+
+        // verifications
+        verify(bootstrapService).resendChocolateyUpgrade(MACHINE_ID);
+        verify(machineWriter, atLeastOnce()).update(eq(MACHINE_ID), updateCaptor.capture());
+        assertThat(afterWrites().getChocolateyDecision()).isEqualTo(decision(UPGRADE_BLOCKED, false));
+    }
+
+    @Test
+    void apply_chocolateyObjectBackWithAnotherReasonAfterAMissingRound_decisionReset() {
+        // setup
+        machine.setPackageManagers(Map.of(CHOCO, PRESENT));
+        machine.setChocolateyDecision(decision(VERSION_1, false));
+        stubMachine();
+
+        // execution
+        service.apply(MACHINE_ID, chocolateyReport(Map.of("CHOCO", PRESENT), chocolatey("ACTION_REQUIRED", LICENSED_EDITION)));
+
+        // verifications
+        verify(machineWriter, atLeastOnce()).update(eq(MACHINE_ID), updateCaptor.capture());
+        assertThat(updateCaptor.getAllValues()).flatExtracting(MachineUpdate::paths).contains(CHOCOLATEY_DECISION_PATH);
+        assertThat(afterWrites().getChocolateyDecision()).isNull();
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = PackageManagerState.class, names = {"MISSING", "UNSUPPORTED", "UNKNOWN"})
+    void apply_chocoNoLongerPresentAndNoObject_decisionReset(PackageManagerState state) {
+        // setup
+        machine.setPackageManagers(Map.of(CHOCO, PRESENT));
+        machine.setChocolatey(stored(ChocolateyStatus.ACTION_REQUIRED, VERSION_1));
+        machine.setChocolateyDecision(decision(VERSION_1, false));
+        stubMachine();
+
+        // execution
+        service.apply(MACHINE_ID, report(Map.of("CHOCO", state)));
+
+        // verifications
+        verify(machineWriter, atLeastOnce()).update(eq(MACHINE_ID), updateCaptor.capture());
+        assertThat(updateCaptor.getAllValues()).flatExtracting(MachineUpdate::paths).contains(CHOCOLATEY_DECISION_PATH);
+        assertThat(afterWrites().getChocolateyDecision()).isNull();
+    }
+
+    @Test
+    void apply_chocoAbsentFromTheReportAndNoObject_decisionReset() {
+        // setup
+        machine.setPackageManagers(Map.of(CHOCO, PRESENT));
+        machine.setChocolatey(stored(ChocolateyStatus.ACTION_REQUIRED, VERSION_1));
+        machine.setChocolateyDecision(decision(VERSION_1, false));
+        stubMachine();
+
+        // execution
+        service.apply(MACHINE_ID, report(Map.of("WINGET", PRESENT)));
 
         // verifications
         verify(machineWriter, atLeastOnce()).update(eq(MACHINE_ID), updateCaptor.capture());

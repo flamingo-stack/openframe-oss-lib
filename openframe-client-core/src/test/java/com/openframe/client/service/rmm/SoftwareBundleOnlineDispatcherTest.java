@@ -46,11 +46,14 @@ import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -299,6 +302,82 @@ class SoftwareBundleOnlineDispatcherTest {
         // verifications
         verify(softwareNatsPublisher).publishSoftware(eq("m-win"), any(ScriptMessage.class));
         verifyNoInteractions(chocoPackageOwnership);
+    }
+
+    @Test
+    void dispatch_packageOfADisabledManagerBetweenTwoOthers_othersSentOnceAndItSkipped() {
+        // setup
+        packageManagerProperties.setChocoEnabled(false);
+        when(scriptRepository.findByTenantIdAndNameAndType(TENANT, "__software__winget-install", ScriptType.SOFTWARE))
+                .thenReturn(Optional.of(windowsScript("winget-install-id")));
+        when(packageManagerAvailability.isSoftwareManageable(win)).thenReturn(true);
+        SoftwareBundle bundle = chocoBundle(SoftwareAction.INSTALL);
+        bundle.setPackages(List.of(
+                SoftwareBundlePackage.builder().packageManager(PackageManagerType.WINGET).packageName("7zip.7zip").build(),
+                SoftwareBundlePackage.builder().packageManager(PackageManagerType.CHOCO).packageName(CHOCO_PACKAGE).build(),
+                SoftwareBundlePackage.builder().packageManager(PackageManagerType.WINGET).packageName("VideoLAN.VLC").build()));
+
+        // execution
+        dispatcher.dispatch(bundle, win);
+
+        // verifications
+        verify(scriptExecutionRepository, times(2)).saveQueued(rowsCaptor.capture());
+        assertThat(rowsCaptor.getAllValues())
+                .extracting(RunningExecutionRows::getPackageManager, RunningExecutionRows::getPackageName)
+                .containsExactly(tuple(PackageManagerType.WINGET, "7zip.7zip"),
+                        tuple(PackageManagerType.WINGET, "VideoLAN.VLC"));
+        verify(softwareNatsPublisher, times(2)).publishSoftware(eq("m-win"), any(ScriptMessage.class));
+        verify(scriptRepository, never()).findByTenantIdAndNameAndType(
+                TENANT, SoftwareScriptCode.CHOCO_INSTALL.canonicalName(), ScriptType.SOFTWARE);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void dispatch_chocoUpdateWhileChocoIsDisabled_packageSkippedWithoutAnError(boolean viaOrder) {
+        // setup
+        packageManagerProperties.setChocoEnabled(false);
+        when(packageManagerAvailability.isSoftwareManageable(win)).thenReturn(true);
+        when(packageUpdateEligibility.isEligible(SoftwareAction.UPDATE, win)).thenReturn(viaOrder);
+
+        // execution
+        Throwable thrown = catchThrowable(() -> dispatcher.dispatch(chocoBundle(SoftwareAction.UPDATE), win));
+
+        // verifications
+        assertThat(thrown).isNull();
+        verifyNoInteractions(scriptRepository, chocoPackageOwnership, packageUpdateDispatchService,
+                autoUpdatePolicyService, scriptExecutionRepository, softwareNatsPublisher, retryStore);
+    }
+
+    @Test
+    void dispatch_chocoInstallOnADeviceThatNeverReportedItsManagers_packageSkipped() {
+        // setup
+        Machine silent = machine("m-silent", OsType.WINDOWS);
+        stubChocoScript(SoftwareScriptCode.CHOCO_INSTALL, "choco-install-id");
+        when(packageManagerAvailability.isSoftwareManageable(silent)).thenReturn(true);
+
+        // execution
+        dispatcher.dispatch(chocoBundle(SoftwareAction.INSTALL), silent);
+
+        // verifications
+        verifyNoInteractions(packageUpdateDispatchService, scriptExecutionRepository, softwareNatsPublisher, retryStore);
+    }
+
+    @Test
+    void dispatch_wingetInstallOnADeviceThatNeverReportedItsManagers_sent() {
+        // setup
+        Machine silent = machine("m-silent", OsType.WINDOWS);
+        when(scriptRepository.findByTenantIdAndNameAndType(TENANT, "__software__winget-install", ScriptType.SOFTWARE))
+                .thenReturn(Optional.of(windowsScript("winget-install-id")));
+        when(packageManagerAvailability.isSoftwareManageable(silent)).thenReturn(true);
+        SoftwareBundle bundle = chocoBundle(SoftwareAction.INSTALL);
+        bundle.setPackages(List.of(SoftwareBundlePackage.builder()
+                .packageManager(PackageManagerType.WINGET).packageName("Google.Chrome").build()));
+
+        // execution
+        dispatcher.dispatch(bundle, silent);
+
+        // verifications
+        verify(softwareNatsPublisher).publishSoftware(eq("m-silent"), any(ScriptMessage.class));
     }
 
     private void stubChocoScript(SoftwareScriptCode code, String scriptId) {

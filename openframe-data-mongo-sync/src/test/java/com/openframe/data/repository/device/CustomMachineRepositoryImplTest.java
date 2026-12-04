@@ -249,6 +249,47 @@ class CustomMachineRepositoryImplTest {
     }
 
     @Test
+    void softwareManageable_chocoOnly_machineWithoutAReportNotMatched() {
+        // setup
+        MachineQueryFilter filter = new MachineQueryFilter();
+        filter.setManageableByPackageManagers(List.of(PackageManagerType.CHOCO));
+
+        // execution
+        Document query = repo.buildDeviceQuery(filter, null).getQueryObject();
+
+        // verifications
+        assertThat(mentionsField(query, "packageManagers")).isFalse();
+        assertThat(mentionsField(query, "packageManagers.CHOCO")).isTrue();
+    }
+
+    @Test
+    void softwareManageable_chocoWithWinget_machineWithoutAReportStillMatched() {
+        // setup
+        MachineQueryFilter filter = new MachineQueryFilter();
+        filter.setManageableByPackageManagers(List.of(PackageManagerType.CHOCO, PackageManagerType.WINGET));
+
+        // execution
+        Document query = repo.buildDeviceQuery(filter, null).getQueryObject();
+
+        // verifications
+        assertThat(existsValue(query, "packageManagers")).isEqualTo(Boolean.FALSE);
+        assertThat(mentionsField(query, "packageManagers.CHOCO")).isTrue();
+    }
+
+    @Test
+    void softwareManageable_withoutChoco_machineWithoutAReportStillMatched() {
+        // setup
+        MachineQueryFilter filter = new MachineQueryFilter();
+        filter.setManageableByPackageManagers(List.of(PackageManagerType.BREW, PackageManagerType.WINGET));
+
+        // execution
+        Document query = repo.buildDeviceQuery(filter, null).getQueryObject();
+
+        // verifications
+        assertThat(existsValue(query, "packageManagers")).isEqualTo(Boolean.FALSE);
+    }
+
+    @Test
     void softwareManageable_chocoWithWinget_wingetStatesUnchanged() {
         // setup
         MachineQueryFilter filter = new MachineQueryFilter();
@@ -281,6 +322,27 @@ class CustomMachineRepositoryImplTest {
         Document q = repo.buildDeviceQuery(allDimensionsFilter(), "x").getQueryObject();
 
         assertThat(mentionsField(q, "packageManagers")).isFalse();
+    }
+
+    private static Object existsValue(Object node, String field) {
+        if (node instanceof Document doc) {
+            if (doc.get(field) instanceof Document operators && operators.containsKey("$exists")) {
+                return operators.get("$exists");
+            }
+            return doc.values().stream()
+                    .map(v -> existsValue(v, field))
+                    .filter(Objects::nonNull)
+                    .findFirst()
+                    .orElse(null);
+        }
+        if (node instanceof List<?> list) {
+            return list.stream()
+                    .map(v -> existsValue(v, field))
+                    .filter(Objects::nonNull)
+                    .findFirst()
+                    .orElse(null);
+        }
+        return null;
     }
 
     private static List<String> inValues(Object node, String field) {

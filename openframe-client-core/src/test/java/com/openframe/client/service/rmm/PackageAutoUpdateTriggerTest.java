@@ -44,6 +44,7 @@ import java.util.Optional;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -348,6 +349,31 @@ class PackageAutoUpdateTriggerTest {
         // verifications
         verify(dispatchService).dispatchAutoUpdate(rowsCaptor.capture(), eq(BrewPackageType.CASK), eq(WAIT));
         assertThat(rowsCaptor.getValue().getMachineIds()).containsExactly("m1", "m2");
+        verifyNoInteractions(chocoPackageOwnership);
+    }
+
+    @Test
+    void run_policyGroupOfADisabledManager_skippedWhileTheOtherGroupsAreOrdered() {
+        // setup
+        packageManagerProperties.setChocoEnabled(false);
+        stubChocoCatalogAndScript();
+        when(policyRepository.findByTenantIdAndEnabledTrue(TENANT)).thenReturn(List.of(
+                choco("p1", "m1", "158.0.8100.2"),
+                chrome("p2", "m2", "151.0.7922.98", WAIT)));
+        stubEveryMachineEligible();
+        when(dispatchService.dispatchAutoUpdate(any(), any(), any())).thenReturn("req-new");
+
+        // execution
+        Throwable thrown = catchThrowable(trigger::run);
+
+        // verifications
+        assertThat(thrown).isNull();
+        verify(dispatchService).dispatchAutoUpdate(rowsCaptor.capture(), eq(BrewPackageType.CASK), eq(WAIT));
+        assertThat(rowsCaptor.getValue())
+                .returns(PackageManagerType.BREW, RunningExecutionRows::getPackageManager)
+                .returns(List.of("m2"), RunningExecutionRows::getMachineIds);
+        verify(catalogVersions, never()).hasLatest(PackageManagerType.CHOCO, CHOCO_PACKAGE, null);
+        verify(policyRepository, never()).markOrdered(anyCollection(), eq(CHOCO_LATEST), any(String.class));
         verifyNoInteractions(chocoPackageOwnership);
     }
 
