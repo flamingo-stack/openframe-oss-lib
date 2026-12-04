@@ -1,0 +1,144 @@
+package com.openframe.api.service.mdm;
+
+import com.openframe.api.dto.mdm.DiskEncryptionOrganization;
+import com.openframe.api.dto.mdm.WindowsDiskEncryption;
+import com.openframe.api.service.rmm.fleet.FleetHostIds;
+import com.openframe.api.service.rmm.fleet.FleetMdmClientProvider;
+import com.openframe.audit.Audited;
+import com.openframe.core.exception.BadRequestException;
+import com.openframe.data.document.device.DeviceStatus;
+import com.openframe.data.document.mdm.WindowsDiskEncryptionSettings;
+import com.openframe.data.document.organization.Organization;
+import com.openframe.data.document.organization.OrganizationStatus;
+import com.openframe.data.document.rmm.script.OsType;
+import com.openframe.data.repository.device.MachineRepository;
+import com.openframe.data.repository.device.model.MachineOrganizationView;
+import com.openframe.data.repository.mdm.WindowsDiskEncryptionSettingsRepository;
+import com.openframe.data.repository.organization.OrganizationRepository;
+import com.openframe.data.service.TenantIdProvider;
+import com.openframe.sdk.fleetmdm.FleetMdmClient;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.validation.annotation.Validated;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.function.ToLongFunction;
+import java.util.stream.Collectors;
+
+import static com.openframe.data.document.audit.AuditAction.DISK_ENCRYPTION_UPDATE;
+import static org.apache.commons.lang3.StringUtils.isBlank;
+
+@Slf4j
+@Service
+@Validated
+@RequiredArgsConstructor
+public class WindowsDiskEncryptionService {
+
+    static final int FLEET_BATCH_SIZE = 500;
+
+    private final WindowsDiskEncryptionSettingsRepository settingsRepository;
+    private final OrganizationRepository organizationRepository;
+    private final MachineRepository machineRepository;
+    private final FleetHostIds fleetHostIds;
+    private final FleetMdmClientProvider fleetMdmClientProvider;
+    private final TenantIdProvider tenantIdProvider;
+
+    public WindowsDiskEncryption getWindowsDiskEncryption() {
+        return view(settingsRepository.findFirstBy().orElseGet(WindowsDiskEncryptionSettings::new));
+    }
+
+    @Audited(action = DISK_ENCRYPTION_UPDATE, compare = false, storeIfUnchanged = true,
+            details = "organizationIds=#organizationIds")
+    public WindowsDiskEncryption updateWindowsDiskEncryption(@NotNull List<String> organizationIds,
+                                                             @NotBlank String updatedBy) {
+        Set<String> required = knownOrganizationIds(organizationIds);
+        WindowsDiskEncryptionSettings settings = settingsRepository.findFirstBy()
+                .orElseGet(() -> WindowsDiskEncryptionSettings.builder().tenantId(tenantIdProvider.getTenantId()).build());
+        Set<String> possiblyRequiredInFleet = new LinkedHashSet<>(settings.getOrganizationIds());
+        possiblyRequiredInFleet.addAll(settings.getOrganizationIdsSentToFleet());
+        Set<String> released = new LinkedHashSet<>(possiblyRequiredInFleet);
+        released.removeAll(required);
+        possiblyRequiredInFleet.addAll(required);
+        FleetMdmClient fleet = fleetMdmClientProvider.client();
+        settings.setOrganizationIdsSentToFleet(new ArrayList<>(possiblyRequiredInFleet));
+        WindowsDiskEncryptionSettings sending = settingsRepository.save(settings);
+
+        long requiredHosts = sendToFleet(windowsHostIds(required), fleet::requireHostDiskEncryption);
+        long releasedHosts = sendToFleet(windowsHostIds(released), fleet::liftHostDiskEncryption);
+
+        sending.setOrganizationIds(new ArrayList<>(required));
+        sending.setOrganizationIdsSentToFleet(new ArrayList<>(required));
+        sending.setUpdatedAt(Instant.now());
+        sending.setUpdatedBy(updatedBy);
+        WindowsDiskEncryptionSettings saved = settingsRepository.save(sending);
+        log.info("Disk encryption required for {} organizations: Fleet applied it to {} hosts and lifted it on {}",
+                required.size(), requiredHosts, releasedHosts);
+        return view(saved);
+    }
+
+    private Set<String> knownOrganizationIds(List<String> organizationIds) {
+        if (organizationIds.stream().anyMatch(id -> isBlank(id))) {
+            throw new BadRequestException("An organization id is blank");
+        }
+        Set<String> requested = new LinkedHashSet<>(organizationIds);
+        if (requested.isEmpty()) {
+            return requested;
+        }
+        Set<String> known = organizationRepository.findByOrganizationIdIn(requested).stream()
+                .filter(organization -> !organization.isDeleted())
+                .map(Organization::getOrganizationId)
+                .collect(Collectors.toSet());
+        List<String> unknown = requested.stream().filter(id -> !known.contains(id)).toList();
+        if (!unknown.isEmpty()) {
+            throw new BadRequestException("Not an organization of the workspace: " + String.join(", ", unknown));
+        }
+        return requested;
+    }
+
+    private List<Long> windowsHostIds(Collection<String> organizationIds) {
+        if (organizationIds.isEmpty()) {
+            return List.of();
+        }
+        List<String> machineIds = machineRepository
+                .findByStatusInAndOsTypeAndOrganizationIdIn(DeviceStatus.CONNECTED, OsType.WINDOWS, organizationIds)
+                .stream()
+                .map(MachineOrganizationView::getMachineId)
+                .toList();
+        return fleetHostIds.of(machineIds).values().stream().sorted().toList();
+    }
+
+    private static long sendToFleet(List<Long> hostIds, ToLongFunction<List<Long>> call) {
+        long applied = 0;
+        for (int start = 0; start < hostIds.size(); start += FLEET_BATCH_SIZE) {
+            applied += call.applyAsLong(hostIds.subList(start, Math.min(start + FLEET_BATCH_SIZE, hostIds.size())));
+        }
+        return applied;
+    }
+
+    private WindowsDiskEncryption view(WindowsDiskEncryptionSettings settings) {
+        Set<String> required = Set.copyOf(settings.getOrganizationIds());
+        List<DiskEncryptionOrganization> organizations = organizationRepository
+                .findByStatusNot(OrganizationStatus.DELETED).stream()
+                .sorted(Comparator.comparing(Organization::getName, Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER)))
+                .map(organization -> DiskEncryptionOrganization.builder()
+                        .organizationId(organization.getOrganizationId())
+                        .required(required.contains(organization.getOrganizationId()))
+                        .build())
+                .toList();
+        return WindowsDiskEncryption.builder()
+                .organizationIds(List.copyOf(settings.getOrganizationIds()))
+                .organizations(organizations)
+                .updatedAt(settings.getUpdatedAt())
+                .updatedBy(settings.getUpdatedBy())
+                .build();
+    }
+}

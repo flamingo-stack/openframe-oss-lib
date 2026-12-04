@@ -1,6 +1,7 @@
 package com.openframe.data.repository.device;
 
 import com.openframe.data.document.device.DeviceStatus;
+import com.openframe.data.document.device.DeviceLock;
 import com.openframe.data.document.device.DeviceWipe;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.device.filter.DeviceFacetDimension;
@@ -55,6 +56,10 @@ public interface CustomMachineRepository {
 
     // Bypasses save and MachineWriter like updateLastSeen: the marker is not part of the Pinot payload
     void markHostFactsChecked(String machineId, Instant checkedAt);
+
+    Optional<Machine> startLock(String machineId, DeviceLock pendingLock, Instant stillInFlightSince);
+
+    void takeBackLock(String machineId, String requestId, DeviceLock previousLock);
 
     Optional<Machine> startWipe(String machineId, DeviceWipe pendingWipe, Instant stillInFlightSince);
 
