@@ -15,6 +15,8 @@ pub struct PersistedMachineInfo {
     pub client_secret: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub user_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local_machine_id: Option<String>,
 }
 
 // Manual Debug so `{:?}` never leaks the live client secret.
@@ -24,6 +26,7 @@ impl std::fmt::Debug for PersistedMachineInfo {
             .field("machine_id", &self.machine_id)
             .field("client_secret", &"<redacted>")
             .field("user_id", &self.user_id)
+            .field("local_machine_id", &self.local_machine_id)
             .finish()
     }
 }
@@ -146,42 +149,22 @@ fn repair_permissions() -> Result<()> {
 /// Restricts the key's DACL to Administrators and SYSTEM.
 #[cfg(target_os = "windows")]
 fn restrict_key_acl(key: &winreg::RegKey) -> Result<()> {
-    use windows::core::PCWSTR;
-    use windows::Win32::Foundation::{LocalFree, HLOCAL};
-    use windows::Win32::Security::Authorization::{
-        ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
-    };
-    use windows::Win32::Security::{DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR};
+    use crate::utils::windows_helpers::SecurityDescriptor;
+    use windows::Win32::Security::DACL_SECURITY_INFORMATION;
     use windows::Win32::System::Registry::{RegSetKeySecurity, HKEY};
 
     // D:P              -> protected DACL; do not inherit the world-readable parent ACEs.
     // (A;OICI;KA;;;BA) -> Administrators: full control, inherited by any subkeys.
     // (A;OICI;KA;;;SY) -> SYSTEM:         full control, inherited by any subkeys.
-    let sddl: Vec<u16> = "D:P(A;OICI;KA;;;BA)(A;OICI;KA;;;SY)\0"
-        .encode_utf16()
-        .collect();
-
-    let mut descriptor = PSECURITY_DESCRIPTOR::default();
+    let descriptor = SecurityDescriptor::from_sddl("D:P(A;OICI;KA;;;BA)(A;OICI;KA;;;SY)")?;
     unsafe {
-        ConvertStringSecurityDescriptorToSecurityDescriptorW(
-            PCWSTR(sddl.as_ptr()),
-            SDDL_REVISION_1,
-            &mut descriptor,
-            None,
-        )
-        .context("Failed to build registry security descriptor")?;
-
-        let result = RegSetKeySecurity(
+        RegSetKeySecurity(
             HKEY(key.raw_handle()),
             DACL_SECURITY_INFORMATION,
-            descriptor,
-        );
-        // Free the descriptor allocated above; nothing actionable on failure.
-        let _ = LocalFree(HLOCAL(descriptor.0));
-        result.context("Failed to apply restrictive DACL to OpenFrame registry key")?;
+            descriptor.get(),
+        )
     }
-
-    Ok(())
+    .context("Failed to apply restrictive DACL to OpenFrame registry key")
 }
 
 // macOS: /Library/Preferences/com.openframe.client.plist, single key `MachineInfo`.

@@ -1,10 +1,15 @@
 package com.openframe.authz.web;
 
+import com.openframe.authz.security.AuthAudit.SignIn;
 import com.openframe.authz.service.auth.AuthErrorDetailStore;
+import com.openframe.core.exception.AuthErrorCode;
 import com.openframe.core.exception.AuthFlowException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -13,13 +18,19 @@ import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.util.stream.Stream;
+
 import static com.openframe.authz.support.ServletTestSupport.bind;
 import static com.openframe.authz.support.ServletTestSupport.unbind;
 import static com.openframe.core.exception.AuthErrorCode.ACCOUNT_INACTIVE;
 import static com.openframe.core.exception.AuthErrorCode.ACCOUNT_NOT_FOUND;
+import static com.openframe.core.exception.AuthErrorCode.ORGANIZATION_SSO_REQUIRED;
+import static com.openframe.core.exception.AuthErrorCode.PROVIDER_ACCESS_DENIED;
 import static com.openframe.core.exception.AuthErrorCode.REGISTRATION_FAILED;
 import static com.openframe.core.exception.AuthErrorCode.SSO_LOGIN_FAILED;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -31,6 +42,8 @@ class AuthWebHelpersTest {
 
     @Mock
     private AuthErrorDetailStore detailStore;
+    @Mock
+    private SignIn signIn;
 
     @AfterEach
     void tearDown() {
@@ -132,6 +145,29 @@ class AuthWebHelpersTest {
                 .isEqualTo(ERROR_URL + "?ref=SSO_LOGIN_FAILED")
                 .doesNotContain("suspended");
         verifyNoInteractions(detailStore);
+    }
+
+    static Stream<Arguments> failuresOfEachKind() {
+        return Stream.of(
+                arguments(new OAuth2AuthenticationException(new OAuth2Error("access_denied")),
+                        PROVIDER_ACCESS_DENIED, "PROVIDER_ACCESS_DENIED"),
+                arguments(new AuthFlowException(ORGANIZATION_SSO_REQUIRED, "Sign in through your organization."),
+                        ORGANIZATION_SSO_REQUIRED, "ORGANIZATION_SSO_REQUIRED"),
+                arguments(new IllegalArgumentException("Unknown SSO provider: nope"),
+                        SSO_LOGIN_FAILED, "SSO_LOGIN_FAILED"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("failuresOfEachKind")
+    void sendSignInFailure_anyFailure_signInFailsWithTheCodeOfTheRedirect(Exception failure, AuthErrorCode code,
+                                                                          String ref) throws Exception {
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        responder().sendSignInFailure(response, new MockHttpServletRequest(), "oauth2-login", failure,
+                SSO_LOGIN_FAILED, signIn);
+
+        verify(signIn).failed(failure, code);
+        assertThat(response.getRedirectedUrl()).isEqualTo(ERROR_URL + "?ref=" + ref);
     }
 
     @Test

@@ -1,0 +1,17 @@
+sequenceDiagram
+    participant User as "User"
+    participant Editor as "Markdown Editor"
+    participant LinkCmd as "Link Command"
+    participant Upload as "Upload Handler"
+    participant Preview as "Live Preview"
+
+    User->>Editor: Type or paste Markdown
+    Editor->>Preview: Render source
+    User->>LinkCmd: Choose link or press Ctrl/Cmd+L
+    LinkCmd->>User: Show text, URL, and rel dialog
+    User->>LinkCmd: Save or remove link
+    LinkCmd->>Editor: Replace selection as one undoable edit
+    User->>Editor: Choose or paste a file
+    Editor->>Upload: "Upload file"
+    Upload-->>Editor: "Return public URL"
+    Editor->>Editor: "Insert image or file Markdown"

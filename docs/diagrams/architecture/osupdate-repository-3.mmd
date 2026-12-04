@@ -1,0 +1,8 @@
+flowchart TD
+    HistoryRequest["History query"] --> HistoryFilter["Tenant and machine scope"]
+    HistoryFilter --> HistoryPage["Sort installedAt and ObjectId descending"]
+    HistoryPage --> HistoryRows["History entries"]
+    HistoryRequest --> InstallFilter["Install operation and successful result"]
+    InstallFilter --> GroupDevice["Group by machine ID"]
+    GroupDevice --> Latest["Keep latest successful installation"]
+    Latest --> InstalledPage["InstalledOsUpdateDevice page"]

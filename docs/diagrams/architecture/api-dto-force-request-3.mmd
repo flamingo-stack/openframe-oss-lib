@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Caller as "API Caller"
+    participant Binding as "Request Binding"
+    participant DTO as "Force Request DTO"
+    participant Service as "Force Operation Service"
+    participant Target as "Machine Or Tool Target"
+
+    Caller->>Binding: Submit operation input
+    Binding->>DTO: Populate typed request object
+    DTO->>Service: Provide operation fields
+    Service->>Target: Resolve selected machines or tool scope
+    Target-->>Service: Return target context
+    Service-->>Caller: Return operation outcome

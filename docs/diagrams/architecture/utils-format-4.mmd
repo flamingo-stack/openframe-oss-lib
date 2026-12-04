@@ -1,0 +1,6 @@
+flowchart LR
+    Direction["Trend Direction"] --> Policy["Trend Polarity"]
+    Policy --> Neutral["Neutral Classes"]
+    Policy --> Positive["Success Classes"]
+    Policy --> Negative["Error Classes"]
+    Direction --> Policy

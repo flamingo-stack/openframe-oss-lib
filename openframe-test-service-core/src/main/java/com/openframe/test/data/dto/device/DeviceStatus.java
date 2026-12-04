@@ -11,5 +11,6 @@ public enum DeviceStatus {
     OFFLINE,
     PENDING_DELETION,
     DELETED,
-    ARCHIVED
+    ARCHIVED,
+    WIPED
 }

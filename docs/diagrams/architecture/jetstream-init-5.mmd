@@ -1,0 +1,9 @@
+flowchart LR
+    Jetstream["JetStream Module"] --> Core["Core APIs"]
+    Jetstream --> KvGate{{"kv Feature Enabled?"}}
+    Jetstream --> ObjectGate{{"object-store Feature Enabled?"}}
+    Core --> CoreModules["Context, Streams, Consumers, Messages, Publish, Response"]
+    KvGate -->|"Yes"| Kv["Key Value API"]
+    KvGate -->|"No"| NoKv["Key Value API Omitted"]
+    ObjectGate -->|"Yes"| Objects["Object Store API"]
+    ObjectGate -->|"No"| NoObjects["Object Store API Omitted"]

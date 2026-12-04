@@ -1,0 +1,10 @@
+flowchart TD
+    Input["Assignable Target Object"] --> CheckOrg{{"Organization?"}}
+    CheckOrg -->|"yes"| Org["Organization"]
+    CheckOrg -->|"no"| CheckMachine{{"Machine?"}}
+    CheckMachine -->|"yes"| Machine["Machine"]
+    CheckMachine -->|"no"| CheckTicket{{"Ticket?"}}
+    CheckTicket -->|"yes"| Ticket["Ticket"]
+    CheckTicket -->|"no"| CheckKnowledge{{"KnowledgeBaseItem?"}}
+    CheckKnowledge -->|"yes"| Knowledge["KnowledgeBaseItem"]
+    CheckKnowledge -->|"no"| Error["IllegalArgumentException"]

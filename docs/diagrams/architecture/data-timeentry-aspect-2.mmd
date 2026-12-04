@@ -1,0 +1,21 @@
+sequenceDiagram
+    participant Caller as Application caller
+    participant Aspect as TimeEntryCascadeAspect
+    participant Tickets as TicketRepository
+    participant Service as TimeEntryCascadeService
+    participant Entries as TimeEntryRepository
+
+    Caller->>Aspect: save(ticket)
+    Aspect->>Aspect: Check published aggregate mode
+    Aspect->>Tickets: Read existing ticket title
+    Tickets-->>Aspect: Previous title or no value
+    Aspect->>Tickets: Proceed with save
+    Tickets-->>Aspect: Saved ticket
+    Aspect->>Aspect: Compare previous and saved titles
+    Aspect->>Service: Cascade changed title
+    Service->>Entries: Find entries by ticket ID
+    Entries-->>Service: Matching time entries
+    Service->>Entries: Save changed entries
+    Entries-->>Service: Bulk write complete
+    Service-->>Aspect: Return
+    Aspect-->>Caller: Saved ticket

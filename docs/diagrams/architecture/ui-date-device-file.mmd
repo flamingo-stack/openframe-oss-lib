@@ -1,0 +1,16 @@
+flowchart LR
+    Consumer["Feature or page consumer"] --> DateControls["Date and filter controls"]
+    Consumer --> DeviceViews["Device presentation"]
+    Consumer --> FileViews["File management and upload"]
+    Consumer --> ContentViews["Feature and content views"]
+
+    DateControls --> Calendar["DatePickerCalendar"]
+    DateControls --> FieldWrapper["FieldWrapper"]
+    DateControls --> Popover["Radix Popover and Select"]
+
+    DeviceViews --> DeviceStatus["Device status and OS helpers"]
+    DeviceViews --> Loading["Loading scope and skeletons"]
+    FileViews --> FieldWrapper
+    FileViews --> Loading
+    ContentViews --> Loading
+    ContentViews --> DesignSystem["OpenFrame design tokens and Button"]

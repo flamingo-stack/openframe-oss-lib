@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant UI as Community UI
+    participant Hook as Community Hook
+    participant Adapter as Slack Adapter
+    participant API as Slack API
+    UI->>Hook: Request community state
+    Hook->>Adapter: Fetch community data
+    Adapter->>API: Send provider request
+    API-->>Adapter: Return community payload
+    Adapter-->>Hook: SlackApiResponse
+    Hook-->>UI: SlackCommunityData or error state

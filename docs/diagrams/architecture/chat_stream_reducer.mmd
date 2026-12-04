@@ -1,0 +1,13 @@
+flowchart LR
+    HubStream["Hub Stream"] --> UiReader["UI Chunk Reader"]
+    NatsStream["NATS Chunk"] --> Decoder["Mingo Decoder"]
+    History["History Messages"] --> HistoryMerge["History Merge"]
+    UiReader --> Entry["Chat Stream Entry"]
+    Decoder --> Entry
+    Entry --> Apply["Reducer Apply"]
+    Apply --> ChunkWriter["Chunk Accumulator"]
+    ChunkWriter --> Messages["Chat Messages"]
+    HistoryMerge --> Initialize["Reducer Initialization"]
+    Initialize --> Messages
+    Messages --> DialogStore["Dialog Store"]
+    DialogStore --> ChatUi["Chat UI"]

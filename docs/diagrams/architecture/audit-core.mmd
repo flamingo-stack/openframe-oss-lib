@@ -1,0 +1,12 @@
+flowchart LR
+    AppService["Application Service"] --> AuditedMethod["@Audited Method"]
+    AuditedMethod --> Aspect["Audit Aspect"]
+    Aspect --> Expressions["Audit Expressions"]
+    Aspect --> Runner["Audited Method Runner"]
+    Runner --> Recorder["Audit Recorder"]
+    Recorder --> AuditModel["Audit Entry and Audit Documents"]
+    Security["Spring Security"] --> DeniedAuditor["Access Denied Auditor"]
+    DeniedAuditor --> Runner
+    Targets["OSS Audit Targets"] --> Recorder
+    Startup["Spring Startup"] --> MethodsCheck["Audited Methods Check"]
+    MethodsCheck --> AuditedMethod

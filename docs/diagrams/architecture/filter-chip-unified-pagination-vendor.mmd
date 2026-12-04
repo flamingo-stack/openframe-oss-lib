@@ -1,0 +1,14 @@
+flowchart LR
+    Page["Vendor or Content Page"] --> FilterHook["useUnifiedFiltering"]
+    FilterHook --> URL["URL Query State"]
+    URL --> Results["Filtered Results"]
+    FilterHook --> ChipData["Derived Chip Data"]
+    ChipData --> FilterChip["FilterChip"]
+    FilterChip --> FilterHook
+    Results --> Pager["UnifiedPagination"]
+    Pager --> URL
+    Results --> VendorIcon["VendorIcon"]
+    Results --> VendorTag["VendorTag"]
+    Results --> YesNo["YesNoDisplay"]
+    VendorIcon --> Avatar["SquareAvatar"]
+    VendorTag --> Classification["Vendor Classification Config"]

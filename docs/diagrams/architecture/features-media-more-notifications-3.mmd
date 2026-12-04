@@ -1,0 +1,11 @@
+stateDiagram-v2
+    [*] --> Unread
+    Unread --> Read: markRead
+    Unread --> Settled: markSettled
+    Read --> Settled: markSettled
+    Unread --> Removed: remove
+    Read --> Removed: remove
+    Settled --> Removed: remove
+    Unread --> Unread: upsert or refresh
+    Read --> Read: refresh preserves read
+    Settled --> Settled: refresh preserves settled

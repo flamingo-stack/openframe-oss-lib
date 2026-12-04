@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Caller as Repository Caller
+    participant Contract as Custom Repository Contract
+    participant Impl as Package Catalog Repository
+    participant Mongo as MongoDB
+    Caller->>Contract: searchByName(manager, query, order, cursor, limit)
+    Contract->>Impl: Execute custom search
+    Impl->>Mongo: Aggregate manager filter and relevance score
+    Mongo->>Mongo: Count all matches
+    Mongo->>Mongo: Apply cursor to hit branch
+    Mongo->>Mongo: Read one extra sorted hit
+    Mongo-->>Impl: Hits, total, and extra-hit flag
+    Impl-->>Contract: Package catalog page
+    Contract-->>Caller: Page with continuation cursors

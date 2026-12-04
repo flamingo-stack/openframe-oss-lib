@@ -1,0 +1,7 @@
+flowchart TD
+    Tag["Tag /blog"] --> Exact["/blog"]
+    Tag --> Child["/blog/my-post"]
+    Tag --> Section["/blog/my-post#comments"]
+    SectionTag["Tag /pricing#ai-token-rates"] --> ExactSection["/pricing#ai-token-rates"]
+    SectionTag --> NoPage["Not /pricing"]
+    SectionTag --> NoSibling["Not /pricing#billing"]

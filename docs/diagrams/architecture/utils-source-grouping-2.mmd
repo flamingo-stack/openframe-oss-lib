@@ -1,0 +1,6 @@
+flowchart TD
+    InputType["Document Type"] --> DocumentCheck{"Complete Document Type?"}
+    DocumentCheck -->|"markdown, data_room_doc, policy_doc"| FullDocument["Read as a Complete Document"]
+    DocumentCheck -->|"Other, null, or undefined"| TableResult["Group Server Result by Table"]
+    FullDocument --> Strip["Source Strip Still Uses One Chip per Table"]
+    TableResult --> Strip

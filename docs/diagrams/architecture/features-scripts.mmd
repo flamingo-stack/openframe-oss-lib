@@ -1,0 +1,15 @@
+flowchart LR
+    Host["Host page"] --> Types["Schedule form types"]
+    Host --> Form["Schedule form fields"]
+    Host --> Tables["Script and schedule tables"]
+    Host --> Search["Script search render slot"]
+    Types --> Form
+    Search --> ScriptField["Schedule script search field"]
+    Form --> Timing["Timing and interval controls"]
+    Form --> Ordered["Ordered scheduled scripts"]
+    Tables --> Library["Scripts table"]
+    Tables --> Schedules["Schedules table"]
+    Tables --> Executions["Execution history table"]
+    Status["Execution status presentation"] --> Executions
+    Shell["Shell badge"] --> Library
+    Layout["Shared data table layout"] --> Tables

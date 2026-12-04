@@ -1,0 +1,12 @@
+flowchart LR
+    CampaignEditor["Campaign Editor"] --> MarketingTypes["Types Marketing"]
+    ContentWorkflow["Content Workflow"] --> MarketingTypes
+    MediaWorkflow["Media Workflow"] --> MarketingTypes
+    SourcePicker["Content Source Picker"] --> MarketingTypes
+    MarketingTypes --> CampaignRecord["Marketing Campaign Record"]
+    MarketingTypes --> ContentRecord["AI Content Record"]
+    MarketingTypes --> MediaRecord["AI Media Record"]
+    MarketingTypes --> SourceOption["Content Source Option"]
+    CampaignRecord --> Persistence["Marketing Persistence"]
+    ContentRecord --> Publisher["Distribution and Publishing"]
+    MediaRecord --> AssetStorage["Asset Storage"]

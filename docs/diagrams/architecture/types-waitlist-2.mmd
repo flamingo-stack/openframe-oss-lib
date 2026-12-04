@@ -1,0 +1,33 @@
+classDiagram
+    class ContactFields {
+        <<type alias>>
+        optional contact field values
+    }
+    class CreateWaitlistEntry {
+        email: string
+        user_id: string | null
+        platform_id: string
+        referral_source: string
+        help_category: string
+        message: string
+        tracking fields
+        rdt_cid: string
+    }
+    class WaitlistEntry {
+        id: string
+        email: string
+        platform_id: string
+        created_at: string
+        updated_at: string
+        integration metadata
+        platform relationship
+        cohort relationship
+    }
+    class WaitlistResponse {
+        success: boolean
+        data: WaitlistEntry
+        error: string
+    }
+    ContactFields <|-- CreateWaitlistEntry
+    ContactFields <|-- WaitlistEntry
+    WaitlistResponse --> WaitlistEntry : data

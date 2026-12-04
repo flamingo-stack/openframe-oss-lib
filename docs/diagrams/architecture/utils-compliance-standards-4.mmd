@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Source as "Provider or editor"
+    participant Consumer as "Frontend consumer"
+    participant Utility as "Compliance resolver"
+    participant Catalog as "Standards catalog"
+    participant Badge as "Badge presentation"
+    Source->>Consumer: Supplies framework name or identifier
+    Consumer->>Utility: Passes one or more candidate names
+    Utility->>Utility: Folds case and punctuation
+    Utility->>Catalog: Searches aliases by prefix
+    Catalog-->>Utility: Returns longest matching canonical entry
+    Utility-->>Consumer: Returns ComplianceStandard or null
+    Consumer->>Badge: Uses mark and optional logo

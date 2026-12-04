@@ -1,0 +1,9 @@
+flowchart TD
+    Request["Credential request"] --> Filter["Credential field predicate"]
+    Filter --> Sent["ToolCredentialParts.sent"]
+    Sent --> Present["Keep populated permitted fields"]
+    Present --> Any{{"Any fields present?"}}
+    Any -->|"No"| NoEntry["Create no audit entry"]
+    Any -->|"Yes"| View["ToolCredentialParts.views"]
+    View --> Details["Build successful TOOL_CREDENTIALS_VIEW entry"]
+    Details --> Names["Store field names only"]

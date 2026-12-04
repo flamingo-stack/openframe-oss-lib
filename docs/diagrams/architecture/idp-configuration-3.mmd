@@ -1,0 +1,15 @@
+flowchart TD
+    Start["Startup initialization"] --> Lookup["Find client by configured ID"]
+    Lookup --> Exists{{"Client exists?"}}
+    Exists -->|"No"| Create["Create complete client registration"]
+    Create --> Encode["Encode configured secret"]
+    Encode --> SaveNew["Save new registration"]
+    Exists -->|"Yes"| Grants["Add missing custom grants"]
+    Grants --> Methods["Synchronize authentication methods"]
+    Methods --> Secret["Compare and rotate secret hash"]
+    Secret --> Changed{{"Any setting changed?"}}
+    Changed -->|"No"| Noop["Log that registration is current"]
+    Changed -->|"Yes"| SaveExisting["Save reconciled registration"]
+    SaveNew --> Complete["Initialization complete"]
+    Noop --> Complete
+    SaveExisting --> Complete

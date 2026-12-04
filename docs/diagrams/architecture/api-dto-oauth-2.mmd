@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Client as "OAuth Client"
+    participant API as "API Service"
+    participant Provider as "Identity Provider"
+
+    Client->>API: Submit SocialAuthRequest or GoogleTokenRequest
+    API->>Provider: Exchange code and code_verifier
+    Provider-->>API: Provider token result
+    API-->>Client: TokenResponse
+    Client->>API: Begin authorization request
+    API-->>Client: AuthorizationResponse with code and state

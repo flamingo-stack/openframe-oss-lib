@@ -1,0 +1,31 @@
+classDiagram
+    class GetTeamOptions {
+        +boolean includeInactive
+        +string departmentId
+    }
+    class TeamData {
+        +TeamMember founder
+        +TeamSection[] sections
+    }
+    class TeamSection {
+        +string key
+        +string title
+        +string department
+        +string department_id
+        +number display_order
+        +string description
+        +TeamMember[] members
+    }
+    class TeamMember {
+        +string id
+        +string employee_id
+        +string first_name
+        +string last_name
+        +string employment_status
+        +boolean is_public
+        +boolean is_manager
+    }
+    GetTeamOptions ..> TeamData : retrieves
+    TeamData *-- TeamSection : contains
+    TeamData o-- TeamMember : optional founder
+    TeamSection *-- TeamMember : groups

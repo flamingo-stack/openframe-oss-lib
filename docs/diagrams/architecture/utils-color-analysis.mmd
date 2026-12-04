@@ -1,0 +1,8 @@
+flowchart LR
+    Caller["UI Caller"] --> ColorUtils["Utils Color Analysis"]
+    ColorUtils --> ColorMath["Color Conversion And Contrast Math"]
+    ColorUtils --> CanvasApi["Browser Image And Canvas APIs"]
+    ColorUtils --> Palette["Design Palette"]
+    ColorMath --> Theme["Semantic Theme Choice"]
+    CanvasApi --> ImageResult["Dominant Or Edge Color"]
+    Palette --> PaletteResult["Readable Palette Color"]

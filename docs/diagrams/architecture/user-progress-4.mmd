@@ -1,0 +1,5 @@
+flowchart LR
+    Service["Onboarding Service"] --> Save["Inherited save operation"]
+    Save --> Mapping["Spring Data document mapping"]
+    Mapping --> Store["MongoDB"]
+    Store --> Result["Persisted UserOnboardingProgress"]

@@ -7,6 +7,9 @@ import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.model.audit.AuditRequestInfo;
 import org.bson.types.ObjectId;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -19,12 +22,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.TimeZone;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import static com.openframe.data.document.audit.AuditAction.TICKET_ARCHIVE;
+import static com.openframe.data.document.audit.AuditOutcome.REFUSED;
 import static com.openframe.data.document.audit.AuditOutcome.SUCCESS;
 import static com.openframe.data.document.audit.AuditTargetType.KB_ARTICLE;
 import static com.openframe.data.document.audit.AuditTargetType.TICKET;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 class AuditEventMapperTest {
 
@@ -158,6 +164,40 @@ class AuditEventMapperTest {
         AuditEvent event = eventOf(ticketArchive().details(details).build());
 
         assertThat(event.getDetails()).isEqualTo(Map.of("via", "dialog"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("reasonsAroundTheLimit")
+    void toEvent_reason_storedUpTo1024Characters(String reason, String stored) {
+        AuditEvent event = eventOf(ticketArchive().outcome(REFUSED).reason(reason).build());
+
+        assertThat(event.getReason()).isEqualTo(stored);
+    }
+
+    static Stream<Arguments> reasonsAroundTheLimit() {
+        return Stream.of(
+                arguments("a".repeat(1024), "a".repeat(1024)),
+                arguments("a".repeat(1025), "a".repeat(1024)));
+    }
+
+    @Test
+    void toEvent_reasonCutWhereACharacterTakesTwoUnits_keepsThatCharacterWhole() {
+        String smile = Character.toString(0x1F600);
+
+        AuditEvent event = eventOf(ticketArchive().outcome(REFUSED).reason("a".repeat(1023) + smile + "b").build());
+
+        assertThat(event.getReason()).isEqualTo("a".repeat(1023) + smile);
+    }
+
+    @Test
+    void toEvent_userAgentLongerThanTheLimit_storesItsFirst1024Characters() {
+        AuditRequestInfo browser = new AuditRequestInfo("203.0.113.7", "Mozilla/5.0 " + "x".repeat(2988),
+                "request-1", null);
+
+        AuditEvent event = mapper.toEvent(ticketArchive().build(), AuditActor.system(), browser, "tenant-1", null,
+                OCCURRED_AT);
+
+        assertThat(event.getUserAgent()).isEqualTo("Mozilla/5.0 " + "x".repeat(1012));
     }
 
     private AuditEvent eventOf(AuditEntry entry) {

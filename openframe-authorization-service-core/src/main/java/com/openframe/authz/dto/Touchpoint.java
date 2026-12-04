@@ -51,4 +51,6 @@ public class Touchpoint {
 
     /** The free text typed when the answer is {@code other}. Sent to HubSpot as the source. */
     private String heardFromOther;
+
+    private String startedIn;
 }

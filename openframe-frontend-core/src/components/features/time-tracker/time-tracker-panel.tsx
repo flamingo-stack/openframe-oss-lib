@@ -276,7 +276,7 @@ export function TimeTrackerPanel({
           </div>
         ) : (
           <div className="flex flex-col gap-[var(--spacing-system-xs)]">
-            <p className="font-mono uppercase tracking-wide text-ods-text-secondary text-h6">Last Entries</p>
+            <p className="font-heading uppercase tracking-wide text-ods-text-secondary text-h6">Last Entries</p>
             <div className="overflow-hidden rounded-md border border-ods-border bg-ods-card">
               {visibleEntries.map(entry => (
                 <LastEntryRow key={entry.id} entry={entry} onClick={handleEntryClick} />
@@ -323,7 +323,7 @@ export function TimeTrackerPanel({
   );
 }
 
-const STATUS_TAG_SKIN = 'gap-[var(--spacing-system-xs)] font-mono font-medium uppercase tracking-tight';
+const STATUS_TAG_SKIN = 'gap-[var(--spacing-system-xs)] font-heading font-medium uppercase tracking-tight';
 
 function StatusTag({ status }: { status: TimeTrackerStatus }) {
   if (status === 'tracking') {

@@ -1,0 +1,15 @@
+flowchart TD
+    Host["Host Page"] --> Section["Related Content Section"]
+    Section --> Mode{{"Selection Mode?"}}
+    Mode -->|"Controlled refs"| Controlled["Use supplied ContentRef items"]
+    Mode -->|"Entity scope"| Suggest["Fetch related-content suggestions"]
+    Mode -->|"Author scope"| Author["Fetch authored content"]
+    Controlled --> Group["Group refs by content type"]
+    Suggest --> Group
+    Author --> Group
+    Group --> Page["Select one page per type"]
+    Page --> List["Fetch type-specific list rows"]
+    List --> Decode["Decode unknown rows"]
+    Decode --> Registry["Related card registry"]
+    Registry --> Cards["Sized content cards"]
+    Cards --> Links["Host or default link provider"]

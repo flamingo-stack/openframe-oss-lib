@@ -1,0 +1,10 @@
+flowchart LR
+    Client["API Client"] --> Boundary["Invitation Controller or Data Fetcher"]
+    Boundary --> Validation["Bean Validation"]
+    Validation --> Inputs["Invitation Input DTOs"]
+    Inputs --> Processor["Invitation Processing Services"]
+    Processor --> Results["Invitation Response DTOs"]
+    Results --> Boundary
+    Boundary --> Client
+    Inputs --> Shared["Shared Roles and Pagination Types"]
+    Results --> Shared

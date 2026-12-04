@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Host as Host Component
+    participant List as Logs List
+    participant Dot as Severity Dot
+    participant User as User
+    Host->>List: Provide logs and display props
+    List->>Dot: Provide severity or loading state
+    Dot-->>List: Render mapped visual state
+    List-->>User: Display title, time, and severity
+    User->>List: Select a log row
+    List->>Host: Invoke onLogClick with LogEntry

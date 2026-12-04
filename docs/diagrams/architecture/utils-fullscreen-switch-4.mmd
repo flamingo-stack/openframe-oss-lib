@@ -1,0 +1,9 @@
+stateDiagram-v2
+    [*] --> Idle
+    Idle --> Switching: toggle or Escape
+    Switching --> Switching: resize / pulse geometry / reset quiet timer
+    Switching --> Switching: fullscreenchange / schedule pulse
+    Switching --> Idle: quiet interval elapsed
+    Switching --> Idle: hard cap elapsed
+    Idle --> Detached: detach
+    Detached --> [*]

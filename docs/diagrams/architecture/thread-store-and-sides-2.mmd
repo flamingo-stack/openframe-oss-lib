@@ -1,0 +1,9 @@
+flowchart TD
+    Dialog["One Dialog"] --> Client["Client Side Thread"]
+    Dialog --> Admin["Admin Side Thread"]
+    Client -->|"Non-delta projection"| Admin
+    Admin -->|"Non-delta projection"| Client
+    Client --> ClientReducer["Client Reducer"]
+    Admin --> AdminReducer["Admin Reducer"]
+    ClientReducer --> ClientSnapshot["Client Snapshot"]
+    AdminReducer --> AdminSnapshot["Admin Snapshot"]

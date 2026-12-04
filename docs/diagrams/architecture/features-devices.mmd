@@ -1,0 +1,17 @@
+flowchart LR
+    Host["Host page and query"] --> Rows["Already narrowed DeviceRow list"]
+    Host --> Facets["Server DeviceFilters facets"]
+    Host --> State["URL and selection state"]
+    Rows --> Panel["DevicesPanelView"]
+    Facets --> Panel
+    State --> Panel
+    Panel --> Table["DevicesTableBody"]
+    Panel --> Grid["DevicesGrid"]
+    Panel --> Toolbar["DevicesFilterToolbar"]
+    Table --> Status["Status and name presentation"]
+    Grid --> Status
+    Toolbar --> FilterOptions["Filter option translation"]
+    Panel --> Selector["Device selector surfaces"]
+    Selector --> Selection["Client or server selection"]
+    Panel --> Config["DevicesViewConfigProvider"]
+    Config --> Routes["Host routes and image URLs"]

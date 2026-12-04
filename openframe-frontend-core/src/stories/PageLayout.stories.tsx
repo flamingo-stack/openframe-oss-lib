@@ -48,7 +48,7 @@ function SampleDevicesTable() {
 const ORG_LOGO_DATA_URI =
   'data:image/svg+xml;utf8,' +
   encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="%23212121"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" font-family="Azeret Mono, monospace" font-size="22" font-weight="700" fill="%23FFC008">TF</text></svg>`,
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="%23212121"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" font-family="Red Hat Display, monospace" font-size="22" font-weight="700" fill="%23FFC008">TF</text></svg>`,
   );
 
 const meta = {

@@ -1,0 +1,8 @@
+flowchart TD
+    Live["Live chunk or client-known status"] --> Known["Known status map"]
+    Page["Fetched message or approval page"] --> Persisted["Persisted row status"]
+    Known --> Decision{{"Known status available?"}}
+    Decision -->|"Yes"| Effective["Use known status"]
+    Decision -->|"No"| Persisted
+    Effective --> Output["Effective message state"]
+    Persisted --> Output

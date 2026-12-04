@@ -1,0 +1,7 @@
+flowchart TD
+    Flat["Flat Vendor Selections"] --> Normalize["Normalize by Category and Subcategory"]
+    Normalize --> State["Vendor Selection State"]
+    State --> Render["Render Current and Alternative Choices"]
+    Render --> Action["User Selection Action"]
+    Action --> Request["Stack Vendor Selection Request"]
+    Request --> Flat

@@ -1,0 +1,10 @@
+flowchart TD
+    Tenant["Tenant"] --> RolloutKey["Rollout Key"]
+    Type["Delivery Type"] --> RolloutKey
+    Target["Target ID"] --> RolloutKey
+    Tenant --> PayloadKey["Payload Key"]
+    Type --> PayloadKey
+    Hash["Content Hash"] --> PayloadKey
+    Type --> MachineKey["Machine Delivery Key"]
+    Target --> MachineKey
+    Machine["Machine ID"] --> MachineKey

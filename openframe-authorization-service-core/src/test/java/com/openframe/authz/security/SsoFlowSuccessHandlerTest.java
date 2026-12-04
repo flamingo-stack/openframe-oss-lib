@@ -1,5 +1,7 @@
 package com.openframe.authz.security;
 
+import com.openframe.authz.security.AuthAudit.SignIn;
+import com.openframe.authz.security.flow.LoginSsoHandler;
 import com.openframe.authz.security.flow.SsoFlowHandler;
 import com.openframe.authz.service.sso.SsoOidcUserService;
 import com.openframe.authz.service.sso.apple.AppleWebTokenCapture;
@@ -25,6 +27,7 @@ import java.util.Optional;
 import static com.openframe.authz.support.SsoTestFixtures.authentication;
 import static com.openframe.authz.support.SsoTestFixtures.oidcUser;
 import static com.openframe.core.exception.AuthErrorCode.EMAIL_NOT_VERIFIED;
+import static com.openframe.core.exception.AuthErrorCode.ORGANIZATION_SSO_REQUIRED;
 import static com.openframe.core.exception.AuthErrorCode.REGISTRATION_FAILED;
 import static com.openframe.core.exception.AuthErrorCode.SSO_LOGIN_FAILED;
 import static com.openframe.core.exception.AuthErrorCode.SSO_SESSION_EXPIRED;
@@ -35,6 +38,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class SsoFlowSuccessHandlerTest {
@@ -49,6 +53,12 @@ class SsoFlowSuccessHandlerTest {
     private MicrosoftLoginEmailGate microsoftLoginEmailGate;
     @Mock
     private SsoIdentityCapture ssoIdentityCapture;
+    @Mock
+    private AuthAudit authAudit;
+    @Mock
+    private SignIn signIn;
+    @Mock
+    private LoginSsoHandler loginSsoHandler;
 
     private RecordingHandler inviteHandler;
     private RecordingHandler loginHandler;
@@ -62,7 +72,7 @@ class SsoFlowSuccessHandlerTest {
         inviteHandler = new RecordingHandler(SsoFlowCookieNames.OF_SSO_INVITE, "invite-state");
         loginHandler = new RecordingHandler(SsoFlowCookieNames.OF_SSO_LOGIN, "login-state");
         successHandler = new SsoFlowSuccessHandler(List.of(loginHandler, inviteHandler), authErrorResponder,
-                appleWebTokenCapture, microsoftLoginEmailGate, ssoIdentityCapture, ssoOidcUserService);
+                appleWebTokenCapture, microsoftLoginEmailGate, ssoIdentityCapture, ssoOidcUserService, authAudit);
     }
 
     private static MockHttpServletRequest callback(String state, Cookie... cookies) {
@@ -93,6 +103,7 @@ class SsoFlowSuccessHandlerTest {
     @Test
     void shouldRejectCallbackWhoseStateMatchesNoFlowCookie() throws Exception {
         MockHttpServletRequest request = callback("replayed-state", new Cookie(SsoFlowCookieNames.OF_SSO_LOGIN, "stale"));
+        when(authAudit.signIn("google")).thenReturn(signIn);
 
         successHandler.onAuthenticationSuccess(request, response, authentication);
 
@@ -105,6 +116,7 @@ class SsoFlowSuccessHandlerTest {
     @Test
     void shouldTreatMissingStateWithFlowCookieAsMismatch() throws Exception {
         MockHttpServletRequest request = callback(null, new Cookie(SsoFlowCookieNames.OF_SSO_INVITE, "current"));
+        when(authAudit.signIn("google")).thenReturn(signIn);
 
         successHandler.onAuthenticationSuccess(request, response, authentication);
 
@@ -115,6 +127,7 @@ class SsoFlowSuccessHandlerTest {
     @Test
     void shouldRunGateThenCapturesForPlainLoginWithoutFlowCookie() throws Exception {
         MockHttpServletRequest request = callback("spring-state");
+        when(authAudit.signIn("google")).thenReturn(signIn);
 
         successHandler.onAuthenticationSuccess(request, response, authentication);
 
@@ -129,11 +142,12 @@ class SsoFlowSuccessHandlerTest {
     @Test
     void shouldStopPlainLoginRejectedByMicrosoftGate() throws Exception {
         MockHttpServletRequest request = callback("spring-state");
+        when(authAudit.signIn("google")).thenReturn(signIn);
         doThrow(new IllegalStateException("not verified")).when(microsoftLoginEmailGate).require(authentication);
 
         successHandler.onAuthenticationSuccess(request, response, authentication);
 
-        verify(authErrorResponder).send(eq(response), eq(request), eq("sso-login-unverified-email"), any(), eq(EMAIL_NOT_VERIFIED));
+        verify(authErrorResponder).sendSignInFailure(eq(response), eq(request), eq("sso-login-unverified-email"), any(), eq(EMAIL_NOT_VERIFIED), eq(signIn));
         verify(ssoOidcUserService, never()).autoProvisionForTenantLogin(any());
         verify(ssoIdentityCapture, never()).capture(any());
         verify(appleWebTokenCapture, never()).captureIfApple(any(), any());
@@ -142,12 +156,13 @@ class SsoFlowSuccessHandlerTest {
     @Test
     void shouldEndPlainLoginWhenAutoProvisionIsRefused() throws Exception {
         MockHttpServletRequest request = callback("spring-state");
+        when(authAudit.signIn("google")).thenReturn(signIn);
         AuthFlowException refused = new AuthFlowException(SSO_LOGIN_FAILED, "already registered elsewhere");
         doThrow(refused).when(ssoOidcUserService).autoProvisionForTenantLogin(authentication);
 
         successHandler.onAuthenticationSuccess(request, response, authentication);
 
-        verify(authErrorResponder).send(response, request, "sso-login-auto-provision", refused, SSO_LOGIN_FAILED);
+        verify(authErrorResponder).sendSignInFailure(response, request, "sso-login-auto-provision", refused, SSO_LOGIN_FAILED, signIn);
         assertThat(response.getRedirectedUrl()).isNull();
         verify(ssoIdentityCapture, never()).capture(any());
         verify(appleWebTokenCapture, never()).captureIfApple(any(), any());
@@ -164,6 +179,61 @@ class SsoFlowSuccessHandlerTest {
         verify(authErrorResponder).send(eq(response), eq(request), eq("sso-flow-finalize"),
                 eq(inviteHandler.failure), eq(REGISTRATION_FAILED));
         verify(appleWebTokenCapture, never()).captureIfApple(any(), any());
+    }
+
+    @Test
+    void isSignIn_callbackOwnedByLoginFlow_true() {
+        MockHttpServletRequest request = callback("login-state");
+
+        assertThat(handlerOwnedByLoginFlow(request).isSignIn(request)).isTrue();
+    }
+
+    @Test
+    void isSignIn_callbackOwnedByInvitationFlow_false() {
+        MockHttpServletRequest request = callback("invite-state", new Cookie(SsoFlowCookieNames.OF_SSO_INVITE, "current"));
+
+        assertThat(successHandler.isSignIn(request)).isFalse();
+    }
+
+    @Test
+    void onAuthenticationSuccess_loginFlowFails_storesFailedSignIn() throws Exception {
+        MockHttpServletRequest request = callback("login-state");
+        SsoFlowSuccessHandler ownedByLoginFlow = handlerOwnedByLoginFlow(request);
+        AuthFlowException refused = new AuthFlowException(ORGANIZATION_SSO_REQUIRED, "Your organization uses its own sign-in.");
+        doThrow(refused).when(loginSsoHandler).handle(request, response, authentication);
+        when(authAudit.signIn("google")).thenReturn(signIn);
+
+        ownedByLoginFlow.onAuthenticationSuccess(request, response, authentication);
+
+        verify(authErrorResponder).sendSignInFailure(response, request, "sso-flow-finalize", refused, REGISTRATION_FAILED, signIn);
+    }
+
+    @Test
+    void onAuthenticationSuccess_flowCookieOwnsNotTheReturnedState_recordsSignInResult() throws Exception {
+        MockHttpServletRequest request = callback("replayed-state", new Cookie(SsoFlowCookieNames.OF_SSO_LOGIN, "stale"));
+        when(authAudit.signIn("google")).thenReturn(signIn);
+
+        successHandler.onAuthenticationSuccess(request, response, authentication);
+
+        verify(signIn).recordResult();
+    }
+
+    @Test
+    void onAuthenticationSuccess_plainLogin_recordsSignInResultAfterAutoProvisioning() throws Exception {
+        MockHttpServletRequest request = callback("spring-state");
+        when(authAudit.signIn("google")).thenReturn(signIn);
+
+        successHandler.onAuthenticationSuccess(request, response, authentication);
+
+        InOrder order = inOrder(ssoOidcUserService, signIn);
+        order.verify(ssoOidcUserService).autoProvisionForTenantLogin(authentication);
+        order.verify(signIn).recordResult();
+    }
+
+    private SsoFlowSuccessHandler handlerOwnedByLoginFlow(MockHttpServletRequest request) {
+        when(loginSsoHandler.matchesState(request, "login-state")).thenReturn(true);
+        return new SsoFlowSuccessHandler(List.of(loginSsoHandler), authErrorResponder, appleWebTokenCapture,
+                microsoftLoginEmailGate, ssoIdentityCapture, ssoOidcUserService, authAudit);
     }
 
     private List<String> clearedCookies() {

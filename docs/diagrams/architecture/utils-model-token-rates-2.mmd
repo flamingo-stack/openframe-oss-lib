@@ -1,0 +1,8 @@
+flowchart TD
+    Input["Host Supplies Model Rates"] --> Validate["Consumer Checks Contract Values"]
+    Validate --> Group["Group Rates By Provider"]
+    Group --> Resolve["Resolve Provider Label"]
+    Resolve --> RateDisplay["Format Input And Output Rates"]
+    RateDisplay --> CacheDisplay["Format Optional Cache Rate"]
+    CacheDisplay --> AmountDisplay["Format Token Balances"]
+    AmountDisplay --> View["Render Pricing Information"]

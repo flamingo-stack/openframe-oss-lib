@@ -2,6 +2,7 @@ package com.openframe.client.service.rmm;
 
 import java.util.List;
 import com.openframe.data.document.rmm.script.ScriptEnvVar;
+import com.openframe.core.crypto.service.EncryptionContext;
 import com.openframe.core.crypto.service.EncryptionService;
 import com.openframe.data.config.PackageManagerProperties;
 import com.openframe.data.document.device.DeviceStatus;
@@ -19,6 +20,7 @@ import com.openframe.data.nats.rmm.util.ScriptArgsTokenizer;
 import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.rmm.ScriptExecutionRepository;
 import com.openframe.data.repository.rmm.ScriptRepository;
+import com.openframe.data.service.TenantIdProvider;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -29,6 +31,8 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+
+import static com.openframe.core.crypto.service.SecretPurpose.SCRIPT_ENV_VAR;
 
 @Service
 @ConditionalOnProperty(name = "openframe.rmm.package-manager-bootstrap.enabled", havingValue = "true")
@@ -45,6 +49,7 @@ public class PackageManagerBootstrapService {
     private final ScriptExecutionRepository scriptExecutionRepository;
     private final ScriptBootstrapNatsPublisher scriptBootstrapNatsPublisher;
     private final EncryptionService encryptionService;
+    private final TenantIdProvider tenantIdProvider;
     private final PackageManagerProperties packageManagerProperties;
 
     @Value("${openframe.rmm.package-manager-bootstrap.cooldown-seconds}")
@@ -151,7 +156,7 @@ public class PackageManagerBootstrapService {
 
         // the agent gets a stored secret in the clear
         List<ScriptEnvVar> storedEnvVars = script.getEnvVars();
-        List<ScriptEnvVar> envVars = ScriptEnvVar.revealAll(storedEnvVars, encryptionService::decrypt);
+        List<ScriptEnvVar> envVars = ScriptEnvVar.revealAll(storedEnvVars, this::decrypt);
         scriptBootstrapNatsPublisher.publishBootstrapScript(machineId, ScriptMessage.builder()
                 .executionId(executionId)
                 .scriptId(script.getId())
@@ -166,5 +171,11 @@ public class PackageManagerBootstrapService {
 
         log.info("Dispatched {} bootstrap: machineId={} executionId={} scriptId={}",
                 packageManager, machineId, executionId, script.getId());
+    }
+
+    private String decrypt(String ciphertext) {
+        String tenantId = tenantIdProvider.getTenantId();
+        EncryptionContext context = EncryptionContext.forTenant(tenantId, SCRIPT_ENV_VAR);
+        return encryptionService.decrypt(ciphertext, context);
     }
 }

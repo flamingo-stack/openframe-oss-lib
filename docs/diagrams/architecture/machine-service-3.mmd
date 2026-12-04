@@ -1,0 +1,6 @@
+flowchart TD
+    Registration["Registration request"] --> MachineRecord["Machine document"]
+    MachineRecord --> MissingFacts{"Any Fleet host fact blank?"}
+    MissingFacts -->|"Yes"| FleetRead["Read Fleet host facts"]
+    FleetRead --> Backfill["Fill missing hardware fields"]
+    MissingFacts -->|"No"| Complete["No hardware backfill needed"]

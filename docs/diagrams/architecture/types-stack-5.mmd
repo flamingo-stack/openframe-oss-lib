@@ -1,0 +1,9 @@
+flowchart LR
+    BuilderProps["Stack Builder Props"] --> CategorySelector["Category Vendor Selector"]
+    CategorySelector --> SubcategorySection["Subcategory Vendor Section"]
+    SubcategorySection --> SelectionRequest["Stack Vendor Selection Request"]
+    BuilderProps --> SaveRequest["Create or Update Stack Request"]
+    BuilderProps --> ShareRequest["Share Stack Request"]
+    BuilderProps --> MspRequest["Create or Update MSP Request"]
+    SelectionRequest --> DetailResponse["Stack Detail Response"]
+    SaveRequest --> DetailResponse

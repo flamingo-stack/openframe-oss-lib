@@ -1,0 +1,43 @@
+classDiagram
+    class IntoConsumerConfig {
+        <<trait>>
+        +into_consumer_config() Config
+    }
+    class FromConsumer {
+        <<trait>>
+        +try_from_consumer_config(Config) Result
+    }
+    class Consumer~T~ {
+        -Context context
+        -T config
+        -Info info
+        +new(T, Info, Context) Consumer
+        +info() Result
+        +get_info() Result
+        +cached_info() Info
+        +reset(Option~u64~) Result
+    }
+    class Config {
+        +Option~String~ deliver_subject
+        +Option~String~ durable_name
+        +DeliverPolicy deliver_policy
+        +AckPolicy ack_policy
+        +ReplayPolicy replay_policy
+        +Duration ack_wait
+        +String filter_subject
+    }
+    class Info {
+        +String stream_name
+        +String name
+        +Config config
+        +SequenceInfo delivered
+        +SequenceInfo ack_floor
+        +usize num_ack_pending
+        +usize num_redelivered
+        +u64 num_pending
+    }
+    Consumer~T~ --> IntoConsumerConfig
+    Consumer~T~ --> Config
+    Consumer~T~ --> Info
+    Config ..|> IntoConsumerConfig
+    Config ..|> FromConsumer

@@ -192,6 +192,10 @@ export default defineConfig([
       // it hangs: the `left-0` / `right-0` class on that box. No `screen`
       // query reaches a role-less element, so the test walks up from Apply.
       'src/components/features/__tests__/filters-dropdown-placement.test.tsx',
+      // The floating panel's vertical fit: what is under test is the role-less panel's inline `top` / `bottom` and its
+      // card's `maxHeight`, and the stubbed layout is keyed on the panel's role-less parts (card, option list). No
+      // `screen` query reaches them, so the test walks up from Apply and into the panel.
+      'src/components/features/__tests__/filters-dropdown-floating.test.tsx',
       // Same shape again: FieldWrapper's wrapper is a role-less <div>, and what
       // is under test is its display mode — `contents` versus a positioned box —
       // which no `screen` query can reach, so the test walks up from the control.
@@ -254,6 +258,14 @@ export default defineConfig([
       'src/__tests__/route-styles-client.test.tsx',
       // FadePreview's item mode: the contract is the height it measures onto its role-less clamp box.
       'src/components/ui/__tests__/fade-preview.test.tsx',
+      // A product screen is a picture: its frame is `role="img"` and the screen inside is `inert` and `aria-hidden`, so
+      // no `screen` query reaches a row. The contract is the grid's geometry (the column widths it sets on its root)
+      // against the frame's layout width (the frame's inner box style).
+      'src/__tests__/product-demo-tables-layout.test.tsx',
+      // What a tenants card row guarantees its tenant on a phone: the contract is the flex classes on the row's
+      // role-less cell boxes (a floor, a width, whether a cell gives way) and the box around the access tag, which
+      // jsdom does not lay out and no `screen` query reaches, so the test walks from the tenant's name and the tag.
+      'src/components/features/cloud-tenants/tenants-table-phone-row.test.tsx',
     ],
     rules: {
       'testing-library/no-node-access': 'off',

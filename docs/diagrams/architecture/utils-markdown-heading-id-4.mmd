@@ -1,0 +1,6 @@
+flowchart LR
+    Title["Raw Heading Text"] --> Emoji["stripHeadingEmojis"]
+    Emoji --> Base["slugifyHeadingBase"]
+    Base --> Candidate["Candidate Slug"]
+    Candidate --> Counter["createHeadingIdDeduper"]
+    Counter --> Anchor["Final Heading ID"]

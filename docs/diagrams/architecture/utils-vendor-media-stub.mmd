@@ -1,0 +1,9 @@
+flowchart LR
+    VendorData["Vendor API data"] --> VendorModel["VendorWithMedia"]
+    VendorModel --> Selection["Selection and grouping helpers"]
+    Selection --> MediaType["Media-type predicates"]
+    Selection --> UrlFix["Storage URL normalization"]
+    MediaType --> UiConsumers["UI consumers"]
+    UrlFix --> UiConsumers
+    Selection --> UiConsumers
+    UiConsumers --> MediaPresentation["Logo, image, and video presentation"]

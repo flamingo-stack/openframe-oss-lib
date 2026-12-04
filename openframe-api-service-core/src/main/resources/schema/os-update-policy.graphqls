@@ -1,0 +1,147 @@
+extend type Query {
+    """The OS update policies of the tenant, the earliest created first."""
+    osUpdatePolicies: [OsUpdatePolicy!]!
+
+    """Fails with OS_UPDATE_POLICY_NOT_FOUND when the tenant has no such policy."""
+    osUpdatePolicy(id: ID!): OsUpdatePolicy
+
+    """The policy that names the device. Null = no policy names it."""
+    deviceOsUpdatePolicy(machineId: String!): OsUpdatePolicy
+
+    """The devices a policy can still take: the device reported its OS, the OS is Windows, it is manageable and no
+    policy names it. Paged, searched and sorted as devices."""
+    osUpdatePolicyAssignableDevices(
+        first: Int
+        after: String
+        last: Int
+        before: String
+        search: String
+        sort: SortInput
+    ): DeviceConnection!
+
+    """How the Windows devices that reported their OS stand with the policies. `organizationIds`: only devices of
+    these organizations; omitted or empty = every organization."""
+    osUpdatePolicyDeviceCounts(organizationIds: [String!]): OsUpdatePolicyDeviceCounts!
+}
+
+"""A device is in one of the four device counts only, so they add up to `deviceCount`."""
+type OsUpdatePolicyDeviceCounts {
+    """Windows devices that reported their OS. Deleted devices are not counted."""
+    deviceCount: Int!
+    """Devices a policy with `enabled` true names."""
+    enabledPolicyDeviceCount: Int!
+    """Policies with `enabled` true that name a counted device."""
+    enabledPolicyCount: Int!
+    """Devices a policy with `enabled` false names."""
+    disabledPolicyDeviceCount: Int!
+    """Devices no policy names and a policy can take: the devices of `osUpdatePolicyAssignableDevices`."""
+    noPolicyDeviceCount: Int!
+    """Devices no policy names and none can take: we cannot manage their updates."""
+    notManageableDeviceCount: Int!
+}
+
+extend type Mutation {
+    """Refused with OS_UPDATE_POLICY_CONFLICT when another policy already names one of the devices; the message
+    names the other policy and up to 10 of the devices. Refused with VALIDATION_ERROR when a setting is out of
+    range or a device is not one of osUpdatePolicyAssignableDevices; the message names up to 10 of those devices."""
+    createOsUpdatePolicy(input: OsUpdatePolicyInput!): OsUpdatePolicy!
+
+    """Replaces the policy as a whole. Refused like createOsUpdatePolicy; a device the policy already names is
+    not checked again."""
+    updateOsUpdatePolicy(id: ID!, input: OsUpdatePolicyInput!): OsUpdatePolicy!
+
+    deleteOsUpdatePolicy(id: ID!): ID!
+}
+
+type OsUpdatePolicy {
+    id: ID!
+    name: String!
+    """Auto-update. true: new Windows updates are installed on the devices of the policy on their own; false: only
+    when a technician asks. Nothing is sent to the devices yet: the settings are stored and returned."""
+    enabled: Boolean!
+    """Seconds a user who is working may put the restart off, counted from the first time they are asked.
+    Null = no deadline: the device restarts when its user does."""
+    restartDeadlineSeconds: Long
+    """Seconds of the countdown shown before the restart at the deadline. Null while there is no deadline."""
+    restartCountdownSeconds: Int
+    """The hours in which updates are installed and the device restarts. Null = any time."""
+    installWindow: OsUpdateInstallWindow
+    """Days an update waits after its release before it is installed."""
+    daysAfterRelease: Int!
+    """true: only security updates are installed, quality updates are left out."""
+    securityOnly: Boolean!
+    """What happens when an update goes wrong on a device of the policy. Stored and returned only: no incident
+    and no ticket is created yet."""
+    incidentSettings: OsUpdateIncidentSettings!
+    """The devices the policy names. A device is named by one policy at most."""
+    machineIds: [String!]!
+    createdAt: Instant!
+    updatedAt: Instant!
+}
+
+"""By the clock of the device."""
+type OsUpdateInstallWindow {
+    daysOfWeek: [DayOfWeek!]!
+    """HH:mm, 24 hours."""
+    fromTime: String!
+    """HH:mm, 24 hours. Earlier than fromTime = the window ends on the next day."""
+    toTime: String!
+}
+
+type OsUpdateIncidentSettings {
+    createIncident: Boolean!
+    """Read only while createIncident is true."""
+    severity: OsUpdateIncidentSeverity
+    createTicket: Boolean!
+}
+
+enum OsUpdateIncidentSeverity {
+    LOW
+    MEDIUM
+    HIGH
+    CRITICAL
+}
+
+enum DayOfWeek {
+    MONDAY
+    TUESDAY
+    WEDNESDAY
+    THURSDAY
+    FRIDAY
+    SATURDAY
+    SUNDAY
+}
+
+input OsUpdatePolicyInput {
+    name: String!
+    enabled: Boolean! = false
+    """From 1 up to 2592000 (30 days). Null = no deadline."""
+    restartDeadlineSeconds: Long
+    """From 60 (1 minute) up to 1800 (30 minutes). Required with a deadline, not kept without one."""
+    restartCountdownSeconds: Int
+    """Null = any time."""
+    installWindow: OsUpdateInstallWindowInput
+    """From 0 up to 365."""
+    daysAfterRelease: Int! = 0
+    securityOnly: Boolean! = false
+    """Null = no incident and no ticket."""
+    incidentSettings: OsUpdateIncidentSettingsInput
+    """At least one device."""
+    machineIds: [String!]!
+}
+
+input OsUpdateInstallWindowInput {
+    """At least one day, each day once."""
+    daysOfWeek: [DayOfWeek!]!
+    fromTime: String!
+    """Must differ from fromTime."""
+    toTime: String!
+}
+
+input OsUpdateIncidentSettingsInput {
+    createIncident: Boolean! = false
+    """Required when createIncident is true."""
+    severity: OsUpdateIncidentSeverity
+    """true only with createIncident true."""
+    createTicket: Boolean! = false
+}

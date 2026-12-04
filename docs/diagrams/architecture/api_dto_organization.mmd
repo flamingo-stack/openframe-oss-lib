@@ -1,0 +1,5 @@
+flowchart TD
+    Client["GraphQL Client"] --> ApiLayer["API Service Core"]
+    ApiLayer --> OrganizationDto["Api Dto Organization"]
+    OrganizationDto --> OrganizationQuery["Organization Query Processing"]
+    OrganizationQuery --> OrganizationData["Organization Data Access"]

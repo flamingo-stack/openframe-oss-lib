@@ -1,0 +1,8 @@
+flowchart LR
+    NatsAdapter["NATS Adapter"] -->|"NatsMessageType and connection status"| NetworkTypes["Network Types"]
+    WebSocketAdapter["WebSocket Adapter"] -->|"WebSocketConfig and WebSocketMessage"| NetworkTypes
+    NetworkTypes -->|"ChunkData"| ChunkDecoder["Chunk Decoder"]
+    ChunkDecoder -->|"decoded chunks"| StreamProcessor["Stream Processor"]
+    NetworkTypes -->|"FetchChunksFunction"| ChatState["Chat State"]
+    NetworkTypes -->|"NetworkResponse and errors"| ApiClient["API Client"]
+    ApiClient -->|"data and status"| ChatState

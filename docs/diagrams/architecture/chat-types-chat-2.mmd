@@ -1,0 +1,11 @@
+flowchart TD
+    ChatContext["Chat Context"] --> ChatType["Chat Type"]
+    ChatContext --> Owner["Message Owner"]
+    ChatContext --> Role["Message Role"]
+    Owner --> HumanOwner["Client Or Admin"]
+    Owner --> AssistantOwner["Assistant"]
+    Owner --> ExternalOwner["Email Or System"]
+    AssistantOwner --> AssistantType["Fae Or Mingo"]
+    Role --> UserRole["User"]
+    Role --> AssistantRole["Assistant"]
+    Role --> SystemRole["System"]

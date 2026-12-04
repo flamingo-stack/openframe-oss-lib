@@ -1,0 +1,7 @@
+flowchart TD
+    Start["API Service Starts"] --> Scan["Scan Processor Components"]
+    Scan --> Existing{{"Custom Processor Exists?"}}
+    Existing -->|"Yes"| UseCustom["Register Custom Implementation"]
+    Existing -->|"No"| UseDefault["Register Matching Default Processor"]
+    UseCustom --> Ready["Processor Contract Available"]
+    UseDefault --> Ready

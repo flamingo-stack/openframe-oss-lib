@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Source as Network source
+    participant Buffer as Buffer manager
+    participant Processor as Stream processor
+    participant UI as Chat consumer
+
+    Source->>Buffer: add ChunkData
+    Buffer-->>Processor: flush buffered chunks
+    Processor->>Processor: transform and filter messages
+    Processor->>Processor: update approval and escalation state
+    Processor-->>UI: expose processed messages
+    Processor-->>UI: expose StreamState

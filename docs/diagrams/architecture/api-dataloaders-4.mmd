@@ -1,0 +1,7 @@
+flowchart TD
+    Fetchers["API Data Fetchers And GraphQL Resolvers"] --> Registered["Named DGS Loaders"]
+    Registered --> DomainServices["API Domain Services"]
+    Registered --> DataRepositories["Mongo Data Repositories"]
+    DomainServices --> SharedData["Shared Data And Notification Modules"]
+    DataRepositories --> SharedData
+    Registered --> GraphQLValues["Nested GraphQL Values"]

@@ -150,6 +150,8 @@ impl ToolRunManager {
             {
                 warn!(tool_id = %tool.tool_agent_id, "stop_all: failed to stop tool: {:#}", e);
             }
+            // Orbit's osqueryd outlives the kill of orbit, and no relaunch will reap it while tools stay stopped
+            reap_orphaned_helpers(tool, &self.params_processor.directory_manager).await;
         }
         info!("Tool run manager: stopped {} tool(s)", tools.len());
         Ok(())
@@ -742,6 +744,17 @@ impl ToolRunManager {
                 }
             }
         });
+    }
+}
+
+#[cfg(test)]
+impl ToolRunManager {
+    pub(crate) async fn supervise(&self, tool_id: &str) {
+        self.try_mark_running(tool_id).await;
+    }
+
+    pub(crate) async fn supervises(&self, tool_id: &str) -> bool {
+        self.running_tools.read().await.contains(tool_id)
     }
 }
 

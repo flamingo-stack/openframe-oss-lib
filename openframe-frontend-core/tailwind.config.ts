@@ -57,17 +57,17 @@ const odsTypographyPlugin = plugin(({ addUtilities }) => {
       fontSize: 'var(--font-size-h6-caption)',
       lineHeight: 'var(--font-line-space-h6-caption)',
     },
-    // Monospace body/code text (commands, ids, paths, code blocks): Azeret Mono
+    // Monospace body/code text (commands, ids, paths, code blocks): the ODS mono family
     // at the h6 responsive scale, no transform, neutral letter-spacing (unlike
     // text-h5's uppercase -0.02em label styling).
     '.text-code': {
-      fontFamily: 'var(--font-family-heading)',
+      fontFamily: 'var(--font-family-mono)',
       fontWeight: 'var(--font-weight-medium)',
       fontSize: 'var(--font-size-h6-caption)',
       lineHeight: 'var(--font-line-space-h6-caption)',
     },
     // BRAND WORDMARKS ONLY — the platform name beside a logo in a header or
-    // footer. Azeret Mono bold at the h5-caption scale, which is exactly what
+    // footer. The heading family bold at the h5-caption scale, which is exactly what
     // every hand-written wordmark override spelled before this composite.
     '.text-wordmark': {
       fontFamily: 'var(--font-family-heading)',
@@ -396,7 +396,7 @@ const config: Config = {
 
       fontFamily: {
         sans: ['var(--font-family-body)'],
-        mono: ['var(--font-family-heading)'],
+        mono: ['var(--font-family-mono)'],
         body: ['var(--font-family-body)'],
         heading: ['var(--font-family-heading)'],
       },

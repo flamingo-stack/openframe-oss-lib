@@ -1,0 +1,10 @@
+flowchart LR
+    Source["Image Source"] --> DominantPath["Dominant Color Path"]
+    Source --> EdgePath["Edge Color Path"]
+    DominantPath --> SmallCanvas["100 Pixel Canvas"]
+    SmallCanvas --> Dominant["Dominant RGB"]
+    Dominant --> PaletteMatch["Contrast Match"]
+    PaletteMatch --> PaletteOutput["ColorPalette"]
+    EdgePath --> EdgeCanvas["50 Pixel Canvas"]
+    EdgeCanvas --> EdgeBands["15 Percent Edge Bands"]
+    EdgeBands --> EdgeOutput["Hex Background Color"]

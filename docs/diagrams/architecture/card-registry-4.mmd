@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Rail as Related Content Rail
+    participant Registry as Card Registry
+    participant Decoder as Row Decoder
+    participant Card as Card Component
+    Rail->>Registry: Resolve entry by content type
+    Registry-->>Rail: Skeleton or renderer
+    Rail->>Registry: Render unknown row with context
+    Registry->>Decoder: Decode row for selected type
+    Decoder-->>Registry: Typed, normalized row
+    Registry->>Card: Render row with context
+    Card-->>Rail: Sized card output

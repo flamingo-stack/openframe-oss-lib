@@ -1,0 +1,9 @@
+flowchart TD
+    Source["Platform Record From Database"] --> Identity["Canonical Name And Display Name"]
+    Identity --> Config["API Configuration"]
+    Identity --> Option["Selection Option"]
+    Source --> Operational["Operational Flags And Chat Settings"]
+    Operational --> RuntimeBehavior["Content Scope Activity And Chat Behavior"]
+    Source --> Aggregation["Announcement And Blog Aggregation"]
+    Aggregation --> Stats["Platform Statistics"]
+    Stats --> Reporting["Platform Summary Views"]

@@ -1,0 +1,7 @@
+sequenceDiagram
+    Editor->>ReleaseForm: Provide video source and release metadata
+    ReleaseForm->>ProductRelease: Store main video fields
+    ProductRelease->>VideoProcessor: Supply main video URL
+    VideoProcessor-->>ProductRelease: Return transcript and confidence
+    VideoProcessor-->>ProductRelease: Return summary and video bites
+    ProductRelease->>ReleasePage: Expose media and enrichment fields

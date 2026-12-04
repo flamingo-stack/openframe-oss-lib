@@ -12,10 +12,21 @@
  */
 
 import { describe, it, expect, vi } from 'vitest';
-import { approvalStatusOf, isToolPart, type ChatMessage, type ChatPart } from '../../../../chat-protocol/chat-message';
+import {
+  approvalStatusOf,
+  isToolPart,
+  textOfParts,
+  type ChatMessage,
+  type ChatPart,
+} from '../../../../chat-protocol/chat-message';
 import { createMingoDecoder } from '../../../../chat-protocol/message-decoder';
 import type { ChatStreamEntry, UiChunk } from '../../../../chat-protocol/ui-chunks';
-import { createChatStreamReducer, OWN_ECHO_AUTHOR_TTL_MS, OWN_ECHO_TTL_MS } from '../chat-stream-reducer';
+import {
+  createChatStreamReducer,
+  OWN_ECHO_AUTHOR_TTL_MS,
+  OWN_ECHO_TTL_MS,
+  REPLAY_PUBLISH_TOLERANCE_MS,
+} from '../chat-stream-reducer';
 import type { ChatStreamReducerOptions } from '../chat-stream-reducer';
 
 const chunks = (...list: UiChunk[]): ChatStreamEntry => ({ chunks: list });
@@ -524,6 +535,47 @@ describe('createChatStreamReducer — the message a stream builds', () => {
   });
 });
 
+describe('createChatStreamReducer — a send the server refused before storing it', () => {
+  const file = { id: 'att_1', name: 'big.pdf', mediaType: 'application/pdf' };
+
+  it('takes back its bubble, its empty placeholder and its echo, keeps the rows around them, and frees the composer', () => {
+    const r = createChatStreamReducer();
+    r.apply(participant({ kind: 'direct-message', text: 'earlier', ownerType: 'ADMIN', seq: 1 }));
+    const userRowId = r.pushOptimisticSend('read this', false, [file]);
+    expect(userRowId).toBe(r.state.messages[1].id);
+    // A row that lands before the refusal does: below the send, and the wire no longer on its placeholder.
+    r.apply(participant({ kind: 'system', text: 'Technician joined', seq: 2 }));
+
+    r.retractOptimisticSend(userRowId, 'read this');
+
+    expect(r.state.messages.map(m => textOfParts(m.parts))).toEqual(['earlier', 'Technician joined']);
+    expect(r.state.streamingPhase).toBe('idle');
+    expect(r.getPendingEchoes()).toEqual([]);
+    // Nothing waits for an echo any more: the same words from another session are that session's message.
+    r.apply(participant({ text: 'read this' }));
+    expect(r.state.messages.map(m => textOfParts(m.parts))).toEqual(['earlier', 'Technician joined', 'read this']);
+  });
+
+  it('keeps a placeholder something was written into', () => {
+    const r = createChatStreamReducer();
+    const userRowId = r.pushOptimisticSend('read this', false, [file]);
+    r.apply(text('already answering'));
+    r.retractOptimisticSend(userRowId, 'read this');
+    expect(r.state.messages.map(m => [m.role, textOfParts(m.parts)])).toEqual([['assistant', 'already answering']]);
+  });
+
+  it('takes back the placeholder alone of a send that drew no bubble, and a new turn opens a message of its own', () => {
+    const r = createChatStreamReducer();
+    const userRowId = r.pushOptimisticSend('');
+    expect(userRowId).toBeUndefined();
+    r.retractOptimisticSend(userRowId, '');
+    expect(r.state.messages).toEqual([]);
+    r.apply(start(1));
+    r.apply(text('hello', 2));
+    expect(r.state.messages.map(m => [m.role, textOfParts(m.parts)])).toEqual([['assistant', 'hello']]);
+  });
+});
+
 describe('createChatStreamReducer — what this client knows about a card', () => {
   /** A card of one tool: its gate and its request share the id. */
   const card = (id: string, streamSeq?: number) => ({
@@ -980,16 +1032,15 @@ describe('createChatStreamReducer — participant dedup', () => {
   });
 
   /**
-   * DOCUMENTED LIMIT, not an aspiration: when a reconnect catch-up replay
-   * delivers BOTH a pre-disconnect `start` and its `finish` after the
-   * user has sent, the replayed `start` restamps the arrival-time
-   * boundary and the `finish` purges the still-live entry — the echo then
-   * renders a SECOND bubble. The chunk union carries no event-own
-   * timestamp (only `seq`), so at this layer the interleaving is identical to
-   * "send queued mid-turn, own turn opened and closed before the echo", which
-   * the module deliberately resolves toward duplicating rather than risk
-   * swallowing a real message. Pins the behavior so a future transport-level
-   * fix (event-own time) has to update this test consciously.
+   * DOCUMENTED LIMIT with no backlog window open: when a catch-up delivers
+   * BOTH a pre-disconnect `start` and its `finish` after the user has sent,
+   * the replayed `start` restamps the arrival-time boundary and the `finish`
+   * purges the still-live entry — the echo then renders a SECOND bubble. At
+   * this layer the interleaving is identical to "send queued mid-turn, own
+   * turn opened and closed before the echo", which the module deliberately
+   * resolves toward duplicating rather than risk swallowing a real message.
+   * A host covers it by opening the backlog window for the catch-up (the
+   * engine does on the JetStream tail's `onCatchUpStart`, CU-17tkuw691j4).
    */
   it('a replayed turn boundary after a send duplicates the bubble (known limit)', () => {
     const realNow = Date.now;
@@ -1729,5 +1780,308 @@ describe('createChatStreamReducer: a standalone chunk after a row between turns'
       ['assistant', 'text'],
       ['user', 'text'],
     ]);
+  });
+});
+
+/**
+ * The backlog a replaying tail holds when it first subscribes after the history (CU-17tkuw691j4). A stopped prompt the
+ * backend stamped with its seq makes the tail resume right after it and replay the stopped turn's boundaries; a send made
+ * before the tail subscribed must still draw one bubble, keep the composer busy, and take its own reply.
+ */
+describe('createChatStreamReducer: the replaying backlog window', () => {
+  const PROMPT = 'Same prompt';
+  const mine = (seq: number) =>
+    participant({ kind: 'message-request', text: PROMPT, ownerType: 'ADMIN', userId: 'me', seq });
+  const startOf = (seq: number): ChatStreamEntry => ({ seq, chunks: [{ type: 'start', messageId: `turn-${seq}` }] });
+
+  /** The receiving or sending tab after a reload: the stopped prompt, stamped with seq 100. */
+  function afterReload(window: boolean) {
+    const r = createChatStreamReducer({ ownEchoIncludesAdmin: true, selfUserId: 'me' });
+    r.initializeWithState([
+      {
+        id: 'm1',
+        role: 'user',
+        parts: [{ type: 'text', text: PROMPT }],
+        metadata: { streamSeq: 100, author: { authorType: 'admin' } },
+      },
+    ]);
+    r.setReplayingBacklog(window);
+    return r;
+  }
+  const users = (r: ReturnType<typeof afterReload>) => r.state.messages.filter(m => m.role === 'user');
+
+  /** Wall clock pinned and moved by hand: the echo purge compares arrival times. */
+  function withClock(run: (tick: (ms: number) => void) => void) {
+    const realNow = Date.now;
+    let now = 1_000_000;
+    Date.now = () => now;
+    try {
+      run(ms => {
+        now += ms;
+      });
+    } finally {
+      Date.now = realNow;
+    }
+  }
+
+  it('a send before the tail subscribed, then the stopped turn replayed: one bubble, busy, the reply under it', () => {
+    withClock(tick => {
+      const r = afterReload(true);
+      r.pushOptimisticSend(PROMPT);
+      tick(5);
+      r.apply(startOf(101));
+      r.apply(end(102));
+      expect(r.state.streamingPhase).toBe('thinking');
+      r.apply(mine(104));
+      r.setReplayingBacklog(false);
+      expect(users(r)).toHaveLength(2);
+
+      r.apply(startOf(105));
+      r.apply(text('Red pencil', 106));
+      r.apply(end(107));
+      const roles = r.state.messages.map(m => m.role);
+      const secondPrompt = r.state.messages.lastIndexOf(users(r)[1]);
+      expect(roles.slice(secondPrompt)).toEqual(['user', 'assistant']);
+      expect(JSON.stringify(r.state.messages[secondPrompt + 1].parts)).toContain('Red pencil');
+      // The stopped turn sits above the new prompt, where it happened.
+      expect(r.state.messages.findIndex(m => m.id === 'turn-101')).toBeLessThan(secondPrompt);
+      expect(r.state.streamingPhase).toBe('idle');
+    });
+  });
+
+  it('the same interleaving with the window closed still duplicates (the reconnect catch-up limit)', () => {
+    withClock(tick => {
+      const r = afterReload(false);
+      r.pushOptimisticSend(PROMPT);
+      tick(5);
+      r.apply(startOf(101));
+      r.apply(end(102));
+      r.apply(mine(104));
+      expect(users(r)).toHaveLength(3);
+    });
+  });
+
+  it('a send while an older turn streams: its backlog finish keeps one bubble and hands the send its placeholder', () => {
+    withClock(tick => {
+      const r = afterReload(true);
+      r.pushOptimisticSend(PROMPT);
+      tick(5);
+      r.apply(startOf(101));
+      r.apply(text('Older answer', 102));
+      r.apply(end(103));
+      r.apply(mine(104));
+      r.setReplayingBacklog(false);
+      expect(users(r)).toHaveLength(2);
+      expect(r.state.streamingPhase).toBe('thinking');
+      r.apply(startOf(105));
+      r.apply(text('New answer', 106));
+      const last = r.state.messages[r.state.messages.length - 1];
+      expect(JSON.stringify(last.parts)).toContain('New answer');
+      expect(r.state.messages[r.state.messages.length - 2].role).toBe('user');
+    });
+  });
+
+  it('a send while an older turn streams: a live finish after the replay completed keeps one bubble too', () => {
+    withClock(tick => {
+      const r = afterReload(true);
+      r.pushOptimisticSend(PROMPT);
+      tick(5);
+      r.apply(startOf(101));
+      r.apply(text('Older answer', 102));
+      r.setReplayingBacklog(false);
+      tick(5);
+      r.apply(text(' continues', 103));
+      r.apply(end(104));
+      expect(r.state.streamingPhase).toBe('thinking');
+      r.apply(mine(105));
+      expect(users(r)).toHaveLength(2);
+      r.apply(startOf(106));
+      r.apply(text('New answer', 107));
+      const last = r.state.messages[r.state.messages.length - 1];
+      expect(JSON.stringify(last.parts)).toContain('New answer');
+      expect(JSON.stringify(r.state.messages.find(m => m.id === 'turn-101')?.parts)).toContain(
+        'Older answer continues',
+      );
+    });
+  });
+
+  it("another technician's identical message renders during and after the window, and leaves the sender's entry", () => {
+    withClock(tick => {
+      const r = afterReload(true);
+      r.pushOptimisticSend(PROMPT);
+      tick(5);
+      r.apply(participant({ kind: 'message-request', text: PROMPT, ownerType: 'ADMIN', userId: 'other', seq: 101 }));
+      expect(users(r)).toHaveLength(3);
+      r.apply(mine(102));
+      expect(users(r)).toHaveLength(3);
+      r.setReplayingBacklog(false);
+      r.apply(participant({ kind: 'message-request', text: PROMPT, ownerType: 'ADMIN', userId: 'other', seq: 103 }));
+      expect(users(r)).toHaveLength(4);
+    });
+  });
+
+  it('a live turn after the window closed purges as today: a second tab repeating the text later still renders', () => {
+    withClock(tick => {
+      const r = afterReload(true);
+      r.apply(startOf(101));
+      r.apply(end(102));
+      r.setReplayingBacklog(false);
+      r.pushOptimisticSend(PROMPT);
+      tick(5);
+      r.apply(startOf(103));
+      r.apply(end(104));
+      // The send's echo never came; the turn that opened after it ended, so its entry is spent.
+      tick(5);
+      r.apply(startOf(105));
+      r.apply(end(106));
+      r.apply(mine(107));
+      expect(users(r)).toHaveLength(3);
+    });
+  });
+
+  it('a reducer never given the window purges at turn end exactly as before', () => {
+    withClock(tick => {
+      const r = createChatStreamReducer({ ownEchoIncludesAdmin: true, selfUserId: 'me' });
+      r.apply(startOf(1));
+      tick(1);
+      r.pushOptimisticSend(PROMPT);
+      tick(1);
+      r.apply(startOf(2));
+      r.apply(end(3));
+      r.apply(mine(4));
+      expect(users(r)).toHaveLength(2);
+    });
+  });
+
+  it('a window that never closes is still bounded by the author TTL', () => {
+    withClock(tick => {
+      const r = afterReload(true);
+      r.pushOptimisticSend(PROMPT);
+      tick(OWN_ECHO_AUTHOR_TTL_MS + 1);
+      r.apply(mine(101));
+      expect(users(r)).toHaveLength(3);
+    });
+  });
+
+  it('every reset closes the window', () => {
+    withClock(tick => {
+      const r = afterReload(true);
+      r.resetForDialogSwitch();
+      r.initializeWithState([]);
+      r.pushOptimisticSend(PROMPT);
+      tick(5);
+      r.apply(startOf(1));
+      r.apply(end(2));
+      r.apply(mine(3));
+      // Two: the optimistic bubble and the un-deduped echo, the closed-window behaviour.
+      expect(users(r)).toHaveLength(2);
+    });
+  });
+});
+
+/**
+ * A stopped prompt saved before the backend stamped requests with their seq (CU-17tkuw68art, CU-17tkuw691j4): the
+ * history row has no seq, so the tail may replay its request. The stream's publish time tells the replay (published as
+ * the row was written) from a new send of the same text (published later).
+ */
+describe('createChatStreamReducer: a seq-less stopped prompt and the stream publish time', () => {
+  const PROMPT = 'Same prompt';
+  const WRITTEN = Date.parse('2026-11-24T10:00:00Z');
+  const echo = (seq: number, at?: number): ChatStreamEntry => ({
+    ...participant({ kind: 'message-request', text: PROMPT, ownerType: 'ADMIN', userId: 'me', seq }),
+    ...(at !== undefined ? { at } : {}),
+  });
+  const startOf = (seq: number): ChatStreamEntry => ({ seq, chunks: [{ type: 'start', messageId: `turn-${seq}` }] });
+  function reloaded() {
+    const r = createChatStreamReducer({ ownEchoIncludesAdmin: true, selfUserId: 'me' });
+    r.initializeWithState([
+      { id: 'a0', role: 'assistant', parts: [{ type: 'text', text: 'Older answer' }], metadata: { streamSeq: 7 } },
+      {
+        id: 'm1',
+        role: 'user',
+        parts: [{ type: 'text', text: PROMPT }],
+        metadata: { createdAt: new Date(WRITTEN).toISOString(), author: { authorType: 'admin' } },
+      },
+    ]);
+    r.setTailReplaysHistory(true);
+    r.setReplayingBacklog(true);
+    return r;
+  }
+  const users = (r: ReturnType<typeof reloaded>) => r.state.messages.filter(m => m.role === 'user');
+  const replayDone = (r: ReturnType<typeof reloaded>) => {
+    r.setReplayingBacklog(false);
+    r.setTailReplaysHistory(false);
+  };
+
+  it("receiving tab: the stopped prompt's replay is hidden, a repeat from another tab in the same backlog shows", () => {
+    const r = reloaded();
+    r.apply(echo(8, WRITTEN + 40));
+    r.apply(startOf(9));
+    r.apply(end(10));
+    expect(users(r)).toHaveLength(1);
+    r.apply(echo(11, WRITTEN + 15_000));
+    replayDone(r);
+    expect(users(r)).toHaveLength(2);
+  });
+
+  it('receiving tab: a repeat in the backlog after the stopped turn left the stream shows', () => {
+    const r = reloaded();
+    r.apply(echo(11, WRITTEN + 11 * 60_000));
+    replayDone(r);
+    expect(users(r)).toHaveLength(2);
+  });
+
+  it('receiving tab: a repeat published just past the tolerance shows, one within it is the replay', () => {
+    const past = reloaded();
+    past.apply(echo(8, WRITTEN + REPLAY_PUBLISH_TOLERANCE_MS + 1));
+    expect(users(past)).toHaveLength(2);
+    const within = reloaded();
+    within.apply(echo(8, WRITTEN - REPLAY_PUBLISH_TOLERANCE_MS));
+    expect(users(within)).toHaveLength(1);
+  });
+
+  it('receiving tab: the replay is matched once, a second dated echo inside the window is a send', () => {
+    const r = reloaded();
+    r.apply(echo(8, WRITTEN + 40));
+    r.apply(echo(9, WRITTEN + 900));
+    expect(users(r)).toHaveLength(2);
+  });
+
+  it('sending tab: a send before the tail subscribed draws one bubble, the stopped prompt replayed in the backlog', () => {
+    const r = reloaded();
+    r.pushOptimisticSend(PROMPT);
+    r.apply(echo(8, WRITTEN + 40));
+    r.apply(startOf(9));
+    r.apply(end(10));
+    r.apply(echo(11, WRITTEN + 15_000));
+    replayDone(r);
+    expect(users(r)).toHaveLength(2);
+    expect(r.getPendingEchoes()).toHaveLength(0);
+  });
+
+  it("sending tab: after the stopped turn left the stream, the send's own echo spends its entry", () => {
+    const r = reloaded();
+    r.pushOptimisticSend(PROMPT);
+    r.apply(echo(11, WRITTEN + 11 * 60_000));
+    replayDone(r);
+    expect(users(r)).toHaveLength(2);
+    expect(r.getPendingEchoes()).toHaveLength(0);
+  });
+
+  it('an undated transport keeps the old order: the echo entry first, then the trailing-prompt check', () => {
+    const r = reloaded();
+    r.apply(echo(8));
+    expect(users(r)).toHaveLength(1);
+  });
+
+  it('a new history clears the match, an evicted reducer restores it', () => {
+    const r = reloaded();
+    r.apply(echo(8, WRITTEN + 40));
+    expect(r.getTrailingReplayMatched()).toBe(true);
+    const restored = createChatStreamReducer({ ownEchoIncludesAdmin: true, selfUserId: 'me' });
+    restored.initializeWithState(r.state.messages, { trailingReplayMatched: r.getTrailingReplayMatched() });
+    expect(restored.getTrailingReplayMatched()).toBe(true);
+    restored.initializeWithState([...r.state.messages]);
+    expect(restored.getTrailingReplayMatched()).toBe(false);
   });
 });

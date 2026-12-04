@@ -1,0 +1,6 @@
+flowchart TD
+    Input["Media Record"] --> Kind{"Media Type?"}
+    Kind -->|"image"| Image["Use Image Rendering"]
+    Kind -->|"video"| Video["Use Video Rendering"]
+    Image --> Optional["Apply Available Metadata"]
+    Video --> Optional

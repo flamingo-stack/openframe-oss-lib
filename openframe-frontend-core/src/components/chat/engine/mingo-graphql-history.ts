@@ -7,13 +7,13 @@
 import {
   MINGO_ARCHIVE_DIALOG_MUTATION,
   MINGO_COMPACT_DIALOG_MUTATION,
-  MINGO_DIALOG_QUERY,
   MINGO_DIALOG_TOKEN_USAGE_SPLIT_QUERY,
-  MINGO_MESSAGES_QUERY,
   MINGO_RENAME_DIALOG_MUTATION,
   MINGO_UNARCHIVE_DIALOG_MUTATION,
+  mingoDialogQuery,
   mingoDialogsQuery,
   mingoMessagesPage,
+  mingoMessagesQuery,
   mingoMessagesVariables,
   throwOnUserErrors,
   type MingoChatType,
@@ -61,15 +61,28 @@ function isRefusal(error: unknown): boolean {
 export interface MingoGraphqlHistoryOptions {
   /** Only this chat of the dialog (the client's side of a ticket, the operator's Mingo). */
   chatType?: MingoChatType;
+  /**
+   * Email messages draw as emails (email-to-ticket): their sender and envelope are read too. Only for a backend with
+   * email-to-ticket on: any other refuses the whole history. A function is asked on every page.
+   */
+  email?: boolean | (() => boolean);
+  /**
+   * Each message's files are read too (`Message.attachments`), drawn under its bubble, and the files a ticket took from
+   * the chat (`TicketFilesAddedData`), drawn as their receipt. Only for a backend with chat attachments: any other
+   * refuses the whole history. A function is asked on every page.
+   */
+  attachments?: boolean | (() => boolean);
 }
+
+const asked = (option: boolean | (() => boolean)): boolean => (typeof option === 'function' ? option() : option);
 
 export function createMingoGraphqlHistory(
   post: MingoGraphqlPost,
-  { chatType }: MingoGraphqlHistoryOptions = {},
+  { chatType, email = false, attachments = false }: MingoGraphqlHistoryOptions = {},
 ): (params: FetchDialogMessagesParams) => Promise<FetchDialogMessagesResult> {
   return async ({ dialogId, cursor, limit = 50 }) => {
     const data = await post<{ messages: MingoMessagesConnection | null }>(
-      MINGO_MESSAGES_QUERY,
+      mingoMessagesQuery({ email: asked(email), attachments: asked(attachments) }),
       mingoMessagesVariables({ dialogId, chatType, cursor, limit }),
     );
     if (!data.messages) return { messages: [], nextCursor: null };
@@ -99,6 +112,11 @@ export interface MingoGraphqlDialogsOptions {
    * yet), not for half an hour.
    */
   tokenUsageSplit?: boolean;
+  /**
+   * The record also carries the files sent in the whole dialog (`DialogItem.attachmentCount`). Only for a backend with
+   * chat attachments: any other refuses the whole record. A function is asked on every read.
+   */
+  attachments?: boolean | (() => boolean);
 }
 
 /** How long the record waits for its split. Past it, the record comes without the split and the read timed out. */
@@ -143,6 +161,7 @@ export function dialogItemOfNode(node: MingoDialogNode, imageUrlOf?: (image: Min
     title: node.title || UNTITLED_DIALOG,
     ...(awaitsGeneratedTitle(node) ? { awaitsTitle: true } : {}),
     timestamp: new Date(node.lastActivityAt ?? node.createdAt),
+    ...(typeof node.attachmentCount === 'number' ? { attachmentCount: node.attachmentCount } : {}),
     ...(node.owner?.userId
       ? {
           owner: {
@@ -205,6 +224,7 @@ export function createMingoGraphqlDialogs(
     unread = false,
     imageUrlOf,
     tokenUsageSplit = false,
+    attachments = false,
   }: MingoGraphqlDialogsOptions,
 ): Required<
   Pick<
@@ -274,7 +294,9 @@ export function createMingoGraphqlDialogs(
     fetchArchivedDialogs: page(mingoDialogsQuery({ pendingApproval: false }), ['ARCHIVED']),
     fetchDialog: async (dialogId: string): Promise<ChatDialogRecord | null> => {
       const [data, splitNode] = await Promise.all([
-        post<{ dialog: MingoDialogNode | null }>(MINGO_DIALOG_QUERY, { id: dialogId }),
+        post<{ dialog: MingoDialogNode | null }>(mingoDialogQuery({ attachments: asked(attachments) }), {
+          id: dialogId,
+        }),
         readSplit(dialogId),
       ]);
       if (!data.dialog) return null;

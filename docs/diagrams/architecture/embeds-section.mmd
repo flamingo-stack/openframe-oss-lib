@@ -1,0 +1,11 @@
+flowchart TD
+    Host["OpenFrame host surface"] --> Runtime["Rich Markdown runtime"]
+    Host --> Viewers["Platform viewers"]
+    Viewers --> Frame["Embed Viewer Frame"]
+    Frame --> Iframe["Embed Iframe"]
+    Iframe --> External["External document or app"]
+    Viewers --> Converters["Embed URL converters"]
+    Runtime --> Satellites["Markdown embed clients"]
+    Satellites --> Proxies["Host proxy endpoints"]
+    Frame --> Fullscreen["Fullscreen switch controller"]
+    Frame --> Loading["Shared loading skeletons"]

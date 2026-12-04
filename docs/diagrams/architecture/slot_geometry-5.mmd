@@ -1,0 +1,6 @@
+stateDiagram-v2
+    [*] --> HeldSlot
+    HeldSlot --> HeldSlot: Current slot remains effectively nearest
+    HeldSlot --> AdjacentSlot: Candidate overcomes stickiness-adjusted distance
+    AdjacentSlot --> AdjacentSlot: Pointer remains nearest to new slot
+    AdjacentSlot --> HeldSlot: Previous slot becomes nearest by enough margin

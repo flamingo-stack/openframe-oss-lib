@@ -1,0 +1,12 @@
+flowchart TD
+    Source["Browser input, drop, or host picker"] --> Candidate["File upload candidate"]
+    Candidate --> TypeCheck{{"Accepted type?"}}
+    TypeCheck -->|"No"| Error["Show validation error"]
+    TypeCheck -->|"Yes"| SizeCheck{{"Within size limit?"}}
+    SizeCheck -->|"No"| Error
+    SizeCheck -->|"Yes"| CountCheck{{"Within file count?"}}
+    CountCheck -->|"No"| Error
+    CountCheck -->|"Yes"| Change["Call onChange"]
+    Change --> Managed{{"Managed workflow?"}}
+    Managed -->|"Yes"| Status["Consumer tracks upload status"]
+    Managed -->|"No"| Selected["Consumer owns selected files"]

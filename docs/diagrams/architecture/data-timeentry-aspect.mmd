@@ -1,0 +1,11 @@
+flowchart LR
+    App["Application service"] --> TicketRepo["TicketRepository"]
+    TicketRepo --> Aspect["TimeEntryCascadeAspect"]
+    Aspect --> TicketRepo
+    Aspect --> PublishedTopics["PublishedAggregateTopics"]
+    Aspect --> CascadeService["TimeEntryCascadeService"]
+    CascadeService --> TimeEntryRepo["TimeEntryRepository"]
+    TimeEntryRepo --> TimeEntries["Time-entry records"]
+    TicketRepo --> Tickets["Ticket records"]
+    AutoConfig["TimeEntryCascadeAutoConfiguration"] --> Aspect
+    AutoConfig --> CascadeService

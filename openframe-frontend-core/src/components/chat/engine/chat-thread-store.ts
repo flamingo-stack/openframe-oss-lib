@@ -27,6 +27,7 @@
  * applies itself, so ordering is preserved.
  */
 
+import type { OpenFrameMessageAttachment } from '../../../chat-protocol/attachment-profiles';
 import type { ChatMessage } from '../../../chat-protocol/chat-message';
 import { createMingoDecoder, type MingoDecoder } from '../../../chat-protocol/message-decoder';
 import type { ChatStreamEntry } from '../../../chat-protocol/ui-chunks';
@@ -93,6 +94,12 @@ export interface ChatThreadHydrateOptions {
    * opens on new messages only or has already completed its initial replay.
    */
   tailReplaysHistory?: boolean;
+  /**
+   * Whether a replaying tail will now deliver the backlog it holds after this history's last seq (default false): the
+   * reducer's backlog window (`ChatStreamReducer.setReplayingBacklog`). True only for a first subscribe that resumes
+   * after a history seq; the host closes it when that replay completes.
+   */
+  replayingBacklog?: boolean;
 }
 
 /** One key's handle, curried and memoized: identity-stable until the key is evicted or dropped. */
@@ -120,6 +127,8 @@ export interface ChatOptimisticSend {
   message?: ChatMessage;
   /** A hidden send draws no bubble. */
   hidden?: boolean;
+  /** The OpenFrame files the message carries, drawn under the reducer's own bubble. */
+  openframeAttachments?: readonly OpenFrameMessageAttachment[];
 }
 
 export interface ChatThreadStore<K extends string> {
@@ -159,9 +168,9 @@ export interface ChatThreadStore<K extends string> {
    * The user's own send, THROUGH the reducer, so the reducer records the echo it expects and consumes the backend's
    * MESSAGE_REQUEST echo itself (one-shot, text-matched). With a host bubble the reducer's generic rows are swapped for
    * it and the phase stays the host's (it drives its own indicator); without one the reducer's user row, placeholder and
-   * 'thinking' phase stand.
+   * 'thinking' phase stand. Returns the drawn bubble's id (undefined for none), for `retractOptimisticSend`.
    */
-  pushOptimisticSend: (key: K, text: string, send?: ChatOptimisticSend) => void;
+  pushOptimisticSend: (key: K, text: string, send?: ChatOptimisticSend) => string | undefined;
   /** The key's curried handle, memoized. */
   bind: (key: K) => BoundChatThread;
   /** The keys on screen: exactly those are pinned against eviction. Idempotent. */
@@ -270,6 +279,7 @@ export function createChatThreadStore<K extends string>(config: ChatThreadStoreC
         approvalStatuses: parked.approvalStatuses,
         lastAppliedSeq: parked.lastAppliedSeq,
         pendingEchoes: parked.pendingEchoes,
+        trailingReplayMatched: parked.trailingReplayMatched,
       });
     }
     return reducer;
@@ -339,6 +349,7 @@ export function createChatThreadStore<K extends string>(config: ChatThreadStoreC
       const turnOpen = reducer.state.streamingPhase === 'streaming';
       reducer.initializeWithState([...messages]);
       reducer.setTailReplaysHistory(hydrateOptions?.tailReplaysHistory !== false);
+      reducer.setReplayingBacklog(hydrateOptions?.replayingBacklog === true);
       if (turnOpen) {
         armAdopt = false;
         disarmAdopt(key, reducer);
@@ -470,13 +481,14 @@ export function createChatThreadStore<K extends string>(config: ChatThreadStoreC
     });
   }
 
-  function pushOptimisticSend(key: K, text: string, send: ChatOptimisticSend = {}): void {
-    mutate(key, reducer => {
+  function pushOptimisticSend(key: K, text: string, send: ChatOptimisticSend = {}): string | undefined {
+    return mutate(key, reducer => {
       const { messages, streamingPhase } = reducer.state;
-      reducer.pushOptimisticSend(text, send.hidden ?? false);
-      if (!send.message) return;
+      const userRowId = reducer.pushOptimisticSend(text, send.hidden ?? false, send.openframeAttachments);
+      if (!send.message) return userRowId;
       reducer.setMessages(send.hidden ? messages : [...messages, send.message]);
       reducer.setPhase(streamingPhase);
+      return send.hidden ? undefined : send.message.id;
     });
   }
 

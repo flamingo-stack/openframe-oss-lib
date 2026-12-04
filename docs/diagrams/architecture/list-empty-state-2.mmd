@@ -1,0 +1,11 @@
+flowchart TD
+    Start["List has no visible rows"] --> FilterFlag{{"isFiltered?"}}
+    FilterFlag -->|"true"| SearchState["Use filtered copy"]
+    SearchState --> SearchIcon["type: search"]
+    SearchIcon --> ClearButton["Secondary Clear filters button"]
+    ClearButton --> Reset["Invoke onClearFilters"]
+    FilterFlag -->|"false"| GenericState["Use empty copy"]
+    GenericState --> GenericIcon["type: generic"]
+    GenericIcon --> CtaCheck{{"CTA label and target present?"}}
+    CtaCheck -->|"yes"| ShowCta["Show primary CTA"]
+    CtaCheck -->|"no"| NoCta["Show no CTA"]

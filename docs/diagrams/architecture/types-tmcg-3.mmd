@@ -1,0 +1,8 @@
+stateDiagram-v2
+    [*] --> Loading
+    Loading --> Ready: Data loaded
+    Loading --> Failed: Request failed
+    Ready --> Loading: Refetch requested
+    Failed --> Loading: Refetch requested
+    Ready --> [*]
+    Failed --> [*]

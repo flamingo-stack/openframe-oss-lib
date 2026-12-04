@@ -1,0 +1,6 @@
+flowchart TD
+    Source["Assignment data or aggregation result"] --> TargetResolution["Resolve assignment target type"]
+    TargetResolution --> CountAggregation["Calculate item count"]
+    CountAggregation --> DtoConstruction["Construct AssignedItemCount"]
+    DtoConstruction --> ApiMapping["API response mapping"]
+    ApiMapping --> Client["API consumer"]

@@ -1,6 +1,6 @@
 'use client';
 
-import { BoxArchiveIcon, GridIcon, PlusCircleIcon, TableCellIcon } from '../../icons-v2-generated';
+import { GridIcon, PlusCircleIcon, TableCellIcon, TrashIcon } from '../../icons-v2-generated';
 import type { PageActionButton } from '../../ui';
 
 /**
@@ -20,8 +20,8 @@ export const DEVICE_VIEW_MODE_ITEMS = [
 ];
 
 export interface DevicePanelActionsOptions {
-  /** Shows the "Archive" button linking to the archived-devices page. */
-  archiveHref?: string;
+  /** Shows the "Trash" button linking to the Trash: devices waiting to be deleted, and deleted ones. */
+  trashHref?: string;
   showAddDevice?: boolean;
   noOrganizations?: boolean;
   /** Destination of the "Add Customer" button shown when the tenant has no customers. */
@@ -50,7 +50,7 @@ export interface DevicePanelActionsOptions {
  * the same set the loaded panel will.
  */
 export function buildDevicePanelActions({
-  archiveHref,
+  trashHref,
   showAddDevice = true,
   noOrganizations = false,
   addCustomerHref,
@@ -61,13 +61,13 @@ export function buildDevicePanelActions({
 }: DevicePanelActionsOptions): PageActionButton[] {
   const result: PageActionButton[] = [];
 
-  if (archiveHref) {
+  if (trashHref) {
     result.push({
-      label: 'Archive',
+      label: 'Trash',
       // A disabled `href` still renders a live link, so the loading copy carries
       // no destination at all rather than a navigable one it cannot honour.
-      ...(disabled ? { disabled: true } : { href: archiveHref }),
-      icon: <BoxArchiveIcon className="h-5 w-5 text-ods-text-secondary" />,
+      ...(disabled ? { disabled: true } : { href: trashHref }),
+      icon: <TrashIcon className="h-5 w-5 text-ods-text-secondary" />,
       variant: 'outline',
     });
   }

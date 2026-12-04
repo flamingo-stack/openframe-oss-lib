@@ -1,0 +1,6 @@
+stateDiagram-v2
+    [*] --> Closed
+    Closed --> Open: Recognized delimiter
+    Open --> Open: Content or invalid closer
+    Open --> Closed: Matching valid closer
+    Closed --> Closed: Ordinary text

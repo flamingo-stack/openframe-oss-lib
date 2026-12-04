@@ -1,0 +1,10 @@
+flowchart LR
+    PersistedData["Vendor Data"] --> VendorRecord["VendorWithLinks"]
+    VendorRecord --> NormalizedLinks["vendor_links: VendorLink[]"]
+    VendorRecord --> LegacyLinks["Legacy Link Columns"]
+    NormalizedLinks --> Presentation["Link Presentation"]
+    LegacyLinks --> Fallback["VendorLinkFallback"]
+    Fallback --> Presentation
+    DisplayConfig["LinkDisplayConfig"] --> Presentation
+    Input["VendorLinkInput"] --> WritePath["Create or Update Adapter"]
+    WritePath --> NormalizedLinks

@@ -1,0 +1,12 @@
+flowchart LR
+    FormState["Parent Controlled State"] --> SectionState["activeSection"]
+    FormState --> SeoState["SEO strings and image URL"]
+    FormState --> LinkState["Social link array"]
+    SectionState --> Selector["SectionSelector"]
+    Selector --> SectionCallback["onSectionChange"]
+    SeoState --> SeoEditor["SEOEditorPreview"]
+    SeoEditor --> SeoCallbacks["Field callbacks"]
+    LinkState --> LinkManager["SocialLinksManager"]
+    LinkManager --> LinkCallback["onChange"]
+    SeoEditor --> UploadBoundary["Parent upload handler"]
+    UploadBoundary --> UploadService["Application API"]

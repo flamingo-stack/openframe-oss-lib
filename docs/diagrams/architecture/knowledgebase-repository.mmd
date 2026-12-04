@@ -1,0 +1,8 @@
+flowchart LR
+    Consumer["Knowledgebase service or API consumer"] --> Contract["CustomKnowledgeBaseItemRepository"]
+    Contract --> Implementation["CustomKnowledgeBaseItemRepositoryImpl"]
+    Implementation --> Template["Spring Data MongoTemplate"]
+    Template --> Mongo["MongoDB KnowledgeBaseItem documents"]
+    Implementation --> Cursor["KnowledgeBaseItemCursor"]
+    Implementation --> Parent["KnowledgeBaseParentFilter"]
+    Implementation --> Domain["KnowledgeBaseItem, type, and article status"]

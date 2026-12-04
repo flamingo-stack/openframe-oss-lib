@@ -1,0 +1,46 @@
+package com.openframe.api.service.rmm.osupdate;
+
+import com.openframe.api.dto.GenericQueryResult;
+import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateHistoryEntryResponse;
+import com.openframe.api.dto.shared.CursorCodec;
+import com.openframe.api.dto.shared.CursorPaginationCriteria;
+import com.openframe.api.mapper.DeviceOsResponseMapper;
+import com.openframe.api.service.device.DeviceService;
+import com.openframe.api.service.shared.CursorPageAssembler;
+import com.openframe.data.document.rmm.osupdate.DeviceOsUpdateHistoryEntry;
+import com.openframe.data.repository.rmm.osupdate.DeviceOsUpdateHistoryRepository;
+import com.openframe.data.service.TenantIdProvider;
+import lombok.RequiredArgsConstructor;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+
+// WARNING: client-core has a DeviceOsUpdateHistoryService bean too; the name keeps both in one context
+@Service("apiDeviceOsUpdateHistoryService")
+@ConditionalOnProperty(name = "openframe.rmm.os-update.enabled", havingValue = "true")
+@RequiredArgsConstructor
+public class DeviceOsUpdateHistoryService {
+
+    private final DeviceOsUpdateHistoryRepository deviceOsUpdateHistoryRepository;
+    private final DeviceService deviceService;
+    private final CursorPageAssembler cursorPageAssembler;
+    private final DeviceOsResponseMapper deviceOsResponseMapper;
+    private final TenantIdProvider tenantIdProvider;
+
+    public GenericQueryResult<DeviceOsUpdateHistoryEntryResponse> listUpdateHistory(
+            String machineId, CursorPaginationCriteria pagination) {
+        deviceService.verifyExists(machineId);
+        CursorPaginationCriteria normalizedPagination = pagination.normalize();
+        List<DeviceOsUpdateHistoryEntry> fetchedEntries = deviceOsUpdateHistoryRepository.findPage(
+                tenantIdProvider.getTenantId(), machineId, normalizedPagination.getCursor(),
+                normalizedPagination.getLimit() + 1);
+        return cursorPageAssembler.toPage(fetchedEntries, normalizedPagination, this::toResponse,
+                DeviceOsUpdateHistoryEntryResponse::getCursor);
+    }
+
+    private DeviceOsUpdateHistoryEntryResponse toResponse(DeviceOsUpdateHistoryEntry historyEntry) {
+        String rawCursor = deviceOsUpdateHistoryRepository.encodeCursor(historyEntry);
+        return deviceOsResponseMapper.toResponse(historyEntry, CursorCodec.encode(rawCursor));
+    }
+}

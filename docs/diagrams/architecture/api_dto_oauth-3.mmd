@@ -1,0 +1,5 @@
+flowchart LR
+    JsonInput["JSON request"] -->|"code_verifier"| Jackson["Jackson binding"]
+    Jackson -->|"maps to codeVerifier"| SocialRequest["SocialAuthRequest"]
+    SocialRequest --> AuthService["Social authentication service"]
+    AuthService --> TokenResponse["TokenResponse"]

@@ -1,0 +1,8 @@
+flowchart LR
+    ExternalSystem["External source"] --> SyncHost["Synchronization host"]
+    SyncHost --> ReadResult["Records and last successful read"]
+    ReadResult --> SyncMetadata["DataSync metadata"]
+    SyncMetadata --> SharedResponse["Shared page response"]
+    SharedResponse --> PageConsumer["Shared page consumer"]
+    PageConsumer --> SourceLabel["Display source name"]
+    PageConsumer --> FreshnessState["Display freshness state"]

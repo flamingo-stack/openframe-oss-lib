@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Browser
+    participant Page as "LegalDocumentPage"
+    participant List as "Legal document list"
+    participant Doc as "Legal document endpoint"
+    participant Renderer as "Markdown renderer"
+
+    Browser->>Page: Mount with docType
+    Page->>List: Read list when documentsEndpoint is configured
+    Page->>Doc: GET document endpoint
+    Doc-->>Page: Document, 404, or error
+    Page->>Page: Normalize payload and derive title and stamp
+    Page->>Renderer: Render content and section metadata
+    Renderer-->>Browser: Legal document view

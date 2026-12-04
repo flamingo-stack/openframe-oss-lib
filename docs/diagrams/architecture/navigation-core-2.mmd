@@ -1,0 +1,9 @@
+flowchart LR
+    Provider["Notifications or Ticket Provider"] --> State["Unread State"]
+    State --> Dot["UnreadDot"]
+    State --> Badge["UnreadCountBadge"]
+    State --> Pill["CountPill"]
+    Dot --> Header["HeaderButton"]
+    Badge --> Account["AccountPopover"]
+    Badge --> Ticket["TicketAlertsButton"]
+    Pill --> Row["UnreadNotificationsIndicator"]

@@ -1,0 +1,10 @@
+flowchart TD
+    Input["LogSortInput"] --> HasField{{"Field supplied?"}}
+    HasField -->|"No"| Default["Use consumer-defined default ordering"]
+    HasField -->|"Yes"| Timestamp["LogSortField.TIMESTAMP"]
+    Timestamp --> HasDirection{{"Direction supplied?"}}
+    HasDirection -->|"No"| DefaultDirection["Use consumer-defined default direction"]
+    HasDirection -->|"Yes"| Apply["Apply ASC or DESC"]
+    Default --> Results["Ordered audit-log results"]
+    DefaultDirection --> Results
+    Apply --> Results

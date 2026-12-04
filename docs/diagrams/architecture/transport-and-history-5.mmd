@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Engine as Chat Engine
+    participant History as History Backend
+    participant Graphql as GraphQL API
+    Engine->>History: fetchDialog
+    History->>Graphql: dialog query and token split query
+    Graphql-->>History: dialog node and optional split
+    History-->>Engine: ChatDialogRecord
+    Engine->>History: fetchDialogMessages
+    History->>Graphql: paginated messages query
+    Graphql-->>History: messages connection
+    History-->>Engine: messages and next cursor
+    Engine-->>Engine: decode and merge thread history

@@ -1,0 +1,19 @@
+flowchart TD
+    Start["Receive Script Result"] --> Payload{"Payload after present?"}
+    Payload -->|"No"| Ignore["Log and ignore"]
+    Payload -->|"Yes"| Keys["Read executionId, machineId, scriptId"]
+    Keys --> Valid{"All correlation keys valid?"}
+    Valid -->|"No"| Ignore
+    Valid -->|"Yes"| Find["Find ScriptExecution row"]
+    Find --> Exists{"Matching row found?"}
+    Exists -->|"No"| Missing["Log missing row"]
+    Exists -->|"Yes"| Final{"Already final?"}
+    Final -->|"Yes"| Protected["Refuse overwrite"]
+    Final -->|"No"| Classify["Classify agent result"]
+    Classify --> Save["Persist terminal result"]
+    Save --> Metrics["Record script completion metrics"]
+    Metrics --> Schedule{"Has scheduleId?"}
+    Schedule -->|"No"| Done["Complete"]
+    Schedule -->|"Yes"| Aggregate["Aggregate scheduled run"]
+    Aggregate --> Dispatch["Mark dispatched device-online row processed"]
+    Dispatch --> Done

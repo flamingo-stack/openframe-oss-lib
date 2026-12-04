@@ -15,9 +15,9 @@ class DeviceStatusTest {
     }
 
     @Test
-    void frozen_lifecycleEndStates_includeArchived() {
+    void frozen_lifecycleEndStates_includeArchivedAndWiped() {
         assertThat(DeviceStatus.FROZEN).containsExactlyInAnyOrder(
-                DeviceStatus.PENDING_DELETION, DeviceStatus.DELETED, DeviceStatus.ARCHIVED);
+                DeviceStatus.PENDING_DELETION, DeviceStatus.DELETED, DeviceStatus.ARCHIVED, DeviceStatus.WIPED);
     }
 
     @ParameterizedTest

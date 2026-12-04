@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, forwardRef, useContext, type HTMLAttributes, type ReactNode } from 'react';
+import { useLoadingScope } from '../ui/loading-scope';
 
 /**
  * A PICTURE of a page: a product screen drawn inside another page (the product
@@ -23,10 +24,17 @@ export function useIsPagePicture(): boolean {
   return useContext(PagePictureContext);
 }
 
-/** A page's title: an `<h1>`, or the same box as a plain `<div>` inside a picture of a page. */
+/**
+ * A page's title: an `<h1>`, or the same box as a plain `<div>` where it is not the page's heading: inside a picture of
+ * a page, and inside a loading scope. A page's loading state is the page drawn by its own components, and a streamed
+ * page carries it in its HTML beside the loaded page, so its title there was a second `<h1>` (an empty one when the
+ * title is read): a crawler read every legal page with two, and an event page with one empty. The scope is inert and
+ * hidden from assistive technology already; the box is the same, so nothing moves.
+ */
 export const PageTitle = forwardRef<HTMLHeadingElement, HTMLAttributes<HTMLHeadingElement>>(
   function PageTitleElement(props, ref) {
     const picture = useContext(PagePictureContext);
-    return picture ? <div {...props} ref={ref} /> : <h1 {...props} ref={ref} />;
+    const loading = useLoadingScope();
+    return picture || loading ? <div {...props} ref={ref} /> : <h1 {...props} ref={ref} />;
   },
 );

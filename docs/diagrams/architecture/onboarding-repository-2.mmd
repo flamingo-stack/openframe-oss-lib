@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Service as "Onboarding Service"
+    participant Repository as "Spring Data Repository"
+    participant Mongo as "MongoDB"
+
+    Service->>Repository: Look up progress with explicit scope identifiers
+    Repository->>Mongo: Execute derived Mongo query
+    Mongo-->>Repository: Matching document or no result
+    Repository-->>Service: Optional progress value
+    Service->>Repository: Save updated progress
+    Repository->>Mongo: Persist document
+    Mongo-->>Repository: Saved document
+    Repository-->>Service: Persisted progress

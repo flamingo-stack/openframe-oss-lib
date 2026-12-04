@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Service as Application Service
+    participant Repo as Repository Contract
+    participant Impl as Repository Implementation
+    participant Support as Repository Support
+    participant Mongo as MongoDB
+
+    Service->>Repo: Submit query or persistence operation
+    Repo->>Impl: Invoke repository implementation
+    Impl->>Support: Apply tenant and cursor support
+    Support->>Mongo: Execute query, update, or aggregation
+    Mongo-->>Support: Return documents or write result
+    Support-->>Impl: Return mapped result
+    Impl-->>Repo: Return domain result
+    Repo-->>Service: Return application response

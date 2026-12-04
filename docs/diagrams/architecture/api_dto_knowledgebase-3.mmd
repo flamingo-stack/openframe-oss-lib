@@ -1,0 +1,15 @@
+flowchart TD
+    Input["Incoming API Input"] --> Validation["Jakarta Bean Validation"]
+    Validation --> Create["CreateArticleInput"]
+    Validation --> Update["UpdateArticleInput"]
+    Validation --> Attach["Attachment Inputs"]
+    Validation --> Delete["DeleteFolderInput"]
+    Filter["Query Criteria"] --> FilterDto["KnowledgeBaseFilterInput"]
+    Create --> ArticleService["Article and Folder Service"]
+    Update --> ArticleService
+    Attach --> AttachmentService["Attachment Service"]
+    Delete --> ArticleService
+    FilterDto --> QueryService["Knowledge-Base Query Service"]
+    ArticleService --> DomainModel["Knowledge-Base Domain Model"]
+    AttachmentService --> DomainModel
+    QueryService --> DomainModel

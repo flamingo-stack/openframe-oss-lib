@@ -4,29 +4,41 @@
  * What an entry of a row SAYS is `createMingoDecoder`'s, the decoder a live chunk goes through, and what its chunks do is
  * `applyChunkToMessages`, so a reloaded answer reads as the one the reader watched arrive. What is here is the envelope a
  * chunk does not carry: which rows make one turn (user/assistant flush-grouping), who wrote them (OWNER_TYPE author,
- * display name, avatar), a user row's attached context, a standalone SYSTEM row, and the turn's highest persisted
- * sequence.
+ * display name, avatar), a user row's attached context, a standalone SYSTEM row (and the files a ticket took), and the
+ * turn's highest persisted sequence.
  *
  * An offer and its resolution, or an approval card and its result, can sit in different turns: a user message always
  * separates an offer from the resolution that message caused. The list rule finds the card wherever it is.
  */
 
 import { applyChunkToMessages, createWireState } from '../../../chat-protocol/apply-chunk';
-import { isSourcePart, type ChatMessage } from '../../../chat-protocol/chat-message';
+import {
+  isSourcePart,
+  type ChatEmailEnvelope,
+  type ChatMessage,
+  type OpenFrameTicketFilesReceipt,
+} from '../../../chat-protocol/chat-message';
 import { createMingoDecoder } from '../../../chat-protocol/message-decoder';
+import { openFrameMessageAttachmentsOf } from '../../../chat-protocol/openframe-message-attachments';
+import { openFrameTicketFilesReceiptOf, openFrameTicketFilesText } from '../../../chat-protocol/openframe-ticket-files';
 import type { UiChunk } from '../../../chat-protocol/ui-chunks';
 import { isAnsweredStatus, knownApprovalAnswer, resolutionChunks } from '../stream/message-mutations';
 import {
   MESSAGE_TYPE,
   OWNER_TYPE,
   type AuthorType,
+  type EmailAddressData,
+  type EmailMessageData,
   type HistoricalMessage,
   type MessageProcessingOptions,
   type MessageData,
   type MessageOwner,
+  type TextMessageData,
 } from '../types';
 
 function getOwnerDisplayName(owner?: MessageOwner): string {
+  // An email's sender: the name their email gave, else their address.
+  if (owner?.type === OWNER_TYPE.EMAIL) return owner.name?.trim() || owner.address || 'Email';
   if (owner?.type === OWNER_TYPE.ADMIN && owner.user) {
     const { firstName, lastName } = owner.user;
     const name = [firstName, lastName].filter(Boolean).join(' ');
@@ -45,13 +57,54 @@ function entriesOf(row: HistoricalMessage): MessageData[] {
   return row.parts ?? [];
 }
 
+/** A person's row: the end user's, a technician's, or an email's sender's (an email is a person writing, never an agent). */
 function isUserRow(row: HistoricalMessage | undefined): boolean {
-  return row?.owner?.type === OWNER_TYPE.CLIENT || row?.owner?.type === OWNER_TYPE.ADMIN;
+  const type = row?.owner?.type;
+  return type === OWNER_TYPE.CLIENT || type === OWNER_TYPE.ADMIN || type === OWNER_TYPE.EMAIL;
+}
+
+function emailAddressesOf(list: EmailAddressData[] | null | undefined): ChatEmailEnvelope['to'] {
+  return (list ?? [])
+    .filter(entry => typeof entry?.address === 'string' && entry.address !== '')
+    .map(entry => ({ address: entry.address, ...(entry.name ? { name: entry.name } : {}) }));
+}
+
+/** The row's EMAIL part as the envelope its message draws, or null when the row is not an email. */
+function emailEnvelopeOfEntries(entries: MessageData[]): ChatEmailEnvelope | null {
+  const email = entries.find((data): data is EmailMessageData => data.type === MESSAGE_TYPE.EMAIL);
+  if (!email) return null;
+  const [from] = emailAddressesOf(email.from ? [email.from] : []);
+  return {
+    direction: email.direction === 'OUTBOUND' ? 'OUTBOUND' : 'INBOUND',
+    from: from ?? null,
+    to: emailAddressesOf(email.to),
+    cc: emailAddressesOf(email.cc),
+    ...(email.subject ? { subject: email.subject } : {}),
+    ...(email.quotedText?.trim() ? { quotedText: email.quotedText } : {}),
+    ...(email.deliveryState ? { deliveryState: email.deliveryState } : {}),
+    ...(email.deliveryFailureReason ? { deliveryFailureReason: email.deliveryFailureReason } : {}),
+    ...(email.automatic ? { automatic: true } : {}),
+  };
 }
 
 function isoOf(createdAt: string): string {
   const time = Date.parse(createdAt);
   return Number.isNaN(time) ? createdAt : new Date(time).toISOString();
+}
+
+/** A standalone notice: a SYSTEM entry's text, or the receipt of the files a ticket took. */
+function systemRowOf(row: HistoricalMessage, text: string, ticketFiles?: OpenFrameTicketFilesReceipt): ChatMessage {
+  return {
+    id: row.id,
+    role: 'system',
+    metadata: {
+      createdAt: isoOf(row.createdAt),
+      author: { authorType: 'system' },
+      ...(ticketFiles ? { openframeTicketFiles: ticketFiles } : {}),
+      ...(typeof row.lastChunkStreamSeq === 'number' ? { streamSeq: row.lastChunkStreamSeq } : {}),
+    },
+    parts: [{ type: 'text', text }],
+  };
 }
 
 /** `TextData.contextItems` (server: `[{ type, id }]`), with no label on the wire: the id stands in, as on the live path. */
@@ -166,21 +219,22 @@ export function processHistoricalMessages(
     if (entries.some(data => data.type === MESSAGE_TYPE.SYSTEM)) {
       flushTurn();
       for (const data of entries) {
-        if (data.type === MESSAGE_TYPE.SYSTEM && data.text) {
-          messages = [
-            ...messages,
-            {
-              id: row.id,
-              role: 'system',
-              metadata: {
-                createdAt: isoOf(row.createdAt),
-                author: { authorType: 'system' },
-                ...(typeof row.lastChunkStreamSeq === 'number' ? { streamSeq: row.lastChunkStreamSeq } : {}),
-              },
-              parts: [{ type: 'text', text: data.text }],
-            },
-          ];
-        }
+        if (data.type === MESSAGE_TYPE.SYSTEM && data.text) messages = [...messages, systemRowOf(row, data.text)];
+      }
+      return;
+    }
+
+    // The files a ticket took (`TICKET_FILES_ADDED`, a SYSTEM-owned row of its own): the receipt chip. Read without its
+    // fields (a history asked without attachments), it has nothing to draw and is skipped whole.
+    if (entries.some(data => data.type === MESSAGE_TYPE.TICKET_FILES_ADDED)) {
+      const receipts = entries.flatMap(data => {
+        const receipt = data.type === MESSAGE_TYPE.TICKET_FILES_ADDED ? openFrameTicketFilesReceiptOf(data) : null;
+        return receipt ? [receipt] : [];
+      });
+      if (receipts.length === 0) return;
+      flushTurn();
+      for (const receipt of receipts) {
+        messages = [...messages, systemRowOf(row, openFrameTicketFilesText(receipt), receipt)];
       }
       return;
     }
@@ -188,8 +242,14 @@ export function processHistoricalMessages(
     if (isUserRow(row)) {
       flushTurn();
       const authorType: AuthorType = row.owner?.type === OWNER_TYPE.ADMIN ? 'admin' : 'user';
-      for (const data of entries) {
-        if (data.type !== MESSAGE_TYPE.TEXT || !data.text) continue;
+      const email = emailEnvelopeOfEntries(entries);
+      const texts = entries.filter((data): data is TextMessageData => data.type === MESSAGE_TYPE.TEXT && !!data.text);
+      const files = openFrameMessageAttachmentsOf(row.attachments);
+      // An email is a message whatever its body holds: one of attachments alone still says who wrote to whom, under an
+      // empty text part. So is a message of files alone, with no text part, as its live row has none.
+      const bodies: TextMessageData[] =
+        (email || files) && texts.length === 0 ? [{ type: MESSAGE_TYPE.TEXT, text: '' }] : texts;
+      bodies.forEach((data, bodyIndex) => {
         const contextItems = contextItemsOf(data);
         const avatar = getOwnerAvatar(row.owner);
         messages = [
@@ -201,12 +261,17 @@ export function processHistoricalMessages(
               createdAt: isoOf(row.createdAt),
               author: { name: getOwnerDisplayName(row.owner), authorType, ...(avatar !== undefined ? { avatar } : {}) },
               ...(contextItems.length > 0 ? { contextItems } : {}),
+              // The row's files belong to the message once: on its last body.
+              ...(files && bodyIndex === bodies.length - 1 ? { openframeAttachments: files } : {}),
               ...(typeof row.lastChunkStreamSeq === 'number' ? { streamSeq: row.lastChunkStreamSeq } : {}),
             },
-            parts: [{ type: 'text', text: data.text }],
+            parts: [
+              ...(data.text || email ? [{ type: 'text' as const, text: data.text ?? '' }] : []),
+              ...(email ? [{ type: 'data-email' as const, data: email }] : []),
+            ],
           },
         ];
-      }
+      });
       return;
     }
 

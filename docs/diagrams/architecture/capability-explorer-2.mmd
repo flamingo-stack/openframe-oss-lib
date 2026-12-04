@@ -1,0 +1,14 @@
+flowchart LR
+    Props["CapabilityExplorerProps"] --> Orchestrator["CapabilityExplorer"]
+    Orchestrator --> Breakpoint["useContentLgUp"]
+    Orchestrator --> Scope["useLoadingScope"]
+    Orchestrator --> WideView["Large-screen explorer"]
+    Orchestrator --> CompactView["SnapCarousel cards"]
+    Orchestrator --> Skeleton["CapabilityExplorerSkeleton"]
+    WideView --> Example["Example"]
+    WideView --> Highlights["Highlights"]
+    CompactView --> Example
+    Skeleton --> ExampleSkeleton["ExampleSkeleton"]
+    Skeleton --> LoadingItems["LoadingItems and skeleton primitives"]
+    WideView --> DesignSystem["Buttons, icons, truncation, avatars"]
+    CompactView --> DesignSystem

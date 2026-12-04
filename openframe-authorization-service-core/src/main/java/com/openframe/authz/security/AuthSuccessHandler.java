@@ -1,9 +1,14 @@
 package com.openframe.authz.security;
 
+import com.openframe.audit.AuditScope;
+import com.openframe.authz.security.AuthAudit.ParentSignIn;
 import com.openframe.authz.config.tenant.TenantContext;
+import com.openframe.authz.metrics.PasswordLoginMetrics;
 import com.openframe.authz.service.auth.strategy.SsoProviderRegistry;
 import com.openframe.authz.service.user.UserService;
+import com.openframe.authz.util.SsoAuthentication;
 import com.openframe.authz.web.ClientIp;
+import com.openframe.authz.web.RecaptchaSessionCookie;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -11,18 +16,16 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.security.web.authentication.SavedRequestAwareAuthenticationSuccessHandler;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 
 import java.io.IOException;
 import java.util.Locale;
 
 import com.openframe.authz.util.OidcUserUtils;
-
-import static com.openframe.authz.util.OidcUserUtils.resolveEmail;
 
 /**
  * Authentication success handler that:
@@ -34,30 +37,63 @@ import static com.openframe.authz.util.OidcUserUtils.resolveEmail;
 @RequiredArgsConstructor
 public class AuthSuccessHandler extends SavedRequestAwareAuthenticationSuccessHandler {
 
+    private static final String NOT_PASSWORD_LOGIN = "n/a";
+    private static final String NOT_RECORDED = "unknown";
+
     private final UserService userService;
     private final SsoFlowSuccessHandler ssoFlowSuccessHandler;
     private final SsoProviderRegistry ssoProviderRegistry;
+    private final AuthAudit authAudit;
+    private final PasswordLoginMetrics passwordLoginMetrics;
 
     @Override
     public void onAuthenticationSuccess(HttpServletRequest request,
                                         HttpServletResponse response,
                                         Authentication authentication) throws IOException, ServletException {
+        String provider = AuthAudit.providerOf(authentication);
+        String email = SsoAuthentication.email(authentication);
+        try (AuditScope _ = signInScope(request, provider, email)) {
+            stampLastLogin(request, authentication, provider, email);
+            ssoFlowSuccessHandler.onAuthenticationSuccess(request, response, authentication);
+        }
+    }
+
+    private AuditScope signInScope(HttpServletRequest request, String provider, String email) {
+        if (!ssoFlowSuccessHandler.isSignIn(request)) {
+            return () -> { };
+        }
+        ParentSignIn signIn = authAudit.startSignIn(provider);
+        signIn.setEmail(email);
+        return signIn;
+    }
+
+    private void stampLastLogin(HttpServletRequest request, Authentication authentication, String provider,
+                                String email) {
         try {
             String tenantId = TenantContext.getTenantId();
-            String email = extractEmail(authentication);
-            log.info("Login success email={} tenantId={} provider={} ip={} ua={}", email, tenantId,
-                    authentication instanceof OAuth2AuthenticationToken oauth2
-                            ? oauth2.getAuthorizedClientRegistrationId() : "password",
-                    ClientIp.of(request), request.getHeader(HttpHeaders.USER_AGENT));
-            if (tenantId != null && email != null && !email.isBlank()) {
+            String recaptchaSession = recordRecaptchaSession(request, authentication);
+            log.info("Login success email={} tenantId={} provider={} ip={} ua={} recaptchaSession={}", email, tenantId,
+                    provider, ClientIp.of(request), request.getHeader(HttpHeaders.USER_AGENT), recaptchaSession);
+            if (tenantId != null && StringUtils.hasText(email)) {
                 userService.touchLastLogin(email, tenantId);
                 maybeMarkEmailVerifiedFromSso(authentication, tenantId, email);
             }
         } catch (Exception e) {
             log.warn("Failed to update lastLogin on authentication success", e);
         }
+    }
 
-        ssoFlowSuccessHandler.onAuthenticationSuccess(request, response, authentication);
+    private String recordRecaptchaSession(HttpServletRequest request, Authentication authentication) {
+        if (authentication instanceof OAuth2AuthenticationToken) {
+            return NOT_PASSWORD_LOGIN;
+        }
+        try {
+            boolean recaptchaSessionPresent = RecaptchaSessionCookie.presentIn(request);
+            return passwordLoginMetrics.recordSucceeded(recaptchaSessionPresent);
+        } catch (RuntimeException e) {
+            log.warn("Failed to record the reCAPTCHA session state of a password login", e);
+            return NOT_RECORDED;
+        }
     }
 
     private void maybeMarkEmailVerifiedFromSso(Authentication authentication, String tenantId, String email) {
@@ -65,9 +101,6 @@ public class AuthSuccessHandler extends SavedRequestAwareAuthenticationSuccessHa
             return;
         }
         String provider = oauth2.getAuthorizedClientRegistrationId();
-        if (provider == null) {
-            return;
-        }
         if (!ssoProviderRegistry.isSupported(provider)) {
             return;
         }
@@ -80,19 +113,6 @@ public class AuthSuccessHandler extends SavedRequestAwareAuthenticationSuccessHa
         }
 
         userService.findActiveByEmailAndTenant(email.trim().toLowerCase(Locale.ROOT), tenantId)
-                .ifPresent(u -> userService.markEmailVerified(u.getId()));
-    }
-
-    private String extractEmail(Authentication authentication) {
-        Object principal = authentication.getPrincipal();
-        if (principal instanceof OidcUser oidcUser) {
-            return resolveEmail(oidcUser);
-        }
-        if (principal instanceof UserDetails userDetails) {
-            return userDetails.getUsername();
-        }
-        return authentication.getName();
+                .ifPresent(u -> userService.markEmailVerified(u.getId(), provider));
     }
 }
-
-

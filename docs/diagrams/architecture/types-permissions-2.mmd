@@ -1,0 +1,20 @@
+classDiagram
+    class PermissionPolicy {
+        +string id
+        +string name
+        +string naturalKey
+        +string commandPattern
+        +ToolType toolName
+        +ApprovalLevel approvalLevel
+    }
+
+    class PermissionCategory {
+        +string id
+        +string name
+        +ReactNode icon
+        +PermissionPolicy[] policies
+    }
+
+    PermissionCategory "1" --> "many" PermissionPolicy : groups
+    PermissionPolicy --> ToolType : identifies tool
+    PermissionPolicy --> ApprovalLevel : uses

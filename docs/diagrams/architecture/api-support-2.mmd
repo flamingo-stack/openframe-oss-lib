@@ -1,0 +1,11 @@
+flowchart TD
+    Start["Principal Received"] --> TenantCheck{"Tenant Required?"}
+    TenantCheck -->|"Yes"| TenantValue["Read tenantId"]
+    TenantValue --> TenantValid{"Non-Blank?"}
+    TenantValid -->|"Yes"| TenantReturn["Return tenantId"]
+    TenantValid -->|"No"| TenantError["Throw UnauthorizedException"]
+    TenantCheck -->|"No"| UserCheck{"User Required?"}
+    UserCheck --> UserValue["Read userId"]
+    UserValue --> UserValid{"Non-Blank?"}
+    UserValid -->|"Yes"| UserReturn["Return userId"]
+    UserValid -->|"No"| UserError["Throw UnauthorizedException"]

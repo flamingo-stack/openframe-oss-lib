@@ -1,0 +1,12 @@
+flowchart TD
+    Input["Any Vendor Value"] --> Invoke["Invoke Summary Function"]
+    Invoke --> Ignore["Do Not Inspect Input"]
+    Ignore --> Build["Build Fixed Summary"]
+    Build --> Range["Range: 0 to 100 USD per user"]
+    Build --> Model["Primary Model: subscription"]
+    Build --> FreeTier["Free Tier: false"]
+    Build --> Classification["Classification: commercial"]
+    Range --> Output["Structured Pricing Summary"]
+    Model --> Output
+    FreeTier --> Output
+    Classification --> Output

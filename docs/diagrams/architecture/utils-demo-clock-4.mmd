@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Consumer
+    participant Clock as Utils Demo Clock
+    participant Generator as Seeded Generator
+    participant Formatter
+    Consumer->>Clock: Provide seed and options
+    Clock->>Generator: Initialize from seed hash
+    Generator-->>Clock: First random value
+    Clock->>Formatter: Format first turn
+    loop For each later turn
+        Clock->>Generator: Request gap random value
+        Generator-->>Clock: Gap value
+        Clock->>Formatter: Format advanced turn
+    end
+    Clock-->>Consumer: Ordered timestamp strings

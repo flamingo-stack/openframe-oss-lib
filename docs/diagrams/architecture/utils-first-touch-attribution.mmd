@@ -1,0 +1,11 @@
+flowchart TD
+    PageView["Page View"] --> Capture["captureFirstTouchAttribution"]
+    Capture --> Parse["parseAttributionFromUrl"]
+    Capture --> Sanitize["sanitizeLandingUrl"]
+    Capture --> Adapter["Session Storage Adapter"]
+    Adapter --> Record["Validated FirstTouchAttribution Record"]
+    Submit["Form Submit"] --> Merge["withFirstTouchAttribution"]
+    Merge --> Read["getFirstTouchAttribution"]
+    Read --> Adapter
+    Merge --> Body["Enriched Submit Body"]
+    Body --> Server["Application API"]

@@ -3,6 +3,8 @@ package com.openframe.authz.security.flow;
 import com.openframe.authz.config.oidc.MicrosoftSSOProperties;
 import com.openframe.authz.dto.Touchpoint;
 import com.openframe.authz.dto.Visit;
+import com.openframe.authz.security.AuthAudit;
+import com.openframe.authz.security.AuthAudit.SignIn;
 import com.openframe.authz.security.EmailTrustPolicy;
 import com.openframe.authz.security.SessionPrincipalBinder;
 import com.openframe.authz.security.SsoCookieCodec;
@@ -76,6 +78,10 @@ class LoginSsoHandlerTest {
     private TenantService tenantService;
     @Mock
     private SSOConfigService ssoConfigService;
+    @Mock
+    private AuthAudit authAudit;
+    @Mock
+    private SignIn signIn;
 
     private final SsoCookieCodec codec = cookieCodec();
     private LoginSsoHandler handler;
@@ -88,7 +94,8 @@ class LoginSsoHandlerTest {
     @BeforeEach
     void setUp() {
         handler = new LoginSsoHandler(codec, signupTicketService, ssoIdentityService, ssoOidcUserService,
-                new EmailTrustPolicy(new MicrosoftSSOProperties()), userService, tenantService, ssoConfigService, sessionPrincipalBinder);
+                new EmailTrustPolicy(new MicrosoftSSOProperties()), userService, tenantService, ssoConfigService, sessionPrincipalBinder,
+                authAudit);
         lenient().when(ssoIdentityService.findLink(anyString(), anyMap())).thenReturn(Optional.empty());
         lenient().when(ssoConfigService.getSSOConfig(anyString(), anyString())).thenReturn(Optional.empty());
         lenient().when(tenantService.findById(TENANT)).thenReturn(Optional.of(tenant(TENANT, TenantStatus.ACTIVE)));
@@ -119,6 +126,7 @@ class LoginSsoHandlerTest {
         when(ssoIdentityService.findLink(eq("microsoft"), anyMap()))
                 .thenReturn(Optional.of(SsoIdentity.builder().userId("user-1").build()));
         when(userService.findActiveById("user-1")).thenReturn(Optional.of(existing));
+        when(authAudit.signIn("microsoft")).thenReturn(signIn);
 
         var authentication = authentication("microsoft", untrustedMicrosoft);
         MockHttpServletRequest request = request();
@@ -167,6 +175,7 @@ class LoginSsoHandlerTest {
     @Test
     void shouldRouteTrustedEmailToExistingUserAndLink() throws Exception {
         when(userService.findActiveByEmail("ada@acme.com")).thenReturn(Optional.of(existing));
+        when(authAudit.signIn("google")).thenReturn(signIn);
 
         handler.handle(request("/devices", false), response, authentication("google", trustedGoogle));
 
@@ -183,6 +192,7 @@ class LoginSsoHandlerTest {
     @Test
     void shouldRejectGenericAppForTenantWithItsOwnProviderApp() {
         when(userService.findActiveByEmail("ada@acme.com")).thenReturn(Optional.of(existing));
+        when(authAudit.signIn("google")).thenReturn(signIn);
         when(ssoConfigService.getSSOConfig(TENANT, "google")).thenReturn(Optional.of(new SSOPerTenantConfig()));
 
         assertThatThrownBy(() -> handler.handle(request(), response, authentication("google", trustedGoogle)))
@@ -193,6 +203,7 @@ class LoginSsoHandlerTest {
     @Test
     void shouldRejectBlockedTenantWithoutLinking() {
         when(userService.findActiveByEmail("ada@acme.com")).thenReturn(Optional.of(existing));
+        when(authAudit.signIn("google")).thenReturn(signIn);
         doThrow(new AuthFlowException(ACCOUNT_BLOCKED, ACCOUNT_BLOCKED.getMessage())).when(tenantService).refuseLoginUnlessActive(TENANT);
 
         assertThatThrownBy(() -> handler.handle(request(), response, authentication("google", trustedGoogle)))
@@ -222,6 +233,7 @@ class LoginSsoHandlerTest {
         when(userService.findActiveByEmail("ada@acme.com")).thenReturn(Optional.empty());
         when(ssoOidcUserService.autoProvisionTenantForDomain("ada@acme.com")).thenReturn(Optional.of(TENANT));
         when(ssoOidcUserService.autoProvisionByGlobalDomain("google", trustedGoogle)).thenReturn(Optional.of(existing));
+        when(authAudit.signIn("google")).thenReturn(signIn);
 
         handler.handle(request(), response, authentication("google", trustedGoogle));
 

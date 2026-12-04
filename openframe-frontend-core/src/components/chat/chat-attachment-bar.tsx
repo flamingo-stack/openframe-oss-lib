@@ -229,7 +229,7 @@ function AttachmentChip({ attachment, onRemove, disabled, size = 'default' }: At
         ) : (
           <div
             className={cn(
-              'flex h-full w-full items-center justify-center font-mono uppercase text-ods-text-muted',
+              'flex h-full w-full items-center justify-center font-heading uppercase text-ods-text-muted',
               compact ? 'text-[9px]' : 'text-[10px]',
             )}
           >

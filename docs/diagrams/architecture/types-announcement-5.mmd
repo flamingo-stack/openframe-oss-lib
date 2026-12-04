@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant Admin as Admin Form
+    participant Service as Announcement Service
+    participant Store as Announcement Store
+    participant Host as Announcement Host
+    participant Bar as Announcement Bar
+    Admin->>Service: Submit AnnouncementFormData
+    Service->>Service: Map Form Data To Create Or Update Data
+    Service->>Store: Persist Announcement Payload
+    Store-->>Service: Return Announcement
+    Service-->>Admin: Return Mutation Result
+    Host->>Service: Request Active Announcement
+    Service-->>Host: Return AnnouncementResponse
+    Host->>Bar: Provide Initial Announcement And Surface
+    Bar->>Bar: Apply Active, Surface, And Path Rules
+    Bar-->>Host: Report Expanded State

@@ -1,0 +1,13 @@
+flowchart LR
+    Caller["Notification Service or API Caller"] --> Contracts["Repository Contracts"]
+    Contracts --> QueryRepo["Custom Notification Repository"]
+    Contracts --> ReadRepo["Custom Notification Read State Repository"]
+    Contracts --> SettingsRepo["Custom Notification Settings Repository"]
+    QueryRepo --> ReadStates["Notification Read State Collection"]
+    QueryRepo --> Notifications["Notification Collection"]
+    ReadRepo --> ReadStates
+    SettingsRepo --> Settings["Notification Settings Collection"]
+    QueryRepo --> TenantTemplate["Tenant Aware Mongo Template"]
+    ReadRepo --> TenantTemplate
+    SettingsRepo --> TenantTemplate
+    TenantTemplate --> Mongo["MongoDB with Tenant Scope"]

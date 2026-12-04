@@ -1,0 +1,6 @@
+flowchart LR
+    Host["Host Runtime"] --> Endpoints["Configured Endpoints"]
+    Endpoints --> Builder["buildOgPlaceholderUrl"]
+    Builder --> Route["OG Placeholder Route"]
+    Card["Entity Card or Onboarding Detail"] --> Builder
+    Route --> Image["Branded Placeholder Image"]

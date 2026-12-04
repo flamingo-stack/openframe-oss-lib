@@ -1,0 +1,7 @@
+flowchart TD
+    Start["Engine Opens Turn"] --> Request["ChatStreamTransport.openTurn"]
+    Request --> Response["Async UI Chunk Stream"]
+    Response --> DialogId["Optional dialogIdOf"]
+    Response --> EngineChunks["Engine Processes Chunks"]
+    Request --> Refused["ChatTurnRefused"]
+    Request --> Unknown["Uncertain Request Failure"]

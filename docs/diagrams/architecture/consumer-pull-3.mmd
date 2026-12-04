@@ -1,0 +1,15 @@
+flowchart TD
+    Poll["Poll Stream"] --> Threshold{{"Buffer Below Threshold?"}}
+    Threshold -->|"Yes"| Trigger["Trigger Pull Request"]
+    Threshold -->|"No"| Reply["Poll Reply Inbox"]
+    Trigger --> Task["Background Pull Task"]
+    Task --> Publish["Publish Request With Reply"]
+    Publish --> Reply
+    Reply --> Status{{"Response Status"}}
+    Status -->|"Message"| Deliver["Return Message"]
+    Status -->|"Heartbeat"| Continue["Keep Stream Alive"]
+    Status -->|"Timeout"| Recount["Update Pending Counts"]
+    Status -->|"Server Error"| Error["Return Typed Error"]
+    Deliver --> Poll
+    Continue --> Poll
+    Recount --> Poll

@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant UI as Chat UI
+    participant Engine as useChatEngine
+    participant History as History Backend
+    participant Store as Thread Store
+    participant Tail as Live Tail
+    UI->>Engine: Select dialog
+    Engine->>History: Fetch first message page
+    Engine->>Tail: Subscribe or start catch-up
+    History-->>Engine: History page and sequence
+    Engine->>Store: Hydrate or prepend messages
+    Tail-->>Engine: Live or replayed chunks
+    Engine->>Store: Apply chunks and reconcile duplicates
+    Store-->>UI: Unified thread state

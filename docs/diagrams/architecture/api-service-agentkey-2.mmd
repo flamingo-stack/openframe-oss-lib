@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Client as "API Caller"
+    participant Provider as "AgentKeyProvider"
+    participant Service as "Key Management Service"
+    participant Audit as "Audit Interceptor"
+    Client->>Provider: current()
+    Provider->>Service: Read active or current key
+    Service-->>Provider: Key data
+    Provider-->>Client: AgentKeyResponse
+    Client->>Provider: rotate()
+    Provider->>Service: Rotate or generate key
+    Service-->>Provider: New key data
+    Provider-->>Client: AgentKeyResponse
+    Provider->>Audit: Record rotation when configured

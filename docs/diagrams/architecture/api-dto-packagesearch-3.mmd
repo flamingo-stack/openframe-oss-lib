@@ -1,0 +1,17 @@
+sequenceDiagram
+    participant Consumer as "API Consumer"
+    participant Fetcher as "PackageSearchDataFetcher"
+    participant Service as "PackageSearchService"
+    participant Client as "Selected Package Client"
+    participant Dto as "Api Dto Packagesearch"
+
+    Consumer->>Fetcher: searchPackages(manager, search, cursor arguments)
+    Fetcher->>Service: search(manager, query, pagination criteria)
+    Service->>Client: Search source catalog
+    Client->>Dto: Build PackageSearchResult
+    Dto-->>Consumer: Hits, total, and hasMore
+    Consumer->>Fetcher: packageDetails(manager, packageId, packageType)
+    Fetcher->>Service: findPackage(manager, packageId, packageType)
+    Service->>Client: Load and normalize package details
+    Client->>Dto: Build PackageDetails and PackageVersion values
+    Dto-->>Consumer: Expanded package response

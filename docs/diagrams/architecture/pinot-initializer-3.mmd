@@ -1,0 +1,6 @@
+flowchart LR
+    Producers["OpenFrame Event and Data Producers"] --> PinotData["Pinot Data Access"]
+    PinotData --> PinotCluster["Apache Pinot"]
+    Initializer["Pinot Initializer"] -->|"Schemas and Table Metadata"| PinotCluster
+    Management["Management Service Startup"] --> Initializer
+    PinotCluster --> Queries["Device and Log Queries"]

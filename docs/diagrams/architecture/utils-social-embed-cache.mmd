@@ -1,0 +1,9 @@
+flowchart LR
+    EmbedClient["Reddit or Twitter Embed Client"] --> Cache["SocialEmbedCache Singleton"]
+    Cache --> Memory["Per-Page Memory Cache"]
+    Cache --> Inflight["In-Flight Request Map"]
+    Cache --> Proxy["Caller-Provided Proxy Endpoint"]
+    Proxy --> Durable["Server Durable Cache"]
+    Proxy --> Upstream["Authenticated Social Platform Fetch"]
+    Cache --> Validator["Caller Data Validator"]
+    Validator --> EmbedClient

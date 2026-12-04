@@ -1,0 +1,159 @@
+package com.openframe.api.service.rmm.osupdate;
+
+import com.openframe.api.dto.GenericQueryResult;
+import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateHistoryEntryResponse;
+import com.openframe.api.dto.shared.CursorCodec;
+import com.openframe.api.dto.shared.CursorPaginationCriteria;
+import com.openframe.api.dto.shared.PageInfo;
+import com.openframe.api.exception.DeviceNotFoundException;
+import com.openframe.api.mapper.DeviceOsResponseMapper;
+import com.openframe.api.service.device.DeviceService;
+import com.openframe.api.service.shared.CursorPageAssembler;
+import com.openframe.data.document.rmm.osupdate.DeviceOsUpdateHistoryEntry;
+import com.openframe.data.repository.rmm.osupdate.DeviceOsUpdateHistoryRepository;
+import com.openframe.data.service.TenantIdProvider;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.Spy;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.time.Instant;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class DeviceOsUpdateHistoryServiceTest {
+
+    private static final String TENANT_ID = "tenant-1";
+    private static final String MACHINE_ID = "machine-1";
+    private static final Instant NEWEST = Instant.parse("2026-11-20T09:14:03.120Z");
+    private static final Instant OLDER = Instant.parse("2026-11-18T07:02:11Z");
+    private static final Instant OLDEST = Instant.parse("2026-10-15T03:12:44Z");
+
+    @Mock private DeviceOsUpdateHistoryRepository deviceOsUpdateHistoryRepository;
+    @Mock private DeviceService deviceService;
+    @Spy private CursorPageAssembler cursorPageAssembler = new CursorPageAssembler();
+    @Mock private DeviceOsResponseMapper deviceOsResponseMapper;
+    @Mock private TenantIdProvider tenantIdProvider;
+
+    @InjectMocks private DeviceOsUpdateHistoryService deviceOsUpdateHistoryService;
+
+    private DeviceOsUpdateHistoryEntry newestEntry;
+    private DeviceOsUpdateHistoryEntry olderEntry;
+    private DeviceOsUpdateHistoryEntry oldestEntry;
+    private DeviceOsUpdateHistoryEntryResponse newestResponse;
+    private DeviceOsUpdateHistoryEntryResponse olderResponse;
+
+    @BeforeEach
+    void setUp() {
+        newestEntry = DeviceOsUpdateHistoryEntry.builder().id("id-3").identifier("kb-3").installedAt(NEWEST).build();
+        olderEntry = DeviceOsUpdateHistoryEntry.builder().id("id-2").identifier("kb-2").installedAt(OLDER).build();
+        oldestEntry = DeviceOsUpdateHistoryEntry.builder().id("id-1").identifier("kb-1").installedAt(OLDEST).build();
+        newestResponse = DeviceOsUpdateHistoryEntryResponse.builder()
+                .identifier("kb-3").cursor(CursorCodec.encode("raw-3")).build();
+        olderResponse = DeviceOsUpdateHistoryEntryResponse.builder()
+                .identifier("kb-2").cursor(CursorCodec.encode("raw-2")).build();
+    }
+
+    @Test
+    void listUpdateHistory_moreEntriesThanThePage_pageOfTheLimitWithANextPageAndItsCursors() {
+        // setup
+        CursorPaginationCriteria pagination = CursorPaginationCriteria.builder().limit(2).build();
+        PageInfo expectedPageInfo = PageInfo.builder()
+                .hasNextPage(true)
+                .hasPreviousPage(false)
+                .startCursor(CursorCodec.encode("raw-3"))
+                .endCursor(CursorCodec.encode("raw-2"))
+                .build();
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        when(deviceOsUpdateHistoryRepository.findPage(TENANT_ID, MACHINE_ID, null, 3))
+                .thenReturn(List.of(newestEntry, olderEntry, oldestEntry));
+        stubHistoryResponses();
+
+        // execution
+        GenericQueryResult<DeviceOsUpdateHistoryEntryResponse> page =
+                deviceOsUpdateHistoryService.listUpdateHistory(MACHINE_ID, pagination);
+
+        // verifications
+        assertThat(page.getItems()).containsExactly(newestResponse, olderResponse);
+        assertThat(page.getPageInfo()).isEqualTo(expectedPageInfo);
+    }
+
+    @Test
+    void listUpdateHistory_lastPageAfterACursor_noNextPageAndAPreviousOne() {
+        // setup
+        CursorPaginationCriteria pagination = CursorPaginationCriteria.builder().limit(2).cursor("raw-4").build();
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        when(deviceOsUpdateHistoryRepository.findPage(TENANT_ID, MACHINE_ID, "raw-4", 3))
+                .thenReturn(List.of(newestEntry, olderEntry));
+        stubHistoryResponses();
+
+        // execution
+        GenericQueryResult<DeviceOsUpdateHistoryEntryResponse> page =
+                deviceOsUpdateHistoryService.listUpdateHistory(MACHINE_ID, pagination);
+
+        // verifications
+        assertThat(page.getItems()).containsExactly(newestResponse, olderResponse);
+        assertThat(page.getPageInfo())
+                .extracting(PageInfo::isHasNextPage, PageInfo::isHasPreviousPage)
+                .containsExactly(false, true);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            ",    21",
+            "1,   2",
+            "100, 101",
+            "0,   2",
+            "-5,  2",
+            "101, 101",
+            "500, 101"
+    })
+    void listUpdateHistory_pageSize_twentyByDefaultAndKeptBetweenOneAndAHundred(Integer first, int expectedFetch) {
+        // setup
+        CursorPaginationCriteria pagination = CursorPaginationCriteria.builder().limit(first).build();
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        when(deviceOsUpdateHistoryRepository.findPage(TENANT_ID, MACHINE_ID, null, expectedFetch))
+                .thenReturn(List.of());
+
+        // execution
+        deviceOsUpdateHistoryService.listUpdateHistory(MACHINE_ID, pagination);
+
+        // verifications
+        verify(deviceOsUpdateHistoryRepository).findPage(TENANT_ID, MACHINE_ID, null, expectedFetch);
+    }
+
+    @Test
+    void listUpdateHistory_unknownDevice_throwsDeviceNotFound() {
+        // setup
+        CursorPaginationCriteria pagination = CursorPaginationCriteria.builder().build();
+        doThrow(new DeviceNotFoundException("Device not found: " + MACHINE_ID))
+                .when(deviceService).verifyExists(MACHINE_ID);
+
+        // execution
+        DeviceNotFoundException ex = assertThrows(DeviceNotFoundException.class,
+                () -> deviceOsUpdateHistoryService.listUpdateHistory(MACHINE_ID, pagination));
+
+        // verifications
+        assertThat(ex.getMessage()).isEqualTo("Device not found: " + MACHINE_ID);
+        verifyNoInteractions(deviceOsUpdateHistoryRepository);
+    }
+
+    private void stubHistoryResponses() {
+        when(deviceOsUpdateHistoryRepository.encodeCursor(newestEntry)).thenReturn("raw-3");
+        when(deviceOsUpdateHistoryRepository.encodeCursor(olderEntry)).thenReturn("raw-2");
+        when(deviceOsResponseMapper.toResponse(newestEntry, CursorCodec.encode("raw-3"))).thenReturn(newestResponse);
+        when(deviceOsResponseMapper.toResponse(olderEntry, CursorCodec.encode("raw-2"))).thenReturn(olderResponse);
+    }
+}

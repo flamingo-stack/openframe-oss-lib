@@ -1,0 +1,17 @@
+sequenceDiagram
+    participant User
+    participant Grid as "RoadmapGrid"
+    participant Votes as "useRoadmapVoting"
+    participant VoteAPI as "Vote endpoint"
+    participant TaskAPI as "Task refresh endpoint"
+    participant Parent as "RoadmapView state"
+
+    User->>Grid: Select up or down vote
+    Grid->>Votes: Toggle task vote
+    Votes->>Votes: Update local state optimistically
+    Votes->>VoteAPI: POST vote action
+    VoteAPI-->>Votes: Success or failure
+    Votes-->>Grid: Vote result
+    Grid->>TaskAPI: Refresh one task after success
+    TaskAPI-->>Grid: Updated roadmap item
+    Grid->>Parent: Patch updated item

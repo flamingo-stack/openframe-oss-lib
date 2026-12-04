@@ -1,0 +1,6 @@
+flowchart TD
+    Registration["Registration succeeds"] --> Consume["consumeAccessCode"]
+    Consume --> Request["POST email and code"]
+    Request --> Response{{"HTTP request succeeds?"}}
+    Response -->|"Yes"| Result["Return consumption response"]
+    Response -->|"No"| Failure["Return success false, consumed false"]

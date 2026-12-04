@@ -1,0 +1,15 @@
+flowchart TD
+    Auth["Authentication Infrastructure"] --> Inject["Injected AuthPrincipal"]
+    Inject --> Caller["Fetcher Or Service Caller"]
+    Caller --> TenantMethod["requireTenantId"]
+    Caller --> UserMethod["requireUserId"]
+    Caller --> HumanMethod["requireHumanUserId"]
+    TenantMethod --> TenantId["Tenant Scope"]
+    UserMethod --> UserId["Actor Scope"]
+    HumanMethod --> HumanId["Human User Scope"]
+    TenantId --> Operation["Identity-Dependent Operation"]
+    UserId --> Operation
+    HumanId --> Operation
+    TenantMethod --> Failure["UnauthorizedException"]
+    UserMethod --> Failure
+    HumanMethod --> Failure

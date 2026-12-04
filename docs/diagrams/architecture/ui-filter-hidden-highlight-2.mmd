@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant User
+    participant Modal as "Filter Modal"
+    participant Draft as "Draft State"
+    participant Consumer as "Feature Consumer"
+
+    User->>Modal: Open filter surface
+    Modal->>Draft: Seed filters, tags, and date values
+    User->>Modal: Toggle facets or edit date range
+    Modal->>Draft: Update local draft
+    User->>Modal: Select Apply
+    Modal->>Consumer: Commit filters, tags, and date result
+    Modal->>User: Close modal

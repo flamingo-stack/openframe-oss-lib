@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Client as API Client
+    participant Binding as API Binding Layer
+    participant Validator as Jakarta Validator
+    participant Timer as Timer Service
+    Client->>Binding: Submit StartTimerInput
+    Binding->>Validator: Validate input
+    Validator-->>Binding: Validation result
+    Binding->>Timer: Start timer with optional context
+    Timer-->>Client: Operation result
+    Client->>Binding: Submit StopTimerInput
+    Binding->>Validator: Validate input
+    Validator-->>Binding: Validation result
+    Binding->>Timer: Stop active timer and calculate duration
+    Timer-->>Client: Operation result

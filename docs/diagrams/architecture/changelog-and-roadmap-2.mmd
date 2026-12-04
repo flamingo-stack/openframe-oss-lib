@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Host as Host Feature
+    participant Sections as Changelog Sections Manager
+    participant Manager as Changelog Manager
+    participant User as Editor User
+    User->>Manager: Add, edit, toggle, or remove entry
+    Manager->>Manager: Create updated entry array
+    Manager-->>Host: onChange(updated entries)
+    Host->>Sections: Render new section props
+    Sections->>Manager: Pass current entries and callback
+    Manager-->>User: Render current controlled state

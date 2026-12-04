@@ -1,0 +1,8 @@
+flowchart LR
+    Targets["Selected Machines And Agents"] --> Execute["Execute Force Update"]
+    Execute --> Identify["Identify Machine And Tool Agent"]
+    Identify --> Status["Determine Force Agent Status"]
+    Status --> BuildItem["Build Response Item"]
+    BuildItem --> Collect["Collect Items"]
+    Collect --> BuildResponse["Build Response Wrapper"]
+    BuildResponse --> Return["Return API Response"]

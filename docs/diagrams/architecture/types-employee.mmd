@@ -1,0 +1,11 @@
+flowchart LR
+    DataSource["Employee Directory Data"] --> DirectoryContract["EmployeeDirectoryRow"]
+    DataSource --> EmployeeContract["Employee"]
+    DirectoryContract --> Picker["People Picker"]
+    DirectoryContract --> Embed["Person Embed"]
+    EmployeeContract --> Profile["Employee Profile"]
+    EmployeeContract --> Envelope["EmployeeResponse"]
+    Profile --> ProfileContract["EmployeeProfileData"]
+    DepartmentContract["DepartmentRef"] --> DirectoryContract
+    DepartmentContract --> EmployeeContract
+    DepartmentContract --> ProfileContract

@@ -1,0 +1,8 @@
+sequenceDiagram
+    participant Service as Tenant Service
+    participant Repo as Tenant Repository
+    participant Mongo as MongoDB
+    Service->>Repo: findByDomain(domain)
+    Repo->>Mongo: Query tenant by domain
+    Mongo-->>Repo: Matching document or no result
+    Repo-->>Service: Optional<Tenant>

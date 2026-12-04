@@ -1,0 +1,9 @@
+flowchart LR
+    CacheAnnotation["Spring Cache Operation"] --> CacheManager["RedisCacheManager"]
+    CacheManager --> KeyBuilder["OpenframeRedisKeyBuilder"]
+    KeyBuilder --> TenantPrefix["Tenant-Aware Key Prefix"]
+    CacheManager --> Serializer["Jackson JSON Value Serializer"]
+    TenantPrefix --> Redis[("Redis Cache")]
+    Serializer --> Redis
+    DefaultTTL["Default TTL: 6 hours"] --> CacheManager
+    FleetTTL["Fleet Cache TTL: 1 hour"] --> CacheManager

@@ -1,0 +1,20 @@
+sequenceDiagram
+    participant Listener as "Kafka Listener"
+    participant Handler as "Message Handler"
+    participant Validator as "Event Validator"
+    participant Mapper as "Log Event Mapper"
+    participant Destination as "Kafka or Loki"
+
+    Listener->>Handler: Deserialized message and enriched data
+    Handler->>Validator: Validate message
+    Validator-->>Handler: Accept or reject
+    alt message rejected
+        Handler-->>Listener: No destination write
+    else message accepted
+        Handler->>Mapper: Transform message
+        Mapper-->>Handler: Destination model
+        Handler->>Handler: Parse operation code
+        Handler->>Destination: Dispatch create, read, update, or delete
+        Destination-->>Handler: Delivery result
+        Handler-->>Listener: Processing complete
+    end

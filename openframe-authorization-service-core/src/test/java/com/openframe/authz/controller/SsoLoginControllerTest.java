@@ -2,7 +2,11 @@ package com.openframe.authz.controller;
 
  import com.openframe.authz.dto.Touchpoint;
 import com.openframe.authz.dto.Visit;
+import com.openframe.authz.dto.SsoLoginInitRequest;
 import com.openframe.authz.dto.TenantRegistrationRequest;
+import com.openframe.authz.security.AuthAudit;
+import com.openframe.authz.security.AuthAudit.SignIn;
+import com.openframe.authz.security.AuthAudit.Signup;
 import com.openframe.authz.security.SsoCookieCodec;
 import com.openframe.authz.security.SsoFlowCookies;
 import com.openframe.authz.security.SsoLoginCookiePayload;
@@ -13,8 +17,10 @@ import com.openframe.authz.service.sso.SsoAuthorizeData;
 import com.openframe.authz.service.sso.SsoIdentityService;
 import com.openframe.authz.service.sso.SsoLoginService;
 import com.openframe.authz.service.tenant.TenantRegistrationService;
+import com.openframe.authz.support.BindingOnlyValidator;
 import com.openframe.authz.web.AuthErrorResponder;
 import com.openframe.core.constants.SsoFlowCookieNames;
+import com.openframe.core.exception.AuthFlowException;
 import com.openframe.data.document.auth.SsoIdentity;
 import com.openframe.data.document.tenant.Tenant;
 import com.openframe.data.document.tenant.TenantStatus;
@@ -23,15 +29,17 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.Answers;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.Authentication;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Map;
@@ -46,6 +54,7 @@ import static com.openframe.authz.support.SsoTestFixtures.oidcUser;
 import static com.openframe.authz.support.SsoTestFixtures.tenant;
 import static com.openframe.core.exception.AuthErrorCode.REGISTRATION_FAILED;
 import static com.openframe.core.exception.AuthErrorCode.SSO_LOGIN_FAILED;
+import static com.openframe.core.exception.AuthErrorCode.SSO_SESSION_EXPIRED;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.InstanceOfAssertFactories.type;
@@ -53,10 +62,15 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @ExtendWith(MockitoExtension.class)
 class SsoLoginControllerTest {
@@ -71,6 +85,8 @@ class SsoLoginControllerTest {
     private TenantRegistrationService registrationService;
     @Mock
     private AuthErrorResponder authErrorResponder;
+    @Mock
+    private AuthAudit authAudit;
 
     private final SsoCookieCodec codec = cookieCodec();
     private SsoLoginController controller;
@@ -81,7 +97,8 @@ class SsoLoginControllerTest {
     @BeforeEach
     void setUp() {
         controller = new SsoLoginController(ssoLoginService, signupTicketService, ssoIdentityService,
-                new SsoFlowCookies("Lax"), codec, registrationService, authErrorResponder);
+                new SsoFlowCookies("Lax"), codec, registrationService, authErrorResponder, authAudit);
+        lenient().when(authAudit.signup(any(), any())).thenReturn(mock(Signup.class));
     }
 
     @AfterEach
@@ -91,9 +108,13 @@ class SsoLoginControllerTest {
 
     private MockHttpServletRequest withLoginCookie() {
         MockHttpServletRequest request = bind(new MockHttpServletRequest("GET", "/oauth/login/sso/complete"));
-        request.setCookies(new Cookie(SsoFlowCookieNames.OF_SSO_LOGIN, codec.encodeLogin(
-                new SsoLoginCookiePayload("s", "google", "/start", false, 1L, inTenMinutes()))));
+        request.setCookies(loginCookie());
         return request;
+    }
+
+    private Cookie loginCookie() {
+        return new Cookie(SsoFlowCookieNames.OF_SSO_LOGIN, codec.encodeLogin(
+                new SsoLoginCookiePayload("s", "google", "/start", false, 1L, inTenMinutes())));
     }
 
     private static void assertStatus(Runnable call, HttpStatus status) {
@@ -117,13 +138,20 @@ class SsoLoginControllerTest {
     }
 
     @Test
-    void shouldSendStartFailureToErrorPage() throws Exception {
-        MockHttpServletRequest request = bind(new MockHttpServletRequest());
-        when(ssoLoginService.startLogin(any())).thenThrow(new IllegalArgumentException("SSO provider not configured"));
+    void startSsoLogin_startRefused_recordsFailedSignInOfTypedProviderOutsideTenants() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        SsoLoginInitRequest initRequest = new SsoLoginInitRequest("nope", null, false);
+        IllegalArgumentException refusal = new IllegalArgumentException("SSO provider not configured");
+        when(ssoLoginService.startLogin(initRequest)).thenThrow(refusal);
+        SignIn typedProviderSignIn = mock(SignIn.class);
+        SignIn signInOutsideTenants = mock(SignIn.class);
+        when(authAudit.ssoSignIn("nope")).thenReturn(typedProviderSignIn);
+        when(typedProviderSignIn.outsideTenants()).thenReturn(signInOutsideTenants);
 
-        controller.startSsoLogin(new com.openframe.authz.dto.SsoLoginInitRequest(), request, response);
+        controller.startSsoLogin(initRequest, request, response);
 
-        verify(authErrorResponder).send(eq(response), eq(request), eq("sso-login-init"), any(), eq(SSO_LOGIN_FAILED));
+        verify(authErrorResponder).sendSignInFailure(response, request, "sso-login-init", refusal, SSO_LOGIN_FAILED,
+                signInOutsideTenants);
     }
 
     @Test
@@ -161,6 +189,7 @@ class SsoLoginControllerTest {
     @Test
     void shouldRegisterTenantFromSessionIdentityAndContinue() throws Exception {
         when(registrationService.registerTenant(any())).thenReturn(tenant("newco", TenantStatus.ACTIVE));
+        when(authAudit.signIn("google")).thenReturn(mock(SignIn.class, Answers.RETURNS_SELF));
 
         controller.completeSsoRegistration("NewCo", "NEWCO", null, session, withLoginCookie(), response);
 
@@ -171,6 +200,29 @@ class SsoLoginControllerTest {
         assertThat(reg.getValue().isEmailPreVerified()).isTrue();
         assertThat(response.getHeader("Location"))
                 .isEqualTo("https://auth.example.com/oauth/continue?tenantId=newco&redirectTo=%2Fstart");
+    }
+
+    @Test
+    void completeSsoRegistration_startedInQueryParam_registersWithTheMarker() throws Exception {
+        // setup
+        when(registrationService.registerTenant(any())).thenReturn(tenant("newco", TenantStatus.ACTIVE));
+        when(authAudit.signIn("google")).thenReturn(mock(SignIn.class, Answers.RETURNS_SELF));
+        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller).setValidator(new BindingOnlyValidator()).build();
+
+        // execution
+        mockMvc.perform(get("/oauth/login/sso/complete")
+                        .param("tenantName", "NewCo")
+                        .param("tenantDomain", "newco")
+                        .param("startedIn", "desktop")
+                        .param("heardFrom", "search")
+                        .principal(session)
+                        .cookie(loginCookie()))
+                .andExpect(status().isFound());
+
+        // verifications
+        assertThat(registeredRequest().getAttribution())
+                .returns("desktop", Touchpoint::getStartedIn)
+                .returns("search", Touchpoint::getHeardFrom);
     }
 
     @Test
@@ -185,19 +237,15 @@ class SsoLoginControllerTest {
     }
 
     @Test
-    void shouldValidateMobileCompletionRequest() {
-        assertStatus(() -> controller.completeSsoRegistrationByTicket(
-                new SsoLoginController.SignupTicketCompleteRequest("tk", "", "newco", null)), HttpStatus.BAD_REQUEST);
-    }
+    void completeSsoRegistration_flowCookieExpired_recordsRefusalByTheProvidersEmail() throws Exception {
+        Signup signup = signup();
 
-    @ParameterizedTest
-    @CsvSource({"'', newco", "tk, ''"})
-    void completeSsoRegistrationByTicket_requiredFieldBlank_answersBadRequest(String ticket, String tenantDomain) {
-        assertThatThrownBy(() -> controller.completeSsoRegistrationByTicket(
-                new SsoLoginController.SignupTicketCompleteRequest(ticket, "NewCo", tenantDomain, null)))
-                .asInstanceOf(type(ResponseStatusException.class))
-                .returns(HttpStatus.BAD_REQUEST, ResponseStatusException::getStatusCode)
-                .returns("ticket, tenantName and tenantDomain are required", ResponseStatusException::getReason);
+        controller.completeSsoRegistration("NewCo", "newco", null, session, new MockHttpServletRequest(), response);
+
+        verify(signup).setEmail("Founder@NewCo.com");
+        assertThat(recordedRefusal(signup)).asInstanceOf(type(AuthFlowException.class))
+                .returns(SSO_SESSION_EXPIRED, AuthFlowException::getCode)
+                .returns("SSO session expired. Please sign in again.", AuthFlowException::getMessage);
     }
 
     @Test
@@ -320,6 +368,79 @@ class SsoLoginControllerTest {
         assertThat(registeredRequest())
                 .returns(appFields, TenantRegistrationRequest::getAttribution)
                 .returns(ticketCookie, TenantRegistrationRequest::getDownloadCookie);
+    }
+
+    @Test
+    void completeSsoRegistrationByTicket_ticketExpired_recordsTheExpiredTicketAsRefusal() {
+        Signup signup = signup();
+        when(signupTicketService.peek("tk")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(this::completeByTicket).asInstanceOf(type(ResponseStatusException.class))
+                .returns("Signup session expired. Please sign in again.", ResponseStatusException::getReason);
+
+        assertThat(recordedRefusal(signup)).isInstanceOf(IllegalStateException.class)
+                .hasMessage("Signup session expired. Please sign in again.");
+    }
+
+    @Test
+    void completeSsoRegistrationByTicket_identityAlreadyLinked_recordsRefusalByTheTicketsEmail() {
+        Signup signup = signup();
+        ticketPeeks(new PendingSignup("f@newco.com", "F", "", "google", true, "g-1", null, null, null));
+        when(ssoIdentityService.findBySubject("google", "g-1")).thenReturn(Optional.of(SsoIdentity.builder().build()));
+
+        assertThatThrownBy(this::completeByTicket).asInstanceOf(type(ResponseStatusException.class))
+                .returns("already_linked", ResponseStatusException::getReason);
+
+        verify(signup).setEmail("f@newco.com");
+        assertThat(recordedRefusal(signup)).asInstanceOf(type(ResponseStatusException.class))
+                .returns(HttpStatus.CONFLICT, ResponseStatusException::getStatusCode)
+                .returns("already_linked", ResponseStatusException::getReason);
+    }
+
+    @Test
+    void completeSsoRegistrationByTicket_registrationRefused_recordsTheRegistrationsOwnRefusal() {
+        Signup signup = signup();
+        ticketPeeks(new PendingSignup("f@newco.com", "F", "", "google", true, null, null, null, null));
+        IllegalArgumentException domainTaken = new IllegalArgumentException("This domain is already in use. Please try a different one.");
+        when(registrationService.registerTenant(any(TenantRegistrationRequest.class))).thenThrow(domainTaken);
+
+        assertThatThrownBy(this::completeByTicket).asInstanceOf(type(ResponseStatusException.class))
+                .returns("This domain is already in use. Please try a different one.", ResponseStatusException::getReason);
+
+        verify(signup).refused(domainTaken);
+    }
+
+    @Test
+    void completeSsoRegistrationByTicket_ticketExpiresAfterRegistration_marksTheSignupRegisteredBeforeTheRefusal() {
+        Signup signup = signup();
+        ticketPeeks(new PendingSignup("f@newco.com", "F", "", "google", true, null, null, null, null));
+        registrationSucceeds();
+        IllegalStateException expired = new IllegalStateException("Signup session expired. Please sign in again.");
+        doThrow(expired).when(signupTicketService).bind("tk", "owner-1", "tenant-1");
+
+        assertThatThrownBy(this::completeByTicket).asInstanceOf(type(ResponseStatusException.class))
+                .returns("Signup session expired. Please sign in again.", ResponseStatusException::getReason);
+
+        InOrder inOrder = inOrder(signup);
+        inOrder.verify(signup).setRegistered(true);
+        inOrder.verify(signup).refused(expired);
+    }
+
+    private Signup signup() {
+        Signup signup = mock(Signup.class);
+        when(authAudit.signup("NewCo", "newco")).thenReturn(signup);
+        return signup;
+    }
+
+    private void completeByTicket() {
+        controller.completeSsoRegistrationByTicket(
+                new SsoLoginController.SignupTicketCompleteRequest("tk", "NewCo", "newco", null));
+    }
+
+    private static Exception recordedRefusal(Signup signup) {
+        ArgumentCaptor<Exception> refusal = ArgumentCaptor.forClass(Exception.class);
+        verify(signup).refused(refusal.capture());
+        return refusal.getValue();
     }
 
     private void ticketPeeks(PendingSignup pendingSignup) {

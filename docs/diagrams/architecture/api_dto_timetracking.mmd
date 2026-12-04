@@ -1,0 +1,7 @@
+flowchart LR
+    Client["API Client"] -->|"Request payload"| Binding["API Binding Layer"]
+    Binding -->|"Deserialize"| Inputs["Api Dto Timetracking Inputs"]
+    Inputs -->|"Bean Validation"| Validation["Jakarta Validation"]
+    Validation -->|"Valid input"| Services["Time-Tracking Services"]
+    Validation -->|"Constraint violations"| Errors["API Error Handling"]
+    Services --> Domain["Domain and Persistence Operations"]

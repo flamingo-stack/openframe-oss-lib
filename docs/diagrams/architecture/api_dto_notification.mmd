@@ -1,0 +1,5 @@
+flowchart LR
+    Client["API Client"] --> ApiLayer["API Service Layer"]
+    ApiLayer --> Filter["NotificationFilterInput"]
+    Filter --> NotificationQuery["Notification Query Logic"]
+    NotificationQuery --> NotificationData["Notification Data"]

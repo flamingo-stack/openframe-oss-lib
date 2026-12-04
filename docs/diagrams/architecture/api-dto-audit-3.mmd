@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Client as "GraphQL Client"
+    participant API as "API Service"
+    participant DTO as "Audit DTOs"
+    participant Query as "Audit Query Layer"
+    participant Store as "Audit Data Store"
+
+    Client->>API: Submit log query arguments
+    API->>DTO: Bind filter and sort inputs
+    DTO-->>API: Provide typed request values
+    API->>Query: Translate criteria
+    Query->>Store: Execute filtered and ordered query
+    Store-->>Query: Return matching log records
+    Query-->>API: Return audit results
+    API-->>Client: Return GraphQL response

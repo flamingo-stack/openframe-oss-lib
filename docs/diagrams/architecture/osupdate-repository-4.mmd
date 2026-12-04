@@ -1,0 +1,12 @@
+flowchart LR
+    CatalogRequest["Catalog request"] --> Matching["Build tenant and filter criteria"]
+    Matching --> PageQuery["Sort and keyset page"]
+    Matching --> Total["Count matching updates"]
+    Matching --> Classification["Group classification options"]
+    Matching --> Severity["Group severity options"]
+    Stale["Enrichment worker"] --> EnrichmentQuery["Find never-enriched or stale rows"]
+    EnrichmentQuery --> MongoCatalog["MongoDB update documents"]
+    PageQuery --> MongoCatalog
+    Total --> MongoCatalog
+    Classification --> MongoCatalog
+    Severity --> MongoCatalog
