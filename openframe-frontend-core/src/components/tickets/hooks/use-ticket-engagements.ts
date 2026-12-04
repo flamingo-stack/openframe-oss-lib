@@ -14,19 +14,32 @@
  * guessing ticket ids.
  */
 
-import { type Query, type QueryClient, type QueryKey, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  focusManager,
+  onlineManager,
+  type Query,
+  type QueryClient,
+  type QueryKey,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
+import { useEffect } from 'react';
 import { useRequiredChatRuntime } from '../../../contexts/chat-runtime-context';
 import { embedAuthedFetch } from '../../../utils/embed-authed-fetch';
 import { useChatIdentity } from '../../chat/hooks/use-chat-identity';
 
 const LIST_ENGAGEMENTS_ENDPOINT = '/api/chat/agent/list-engagements';
 const RELINK_DELAYS_MS = [2_000, 4_000, 8_000];
+/** A re-read's fetch meta: the query keeps it while that fetch runs and resets it when another starts. */
+const RELINK_META = {};
 
 interface RelinkBudget {
   /** Each file seen without a link, and whether a read brought its link since. */
   files: Map<string, boolean>;
   /** The query's result count when the re-reads last started. */
   since: number;
+  /** The pending re-read. */
+  timer?: ReturnType<typeof setTimeout>;
 }
 const relinkBudgets = new WeakMap<object, RelinkBudget>();
 
@@ -36,25 +49,26 @@ function unlinkedFiles(engagements: readonly TicketEngagement[] | undefined): Se
   );
 }
 
-function resultCount(query: Query<TicketEngagement[], Error>): number {
-  return query.state.dataUpdateCount + query.state.errorUpdateCount;
-}
-
 /**
  * The hub signs a ticket's files on each read, within a short budget, so a file can come without its link. Such a read
- * is followed by up to three more, 2, 4 and 8 s apart, until one brings every link.
+ * is followed by up to three more, 2, 4 and 8 s apart, until one brings every link. Runs on every result of the query.
  *
- * - The count belongs to the query, so every drawer on the ticket shares it. Failed reads count; replaced reads do not.
+ * - The count belongs to the query: drawers open on the ticket together share it, and opening one after the last was
+ *   closed starts over. Failed reads count; replaced reads do not.
  * - A file starts the count over when it first comes without a link, or loses it again after a run is over.
- * - A read during a run is not retried ({@link relinking}), so a run sends at most three requests.
+ * - A re-read due while the tab is hidden, the device is offline or another read is on its way is not sent: the next
+ *   result schedules the one after it.
+ * - A re-read carries {@link RELINK_META} and is not retried, so a run sends at most three requests. Every read that
+ *   sends its own request keeps the client's retry.
  */
-function relinkInterval(query: Query<TicketEngagement[], Error>): number | false {
+function scheduleRelink(query: Query<TicketEngagement[], Error>): void {
+  clearTimeout(relinkBudgets.get(query)?.timer);
   const unlinked = unlinkedFiles(query.state.data);
   if (unlinked.size === 0) {
     relinkBudgets.delete(query);
-    return false;
+    return;
   }
-  const results = resultCount(query);
+  const results = query.state.dataUpdateCount + query.state.errorUpdateCount;
   const budget = relinkBudgets.get(query) ?? { files: new Map<string, boolean>(), since: results };
   const runOver = results - budget.since > RELINK_DELAYS_MS.length;
   const startsOver = [...unlinked].some(file => {
@@ -64,14 +78,21 @@ function relinkInterval(query: Query<TicketEngagement[], Error>): number | false
   for (const file of budget.files.keys()) budget.files.set(file, !unlinked.has(file));
   for (const file of unlinked) budget.files.set(file, false);
   if (startsOver) budget.since = results;
+  const delay = RELINK_DELAYS_MS[results - budget.since];
+  budget.timer =
+    delay === undefined
+      ? undefined
+      : setTimeout(() => {
+          if (
+            query.isActive() &&
+            query.state.fetchStatus === 'idle' &&
+            focusManager.isFocused() &&
+            onlineManager.isOnline()
+          ) {
+            void query.fetch(undefined, { meta: RELINK_META }).catch(() => undefined);
+          }
+        }, delay);
   relinkBudgets.set(query, budget);
-  return RELINK_DELAYS_MS[results - budget.since] ?? false;
-}
-
-/** Whether a read of the timeline now belongs to a run of re-reads that is not over. */
-function relinking(query: Query<TicketEngagement[], Error>): boolean {
-  const budget = relinkBudgets.get(query);
-  return budget !== undefined && resultCount(query) - budget.since < RELINK_DELAYS_MS.length;
 }
 
 /** Whether the host's client would retry this read: its own `retry`, or query-core's three in the browser. */
@@ -154,6 +175,21 @@ export function useTicketEngagements(
   const queryEnabled = fetchable && identity.authTier !== 'anon' && !!identity.user?.email;
   const queryClient = useQueryClient();
   const queryKey = ['ticket-engagements', externalTicketId, identityKey];
+  const queryHash = queryClient.defaultQueryOptions({ queryKey }).queryHash;
+
+  useEffect(
+    () =>
+      queryClient.getQueryCache().subscribe(event => {
+        if (
+          event.type === 'updated' &&
+          event.query.queryHash === queryHash &&
+          (event.action.type === 'success' || event.action.type === 'error')
+        ) {
+          scheduleRelink(event.query as Query<TicketEngagement[], Error>);
+        }
+      }),
+    [queryClient, queryHash],
+  );
 
   const query = useQuery({
     queryKey,
@@ -168,11 +204,10 @@ export function useTicketEngagements(
     // NO interval polling (deleted 2026-08): new agent replies arrive via
     // `TicketLiveProvider`'s stream-driven invalidation of
     // `['ticket-engagements', id]`; focus/mount refetch is the no-stream
-    // fallback. The one timer left is `relinkInterval`'s.
-    refetchInterval: relinkInterval,
+    // fallback.
     retry: (failureCount, error) => {
-      const cached = queryClient.getQueryCache().find<TicketEngagement[], Error>({ queryKey, exact: true });
-      return !(cached && relinking(cached)) && hostRetries(queryClient, queryKey, failureCount, error);
+      const cached = queryClient.getQueryCache().find({ queryKey, exact: true });
+      return cached?.state.fetchMeta !== RELINK_META && hostRetries(queryClient, queryKey, failureCount, error);
     },
     queryFn: async (): Promise<TicketEngagement[]> => {
       const response = await embedAuthedFetch(listEngagementsEndpoint, {

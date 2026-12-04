@@ -1,4 +1,4 @@
-import { notifyManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { focusManager, notifyManager, onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -89,6 +89,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  focusManager.setFocused(undefined);
+  onlineManager.setOnline(true);
   notifyManager.setScheduler(callback => setTimeout(callback, 0));
   vi.useRealTimers();
 });
@@ -225,6 +227,166 @@ describe('useTicketEngagements: a file the server could not link yet', () => {
 
     await advance(60_000);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('retries a read the re-reads did not send, as the client does, before the last re-read', async () => {
+    for (let read = 0; read < 3; read++) fetchMock.mockResolvedValueOnce(reply(unlinked));
+    fetchMock.mockRejectedValueOnce(new Error('network down'));
+    fetchMock.mockResolvedValue(reply([...unlinked, message('m2')]));
+    const { result, client } = renderEngagements();
+    await advance(0);
+    await advance(2_000);
+    await advance(4_000);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+
+    // An agent reply arrives on the ticket stream while the last re-read is still due.
+    act(() => {
+      void client.invalidateQueries({ queryKey: ['ticket-engagements'] });
+    });
+    await advance(0);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    await advance(1_000);
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+    expect(result.current.engagements).toHaveLength(2);
+
+    await advance(60_000);
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+  });
+
+  it('retries a read the re-reads did not send after a re-read failed', async () => {
+    fetchMock.mockResolvedValueOnce(reply(unlinked));
+    for (let read = 0; read < 3; read++) fetchMock.mockRejectedValueOnce(new Error('network down'));
+    fetchMock.mockResolvedValue(reply([...unlinked, message('m2')]));
+    const { result, client } = renderEngagements();
+    await advance(0);
+    await advance(2_000);
+    await advance(4_000);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+
+    // A full wait after the first read, but only two seconds after the failed one.
+    await advance(2_000);
+    act(() => {
+      void client.invalidateQueries({ queryKey: ['ticket-engagements'] });
+    });
+    await advance(0);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    await advance(1_000);
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+    expect(result.current.engagements).toHaveLength(2);
+  });
+
+  it('gives a read the re-reads did not send all the client’s retries, past the time a re-read was due', async () => {
+    respondWith(unlinked);
+    fetchMock.mockRejectedValue(new Error('network down'));
+    const { client } = renderEngagements();
+    await advance(0);
+    await advance(1_000);
+
+    act(() => {
+      void client.invalidateQueries({ queryKey: ['ticket-engagements'] });
+    });
+    await advance(0);
+    await advance(1_000);
+    await advance(2_000);
+    await advance(4_000);
+    // The first read and four of the stream read: it failed, then retried at 2, 4 and 8 s.
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+
+    // Its failure counts as one of the three; the other two re-reads follow, 4 and 8 s apart.
+    await advance(60_000);
+    expect(fetchMock).toHaveBeenCalledTimes(7);
+  });
+
+  it('retries a read that replaced a re-read on its way, as the client does', async () => {
+    for (let read = 0; read < 3; read++) fetchMock.mockResolvedValueOnce(reply(unlinked));
+    heldRead();
+    fetchMock.mockRejectedValueOnce(new Error('network down'));
+    fetchMock.mockResolvedValue(reply([...unlinked, message('m2')]));
+    const { result, client } = renderEngagements();
+    await advance(0);
+    await advance(2_000);
+    await advance(4_000);
+    await advance(8_000);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+
+    // An agent reply arrives on the ticket stream while the last re-read is on its way, and replaces it.
+    act(() => {
+      void client.invalidateQueries({ queryKey: ['ticket-engagements'] });
+    });
+    await advance(0);
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+    await advance(1_000);
+    expect(fetchMock).toHaveBeenCalledTimes(6);
+    expect(result.current.engagements).toHaveLength(2);
+  });
+
+  it('sends no re-read while the tab is hidden, and retries the read on its return as the client does', async () => {
+    fetchMock.mockResolvedValueOnce(reply(unlinked));
+    fetchMock.mockRejectedValueOnce(new Error('network down'));
+    fetchMock.mockResolvedValue(reply(linked));
+    const { result } = renderEngagements();
+    await advance(0);
+    act(() => focusManager.setFocused(false));
+    await advance(30_000);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    act(() => focusManager.setFocused(true));
+    await advance(0);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await advance(1_000);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(result.current.engagements[0]?.attachments[0]?.url).toBe(signedUrl);
+  });
+
+  it('sends no re-read while the device is offline, and retries the read on reconnect as the client does', async () => {
+    fetchMock.mockResolvedValueOnce(reply(unlinked));
+    fetchMock.mockRejectedValueOnce(new Error('network down'));
+    fetchMock.mockResolvedValue(reply(linked));
+    const { result } = renderEngagements();
+    await advance(0);
+    act(() => onlineManager.setOnline(false));
+    await advance(30_000);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    act(() => onlineManager.setOnline(true));
+    await advance(0);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await advance(1_000);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(result.current.engagements[0]?.attachments[0]?.url).toBe(signedUrl);
+  });
+
+  it('sends no re-read once the drawer is closed', async () => {
+    respondWith(unlinked);
+    const { unmount } = renderEngagements();
+    await advance(0);
+    unmount();
+
+    await advance(60_000);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the results of other queries alone', async () => {
+    respondWith(linked);
+    const { client } = renderEngagements();
+    await advance(0);
+
+    act(() => {
+      client.setQueryData(['ticket-list'], [{ id: 'not a timeline' }]);
+    });
+    await advance(60_000);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads again on a client that hashes query keys its own way', async () => {
+    respondWith(unlinked, linked);
+    renderEngagements(
+      new QueryClient({ defaultOptions: { queries: { queryKeyHashFn: key => `custom:${JSON.stringify(key)}` } } }),
+    );
+    await advance(0);
+
+    await advance(2_000);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it('retries a failed read after the re-reads ran out, as the client does', async () => {
@@ -376,5 +538,23 @@ describe('useTicketEngagements: a file the server could not link yet', () => {
     await advance(2_000);
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(result.current.engagements[0]?.attachments[0]?.url).toBe(signedUrl);
+  });
+
+  it('starts over for a drawer opened after the last one closed', async () => {
+    respondWith(unlinked);
+    const closed = renderEngagements();
+    await advance(0);
+    await advance(2_000);
+    await advance(4_000);
+    await advance(8_000);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    closed.unmount();
+    await advance(0);
+
+    renderEngagements(closed.client);
+    await advance(0);
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+    await advance(2_000);
+    expect(fetchMock).toHaveBeenCalledTimes(6);
   });
 });
