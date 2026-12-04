@@ -1,6 +1,8 @@
 package com.openframe.data.repository.ticket;
 
 import com.openframe.data.document.ticket.TicketCreationSource;
+import com.openframe.data.document.ticket.filter.TicketActivityCriteria;
+import com.openframe.data.document.ticket.filter.TicketActivityFilter;
 import com.openframe.data.document.ticket.filter.TicketQueryFilter;
 import com.openframe.data.model.ClientOwnerScope;
 import com.openframe.data.mongo.TenantAwareMongoTemplate;
@@ -456,5 +458,21 @@ class CustomTicketRepositoryFilterTest {
         Document accountIds = emailBranch.get(REQUESTER_ACCOUNT_ID, new Document());
         Collection<?> ids = accountIds.get("$in", Collection.class);
         return ids == null ? List.of() : new ArrayList<>(ids);
+    }
+
+    @Test
+    void reproducesBug_CU17tkuw6c8t6_buildTicketQuery_searchWithActiveFilter_bothClausesKept() {
+        // setup
+        TicketActivityCriteria activity = TicketActivityCriteria.builder()
+                .filters(List.of(TicketActivityFilter.ACTIVE))
+                .defaultStaleCutoff(CUT_OFF)
+                .build();
+        TicketQueryFilter filter = TicketQueryFilter.builder().activity(activity).build();
+
+        // execution
+        String query = repository.buildTicketQuery(filter, "e2e-search-42", null, null).getQueryObject().toString();
+
+        // verifications
+        assertThat(query).contains("e2e-search-42", "lastActivityAt");
     }
 }

@@ -43,6 +43,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import static org.springframework.util.StringUtils.hasText;
 
@@ -126,7 +127,6 @@ public class CustomTicketRepositoryImpl extends TenantAwareRepositorySupport imp
             addCriteriaIfNotEmpty(query, FIELD_ASSIGNED_TO, filter.getAssigneeIds());
             addCriteriaIfNotEmpty(query, FIELD_DEVICE_ID, filter.getDeviceIds());
             addCriteriaIfNotEmpty(query, FIELD_CREATION_SOURCE, filter.getCreationSources());
-            applyActivityCriteria(query, filter.getActivity());
             applyFlag(query, FIELD_ESCALATED_BY_USER, filter.getEscalatedByUser());
             applyFlag(query, FIELD_HAS_PENDING_APPROVAL, filter.getHasPendingApproval());
         }
@@ -135,8 +135,23 @@ public class CustomTicketRepositoryImpl extends TenantAwareRepositorySupport imp
 
         applyOwnerScope(query, ownerScope);
         applyCreatedAtRange(query, createdAtFrom(filter, ownerScope), filter == null ? null : filter.getCreatedAtTo());
-        applySearchCriteria(query, search);
+        Optional<Criteria> activity = activityCriteria(filter);
+        Optional<Criteria> searchText = searchCriteria(search);
+        List<Criteria> keyless = Stream.of(activity, searchText)
+                .flatMap(Optional::stream)
+                .toList();
+        applyKeylessCriteria(query, keyless);
         return query;
+    }
+
+    private void applyKeylessCriteria(Query query, List<Criteria> keyless) {
+        if (keyless.isEmpty()) {
+            return;
+        }
+        Criteria combined = keyless.size() == 1
+                ? keyless.getFirst()
+                : new Criteria().andOperator(keyless);
+        query.addCriteria(combined);
     }
 
     private static Instant createdAtFrom(TicketQueryFilter filter, ClientOwnerScope ownerScope) {
@@ -206,9 +221,9 @@ public class CustomTicketRepositoryImpl extends TenantAwareRepositorySupport imp
         query.addCriteria(criteria);
     }
 
-    private void applySearchCriteria(Query query, String search) {
+    private Optional<Criteria> searchCriteria(String search) {
         if (!hasText(search)) {
-            return;
+            return Optional.empty();
         }
         String searchTrimmed = search.trim();
         List<Criteria> alternatives = buildTextAlternatives(searchTrimmed);
@@ -217,7 +232,7 @@ public class CustomTicketRepositoryImpl extends TenantAwareRepositorySupport imp
                 .ifPresent(alternatives::add);
 
         Criteria searchCriteria = new Criteria().orOperator(alternatives);
-        query.addCriteria(searchCriteria);
+        return Optional.of(searchCriteria);
     }
 
     private List<Criteria> buildTextAlternatives(String searchTrimmed) {
@@ -269,9 +284,10 @@ public class CustomTicketRepositoryImpl extends TenantAwareRepositorySupport imp
         query.addCriteria(criteria);
     }
 
-    private void applyActivityCriteria(Query query, TicketActivityCriteria activity) {
+    private Optional<Criteria> activityCriteria(TicketQueryFilter filter) {
+        TicketActivityCriteria activity = filter == null ? null : filter.getActivity();
         if (activity == null || activity.isEmpty()) {
-            return;
+            return Optional.empty();
         }
         List<Criteria> clauses = new ArrayList<>();
         if (activity.has(TicketActivityFilter.STALE)) {
@@ -284,9 +300,9 @@ public class CustomTicketRepositoryImpl extends TenantAwareRepositorySupport imp
             clauses.add(Criteria.where(FIELD_AWAITING_CLIENT_SINCE).ne(null));
         }
         if (clauses.isEmpty()) {
-            return;
+            return Optional.empty();
         }
-        query.addCriteria(new Criteria().orOperator(clauses.toArray(new Criteria[0])));
+        return Optional.of(new Criteria().orOperator(clauses.toArray(new Criteria[0])));
     }
 
     private List<Criteria> thresholdClauses(TicketActivityCriteria activity, boolean stale) {
