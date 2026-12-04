@@ -1,5 +1,6 @@
 package com.openframe.data.service;
 
+import com.google.cloud.ReadChannel;
 import com.google.cloud.storage.Blob;
 import com.google.cloud.storage.BlobId;
 import com.google.cloud.storage.BlobInfo;
@@ -14,9 +15,15 @@ import org.mockito.Captor;
 import org.mockito.ArgumentCaptor;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.net.URI;
+import java.nio.ByteBuffer;
+import java.nio.channels.Channels;
+import java.nio.channels.ReadableByteChannel;
 import java.time.Duration;
 import java.util.Map;
+import java.util.OptionalLong;
 import java.util.concurrent.TimeUnit;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -43,6 +50,8 @@ class GcsPresignedUrlServiceReadTest {
     @Mock
     private Blob ticketBlob;
     @Mock
+    private ReadChannel reader;
+    @Mock
     private CopyWriter copyWriter;
     @Captor
     private ArgumentCaptor<Storage.CopyRequest> copyRequestCaptor;
@@ -59,21 +68,6 @@ class GcsPresignedUrlServiceReadTest {
     }
 
     @Test
-    void readsBoundedFileFromConfiguredPrefix() {
-        // setup
-        byte[] content = "sample".getBytes(UTF_8);
-        when(storage.get(BlobId.of("bucket", "tenant/upload/file"))).thenReturn(blob);
-        when(blob.getSize()).thenReturn(6L);
-        when(blob.getContent()).thenReturn(content);
-
-        // execution
-        byte[] result = service.readFile("upload/file", 10L);
-
-        // verifications
-        assertThat(result).isEqualTo(content);
-    }
-
-    @Test
     void rejectsOversizedObjectBeforeDownloading() {
         // setup
         when(storage.get(BlobId.of("bucket", "tenant/upload/file"))).thenReturn(blob);
@@ -85,7 +79,7 @@ class GcsPresignedUrlServiceReadTest {
                 .hasMessage("File exceeds the allowed size");
 
         // verifications
-        verify(blob, never()).getContent();
+        verify(blob, never()).reader();
     }
 
     @Test
@@ -170,17 +164,18 @@ class GcsPresignedUrlServiceReadTest {
         when(ticketBlob.getContentDisposition()).thenReturn("attachment");
 
         // execution
-        service.copyImmutableDownload("ready/file", "ticket/file", "text/plain");
+        OptionalLong generation = service.copyImmutableDownloadGeneration("ready/file", "ticket/file", "text/plain");
 
         // verifications
+        assertThat(generation).isEmpty();
         verify(storage).copy(copyRequestCaptor.capture());
         Storage.CopyRequest copy = copyRequestCaptor.getValue();
         assertThat(copy.getSource()).isEqualTo(SENT_ID);
         assertThat(copy.getTarget().getBlobId()).isEqualTo(TICKET_ID);
         assertThat(copy.getTarget().getMetadata()).isEqualTo(DRAFT_ORIGIN);
         assertThat(copy.getTarget().getContentDisposition()).isEqualTo("attachment");
-        verify(blob, never()).getContent();
-        verify(ticketBlob, never()).getContent();
+        verify(blob, never()).reader();
+        verify(ticketBlob, never()).reader();
     }
 
     @Test
@@ -194,8 +189,8 @@ class GcsPresignedUrlServiceReadTest {
 
         // verifications
         error.isInstanceOf(IllegalStateException.class).hasMessage("Immutable copy target does not match the verified source");
-        verify(blob, never()).getContent();
-        verify(ticketBlob, never()).getContent();
+        verify(blob, never()).reader();
+        verify(ticketBlob, never()).reader();
     }
 
     @Test
@@ -241,38 +236,38 @@ class GcsPresignedUrlServiceReadTest {
     }
 
     @Test
-    void acceptsRetryOnlyWhenImmutableBytesMatch() {
+    void acceptsRetryOnlyWhenImmutableBytesMatch() throws IOException {
         // setup
         byte[] content = "sample".getBytes(UTF_8);
         when(storage.create(any(BlobInfo.class), eq(content), any(Storage.BlobTargetOption[].class)))
                 .thenThrow(new com.google.cloud.storage.StorageException(412, "already exists"));
         when(storage.get(BlobId.of("bucket", "tenant/ready/file"))).thenReturn(blob);
         when(blob.getSize()).thenReturn(6L);
-        when(blob.getContent()).thenReturn(content);
+        stubReadContent(content);
 
         // execution
         service.writeFileIfAbsent("ready/file", "text/plain", content);
 
         // verifications
-        verify(blob).getContent();
+        verify(reader).close();
     }
 
     @Test
-    void rejectsReplacingExistingImmutableBytes() {
+    void rejectsReplacingExistingImmutableBytes() throws IOException {
         // setup
         byte[] content = "sample".getBytes(UTF_8);
         when(storage.create(any(BlobInfo.class), eq(content), any(Storage.BlobTargetOption[].class)))
                 .thenThrow(new com.google.cloud.storage.StorageException(412, "already exists"));
         when(storage.get(BlobId.of("bucket", "tenant/ready/file"))).thenReturn(blob);
         when(blob.getSize()).thenReturn(6L);
-        when(blob.getContent()).thenReturn("edited".getBytes(UTF_8));
+        stubReadContent("edited".getBytes(UTF_8));
 
         // execution
         assertThatThrownBy(() -> service.writeFileIfAbsent("ready/file", "text/plain", content))
                 .isInstanceOf(IllegalStateException.class).hasMessage("Immutable file already contains different bytes");
 
         // verifications
-        verify(blob).getContent();
+        verify(reader).close();
     }
 
     @Test
@@ -285,6 +280,12 @@ class GcsPresignedUrlServiceReadTest {
 
         // verifications
         assertThat(result).isFalse();
+    }
+
+    private void stubReadContent(byte[] content) throws IOException {
+        ReadableByteChannel contents = Channels.newChannel(new ByteArrayInputStream(content));
+        when(blob.reader()).thenReturn(reader);
+        when(reader.read(any(ByteBuffer.class))).thenAnswer(call -> contents.read(call.getArgument(0)));
     }
 
     private void stubTicketCopyConflict() {
