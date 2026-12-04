@@ -1386,6 +1386,7 @@ export const ICON_LOADERS: Readonly<Record<string, () => Promise<IconModule>>> =
   PosMachineIcon: () => import('./finance/pos-machine-icon').then(module => ({ default: module.PosMachineIcon })),
   PostSignIcon: () => import('./map-and-travel/post-sign-icon').then(module => ({ default: module.PostSignIcon })),
   PostSignsIcon: () => import('./map-and-travel/post-signs-icon').then(module => ({ default: module.PostSignsIcon })),
+  PosthogIcon: () => import('./brand-logos/posthog-icon').then(module => ({ default: module.PosthogIcon })),
   PotIcon: () => import('./household/pot-icon').then(module => ({ default: module.PotIcon })),
   PoundCircleIcon: () => import('./signs-and-symbols/pound-circle-icon').then(module => ({ default: module.PoundCircleIcon })),
   PoundIcon: () => import('./signs-and-symbols/pound-icon').then(module => ({ default: module.PoundIcon })),
