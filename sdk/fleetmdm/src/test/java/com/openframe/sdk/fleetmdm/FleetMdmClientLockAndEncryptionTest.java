@@ -116,6 +116,31 @@ class FleetMdmClientLockAndEncryptionTest {
     }
 
     @Test
+    void getHostEncryptionKey_refusedByFleet_keepsTheStatusAndReason() throws Exception {
+        // setup
+        String reason = "Windows MDM isn't turned on.";
+        stubResponse(400, "{\"message\":\"Bad request\",\"errors\":[{\"name\":\"base\",\"reason\":\"" + reason + "\"}]}");
+
+        // execution / verifications
+        assertThatThrownBy(() -> client().getHostEncryptionKey(42L))
+                .isInstanceOfSatisfying(FleetMdmApiException.class, e -> {
+                    assertThat(e).isNotInstanceOf(FleetMdmNotFoundException.class);
+                    assertThat(e.getStatusCode()).isEqualTo(400);
+                    assertThat(e.getReason()).isEqualTo(reason);
+                });
+    }
+
+    @Test
+    void getHostEncryptionKey_fleetServerError_keepsTheStatus() throws Exception {
+        // setup
+        stubResponse(502, "");
+
+        // execution / verifications
+        assertThatThrownBy(() -> client().getHostEncryptionKey(42L))
+                .isInstanceOfSatisfying(FleetMdmApiException.class, e -> assertThat(e.getStatusCode()).isEqualTo(502));
+    }
+
+    @Test
     void getHostEncryptionKey_answerWithoutTime_failsWithoutTheKeyInTheMessage() throws Exception {
         // setup
         stubResponse(200, "{\"host_id\":42,\"encryption_key\":{\"key\":\"" + KEY + "\"}}");
