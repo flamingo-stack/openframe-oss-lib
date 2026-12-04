@@ -204,6 +204,21 @@ impl GithubDownloadService {
         let dir = signature_staging_dir()?;
         self.extract_archive(archive_bytes.clone(), config, dir.path())
             .await?;
+        // Only the checked bundle may land: anything else in the archive would be extracted unchecked
+        let bundle = Path::new(&config.target_file_name).components().next();
+        for entry in
+            std::fs::read_dir(dir.path()).context("Failed to list the extracted archive")?
+        {
+            let name = entry
+                .context("Failed to list the extracted archive")?
+                .file_name();
+            if bundle.map(|c| c.as_os_str()) != Some(name.as_os_str()) {
+                anyhow::bail!(
+                    "{what} carries {} beside its target; refusing it",
+                    name.to_string_lossy()
+                );
+            }
+        }
         let target = safe_join(dir.path(), Path::new(&config.target_file_name))?;
         self.require_signature(&what, check_signature(&target, config.bundle_id.as_deref()))
             .await?;

@@ -907,18 +907,13 @@ impl ToolInstallationService {
                     asset.id, resolved_config.link
                 );
 
-                let download = if is_executable {
-                    self.github_download_service
-                        .download_binary(&resolved_config)
-                        .await
-                } else {
-                    self.github_download_service
-                        .download_unchecked(&resolved_config)
-                        .await
-                };
-                download.with_context(|| {
-                    format!("Failed to download and extract Github asset: {}", asset.id)
-                })?
+                // Every GitHub asset is a release binary, so it is checked whatever the message's executable flag says
+                self.github_download_service
+                    .download_binary(&resolved_config)
+                    .await
+                    .with_context(|| {
+                        format!("Failed to download and extract Github asset: {}", asset.id)
+                    })?
             }
         };
         Ok(bytes)

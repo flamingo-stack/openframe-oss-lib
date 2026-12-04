@@ -2811,6 +2811,29 @@ async fn an_unsigned_executable_asset_is_refused_and_the_old_asset_stays() {
 
 #[cfg(target_os = "macos")]
 #[tokio::test]
+async fn a_bundle_archive_carrying_more_than_the_bundle_leaves_the_running_bundle_untouched() {
+    const BUNDLE_EXECUTABLE: &str = "Test.app/Contents/MacOS/test";
+    let (file_name, archive) = release_archive(&[
+        (BUNDLE_EXECUTABLE, &agent_bytes()),
+        ("Other.app/Contents/MacOS/other", &agent_bytes()),
+    ]);
+    a_refused_download_leaves_the_running_tool_untouched(
+        "it-bundle-with-extra",
+        Installation::Service {
+            service_name: "it-no-such-service".into(),
+            executable_path: Some(BUNDLE_EXECUTABLE.into()),
+        },
+        BUNDLE_EXECUTABLE,
+        crate::test_support::mock_server_with_body(&[200], archive).await,
+        file_name,
+        GithubDownloadService::new(reqwest::Client::new(), DmgExtractor::new())
+            .without_signature_check(),
+    )
+    .await;
+}
+
+#[cfg(target_os = "macos")]
+#[tokio::test]
 async fn an_unsigned_app_bundle_update_leaves_the_running_bundle_untouched() {
     const BUNDLE_EXECUTABLE: &str = "Test.app/Contents/MacOS/test";
     let (file_name, archive) = release_archive(&[(BUNDLE_EXECUTABLE, &agent_bytes())]);
