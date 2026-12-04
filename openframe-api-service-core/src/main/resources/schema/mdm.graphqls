@@ -39,6 +39,8 @@ extend type Query {
 
     mdmProfile(id: ID!): MdmProfile
 
+    mdmProfileIncidentDefaults: MdmProfileIncidentRule!
+
     """The devices a profile goes to, with each device's status, failed first."""
     mdmProfileDevices(profileId: ID!, statuses: [MdmProfileStatus!], first: Int, after: String): MdmProfileDeviceConnection!
 
@@ -107,6 +109,15 @@ extend type Mutation {
     """Changes who the profile goes to. The payload cannot change: delete the profile and add a new one."""
     updateMdmProfile(input: UpdateMdmProfileInput!): MdmProfile!
 
+    """Sends the profile again to one assigned PC whose previous attempt failed."""
+    retryMdmProfile(profileId: ID!, machineId: String!): MdmProfileDeviceStatus!
+
+    """Saves the rules for new profiles. Existing custom profiles change only when explicitly selected here."""
+    updateMdmProfileIncidentDefaults(
+        input: MdmProfileIncidentRuleInput!
+        applyToExisting: Boolean = false
+    ): MdmProfileIncidentRule!
+
     """Takes the profile off every device it went to. Windows removes what it added; some settings keep their last
     value."""
     deleteMdmProfile(input: MutationDeleteInput!): MutationDeletePayload!
@@ -117,9 +128,13 @@ extend type Mutation {
     deleteMdmCustomCommand(input: MutationDeleteInput!): MutationDeletePayload!
 }
 
+extend type Organization {
+    """Windows PCs currently enrolled in the workspace MDM and eligible for profile assignment."""
+    windowsMdmEnrolledDeviceCount: Int
+}
+
 extend type Machine {
-    """Null for a device MDM has never managed, except Windows PCs, which always have it: their state says why one is
-    not managed."""
+    """Windows MDM details. Null for non-Windows devices or when enrollment cannot be determined."""
     mdm: DeviceMdm
 }
 
@@ -270,6 +285,7 @@ type DeviceMdmProfile {
     """The device's reason when status is FAILED."""
     detail: String
     updatedAt: Instant
+    incidentId: ID
 }
 
 enum MdmPredefinedCommand {
@@ -509,7 +525,7 @@ type MdmProfile {
     payload: String!
     """The LocURIs the payload sets, in order."""
     locUris: [String!]!
-    """Whose devices get it: ALL_ORGANIZATIONS means every organization in MDM. Never OFF."""
+    """Windows profiles in this release are assigned to selected organizations."""
     scope: MdmScope!
     """Set for SELECTED_ORGANIZATIONS, empty otherwise."""
     organizationIds: [String!]!
@@ -520,6 +536,7 @@ type MdmProfile {
     failed: Int!
     createdAt: Instant!
     createdBy: String!
+    incidentRule: MdmProfileIncidentRule!
 }
 
 """The payload must be Windows SyncML with only Replace or Add items, each with a Target LocURI and Data. It may not
@@ -529,15 +546,41 @@ input CreateMdmProfileInput {
     name: String!
     platform: MdmPlatform!
     payload: String!
-    """ALL_ORGANIZATIONS or SELECTED_ORGANIZATIONS."""
+    """Windows currently accepts SELECTED_ORGANIZATIONS."""
     scope: MdmScope!
     organizationIds: [String!]
+    incidentRule: MdmProfileIncidentRuleInput
 }
 
 input UpdateMdmProfileInput {
     id: ID!
     scope: MdmScope!
     organizationIds: [String!]
+    incidentRule: MdmProfileIncidentRuleInput
+}
+
+enum MdmProfileSeverity {
+    LOW
+    MEDIUM
+    HIGH
+    CRITICAL
+}
+
+type MdmProfileIncidentRule {
+    createIncident: Boolean!
+    severity: MdmProfileSeverity!
+    createTicket: Boolean!
+    """Null uses the workspace's Tech Required status."""
+    ticketStatusId: ID
+    ticketAssigneeId: ID
+}
+
+input MdmProfileIncidentRuleInput {
+    createIncident: Boolean!
+    severity: MdmProfileSeverity!
+    createTicket: Boolean!
+    ticketStatusId: ID
+    ticketAssigneeId: ID
 }
 
 type MdmProfileDeviceStatus {
@@ -546,6 +589,7 @@ type MdmProfileDeviceStatus {
     """The device's reason when status is FAILED."""
     detail: String
     updatedAt: Instant
+    incidentId: ID
 }
 
 type MdmProfileDeviceConnection {

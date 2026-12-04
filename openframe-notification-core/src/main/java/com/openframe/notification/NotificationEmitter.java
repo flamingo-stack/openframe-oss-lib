@@ -18,6 +18,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.Map;
 
+/** Sends typed notifications through the delivery rules for each notification type. */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -42,6 +43,13 @@ public class NotificationEmitter {
             log.error("Notification emission failed for type {} — swallowed, business flow unaffected",
                     type.name(), ex);
         }
+    }
+
+    /** Stores the notification in the caller's transaction and propagates persistence failures. */
+    public void notifyInTransaction(NotificationRequest request, String correlationId) {
+        NotificationSeed seed = request.getSeed();
+        NotificationTypeSpec<?> spec = registry.require(seed.type());
+        broadcaster.broadcastInTransaction(buildCommand(spec, seed, correlationId));
     }
 
     // The cast is the wiring check: a seed whose type() routes to a spec built for another
