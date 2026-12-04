@@ -39,6 +39,11 @@ function message(id: string, ...attachments: TicketEngagementFile[]): TicketEnga
 
 const unlinked = [message('m1', file('229452971610', null))];
 const linked = [message('m1', file('229452971610', signedUrl))];
+// Beside a file that never gets its link, so the re-reads' budget outlives the other file's link.
+const besideStuckFile = (url: string | null) => [
+  message('m0', file('stuck', null)),
+  message('m1', file('229452971610', url)),
+];
 
 const fetchMock = vi.mocked(embedAuthedFetch);
 const reply = (engagements: TicketEngagement[]) =>
@@ -191,14 +196,14 @@ describe('useTicketEngagements: a file the server could not link yet', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it('reads again for a later file without a link after an earlier one got its link', async () => {
+  it('reads again when a later read brings the file without its link once more', async () => {
     respondWith(unlinked, linked, unlinked, linked);
     const { result } = renderEngagements();
     await advance(0);
     await advance(2_000);
     expect(result.current.engagements[0]?.attachments[0]?.url).toBe(signedUrl);
 
-    await act(async () => result.current.refetch());
+    act(() => result.current.refetch());
     await advance(0);
     expect(fetchMock).toHaveBeenCalledTimes(3);
     expect(result.current.engagements[0]?.attachments[0]?.url).toBeNull();
@@ -217,7 +222,7 @@ describe('useTicketEngagements: a file the server could not link yet', () => {
     await advance(8_000);
     expect(fetchMock).toHaveBeenCalledTimes(4);
 
-    await act(async () => result.current.refetch());
+    act(() => result.current.refetch());
     await advance(0);
     expect(fetchMock).toHaveBeenCalledTimes(5);
 
@@ -233,12 +238,48 @@ describe('useTicketEngagements: a file the server could not link yet', () => {
     await advance(4_000);
     await advance(8_000);
 
-    await act(async () => result.current.refetch());
+    act(() => result.current.refetch());
     await advance(0);
     expect(fetchMock).toHaveBeenCalledTimes(5);
 
     await advance(60_000);
     expect(fetchMock).toHaveBeenCalledTimes(5);
+  });
+
+  it('starts over for a file that lost its link again after the re-reads ran out', async () => {
+    respondWith(
+      besideStuckFile(null),
+      besideStuckFile(signedUrl),
+      besideStuckFile(signedUrl),
+      besideStuckFile(signedUrl),
+      besideStuckFile(null),
+    );
+    const { result } = renderEngagements();
+    await advance(0);
+    await advance(2_000);
+    await advance(4_000);
+    await advance(8_000);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+
+    act(() => result.current.refetch());
+    await advance(0);
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+
+    await advance(2_000);
+    expect(fetchMock).toHaveBeenCalledTimes(6);
+  });
+
+  it('does not start over for a file that lost its link again during the re-reads', async () => {
+    respondWith(besideStuckFile(null), besideStuckFile(signedUrl), besideStuckFile(signedUrl), besideStuckFile(null));
+    renderEngagements();
+    await advance(0);
+    await advance(2_000);
+    await advance(4_000);
+    await advance(8_000);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+
+    await advance(60_000);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 
   it('counts only the reads the timeline keeps, not one a newer read replaced', async () => {
@@ -252,11 +293,11 @@ describe('useTicketEngagements: a file the server could not link yet', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
 
     // A stream event invalidates the ticket while the re-read is on its way: a newer read replaces it.
-    await act(async () => {
+    act(() => {
       void client.invalidateQueries({ queryKey: ['ticket-engagements'] });
     });
     expect(fetchMock).toHaveBeenCalledTimes(3);
-    await act(async () => {
+    act(() => {
       replaced(linked);
       newer(unlinked);
     });
@@ -278,7 +319,7 @@ describe('useTicketEngagements: a file the server could not link yet', () => {
     const { result } = renderEngagements(closed.client);
     await advance(0);
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    await act(async () => first(unlinked));
+    act(() => first(unlinked));
     await advance(0);
     expect(result.current.engagements[0]?.attachments[0]?.url).toBeNull();
 

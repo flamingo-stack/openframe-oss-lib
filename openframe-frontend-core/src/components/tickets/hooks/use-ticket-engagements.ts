@@ -29,33 +29,39 @@ const RELINK_DELAYS_MS = [2_000, 4_000, 8_000];
 // Kept on the query, not the component: every drawer showing the ticket shares it, and only results the query keeps
 // move it, never a read that a newer one replaced.
 interface RelinkBudget {
-  /** Files seen without a link. One not among them starts the re-reads over. */
-  files: Set<string>;
+  /** Each file seen without a link, and whether a read brought its link since. */
+  files: Map<string, boolean>;
   /** The query's result count when the re-reads last started. */
   since: number;
 }
 const relinkBudgets = new WeakMap<object, RelinkBudget>();
 
-function unlinkedFiles(engagements: readonly TicketEngagement[] | undefined): string[] {
-  return (engagements ?? []).flatMap(engagement =>
-    engagement.attachments.filter(file => !file.url).map(file => file.id),
+function unlinkedFiles(engagements: readonly TicketEngagement[] | undefined): Set<string> {
+  return new Set(
+    (engagements ?? []).flatMap(engagement => engagement.attachments.filter(file => !file.url).map(file => file.id)),
   );
 }
 
-// Failed reads count as results too, so a run of errors cannot keep the re-reads going.
+// Failed reads count as results too, so a run of errors cannot keep the re-reads going. A file starts the re-reads over
+// when it first comes without a link, and when it loses its link again after a run is over: never during a run, so a
+// file that keeps losing and getting its link cannot extend one.
 function relinkInterval(query: Query<TicketEngagement[], Error>): number | false {
   const unlinked = unlinkedFiles(query.state.data);
-  if (unlinked.length === 0) {
+  if (unlinked.size === 0) {
     relinkBudgets.delete(query);
     return false;
   }
   const results = query.state.dataUpdateCount + query.state.errorUpdateCount;
-  const budget = relinkBudgets.get(query) ?? { files: new Set<string>(), since: results };
-  if (unlinked.some(file => !budget.files.has(file))) {
-    for (const file of unlinked) budget.files.add(file);
-    budget.since = results;
-    relinkBudgets.set(query, budget);
-  }
+  const budget = relinkBudgets.get(query) ?? { files: new Map<string, boolean>(), since: results };
+  const runOver = results - budget.since > RELINK_DELAYS_MS.length;
+  const startsOver = [...unlinked].some(file => {
+    const linkedSince = budget.files.get(file);
+    return linkedSince === undefined || (runOver && linkedSince);
+  });
+  for (const file of budget.files.keys()) budget.files.set(file, !unlinked.has(file));
+  for (const file of unlinked) budget.files.set(file, false);
+  if (startsOver) budget.since = results;
+  relinkBudgets.set(query, budget);
   return RELINK_DELAYS_MS[results - budget.since] ?? false;
 }
 
