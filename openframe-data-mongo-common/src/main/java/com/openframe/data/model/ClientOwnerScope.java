@@ -1,5 +1,6 @@
 package com.openframe.data.model;
 
+import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.ticket.ClientTicketOwner;
 import com.openframe.data.document.ticket.Ticket;
 import com.openframe.data.document.ticket.TicketCreationSource;
@@ -10,6 +11,7 @@ import lombok.Getter;
 import lombok.ToString;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Set;
 
 @Getter
@@ -32,6 +34,20 @@ public class ClientOwnerScope {
         this.organizationId = organizationId;
         this.organizationAssignedAt = organizationAssignedAt;
         this.requesterAccountIds = requesterAccountIds == null ? Set.of() : Set.copyOf(requesterAccountIds);
+    }
+
+    public static ClientOwnerScope of(String machineId, Machine machine, Set<String> requesterAccountIds) {
+        if (machine == null || machine.getOrganizationId() == null) {
+            return new ClientOwnerScope(machineId, null, null, requesterAccountIds);
+        }
+        String organizationId = machine.getOrganizationId();
+        Instant organizationAssignedAt = machine.getOrganizationAssignedAt();
+        return new ClientOwnerScope(machineId, organizationId, organizationAssignedAt, requesterAccountIds);
+    }
+
+    public static Set<String> linkedAccountIdsOf(Machine machine) {
+        List<String> directoryUserIds = machine == null ? null : machine.getDirectoryUserIds();
+        return directoryUserIds == null ? Set.of() : Set.copyOf(directoryUserIds);
     }
 
     public boolean allows(Ticket ticket) {

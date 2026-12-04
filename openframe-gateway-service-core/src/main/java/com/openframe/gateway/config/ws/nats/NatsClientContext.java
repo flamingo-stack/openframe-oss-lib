@@ -3,7 +3,6 @@ package com.openframe.gateway.config.ws.nats;
 import com.openframe.gateway.config.ws.nats.jetstream.SessionConsumerRegistry;
 import com.openframe.gateway.config.ws.nats.policy.NatsSubjectPolicy;
 import lombok.Builder;
-import lombok.ToString;
 import lombok.Value;
 import reactor.util.context.ContextView;
 
@@ -23,10 +22,6 @@ public class NatsClientContext {
     NatsSubjectPolicy policy;
     SessionConsumerRegistry consumerRegistry;
     ContextView reactorContext;
-    @ToString.Exclude
-    String bearerToken;
-    @ToString.Exclude
-    String tenantNamespace;
 
     public NatsClientKind getKind() {
         return identity.getKind();

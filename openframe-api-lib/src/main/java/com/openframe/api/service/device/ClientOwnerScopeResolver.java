@@ -12,7 +12,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
-import java.time.Instant;
 import java.util.Set;
 
 import static com.openframe.api.util.AuthPrincipalUtils.isAgent;
@@ -47,19 +46,16 @@ public class ClientOwnerScopeResolver {
         if (!hasText(machineId)) {
             throw new IllegalArgumentException("machineId is required for a client owner scope");
         }
-        Set<String> accountIds = requesterAccountIdsOf(machineId);
         Machine machine = machineRepository.findByMachineId(machineId).orElse(null);
         if (machine == null || machine.getOrganizationId() == null) {
             log.debug("No current organization for machine {}; owner scope falls back to machine only", machineId);
-            return new ClientOwnerScope(machineId, null, null, accountIds);
         }
-        String organizationId = machine.getOrganizationId();
-        Instant organizationAssignedAt = machine.getOrganizationAssignedAt();
-        return new ClientOwnerScope(machineId, organizationId, organizationAssignedAt, accountIds);
+        Set<String> accountIds = requesterAccountIdsOf(machine);
+        return ClientOwnerScope.of(machineId, machine, accountIds);
     }
 
-    private Set<String> requesterAccountIdsOf(String machineId) {
+    private Set<String> requesterAccountIdsOf(Machine machine) {
         ClientRequesterAccounts accounts = requesterAccounts.getIfAvailable();
-        return accounts == null ? Set.of() : accounts.accountIdsOf(machineId);
+        return accounts == null ? Set.of() : accounts.accountIdsOf(machine);
     }
 }

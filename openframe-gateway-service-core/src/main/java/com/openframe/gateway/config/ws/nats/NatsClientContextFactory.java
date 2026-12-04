@@ -5,16 +5,11 @@ import com.openframe.gateway.config.ws.nats.jetstream.SessionConsumerRegistry;
 import com.openframe.gateway.config.ws.nats.policy.NatsSubjectPolicy;
 import com.openframe.gateway.config.ws.nats.policy.NatsSubjectPolicyFactory;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.util.context.ContextView;
 
 import java.util.List;
-
-import static com.openframe.gateway.tenant.TenantRoutingHeaders.TENANT_NS_HEADER;
-import static org.springframework.util.StringUtils.hasText;
 
 /**
  * Builds the {@link NatsClientContext} of a session once, at the upgrade. Every client logs in to
@@ -29,7 +24,6 @@ public class NatsClientContextFactory {
 
     static final String AGENT_ROLE = "AGENT";
     static final String ADMIN_ROLE = "ADMIN";
-    private static final String BEARER_PREFIX = "Bearer ";
 
     private final RequestJwtClaimsReader requestJwtClaimsReader;
     private final NatsSubjectPolicyFactory natsSubjectPolicyFactory;
@@ -41,9 +35,6 @@ public class NatsClientContextFactory {
     public NatsClientContext create(ServerWebExchange exchange, String path, String tenantId, ContextView reactorContext) {
         NatsClientIdentity identity = identityOf(exchange);
         NatsSubjectPolicy policy = natsSubjectPolicyFactory.policyFor(identity);
-        HttpHeaders headers = upgradeHeaders(exchange);
-        String bearerToken = bearerTokenOf(headers);
-        String tenantNamespace = headers.getFirst(TENANT_NS_HEADER);
         return NatsClientContext.builder()
                 .identity(identity)
                 .tenantId(tenantId)
@@ -51,27 +42,7 @@ public class NatsClientContextFactory {
                 .policy(policy)
                 .consumerRegistry(new SessionConsumerRegistry())
                 .reactorContext(reactorContext)
-                .bearerToken(bearerToken)
-                .tenantNamespace(tenantNamespace)
                 .build();
-    }
-
-    private static HttpHeaders upgradeHeaders(ServerWebExchange exchange) {
-        ServerHttpRequest request = exchange.getRequest();
-        return request == null ? HttpHeaders.EMPTY : request.getHeaders();
-    }
-
-    private static String bearerTokenOf(HttpHeaders headers) {
-        String authorization = headers.getFirst(HttpHeaders.AUTHORIZATION);
-        if (!isBearerCredential(authorization)) {
-            return null;
-        }
-        int prefixLength = BEARER_PREFIX.length();
-        return authorization.substring(prefixLength);
-    }
-
-    private static boolean isBearerCredential(String authorization) {
-        return hasText(authorization) && authorization.startsWith(BEARER_PREFIX);
     }
 
     private NatsClientIdentity identityOf(ServerWebExchange exchange) {
