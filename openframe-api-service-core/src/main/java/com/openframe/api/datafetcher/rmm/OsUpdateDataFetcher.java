@@ -13,14 +13,14 @@ import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceCounts;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceScope;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceFilterInput;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceFilters;
-import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateOnDeviceResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateFilterInput;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateFilters;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateResponse;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.SortInput;
 import com.openframe.api.mapper.OsUpdateGraphQLMapper;
-import com.openframe.api.service.rmm.osupdate.OsUpdateDeviceService;
+import com.openframe.api.service.rmm.osupdate.OsUpdateOnDeviceService;
 import com.openframe.api.service.rmm.osupdate.OsUpdateService;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceFilter;
@@ -43,7 +43,7 @@ public class OsUpdateDataFetcher {
     private static final String MACHINE_DATA_LOADER = "machineDataLoader";
 
     private final OsUpdateService osUpdateService;
-    private final OsUpdateDeviceService osUpdateDeviceService;
+    private final OsUpdateOnDeviceService osUpdateOnDeviceService;
     private final OsUpdateGraphQLMapper osUpdateGraphQLMapper;
 
     @DgsQuery
@@ -76,13 +76,13 @@ public class OsUpdateDataFetcher {
     }
 
     @DgsQuery
-    public GenericConnection<GenericEdge<OsUpdateDeviceResponse>> osUpdateDevices(
+    public GenericConnection<GenericEdge<OsUpdateOnDeviceResponse>> osUpdateDevices(
             @InputArgument String osUpdateId, @InputArgument OsUpdateDeviceFilterInput filter,
             @InputArgument SortInput sort, @InputArgument Integer first, @InputArgument String after) {
         OsUpdateDeviceFilter osUpdateDeviceFilter = osUpdateGraphQLMapper.toOsUpdateDeviceFilter(filter);
         CursorPaginationCriteria pagination = osUpdateGraphQLMapper.toCursorPaginationCriteria(first, after);
-        GenericQueryResult<OsUpdateDeviceResponse> devices =
-                osUpdateDeviceService.listDevices(osUpdateId, osUpdateDeviceFilter, sort, pagination);
+        GenericQueryResult<OsUpdateOnDeviceResponse> devices =
+                osUpdateOnDeviceService.listDevices(osUpdateId, osUpdateDeviceFilter, sort, pagination);
         return osUpdateGraphQLMapper.toDeviceConnection(devices);
     }
 
@@ -90,7 +90,7 @@ public class OsUpdateDataFetcher {
     public OsUpdateDeviceFilters osUpdateDeviceFilters(@InputArgument String osUpdateId,
                                                        @InputArgument OsUpdateDeviceFilterInput filter) {
         OsUpdateDeviceFilter osUpdateDeviceFilter = osUpdateGraphQLMapper.toOsUpdateDeviceFilter(filter);
-        return osUpdateDeviceService.getDeviceFilters(osUpdateId, osUpdateDeviceFilter);
+        return osUpdateOnDeviceService.getDeviceFilters(osUpdateId, osUpdateDeviceFilter);
     }
 
     @DgsData(parentType = "OsUpdate", field = "pendingDeviceCount")
@@ -108,9 +108,9 @@ public class OsUpdateDataFetcher {
         return loadDeviceCounts(dfe).thenApply(OsUpdateDeviceCounts::getFailedDeviceCount);
     }
 
-    @DgsData(parentType = "OsUpdateDevice", field = "machine")
+    @DgsData(parentType = "OsUpdateOnDevice", field = "machine")
     public CompletableFuture<Machine> machine(DgsDataFetchingEnvironment dfe) {
-        OsUpdateDeviceResponse device = dfe.getSource();
+        OsUpdateOnDeviceResponse device = dfe.getSource();
         DataLoader<String, Machine> machineDataLoader = dfe.getDataLoader(MACHINE_DATA_LOADER);
         return machineDataLoader.load(device.getMachineId());
     }

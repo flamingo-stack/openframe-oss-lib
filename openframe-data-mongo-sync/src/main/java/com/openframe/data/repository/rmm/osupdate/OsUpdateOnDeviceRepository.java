@@ -1,7 +1,7 @@
 package com.openframe.data.repository.rmm.osupdate;
 
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
-import com.openframe.data.document.rmm.osupdate.OsUpdateDevice;
+import com.openframe.data.document.rmm.osupdate.OsUpdateOnDevice;
 import org.springframework.data.mongodb.repository.Aggregation;
 import org.springframework.data.mongodb.repository.MongoRepository;
 import org.springframework.stereotype.Repository;
@@ -10,14 +10,14 @@ import java.util.Collection;
 import java.util.List;
 
 @Repository
-public interface OsUpdateDeviceRepository
-        extends MongoRepository<OsUpdateDevice, String>, CustomOsUpdateDeviceRepository {
+public interface OsUpdateOnDeviceRepository
+        extends MongoRepository<OsUpdateOnDevice, String>, CustomOsUpdateOnDeviceRepository {
 
-    List<OsUpdateDevice> findByTenantIdAndMachineId(String tenantId, String machineId);
+    List<OsUpdateOnDevice> findByTenantIdAndMachineId(String tenantId, String machineId);
 
     // The updates still pending on the device first, the latest reported first, then the ones only installed,
     // the latest installed first: a null sorts last in a descending order.
-    List<OsUpdateDevice> findByTenantIdAndMachineIdOrderByPendingSinceDescInstalledAtDescIdentifierAsc(
+    List<OsUpdateOnDevice> findByTenantIdAndMachineIdOrderByPendingSinceDescInstalledAtDescIdentifierAsc(
             String tenantId, String machineId);
 
     long deleteByTenantIdAndMachineId(String tenantId, String machineId);
@@ -31,14 +31,14 @@ public interface OsUpdateDeviceRepository
             "{ '$match': { 'tenantId': ?2, 'platform': ?0, 'identifier': { '$in': ?1 } } }",
             "{ '$group': { '_id': { 'identifier': '$identifier', 'status': '$status' }, 'deviceCount': { '$sum': 1 } } }",
             "{ '$project': { '_id': 0, 'identifier': '$_id.identifier', 'status': '$_id.status', 'deviceCount': 1 } }"})
-    List<OsUpdateDeviceStatusCount> countDevicesByIdentifierAndStatus(OsPlatform platform,
+    List<OsUpdateOnDeviceStatusCount> countDevicesByIdentifierAndStatus(OsPlatform platform,
                                                                      Collection<String> identifiers, String tenantId);
 
     @Aggregation(pipeline = {
             "{ '$match': { 'tenantId': ?3, 'platform': ?0, 'identifier': { '$in': ?1 }, 'organizationId': { '$in': ?2 } } }",
             "{ '$group': { '_id': { 'identifier': '$identifier', 'status': '$status' }, 'deviceCount': { '$sum': 1 } } }",
             "{ '$project': { '_id': 0, 'identifier': '$_id.identifier', 'status': '$_id.status', 'deviceCount': 1 } }"})
-    List<OsUpdateDeviceStatusCount> countDevicesByIdentifierAndStatusInOrganizations(
+    List<OsUpdateOnDeviceStatusCount> countDevicesByIdentifierAndStatusInOrganizations(
             OsPlatform platform, Collection<String> identifiers, Collection<String> organizationIds, String tenantId);
 
     @Aggregation(pipeline = {

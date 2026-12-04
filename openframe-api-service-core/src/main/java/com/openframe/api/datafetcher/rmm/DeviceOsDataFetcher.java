@@ -15,7 +15,7 @@ import com.openframe.api.mapper.DeviceOsGraphQLMapper;
 import com.openframe.api.service.rmm.osupdate.DeviceOsPendingUpdateService;
 import com.openframe.api.service.rmm.osupdate.DeviceOsStateService;
 import com.openframe.api.service.rmm.osupdate.DeviceOsUpdateHistoryService;
-import com.openframe.api.service.rmm.osupdate.OsUpdateDeviceService;
+import com.openframe.api.service.rmm.osupdate.OsUpdateOnDeviceService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 
@@ -29,7 +29,7 @@ public class DeviceOsDataFetcher {
     private final DeviceOsStateService deviceOsStateService;
     private final DeviceOsPendingUpdateService deviceOsPendingUpdateService;
     private final DeviceOsUpdateHistoryService deviceOsUpdateHistoryService;
-    private final OsUpdateDeviceService osUpdateDeviceService;
+    private final OsUpdateOnDeviceService osUpdateOnDeviceService;
     private final DeviceOsGraphQLMapper deviceOsGraphQLMapper;
 
     @DgsQuery
@@ -44,7 +44,7 @@ public class DeviceOsDataFetcher {
 
     @DgsQuery
     public List<DeviceOsUpdateResponse> deviceOsUpdates(@InputArgument String machineId) {
-        return osUpdateDeviceService.listDeviceUpdates(machineId);
+        return osUpdateOnDeviceService.listDeviceUpdates(machineId);
     }
 
     @DgsQuery

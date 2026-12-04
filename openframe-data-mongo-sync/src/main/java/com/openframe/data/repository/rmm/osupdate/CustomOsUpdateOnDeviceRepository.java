@@ -1,17 +1,17 @@
 package com.openframe.data.repository.rmm.osupdate;
 
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
-import com.openframe.data.document.rmm.osupdate.OsUpdateDevice;
+import com.openframe.data.document.rmm.osupdate.OsUpdateOnDevice;
 
 import java.util.List;
 
-public interface CustomOsUpdateDeviceRepository {
+public interface CustomOsUpdateOnDeviceRepository {
 
     // Devices that have no value in the sort field come last, whatever the direction.
-    List<OsUpdateDevice> findPage(OsUpdate osUpdate, OsUpdateDeviceFilter filter, OsUpdateSort sort, String cursor,
+    List<OsUpdateOnDevice> findPage(OsUpdate osUpdate, OsUpdateDeviceFilter filter, OsUpdateSort sort, String cursor,
                                   int limit);
 
-    String encodeCursor(OsUpdateDevice osUpdateDevice, OsUpdateSort sort);
+    String encodeCursor(OsUpdateOnDevice osUpdateOnDevice, OsUpdateSort sort);
 
     boolean isSortableField(String field);
 

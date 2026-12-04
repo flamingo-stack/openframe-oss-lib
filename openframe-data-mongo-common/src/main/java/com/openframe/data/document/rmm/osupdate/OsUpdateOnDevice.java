@@ -34,7 +34,7 @@ import java.time.Instant;
 @CompoundIndex(
         name = "tenant_organization_platform_identifier",
         def = "{'tenantId': 1, 'organizationId': 1, 'platform': 1, 'identifier': 1}")
-public class OsUpdateDevice implements TenantScoped {
+public class OsUpdateOnDevice implements TenantScoped {
 
     @Id
     private String id;
@@ -51,7 +51,7 @@ public class OsUpdateDevice implements TenantScoped {
 
     private String identifier;
 
-    private OsUpdateDeviceStatus status;
+    private OsUpdateOnDeviceStatus status;
 
     // Null = the device does not list the update as pending.
     private Instant pendingSince;

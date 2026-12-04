@@ -1,6 +1,6 @@
 package com.openframe.api.dto.rmm.osupdate;
 
-import com.openframe.data.document.rmm.osupdate.OsUpdateDeviceStatus;
+import com.openframe.data.document.rmm.osupdate.OsUpdateOnDeviceStatus;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -12,10 +12,10 @@ import java.time.Instant;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class OsUpdateDeviceResponse {
+public class OsUpdateOnDeviceResponse {
 
     private String machineId;
-    private OsUpdateDeviceStatus status;
+    private OsUpdateOnDeviceStatus status;
     private Instant pendingSince;
     private Instant installedAt;
     private Instant lastInstallFailedAt;

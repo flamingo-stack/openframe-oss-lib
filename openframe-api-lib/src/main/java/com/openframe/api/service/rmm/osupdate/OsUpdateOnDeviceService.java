@@ -3,7 +3,7 @@ package com.openframe.api.service.rmm.osupdate;
 import com.openframe.api.dto.GenericQueryResult;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceFilters;
-import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateOnDeviceResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateResponse;
 import com.openframe.api.dto.shared.CursorCodec;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
@@ -15,10 +15,10 @@ import com.openframe.api.service.shared.CursorPageAssembler;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
-import com.openframe.data.document.rmm.osupdate.OsUpdateDevice;
+import com.openframe.data.document.rmm.osupdate.OsUpdateOnDevice;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceFilter;
-import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceRepository;
-import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceStatusCount;
+import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceRepository;
+import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceStatusCount;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateSort;
 import com.openframe.data.service.TenantIdProvider;
 import lombok.RequiredArgsConstructor;
@@ -34,15 +34,15 @@ import java.util.stream.Collectors;
 
 import static org.apache.commons.lang3.StringUtils.isBlank;
 
-// WARNING: client-core has an OsUpdateDeviceService bean too; the name keeps both in one context
+// WARNING: client-core has an OsUpdateOnDeviceService bean too; the name keeps both in one context
 @Slf4j
-@Service("apiOsUpdateDeviceService")
+@Service("apiOsUpdateOnDeviceService")
 @ConditionalOnProperty(name = "openframe.rmm.os-update.enabled", havingValue = "true")
 @RequiredArgsConstructor
-public class OsUpdateDeviceService {
+public class OsUpdateOnDeviceService {
 
     private final OsUpdateService osUpdateService;
-    private final OsUpdateDeviceRepository osUpdateDeviceRepository;
+    private final OsUpdateOnDeviceRepository osUpdateOnDeviceRepository;
     private final DeviceOsStateService deviceOsStateService;
     private final DeviceOsUpdateHistoryService deviceOsUpdateHistoryService;
     private final DeviceService deviceService;
@@ -52,20 +52,20 @@ public class OsUpdateDeviceService {
 
     // The devices the update is pending on or installed on. A device that has no value in the sort field comes
     // after the ones that have it.
-    public GenericQueryResult<OsUpdateDeviceResponse> listDevices(String osUpdateId,
+    public GenericQueryResult<OsUpdateOnDeviceResponse> listDevices(String osUpdateId,
                                                                   OsUpdateDeviceFilter osUpdateDeviceFilter,
                                                                   SortInput sortInput,
                                                                   CursorPaginationCriteria pagination) {
         OsUpdate osUpdate = osUpdateService.getOsUpdate(osUpdateId);
         CursorPaginationCriteria normalizedPagination = pagination.normalize();
         OsUpdateSort osUpdateSort = toOsUpdateSort(sortInput);
-        List<OsUpdateDevice> fetchedOsUpdateDevices = osUpdateDeviceRepository.findPage(
+        List<OsUpdateOnDevice> fetchedOsUpdateOnDevices = osUpdateOnDeviceRepository.findPage(
                 osUpdate, osUpdateDeviceFilter, osUpdateSort, normalizedPagination.getCursor(),
                 normalizedPagination.getLimit() + 1);
-        Map<String, DeviceOsState> deviceOsStateByMachineId = findDeviceOsStatesByMachineId(fetchedOsUpdateDevices);
-        return cursorPageAssembler.toPage(fetchedOsUpdateDevices, normalizedPagination,
-                osUpdateDevice -> toResponse(osUpdateDevice, deviceOsStateByMachineId, osUpdateSort),
-                OsUpdateDeviceResponse::getCursor);
+        Map<String, DeviceOsState> deviceOsStateByMachineId = findDeviceOsStatesByMachineId(fetchedOsUpdateOnDevices);
+        return cursorPageAssembler.toPage(fetchedOsUpdateOnDevices, normalizedPagination,
+                osUpdateOnDevice -> toResponse(osUpdateOnDevice, deviceOsStateByMachineId, osUpdateSort),
+                OsUpdateOnDeviceResponse::getCursor);
     }
 
     // The options of the status filter count the devices of the filter without its statuses, so the dropdown
@@ -76,7 +76,7 @@ public class OsUpdateDeviceService {
         String identifier = osUpdate.getIdentifier();
         List<String> identifiers = List.of(identifier);
         List<String> organizationIds = osUpdateDeviceFilter.getOrganizationIds();
-        List<OsUpdateDeviceStatusCount> statusCounts =
+        List<OsUpdateOnDeviceStatusCount> statusCounts =
                 osUpdateService.countDevicesByStatus(platform, identifiers, organizationIds);
         long notManageableDeviceCount = deviceOsStateService.countNotManageableDevices(platform, organizationIds);
         return osUpdateResponseMapper.toOsUpdateDeviceFilters(
@@ -87,16 +87,16 @@ public class OsUpdateDeviceService {
     // Not paged: a device has its pending updates and the ones it installed within the history retention.
     public List<DeviceOsUpdateResponse> listDeviceUpdates(String machineId) {
         deviceService.verifyExists(machineId);
-        List<OsUpdateDevice> osUpdateDevices = osUpdateDeviceRepository
+        List<OsUpdateOnDevice> osUpdateOnDevices = osUpdateOnDeviceRepository
                 .findByTenantIdAndMachineIdOrderByPendingSinceDescInstalledAtDescIdentifierAsc(
                         tenantIdProvider.getTenantId(), machineId);
-        if (osUpdateDevices.isEmpty()) {
+        if (osUpdateOnDevices.isEmpty()) {
             return List.of();
         }
         // All rows of one device are of its one platform.
-        OsPlatform platform = osUpdateDevices.getFirst().getPlatform();
-        List<String> identifiers = osUpdateDevices.stream()
-                .map(OsUpdateDevice::getIdentifier)
+        OsPlatform platform = osUpdateOnDevices.getFirst().getPlatform();
+        List<String> identifiers = osUpdateOnDevices.stream()
+                .map(OsUpdateOnDevice::getIdentifier)
                 .toList();
         Map<String, OsUpdateResponse> osUpdateResponseByIdentifier =
                 osUpdateService.findOsUpdateResponsesByIdentifier(platform, identifiers);
@@ -105,52 +105,52 @@ public class OsUpdateDeviceService {
                 .toList();
         Map<String, String> historyTitleByIdentifier =
                 deviceOsUpdateHistoryService.findTitlesByIdentifier(machineId, identifiersWithoutOsUpdate);
-        return osUpdateDevices.stream()
-                .map(osUpdateDevice -> toDeviceUpdateResponse(
-                        osUpdateDevice, osUpdateResponseByIdentifier, historyTitleByIdentifier))
+        return osUpdateOnDevices.stream()
+                .map(osUpdateOnDevice -> toDeviceUpdateResponse(
+                        osUpdateOnDevice, osUpdateResponseByIdentifier, historyTitleByIdentifier))
                 .toList();
     }
 
-    private DeviceOsUpdateResponse toDeviceUpdateResponse(OsUpdateDevice osUpdateDevice,
+    private DeviceOsUpdateResponse toDeviceUpdateResponse(OsUpdateOnDevice osUpdateOnDevice,
                                                           Map<String, OsUpdateResponse> osUpdateResponseByIdentifier,
                                                           Map<String, String> historyTitleByIdentifier) {
-        String identifier = osUpdateDevice.getIdentifier();
+        String identifier = osUpdateOnDevice.getIdentifier();
         OsUpdateResponse osUpdateResponse = osUpdateResponseByIdentifier.get(identifier);
         String historyTitle = historyTitleByIdentifier.get(identifier);
-        return osUpdateResponseMapper.toDeviceUpdateResponse(osUpdateDevice, osUpdateResponse, historyTitle);
+        return osUpdateResponseMapper.toDeviceUpdateResponse(osUpdateOnDevice, osUpdateResponse, historyTitle);
     }
 
     private OsUpdateSort toOsUpdateSort(SortInput sortInput) {
         if (sortInput == null || isBlank(sortInput.getField())) {
-            return osUpdateDeviceRepository.getDefaultSort();
+            return osUpdateOnDeviceRepository.getDefaultSort();
         }
         String field = sortInput.getField().trim();
-        if (!osUpdateDeviceRepository.isSortableField(field)) {
+        if (!osUpdateOnDeviceRepository.isSortableField(field)) {
             log.warn("Invalid sort field requested for the devices of an OS update: {}, using default", field);
-            return osUpdateDeviceRepository.getDefaultSort();
+            return osUpdateOnDeviceRepository.getDefaultSort();
         }
         boolean ascending = sortInput.getDirection() == SortDirection.ASC;
         return new OsUpdateSort(field, ascending);
     }
 
-    private Map<String, DeviceOsState> findDeviceOsStatesByMachineId(List<OsUpdateDevice> osUpdateDevices) {
-        if (osUpdateDevices.isEmpty()) {
+    private Map<String, DeviceOsState> findDeviceOsStatesByMachineId(List<OsUpdateOnDevice> osUpdateOnDevices) {
+        if (osUpdateOnDevices.isEmpty()) {
             return Map.of();
         }
-        List<String> machineIds = osUpdateDevices.stream()
-                .map(OsUpdateDevice::getMachineId)
+        List<String> machineIds = osUpdateOnDevices.stream()
+                .map(OsUpdateOnDevice::getMachineId)
                 .toList();
         List<DeviceOsState> deviceOsStates = deviceOsStateService.listDeviceOsStates(machineIds);
         return deviceOsStates.stream()
                 .collect(Collectors.toMap(DeviceOsState::getMachineId, Function.identity()));
     }
 
-    private OsUpdateDeviceResponse toResponse(OsUpdateDevice osUpdateDevice,
+    private OsUpdateOnDeviceResponse toResponse(OsUpdateOnDevice osUpdateOnDevice,
                                               Map<String, DeviceOsState> deviceOsStateByMachineId,
                                               OsUpdateSort osUpdateSort) {
-        DeviceOsState deviceOsState = deviceOsStateByMachineId.get(osUpdateDevice.getMachineId());
+        DeviceOsState deviceOsState = deviceOsStateByMachineId.get(osUpdateOnDevice.getMachineId());
         Instant lastScanAt = deviceOsState == null ? null : deviceOsState.getLastScanAt();
-        String rawCursor = osUpdateDeviceRepository.encodeCursor(osUpdateDevice, osUpdateSort);
-        return osUpdateResponseMapper.toDeviceResponse(osUpdateDevice, lastScanAt, CursorCodec.encode(rawCursor));
+        String rawCursor = osUpdateOnDeviceRepository.encodeCursor(osUpdateOnDevice, osUpdateSort);
+        return osUpdateResponseMapper.toDeviceResponse(osUpdateOnDevice, lastScanAt, CursorCodec.encode(rawCursor));
     }
 }

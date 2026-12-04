@@ -1,6 +1,6 @@
 package com.openframe.api.dto.rmm.osupdate;
 
-import com.openframe.data.document.rmm.osupdate.OsUpdateDeviceStatus;
+import com.openframe.data.document.rmm.osupdate.OsUpdateOnDeviceStatus;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -19,7 +19,7 @@ public class DeviceOsUpdateResponse {
     private OsUpdateResponse osUpdate;
     // Of osUpdate, else as the install history of the device names it. Null = neither names it.
     private String title;
-    private OsUpdateDeviceStatus status;
+    private OsUpdateOnDeviceStatus status;
     private Instant pendingSince;
     private Instant installedAt;
     private Instant lastInstallFailedAt;

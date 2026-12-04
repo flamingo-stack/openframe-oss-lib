@@ -13,7 +13,7 @@ import com.openframe.api.mapper.DeviceOsGraphQLMapper;
 import com.openframe.api.service.rmm.osupdate.DeviceOsPendingUpdateService;
 import com.openframe.api.service.rmm.osupdate.DeviceOsStateService;
 import com.openframe.api.service.rmm.osupdate.DeviceOsUpdateHistoryService;
-import com.openframe.api.service.rmm.osupdate.OsUpdateDeviceService;
+import com.openframe.api.service.rmm.osupdate.OsUpdateOnDeviceService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -36,7 +36,7 @@ class DeviceOsDataFetcherTest {
     @Mock private DeviceOsStateService deviceOsStateService;
     @Mock private DeviceOsPendingUpdateService deviceOsPendingUpdateService;
     @Mock private DeviceOsUpdateHistoryService deviceOsUpdateHistoryService;
-    @Mock private OsUpdateDeviceService osUpdateDeviceService;
+    @Mock private OsUpdateOnDeviceService osUpdateOnDeviceService;
     @Mock private DeviceOsGraphQLMapper deviceOsGraphQLMapper;
 
     @InjectMocks private DeviceOsDataFetcher dataFetcher;
@@ -148,7 +148,7 @@ class DeviceOsDataFetcherTest {
         List<DeviceOsUpdateResponse> deviceUpdates = List.of(
                 DeviceOsUpdateResponse.builder().identifier("kb-1").build(),
                 DeviceOsUpdateResponse.builder().identifier("kb-2").build());
-        when(osUpdateDeviceService.listDeviceUpdates(MACHINE_ID)).thenReturn(deviceUpdates);
+        when(osUpdateOnDeviceService.listDeviceUpdates(MACHINE_ID)).thenReturn(deviceUpdates);
 
         // execution
         List<DeviceOsUpdateResponse> found = dataFetcher.deviceOsUpdates(MACHINE_ID);
@@ -160,7 +160,7 @@ class DeviceOsDataFetcherTest {
     @Test
     void deviceOsUpdates_unknownDevice_deviceNotFoundPassedOn() {
         // setup
-        when(osUpdateDeviceService.listDeviceUpdates(MACHINE_ID))
+        when(osUpdateOnDeviceService.listDeviceUpdates(MACHINE_ID))
                 .thenThrow(new DeviceNotFoundException(NOT_FOUND));
 
         // execution
