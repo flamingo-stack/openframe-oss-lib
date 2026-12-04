@@ -82,6 +82,8 @@ public class SoftwareScheduleService {
         validateTiming(input.getStartAt(), input.getRepeat());
         SoftwareBundleService.rejectAdopt(input.getAction());
         List<SoftwareSchedulePackage> packages = toPackages(input.getPackages());
+        List<PackageManagerType> managers = managersOf(packages);
+        packageManagerAvailability.requireEnabled(managers);
 
         SoftwareSchedule entity = SoftwareSchedule.builder()
                 .tenantId(tenantId)
@@ -125,6 +127,8 @@ public class SoftwareScheduleService {
         validateTiming(input.getStartAt(), input.getRepeat());
         SoftwareBundleService.rejectAdopt(input.getAction());
         List<SoftwareSchedulePackage> packages = toPackages(input.getPackages());
+        List<PackageManagerType> managers = managersOf(packages);
+        packageManagerAvailability.requireEnabled(managers);
         return withDeviceAssignments(input.getMachineIds(), () -> updateSchedule(tenantId, input, updatedBy, timeReference, packages));
     }
 

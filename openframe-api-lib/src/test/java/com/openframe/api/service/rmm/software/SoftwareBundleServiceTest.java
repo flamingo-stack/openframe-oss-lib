@@ -14,6 +14,7 @@ import com.openframe.api.dto.rmm.software.SubmitSoftwareBundleInput;
 import com.openframe.api.dto.rmm.software.TurnOnSoftwareAutoUpdateInput;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.core.exception.ConflictException;
+import com.openframe.data.config.PackageManagerProperties;
 import com.openframe.data.document.packagesearch.BrewPackageType;
 import com.openframe.data.document.packagesearch.PackageCatalogEntry;
 import com.openframe.data.document.packagesearch.PackageManagerType;
@@ -29,6 +30,7 @@ import com.openframe.data.document.rmm.software.SoftwareBundleMode;
 import com.openframe.data.document.rmm.software.SoftwareBundlePackage;
 import com.openframe.data.document.rmm.software.SoftwareBundleStatus;
 import com.openframe.data.document.rmm.software.SoftwareExecutionId;
+import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.rmm.SoftwareActionResultRepository;
 import com.openframe.data.repository.rmm.SoftwareBundleOnlineDispatchRepository;
 import com.openframe.data.repository.rmm.SoftwareBundleRepository;
@@ -83,6 +85,9 @@ class SoftwareBundleServiceTest {
             .mode(PackageUpdateMode.WAIT).deadlineSeconds(3600L).countdownSeconds(120).build();
     private static final PackageCatalogEntry WINGET_CHROME = PackageCatalogEntry.builder()
             .manager(PackageManagerType.WINGET).packageId("Google.Chrome").build();
+    private static final PackageCatalogEntry CHOCO_SEVEN_ZIP = PackageCatalogEntry.builder()
+            .manager(PackageManagerType.CHOCO).packageId("7zip").build();
+    private static final String CHOCO_DISABLED = "Package manager is disabled: CHOCO";
     private static final Instant NIGHTLY_START = Instant.parse("2026-09-15T02:00:00Z");
 
     @Mock private SoftwareBundleRepository bundleRepository;
@@ -94,6 +99,7 @@ class SoftwareBundleServiceTest {
     @Mock private PackageManagerAvailability packageManagerAvailability;
     @Mock private SoftwareInventoryService softwareInventoryService;
     @Mock private PackageCatalogVersions packageCatalogVersions;
+    @Mock private MachineRepository machineRepository;
 
     @Captor private ArgumentCaptor<SoftwareBundle> softwareBundleCaptor;
     @Captor private ArgumentCaptor<List<SoftwareActionResult>> softwareActionResultsCaptor;
@@ -704,6 +710,167 @@ class SoftwareBundleServiceTest {
                 .turnOnAutoUpdate(anyString(), anyList(), any(PackageUpdateSettings.class), anyString());
         verify(bundleRepository, never()).save(any());
         assertThat(draft.getStatus()).isEqualTo(SoftwareBundleStatus.PENDING);
+    }
+
+    @Test
+    void submit_chocoPackageWhileChocoIsDisabled_badRequestAndNothingSaved() {
+        // setup
+        stubPendingBundle(List.of("m-win"));
+        SoftwareBundleService chocoDisabled = serviceWithChoco(false);
+        SubmitSoftwareBundleInput input = submitInput(windowsPkg(PackageManagerType.WINGET, "Google.Chrome"),
+                windowsPkg(PackageManagerType.CHOCO, "7zip"));
+
+        // execution
+        BadRequestException refused = assertThrows(BadRequestException.class, () -> chocoDisabled.submit(input, USER));
+
+        // verifications
+        assertThat(refused.getMessage()).isEqualTo(CHOCO_DISABLED);
+        verify(bundleRepository, never()).save(any(SoftwareBundle.class));
+        verifyNoInteractions(onlineDispatchRepository, softwareActionResultRepository, softwareScheduleService);
+    }
+
+    @Test
+    void submit_scheduledChocoPackageWhileChocoIsDisabled_badRequestAndNoScheduleCreated() {
+        // setup
+        stubPendingBundle(List.of("m-win"));
+        SoftwareBundleService chocoDisabled = serviceWithChoco(false);
+        SoftwareBundleScheduleInput schedule = new SoftwareBundleScheduleInput();
+        schedule.setStartAt(NIGHTLY_START);
+        SubmitSoftwareBundleInput input = submitInput(windowsPkg(PackageManagerType.CHOCO, "7zip"));
+        input.setSchedule(schedule);
+
+        // execution
+        BadRequestException refused = assertThrows(BadRequestException.class, () -> chocoDisabled.submit(input, USER));
+
+        // verifications
+        assertThat(refused.getMessage()).isEqualTo(CHOCO_DISABLED);
+        verify(bundleRepository, never()).save(any(SoftwareBundle.class));
+        verifyNoInteractions(onlineDispatchRepository, softwareActionResultRepository, softwareScheduleService);
+    }
+
+    @Test
+    void submit_chocoPackageWhileChocoIsEnabled_actionStored() {
+        // setup
+        stubPendingBundle(List.of("m-win"));
+        SoftwareBundleService chocoEnabled = serviceWithChoco(true);
+        SubmitSoftwareBundleInput input = submitInput(windowsPkg(PackageManagerType.CHOCO, "7zip"));
+
+        // execution
+        SoftwareBundleResponse response = chocoEnabled.submit(input, USER);
+
+        // verifications
+        assertThat(response.getStatus()).isEqualTo(SoftwareBundleStatus.COMPLETED);
+        verify(softwareActionResultRepository).saveAll(softwareActionResultsCaptor.capture());
+        assertThat(softwareActionResultsCaptor.getValue())
+                .extracting(SoftwareActionResult::getPackageManager, SoftwareActionResult::getPackageName)
+                .containsExactly(tuple(PackageManagerType.CHOCO, "7zip"));
+    }
+
+    @Test
+    void submit_brewAndWingetPackagesWhileChocoIsDisabled_actionsStored() {
+        // setup
+        stubPendingBundle(List.of("m1"));
+        SoftwareBundleService chocoDisabled = serviceWithChoco(false);
+        SubmitSoftwareBundleInput input = submitInput(brewPkg("slack"),
+                windowsPkg(PackageManagerType.WINGET, "Google.Chrome"));
+
+        // execution
+        SoftwareBundleResponse response = chocoDisabled.submit(input, USER);
+
+        // verifications
+        assertThat(response.getStatus()).isEqualTo(SoftwareBundleStatus.COMPLETED);
+        verify(softwareActionResultRepository).saveAll(softwareActionResultsCaptor.capture());
+        assertThat(softwareActionResultsCaptor.getValue())
+                .extracting(SoftwareActionResult::getPackageManager, SoftwareActionResult::getPackageName)
+                .containsExactly(tuple(PackageManagerType.BREW, "slack"),
+                        tuple(PackageManagerType.WINGET, "Google.Chrome"));
+    }
+
+    @Test
+    void turnOnAutoUpdate_softwareManagedByChocoWhileChocoIsDisabled_badRequestAndNothingTurnedOn() {
+        // setup
+        SoftwareBundle draft = pending(null, null, List.of("m-win"));
+        when(bundleRepository.findByTenantIdAndId(TENANT, BUNDLE_ID)).thenReturn(Optional.of(draft));
+        when(softwareInventoryService.getManagingPackage("title-7")).thenReturn(CHOCO_SEVEN_ZIP);
+        SoftwareBundleService chocoDisabled = serviceWithChoco(false);
+        TurnOnSoftwareAutoUpdateInput input = turnOnInput();
+
+        // execution
+        BadRequestException refused =
+                assertThrows(BadRequestException.class, () -> chocoDisabled.turnOnAutoUpdate(input, USER));
+
+        // verifications
+        assertThat(refused.getMessage()).isEqualTo(CHOCO_DISABLED);
+        verify(softwareInventoryService, never())
+                .turnOnAutoUpdate(anyString(), anyList(), any(PackageUpdateSettings.class), anyString());
+        verify(bundleRepository, never()).save(any(SoftwareBundle.class));
+        assertThat(draft.getStatus()).isEqualTo(SoftwareBundleStatus.PENDING);
+    }
+
+    @Test
+    void turnOnAutoUpdate_softwareManagedByChocoWhileChocoIsEnabled_turnedOn() {
+        // setup
+        SoftwareBundle draft = pending(null, null, List.of("m-win"));
+        when(bundleRepository.findByTenantIdAndId(TENANT, BUNDLE_ID)).thenReturn(Optional.of(draft));
+        when(softwareInventoryService.getManagingPackage("title-7")).thenReturn(CHOCO_SEVEN_ZIP);
+        SoftwareResponse sevenZip = SoftwareResponse.builder().id("title-7").name("7-Zip").build();
+        SoftwareInventoryService.AutoUpdateDevicesChanged changed =
+                new SoftwareInventoryService.AutoUpdateDevicesChanged(sevenZip, List.of("m-win"), List.of());
+        when(softwareInventoryService.turnOnAutoUpdate("title-7", List.of("m-win"), AUTO_UPDATE_SETTINGS, USER))
+                .thenReturn(changed);
+        SoftwareBundleService chocoEnabled = serviceWithChoco(true);
+        TurnOnSoftwareAutoUpdateInput input = turnOnInput();
+
+        // execution
+        SoftwareResponse result = chocoEnabled.turnOnAutoUpdate(input, USER);
+
+        // verifications
+        assertThat(result).isSameAs(sevenZip);
+        assertThat(draft.getStatus()).isEqualTo(SoftwareBundleStatus.COMPLETED);
+    }
+
+    @Test
+    void turnOnAutoUpdate_softwareManagedByWingetWhileChocoIsDisabled_turnedOn() {
+        // setup
+        SoftwareBundle draft = pending(null, null, List.of("m-win"));
+        when(bundleRepository.findByTenantIdAndId(TENANT, BUNDLE_ID)).thenReturn(Optional.of(draft));
+        when(softwareInventoryService.getManagingPackage("title-7")).thenReturn(WINGET_CHROME);
+        SoftwareResponse chrome = SoftwareResponse.builder().id("title-7").name("Chrome").build();
+        SoftwareInventoryService.AutoUpdateDevicesChanged changed =
+                new SoftwareInventoryService.AutoUpdateDevicesChanged(chrome, List.of("m-win"), List.of());
+        when(softwareInventoryService.turnOnAutoUpdate("title-7", List.of("m-win"), AUTO_UPDATE_SETTINGS, USER))
+                .thenReturn(changed);
+        SoftwareBundleService chocoDisabled = serviceWithChoco(false);
+        TurnOnSoftwareAutoUpdateInput input = turnOnInput();
+
+        // execution
+        SoftwareResponse result = chocoDisabled.turnOnAutoUpdate(input, USER);
+
+        // verifications
+        assertThat(result).isSameAs(chrome);
+        assertThat(draft.getStatus()).isEqualTo(SoftwareBundleStatus.COMPLETED);
+    }
+
+    private SoftwareBundleService serviceWithChoco(boolean chocoEnabled) {
+        PackageManagerProperties properties = new PackageManagerProperties();
+        properties.setChocoEnabled(chocoEnabled);
+        PackageManagerAvailability availability =
+                new PackageManagerAvailability(properties, machineRepository, tenantIdProvider);
+        SoftwareBundleService bundleService = new SoftwareBundleService(bundleRepository, onlineDispatchRepository,
+                softwareScheduleService, softwareActionResultRepository, machinePlatformResolver, tenantIdProvider,
+                availability, new SoftwarePackageSelectionResolver(softwareInventoryService), softwareInventoryService,
+                packageCatalogVersions, auditedMethodRunner);
+        ReflectionTestUtils.setField(bundleService, "pendingTtl", Duration.ofHours(1));
+        ReflectionTestUtils.setField(bundleService, "scheduleReconnectWindowSeconds", RECONNECT_WINDOW);
+        return bundleService;
+    }
+
+    private static SoftwarePackageInput windowsPkg(PackageManagerType manager, String name) {
+        SoftwarePackageInput p = new SoftwarePackageInput();
+        p.setPackageManager(manager);
+        p.setPackageName(name);
+        p.setVersion("1.2.3");
+        return p;
     }
 
     private static TurnOnSoftwareAutoUpdateInput turnOnInput() {
