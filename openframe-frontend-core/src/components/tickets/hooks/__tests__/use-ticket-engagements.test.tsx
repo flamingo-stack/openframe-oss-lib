@@ -540,6 +540,37 @@ describe('useTicketEngagements: a file the server could not link yet', () => {
     expect(result.current.engagements[0]?.attachments[0]?.url).toBe(signedUrl);
   });
 
+  it('sends one run of re-reads for two drawers open on the ticket together', async () => {
+    respondWith(unlinked);
+    const first = renderEngagements();
+    renderEngagements(first.client);
+    await advance(0);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    await advance(2_000);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await advance(4_000);
+    await advance(8_000);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    await advance(60_000);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  it('keeps the run going for the drawer left open when the other one closes', async () => {
+    respondWith(unlinked);
+    const first = renderEngagements();
+    renderEngagements(first.client);
+    await advance(0);
+    await advance(2_000);
+    first.unmount();
+
+    await advance(4_000);
+    await advance(8_000);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    await advance(60_000);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
   it('starts over for a drawer opened after the last one closed', async () => {
     respondWith(unlinked);
     const closed = renderEngagements();
