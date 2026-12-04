@@ -497,6 +497,25 @@ class AccessChangeEventDeserializerTest {
         assertThat(details.path("reason").asString()).isEqualTo("HAND");
     }
 
+    @Test
+    void deserialize_accountLinkedByATechnician_lineSaysByATechnician() {
+        // setup
+        ObjectNode linked = technicianChange("DIRECTORY_ACCOUNT_LINKED")
+                .put("system", "MICROSOFT_365")
+                .put("evidence", "TECHNICIAN_DECISION")
+                .put("signInName", SIGN_IN_NAME);
+        CommonDebeziumMessage message = message(linked);
+
+        // execution
+        DeserializedDebeziumMessage result = deserializer.deserialize(message, MessageType.ACCESS_CHANGE_EVENT);
+
+        // verifications
+        assertThat(result)
+                .returns(UnifiedEventType.IDENTITY_ACCOUNT_LINKED, DeserializedDebeziumMessage::getUnifiedEventType)
+                .returns("Linked Microsoft 365 account to Rhea Patel (by a technician)",
+                        DeserializedDebeziumMessage::getMessage);
+    }
+
     private ObjectNode technicianChange(String action) {
         return mapper.createObjectNode()
                 .put("accessChangeId", ACCESS_CHANGE_ID)
