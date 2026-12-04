@@ -14,12 +14,50 @@
  * guessing ticket ids.
  */
 
-import { useQuery } from '@tanstack/react-query';
+import { type Query, useQuery } from '@tanstack/react-query';
 import { useRequiredChatRuntime } from '../../../contexts/chat-runtime-context';
 import { embedAuthedFetch } from '../../../utils/embed-authed-fetch';
 import { useChatIdentity } from '../../chat/hooks/use-chat-identity';
 
 const LIST_ENGAGEMENTS_ENDPOINT = '/api/chat/agent/list-engagements';
+// The hub signs a ticket's files on each read, under a short budget, and keeps no link it failed to sign. A file it
+// could not sign in time comes without a link, and the drawer can neither show nor download it. Nothing else reads the
+// timeline again while the drawer is open, so such a read is followed by a few more, each after a longer wait. A file
+// that never gets a link costs those three reads each time the drawer opens.
+const RELINK_DELAYS_MS = [2_000, 4_000, 8_000];
+
+// Kept on the query, not the component: every drawer showing the ticket shares it, and only results the query keeps
+// move it, never a read that a newer one replaced.
+interface RelinkBudget {
+  /** Files seen without a link. One not among them starts the re-reads over. */
+  files: Set<string>;
+  /** The query's result count when the re-reads last started. */
+  since: number;
+}
+const relinkBudgets = new WeakMap<object, RelinkBudget>();
+
+function unlinkedFiles(engagements: readonly TicketEngagement[] | undefined): string[] {
+  return (engagements ?? []).flatMap(engagement =>
+    engagement.attachments.filter(file => !file.url).map(file => file.id),
+  );
+}
+
+// Failed reads count as results too, so a run of errors cannot keep the re-reads going.
+function relinkInterval(query: Query<TicketEngagement[], Error>): number | false {
+  const unlinked = unlinkedFiles(query.state.data);
+  if (unlinked.length === 0) {
+    relinkBudgets.delete(query);
+    return false;
+  }
+  const results = query.state.dataUpdateCount + query.state.errorUpdateCount;
+  const budget = relinkBudgets.get(query) ?? { files: new Set<string>(), since: results };
+  if (unlinked.some(file => !budget.files.has(file))) {
+    for (const file of unlinked) budget.files.add(file);
+    budget.since = results;
+    relinkBudgets.set(query, budget);
+  }
+  return RELINK_DELAYS_MS[results - budget.since] ?? false;
+}
 
 export interface TicketEngagementFile {
   id: string;
@@ -105,7 +143,9 @@ export function useTicketEngagements(
     // NO interval polling (deleted 2026-08): new agent replies arrive via
     // `TicketLiveProvider`'s stream-driven invalidation of
     // `['ticket-engagements', id]`; focus/mount refetch is the no-stream
-    // fallback.
+    // fallback. The one timer left is the bounded re-read of a file that
+    // came without its link.
+    refetchInterval: relinkInterval,
     queryFn: async (): Promise<TicketEngagement[]> => {
       const response = await embedAuthedFetch(listEngagementsEndpoint, {
         method: 'POST',

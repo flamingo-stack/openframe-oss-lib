@@ -1,0 +1,289 @@
+import { notifyManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, renderHook } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../../../../utils/embed-authed-fetch', async importOriginal => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  embedAuthedFetch: vi.fn(),
+}));
+vi.mock('../../../../contexts/chat-runtime-context', async importOriginal => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  useRequiredChatRuntime: () => ({ endpoints: {} }),
+}));
+vi.mock('../../../chat/hooks/use-chat-identity', () => ({
+  useChatIdentity: () => ({ authTier: 'session', isLoading: false, user: { email: 'customer@example.com' } }),
+}));
+import { embedAuthedFetch } from '../../../../utils/embed-authed-fetch';
+import { type TicketEngagement, type TicketEngagementFile, useTicketEngagements } from '../use-ticket-engagements';
+
+const signedUrl = 'https://1.cdnp1.hubspotusercontent-na1.net/hubfs/1/screen.png?Expires=1&Signature=s';
+
+function file(id: string, url: string | null): TicketEngagementFile {
+  return { id, name: `${id}.png`, url, mime: url ? 'image/png' : null, size: null };
+}
+
+function message(id: string, ...attachments: TicketEngagementFile[]): TicketEngagement {
+  return {
+    id,
+    body: 'Here is the screenshot',
+    authorId: null,
+    authorRole: 'customer',
+    authorName: null,
+    authorEmail: 'customer@example.com',
+    authorAvatarUrl: null,
+    createdAt: '2026-12-04T12:54:49Z',
+    attachments,
+  };
+}
+
+const unlinked = [message('m1', file('229452971610', null))];
+const linked = [message('m1', file('229452971610', signedUrl))];
+
+const fetchMock = vi.mocked(embedAuthedFetch);
+const reply = (engagements: TicketEngagement[]) =>
+  ({ ok: true, json: () => Promise.resolve({ engagements }) }) as unknown as Response;
+
+function respondWith(...reads: TicketEngagement[][]) {
+  for (const engagements of reads) fetchMock.mockResolvedValueOnce(reply(engagements));
+  fetchMock.mockResolvedValue(reply(reads[reads.length - 1] ?? []));
+}
+
+// Queues a read that answers only when the returned function is called.
+function heldRead() {
+  let answer!: (engagements: TicketEngagement[]) => void;
+  const response = new Promise<Response>(resolve => {
+    answer = engagements => resolve(reply(engagements));
+  });
+  fetchMock.mockImplementationOnce(() => response);
+  return answer;
+}
+
+function renderEngagements(client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
+  const rendered = renderHook(() => useTicketEngagements('52119670862'), {
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    ),
+  });
+  return { ...rendered, client };
+}
+
+// Runs the timers due within `ms`, then lets the reads they started reach the hook.
+const advance = (ms: number) =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+    await vi.advanceTimersByTimeAsync(0);
+  });
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  // react-query hands results to the hook on a `setTimeout(0)`, which fake timers run only once a millisecond has
+  // passed: a microtask keeps every read's result at the time the read finished.
+  notifyManager.setScheduler(queueMicrotask);
+  fetchMock.mockReset();
+});
+
+afterEach(() => {
+  notifyManager.setScheduler(callback => setTimeout(callback, 0));
+  vi.useRealTimers();
+});
+
+describe('useTicketEngagements: a file the server could not link yet', () => {
+  it('reads the timeline again and shows the link the next read brings', async () => {
+    respondWith(unlinked, linked);
+    const { result } = renderEngagements();
+    await advance(0);
+    expect(result.current.engagements[0]?.attachments[0]?.url).toBeNull();
+
+    await advance(2_000);
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(result.current.engagements[0]?.attachments[0]?.url).toBe(signedUrl);
+  });
+
+  it('stops after three more reads when the link never comes', async () => {
+    respondWith(unlinked);
+    renderEngagements();
+    await advance(0);
+
+    await advance(2_000);
+    await advance(4_000);
+    await advance(8_000);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+
+    await advance(60_000);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  it('waits longer before each further read', async () => {
+    respondWith(unlinked);
+    renderEngagements();
+    await advance(0);
+
+    await advance(1_999);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await advance(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await advance(3_999);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await advance(1);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    await advance(7_999);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    await advance(1);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  it('does not read again when every file has its link', async () => {
+    respondWith([message('m0'), ...linked]);
+    renderEngagements();
+    await advance(0);
+
+    await advance(60_000);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads again when one file among several messages has no link', async () => {
+    respondWith(
+      [message('m0'), message('m1', file('f1', signedUrl)), message('m2', file('f2', null))],
+      [message('m0'), message('m1', file('f1', signedUrl)), message('m2', file('f2', signedUrl))],
+    );
+    renderEngagements();
+    await advance(0);
+
+    await advance(2_000);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await advance(60_000);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads again when one of a message’s files has no link', async () => {
+    respondWith([message('m1', file('f1', signedUrl), file('f2', null))]);
+    renderEngagements();
+    await advance(0);
+
+    await advance(2_000);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('stops when the reads after a file without a link keep failing', async () => {
+    respondWith(unlinked);
+    fetchMock.mockRejectedValue(new Error('network down'));
+    const { result } = renderEngagements();
+    await advance(0);
+
+    await advance(2_000);
+    await advance(4_000);
+    await advance(8_000);
+    await advance(60_000);
+
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(result.current.engagements[0]?.attachments[0]?.url).toBeNull();
+  });
+
+  it('does not read again after a failed read that brought no timeline', async () => {
+    fetchMock.mockRejectedValue(new Error('network down'));
+    const { result } = renderEngagements();
+    await advance(0);
+    expect(result.current.error).not.toBeNull();
+
+    await advance(60_000);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads again for a later file without a link after an earlier one got its link', async () => {
+    respondWith(unlinked, linked, unlinked, linked);
+    const { result } = renderEngagements();
+    await advance(0);
+    await advance(2_000);
+    expect(result.current.engagements[0]?.attachments[0]?.url).toBe(signedUrl);
+
+    await act(async () => result.current.refetch());
+    await advance(0);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(result.current.engagements[0]?.attachments[0]?.url).toBeNull();
+
+    await advance(2_000);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(result.current.engagements[0]?.attachments[0]?.url).toBe(signedUrl);
+  });
+
+  it('starts over for a new file without a link after the re-reads ran out', async () => {
+    respondWith(unlinked, unlinked, unlinked, unlinked, [...unlinked, message('m2', file('f2', null))]);
+    const { result } = renderEngagements();
+    await advance(0);
+    await advance(2_000);
+    await advance(4_000);
+    await advance(8_000);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+
+    await act(async () => result.current.refetch());
+    await advance(0);
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+
+    await advance(2_000);
+    expect(fetchMock).toHaveBeenCalledTimes(6);
+  });
+
+  it('does not start over when a later read brings the same file without a link', async () => {
+    respondWith(unlinked);
+    const { result } = renderEngagements();
+    await advance(0);
+    await advance(2_000);
+    await advance(4_000);
+    await advance(8_000);
+
+    await act(async () => result.current.refetch());
+    await advance(0);
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+
+    await advance(60_000);
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+  });
+
+  it('counts only the reads the timeline keeps, not one a newer read replaced', async () => {
+    fetchMock.mockResolvedValueOnce(reply(unlinked));
+    const replaced = heldRead();
+    const newer = heldRead();
+    fetchMock.mockResolvedValue(reply(linked));
+    const { result, client } = renderEngagements();
+    await advance(0);
+    await advance(2_000);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    // A stream event invalidates the ticket while the re-read is on its way: a newer read replaces it.
+    await act(async () => {
+      void client.invalidateQueries({ queryKey: ['ticket-engagements'] });
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    await act(async () => {
+      replaced(linked);
+      newer(unlinked);
+    });
+    await advance(0);
+    expect(result.current.engagements[0]?.attachments[0]?.url).toBeNull();
+
+    await advance(4_000);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(result.current.engagements[0]?.attachments[0]?.url).toBe(signedUrl);
+  });
+
+  it('keeps reading again for a drawer reopened while the first read was on its way', async () => {
+    const first = heldRead();
+    fetchMock.mockResolvedValue(reply(linked));
+    const closed = renderEngagements();
+    await advance(0);
+    closed.unmount();
+
+    const { result } = renderEngagements(closed.client);
+    await advance(0);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await act(async () => first(unlinked));
+    await advance(0);
+    expect(result.current.engagements[0]?.attachments[0]?.url).toBeNull();
+
+    await advance(2_000);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(result.current.engagements[0]?.attachments[0]?.url).toBe(signedUrl);
+  });
+});
