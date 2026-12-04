@@ -225,6 +225,12 @@ type DeviceOsState {
     osUpdateAuthorization: OsUpdateAuthorization
     lastOsInstall: LastOsInstall
 
+    """End of support of the device's Windows version for its edition, the same date as
+    `OsVersionDevice.endOfSupportAt`. Null = not a Windows device, endoflife.date is off or cannot be read, or has
+    no date for the edition of this version."""
+    endOfSupportAt: Date
+    supportEnded: Boolean
+
     """When the agent built the report."""
     reportedAt: Instant
     receivedAt: Instant!

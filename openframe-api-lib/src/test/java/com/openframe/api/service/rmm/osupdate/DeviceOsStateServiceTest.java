@@ -6,6 +6,7 @@ import com.openframe.api.dto.rmm.osupdate.DeviceOsStateResponse;
 import com.openframe.api.exception.DeviceNotFoundException;
 import com.openframe.api.mapper.DeviceOsResponseMapper;
 import com.openframe.api.service.device.DeviceService;
+import com.openframe.api.service.rmm.osupdate.release.WindowsRelease;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsUpdateManageability;
 import com.openframe.data.document.rmm.osupdate.OsUpdateManageabilityState;
@@ -21,12 +22,15 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -40,19 +44,23 @@ class DeviceOsStateServiceTest {
 
     @Mock private DeviceOsStateRepository deviceOsStateRepository;
     @Mock private DeviceService deviceService;
+    @Mock private OsVersionService osVersionService;
     @Mock private DeviceOsResponseMapper deviceOsResponseMapper;
     @Mock private TenantIdProvider tenantIdProvider;
 
     @InjectMocks private DeviceOsStateService deviceOsStateService;
 
     @Test
-    void findOsState_deviceThatReported_itsStateOfTheCallersTenant() {
+    void findOsState_deviceThatReported_itsStateOfTheCallersTenantWithTheReleaseOfItsVersion() {
         // setup
         DeviceOsState state = DeviceOsState.builder().tenantId(TENANT_ID).machineId(MACHINE_ID).receivedAt(NEWEST).build();
         DeviceOsStateResponse response = DeviceOsStateResponse.builder().receivedAt(NEWEST).build();
+        WindowsRelease windowsRelease = WindowsRelease.builder().cycle("11-24h2-w").build();
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
         when(deviceOsStateRepository.findByTenantIdAndMachineId(TENANT_ID, MACHINE_ID)).thenReturn(Optional.of(state));
-        when(deviceOsResponseMapper.toResponse(state)).thenReturn(response);
+        when(osVersionService.findWindowsRelease(state)).thenReturn(windowsRelease);
+        when(deviceOsResponseMapper.toResponse(eq(state), eq(windowsRelease), any(LocalDate.class)))
+                .thenReturn(response);
 
         // execution
         DeviceOsStateResponse found = deviceOsStateService.findOsState(MACHINE_ID);
@@ -72,7 +80,7 @@ class DeviceOsStateServiceTest {
 
         // verifications
         assertThat(found).isNull();
-        verifyNoInteractions(deviceOsResponseMapper);
+        verifyNoInteractions(deviceOsResponseMapper, osVersionService);
     }
 
     @Test

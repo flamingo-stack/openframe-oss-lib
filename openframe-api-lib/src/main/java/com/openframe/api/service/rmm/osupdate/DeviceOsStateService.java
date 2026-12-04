@@ -3,6 +3,7 @@ package com.openframe.api.service.rmm.osupdate;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsStateResponse;
 import com.openframe.api.mapper.DeviceOsResponseMapper;
 import com.openframe.api.service.device.DeviceService;
+import com.openframe.api.service.rmm.osupdate.release.WindowsRelease;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdateManageability;
@@ -13,6 +14,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -27,6 +30,7 @@ public class DeviceOsStateService {
 
     private final DeviceOsStateRepository deviceOsStateRepository;
     private final DeviceService deviceService;
+    private final OsVersionService osVersionService;
     private final DeviceOsResponseMapper deviceOsResponseMapper;
     private final TenantIdProvider tenantIdProvider;
 
@@ -36,8 +40,14 @@ public class DeviceOsStateService {
         Optional<DeviceOsState> deviceOsState =
                 deviceOsStateRepository.findByTenantIdAndMachineId(tenantIdProvider.getTenantId(), machineId);
         return deviceOsState
-                .map(deviceOsResponseMapper::toResponse)
+                .map(this::toResponse)
                 .orElse(null);
+    }
+
+    private DeviceOsStateResponse toResponse(DeviceOsState deviceOsState) {
+        WindowsRelease windowsRelease = osVersionService.findWindowsRelease(deviceOsState);
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        return deviceOsResponseMapper.toResponse(deviceOsState, windowsRelease, today);
     }
 
     public boolean isNotManageable(String machineId) {

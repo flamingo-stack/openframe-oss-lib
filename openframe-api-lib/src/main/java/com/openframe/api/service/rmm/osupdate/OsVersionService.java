@@ -96,16 +96,29 @@ public class OsVersionService {
                 OsVersionDeviceResponse::getCursor);
     }
 
-    // The end of support of a device is the one of its edition group.
+    // null = the device is not a Windows device, or endoflife has no row for its version and edition group.
+    public WindowsRelease findWindowsRelease(DeviceOsState deviceOsState) {
+        if (deviceOsState.getPlatform() != OsPlatform.WINDOWS) {
+            return null;
+        }
+        List<WindowsRelease> windowsReleases = listWindowsReleases();
+        return findWindowsRelease(windowsReleases, deviceOsState.getOsVersion(), deviceOsState.getOsProductName());
+    }
+
     private OsVersionDeviceResponse toDeviceResponse(DeviceOsState deviceOsState, String osVersion,
                                                      List<WindowsRelease> windowsReleases,
                                                      OsVersionBuild osVersionBuild, LocalDate today) {
-        WindowsEditionGroup windowsEditionGroup =
-                windowsEditionGroupResolver.resolve(deviceOsState.getOsProductName());
         WindowsRelease windowsRelease =
-                windowsReleaseMatcher.findWindowsRelease(windowsReleases, osVersion, windowsEditionGroup);
+                findWindowsRelease(windowsReleases, osVersion, deviceOsState.getOsProductName());
         String cursor = CursorCodec.encode(deviceOsState.getMachineId());
         return osVersionResponseMapper.toDeviceResponse(deviceOsState, windowsRelease, osVersionBuild, today, cursor);
+    }
+
+    // The end of support of a device is the one of its edition group.
+    private WindowsRelease findWindowsRelease(List<WindowsRelease> windowsReleases, String osVersion,
+                                              String osProductName) {
+        WindowsEditionGroup windowsEditionGroup = windowsEditionGroupResolver.resolve(osProductName);
+        return windowsReleaseMatcher.findWindowsRelease(windowsReleases, osVersion, windowsEditionGroup);
     }
 
     private OsVersionResponse toResponse(OsVersionDeviceCounts osVersionDeviceCounts,

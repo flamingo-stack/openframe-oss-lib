@@ -12,6 +12,7 @@ import lombok.Builder;
 import lombok.Data;
 
 import java.time.Instant;
+import java.time.LocalDate;
 
 @Data
 @Builder
@@ -30,6 +31,9 @@ public class DeviceOsStateResponse {
     private OsUpdateManageability manageability;
     private OsUpdateAuthorization osUpdateAuthorization;
     private LastOsInstall lastOsInstall;
+    // Of the edition group of the device. Null = not a Windows device, or no end of support is known.
+    private LocalDate endOfSupportAt;
+    private Boolean supportEnded;
     private Instant reportedAt;
     private Instant receivedAt;
 }

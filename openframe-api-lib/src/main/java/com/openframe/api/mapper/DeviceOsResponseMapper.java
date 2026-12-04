@@ -3,6 +3,7 @@ package com.openframe.api.mapper;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsPendingUpdateResponse;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsStateResponse;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateHistoryEntryResponse;
+import com.openframe.api.service.rmm.osupdate.release.WindowsRelease;
 import com.openframe.data.document.rmm.osupdate.DeviceOsPendingUpdate;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.DeviceOsUpdateHistoryEntry;
@@ -10,13 +11,17 @@ import com.openframe.data.document.rmm.osupdate.OsUpdate;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
+import java.time.LocalDate;
 import java.util.List;
 
 @Component
 @ConditionalOnProperty(name = "openframe.rmm.os-update.enabled", havingValue = "true")
 public class DeviceOsResponseMapper {
 
-    public DeviceOsStateResponse toResponse(DeviceOsState deviceOsState) {
+    // windowsRelease is the row of the edition group of the device; null = no end of support is known.
+    public DeviceOsStateResponse toResponse(DeviceOsState deviceOsState, WindowsRelease windowsRelease,
+                                            LocalDate today) {
+        LocalDate endOfSupportAt = OsVersionResponseMapper.toEndOfSupportAt(windowsRelease);
         return DeviceOsStateResponse.builder()
                 .platform(deviceOsState.getPlatform())
                 .osVersion(deviceOsState.getOsVersion())
@@ -31,6 +36,8 @@ public class DeviceOsResponseMapper {
                 .manageability(deviceOsState.getManageability())
                 .osUpdateAuthorization(deviceOsState.getOsUpdateAuthorization())
                 .lastOsInstall(deviceOsState.getLastOsInstall())
+                .endOfSupportAt(endOfSupportAt)
+                .supportEnded(OsVersionResponseMapper.toSupportEnded(endOfSupportAt, today))
                 .reportedAt(deviceOsState.getReportedAt())
                 .receivedAt(deviceOsState.getReceivedAt())
                 .build();

@@ -34,6 +34,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -65,7 +66,7 @@ class OsVersionServiceTest {
 
     @BeforeEach
     void createTheService() {
-        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        lenient().when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
         osVersionService = new OsVersionService(deviceOsStateRepository, osVersionBuildRepository, deviceService,
                 windowsReleaseClientProvider, new WindowsReleaseMatcher(), new WindowsEditionGroupResolver(),
                 new CursorPageAssembler(), new OsVersionResponseMapper(), tenantIdProvider);
@@ -190,6 +191,48 @@ class OsVersionServiceTest {
                 OsVersionDeviceResponse::getUpToDate, OsVersionDeviceResponse::getEndOfSupportAt)
                 .containsExactly(tuple("machine-2", null, null));
         assertThat(devices.getPageInfo().isHasPreviousPage()).isTrue();
+    }
+
+    @Test
+    void findWindowsRelease_windowsDevice_releaseOfItsVersionForItsEditionGroup() {
+        // setup
+        DeviceOsState enterpriseDevice = DeviceOsState.builder().platform(OsPlatform.WINDOWS)
+                .osVersion("11 24H2").osProductName("Windows 11 Enterprise").build();
+        when(windowsReleaseClientProvider.getIfAvailable()).thenReturn(windowsReleaseClient);
+        when(windowsReleaseClient.listWindowsReleases())
+                .thenReturn(List.of(WINDOWS_11_24H2_ENTERPRISE, WINDOWS_11_24H2));
+
+        // execution
+        WindowsRelease windowsRelease = osVersionService.findWindowsRelease(enterpriseDevice);
+
+        // verifications
+        assertThat(windowsRelease).isSameAs(WINDOWS_11_24H2_ENTERPRISE);
+    }
+
+    @Test
+    void findWindowsRelease_windowsDeviceWithoutReference_null() {
+        // setup
+        DeviceOsState windowsDevice = DeviceOsState.builder().platform(OsPlatform.WINDOWS)
+                .osVersion("11 24H2").osProductName("Windows 11 Pro").build();
+
+        // execution
+        WindowsRelease windowsRelease = osVersionService.findWindowsRelease(windowsDevice);
+
+        // verifications
+        assertThat(windowsRelease).isNull();
+    }
+
+    @Test
+    void findWindowsRelease_macDevice_nullWithoutReadingTheReference() {
+        // setup
+        DeviceOsState macDevice = DeviceOsState.builder().platform(OsPlatform.MACOS).osVersion("15.1").build();
+
+        // execution
+        WindowsRelease windowsRelease = osVersionService.findWindowsRelease(macDevice);
+
+        // verifications
+        assertThat(windowsRelease).isNull();
+        verifyNoInteractions(windowsReleaseClientProvider);
     }
 
     private static DeviceOsState state(String machineId, String osBuild, String osProductName) {
