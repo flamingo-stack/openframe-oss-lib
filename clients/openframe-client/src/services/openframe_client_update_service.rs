@@ -94,7 +94,7 @@ impl OpenFrameClientUpdateService {
     }
 
     /// Tests have no Flamingo-signed binary to stand for the running client.
-    #[cfg(all(test, unix))]
+    #[cfg(all(test, any(target_os = "macos", windows)))]
     pub(crate) fn trusting_the_running_client(mut self) -> Self {
         self.running_client_trusted = true;
         self
