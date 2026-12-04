@@ -291,7 +291,7 @@ class CustomTicketRepositoryFilterTest {
         TicketQueryFilter filter = TicketQueryFilter.builder().activity(activity).build();
 
         // execution
-        String query = repository.buildTicketQuery(filter, "e2e-search-42", null, null).getQueryObject().toJson();
+        String query = repository.buildTicketQuery(filter, "e2e-search-42", null, null).getQueryObject().toString();
 
         // verifications
         assertThat(query).contains("e2e-search-42", "lastActivityAt");
