@@ -87,6 +87,11 @@ public class AuditRecorder {
         return declared == null ? null : declared.parentEventId();
     }
 
+    public String rootEventId() {
+        AuditContext declared = DECLARED_CONTEXT.get();
+        return declared == null ? null : declared.rootEventId();
+    }
+
     public AuditRequestInfo requestInfo() {
         HttpServletRequest request = currentRequest();
         Jwt jwt = currentJwt();

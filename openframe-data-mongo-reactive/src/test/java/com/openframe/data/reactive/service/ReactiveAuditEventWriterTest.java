@@ -401,7 +401,7 @@ class ReactiveAuditEventWriterTest {
     private AuditEvent mapped(AuditEntry entry, AuditActor actor, String tenantId) {
         AuditEvent event = AuditEvent.builder().action(entry.getAction().getName()).tenantId(tenantId).build();
         when(auditClock.now()).thenReturn(NOW);
-        when(auditEventMapper.toEvent(entry, actor, REQUEST_INFO, tenantId, null, NOW)).thenReturn(event);
+        when(auditEventMapper.toEvent(entry, actor, REQUEST_INFO, tenantId, null, null, NOW)).thenReturn(event);
         return event;
     }
 

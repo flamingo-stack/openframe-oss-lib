@@ -190,7 +190,7 @@ public class AuditEventWriter {
                 .targetId(secretId && targetId != null ? Sha256.hex(targetId) : targetId)
                 .build();
         AuditEvent event = auditEventMapper.toEvent(entryToUse, actor, context.requestInfo(), tenantId,
-                context.parentEventId(), auditClock.now());
+                context.parentEventId(), context.rootEventId(), auditClock.now());
         event.setActorName(names.actor());
         event.setOnBehalfOfName(names.onBehalfOf());
         event.setApproverName(names.approver());

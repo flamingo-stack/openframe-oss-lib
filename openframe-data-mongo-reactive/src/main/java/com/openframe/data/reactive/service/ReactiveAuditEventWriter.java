@@ -82,7 +82,7 @@ public class ReactiveAuditEventWriter {
         AuditActor actor = caller.actor();
         List<AuditEvent> events = entries.stream()
                 .map(entry -> auditEventMapper.toEvent(entry, actor, caller.requestInfo(), tenantOf(entry, caller),
-                        null, auditClock.now()))
+                        null, null, auditClock.now()))
                 .toList();
         return Mono.when(nameOf(actor).doOnNext(named -> setNameOnEvents(events, named, AuditEvent::setActorName)),
                         onBehalfOfNameOf(actor)
