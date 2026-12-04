@@ -133,22 +133,23 @@ public class CustomTicketRepositoryImpl extends TenantAwareRepositorySupport imp
 
         applyIdRestriction(query, restrictToTicketIds);
 
-        applyOwnerScope(query, ownerScope);
+        Optional<Criteria> visibleUnion = applyOwnerScope(query, ownerScope);
         applyCreatedAtRange(query, createdAtFrom(filter, ownerScope), filter == null ? null : filter.getCreatedAtTo());
         Optional<Criteria> activity = activityCriteria(filter);
         Optional<Criteria> searchText = searchCriteria(search);
-        List<Criteria> keyless = Stream.of(activity, searchText)
+        List<Criteria> keyless = Stream.of(visibleUnion, activity, searchText)
                 .flatMap(Optional::stream)
                 .toList();
-        applyKeylessCriteria(query, keyless);
+        boolean hasVisibleUnion = visibleUnion.isPresent();
+        applyKeylessCriteria(query, keyless, hasVisibleUnion);
         return query;
     }
 
-    private void applyKeylessCriteria(Query query, List<Criteria> keyless) {
+    private void applyKeylessCriteria(Query query, List<Criteria> keyless, boolean hasVisibleUnion) {
         if (keyless.isEmpty()) {
             return;
         }
-        Criteria combined = keyless.size() == 1
+        Criteria combined = keyless.size() == 1 && !hasVisibleUnion
                 ? keyless.getFirst()
                 : new Criteria().andOperator(keyless);
         query.addCriteria(combined);
@@ -165,23 +166,21 @@ public class CustomTicketRepositoryImpl extends TenantAwareRepositorySupport imp
 
     // A null snapshot (written before the backfill) stays visible: $in with null matches a missing field too.
     // The owner/email $or is wrapped in $and because the search clause already owns the top-level $or key.
-    private void applyOwnerScope(Query query, ClientOwnerScope ownerScope) {
+    private Optional<Criteria> applyOwnerScope(Query query, ClientOwnerScope ownerScope) {
         if (ownerScope == null) {
-            return;
+            return Optional.empty();
         }
         Criteria ownerCriteria = ownerCriteria(ownerScope);
         if (hasOwnerBranchOnly(ownerScope)) {
             query.addCriteria(ownerCriteria);
-            return;
+            return Optional.empty();
         }
         Instant cutOff = ownerScope.getOrganizationAssignedAt();
         Set<String> requesterAccountIds = ownerScope.getRequesterAccountIds();
         Criteria ownerBranch = withCutOff(ownerCriteria, cutOff);
         Criteria emailBranch = linkedRequesterEmailCriteria(requesterAccountIds);
-        Document visible = new Criteria().orOperator(ownerBranch, emailBranch).getCriteriaObject();
-        List<Document> visibleBranches = List.of(visible);
-        Criteria visibleCriteria = Criteria.where(AND_OPERATOR).is(visibleBranches);
-        query.addCriteria(visibleCriteria);
+        Criteria visibleUnion = new Criteria().orOperator(ownerBranch, emailBranch);
+        return Optional.of(visibleUnion);
     }
 
     private static boolean hasOwnerBranchOnly(ClientOwnerScope ownerScope) {
