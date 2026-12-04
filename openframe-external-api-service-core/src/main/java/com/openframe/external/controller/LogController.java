@@ -32,8 +32,8 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 
-import static com.openframe.data.document.audit.AuditAction.AUDIT_LOG_EVENT_VIEW;
-import static com.openframe.data.document.audit.AuditAction.AUDIT_LOG_VIEW;
+import static com.openframe.data.document.audit.AuditAction.LOG_EVENT_VIEW;
+import static com.openframe.data.document.audit.AuditAction.LOG_VIEW;
 import static org.springframework.http.HttpStatus.*;
 
 @RestController
@@ -50,7 +50,7 @@ public class LogController {
     @Operation(summary = "Get logs", description = "Retrieve logs with optional filtering, search, and pagination")
     @GetMapping
     @ResponseStatus(OK)
-    @Audited(action = AUDIT_LOG_VIEW, condition = "!T(org.springframework.util.StringUtils).hasText(#cursor)"
+    @Audited(action = LOG_VIEW, condition = "!T(org.springframework.util.StringUtils).hasText(#cursor)"
             + " && !T(org.springframework.util.StringUtils).hasText(#deviceId)",
             organizationId = "#customerIds?.size() == 1 ? #customerIds[0] : null",
             details = {"startDate=#startDate", "endDate=#endDate", "timestampFrom=#timestampFrom",
@@ -153,7 +153,7 @@ public class LogController {
     })
     @GetMapping("/details")
     @ResponseStatus(OK)
-    @Audited(action = AUDIT_LOG_EVENT_VIEW, targetId = "#toolEventId",
+    @Audited(action = LOG_EVENT_VIEW, targetId = "#toolEventId",
             organizationId = "#result?.customerId", deviceId = "#result?.deviceId",
             details = {"ingestDay=#ingestDay", "toolType=#toolType", "eventType=#eventType"})
     public LogDetailsResponse getLogDetails(
