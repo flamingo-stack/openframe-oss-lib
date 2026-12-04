@@ -395,7 +395,7 @@ class CustomTicketRepositoryFilterTest {
     }
 
     @Test
-    void buildTicketQuery_searchKeepsTopLevelOr_unionInsideAnd() {
+    void buildTicketQuery_search_searchAndUnionBothConjuncts() {
         // setup
         ClientOwnerScope scope = new ClientOwnerScope("machine-1", "org-b", null, ACCOUNT_IDS);
 
@@ -403,12 +403,16 @@ class CustomTicketRepositoryFilterTest {
         Document query = repository.buildTicketQuery(null, "printer", null, scope).getQueryObject();
 
         // verifications
-        assertThat(query.getList("$or", Document.class))
+        assertThat(query).doesNotContainKey("$or");
+        assertThat(unionConjuncts(query)).hasSize(2);
+        assertThat(unionConjuncts(query))
+                .extracting(conjunct -> conjunct.getList("$or", Document.class).size())
+                .containsExactlyInAnyOrder(2, 4);
+        assertThat(unionBranches(query))
                 .extracting(alternative -> alternative.keySet().iterator().next())
-                .containsExactlyInAnyOrder("title", "deviceHostname", "organizationName", "assignedName");
-        assertThat(unionConjuncts(query)).hasSize(1);
-        assertThat(unionBranches(query)).hasSize(2);
+                .contains("title", "deviceHostname", "organizationName", "assignedName");
         assertThat(ownerBranchOf(query)).containsEntry(OWNER_MACHINE_ID, "machine-1");
+        assertThat(emailBranchOf(query)).containsKey(REQUESTER_ACCOUNT_ID);
     }
 
     @Test
@@ -474,5 +478,35 @@ class CustomTicketRepositoryFilterTest {
 
         // verifications
         assertThat(query).contains("e2e-search-42", "lastActivityAt");
+    }
+
+    @Test
+    void buildTicketQuery_accountSetWithSearchAndActivity_visibilityKeptWithBothClauses() {
+        // setup
+        ClientOwnerScope scope = new ClientOwnerScope("machine-1", "org-b", null, ACCOUNT_IDS);
+        TicketActivityCriteria activity = TicketActivityCriteria.builder()
+                .filters(List.of(TicketActivityFilter.ACTIVE))
+                .defaultStaleCutoff(CUT_OFF)
+                .build();
+        TicketQueryFilter filter = TicketQueryFilter.builder().activity(activity).build();
+
+        // execution
+        String query = repository.buildTicketQuery(filter, "e2e-search-42", null, scope).getQueryObject().toString();
+
+        // verifications
+        assertThat(query).contains("e2e-search-42", "lastActivityAt", OWNER_MACHINE_ID, REQUESTER_ACCOUNT_ID,
+                "account-1", "account-2");
+    }
+
+    @Test
+    void buildTicketQuery_accountSetWithSearch_visibilityKeptWithSearch() {
+        // setup
+        ClientOwnerScope scope = new ClientOwnerScope("machine-1", "org-b", null, ACCOUNT_IDS);
+
+        // execution
+        String query = repository.buildTicketQuery(null, "e2e-search-42", null, scope).getQueryObject().toString();
+
+        // verifications
+        assertThat(query).contains("e2e-search-42", OWNER_MACHINE_ID, REQUESTER_ACCOUNT_ID, "account-1");
     }
 }
