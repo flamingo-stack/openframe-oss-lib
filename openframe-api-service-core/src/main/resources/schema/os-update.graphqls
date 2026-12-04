@@ -29,7 +29,7 @@ extend type Query {
     installedAt; default pendingSince DESC. Devices that have no value in the sort field come last, whatever the
     direction. `first`: 1-100, default 20. Unknown osUpdateId → OS_UPDATE_NOT_FOUND."""
     osUpdateDevices(osUpdateId: ID!, filter: OsUpdateDeviceFilterInput, sort: SortInput, first: Int,
-        after: String): OsUpdateDeviceConnection!
+        after: String): OsUpdateOnDeviceConnection!
 
     """The options of the Status filter of `osUpdateDevices` with the number of devices behind each. The options
     count the devices of the filter without its statuses, so the dropdown keeps every status it can switch to.
@@ -39,13 +39,13 @@ extend type Query {
 
 input OsUpdateDeviceFilterInput {
     """Any of these. Omitted or empty = every status."""
-    statuses: [OsUpdateDeviceStatus!]
+    statuses: [OsUpdateOnDeviceStatus!]
     """Only devices of these organizations. Omitted or empty = every organization."""
     organizationIds: [String!]
 }
 
 type OsUpdateDeviceFilters {
-    """Every OsUpdateDeviceStatus, the ones no device has too."""
+    """Every OsUpdateOnDeviceStatus, the ones no device has too."""
     statuses: [OsUpdateFilterOption!]!
     """The devices of the whole filter."""
     filteredCount: Int!
@@ -162,7 +162,7 @@ enum OsUpdateClassification {
     OTHER
 }
 
-enum OsUpdateDeviceStatus {
+enum OsUpdateOnDeviceStatus {
     """Pending on the device, not installed."""
     NOT_INSTALLED
     """Pending on the device, and its latest install of the update failed or was aborted."""
@@ -173,19 +173,19 @@ enum OsUpdateDeviceStatus {
     INSTALLED
 }
 
-type OsUpdateDeviceConnection {
-    edges: [OsUpdateDeviceEdge!]!
+type OsUpdateOnDeviceConnection {
+    edges: [OsUpdateOnDeviceEdge!]!
     pageInfo: PageInfo!
 }
 
-type OsUpdateDeviceEdge {
-    node: OsUpdateDevice!
+type OsUpdateOnDeviceEdge {
+    node: OsUpdateOnDevice!
     cursor: String!
 }
 
-type OsUpdateDevice {
+type OsUpdateOnDevice {
     machineId: String!
-    status: OsUpdateDeviceStatus!
+    status: OsUpdateOnDeviceStatus!
     """When the device first reported the update as pending. Null = INSTALLED."""
     pendingSince: Instant
     """The device's latest successful install of the update. Null = NOT_INSTALLED or FAILED."""

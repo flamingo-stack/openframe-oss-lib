@@ -2,7 +2,7 @@ package com.openframe.api.service.rmm.osupdate;
 
 import com.openframe.api.dto.GenericQueryResult;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceFilters;
-import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateOnDeviceResponse;
 import com.openframe.api.dto.shared.CursorCodec;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.PageInfo;
@@ -14,11 +14,11 @@ import com.openframe.api.service.shared.CursorPageAssembler;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
-import com.openframe.data.document.rmm.osupdate.OsUpdateDevice;
-import com.openframe.data.document.rmm.osupdate.OsUpdateDeviceStatus;
+import com.openframe.data.document.rmm.osupdate.OsUpdateOnDevice;
+import com.openframe.data.document.rmm.osupdate.OsUpdateOnDeviceStatus;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceFilter;
-import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceRepository;
-import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceStatusCount;
+import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceRepository;
+import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceStatusCount;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateSort;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -39,7 +39,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
-class OsUpdateDeviceServiceTest {
+class OsUpdateOnDeviceServiceTest {
 
     private static final String OS_UPDATE_ID = "id-windows";
     private static final String IDENTIFIER = "a1b2c3d4-0000-4444-8888-99aabbccddee:201";
@@ -50,17 +50,17 @@ class OsUpdateDeviceServiceTest {
     private static final Instant LAST_SCAN_AT = Instant.parse("2026-11-21T08:44:00Z");
     private static final OsUpdateSort NEWEST_PENDING_FIRST = new OsUpdateSort(FIELD_PENDING_SINCE, false);
     private static final OsUpdateDeviceFilter FAILED_OF_ONE_ORGANIZATION = OsUpdateDeviceFilter.builder()
-            .statuses(List.of(OsUpdateDeviceStatus.FAILED))
+            .statuses(List.of(OsUpdateOnDeviceStatus.FAILED))
             .organizationIds(List.of("org-1"))
             .build();
 
     @Mock private OsUpdateService osUpdateService;
-    @Mock private OsUpdateDeviceRepository osUpdateDeviceRepository;
+    @Mock private OsUpdateOnDeviceRepository osUpdateOnDeviceRepository;
     @Mock private DeviceOsStateService deviceOsStateService;
     @Spy private CursorPageAssembler cursorPageAssembler = new CursorPageAssembler();
     @Spy private OsUpdateResponseMapper osUpdateResponseMapper = new OsUpdateResponseMapper();
 
-    @InjectMocks private OsUpdateDeviceService osUpdateDeviceService;
+    @InjectMocks private OsUpdateOnDeviceService osUpdateOnDeviceService;
 
     private final OsUpdate osUpdate = OsUpdate.builder()
             .id(OS_UPDATE_ID)
@@ -73,29 +73,29 @@ class OsUpdateDeviceServiceTest {
     void listDevices_moreDevicesThanThePage_pageOfTheLimitEachWithItsLastScanAndCursorAndANextPage() {
         // setup
         CursorPaginationCriteria pagination = CursorPaginationCriteria.builder().limit(2).cursor("raw-0").build();
-        OsUpdateDevice failed = row("machine-3", OsUpdateDeviceStatus.FAILED, PENDING_SINCE, null);
-        OsUpdateDevice installed = row("machine-2", OsUpdateDeviceStatus.INSTALLED, null, INSTALLED_AT);
-        OsUpdateDevice beyondThePage = row("machine-1", OsUpdateDeviceStatus.INSTALLED, null, INSTALLED_AT);
-        List<OsUpdateDevice> fetched = List.of(failed, installed, beyondThePage);
+        OsUpdateOnDevice failed = row("machine-3", OsUpdateOnDeviceStatus.FAILED, PENDING_SINCE, null);
+        OsUpdateOnDevice installed = row("machine-2", OsUpdateOnDeviceStatus.INSTALLED, null, INSTALLED_AT);
+        OsUpdateOnDevice beyondThePage = row("machine-1", OsUpdateOnDeviceStatus.INSTALLED, null, INSTALLED_AT);
+        List<OsUpdateOnDevice> fetched = List.of(failed, installed, beyondThePage);
         DeviceOsState scannedState = DeviceOsState.builder().machineId("machine-3").lastScanAt(LAST_SCAN_AT).build();
         when(osUpdateService.getOsUpdate(OS_UPDATE_ID)).thenReturn(osUpdate);
-        when(osUpdateDeviceRepository.getDefaultSort()).thenReturn(NEWEST_PENDING_FIRST);
-        when(osUpdateDeviceRepository.findPage(
+        when(osUpdateOnDeviceRepository.getDefaultSort()).thenReturn(NEWEST_PENDING_FIRST);
+        when(osUpdateOnDeviceRepository.findPage(
                 osUpdate, FAILED_OF_ONE_ORGANIZATION, NEWEST_PENDING_FIRST, "raw-0", 3)).thenReturn(fetched);
         when(deviceOsStateService.listDeviceOsStates(List.of("machine-3", "machine-2", "machine-1")))
                 .thenReturn(List.of(scannedState));
-        when(osUpdateDeviceRepository.encodeCursor(failed, NEWEST_PENDING_FIRST)).thenReturn("raw-3");
-        when(osUpdateDeviceRepository.encodeCursor(installed, NEWEST_PENDING_FIRST)).thenReturn("raw-2");
-        OsUpdateDeviceResponse expectedFailed = OsUpdateDeviceResponse.builder()
+        when(osUpdateOnDeviceRepository.encodeCursor(failed, NEWEST_PENDING_FIRST)).thenReturn("raw-3");
+        when(osUpdateOnDeviceRepository.encodeCursor(installed, NEWEST_PENDING_FIRST)).thenReturn("raw-2");
+        OsUpdateOnDeviceResponse expectedFailed = OsUpdateOnDeviceResponse.builder()
                 .machineId("machine-3")
-                .status(OsUpdateDeviceStatus.FAILED)
+                .status(OsUpdateOnDeviceStatus.FAILED)
                 .pendingSince(PENDING_SINCE)
                 .lastScanAt(LAST_SCAN_AT)
                 .cursor(CursorCodec.encode("raw-3"))
                 .build();
-        OsUpdateDeviceResponse expectedInstalled = OsUpdateDeviceResponse.builder()
+        OsUpdateOnDeviceResponse expectedInstalled = OsUpdateOnDeviceResponse.builder()
                 .machineId("machine-2")
-                .status(OsUpdateDeviceStatus.INSTALLED)
+                .status(OsUpdateOnDeviceStatus.INSTALLED)
                 .installedAt(INSTALLED_AT)
                 .lastScanAt(null)
                 .cursor(CursorCodec.encode("raw-2"))
@@ -108,8 +108,8 @@ class OsUpdateDeviceServiceTest {
                 .build();
 
         // execution
-        GenericQueryResult<OsUpdateDeviceResponse> devices =
-                osUpdateDeviceService.listDevices(OS_UPDATE_ID, FAILED_OF_ONE_ORGANIZATION, null, pagination);
+        GenericQueryResult<OsUpdateOnDeviceResponse> devices =
+                osUpdateOnDeviceService.listDevices(OS_UPDATE_ID, FAILED_OF_ONE_ORGANIZATION, null, pagination);
 
         // verifications
         assertThat(devices.getItems()).containsExactly(expectedFailed, expectedInstalled);
@@ -124,20 +124,20 @@ class OsUpdateDeviceServiceTest {
         oldestInstalledFirst.setField(" installedAt ");
         oldestInstalledFirst.setDirection(SortDirection.ASC);
         OsUpdateSort expectedSort = new OsUpdateSort(FIELD_INSTALLED_AT, true);
-        OsUpdateDevice installed = row("machine-1", OsUpdateDeviceStatus.INSTALLED, null, INSTALLED_AT);
+        OsUpdateOnDevice installed = row("machine-1", OsUpdateOnDeviceStatus.INSTALLED, null, INSTALLED_AT);
         when(osUpdateService.getOsUpdate(OS_UPDATE_ID)).thenReturn(osUpdate);
-        when(osUpdateDeviceRepository.isSortableField(FIELD_INSTALLED_AT)).thenReturn(true);
-        when(osUpdateDeviceRepository.findPage(osUpdate, OsUpdateDeviceFilter.NONE, expectedSort, null, 21))
+        when(osUpdateOnDeviceRepository.isSortableField(FIELD_INSTALLED_AT)).thenReturn(true);
+        when(osUpdateOnDeviceRepository.findPage(osUpdate, OsUpdateDeviceFilter.NONE, expectedSort, null, 21))
                 .thenReturn(List.of(installed));
         when(deviceOsStateService.listDeviceOsStates(List.of("machine-1"))).thenReturn(List.of());
-        when(osUpdateDeviceRepository.encodeCursor(installed, expectedSort)).thenReturn("raw-1");
+        when(osUpdateOnDeviceRepository.encodeCursor(installed, expectedSort)).thenReturn("raw-1");
 
         // execution
-        GenericQueryResult<OsUpdateDeviceResponse> devices = osUpdateDeviceService.listDevices(
+        GenericQueryResult<OsUpdateOnDeviceResponse> devices = osUpdateOnDeviceService.listDevices(
                 OS_UPDATE_ID, OsUpdateDeviceFilter.NONE, oldestInstalledFirst, pagination);
 
         // verifications
-        assertThat(devices.getItems()).extracting(OsUpdateDeviceResponse::getCursor)
+        assertThat(devices.getItems()).extracting(OsUpdateOnDeviceResponse::getCursor)
                 .containsExactly(CursorCodec.encode("raw-1"));
         assertThat(devices.getPageInfo().isHasNextPage()).isFalse();
     }
@@ -151,20 +151,20 @@ class OsUpdateDeviceServiceTest {
         SortInput sortInput = new SortInput();
         sortInput.setField(field);
         sortInput.setDirection(SortDirection.ASC);
-        OsUpdateDevice notInstalled = row("machine-1", OsUpdateDeviceStatus.NOT_INSTALLED, PENDING_SINCE, null);
+        OsUpdateOnDevice notInstalled = row("machine-1", OsUpdateOnDeviceStatus.NOT_INSTALLED, PENDING_SINCE, null);
         when(osUpdateService.getOsUpdate(OS_UPDATE_ID)).thenReturn(osUpdate);
-        when(osUpdateDeviceRepository.getDefaultSort()).thenReturn(NEWEST_PENDING_FIRST);
-        when(osUpdateDeviceRepository.findPage(osUpdate, OsUpdateDeviceFilter.NONE, NEWEST_PENDING_FIRST, null, 21))
+        when(osUpdateOnDeviceRepository.getDefaultSort()).thenReturn(NEWEST_PENDING_FIRST);
+        when(osUpdateOnDeviceRepository.findPage(osUpdate, OsUpdateDeviceFilter.NONE, NEWEST_PENDING_FIRST, null, 21))
                 .thenReturn(List.of(notInstalled));
         when(deviceOsStateService.listDeviceOsStates(List.of("machine-1"))).thenReturn(List.of());
-        when(osUpdateDeviceRepository.encodeCursor(notInstalled, NEWEST_PENDING_FIRST)).thenReturn("raw-1");
+        when(osUpdateOnDeviceRepository.encodeCursor(notInstalled, NEWEST_PENDING_FIRST)).thenReturn("raw-1");
 
         // execution
-        GenericQueryResult<OsUpdateDeviceResponse> devices =
-                osUpdateDeviceService.listDevices(OS_UPDATE_ID, OsUpdateDeviceFilter.NONE, sortInput, pagination);
+        GenericQueryResult<OsUpdateOnDeviceResponse> devices =
+                osUpdateOnDeviceService.listDevices(OS_UPDATE_ID, OsUpdateDeviceFilter.NONE, sortInput, pagination);
 
         // verifications
-        assertThat(devices.getItems()).extracting(OsUpdateDeviceResponse::getMachineId).containsExactly("machine-1");
+        assertThat(devices.getItems()).extracting(OsUpdateOnDeviceResponse::getMachineId).containsExactly("machine-1");
     }
 
     @Test
@@ -172,13 +172,13 @@ class OsUpdateDeviceServiceTest {
         // setup
         CursorPaginationCriteria pagination = CursorPaginationCriteria.builder().limit(20).build();
         when(osUpdateService.getOsUpdate(OS_UPDATE_ID)).thenReturn(osUpdate);
-        when(osUpdateDeviceRepository.getDefaultSort()).thenReturn(NEWEST_PENDING_FIRST);
-        when(osUpdateDeviceRepository.findPage(osUpdate, OsUpdateDeviceFilter.NONE, NEWEST_PENDING_FIRST, null, 21))
+        when(osUpdateOnDeviceRepository.getDefaultSort()).thenReturn(NEWEST_PENDING_FIRST);
+        when(osUpdateOnDeviceRepository.findPage(osUpdate, OsUpdateDeviceFilter.NONE, NEWEST_PENDING_FIRST, null, 21))
                 .thenReturn(List.of());
 
         // execution
-        GenericQueryResult<OsUpdateDeviceResponse> devices =
-                osUpdateDeviceService.listDevices(OS_UPDATE_ID, OsUpdateDeviceFilter.NONE, null, pagination);
+        GenericQueryResult<OsUpdateOnDeviceResponse> devices =
+                osUpdateOnDeviceService.listDevices(OS_UPDATE_ID, OsUpdateDeviceFilter.NONE, null, pagination);
 
         // verifications
         assertThat(devices.getItems()).isEmpty();
@@ -194,11 +194,11 @@ class OsUpdateDeviceServiceTest {
 
         // execution
         OsUpdateNotFoundException ex = assertThrows(OsUpdateNotFoundException.class,
-                () -> osUpdateDeviceService.listDevices(OS_UPDATE_ID, OsUpdateDeviceFilter.NONE, null, pagination));
+                () -> osUpdateOnDeviceService.listDevices(OS_UPDATE_ID, OsUpdateDeviceFilter.NONE, null, pagination));
 
         // verifications
         assertThat(ex.getMessage()).isEqualTo("OS update not found: " + OS_UPDATE_ID);
-        verifyNoInteractions(osUpdateDeviceRepository, deviceOsStateService);
+        verifyNoInteractions(osUpdateOnDeviceRepository, deviceOsStateService);
     }
 
     @Test
@@ -206,16 +206,16 @@ class OsUpdateDeviceServiceTest {
         // setup
         List<String> identifiers = List.of(IDENTIFIER);
         List<String> organizationIds = List.of("org-1");
-        List<OsUpdateDeviceStatusCount> statusCounts = List.of(
-                new OsUpdateDeviceStatusCount(IDENTIFIER, OsUpdateDeviceStatus.FAILED, 2L),
-                new OsUpdateDeviceStatusCount(IDENTIFIER, OsUpdateDeviceStatus.INSTALLED, 19L));
+        List<OsUpdateOnDeviceStatusCount> statusCounts = List.of(
+                new OsUpdateOnDeviceStatusCount(IDENTIFIER, OsUpdateOnDeviceStatus.FAILED, 2L),
+                new OsUpdateOnDeviceStatusCount(IDENTIFIER, OsUpdateOnDeviceStatus.INSTALLED, 19L));
         when(osUpdateService.getOsUpdate(OS_UPDATE_ID)).thenReturn(osUpdate);
         when(osUpdateService.countDevicesByStatus(OsPlatform.WINDOWS, identifiers, organizationIds))
                 .thenReturn(statusCounts);
         when(deviceOsStateService.countNotManageableDevices(OsPlatform.WINDOWS, organizationIds)).thenReturn(3L);
 
         // execution
-        OsUpdateDeviceFilters filters = osUpdateDeviceService.getDeviceFilters(OS_UPDATE_ID, FAILED_OF_ONE_ORGANIZATION);
+        OsUpdateDeviceFilters filters = osUpdateOnDeviceService.getDeviceFilters(OS_UPDATE_ID, FAILED_OF_ONE_ORGANIZATION);
 
         // verifications
         assertThat(filters.getFilteredCount()).isEqualTo(2);
@@ -231,16 +231,16 @@ class OsUpdateDeviceServiceTest {
 
         // execution
         OsUpdateNotFoundException ex = assertThrows(OsUpdateNotFoundException.class,
-                () -> osUpdateDeviceService.getDeviceFilters(OS_UPDATE_ID, OsUpdateDeviceFilter.NONE));
+                () -> osUpdateOnDeviceService.getDeviceFilters(OS_UPDATE_ID, OsUpdateDeviceFilter.NONE));
 
         // verifications
         assertThat(ex.getMessage()).isEqualTo("OS update not found: " + OS_UPDATE_ID);
-        verifyNoInteractions(osUpdateDeviceRepository, deviceOsStateService);
+        verifyNoInteractions(osUpdateOnDeviceRepository, deviceOsStateService);
     }
 
-    private static OsUpdateDevice row(String machineId, OsUpdateDeviceStatus status, Instant pendingSince,
+    private static OsUpdateOnDevice row(String machineId, OsUpdateOnDeviceStatus status, Instant pendingSince,
                                       Instant installedAt) {
-        return OsUpdateDevice.builder()
+        return OsUpdateOnDevice.builder()
                 .id("row-" + machineId)
                 .machineId(machineId)
                 .status(status)

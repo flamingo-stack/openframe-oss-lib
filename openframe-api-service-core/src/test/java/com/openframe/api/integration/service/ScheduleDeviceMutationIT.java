@@ -37,11 +37,11 @@ import com.openframe.data.repository.rmm.ScriptScheduleRepository;
 import com.openframe.data.repository.rmm.SoftwareScheduleOnlineDispatchRepository;
 import com.openframe.data.repository.rmm.osupdate.CustomDeviceOsStateRepositoryImpl;
 import com.openframe.data.repository.rmm.osupdate.CustomDeviceOsUpdateHistoryRepositoryImpl;
-import com.openframe.data.repository.rmm.osupdate.CustomOsUpdateDeviceRepositoryImpl;
+import com.openframe.data.repository.rmm.osupdate.CustomOsUpdateOnDeviceRepositoryImpl;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsPendingUpdateRepository;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsUpdateHistoryRepository;
-import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceRepository;
+import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdatePolicyRepository;
 import com.openframe.data.repository.rmm.SoftwareScheduleMachineAssignedRepository;
 import com.openframe.data.repository.rmm.SoftwareScheduleRepository;
@@ -245,7 +245,7 @@ class ScheduleDeviceMutationIT {
                 osStateRepository(),
                 osPendingUpdateRepository(),
                 osUpdateHistoryRepository(),
-                osUpdateDeviceRepository(),
+                osUpdateOnDeviceRepository(),
                 osUpdatePolicyRepository());
         DeviceService service = new DeviceService(machines, cleanup, mock(AuditRecorder.class),
                 mock(DeviceSoftwareConnectivitySync.class),
@@ -292,7 +292,7 @@ class ScheduleDeviceMutationIT {
                 osStateRepository(),
                 osPendingUpdateRepository(),
                 osUpdateHistoryRepository(),
-                osUpdateDeviceRepository(),
+                osUpdateOnDeviceRepository(),
                 osUpdatePolicyRepository());
 
         // execution
@@ -343,7 +343,7 @@ class ScheduleDeviceMutationIT {
                 osStateRepository(),
                 osPendingUpdateRepository(),
                 osUpdateHistoryRepository(),
-                osUpdateDeviceRepository(),
+                osUpdateOnDeviceRepository(),
                 osUpdatePolicyRepository());
         DeviceWipeRecorder recorder = new DeviceWipeRecorder(machines, cleanup);
 
@@ -382,7 +382,7 @@ class ScheduleDeviceMutationIT {
                 osStateRepository(),
                 osPendingUpdateRepository(),
                 osUpdateHistoryRepository(),
-                osUpdateDeviceRepository(),
+                osUpdateOnDeviceRepository(),
                 osUpdatePolicyRepository());
         String deviceId = "restored-schedule-device";
         Machine machine = new Machine();
@@ -437,7 +437,7 @@ class ScheduleDeviceMutationIT {
                 osStateRepository(),
                 osPendingUpdateRepository(),
                 osUpdateHistoryRepository(),
-                osUpdateDeviceRepository(),
+                osUpdateOnDeviceRepository(),
                 osUpdatePolicyRepository());
         SoftwareScheduleRepository schedules = repositoryFactory.getRepository(SoftwareScheduleRepository.class);
         SoftwareSchedule schedule = schedules.save(SoftwareSchedule.builder().tenantId(TENANT)
@@ -501,9 +501,9 @@ class ScheduleDeviceMutationIT {
         return repositoryFactory.getRepository(DeviceOsPendingUpdateRepository.class);
     }
 
-    private static OsUpdateDeviceRepository osUpdateDeviceRepository() {
-        return repositoryFactory.getRepository(OsUpdateDeviceRepository.class,
-                RepositoryFragments.just(new CustomOsUpdateDeviceRepositoryImpl(mongoTemplate)));
+    private static OsUpdateOnDeviceRepository osUpdateOnDeviceRepository() {
+        return repositoryFactory.getRepository(OsUpdateOnDeviceRepository.class,
+                RepositoryFragments.just(new CustomOsUpdateOnDeviceRepositoryImpl(mongoTemplate)));
     }
 
     private static DeviceOsUpdateHistoryRepository osUpdateHistoryRepository() {

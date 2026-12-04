@@ -2,11 +2,11 @@ package com.openframe.api.mapper;
 
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceCounts;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceFilters;
-import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceResponse;
-import com.openframe.data.document.rmm.osupdate.OsUpdateDevice;
-import com.openframe.data.document.rmm.osupdate.OsUpdateDeviceStatus;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateOnDeviceResponse;
+import com.openframe.data.document.rmm.osupdate.OsUpdateOnDevice;
+import com.openframe.data.document.rmm.osupdate.OsUpdateOnDeviceStatus;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceFilter;
-import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceStatusCount;
+import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceStatusCount;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateFilterOption;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateFilters;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateResponse;
@@ -167,19 +167,19 @@ class OsUpdateResponseMapperTest {
     @Test
     void toDeviceResponse_deviceWhoseInstallFailed_everyValueOfTheRowWithTheLastScanAndTheCursor() {
         // setup
-        OsUpdateDevice osUpdateDevice = OsUpdateDevice.builder()
+        OsUpdateOnDevice osUpdateOnDevice = OsUpdateOnDevice.builder()
                 .id("row-1")
                 .machineId(MACHINE_ID)
-                .status(OsUpdateDeviceStatus.FAILED)
+                .status(OsUpdateOnDeviceStatus.FAILED)
                 .pendingSince(FIRST_SEEN_AT)
                 .installedAt(null)
                 .lastInstallFailedAt(PUBLISHED_AT)
                 .lastInstallErrorCode("0x80070002")
                 .build();
         Instant lastScanAt = Instant.parse("2026-11-21T08:44:00Z");
-        OsUpdateDeviceResponse expected = OsUpdateDeviceResponse.builder()
+        OsUpdateOnDeviceResponse expected = OsUpdateOnDeviceResponse.builder()
                 .machineId(MACHINE_ID)
-                .status(OsUpdateDeviceStatus.FAILED)
+                .status(OsUpdateOnDeviceStatus.FAILED)
                 .pendingSince(FIRST_SEEN_AT)
                 .lastInstallFailedAt(PUBLISHED_AT)
                 .lastInstallErrorCode("0x80070002")
@@ -188,7 +188,7 @@ class OsUpdateResponseMapperTest {
                 .build();
 
         // execution
-        OsUpdateDeviceResponse response = mapper.toDeviceResponse(osUpdateDevice, lastScanAt, CURSOR);
+        OsUpdateOnDeviceResponse response = mapper.toDeviceResponse(osUpdateOnDevice, lastScanAt, CURSOR);
 
         // verifications
         assertThat(response).isEqualTo(expected);
@@ -197,9 +197,9 @@ class OsUpdateResponseMapperTest {
     @Test
     void toOsUpdateDeviceFilters_everyStatusRequested_everyStatusIsAnOptionAndTheFilteredCountIsTheirSum() {
         // setup
-        List<OsUpdateDeviceStatusCount> statusCounts = List.of(
-                new OsUpdateDeviceStatusCount(IDENTIFIER, OsUpdateDeviceStatus.INSTALLED, 19L),
-                new OsUpdateDeviceStatusCount(IDENTIFIER, OsUpdateDeviceStatus.FAILED, 2L));
+        List<OsUpdateOnDeviceStatusCount> statusCounts = List.of(
+                new OsUpdateOnDeviceStatusCount(IDENTIFIER, OsUpdateOnDeviceStatus.INSTALLED, 19L),
+                new OsUpdateOnDeviceStatusCount(IDENTIFIER, OsUpdateOnDeviceStatus.FAILED, 2L));
 
         // execution
         OsUpdateDeviceFilters filters = mapper.toOsUpdateDeviceFilters(statusCounts, OsUpdateDeviceFilter.NONE, 3L);
@@ -217,12 +217,12 @@ class OsUpdateResponseMapperTest {
     @Test
     void toOsUpdateDeviceFilters_someStatusesRequested_filteredCountOfThoseStatusesOnly() {
         // setup
-        List<OsUpdateDeviceStatusCount> statusCounts = List.of(
-                new OsUpdateDeviceStatusCount(IDENTIFIER, OsUpdateDeviceStatus.INSTALLED, 19L),
-                new OsUpdateDeviceStatusCount(IDENTIFIER, OsUpdateDeviceStatus.FAILED, 2L),
-                new OsUpdateDeviceStatusCount(IDENTIFIER, OsUpdateDeviceStatus.NOT_INSTALLED, 7L));
-        List<OsUpdateDeviceStatus> requestedStatuses =
-                List.of(OsUpdateDeviceStatus.FAILED, OsUpdateDeviceStatus.RESTART_PENDING, OsUpdateDeviceStatus.FAILED);
+        List<OsUpdateOnDeviceStatusCount> statusCounts = List.of(
+                new OsUpdateOnDeviceStatusCount(IDENTIFIER, OsUpdateOnDeviceStatus.INSTALLED, 19L),
+                new OsUpdateOnDeviceStatusCount(IDENTIFIER, OsUpdateOnDeviceStatus.FAILED, 2L),
+                new OsUpdateOnDeviceStatusCount(IDENTIFIER, OsUpdateOnDeviceStatus.NOT_INSTALLED, 7L));
+        List<OsUpdateOnDeviceStatus> requestedStatuses =
+                List.of(OsUpdateOnDeviceStatus.FAILED, OsUpdateOnDeviceStatus.RESTART_PENDING, OsUpdateOnDeviceStatus.FAILED);
         OsUpdateDeviceFilter failedOrRestartPending = OsUpdateDeviceFilter.builder()
                 .statuses(requestedStatuses)
                 .build();
@@ -238,11 +238,11 @@ class OsUpdateResponseMapperTest {
     @Test
     void toOsUpdateDeviceCounts_devicesInEveryStatus_pendingIsEveryStatusButInstalledAndFailedIsCountedInItToo() {
         // setup
-        List<OsUpdateDeviceStatusCount> statusCounts = List.of(
-                new OsUpdateDeviceStatusCount(IDENTIFIER, OsUpdateDeviceStatus.NOT_INSTALLED, 7L),
-                new OsUpdateDeviceStatusCount(IDENTIFIER, OsUpdateDeviceStatus.FAILED, 2L),
-                new OsUpdateDeviceStatusCount(IDENTIFIER, OsUpdateDeviceStatus.RESTART_PENDING, 4L),
-                new OsUpdateDeviceStatusCount(IDENTIFIER, OsUpdateDeviceStatus.INSTALLED, 19L));
+        List<OsUpdateOnDeviceStatusCount> statusCounts = List.of(
+                new OsUpdateOnDeviceStatusCount(IDENTIFIER, OsUpdateOnDeviceStatus.NOT_INSTALLED, 7L),
+                new OsUpdateOnDeviceStatusCount(IDENTIFIER, OsUpdateOnDeviceStatus.FAILED, 2L),
+                new OsUpdateOnDeviceStatusCount(IDENTIFIER, OsUpdateOnDeviceStatus.RESTART_PENDING, 4L),
+                new OsUpdateOnDeviceStatusCount(IDENTIFIER, OsUpdateOnDeviceStatus.INSTALLED, 19L));
         OsUpdateDeviceCounts expected = OsUpdateDeviceCounts.builder()
                 .pendingDeviceCount(13)
                 .installedDeviceCount(19)
@@ -259,7 +259,7 @@ class OsUpdateResponseMapperTest {
     @Test
     void toOsUpdateDeviceCounts_noDeviceInAnyStatus_zeroes() {
         // setup
-        List<OsUpdateDeviceStatusCount> statusCounts = List.of();
+        List<OsUpdateOnDeviceStatusCount> statusCounts = List.of();
 
         // execution
         OsUpdateDeviceCounts deviceCounts = mapper.toOsUpdateDeviceCounts(statusCounts);

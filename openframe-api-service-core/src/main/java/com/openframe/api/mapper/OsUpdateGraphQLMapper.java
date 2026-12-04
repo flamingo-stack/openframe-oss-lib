@@ -4,7 +4,7 @@ import com.openframe.api.dto.GenericConnection;
 import com.openframe.api.dto.GenericEdge;
 import com.openframe.api.dto.GenericQueryResult;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceFilterInput;
-import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateOnDeviceResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceScope;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateFilterInput;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateResponse;
@@ -77,9 +77,9 @@ public class OsUpdateGraphQLMapper {
         return toConnection(osUpdates, OsUpdateResponse::getCursor);
     }
 
-    public GenericConnection<GenericEdge<OsUpdateDeviceResponse>> toDeviceConnection(
-            GenericQueryResult<OsUpdateDeviceResponse> devices) {
-        return toConnection(devices, OsUpdateDeviceResponse::getCursor);
+    public GenericConnection<GenericEdge<OsUpdateOnDeviceResponse>> toDeviceConnection(
+            GenericQueryResult<OsUpdateOnDeviceResponse> devices) {
+        return toConnection(devices, OsUpdateOnDeviceResponse::getCursor);
     }
 
     public GenericConnection<GenericEdge<OsVersionResponse>> toOsVersionConnection(
