@@ -887,6 +887,47 @@ class PackageManagerAvailabilityTest {
         assertThat(result).isFalse();
     }
 
+    @Test
+    void requireEnabled_chocoWhileChocoIsDisabled_badRequestNamesTheManager() {
+        // setup
+        packageManagerProperties.setChocoEnabled(false);
+        List<PackageManagerType> managers = List.of(WINGET, CHOCO);
+
+        // execution
+        Throwable thrown = catchThrowable(() -> availability.requireEnabled(managers));
+
+        // verifications
+        assertThat(thrown)
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("Package manager is disabled: CHOCO");
+    }
+
+    @Test
+    void requireEnabled_chocoWhileChocoIsEnabled_passes() {
+        // setup
+        packageManagerProperties.setChocoEnabled(true);
+        List<PackageManagerType> managers = List.of(BREW, CHOCO, WINGET);
+
+        // execution
+        Throwable thrown = catchThrowable(() -> availability.requireEnabled(managers));
+
+        // verifications
+        assertThat(thrown).isNull();
+    }
+
+    @Test
+    void requireEnabled_brewAndWingetWhileChocoIsDisabled_passes() {
+        // setup
+        packageManagerProperties.setChocoEnabled(false);
+        List<PackageManagerType> managers = List.of(BREW, WINGET);
+
+        // execution
+        Throwable thrown = catchThrowable(() -> availability.requireEnabled(managers));
+
+        // verifications
+        assertThat(thrown).isNull();
+    }
+
     private static Machine machine(String machineId, Map<PackageManagerType, PackageManagerState> packageManagers) {
         Machine machine = new Machine();
         machine.setMachineId(machineId);

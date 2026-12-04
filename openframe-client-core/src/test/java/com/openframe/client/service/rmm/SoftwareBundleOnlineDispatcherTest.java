@@ -27,6 +27,7 @@ import com.openframe.data.nats.rmm.publisher.SoftwareNatsPublisher;
 import com.openframe.data.repository.rmm.ScriptExecutionRepository;
 import com.openframe.data.repository.rmm.ScriptRepository;
 import com.openframe.data.service.rmm.software.BrewPackageManagerHandler;
+import com.openframe.data.service.rmm.software.ChocoOwnershipRule;
 import com.openframe.data.service.rmm.software.ChocoPackageManagerHandler;
 import com.openframe.data.service.rmm.software.ChocoPackageOwnership;
 import com.openframe.data.service.rmm.software.PackageAutoUpdatePolicyService;
@@ -79,6 +80,7 @@ class SoftwareBundleOnlineDispatcherTest {
 
     private final PackageAutoUpdatePolicyService autoUpdatePolicyService = mock(PackageAutoUpdatePolicyService.class);
     private final ChocoPackageOwnership chocoPackageOwnership = mock(ChocoPackageOwnership.class);
+    private final ChocoOwnershipRule chocoOwnership = mock(ChocoOwnershipRule.class);
 
     private final ArgumentCaptor<RunningExecutionRows> rowsCaptor = ArgumentCaptor.forClass(RunningExecutionRows.class);
     private final ArgumentCaptor<ScriptMessage> messageCaptor = ArgumentCaptor.forClass(ScriptMessage.class);
@@ -200,7 +202,8 @@ class SoftwareBundleOnlineDispatcherTest {
         stubChocoScript(SoftwareScriptCode.CHOCO_UPDATE, "choco-update-id");
         when(packageManagerAvailability.isSoftwareManageable(win)).thenReturn(true);
         when(packageUpdateEligibility.isEligible(SoftwareAction.UPDATE, win)).thenReturn(viaOrder);
-        when(chocoPackageOwnership.owns(win, CHOCO_PACKAGE)).thenReturn(false);
+        when(chocoPackageOwnership.forCurrentTenant()).thenReturn(chocoOwnership);
+        when(chocoOwnership.owns(win, CHOCO_PACKAGE)).thenReturn(false);
 
         // execution
         dispatcher.dispatch(chocoBundle(SoftwareAction.UPDATE), win);
@@ -216,7 +219,8 @@ class SoftwareBundleOnlineDispatcherTest {
         stubChocoScript(SoftwareScriptCode.CHOCO_UPDATE, "choco-update-id");
         when(packageManagerAvailability.isSoftwareManageable(win)).thenReturn(true);
         when(packageUpdateEligibility.isEligible(SoftwareAction.UPDATE, win)).thenReturn(true);
-        when(chocoPackageOwnership.owns(win, CHOCO_PACKAGE)).thenReturn(true);
+        when(chocoPackageOwnership.forCurrentTenant()).thenReturn(chocoOwnership);
+        when(chocoOwnership.owns(win, CHOCO_PACKAGE)).thenReturn(true);
 
         // execution
         dispatcher.dispatch(chocoBundle(SoftwareAction.UPDATE), win);
@@ -236,7 +240,8 @@ class SoftwareBundleOnlineDispatcherTest {
         stubChocoScript(SoftwareScriptCode.CHOCO_UPDATE, "choco-update-id");
         when(packageManagerAvailability.isSoftwareManageable(win)).thenReturn(true);
         when(packageUpdateEligibility.isEligible(SoftwareAction.UPDATE, win)).thenReturn(false);
-        when(chocoPackageOwnership.owns(win, CHOCO_PACKAGE)).thenReturn(true);
+        when(chocoPackageOwnership.forCurrentTenant()).thenReturn(chocoOwnership);
+        when(chocoOwnership.owns(win, CHOCO_PACKAGE)).thenReturn(true);
 
         // execution
         dispatcher.dispatch(chocoBundle(SoftwareAction.UPDATE), win);
@@ -254,7 +259,8 @@ class SoftwareBundleOnlineDispatcherTest {
                 .thenReturn(Optional.of(windowsScript("winget-update-id")));
         when(packageManagerAvailability.isSoftwareManageable(win)).thenReturn(true);
         when(packageUpdateEligibility.isEligible(SoftwareAction.UPDATE, win)).thenReturn(false);
-        when(chocoPackageOwnership.owns(win, CHOCO_PACKAGE)).thenReturn(false);
+        when(chocoPackageOwnership.forCurrentTenant()).thenReturn(chocoOwnership);
+        when(chocoOwnership.owns(win, CHOCO_PACKAGE)).thenReturn(false);
         SoftwareBundle bundle = chocoBundle(SoftwareAction.UPDATE);
         bundle.setPackages(List.of(
                 SoftwareBundlePackage.builder().packageManager(PackageManagerType.CHOCO).packageName(CHOCO_PACKAGE).build(),
@@ -268,6 +274,31 @@ class SoftwareBundleOnlineDispatcherTest {
         assertThat(rowsCaptor.getValue())
                 .returns(PackageManagerType.WINGET, RunningExecutionRows::getPackageManager)
                 .returns("Google.Chrome", RunningExecutionRows::getPackageName);
+    }
+
+    @Test
+    void dispatch_twoChocoUpdatePackages_ownershipRuleReadOnce() {
+        // setup
+        stubChocoScript(SoftwareScriptCode.CHOCO_UPDATE, "choco-update-id");
+        when(packageManagerAvailability.isSoftwareManageable(win)).thenReturn(true);
+        when(packageUpdateEligibility.isEligible(SoftwareAction.UPDATE, win)).thenReturn(false);
+        when(chocoPackageOwnership.forCurrentTenant()).thenReturn(chocoOwnership);
+        when(chocoOwnership.owns(win, CHOCO_PACKAGE)).thenReturn(true);
+        when(chocoOwnership.owns(win, "7zip")).thenReturn(true);
+        SoftwareBundle bundle = chocoBundle(SoftwareAction.UPDATE);
+        bundle.setPackages(List.of(
+                SoftwareBundlePackage.builder().packageManager(PackageManagerType.CHOCO).packageName(CHOCO_PACKAGE).build(),
+                SoftwareBundlePackage.builder().packageManager(PackageManagerType.CHOCO).packageName("7zip").build()));
+
+        // execution
+        dispatcher.dispatch(bundle, win);
+
+        // verifications
+        verify(chocoPackageOwnership).forCurrentTenant();
+        verify(scriptExecutionRepository, times(2)).saveQueued(rowsCaptor.capture());
+        assertThat(rowsCaptor.getAllValues())
+                .extracting(RunningExecutionRows::getPackageManager, RunningExecutionRows::getPackageName)
+                .containsExactly(tuple(PackageManagerType.CHOCO, CHOCO_PACKAGE), tuple(PackageManagerType.CHOCO, "7zip"));
     }
 
     @Test
