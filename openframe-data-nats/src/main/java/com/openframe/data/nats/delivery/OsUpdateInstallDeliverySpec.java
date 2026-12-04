@@ -28,9 +28,10 @@ public class OsUpdateInstallDeliverySpec implements DeliverySpec<OsUpdateInstall
 
     @Override
     public DeliveryRequest<OsUpdateInstallMessage> request(OsUpdateInstallDeliverySeed seed) {
-        OsUpdateInstallMessage message = new OsUpdateInstallMessage();
-        message.setRequestId(seed.getRequestId());
-        message.setIdentifiers(seed.getIdentifiers());
+        OsUpdateInstallMessage message = OsUpdateInstallMessage.builder()
+                .requestId(seed.getRequestId())
+                .identifiers(seed.getIdentifiers())
+                .build();
         return DeliveryRequest.<OsUpdateInstallMessage>builder()
                 .type(DeliveryType.OS_UPDATE_INSTALL)
                 .targetId(seed.getTargetId())

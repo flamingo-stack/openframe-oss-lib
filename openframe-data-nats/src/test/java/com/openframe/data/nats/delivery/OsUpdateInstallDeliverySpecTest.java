@@ -68,10 +68,11 @@ class OsUpdateInstallDeliverySpecTest {
     @Test
     void message_onTheWire_requestIdIdentifiersAndTheDeliveryBlockTheAgentCopiesBack() {
         // setup
-        OsUpdateInstallMessage message = new OsUpdateInstallMessage();
-        message.setDelivery(new DeliveryRef(DeliveryType.OS_UPDATE_INSTALL, REQUEST_ID, "disp-1"));
-        message.setRequestId(REQUEST_ID);
-        message.setIdentifiers(List.of(CUMULATIVE_UPDATE, DEFENDER_UPDATE));
+        OsUpdateInstallMessage message = OsUpdateInstallMessage.builder()
+                .delivery(new DeliveryRef(DeliveryType.OS_UPDATE_INSTALL, REQUEST_ID, "disp-1"))
+                .requestId(REQUEST_ID)
+                .identifiers(List.of(CUMULATIVE_UPDATE, DEFENDER_UPDATE))
+                .build();
 
         // execution
         JsonNode json = mapper.readTree(mapper.writeValueAsString(message));
