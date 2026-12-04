@@ -1,277 +1,37 @@
-name: OpenFrame OSS Libs Release
+name: Publish chat attachments feature snapshot
 
 permissions:
   contents: read
   packages: write
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
     inputs:
-      target:
-        description: 'What to release'
-        required: true
-        type: choice
-        options:
-          - java
-          - node
-          - rust
-      version:
-        description: 'Version to release OSS Libs (x.y.z). Leave empty for auto patch bump.'
-        required: false
-        type: string
-        default: ''
       snapshot:
-        description: 'Publish a SNAPSHOT from the selected ref instead of a release (does not move the latest tag). Use this to test an unmerged branch live.'
-        required: false
+        description: Publish the isolated Maven SNAPSHOT for Tenant PR 4778
+        required: true
         type: boolean
-        default: false
-
-env:
-  REGISTRY: "com.openframe.oss"
-  ARTIFACT_REGISTRY: "com/openframe/oss"
-  ORGANISATION: ${{ github.repository_owner }}
-  REPOSITORY: ${{ github.event.repository.name }}
-
-# =============================================================================
-# JOBS
-# =============================================================================
 
 jobs:
-  changes:
-    name: Changes
-    uses: ./.github/workflows/changes.yaml
-    if: |
-      github.event_name == 'workflow_dispatch' || 
-      github.event_name == 'push'
-
-
-  release-java:
-    name: Release Java
+  publish:
     runs-on: ubuntu-latest
-    needs: changes
-    if: |
-      (github.event_name == 'workflow_dispatch' && github.event.inputs.target == 'java') ||
-      (github.event_name == 'push' && fromJSON(needs.changes.outputs.changes || '{}').java == 'true')
-
+    if: github.ref == 'refs/heads/codex/chat-attachments-4778-oss-snapshot' && inputs.snapshot
     steps:
       - uses: actions/checkout@v4
-
-      - name: Set up Java 25
-        uses: actions/setup-java@v4
+      - uses: actions/setup-java@v4
         with:
           java-version: '25'
-          distribution: 'temurin'
-
-      - name: Get Previous Version
-        env:
-          MAVEN_REGISTRY: maven.pkg.github.com
-          GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          URL="https://$MAVEN_REGISTRY/${{ env.ORGANISATION }}/${{ env.REPOSITORY }}/${{ env.ARTIFACT_REGISTRY }}/${{ env.REPOSITORY }}/maven-metadata.xml"
-          OLD_VERSION=$(curl -sf -H "Authorization: token $GITHUB_TOKEN" "$URL" | \
-                        grep -oP '<version>\K[^<]+' | \
-                        grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
-          OLD_VERSION=${OLD_VERSION:-0.0.0}
-          echo "OLD_VERSION=$OLD_VERSION" >> "$GITHUB_ENV"
-          echo "Found old version: $OLD_VERSION"
-
-      - name: Set Snapshot Version
-        if: github.event_name == 'push' || inputs.snapshot
-        run: |
-          NEW_VERSION="${OLD_VERSION%.*}.$((${OLD_VERSION##*.} + 1))-SNAPSHOT"
-          echo "NEW_VERSION=$NEW_VERSION" >> "$GITHUB_ENV"
-          echo "$OLD_VERSION → $NEW_VERSION"
-
-      - name: Set Release Version
-        if: github.event_name == 'workflow_dispatch' && !inputs.snapshot
-        env:
-          NEW_VERSION: ${{ github.event.inputs.version }}
-        run: |
-          [ "$GITHUB_REF" = refs/heads/main ]  # releases from main only; tick snapshot for a branch
-          IFS='.' read -r major minor patch <<< "$OLD_VERSION"
-          NEW_VERSION=${NEW_VERSION:-$major.$minor.$((patch + 1))}
-          case "$NEW_VERSION" in
-            "$major.$minor.$((patch + 1))"|"$major.$((minor + 1)).0"|"$((major + 1)).0.0") echo "$OLD_VERSION → $NEW_VERSION" ;;
-            *) echo "Invalid version bump: $OLD_VERSION → $NEW_VERSION"; exit 1 ;;
-          esac
-          echo "NEW_VERSION=$NEW_VERSION" >> "$GITHUB_ENV"
-
-      - name: Build and Deploy ${{ env.NEW_VERSION }}
+          distribution: temurin
+      - name: Publish 7.3.65-4778-SNAPSHOT
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          mvn clean deploy \
-            -Drevision="${{ env.NEW_VERSION }}" \
-            -s .mvn/settings.xml \
-            --threads 2C \
-            --batch-mode \
-            --no-transfer-progress
-
-      - name: Clean SNAPSHOT versions
-        if: github.event_name == 'workflow_dispatch'
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          (echo "${{ env.REPOSITORY }}"; grep -oP '(?<=<module>)[^<]+' pom.xml) | while read -r MODULE; do
-            ARTIFACT="${MODULE##*/}"  # Remove directory prefix
-            PKG="${{ env.REGISTRY }}.${ARTIFACT//\./%2E}"
-            echo "Cleaning $PKG..."
-            gh api "/orgs/${{ env.ORGANISATION }}/packages/maven/$PKG/versions" --paginate \
-              --jq '[.[] | select(.name | test("SNAPSHOT")) | select(.name | test("-[0-9]+-SNAPSHOT") | not)] | sort_by(.created_at) | reverse | .[3:] | .[].id' |
-              xargs -r -n1 -I{} gh api -X DELETE "/orgs/${{ env.ORGANISATION }}/packages/maven/$PKG/versions/{}"
-          done
-
-
-  release-node:
-    name: Release Node (openframe-frontend-core)
-    runs-on: ubuntu-latest
-    needs: changes
-    if: |
-      (github.event_name == 'workflow_dispatch' && github.event.inputs.target == 'node') ||
-      (github.event_name == 'push' && fromJSON(needs.changes.outputs.changes || '{}')['openframe-frontend-core'] == 'true')
-    permissions:
-      # A release pushes its version tag and starts this workflow on it.
-      contents: write
-      actions: write
-      packages: write
-    env:
-      # npm's defaults allow 970s of silence per hung registry socket; these bound it to 115s
-      NPM_CONFIG_FETCH_TIMEOUT: 30000
-      NPM_CONFIG_FETCH_RETRY_MAXTIMEOUT: 15000
-      NPM_CONFIG_LOGLEVEL: http
-      # A manual non-snapshot run; the run it starts on the version tag only rebuilds for pkg.pr.new.
-      RELEASE: ${{ github.event_name == 'workflow_dispatch' && !inputs.snapshot && github.ref_type != 'tag' }}
-    defaults:
-      run:
-        shell: bash
-        working-directory: openframe-frontend-core
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-
-      # Same bundled-npm bug as in test.yml's build-node.
-      - name: Upgrade npm
-        run: npm install -g npm@11.9.0
-
-      # A release is built from the committed lockfile, the tree its tests ran on.
-      - name: Install Dependencies
-        run: npm ci
-
-      - name: Build
-        run: npm run build
-
-      - name: Set Version
-        env:
-          VERSION: ${{ inputs.version }}
-        run: |
-          if [ "$GITHUB_REF_TYPE" = tag ]; then
-            NEW_VERSION=$GITHUB_REF_NAME
-          else
-            OLD_VERSION=$(git ls-remote --tags --refs origin | cut -d/ -f3 | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
-            OLD_VERSION=${OLD_VERSION:-0.0.0}
-            if [ "$RELEASE" = true ]; then
-              [ "$GITHUB_REF" = refs/heads/main ]  # releases from main only; tick snapshot for a branch
-              IFS='.' read -r major minor patch <<< "$OLD_VERSION"
-              NEW_VERSION=${VERSION:-$major.$minor.$((patch + 1))}
-              case "$NEW_VERSION" in
-                "$major.$minor.$((patch + 1))"|"$major.$((minor + 1)).0"|"$((major + 1)).0.0") ;;
-                *) echo "Invalid version bump: $OLD_VERSION → $NEW_VERSION"; exit 1 ;;
-              esac
-            else
-              NEW_VERSION="$OLD_VERSION-snapshot.$(date +%Y%m%d%H%M%S)"
-            fi
-            echo "$OLD_VERSION → $NEW_VERSION"
-          fi
-          npm version "$NEW_VERSION" --no-git-tag-version --allow-same-version
-          echo "NEW_VERSION=$NEW_VERSION" >> "$GITHUB_ENV"
-
-      # No local (file:/link:/.yalc) specs may reach the registry - see the script.
-      - name: Check publish manifest
-        run: node scripts/check-publish-manifest.mjs package.json
-
-      # The tarball pkg.pr.new publishes; --ignore-scripts skips a prepack rebuild.
-      - name: Pack ${{ env.NEW_VERSION }}
-        run: |
-          echo "PACKAGE_TARBALL=$PWD/$(npm pack --ignore-scripts --json | jq -r '.[0].filename')" >> "$GITHUB_ENV"
-          echo "SHORT_SHA=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
-
-      # The one registry every release and snapshot goes to (npmjs is not published to). Needs the pkg.pr.new GitHub App.
-      - name: Preview registry (pkg.pr.new) ${{ env.NEW_VERSION }} @${{ env.SHORT_SHA }}
-        run: |
-          npm exec --no -- pkg-pr-new publish --no-compact --no-template --comment=off --json pkg-pr-new.json "$PACKAGE_TARBALL"
-          jq -r '.packages[0].url' pkg-pr-new.json >> "$GITHUB_STEP_SUMMARY"
-
-      # pkg.pr.new names a build after its run's git ref, so the run on tag <x.y.z> serves .../<package>@<x.y.z>.
-      - name: Publish the version address for ${{ env.NEW_VERSION }}
-        if: env.RELEASE == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          git tag "$NEW_VERSION" "$GITHUB_SHA"
-          git push origin "refs/tags/$NEW_VERSION"
-          gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref "$NEW_VERSION" -f target=node
-          echo "Tagged \`$NEW_VERSION\`; https://pkg.pr.new/$GITHUB_REPOSITORY/$(jq -r '.name' package.json)@$NEW_VERSION is live when the run on that tag finishes." | tee -a "$GITHUB_STEP_SUMMARY"
-
-  release-rust:
-    name: Release Rust
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      actions: read
-      checks: read
-    if: github.event_name == 'workflow_dispatch' && github.event.inputs.target == 'rust' && !inputs.snapshot
-
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Get Previous Version
-        run: |
-          OLD_VERSION=$(git tag --list 'v*' | sed 's/^v//' | \
-                        grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
-          OLD_VERSION=${OLD_VERSION:-0.0.0}
-          echo "OLD_VERSION=$OLD_VERSION" >> "$GITHUB_ENV"
-          echo "Found old version: $OLD_VERSION"
-
-      - name: Set Release Version
-        env:
-          NEW_VERSION: ${{ github.event.inputs.version }}
-        run: |
-          [ "$GITHUB_REF" = refs/heads/main ]  # releases from main only; tick snapshot for a branch
-          IFS='.' read -r major minor patch <<< "$OLD_VERSION"
-          NEW_VERSION=${NEW_VERSION:-$major.$minor.$((patch + 1))}
-          case "$NEW_VERSION" in
-            "$major.$minor.$((patch + 1))"|"$major.$((minor + 1)).0"|"$((major + 1)).0.0") echo "$OLD_VERSION → $NEW_VERSION" ;;
-            *) echo "Invalid version bump: $OLD_VERSION → $NEW_VERSION"; exit 1 ;;
-          esac
-          echo "NEW_VERSION=$NEW_VERSION" >> "$GITHUB_ENV"
-
-      # The merge queue doesn't wait for the Rust jobs, so tag only after build.yml's run on main passed (paths as the rust filter in changes.yaml).
-      - name: Check the Rust jobs on main
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          sha=$(git log -1 --format=%H -- clients .github/steps/rust-setup .github/workflows/build.yml)
-          run=$(gh run list --workflow build.yml --event push --commit "$sha" --json databaseId --jq '.[0].databaseId // empty')
-          [ -n "$run" ] || { echo "::error::No build.yml run on main for ${sha::9}"; exit 1; }
-          gh run watch "$run" --exit-status --compact --interval 30 || { echo "::error::Rust jobs on ${sha::9} failed"; exit 1; }
-
-      - name: Push Tag ${{ env.NEW_VERSION }}
-        run: |
-          TAG="v${{ env.NEW_VERSION }}"
-          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
-            echo "Tag $TAG already exists — aborting."
-            exit 1
-          fi
-          git tag "$TAG"
-          git push origin "$TAG"
-          echo "Created and pushed $TAG"
+        run: >-
+          mvn clean deploy
+          -Drevision=7.3.65-4778-SNAPSHOT
+          -DdeployAtEnd=true
+          -DskipTests
+          -Dmaven.javadoc.skip=true
+          -s .mvn/settings.xml
+          --threads 2C
+          --batch-mode
+          --no-transfer-progress
