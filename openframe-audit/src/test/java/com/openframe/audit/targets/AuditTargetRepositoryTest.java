@@ -51,7 +51,7 @@ class AuditTargetRepositoryTest {
         when(mongoTemplate.findOne(query("_id", EXECUTION_ID), ScriptExecution.class)).thenReturn(execution);
 
         assertThat(repository.load(List.of(SCRIPT_EXECUTIONS, COMMAND_EXECUTIONS), EXECUTION_ID))
-                .contains(new LoadedTarget(SCRIPT_EXECUTIONS, execution));
+                .contains(new LoadedTarget(SCRIPT_EXECUTIONS, execution, null));
         verify(mongoTemplate, never()).findOne(query("_id", EXECUTION_ID), CommandExecution.class);
     }
 
@@ -62,7 +62,7 @@ class AuditTargetRepositoryTest {
         when(mongoTemplate.findOne(query("_id", EXECUTION_ID), CommandExecution.class)).thenReturn(execution);
 
         assertThat(repository.load(List.of(SCRIPT_EXECUTIONS, COMMAND_EXECUTIONS), EXECUTION_ID))
-                .contains(new LoadedTarget(COMMAND_EXECUTIONS, execution));
+                .contains(new LoadedTarget(COMMAND_EXECUTIONS, execution, null));
     }
 
     @Test
@@ -93,7 +93,7 @@ class AuditTargetRepositoryTest {
         when(mongoTemplate.findOne(query("rules.id", RULE_ID), Policy.class))
                 .thenReturn(new Policy(List.of(new Rule("rule-1", "block-rm"), wanted)));
 
-        assertThat(repository.load(List.of(POLICY_RULES), RULE_ID)).contains(new LoadedTarget(POLICY_RULES, wanted));
+        assertThat(repository.load(List.of(POLICY_RULES), RULE_ID)).contains(new LoadedTarget(POLICY_RULES, wanted, null));
     }
 
     @Test

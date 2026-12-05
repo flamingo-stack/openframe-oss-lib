@@ -22,7 +22,8 @@ public record AuditTarget<T>(AuditTargetType type,
                              Set<String> maskedFields,
                              boolean secretId,
                              Map<String, AuditAction> childActions,
-                             Container<?, T> container) {
+                             Container<?, T> container,
+                             Owner<T> owner) {
 
     public static final String TENANT_ID_FIELD = "tenantId";
     private static final String MONGO_ID_FIELD = "_id";
@@ -30,13 +31,13 @@ public record AuditTarget<T>(AuditTargetType type,
 
     public static <T> AuditTarget<T> of(AuditTargetType type, Class<T> documentType, Function<T, String> name) {
         return new AuditTarget<>(type, documentType, MONGO_ID_FIELD, name, _ -> null, _ -> null,
-                AuditTarget::targetTenantIdOf, Set.of(), Set.of(), false, Map.of(), null);
+                AuditTarget::targetTenantIdOf, Set.of(), Set.of(), false, Map.of(), null, null);
     }
 
     public static <T> AuditTarget<T> embedded(AuditTargetType type, Class<T> elementType, Container<?, T> container,
                                               Function<T, String> name) {
         return new AuditTarget<>(type, elementType, ELEMENT_ID_FIELD, name, _ -> null, _ -> null,
-                AuditTarget::targetTenantIdOf, Set.of(), Set.of(), false, Map.of(), container);
+                AuditTarget::targetTenantIdOf, Set.of(), Set.of(), false, Map.of(), container, null);
     }
 
     public boolean keyedByTenant() {
@@ -64,5 +65,8 @@ public record AuditTarget<T>(AuditTargetType type,
     }
 
     public record Container<C, T>(Class<C> type, String elementsField, Function<C, List<T>> elements, Function<T, String> elementId) {
+    }
+
+    public record Owner<T>(AuditTargetType type, Function<T, String> id) {
     }
 }
