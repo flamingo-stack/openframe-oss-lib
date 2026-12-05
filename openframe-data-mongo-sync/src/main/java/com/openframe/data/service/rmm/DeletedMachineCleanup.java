@@ -35,6 +35,7 @@ import com.openframe.publishing.transaction.MongoTransactionRunner.Transaction;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.dao.TransientDataAccessResourceException;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.stereotype.Component;
 
@@ -55,6 +56,9 @@ import static java.util.stream.Collectors.toSet;
 @Component
 @RequiredArgsConstructor
 public class DeletedMachineCleanup {
+
+    private static final int MAX_TRANSACTION_ATTEMPTS = 3;
+    private static final long FIRST_RETRY_DELAY_MS = 50;
 
     private final ScriptScheduleMachineAssignedRepository assignedRepository;
     private final ScriptScheduleRepository scheduleRepository;
@@ -136,11 +140,34 @@ public class DeletedMachineCleanup {
         return deleted;
     }
 
+    /**
+     * Runs the change again when Mongo reports a transient transaction error (a lock or ticket it could not get in
+     * time, a failover). The transaction rolled back and the change reads everything it writes inside itself, so a
+     * second run starts from the stored state.
+     */
     private LifecycleChange runLifecycleChange(Machine expected, Transaction<LifecycleChange> change) {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                return scheduleTransaction.run(change);
+            } catch (OptimisticLockingFailureException conflict) {
+                throw statusChanged(expected);
+            } catch (TransientDataAccessResourceException transientFailure) {
+                if (attempt == MAX_TRANSACTION_ATTEMPTS) {
+                    throw transientFailure;
+                }
+                log.warn("Lifecycle change of machineId={} hit a transient transaction error, attempt {}: {}",
+                        expected.getMachineId(), attempt, transientFailure.getMessage());
+                waitBeforeRetry(FIRST_RETRY_DELAY_MS << (attempt - 1), transientFailure);
+            }
+        }
+    }
+
+    private static void waitBeforeRetry(long delayMs, RuntimeException failure) {
         try {
-            return scheduleTransaction.run(change);
-        } catch (OptimisticLockingFailureException conflict) {
-            throw statusChanged(expected);
+            Thread.sleep(delayMs);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw failure;
         }
     }
 

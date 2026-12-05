@@ -15,6 +15,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.index.Index;
 import org.springframework.data.mongodb.core.index.IndexInfo;
+import org.springframework.data.mongodb.core.index.IndexOperations;
 import org.springframework.data.mongodb.core.index.PartialIndexFilter;
 import org.springframework.data.mongodb.core.query.Criteria;
 
@@ -216,13 +217,24 @@ public class MongoIndexConfig implements SmartLifecycle {
         }
     }
 
+    /**
+     * Reads the index list before dropping. A dropIndex call asks for an exclusive lock on the collection even
+     * when the index is already gone, and these collections are shared by every tenant: each service start
+     * queued that lock and made transactions that hold the collection fail with LockTimeout.
+     */
     private void dropStaleIndex(String collection, String indexName) {
         try {
-            mongoTemplate.indexOps(collection).dropIndex(indexName);
+            IndexOperations indexes = mongoTemplate.indexOps(collection);
+            boolean present = indexes.getIndexInfo().stream()
+                    .anyMatch(index -> indexName.equals(index.getName()));
+            if (!present) {
+                log.debug("Index '{}' not found on collection '{}', skipping", indexName, collection);
+                return;
+            }
+            indexes.dropIndex(indexName);
             log.info("Dropped stale index '{}' from collection '{}'", indexName, collection);
         } catch (Exception e) {
-            // Index doesn't exist — nothing to do
-            log.debug("Index '{}' not found on collection '{}', skipping", indexName, collection);
+            log.warn("Could not drop stale index '{}' from collection '{}': {}", indexName, collection, e.getMessage());
         }
     }
 }
