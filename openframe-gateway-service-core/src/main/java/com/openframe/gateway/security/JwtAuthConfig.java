@@ -24,10 +24,15 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.security.oauth2.server.resource.authentication.JwtIssuerReactiveAuthenticationManagerResolver;
 import org.springframework.security.oauth2.server.resource.authentication.JwtReactiveAuthenticationManager;
 import org.springframework.security.oauth2.server.resource.authentication.ReactiveJwtAuthenticationConverter;
+import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 import reactor.netty.http.client.HttpClient;
+import reactor.netty.resources.ConnectionProvider;
+import reactor.util.retry.Retry;
 
+import java.io.IOException;
+import java.net.ConnectException;
 import java.time.Duration;
 
 import static org.springframework.security.oauth2.core.OAuth2TokenValidatorResult.success;
@@ -68,6 +73,14 @@ public class JwtAuthConfig {
     @Value("${openframe.security.jwt.discovery.failure-ttl:30s}")
     private Duration discoveryFailureTtl;
 
+    /** How long a discovery/JWKS connection may sit idle in the pool; must stay well under the load balancer's keep-alive timeout. */
+    @Value("${openframe.security.jwt.discovery.max-idle-time:60s}")
+    private Duration discoveryMaxIdleTime;
+
+    /** How long a discovery/JWKS connection is reused at most, idle or not. */
+    @Value("${openframe.security.jwt.discovery.max-life-time:5m}")
+    private Duration discoveryMaxLifeTime;
+
     @Bean
     public LoadingCache<String, ReactiveAuthenticationManager> issuerManagersCache(
             ReactiveJwtAuthenticationConverter converter,
@@ -107,13 +120,60 @@ public class JwtAuthConfig {
                 });
     }
 
-    private WebClient discoveryWebClient() {
-        HttpClient httpClient = HttpClient.create()
+    /**
+     * The client for issuer discovery and JWKS fetches.
+     * <p>
+     * Issuer URLs are public, so these requests leave the cluster through the external load balancer,
+     * which closes a keep-alive connection after it has been idle for a while (610 s by default). The
+     * default reactor-netty pool keeps idle connections forever, so the next fetch on such a connection
+     * was reset by the peer after the request had been sent, and one reset locked the issuer out for
+     * {@link #discoveryFailureTtl}. Hence its own pool that drops connections well before the load
+     * balancer does, and one retry on a reset connection (discovery and JWKS are idempotent GETs).
+     */
+    WebClient discoveryWebClient() {
+        ConnectionProvider pool = ConnectionProvider.builder("jwt-discovery")
+                .maxIdleTime(discoveryMaxIdleTime)
+                .maxLifeTime(discoveryMaxLifeTime)
+                .evictInBackground(discoveryMaxIdleTime)
+                .build();
+        HttpClient httpClient = HttpClient.create(pool)
                 .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, (int) discoveryConnectTimeout.toMillis())
                 .responseTimeout(discoveryResponseTimeout);
         return WebClient.builder()
                 .clientConnector(new ReactorClientHttpConnector(httpClient))
+                .filter(retryOnceOnBrokenConnection())
                 .build();
+    }
+
+    /**
+     * Retries a request once when its connection broke under it: reset by the peer or closed before
+     * the response. A connect failure or a timeout is not retried, so a dead issuer still fails within
+     * the configured timeouts. When the retry breaks too, the original failure propagates unchanged, so
+     * the decoder maps it as before.
+     */
+    static ExchangeFilterFunction retryOnceOnBrokenConnection() {
+        return (request, next) -> Mono.defer(() -> next.exchange(request))
+                .retryWhen(Retry.max(1)
+                        .filter(JwtAuthConfig::isBrokenConnection)
+                        .doBeforeRetry(signal -> log.info("Retrying {} {} on a broken connection: {}",
+                                request.method(), request.url(), signal.failure().toString()))
+                        .onRetryExhaustedThrow((spec, signal) -> signal.failure()));
+    }
+
+    /**
+     * True when the failure chain holds an I/O error on an established connection; a refused or timed
+     * out connect is a {@link ConnectException} and does not count.
+     */
+    static boolean isBrokenConnection(Throwable failure) {
+        for (Throwable t = failure; t != null; t = t.getCause()) {
+            if (t instanceof ConnectException) {
+                return false;
+            }
+            if (t instanceof IOException) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private OAuth2TokenValidator<Jwt> createStrictIssuerValidator(IssuerUrlProvider issuerUrlProvider) {
