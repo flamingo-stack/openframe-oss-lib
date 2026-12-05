@@ -14,7 +14,7 @@ class DeviceFiltersTest {
         DeviceFilters filters = DeviceFilters.builder().filteredCount(0).build();
 
         // verifications
-        assertThat(filters.getMdmStates()).isEmpty();
+        assertThat(filters.getMdmStatuses()).isEmpty();
         assertThat(filters.getDiskEncryptionStates()).isEmpty();
     }
 
@@ -25,7 +25,7 @@ class DeviceFiltersTest {
         DeviceFilters filters = new DeviceFilters();
 
         // verifications
-        assertThat(filters.getMdmStates()).isEmpty();
+        assertThat(filters.getMdmStatuses()).isEmpty();
         assertThat(filters.getDiskEncryptionStates()).isEmpty();
     }
 }

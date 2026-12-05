@@ -57,7 +57,7 @@ public class GraphQLDeviceMapper {
     }
 
     private static boolean filtersByMdmState(DeviceFilterInput input) {
-        return hasValues(input.getMdmStates()) || hasValues(input.getDiskEncryptionStates());
+        return hasValues(input.getMdmStatuses()) || hasValues(input.getDiskEncryptionStates());
     }
 
     private static boolean hasValues(List<String> values) {
