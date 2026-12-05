@@ -1,10 +1,14 @@
 package com.openframe.gateway.config.ws;
 
+import com.openframe.gateway.config.ws.nats.NatsSubjectFilterProperties;
+import com.openframe.gateway.config.ws.nats.session.NatsDeliveryTransformer;
+import com.openframe.gateway.config.ws.nats.session.NatsDeliveryWebSocketDecorator;
 import com.openframe.gateway.config.ws.nats.session.NatsSubjectFilter;
 import com.openframe.gateway.config.ws.nats.session.NatsSubjectFilteringWebSocketSessionDecorator;
 import com.openframe.gateway.metrics.GatewayTrafficMetrics;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.server.RequestPath;
 import org.springframework.http.server.reactive.ServerHttpRequest;
@@ -150,12 +154,14 @@ class WebSocketServiceSecurityDecoratorTest {
         WebSocketService defaultService = mock(WebSocketService.class);
         RequestJwtClaimsReader jwtReader = mock(RequestJwtClaimsReader.class);
         GatewayTrafficMetrics metrics = mock(GatewayTrafficMetrics.class);
+        NatsDeliveryWebSocketDecorator natsDeliveryDecorator = new NatsDeliveryWebSocketDecorator(
+                new StaticListableBeanFactory().getBeanProvider(NatsDeliveryTransformer.class), new NatsSubjectFilterProperties());
 
         // Command filtering off: these cases cover the logging tap, not the allowlist.
         WebSocketServiceSecurityDecorator decorator =
                 new WebSocketServiceSecurityDecorator(defaultService, jwtReader, metrics, props,
                         meshProps, new tools.jackson.databind.ObjectMapper(), mock(RelayAccessWatcher.class),
-                        new RemoteSessionCapProperties(), natsSubjectFilter);
+                        new RemoteSessionCapProperties(), natsSubjectFilter, natsDeliveryDecorator);
 
         ServerWebExchange exchange = exchangeWithPath(requestPath);
         when(jwtReader.getSubject(exchange)).thenReturn(Optional.of("agent_x"));

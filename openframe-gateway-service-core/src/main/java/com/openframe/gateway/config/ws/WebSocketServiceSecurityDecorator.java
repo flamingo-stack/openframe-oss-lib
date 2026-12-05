@@ -1,6 +1,7 @@
 package com.openframe.gateway.config.ws;
 
 import tools.jackson.databind.ObjectMapper;
+import com.openframe.gateway.config.ws.nats.session.NatsDeliveryWebSocketDecorator;
 import com.openframe.gateway.config.ws.nats.session.NatsSubjectFilter;
 import com.openframe.gateway.metrics.GatewayTrafficMetrics;
 import com.openframe.gateway.metrics.WebSocketKind;
@@ -45,6 +46,7 @@ public class WebSocketServiceSecurityDecorator implements WebSocketService {
     private final RelayAccessWatcher relayAccessWatcher;
     private final RemoteSessionCapProperties remoteSessionCapProperties;
     private final NatsSubjectFilter natsSubjectFilter;
+    private final NatsDeliveryWebSocketDecorator natsDeliveryDecorator;
 
     private final ConcurrentMap<String, SessionInfo> sessionRegistry = new ConcurrentHashMap<>();
     private record SessionInfo(Instant createdAt, String path, String sub) {}
@@ -90,16 +92,19 @@ public class WebSocketServiceSecurityDecorator implements WebSocketService {
             if (natsSubjectFilter.isEnabledFor(exchange)) {
                 sessionToHandle = natsSubjectFilter.decorate(exchange, sessionToHandle, path, tenantId(exchange), context);
             }
-            if (loggingProperties.isFramePath(path)) {
-                sessionToHandle = new LoggingWebSocketSessionDecorator(
-                        sessionToHandle, path, tenantId(exchange), loggingProperties);
-            }
-            return defaultWebSocketHandler.handle(sessionToHandle);
+            return natsDeliveryDecorator.decorate(exchange, sessionToHandle)
+                    .flatMap(outgoing -> defaultWebSocketHandler.handle(withFrameLogging(outgoing, path, exchange)));
         } catch (Exception e) {
             log.warn(LOG_PREFIX + "WebSocket session setup failed, closing", sessionId, path, sub, e);
             sessionRegistry.remove(sessionId);
             return session.close();
         }
+    }
+
+    private WebSocketSession withFrameLogging(WebSocketSession session, String path, ServerWebExchange exchange) {
+        return loggingProperties.isFramePath(path)
+                ? new LoggingWebSocketSessionDecorator(session, path, tenantId(exchange), loggingProperties)
+                : session;
     }
 
     private Disposable guardRelay(SecuredWebSocket socket, Instant expiresAt, ContextView context) {
