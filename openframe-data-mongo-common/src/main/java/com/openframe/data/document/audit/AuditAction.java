@@ -434,7 +434,7 @@ public enum AuditAction {
     AI_DIALOG_UNARCHIVE("ai.dialog.unarchive", "AI chat unarchived", CHANGE, DIALOG),
     AI_DIALOG_RENAME("ai.dialog.rename", "AI chat renamed", CHANGE, DIALOG),
     AI_DIALOG_RATING_SET("ai.dialog_rating.set", "AI chat rated", CHANGE, DIALOG),
-    AI_DIALOG_CONTEXT_UPDATE("ai.dialog_context.update", "AI chat context summarized", CHANGE, DIALOG),
+    AI_DIALOG_CONTEXT_UPDATE("ai.dialog_context.update", "AI chat context summary started", CHANGE, DIALOG),
     CHAT_ATTACHMENT_UPLOAD("ai.chat_attachment.upload", "Chat attachment uploaded", CHANGE, CHAT_ATTACHMENT),
     CHAT_ATTACHMENT_DOWNLOAD_LINK_ISSUE("ai.chat_attachment.download_link.issue",
             "Chat attachment link issued", SENSITIVE_READ, CHAT_ATTACHMENT),
