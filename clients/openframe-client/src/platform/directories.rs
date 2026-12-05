@@ -214,6 +214,18 @@ pub fn get_update_staging_directory() -> PathBuf {
     }
 }
 
+/// Where downloads are copied for their signature check: under the paths the published AV exclusions cover.
+/// Tests use the system temp dir.
+pub fn get_signature_check_directory() -> PathBuf {
+    if cfg!(test) {
+        std::env::temp_dir()
+    } else if cfg!(target_os = "macos") {
+        get_app_support_directory().join("signature-check")
+    } else {
+        get_update_staging_directory()
+    }
+}
+
 /// Sets the correct platform-specific permissions on a directory
 pub fn set_directory_permissions(path: &Path) -> io::Result<()> {
     #[cfg(target_os = "windows")]

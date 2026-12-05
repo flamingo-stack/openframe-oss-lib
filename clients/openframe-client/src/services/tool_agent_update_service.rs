@@ -499,9 +499,10 @@ impl ToolAgentUpdateService {
             .find_config_for_current_os(download_configs)
             .with_context(|| format!("No download config for current OS: {}", asset_id))?;
 
+        // Every GitHub asset is a release binary, so it is checked whatever the message's executable flag says
         let bytes = self
             .github_download_service
-            .download_and_extract(config)
+            .download_binary(config)
             .await
             .with_context(|| format!("Failed to download asset: {}", asset_id))?;
 
