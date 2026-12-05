@@ -428,6 +428,7 @@ public enum AuditAction {
     AI_DIALOG_CREATE("ai.dialog.create", "AI chat started", CHANGE, DIALOG),
     AI_MESSAGE_CREATE("ai.message.create", "AI chat message sent", CHANGE, DIALOG),
     AI_DIALOG_MODE_CHANGE("ai.dialog_mode.change", "AI chat mode changed", CHANGE, DIALOG),
+    AI_DIALOG_MODEL_CHANGE("ai.dialog_model.change", "AI chat model changed", CHANGE, DIALOG),
     AI_DIALOG_STATUS_CHANGE("ai.dialog_status.change", "AI chat status changed", CHANGE, DIALOG),
     AI_DIALOG_ARCHIVE("ai.dialog.archive", "AI chat archived", CHANGE, DIALOG),
     AI_DIALOG_UNARCHIVE("ai.dialog.unarchive", "AI chat unarchived", CHANGE, DIALOG),
