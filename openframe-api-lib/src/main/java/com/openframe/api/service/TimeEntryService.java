@@ -15,6 +15,7 @@ import com.openframe.api.dto.timetracking.UpdateTimeEntryCommand;
 import com.openframe.api.exception.TimeEntryNotFoundException;
 import com.openframe.core.exception.ConflictException;
 import com.openframe.core.exception.ErrorCode;
+import com.openframe.core.exception.ForbiddenException;
 import com.openframe.core.exception.NotFoundException;
 import com.openframe.core.exception.ValidationException;
 import com.openframe.data.document.ticket.Ticket;
@@ -26,6 +27,7 @@ import com.openframe.data.document.timetracking.filter.TimeEntryStateFilter;
 import com.openframe.data.repository.cursor.CursorPosition;
 import com.openframe.data.repository.cursor.KeysetCursor;
 import com.openframe.data.repository.timetracking.TimeEntryRepository;
+import com.openframe.security.authentication.AuthPrincipal;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
@@ -40,6 +42,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+
+import static com.openframe.api.util.AuthPrincipalUtils.hasAnyRole;
+import static com.openframe.data.document.user.UserRole.ADMIN;
+import static com.openframe.data.document.user.UserRole.OWNER;
+import static org.springframework.util.StringUtils.hasText;
 
 @Service
 @Slf4j
@@ -157,11 +164,14 @@ public class TimeEntryService {
     }
 
     @Transactional
-    public TimeEntry createTimeEntry(String actingUserId, CreateTimeEntryCommand cmd) {
+    public TimeEntry createTimeEntry(AuthPrincipal actor, CreateTimeEntryCommand cmd) {
+        String actingUserId = actor.getId();
         log.info("Creating time entry for user {} by {}", cmd.getUserId(), actingUserId);
         if (cmd.getUserId() == null) {
             throw new ValidationException("userId is required");
         }
+        boolean ownTime = isActor(actor, cmd.getUserId());
+        requireAuthorOrAdmin(actor, ownTime, "Only an admin can log time for another user");
         requireTicketOrNotes(cmd.getTicketId(), cmd.getNotes());
         if (cmd.getDurationSeconds() <= 0) {
             throw new ValidationException("Duration must be positive");
@@ -190,9 +200,13 @@ public class TimeEntryService {
     }
 
     @Transactional
-    public TimeEntry updateTimeEntry(String actingUserId, UpdateTimeEntryCommand cmd) {
+    public TimeEntry updateTimeEntry(AuthPrincipal actor, UpdateTimeEntryCommand cmd) {
+        String actingUserId = actor.getId();
         log.info("Updating time entry {} by {}", cmd.getId(), actingUserId);
         TimeEntry entry = requireEntry(cmd.getId());
+        boolean ownEntry = isActor(actor, entry.getUserId());
+        boolean keepsItOwn = !hasText(cmd.getUserId()) || isActor(actor, cmd.getUserId());
+        requireAuthorOrAdmin(actor, ownEntry && keepsItOwn, "Only the author or an admin can edit this time entry");
         if (entry.getEndedAt() == null) {
             throw new ConflictException(ErrorCode.TIME_ENTRY_RUNNING_NOT_EDITABLE,
                     "Cannot edit a running timer; stop it first");
@@ -236,9 +250,12 @@ public class TimeEntryService {
     }
 
     @Transactional
-    public TimeEntry unlinkTicketFromTimeEntry(String actingUserId, String entryId) {
+    public TimeEntry unlinkTicketFromTimeEntry(AuthPrincipal actor, String entryId) {
+        String actingUserId = actor.getId();
         log.info("Unlinking ticket from time entry {} by {}", entryId, actingUserId);
         TimeEntry entry = requireEntry(entryId);
+        boolean ownEntry = isActor(actor, entry.getUserId());
+        requireAuthorOrAdmin(actor, ownEntry, "Only the author or an admin can edit this time entry");
         if (entry.getEndedAt() == null) {
             throw new ConflictException(ErrorCode.TIME_ENTRY_RUNNING_NOT_EDITABLE,
                     "Cannot edit a running timer; stop it first");
@@ -253,11 +270,14 @@ public class TimeEntryService {
     }
 
     @Transactional
-    public boolean deleteTimeEntry(String actingUserId, String entryId) {
-        log.info("Deleting time entry {} by {}", entryId, actingUserId);
-        Optional<TimeEntry> entry = timeEntryRepository.findById(entryId);
-        if (entry.isEmpty()) return false;
-        timeEntryRepository.delete(entry.get());
+    public boolean deleteTimeEntry(AuthPrincipal actor, String entryId) {
+        log.info("Deleting time entry {} by {}", entryId, actor.getId());
+        Optional<TimeEntry> found = timeEntryRepository.findById(entryId);
+        if (found.isEmpty()) return false;
+        TimeEntry entry = found.get();
+        boolean ownEntry = isActor(actor, entry.getUserId());
+        requireAuthorOrAdmin(actor, ownEntry, "Only the author or an admin can delete this time entry");
+        timeEntryRepository.delete(entry);
         return true;
     }
 
@@ -384,6 +404,18 @@ public class TimeEntryService {
         return timeEntryRepository.findById(entryId)
                 .orElseThrow(() -> new TimeEntryNotFoundException(
                         "TimeEntry " + entryId + " not found"));
+    }
+
+    /** The author is whose time the entry is (userId), not who wrote it (createdBy). */
+    private static boolean isActor(AuthPrincipal actor, String userId) {
+        return userId != null && userId.equals(actor.getId());
+    }
+
+    private static void requireAuthorOrAdmin(AuthPrincipal actor, boolean isAuthor, String message) {
+        if (isAuthor || hasAnyRole(actor, ADMIN, OWNER)) {
+            return;
+        }
+        throw new ForbiddenException(ErrorCode.OPERATION_NOT_ALLOWED, message);
     }
 
     private void requireTicketOrNotes(String ticketId, String notes) {

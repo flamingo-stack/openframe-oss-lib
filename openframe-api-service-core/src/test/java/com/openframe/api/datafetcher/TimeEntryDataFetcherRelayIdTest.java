@@ -15,6 +15,7 @@ import com.openframe.graphql.relay.RelayIdCodec;
 import com.openframe.api.service.TimeEntryService;
 import com.openframe.data.document.timetracking.TimeEntry;
 import com.openframe.audit.AuditedMethodRunner;
+import com.openframe.security.authentication.AuthPrincipal;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -52,6 +53,7 @@ class TimeEntryDataFetcherRelayIdTest {
     private static final String PADDED_TICKET_SENTINEL = "VGlja2V0Og==";
     private static final String UNPADDED_ORGANIZATION_SENTINEL = "T3JnYW5pemF0aW9uOg";
     private static final String PADDED_ORGANIZATION_SENTINEL = "T3JnYW5pemF0aW9uOg==";
+    private static final AuthPrincipal PRINCIPAL = AuthPrincipal.builder().id(ACTING_USER_ID).build();
 
     @Mock private TimeEntryService timeEntryService;
     @Mock(answer = Answers.CALLS_REAL_METHODS) private AuditedMethodRunner auditedMethodRunner;
@@ -151,10 +153,10 @@ class TimeEntryDataFetcherRelayIdTest {
                 .build();
 
         // execution
-        dataFetcher.createTimeEntry(input);
+        dataFetcher.createTimeEntry(input, PRINCIPAL);
 
         // verifications
-        verify(timeEntryService).createTimeEntry(ACTING_USER_ID, expected);
+        verify(timeEntryService).createTimeEntry(PRINCIPAL, expected);
     }
 
     @Test
@@ -177,10 +179,10 @@ class TimeEntryDataFetcherRelayIdTest {
                 .build();
 
         // execution
-        dataFetcher.updateTimeEntry(input);
+        dataFetcher.updateTimeEntry(input, PRINCIPAL);
 
         // verifications
-        verify(timeEntryService).updateTimeEntry(ACTING_USER_ID, expected);
+        verify(timeEntryService).updateTimeEntry(PRINCIPAL, expected);
     }
 
     @Test
@@ -190,7 +192,7 @@ class TimeEntryDataFetcherRelayIdTest {
 
         // execution
         InvalidRelayIdException exception = assertThrows(InvalidRelayIdException.class,
-                () -> dataFetcher.deleteTimeEntry(ticketId));
+                () -> dataFetcher.deleteTimeEntry(ticketId, PRINCIPAL));
 
         // verifications
         assertThat(exception.getMessage()).isEqualTo("Expected a TimeEntry id, got Ticket");

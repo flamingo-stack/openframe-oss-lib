@@ -440,6 +440,140 @@ class TokenRevocationCheckerTest {
         verify(tenantRepository).findById(TENANT_ID);
     }
 
+    @Test
+    void isUserRemoved_deletedUser_true() {
+        // setup
+        user.setStatus(UserStatus.DELETED);
+        when(userRepository.findByTenantIdAndId(TENANT_ID, USER_ID)).thenReturn(Mono.just(user));
+
+        // execution
+        Mono<Boolean> result = checker.isUserRemoved(TENANT_ID, USER_ID);
+
+        // verifications
+        StepVerifier.create(result).expectNext(true).verifyComplete();
+    }
+
+    @Test
+    void isUserRemoved_activeUser_false() {
+        // setup
+        user.setStatus(UserStatus.ACTIVE);
+        when(userRepository.findByTenantIdAndId(TENANT_ID, USER_ID)).thenReturn(Mono.just(user));
+
+        // execution
+        Mono<Boolean> result = checker.isUserRemoved(TENANT_ID, USER_ID);
+
+        // verifications
+        StepVerifier.create(result).expectNext(false).verifyComplete();
+    }
+
+    @Test
+    void isUserRemoved_activeUserRevokedTokens_false() {
+        // setup
+        user.setStatus(UserStatus.ACTIVE);
+        user.setTokensRevokedAt(REVOKED_AT);
+        when(userRepository.findByTenantIdAndId(TENANT_ID, USER_ID)).thenReturn(Mono.just(user));
+
+        // execution
+        Mono<Boolean> result = checker.isUserRemoved(TENANT_ID, USER_ID);
+
+        // verifications
+        StepVerifier.create(result).expectNext(false).verifyComplete();
+    }
+
+    @Test
+    void isUserRemoved_disabled_falseWithoutLookup() {
+        // setup
+        TokenRevocationChecker disabled =
+                new TokenRevocationChecker(userRepository, machineRepository, tenantRepository, false, Duration.ofSeconds(10), 100L);
+
+        // execution
+        Mono<Boolean> result = disabled.isUserRemoved(TENANT_ID, USER_ID);
+
+        // verifications
+        StepVerifier.create(result).expectNext(false).verifyComplete();
+        verifyNoInteractions(userRepository, machineRepository, tenantRepository);
+    }
+
+    @Test
+    void isUserRemoved_noUserId_falseWithoutLookup() {
+        // execution
+        Mono<Boolean> result = checker.isUserRemoved(TENANT_ID, null);
+
+        // verifications
+        StepVerifier.create(result).expectNext(false).verifyComplete();
+        verifyNoInteractions(userRepository, machineRepository, tenantRepository);
+    }
+
+    @Test
+    void isUserRemoved_userNotFound_false() {
+        // setup
+        when(userRepository.findByTenantIdAndId(TENANT_ID, USER_ID)).thenReturn(Mono.empty());
+
+        // execution
+        Mono<Boolean> result = checker.isUserRemoved(TENANT_ID, USER_ID);
+
+        // verifications
+        StepVerifier.create(result).expectNext(false).verifyComplete();
+    }
+
+    @Test
+    void isUserRemoved_lookupFails_false() {
+        // setup
+        when(userRepository.findByTenantIdAndId(TENANT_ID, USER_ID))
+                .thenReturn(Mono.error(new IllegalStateException("mongo down")));
+
+        // execution
+        Mono<Boolean> result = checker.isUserRemoved(TENANT_ID, USER_ID);
+
+        // verifications
+        StepVerifier.create(result).expectNext(false).verifyComplete();
+    }
+
+    @Test
+    void isUserRemoved_secondCall_servedFromCache() {
+        // setup
+        user.setStatus(UserStatus.DELETED);
+        when(userRepository.findByTenantIdAndId(TENANT_ID, USER_ID)).thenReturn(Mono.just(user));
+        checker.isUserRemoved(TENANT_ID, USER_ID).block();
+
+        // execution
+        Mono<Boolean> result = checker.isUserRemoved(TENANT_ID, USER_ID);
+
+        // verifications
+        StepVerifier.create(result).expectNext(true).verifyComplete();
+        verify(userRepository).findByTenantIdAndId(TENANT_ID, USER_ID);
+    }
+
+    @Test
+    void isUserRemoved_afterTokenCheckOfSameUser_servedFromSharedCache() {
+        // setup
+        stubActiveTenant();
+        user.setStatus(UserStatus.ACTIVE);
+        when(userRepository.findByTenantIdAndId(TENANT_ID, USER_ID)).thenReturn(Mono.just(user));
+        Jwt jwt = userJwt(REVOKED_AT);
+        checker.verify(jwt).block();
+
+        // execution
+        Mono<Boolean> result = checker.isUserRemoved(TENANT_ID, USER_ID);
+
+        // verifications
+        StepVerifier.create(result).expectNext(false).verifyComplete();
+        verify(userRepository).findByTenantIdAndId(TENANT_ID, USER_ID);
+    }
+
+    @Test
+    void isUserRemoved_userWithoutTenant_lookedUpById() {
+        // setup
+        user.setStatus(UserStatus.DELETED);
+        when(userRepository.findById(USER_ID)).thenReturn(Mono.just(user));
+
+        // execution
+        Mono<Boolean> result = checker.isUserRemoved(null, USER_ID);
+
+        // verifications
+        StepVerifier.create(result).expectNext(true).verifyComplete();
+    }
+
     private void stubActiveTenant() {
         when(tenantRepository.findById(TENANT_ID)).thenReturn(Mono.just(tenant));
     }

@@ -2,6 +2,7 @@ package com.openframe.gateway.service;
 
 import com.openframe.data.document.apikey.ApiKey;
 import com.openframe.data.reactive.repository.apikey.ReactiveApiKeyRepository;
+import com.openframe.gateway.security.TokenRevocationChecker;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -29,11 +30,12 @@ class ApiKeyValidationServiceTest {
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder(4);
     private final ReactiveApiKeyRepository repository = mock(ReactiveApiKeyRepository.class);
     private final ApiKeyStatsService stats = mock(ApiKeyStatsService.class);
+    private final TokenRevocationChecker revocationChecker = mock(TokenRevocationChecker.class);
     private ApiKeyValidationService service;
 
     @BeforeEach
     void setUp() {
-        service = new ApiKeyValidationService(repository, encoder, stats);
+        service = new ApiKeyValidationService(repository, encoder, stats, revocationChecker);
     }
 
     private ApiKey key(boolean enabled, Instant expiresAt) {
@@ -49,12 +51,73 @@ class ApiKeyValidationServiceTest {
     void shouldAcceptActiveKeyWithMatchingSecret() {
         ApiKey stored = key(true, Instant.now().plusSeconds(3600));
         when(repository.findById(KEY_ID)).thenReturn(Mono.just(stored));
+        when(revocationChecker.isUserRemoved("t", "user-1")).thenReturn(Mono.just(false));
 
         ApiKeyValidationService.ApiKeyValidationResult result = validate(FULL_KEY);
 
         assertThat(result.isValid()).isTrue();
         assertThat(result.getApiKey()).isSameAs(stored);
         verify(stats, never()).incrementFailed(anyString(), anyString());
+    }
+
+    @Test
+    void validateApiKey_ownerRemoved_invalidAndFailureCounted() {
+        // setup
+        when(repository.findById(KEY_ID)).thenReturn(Mono.just(key(true, null)));
+        when(revocationChecker.isUserRemoved("t", "user-1")).thenReturn(Mono.just(true));
+
+        // execution
+        ApiKeyValidationService.ApiKeyValidationResult result = validate(FULL_KEY);
+
+        // verifications
+        assertThat(result)
+                .returns(false, ApiKeyValidationService.ApiKeyValidationResult::isValid)
+                .returns("API key owner is not active", ApiKeyValidationService.ApiKeyValidationResult::getErrorMessage)
+                .returns(null, ApiKeyValidationService.ApiKeyValidationResult::getApiKey);
+        verify(stats).incrementFailed(KEY_ID, "t");
+    }
+
+    @Test
+    void validateApiKey_ownerActive_valid() {
+        // setup
+        ApiKey stored = key(true, null);
+        when(repository.findById(KEY_ID)).thenReturn(Mono.just(stored));
+        when(revocationChecker.isUserRemoved("t", "user-1")).thenReturn(Mono.just(false));
+
+        // execution
+        ApiKeyValidationService.ApiKeyValidationResult result = validate(FULL_KEY);
+
+        // verifications
+        assertThat(result)
+                .returns(true, ApiKeyValidationService.ApiKeyValidationResult::isValid)
+                .returns(stored, ApiKeyValidationService.ApiKeyValidationResult::getApiKey);
+        verify(stats, never()).incrementFailed(anyString(), anyString());
+    }
+
+    @Test
+    void validateApiKey_badSecret_ownerNotChecked() {
+        // setup
+        when(repository.findById(KEY_ID)).thenReturn(Mono.just(key(true, null)));
+
+        // execution
+        ApiKeyValidationService.ApiKeyValidationResult result = validate(KEY_ID + ".sk_wrong-secret-0000000");
+
+        // verifications
+        assertThat(result.getErrorMessage()).isEqualTo("Invalid API key secret");
+        verifyNoInteractions(revocationChecker);
+    }
+
+    @Test
+    void validateApiKey_inactiveKey_ownerNotChecked() {
+        // setup
+        when(repository.findById(KEY_ID)).thenReturn(Mono.just(key(false, null)));
+
+        // execution
+        ApiKeyValidationService.ApiKeyValidationResult result = validate(FULL_KEY);
+
+        // verifications
+        assertThat(result.getErrorMessage()).isEqualTo("API key is not active or expired");
+        verifyNoInteractions(revocationChecker);
     }
 
     @Test

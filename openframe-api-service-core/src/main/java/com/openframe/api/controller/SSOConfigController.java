@@ -11,6 +11,7 @@ import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.data.document.audit.AuditAction;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.HashMap;
@@ -29,6 +30,7 @@ import static org.springframework.http.HttpStatus.*;
 @RestController
 @RequestMapping("/sso")
 @RequiredArgsConstructor
+@PreAuthorize("hasAnyAuthority('ADMIN','OWNER')")
 public class SSOConfigController {
     private final SSOConfigService ssoConfigService;
     private final AuditedMethodRunner auditedMethodRunner;

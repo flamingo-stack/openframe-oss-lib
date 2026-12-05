@@ -4,6 +4,7 @@ import com.openframe.data.document.apikey.ApiKey;
 import com.openframe.data.exception.ApiKeyNotFoundException;
 import org.springframework.data.mongodb.repository.MongoRepository;
 import org.springframework.data.mongodb.repository.Query;
+import org.springframework.data.mongodb.repository.Update;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
@@ -28,4 +29,9 @@ public interface ApiKeyRepository extends MongoRepository<ApiKey, String>, BaseA
     @Override
     @Query("{ 'expiresAt': { $lt: ?0 }, 'enabled': true }")
     List<ApiKey> findExpiredKeys(Instant currentTime);
+
+    /** Returns the number of keys disabled; keys already disabled are left as they are. */
+    @Query("{ 'userId': ?0, 'enabled': true }")
+    @Update("{ '$set': { 'enabled': false, 'updatedAt': ?1 } }")
+    long disableAllByUserId(String userId, Instant updatedAt);
 } 

@@ -38,6 +38,14 @@ public interface TenantRepository extends MongoRepository<Tenant, String>, BaseT
     @Update("{ '$set': { 'name': ?1, 'website': ?2, 'updatedAt': ?3 } }")
     long updateProfile(String tenantId, String name, String website, LocalDateTime updatedAt);
 
+    /**
+     * Sets the tenant's ownerId and updatedAt and nothing else, for the same reason as {@link #updateProfile}.
+     * Returns the number of tenants updated: 1, or 0 for an unknown id.
+     */
+    @Query("{ '_id': ?0 }")
+    @Update("{ '$set': { 'ownerId': ?1, 'updatedAt': ?2 } }")
+    long updateOwnerId(String tenantId, String ownerId, LocalDateTime updatedAt);
+
     interface DomainView { String getDomain(); }
 
     List<DomainView> findByDomainIn(List<String> domains);

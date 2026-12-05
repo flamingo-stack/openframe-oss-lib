@@ -95,9 +95,21 @@ public class TokenRevocationChecker {
         return Mono.empty();
     }
 
+    /**
+     * Whether the user may no longer use any credential, for credentials that are not access tokens
+     * (API keys). Shares the user lookup and its cache with {@link #verify}, and like it answers false
+     * when the check is off, the user is not found or the lookup fails.
+     */
+    public Mono<Boolean> isUserRemoved(String tenantId, String userId) {
+        if (!enabled || !hasText(userId)) {
+            return Mono.just(false);
+        }
+        return userState(tenantId, userId).map(SubjectState::removed);
+    }
+
     private Mono<Void> verifyUser(Jwt jwt, String userId) {
         String tenantId = jwt.getClaimAsString(TENANT_ID_CLAIM);
-        return state("user:" + tenantId + ":" + userId, () -> findUser(tenantId, userId).map(SubjectState::of))
+        return userState(tenantId, userId)
                 .flatMap(state -> rejectIfRevoked(state, jwt, "user " + userId))
                 .then(verifyTenant(jwt, tenantId, "user " + userId));
     }
@@ -114,6 +126,10 @@ public class TokenRevocationChecker {
         }
         return state("tenant:" + tenantId, () -> tenantRepository.findById(tenantId).map(SubjectState::of))
                 .flatMap(state -> rejectIfRevoked(state, jwt, subject + " of tenant " + tenantId));
+    }
+
+    private Mono<SubjectState> userState(String tenantId, String userId) {
+        return state("user:" + tenantId + ":" + userId, () -> findUser(tenantId, userId).map(SubjectState::of));
     }
 
     /**

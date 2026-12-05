@@ -3,6 +3,7 @@ package com.openframe.api.service.user;
 import com.openframe.api.exception.OperationNotAllowedException;
 import com.openframe.api.exception.OwnerDeleteNotAllowedException;
 import com.openframe.api.exception.UserNotFoundException;
+import com.openframe.api.service.ApiKeyService;
 import com.openframe.api.service.processor.UserProcessor;
 import com.openframe.audit.AuditAspect;
 import com.openframe.audit.AuditCall;
@@ -17,6 +18,7 @@ import com.openframe.data.document.user.UserRole;
 import com.openframe.data.model.audit.AuditActor;
 import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.repository.auth.SsoIdentityRepository;
+import com.openframe.data.repository.tenant.TenantRepository;
 import com.openframe.data.repository.user.UserRepository;
 import com.openframe.graphql.relay.RelayIdCodec;
 import com.openframe.notification.mail.service.EmailService;
@@ -24,11 +26,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -44,8 +48,14 @@ import static com.openframe.data.document.user.UserStatus.DELETED;
 import static com.openframe.data.document.user.UserStatus.SELF_DELETED;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.AdditionalAnswers.returnsFirstArg;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -53,6 +63,7 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class UserServiceTest {
 
+    private static final String TENANT_ID = "tenant-1";
     private static final AuditActor CALLER =
             new AuditActor(USER, "u-1", "Jane Doe", "jane@acme.io", List.of("ADMIN"), "tenant-1", null, null);
 
@@ -62,6 +73,8 @@ class UserServiceTest {
     @Mock private EmailService emailService;
     @Mock private AuditedMethodRunner auditedMethodRunner;
     @Mock private AuditRecorder auditRecorder;
+    @Mock private TenantRepository tenantRepository;
+    @Mock private ApiKeyService apiKeyService;
     @InjectMocks private UserService userService;
     @Captor private ArgumentCaptor<AuditCall> callCaptor;
     @Captor private ArgumentCaptor<AuditedWork<Object, RuntimeException>> contextWorkCaptor;
@@ -98,6 +111,65 @@ class UserServiceTest {
         userService.deleteUser("u-2");
 
         verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void deleteUser_activeUser_disablesApiKeys() {
+        // setup
+        User user = user("u-2", ADMIN);
+        when(userRepository.findById("u-2")).thenReturn(Optional.of(user));
+        when(userRepository.save(user)).thenReturn(user);
+
+        // execution
+        userService.deleteUser("u-2");
+
+        // verifications
+        verify(apiKeyService).disableAllForUser("u-2");
+    }
+
+    @Test
+    void deleteUser_userNoLongerActive_apiKeysUntouched() {
+        // setup
+        User user = user("u-2", ADMIN);
+        user.setStatus(DELETED);
+        when(userRepository.findById("u-2")).thenReturn(Optional.of(user));
+
+        // execution
+        userService.deleteUser("u-2");
+
+        // verifications
+        verify(apiKeyService, never()).disableAllForUser(anyString());
+    }
+
+    @Test
+    void deleteUser_disableFails_deletionStillCompletes() {
+        // setup
+        User user = user("u-2", ADMIN);
+        user.setEmail("john@acme.io");
+        when(userRepository.findById("u-2")).thenReturn(Optional.of(user));
+        when(userRepository.save(user)).thenReturn(user);
+        doThrow(new IllegalStateException("mongo down")).when(apiKeyService).disableAllForUser("u-2");
+
+        // execution
+        userService.deleteUser("u-2");
+
+        // verifications
+        assertThat(user.getStatus()).isEqualTo(DELETED);
+        verify(userProcessor).postProcessUserDeleted(user);
+        verify(emailService).sendAccountDeletedEmail("john@acme.io");
+    }
+
+    @Test
+    void deleteOwnAccount_activeAccount_disablesApiKeys() {
+        // setup
+        ownActiveAccount();
+        ownAccountDeleteCall();
+
+        // execution
+        workCaptor.getValue().run();
+
+        // verifications
+        verify(apiKeyService).disableAllForUser("u-1");
     }
 
     @Test
@@ -184,6 +256,66 @@ class UserServiceTest {
     }
 
     @Test
+    void transferOwnership_toAnotherActiveUser_pointsTenantOwnerAtNewOwner() {
+        // setup
+        transferableAdmin();
+        when(tenantRepository.updateOwnerId(eq(TENANT_ID), eq("u-2"), any(LocalDateTime.class))).thenReturn(1L);
+
+        // execution
+        userService.transferOwnership("u-2", "u-1");
+
+        // verifications
+        InOrder order = inOrder(userRepository, tenantRepository);
+        order.verify(userRepository).save(userWithId("u-2"));
+        order.verify(tenantRepository).updateOwnerId(eq(TENANT_ID), eq("u-2"), any(LocalDateTime.class));
+        order.verify(userRepository).save(userWithId("u-1"));
+    }
+
+    @Test
+    void transferOwnership_tenantNotFound_transferStillCompletes() {
+        // setup
+        transferableAdmin();
+        when(tenantRepository.updateOwnerId(eq(TENANT_ID), eq("u-2"), any(LocalDateTime.class))).thenReturn(0L);
+
+        // execution
+        userService.transferOwnership("u-2", "u-1");
+
+        // verifications
+        verify(userRepository).save(userWithId("u-1"));
+    }
+
+    @Test
+    void transferOwnership_toSelf_tenantOwnerUntouched() {
+        // setup
+        when(userRepository.findById("u-1")).thenReturn(Optional.of(user("u-1", OWNER)));
+
+        // execution
+        userService.transferOwnership("u-1", "u-1");
+
+        // verifications
+        verify(tenantRepository, never()).updateOwnerId(anyString(), anyString(), any(LocalDateTime.class));
+    }
+
+    @Test
+    void transferOwnership_tenantUpdateFails_requesterStaysOwner() {
+        // setup
+        User requester = user("u-1", OWNER);
+        when(userRepository.findById("u-1")).thenReturn(Optional.of(requester));
+        when(userRepository.findById("u-2")).thenReturn(Optional.of(user("u-2", ADMIN)));
+        when(userRepository.save(any(User.class))).thenAnswer(returnsFirstArg());
+        doThrow(new IllegalStateException("mongo down"))
+                .when(tenantRepository).updateOwnerId(eq(TENANT_ID), eq("u-2"), any(LocalDateTime.class));
+
+        // execution
+        Throwable thrown = catchThrowable(() -> userService.transferOwnership("u-2", "u-1"));
+
+        // verifications
+        assertThat(thrown).isInstanceOf(IllegalStateException.class).hasMessage("mongo down");
+        assertThat(requester.getRoles()).containsExactly(OWNER);
+        verify(userRepository, never()).save(userWithId("u-1"));
+    }
+
+    @Test
     void transferOwnership_callerNotOwner_isRefused() {
         when(userRepository.findById("u-1")).thenReturn(Optional.of(user("u-1", ADMIN)));
 
@@ -221,6 +353,7 @@ class UserServiceTest {
         assertThatThrownBy(() -> userService.transferOwnership("u-2", "u-1"))
                 .isInstanceOf(OperationNotAllowedException.class)
                 .hasMessage("Ownership can only be transferred to an active user");
+        verify(tenantRepository, never()).updateOwnerId(anyString(), anyString(), any(LocalDateTime.class));
     }
 
     private User ownActiveAccount() {
@@ -256,6 +389,10 @@ class UserServiceTest {
     }
 
     private static User user(String id, UserRole role) {
-        return User.builder().id(id).status(ACTIVE).roles(List.of(role)).build();
+        return User.builder().id(id).tenantId(TENANT_ID).status(ACTIVE).roles(List.of(role)).build();
+    }
+
+    private static User userWithId(String id) {
+        return argThat(user -> id.equals(user.getId()));
     }
 }

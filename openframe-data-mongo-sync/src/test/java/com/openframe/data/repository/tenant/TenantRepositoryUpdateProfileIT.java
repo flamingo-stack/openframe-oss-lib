@@ -71,6 +71,51 @@ class TenantRepositoryUpdateProfileIT extends BaseMongoIntegrationTest {
         assertThat(repository.updateProfile(new ObjectId().toHexString(), "Acme", null, NOW)).isZero();
     }
 
+    @Test
+    void updateOwnerId_objectIdTenant_setsOwnerIdAndUpdatedAtOnly() {
+        // setup
+        ObjectId id = new ObjectId();
+        mongoTemplate.getCollection("tenants").insertOne(new Document("_id", id).append("name", "Acme")
+                .append("ownerId", "old-owner").append("unknownToThisLib", "kept"));
+
+        // execution
+        long matched = repository.updateOwnerId(id.toHexString(), "new-owner", NOW);
+
+        // verifications
+        Document tenant = mongoTemplate.getCollection("tenants").find(new Document("_id", id)).first();
+        assertThat(matched).isEqualTo(1);
+        assertThat(tenant).containsEntry("ownerId", "new-owner").containsEntry("name", "Acme")
+                .containsEntry("unknownToThisLib", "kept")
+                .containsKey("updatedAt");
+    }
+
+    @Test
+    void updateOwnerId_stringIdTenant_isFoundToo() {
+        // setup
+        mongoTemplate.getCollection("tenants").insertOne(new Document("_id", "8f14e45f-ceea-467a-9575-0f2d4c4a8b1e")
+                .append("name", "Globex").append("ownerId", "old-owner"));
+
+        // execution
+        long matched = repository.updateOwnerId("8f14e45f-ceea-467a-9575-0f2d4c4a8b1e", "new-owner", NOW);
+
+        // verifications
+        Tenant tenant = repository.findById("8f14e45f-ceea-467a-9575-0f2d4c4a8b1e").orElseThrow();
+        assertThat(matched).isEqualTo(1);
+        assertThat(tenant).extracting(Tenant::getOwnerId, Tenant::getName).containsExactly("new-owner", "Globex");
+    }
+
+    @Test
+    void updateOwnerId_unknownTenant_matchesNothing() {
+        // setup
+        String unknownId = new ObjectId().toHexString();
+
+        // execution
+        long matched = repository.updateOwnerId(unknownId, "new-owner", NOW);
+
+        // verifications
+        assertThat(matched).isZero();
+    }
+
     @SpringBootConfiguration
     @EnableAutoConfiguration
     @EnableMongoRepositories(basePackageClasses = TenantRepository.class,

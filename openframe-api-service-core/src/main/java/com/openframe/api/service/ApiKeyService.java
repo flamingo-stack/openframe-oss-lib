@@ -116,6 +116,12 @@ public class ApiKeyService {
     }
 
 
+    public void disableAllForUser(String userId) {
+        Instant now = Instant.now();
+        long disabled = apiKeyRepository.disableAllByUserId(userId, now);
+        log.info("Disabled {} API keys of removed user {}", disabled, userId);
+    }
+
     private void touch(ApiKey apiKey, String actor) {
         apiKey.setUpdatedAt(Instant.now());
         apiKey.setUpdatedBy(actor);
