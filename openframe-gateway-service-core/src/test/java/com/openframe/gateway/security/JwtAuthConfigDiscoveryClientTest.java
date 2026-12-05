@@ -14,16 +14,20 @@ import org.springframework.web.reactive.function.client.ExchangeFunction;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientRequestException;
 import reactor.core.publisher.Mono;
-import java.nio.channels.ClosedChannelException;
 
+import javax.net.ssl.SSLHandshakeException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.ConnectException;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
+import java.net.NoRouteToHostException;
 import java.net.Socket;
+import java.net.SocketException;
+import java.net.UnknownHostException;
 import java.net.URI;
+import java.nio.channels.ClosedChannelException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -53,7 +57,7 @@ class JwtAuthConfigDiscoveryClientTest {
     void resetConnection_isRetriedOnce() {
         AtomicInteger calls = new AtomicInteger();
         ExchangeFunction next = request -> calls.incrementAndGet() == 1
-                ? Mono.error(requestFailure(new IOException("recvAddress(..) failed with error(-104): Connection reset by peer")))
+                ? Mono.error(requestFailure(new SocketException("Connection reset")))
                 : Mono.just(ClientResponse.create(HttpStatus.OK).build());
 
         ClientResponse response = JwtAuthConfig.retryOnceOnBrokenConnection().filter(get(), next).block(TIMEOUT);
@@ -79,17 +83,43 @@ class JwtAuthConfigDiscoveryClientTest {
         AtomicInteger calls = new AtomicInteger();
         ExchangeFunction next = request -> {
             calls.incrementAndGet();
-            return Mono.error(requestFailure(new IOException("Connection reset by peer")));
+            return Mono.error(requestFailure(new SocketException("Connection reset")));
         };
 
         assertThatThrownBy(() -> JwtAuthConfig.retryOnceOnBrokenConnection().filter(get(), next).block(TIMEOUT))
-                .hasRootCauseInstanceOf(IOException.class);
+                .hasRootCauseInstanceOf(SocketException.class);
         assertThat(calls).hasValue(2);
+    }
+
+    @Test
+    void tlsHandshakeFailure_isNotRetried() {
+        assertSingleExchange(new SSLHandshakeException("PKIX path building failed"));
+    }
+
+    @Test
+    void unknownHost_isNotRetried() {
+        assertSingleExchange(new UnknownHostException("issuer.example"));
+    }
+
+    private static void assertSingleExchange(Throwable cause) {
+        AtomicInteger calls = new AtomicInteger();
+        ExchangeFunction next = request -> {
+            calls.incrementAndGet();
+            return Mono.error(requestFailure(cause));
+        };
+
+        assertThatThrownBy(() -> JwtAuthConfig.retryOnceOnBrokenConnection().filter(get(), next).block(TIMEOUT))
+                .hasRootCauseInstanceOf(cause.getClass());
+        assertThat(calls).hasValue(1);
     }
 
     @Test
     void connectFailureAndTimeouts_areNotRetried() {
         assertThat(JwtAuthConfig.isBrokenConnection(requestFailure(new ConnectException("Connection refused")))).isFalse();
+        assertThat(JwtAuthConfig.isBrokenConnection(requestFailure(new NoRouteToHostException("No route to host")))).isFalse();
+        assertThat(JwtAuthConfig.isBrokenConnection(requestFailure(new UnknownHostException("issuer.example")))).isFalse();
+        assertThat(JwtAuthConfig.isBrokenConnection(requestFailure(new SSLHandshakeException("handshake failed")))).isFalse();
+        assertThat(JwtAuthConfig.isBrokenConnection(requestFailure(new IOException("some other I/O error")))).isFalse();
         assertThat(JwtAuthConfig.isBrokenConnection(requestFailure(new ConnectTimeoutException("connection timed out")))).isFalse();
         assertThat(JwtAuthConfig.isBrokenConnection(requestFailure(ReadTimeoutException.INSTANCE))).isFalse();
         assertThat(JwtAuthConfig.isBrokenConnection(new IllegalStateException("boom"))).isFalse();
@@ -97,7 +127,7 @@ class JwtAuthConfigDiscoveryClientTest {
 
     @Test
     void brokenConnectionFailures_areRecognised() {
-        assertThat(JwtAuthConfig.isBrokenConnection(requestFailure(new IOException("Connection reset by peer")))).isTrue();
+        assertThat(JwtAuthConfig.isBrokenConnection(requestFailure(new SocketException("Connection reset")))).isTrue();
         assertThat(JwtAuthConfig.isBrokenConnection(requestFailure(new ClosedChannelException()))).isTrue();
     }
 

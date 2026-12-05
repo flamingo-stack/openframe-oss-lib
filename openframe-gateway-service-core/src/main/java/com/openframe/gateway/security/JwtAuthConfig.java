@@ -8,6 +8,7 @@ import com.github.benmanes.caffeine.cache.LoadingCache;
 import com.openframe.gateway.security.tenant.IssuerUrlProvider;
 import com.openframe.security.jwt.JwtConfig;
 import io.netty.channel.ChannelOption;
+import io.netty.channel.unix.Errors;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -28,11 +29,16 @@ import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 import reactor.netty.http.client.HttpClient;
+import reactor.netty.http.client.PrematureCloseException;
 import reactor.netty.resources.ConnectionProvider;
 import reactor.util.retry.Retry;
 
-import java.io.IOException;
+import javax.net.ssl.SSLException;
 import java.net.ConnectException;
+import java.net.NoRouteToHostException;
+import java.net.SocketException;
+import java.net.UnknownHostException;
+import java.nio.channels.ClosedChannelException;
 import java.time.Duration;
 
 import static org.springframework.security.oauth2.core.OAuth2TokenValidatorResult.success;
@@ -161,15 +167,19 @@ public class JwtAuthConfig {
     }
 
     /**
-     * True when the failure chain holds an I/O error on an established connection; a refused or timed
-     * out connect is a {@link ConnectException} and does not count.
+     * True when the failure chain shows an established connection that broke: reset by the peer
+     * (a native or JDK socket error), or closed before the response. A failure to get a usable
+     * connection at all (refused, no route, unknown host, TLS handshake) does not count, nor does any
+     * other I/O error: retrying those only delays marking the issuer unreachable.
      */
     static boolean isBrokenConnection(Throwable failure) {
         for (Throwable t = failure; t != null; t = t.getCause()) {
-            if (t instanceof ConnectException) {
+            if (t instanceof ConnectException || t instanceof NoRouteToHostException
+                    || t instanceof UnknownHostException || t instanceof SSLException) {
                 return false;
             }
-            if (t instanceof IOException) {
+            if (t instanceof PrematureCloseException || t instanceof ClosedChannelException
+                    || t instanceof Errors.NativeIoException || t instanceof SocketException) {
                 return true;
             }
         }
