@@ -1,17 +1,11 @@
 'use client';
 
 import type React from 'react';
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useRouter } from '../../embed-shims/next-navigation';
 import type { DocContent, DocNode, DocRenderHandlers, DocSourceId } from '../../types/doc-source';
 import { cn } from '../../utils/cn';
-import {
-  documentPageTitle,
-  findDocumentNode,
-  isOwnDocument,
-  isSelectedDocument,
-  withoutTitleHeading,
-} from '../../utils/doc-page-title';
+import { findDocumentNode, isOwnDocument, withoutTitleHeading } from '../../utils/doc-page-title';
 import { findDocNodeByPath, rootDocumentPath } from '../../utils/doc-tree-nav';
 import { PageShell } from '../layout/article-detail-layout';
 import { PageLayout } from '../layout/page-layout';
@@ -24,6 +18,7 @@ import { LoadingScope } from '../ui/loading-scope';
 import { useDocNavigation } from './doc-navigation-context';
 import { useDocsResolveLink } from './use-docs-resolve-link';
 import { useDocumentTree } from './use-document-tree';
+import { useHeldDocumentPage } from './use-held-document-page';
 import { useScrollSpy } from './use-scroll-spy';
 
 /** Color tokens for the doc-viewer chrome. Hub-side `DocViewer` callers share
@@ -258,18 +253,18 @@ function DocViewerContent({
       : initialDocumentType;
   const selectedNode = findDocumentNode(selectedNodePath, structure);
 
-  // Opening a document: it is read, or the previous one is still held right after a click.
-  const opening =
-    isLoadingContent || isLoadingStructure || (!!content && !isSelectedDocument(selectedNode, content.path));
-  // A document is on screen and another is being opened from the tree, a link or a search: the page on screen is held
-  // whole (its heading, its body, its "On this page") until the next one is read, then both change in one frame. A
-  // heading and a body that each dropped to their loading form and came back flashed on every click. Only a page with
-  // nothing to show yet (its first document, or one after an error) draws the loading form.
-  const holding = opening && !isLoadingStructure && !!content && !error;
-  // The node the document on screen was opened as: what heads it while it is held (the selection has already moved on).
-  const [shownNode, setShownNode] = useState(selectedNode);
-  if (!opening && shownNode !== selectedNode) setShownNode(selectedNode);
-  const pageNode = holding ? shownNode : selectedNode;
+  const { holding, isLoadingDocument, pageNode, pageTitle, pageSubtitle, headingLoading } = useHeldDocumentPage({
+    content,
+    selectedNode,
+    selectedPath,
+    isLoadingContent,
+    isLoadingStructure,
+    error,
+    docPath,
+    documentTitle,
+    title,
+    subtitle,
+  });
 
   // A page's own document whose leading `# heading` heads the page is rendered without it, so the title is not said
   // twice (a folder showing another document's body keeps that document's heading).
@@ -295,10 +290,8 @@ function DocViewerContent({
     });
   }, [content, pageContent, renderContent, navigateToDoc, sourceId, resolveLink]);
 
-  // A document is read with nothing held on screen: the page draws its loading form, laid out as the document being
-  // opened (its type decides the "On this page" column and the article width, so a Figma deck's skeleton never sits
-  // beside a text page's column). A held page keeps its own layout, the content's type.
-  const isLoadingDocument = (isLoadingContent || isLoadingStructure) && !holding;
+  // Loading with nothing held: the layout follows the document being opened (its type decides the "On this page"
+  // column and the article width, so a Figma deck's skeleton never sits beside a text page's column).
   // While a document loads: its renderer with an EMPTY document of its type (the selected node's, or the host's
   // `initialDocumentType` before the tree is read), drawn in a loading scope, so every renderer shows its own loading
   // form.
@@ -313,21 +306,6 @@ function DocViewerContent({
   const showStickyNav = isMarkdownContent;
 
   const stickyNavSections = pageContent?.sections?.map(s => ({ id: s.id, label: s.title })) ?? [];
-
-  // A page that shows a document or a folder is headed with ITS title (`documentPageTitle`), and the source's own name
-  // moves under it; the source's landing keeps the source's name and subtitle. A held page keeps its own heading with
-  // its body. With nothing held, until the document being opened is read the heading is the host's (the page's own
-  // document, read on the server) or its loading form: never a guess such as the tree's name, which then changed to the
-  // document's own title and flashed.
-  const showsDocument = !!(selectedPath || docPath);
-  const openingHostsDocument = !selectedPath || selectedPath === docPath;
-  const hostsTitle = openingHostsDocument ? documentTitle : undefined;
-  const headingOpening = opening && !holding;
-  const headingLoading = showsDocument && headingOpening && !hostsTitle;
-  const pageTitle = !showsDocument
-    ? title
-    : ((headingOpening ? hostsTitle : (documentPageTitle(content, pageNode) ?? hostsTitle)) ?? title);
-  const pageSubtitle = showsDocument && pageTitle !== title ? title : subtitle;
 
   const isColorValue =
     colorPalette.background.startsWith('#') ||
@@ -353,7 +331,7 @@ function DocViewerContent({
     <div style={{ ...bgStyle, ...containerBgStyle }}>
       <PageLayout
         title={pageTitle}
-        subtitle={headingLoading ? title : pageSubtitle}
+        subtitle={pageSubtitle}
         titleSize="h1"
         titleWrap
         loading={headingLoading}
