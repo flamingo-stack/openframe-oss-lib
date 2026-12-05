@@ -41,7 +41,8 @@ public class AuditTargetRepository {
         if (complete || ownerId == null) {
             return null;
         }
-        return load(targets.find(target.owner().type()), ownerId).orElse(null);
+        List<AuditTarget<?>> ownerTargets = targets.find(target.owner().type());
+        return load(ownerTargets, ownerId).orElse(null);
     }
 
     private <C, T> Optional<T> findElement(AuditTarget.Container<C, T> container, String idField, String id) {
