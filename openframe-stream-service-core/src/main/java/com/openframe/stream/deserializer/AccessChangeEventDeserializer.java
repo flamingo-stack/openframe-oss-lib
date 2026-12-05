@@ -42,9 +42,12 @@ public class AccessChangeEventDeserializer implements KafkaMessageDeserializer {
     private static final String FIELD_OCCURRED_AT = "occurredAt";
     private static final String FIELD_ACTOR_TYPE = "actorType";
     private static final String FIELD_CHANGED_FIELDS = "fields";
+    private static final String FIELD_REASON = "reason";
+    private static final String FIELD_OTHER_PROFILE_NAME = "otherProfileName";
     private static final List<String> DETAIL_FIELDS = List.of(FIELD_ACTOR_TYPE, "actorUserId", "targetPersonId",
-            FIELD_SYSTEM, FIELD_EVIDENCE, "reason", "connectionId", "externalKey", "signInName", FIELD_CHANGED_FIELDS,
-            "customersAdded", "customersRemoved");
+            FIELD_SYSTEM, FIELD_EVIDENCE, FIELD_REASON, "connectionId", "externalKey", "signInName",
+            FIELD_CHANGED_FIELDS, "customersAdded", "customersRemoved", "otherProfileId", FIELD_OTHER_PROFILE_NAME,
+            "reasons");
 
     private static final String PROFILE_CREATED = "PROFILE_CREATED";
     private static final String ACCOUNT_LINKED = "DIRECTORY_ACCOUNT_LINKED";
@@ -52,7 +55,12 @@ public class AccessChangeEventDeserializer implements KafkaMessageDeserializer {
     private static final String CONTACT_ADDED = "CONTACT_ADDED";
     private static final String PROFILE_UPDATED = "PROFILE_UPDATED";
     private static final String CONTACT_REMOVED = "CONTACT_REMOVED";
+    private static final String ACCOUNT_MARKED_AS_PERSON = "ACCOUNT_MARKED_AS_PERSON";
+    private static final String PROFILE_MARKED_NOT_A_PERSON = "PROFILE_MARKED_NOT_A_PERSON";
+    private static final String POSSIBLE_DUPLICATE_DISMISSED = "POSSIBLE_DUPLICATE_DISMISSED";
     private static final String VERIFIED_EMAIL = "VERIFIED_EMAIL";
+    private static final String TECHNICIAN_DECISION = "TECHNICIAN_DECISION";
+    private static final String UNLINKED_BY_HAND = "HAND";
     private static final String MIGRATION_ACTOR = "MIGRATION";
     private static final Map<String, UnifiedEventType> EVENT_TYPES = Map.of(
             PROFILE_CREATED, UnifiedEventType.IDENTITY_PROFILE_CREATED,
@@ -60,14 +68,22 @@ public class AccessChangeEventDeserializer implements KafkaMessageDeserializer {
             ACCOUNT_UNLINKED, UnifiedEventType.IDENTITY_ACCOUNT_UNLINKED,
             CONTACT_ADDED, UnifiedEventType.IDENTITY_CONTACT_ADDED,
             PROFILE_UPDATED, UnifiedEventType.IDENTITY_PROFILE_UPDATED,
-            CONTACT_REMOVED, UnifiedEventType.IDENTITY_CONTACT_REMOVED);
+            CONTACT_REMOVED, UnifiedEventType.IDENTITY_CONTACT_REMOVED,
+            ACCOUNT_MARKED_AS_PERSON, UnifiedEventType.IDENTITY_ACCOUNT_MARKED_AS_PERSON,
+            PROFILE_MARKED_NOT_A_PERSON, UnifiedEventType.IDENTITY_PROFILE_MARKED_NOT_A_PERSON,
+            POSSIBLE_DUPLICATE_DISMISSED, UnifiedEventType.IDENTITY_POSSIBLE_DUPLICATE_DISMISSED);
     private static final Map<String, String> SYSTEM_NAMES = Map.of(
             "MICROSOFT_365", "Microsoft 365",
             "GOOGLE_WORKSPACE", "Google Workspace");
     private static final String CREATED_MESSAGE = "Created profile for %s from %s";
     private static final String LINKED_VERIFIED_MESSAGE = "Linked %s account to %s (verified address)";
     private static final String LINKED_BY_SYNC_MESSAGE = "Linked %s account to %s (created by the sync)";
+    private static final String LINKED_BY_HAND_MESSAGE = "Linked %s account to %s (by a technician)";
     private static final String UNLINKED_MESSAGE = "Unlinked %s account from %s (account gone)";
+    private static final String UNLINKED_BY_HAND_MESSAGE = "Unlinked %s account from %s (by a technician)";
+    private static final String MARKED_AS_PERSON_MESSAGE = "Marked %s account as a person: %s";
+    private static final String MARKED_NOT_A_PERSON_MESSAGE = "Marked %s as not a person";
+    private static final String DUPLICATE_DISMISSED_MESSAGE = "Marked %s and %s as not the same person";
     private static final String CONTACT_ADDED_MESSAGE = "Added contact %s";
     private static final String CONTACT_MOVED_MESSAGE = "Added contact %s (moved from the customer record)";
     private static final String PROFILE_UPDATED_MESSAGE = "Updated profile of %s";
@@ -179,10 +195,13 @@ public class AccessChangeEventDeserializer implements KafkaMessageDeserializer {
         return switch (eventType) {
             case IDENTITY_PROFILE_CREATED -> CREATED_MESSAGE.formatted(person, system);
             case IDENTITY_ACCOUNT_LINKED -> linkedMessage(after).formatted(system, person);
-            case IDENTITY_ACCOUNT_UNLINKED -> UNLINKED_MESSAGE.formatted(system, person);
+            case IDENTITY_ACCOUNT_UNLINKED -> unlinkedMessage(after).formatted(system, person);
             case IDENTITY_CONTACT_ADDED -> contactAddedMessage(after).formatted(person);
             case IDENTITY_PROFILE_UPDATED -> profileUpdatedMessage(after, person);
             case IDENTITY_CONTACT_REMOVED -> CONTACT_REMOVED_MESSAGE.formatted(person);
+            case IDENTITY_ACCOUNT_MARKED_AS_PERSON -> MARKED_AS_PERSON_MESSAGE.formatted(system, person);
+            case IDENTITY_PROFILE_MARKED_NOT_A_PERSON -> MARKED_NOT_A_PERSON_MESSAGE.formatted(person);
+            case IDENTITY_POSSIBLE_DUPLICATE_DISMISSED -> duplicateDismissedMessage(after, person);
             default -> UNKNOWN_ACTION_MESSAGE.formatted(action, person);
         };
     }
@@ -219,8 +238,21 @@ public class AccessChangeEventDeserializer implements KafkaMessageDeserializer {
         return FIELD_LABELS.getOrDefault(field, field);
     }
 
+    private static String unlinkedMessage(JsonNode after) {
+        String reason = text(after, FIELD_REASON);
+        return UNLINKED_BY_HAND.equals(reason) ? UNLINKED_BY_HAND_MESSAGE : UNLINKED_MESSAGE;
+    }
+
+    private static String duplicateDismissedMessage(JsonNode after, String person) {
+        String otherPerson = text(after, FIELD_OTHER_PROFILE_NAME);
+        return DUPLICATE_DISMISSED_MESSAGE.formatted(person, otherPerson);
+    }
+
     private static String linkedMessage(JsonNode after) {
         String evidence = text(after, FIELD_EVIDENCE);
+        if (TECHNICIAN_DECISION.equals(evidence)) {
+            return LINKED_BY_HAND_MESSAGE;
+        }
         return VERIFIED_EMAIL.equals(evidence) ? LINKED_VERIFIED_MESSAGE : LINKED_BY_SYNC_MESSAGE;
     }
 
