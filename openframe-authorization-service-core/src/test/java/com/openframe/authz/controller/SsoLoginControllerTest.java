@@ -10,6 +10,7 @@ import com.openframe.authz.security.AuthAudit.Signup;
 import com.openframe.authz.security.SsoCookieCodec;
 import com.openframe.authz.security.SsoFlowCookies;
 import com.openframe.authz.security.SsoLoginCookiePayload;
+import com.openframe.authz.security.SsoRegistrationConstants;
 import com.openframe.authz.service.sso.SignupTicketService;
 import com.openframe.authz.service.sso.SignupTicketService.PendingSignup;
 import com.openframe.authz.service.sso.SsoAlreadyLinkedException;
@@ -109,6 +110,7 @@ class SsoLoginControllerTest {
     private MockHttpServletRequest withLoginCookie() {
         MockHttpServletRequest request = bind(new MockHttpServletRequest("GET", "/oauth/login/sso/complete"));
         request.setCookies(loginCookie());
+        request.getSession(true).setAttribute(SsoRegistrationConstants.SESSION_ATTR_LOGIN_PENDING_STATE, "s");
         return request;
     }
 
@@ -216,6 +218,7 @@ class SsoLoginControllerTest {
                         .param("startedIn", "desktop")
                         .param("heardFrom", "search")
                         .principal(session)
+                        .sessionAttr(SsoRegistrationConstants.SESSION_ATTR_LOGIN_PENDING_STATE, "s")
                         .cookie(loginCookie()))
                 .andExpect(status().isFound());
 
@@ -223,6 +226,25 @@ class SsoLoginControllerTest {
         assertThat(registeredRequest().getAttribution())
                 .returns("desktop", Touchpoint::getStartedIn)
                 .returns("search", Touchpoint::getHeardFrom);
+    }
+
+    @Test
+    void completeSsoRegistration_sessionThatDidNotDeferTheLogin_registersNothing() throws Exception {
+        MockHttpServletRequest request = bind(new MockHttpServletRequest("GET", "/oauth/login/sso/complete"));
+        request.setCookies(loginCookie());
+
+        controller.completeSsoRegistration("NewCo", "newco", null, session, request, response);
+
+        verify(registrationService, never()).registerTenant(any());
+        verify(authErrorResponder).send(eq(response), eq(request), eq("sso-login-complete"), any(AuthFlowException.class), eq(REGISTRATION_FAILED));
+    }
+
+    @Test
+    void pendingSsoIdentity_sessionThatDidNotDeferTheLogin_conflict() {
+        MockHttpServletRequest request = bind(new MockHttpServletRequest("GET", "/oauth/login/sso/pending"));
+        request.setCookies(loginCookie());
+
+        assertStatus(() -> controller.pendingSsoIdentity(null, session, request), HttpStatus.CONFLICT);
     }
 
     @Test

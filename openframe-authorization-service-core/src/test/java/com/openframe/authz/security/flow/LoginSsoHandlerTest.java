@@ -9,6 +9,7 @@ import com.openframe.authz.security.EmailTrustPolicy;
 import com.openframe.authz.security.SessionPrincipalBinder;
 import com.openframe.authz.security.SsoCookieCodec;
 import com.openframe.authz.security.SsoLoginCookiePayload;
+import com.openframe.authz.security.SsoRegistrationConstants;
 import com.openframe.authz.service.sso.SSOConfigService;
 import com.openframe.authz.service.sso.SignupTicketService;
 import com.openframe.authz.service.sso.SsoIdentityService;
@@ -219,9 +220,12 @@ class LoginSsoHandlerTest {
         when(userService.findActiveByEmail("ada@acme.com")).thenReturn(Optional.empty());
         when(ssoOidcUserService.autoProvisionTenantForDomain("ada@acme.com")).thenReturn(Optional.of(TENANT));
 
-        handler.handle(request(), response, authentication("google", trustedGoogle));
+        MockHttpServletRequest request = request();
+        handler.handle(request, response, authentication("google", trustedGoogle));
 
         assertThat(response.getRedirectedUrl()).isEqualTo("/auth/sso-join");
+        assertThat(request.getSession(false).getAttribute(SsoRegistrationConstants.SESSION_ATTR_LOGIN_PENDING_STATE))
+                .isEqualTo("login-state");
         verify(ssoOidcUserService, never()).autoProvisionByGlobalDomain(anyString(), any());
         verify(ssoIdentityService, never()).link(anyString(), any(), any());
         verify(userService, never()).recordSsoLogin(any());
@@ -248,9 +252,12 @@ class LoginSsoHandlerTest {
         when(userService.findActiveByEmail("ada@acme.com")).thenReturn(Optional.empty());
         when(ssoOidcUserService.autoProvisionTenantForDomain("ada@acme.com")).thenReturn(Optional.empty());
 
-        handler.handle(request(), response, authentication("google", trustedGoogle));
+        MockHttpServletRequest request = request();
+        handler.handle(request, response, authentication("google", trustedGoogle));
 
         assertThat(response.getRedirectedUrl()).isEqualTo("/auth/sso-continue");
+        assertThat(request.getSession(false).getAttribute(SsoRegistrationConstants.SESSION_ATTR_LOGIN_PENDING_STATE))
+                .isEqualTo("login-state");
         verify(signupTicketService, never()).create(any(), any(), any(), any(), anyBoolean(), any(), any());
     }
 

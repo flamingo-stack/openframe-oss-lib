@@ -116,6 +116,13 @@ class SsoJoinControllerTest {
         return request;
     }
 
+    /** A login request in the session {@code LoginSsoHandler} deferred to the consent page. */
+    private MockHttpServletRequest pendingLoginRequest() {
+        MockHttpServletRequest request = loginRequest();
+        request.getSession(true).setAttribute(SsoRegistrationConstants.SESSION_ATTR_LOGIN_PENDING_STATE, "s");
+        return request;
+    }
+
     private static AuthInvitation invitation() {
         return AuthInvitation.builder().id("inv-1").tenantId("tenant-1").email("tim@apple-corp.com")
                 .roles(List.of(UserRole.ADMIN)).build();
@@ -158,7 +165,7 @@ class SsoJoinControllerTest {
     void shouldDescribePendingSharedDomainLoginAsAdminOfPolicyTenant() {
         when(ssoOidcUserService.autoProvisionTenantForDomain("x7k2@privaterelay.appleid.com")).thenReturn(Optional.of("tenant-1"));
 
-        SsoJoinController.JoinPendingResponse pending = controller.pending(session, loginRequest());
+        SsoJoinController.JoinPendingResponse pending = controller.pending(session, pendingLoginRequest());
 
         assertThat(pending.tenantName()).isEqualTo("Tenant tenant-1");
         assertThat(pending.roles()).containsExactly("ADMIN");
@@ -169,7 +176,7 @@ class SsoJoinControllerTest {
     void shouldConflictWhenDomainIsNoLongerAutoProvisioned() {
         when(ssoOidcUserService.autoProvisionTenantForDomain(any())).thenReturn(Optional.empty());
 
-        assertConflict(() -> controller.pending(session, loginRequest()));
+        assertConflict(() -> controller.pending(session, pendingLoginRequest()));
     }
 
     @Test
@@ -223,7 +230,7 @@ class SsoJoinControllerTest {
     void shouldNotCaptureWhenTheSharedDomainLoginCreatesNoAccount() {
         when(ssoOidcUserService.autoProvisionByGlobalDomain("apple", sessionUser)).thenReturn(Optional.empty());
         when(authAudit.startSignIn("apple")).thenReturn(signIn);
-        MockHttpServletRequest request = loginRequest();
+        MockHttpServletRequest request = pendingLoginRequest();
 
         assertThatThrownBy(() -> controller.complete(true, session, request, response))
                 .isInstanceOf(ResponseStatusException.class);
@@ -236,7 +243,7 @@ class SsoJoinControllerTest {
     void complete_domainNoLongerAutoJoined_closesTheSignIn() {
         when(ssoOidcUserService.autoProvisionByGlobalDomain("apple", sessionUser)).thenReturn(Optional.empty());
         when(authAudit.startSignIn("apple")).thenReturn(signIn);
-        MockHttpServletRequest request = loginRequest();
+        MockHttpServletRequest request = pendingLoginRequest();
 
         assertThatThrownBy(() -> controller.complete(true, session, request, response))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
@@ -250,7 +257,7 @@ class SsoJoinControllerTest {
         var provisioned = activeUser("u", "tenant-1", "x7k2@privaterelay.appleid.com");
         when(ssoOidcUserService.autoProvisionByGlobalDomain("apple", sessionUser)).thenReturn(Optional.of(provisioned));
         when(authAudit.startSignIn("apple")).thenReturn(signIn);
-        MockHttpServletRequest request = loginRequest();
+        MockHttpServletRequest request = pendingLoginRequest();
 
         controller.complete(true, session, request, response);
 
@@ -272,5 +279,38 @@ class SsoJoinControllerTest {
         controller.complete(true, session, request, response);
 
         verify(ssoOidcUserService, never()).autoProvisionByGlobalDomain(any(), any());
+    }
+
+    @Test
+    void pending_loginCookieInSessionThatDidNotDeferTheLogin_conflict() {
+        assertConflict(() -> controller.pending(session, loginRequest()));
+    }
+
+    @Test
+    void complete_loginCookieInSessionThatDidNotDeferTheLogin_createsNoAccount() {
+        MockHttpServletRequest request = loginRequest();
+        request.getSession(true).setAttribute(SsoRegistrationConstants.SESSION_ATTR_LOGIN_PENDING_STATE, "another-flow");
+
+        assertConflict(() -> {
+            try {
+                controller.complete(true, session, request, response);
+            } catch (java.io.IOException e) {
+                throw new IllegalStateException(e);
+            }
+        });
+
+        verify(ssoOidcUserService, never()).autoProvisionByGlobalDomain(any(), any());
+    }
+
+    @Test
+    void complete_sharedDomainLogin_endsTheDeferral() throws Exception {
+        var provisioned = activeUser("u", "tenant-1", "x7k2@privaterelay.appleid.com");
+        when(ssoOidcUserService.autoProvisionByGlobalDomain("apple", sessionUser)).thenReturn(Optional.of(provisioned));
+        when(authAudit.startSignIn("apple")).thenReturn(signIn);
+        MockHttpServletRequest request = pendingLoginRequest();
+
+        controller.complete(true, session, request, response);
+
+        assertThat(request.getSession(false).getAttribute(SsoRegistrationConstants.SESSION_ATTR_LOGIN_PENDING_STATE)).isNull();
     }
 }

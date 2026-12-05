@@ -32,6 +32,7 @@ import org.springframework.stereotype.Component;
 import java.io.IOException;
 import java.util.Optional;
 
+import static com.openframe.authz.security.SsoRegistrationConstants.SESSION_ATTR_LOGIN_PENDING_STATE;
 import static com.openframe.authz.web.Redirects.foundAtRoot;
 import static com.openframe.core.exception.AuthErrorCode.ACCOUNT_NOT_FOUND;
 import static com.openframe.core.exception.AuthErrorCode.EMAIL_NOT_VERIFIED;
@@ -122,6 +123,7 @@ public class LoginSsoHandler implements SsoFlowHandler {
                 Optional<String> provisionTenant = ssoOidcUserService.autoProvisionTenantForDomain(email);
                 if (provisionTenant.isPresent()) {
                     if (loginJoinConfirmEnabled && hasText(joinConfirmUrl)) {
+                        bindPendingLoginToSession(request, payload);
                         redirectToJoinConfirm(response, joinConfirmUrl, payload.redirectTo(), payload.authMobile());
                         return;
                     }
@@ -216,7 +218,13 @@ public class LoginSsoHandler implements SsoFlowHandler {
                     "No account found for " + email + ". Please sign up first.");
         }
         log.info("event=sso-login-continue-registration email={}", email);
+        bindPendingLoginToSession(request, payload);
         response.sendRedirect(signupContinueUrl);
+    }
+
+    /** Binds this session to the deferred flow so only it can finalize (see {@code AuthStateUtils#isPendingLoginSession}). */
+    private void bindPendingLoginToSession(HttpServletRequest request, SsoLoginCookiePayload payload) {
+        request.getSession(true).setAttribute(SESSION_ATTR_LOGIN_PENDING_STATE, payload.s());
     }
 
     // A duplicate active email fails a login, so it must not surface as the flow's registration fallback.

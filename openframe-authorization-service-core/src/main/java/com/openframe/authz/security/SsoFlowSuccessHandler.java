@@ -14,6 +14,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.SavedRequestAwareAuthenticationSuccessHandler;
 import org.springframework.stereotype.Component;
 
@@ -36,6 +37,8 @@ import static com.openframe.core.exception.AuthErrorCode.SSO_SESSION_EXPIRED;
 @RequiredArgsConstructor
 public class SsoFlowSuccessHandler extends SavedRequestAwareAuthenticationSuccessHandler {
 
+    private static final String SIGN_IN_REFUSED = SsoFlowSuccessHandler.class.getName() + ".refused";
+
     private final List<SsoFlowHandler> flowHandlers;
     private final AuthErrorResponder authErrorResponder;
     private final AppleWebTokenCapture appleWebTokenCapture;
@@ -48,6 +51,11 @@ public class SsoFlowSuccessHandler extends SavedRequestAwareAuthenticationSucces
     public boolean isSignIn(HttpServletRequest request) {
         SsoFlowHandler owner = ownerOf(request);
         return owner == null || owner instanceof LoginSsoHandler;
+    }
+
+    /** Tells whether this handler refused the sign-in of this request and ended its session */
+    public static boolean wasRefused(HttpServletRequest request) {
+        return Boolean.TRUE.equals(request.getAttribute(SIGN_IN_REFUSED));
     }
 
     @Override
@@ -63,6 +71,7 @@ public class SsoFlowSuccessHandler extends SavedRequestAwareAuthenticationSucces
                 try {
                     microsoftLoginEmailGate.require(authentication);
                 } catch (IllegalStateException e) {
+                    endRefusedSignIn(request, response);
                     authErrorResponder.sendSignInFailure(response, request, "sso-login-unverified-email", e,
                             EMAIL_NOT_VERIFIED, signIn);
                     return;
@@ -74,6 +83,7 @@ public class SsoFlowSuccessHandler extends SavedRequestAwareAuthenticationSucces
                 try {
                     ssoOidcUserService.autoProvisionForTenantLogin(authentication);
                 } catch (AuthFlowException e) {
+                    endRefusedSignIn(request, response);
                     authErrorResponder.sendSignInFailure(response, request, "sso-login-auto-provision", e,
                             SSO_LOGIN_FAILED, signIn);
                     return;
@@ -88,6 +98,7 @@ public class SsoFlowSuccessHandler extends SavedRequestAwareAuthenticationSucces
             // an expired or tampered payload, or a replayed callback. Drop the leftovers so they
             // cannot also steal the next attempt.
             AuthStateUtils.clearSsoFlowCookies(response);
+            endRefusedSignIn(request, response);
             signIn.recordResult();
             authErrorResponder.send(response, request, "sso-flow-state-mismatch",
                     new AuthFlowException(SSO_SESSION_EXPIRED, "SSO session expired. Please try again."),
@@ -103,6 +114,7 @@ public class SsoFlowSuccessHandler extends SavedRequestAwareAuthenticationSucces
             appleWebTokenCapture.captureIfApple(request, authentication);
         } catch (Exception e) {
             AuthStateUtils.clearSsoFlowCookies(response);
+            endRefusedSignIn(request, response);
             if (handler instanceof LoginSsoHandler) {
                 authErrorResponder.sendSignInFailure(response, request, "sso-flow-finalize", e, REGISTRATION_FAILED,
                         authAudit.signIn(provider));
@@ -110,6 +122,18 @@ public class SsoFlowSuccessHandler extends SavedRequestAwareAuthenticationSucces
             }
             authErrorResponder.send(response, request, "sso-flow-finalize", e, REGISTRATION_FAILED);
         }
+    }
+
+    /**
+     * Ends the session of a sign-in this handler refuses. The login filter saved the session as
+     * authenticated before the handler ran, and the authorization endpoint issues tokens for any
+     * authenticated session, so a refusal that only redirects to the error page would not stop
+     * the sign-in.
+     */
+    private void endRefusedSignIn(HttpServletRequest request, HttpServletResponse response) {
+        request.setAttribute(SIGN_IN_REFUSED, Boolean.TRUE);
+        SecurityContextHolder.clearContext();
+        AuthStateUtils.clearAuthState(request, response);
     }
 
     private SsoFlowHandler ownerOf(HttpServletRequest request) {

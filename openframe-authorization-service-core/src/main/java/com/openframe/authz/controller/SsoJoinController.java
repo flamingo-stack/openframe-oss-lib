@@ -39,6 +39,8 @@ import java.util.List;
 
 import static com.openframe.authz.util.OidcUserUtils.resolvePictureUrl;
 import static com.openframe.authz.web.AuthStateUtils.clearCookie;
+import static com.openframe.authz.web.AuthStateUtils.clearPendingLoginSession;
+import static com.openframe.authz.web.AuthStateUtils.isPendingLoginSession;
 import static com.openframe.authz.web.Redirects.foundAtRoot;
 import static com.openframe.authz.security.SsoRegistrationConstants.SESSION_ATTR_JOIN_INVITE_ID;
 import static com.openframe.core.constants.SsoFlowCookieNames.OF_SSO_INVITE;
@@ -96,6 +98,7 @@ public class SsoJoinController {
         if (login != null) {
             SsoLoginCookiePayload payload = ssoCookieCodec.decodeLogin(login.getValue())
                     .orElseThrow(this::expired);
+            requireLoginBoundToSession(request, payload);
             String tenantId = ssoOidcUserService.autoProvisionTenantForDomain(email)
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "no_auto_provision_tenant"));
             return new JoinPendingResponse(email, names[0], names[1], payload.provider(),
@@ -147,6 +150,7 @@ public class SsoJoinController {
         if (login != null) {
             SsoLoginCookiePayload payload = ssoCookieCodec.decodeLogin(login.getValue())
                     .orElseThrow(this::expired);
+            requireLoginBoundToSession(request, payload);
             try (ParentSignIn signIn = authAudit.startSignIn(provider)) {
                 signIn.setEmail(providerEmail);
                 AuthUser provisioned = ssoOidcUserService.autoProvisionByGlobalDomain(provider, user)
@@ -155,6 +159,7 @@ public class SsoJoinController {
                 signIn.succeeded(provisioned);
                 appleWebTokenCapture.captureIfApple(request, authentication);
                 clearCookie(response, OF_SSO_LOGIN);
+                clearPendingLoginSession(request);
                 continueInto(response, provisioned.getTenantId(), payload.redirectTo(), payload.authMobile());
             }
             return;
@@ -177,6 +182,18 @@ public class SsoJoinController {
                 : request.getSession(false).getAttribute(SESSION_ATTR_JOIN_INVITE_ID);
         if (!invitationId.equals(stamped)) {
             log.warn("event=sso-join-invite-session-mismatch invitationId={}", invitationId);
+            throw expired();
+        }
+    }
+
+    /**
+     * Binds the login cookie to THIS session: its state must equal the one {@code LoginSsoHandler}
+     * stamped when it deferred to the consent page, which it does only after the email trust gate.
+     * Stops any authenticated session from finalizing with a login cookie it minted afterwards.
+     */
+    private void requireLoginBoundToSession(HttpServletRequest request, SsoLoginCookiePayload payload) {
+        if (!isPendingLoginSession(request, payload.s())) {
+            log.warn("event=sso-join-login-session-mismatch");
             throw expired();
         }
     }
