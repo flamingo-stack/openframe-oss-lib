@@ -24,6 +24,7 @@ import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.Authentication;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -39,6 +40,7 @@ import static com.openframe.core.exception.AuthErrorCode.SSO_SESSION_EXPIRED;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
@@ -157,7 +159,8 @@ class SsoFlowSuccessHandlerTest {
 
         successHandler.onAuthenticationSuccess(request, response, authentication);
 
-        verify(authErrorResponder).sendSignInFailure(eq(response), eq(request), eq("sso-login-unverified-email"), any(), eq(EMAIL_NOT_VERIFIED), eq(signIn));
+        verify(authErrorResponder).recordSignInFailure(any(), eq(EMAIL_NOT_VERIFIED), eq(signIn));
+        verify(authErrorResponder).send(eq(response), eq(request), eq("sso-login-unverified-email"), any(), eq(EMAIL_NOT_VERIFIED));
         verify(ssoOidcUserService, never()).autoProvisionForTenantLogin(any());
         verify(ssoIdentityCapture, never()).capture(any());
         verify(appleWebTokenCapture, never()).captureIfApple(any(), any());
@@ -172,7 +175,8 @@ class SsoFlowSuccessHandlerTest {
 
         successHandler.onAuthenticationSuccess(request, response, authentication);
 
-        verify(authErrorResponder).sendSignInFailure(response, request, "sso-login-auto-provision", refused, SSO_LOGIN_FAILED, signIn);
+        verify(authErrorResponder).recordSignInFailure(refused, SSO_LOGIN_FAILED, signIn);
+        verify(authErrorResponder).send(response, request, "sso-login-auto-provision", refused, SSO_LOGIN_FAILED);
         assertThat(response.getRedirectedUrl()).isNull();
         verify(ssoIdentityCapture, never()).capture(any());
         verify(appleWebTokenCapture, never()).captureIfApple(any(), any());
@@ -241,6 +245,33 @@ class SsoFlowSuccessHandlerTest {
     }
 
     @Test
+    void onAuthenticationSuccess_microsoftGateRefuses_recordsTheRefusalBeforeEndingTheSession() throws Exception {
+        MockHttpServletRequest request = authenticatedCallback("spring-state");
+        when(authAudit.signIn("google")).thenReturn(signIn);
+        doThrow(new IllegalStateException("not verified")).when(microsoftLoginEmailGate).require(authentication);
+        List<Boolean> sessionAliveWhenRecorded = new ArrayList<>();
+        doAnswer(_ -> sessionAliveWhenRecorded.add(request.getSession(false) != null))
+                .when(authErrorResponder).recordSignInFailure(any(), any(), any());
+
+        successHandler.onAuthenticationSuccess(request, response, authentication);
+
+        assertThat(sessionAliveWhenRecorded).containsExactly(true);
+    }
+
+    @Test
+    void onAuthenticationSuccess_stateMatchesNoFlowCookie_recordsTheResultBeforeEndingTheSession() throws Exception {
+        MockHttpServletRequest request = authenticatedCallback("replayed-state",
+                new Cookie(SsoFlowCookieNames.OF_SSO_LOGIN, "stale"));
+        when(authAudit.signIn("google")).thenReturn(signIn);
+        List<Boolean> sessionAliveWhenRecorded = new ArrayList<>();
+        doAnswer(_ -> sessionAliveWhenRecorded.add(request.getSession(false) != null)).when(signIn).recordResult();
+
+        successHandler.onAuthenticationSuccess(request, response, authentication);
+
+        assertThat(sessionAliveWhenRecorded).containsExactly(true);
+    }
+
+    @Test
     void onAuthenticationSuccess_signInAllowed_keepsTheSession() throws Exception {
         MockHttpServletRequest request = authenticatedCallback("invite-state",
                 new Cookie(SsoFlowCookieNames.OF_SSO_INVITE, "c"));
@@ -277,7 +308,8 @@ class SsoFlowSuccessHandlerTest {
 
         ownedByLoginFlow.onAuthenticationSuccess(request, response, authentication);
 
-        verify(authErrorResponder).sendSignInFailure(response, request, "sso-flow-finalize", refused, REGISTRATION_FAILED, signIn);
+        verify(authErrorResponder).recordSignInFailure(refused, REGISTRATION_FAILED, signIn);
+        verify(authErrorResponder).send(response, request, "sso-flow-finalize", refused, REGISTRATION_FAILED);
     }
 
     @Test

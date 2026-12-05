@@ -7,6 +7,7 @@ import com.openframe.authz.service.sso.SsoOidcUserService;
 import com.openframe.authz.service.sso.apple.AppleWebTokenCapture;
 import com.openframe.authz.web.AuthErrorResponder;
 import com.openframe.authz.web.AuthStateUtils;
+import com.openframe.core.exception.AuthErrorCode;
 import com.openframe.core.exception.AuthFlowException;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -55,7 +56,8 @@ public class SsoFlowSuccessHandler extends SavedRequestAwareAuthenticationSucces
 
     /** Tells whether this handler refused the sign-in of this request and ended its session */
     public static boolean wasRefused(HttpServletRequest request) {
-        return Boolean.TRUE.equals(request.getAttribute(SIGN_IN_REFUSED));
+        Object refused = request.getAttribute(SIGN_IN_REFUSED);
+        return Boolean.TRUE.equals(refused);
     }
 
     @Override
@@ -71,9 +73,7 @@ public class SsoFlowSuccessHandler extends SavedRequestAwareAuthenticationSucces
                 try {
                     microsoftLoginEmailGate.require(authentication);
                 } catch (IllegalStateException e) {
-                    endRefusedSignIn(request, response);
-                    authErrorResponder.sendSignInFailure(response, request, "sso-login-unverified-email", e,
-                            EMAIL_NOT_VERIFIED, signIn);
+                    refuseSignIn(request, response, "sso-login-unverified-email", e, EMAIL_NOT_VERIFIED, signIn);
                     return;
                 }
                 // Only a plain login may auto-provision: an invitation or registration callback
@@ -83,9 +83,7 @@ public class SsoFlowSuccessHandler extends SavedRequestAwareAuthenticationSucces
                 try {
                     ssoOidcUserService.autoProvisionForTenantLogin(authentication);
                 } catch (AuthFlowException e) {
-                    endRefusedSignIn(request, response);
-                    authErrorResponder.sendSignInFailure(response, request, "sso-login-auto-provision", e,
-                            SSO_LOGIN_FAILED, signIn);
+                    refuseSignIn(request, response, "sso-login-auto-provision", e, SSO_LOGIN_FAILED, signIn);
                     return;
                 }
                 signIn.recordResult();
@@ -98,8 +96,8 @@ public class SsoFlowSuccessHandler extends SavedRequestAwareAuthenticationSucces
             // an expired or tampered payload, or a replayed callback. Drop the leftovers so they
             // cannot also steal the next attempt.
             AuthStateUtils.clearSsoFlowCookies(response);
-            endRefusedSignIn(request, response);
             signIn.recordResult();
+            endRefusedSignIn(request, response);
             authErrorResponder.send(response, request, "sso-flow-state-mismatch",
                     new AuthFlowException(SSO_SESSION_EXPIRED, "SSO session expired. Please try again."),
                     SSO_SESSION_EXPIRED);
@@ -114,14 +112,26 @@ public class SsoFlowSuccessHandler extends SavedRequestAwareAuthenticationSucces
             appleWebTokenCapture.captureIfApple(request, authentication);
         } catch (Exception e) {
             AuthStateUtils.clearSsoFlowCookies(response);
-            endRefusedSignIn(request, response);
             if (handler instanceof LoginSsoHandler) {
-                authErrorResponder.sendSignInFailure(response, request, "sso-flow-finalize", e, REGISTRATION_FAILED,
+                refuseSignIn(request, response, "sso-flow-finalize", e, REGISTRATION_FAILED,
                         authAudit.signIn(provider));
                 return;
             }
+            endRefusedSignIn(request, response);
             authErrorResponder.send(response, request, "sso-flow-finalize", e, REGISTRATION_FAILED);
         }
+    }
+
+    /**
+     * Records the refusal, ends the session and only then answers. The record comes first because
+     * the audit reads the session id from the request, and the redirect last because it commits the
+     * response the expiring session cookie is written to.
+     */
+    private void refuseSignIn(HttpServletRequest request, HttpServletResponse response, String event,
+                              Exception e, AuthErrorCode fallbackCode, SignIn signIn) throws IOException {
+        authErrorResponder.recordSignInFailure(e, fallbackCode, signIn);
+        endRefusedSignIn(request, response);
+        authErrorResponder.send(response, request, event, e, fallbackCode);
     }
 
     /**
