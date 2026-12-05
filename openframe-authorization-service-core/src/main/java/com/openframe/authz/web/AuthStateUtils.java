@@ -7,8 +7,6 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import com.openframe.core.constants.SsoFlowCookieNames;
 
-import static com.openframe.authz.security.SsoRegistrationConstants.SESSION_ATTR_LOGIN_PENDING_STATE;
-
 public final class AuthStateUtils {
     private AuthStateUtils() {
     }
@@ -49,25 +47,6 @@ public final class AuthStateUtils {
         String ctx = request.getContextPath();
         if (ctx != null && !ctx.isBlank()) {
             clearCookie(response, JSESSIONID, ctx);
-        }
-    }
-
-    /**
-     * Tells whether this session is the one an email-less SSO login deferred to the consent page or
-     * to registration with the given flow state. The stamp is written only after the email trust
-     * gate, so a session without it has not been allowed to finalize.
-     */
-    public static boolean isPendingLoginSession(HttpServletRequest request, String state) {
-        var session = request.getSession(false);
-        return session != null && state != null
-                && state.equals(session.getAttribute(SESSION_ATTR_LOGIN_PENDING_STATE));
-    }
-
-    /** Ends the deferral once it is finalized, so the stamp cannot finalize twice. */
-    public static void clearPendingLoginSession(HttpServletRequest request) {
-        var session = request.getSession(false);
-        if (session != null) {
-            session.removeAttribute(SESSION_ATTR_LOGIN_PENDING_STATE);
         }
     }
 

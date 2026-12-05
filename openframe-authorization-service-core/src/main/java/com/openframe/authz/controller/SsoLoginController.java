@@ -51,8 +51,6 @@ import static com.openframe.core.constants.SsoFlowCookieNames.OF_SSO_LOGIN;
 import static com.openframe.authz.util.OidcUserUtils.resolvePictureUrl;
 import static com.openframe.authz.web.AuthStateUtils.clearCookie;
 import static com.openframe.authz.web.AuthStateUtils.clearOtherSsoFlowCookies;
-import static com.openframe.authz.web.AuthStateUtils.clearPendingLoginSession;
-import static com.openframe.authz.web.AuthStateUtils.isPendingLoginSession;
 import static com.openframe.authz.web.Redirects.foundAtRoot;
 import static com.openframe.authz.web.Redirects.seeOther;
 import static com.openframe.core.exception.AuthErrorCode.EMAIL_NOT_PROVIDED;
@@ -243,7 +241,6 @@ public class SsoLoginController {
             authAudit.signIn(AuthAudit.providerOf(authentication)).setEmail(email).succeededAs(tenant.getOwnerId());
 
             clearCookie(httpResponse, OF_SSO_LOGIN);
-            clearPendingLoginSession(httpRequest);
             foundAtRoot(httpResponse, Redirects.oauthContinuePath(tenant.getId(), payload.redirectTo(), payload.authMobile()));
         } catch (Exception e) {
             signup.refused(e);
@@ -261,14 +258,7 @@ public class SsoLoginController {
         if (cookie == null) {
             throw new AuthFlowException(SSO_SESSION_EXPIRED, "SSO session expired. Please sign in again.");
         }
-        SsoLoginCookiePayload payload = ssoCookieCodec.decodeLogin(cookie.getValue())
+        return ssoCookieCodec.decodeLogin(cookie.getValue())
                 .orElseThrow(() -> new AuthFlowException(SSO_SESSION_INVALID, "SSO session is invalid. Please sign in again."));
-        // The cookie must belong to the flow LoginSsoHandler deferred in this session, which it does
-        // only after the email trust gate: an authenticated session alone is not enough to register.
-        if (!isPendingLoginSession(request, payload.s())) {
-            log.warn("event=sso-login-session-mismatch");
-            throw new AuthFlowException(SSO_SESSION_EXPIRED, "SSO session expired. Please sign in again.");
-        }
-        return payload;
     }
 }
