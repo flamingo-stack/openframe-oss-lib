@@ -343,6 +343,7 @@ public enum AuditAction {
     TICKET_ESCALATE("ticket.escalate", "Ticket escalated", CHANGE, TICKET),
     TICKET_CLOSURE_REQUEST("ticket.closure.request", "Ticket closure proposed", CHANGE, TICKET),
     TICKET_REOPEN("ticket.reopen", "Ticket reopened", CHANGE, TICKET),
+    TICKET_REPLY_SEND("ticket.reply.send", "Ticket reply sent", CHANGE, TICKET),
     TICKET_STATUS_CREATE("ticket_status.create", "Custom ticket status created", CHANGE, TICKET_STATUS),
     TICKET_STATUS_UPDATE("ticket_status.update", "Custom ticket status edited", CHANGE, TICKET_STATUS),
     TICKET_STATUS_DELETE("ticket_status.delete", "Custom ticket status deleted", CHANGE, TICKET_STATUS),
