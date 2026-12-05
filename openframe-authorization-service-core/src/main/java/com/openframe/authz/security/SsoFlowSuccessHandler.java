@@ -111,15 +111,21 @@ public class SsoFlowSuccessHandler extends SavedRequestAwareAuthenticationSucces
             // already committed (redirect) — the capture only writes to the database.
             appleWebTokenCapture.captureIfApple(request, authentication);
         } catch (Exception e) {
-            AuthStateUtils.clearSsoFlowCookies(response);
-            if (handler instanceof LoginSsoHandler) {
-                refuseSignIn(request, response, "sso-flow-finalize", e, REGISTRATION_FAILED,
-                        authAudit.signIn(provider));
-                return;
-            }
-            endRefusedSignIn(request, response);
-            authErrorResponder.send(response, request, "sso-flow-finalize", e, REGISTRATION_FAILED);
+            refuseFlow(handler, request, response, provider, e);
         }
+    }
+
+    /** Ends a flow its handler failed: only the login flow is a sign-in, so only it records one. */
+    private void refuseFlow(SsoFlowHandler handler, HttpServletRequest request, HttpServletResponse response,
+                            String provider, Exception e) throws IOException {
+        AuthStateUtils.clearSsoFlowCookies(response);
+        if (handler instanceof LoginSsoHandler) {
+            SignIn signIn = authAudit.signIn(provider);
+            refuseSignIn(request, response, "sso-flow-finalize", e, REGISTRATION_FAILED, signIn);
+            return;
+        }
+        endRefusedSignIn(request, response);
+        authErrorResponder.send(response, request, "sso-flow-finalize", e, REGISTRATION_FAILED);
     }
 
     /**

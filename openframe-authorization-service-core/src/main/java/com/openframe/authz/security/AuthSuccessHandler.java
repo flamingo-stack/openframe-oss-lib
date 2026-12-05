@@ -54,10 +54,7 @@ public class AuthSuccessHandler extends SavedRequestAwareAuthenticationSuccessHa
         String email = SsoAuthentication.email(authentication);
         try (AuditScope _ = signInScope(request, provider, email)) {
             ssoFlowSuccessHandler.onAuthenticationSuccess(request, response, authentication);
-            // After the flow handler: a sign-in it refused must not change the matched account.
-            if (!SsoFlowSuccessHandler.wasRefused(request)) {
-                stampLastLogin(request, authentication, provider, email);
-            }
+            stampLastLoginUnlessRefused(request, authentication, provider, email);
         }
     }
 
@@ -68,6 +65,14 @@ public class AuthSuccessHandler extends SavedRequestAwareAuthenticationSuccessHa
         ParentSignIn signIn = authAudit.startSignIn(provider);
         signIn.setEmail(email);
         return signIn;
+    }
+
+    /** Runs after the flow handler: a sign-in it refused must not change the matched account. */
+    private void stampLastLoginUnlessRefused(HttpServletRequest request, Authentication authentication,
+                                             String provider, String email) {
+        if (!SsoFlowSuccessHandler.wasRefused(request)) {
+            stampLastLogin(request, authentication, provider, email);
+        }
     }
 
     private void stampLastLogin(HttpServletRequest request, Authentication authentication, String provider,

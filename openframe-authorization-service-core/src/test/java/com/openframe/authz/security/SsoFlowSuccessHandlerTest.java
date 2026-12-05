@@ -120,7 +120,7 @@ class SsoFlowSuccessHandlerTest {
         successHandler.onAuthenticationSuccess(request, response, authentication);
 
         assertThat(inviteHandler.handled || loginHandler.handled).isFalse();
-        assertThat(clearedCookies()).containsAll(SsoFlowCookieNames.ALL);
+        assertThat(clearedCookies()).containsExactlyInAnyOrderElementsOf(flowCookiesAndSessionCookie());
         verify(authErrorResponder).send(eq(response), eq(request), eq("sso-flow-state-mismatch"), any(AuthFlowException.class), eq(SSO_SESSION_EXPIRED));
         verify(ssoIdentityCapture, never()).capture(any());
     }
@@ -189,7 +189,7 @@ class SsoFlowSuccessHandlerTest {
 
         successHandler.onAuthenticationSuccess(request, response, authentication);
 
-        assertThat(clearedCookies()).containsAll(SsoFlowCookieNames.ALL);
+        assertThat(clearedCookies()).containsExactlyInAnyOrderElementsOf(flowCookiesAndSessionCookie());
         verify(authErrorResponder).send(eq(response), eq(request), eq("sso-flow-finalize"),
                 eq(inviteHandler.failure), eq(REGISTRATION_FAILED));
         verify(appleWebTokenCapture, never()).captureIfApple(any(), any());
@@ -354,6 +354,13 @@ class SsoFlowSuccessHandlerTest {
         assertThat(request.getSession(false)).isNull();
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
         assertThat(clearedCookies()).contains(AuthStateUtils.JSESSIONID);
+    }
+
+    /** What a refusal expires: every flow cookie and the session cookie, nothing else. */
+    private static List<String> flowCookiesAndSessionCookie() {
+        List<String> expected = new ArrayList<>(SsoFlowCookieNames.ALL);
+        expected.add(AuthStateUtils.JSESSIONID);
+        return expected;
     }
 
     private List<String> clearedCookies() {
