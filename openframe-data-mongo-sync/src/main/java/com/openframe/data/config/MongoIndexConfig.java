@@ -234,7 +234,7 @@ public class MongoIndexConfig implements SmartLifecycle {
             indexes.dropIndex(indexName);
             log.info("Dropped stale index '{}' from collection '{}'", indexName, collection);
         } catch (Exception e) {
-            log.warn("Could not drop stale index '{}' from collection '{}': {}", indexName, collection, e.getMessage());
+            log.warn("Could not drop stale index '{}' from collection '{}'", indexName, collection, e);
         }
     }
 }
