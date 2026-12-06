@@ -45,6 +45,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -238,9 +239,24 @@ class AuthSuccessHandlerTest {
         InOrder order = inOrder(authAudit, userService, ssoFlowSuccessHandler, signIn);
         order.verify(authAudit).startSignIn("google");
         order.verify(signIn).setEmail("ada@acme.com");
-        order.verify(userService).markEmailVerified("u", "google");
         order.verify(ssoFlowSuccessHandler).onAuthenticationSuccess(request, response, auth);
+        order.verify(userService).markEmailVerified("u", "google");
         order.verify(signIn).close();
+    }
+
+    @Test
+    void onAuthenticationSuccess_flowRefusesTheSignIn_accountLeftUntouched() throws Exception {
+        Authentication auth = googleSignIn();
+        doAnswer(_ -> {
+            request.setAttribute(SsoFlowSuccessHandler.class.getName() + ".refused", Boolean.TRUE);
+            return null;
+        }).when(ssoFlowSuccessHandler).onAuthenticationSuccess(request, response, auth);
+
+        handler.onAuthenticationSuccess(request, response, auth);
+
+        verify(userService, never()).touchLastLogin(any(), any());
+        verify(userService, never()).markEmailVerified(any(), any());
+        verify(signIn).close();
     }
 
     @Test
