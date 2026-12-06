@@ -43,7 +43,7 @@ public class DeviceWipeService {
     private final FleetMdmClientProvider fleetMdmClientProvider;
     private final MachineRepository machineRepository;
 
-    // TODO(CU-17tkuw6a582): mdm.wipe and WIPE in mdm.availableActions, once Machine.mdm is served
+    // TODO(CU-17tkuw6a582): mdm.wipe and WIPE in mdm.actions, once Machine.mdm is served
     @Audited(action = DEVICE_WIPE, targetId = "#machineId", storeIfUnchanged = true)
     public Machine wipeWindowsDevice(@NotBlank String machineId, @NotBlank String confirmation, @NotBlank String requestedBy) {
         Machine machine = deviceService.findByMachineId(machineId)
