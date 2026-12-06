@@ -7,6 +7,7 @@ import com.openframe.api.dto.mdm.MdmDeviceEvent;
 import com.openframe.api.dto.shared.ConnectionArgs;
 import com.openframe.api.dto.shared.CursorCodec;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
+import com.openframe.api.dto.shared.PageInfo;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -23,14 +24,16 @@ public class GraphQLMdmDeviceEventMapper {
         List<GenericEdge<MdmDeviceEvent>> edges = result.getItems().stream()
                 .map(GraphQLMdmDeviceEventMapper::toEdge)
                 .toList();
+        PageInfo pageInfo = result.getPageInfo();
         return GenericConnection.<GenericEdge<MdmDeviceEvent>>builder()
                 .edges(edges)
-                .pageInfo(result.getPageInfo())
+                .pageInfo(pageInfo)
                 .build();
     }
 
     private static GenericEdge<MdmDeviceEvent> toEdge(MdmDeviceEvent event) {
-        String cursor = CursorCodec.encode(event.getId());
+        String eventId = event.getId();
+        String cursor = CursorCodec.encode(eventId);
         return GenericEdge.<MdmDeviceEvent>builder()
                 .node(event)
                 .cursor(cursor)
