@@ -110,56 +110,24 @@ public class OsUpdateOnDeviceService {
 
     // The device wrote the install command down: the updates it names that still wait on the device are installing.
     public void startInstall(String requestId, String machineId) {
-        String tenantId = tenantIdProvider.getTenantId();
-        Optional<OsUpdateInstallRequestDevice> sentCommand = osUpdateInstallRequestDeviceRepository
-                .findByTenantIdAndRequestIdAndMachineId(tenantId, requestId, machineId);
-        if (sentCommand.isEmpty()) {
-            log.warn("No OS update install command requestId={} machineId={}, ignoring its delivery", requestId, machineId);
-            return;
-        }
-        OsUpdateInstallRequestDevice osUpdateInstallRequestDevice = sentCommand.get();
-        osUpdateInstallRequestDevice.setStatus(OsUpdateInstallRequestDeviceStatus.ACCEPTED);
-        osUpdateInstallRequestDeviceRepository.save(osUpdateInstallRequestDevice);
-
-        List<OsUpdateOnDevice> namedOsUpdateOnDevices =
-                findInstallable(tenantId, machineId, osUpdateInstallRequestDevice.getIdentifiers());
-        Instant installingSince = Instant.now();
-        for (OsUpdateOnDevice osUpdateOnDevice : namedOsUpdateOnDevices) {
-            osUpdateOnDevice.setStatus(OsUpdateOnDeviceStatus.INSTALLING);
-            osUpdateOnDevice.setInstallRequestId(requestId);
-            osUpdateOnDevice.setInstallingSince(installingSince);
-            osUpdateOnDevice.setLastInstallRequestFailure(null);
-        }
-        osUpdateOnDeviceRepository.saveAll(namedOsUpdateOnDevices);
+        Optional<OsUpdateInstallRequestDevice> acceptedCommand =
+                saveCommandStatus(requestId, machineId, OsUpdateInstallRequestDeviceStatus.ACCEPTED);
+        acceptedCommand.ifPresent(this::markInstalling);
     }
 
     // The install command never reached the device: the updates it names stay as they are, with the reason.
     public void failUndelivered(String requestId, String machineId) {
-        String tenantId = tenantIdProvider.getTenantId();
-        Optional<OsUpdateInstallRequestDevice> sentCommand = osUpdateInstallRequestDeviceRepository
-                .findByTenantIdAndRequestIdAndMachineId(tenantId, requestId, machineId);
-        if (sentCommand.isEmpty()) {
-            log.warn("No OS update install command requestId={} machineId={}, ignoring its failure", requestId, machineId);
-            return;
-        }
-        OsUpdateInstallRequestDevice osUpdateInstallRequestDevice = sentCommand.get();
-        osUpdateInstallRequestDevice.setStatus(OsUpdateInstallRequestDeviceStatus.NOT_DELIVERED);
-        osUpdateInstallRequestDeviceRepository.save(osUpdateInstallRequestDevice);
-
-        List<OsUpdateOnDevice> namedOsUpdateOnDevices =
-                findInstallable(tenantId, machineId, osUpdateInstallRequestDevice.getIdentifiers());
-        for (OsUpdateOnDevice osUpdateOnDevice : namedOsUpdateOnDevices) {
-            osUpdateOnDevice.setLastInstallRequestFailure(OsUpdateInstallRequestFailure.NOT_DELIVERED);
-        }
-        osUpdateOnDeviceRepository.saveAll(namedOsUpdateOnDevices);
+        Optional<OsUpdateInstallRequestDevice> undeliveredCommand =
+                saveCommandStatus(requestId, machineId, OsUpdateInstallRequestDeviceStatus.NOT_DELIVERED);
+        undeliveredCommand.ifPresent(this::markNotDelivered);
     }
 
     // Returns the number of updates on devices that stopped waiting for the device's answer.
     public int closeUnansweredInstalls() {
+        String tenantId = tenantIdProvider.getTenantId();
         Instant oldestWaited = Instant.now().minus(INSTALL_ANSWER_TIMEOUT);
         List<OsUpdateOnDevice> unansweredOsUpdateOnDevices = osUpdateOnDeviceRepository
-                .findByTenantIdAndStatusAndInstallingSinceBefore(
-                        tenantIdProvider.getTenantId(), OsUpdateOnDeviceStatus.INSTALLING, oldestWaited);
+                .findByTenantIdAndStatusAndInstallingSinceBefore(tenantId, OsUpdateOnDeviceStatus.INSTALLING, oldestWaited);
         for (OsUpdateOnDevice osUpdateOnDevice : unansweredOsUpdateOnDevices) {
             OsUpdateOnDeviceStatus statusBeforeInstall = osUpdateOnDevice.getLastInstallFailedAt() == null
                     ? OsUpdateOnDeviceStatus.NOT_INSTALLED
@@ -173,7 +141,51 @@ public class OsUpdateOnDeviceService {
         return unansweredOsUpdateOnDevices.size();
     }
 
-    private List<OsUpdateOnDevice> findInstallable(String tenantId, String machineId, List<String> identifiers) {
+    // Empty = no such command is stored: nothing to do for its delivery.
+    private Optional<OsUpdateInstallRequestDevice> saveCommandStatus(String requestId, String machineId,
+                                                                    OsUpdateInstallRequestDeviceStatus status) {
+        String tenantId = tenantIdProvider.getTenantId();
+        Optional<OsUpdateInstallRequestDevice> sentCommand = osUpdateInstallRequestDeviceRepository
+                .findByTenantIdAndRequestIdAndMachineId(tenantId, requestId, machineId);
+        if (sentCommand.isEmpty()) {
+            log.warn("No OS update install command requestId={} machineId={}, ignoring its delivery {}",
+                    requestId, machineId, status);
+        }
+        return sentCommand.map(osUpdateInstallRequestDevice -> saveWithStatus(osUpdateInstallRequestDevice, status));
+    }
+
+    private OsUpdateInstallRequestDevice saveWithStatus(OsUpdateInstallRequestDevice osUpdateInstallRequestDevice,
+                                                        OsUpdateInstallRequestDeviceStatus status) {
+        osUpdateInstallRequestDevice.setStatus(status);
+        return osUpdateInstallRequestDeviceRepository.save(osUpdateInstallRequestDevice);
+    }
+
+    private void markInstalling(OsUpdateInstallRequestDevice osUpdateInstallRequestDevice) {
+        List<OsUpdateOnDevice> namedOsUpdateOnDevices = findInstallable(osUpdateInstallRequestDevice);
+        String requestId = osUpdateInstallRequestDevice.getRequestId();
+        Instant installingSince = Instant.now();
+        for (OsUpdateOnDevice osUpdateOnDevice : namedOsUpdateOnDevices) {
+            osUpdateOnDevice.setStatus(OsUpdateOnDeviceStatus.INSTALLING);
+            osUpdateOnDevice.setInstallRequestId(requestId);
+            osUpdateOnDevice.setInstallingSince(installingSince);
+            osUpdateOnDevice.setLastInstallRequestFailure(null);
+        }
+        osUpdateOnDeviceRepository.saveAll(namedOsUpdateOnDevices);
+    }
+
+    private void markNotDelivered(OsUpdateInstallRequestDevice osUpdateInstallRequestDevice) {
+        List<OsUpdateOnDevice> namedOsUpdateOnDevices = findInstallable(osUpdateInstallRequestDevice);
+        for (OsUpdateOnDevice osUpdateOnDevice : namedOsUpdateOnDevices) {
+            osUpdateOnDevice.setLastInstallRequestFailure(OsUpdateInstallRequestFailure.NOT_DELIVERED);
+        }
+        osUpdateOnDeviceRepository.saveAll(namedOsUpdateOnDevices);
+    }
+
+    // The updates the command names that still wait on its device.
+    private List<OsUpdateOnDevice> findInstallable(OsUpdateInstallRequestDevice osUpdateInstallRequestDevice) {
+        String tenantId = osUpdateInstallRequestDevice.getTenantId();
+        String machineId = osUpdateInstallRequestDevice.getMachineId();
+        List<String> identifiers = osUpdateInstallRequestDevice.getIdentifiers();
         Set<String> namedIdentifiers = Set.copyOf(identifiers);
         List<OsUpdateOnDevice> installableOsUpdateOnDevices = osUpdateOnDeviceRepository
                 .findByTenantIdAndMachineIdAndStatusIn(tenantId, machineId, INSTALLABLE_STATUSES);

@@ -22,8 +22,6 @@ public interface OsUpdateOnDeviceRepository
     List<OsUpdateOnDevice> findByTenantIdAndMachineIdOrderByPendingSinceDescInstalledAtDescIdentifierAsc(
             String tenantId, String machineId);
 
-    List<OsUpdateOnDevice> findByTenantIdAndStatusIn(String tenantId, Collection<OsUpdateOnDeviceStatus> statuses);
-
     List<OsUpdateOnDevice> findByTenantIdAndMachineIdAndStatusIn(String tenantId, String machineId,
                                                                  Collection<OsUpdateOnDeviceStatus> statuses);
 
@@ -60,4 +58,13 @@ public interface OsUpdateOnDeviceRepository
             "{ '$group': { '_id': '$platform', 'identifiers': { '$addToSet': '$identifier' } } }"})
     List<OsUpdateIdentifiersOfPlatform> findIdentifiersByPlatformInOrganizations(Collection<String> organizationIds,
                                                                                 String tenantId);
+
+    // One row per device that has an update in these statuses, with the identifiers of those updates: the whole
+    // tenant is read as its devices, not as their updates. statusNames: OsUpdateOnDeviceStatus names.
+    @Aggregation(pipeline = {
+            "{ '$match': { 'tenantId': ?1, 'status': { '$in': ?0 } } }",
+            "{ '$group': { '_id': '$machineId', 'platform': { '$first': '$platform' }, "
+                    + "'identifiers': { '$addToSet': '$identifier' } } }"})
+    List<OsUpdateIdentifiersOfMachine> findIdentifiersByMachineInStatuses(Collection<String> statusNames,
+                                                                          String tenantId);
 }

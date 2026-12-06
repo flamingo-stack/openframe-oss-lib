@@ -698,6 +698,7 @@ class OsUpdateOnDeviceServiceTest {
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
         when(osUpdateInstallRequestDeviceRepository.findByTenantIdAndRequestIdAndMachineId(
                 TENANT_ID, REQUEST_ID, MACHINE_ID)).thenReturn(Optional.of(sentCommand));
+        when(osUpdateInstallRequestDeviceRepository.save(sentCommand)).thenReturn(sentCommand);
     }
 
     private void stubInstallable(List<OsUpdateOnDevice> installable) {

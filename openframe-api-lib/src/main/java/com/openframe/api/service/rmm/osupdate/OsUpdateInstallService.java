@@ -19,6 +19,7 @@ import com.openframe.data.document.rmm.osupdate.OsUpdateType;
 import com.openframe.data.document.rmm.script.ExecutionSource;
 import com.openframe.data.nats.delivery.OsUpdateInstallDeliverySeed;
 import com.openframe.data.nats.delivery.route.DeliveryRouter;
+import com.openframe.data.repository.rmm.osupdate.OsUpdateIdentifiersOfMachine;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateInstallRequestDeviceRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateInstallRequestRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceRepository;
@@ -37,6 +38,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 // Sends the install command: the delivery tells only that a device wrote it down, the outcome of each update comes
@@ -73,9 +75,9 @@ public class OsUpdateInstallService {
     // What installOsUpdates (failedOnly: retryFailedOsUpdates) would send now: the update on the most devices first.
     public List<OsUpdateInstallPreviewResponse> previewInstall(OsUpdateInstallInput osUpdateInstallInput,
                                                                boolean failedOnly) {
-        List<OsUpdateOnDevice> sendableOsUpdateOnDevices = findSendable(osUpdateInstallInput, failedOnly);
-        Map<OsPlatform, List<OsUpdateOnDevice>> sendableByPlatform = sendableOsUpdateOnDevices.stream()
-                .collect(Collectors.groupingBy(OsUpdateOnDevice::getPlatform));
+        List<OsUpdateIdentifiersOfMachine> sendable = findSendable(osUpdateInstallInput, failedOnly);
+        Map<OsPlatform, List<OsUpdateIdentifiersOfMachine>> sendableByPlatform = sendable.stream()
+                .collect(Collectors.groupingBy(OsUpdateIdentifiersOfMachine::getPlatform));
         List<OsUpdateInstallPreviewResponse> previewResponses = new ArrayList<>();
         sendableByPlatform.forEach((platform, sendableOfPlatform) ->
                 previewResponses.addAll(toPreviewResponses(platform, sendableOfPlatform)));
@@ -86,20 +88,26 @@ public class OsUpdateInstallService {
         return previewResponses;
     }
 
-    private List<OsUpdateInstallPreviewResponse> toPreviewResponses(OsPlatform platform,
-                                                                    List<OsUpdateOnDevice> sendableOfPlatform) {
+    private List<OsUpdateInstallPreviewResponse> toPreviewResponses(
+            OsPlatform platform, List<OsUpdateIdentifiersOfMachine> sendableOfPlatform) {
         Map<String, Long> deviceCountByIdentifier = sendableOfPlatform.stream()
-                .collect(Collectors.groupingBy(OsUpdateOnDevice::getIdentifier, Collectors.counting()));
+                .map(OsUpdateIdentifiersOfMachine::getIdentifiers)
+                .flatMap(List::stream)
+                .collect(Collectors.groupingBy(Function.identity(), Collectors.counting()));
+        Set<String> identifiers = deviceCountByIdentifier.keySet();
         Map<String, OsUpdateResponse> osUpdateResponseByIdentifier =
-                osUpdateService.findOsUpdateResponsesByIdentifier(platform, deviceCountByIdentifier.keySet());
+                osUpdateService.findOsUpdateResponsesByIdentifier(platform, identifiers);
         return deviceCountByIdentifier.entrySet().stream()
-                .map(deviceCountOfIdentifier -> {
-                    String identifier = deviceCountOfIdentifier.getKey();
-                    OsUpdateResponse osUpdateResponse = osUpdateResponseByIdentifier.get(identifier);
-                    int deviceCount = deviceCountOfIdentifier.getValue().intValue();
-                    return osUpdateResponseMapper.toInstallPreviewResponse(identifier, osUpdateResponse, deviceCount);
-                })
+                .map(deviceCountOfIdentifier -> toPreviewResponse(deviceCountOfIdentifier, osUpdateResponseByIdentifier))
                 .toList();
+    }
+
+    private OsUpdateInstallPreviewResponse toPreviewResponse(Map.Entry<String, Long> deviceCountOfIdentifier,
+                                                             Map<String, OsUpdateResponse> osUpdateResponseByIdentifier) {
+        String identifier = deviceCountOfIdentifier.getKey();
+        OsUpdateResponse osUpdateResponse = osUpdateResponseByIdentifier.get(identifier);
+        int deviceCount = deviceCountOfIdentifier.getValue().intValue();
+        return osUpdateResponseMapper.toInstallPreviewResponse(identifier, osUpdateResponse, deviceCount);
     }
 
     // WARNING: the request and the command of every device are stored before anything is sent: a device may answer
@@ -107,39 +115,38 @@ public class OsUpdateInstallService {
     private OsUpdateInstallRequestResponse send(OsUpdateInstallInput osUpdateInstallInput, boolean failedOnly,
                                                 String initiatedBy, ExecutionSource source) {
         String machineId = osUpdateInstallInput.getMachineId();
+        String osUpdateId = osUpdateInstallInput.getOsUpdateId();
         if (machineId != null) {
             deviceService.verifyDispatchable(machineId);
         }
-        List<OsUpdateOnDevice> sendableOsUpdateOnDevices = findSendable(osUpdateInstallInput, failedOnly);
-        if (sendableOsUpdateOnDevices.isEmpty()) {
+        List<OsUpdateIdentifiersOfMachine> sendable = findSendable(osUpdateInstallInput, failedOnly);
+        if (sendable.isEmpty()) {
             throw new BadRequestException("No OS updates to install");
         }
-        Map<String, List<String>> identifiersByMachineId = sendableOsUpdateOnDevices.stream()
-                .collect(Collectors.groupingBy(OsUpdateOnDevice::getMachineId,
-                        Collectors.mapping(OsUpdateOnDevice::getIdentifier, Collectors.toList())));
 
         String tenantId = tenantIdProvider.getTenantId();
         String requestId = UUID.randomUUID().toString();
         Instant createdAt = Instant.now();
+        int deviceCount = sendable.size();
         OsUpdateInstallRequest osUpdateInstallRequest = OsUpdateInstallRequest.builder()
                 .id(requestId)
                 .tenantId(tenantId)
                 .initiatedBy(initiatedBy)
                 .source(source)
                 .machineId(machineId)
-                .osUpdateId(osUpdateInstallInput.getOsUpdateId())
+                .osUpdateId(osUpdateId)
                 .failedOnly(failedOnly)
-                .deviceCount(identifiersByMachineId.size())
+                .deviceCount(deviceCount)
                 .createdAt(createdAt)
                 .build();
         osUpdateInstallRequestRepository.save(osUpdateInstallRequest);
 
-        List<OsUpdateInstallRequestDevice> osUpdateInstallRequestDevices = identifiersByMachineId.entrySet().stream()
-                .map(identifiersOfMachine -> OsUpdateInstallRequestDevice.builder()
+        List<OsUpdateInstallRequestDevice> osUpdateInstallRequestDevices = sendable.stream()
+                .map(sendableOfMachine -> OsUpdateInstallRequestDevice.builder()
                         .tenantId(tenantId)
                         .requestId(requestId)
-                        .machineId(identifiersOfMachine.getKey())
-                        .identifiers(identifiersOfMachine.getValue())
+                        .machineId(sendableOfMachine.getMachineId())
+                        .identifiers(sendableOfMachine.getIdentifiers())
                         .status(OsUpdateInstallRequestDeviceStatus.SENT)
                         .createdAt(createdAt)
                         .build())
@@ -155,73 +162,116 @@ public class OsUpdateInstallService {
             deliveryRouter.dispatch(osUpdateInstallDeliverySeed);
         }
         log.info("Sent OS update install requestId={} devices={} machineId={} osUpdateId={} failedOnly={} source={}",
-                requestId, identifiersByMachineId.size(), machineId, osUpdateInstallInput.getOsUpdateId(), failedOnly,
-                source);
+                requestId, deviceCount, machineId, osUpdateId, failedOnly, source);
         return osUpdateResponseMapper.toInstallRequestResponse(osUpdateInstallRequest);
     }
 
-    // The updates on devices an install request sends now: the ones still waiting (failedOnly: only the ones whose
-    // last install failed), without the skipped updates, and without the drivers when no update is named.
+    // The devices an install request sends a command to now, each with the identifiers of its updates: the ones
+    // still waiting (failedOnly: only the ones whose last install failed), without the skipped updates, and without
+    // the drivers when no update is named.
     // WARNING: a device no delivery route reaches is left out: its agent does not know the install command.
-    private List<OsUpdateOnDevice> findSendable(OsUpdateInstallInput osUpdateInstallInput, boolean failedOnly) {
+    private List<OsUpdateIdentifiersOfMachine> findSendable(OsUpdateInstallInput osUpdateInstallInput,
+                                                            boolean failedOnly) {
         Set<OsUpdateOnDeviceStatus> statuses = failedOnly ? FAILED_STATUSES : INSTALLABLE_STATUSES;
-        String machineId = osUpdateInstallInput.getMachineId();
-        String osUpdateId = osUpdateInstallInput.getOsUpdateId();
-        boolean everyUpdate = osUpdateId == null;
-        List<OsUpdateOnDevice> waitingOsUpdateOnDevices = everyUpdate
-                ? findWaiting(machineId, statuses)
-                : findWaitingOfOsUpdate(machineId, osUpdateService.getOsUpdate(osUpdateId), statuses);
-        List<OsUpdateOnDevice> allowedOsUpdateOnDevices = findAllowed(waitingOsUpdateOnDevices, everyUpdate);
+        List<OsUpdateIdentifiersOfMachine> waiting = findWaiting(osUpdateInstallInput, statuses);
+        boolean driversLeftOut = osUpdateInstallInput.getOsUpdateId() == null;
+        List<OsUpdateIdentifiersOfMachine> allowed = findAllowed(waiting, driversLeftOut);
 
-        Set<String> machineIds = allowedOsUpdateOnDevices.stream()
-                .map(OsUpdateOnDevice::getMachineId)
+        Set<String> machineIds = allowed.stream()
+                .map(OsUpdateIdentifiersOfMachine::getMachineId)
                 .collect(Collectors.toSet());
         Set<String> reachableMachineIds = deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, machineIds);
-        return allowedOsUpdateOnDevices.stream()
-                .filter(osUpdateOnDevice -> reachableMachineIds.contains(osUpdateOnDevice.getMachineId()))
+        return allowed.stream()
+                .filter(allowedOfMachine -> reachableMachineIds.contains(allowedOfMachine.getMachineId()))
                 .toList();
     }
 
-    // machineId null = every device.
-    private List<OsUpdateOnDevice> findWaiting(String machineId, Set<OsUpdateOnDeviceStatus> statuses) {
+    // WARNING: with no device and no update named the whole tenant is asked: it is read as one row per device
+    // (findIdentifiersByMachineInStatuses), never as the rows of its updates.
+    private List<OsUpdateIdentifiersOfMachine> findWaiting(OsUpdateInstallInput osUpdateInstallInput,
+                                                           Set<OsUpdateOnDeviceStatus> statuses) {
         String tenantId = tenantIdProvider.getTenantId();
-        return machineId == null
-                ? osUpdateOnDeviceRepository.findByTenantIdAndStatusIn(tenantId, statuses)
-                : osUpdateOnDeviceRepository.findByTenantIdAndMachineIdAndStatusIn(tenantId, machineId, statuses);
-    }
-
-    // machineId null = every device.
-    private List<OsUpdateOnDevice> findWaitingOfOsUpdate(String machineId, OsUpdate osUpdate,
-                                                         Set<OsUpdateOnDeviceStatus> statuses) {
-        List<OsUpdateOnDevice> waitingOsUpdateOnDevices = osUpdateOnDeviceRepository
-                .findByTenantIdAndPlatformAndIdentifierAndStatusIn(
-                        tenantIdProvider.getTenantId(), osUpdate.getPlatform(), osUpdate.getIdentifier(), statuses);
-        return waitingOsUpdateOnDevices.stream()
+        String machineId = osUpdateInstallInput.getMachineId();
+        String osUpdateId = osUpdateInstallInput.getOsUpdateId();
+        if (machineId == null && osUpdateId == null) {
+            List<String> statusNames = statuses.stream()
+                    .map(OsUpdateOnDeviceStatus::name)
+                    .toList();
+            return osUpdateOnDeviceRepository.findIdentifiersByMachineInStatuses(statusNames, tenantId);
+        }
+        if (osUpdateId == null) {
+            List<OsUpdateOnDevice> waitingOfMachine =
+                    osUpdateOnDeviceRepository.findByTenantIdAndMachineIdAndStatusIn(tenantId, machineId, statuses);
+            return toIdentifiersOfMachines(waitingOfMachine);
+        }
+        OsUpdate osUpdate = osUpdateService.getOsUpdate(osUpdateId);
+        OsPlatform platform = osUpdate.getPlatform();
+        String identifier = osUpdate.getIdentifier();
+        List<OsUpdateOnDevice> waitingOfOsUpdate = osUpdateOnDeviceRepository
+                .findByTenantIdAndPlatformAndIdentifierAndStatusIn(tenantId, platform, identifier, statuses);
+        List<OsUpdateOnDevice> waitingOfAskedMachines = waitingOfOsUpdate.stream()
                 .filter(osUpdateOnDevice -> machineId == null || machineId.equals(osUpdateOnDevice.getMachineId()))
                 .toList();
+        return toIdentifiersOfMachines(waitingOfAskedMachines);
     }
 
-    // An update the tenant's updates do not have is neither skipped nor a known driver: it stays.
-    private List<OsUpdateOnDevice> findAllowed(List<OsUpdateOnDevice> osUpdateOnDevices, boolean driversLeftOut) {
-        Map<OsPlatform, Set<String>> identifiersByPlatform = osUpdateOnDevices.stream()
-                .collect(Collectors.groupingBy(OsUpdateOnDevice::getPlatform,
-                        Collectors.mapping(OsUpdateOnDevice::getIdentifier, Collectors.toSet())));
+    private static List<OsUpdateIdentifiersOfMachine> toIdentifiersOfMachines(List<OsUpdateOnDevice> osUpdateOnDevices) {
+        Map<String, List<OsUpdateOnDevice>> osUpdateOnDevicesByMachineId = osUpdateOnDevices.stream()
+                .collect(Collectors.groupingBy(OsUpdateOnDevice::getMachineId));
+        return osUpdateOnDevicesByMachineId.values().stream()
+                .map(OsUpdateInstallService::toIdentifiersOfMachine)
+                .toList();
+    }
+
+    // WARNING: only for the rows of one device, at least one.
+    private static OsUpdateIdentifiersOfMachine toIdentifiersOfMachine(List<OsUpdateOnDevice> osUpdateOnDevicesOfMachine) {
+        OsUpdateOnDevice anyOsUpdateOnDevice = osUpdateOnDevicesOfMachine.getFirst();
+        List<String> identifiers = osUpdateOnDevicesOfMachine.stream()
+                .map(OsUpdateOnDevice::getIdentifier)
+                .toList();
+        return OsUpdateIdentifiersOfMachine.builder()
+                .machineId(anyOsUpdateOnDevice.getMachineId())
+                .platform(anyOsUpdateOnDevice.getPlatform())
+                .identifiers(identifiers)
+                .build();
+    }
+
+    // A device left with no update is absent. An update the tenant's updates do not have is neither skipped nor a
+    // known driver: it stays.
+    private List<OsUpdateIdentifiersOfMachine> findAllowed(List<OsUpdateIdentifiersOfMachine> waiting,
+                                                           boolean driversLeftOut) {
+        Map<OsPlatform, Set<String>> identifiersByPlatform = waiting.stream()
+                .collect(Collectors.groupingBy(OsUpdateIdentifiersOfMachine::getPlatform,
+                        Collectors.flatMapping(waitingOfMachine -> waitingOfMachine.getIdentifiers().stream(),
+                                Collectors.toSet())));
         Map<OsPlatform, Map<String, OsUpdate>> osUpdateByIdentifierByPlatform = new HashMap<>();
         identifiersByPlatform.forEach((platform, identifiers) -> {
             Map<String, OsUpdate> osUpdateByIdentifier = osUpdateService.findOsUpdatesByIdentifier(platform, identifiers);
             osUpdateByIdentifierByPlatform.put(platform, osUpdateByIdentifier);
         });
-        return osUpdateOnDevices.stream()
-                .filter(osUpdateOnDevice -> {
-                    Map<String, OsUpdate> osUpdateByIdentifier =
-                            osUpdateByIdentifierByPlatform.get(osUpdateOnDevice.getPlatform());
-                    OsUpdate osUpdate = osUpdateByIdentifier.get(osUpdateOnDevice.getIdentifier());
-                    return osUpdate == null || isAllowed(osUpdate, driversLeftOut);
-                })
-                .toList();
+        List<OsUpdateIdentifiersOfMachine> allowed = new ArrayList<>();
+        for (OsUpdateIdentifiersOfMachine waitingOfMachine : waiting) {
+            Map<String, OsUpdate> osUpdateByIdentifier = osUpdateByIdentifierByPlatform.get(waitingOfMachine.getPlatform());
+            List<String> allowedIdentifiers = waitingOfMachine.getIdentifiers().stream()
+                    .filter(identifier -> isAllowed(osUpdateByIdentifier.get(identifier), driversLeftOut))
+                    .toList();
+            if (!allowedIdentifiers.isEmpty()) {
+                OsUpdateIdentifiersOfMachine allowedOfMachine = OsUpdateIdentifiersOfMachine.builder()
+                        .machineId(waitingOfMachine.getMachineId())
+                        .platform(waitingOfMachine.getPlatform())
+                        .identifiers(allowedIdentifiers)
+                        .build();
+                allowed.add(allowedOfMachine);
+            }
+        }
+        return allowed;
     }
 
+    // osUpdate null = the updates of the tenant do not have it.
     private static boolean isAllowed(OsUpdate osUpdate, boolean driversLeftOut) {
+        if (osUpdate == null) {
+            return true;
+        }
         boolean skipped = osUpdate.getSkippedAt() != null;
         boolean leftOutDriver = driversLeftOut && osUpdate.getUpdateType() == OsUpdateType.DRIVER;
         return !skipped && !leftOutDriver;
