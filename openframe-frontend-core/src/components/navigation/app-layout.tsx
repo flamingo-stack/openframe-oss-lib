@@ -551,8 +551,11 @@ export function AppLayout({
               </MobileSidePanel>
             )}
 
-            {/* Main Content Area */}
-            <div className="flex flex-1 flex-col overflow-hidden">
+            {/* Main Content Area. `overflow-clip`, not `overflow-hidden`: a hidden box is still a scroll container, and
+                Next's scroll to a new page segment (`scrollIntoView`) scrolled it, sliding the column headers out of
+                view until the next layout. A clipped box cannot be scrolled. It is no scroll container, so the flex
+                item's minimum size is restated (`min-h-0 min-w-0`) as overflow-hidden gave it. */}
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-clip">
               <AppHeader
                 {...resolvedHeaderProps}
                 className={
@@ -566,13 +569,18 @@ export function AppLayout({
 
               {/* Main + AppLayoutDrawer portal target. `relative` so the drawer
               can absolutely position within just this area (not over
-              header/sidebar); `overflow-hidden` clips the drawer's slide-in
+              header/sidebar); `overflow-clip` clips the drawer's slide-in
               animation visually AND contains layout overflow so it doesn't
-              propagate up to <html>. (Scroll-snap-back below handles the
-              browser's programmatic scroll-on-focus side effect.) */}
+              propagate up to <html>. Clip, not hidden: a hidden box can still be
+              scrolled by script, and the scroll Next runs to a new page segment
+              moved this one by the column headers' height (both headers slid
+              out of view for a moment on every navigation from a scrolled page). */}
               <div
                 ref={setDrawerContainer}
-                className={cn('relative flex flex-1 overflow-hidden', sidePanel ? 'flex-row' : 'flex-col')}
+                className={cn(
+                  'relative flex min-h-0 min-w-0 flex-1 overflow-clip',
+                  sidePanel ? 'flex-row' : 'flex-col',
+                )}
               >
                 {hasChatColumn ? (
                   <AppLayoutWorkArea

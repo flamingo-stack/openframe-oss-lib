@@ -200,6 +200,9 @@ public enum UnifiedEventType {
     IDENTITY_CONTACT_ADDED(Severity.INFO, "Contact added"),
     IDENTITY_PROFILE_UPDATED(Severity.INFO, "Profile updated"),
     IDENTITY_CONTACT_REMOVED(Severity.INFO, "Contact removed"),
+    IDENTITY_ACCOUNT_MARKED_AS_PERSON(Severity.INFO, "Account marked as a person"),
+    IDENTITY_PROFILE_MARKED_NOT_A_PERSON(Severity.INFO, "Profile marked not a person"),
+    IDENTITY_POSSIBLE_DUPLICATE_DISMISSED(Severity.INFO, "Possible duplicate dismissed"),
 
     // Unknown events
     UNKNOWN(Severity.WARNING, "Unknown event");

@@ -4,13 +4,8 @@ import type React from 'react';
 import { useMemo } from 'react';
 import { useRouter } from '../../embed-shims/next-navigation';
 import type { DocContent, DocNode, DocRenderHandlers, DocSourceId } from '../../types/doc-source';
-import {
-  documentPageTitle,
-  findDocumentNode,
-  isOwnDocument,
-  isSelectedDocument,
-  withoutTitleHeading,
-} from '../../utils/doc-page-title';
+import { cn } from '../../utils/cn';
+import { findDocumentNode, isOwnDocument, withoutTitleHeading } from '../../utils/doc-page-title';
 import { findDocNodeByPath, rootDocumentPath } from '../../utils/doc-tree-nav';
 import { PageShell } from '../layout/article-detail-layout';
 import { PageLayout } from '../layout/page-layout';
@@ -23,6 +18,7 @@ import { LoadingScope } from '../ui/loading-scope';
 import { useDocNavigation } from './doc-navigation-context';
 import { useDocsResolveLink } from './use-docs-resolve-link';
 import { useDocumentTree } from './use-document-tree';
+import { useHeldDocumentPage } from './use-held-document-page';
 import { useScrollSpy } from './use-scroll-spy';
 
 /** Color tokens for the doc-viewer chrome. Hub-side `DocViewer` callers share
@@ -256,11 +252,25 @@ function DocViewerContent({
         : undefined
       : initialDocumentType;
   const selectedNode = findDocumentNode(selectedNodePath, structure);
+
+  const { holding, isLoadingDocument, pageNode, pageTitle, pageSubtitle, headingLoading } = useHeldDocumentPage({
+    content,
+    selectedNode,
+    selectedPath,
+    isLoadingContent,
+    isLoadingStructure,
+    error,
+    docPath,
+    documentTitle,
+    title,
+    subtitle,
+  });
+
   // A page's own document whose leading `# heading` heads the page is rendered without it, so the title is not said
   // twice (a folder showing another document's body keeps that document's heading).
   const pageContent = useMemo(
-    () => (content && isOwnDocument(selectedNode, content.path) ? withoutTitleHeading(content) : content),
-    [content, selectedNode],
+    () => (content && isOwnDocument(pageNode, content.path) ? withoutTitleHeading(content) : content),
+    [content, pageNode],
   );
   const renderedContent = useMemo(() => {
     if (!content || !pageContent) return null;
@@ -280,10 +290,8 @@ function DocViewerContent({
     });
   }, [content, pageContent, renderContent, navigateToDoc, sourceId, resolveLink]);
 
-  // While a document loads, `content` is still the PREVIOUS document's: the layout (the "On this page" column, the
-  // article width) follows the document being opened, never the one being left, or opening a Figma deck from a text
-  // page draws the text page's column beside the deck's skeleton. Loaded, the content's own type decides.
-  const isLoadingDocument = isLoadingContent || isLoadingStructure;
+  // Loading with nothing held: the layout follows the document being opened (its type decides the "On this page"
+  // column and the article width, so a Figma deck's skeleton never sits beside a text page's column).
   // While a document loads: its renderer with an EMPTY document of its type (the selected node's, or the host's
   // `initialDocumentType` before the tree is read), drawn in a loading scope, so every renderer shows its own loading
   // form.
@@ -298,21 +306,6 @@ function DocViewerContent({
   const showStickyNav = isMarkdownContent;
 
   const stickyNavSections = pageContent?.sections?.map(s => ({ id: s.id, label: s.title })) ?? [];
-
-  // A page that shows a document or a folder is headed with ITS title (`documentPageTitle`), and the source's own name
-  // moves under it; the source's landing keeps the source's name and subtitle. Until the document being opened is the
-  // one read (it loads, or the previous one is still held right after a click), the heading is the host's (the page's
-  // own document, read on the server) or its loading form: never the document being left, and never a guess such as
-  // the tree's name, which then changed to the document's own title and flashed.
-  const showsDocument = !!(selectedPath || docPath);
-  const openingHostsDocument = !selectedPath || selectedPath === docPath;
-  const hostsTitle = openingHostsDocument ? documentTitle : undefined;
-  const opening = isLoadingDocument || (!!content && !isSelectedDocument(selectedNode, content.path));
-  const headingLoading = showsDocument && opening && !hostsTitle;
-  const pageTitle = !showsDocument
-    ? title
-    : ((opening ? hostsTitle : (documentPageTitle(content, selectedNode) ?? hostsTitle)) ?? title);
-  const pageSubtitle = showsDocument && pageTitle !== title ? title : subtitle;
 
   const isColorValue =
     colorPalette.background.startsWith('#') ||
@@ -338,7 +331,7 @@ function DocViewerContent({
     <div style={{ ...bgStyle, ...containerBgStyle }}>
       <PageLayout
         title={pageTitle}
-        subtitle={headingLoading ? title : pageSubtitle}
+        subtitle={pageSubtitle}
         titleSize="h1"
         titleWrap
         loading={headingLoading}
@@ -417,8 +410,7 @@ function DocViewerContent({
                     // `isMarkdownContent` also suppresses the section-skeleton
                     // bars during embed loads — the user-reported "skeleton
                     // shouldn't be on file pages" bug.
-                    isMarkdownContent &&
-                    ((showStickyNav && stickyNavSections.length > 0) || isLoadingContent || isLoadingStructure)
+                    isMarkdownContent && ((showStickyNav && stickyNavSections.length > 0) || isLoadingDocument)
                       ? 'content-lg:grid-cols-[1fr_280px]'
                       : ''
                   } gap-8`}
@@ -428,7 +420,15 @@ function DocViewerContent({
                       track width. Pair with the inherited overflow-wrap:anywhere
                       (app-globals.css) so content wraps instead of overflowing. */}
                   <div className={`w-full min-w-0 ${isMarkdownContent ? 'mx-auto max-w-4xl' : ''}`}>
-                    <article className="space-y-2">
+                    {/* A held page dims once the next document takes longer than half a second, and lifts at once: a
+                        fast answer swaps the page without a flash. */}
+                    <article
+                      aria-busy={holding}
+                      className={cn(
+                        'space-y-2 transition-opacity motion-reduce:transition-none',
+                        holding && 'opacity-60 delay-500',
+                      )}
+                    >
                       {isLoadingDocument ? (
                         // The document being opened draws its own loading form: its renderer, in a loading scope,
                         // with an empty document of its type (no words, no address), never a skeleton picked here.
@@ -461,7 +461,7 @@ function DocViewerContent({
                     </div>
                   )}
 
-                  {showStickyNav && content && stickyNavSections.length > 0 && !isLoadingContent && (
+                  {showStickyNav && content && stickyNavSections.length > 0 && !isLoadingDocument && (
                     <div className="hidden content-lg:block">
                       <div className="sticky top-24">
                         <h3 className={ON_THIS_PAGE_HEADING_CLASS}>{ON_THIS_PAGE_LABEL}</h3>

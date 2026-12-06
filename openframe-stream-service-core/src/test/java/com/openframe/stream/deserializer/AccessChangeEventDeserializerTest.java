@@ -403,6 +403,119 @@ class AccessChangeEventDeserializerTest {
                 .returns(null, DeserializedDebeziumMessage::getOrganizationId);
     }
 
+    @Test
+    void deserialize_accountMarkedAsPerson_typeAndLine() {
+        // setup
+        ObjectNode marked = technicianChange("ACCOUNT_MARKED_AS_PERSON")
+                .put("system", "MICROSOFT_365")
+                .put("signInName", SIGN_IN_NAME);
+        CommonDebeziumMessage message = message(marked);
+
+        // execution
+        DeserializedDebeziumMessage result = deserializer.deserialize(message, MessageType.ACCESS_CHANGE_EVENT);
+
+        // verifications
+        assertThat(result)
+                .returns("Marked Microsoft 365 account as a person: Rhea Patel",
+                        DeserializedDebeziumMessage::getMessage)
+                .returns(false, DeserializedDebeziumMessage::getSkipProcessing);
+        assertThat(result.getUnifiedEventType()).hasToString("IDENTITY_ACCOUNT_MARKED_AS_PERSON");
+    }
+
+    @Test
+    void deserialize_profileMarkedNotAPerson_typeAndLine() {
+        // setup
+        ObjectNode marked = technicianChange("PROFILE_MARKED_NOT_A_PERSON");
+        CommonDebeziumMessage message = message(marked);
+
+        // execution
+        DeserializedDebeziumMessage result = deserializer.deserialize(message, MessageType.ACCESS_CHANGE_EVENT);
+
+        // verifications
+        assertThat(result)
+                .returns("Marked Rhea Patel as not a person", DeserializedDebeziumMessage::getMessage)
+                .returns(false, DeserializedDebeziumMessage::getSkipProcessing);
+        assertThat(result.getUnifiedEventType()).hasToString("IDENTITY_PROFILE_MARKED_NOT_A_PERSON");
+    }
+
+    @Test
+    void deserialize_possibleDuplicateDismissed_typeLineAndDetailsCarried() {
+        // setup
+        ObjectNode dismissed = technicianChange("POSSIBLE_DUPLICATE_DISMISSED")
+                .put("otherProfileId", "profile-2")
+                .put("otherProfileName", "Patel Rhea")
+                .put("reasons", "NAME_MATCH,PHONE_MATCH");
+        CommonDebeziumMessage message = message(dismissed);
+
+        // execution
+        DeserializedDebeziumMessage result = deserializer.deserialize(message, MessageType.ACCESS_CHANGE_EVENT);
+
+        // verifications
+        JsonNode details = mapper.readTree(result.getDetails());
+        assertThat(result)
+                .returns("Marked Rhea Patel and Patel Rhea as not the same person",
+                        DeserializedDebeziumMessage::getMessage)
+                .returns(false, DeserializedDebeziumMessage::getSkipProcessing);
+        assertThat(result.getUnifiedEventType()).hasToString("IDENTITY_POSSIBLE_DUPLICATE_DISMISSED");
+        assertThat(details.path("otherProfileId").asString()).isEqualTo("profile-2");
+        assertThat(details.path("otherProfileName").asString()).isEqualTo("Patel Rhea");
+        assertThat(details.path("reasons").asString()).isEqualTo("NAME_MATCH,PHONE_MATCH");
+        assertThat(details.path("actorUserId").asString()).isEqualTo(ACTOR_USER_ID);
+    }
+
+    @Test
+    void deserialize_unlinkWithoutReason_lineEndsAccountGone() {
+        // setup
+        after.put("action", "DIRECTORY_ACCOUNT_UNLINKED").remove("evidence");
+        CommonDebeziumMessage message = message(after);
+
+        // execution
+        DeserializedDebeziumMessage result = deserializer.deserialize(message, MessageType.ACCESS_CHANGE_EVENT);
+
+        // verifications
+        assertThat(result.getMessage()).isEqualTo("Unlinked Microsoft 365 account from Rhea Patel (account gone)");
+    }
+
+    @Test
+    void deserialize_unlinkByHand_lineSaysByATechnician() {
+        // setup
+        ObjectNode unlinked = technicianChange("DIRECTORY_ACCOUNT_UNLINKED")
+                .put("system", "GOOGLE_WORKSPACE")
+                .put("signInName", SIGN_IN_NAME)
+                .put("reason", "HAND");
+        CommonDebeziumMessage message = message(unlinked);
+
+        // execution
+        DeserializedDebeziumMessage result = deserializer.deserialize(message, MessageType.ACCESS_CHANGE_EVENT);
+
+        // verifications
+        JsonNode details = mapper.readTree(result.getDetails());
+        assertThat(result)
+                .returns(UnifiedEventType.IDENTITY_ACCOUNT_UNLINKED, DeserializedDebeziumMessage::getUnifiedEventType)
+                .returns("Unlinked Google Workspace account from Rhea Patel (by a technician)",
+                        DeserializedDebeziumMessage::getMessage);
+        assertThat(details.path("reason").asString()).isEqualTo("HAND");
+    }
+
+    @Test
+    void deserialize_accountLinkedByATechnician_lineSaysByATechnician() {
+        // setup
+        ObjectNode linked = technicianChange("DIRECTORY_ACCOUNT_LINKED")
+                .put("system", "MICROSOFT_365")
+                .put("evidence", "TECHNICIAN_DECISION")
+                .put("signInName", SIGN_IN_NAME);
+        CommonDebeziumMessage message = message(linked);
+
+        // execution
+        DeserializedDebeziumMessage result = deserializer.deserialize(message, MessageType.ACCESS_CHANGE_EVENT);
+
+        // verifications
+        assertThat(result)
+                .returns(UnifiedEventType.IDENTITY_ACCOUNT_LINKED, DeserializedDebeziumMessage::getUnifiedEventType)
+                .returns("Linked Microsoft 365 account to Rhea Patel (by a technician)",
+                        DeserializedDebeziumMessage::getMessage);
+    }
+
     private ObjectNode technicianChange(String action) {
         return mapper.createObjectNode()
                 .put("accessChangeId", ACCESS_CHANGE_ID)

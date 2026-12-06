@@ -17,8 +17,8 @@ import com.openframe.data.repository.cursor.CursorPosition;
 import com.openframe.data.repository.cursor.KeysetCursor;
 import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.organization.OrganizationRepository;
-import com.openframe.data.repository.ticket.CustomTicketRepository;
-import com.openframe.data.repository.ticket.CustomTicketRepositoryImpl;
+import com.openframe.data.repository.ticket.TicketRepositoryOperations;
+import com.openframe.data.repository.ticket.TicketRepositoryOperationsImpl;
 import com.openframe.data.repository.ticket.TicketRepository;
 import com.openframe.data.repository.user.UserRepository;
 import com.openframe.security.authentication.ActorType;
@@ -107,7 +107,7 @@ class TicketServicePaginationTest {
             .build();
 
     @SuppressWarnings("unchecked")
-    private final CustomTicketRepository cursorIssuer = new CustomTicketRepositoryImpl(
+    private final TicketRepositoryOperations cursorIssuer = new TicketRepositoryOperationsImpl(
             mock(TenantAwareMongoTemplate.class), mock(ObjectProvider.class), mock(ObjectProvider.class));
 
     @Test

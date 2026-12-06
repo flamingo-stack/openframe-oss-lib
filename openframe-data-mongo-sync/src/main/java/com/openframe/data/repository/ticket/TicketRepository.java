@@ -13,7 +13,7 @@ import java.util.Optional;
 
 @Repository
 @TenantAwareRepository
-public interface TicketRepository extends MongoRepository<Ticket, String>, CustomTicketRepository {
+public interface TicketRepository extends MongoRepository<Ticket, String>, TicketRepositoryOperations {
 
     Optional<Ticket> findByTicketNumber(Integer ticketNumber);
 

@@ -17,14 +17,14 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
-class CustomTicketRepositoryStatusMoveTest {
+class TicketRepositoryOperationsStatusMoveTest {
 
     private final TenantAwareMongoTemplate mongoTemplate = mock(TenantAwareMongoTemplate.class);
     @SuppressWarnings("unchecked")
     private final ObjectProvider<OutboxPublisher> outboxPublisher = mock(ObjectProvider.class);
     @SuppressWarnings("unchecked")
     private final ObjectProvider<TicketAggregateSpec> ticketSpec = mock(ObjectProvider.class);
-    private final CustomTicketRepositoryImpl repository = new CustomTicketRepositoryImpl(mongoTemplate, outboxPublisher,
+    private final TicketRepositoryOperationsImpl repository = new TicketRepositoryOperationsImpl(mongoTemplate, outboxPublisher,
             ticketSpec);
 
     @Test
