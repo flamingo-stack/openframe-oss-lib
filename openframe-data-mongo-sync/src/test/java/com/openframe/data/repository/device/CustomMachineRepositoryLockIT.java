@@ -17,6 +17,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.mongodb.core.MongoTemplate;
 
 import java.time.Instant;
+import java.util.EnumSet;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -181,6 +182,115 @@ class CustomMachineRepositoryLockIT extends BaseMongoIntegrationTest {
 
         // verifications
         assertThat(stored(MACHINE_ID).getLock()).isEqualTo(locked);
+    }
+
+    @Test
+    void completeLock_pendingLockRequestedBeforeTheResult_locksTheDevice() {
+        // setup
+        repository.startLock(MACHINE_ID, lock("lock-1", DeviceLockState.LOCK_PENDING), MINUTE_BEFORE);
+        Instant lockedAt = REQUESTED_AT.plusSeconds(40);
+
+        // execution
+        Optional<Machine> locked = repository.completeLock(TENANT_ID, MACHINE_ID, lockedAt, lockedAt.plusSeconds(5));
+
+        // verifications
+        assertThat(locked).map(Machine::getLock).map(DeviceLock::getState).contains(DeviceLockState.LOCKED);
+        DeviceLock stored = stored(MACHINE_ID).getLock();
+        assertThat(stored.getState()).isEqualTo(DeviceLockState.LOCKED);
+        assertThat(stored.getLockedAt()).isEqualTo(lockedAt);
+        assertThat(stored.getMessage()).isEqualTo("Call +1 555 0142");
+        assertThat(stored.getRequestId()).isEqualTo("lock-1");
+    }
+
+    @Test
+    void completeLock_sameResultAgain_matchesAgain() {
+        // setup
+        repository.startLock(MACHINE_ID, lock("lock-1", DeviceLockState.LOCK_PENDING), MINUTE_BEFORE);
+        Instant lockedAt = REQUESTED_AT.plusSeconds(40);
+        repository.completeLock(TENANT_ID, MACHINE_ID, lockedAt, lockedAt.plusSeconds(5));
+
+        // execution
+        Optional<Machine> again = repository.completeLock(TENANT_ID, MACHINE_ID, lockedAt, lockedAt.plusSeconds(5));
+
+        // verifications
+        assertThat(again).isPresent();
+    }
+
+    @Test
+    void completeLock_lockRequestedAfterTheResult_leavesIt() {
+        // setup
+        DeviceLock pending = lock("lock-1", DeviceLockState.LOCK_PENDING);
+        repository.startLock(MACHINE_ID, pending, MINUTE_BEFORE);
+        Instant olderResult = REQUESTED_AT.minusSeconds(60);
+
+        // execution
+        Optional<Machine> locked = repository.completeLock(TENANT_ID, MACHINE_ID, olderResult, olderResult.plusSeconds(5));
+
+        // verifications
+        assertThat(locked).isEmpty();
+        assertThat(stored(MACHINE_ID).getLock()).isEqualTo(pending);
+    }
+
+    @Test
+    void completeLock_anotherTenant_leavesTheDevice() {
+        // setup
+        DeviceLock pending = lock("lock-1", DeviceLockState.LOCK_PENDING);
+        repository.startLock(MACHINE_ID, pending, MINUTE_BEFORE);
+        Instant lockedAt = REQUESTED_AT.plusSeconds(40);
+
+        // execution
+        Optional<Machine> locked = repository.completeLock("tenant-2", MACHINE_ID, lockedAt, lockedAt.plusSeconds(5));
+
+        // verifications
+        assertThat(locked).isEmpty();
+        assertThat(stored(MACHINE_ID).getLock()).isEqualTo(pending);
+    }
+
+    @Test
+    void clearLock_lockedDevice_removesTheLock() {
+        // setup
+        repository.startLock(MACHINE_ID, lock("lock-1", DeviceLockState.LOCK_PENDING), MINUTE_BEFORE);
+        repository.completeLock(TENANT_ID, MACHINE_ID, REQUESTED_AT.plusSeconds(40), REQUESTED_AT.plusSeconds(45));
+        repository.startLock(OTHER_MACHINE_ID, lock("lock-2", DeviceLockState.LOCK_PENDING), MINUTE_BEFORE);
+
+        // execution
+        Optional<Machine> cleared = repository.clearLock(TENANT_ID, MACHINE_ID,
+                EnumSet.of(DeviceLockState.LOCK_PENDING, DeviceLockState.LOCKED), REQUESTED_AT.plusSeconds(600));
+
+        // verifications
+        assertThat(cleared).map(Machine::getLock).isEmpty();
+        assertThat(stored(MACHINE_ID).getLock()).isNull();
+        assertThat(stored(OTHER_MACHINE_ID).getLock()).isNotNull();
+    }
+
+    @Test
+    void clearLock_onlyPendingAsked_leavesALockedDevice() {
+        // setup
+        repository.startLock(MACHINE_ID, lock("lock-1", DeviceLockState.LOCK_PENDING), MINUTE_BEFORE);
+        repository.completeLock(TENANT_ID, MACHINE_ID, REQUESTED_AT.plusSeconds(40), REQUESTED_AT.plusSeconds(45));
+
+        // execution
+        Optional<Machine> cleared = repository.clearLock(TENANT_ID, MACHINE_ID, EnumSet.of(DeviceLockState.LOCK_PENDING),
+                REQUESTED_AT.plusSeconds(600));
+
+        // verifications
+        assertThat(cleared).isEmpty();
+        assertThat(stored(MACHINE_ID).getLock().getState()).isEqualTo(DeviceLockState.LOCKED);
+    }
+
+    @Test
+    void clearLock_lockRequestedAfterTheResult_leavesIt() {
+        // setup
+        DeviceLock pending = lock("lock-1", DeviceLockState.LOCK_PENDING);
+        repository.startLock(MACHINE_ID, pending, MINUTE_BEFORE);
+
+        // execution
+        Optional<Machine> cleared = repository.clearLock(TENANT_ID, MACHINE_ID, EnumSet.of(DeviceLockState.LOCK_PENDING),
+                REQUESTED_AT.minusSeconds(1));
+
+        // verifications
+        assertThat(cleared).isEmpty();
+        assertThat(stored(MACHINE_ID).getLock()).isEqualTo(pending);
     }
 
     private Machine stored(String machineId) {
