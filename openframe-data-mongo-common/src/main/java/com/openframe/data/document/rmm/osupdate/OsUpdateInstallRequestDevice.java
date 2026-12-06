@@ -1,0 +1,54 @@
+package com.openframe.data.document.rmm.osupdate;
+
+import com.openframe.data.document.TenantScoped;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.annotation.Version;
+import org.springframework.data.mongodb.core.index.CompoundIndex;
+import org.springframework.data.mongodb.core.mapping.Document;
+
+import java.time.Instant;
+import java.util.List;
+
+// The install command of one device in one OsUpdateInstallRequest.
+// WARNING: status is how far the command got, not how the installs ended: the outcome of each update is on its
+// OsUpdateOnDevice.
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+@Document(collection = "os_update_install_request_devices")
+@CompoundIndex(
+        name = "tenant_request_machine",
+        def = "{'tenantId': 1, 'requestId': 1, 'machineId': 1}",
+        unique = true)
+@CompoundIndex(
+        name = "tenant_status_machine",
+        def = "{'tenantId': 1, 'status': 1, 'machineId': 1}")
+public class OsUpdateInstallRequestDevice implements TenantScoped {
+
+    @Id
+    private String id;
+
+    @Version
+    private Long version;
+
+    private String tenantId;
+
+    // OsUpdateInstallRequest.id.
+    private String requestId;
+
+    private String machineId;
+
+    // OsUpdate.identifier of every update the command names.
+    private List<String> identifiers;
+
+    private OsUpdateInstallRequestDeviceStatus status;
+
+    // WARNING: the command is removed OsUpdateInstallRequest.RETENTION after this moment (TTL index,
+    // MongoIndexConfig).
+    private Instant createdAt;
+}

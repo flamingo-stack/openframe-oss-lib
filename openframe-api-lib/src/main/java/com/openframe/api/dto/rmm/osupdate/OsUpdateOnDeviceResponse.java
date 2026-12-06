@@ -1,5 +1,6 @@
 package com.openframe.api.dto.rmm.osupdate;
 
+import com.openframe.data.document.rmm.osupdate.OsUpdateInstallRequestFailure;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOnDeviceStatus;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -20,6 +21,8 @@ public class OsUpdateOnDeviceResponse {
     private Instant installedAt;
     private Instant lastInstallFailedAt;
     private String lastInstallErrorCode;
+    // Null = no install command for the update was lost.
+    private OsUpdateInstallRequestFailure lastInstallRequestFailure;
     private Instant lastScanAt;
     private String cursor;
 }
