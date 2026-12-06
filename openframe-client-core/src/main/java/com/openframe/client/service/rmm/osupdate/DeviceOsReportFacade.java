@@ -26,7 +26,7 @@ public class DeviceOsReportFacade {
     private final DeviceOsStateService deviceOsStateService;
     private final OsUpdateService osUpdateService;
     private final DeviceOsPendingUpdateService deviceOsPendingUpdateService;
-    private final OsUpdateDeviceService osUpdateDeviceService;
+    private final OsUpdateOnDeviceService osUpdateOnDeviceService;
     private final DeviceOsUpdateHistoryService deviceOsUpdateHistoryService;
     private final DeviceOsUpdateHistoryLogService deviceOsUpdateHistoryLogService;
     private final DeviceOsReportMetrics deviceOsReportMetrics;
@@ -58,7 +58,7 @@ public class DeviceOsReportFacade {
         }
 
         List<DeviceOsPendingUpdate> pendingUpdates = replaceOrKeepPendingUpdates(machine, deviceOsReport);
-        osUpdateDeviceService.replaceOsUpdateDevices(
+        osUpdateOnDeviceService.replaceOsUpdateOnDevices(
                 machine, deviceOsReport.getDeviceOsState(), pendingUpdates, deviceOsReport.getHistoryEntries());
 
         List<DeviceOsUpdateHistoryEntry> newHistoryEntries =

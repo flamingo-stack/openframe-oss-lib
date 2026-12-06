@@ -8,7 +8,6 @@ import com.openframe.data.document.rmm.osupdate.DeviceOsPendingUpdate;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsPendingUpdateRepository;
-import com.openframe.data.repository.rmm.osupdate.OsUpdateRepository;
 import com.openframe.data.service.TenantIdProvider;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -18,6 +17,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -34,7 +34,7 @@ class DeviceOsPendingUpdateServiceTest {
     private static final Instant OLDER = Instant.parse("2026-11-18T07:02:11Z");
 
     @Mock private DeviceOsPendingUpdateRepository deviceOsPendingUpdateRepository;
-    @Mock private OsUpdateRepository osUpdateRepository;
+    @Mock private OsUpdateService osUpdateService;
     @Mock private DeviceOsStateService deviceOsStateService;
     @Mock private DeviceService deviceService;
     @Mock private DeviceOsResponseMapper deviceOsResponseMapper;
@@ -55,9 +55,8 @@ class DeviceOsPendingUpdateServiceTest {
         when(deviceOsPendingUpdateRepository
                 .findByTenantIdAndMachineIdOrderByDiscoveredAtDescIdentifierAsc(TENANT_ID, MACHINE_ID))
                 .thenReturn(List.of(newerPending, olderPending));
-        when(osUpdateRepository.findByTenantIdAndPlatformAndIdentifierIn(
-                TENANT_ID, OsPlatform.WINDOWS, List.of("kb-2", "kb-1")))
-                .thenReturn(List.of(osUpdateOne, osUpdateTwo));
+        when(osUpdateService.findOsUpdatesByIdentifier(OsPlatform.WINDOWS, List.of("kb-2", "kb-1")))
+                .thenReturn(Map.of("kb-1", osUpdateOne, "kb-2", osUpdateTwo));
         when(deviceOsResponseMapper.toResponse(newerPending, osUpdateTwo)).thenReturn(newerResponse);
         when(deviceOsResponseMapper.toResponse(olderPending, osUpdateOne)).thenReturn(olderResponse);
 
@@ -79,9 +78,8 @@ class DeviceOsPendingUpdateServiceTest {
         when(deviceOsPendingUpdateRepository
                 .findByTenantIdAndMachineIdOrderByDiscoveredAtDescIdentifierAsc(TENANT_ID, MACHINE_ID))
                 .thenReturn(List.of(described, notDescribed));
-        when(osUpdateRepository.findByTenantIdAndPlatformAndIdentifierIn(
-                TENANT_ID, OsPlatform.WINDOWS, List.of("kb-2", "kb-1")))
-                .thenReturn(List.of(osUpdateTwo));
+        when(osUpdateService.findOsUpdatesByIdentifier(OsPlatform.WINDOWS, List.of("kb-2", "kb-1")))
+                .thenReturn(Map.of("kb-2", osUpdateTwo));
         when(deviceOsResponseMapper.toResponse(described, osUpdateTwo)).thenReturn(response);
 
         // execution
@@ -104,7 +102,7 @@ class DeviceOsPendingUpdateServiceTest {
 
         // verifications
         assertThat(found).isEmpty();
-        verifyNoInteractions(osUpdateRepository, deviceOsResponseMapper);
+        verifyNoInteractions(osUpdateService, deviceOsResponseMapper);
     }
 
     @Test
@@ -117,7 +115,7 @@ class DeviceOsPendingUpdateServiceTest {
 
         // verifications
         assertThat(found).isEmpty();
-        verifyNoInteractions(deviceOsPendingUpdateRepository, osUpdateRepository, deviceOsResponseMapper);
+        verifyNoInteractions(deviceOsPendingUpdateRepository, osUpdateService, deviceOsResponseMapper);
     }
 
     @Test
@@ -132,7 +130,7 @@ class DeviceOsPendingUpdateServiceTest {
 
         // verifications
         assertThat(ex.getMessage()).isEqualTo("Device not found: " + MACHINE_ID);
-        verifyNoInteractions(deviceOsPendingUpdateRepository, osUpdateRepository);
+        verifyNoInteractions(deviceOsPendingUpdateRepository, osUpdateService);
     }
 
     private void stubManageableDevice() {

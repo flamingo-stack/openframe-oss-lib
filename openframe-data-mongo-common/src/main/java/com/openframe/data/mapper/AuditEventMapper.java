@@ -20,6 +20,7 @@ public interface AuditEventMapper {
 
     @Mapping(target = "id", expression = "java(idOf(entry))")
     @Mapping(target = "parentEventId", source = "parentEventId")
+    @Mapping(target = "rootEventId", source = "rootEventId")
     @Mapping(target = "schemaVersion", expression = "java(AuditEvent.SCHEMA_VERSION)")
     @Mapping(target = "action", source = "entry.action.name")
     @Mapping(target = "targetType", expression = "java(entry.targetTypeOrDefault())")
@@ -38,7 +39,7 @@ public interface AuditEventMapper {
     @Mapping(target = "onBehalfOfName", ignore = true)
     @Mapping(target = "approverName", ignore = true)
     AuditEvent toEvent(AuditEntry entry, AuditActor actor, AuditRequestInfo requestInfo, String tenantId,
-                       String parentEventId, Instant occurredAt);
+                       String parentEventId, String rootEventId, Instant occurredAt);
 
     default String idOf(AuditEntry entry) {
         return Objects.requireNonNullElseGet(entry.getId(), () -> UlidCreator.getUlid().toString());

@@ -5,6 +5,8 @@ import com.openframe.api.dto.CountedGenericConnection;
 import com.openframe.api.dto.CountedGenericQueryResult;
 import com.openframe.api.dto.GenericEdge;
 import com.openframe.api.dto.device.*;
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyAllAssignableDevicesCriteria;
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyAllAssignableDevicesInput;
 import com.openframe.api.dto.shared.CursorCodec;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.ConnectionArgs;
@@ -67,6 +69,21 @@ public class GraphQLDeviceMapper {
         DeviceFilterCriteria criteria = toDeviceFilterCriteria(input);
         criteria.setManageableByPackageManagers(manageableByPackageManagers);
         return criteria;
+    }
+
+    // Null = Add All Devices is not asked for.
+    public OsUpdatePolicyAllAssignableDevicesCriteria toOsUpdatePolicyAllAssignableDevicesCriteria(
+            OsUpdatePolicyAllAssignableDevicesInput osUpdatePolicyAllAssignableDevicesInput) {
+        if (osUpdatePolicyAllAssignableDevicesInput == null) {
+            return null;
+        }
+        DeviceFilterInput deviceFilterInput = osUpdatePolicyAllAssignableDevicesInput.getFilter();
+        DeviceFilterCriteria deviceFilterCriteria = toDeviceFilterCriteria(deviceFilterInput);
+        String search = osUpdatePolicyAllAssignableDevicesInput.getSearch();
+        return OsUpdatePolicyAllAssignableDevicesCriteria.builder()
+                .deviceFilterCriteria(deviceFilterCriteria)
+                .search(search)
+                .build();
     }
 
     public MachinePackageManagersResponse toPackageManagers(Map<PackageManagerType, PackageManagerState> states) {
