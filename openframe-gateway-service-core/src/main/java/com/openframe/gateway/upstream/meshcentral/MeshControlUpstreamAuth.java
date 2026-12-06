@@ -2,6 +2,7 @@ package com.openframe.gateway.upstream.meshcentral;
 
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.stereotype.Component;
 
 import java.net.URI;
@@ -9,6 +10,7 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -22,7 +24,10 @@ public class MeshControlUpstreamAuth {
 
     private static final String TOOL_PATH_PREFIX =
             TOOLS_API_WS_ENDPOINT_PREFIX + "/" + MeshCentralUpstreamResolver.TOOL_ID + "/";
-    private static final String CONTROL_ENDPOINT = "control.ashx";
+    private static final String RELAY_ENDPOINT = "meshrelay.ashx";
+    private static final Set<String> SIGNED_ENDPOINTS = Set.of("control.ashx", RELAY_ENDPOINT);
+    private static final String VIEWER_HEADER = "x-openframe-viewer";
+    private static final String VIEWER_HEADER_VALUE = "1";
     private static final Set<String> CREDENTIAL_PARAMS = Set.of("user", "pass");
     private static final String PAIR_SEPARATOR = "&";
 
@@ -39,7 +44,7 @@ public class MeshControlUpstreamAuth {
                     "openframe.tools.meshcentral.credentials needs both username and password, or neither");
         }
         this.headerValue = hasUsername ? encode(username) + "," + encode(password) : null;
-        log.info("MeshCentral control upstream auth: enabled={}", isEnabled());
+        log.info("MeshCentral upstream auth: enabled={}", isEnabled());
     }
 
     public boolean isEnabled() {
@@ -47,12 +52,23 @@ public class MeshControlUpstreamAuth {
     }
 
     public boolean appliesTo(String path) {
-        return isEnabled() && isControlEndpoint(path);
+        return isEnabled() && SIGNED_ENDPOINTS.contains(endpointName(path));
+    }
+
+    public boolean signsIn(ServerHttpRequest request) {
+        String path = request.getURI().getPath();
+        if (!appliesTo(path)) {
+            return false;
+        }
+        String viewer = request.getHeaders().getFirst(VIEWER_HEADER);
+        boolean watchLeg = VIEWER_HEADER_VALUE.equals(viewer);
+        boolean relay = RELAY_ENDPOINT.equals(endpointName(path));
+        return !(relay && watchLeg);
     }
 
     public String headerValue() {
         if (!isEnabled()) {
-            throw new IllegalStateException("MeshCentral control upstream auth is not configured");
+            throw new IllegalStateException("MeshCentral upstream auth is not configured");
         }
         return headerValue;
     }
@@ -73,13 +89,13 @@ public class MeshControlUpstreamAuth {
         return URI.create(rebuilt);
     }
 
-    private static boolean isControlEndpoint(String path) {
+    private static String endpointName(String path) {
         if (path == null || !path.startsWith(TOOL_PATH_PREFIX)) {
-            return false;
+            return "";
         }
         String endpoint = path.substring(TOOL_PATH_PREFIX.length());
         String trimmedEndpoint = StringUtils.stripEnd(endpoint, "/");
-        return CONTROL_ENDPOINT.equalsIgnoreCase(trimmedEndpoint);
+        return trimmedEndpoint.toLowerCase(Locale.ROOT);
     }
 
     private static boolean isCredentialPair(String pair) {
