@@ -2,6 +2,7 @@ package com.openframe.data.repository.organization;
 
 import com.openframe.data.document.organization.Organization;
 import org.springframework.data.mongodb.repository.MongoRepository;
+import org.springframework.data.mongodb.repository.ReadPreference;
 import org.springframework.stereotype.Repository;
 
 import java.util.Collection;
@@ -24,6 +25,9 @@ public interface OrganizationRepository extends MongoRepository<Organization, St
     Optional<Organization> findByOrganizationId(String organizationId);
 
     List<Organization> findByTenantIdInAndOrganizationIdIn(Collection<String> tenantIds, Collection<String> organizationIds);
+
+    @ReadPreference("primary")
+    List<Organization> findOnPrimaryByTenantIdAndOrganizationIdIn(String tenantId, Collection<String> organizationIds);
 
     /**
      * Find organization by name
