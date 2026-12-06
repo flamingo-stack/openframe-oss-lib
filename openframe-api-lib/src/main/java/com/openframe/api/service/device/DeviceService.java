@@ -177,6 +177,14 @@ public class DeviceService {
         return deviceFilters(filter, search);
     }
 
+    public List<String> findDeviceIdsAmong(Collection<String> machineIds,
+                                           DeviceFilterCriteria filterOptions, String search) {
+        Collection<String> scope = machineIds == null ? List.of() : machineIds;
+        MachineQueryFilter filter = machineFilter(filterOptions, null, scope);
+        String tenantId = tenantIdProvider.getTenantId();
+        return machineRepository.findMachineIds(tenantId, filter, search);
+    }
+
     public CountedGenericQueryResult<Machine> queryDevicesForPlatforms(Collection<OsType> osTypes,
                                                   DeviceFilterCriteria filterOptions,
                                                   CursorPaginationCriteria paginationCriteria,

@@ -14,8 +14,12 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
+// Reads the install history of a device: every install attempt it reported, kept for the retention.
 // WARNING: client-core has a DeviceOsUpdateHistoryService bean too; the name keeps both in one context
 @Service("apiDeviceOsUpdateHistoryService")
 @ConditionalOnProperty(name = "openframe.rmm.os-update.enabled", havingValue = "true")
@@ -37,6 +41,21 @@ public class DeviceOsUpdateHistoryService {
                 normalizedPagination.getLimit() + 1);
         return cursorPageAssembler.toPage(fetchedEntries, normalizedPagination, this::toResponse,
                 DeviceOsUpdateHistoryEntryResponse::getCursor);
+    }
+
+    // The name of each update as the latest entry of the device's history gives it. An update the history does
+    // not name is absent.
+    public Map<String, String> findTitlesByIdentifier(String machineId, Collection<String> identifiers) {
+        if (identifiers.isEmpty()) {
+            return Map.of();
+        }
+        List<DeviceOsUpdateHistoryEntry> latestFirstEntries = deviceOsUpdateHistoryRepository
+                .findByTenantIdAndMachineIdAndIdentifierInOrderByInstalledAtDesc(
+                        tenantIdProvider.getTenantId(), machineId, identifiers);
+        return latestFirstEntries.stream()
+                .filter(historyEntry -> historyEntry.getTitle() != null)
+                .collect(Collectors.toMap(DeviceOsUpdateHistoryEntry::getIdentifier,
+                        DeviceOsUpdateHistoryEntry::getTitle, (latestTitle, earlierTitle) -> latestTitle));
     }
 
     private DeviceOsUpdateHistoryEntryResponse toResponse(DeviceOsUpdateHistoryEntry historyEntry) {

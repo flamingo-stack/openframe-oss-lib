@@ -604,6 +604,16 @@ public class CustomMachineRepositoryImpl implements CustomMachineRepository {
     }
 
     @Override
+    public List<String> findMachineIdsByName(String tenantId, String name) {
+        Criteria named = namePatternCriteria(Pattern.quote(name));
+        Query query = withTenant(tenantId, new Query(named));
+        query.fields().include(MACHINE_ID_FIELD);
+        return mongoTemplate.find(query, Machine.class).stream()
+                .map(Machine::getMachineId)
+                .toList();
+    }
+
+    @Override
     public List<Machine> findMachinesWithCursor(String tenantId, MachineQueryFilter filter, String search,
                                                 CursorPosition position, boolean backward, int limit,
                                                 String sortField, String sortDirection) {

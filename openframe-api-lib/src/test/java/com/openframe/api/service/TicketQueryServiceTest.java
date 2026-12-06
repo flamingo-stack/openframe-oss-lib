@@ -5,8 +5,8 @@ import com.openframe.data.document.ticket.Ticket;
 import com.openframe.data.document.ticket.filter.TicketQueryFilter;
 import com.openframe.data.mongo.TenantAwareMongoTemplate;
 import com.openframe.data.repository.cursor.CursorPosition;
-import com.openframe.data.repository.ticket.CustomTicketRepository;
-import com.openframe.data.repository.ticket.CustomTicketRepositoryImpl;
+import com.openframe.data.repository.ticket.TicketRepositoryOperations;
+import com.openframe.data.repository.ticket.TicketRepositoryOperationsImpl;
 import com.openframe.data.repository.ticket.TicketRepository;
 import com.openframe.data.repository.ticket.publishing.TicketAggregateSpec;
 import com.openframe.publishing.api.OutboxPublisher;
@@ -113,7 +113,7 @@ class TicketQueryServiceTest {
     @Test
     void searchTickets_afterATicketThatWasRemoved_newestFirstPastThatId() {
         // setup
-        CustomTicketRepository storedTickets = new CustomTicketRepositoryImpl(mongoTemplate, outboxPublisher, ticketSpec);
+        TicketRepositoryOperations storedTickets = new TicketRepositoryOperationsImpl(mongoTemplate, outboxPublisher, ticketSpec);
         CursorPosition afterRow = new CursorPosition.RowId(AFTER_TICKET_ID);
         Document pastTheRemovedTicket = new Document("_id", new Document("$lt", new ObjectId(AFTER_TICKET_ID)));
         Document newestFirst = new Document(CREATED_AT, -1).append("_id", -1);

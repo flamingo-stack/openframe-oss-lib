@@ -14,12 +14,83 @@
  * guessing ticket ids.
  */
 
-import { useQuery } from '@tanstack/react-query';
+import {
+  focusManager,
+  onlineManager,
+  type Query,
+  type QueryClient,
+  type QueryKey,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
+import { useEffect } from 'react';
 import { useRequiredChatRuntime } from '../../../contexts/chat-runtime-context';
 import { embedAuthedFetch } from '../../../utils/embed-authed-fetch';
 import { useChatIdentity } from '../../chat/hooks/use-chat-identity';
+import { nextRelink, type RelinkBudget } from './relink-budget';
 
 const LIST_ENGAGEMENTS_ENDPOINT = '/api/chat/agent/list-engagements';
+/** A re-read's fetch meta: the query keeps it while that fetch runs and resets it when another starts. */
+const RELINK_META = {};
+
+/** Each query's re-read budget and its pending re-read. */
+const relinks = new WeakMap<object, { budget: RelinkBudget; timer?: ReturnType<typeof setTimeout> }>();
+
+function unlinkedFiles(engagements: readonly TicketEngagement[] | undefined): Set<string> {
+  return new Set(
+    (engagements ?? []).flatMap(engagement => engagement.attachments.filter(file => !file.url).map(file => file.id)),
+  );
+}
+
+/**
+ * The hub signs a ticket's files on each read, within a short budget, so a file can come without its link. Such a read
+ * is followed by up to three more, 2, 4 and 8 s apart, until one brings every link. Runs on every result of the query.
+ *
+ * - The count belongs to the query: drawers open on the ticket together share it, and opening one after the last was
+ *   closed starts over. Failed reads count; replaced reads do not.
+ * - A file starts the count over when it first comes without a link, or loses it again after a run is over.
+ * - A re-read due while the tab is hidden, the device is offline or another read is on its way is not sent: the next
+ *   result schedules the one after it.
+ * - A re-read carries {@link RELINK_META} and is not retried, so a run sends at most three requests. Every read that
+ *   sends its own request keeps the client's retry.
+ */
+function scheduleRelink(query: Query<TicketEngagement[], Error>): void {
+  const previous = relinks.get(query);
+  clearTimeout(previous?.timer);
+  const next = nextRelink(
+    previous?.budget,
+    unlinkedFiles(query.state.data),
+    query.state.dataUpdateCount + query.state.errorUpdateCount,
+  );
+  if (!next) {
+    relinks.delete(query);
+    return;
+  }
+  relinks.set(query, {
+    budget: next.budget,
+    timer:
+      next.delay === undefined
+        ? undefined
+        : setTimeout(() => {
+            if (
+              query.isActive() &&
+              query.state.fetchStatus === 'idle' &&
+              focusManager.isFocused() &&
+              onlineManager.isOnline()
+            ) {
+              void query.fetch(undefined, { meta: RELINK_META }).catch(() => undefined);
+            }
+          }, next.delay),
+  });
+}
+
+/** Whether the host's client would retry this read: its own `retry`, or query-core's three in the browser. */
+function hostRetries(queryClient: QueryClient, queryKey: QueryKey, failureCount: number, error: Error): boolean {
+  const retry = queryClient.defaultQueryOptions({ queryKey }).retry ?? 3;
+  if (typeof retry === 'function') return retry(failureCount, error);
+  if (typeof retry === 'number') return failureCount < retry;
+  return retry;
+}
 
 export interface TicketEngagementFile {
   id: string;
@@ -91,9 +162,26 @@ export function useTicketEngagements(
   const fetchable = enabled && !!externalTicketId && !externalTicketId.startsWith('temp-'); // optimistic placeholders have no real id yet
 
   const queryEnabled = fetchable && identity.authTier !== 'anon' && !!identity.user?.email;
+  const queryClient = useQueryClient();
+  const queryKey = ['ticket-engagements', externalTicketId, identityKey];
+  const queryHash = queryClient.defaultQueryOptions({ queryKey }).queryHash;
+
+  useEffect(
+    () =>
+      queryClient.getQueryCache().subscribe(event => {
+        if (
+          event.type === 'updated' &&
+          event.query.queryHash === queryHash &&
+          (event.action.type === 'success' || event.action.type === 'error')
+        ) {
+          scheduleRelink(event.query as Query<TicketEngagement[], Error>);
+        }
+      }),
+    [queryClient, queryHash],
+  );
 
   const query = useQuery({
-    queryKey: ['ticket-engagements', externalTicketId, identityKey],
+    queryKey,
     enabled: queryEnabled,
     // Caches OFF — same reasoning as `useTicketsList`. The conversation
     // timeline must reflect HubSpot truth on every drawer-open; a stale
@@ -106,6 +194,10 @@ export function useTicketEngagements(
     // `TicketLiveProvider`'s stream-driven invalidation of
     // `['ticket-engagements', id]`; focus/mount refetch is the no-stream
     // fallback.
+    retry: (failureCount, error) => {
+      const cached = queryClient.getQueryCache().find({ queryKey, exact: true });
+      return cached?.state.fetchMeta !== RELINK_META && hostRetries(queryClient, queryKey, failureCount, error);
+    },
     queryFn: async (): Promise<TicketEngagement[]> => {
       const response = await embedAuthedFetch(listEngagementsEndpoint, {
         method: 'POST',

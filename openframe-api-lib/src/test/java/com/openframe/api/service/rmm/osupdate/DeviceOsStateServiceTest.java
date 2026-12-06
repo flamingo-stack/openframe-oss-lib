@@ -6,6 +6,7 @@ import com.openframe.api.dto.rmm.osupdate.DeviceOsStateResponse;
 import com.openframe.api.exception.DeviceNotFoundException;
 import com.openframe.api.mapper.DeviceOsResponseMapper;
 import com.openframe.api.service.device.DeviceService;
+import com.openframe.api.service.rmm.osupdate.release.WindowsRelease;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsUpdateManageability;
 import com.openframe.data.document.rmm.osupdate.OsUpdateManageabilityState;
@@ -21,12 +22,15 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -40,6 +44,7 @@ class DeviceOsStateServiceTest {
 
     @Mock private DeviceOsStateRepository deviceOsStateRepository;
     @Mock private DeviceService deviceService;
+    @Mock private OsVersionService osVersionService;
     @Mock private DeviceOsResponseMapper deviceOsResponseMapper;
     @Mock private TenantIdProvider tenantIdProvider;
 
@@ -59,6 +64,7 @@ class DeviceOsStateServiceTest {
 
         // verifications
         assertThat(found).isSameAs(response);
+        verifyNoInteractions(osVersionService);
     }
 
     @Test
@@ -88,6 +94,41 @@ class DeviceOsStateServiceTest {
         // verifications
         assertThat(ex.getMessage()).isEqualTo("Device not found: " + MACHINE_ID);
         verifyNoInteractions(deviceOsStateRepository);
+    }
+
+    @Test
+    void findEndOfSupportAt_windowsState_endOfSupportOfTheReleaseOfItsVersionAndProduct() {
+        // setup
+        DeviceOsStateResponse response = DeviceOsStateResponse.builder()
+                .platform(OsPlatform.WINDOWS).osVersion("11 24H2").osProductName("Windows 11 Pro").build();
+        WindowsRelease windowsRelease = WindowsRelease.builder().cycle("11-24h2-w").build();
+        LocalDate endOfSupportAt = LocalDate.parse("2026-10-13");
+        when(osVersionService.findWindowsRelease(OsPlatform.WINDOWS, "11 24H2", "Windows 11 Pro"))
+                .thenReturn(windowsRelease);
+        when(deviceOsResponseMapper.toEndOfSupportAt(windowsRelease)).thenReturn(endOfSupportAt);
+
+        // execution
+        LocalDate found = deviceOsStateService.findEndOfSupportAt(response);
+
+        // verifications
+        assertThat(found).isEqualTo(endOfSupportAt);
+    }
+
+    @Test
+    void findSupportEnded_windowsState_ruleOfTheMapperOnTheReleaseOfItsVersionAndProduct() {
+        // setup
+        DeviceOsStateResponse response = DeviceOsStateResponse.builder()
+                .platform(OsPlatform.WINDOWS).osVersion("11 24H2").osProductName("Windows 11 Pro").build();
+        WindowsRelease windowsRelease = WindowsRelease.builder().cycle("11-24h2-w").build();
+        when(osVersionService.findWindowsRelease(OsPlatform.WINDOWS, "11 24H2", "Windows 11 Pro"))
+                .thenReturn(windowsRelease);
+        when(deviceOsResponseMapper.toSupportEnded(eq(windowsRelease), any(LocalDate.class))).thenReturn(true);
+
+        // execution
+        Boolean supportEnded = deviceOsStateService.findSupportEnded(response);
+
+        // verifications
+        assertThat(supportEnded).isTrue();
     }
 
     @Test

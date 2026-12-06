@@ -112,7 +112,7 @@ public class AuditedMethodRunner {
         List<AuditTarget<?>> rereadCandidates = before == null ? candidates : List.of(before.target());
         AuditContext context = tryGet("context", auditCall, recorder::context);
         String eventId = UlidCreator.getUlid().toString();
-        AuditContext declared = context == null ? null : context.withParentEventId(eventId);
+        AuditContext declared = context == null ? null : context.under(eventId);
         writer.trackChildrenOf(eventId);
         String systemJobKey = recorder.systemJobKey();
         R result;

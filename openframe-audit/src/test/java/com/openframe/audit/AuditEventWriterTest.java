@@ -104,7 +104,7 @@ class AuditEventWriterTest {
     void write_severalEntries_readsTheActorsNameOnce() {
         AuditEvent first = AuditEvent.builder().id("event-1").build();
         AuditEvent second = AuditEvent.builder().id("event-2").build();
-        when(auditEventMapper.toEvent(any(), any(), any(), any(), any(), any())).thenReturn(first, second);
+        when(auditEventMapper.toEvent(any(), any(), any(), any(), any(), any(), any())).thenReturn(first, second);
         when(userRepository.findById("staff-1")).thenReturn(Optional.of(user("John", null)));
 
         writer.write(List.of(entry(AuditAction.TICKET_ARCHIVE), entry(AuditAction.TICKET_ARCHIVE)),
@@ -118,7 +118,7 @@ class AuditEventWriterTest {
     void write_insertFails_logsEveryEventAsJsonAndReturnsFalse() {
         AuditEvent first = AuditEvent.builder().id("event-1").action("ticket.archive").build();
         AuditEvent second = AuditEvent.builder().id("event-2").build();
-        when(auditEventMapper.toEvent(any(), any(), any(), any(), any(), any())).thenReturn(first, second);
+        when(auditEventMapper.toEvent(any(), any(), any(), any(), any(), any(), any())).thenReturn(first, second);
         when(auditEventRepository.insert(List.of(first, second)))
                 .thenThrow(new DataAccessResourceFailureException("mongo down"));
 
@@ -582,12 +582,12 @@ class AuditEventWriterTest {
     }
 
     private AuditEvent mapsTo(AuditEvent event) {
-        when(auditEventMapper.toEvent(any(), any(), any(), any(), any(), any())).thenReturn(event);
+        when(auditEventMapper.toEvent(any(), any(), any(), any(), any(), any(), any())).thenReturn(event);
         return event;
     }
 
     private AuditEntry mappedEntry() {
-        verify(auditEventMapper).toEvent(entryCaptor.capture(), any(), any(), any(), any(), any());
+        verify(auditEventMapper).toEvent(entryCaptor.capture(), any(), any(), any(), any(), any(), any());
         return entryCaptor.getValue();
     }
 

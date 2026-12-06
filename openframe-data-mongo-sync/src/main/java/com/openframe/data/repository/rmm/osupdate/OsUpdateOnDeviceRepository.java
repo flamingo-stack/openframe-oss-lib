@@ -1,0 +1,49 @@
+package com.openframe.data.repository.rmm.osupdate;
+
+import com.openframe.data.document.rmm.osupdate.OsPlatform;
+import com.openframe.data.document.rmm.osupdate.OsUpdateOnDevice;
+import org.springframework.data.mongodb.repository.Aggregation;
+import org.springframework.data.mongodb.repository.MongoRepository;
+import org.springframework.stereotype.Repository;
+
+import java.util.Collection;
+import java.util.List;
+
+@Repository
+public interface OsUpdateOnDeviceRepository
+        extends MongoRepository<OsUpdateOnDevice, String>, CustomOsUpdateOnDeviceRepository {
+
+    List<OsUpdateOnDevice> findByTenantIdAndMachineId(String tenantId, String machineId);
+
+    // The updates still pending on the device first, the latest reported first, then the ones only installed,
+    // the latest installed first: a null sorts last in a descending order.
+    List<OsUpdateOnDevice> findByTenantIdAndMachineIdOrderByPendingSinceDescInstalledAtDescIdentifierAsc(
+            String tenantId, String machineId);
+
+    long deleteByTenantIdAndMachineId(String tenantId, String machineId);
+
+    // tenantId stays the last parameter of every @Aggregation here: saas-lib's TenantRepositoryArchitectureTest
+    // fails its build otherwise.
+
+    // A device has one row per update, so the rows of an identifier are its devices. A status no device of an
+    // update has is absent.
+    @Aggregation(pipeline = {
+            "{ '$match': { 'tenantId': ?2, 'platform': ?0, 'identifier': { '$in': ?1 } } }",
+            "{ '$group': { '_id': { 'identifier': '$identifier', 'status': '$status' }, 'deviceCount': { '$sum': 1 } } }",
+            "{ '$project': { '_id': 0, 'identifier': '$_id.identifier', 'status': '$_id.status', 'deviceCount': 1 } }"})
+    List<OsUpdateOnDeviceStatusCount> countDevicesByIdentifierAndStatus(OsPlatform platform,
+                                                                     Collection<String> identifiers, String tenantId);
+
+    @Aggregation(pipeline = {
+            "{ '$match': { 'tenantId': ?3, 'platform': ?0, 'identifier': { '$in': ?1 }, 'organizationId': { '$in': ?2 } } }",
+            "{ '$group': { '_id': { 'identifier': '$identifier', 'status': '$status' }, 'deviceCount': { '$sum': 1 } } }",
+            "{ '$project': { '_id': 0, 'identifier': '$_id.identifier', 'status': '$_id.status', 'deviceCount': 1 } }"})
+    List<OsUpdateOnDeviceStatusCount> countDevicesByIdentifierAndStatusInOrganizations(
+            OsPlatform platform, Collection<String> identifiers, Collection<String> organizationIds, String tenantId);
+
+    @Aggregation(pipeline = {
+            "{ '$match': { 'tenantId': ?1, 'organizationId': { '$in': ?0 } } }",
+            "{ '$group': { '_id': '$platform', 'identifiers': { '$addToSet': '$identifier' } } }"})
+    List<OsUpdateIdentifiersOfPlatform> findIdentifiersByPlatformInOrganizations(Collection<String> organizationIds,
+                                                                                String tenantId);
+}

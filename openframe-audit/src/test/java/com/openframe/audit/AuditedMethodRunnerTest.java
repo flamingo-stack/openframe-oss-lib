@@ -277,7 +277,7 @@ class AuditedMethodRunnerTest {
 
         String eventId = recordedEntry().getId();
         assertThat(Ulid.isValid(eventId)).isTrue();
-        assertThat(declaredContext()).isEqualTo(REQUEST_CONTEXT.withParentEventId(eventId));
+        assertThat(declaredContext()).isEqualTo(REQUEST_CONTEXT.under(eventId));
     }
 
     @Test
@@ -867,7 +867,7 @@ class AuditedMethodRunnerTest {
                 parentChanges -> assertThat(parentChanges).isNotEmpty(),
                 childChanges -> assertThat(childChanges).isNull());
         assertThat(contextCaptor.getAllValues())
-                .containsExactly(REQUEST_CONTEXT, REQUEST_CONTEXT.withParentEventId(eventId));
+                .containsExactly(REQUEST_CONTEXT, REQUEST_CONTEXT.under(eventId));
     }
 
     @Test
