@@ -67,4 +67,11 @@ public interface OsUpdateOnDeviceRepository
                     + "'identifiers': { '$addToSet': '$identifier' } } }"})
     List<OsUpdateIdentifiersOfMachine> findIdentifiersByMachineInStatuses(Collection<String> statusNames,
                                                                           String tenantId);
+
+    @Aggregation(pipeline = {
+            "{ '$match': { 'tenantId': ?2, 'status': { '$in': ?0 }, 'organizationId': { '$in': ?1 } } }",
+            "{ '$group': { '_id': '$machineId', 'platform': { '$first': '$platform' }, "
+                    + "'identifiers': { '$addToSet': '$identifier' } } }"})
+    List<OsUpdateIdentifiersOfMachine> findIdentifiersByMachineInStatusesInOrganizations(
+            Collection<String> statusNames, Collection<String> organizationIds, String tenantId);
 }

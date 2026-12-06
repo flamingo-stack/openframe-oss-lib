@@ -142,6 +142,8 @@ input OsUpdateInstallInput {
     machineId: String
     """Omitted = every update, the drivers left out."""
     osUpdateId: ID
+    """Only devices of these organizations. Omitted or empty = every organization."""
+    organizationIds: [String!]
 }
 
 """One press of an install button."""

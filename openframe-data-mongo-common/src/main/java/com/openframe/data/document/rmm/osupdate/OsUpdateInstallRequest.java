@@ -11,6 +11,7 @@ import org.springframework.data.mongodb.core.mapping.Document;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 
 // One press of an install button, or one run of a policy: who asked to install what. The command of each device
 // is an OsUpdateInstallRequestDevice.
@@ -39,9 +40,13 @@ public class OsUpdateInstallRequest implements TenantScoped {
     // OsUpdate.id. Null = every update was asked.
     private String osUpdateId;
 
+    // Null or empty = the devices of every organization were asked.
+    private List<String> organizationIds;
+
     // Only the updates whose last install failed were asked.
     private boolean failedOnly;
 
+    // The devices a delivery route carried the command to.
     private int deviceCount;
 
     // WARNING: the request is removed RETENTION after this moment (TTL index, MongoIndexConfig).

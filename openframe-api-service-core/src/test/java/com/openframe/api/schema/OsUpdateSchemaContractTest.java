@@ -256,7 +256,8 @@ class OsUpdateSchemaContractTest {
     void installAndRetryMutations_takeTheInstallInputAndReturnTheInstallRequest() {
         // setup
         Map<String, String> expectedArguments = Map.of("input", "OsUpdateInstallInput!");
-        Map<String, String> expectedInputFields = Map.of("machineId", "String", "osUpdateId", "ID");
+        Map<String, String> expectedInputFields =
+                Map.of("machineId", "String", "osUpdateId", "ID", "organizationIds", "[String!]");
         Map<String, String> expectedRequestFields =
                 Map.of("id", "ID!", "deviceCount", "Int!", "createdAt", "Instant!");
 

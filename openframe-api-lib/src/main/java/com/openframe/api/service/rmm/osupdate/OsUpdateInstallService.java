@@ -41,6 +41,8 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import static org.springframework.util.CollectionUtils.isEmpty;
+
 // Sends the install command: the delivery tells only that a device wrote it down, the outcome of each update comes
 // from the device afterwards.
 @Slf4j
@@ -110,12 +112,14 @@ public class OsUpdateInstallService {
         return osUpdateResponseMapper.toInstallPreviewResponse(identifier, osUpdateResponse, deviceCount);
     }
 
-    // WARNING: the request and the command of every device are stored before anything is sent: a device may answer
-    // before the loop ends.
+    // WARNING: the command of every device is stored before anything is sent: a device may answer before the loop
+    // ends. The request is stored last: it counts the devices a route carried the command to, and a press that
+    // reached no device leaves no request.
     private OsUpdateInstallRequestResponse send(OsUpdateInstallInput osUpdateInstallInput, boolean failedOnly,
                                                 String initiatedBy, ExecutionSource source) {
         String machineId = osUpdateInstallInput.getMachineId();
         String osUpdateId = osUpdateInstallInput.getOsUpdateId();
+        List<String> organizationIds = osUpdateInstallInput.getOrganizationIds();
         if (machineId != null) {
             deviceService.verifyDispatchable(machineId);
         }
@@ -127,20 +131,6 @@ public class OsUpdateInstallService {
         String tenantId = tenantIdProvider.getTenantId();
         String requestId = UUID.randomUUID().toString();
         Instant createdAt = Instant.now();
-        int deviceCount = sendable.size();
-        OsUpdateInstallRequest osUpdateInstallRequest = OsUpdateInstallRequest.builder()
-                .id(requestId)
-                .tenantId(tenantId)
-                .initiatedBy(initiatedBy)
-                .source(source)
-                .machineId(machineId)
-                .osUpdateId(osUpdateId)
-                .failedOnly(failedOnly)
-                .deviceCount(deviceCount)
-                .createdAt(createdAt)
-                .build();
-        osUpdateInstallRequestRepository.save(osUpdateInstallRequest);
-
         List<OsUpdateInstallRequestDevice> osUpdateInstallRequestDevices = sendable.stream()
                 .map(sendableOfMachine -> OsUpdateInstallRequestDevice.builder()
                         .tenantId(tenantId)
@@ -151,19 +141,64 @@ public class OsUpdateInstallService {
                         .createdAt(createdAt)
                         .build())
                 .toList();
-        osUpdateInstallRequestDeviceRepository.saveAll(osUpdateInstallRequestDevices);
-
-        for (OsUpdateInstallRequestDevice osUpdateInstallRequestDevice : osUpdateInstallRequestDevices) {
-            OsUpdateInstallDeliverySeed osUpdateInstallDeliverySeed = OsUpdateInstallDeliverySeed.builder()
-                    .machineId(osUpdateInstallRequestDevice.getMachineId())
-                    .requestId(requestId)
-                    .identifiers(osUpdateInstallRequestDevice.getIdentifiers())
-                    .build();
-            deliveryRouter.dispatch(osUpdateInstallDeliverySeed);
+        List<OsUpdateInstallRequestDevice> storedDevices =
+                osUpdateInstallRequestDeviceRepository.saveAll(osUpdateInstallRequestDevices);
+        List<OsUpdateInstallRequestDevice> notCarriedDevices = dispatchCommands(storedDevices);
+        closeNotCarried(requestId, notCarriedDevices);
+        int deviceCount = storedDevices.size() - notCarriedDevices.size();
+        if (deviceCount == 0) {
+            throw new BadRequestException("No OS updates to install");
         }
+
+        OsUpdateInstallRequest osUpdateInstallRequest = OsUpdateInstallRequest.builder()
+                .id(requestId)
+                .tenantId(tenantId)
+                .initiatedBy(initiatedBy)
+                .source(source)
+                .machineId(machineId)
+                .osUpdateId(osUpdateId)
+                .organizationIds(organizationIds)
+                .failedOnly(failedOnly)
+                .deviceCount(deviceCount)
+                .createdAt(createdAt)
+                .build();
+        osUpdateInstallRequestRepository.save(osUpdateInstallRequest);
         log.info("Sent OS update install requestId={} devices={} machineId={} osUpdateId={} failedOnly={} source={}",
                 requestId, deviceCount, machineId, osUpdateId, failedOnly, source);
         return osUpdateResponseMapper.toInstallRequestResponse(osUpdateInstallRequest);
+    }
+
+    // The commands no delivery route carried: the route of the device was there when the devices were picked and
+    // is gone now (its agent changed, or the command was switched off).
+    private List<OsUpdateInstallRequestDevice> dispatchCommands(
+            List<OsUpdateInstallRequestDevice> osUpdateInstallRequestDevices) {
+        List<OsUpdateInstallRequestDevice> notCarriedDevices = new ArrayList<>();
+        for (OsUpdateInstallRequestDevice osUpdateInstallRequestDevice : osUpdateInstallRequestDevices) {
+            OsUpdateInstallDeliverySeed osUpdateInstallDeliverySeed = OsUpdateInstallDeliverySeed.builder()
+                    .machineId(osUpdateInstallRequestDevice.getMachineId())
+                    .requestId(osUpdateInstallRequestDevice.getRequestId())
+                    .identifiers(osUpdateInstallRequestDevice.getIdentifiers())
+                    .build();
+            boolean carried = deliveryRouter.dispatch(osUpdateInstallDeliverySeed);
+            if (!carried) {
+                notCarriedDevices.add(osUpdateInstallRequestDevice);
+            }
+        }
+        return notCarriedDevices;
+    }
+
+    // WARNING: no delivery event ever comes for a command no route carried: left SENT it would read as still on its
+    // way to the device.
+    private void closeNotCarried(String requestId, List<OsUpdateInstallRequestDevice> notCarriedDevices) {
+        if (notCarriedDevices.isEmpty()) {
+            return;
+        }
+        notCarriedDevices.forEach(notCarriedDevice ->
+                notCarriedDevice.setStatus(OsUpdateInstallRequestDeviceStatus.NOT_DELIVERED));
+        osUpdateInstallRequestDeviceRepository.saveAll(notCarriedDevices);
+        int notCarriedCount = notCarriedDevices.size();
+        log.warn("OS update install commands no delivery route carried: requestId={} devices={}",
+                requestId, notCarriedCount);
     }
 
     // The devices an install request sends a command to now, each with the identifiers of its updates: the ones
@@ -194,25 +229,47 @@ public class OsUpdateInstallService {
         String machineId = osUpdateInstallInput.getMachineId();
         String osUpdateId = osUpdateInstallInput.getOsUpdateId();
         if (machineId == null && osUpdateId == null) {
-            List<String> statusNames = statuses.stream()
-                    .map(OsUpdateOnDeviceStatus::name)
-                    .toList();
-            return osUpdateOnDeviceRepository.findIdentifiersByMachineInStatuses(statusNames, tenantId);
+            List<String> organizationIds = osUpdateInstallInput.getOrganizationIds();
+            return findWaitingOfTenant(organizationIds, statuses);
         }
-        if (osUpdateId == null) {
-            List<OsUpdateOnDevice> waitingOfMachine =
-                    osUpdateOnDeviceRepository.findByTenantIdAndMachineIdAndStatusIn(tenantId, machineId, statuses);
-            return toIdentifiersOfMachines(waitingOfMachine);
-        }
+        List<OsUpdateOnDevice> waiting = osUpdateId == null
+                ? osUpdateOnDeviceRepository.findByTenantIdAndMachineIdAndStatusIn(tenantId, machineId, statuses)
+                : findWaitingOfOsUpdate(osUpdateId, statuses);
+        List<OsUpdateOnDevice> waitingOfAskedDevices = waiting.stream()
+                .filter(osUpdateOnDevice -> isAsked(osUpdateOnDevice, osUpdateInstallInput))
+                .toList();
+        return toIdentifiersOfMachines(waitingOfAskedDevices);
+    }
+
+    private List<OsUpdateOnDevice> findWaitingOfOsUpdate(String osUpdateId, Set<OsUpdateOnDeviceStatus> statuses) {
+        String tenantId = tenantIdProvider.getTenantId();
         OsUpdate osUpdate = osUpdateService.getOsUpdate(osUpdateId);
         OsPlatform platform = osUpdate.getPlatform();
         String identifier = osUpdate.getIdentifier();
-        List<OsUpdateOnDevice> waitingOfOsUpdate = osUpdateOnDeviceRepository
+        return osUpdateOnDeviceRepository
                 .findByTenantIdAndPlatformAndIdentifierAndStatusIn(tenantId, platform, identifier, statuses);
-        List<OsUpdateOnDevice> waitingOfAskedMachines = waitingOfOsUpdate.stream()
-                .filter(osUpdateOnDevice -> machineId == null || machineId.equals(osUpdateOnDevice.getMachineId()))
+    }
+
+    private List<OsUpdateIdentifiersOfMachine> findWaitingOfTenant(List<String> organizationIds,
+                                                                   Set<OsUpdateOnDeviceStatus> statuses) {
+        String tenantId = tenantIdProvider.getTenantId();
+        List<String> statusNames = statuses.stream()
+                .map(OsUpdateOnDeviceStatus::name)
                 .toList();
-        return toIdentifiersOfMachines(waitingOfAskedMachines);
+        if (isEmpty(organizationIds)) {
+            return osUpdateOnDeviceRepository.findIdentifiersByMachineInStatuses(statusNames, tenantId);
+        }
+        return osUpdateOnDeviceRepository
+                .findIdentifiersByMachineInStatusesInOrganizations(statusNames, organizationIds, tenantId);
+    }
+
+    private static boolean isAsked(OsUpdateOnDevice osUpdateOnDevice, OsUpdateInstallInput osUpdateInstallInput) {
+        String machineId = osUpdateInstallInput.getMachineId();
+        List<String> organizationIds = osUpdateInstallInput.getOrganizationIds();
+        boolean askedMachine = machineId == null || machineId.equals(osUpdateOnDevice.getMachineId());
+        boolean askedOrganization = isEmpty(organizationIds)
+                || organizationIds.contains(osUpdateOnDevice.getOrganizationId());
+        return askedMachine && askedOrganization;
     }
 
     private static List<OsUpdateIdentifiersOfMachine> toIdentifiersOfMachines(List<OsUpdateOnDevice> osUpdateOnDevices) {
