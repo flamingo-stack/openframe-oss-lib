@@ -13,7 +13,7 @@ extend enum OsType {
 
 extend type Query {
     """Apple, Android and Windows MDM for this workspace. The push certificate and the Android enterprise are set up
-    once per environment by OpenFrame; Windows is turned on per workspace with updateWindowsMdmSettings. Lists every
+    once per environment by OpenFrame; Windows needs no setup: the agent enrolls every eligible PC. Lists every
     platform, connected or not."""
     mdmPlatforms: [MdmPlatformStatus!]!
 
@@ -27,15 +27,16 @@ extend type Query {
     """Custom commands the team saved, sorted by name."""
     mdmCustomCommands(platform: MdmPlatform): [MdmCustomCommand!]!
 
-    """Which organizations' Windows PCs are in MDM and which must encrypt their system drive."""
-    windowsMdmSettings: WindowsMdmSettings!
+    """The built-in Disk encryption profile: which organizations' PCs in MDM must encrypt their system drive with
+    BitLocker, and how far they are. Its PCs are machines filtered by diskEncryptionStates."""
+    windowsDiskEncryption: WindowsDiskEncryption!
 
-    """The PCs that would leave MDM, or stop being required to encrypt, if these settings were saved. Show them in the
-    confirmation before updateWindowsMdmSettings; empty when nothing leaves."""
-    windowsMdmSettingsImpact(input: UpdateWindowsMdmSettingsInput!): WindowsMdmSettingsImpact!
-
-    """Configuration profiles, sorted by name. Windows only for now."""
+    """Configuration profiles, sorted by name. Windows only for now. The built-in Disk encryption profile is not one of
+    them: windowsDiskEncryption."""
     mdmProfiles(platform: MdmPlatform): [MdmProfile!]!
+
+    """What a new profile does when a PC refuses it, until the profile changes it."""
+    mdmProfileIncidentDefaults: MdmProfileIncidentSettings!
 
     mdmProfile(id: ID!): MdmProfile
 
@@ -71,26 +72,24 @@ extend type Mutation {
 
     """Takes OpenFrame's profiles off the device and stops managing it. An iPhone or iPad keeps everything else; an
     Android work profile is deleted with its apps and data. The device stays listed with mdm.state UNENROLLED.
-    A Windows PC turns LEAVING, unenrolls at its next check-in and then stays REMOVED although its organization is in
-    MDM; the agent keeps working, BitLocker stays on and the recovery key stays in OpenFrame."""
+    A Windows PC turns LEAVING, unenrolls at its next check-in and then stays REMOVED until addDeviceToMdm; the agent
+    keeps working, BitLocker stays on and the recovery key stays in OpenFrame."""
     removeDeviceFromMdm(machineId: String!): Machine!
 
     """Windows only: brings back a PC that removeDeviceFromMdm took out. It turns PENDING and enrolls once it is online
     and someone signs in to Windows."""
     addDeviceToMdm(machineId: String!): Machine!
 
-    """Turns Windows MDM on or off for the workspace's organizations and sets which of them must encrypt. PCs of an
-    organization taken out turn LEAVING and unenroll at their next check-in."""
-    updateWindowsMdmSettings(input: UpdateWindowsMdmSettingsInput!): WindowsMdmSettings!
+    """Sets which organizations' PCs in MDM must encrypt. An organization taken out decrypts nothing: BitLocker stays on
+    at its PCs and their recovery keys stay in OpenFrame; OpenFrame stops checking them."""
+    updateWindowsDiskEncryption(input: UpdateWindowsDiskEncryptionInput!): WindowsDiskEncryption!
 
-    """Windows only. The agent signs everyone out, turns off sign-in for the PC's local accounts and shuts it down 15
-    seconds later. Runs the next time the PC is online when it is offline. Works on Windows Home too: it does not need
-    MDM. Only in the device's mdm.availableActions."""
+    """Windows only. BitLocker locks the system drive and the PC restarts to the BitLocker recovery screen, which
+    shows the message; it starts again only with the recovery key. Open apps close without asking and unsaved work is
+    lost; nothing is erased. Runs the next time the PC is online when it is offline. Needs BitLocker on the system
+    drive and its recovery key in OpenFrame. There is no unlock command: revealRecoveryKey gives the key to read to
+    the person at the PC. Only when LOCK is available in the device's mdm.actions."""
     lockWindowsDevice(input: LockWindowsDeviceInput!): Machine!
-
-    """Windows only. Turns sign-in back on for the local accounts the lock turned off and removes the message; accounts
-    that were off before the lock stay off. Runs when the PC is on and online."""
-    unlockWindowsDevice(machineId: String!): Machine!
 
     """Windows only. Resets the PC to factory settings over MDM: every file, app and account is erased, the agent
     too. Cannot be cancelled or undone. Rejected unless confirmation matches the device's name."""
@@ -98,14 +97,20 @@ extend type Mutation {
 
     """Returns the BitLocker recovery key of the PC's system drive. Every call is recorded in the audit log and in
     mdmDeviceEvents with the caller's name. The key is not kept anywhere else in OpenFrame and is never part of
-    Machine."""
+    Machine. A locked PC is unlocked with it: the person at the PC types it on the BitLocker recovery screen."""
     revealRecoveryKey(machineId: String!): RecoveryKey!
 
     """Rejected when the payload breaks the rules of CreateMdmProfileInput."""
     createMdmProfile(input: CreateMdmProfileInput!): MdmProfile!
 
-    """Changes who the profile goes to. The payload cannot change: delete the profile and add a new one."""
+    """Changes who the profile goes to and what happens when a PC refuses it. The payload cannot change: delete the
+    profile and add a new one."""
     updateMdmProfile(input: UpdateMdmProfileInput!): MdmProfile!
+
+    """Sets what new profiles do when a PC refuses them. applyToExistingProfiles also sets it on every profile there is
+    now. Open incidents keep their severity and ticket. The built-in Disk encryption profile keeps its own incident."""
+    updateMdmProfileIncidentDefaults(input: MdmProfileIncidentSettingsInput!,
+        applyToExistingProfiles: Boolean! = false): MdmProfileIncidentSettings!
 
     """Takes the profile off every device it went to. Windows removes what it added; some settings keep their last
     value."""
@@ -124,15 +129,15 @@ extend type Machine {
 }
 
 extend type DeviceFilters {
-    """MDM column filter options, by MdmEnrollmentState name. Empty until the MDM filter is available."""
-    mdmStates: [DeviceFilterOption!]!
+    """MDM column filter options, by MdmStatus name. Empty until the MDM filter is available."""
+    mdmStatuses: [DeviceFilterOption!]!
     """Disk encryption column filter options, by DiskEncryptionState name. Empty until the filter is available."""
     diskEncryptionStates: [DeviceFilterOption!]!
 }
 
 extend input DeviceFilterInput {
-    """Only devices whose mdm.state is one of these. Not available yet: a non-empty list is rejected."""
-    mdmStates: [MdmEnrollmentState!]
+    """Only devices whose mdm.status is one of these. Not available yet: a non-empty list is rejected."""
+    mdmStatuses: [MdmStatus!]
     """Only devices whose mdm.diskEncryption.state is one of these. Not available yet: a non-empty list is rejected."""
     diskEncryptionStates: [DiskEncryptionState!]
 }
@@ -145,7 +150,7 @@ enum MdmPlatform {
 
 type MdmPlatformStatus {
     platform: MdmPlatform!
-    """WINDOWS: true when Windows MDM is on for at least one organization of the workspace."""
+    """WINDOWS: true when the environment runs Windows MDM; it then covers every organization of the workspace."""
     connected: Boolean!
     """Apple only: when the push certificate expires. Every Apple device stops taking commands on that day."""
     expiresAt: Instant
@@ -187,17 +192,13 @@ enum MdmEnrollmentState {
     MANAGED
     """Removed from management by a technician or by the device itself (profile deleted, factory reset)."""
     UNENROLLED
-    """Windows only: its organization is in MDM; the agent enrolls the PC once it is online and someone signs in to
-    Windows."""
+    """Windows only: the agent enrolls the PC once it is online and someone signs in to Windows."""
     PENDING
-    """Windows only: taken out of MDM, by a technician or with its organization. Unenrolls at its next check-in;
-    nothing new is sent until then."""
+    """Windows only: a technician took it out with removeDeviceFromMdm. Unenrolls at its next check-in; nothing new is
+    sent until then."""
     LEAVING
-    """Windows only: a technician took it out with removeDeviceFromMdm. It stays out although its organization is in
-    MDM; addDeviceToMdm brings it back."""
+    """Windows only: unenrolled after removeDeviceFromMdm. It stays out until addDeviceToMdm brings it back."""
     REMOVED
-    """Windows only: its organization is not in Windows MDM."""
-    NOT_IN_SCOPE
     """Windows only: this PC can never enroll; notSupportedReason says why."""
     NOT_SUPPORTED
     """Windows only: another MDM manages it (otherMdmName); OpenFrame does not enroll it."""
@@ -207,7 +208,7 @@ enum MdmEnrollmentState {
 }
 
 enum MdmNotSupportedReason {
-    """Windows Home cannot enroll in MDM. Lock still works through the agent."""
+    """Windows Home cannot enroll in MDM, so OpenFrame neither encrypts it nor locks or wipes it."""
     WINDOWS_HOME
     """Windows Server is never enrolled."""
     WINDOWS_SERVER
@@ -221,6 +222,9 @@ enum MdmEnrollmentMethod {
 }
 
 type DeviceMdm {
+    """Windows only: the one value the MDM column shows and the MDM filter matches. A pending or done lock or wipe
+    wins over the enrollment state."""
+    status: MdmStatus
     state: MdmEnrollmentState!
     method: MdmEnrollmentMethod!
     platform: MdmPlatform!
@@ -234,12 +238,12 @@ type DeviceMdm {
     """Windows only: when and by whom removeDeviceFromMdm took the PC out."""
     removedAt: Instant
     removedBy: String
-    """Windows only: what the device menu offers now, decided by state, edition, lock and wipe. Show these and no
-    others."""
-    availableActions: [MdmDeviceAction!]!
+    """Windows only: every action of the device menu, in menu order, each with whether it can run now and why not.
+    Show the unavailable ones greyed out with their reason. Empty on other platforms."""
+    actions: [MdmDeviceActionAvailability!]!
     """Windows only: BitLocker on the system drive. Null on other platforms."""
     diskEncryption: DiskEncryption
-    """Windows only: the last lock or unlock while it is pending or in force; null when the PC is not locked."""
+    """Windows only: the lock while it is pending or in force; null once the PC is unlocked or was never locked."""
     lock: DeviceLock
     """Windows only: set once a wipe is sent."""
     wipe: DeviceWipe
@@ -249,10 +253,44 @@ type DeviceMdm {
     """The link the device enrolled through; null for AGENT."""
     enrollmentLinkId: ID
     """The predefined commands this device accepts now, decided by platform, supervision and state. Show these and
-    no others; empty when the device is UNENROLLED, and always empty on Windows, which uses availableActions."""
+    no others; empty when the device is UNENROLLED, and always empty on Windows, which uses actions."""
     availableCommands: [MdmPredefinedCommand!]!
     """Profiles delivered to the device, with the device's own status."""
     profiles: [DeviceMdmProfile!]!
+}
+
+"""What the MDM column shows for a Windows PC."""
+enum MdmStatus {
+    ENROLLED
+    PENDING
+    LEAVING
+    REMOVED
+    NOT_SUPPORTED
+    OTHER_MDM
+    LOCK_PENDING
+    LOCKED
+    WIPE_PENDING
+    WIPED
+}
+
+type MdmDeviceActionAvailability {
+    action: MdmDeviceAction!
+    available: Boolean!
+    """Set when available is false."""
+    unavailableReason: MdmActionUnavailableReason
+}
+
+enum MdmActionUnavailableReason {
+    """Lock needs BitLocker on the system drive and its recovery key in OpenFrame."""
+    NOT_ENCRYPTED
+    """Commands can't reach a PC on the BitLocker recovery screen."""
+    LOCKED
+    """A lock or wipe is already waiting for the PC."""
+    ACTION_PENDING
+    """The PC is not in MDM."""
+    NOT_IN_MDM
+    """The PC was wiped and will not check in again."""
+    WIPED
 }
 
 enum MdmProfileStatus {
@@ -270,6 +308,8 @@ type DeviceMdmProfile {
     """The device's reason when status is FAILED."""
     detail: String
     updatedAt: Instant
+    """The open Profile failed incident of this device and profile; null when there is none."""
+    openIncidentId: ID
 }
 
 enum MdmPredefinedCommand {
@@ -372,43 +412,80 @@ input UpdateMdmCustomCommandInput {
 }
 
 enum MdmScope {
-    OFF
     """Every organization of the workspace, including ones added later."""
     ALL_ORGANIZATIONS
     """Only the organizations in organizationIds."""
     SELECTED_ORGANIZATIONS
 }
 
-type WindowsMdmSettings {
-    """Whose Windows PCs the agent enrolls."""
-    enrollment: MdmScope!
-    """Set for SELECTED_ORGANIZATIONS, empty otherwise."""
-    enrollmentOrganizationIds: [String!]!
-    """Whose enrolled PCs must encrypt their system drive with BitLocker. Never wider than enrollment."""
-    diskEncryption: MdmScope!
-    """Set for SELECTED_ORGANIZATIONS, empty otherwise; each one is also in MDM."""
-    diskEncryptionOrganizationIds: [String!]!
+type WindowsDiskEncryption {
+    """The organizations whose PCs in MDM must encrypt."""
+    organizationIds: [String!]!
+    """Every organization of the workspace, whether it must encrypt or not, sorted by name."""
+    organizations: [DiskEncryptionOrganization!]!
+    """PC counts of the organizations that must encrypt, by DiskEncryptionState. Null until OpenFrame reads the PCs'
+    encryption states."""
+    encrypted: Int
+    encrypting: Int
+    verifying: Int
+    pending: Int
+    failed: Int
     updatedAt: Instant
+    """The id of the user who last saved the organizations."""
     updatedBy: String
 }
 
-"""Rejected when diskEncryption is wider than enrollment, or an id is not an organization of the workspace."""
-input UpdateWindowsMdmSettingsInput {
-    enrollment: MdmScope!
-    enrollmentOrganizationIds: [String!]
-    diskEncryption: MdmScope!
-    diskEncryptionOrganizationIds: [String!]
+type DiskEncryptionOrganization {
+    organizationId: String!
+    organization: Organization
+    required: Boolean!
+    """Its PCs in MDM. Null until OpenFrame reads the PCs' MDM states."""
+    devicesInMdm: Int
+    """Its PCs whose state is ENCRYPTED. Null until OpenFrame reads the PCs' encryption states."""
+    encryptedDevices: Int
 }
 
-type WindowsMdmSettingsImpact {
-    """Enrolled or pending PCs that would turn LEAVING."""
-    leavingDevices: [Machine!]!
-    """Enrolled PCs that would no longer be required to encrypt. BitLocker stays on; OpenFrame stops checking it."""
-    encryptionNoLongerRequired: [Machine!]!
+"""Rejected when an id is not an organization of the workspace."""
+input UpdateWindowsDiskEncryptionInput {
+    organizationIds: [String!]!
+}
+
+"""The Profile failed incident a PC that refuses a profile opens. It resolves itself once the PC reports the profile
+VERIFIED."""
+type MdmProfileIncidentSettings {
+    createIncident: Boolean!
+    """Set while createIncident is true."""
+    severity: MdmIncidentSeverity
+    """Each new incident also files a ticket for the PC's organization, linked to the incident."""
+    createTicket: Boolean!
+    """The new ticket's status; null for the board's default."""
+    ticketStatus: TicketStatusDefinition
+    """Null leaves the new ticket unassigned."""
+    ticketAssignee: User
+}
+
+input MdmProfileIncidentSettingsInput {
+    createIncident: Boolean! = false
+    """Required when createIncident is true."""
+    severity: MdmIncidentSeverity
+    """true only with createIncident true."""
+    createTicket: Boolean! = false
+    """Only with createTicket true."""
+    ticketStatusId: ID
+    """Only with createTicket true."""
+    ticketAssigneeId: ID
+}
+
+enum MdmIncidentSeverity {
+    LOW
+    MEDIUM
+    HIGH
+    CRITICAL
 }
 
 enum MdmDeviceAction {
     LOCK
+    """No command reaches a locked PC: it opens the recovery key (revealRecoveryKey) to read to the person at the PC."""
     UNLOCK
     WIPE
     REMOVE_FROM_MDM
@@ -441,6 +518,9 @@ type DiskEncryption {
     recoveryKeyStored: Boolean!
     """When the agent sent the current recovery key."""
     recoveryKeyStoredAt: Instant
+    """The last revealRecoveryKey call: when and the technician's name."""
+    recoveryKeyLastViewedAt: Instant
+    recoveryKeyLastViewedBy: String
     updatedAt: Instant
 }
 
@@ -454,15 +534,14 @@ type RecoveryKey {
 enum DeviceLockState {
     """Runs the next time the PC is online."""
     LOCK_PENDING
-    """Local sign-in is off; only OpenFrame can unlock it."""
+    """The PC is on the BitLocker recovery screen and starts only with the recovery key. It turns back to its MDM
+    state when it checks in after someone typed the key."""
     LOCKED
-    """Runs when the PC is on and online."""
-    UNLOCK_PENDING
 }
 
 type DeviceLock {
     state: DeviceLockState!
-    """Shown by Windows before sign-in while the PC is locked."""
+    """Shown on the BitLocker recovery screen while the PC is locked."""
     message: String
     requestedBy: String!
     requestedAt: Instant!
@@ -490,8 +569,8 @@ type DeviceWipe {
 
 input LockWindowsDeviceInput {
     machineId: String!
-    """Optional, up to 240 characters: shown by Windows before sign-in while the PC is locked, e.g. who owns it and
-    whom to call."""
+    """Optional, up to 240 characters: shown on the BitLocker recovery screen while the PC is locked, e.g. whose laptop
+    it is and whom to call."""
     message: String
 }
 
@@ -509,7 +588,7 @@ type MdmProfile {
     payload: String!
     """The LocURIs the payload sets, in order."""
     locUris: [String!]!
-    """Whose devices get it: ALL_ORGANIZATIONS means every organization in MDM. Never OFF."""
+    """Whose devices get it."""
     scope: MdmScope!
     """Set for SELECTED_ORGANIZATIONS, empty otherwise."""
     organizationIds: [String!]!
@@ -518,26 +597,31 @@ type MdmProfile {
     verifying: Int!
     pending: Int!
     failed: Int!
+    """What happens when a PC refuses it."""
+    incidentSettings: MdmProfileIncidentSettings!
     createdAt: Instant!
     createdBy: String!
 }
 
 """The payload must be Windows SyncML with only Replace or Add items, each with a Target LocURI and Data. It may not
-set BitLocker (./Device/Vendor/MSFT/BitLocker): disk encryption is set in windowsMdmSettings. Broken XML and any other
-top-level element are rejected, and so is a name the workspace already has."""
+set BitLocker (./Device/Vendor/MSFT/BitLocker): disk encryption is the built-in profile, windowsDiskEncryption. Broken
+XML and any other top-level element are rejected, and so is a name the workspace already has."""
 input CreateMdmProfileInput {
     name: String!
     platform: MdmPlatform!
     payload: String!
-    """ALL_ORGANIZATIONS or SELECTED_ORGANIZATIONS."""
     scope: MdmScope!
     organizationIds: [String!]
+    """Null takes mdmProfileIncidentDefaults."""
+    incidentSettings: MdmProfileIncidentSettingsInput
 }
 
 input UpdateMdmProfileInput {
     id: ID!
     scope: MdmScope!
     organizationIds: [String!]
+    """Applies to new incidents; open ones keep their severity and ticket."""
+    incidentSettings: MdmProfileIncidentSettingsInput!
 }
 
 type MdmProfileDeviceStatus {
@@ -546,6 +630,8 @@ type MdmProfileDeviceStatus {
     """The device's reason when status is FAILED."""
     detail: String
     updatedAt: Instant
+    """The open Profile failed incident of this device and profile; null when there is none."""
+    openIncidentId: ID
 }
 
 type MdmProfileDeviceConnection {
@@ -568,7 +654,8 @@ enum MdmDeviceEventType {
     ENCRYPTION_FAILED
     LOCK_SENT
     LOCKED
-    UNLOCK_SENT
+    LOCK_FAILED
+    """The PC checked in after someone typed the recovery key."""
     UNLOCKED
     WIPE_SENT
     WIPED
