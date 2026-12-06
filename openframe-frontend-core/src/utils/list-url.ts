@@ -120,6 +120,7 @@ const BUILDERS: Record<string, (ids: string[], base: string) => string> = {
   market_proof: (ids, b) => `${b}/api/market-proofs?ids=${ids.join(',')}`,
   // A production problem the recording bug watch found (Bug Hunter), opening its drawer.
   bug_hunter_issue: (ids, b) => `${b}/api/bug-hunter/issues?ids=${ids.join(',')}`,
+  market_segment: (ids, b) => `${b}/api/gtm-lab/segments?ids=${ids.join(',')}`,
   // A HubSpot company: an account that asked for a feature, read live from HubSpot.
   hubspot_company: (ids, b) => `${b}/api/hubspot-companies?ids=${ids.join(',')}`,
   openframe_tenant: (ids, b) => `${b}/api/openframe-tenants?ids=${ids.join(',')}`,
