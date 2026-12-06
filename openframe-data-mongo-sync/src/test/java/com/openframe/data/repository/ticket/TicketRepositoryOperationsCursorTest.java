@@ -43,7 +43,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
-class CustomTicketRepositoryCursorTest {
+class TicketRepositoryOperationsCursorTest {
 
     private static final String ID_FIELD = "_id";
     private static final String TICKET_NUMBER = "ticketNumber";
@@ -87,11 +87,11 @@ class CustomTicketRepositoryCursorTest {
 
     @Captor private ArgumentCaptor<Query> queryCaptor;
 
-    private CustomTicketRepositoryImpl repository;
+    private TicketRepositoryOperationsImpl repository;
 
     @BeforeEach
     void setUp() {
-        repository = new CustomTicketRepositoryImpl(mongoTemplate, outboxPublisher, ticketSpec);
+        repository = new TicketRepositoryOperationsImpl(mongoTemplate, outboxPublisher, ticketSpec);
     }
 
     @Test

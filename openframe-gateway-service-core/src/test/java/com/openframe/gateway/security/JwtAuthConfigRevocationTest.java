@@ -79,6 +79,8 @@ class JwtAuthConfigRevocationTest {
         ReflectionTestUtils.setField(config, "discoveryConnectTimeout", Duration.ofSeconds(1));
         ReflectionTestUtils.setField(config, "discoveryResponseTimeout", Duration.ofSeconds(2));
         ReflectionTestUtils.setField(config, "discoveryFailureTtl", Duration.ofMinutes(1));
+        ReflectionTestUtils.setField(config, "discoveryMaxIdleTime", Duration.ofSeconds(60));
+        ReflectionTestUtils.setField(config, "discoveryMaxLifeTime", Duration.ofMinutes(5));
 
         registry = new RevokedKeyRegistry(Duration.ofHours(1));
         LoadingCache<String, ReactiveAuthenticationManager> cache = config.issuerManagersCache(

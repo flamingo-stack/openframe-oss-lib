@@ -21,7 +21,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
-class CustomTicketRepositoryStampTest {
+class TicketRepositoryOperationsStampTest {
 
     private static final Instant ACTIVITY = Instant.parse("2026-01-01T00:05:00Z");
     private static final Document KEEP_VERSION = new Document("version", 0);
@@ -31,7 +31,7 @@ class CustomTicketRepositoryStampTest {
     private final ObjectProvider<OutboxPublisher> outboxPublisher = mock(ObjectProvider.class);
     @SuppressWarnings("unchecked")
     private final ObjectProvider<TicketAggregateSpec> ticketSpec = mock(ObjectProvider.class);
-    private final CustomTicketRepositoryImpl repository = new CustomTicketRepositoryImpl(mongoTemplate, outboxPublisher,
+    private final TicketRepositoryOperationsImpl repository = new TicketRepositoryOperationsImpl(mongoTemplate, outboxPublisher,
             ticketSpec);
 
     @Test
