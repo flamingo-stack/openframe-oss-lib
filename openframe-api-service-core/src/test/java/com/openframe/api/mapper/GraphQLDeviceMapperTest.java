@@ -133,9 +133,9 @@ class GraphQLDeviceMapperTest {
 
     @Test
     @DisplayName("toDeviceFilterCriteria rejects an MDM state filter instead of ignoring it")
-    void toDeviceFilterCriteria_rejectsMdmStates() {
+    void toDeviceFilterCriteria_rejectsMdmStatuses() {
         // setup
-        DeviceFilterInput input = DeviceFilterInput.builder().mdmStates(List.of("MANAGED")).build();
+        DeviceFilterInput input = DeviceFilterInput.builder().mdmStatuses(List.of("LOCKED")).build();
 
         // execution and verifications
         assertThatThrownBy(() -> mapper.toDeviceFilterCriteria(input))
@@ -161,7 +161,7 @@ class GraphQLDeviceMapperTest {
         // setup
         DeviceFilterInput input = DeviceFilterInput.builder()
                 .statuses(List.of(DeviceStatus.ONLINE))
-                .mdmStates(List.of())
+                .mdmStatuses(List.of())
                 .diskEncryptionStates(List.of())
                 .build();
 
