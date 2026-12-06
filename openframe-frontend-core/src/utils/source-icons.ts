@@ -103,7 +103,7 @@ export const SOURCE_ICON_NAMES: Record<string, string> = {
   'design-docs': 'file-text',
   'product-features': 'puzzle-01',
   'market-proofs': 'message-quote',
-  'product-quality': 'bug',
+  'bug-hunter': 'bug',
   'openframe-tenants': 'openframe',
   'recorded-calls': 'call',
 
@@ -207,7 +207,7 @@ export const SOURCE_LABELS_BY_TABLE: Record<string, string> = {
   'design-docs': 'Design Docs',
   'product-features': 'Product Features',
   'market-proofs': 'Proofs',
-  'product-quality': 'Product quality',
+  'bug-hunter': 'Bug Hunter',
   'openframe-tenants': 'OpenFrame Tenants',
   'recorded-calls': 'Recorded calls',
 
@@ -313,7 +313,7 @@ export const DEFAULT_DOCUMENT_TYPE_TO_TABLE_ID: Record<string, string> = {
   design_doc: 'design-docs',
   product_feature: 'product-features',
   market_proof: 'market-proofs',
-  quality_issue: 'product-quality',
+  bug_hunter_issue: 'bug-hunter',
   openframe_tenant: 'openframe-tenants',
   recorded_call: 'recorded-calls',
 
