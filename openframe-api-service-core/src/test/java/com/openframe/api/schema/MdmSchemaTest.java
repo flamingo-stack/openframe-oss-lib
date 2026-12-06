@@ -192,8 +192,7 @@ class MdmSchemaTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"MANAGED", "UNENROLLED", "PENDING", "LEAVING", "REMOVED", "NOT_SUPPORTED", "OTHER_MDM",
-            "WIPED"})
+    @ValueSource(strings = {"MANAGED", "UNENROLLED", "PENDING", "NOT_SUPPORTED", "OTHER_MDM", "WIPED"})
     void mdmEnrollmentState_coversWindowsStates(String value) {
         // setup
         GraphQLEnumType state = schema.getTypeAs("MdmEnrollmentState");
@@ -206,8 +205,8 @@ class MdmSchemaTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"NOT_IN_SCOPE"})
-    void mdmEnrollmentState_hasNoOrganizationSwitch(String value) {
+    @ValueSource(strings = {"NOT_IN_SCOPE", "LEAVING", "REMOVED"})
+    void mdmEnrollmentState_hasNoSwitchAndNoManualRemoval(String value) {
         // setup
         GraphQLEnumType state = schema.getTypeAs("MdmEnrollmentState");
 
@@ -219,8 +218,8 @@ class MdmSchemaTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"ENROLLED", "PENDING", "LEAVING", "REMOVED", "NOT_SUPPORTED", "OTHER_MDM", "LOCK_PENDING",
-            "LOCKED", "WIPE_PENDING", "WIPED"})
+    @ValueSource(strings = {"ENROLLED", "PENDING", "NOT_SUPPORTED", "OTHER_MDM", "LOCK_PENDING", "LOCKED",
+            "WIPE_PENDING", "WIPED"})
     void mdmStatus_coversTheMdmColumn(String value) {
         // setup
         GraphQLEnumType status = schema.getTypeAs("MdmStatus");
@@ -308,6 +307,19 @@ class MdmSchemaTest {
     }
 
     @Test
+    void addDeviceToMdm_isGoneWithManualRemoval() {
+        // setup
+        GraphQLObjectType deviceMdm = schema.getObjectType("DeviceMdm");
+
+        // execution
+        GraphQLFieldDefinition add = schema.getMutationType().getFieldDefinition("addDeviceToMdm");
+
+        // verifications
+        assertThat(add).isNull();
+        assertThat(deviceMdm.getFieldDefinition("removedAt")).isNull();
+    }
+
+    @Test
     void lock_hasNoUnlockCommand() {
         // setup
         GraphQLEnumType lockState = schema.getTypeAs("DeviceLockState");
@@ -321,6 +333,8 @@ class MdmSchemaTest {
         assertThat(lockState.getValue("UNLOCK_PENDING")).isNull();
         assertThat(eventType.getValue("UNLOCK_SENT")).isNull();
         assertThat(eventType.getValue("LOCK_FAILED")).isNotNull();
+        assertThat(eventType.getValue("ENROLLED")).isNull();
+        assertThat(eventType.getValue("UNENROLLED")).isNull();
     }
 
     @Test
