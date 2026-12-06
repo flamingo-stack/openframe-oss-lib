@@ -7,6 +7,7 @@ import {
   TrendHistory,
   Trendline,
   trendlinePoints,
+  trendBars,
   trendTone,
   trendToneClass,
 } from '../trendline';
@@ -133,5 +134,29 @@ describe('TrendHistory', () => {
     rerender(<TrendHistory title="Fleet" columns={columns} rows={null} loadingRows={3} error="Could not be read." />);
     expect(screen.getByText('Could not be read.')).toBeInTheDocument();
     expect(screen.queryByText('Devices')).toBeNull();
+  });
+});
+
+describe('trendBars', () => {
+  // An issue seen 2, 5, 1, then once more a week later: a 1 beside a 5 is a fifth of the bar, never a ripple.
+  const bars = trendBars([0, 2, 5, 1, 0, 1, null]);
+  const heights = bars.map(b => (b ? Number(b.height.toFixed(2)) : null));
+  const bottoms = bars.flatMap(b => (b ? [b.y + b.height] : []));
+
+  it('stands every bar on zero, scaled to the highest value, one slot a value', () => {
+    expect(heights).toEqual([1, 6, 15, 3, 1, 3, null]);
+    expect(new Set(bottoms)).toEqual(new Set([16]));
+  });
+
+  it('keeps a day with none as a stub on the baseline, and draws nothing for an unknown value', () => {
+    expect(bars.map(b => b?.zero ?? null)).toEqual([true, false, false, false, true, false, null]);
+    expect(trendBars([0, 0]).map(b => b?.zero)).toEqual([true, true]);
+  });
+});
+
+describe('Trendline bars', () => {
+  it('carries the same name and change as the line', () => {
+    render(<Trendline variant="bars" values={[0, 2, 5, 1]} label="Sightings a day" change={-6} />);
+    expect(screen.getByRole('img', { name: 'Sightings a day: last 4 values, −6' })).toBeInTheDocument();
   });
 });
