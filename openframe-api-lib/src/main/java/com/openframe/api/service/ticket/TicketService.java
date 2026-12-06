@@ -490,7 +490,6 @@ public class TicketService {
         log.info("Archiving resolved tickets by: {}, filter: {}", principal.getDisplayName(), filter);
 
         List<String> archivedIds = ticketLifecycleService.archiveResolvedTickets(principal, filter);
-        listeners.forEach(listener -> listener.onTicketsArchived(archivedIds, principal));
         log.info("Archived {} resolved tickets", archivedIds.size());
         return archivedIds.size();
     }
