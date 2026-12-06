@@ -62,6 +62,8 @@ pub struct OpenFrameClientUpdateService {
     update_handler_service: UpdateHandlerService,
     /// Set from the update request until the updater is done with this process
     update_in_progress: Arc<AtomicBool>,
+    #[cfg(test)]
+    running_client_trusted: bool,
 }
 
 impl OpenFrameClientUpdateService {
@@ -86,7 +88,16 @@ impl OpenFrameClientUpdateService {
             package_upgrades,
             update_handler_service,
             update_in_progress: Arc::new(AtomicBool::new(false)),
+            #[cfg(test)]
+            running_client_trusted: false,
         }
+    }
+
+    /// Tests have no Flamingo-signed binary to stand for the running client.
+    #[cfg(all(test, any(target_os = "macos", windows)))]
+    pub(crate) fn trusting_the_running_client(mut self) -> Self {
+        self.running_client_trusted = true;
+        self
     }
 
     /// Takes the update slot and parks new tool operations, unless another update, a tool or a package upgrade holds them
@@ -276,7 +287,7 @@ impl OpenFrameClientUpdateService {
         // 2. Download and extract binary using GithubDownloadService
         let binary_bytes = match self
             .github_download_service
-            .download_and_extract(download_config)
+            .download_unchecked(download_config)
             .await
         {
             Ok(bytes) => bytes,
@@ -309,6 +320,12 @@ impl OpenFrameClientUpdateService {
         };
 
         info!("Update binary staged: {}", staged_path.display());
+
+        if let Err(e) = self.require_signed_update(&staged_path, &current_exe).await {
+            error!("Staged binary rejected: {:#}", e);
+            Self::remove_staged_binary(&staged_path, "the signature check");
+            return Err(e);
+        }
 
         // Refused before the service stops, so a wrong build costs no restart; the delivery engine re-runs a failed update
         if let Err(e) = Self::verify_staged_version(&staged_path, expected_version).await {
@@ -483,6 +500,34 @@ impl OpenFrameClientUpdateService {
             .await
             .context("Failed to write staged binary")?;
         Ok(binary_path)
+    }
+
+    /// A refusal stands only when the running client passes the same check. When it fails too, this host
+    /// cannot verify our signatures, and refusing would end every later update here.
+    async fn require_signed_update(&self, staged_path: &Path, running_client: &Path) -> Result<()> {
+        let downloads = &self.github_download_service;
+        let Err(refused) = downloads
+            .require_signed(staged_path, None, "the staged client update")
+            .await
+        else {
+            return Ok(());
+        };
+        if self.running_client_signed(running_client).await {
+            return Err(refused);
+        }
+        error!("The running client fails the same signature check, so this host cannot verify signatures; installing the update: {refused:#}");
+        Ok(())
+    }
+
+    async fn running_client_signed(&self, running_client: &Path) -> bool {
+        #[cfg(test)]
+        if self.running_client_trusted {
+            return true;
+        }
+        self.github_download_service
+            .require_signed(running_client, None, "the running client")
+            .await
+            .is_ok()
     }
 
     fn remove_staged_binary(staged_path: &Path, after: &str) {

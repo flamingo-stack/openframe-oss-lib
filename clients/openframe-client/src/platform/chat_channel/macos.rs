@@ -15,8 +15,7 @@ use security_framework::os::macos::code_signing::{
 use tokio::io::AsyncWriteExt;
 use tokio::net::{UnixListener, UnixStream};
 
-// Developer ID markers too: the team OU alone also matches the team's Apple Development certificates.
-const CHAT_REQUIREMENT: &str = r#"identifier "com.openframe.chat" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] and certificate leaf[field.1.2.840.113635.100.6.1.13] and certificate leaf[subject.OU] = "F7LDSU8JPJ""#;
+use crate::platform::code_signature::FLAMINGO_DEVELOPER_ID;
 
 /// `sessionHasGraphicAccess` of Security/AuthSession.h.
 const SESSION_HAS_GRAPHIC_ACCESS: u32 = 0x10;
@@ -148,7 +147,7 @@ impl Caller {
         _installed_chat: impl Future<Output = Result<PathBuf>>,
     ) -> Result<()> {
         let token = self.token;
-        tokio::task::spawn_blocking(move || check_signature(token, CHAT_REQUIREMENT))
+        tokio::task::spawn_blocking(move || check_signature(token, &chat_requirement()))
             .await
             .context("its signature check did not finish")?
     }
@@ -158,6 +157,10 @@ impl fmt::Display for Caller {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "pid {}", unsafe { audit_token_to_pid(self.token) })
     }
+}
+
+fn chat_requirement() -> String {
+    format!(r#"identifier "com.openframe.chat" and {FLAMINGO_DEVELOPER_ID}"#)
 }
 
 fn has_graphic_access(attributes: u32) -> bool {

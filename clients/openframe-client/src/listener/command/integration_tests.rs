@@ -326,7 +326,8 @@ impl Agent {
         );
         OpenFrameClientUpdateService::new(
             client_info,
-            GithubDownloadService::new(reqwest::Client::new(), DmgExtractor::new()),
+            GithubDownloadService::new(reqwest::Client::new(), DmgExtractor::new())
+                .without_signature_check(),
             update_state,
             last_known_good,
             self.tool_run_manager.clone(),
@@ -341,9 +342,16 @@ impl Agent {
     }
 
     fn tool_update_service(&self) -> ToolAgentUpdateService {
+        self.tool_update_service_with(
+            GithubDownloadService::new(reqwest::Client::new(), DmgExtractor::new())
+                .without_signature_check(),
+        )
+    }
+
+    fn tool_update_service_with(&self, downloads: GithubDownloadService) -> ToolAgentUpdateService {
         let initial = InitialConfigurationService::new(self.directories.clone()).unwrap();
         ToolAgentUpdateService::new(
-            GithubDownloadService::new(reqwest::Client::new(), DmgExtractor::new()),
+            downloads,
             InstalledToolsService::new(self.directories.clone()).unwrap(),
             ToolKillService::new(),
             self.tool_run_manager.clone(),
@@ -355,6 +363,16 @@ impl Agent {
     }
 
     fn tool_installation_service(&self) -> ToolInstallationService {
+        self.tool_installation_service_with(
+            GithubDownloadService::new(reqwest::Client::new(), DmgExtractor::new())
+                .without_signature_check(),
+        )
+    }
+
+    fn tool_installation_service_with(
+        &self,
+        downloads: GithubDownloadService,
+    ) -> ToolInstallationService {
         let initial = InitialConfigurationService::new(self.directories.clone()).unwrap();
         let resolver = ToolCommandParamsResolver::new(
             self.directories.clone(),
@@ -364,7 +382,7 @@ impl Agent {
         let installed_tools = InstalledToolsService::new(self.directories.clone()).unwrap();
         let connections = ToolConnectionService::new(self.directories.clone()).unwrap();
         ToolInstallationService::new(
-            GithubDownloadService::new(reqwest::Client::new(), DmgExtractor::new()),
+            downloads,
             ToolApiClient::new(
                 reqwest::Client::new(),
                 "http://127.0.0.1:9".into(),
@@ -1810,6 +1828,142 @@ async fn a_reinstall_below_the_minimum_os_is_done_not_supported_and_keeps_the_to
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 #[tokio::test]
+async fn an_unsigned_reinstall_is_refused_before_the_installed_tool_is_removed() {
+    const TOOL: &str = "it-unsigned-reinstall";
+    let Some((mut agent, _gate)) = Agent::start().await else {
+        return;
+    };
+    agent
+        .install_tool(installed_tool(
+            TOOL,
+            "1.0.0",
+            ToolRecordState::Installed,
+            Vec::new(),
+        ))
+        .await;
+    let binary = agent.directories.get_tool_executable_path(TOOL, None);
+    std::fs::write(&binary, b"old agent").unwrap();
+    let (file_name, archive) = release_archive(&[(agent_file_name(), &agent_bytes())]);
+    let release = crate::test_support::mock_server_with_body(&[200], archive).await;
+
+    let checking = GithubDownloadService::new(reqwest::Client::new(), DmgExtractor::new());
+    let handler = ToolInstallationHandler::new(
+        agent.tool_installation_service_with(checking),
+        ToolOps::default(),
+        agent.tool_run_manager.client_update_pending(),
+    );
+    agent.launch_command(handler).await;
+    agent
+        .send_to(
+            ToolInstallationHandler::subject(MACHINE),
+            json!({
+                "delivery": {"type": "TOOL_INSTALLATION", "targetId": TOOL, "dispatchId": "i1", "sequence": 1},
+                "toolAgentId": TOOL,
+                "toolId": "it-unsigned-reinstall-server",
+                "toolType": "",
+                "version": "2.0.0",
+                "reinstall": true,
+                "downloadConfigurations": [{
+                    "os": CURRENT_OS,
+                    "fileName": file_name,
+                    "agentFileName": agent_file_name(),
+                    "link": format!("{}/{file_name}", release.url),
+                    "installationType": "STANDARD",
+                }],
+                "runCommandArgs": [],
+            }),
+        )
+        .await;
+
+    agent.expect("i1", DeliveryResult::Acked).await;
+    let failed = agent.expect("i1", DeliveryResult::Failed).await;
+    assert!(
+        failed
+            .error
+            .as_deref()
+            .unwrap()
+            .contains("failed the Flamingo signature check"),
+        "{failed:?}"
+    );
+    assert_eq!(std::fs::read(&binary).unwrap(), b"old agent");
+    let recorded = agent.recorded_tool(TOOL).await;
+    assert_eq!(recorded.version, "1.0.0");
+    assert_eq!(recorded.state, ToolRecordState::Installed);
+}
+
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[tokio::test]
+async fn a_reinstall_whose_executable_asset_fails_to_download_keeps_the_installed_tool() {
+    const TOOL: &str = "it-reinstall-asset";
+    let Some((mut agent, _gate)) = Agent::start().await else {
+        return;
+    };
+    agent
+        .install_tool_with_asset(
+            TOOL,
+            Installation::Standard {
+                executable_path: None,
+            },
+        )
+        .await;
+    let binary = agent.directories.get_tool_executable_path(TOOL, None);
+    std::fs::write(&binary, b"old agent").unwrap();
+    let (file_name, archive) = release_archive(&[(agent_file_name(), &agent_bytes())]);
+    let release = crate::test_support::mock_server_with_body(&[200], archive).await;
+    let unreachable_asset = crate::test_support::mock_server(&[404]).await;
+
+    let handler = ToolInstallationHandler::new(
+        agent.tool_installation_service(),
+        ToolOps::default(),
+        agent.tool_run_manager.client_update_pending(),
+    );
+    agent.launch_command(handler).await;
+    agent
+        .send_to(
+            ToolInstallationHandler::subject(MACHINE),
+            json!({
+                "delivery": {"type": "TOOL_INSTALLATION", "targetId": TOOL, "dispatchId": "i1", "sequence": 1},
+                "toolAgentId": TOOL,
+                "toolId": "it-reinstall-asset-server",
+                "toolType": "",
+                "version": "2.0.0",
+                "reinstall": true,
+                "downloadConfigurations": [{
+                    "os": CURRENT_OS,
+                    "fileName": file_name,
+                    "agentFileName": agent_file_name(),
+                    "link": format!("{}/{file_name}", release.url),
+                    "installationType": "STANDARD",
+                }],
+                "assets": [{
+                    "id": ASSET,
+                    "localFilenameConfiguration": [{"filename": ASSET, "os": CURRENT_OS}],
+                    "source": "GITHUB",
+                    "executable": true,
+                    "version": "2.0.0",
+                    "downloadConfigurations": [{
+                        "os": CURRENT_OS,
+                        "fileName": file_name,
+                        "assetFileName": ASSET,
+                        "link": format!("{}/{file_name}", unreachable_asset.url),
+                    }],
+                }],
+                "runCommandArgs": [],
+            }),
+        )
+        .await;
+
+    agent.expect("i1", DeliveryResult::Acked).await;
+    agent.expect("i1", DeliveryResult::Failed).await;
+    assert_eq!(std::fs::read(&binary).unwrap(), b"old agent");
+    assert_eq!(std::fs::read(agent.asset_path(TOOL)).unwrap(), b"old asset");
+    let recorded = agent.recorded_tool(TOOL).await;
+    assert_eq!(recorded.version, "1.0.0");
+    assert_eq!(recorded.state, ToolRecordState::Installed);
+}
+
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[tokio::test]
 async fn an_update_below_the_minimum_os_is_done_not_supported_and_keeps_the_version() {
     const TOOL: &str = "it-min-os-update";
     let Some((mut agent, _gate)) = Agent::start().await else {
@@ -2103,8 +2257,13 @@ fn release_archive(entries: &[(&str, &[u8])]) -> (&'static str, Vec<u8>) {
 
 impl Agent {
     async fn launch_tool_updates(&mut self) {
+        let service = self.tool_update_service();
+        self.launch_tool_updates_with(service).await;
+    }
+
+    async fn launch_tool_updates_with(&mut self, service: ToolAgentUpdateService) {
         let handler = ToolUpdateHandler::new(
-            self.tool_update_service(),
+            service,
             ToolOps::default(),
             self.tool_run_manager.client_update_pending(),
         );
@@ -2143,6 +2302,26 @@ async fn a_failed_download_leaves_the_running_tool_untouched(
     release: crate::test_support::MockServer,
     file_name: &str,
 ) {
+    a_refused_download_leaves_the_running_tool_untouched(
+        tool_agent_id,
+        installation,
+        target_file_name,
+        release,
+        file_name,
+        GithubDownloadService::new(reqwest::Client::new(), DmgExtractor::new())
+            .without_signature_check(),
+    )
+    .await;
+}
+
+async fn a_refused_download_leaves_the_running_tool_untouched(
+    tool_agent_id: &str,
+    installation: Installation,
+    target_file_name: &str,
+    release: crate::test_support::MockServer,
+    file_name: &str,
+    downloads: GithubDownloadService,
+) {
     let Some((mut agent, _gate)) = Agent::start().await else {
         return;
     };
@@ -2166,7 +2345,8 @@ async fn a_failed_download_leaves_the_running_tool_untouched(
         .await;
     let mut exited = run_tool_process(&executable);
     let running_image = std::fs::read(&executable).unwrap();
-    agent.launch_tool_updates().await;
+    let service = agent.tool_update_service_with(downloads);
+    agent.launch_tool_updates_with(service).await;
 
     agent
         .send_tool_update(
@@ -2266,6 +2446,23 @@ async fn an_unreachable_app_bundle_download_leaves_the_running_bundle_untouched(
     .await;
 }
 
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn a_corrupt_app_bundle_archive_leaves_the_running_bundle_untouched() {
+    const BUNDLE_EXECUTABLE: &str = "Test.app/Contents/MacOS/test";
+    a_failed_download_leaves_the_running_tool_untouched(
+        "it-corrupt-bundle",
+        Installation::Service {
+            service_name: "it-no-such-service".into(),
+            executable_path: Some(BUNDLE_EXECUTABLE.into()),
+        },
+        BUNDLE_EXECUTABLE,
+        crate::test_support::mock_server_with_body(&[200], agent_bytes()).await,
+        "release.tar.gz",
+    )
+    .await;
+}
+
 #[tokio::test]
 async fn an_update_stops_the_running_tool_and_replaces_its_binary() {
     const TOOL: &str = "it-replaced-tool";
@@ -2310,6 +2507,59 @@ async fn an_update_stops_the_running_tool_and_replaces_its_binary() {
     assert_eq!(std::fs::read(&executable).unwrap(), new_agent);
     assert!(!executable.with_extension("backup").exists());
     assert_eq!(agent.recorded_version(TOOL).await, "2.0.0");
+    assert_eq!(release.requests().len(), 1);
+}
+
+#[cfg(any(target_os = "macos", windows))]
+#[tokio::test]
+async fn an_unsigned_update_is_refused_and_the_tool_keeps_running() {
+    const TOOL: &str = "it-unsigned-tool";
+    let Some((mut agent, _gate)) = Agent::start().await else {
+        return;
+    };
+    agent
+        .install_tool(installed_tool(
+            TOOL,
+            "1.0.0",
+            ToolRecordState::Installed,
+            Vec::new(),
+        ))
+        .await;
+    let executable = agent.directories.get_tool_executable_path(TOOL, None);
+    let mut exited = run_tool_process(&executable);
+    let running = std::fs::read(&executable).unwrap();
+    let (file_name, archive) = release_archive(&[(agent_file_name(), &agent_bytes())]);
+    let release = crate::test_support::mock_server_with_body(&[200], archive).await;
+    let checking = GithubDownloadService::new(reqwest::Client::new(), DmgExtractor::new());
+    let service = agent.tool_update_service_with(checking);
+    agent.launch_tool_updates_with(service).await;
+
+    agent
+        .send_tool_update(
+            TOOL,
+            json!({
+                "os": CURRENT_OS,
+                "fileName": file_name,
+                "agentFileName": agent_file_name(),
+                "link": format!("{}/{file_name}", release.url),
+                "installationType": "STANDARD",
+            }),
+        )
+        .await;
+
+    agent.expect("u1", DeliveryResult::Acked).await;
+    let failed = agent.expect("u1", DeliveryResult::Failed).await;
+    assert!(
+        failed
+            .error
+            .as_deref()
+            .unwrap()
+            .contains("failed the Flamingo signature check"),
+        "{failed:?}"
+    );
+    assert!(exited.try_recv().is_err(), "the running tool was stopped");
+    assert_eq!(std::fs::read(&executable).unwrap(), running);
+    assert_eq!(agent.recorded_version(TOOL).await, "1.0.0");
     assert_eq!(release.requests().len(), 1);
 }
 
@@ -2516,6 +2766,89 @@ async fn an_asset_only_update_stops_the_running_tool_and_replaces_the_asset() {
     assert_eq!(agent.recorded_asset_version(TOOL).await, "2.0.0");
     assert_eq!(agent.recorded_version(TOOL).await, "1.0.0");
     assert_eq!(release.requests().len(), 1);
+}
+
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[tokio::test]
+async fn an_unsigned_executable_asset_is_refused_and_the_old_asset_stays() {
+    const TOOL: &str = "it-unsigned-asset";
+    let Some((mut agent, _gate)) = Agent::start().await else {
+        return;
+    };
+    agent
+        .install_tool_with_asset(
+            TOOL,
+            Installation::Standard {
+                executable_path: None,
+            },
+        )
+        .await;
+    let mut exited = run_tool_process(&agent.directories.get_tool_executable_path(TOOL, None));
+    let (file_name, archive) = release_archive(&[(ASSET, &agent_bytes())]);
+    let release = crate::test_support::mock_server_with_body(&[200], archive).await;
+    let checking = GithubDownloadService::new(reqwest::Client::new(), DmgExtractor::new());
+    let service = agent.tool_update_service_with(checking);
+    agent.launch_tool_updates_with(service).await;
+
+    agent
+        .send_asset_update(TOOL, None, format!("{}/{file_name}", release.url))
+        .await;
+
+    agent.expect("u1", DeliveryResult::Acked).await;
+    let failed = agent.expect("u1", DeliveryResult::Failed).await;
+    assert!(
+        failed
+            .error
+            .as_deref()
+            .unwrap()
+            .contains("failed the Flamingo signature check"),
+        "{failed:?}"
+    );
+    assert!(exited.try_recv().is_err(), "the running tool was stopped");
+    assert_eq!(std::fs::read(agent.asset_path(TOOL)).unwrap(), b"old asset");
+    assert_eq!(agent.recorded_asset_version(TOOL).await, "1.0.0");
+}
+
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn a_bundle_archive_carrying_more_than_the_bundle_leaves_the_running_bundle_untouched() {
+    const BUNDLE_EXECUTABLE: &str = "Test.app/Contents/MacOS/test";
+    let (file_name, archive) = release_archive(&[
+        (BUNDLE_EXECUTABLE, &agent_bytes()),
+        ("Other.app/Contents/MacOS/other", &agent_bytes()),
+    ]);
+    a_refused_download_leaves_the_running_tool_untouched(
+        "it-bundle-with-extra",
+        Installation::Service {
+            service_name: "it-no-such-service".into(),
+            executable_path: Some(BUNDLE_EXECUTABLE.into()),
+        },
+        BUNDLE_EXECUTABLE,
+        crate::test_support::mock_server_with_body(&[200], archive).await,
+        file_name,
+        GithubDownloadService::new(reqwest::Client::new(), DmgExtractor::new())
+            .without_signature_check(),
+    )
+    .await;
+}
+
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn an_unsigned_app_bundle_update_leaves_the_running_bundle_untouched() {
+    const BUNDLE_EXECUTABLE: &str = "Test.app/Contents/MacOS/test";
+    let (file_name, archive) = release_archive(&[(BUNDLE_EXECUTABLE, &agent_bytes())]);
+    a_refused_download_leaves_the_running_tool_untouched(
+        "it-unsigned-bundle",
+        Installation::Service {
+            service_name: "it-no-such-service".into(),
+            executable_path: Some(BUNDLE_EXECUTABLE.into()),
+        },
+        BUNDLE_EXECUTABLE,
+        crate::test_support::mock_server_with_body(&[200], archive).await,
+        file_name,
+        GithubDownloadService::new(reqwest::Client::new(), DmgExtractor::new()),
+    )
+    .await;
 }
 
 #[tokio::test]
