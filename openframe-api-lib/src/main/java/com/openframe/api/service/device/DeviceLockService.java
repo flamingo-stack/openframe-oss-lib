@@ -68,14 +68,14 @@ public class DeviceLockService {
         if (isBlank(message)) {
             return null;
         }
-        String oneLine = message.strip();
-        if (oneLine.length() > MAX_MESSAGE_LENGTH) {
+        String text = message.replace("\r\n", "\n").strip();
+        if (text.codePointCount(0, text.length()) > MAX_MESSAGE_LENGTH) {
             throw new BadRequestException("The message can have up to " + MAX_MESSAGE_LENGTH + " characters");
         }
-        if (oneLine.chars().anyMatch(Character::isISOControl)) {
-            throw new BadRequestException("The message must be one line without control characters");
+        if (text.chars().anyMatch(c -> c != '\n' && Character.isISOControl(c))) {
+            throw new BadRequestException("The message can't have control characters other than line breaks");
         }
-        return oneLine;
+        return text;
     }
 
     private static DeviceLock pendingLock(String message, String requestedBy) {

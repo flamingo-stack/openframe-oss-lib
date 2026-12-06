@@ -554,8 +554,8 @@ type DeviceWipe {
 
 input LockWindowsDeviceInput {
     machineId: String!
-    """Optional, up to 240 characters: shown on the BitLocker recovery screen while the PC is locked, e.g. whose laptop
-    it is and whom to call."""
+    """Optional, up to 240 characters, line breaks included (each counts as one): shown on the BitLocker recovery
+    screen while the PC is locked, e.g. whose laptop it is and whom to call. No other control characters."""
     message: String
 }
 

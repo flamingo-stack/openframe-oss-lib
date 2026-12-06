@@ -73,6 +73,7 @@ public class CustomMachineRepositoryImpl implements CustomMachineRepository {
     private static final String LOCK_REQUEST_ID_FIELD = "lock.requestId";
     private static final String LOCK_STATE_FIELD = "lock.state";
     private static final String LOCK_REQUESTED_AT_FIELD = "lock.requestedAt";
+    private static final String LOCK_LOCKED_AT_FIELD = "lock.lockedAt";
     private static final String WIPE_FIELD = "wipe";
     private static final String WIPE_REQUEST_ID_FIELD = "wipe.requestId";
     private static final String WIPE_STATE_FIELD = "wipe.state";
@@ -998,6 +999,34 @@ public class CustomMachineRepositoryImpl implements CustomMachineRepository {
                 .and(LOCK_STATE_FIELD).is(DeviceLockState.LOCK_PENDING);
         Update update = new Update().set(LOCK_FIELD, previousLock).set(UPDATED_AT_FIELD, Instant.now());
         mongoTemplate.updateFirst(new Query(stillThisRequest), update, Machine.class);
+    }
+
+    @Override
+    public Optional<Machine> completeLock(String tenantId, String machineId, Instant lockedAt, Instant requestedUntil) {
+        Criteria pending = Criteria.where(LOCK_REQUESTED_AT_FIELD).lte(requestedUntil)
+                .and(LOCK_STATE_FIELD).is(DeviceLockState.LOCK_PENDING);
+        Criteria alreadyCompleted = Criteria.where(LOCK_STATE_FIELD).is(DeviceLockState.LOCKED)
+                .and(LOCK_LOCKED_AT_FIELD).is(lockedAt);
+        Update update = new Update()
+                .set(LOCK_STATE_FIELD, DeviceLockState.LOCKED)
+                .set(LOCK_LOCKED_AT_FIELD, lockedAt);
+        return finishLock(tenantId, machineId, new Criteria().orOperator(pending, alreadyCompleted), update);
+    }
+
+    @Override
+    public Optional<Machine> clearLock(String tenantId, String machineId, Collection<DeviceLockState> states,
+                                       Instant requestedUntil) {
+        Criteria lock = Criteria.where(LOCK_REQUESTED_AT_FIELD).lte(requestedUntil)
+                .and(LOCK_STATE_FIELD).in(states);
+        return finishLock(tenantId, machineId, lock, new Update().unset(LOCK_FIELD));
+    }
+
+    private Optional<Machine> finishLock(String tenantId, String machineId, Criteria lock, Update update) {
+        Criteria machine = Criteria.where(TENANT_ID_FIELD).is(tenantId).and(MACHINE_ID_FIELD).is(machineId);
+        Query query = new Query(new Criteria().andOperator(machine, lock));
+        update.set(UPDATED_AT_FIELD, Instant.now());
+        FindAndModifyOptions returnNew = FindAndModifyOptions.options().returnNew(true);
+        return Optional.ofNullable(mongoTemplate.findAndModify(query, update, returnNew, Machine.class));
     }
 
     @Override

@@ -147,8 +147,64 @@ class DeviceLockServiceTest {
         verifyNoInteractions(machineRepository, fleetMdmClientProvider);
     }
 
+    @Test
+    void lockWindowsDevice_messageOnTwoLines_keepsTheLineBreak() {
+        // setup
+        String twoLines = "This laptop belongs to Northwind Logistics.\nIf you found it, please call +1 555 0142.";
+        givenDeviceOnHost(windowsMachine(DeviceStatus.MANAGED));
+        givenFleet();
+
+        // execution
+        Machine result = service.lockWindowsDevice(MACHINE_ID, twoLines, USER_ID);
+
+        // verifications
+        verify(fleet).lockHost(HOST_ID, twoLines);
+        assertThat(result.getLock().getMessage()).isEqualTo(twoLines);
+    }
+
+    @Test
+    void lockWindowsDevice_windowsLineBreak_sentAsOne() {
+        // setup
+        givenDeviceOnHost(windowsMachine(DeviceStatus.MANAGED));
+        givenFleet();
+
+        // execution
+        service.lockWindowsDevice(MACHINE_ID, "Northwind Logistics\r\nCall +1 555 0142\r\n", USER_ID);
+
+        // verifications
+        verify(fleet).lockHost(HOST_ID, "Northwind Logistics\nCall +1 555 0142");
+    }
+
+    @Test
+    void lockWindowsDevice_longestMessageWithLineBreaks_eachCountedAsOne() {
+        // setup
+        String longest = "x\r\n".repeat(DeviceLockService.MAX_MESSAGE_LENGTH / 2 - 1) + "xy";
+        givenDeviceOnHost(windowsMachine(DeviceStatus.MANAGED));
+        givenFleet();
+
+        // execution
+        service.lockWindowsDevice(MACHINE_ID, longest, USER_ID);
+
+        // verifications
+        verify(fleet).lockHost(HOST_ID, longest.replace("\r\n", "\n"));
+    }
+
+    @Test
+    void lockWindowsDevice_messageWithCharactersOutsideTheBasicPlane_countedAsCharacters() {
+        // setup
+        String emoji = "\uD83D\uDD12".repeat(DeviceLockService.MAX_MESSAGE_LENGTH);
+        givenDeviceOnHost(windowsMachine(DeviceStatus.MANAGED));
+        givenFleet();
+
+        // execution
+        service.lockWindowsDevice(MACHINE_ID, emoji, USER_ID);
+
+        // verifications
+        verify(fleet).lockHost(HOST_ID, emoji);
+    }
+
     @ParameterizedTest
-    @ValueSource(strings = {"Call us\nat +1 555 0142", "Call us\tnow", "bell\u0007"})
+    @ValueSource(strings = {"Call us\tnow", "bell\u0007", "Call us\rnow"})
     void lockWindowsDevice_messageWithControlCharacters_refusedWithoutWritingOrCallingFleet(String message) {
         // setup
         when(deviceService.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(windowsMachine(DeviceStatus.MANAGED)));
