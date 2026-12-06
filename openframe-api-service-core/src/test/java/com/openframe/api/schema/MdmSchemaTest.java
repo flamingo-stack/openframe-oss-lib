@@ -45,8 +45,6 @@ class MdmSchemaTest {
                 MAC_OS
             }
             type Organization { organizationId: String! }
-            type User { id: ID! }
-            type TicketStatusDefinition { id: ID! }
             type Machine {
                 machineId: String!
                 osType: OsType!
@@ -378,21 +376,21 @@ class MdmSchemaTest {
     }
 
     @Test
-    void mdmProfileIncidentSettings_newProfileTakesTheDefaultsAnUpdateSetsThem() {
+    void mdmProfileIncidentRule_optionalOnCreateAndUpdate() {
         // setup
         GraphQLInputObjectType create = schema.getTypeAs("CreateMdmProfileInput");
         GraphQLInputObjectType update = schema.getTypeAs("UpdateMdmProfileInput");
         GraphQLObjectType profile = schema.getObjectType("MdmProfile");
 
         // execution
-        String onCreate = GraphQLTypeUtil.simplePrint(create.getField("incidentSettings").getType());
-        String onUpdate = GraphQLTypeUtil.simplePrint(update.getField("incidentSettings").getType());
-        String onProfile = GraphQLTypeUtil.simplePrint(profile.getFieldDefinition("incidentSettings").getType());
+        String onCreate = GraphQLTypeUtil.simplePrint(create.getField("incidentRule").getType());
+        String onUpdate = GraphQLTypeUtil.simplePrint(update.getField("incidentRule").getType());
+        String onProfile = GraphQLTypeUtil.simplePrint(profile.getFieldDefinition("incidentRule").getType());
 
         // verifications
-        assertThat(onCreate).isEqualTo("MdmProfileIncidentSettingsInput");
-        assertThat(onUpdate).isEqualTo("MdmProfileIncidentSettingsInput!");
-        assertThat(onProfile).isEqualTo("MdmProfileIncidentSettings!");
+        assertThat(onCreate).isEqualTo("MdmProfileIncidentRuleInput");
+        assertThat(onUpdate).isEqualTo("MdmProfileIncidentRuleInput");
+        assertThat(onProfile).isEqualTo("MdmProfileIncidentRule!");
     }
 
     @Test
@@ -401,13 +399,27 @@ class MdmSchemaTest {
         GraphQLFieldDefinition mutation = schema.getMutationType().getFieldDefinition("updateMdmProfileIncidentDefaults");
 
         // execution
-        Object applyToExisting = mutation.getArgument("applyToExistingProfiles").getArgumentDefaultValue().getValue();
+        Object applyToExisting = mutation.getArgument("applyToExisting").getArgumentDefaultValue().getValue();
         String type = GraphQLTypeUtil.simplePrint(mutation.getType());
 
         // verifications
-        assertThat(type).isEqualTo("MdmProfileIncidentSettings!");
+        assertThat(type).isEqualTo("MdmProfileIncidentRule!");
         assertThat(applyToExisting).isInstanceOf(BooleanValue.class);
         assertThat(((BooleanValue) applyToExisting).isValue()).isFalse();
+    }
+
+    @Test
+    void retryMdmProfile_sendsTheProfileAgainToOnePc() {
+        // setup
+        GraphQLFieldDefinition mutation = schema.getMutationType().getFieldDefinition("retryMdmProfile");
+
+        // execution
+        String type = GraphQLTypeUtil.simplePrint(mutation.getType());
+
+        // verifications
+        assertThat(type).isEqualTo("MdmProfileDeviceStatus!");
+        assertThat(GraphQLTypeUtil.simplePrint(mutation.getArgument("profileId").getType())).isEqualTo("ID!");
+        assertThat(GraphQLTypeUtil.simplePrint(mutation.getArgument("machineId").getType())).isEqualTo("String!");
     }
 
     @Test

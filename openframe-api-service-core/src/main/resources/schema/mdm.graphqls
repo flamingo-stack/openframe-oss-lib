@@ -28,7 +28,8 @@ extend type Query {
     mdmCustomCommands(platform: MdmPlatform): [MdmCustomCommand!]!
 
     """The built-in Disk encryption profile: which organizations' PCs in MDM must encrypt their system drive with
-    BitLocker, and how far they are. Its PCs are machines filtered by diskEncryptionStates."""
+    BitLocker, and how far they are. Its PCs will be machines filtered by diskEncryptionStates; that filter is not
+    available yet."""
     windowsDiskEncryption: WindowsDiskEncryption!
 
     """Configuration profiles, sorted by name. Windows only for now. The built-in Disk encryption profile is not one of
@@ -36,7 +37,7 @@ extend type Query {
     mdmProfiles(platform: MdmPlatform): [MdmProfile!]!
 
     """What a new profile does when a PC refuses it, until the profile changes it."""
-    mdmProfileIncidentDefaults: MdmProfileIncidentSettings!
+    mdmProfileIncidentDefaults: MdmProfileIncidentRule!
 
     mdmProfile(id: ID!): MdmProfile
 
@@ -107,10 +108,15 @@ extend type Mutation {
     profile and add a new one."""
     updateMdmProfile(input: UpdateMdmProfileInput!): MdmProfile!
 
-    """Sets what new profiles do when a PC refuses them. applyToExistingProfiles also sets it on every profile there is
-    now. Open incidents keep their severity and ticket. The built-in Disk encryption profile keeps its own incident."""
-    updateMdmProfileIncidentDefaults(input: MdmProfileIncidentSettingsInput!,
-        applyToExistingProfiles: Boolean! = false): MdmProfileIncidentSettings!
+    """Sends the profile again to one assigned PC whose previous attempt failed."""
+    retryMdmProfile(profileId: ID!, machineId: String!): MdmProfileDeviceStatus!
+
+    """Sets what new profiles do when a PC refuses them. applyToExisting also sets it on every profile there is now.
+    Open incidents keep their severity and ticket. The built-in Disk encryption profile keeps its own incident."""
+    updateMdmProfileIncidentDefaults(
+        input: MdmProfileIncidentRuleInput!
+        applyToExisting: Boolean = false
+    ): MdmProfileIncidentRule!
 
     """Takes the profile off every device it went to. Windows removes what it added; some settings keep their last
     value."""
@@ -124,7 +130,7 @@ extend type Mutation {
 
 extend type Machine {
     """Null for a device MDM has never managed, except Windows PCs, which always have it: their state says why one is
-    not managed."""
+    not managed. The MDM column shows a device without it as Not supported."""
     mdm: DeviceMdm
 }
 
@@ -136,7 +142,8 @@ extend type DeviceFilters {
 }
 
 extend input DeviceFilterInput {
-    """Only devices whose mdm.status is one of these. Not available yet: a non-empty list is rejected."""
+    """Only devices whose mdm.status is one of these; NOT_SUPPORTED also matches devices without mdm. Not available
+    yet: a non-empty list is rejected."""
     mdmStatuses: [MdmStatus!]
     """Only devices whose mdm.diskEncryption.state is one of these. Not available yet: a non-empty list is rejected."""
     diskEncryptionStates: [DiskEncryptionState!]
@@ -309,7 +316,7 @@ type DeviceMdmProfile {
     detail: String
     updatedAt: Instant
     """The open Profile failed incident of this device and profile; null when there is none."""
-    openIncidentId: ID
+    incidentId: ID
 }
 
 enum MdmPredefinedCommand {
@@ -452,31 +459,26 @@ input UpdateWindowsDiskEncryptionInput {
 
 """The Profile failed incident a PC that refuses a profile opens. It resolves itself once the PC reports the profile
 VERIFIED."""
-type MdmProfileIncidentSettings {
+type MdmProfileIncidentRule {
     createIncident: Boolean!
-    """Set while createIncident is true."""
-    severity: MdmIncidentSeverity
+    severity: MdmProfileSeverity!
     """Each new incident also files a ticket for the PC's organization, linked to the incident."""
     createTicket: Boolean!
-    """The new ticket's status; null for the board's default."""
-    ticketStatus: TicketStatusDefinition
-    """Null leaves the new ticket unassigned."""
-    ticketAssignee: User
-}
-
-input MdmProfileIncidentSettingsInput {
-    createIncident: Boolean! = false
-    """Required when createIncident is true."""
-    severity: MdmIncidentSeverity
-    """true only with createIncident true."""
-    createTicket: Boolean! = false
-    """Only with createTicket true."""
+    """Null uses the workspace's Tech Required status."""
     ticketStatusId: ID
-    """Only with createTicket true."""
+    """Null leaves the new ticket unassigned."""
     ticketAssigneeId: ID
 }
 
-enum MdmIncidentSeverity {
+input MdmProfileIncidentRuleInput {
+    createIncident: Boolean!
+    severity: MdmProfileSeverity!
+    createTicket: Boolean!
+    ticketStatusId: ID
+    ticketAssigneeId: ID
+}
+
+enum MdmProfileSeverity {
     LOW
     MEDIUM
     HIGH
@@ -598,7 +600,7 @@ type MdmProfile {
     pending: Int!
     failed: Int!
     """What happens when a PC refuses it."""
-    incidentSettings: MdmProfileIncidentSettings!
+    incidentRule: MdmProfileIncidentRule!
     createdAt: Instant!
     createdBy: String!
 }
@@ -613,15 +615,15 @@ input CreateMdmProfileInput {
     scope: MdmScope!
     organizationIds: [String!]
     """Null takes mdmProfileIncidentDefaults."""
-    incidentSettings: MdmProfileIncidentSettingsInput
+    incidentRule: MdmProfileIncidentRuleInput
 }
 
 input UpdateMdmProfileInput {
     id: ID!
     scope: MdmScope!
     organizationIds: [String!]
-    """Applies to new incidents; open ones keep their severity and ticket."""
-    incidentSettings: MdmProfileIncidentSettingsInput!
+    """Null keeps the saved rule. A new rule applies to new incidents; open ones keep their severity and ticket."""
+    incidentRule: MdmProfileIncidentRuleInput
 }
 
 type MdmProfileDeviceStatus {
@@ -631,7 +633,7 @@ type MdmProfileDeviceStatus {
     detail: String
     updatedAt: Instant
     """The open Profile failed incident of this device and profile; null when there is none."""
-    openIncidentId: ID
+    incidentId: ID
 }
 
 type MdmProfileDeviceConnection {

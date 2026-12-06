@@ -36,7 +36,7 @@ public class GraphQLDeviceMapper {
         if (input == null) {
             return DeviceFilterCriteria.builder().build();
         }
-        if (filtersByMdmState(input)) {
+        if (hasUnsupportedMdmFilters(input)) {
             throw new IllegalArgumentException("Filtering devices by MDM or disk encryption state is not available yet");
         }
 
@@ -54,7 +54,7 @@ public class GraphQLDeviceMapper {
                 .build();
     }
 
-    private static boolean filtersByMdmState(DeviceFilterInput input) {
+    private static boolean hasUnsupportedMdmFilters(DeviceFilterInput input) {
         return hasValues(input.getMdmStatuses()) || hasValues(input.getDiskEncryptionStates());
     }
 
