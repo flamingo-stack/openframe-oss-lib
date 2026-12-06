@@ -1,0 +1,49 @@
+package com.openframe.data.document.rmm.osupdate;
+
+import com.openframe.data.document.TenantScoped;
+import com.openframe.data.document.rmm.script.ExecutionSource;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.mapping.Document;
+
+import java.time.Duration;
+import java.time.Instant;
+
+// One press of an install button, or one run of a policy: who asked to install what. The command of each device
+// is an OsUpdateInstallRequestDevice.
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+@Document(collection = "os_update_install_requests")
+public class OsUpdateInstallRequest implements TenantScoped {
+
+    public static final Duration RETENTION = Duration.ofDays(90);
+
+    @Id
+    private String id;
+
+    private String tenantId;
+
+    // User.id of the technician. Null = not started by a person.
+    private String initiatedBy;
+
+    private ExecutionSource source;
+
+    // Null = every device was asked.
+    private String machineId;
+
+    // OsUpdate.id. Null = every update was asked.
+    private String osUpdateId;
+
+    // Only the updates whose last install failed were asked.
+    private boolean failedOnly;
+
+    private int deviceCount;
+
+    // WARNING: the request is removed RETENTION after this moment (TTL index, MongoIndexConfig).
+    private Instant createdAt;
+}

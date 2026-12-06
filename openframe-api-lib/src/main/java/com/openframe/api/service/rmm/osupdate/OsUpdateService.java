@@ -27,6 +27,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -107,6 +108,26 @@ public class OsUpdateService {
         return osUpdateByIdentifier.values().stream()
                 .collect(Collectors.toMap(OsUpdate::getIdentifier,
                         osUpdate -> toResponse(osUpdate, defaultOsUpdateSort)));
+    }
+
+    public OsUpdateResponse skipOsUpdate(String osUpdateId, String skippedBy) {
+        OsUpdate osUpdate = getOsUpdate(osUpdateId);
+        osUpdate.setSkippedAt(Instant.now());
+        osUpdate.setSkippedBy(skippedBy);
+        return saveAndRespond(osUpdate);
+    }
+
+    public OsUpdateResponse unskipOsUpdate(String osUpdateId) {
+        OsUpdate osUpdate = getOsUpdate(osUpdateId);
+        osUpdate.setSkippedAt(null);
+        osUpdate.setSkippedBy(null);
+        return saveAndRespond(osUpdate);
+    }
+
+    private OsUpdateResponse saveAndRespond(OsUpdate osUpdate) {
+        OsUpdate savedOsUpdate = osUpdateRepository.save(osUpdate);
+        OsUpdateSort defaultOsUpdateSort = osUpdateRepository.getDefaultSort();
+        return toResponse(savedOsUpdate, defaultOsUpdateSort);
     }
 
     public OsUpdate getOsUpdate(String osUpdateId) {
