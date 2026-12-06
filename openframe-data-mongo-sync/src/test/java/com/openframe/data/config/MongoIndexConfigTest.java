@@ -12,9 +12,16 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.index.IndexDefinition;
+import org.springframework.data.mongodb.core.index.IndexInfo;
+
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class MongoIndexConfigTest {
@@ -39,6 +46,40 @@ class MongoIndexConfigTest {
         verify(mongoTemplate.indexOps(DeviceOsUpdateHistoryEntry.class)).createIndex(indexCaptor.capture());
         assertThat(indexCaptor.getValue().getIndexKeys()).isEqualTo(expectedKeys);
         assertThat(indexCaptor.getValue().getIndexOptions()).isEqualTo(expectedOptions);
+    }
+
+    @Test
+    void initIndexes_staleTagIndexIsGone_doesNotAskMongoToDropIt() {
+        // setup
+        List<IndexInfo> indexes = List.of(indexNamed("tenant_key_entity_idx"));
+        when(mongoTemplate.indexOps("tags").getIndexInfo()).thenReturn(indexes);
+
+        // execution
+        mongoIndexConfig.initIndexes();
+
+        // verifications
+        verify(mongoTemplate.indexOps("tags"), never()).dropIndex(anyString());
+    }
+
+    @Test
+    void initIndexes_staleTagIndexIsStillThere_dropsOnlyThatIndex() {
+        // setup
+        List<IndexInfo> indexes = List.of(indexNamed("tenant_key_entity_idx"), indexNamed("key_org_idx"));
+        when(mongoTemplate.indexOps("tags").getIndexInfo()).thenReturn(indexes);
+
+        // execution
+        mongoIndexConfig.initIndexes();
+
+        // verifications
+        verify(mongoTemplate.indexOps("tags")).dropIndex("key_org_idx");
+        verify(mongoTemplate.indexOps("tags"), never()).dropIndex("name");
+        verify(mongoTemplate.indexOps("tags"), never()).dropIndex("key_org_entity_idx");
+    }
+
+    private static IndexInfo indexNamed(String name) {
+        IndexInfo index = mock(IndexInfo.class);
+        when(index.getName()).thenReturn(name);
+        return index;
     }
 
 }
