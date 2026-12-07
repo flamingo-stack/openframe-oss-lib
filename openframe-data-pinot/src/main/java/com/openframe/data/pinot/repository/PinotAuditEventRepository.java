@@ -12,7 +12,8 @@ import java.util.Optional;
 
 public interface PinotAuditEventRepository {
 
-    List<AuditEventProjection> findEvents(AuditEventQueryFilter filter, KeysetCursor position, int limit);
+    List<AuditEventProjection> findEvents(AuditEventQueryFilter filter, String sortDirection, KeysetCursor position,
+                                          int limit);
 
     Optional<AuditEventProjection> findEvent(String tenantId, String id, Instant from);
 
