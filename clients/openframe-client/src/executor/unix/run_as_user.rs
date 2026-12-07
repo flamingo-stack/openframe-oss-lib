@@ -26,13 +26,15 @@ pub(crate) async fn console_user_present() -> bool {
 pub(crate) async fn resolve_run_as(privilege: Privilege) -> Result<RunAs> {
     match privilege {
         Privilege::Agent => Ok(RunAs::Current),
-        Privilege::User => {
-            let username = console_user().await.ok_or(NoInteractiveUser(
-                "no active interactive user (USER privilege)",
-            ))?;
-            Ok(RunAs::User(lookup_user(&username)?))
-        }
+        Privilege::User => run_as_console_user(console_user().await),
     }
+}
+
+fn run_as_console_user(console_user: Option<String>) -> Result<RunAs> {
+    let username = console_user.ok_or(NoInteractiveUser(
+        "no active interactive user (USER privilege)",
+    ))?;
+    Ok(RunAs::User(lookup_user(&username)?))
 }
 
 fn lookup_user(username: &str) -> Result<UserInfo> {

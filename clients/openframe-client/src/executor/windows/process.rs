@@ -49,12 +49,13 @@ pub(super) async fn run_normal(
         Ok(Ok(status)) => {
             let (out, err) =
                 join_reads(stdout_task, stderr_task, READ_GRACE, || job.terminate()).await;
+            let retcode = status.code().unwrap_or(1);
             ExecResult {
                 stdout: clean_string(&out),
                 stderr: clean_string(&err),
-                retcode: status.code().unwrap_or(1),
+                retcode,
                 timed_out: false,
-                agent_failure: None,
+                agent_failure: super::exit_failure(retcode),
             }
         }
         Ok(Err(e)) => {
@@ -65,7 +66,7 @@ pub(super) async fn run_normal(
                 stderr: format!("{}\n{}", clean_string(&err), e),
                 retcode: 1,
                 timed_out: false,
-                agent_failure: Some(AgentFailure::CouldNotLaunch),
+                agent_failure: Some(AgentFailure::LostProcess),
             }
         }
         Err(_) => {

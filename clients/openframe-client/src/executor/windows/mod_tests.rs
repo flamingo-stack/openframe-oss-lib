@@ -316,3 +316,59 @@ Write-Output ([Security.Principal.WindowsPrincipal]$id).IsInRole([Security.Princ
         r.stdout
     );
 }
+
+#[tokio::test]
+async fn a_script_file_that_cannot_be_opened_is_not_launched() {
+    let missing = std::env::temp_dir().join(format!(
+        "ofcmd_missing_{}.bat",
+        uuid::Uuid::new_v4().simple()
+    ));
+    let interpreter = resolve_interpreter("cmd").unwrap();
+    let params = ScriptParams {
+        code: "echo should not run",
+        shell: "cmd",
+        args: &[],
+        timeout_secs: 30,
+        privilege: crate::executor::Privilege::Agent,
+        env_vars: &[],
+    };
+    let r = launch(&interpreter, &missing, &params, None).await;
+    assert_eq!(r.retcode, 85);
+    assert!(r.stdout.is_empty(), "stdout: {}", r.stdout);
+    assert!(
+        r.stderr
+            .starts_with("Script file not readable before launch"),
+        "stderr: {}",
+        r.stderr
+    );
+    assert_eq!(
+        r.agent_failure,
+        Some(crate::executor::AgentFailure::CouldNotLaunch)
+    );
+}
+
+#[tokio::test]
+async fn an_interpreter_that_fails_to_load_is_could_not_launch() {
+    let r = run("cmd", "@exit /b -1073741515", &[], &[], 30).await;
+    assert_eq!(r.retcode, 0xC000_0135u32 as i32, "stderr: {}", r.stderr);
+    assert_eq!(
+        r.agent_failure,
+        Some(crate::executor::AgentFailure::CouldNotLaunch)
+    );
+}
+
+#[test]
+fn a_loader_failure_is_could_not_launch_and_a_script_exit_is_not() {
+    use crate::executor::AgentFailure;
+
+    for code in [0xC000_0135u32, 0xC000_0142, 0xC000_007B] {
+        assert_eq!(
+            exit_failure(code as i32),
+            Some(AgentFailure::CouldNotLaunch),
+            "{code:#x}"
+        );
+    }
+    for code in [0, 1, 85, 98, 255, -1] {
+        assert_eq!(exit_failure(code), None, "{code}");
+    }
+}

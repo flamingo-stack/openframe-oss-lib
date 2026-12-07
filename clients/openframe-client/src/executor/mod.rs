@@ -45,6 +45,7 @@ pub struct ExecResult {
 pub enum AgentFailure {
     NoUserSession,
     CouldNotLaunch,
+    LostProcess,
 }
 
 #[derive(Debug, thiserror::Error)]

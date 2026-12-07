@@ -233,5 +233,6 @@ fn failure_reason_goes_out_under_its_wire_name() {
         };
         let v = serde_json::to_value(&r).unwrap();
         assert_eq!(v["failure_reason"], wire);
+        assert_eq!(reason.as_str(), wire);
     }
 }

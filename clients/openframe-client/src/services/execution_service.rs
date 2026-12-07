@@ -81,24 +81,23 @@ impl ExecutionService {
             })
             .await;
 
+            let failure_reason = failure_reason(&result);
             if let Some(failure) = result.agent_failure {
+                let what = match failure {
+                    AgentFailure::LostProcess => "Lost the script process",
+                    AgentFailure::NoUserSession | AgentFailure::CouldNotLaunch => {
+                        "Script did not start"
+                    }
+                };
                 warn!(
                     execution_id = req.execution_id,
                     privilege = ?privilege,
-                    failure = ?failure,
+                    failure_reason = failure_reason.map_or("-", FailureReason::as_str),
                     detail = %result.stderr,
-                    "Script did not start"
+                    "{what}"
                 );
             }
             let error = result.agent_failure.map(|_| result.stderr.clone());
-            let failure_reason = if result.timed_out {
-                Some(FailureReason::AgentTimedOut)
-            } else {
-                result.agent_failure.map(|failure| match failure {
-                    AgentFailure::NoUserSession => FailureReason::NoUserSession,
-                    AgentFailure::CouldNotLaunch => FailureReason::CouldNotLaunch,
-                })
-            };
 
             RmmResult {
                 execution_id: req.execution_id.to_string(),
@@ -132,6 +131,19 @@ impl ExecutionService {
             }
         }
     }
+}
+
+#[cfg(any(unix, windows))]
+fn failure_reason(result: &crate::executor::ExecResult) -> Option<FailureReason> {
+    use crate::executor::AgentFailure;
+
+    if result.timed_out {
+        return Some(FailureReason::AgentTimedOut);
+    }
+    result.agent_failure.map(|failure| match failure {
+        AgentFailure::NoUserSession => FailureReason::NoUserSession,
+        AgentFailure::CouldNotLaunch | AgentFailure::LostProcess => FailureReason::CouldNotLaunch,
+    })
 }
 
 #[cfg(any(unix, windows))]

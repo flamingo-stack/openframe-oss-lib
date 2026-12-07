@@ -172,6 +172,17 @@ pub enum FailureReason {
     Interrupted,
 }
 
+impl FailureReason {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::AgentTimedOut => "AGENT_TIMED_OUT",
+            Self::NoUserSession => "NO_USER_SESSION",
+            Self::CouldNotLaunch => "COULD_NOT_LAUNCH",
+            Self::Interrupted => "INTERRUPTED",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ExecutionAck {

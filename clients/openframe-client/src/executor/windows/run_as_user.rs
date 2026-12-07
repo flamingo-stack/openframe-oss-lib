@@ -218,7 +218,7 @@ fn run_as_blocking(
         stderr,
         retcode: exit_code,
         timed_out,
-        agent_failure: None,
+        agent_failure: super::exit_failure(exit_code),
     })
 }
 
@@ -313,9 +313,7 @@ struct InteractiveToken(HANDLE);
 
 impl InteractiveToken {
     fn acquire(elevation: Elevation) -> Result<Self> {
-        let token = Self::token_for_active_session().ok_or(NoInteractiveUser(
-            "run_as_user requested but no active interactive session",
-        ))?;
+        let token = session_token(Self::token_for_active_session())?;
 
         match elevation {
             Elevation::AsLoggedOn => Self::to_primary(token),
@@ -413,6 +411,12 @@ fn is_elevated(token: HANDLE) -> Result<bool> {
     Ok(elevation.TokenIsElevated != 0)
 }
 
+fn session_token(token: Option<HANDLE>) -> Result<HANDLE> {
+    Ok(token.ok_or(NoInteractiveUser(
+        "run_as_user requested but no active interactive session",
+    ))?)
+}
+
 fn close(handle: HANDLE) {
     unsafe {
         let _ = CloseHandle(handle);
@@ -444,3 +448,7 @@ impl Drop for InteractiveToken {
         close(self.0);
     }
 }
+
+#[cfg(test)]
+#[path = "run_as_user_tests.rs"]
+mod tests;

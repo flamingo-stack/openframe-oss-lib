@@ -10,7 +10,7 @@ use std::time::Duration;
 use anyhow::{anyhow, Result};
 
 use crate::executor::tempfile::{temp_script_name, write_temp_script, TempFileGuard};
-use crate::executor::{ExecResult, ScriptParams};
+use crate::executor::{AgentFailure, ExecResult, ScriptParams};
 use crate::platform::directories::get_app_support_directory;
 use crate::platform::powershell::{get_powershell_path, resolve_system32_exe};
 
@@ -45,43 +45,61 @@ pub async fn execute_script(params: ScriptParams<'_>) -> ExecResult {
         path: tmp_file.clone(),
     };
 
-    if wait_until_readable(&tmp_file).await {
-        return ExecResult::not_launched(anyhow!("Script file locked by another process"));
+    launch(&interpreter, &tmp_file, &params, elevation).await
+}
+
+async fn launch(
+    interpreter: &Interpreter,
+    tmp_file: &Path,
+    params: &ScriptParams<'_>,
+    elevation: Option<run_as_user::Elevation>,
+) -> ExecResult {
+    if let Err(e) = wait_until_readable(tmp_file).await {
+        return ExecResult::not_launched(anyhow!("Script file not readable before launch: {e}"));
     }
 
     match elevation {
         Some(elevation) => {
-            run_as_user::run_as_interactive(&interpreter, &tmp_file, &params, elevation).await
+            run_as_user::run_as_interactive(interpreter, tmp_file, params, elevation).await
         }
-        None => process::run_normal(&interpreter, &tmp_file, &params).await,
+        None => process::run_normal(interpreter, tmp_file, params).await,
     }
 }
 
-const SCRIPT_READY_RETRIES: u32 = 3;
-const SCRIPT_READY_DELAY_MS: u64 = 200;
+const SCRIPT_READY_RETRIES: u32 = 5;
+const SCRIPT_READY_FIRST_DELAY_MS: u64 = 200;
 
-async fn wait_until_readable(path: &Path) -> bool {
-    for attempt in 0..SCRIPT_READY_RETRIES {
+async fn wait_until_readable(path: &Path) -> std::io::Result<()> {
+    let mut attempt = 0;
+    loop {
+        attempt += 1;
         match std::fs::File::open(path) {
-            Ok(_) => return false,
+            Ok(_) => return Ok(()),
             Err(e) => {
-                let locked = matches!(e.raw_os_error(), Some(32) | Some(33));
-                let transient = locked || e.raw_os_error() == Some(5);
-                if transient && attempt + 1 < SCRIPT_READY_RETRIES {
+                let transient = matches!(e.raw_os_error(), Some(5) | Some(32) | Some(33));
+                if transient && attempt < SCRIPT_READY_RETRIES {
                     tracing::warn!(
-                        attempt = attempt + 1,
+                        attempt,
                         error = %e,
                         path = %path.display(),
                         "script file not yet readable (antivirus scan lock?), waiting before launch"
                     );
-                    tokio::time::sleep(Duration::from_millis(SCRIPT_READY_DELAY_MS)).await;
+                    let delay = SCRIPT_READY_FIRST_DELAY_MS << (attempt - 1);
+                    tokio::time::sleep(Duration::from_millis(delay)).await;
                     continue;
                 }
-                return locked;
+                return Err(e);
             }
         }
     }
-    false
+}
+
+const LOADER_FAILURES: [u32; 3] = [0xC000_0135, 0xC000_0142, 0xC000_007B];
+
+pub(super) fn exit_failure(retcode: i32) -> Option<AgentFailure> {
+    LOADER_FAILURES
+        .contains(&(retcode as u32))
+        .then_some(AgentFailure::CouldNotLaunch)
 }
 
 fn resolve_interpreter(shell: &str) -> Option<Interpreter> {

@@ -49,7 +49,7 @@ pub(crate) async fn execute_with_timeout(mut cmd: Command, timeout_secs: u32) ->
                 stderr: format!("{}\n{}", clean_string(&err), e),
                 retcode: 1,
                 timed_out: false,
-                agent_failure: Some(AgentFailure::CouldNotLaunch),
+                agent_failure: Some(AgentFailure::LostProcess),
             }
         }
         Err(_) => {

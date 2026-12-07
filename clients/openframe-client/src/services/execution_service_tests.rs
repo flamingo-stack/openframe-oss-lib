@@ -86,3 +86,41 @@ async fn a_script_counts_as_running_until_it_finishes() {
     assert_eq!(result.exit_code, 0);
     assert!(!running.any());
 }
+
+#[test]
+fn each_agent_failure_goes_out_as_its_reason() {
+    use crate::executor::{AgentFailure, ExecResult};
+
+    let result = |timed_out, agent_failure| ExecResult {
+        stdout: String::new(),
+        stderr: String::new(),
+        retcode: 85,
+        timed_out,
+        agent_failure,
+    };
+    for (timed_out, agent_failure, expected) in [
+        (false, None, None),
+        (true, None, Some(FailureReason::AgentTimedOut)),
+        (
+            false,
+            Some(AgentFailure::NoUserSession),
+            Some(FailureReason::NoUserSession),
+        ),
+        (
+            false,
+            Some(AgentFailure::CouldNotLaunch),
+            Some(FailureReason::CouldNotLaunch),
+        ),
+        (
+            false,
+            Some(AgentFailure::LostProcess),
+            Some(FailureReason::CouldNotLaunch),
+        ),
+    ] {
+        assert_eq!(
+            failure_reason(&result(timed_out, agent_failure)),
+            expected,
+            "{agent_failure:?} timed_out={timed_out}"
+        );
+    }
+}
