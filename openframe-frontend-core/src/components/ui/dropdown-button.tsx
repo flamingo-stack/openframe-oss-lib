@@ -142,20 +142,28 @@ export function DropdownButton({
     (next: boolean) => {
       if (next && (disabled || loading)) return;
       setOpen(next);
+      // Opening the menu dismisses the tooltip for good: a hover before the click must not bring it back once the
+      // menu closes (Radix only closes a hovered tooltip when the pointer leaves its content, which is not drawn now).
+      if (next) setTooltipOpen(false);
     },
     [disabled, loading],
   );
 
   // Radix opens a tooltip on any focus once the pointer is up, so the focus the menu hands back to its trigger after
-  // a pick would show it after a mouse or a touch pick too. Only a hover or a keyboard (`:focus-visible`) focus opens it.
+  // a pick would show it after a mouse or a touch pick too. Only a hover or a keyboard (`:focus-visible`) focus opens
+  // it, and never while the menu is open (a hover delay that runs out after the click).
   const hoveredRef = React.useRef(false);
-  const handleTooltipOpenChange = React.useCallback((next: boolean) => {
-    if (next && !hoveredRef.current) {
-      const focused = document.activeElement;
-      if (!(focused instanceof HTMLElement) || !focused.matches(':focus-visible')) return;
-    }
-    setTooltipOpen(next);
-  }, []);
+  const handleTooltipOpenChange = React.useCallback(
+    (next: boolean) => {
+      if (next && open) return;
+      if (next && !hoveredRef.current) {
+        const focused = document.activeElement;
+        if (!(focused instanceof HTMLElement) || !focused.matches(':focus-visible')) return;
+      }
+      setTooltipOpen(next);
+    },
+    [open],
+  );
 
   const resolvedAriaLabel = ariaLabel || (typeof label === 'string' ? label : undefined);
 

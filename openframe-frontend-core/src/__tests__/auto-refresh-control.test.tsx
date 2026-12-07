@@ -14,12 +14,26 @@ function trigger(name: RegExp = /^Auto-refresh:/) {
   return screen.getByRole('button', { name });
 }
 
-function focusAs(kind: 'keyboard' | 'after a mouse pick', element: HTMLElement = trigger()) {
+function focusComesFrom(kind: 'keyboard' | 'after a mouse pick') {
   const matches = Element.prototype.matches;
   vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, selector: string) {
     return selector === ':focus-visible' ? kind === 'keyboard' : matches.call(this, selector);
   });
+}
+
+function focusAs(kind: 'keyboard' | 'after a mouse pick', element: HTMLElement = trigger()) {
+  focusComesFrom(kind);
   act(() => element.focus());
+}
+
+/** The pointer leaves the button for the menu, clicks a row, and the menu hands focus back to the button. */
+function pickWithMouse(name: string) {
+  focusComesFrom('after a mouse pick');
+  fireEvent.pointerLeave(trigger(), { pointerType: 'mouse' });
+  fireEvent.click(screen.getByRole('menuitemradio', { name }));
+  act(() => {
+    vi.advanceTimersByTime(400);
+  });
 }
 
 function hover() {
@@ -124,6 +138,34 @@ describe('AutoRefreshControl tooltip', () => {
     act(() => {
       vi.advanceTimersByTime(400);
     });
+
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
+  it('stays hidden after a mouse pick made while it was showing', () => {
+    vi.useFakeTimers();
+    const onChange = vi.fn();
+    render(<AutoRefreshControl value="30s" onChange={onChange} />);
+    hover();
+    expect(screen.getByRole('tooltip')).toBeInTheDocument();
+
+    fireEvent.pointerDown(trigger(), { button: 0, pointerType: 'mouse' });
+    pickWithMouse('10s');
+
+    expect(onChange).toHaveBeenCalledWith('10s');
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
+  it('stays hidden after a mouse pick when the hover delay ran out with the menu open', () => {
+    vi.useFakeTimers();
+    render(<AutoRefreshControl value="30s" onChange={vi.fn()} />);
+    fireEvent.pointerMove(trigger(), { pointerType: 'mouse' });
+    fireEvent.pointerDown(trigger(), { button: 0, pointerType: 'mouse' });
+    act(() => {
+      vi.advanceTimersByTime(400);
+    });
+
+    pickWithMouse('1m');
 
     expect(screen.queryByRole('tooltip')).toBeNull();
   });
