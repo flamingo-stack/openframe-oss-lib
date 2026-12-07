@@ -1,6 +1,7 @@
 package com.openframe.data.pinot.repository;
 
 import com.openframe.data.pinot.model.AuditEventColumn;
+import com.openframe.data.pinot.model.AuditEventOrder;
 import com.openframe.data.pinot.model.AuditEventProjection;
 import com.openframe.data.pinot.model.AuditEventQueryFilter;
 import com.openframe.data.repository.cursor.KeysetCursor;
@@ -12,7 +13,8 @@ import java.util.Optional;
 
 public interface PinotAuditEventRepository {
 
-    List<AuditEventProjection> findEvents(AuditEventQueryFilter filter, KeysetCursor position, int limit);
+    List<AuditEventProjection> findEvents(AuditEventQueryFilter filter, AuditEventOrder order, KeysetCursor position,
+                                          int limit);
 
     Optional<AuditEventProjection> findEvent(String tenantId, String id, Instant from);
 

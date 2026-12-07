@@ -7,6 +7,7 @@ import com.openframe.api.service.AuditEventQueryService;
 import com.openframe.audit.AuditCall;
 import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.data.document.audit.AuditAction;
+import com.openframe.data.pinot.model.AuditEventOrder;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -125,7 +126,7 @@ class AuditEventDataFetcherTest {
 
     private void list(AuditEventFilterCriteria criteria, String after) {
         when(mapper.toFilterCriteria(FILTER, null)).thenReturn(criteria);
-        dataFetcher.auditEvents(FILTER, null, 20, after);
+        dataFetcher.auditEvents(FILTER, null, AuditEventOrder.NEWEST_FIRST, 20, after);
     }
 
     private AuditCall storedCall() {

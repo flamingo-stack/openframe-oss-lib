@@ -17,6 +17,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.time.Instant;
 import java.util.List;
 
+import static com.openframe.data.pinot.model.AuditEventOrder.NEWEST_FIRST;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -119,14 +120,14 @@ class PinotClientAuditEventRepositoryTest {
         when(resultSet.getString(0, 0)).thenReturn("[\"null\"]");
         when(resultSet.getLong(0, 1)).thenReturn(5000L);
 
-        assertThat(repository.findEvents(filter().build(), null, 21))
+        assertThat(repository.findEvents(filter().build(), NEWEST_FIRST, null, 21))
                 .extracting(AuditEventProjection::getActorRoles)
                 .containsExactly(List.of());
     }
 
     private void findEvents(AuditEventQueryFilter filter) {
         answer();
-        repository.findEvents(filter, null, 21);
+        repository.findEvents(filter, NEWEST_FIRST, null, 21);
     }
 
     private void answer() {
