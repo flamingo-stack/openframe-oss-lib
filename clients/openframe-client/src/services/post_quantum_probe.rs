@@ -36,9 +36,13 @@ async fn try_handshake(server_host: &str, provider: CryptoProvider) -> Result<St
         .with_safe_default_protocol_versions()?
         .with_root_certificates(roots)
         .with_no_client_auth();
-    let name = ServerName::try_from(server_host.to_string())?;
+    let (host, port) = match server_host.rsplit_once(':') {
+        Some((host, port)) => (host, port.parse().context("invalid server port")?),
+        None => (server_host, 443u16),
+    };
+    let name = ServerName::try_from(host.to_string()).context("invalid server name")?;
     let stream = timeout(Duration::from_secs(10), async {
-        let tcp = TcpStream::connect((server_host, 443)).await?;
+        let tcp = TcpStream::connect((host, port)).await?;
         TlsConnector::from(Arc::new(config))
             .connect(name, tcp)
             .await
