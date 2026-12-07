@@ -7,6 +7,7 @@ import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsUpdateIncidentSettings;
 import com.openframe.data.document.rmm.osupdate.OsUpdateInstallWindow;
+import com.openframe.data.document.rmm.osupdate.OsProductType;
 import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
@@ -55,6 +56,7 @@ public class OsUpdatePolicyValidator {
         validateIncidentSettings(osUpdatePolicyInput.getIncidentSettings(), fieldErrors);
         validateMachineIds(osUpdatePolicyValidationContext, fieldErrors);
         throwIfNotValid(fieldErrors);
+        verifyNoPolicyOfTheSameDevices(osUpdatePolicyInput, otherOsUpdatePolicies);
         verifyNoDeviceOfAnotherPolicy(addedMachineIds, otherOsUpdatePolicies);
         validateAddedDevices(addedMachineIds, addedMachines, addedDeviceOsStates, otherOsUpdatePolicies);
     }
@@ -70,6 +72,37 @@ public class OsUpdatePolicyValidator {
                 .ifPresent(conflict -> {
                     throw new OsUpdatePolicyConflictException(conflict);
                 });
+    }
+
+    // A policy is refused when it and another policy take the devices of one organization and product type:
+    // nobody could say which of the two a new device joins. A policy of every organization and a policy of
+    // chosen organizations go together: the device joins the policy of its organization.
+    private void verifyNoPolicyOfTheSameDevices(OsUpdatePolicyInput osUpdatePolicyInput,
+                                                Collection<OsUpdatePolicy> otherOsUpdatePolicies) {
+        OsProductType osProductType = osUpdatePolicyInput.getOsProductType();
+        if (osProductType == null) {
+            return;
+        }
+        List<String> organizationIds = organizationIdsOf(osUpdatePolicyInput.getOrganizationIds());
+        otherOsUpdatePolicies.stream()
+                .filter(other -> other.getOsProductType() == osProductType)
+                .filter(other -> takesSameOrganization(organizationIds, organizationIdsOf(other.getOrganizationIds())))
+                .findFirst()
+                .ifPresent(other -> {
+                    throw new OsUpdatePolicyConflictException(
+                            "The policy '%s' already takes the devices of the same organization and type"
+                                    .formatted(other.getName()));
+                });
+    }
+
+    private boolean takesSameOrganization(List<String> organizationIds, List<String> otherOrganizationIds) {
+        boolean bothOfEveryOrganization = organizationIds.isEmpty() && otherOrganizationIds.isEmpty();
+        boolean shared = organizationIds.stream().anyMatch(otherOrganizationIds::contains);
+        return bothOfEveryOrganization || shared;
+    }
+
+    private List<String> organizationIdsOf(List<String> organizationIds) {
+        return organizationIds == null ? List.of() : organizationIds;
     }
 
     private void validateAddedDevices(Collection<String> addedMachineIds, Collection<Machine> addedMachines,

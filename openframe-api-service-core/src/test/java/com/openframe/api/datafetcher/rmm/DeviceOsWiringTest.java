@@ -33,7 +33,6 @@ import com.openframe.api.service.rmm.osupdate.OsUpdateDefaultPolicyFactory;
 import com.openframe.api.service.rmm.osupdate.OsUpdatePolicyTurnOnPlanner;
 import com.openframe.api.service.rmm.osupdate.OsUpdateSettingsService;
 import com.openframe.data.service.rmm.osupdate.OsUpdatePolicyChooser;
-import com.openframe.data.service.rmm.osupdate.OsUpdatePolicyDeviceGrouper;
 import com.openframe.api.service.rmm.osupdate.OsUpdatePolicyDeviceChecker;
 import com.openframe.api.service.rmm.osupdate.OsUpdatePolicyValidator;
 import com.openframe.data.repository.rmm.osupdate.OsUpdatePolicyRepository;
@@ -74,7 +73,7 @@ class DeviceOsWiringTest {
                     OsUpdateSettingsResponseMapper.class,
                     OsUpdatePolicyTurnOnPlanner.class, OsUpdateDefaultPolicyFactory.class,
                     OsUpdatePolicyTurnOnResponseMapper.class,
-                    OsUpdatePolicyDeviceGrouper.class, OsUpdatePolicyChooser.class,
+                    OsUpdatePolicyChooser.class,
                     OsVersionService.class, OsVersionResponseMapper.class, WindowsReleaseMatcher.class,
                     WindowsEditionGroupResolver.class);
 

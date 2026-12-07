@@ -5,6 +5,7 @@ import com.openframe.data.document.rmm.osupdate.OsUpdateIncidentSettings;
 import com.openframe.data.document.rmm.osupdate.OsUpdateIncidentSeverity;
 import com.openframe.data.document.rmm.osupdate.OsUpdateInstallWindow;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyResponse;
+import com.openframe.data.document.rmm.osupdate.OsProductType;
 import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
 import org.junit.jupiter.api.Test;
 
@@ -21,7 +22,7 @@ class OsUpdatePolicyResponseMapperTest {
     private final OsUpdatePolicyResponseMapper osUpdatePolicyResponseMapper = new OsUpdatePolicyResponseMapper();
 
     @Test
-    void toResponse_policy_itsIdNameSettingsDevicesAndDates() {
+    void toResponse_policy_itsIdNameSettingsDevicesOrganizationsProductTypeAndDates() {
         // setup
         OsUpdateInstallWindow installWindow = OsUpdateInstallWindow.builder()
                 .daysOfWeek(List.of(DayOfWeek.SATURDAY)).fromTime("22:00").toTime("06:00").build();
@@ -37,6 +38,8 @@ class OsUpdatePolicyResponseMapperTest {
                 .daysAfterRelease(7)
                 .incidentSettings(incidentSettings)
                 .machineIds(List.of("machine-1", "machine-2"))
+                .organizationIds(List.of("org-1", "org-2"))
+                .osProductType(OsProductType.SERVER)
                 .createdAt(CREATED_AT)
                 .updatedAt(UPDATED_AT)
                 .build();
@@ -55,12 +58,14 @@ class OsUpdatePolicyResponseMapperTest {
         assertThat(response.getIncidentSettings()).isEqualTo(incidentSettings);
         assertThat(response.getMachineIds()).containsExactly("machine-1", "machine-2");
         assertThat(response.getDeviceCount()).isEqualTo(2);
+        assertThat(response.getOrganizationIds()).containsExactly("org-1", "org-2");
+        assertThat(response.getOsProductType()).isEqualTo(OsProductType.SERVER);
         assertThat(response.getCreatedAt()).isEqualTo(CREATED_AT);
         assertThat(response.getUpdatedAt()).isEqualTo(UPDATED_AT);
     }
 
     @Test
-    void toResponse_policyOfTheOldShapeWithoutADeviceList_noDevicesAndTheSettingsOff() {
+    void toResponse_policyOfTheOldShapeWithoutADeviceList_noDevicesEveryOrganizationNoProductTypeAndTheSettingsOff() {
         // setup
         OsUpdatePolicy oldShapePolicy = OsUpdatePolicy.builder().id("policy-1").name("Servers").build();
 
@@ -70,6 +75,8 @@ class OsUpdatePolicyResponseMapperTest {
         // verifications
         assertThat(response.getMachineIds()).isEmpty();
         assertThat(response.getDeviceCount()).isZero();
+        assertThat(response.getOrganizationIds()).isEmpty();
+        assertThat(response.getOsProductType()).isNull();
         assertThat(response.isEnabled()).isFalse();
         assertThat(response.getRestartDeadlineSeconds()).isNull();
         assertThat(response.getInstallWindow()).isNull();

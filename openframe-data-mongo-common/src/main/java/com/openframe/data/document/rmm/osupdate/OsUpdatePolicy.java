@@ -57,6 +57,12 @@ public class OsUpdatePolicy implements TenantScoped {
 
     private List<String> machineIds;
 
+    // The organizations whose devices join this policy by themselves. Null or empty = of every organization.
+    private List<String> organizationIds;
+
+    // The devices that join this policy by themselves. Null = no device joins it by itself.
+    private OsProductType osProductType;
+
     private Instant createdAt;
 
     private Instant updatedAt;

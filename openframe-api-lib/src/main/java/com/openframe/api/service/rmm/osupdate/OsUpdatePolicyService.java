@@ -196,26 +196,10 @@ public class OsUpdatePolicyService {
                 .toList();
     }
 
-    // WARNING: deleted devices are not filtered out here: deleting a device removes its OS state.
     private OsUpdatePolicyTurnOnPlan planTurnOnForAll(List<String> organizationIds) {
-        String tenantId = tenantIdProvider.getTenantId();
-        List<DeviceOsState> tenantDeviceOsStates =
-                deviceOsStateRepository.findPlacementFieldsByTenantIdAndPlatform(tenantId, OsPlatform.WINDOWS);
-        List<DeviceOsState> askedDeviceOsStates = selectOfOrganizations(tenantDeviceOsStates, organizationIds);
+        List<DeviceOsState> askedDeviceOsStates = findWindowsDeviceOsStates(organizationIds);
         List<OsUpdatePolicy> osUpdatePolicies = findPolicies();
-        return osUpdatePolicyTurnOnPlanner.plan(askedDeviceOsStates, tenantDeviceOsStates, osUpdatePolicies);
-    }
-
-    private List<DeviceOsState> selectOfOrganizations(List<DeviceOsState> deviceOsStates,
-                                                      List<String> organizationIds) {
-        if (CollectionUtils.isEmpty(organizationIds)) {
-            return deviceOsStates;
-        }
-        // A set: a device in no organization is asked about with null, which an immutable list refuses.
-        Set<String> askedOrganizationIds = new HashSet<>(organizationIds);
-        return deviceOsStates.stream()
-                .filter(deviceOsState -> askedOrganizationIds.contains(deviceOsState.getOrganizationId()))
-                .toList();
+        return osUpdatePolicyTurnOnPlanner.plan(askedDeviceOsStates, osUpdatePolicies);
     }
 
     // A policy without an id is new: made with the defaults, it names only the added devices.
@@ -254,6 +238,8 @@ public class OsUpdatePolicyService {
         List<String> givenMachineIds = osUpdatePolicyInput.getMachineIds();
         List<String> machineIds = mergeMachineIds(givenMachineIds, allAssignableMachineIds);
         osUpdatePolicy.setMachineIds(machineIds);
+        osUpdatePolicy.setOrganizationIds(osUpdatePolicyInput.getOrganizationIds());
+        osUpdatePolicy.setOsProductType(osUpdatePolicyInput.getOsProductType());
         osUpdatePolicy.setUpdatedAt(now);
         OsUpdatePolicy savedOsUpdatePolicy = saveUnlessDeviceTaken(osUpdatePolicy);
         return osUpdatePolicyResponseMapper.toResponse(savedOsUpdatePolicy);

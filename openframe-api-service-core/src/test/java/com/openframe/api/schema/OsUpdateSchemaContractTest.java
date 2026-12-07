@@ -423,6 +423,8 @@ class OsUpdateSchemaContractTest {
         expected.put("daysAfterRelease", "Int!");
         expected.put("incidentSettings", "OsUpdateIncidentSettings!");
         expected.put("machineIds", "[String!]!");
+        expected.put("organizationIds", "[String!]!");
+        expected.put("osProductType", "OsProductType");
         expected.put("deviceCount", "Int!");
         expected.put("assignedDevices", "DeviceConnection!");
         expected.put("assignedDeviceFilters", "DeviceFilters!");
@@ -437,6 +439,8 @@ class OsUpdateSchemaContractTest {
         expectedInput.put("daysAfterRelease", "Int!");
         expectedInput.put("incidentSettings", "OsUpdateIncidentSettingsInput");
         expectedInput.put("machineIds", "[String!]!");
+        expectedInput.put("organizationIds", "[String!]");
+        expectedInput.put("osProductType", "OsProductType");
         Map<String, String> expectedWindow = Map.of(
                 "daysOfWeek", "[DayOfWeek!]!", "fromTime", "String!", "toTime", "String!");
         Map<String, String> expectedIncidentSettings = Map.of(
@@ -610,7 +614,7 @@ class OsUpdateSchemaContractTest {
     }
 
     @Test
-    void osUpdateNewPolicy_theSettingsOfAPolicyWithoutItsIdDevicesAndDates() {
+    void osUpdateNewPolicy_theSettingsOrganizationsAndProductTypeOfAPolicyWithoutItsIdDevicesAndDates() {
         // setup
         Map<String, String> expected = new LinkedHashMap<>();
         expected.put("name", "String!");
@@ -620,6 +624,8 @@ class OsUpdateSchemaContractTest {
         expected.put("installWindow", "OsUpdateInstallWindow");
         expected.put("daysAfterRelease", "Int!");
         expected.put("incidentSettings", "OsUpdateIncidentSettings!");
+        expected.put("organizationIds", "[String!]!");
+        expected.put("osProductType", "OsProductType");
 
         // execution
         Map<String, String> newPolicyFields = fields("OsUpdateNewPolicy");

@@ -5,9 +5,7 @@ import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyTurnOnTarget;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsProductType;
 import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
-import com.openframe.data.model.rmm.osupdate.OsUpdatePolicyDeviceGroup;
 import com.openframe.data.service.rmm.osupdate.OsUpdatePolicyChooser;
-import com.openframe.data.service.rmm.osupdate.OsUpdatePolicyDeviceGrouper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -26,19 +24,14 @@ import java.util.Set;
 public class OsUpdatePolicyTurnOnPlanner {
 
     private final OsUpdatePolicyDeviceChecker osUpdatePolicyDeviceChecker;
-    private final OsUpdatePolicyDeviceGrouper osUpdatePolicyDeviceGrouper;
     private final OsUpdatePolicyChooser osUpdatePolicyChooser;
     private final OsUpdateDefaultPolicyFactory osUpdateDefaultPolicyFactory;
 
-    // askedDeviceOsStates: the Windows devices to place, a part of tenantDeviceOsStates. Each device no policy
-    // names joins the policy OsUpdatePolicyChooser chooses; a device no policy fits joins a new policy made with
-    // the defaults of its product type. WARNING: the policies are chosen by the devices they name now, not by the
-    // devices this plan adds.
+    // askedDeviceOsStates: the Windows devices to place. Each device no policy names joins the policy
+    // OsUpdatePolicyChooser chooses; a device no policy fits joins a new policy made with the defaults of its
+    // product type.
     public OsUpdatePolicyTurnOnPlan plan(List<DeviceOsState> askedDeviceOsStates,
-                                         List<DeviceOsState> tenantDeviceOsStates,
                                          List<OsUpdatePolicy> osUpdatePolicies) {
-        List<OsUpdatePolicyDeviceGroup> osUpdatePolicyDeviceGroups =
-                osUpdatePolicyDeviceGrouper.group(osUpdatePolicies, tenantDeviceOsStates);
         List<String> assignableMachineIdList =
                 osUpdatePolicyDeviceChecker.selectAssignableMachineIds(askedDeviceOsStates, osUpdatePolicies);
         Set<String> assignableMachineIds = new HashSet<>(assignableMachineIdList);
@@ -60,8 +53,7 @@ public class OsUpdatePolicyTurnOnPlanner {
         for (DeviceOsState assignableDeviceOsState : assignableDeviceOsStates) {
             String machineId = assignableDeviceOsState.getMachineId();
             OsProductType osProductType = assignableDeviceOsState.getOsProductType();
-            OsUpdatePolicy osUpdatePolicy =
-                    osUpdatePolicyChooser.choose(assignableDeviceOsState, osUpdatePolicyDeviceGroups);
+            OsUpdatePolicy osUpdatePolicy = osUpdatePolicyChooser.choose(assignableDeviceOsState, osUpdatePolicies);
             if (osUpdatePolicy != null) {
                 addedMachineIdsByPolicyId.computeIfAbsent(osUpdatePolicy.getId(), absent -> new ArrayList<>())
                         .add(machineId);

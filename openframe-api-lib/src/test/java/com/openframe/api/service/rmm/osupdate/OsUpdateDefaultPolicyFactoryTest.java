@@ -13,11 +13,12 @@ class OsUpdateDefaultPolicyFactoryTest {
     private static final List<String> MACHINE_IDS = List.of("machine-1", "machine-2");
     private static final long SEVEN_DAYS_IN_SECONDS = 604_800L;
     private static final int FIVE_MINUTES_IN_SECONDS = 300;
+    private static final List<String> EVERY_ORGANIZATION = null;
 
     private final OsUpdateDefaultPolicyFactory osUpdateDefaultPolicyFactory = new OsUpdateDefaultPolicyFactory();
 
     @Test
-    void create_workstations_enabledWorkstationsPolicyThatRestartsWithinSevenDaysWithAFiveMinuteCountdown() {
+    void create_workstations_enabledPolicyOfWorkstationsOfEveryOrganizationThatRestartsWithinSevenDays() {
         // setup
         OsUpdatePolicy expected = OsUpdatePolicy.builder()
                 .name("Workstations")
@@ -25,6 +26,8 @@ class OsUpdateDefaultPolicyFactoryTest {
                 .restartDeadlineSeconds(SEVEN_DAYS_IN_SECONDS)
                 .restartCountdownSeconds(FIVE_MINUTES_IN_SECONDS)
                 .machineIds(MACHINE_IDS)
+                .osProductType(OsProductType.WORKSTATION)
+                .organizationIds(EVERY_ORGANIZATION)
                 .build();
 
         // execution
@@ -35,12 +38,14 @@ class OsUpdateDefaultPolicyFactoryTest {
     }
 
     @Test
-    void create_servers_enabledServersPolicyWithoutARestartDeadline() {
+    void create_servers_enabledPolicyOfServersOfEveryOrganizationWithoutARestartDeadline() {
         // setup
         OsUpdatePolicy expected = OsUpdatePolicy.builder()
                 .name("Servers")
                 .enabled(true)
                 .machineIds(MACHINE_IDS)
+                .osProductType(OsProductType.SERVER)
+                .organizationIds(EVERY_ORGANIZATION)
                 .build();
 
         // execution

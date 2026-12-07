@@ -4,14 +4,12 @@ import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdateManageability;
 import com.openframe.data.document.rmm.osupdate.OsUpdateManageabilityState;
+import com.openframe.data.document.rmm.osupdate.OsProductType;
 import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
 import com.openframe.data.document.rmm.osupdate.OsUpdateSettings;
-import com.openframe.data.model.rmm.osupdate.OsUpdatePolicyDeviceGroup;
-import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdatePolicyRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateSettingsRepository;
 import com.openframe.data.service.rmm.osupdate.OsUpdatePolicyChooser;
-import com.openframe.data.service.rmm.osupdate.OsUpdatePolicyDeviceGrouper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -28,33 +26,28 @@ public class OsUpdatePolicyAutoAddService {
 
     private final OsUpdateSettingsRepository osUpdateSettingsRepository;
     private final OsUpdatePolicyRepository osUpdatePolicyRepository;
-    private final DeviceOsStateRepository deviceOsStateRepository;
-    private final OsUpdatePolicyDeviceGrouper osUpdatePolicyDeviceGrouper;
     private final OsUpdatePolicyChooser osUpdatePolicyChooser;
 
     // The device reports its OS for the first time: it joins the policy OsUpdatePolicyChooser chooses. It stays
     // without a policy when the tenant switched this off, it is not a manageable Windows device, its product
-    // type is not reported or no policy names a device of that type: no policy is made here.
+    // type is not reported or no policy fits: no policy is made here.
     // WARNING: call it before the first report is stored. A policy another save changed meanwhile fails here, the
     // report is delivered again and the device is tried again; after the report is stored it is never tried.
     public void addNewDevice(DeviceOsState reportedState) {
         String tenantId = reportedState.getTenantId();
         String machineId = reportedState.getMachineId();
-        boolean addable = isManageableWindowsDevice(reportedState) && isSwitchedOn(tenantId);
-        if (!addable) {
+        OsProductType osProductType = reportedState.getOsProductType();
+        boolean placeable = isManageableWindowsDevice(reportedState) && osProductType != null;
+        if (!placeable || !isSwitchedOn(tenantId)) {
             return;
         }
-        List<OsUpdatePolicy> osUpdatePolicies = osUpdatePolicyRepository.findByTenantIdOrderByCreatedAtAsc(tenantId);
-        boolean named = osUpdatePolicies.stream()
-                .anyMatch(osUpdatePolicy -> toMachineIds(osUpdatePolicy).contains(machineId));
-        if (osUpdatePolicies.isEmpty() || named) {
+        boolean named = osUpdatePolicyRepository.existsByTenantIdAndMachineIdsContaining(tenantId, machineId);
+        if (named) {
             return;
         }
-        List<DeviceOsState> tenantDeviceOsStates =
-                deviceOsStateRepository.findPlacementFieldsByTenantIdAndPlatform(tenantId, OsPlatform.WINDOWS);
-        List<OsUpdatePolicyDeviceGroup> osUpdatePolicyDeviceGroups =
-                osUpdatePolicyDeviceGrouper.group(osUpdatePolicies, tenantDeviceOsStates);
-        OsUpdatePolicy osUpdatePolicy = osUpdatePolicyChooser.choose(reportedState, osUpdatePolicyDeviceGroups);
+        List<OsUpdatePolicy> policiesOfProductType =
+                osUpdatePolicyRepository.findByTenantIdAndOsProductType(tenantId, osProductType);
+        OsUpdatePolicy osUpdatePolicy = osUpdatePolicyChooser.choose(reportedState, policiesOfProductType);
         if (osUpdatePolicy == null) {
             return;
         }

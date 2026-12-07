@@ -103,6 +103,11 @@ type OsUpdatePolicy {
     incidentSettings: OsUpdateIncidentSettings!
     """The devices the policy names. A device is named by one policy at most."""
     machineIds: [String!]!
+    """The organizations whose devices join the policy by themselves: a new device, and the devices
+    `turnOnOsUpdatePolicies` places. Empty = of every organization."""
+    organizationIds: [String!]!
+    """The devices that join the policy by themselves. Null = no device joins it by itself."""
+    osProductType: OsProductType
     """Number of `machineIds`."""
     deviceCount: Int!
     """
@@ -165,6 +170,11 @@ input OsUpdatePolicyInput {
     incidentSettings: OsUpdateIncidentSettingsInput
     """At least one device, counted together with the devices of the mutation's `allAssignableDevices`."""
     machineIds: [String!]!
+    """Null or empty = of every organization. Refused when another policy of the same `osProductType` takes one
+    of these organizations, or both take every organization."""
+    organizationIds: [String!]
+    """Null = no device joins the policy by itself."""
+    osProductType: OsProductType
 }
 
 input OsUpdateInstallWindowInput {
@@ -220,4 +230,6 @@ type OsUpdateNewPolicy {
     installWindow: OsUpdateInstallWindow
     daysAfterRelease: Int!
     incidentSettings: OsUpdateIncidentSettings!
+    organizationIds: [String!]!
+    osProductType: OsProductType
 }

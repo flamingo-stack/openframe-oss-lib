@@ -17,11 +17,15 @@ import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyInput;
 import com.openframe.api.exception.OsUpdatePolicyConflictException;
 import com.openframe.core.exception.ValidationException;
 import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
+import com.openframe.data.document.rmm.osupdate.OsProductType;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -29,6 +33,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.InstanceOfAssertFactories.type;
 
 class OsUpdatePolicyValidatorTest {
+
+    private static final String KIOSKS_TAKE_THE_SAME_DEVICES =
+            "The policy 'Kiosks' already takes the devices of the same organization and type";
+    private static final List<String> EVERY_ORGANIZATION = null;
+    private static final List<String> NO_ORGANIZATION_CHOSEN = List.of();
+    private static final OsProductType NO_PRODUCT_TYPE = null;
 
     private final OsUpdatePolicyValidator osUpdatePolicyValidator = new OsUpdatePolicyValidator(new OsUpdatePolicyDeviceChecker());
 
@@ -411,6 +421,106 @@ class OsUpdatePolicyValidatorTest {
                 .hasMessage("OS update policy is not valid: name must not be blank");
     }
 
+    @ParameterizedTest
+    @MethodSource("organizationsOfTwoPoliciesThatMeet")
+    void validate_anotherPolicyOfTheSameProductTypeTakesTheSameOrganization_conflictNamingThatPolicy(
+            List<String> organizationIds, List<String> otherOrganizationIds) {
+        // setup
+        osUpdatePolicyInput.osProductType(OsProductType.WORKSTATION).organizationIds(organizationIds);
+        OsUpdatePolicy other = policyOf("Kiosks", OsProductType.WORKSTATION, otherOrganizationIds);
+
+        // execution, verifications
+        assertThatThrownBy(() -> validate(List.of(other)))
+                .isInstanceOf(OsUpdatePolicyConflictException.class)
+                .hasMessage(KIOSKS_TAKE_THE_SAME_DEVICES);
+    }
+
+    @ParameterizedTest
+    @MethodSource("policiesThatGoTogether")
+    void validate_policiesThatNeverTakeTheSameNewDevice_passes(
+            OsProductType osProductType, List<String> organizationIds,
+            OsProductType otherOsProductType, List<String> otherOrganizationIds) {
+        // setup
+        osUpdatePolicyInput.osProductType(osProductType).organizationIds(organizationIds);
+        OsUpdatePolicy other = policyOf("Kiosks", otherOsProductType, otherOrganizationIds);
+
+        // execution, verifications
+        assertThatCode(() -> validate(List.of(other))).doesNotThrowAnyException();
+    }
+
+    @Test
+    void validate_severalPoliciesTakeTheSameOrganization_conflictNamingTheFirstOfThoseGiven() {
+        // setup
+        osUpdatePolicyInput.osProductType(OsProductType.WORKSTATION).organizationIds(List.of("org-1", "org-2"));
+        OsUpdatePolicy servers = policyOf("Servers", OsProductType.SERVER, List.of("org-1"));
+        OsUpdatePolicy kiosks = policyOf("Kiosks", OsProductType.WORKSTATION, List.of("org-2"));
+        OsUpdatePolicy desktops = policyOf("Desktops", OsProductType.WORKSTATION, List.of("org-1"));
+
+        // execution, verifications
+        assertThatThrownBy(() -> validate(List.of(servers, kiosks, desktops)))
+                .isInstanceOf(OsUpdatePolicyConflictException.class)
+                .hasMessage(KIOSKS_TAKE_THE_SAME_DEVICES);
+    }
+
+    @Test
+    void validate_fieldNotValidAndAnotherPolicyOfTheSameDevices_fieldsOnly() {
+        // setup
+        osUpdatePolicyInput.name(" ").osProductType(OsProductType.WORKSTATION);
+        OsUpdatePolicy other = policyOf("Kiosks", OsProductType.WORKSTATION, EVERY_ORGANIZATION);
+
+        // execution, verifications
+        assertThatThrownBy(() -> validate(List.of(other)))
+                .isInstanceOf(ValidationException.class)
+                .hasMessage("OS update policy is not valid: name must not be blank");
+    }
+
+    @Test
+    void validate_anotherPolicyOfTheSameDevicesThatAlsoNamesAnAddedDevice_theSameDevicesConflictFirst() {
+        // setup
+        osUpdatePolicyInput.osProductType(OsProductType.WORKSTATION);
+        OsUpdatePolicy other = OsUpdatePolicy.builder()
+                .id("Kiosks")
+                .name("Kiosks")
+                .osProductType(OsProductType.WORKSTATION)
+                .machineIds(List.of("machine-1"))
+                .build();
+
+        // execution, verifications
+        assertThatThrownBy(() -> validate(List.of(other)))
+                .isInstanceOf(OsUpdatePolicyConflictException.class)
+                .hasMessage(KIOSKS_TAKE_THE_SAME_DEVICES);
+    }
+
+    private static Stream<Arguments> organizationsOfTwoPoliciesThatMeet() {
+        return Stream.of(
+                Arguments.of(EVERY_ORGANIZATION, EVERY_ORGANIZATION),
+                Arguments.of(EVERY_ORGANIZATION, NO_ORGANIZATION_CHOSEN),
+                Arguments.of(NO_ORGANIZATION_CHOSEN, EVERY_ORGANIZATION),
+                Arguments.of(NO_ORGANIZATION_CHOSEN, NO_ORGANIZATION_CHOSEN),
+                Arguments.of(List.of("org-1"), List.of("org-1")),
+                Arguments.of(List.of("org-1", "org-2"), List.of("org-3", "org-2")));
+    }
+
+    private static Stream<Arguments> policiesThatGoTogether() {
+        return Stream.of(
+                Arguments.of(NO_PRODUCT_TYPE, EVERY_ORGANIZATION, OsProductType.WORKSTATION, EVERY_ORGANIZATION),
+                Arguments.of(NO_PRODUCT_TYPE, List.of("org-1"), OsProductType.WORKSTATION, List.of("org-1")),
+                Arguments.of(OsProductType.WORKSTATION, EVERY_ORGANIZATION, NO_PRODUCT_TYPE, EVERY_ORGANIZATION),
+                Arguments.of(NO_PRODUCT_TYPE, EVERY_ORGANIZATION, NO_PRODUCT_TYPE, EVERY_ORGANIZATION),
+                Arguments.of(OsProductType.WORKSTATION, EVERY_ORGANIZATION, OsProductType.SERVER, EVERY_ORGANIZATION),
+                Arguments.of(OsProductType.SERVER, List.of("org-1"), OsProductType.WORKSTATION, List.of("org-1")),
+                Arguments.of(OsProductType.WORKSTATION, EVERY_ORGANIZATION,
+                        OsProductType.WORKSTATION, List.of("org-1")),
+                Arguments.of(OsProductType.WORKSTATION, List.of("org-1"),
+                        OsProductType.WORKSTATION, EVERY_ORGANIZATION),
+                Arguments.of(OsProductType.WORKSTATION, List.of("org-1"),
+                        OsProductType.WORKSTATION, NO_ORGANIZATION_CHOSEN),
+                Arguments.of(OsProductType.WORKSTATION, List.of("org-1"),
+                        OsProductType.WORKSTATION, List.of("org-2")),
+                Arguments.of(OsProductType.SERVER, List.of("org-1", "org-2"),
+                        OsProductType.SERVER, List.of("org-3", "org-4")));
+    }
+
     // Every device of the input is added and is a manageable Windows device of the tenant.
     private void validate(List<OsUpdatePolicy> otherOsUpdatePolicies) {
         OsUpdatePolicyInput input = osUpdatePolicyInput.build();
@@ -473,5 +583,16 @@ class OsUpdatePolicyValidatorTest {
 
     private static OsUpdatePolicy policy(String name, List<String> machineIds) {
         return OsUpdatePolicy.builder().id(name).name(name).machineIds(machineIds).build();
+    }
+
+    // A policy that names a device the input never does: only its organizations and product type can meet.
+    private static OsUpdatePolicy policyOf(String name, OsProductType osProductType, List<String> organizationIds) {
+        return OsUpdatePolicy.builder()
+                .id(name)
+                .name(name)
+                .osProductType(osProductType)
+                .organizationIds(organizationIds)
+                .machineIds(List.of("machine-of-" + name))
+                .build();
     }
 }

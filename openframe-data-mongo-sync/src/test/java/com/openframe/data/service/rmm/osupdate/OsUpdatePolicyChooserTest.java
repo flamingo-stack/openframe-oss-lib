@@ -3,9 +3,10 @@ package com.openframe.data.service.rmm.osupdate;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsProductType;
 import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
-import com.openframe.data.model.rmm.osupdate.OsUpdatePolicyDeviceGroup;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 
 import java.time.Instant;
 import java.util.List;
@@ -17,165 +18,279 @@ class OsUpdatePolicyChooserTest {
     private static final String MACHINE_ID = "machine-new";
     private static final String ORGANIZATION_ID = "org-1";
     private static final String OTHER_ORGANIZATION_ID = "org-2";
-    private static final String ORGANIZATION_WITHOUT_POLICIES = "org-3";
     private static final String NO_ORGANIZATION = null;
+    private static final List<String> EVERY_ORGANIZATION = List.of();
+    private static final List<String> ITS_ORGANIZATION = List.of(ORGANIZATION_ID);
+    private static final List<String> ITS_AND_ANOTHER_ORGANIZATION = List.of(OTHER_ORGANIZATION_ID, ORGANIZATION_ID);
+    private static final List<String> ANOTHER_ORGANIZATION = List.of(OTHER_ORGANIZATION_ID);
     private static final Instant CREATED_FIRST = Instant.parse("2026-10-01T00:00:00Z");
     private static final Instant CREATED_SECOND = Instant.parse("2026-10-02T00:00:00Z");
     private static final Instant NO_CREATION_TIME = null;
+    private static final OsProductType NOT_REPORTED = null;
+    private static final OsProductType NO_PRODUCT_TYPE = null;
 
     private final OsUpdatePolicyChooser osUpdatePolicyChooser = new OsUpdatePolicyChooser();
 
-    private OsUpdatePolicy firstPolicy;
-    private OsUpdatePolicy secondPolicy;
     private DeviceOsState workstation;
 
     @BeforeEach
     void setUp() {
-        firstPolicy = policy("policy-a", CREATED_FIRST);
-        secondPolicy = policy("policy-b", CREATED_SECOND);
         workstation = deviceOsState(ORGANIZATION_ID, OsProductType.WORKSTATION);
     }
 
     @Test
-    void choose_policiesNamingDevicesOfItsOrganizationAndProductType_theOneWithTheMostOfThem() {
+    void choose_policyOfItsProductTypeThatTakesItsOrganization_thatPolicyAmongThoseOfOtherTypesAndOrganizations() {
         // setup
-        List<OsUpdatePolicyDeviceGroup> osUpdatePolicyDeviceGroups = List.of(
-                group(firstPolicy, ORGANIZATION_ID, OsProductType.WORKSTATION, 2),
-                group(secondPolicy, ORGANIZATION_ID, OsProductType.WORKSTATION, 3),
-                group(firstPolicy, OTHER_ORGANIZATION_ID, OsProductType.WORKSTATION, 10),
-                group(firstPolicy, ORGANIZATION_ID, OsProductType.SERVER, 9));
+        OsUpdatePolicy serversOfItsOrganization =
+                policy("policy-a", CREATED_FIRST, OsProductType.SERVER, ITS_ORGANIZATION);
+        OsUpdatePolicy workstationsOfAnotherOrganization =
+                policy("policy-b", CREATED_FIRST, OsProductType.WORKSTATION, ANOTHER_ORGANIZATION);
+        OsUpdatePolicy workstationsOfItsOrganization =
+                policy("policy-c", CREATED_SECOND, OsProductType.WORKSTATION, ITS_AND_ANOTHER_ORGANIZATION);
+        List<OsUpdatePolicy> osUpdatePolicies = List.of(
+                serversOfItsOrganization, workstationsOfAnotherOrganization, workstationsOfItsOrganization);
 
         // execution
-        OsUpdatePolicy chosen = osUpdatePolicyChooser.choose(workstation, osUpdatePolicyDeviceGroups);
+        OsUpdatePolicy chosen = osUpdatePolicyChooser.choose(workstation, osUpdatePolicies);
 
         // verifications
-        assertThat(chosen).isSameAs(secondPolicy);
+        assertThat(chosen).isSameAs(workstationsOfItsOrganization);
     }
 
     @Test
-    void choose_noPolicyNamesADeviceOfItsOrganization_theOneWithTheMostDevicesOfItsProductTypeInEveryOrganization() {
+    void choose_policyOfItsOrganizationAndOlderPolicyOfEveryOrganization_thePolicyOfItsOrganization() {
         // setup
-        DeviceOsState workstationOfAnOrganizationWithoutPolicies =
-                deviceOsState(ORGANIZATION_WITHOUT_POLICIES, OsProductType.WORKSTATION);
-        List<OsUpdatePolicyDeviceGroup> osUpdatePolicyDeviceGroups = List.of(
-                group(firstPolicy, ORGANIZATION_ID, OsProductType.WORKSTATION, 3),
-                group(secondPolicy, ORGANIZATION_ID, OsProductType.WORKSTATION, 2),
-                group(secondPolicy, OTHER_ORGANIZATION_ID, OsProductType.WORKSTATION, 2),
-                group(firstPolicy, ORGANIZATION_WITHOUT_POLICIES, OsProductType.SERVER, 50));
+        OsUpdatePolicy workstationsOfEveryOrganization =
+                policy("policy-a", CREATED_FIRST, OsProductType.WORKSTATION, EVERY_ORGANIZATION);
+        OsUpdatePolicy workstationsOfItsOrganization =
+                policy("policy-b", CREATED_SECOND, OsProductType.WORKSTATION, ITS_ORGANIZATION);
+        List<OsUpdatePolicy> osUpdatePolicies =
+                List.of(workstationsOfEveryOrganization, workstationsOfItsOrganization);
 
         // execution
-        OsUpdatePolicy chosen =
-                osUpdatePolicyChooser.choose(workstationOfAnOrganizationWithoutPolicies, osUpdatePolicyDeviceGroups);
+        OsUpdatePolicy chosen = osUpdatePolicyChooser.choose(workstation, osUpdatePolicies);
 
         // verifications
-        assertThat(chosen).isSameAs(secondPolicy);
+        assertThat(chosen).isSameAs(workstationsOfItsOrganization);
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    void choose_noPolicyTakesItsOrganization_thePolicyOfItsProductTypeThatTakesEveryOrganization(
+            List<String> everyOrganization) {
+        // setup
+        OsUpdatePolicy serversOfEveryOrganization =
+                policy("policy-a", CREATED_FIRST, OsProductType.SERVER, everyOrganization);
+        OsUpdatePolicy workstationsOfAnotherOrganization =
+                policy("policy-b", CREATED_FIRST, OsProductType.WORKSTATION, ANOTHER_ORGANIZATION);
+        OsUpdatePolicy workstationsOfEveryOrganization =
+                policy("policy-c", CREATED_SECOND, OsProductType.WORKSTATION, everyOrganization);
+        List<OsUpdatePolicy> osUpdatePolicies = List.of(
+                serversOfEveryOrganization, workstationsOfAnotherOrganization, workstationsOfEveryOrganization);
+
+        // execution
+        OsUpdatePolicy chosen = osUpdatePolicyChooser.choose(workstation, osUpdatePolicies);
+
+        // verifications
+        assertThat(chosen).isSameAs(workstationsOfEveryOrganization);
     }
 
     @Test
-    void choose_deviceInNoOrganization_thePolicyWithTheMostDevicesInNoOrganization() {
+    void choose_noPolicyOfItsProductTypeTakesItsOrganizationOrEveryOrganization_noPolicy() {
+        // setup
+        OsUpdatePolicy workstationsOfAnotherOrganization =
+                policy("policy-a", CREATED_FIRST, OsProductType.WORKSTATION, ANOTHER_ORGANIZATION);
+        OsUpdatePolicy serversOfItsOrganization =
+                policy("policy-b", CREATED_FIRST, OsProductType.SERVER, ITS_ORGANIZATION);
+        OsUpdatePolicy serversOfEveryOrganization =
+                policy("policy-c", CREATED_FIRST, OsProductType.SERVER, EVERY_ORGANIZATION);
+        List<OsUpdatePolicy> osUpdatePolicies =
+                List.of(workstationsOfAnotherOrganization, serversOfItsOrganization, serversOfEveryOrganization);
+
+        // execution
+        OsUpdatePolicy chosen = osUpdatePolicyChooser.choose(workstation, osUpdatePolicies);
+
+        // verifications
+        assertThat(chosen).isNull();
+    }
+
+    @Test
+    void choose_severalPoliciesTakeItsOrganization_theOneCreatedFirstWhateverTheOrderGiven() {
+        // setup
+        OsUpdatePolicy createdSecond = policy("policy-a", CREATED_SECOND, OsProductType.WORKSTATION, ITS_ORGANIZATION);
+        OsUpdatePolicy createdFirst =
+                policy("policy-b", CREATED_FIRST, OsProductType.WORKSTATION, ITS_AND_ANOTHER_ORGANIZATION);
+        List<OsUpdatePolicy> osUpdatePolicies = List.of(createdSecond, createdFirst);
+
+        // execution
+        OsUpdatePolicy chosen = osUpdatePolicyChooser.choose(workstation, osUpdatePolicies);
+
+        // verifications
+        assertThat(chosen).isSameAs(createdFirst);
+    }
+
+    @Test
+    void choose_severalPoliciesOfEveryOrganization_theOneCreatedFirstWhateverTheOrderGiven() {
+        // setup
+        OsUpdatePolicy createdSecond =
+                policy("policy-a", CREATED_SECOND, OsProductType.WORKSTATION, EVERY_ORGANIZATION);
+        OsUpdatePolicy createdFirst = policy("policy-b", CREATED_FIRST, OsProductType.WORKSTATION, EVERY_ORGANIZATION);
+        List<OsUpdatePolicy> osUpdatePolicies = List.of(createdSecond, createdFirst);
+
+        // execution
+        OsUpdatePolicy chosen = osUpdatePolicyChooser.choose(workstation, osUpdatePolicies);
+
+        // verifications
+        assertThat(chosen).isSameAs(createdFirst);
+    }
+
+    @Test
+    void choose_policiesCreatedAtTheSameTime_theOneWithTheSmallerId() {
+        // setup
+        OsUpdatePolicy greaterId = policy("policy-b", CREATED_FIRST, OsProductType.WORKSTATION, ITS_ORGANIZATION);
+        OsUpdatePolicy smallerId = policy("policy-a", CREATED_FIRST, OsProductType.WORKSTATION, ITS_ORGANIZATION);
+        List<OsUpdatePolicy> osUpdatePolicies = List.of(greaterId, smallerId);
+
+        // execution
+        OsUpdatePolicy chosen = osUpdatePolicyChooser.choose(workstation, osUpdatePolicies);
+
+        // verifications
+        assertThat(chosen).isSameAs(smallerId);
+    }
+
+    @Test
+    void choose_policyWithoutACreationTime_afterThePoliciesThatHaveOne() {
+        // setup
+        OsUpdatePolicy withoutACreationTime =
+                policy("policy-a", NO_CREATION_TIME, OsProductType.WORKSTATION, ITS_ORGANIZATION);
+        OsUpdatePolicy withACreationTime =
+                policy("policy-b", CREATED_SECOND, OsProductType.WORKSTATION, ITS_ORGANIZATION);
+        List<OsUpdatePolicy> osUpdatePolicies = List.of(withoutACreationTime, withACreationTime);
+
+        // execution
+        OsUpdatePolicy chosen = osUpdatePolicyChooser.choose(workstation, osUpdatePolicies);
+
+        // verifications
+        assertThat(chosen).isSameAs(withACreationTime);
+    }
+
+    @Test
+    void choose_deviceInNoOrganization_thePolicyOfEveryOrganizationNotAnOlderOneOfChosenOrganizations() {
         // setup
         DeviceOsState workstationInNoOrganization = deviceOsState(NO_ORGANIZATION, OsProductType.WORKSTATION);
-        List<OsUpdatePolicyDeviceGroup> osUpdatePolicyDeviceGroups = List.of(
-                group(firstPolicy, ORGANIZATION_ID, OsProductType.WORKSTATION, 5),
-                group(secondPolicy, NO_ORGANIZATION, OsProductType.WORKSTATION, 1));
+        OsUpdatePolicy workstationsOfChosenOrganizations =
+                policy("policy-a", CREATED_FIRST, OsProductType.WORKSTATION, ITS_AND_ANOTHER_ORGANIZATION);
+        OsUpdatePolicy workstationsOfEveryOrganization =
+                policy("policy-b", CREATED_SECOND, OsProductType.WORKSTATION, EVERY_ORGANIZATION);
+        List<OsUpdatePolicy> osUpdatePolicies =
+                List.of(workstationsOfChosenOrganizations, workstationsOfEveryOrganization);
 
         // execution
-        OsUpdatePolicy chosen = osUpdatePolicyChooser.choose(workstationInNoOrganization, osUpdatePolicyDeviceGroups);
+        OsUpdatePolicy chosen = osUpdatePolicyChooser.choose(workstationInNoOrganization, osUpdatePolicies);
 
         // verifications
-        assertThat(chosen).isSameAs(secondPolicy);
+        assertThat(chosen).isSameAs(workstationsOfEveryOrganization);
     }
 
     @Test
-    void choose_equalNumbers_thePolicyCreatedFirst() {
+    void choose_deviceInNoOrganizationAndOnlyPoliciesOfChosenOrganizations_noPolicy() {
         // setup
-        List<OsUpdatePolicyDeviceGroup> osUpdatePolicyDeviceGroups = List.of(
-                group(secondPolicy, ORGANIZATION_ID, OsProductType.WORKSTATION, 2),
-                group(firstPolicy, ORGANIZATION_ID, OsProductType.WORKSTATION, 2));
+        DeviceOsState workstationInNoOrganization = deviceOsState(NO_ORGANIZATION, OsProductType.WORKSTATION);
+        OsUpdatePolicy workstationsOfChosenOrganizations =
+                policy("policy-a", CREATED_FIRST, OsProductType.WORKSTATION, ITS_AND_ANOTHER_ORGANIZATION);
+        List<OsUpdatePolicy> osUpdatePolicies = List.of(workstationsOfChosenOrganizations);
 
         // execution
-        OsUpdatePolicy chosen = osUpdatePolicyChooser.choose(workstation, osUpdatePolicyDeviceGroups);
-
-        // verifications
-        assertThat(chosen).isSameAs(firstPolicy);
-    }
-
-    @Test
-    void choose_equalNumbersAndAPolicyWithoutACreationTime_thePolicyWithACreationTime() {
-        // setup
-        OsUpdatePolicy policyWithoutACreationTime = policy("policy-0", NO_CREATION_TIME);
-        List<OsUpdatePolicyDeviceGroup> osUpdatePolicyDeviceGroups = List.of(
-                group(policyWithoutACreationTime, ORGANIZATION_ID, OsProductType.WORKSTATION, 2),
-                group(secondPolicy, ORGANIZATION_ID, OsProductType.WORKSTATION, 2));
-
-        // execution
-        OsUpdatePolicy chosen = osUpdatePolicyChooser.choose(workstation, osUpdatePolicyDeviceGroups);
-
-        // verifications
-        assertThat(chosen).isSameAs(secondPolicy);
-    }
-
-    @Test
-    void choose_equalNumbersAndCreationTimes_thePolicyWithTheSmallerId() {
-        // setup
-        OsUpdatePolicy policyCreatedAtTheSameTime = policy("policy-0", CREATED_FIRST);
-        List<OsUpdatePolicyDeviceGroup> osUpdatePolicyDeviceGroups = List.of(
-                group(firstPolicy, ORGANIZATION_ID, OsProductType.WORKSTATION, 2),
-                group(policyCreatedAtTheSameTime, ORGANIZATION_ID, OsProductType.WORKSTATION, 2));
-
-        // execution
-        OsUpdatePolicy chosen = osUpdatePolicyChooser.choose(workstation, osUpdatePolicyDeviceGroups);
-
-        // verifications
-        assertThat(chosen).isSameAs(policyCreatedAtTheSameTime);
-    }
-
-    @Test
-    void choose_disabledPolicyWithTheMostDevices_chosenLikeAnEnabledOne() {
-        // setup
-        firstPolicy.setEnabled(true);
-        secondPolicy.setEnabled(false);
-        List<OsUpdatePolicyDeviceGroup> osUpdatePolicyDeviceGroups = List.of(
-                group(firstPolicy, ORGANIZATION_ID, OsProductType.WORKSTATION, 1),
-                group(secondPolicy, ORGANIZATION_ID, OsProductType.WORKSTATION, 2));
-
-        // execution
-        OsUpdatePolicy chosen = osUpdatePolicyChooser.choose(workstation, osUpdatePolicyDeviceGroups);
-
-        // verifications
-        assertThat(chosen).isSameAs(secondPolicy);
-    }
-
-    @Test
-    void choose_productTypeNotReported_noPolicy() {
-        // setup
-        DeviceOsState deviceOfAnOldAgent = deviceOsState(ORGANIZATION_ID, null);
-        List<OsUpdatePolicyDeviceGroup> osUpdatePolicyDeviceGroups =
-                List.of(group(firstPolicy, ORGANIZATION_ID, OsProductType.WORKSTATION, 2));
-
-        // execution
-        OsUpdatePolicy chosen = osUpdatePolicyChooser.choose(deviceOfAnOldAgent, osUpdatePolicyDeviceGroups);
+        OsUpdatePolicy chosen = osUpdatePolicyChooser.choose(workstationInNoOrganization, osUpdatePolicies);
 
         // verifications
         assertThat(chosen).isNull();
     }
 
     @Test
-    void choose_noPolicyNamesADeviceOfItsProductType_noPolicy() {
+    void choose_policiesWithoutAProductType_noPolicyAsNoDeviceJoinsThemByItself() {
+        // setup
+        OsUpdatePolicy ofItsOrganization = policy("policy-a", CREATED_FIRST, NO_PRODUCT_TYPE, ITS_ORGANIZATION);
+        OsUpdatePolicy ofEveryOrganization = policy("policy-b", CREATED_FIRST, NO_PRODUCT_TYPE, EVERY_ORGANIZATION);
+        List<OsUpdatePolicy> osUpdatePolicies = List.of(ofItsOrganization, ofEveryOrganization);
+
+        // execution
+        OsUpdatePolicy chosen = osUpdatePolicyChooser.choose(workstation, osUpdatePolicies);
+
+        // verifications
+        assertThat(chosen).isNull();
+    }
+
+    @Test
+    void choose_productTypeOfTheDeviceNotReported_noPolicyEvenAmongThoseWithoutAProductType() {
+        // setup
+        DeviceOsState deviceOfAnOldAgent = deviceOsState(ORGANIZATION_ID, NOT_REPORTED);
+        OsUpdatePolicy withoutAProductType = policy("policy-a", CREATED_FIRST, NO_PRODUCT_TYPE, ITS_ORGANIZATION);
+        OsUpdatePolicy workstationsOfEveryOrganization =
+                policy("policy-b", CREATED_FIRST, OsProductType.WORKSTATION, EVERY_ORGANIZATION);
+        List<OsUpdatePolicy> osUpdatePolicies = List.of(withoutAProductType, workstationsOfEveryOrganization);
+
+        // execution
+        OsUpdatePolicy chosen = osUpdatePolicyChooser.choose(deviceOfAnOldAgent, osUpdatePolicies);
+
+        // verifications
+        assertThat(chosen).isNull();
+    }
+
+    @Test
+    void choose_server_thePolicyOfServersNotAnOlderOneOfWorkstations() {
         // setup
         DeviceOsState server = deviceOsState(ORGANIZATION_ID, OsProductType.SERVER);
-        List<OsUpdatePolicyDeviceGroup> osUpdatePolicyDeviceGroups =
-                List.of(group(firstPolicy, ORGANIZATION_ID, OsProductType.WORKSTATION, 2));
+        OsUpdatePolicy workstationsOfItsOrganization =
+                policy("policy-a", CREATED_FIRST, OsProductType.WORKSTATION, ITS_ORGANIZATION);
+        OsUpdatePolicy serversOfEveryOrganization =
+                policy("policy-b", CREATED_SECOND, OsProductType.SERVER, EVERY_ORGANIZATION);
+        List<OsUpdatePolicy> osUpdatePolicies = List.of(workstationsOfItsOrganization, serversOfEveryOrganization);
 
         // execution
-        OsUpdatePolicy chosen = osUpdatePolicyChooser.choose(server, osUpdatePolicyDeviceGroups);
+        OsUpdatePolicy chosen = osUpdatePolicyChooser.choose(server, osUpdatePolicies);
+
+        // verifications
+        assertThat(chosen).isSameAs(serversOfEveryOrganization);
+    }
+
+    @Test
+    void choose_disabledPolicy_chosenAsAnEnabledOne() {
+        // setup
+        OsUpdatePolicy disabledPolicy = policy("policy-a", CREATED_FIRST, OsProductType.WORKSTATION, ITS_ORGANIZATION);
+        OsUpdatePolicy enabledPolicy = policy("policy-b", CREATED_SECOND, OsProductType.WORKSTATION, ITS_ORGANIZATION);
+        disabledPolicy.setEnabled(false);
+        enabledPolicy.setEnabled(true);
+        List<OsUpdatePolicy> osUpdatePolicies = List.of(enabledPolicy, disabledPolicy);
+
+        // execution
+        OsUpdatePolicy chosen = osUpdatePolicyChooser.choose(workstation, osUpdatePolicies);
+
+        // verifications
+        assertThat(chosen).isSameAs(disabledPolicy);
+    }
+
+    @Test
+    void choose_noPolicy_noPolicy() {
+        // setup
+        List<OsUpdatePolicy> noPolicy = List.of();
+
+        // execution
+        OsUpdatePolicy chosen = osUpdatePolicyChooser.choose(workstation, noPolicy);
 
         // verifications
         assertThat(chosen).isNull();
     }
 
-    private static OsUpdatePolicy policy(String id, Instant createdAt) {
-        return OsUpdatePolicy.builder().id(id).createdAt(createdAt).build();
+    private static OsUpdatePolicy policy(String id, Instant createdAt, OsProductType osProductType,
+                                         List<String> organizationIds) {
+        return OsUpdatePolicy.builder()
+                .id(id)
+                .name(id)
+                .createdAt(createdAt)
+                .osProductType(osProductType)
+                .organizationIds(organizationIds)
+                .build();
     }
 
     private static DeviceOsState deviceOsState(String organizationId, OsProductType osProductType) {
@@ -183,16 +298,6 @@ class OsUpdatePolicyChooserTest {
                 .machineId(MACHINE_ID)
                 .organizationId(organizationId)
                 .osProductType(osProductType)
-                .build();
-    }
-
-    private static OsUpdatePolicyDeviceGroup group(OsUpdatePolicy osUpdatePolicy, String organizationId,
-                                                   OsProductType osProductType, long deviceCount) {
-        return OsUpdatePolicyDeviceGroup.builder()
-                .osUpdatePolicy(osUpdatePolicy)
-                .organizationId(organizationId)
-                .osProductType(osProductType)
-                .deviceCount(deviceCount)
                 .build();
     }
 }

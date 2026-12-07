@@ -16,7 +16,8 @@ public class OsUpdateDefaultPolicyFactory {
     private static final long WORKSTATIONS_RESTART_DEADLINE_SECONDS = 604_800;
     private static final int WORKSTATIONS_RESTART_COUNTDOWN_SECONDS = 300;
 
-    // The policy "Turn On for All" makes for devices no policy fits. Not stored: no id, tenant or dates.
+    // The policy "Turn On for All" makes for devices no policy fits: of their product type, for every
+    // organization. Not stored: no id, tenant or dates.
     // Workstations restart within 7 days with a 5-minute countdown; servers restart when their user does.
     public OsUpdatePolicy create(OsProductType osProductType, List<String> machineIds) {
         if (osProductType == OsProductType.SERVER) {
@@ -24,6 +25,7 @@ public class OsUpdateDefaultPolicyFactory {
                     .name(SERVERS_NAME)
                     .enabled(true)
                     .machineIds(machineIds)
+                    .osProductType(osProductType)
                     .build();
         }
         return OsUpdatePolicy.builder()
@@ -32,6 +34,7 @@ public class OsUpdateDefaultPolicyFactory {
                 .restartDeadlineSeconds(WORKSTATIONS_RESTART_DEADLINE_SECONDS)
                 .restartCountdownSeconds(WORKSTATIONS_RESTART_COUNTDOWN_SECONDS)
                 .machineIds(machineIds)
+                .osProductType(osProductType)
                 .build();
     }
 }

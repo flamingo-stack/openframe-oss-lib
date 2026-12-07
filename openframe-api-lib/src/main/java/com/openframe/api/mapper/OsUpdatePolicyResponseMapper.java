@@ -18,6 +18,8 @@ public class OsUpdatePolicyResponseMapper {
         OsUpdateIncidentSettings incidentSettings = osUpdatePolicy.getIncidentSettings() == null
                 ? new OsUpdateIncidentSettings() : osUpdatePolicy.getIncidentSettings();
         int deviceCount = machineIds.size();
+        List<String> organizationIds = osUpdatePolicy.getOrganizationIds() == null
+                ? List.of() : osUpdatePolicy.getOrganizationIds();
         return OsUpdatePolicyResponse.builder()
                 .id(osUpdatePolicy.getId())
                 .name(osUpdatePolicy.getName())
@@ -29,6 +31,8 @@ public class OsUpdatePolicyResponseMapper {
                 .incidentSettings(incidentSettings)
                 .machineIds(machineIds)
                 .deviceCount(deviceCount)
+                .organizationIds(organizationIds)
+                .osProductType(osUpdatePolicy.getOsProductType())
                 .createdAt(osUpdatePolicy.getCreatedAt())
                 .updatedAt(osUpdatePolicy.getUpdatedAt())
                 .build();
