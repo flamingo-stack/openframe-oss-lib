@@ -57,6 +57,7 @@ enum AssignmentItemType {
     TICKET
     KNOWLEDGE_ARTICLE
     INSIGHT
+    INSIGHT_GROUP
 }
 
 enum AssignmentTargetType {

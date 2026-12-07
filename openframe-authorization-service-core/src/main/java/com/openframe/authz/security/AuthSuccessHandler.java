@@ -29,8 +29,8 @@ import com.openframe.authz.util.OidcUserUtils;
 
 /**
  * Authentication success handler that:
- * 1) Updates user's lastLogin timestamp on any successful authentication
- * 2) Delegates to the SSO flow success handler so registration and invitation flows continue
+ * 1) Delegates to the SSO flow success handler so registration and invitation flows continue
+ * 2) Updates user's lastLogin timestamp, unless that handler refused the sign-in
  */
 @Slf4j
 @Component
@@ -53,8 +53,8 @@ public class AuthSuccessHandler extends SavedRequestAwareAuthenticationSuccessHa
         String provider = AuthAudit.providerOf(authentication);
         String email = SsoAuthentication.email(authentication);
         try (AuditScope _ = signInScope(request, provider, email)) {
-            stampLastLogin(request, authentication, provider, email);
             ssoFlowSuccessHandler.onAuthenticationSuccess(request, response, authentication);
+            stampLastLoginUnlessRefused(request, authentication, provider, email);
         }
     }
 
@@ -65,6 +65,14 @@ public class AuthSuccessHandler extends SavedRequestAwareAuthenticationSuccessHa
         ParentSignIn signIn = authAudit.startSignIn(provider);
         signIn.setEmail(email);
         return signIn;
+    }
+
+    /** Runs after the flow handler: a sign-in it refused must not change the matched account. */
+    private void stampLastLoginUnlessRefused(HttpServletRequest request, Authentication authentication,
+                                             String provider, String email) {
+        if (!SsoFlowSuccessHandler.wasRefused(request)) {
+            stampLastLogin(request, authentication, provider, email);
+        }
     }
 
     private void stampLastLogin(HttpServletRequest request, Authentication authentication, String provider,

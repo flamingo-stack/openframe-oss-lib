@@ -114,7 +114,7 @@ public class WindowsDeviceMdmReader {
             return List.of();
         }
 
-        public List<String> getAvailableActions() {
+        public List<String> getActions() {
             return List.of();
         }
     }

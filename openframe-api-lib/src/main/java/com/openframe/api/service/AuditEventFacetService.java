@@ -6,6 +6,8 @@ import com.openframe.api.dto.audit.AuditEventFilterCriteria;
 import com.openframe.api.dto.audit.AuditEventFilterOption;
 import com.openframe.api.dto.audit.AuditEventFilters;
 import com.openframe.data.document.audit.AuditAction;
+import com.openframe.data.document.audit.AuditActorType;
+import com.openframe.data.document.audit.AuditOutcome;
 import com.openframe.data.document.audit.AuditTargetType;
 import com.openframe.data.document.organization.Organization;
 import com.openframe.data.pinot.model.AuditEventColumn;
@@ -84,9 +86,9 @@ public class AuditEventFacetService {
         return CompletableFuture.allOf(actorTypes, actions, outcomes, targetTypes, organizations,
                         withoutOrganizationCount, filteredCount)
                 .thenApply(_ -> AuditEventFilters.builder()
-                        .actorTypes(options(actorTypes.join()))
+                        .actorTypes(options(actorTypes.join(), AuditActorType::labelOf))
                         .actions(options(actions.join(), AuditAction::labelOf))
-                        .outcomes(options(outcomes.join()))
+                        .outcomes(options(outcomes.join(), AuditOutcome::labelOf))
                         .targetTypes(options(targetTypes.join(), AuditTargetType::labelOf))
                         .organizations(organizationOptions(organizations.join()))
                         .withoutOrganizationCount(withoutOrganizationCount.join())
@@ -102,10 +104,6 @@ public class AuditEventFacetService {
     private <T> CompletableFuture<T> query(Set<AuditEventFacet> facets, AuditEventFacet facet, T notRequested,
                                            Supplier<T> query) {
         return facets.contains(facet) ? supplyAsync(query, facetExecutor) : completedFuture(notRequested);
-    }
-
-    private static List<AuditEventFilterOption> options(Map<String, Integer> counts) {
-        return options(counts, Map.of());
     }
 
     private static List<AuditEventFilterOption> options(Map<String, Integer> counts, UnaryOperator<String> labelOf) {

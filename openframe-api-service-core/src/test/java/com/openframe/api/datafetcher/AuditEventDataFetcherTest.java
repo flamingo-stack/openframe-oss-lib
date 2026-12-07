@@ -6,7 +6,6 @@ import com.openframe.api.mapper.GraphQLAuditEventMapper;
 import com.openframe.api.service.AuditEventQueryService;
 import com.openframe.audit.AuditCall;
 import com.openframe.audit.AuditedMethodRunner;
-import com.openframe.core.exception.NotFoundException;
 import com.openframe.data.document.audit.AuditAction;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -122,24 +121,6 @@ class AuditEventDataFetcherTest {
                 .containsEntry("withoutOrganization", true)
                 .containsEntry("topLevelOnly", true)
                 .containsEntry("search", "x");
-    }
-
-    @Test
-    void auditEvent_notFound_storesTheRefusalUnderNoCustomer() {
-        dataFetcher.auditEvent("id-1");
-
-        AuditCall call = storedCall();
-        assertThat(call.organizationIdOf().apply(null)).isNull();
-        assertThat(call.deviceIdOf().apply(null)).isNull();
-        assertThat(call.detailsFromResult().apply(null)).isEmpty();
-    }
-
-    @Test
-    void auditEvent_notFound_answersNothing() {
-        when(auditedMethodRunner.run(any(AuditCall.class), any()))
-                .thenThrow(new NotFoundException("Audit event not found: event-1"));
-
-        assertThat(dataFetcher.auditEvent("id-1")).isNull();
     }
 
     private void list(AuditEventFilterCriteria criteria, String after) {

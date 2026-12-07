@@ -3,6 +3,7 @@ package com.openframe.data.repository.ticket;
 import com.mongodb.ReadPreference;
 import com.openframe.core.exception.InvalidCursorException;
 import com.openframe.data.document.ticket.Ticket;
+import com.openframe.data.document.ticket.TicketCreationSource;
 import com.openframe.data.document.ticket.TicketStatusKind;
 import com.openframe.data.document.ticket.filter.TicketActivityCriteria;
 import com.openframe.data.document.ticket.filter.TicketActivityFilter;
@@ -39,6 +40,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -64,6 +66,7 @@ public class TicketRepositoryOperationsImpl extends TenantAwareRepositorySupport
     private static final String FIELD_CREATION_SOURCE = "creationSource";
     private static final String FIELD_OWNER_MACHINE_ID = "owner.machineId";
     private static final String FIELD_OWNER_ORGANIZATION_ID = "owner.organizationId";
+    private static final String FIELD_REQUESTER_ACCOUNT_ID = "requester.accountId";
     private static final String FIELD_TITLE = "title";
     private static final String FIELD_DEVICE_HOSTNAME = "deviceHostname";
     private static final String FIELD_ORGANIZATION_NAME = "organizationName";
@@ -131,22 +134,23 @@ public class TicketRepositoryOperationsImpl extends TenantAwareRepositorySupport
 
         applyIdRestriction(query, restrictToTicketIds);
 
-        applyOwnerScope(query, ownerScope);
+        Optional<Criteria> visibleUnion = applyOwnerScope(query, ownerScope);
         applyCreatedAtRange(query, createdAtFrom(filter, ownerScope), filter == null ? null : filter.getCreatedAtTo());
         Optional<Criteria> activity = activityCriteria(filter);
         Optional<Criteria> searchText = searchCriteria(search);
-        List<Criteria> keyless = Stream.of(activity, searchText)
+        List<Criteria> keyless = Stream.of(visibleUnion, activity, searchText)
                 .flatMap(Optional::stream)
                 .toList();
-        applyKeylessCriteria(query, keyless);
+        boolean hasVisibleUnion = visibleUnion.isPresent();
+        applyKeylessCriteria(query, keyless, hasVisibleUnion);
         return query;
     }
 
-    private void applyKeylessCriteria(Query query, List<Criteria> keyless) {
+    private void applyKeylessCriteria(Query query, List<Criteria> keyless, boolean hasVisibleUnion) {
         if (keyless.isEmpty()) {
             return;
         }
-        Criteria combined = keyless.size() == 1
+        Criteria combined = keyless.size() == 1 && !hasVisibleUnion
                 ? keyless.getFirst()
                 : new Criteria().andOperator(keyless);
         query.addCriteria(combined);
@@ -154,7 +158,7 @@ public class TicketRepositoryOperationsImpl extends TenantAwareRepositorySupport
 
     private static Instant createdAtFrom(TicketQueryFilter filter, ClientOwnerScope ownerScope) {
         Instant from = filter == null ? null : filter.getCreatedAtFrom();
-        Instant cutOff = ownerScope == null ? null : ownerScope.getOrganizationAssignedAt();
+        Instant cutOff = hasOwnerBranchOnly(ownerScope) ? ownerScope.getOrganizationAssignedAt() : null;
         if (from == null || cutOff == null) {
             return from == null ? cutOff : from;
         }
@@ -162,16 +166,46 @@ public class TicketRepositoryOperationsImpl extends TenantAwareRepositorySupport
     }
 
     // A null snapshot (written before the backfill) stays visible: $in with null matches a missing field too.
-    // Not an $or: the search clause already owns the top-level $or key of this query.
-    private void applyOwnerScope(Query query, ClientOwnerScope ownerScope) {
+    // The owner/email $or is wrapped in $and because the search clause already owns the top-level $or key.
+    private Optional<Criteria> applyOwnerScope(Query query, ClientOwnerScope ownerScope) {
         if (ownerScope == null) {
-            return;
+            return Optional.empty();
         }
-        query.addCriteria(Criteria.where(FIELD_OWNER_MACHINE_ID).is(ownerScope.getMachineId()));
-        if (ownerScope.getOrganizationId() != null) {
-            query.addCriteria(Criteria.where(FIELD_OWNER_ORGANIZATION_ID)
-                    .in(Arrays.asList(ownerScope.getOrganizationId(), null)));
+        Criteria ownerCriteria = ownerCriteria(ownerScope);
+        if (hasOwnerBranchOnly(ownerScope)) {
+            query.addCriteria(ownerCriteria);
+            return Optional.empty();
         }
+        Instant cutOff = ownerScope.getOrganizationAssignedAt();
+        Set<String> requesterAccountIds = ownerScope.getRequesterAccountIds();
+        Criteria ownerBranch = withCutOff(ownerCriteria, cutOff);
+        Criteria emailBranch = linkedRequesterEmailCriteria(requesterAccountIds);
+        Criteria visibleUnion = new Criteria().orOperator(ownerBranch, emailBranch);
+        return Optional.of(visibleUnion);
+    }
+
+    private static boolean hasOwnerBranchOnly(ClientOwnerScope ownerScope) {
+        return ownerScope != null && ownerScope.getRequesterAccountIds().isEmpty();
+    }
+
+    private static Criteria ownerCriteria(ClientOwnerScope ownerScope) {
+        String machineId = ownerScope.getMachineId();
+        Criteria criteria = Criteria.where(FIELD_OWNER_MACHINE_ID).is(machineId);
+        String organizationId = ownerScope.getOrganizationId();
+        if (organizationId == null) {
+            return criteria;
+        }
+        List<String> sameOrUnknownOrganization = Arrays.asList(organizationId, null);
+        return criteria.and(FIELD_OWNER_ORGANIZATION_ID).in(sameOrUnknownOrganization);
+    }
+
+    private static Criteria withCutOff(Criteria criteria, Instant cutOff) {
+        return cutOff == null ? criteria : criteria.and(FIELD_CREATED_AT).gte(cutOff);
+    }
+
+    private static Criteria linkedRequesterEmailCriteria(Set<String> requesterAccountIds) {
+        return Criteria.where(FIELD_CREATION_SOURCE).is(TicketCreationSource.EMAIL)
+                .and(FIELD_REQUESTER_ACCOUNT_ID).in(requesterAccountIds);
     }
 
 
