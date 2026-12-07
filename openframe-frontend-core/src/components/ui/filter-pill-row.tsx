@@ -59,7 +59,8 @@ const FILTER_LABEL_CLASS = 'flex shrink-0 items-center gap-2';
 /** The options' line: scrolls sideways inside the row, faded where it continues (the fade is the scroll's hint). */
 const FILTER_OPTIONS_CLASS =
   'flex min-w-0 flex-1 flex-nowrap items-center gap-3 overflow-x-auto [scrollbar-width:thin] ' +
-  '[mask-image:linear-gradient(90deg,transparent,#000_12px,#000_calc(100%-24px),transparent)] px-3 -mx-3';
+  '[mask-image:linear-gradient(90deg,transparent,black_var(--spacing-system-sf),black_calc(100%-var(--spacing-system-lf)),transparent)] ' +
+  'px-[var(--spacing-system-sf)] -mx-[var(--spacing-system-sf)]';
 const FILTER_COUNT_CLASS = 'ml-auto shrink-0 whitespace-nowrap text-ods-text-secondary text-h6';
 /** The pill's button size, read by the pill and by its skeleton (`InteractiveSkeleton.Button size`). */
 const FILTER_PILL_SIZE = 'small-legacy';
@@ -70,11 +71,14 @@ function FilterPillRowFrame({
   children,
   count,
   inert,
+  selectedValue,
 }: {
   label: string;
   children: ReactNode;
   count?: ReactNode;
   inert?: boolean;
+  /** The selected option's value: the line scrolls it into view when it changes. */
+  selectedValue?: string;
 }) {
   const optionsRef = useRef<HTMLDivElement>(null);
   // Bring the selected option into the line's view, by scrolling the line only (never the page).
@@ -84,9 +88,9 @@ function FilterPillRowFrame({
     if (!line || !selected) return;
     const start = selected.offsetLeft - line.offsetLeft;
     const end = start + selected.offsetWidth;
-    if (start < line.scrollLeft) line.scrollLeft = start - 12;
-    else if (end > line.scrollLeft + line.clientWidth) line.scrollLeft = end - line.clientWidth + 24;
-  });
+    if (start < line.scrollLeft) line.scrollLeft = start;
+    else if (end > line.scrollLeft + line.clientWidth) line.scrollLeft = end - line.clientWidth;
+  }, [selectedValue]);
   return (
     <div className={FILTER_ROW_CLASS} aria-hidden={inert || undefined} inert={inert || undefined}>
       <div className={FILTER_LABEL_CLASS}>
@@ -172,12 +176,17 @@ export function FilterPillRow({
         label={label}
         options={options.length > 0 ? options : undefined}
         pills={skeletonOptionCount || undefined}
+        extraPills={skeletonOptionCount}
         count={countLabel !== undefined}
       />
     );
   }
   return (
-    <FilterPillRowFrame label={label} count={<FilterCount label={countLabel} loading={countLoading} />}>
+    <FilterPillRowFrame
+      label={label}
+      selectedValue={selectedValue}
+      count={<FilterCount label={countLabel} loading={countLoading} />}
+    >
       {children ||
         options.map(opt => (
           <FilterPill
@@ -192,7 +201,12 @@ export function FilterPillRow({
       {!children &&
         optionsLoading &&
         Array.from({ length: skeletonOptionCount }, (_, i) => (
-          <InteractiveSkeleton.Button key={`loading-${i}`} size={FILTER_PILL_SIZE} />
+          <InteractiveSkeleton.Button
+            key={`loading-${i}`}
+            size={FILTER_PILL_SIZE}
+            data-loading-item
+            data-testid="filter-pill-loading"
+          />
         ))}
     </FilterPillRowFrame>
   );
@@ -210,12 +224,15 @@ function FilterPillRowSkeleton({
   label,
   options,
   pills = FILTER_PILL_ROW_SKELETON_PILLS,
+  extraPills = 0,
   count = false,
 }: {
   label: string;
   /** Options the page states itself: real pills in place of the boxes (a count, read data, is its bar). */
   options?: FilterPillRowOption[];
   pills?: number;
+  /** Boxes after the stated options: the read options not here yet (`skeletonOptionCount`). */
+  extraPills?: number;
   count?: boolean;
 }) {
   return (
@@ -231,6 +248,15 @@ function FilterPillRowSkeleton({
             />
           ))
         : Array.from({ length: pills }, (_, i) => <InteractiveSkeleton.Button key={i} size={FILTER_PILL_SIZE} />)}
+      {options &&
+        Array.from({ length: extraPills }, (_, i) => (
+          <InteractiveSkeleton.Button
+            key={`loading-${i}`}
+            size={FILTER_PILL_SIZE}
+            data-loading-item
+            data-testid="filter-pill-loading"
+          />
+        ))}
     </FilterPillRowFrame>
   );
 }
