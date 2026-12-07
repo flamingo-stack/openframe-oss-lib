@@ -56,6 +56,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
 
+import static com.openframe.audit.AuditOutcomeResolver.UNEXPECTED_FAILURE_REASON;
 import static com.openframe.core.exception.AuthErrorCode.ACCOUNT_ALREADY_LINKED;
 import static com.openframe.core.exception.AuthErrorCode.ACCOUNT_BLOCKED;
 import static com.openframe.core.exception.AuthErrorCode.ORGANIZATION_SSO_REQUIRED;
@@ -223,13 +224,13 @@ class AuthAuditTest {
         InternalAuthenticationServiceException failure = new InternalAuthenticationServiceException(
                 "Users not readable", new DataAccessResourceFailureException("Mongo down"));
         when(outcomeResolver.ofFailure(failure))
-                .thenReturn(new ActionOutcome(FAILURE, "InternalAuthenticationServiceException"));
+                .thenReturn(new ActionOutcome(FAILURE, UNEXPECTED_FAILURE_REASON));
 
         authAudit.passwordSignInFailed("new@acme.com", failure);
 
         assertThat(recordedOnce())
                 .extracting(AuditEntry::getOutcome, AuditEntry::getReason)
-                .containsExactly(FAILURE, "InternalAuthenticationServiceException");
+                .containsExactly(FAILURE, UNEXPECTED_FAILURE_REASON);
     }
 
     @Test
@@ -328,7 +329,7 @@ class AuthAuditTest {
     }
 
     @Test
-    void failed_flowBreaksOnAnotherRefusedException_storesAFailureNamedByItsClass() {
+    void failed_flowBreaksOnAnotherRefusedException_storesAFailureWithTheFixedReason() {
         auditOnWithPlatformTenant();
         IllegalStateException failure = new IllegalStateException("Duplicate identity link");
         when(outcomeResolver.ofFailure(failure)).thenReturn(new ActionOutcome(REFUSED, "Duplicate identity link"));
@@ -337,7 +338,7 @@ class AuthAuditTest {
 
         assertThat(recordedOnce())
                 .extracting(AuditEntry::getOutcome, AuditEntry::getReason)
-                .containsExactly(FAILURE, "IllegalStateException");
+                .containsExactly(FAILURE, UNEXPECTED_FAILURE_REASON);
     }
 
     @Test
@@ -346,13 +347,13 @@ class AuthAuditTest {
         OAuth2AuthenticationException failure = new OAuth2AuthenticationException(
                 new OAuth2Error("invalid_token_response"));
         when(outcomeResolver.ofFailure(failure))
-                .thenReturn(new ActionOutcome(FAILURE, "OAuth2AuthenticationException"));
+                .thenReturn(new ActionOutcome(FAILURE, UNEXPECTED_FAILURE_REASON));
 
         authAudit.signIn("google").failed(failure, SSO_LOGIN_FAILED);
 
         assertThat(recordedOnce())
                 .extracting(AuditEntry::getOutcome, AuditEntry::getReason)
-                .containsExactly(FAILURE, "OAuth2AuthenticationException");
+                .containsExactly(FAILURE, UNEXPECTED_FAILURE_REASON);
     }
 
     @ParameterizedTest
@@ -377,7 +378,7 @@ class AuthAuditTest {
     }
 
     @Test
-    void failed_grantBreaksOnABadArgument_storesAFailureNamedByItsClass() {
+    void failed_grantBreaksOnABadArgument_storesAFailureWithTheFixedReason() {
         auditOnWithPlatformTenant();
         IllegalArgumentException failure = new IllegalArgumentException("Invalid key spec");
         when(outcomeResolver.ofFailure(failure)).thenReturn(new ActionOutcome(REFUSED, "Invalid key spec"));
@@ -386,7 +387,7 @@ class AuthAuditTest {
 
         assertThat(recordedOnce())
                 .extracting(AuditEntry::getOutcome, AuditEntry::getReason)
-                .containsExactly(FAILURE, "IllegalArgumentException");
+                .containsExactly(FAILURE, UNEXPECTED_FAILURE_REASON);
     }
 
     @Test
@@ -536,14 +537,14 @@ class AuthAuditTest {
     }
 
     @Test
-    void recordLinkFailed_linkNotWritten_storesAFailureNamedByItsClass() {
+    void recordLinkFailed_linkNotWritten_storesAFailureWithTheFixedReason() {
         auditOnWithPlatformTenant();
 
         authAudit.recordLinkFailed(ada(), "google", new DataAccessResourceFailureException("Mongo down"));
 
         assertThat(recordedOnce())
                 .extracting(AuditEntry::getOutcome, AuditEntry::getReason)
-                .containsExactly(FAILURE, "DataAccessResourceFailureException");
+                .containsExactly(FAILURE, UNEXPECTED_FAILURE_REASON);
     }
 
     @Test
@@ -587,12 +588,12 @@ class AuthAuditTest {
         assertThat(entry.getValue())
                 .extracting(AuditEntry::getAction, AuditEntry::getOutcome, AuditEntry::getReason,
                         AuditEntry::getTargetName)
-                .containsExactly(USER_CREATE, FAILURE, "DuplicateKeyException", "new.user@acme.com");
+                .containsExactly(USER_CREATE, FAILURE, UNEXPECTED_FAILURE_REASON, "new.user@acme.com");
         assertThat(actor.getValue().email()).isEqualTo("new.user@acme.com");
     }
 
     @Test
-    void recordFailedByUnprovenEmail_mailNotSent_storesAFailureNamedByItsClassOncePerAccount() {
+    void recordFailedByUnprovenEmail_mailNotSent_storesAFailureWithTheFixedReasonOncePerAccount() {
         auditOnWithPlatformTenant();
 
         authAudit.recordFailedByUnprovenEmail(AUTH_PASSWORD_RESET_REQUEST, ada(), ADA_EMAIL,
@@ -600,12 +601,12 @@ class AuthAuditTest {
 
         assertThat(recordedOnce())
                 .extracting(AuditEntry::getOutcome, AuditEntry::getReason, AuditEntry::getTargetId)
-                .containsExactly(FAILURE, "IllegalStateException", "user-1");
+                .containsExactly(FAILURE, UNEXPECTED_FAILURE_REASON, "user-1");
         assertThat(keyRecordedOnce()).isEqualTo("user-1");
     }
 
     @Test
-    void recordVerificationMailFailed_mailNotSent_storesAFailureNamedByItsClass() {
+    void recordVerificationMailFailed_mailNotSent_storesAFailureWithTheFixedReason() {
         auditOnWithPlatformTenant();
 
         authAudit.recordVerificationMailFailed(ada(), new IllegalStateException("HubSpot API error: status=503"));
@@ -615,7 +616,7 @@ class AuthAuditTest {
         assertThat(entry.getValue())
                 .extracting(AuditEntry::getAction, AuditEntry::getOutcome, AuditEntry::getReason,
                         AuditEntry::getTargetId)
-                .containsExactly(AUTH_EMAIL_VERIFICATION_REQUEST, FAILURE, "IllegalStateException", "user-1");
+                .containsExactly(AUTH_EMAIL_VERIFICATION_REQUEST, FAILURE, UNEXPECTED_FAILURE_REASON, "user-1");
     }
 
     @ParameterizedTest
