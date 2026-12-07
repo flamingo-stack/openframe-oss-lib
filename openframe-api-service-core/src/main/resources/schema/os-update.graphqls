@@ -13,9 +13,8 @@ extend type Mutation {
 }
 
 extend type Query {
-    """What `installOsUpdates` would send now, or `retryFailedOsUpdates` with failedOnly: the update on the most
-    devices first. Empty = nothing to send."""
-    osUpdateInstallPreview(input: OsUpdateInstallInput!, failedOnly: Boolean): [OsUpdateInstallPreview!]!
+    """What `installOsUpdates` would send now, or `retryFailedOsUpdates` with failedOnly."""
+    osUpdateInstallPreview(input: OsUpdateInstallInput!, failedOnly: Boolean): OsUpdateInstallPreview!
 
     """OS and update state as the device agent last reported it. Null = the device never sent an OS report.
     Unknown machineId → DEVICE_NOT_FOUND."""
@@ -156,6 +155,17 @@ type OsUpdateInstallRequest {
 }
 
 type OsUpdateInstallPreview {
+    """The update on the most devices first. Empty = nothing to send."""
+    updates: [OsUpdateInstallPreviewUpdate!]!
+    """The devices an install command would be sent to."""
+    deviceCount: Int!
+    """Of `deviceCount`: the devices that are online and get the command at once."""
+    onlineDeviceCount: Int!
+    """Of `deviceCount`: the devices that are offline and get the command when they are back within a day."""
+    offlineDeviceCount: Int!
+}
+
+type OsUpdateInstallPreviewUpdate {
     """Opaque id of the update, as the OS names it."""
     identifier: String!
     """Null = the updates of the tenant do not have it."""

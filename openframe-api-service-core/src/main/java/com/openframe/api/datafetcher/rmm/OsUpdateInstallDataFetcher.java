@@ -18,8 +18,6 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.validation.annotation.Validated;
 
-import java.util.List;
-
 @DgsComponent
 @Validated
 @ConditionalOnProperty(name = {"openframe.rmm.os-update.enabled", "spring.cloud.stream.enabled"}, havingValue = "true")
@@ -41,8 +39,8 @@ public class OsUpdateInstallDataFetcher {
     }
 
     @DgsQuery
-    public List<OsUpdateInstallPreviewResponse> osUpdateInstallPreview(@InputArgument @Valid OsUpdateInstallInput input,
-                                                                      @InputArgument Boolean failedOnly) {
+    public OsUpdateInstallPreviewResponse osUpdateInstallPreview(@InputArgument @Valid OsUpdateInstallInput input,
+                                                                @InputArgument Boolean failedOnly) {
         boolean onlyFailed = Boolean.TRUE.equals(failedOnly);
         return osUpdateInstallService.previewInstall(input, onlyFailed);
     }

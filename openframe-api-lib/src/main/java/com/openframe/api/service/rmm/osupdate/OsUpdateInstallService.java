@@ -2,6 +2,7 @@ package com.openframe.api.service.rmm.osupdate;
 
 import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallInput;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallPreviewResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallPreviewUpdateResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallRequestResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateResponse;
 import com.openframe.api.mapper.OsUpdateResponseMapper;
@@ -75,22 +76,33 @@ public class OsUpdateInstallService {
     }
 
     // What installOsUpdates (failedOnly: retryFailedOsUpdates) would send now: the update on the most devices first.
-    public List<OsUpdateInstallPreviewResponse> previewInstall(OsUpdateInstallInput osUpdateInstallInput,
-                                                               boolean failedOnly) {
+    public OsUpdateInstallPreviewResponse previewInstall(OsUpdateInstallInput osUpdateInstallInput,
+                                                         boolean failedOnly) {
         List<OsUpdateIdentifiersOfMachine> sendable = findSendable(osUpdateInstallInput, failedOnly);
+        List<OsUpdateInstallPreviewUpdateResponse> updates = toPreviewUpdateResponses(sendable);
+        Set<String> machineIds = sendable.stream()
+                .map(OsUpdateIdentifiersOfMachine::getMachineId)
+                .collect(Collectors.toSet());
+        int deviceCount = machineIds.size();
+        int onlineDeviceCount = deviceService.countOnlineDevices(machineIds);
+        return osUpdateResponseMapper.toInstallPreviewResponse(updates, deviceCount, onlineDeviceCount);
+    }
+
+    private List<OsUpdateInstallPreviewUpdateResponse> toPreviewUpdateResponses(
+            List<OsUpdateIdentifiersOfMachine> sendable) {
         Map<OsPlatform, List<OsUpdateIdentifiersOfMachine>> sendableByPlatform = sendable.stream()
                 .collect(Collectors.groupingBy(OsUpdateIdentifiersOfMachine::getPlatform));
-        List<OsUpdateInstallPreviewResponse> previewResponses = new ArrayList<>();
+        List<OsUpdateInstallPreviewUpdateResponse> previewResponses = new ArrayList<>();
         sendableByPlatform.forEach((platform, sendableOfPlatform) ->
                 previewResponses.addAll(toPreviewResponses(platform, sendableOfPlatform)));
-        Comparator<OsUpdateInstallPreviewResponse> mostDevicesFirst = Comparator
-                .comparing(OsUpdateInstallPreviewResponse::getDeviceCount, Comparator.reverseOrder())
-                .thenComparing(OsUpdateInstallPreviewResponse::getIdentifier);
+        Comparator<OsUpdateInstallPreviewUpdateResponse> mostDevicesFirst = Comparator
+                .comparing(OsUpdateInstallPreviewUpdateResponse::getDeviceCount, Comparator.reverseOrder())
+                .thenComparing(OsUpdateInstallPreviewUpdateResponse::getIdentifier);
         previewResponses.sort(mostDevicesFirst);
         return previewResponses;
     }
 
-    private List<OsUpdateInstallPreviewResponse> toPreviewResponses(
+    private List<OsUpdateInstallPreviewUpdateResponse> toPreviewResponses(
             OsPlatform platform, List<OsUpdateIdentifiersOfMachine> sendableOfPlatform) {
         Map<String, Long> deviceCountByIdentifier = sendableOfPlatform.stream()
                 .map(OsUpdateIdentifiersOfMachine::getIdentifiers)
@@ -104,12 +116,13 @@ public class OsUpdateInstallService {
                 .toList();
     }
 
-    private OsUpdateInstallPreviewResponse toPreviewResponse(Map.Entry<String, Long> deviceCountOfIdentifier,
-                                                             Map<String, OsUpdateResponse> osUpdateResponseByIdentifier) {
+    private OsUpdateInstallPreviewUpdateResponse toPreviewResponse(
+            Map.Entry<String, Long> deviceCountOfIdentifier,
+            Map<String, OsUpdateResponse> osUpdateResponseByIdentifier) {
         String identifier = deviceCountOfIdentifier.getKey();
         OsUpdateResponse osUpdateResponse = osUpdateResponseByIdentifier.get(identifier);
         int deviceCount = deviceCountOfIdentifier.getValue().intValue();
-        return osUpdateResponseMapper.toInstallPreviewResponse(identifier, osUpdateResponse, deviceCount);
+        return osUpdateResponseMapper.toInstallPreviewUpdateResponse(identifier, osUpdateResponse, deviceCount);
     }
 
     // WARNING: the command of every device is stored before anything is sent: a device may answer before the loop

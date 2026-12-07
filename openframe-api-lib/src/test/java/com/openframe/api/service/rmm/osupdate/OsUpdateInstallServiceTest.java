@@ -2,6 +2,7 @@ package com.openframe.api.service.rmm.osupdate;
 
 import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallInput;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallPreviewResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallPreviewUpdateResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallRequestResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateResponse;
 import com.openframe.api.mapper.OsUpdateResponseMapper;
@@ -665,22 +666,49 @@ class OsUpdateInstallServiceTest {
         Set<String> identifiers = Set.of(IDENTIFIER_A, IDENTIFIER_B, IDENTIFIER_C);
         OsUpdateResponse responseA = OsUpdateResponse.builder().identifier(IDENTIFIER_A).build();
         OsUpdateResponse responseB = OsUpdateResponse.builder().identifier(IDENTIFIER_B).build();
-        OsUpdateInstallPreviewResponse previewOfB = preview(IDENTIFIER_B, responseB, 2);
-        OsUpdateInstallPreviewResponse previewOfA = preview(IDENTIFIER_A, responseA, 1);
-        OsUpdateInstallPreviewResponse previewOfC = preview(IDENTIFIER_C, null, 1);
+        OsUpdateInstallPreviewUpdateResponse previewOfB = previewUpdate(IDENTIFIER_B, responseB, 2);
+        OsUpdateInstallPreviewUpdateResponse previewOfA = previewUpdate(IDENTIFIER_A, responseA, 1);
+        OsUpdateInstallPreviewUpdateResponse previewOfC = previewUpdate(IDENTIFIER_C, null, 1);
         stubWaitingOnEveryDevice(waitingOnDevices, osUpdateByIdentifier);
         when(deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, BOTH_MACHINES)).thenReturn(BOTH_MACHINES);
         when(osUpdateService.findOsUpdateResponsesByIdentifier(OsPlatform.WINDOWS, identifiers))
                 .thenReturn(Map.of(IDENTIFIER_A, responseA, IDENTIFIER_B, responseB));
 
         // execution
-        List<OsUpdateInstallPreviewResponse> previewResponses =
+        OsUpdateInstallPreviewResponse previewResponse =
                 osUpdateInstallService.previewInstall(everyDeviceAndUpdate, false);
 
         // verifications
-        assertThat(previewResponses).containsExactly(previewOfB, previewOfA, previewOfC);
+        assertThat(previewResponse.getUpdates()).containsExactly(previewOfB, previewOfA, previewOfC);
         verifyNoInteractions(osUpdateInstallRequestRepository, osUpdateInstallRequestDeviceRepository);
         verify(deliveryRouter, never()).dispatch(any(DeliverySeed.class));
+    }
+
+    @Test
+    void previewInstall_oneOfTwoDevicesOnline_eachDeviceCountedOnceAndTheRestOffline() {
+        // setup
+        Set<String> identifiers = Set.of(IDENTIFIER_A, IDENTIFIER_B);
+        OsUpdateResponse responseA = OsUpdateResponse.builder().identifier(IDENTIFIER_A).build();
+        OsUpdateResponse responseB = OsUpdateResponse.builder().identifier(IDENTIFIER_B).build();
+        OsUpdateInstallPreviewUpdateResponse previewOfA = previewUpdate(IDENTIFIER_A, responseA, 2);
+        OsUpdateInstallPreviewUpdateResponse previewOfB = previewUpdate(IDENTIFIER_B, responseB, 1);
+        OsUpdateInstallPreviewResponse expectedPreview = OsUpdateInstallPreviewResponse.builder()
+                .updates(List.of(previewOfA, previewOfB))
+                .deviceCount(2)
+                .onlineDeviceCount(1)
+                .offlineDeviceCount(1)
+                .build();
+        stubUpdatesWaitingOnTwoDevices();
+        when(osUpdateService.findOsUpdateResponsesByIdentifier(OsPlatform.WINDOWS, identifiers))
+                .thenReturn(Map.of(IDENTIFIER_A, responseA, IDENTIFIER_B, responseB));
+        when(deviceService.countOnlineDevices(BOTH_MACHINES)).thenReturn(1);
+
+        // execution
+        OsUpdateInstallPreviewResponse previewResponse =
+                osUpdateInstallService.previewInstall(everyDeviceAndUpdate, false);
+
+        // verifications
+        assertThat(previewResponse).isEqualTo(expectedPreview);
     }
 
     @Test
@@ -689,7 +717,7 @@ class OsUpdateInstallServiceTest {
         OsUpdateOnDevice failedOnTheMachine = row(MACHINE_ID, IDENTIFIER_A, OsUpdateOnDeviceStatus.FAILED);
         Set<String> identifiers = Set.of(IDENTIFIER_A);
         OsUpdateResponse responseA = OsUpdateResponse.builder().identifier(IDENTIFIER_A).build();
-        OsUpdateInstallPreviewResponse previewOfA = preview(IDENTIFIER_A, responseA, 1);
+        OsUpdateInstallPreviewUpdateResponse previewOfA = previewUpdate(IDENTIFIER_A, responseA, 1);
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
         when(osUpdateOnDeviceRepository.findByTenantIdAndMachineIdAndStatusIn(TENANT_ID, MACHINE_ID, FAILED_STATUSES))
                 .thenReturn(List.of(failedOnTheMachine));
@@ -700,12 +728,12 @@ class OsUpdateInstallServiceTest {
                 .thenReturn(Map.of(IDENTIFIER_A, responseA));
 
         // execution
-        List<OsUpdateInstallPreviewResponse> previewResponses =
+        OsUpdateInstallPreviewResponse previewResponse =
                 osUpdateInstallService.previewInstall(everyUpdateOfTheMachine, true);
 
         // verifications
-        assertThat(previewResponses).containsExactly(previewOfA);
-        verifyNoInteractions(deviceService);
+        assertThat(previewResponse.getUpdates()).containsExactly(previewOfA);
+        verify(deviceService, never()).verifyDispatchable(MACHINE_ID);
     }
 
     @Test
@@ -719,7 +747,13 @@ class OsUpdateInstallServiceTest {
         waitingInAnotherOrganization.setOrganizationId(OTHER_ORGANIZATION_ID);
         Set<String> identifiers = Set.of(IDENTIFIER_A);
         OsUpdateResponse responseA = OsUpdateResponse.builder().identifier(IDENTIFIER_A).build();
-        OsUpdateInstallPreviewResponse previewOfA = preview(IDENTIFIER_A, responseA, 1);
+        OsUpdateInstallPreviewUpdateResponse previewOfA = previewUpdate(IDENTIFIER_A, responseA, 1);
+        OsUpdateInstallPreviewResponse expectedPreview = OsUpdateInstallPreviewResponse.builder()
+                .updates(List.of(previewOfA))
+                .deviceCount(1)
+                .onlineDeviceCount(1)
+                .offlineDeviceCount(0)
+                .build();
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
         when(osUpdateService.getOsUpdate(OS_UPDATE_ID)).thenReturn(updateA);
         when(osUpdateOnDeviceRepository.findByTenantIdAndPlatformAndIdentifierAndStatusIn(
@@ -730,30 +764,39 @@ class OsUpdateInstallServiceTest {
         when(deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, ONE_MACHINE)).thenReturn(ONE_MACHINE);
         when(osUpdateService.findOsUpdateResponsesByIdentifier(OsPlatform.WINDOWS, identifiers))
                 .thenReturn(Map.of(IDENTIFIER_A, responseA));
+        when(deviceService.countOnlineDevices(ONE_MACHINE)).thenReturn(1);
 
         // execution
-        List<OsUpdateInstallPreviewResponse> previewResponses =
+        OsUpdateInstallPreviewResponse previewResponse =
                 osUpdateInstallService.previewInstall(oneUpdateInTheOrganizations, false);
 
         // verifications
-        assertThat(previewResponses).containsExactly(previewOfA);
+        assertThat(previewResponse).isEqualTo(expectedPreview);
     }
 
     @Test
-    void previewInstall_nothingWaiting_emptyWithoutThrowing() {
+    void previewInstall_nothingWaiting_noUpdateAndNoDeviceWithoutThrowing() {
         // setup
         List<OsUpdateIdentifiersOfMachine> nothingWaiting = List.of();
+        List<OsUpdateInstallPreviewUpdateResponse> noUpdate = List.of();
+        OsUpdateInstallPreviewResponse expectedPreview = OsUpdateInstallPreviewResponse.builder()
+                .updates(noUpdate)
+                .deviceCount(0)
+                .onlineDeviceCount(0)
+                .offlineDeviceCount(0)
+                .build();
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
         when(osUpdateOnDeviceRepository.findIdentifiersByMachineInStatuses(WAITING_STATUS_NAMES, TENANT_ID))
                 .thenReturn(nothingWaiting);
         when(deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, NO_MACHINE)).thenReturn(NO_MACHINE);
+        when(deviceService.countOnlineDevices(NO_MACHINE)).thenReturn(0);
 
         // execution
-        List<OsUpdateInstallPreviewResponse> previewResponses =
+        OsUpdateInstallPreviewResponse previewResponse =
                 osUpdateInstallService.previewInstall(everyDeviceAndUpdate, false);
 
         // verifications
-        assertThat(previewResponses).isEmpty();
+        assertThat(previewResponse).isEqualTo(expectedPreview);
         verifyNoInteractions(osUpdateService);
     }
 
@@ -812,9 +855,10 @@ class OsUpdateInstallServiceTest {
                 .build();
     }
 
-    private static OsUpdateInstallPreviewResponse preview(String identifier, OsUpdateResponse osUpdateResponse,
-                                                          int deviceCount) {
-        return OsUpdateInstallPreviewResponse.builder()
+    private static OsUpdateInstallPreviewUpdateResponse previewUpdate(String identifier,
+                                                                      OsUpdateResponse osUpdateResponse,
+                                                                      int deviceCount) {
+        return OsUpdateInstallPreviewUpdateResponse.builder()
                 .identifier(identifier)
                 .osUpdate(osUpdateResponse)
                 .deviceCount(deviceCount)

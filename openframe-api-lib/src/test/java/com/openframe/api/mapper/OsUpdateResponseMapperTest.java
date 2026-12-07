@@ -4,6 +4,7 @@ import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceCounts;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceFilters;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallPreviewResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallPreviewUpdateResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallRequestResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateOnDeviceResponse;
 import com.openframe.data.document.rmm.osupdate.OsUpdateInstallRequest;
@@ -320,20 +321,43 @@ class OsUpdateResponseMapperTest {
     }
 
     @Test
-    void toInstallPreviewResponse_updateOfTheTenant_identifierWithTheUpdateAndItsDeviceCount() {
+    void toInstallPreviewUpdateResponse_updateOfTheTenant_identifierWithTheUpdateAndItsDeviceCount() {
         // setup
         OsUpdateResponse osUpdateResponse = OsUpdateResponse.builder()
                 .id(OS_UPDATE_ID)
                 .identifier(IDENTIFIER)
                 .build();
-        OsUpdateInstallPreviewResponse expected = OsUpdateInstallPreviewResponse.builder()
+        OsUpdateInstallPreviewUpdateResponse expected = OsUpdateInstallPreviewUpdateResponse.builder()
                 .identifier(IDENTIFIER)
                 .osUpdate(osUpdateResponse)
                 .deviceCount(3)
                 .build();
 
         // execution
-        OsUpdateInstallPreviewResponse response = mapper.toInstallPreviewResponse(IDENTIFIER, osUpdateResponse, 3);
+        OsUpdateInstallPreviewUpdateResponse response =
+                mapper.toInstallPreviewUpdateResponse(IDENTIFIER, osUpdateResponse, 3);
+
+        // verifications
+        assertThat(response).isEqualTo(expected);
+    }
+
+    @Test
+    void toInstallPreviewResponse_someDevicesOnline_theUpdatesWithTheDevicesNotOnlineCountedAsOffline() {
+        // setup
+        OsUpdateInstallPreviewUpdateResponse previewOfTheUpdate = OsUpdateInstallPreviewUpdateResponse.builder()
+                .identifier(IDENTIFIER)
+                .deviceCount(5)
+                .build();
+        List<OsUpdateInstallPreviewUpdateResponse> updates = List.of(previewOfTheUpdate);
+        OsUpdateInstallPreviewResponse expected = OsUpdateInstallPreviewResponse.builder()
+                .updates(updates)
+                .deviceCount(5)
+                .onlineDeviceCount(3)
+                .offlineDeviceCount(2)
+                .build();
+
+        // execution
+        OsUpdateInstallPreviewResponse response = mapper.toInstallPreviewResponse(updates, 5, 3);
 
         // verifications
         assertThat(response).isEqualTo(expected);

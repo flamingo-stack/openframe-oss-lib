@@ -4,6 +4,7 @@ import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceCounts;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceFilters;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallPreviewResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallPreviewUpdateResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallRequestResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateOnDeviceResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateFilterOption;
@@ -147,12 +148,24 @@ public class OsUpdateResponseMapper {
     }
 
     // osUpdateResponse null = the updates of the tenant do not have it.
-    public OsUpdateInstallPreviewResponse toInstallPreviewResponse(String identifier, OsUpdateResponse osUpdateResponse,
-                                                                   int deviceCount) {
-        return OsUpdateInstallPreviewResponse.builder()
+    public OsUpdateInstallPreviewUpdateResponse toInstallPreviewUpdateResponse(String identifier,
+                                                                               OsUpdateResponse osUpdateResponse,
+                                                                               int deviceCount) {
+        return OsUpdateInstallPreviewUpdateResponse.builder()
                 .identifier(identifier)
                 .osUpdate(osUpdateResponse)
                 .deviceCount(deviceCount)
+                .build();
+    }
+
+    // The devices that are not online are offline: a device that never sent a heartbeat too.
+    public OsUpdateInstallPreviewResponse toInstallPreviewResponse(List<OsUpdateInstallPreviewUpdateResponse> updates,
+                                                                   int deviceCount, int onlineDeviceCount) {
+        return OsUpdateInstallPreviewResponse.builder()
+                .updates(updates)
+                .deviceCount(deviceCount)
+                .onlineDeviceCount(onlineDeviceCount)
+                .offlineDeviceCount(deviceCount - onlineDeviceCount)
                 .build();
     }
 

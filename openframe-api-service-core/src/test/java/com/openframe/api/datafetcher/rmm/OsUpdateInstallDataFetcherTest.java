@@ -2,6 +2,7 @@ package com.openframe.api.datafetcher.rmm;
 
 import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallInput;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallPreviewResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallPreviewUpdateResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallRequestResponse;
 import com.openframe.api.service.rmm.osupdate.OsUpdateInstallService;
 import com.openframe.data.document.rmm.script.ExecutionSource;
@@ -40,15 +41,21 @@ class OsUpdateInstallDataFetcherTest {
 
     private OsUpdateInstallInput input;
     private OsUpdateInstallRequestResponse installRequest;
-    private List<OsUpdateInstallPreviewResponse> preview;
+    private OsUpdateInstallPreviewResponse preview;
 
     @BeforeEach
     void setUp() {
         input = OsUpdateInstallInput.builder().machineId(MACHINE_ID).osUpdateId(OS_UPDATE_ID).build();
         installRequest = OsUpdateInstallRequestResponse.builder().id(INSTALL_REQUEST_ID).deviceCount(1).build();
-        OsUpdateInstallPreviewResponse previewOfTheUpdate =
-                OsUpdateInstallPreviewResponse.builder().identifier(IDENTIFIER).deviceCount(1).build();
-        preview = List.of(previewOfTheUpdate);
+        OsUpdateInstallPreviewUpdateResponse previewOfTheUpdate =
+                OsUpdateInstallPreviewUpdateResponse.builder().identifier(IDENTIFIER).deviceCount(1).build();
+        List<OsUpdateInstallPreviewUpdateResponse> updates = List.of(previewOfTheUpdate);
+        preview = OsUpdateInstallPreviewResponse.builder()
+                .updates(updates)
+                .deviceCount(1)
+                .onlineDeviceCount(1)
+                .offlineDeviceCount(0)
+                .build();
         Jwt jwt = Jwt.withTokenValue("token")
                 .header("alg", "none")
                 .claim("sub", ACTING_USER_ID)
@@ -94,7 +101,7 @@ class OsUpdateInstallDataFetcherTest {
         when(osUpdateInstallService.previewInstall(input, true)).thenReturn(preview);
 
         // execution
-        List<OsUpdateInstallPreviewResponse> found = dataFetcher.osUpdateInstallPreview(input, true);
+        OsUpdateInstallPreviewResponse found = dataFetcher.osUpdateInstallPreview(input, true);
 
         // verifications
         assertThat(found).isSameAs(preview);
@@ -108,7 +115,7 @@ class OsUpdateInstallDataFetcherTest {
         when(osUpdateInstallService.previewInstall(input, false)).thenReturn(preview);
 
         // execution
-        List<OsUpdateInstallPreviewResponse> found = dataFetcher.osUpdateInstallPreview(input, failedOnly);
+        OsUpdateInstallPreviewResponse found = dataFetcher.osUpdateInstallPreview(input, failedOnly);
 
         // verifications
         assertThat(found).isSameAs(preview);
