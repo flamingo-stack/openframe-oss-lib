@@ -213,13 +213,13 @@ fn run_as_blocking(
         ));
     }
 
-    Ok(ExecResult {
+    Ok(super::classify_exit(ExecResult {
         stdout,
         stderr,
         retcode: exit_code,
         timed_out,
-        agent_failure: super::exit_failure(exit_code),
-    })
+        agent_failure: None,
+    }))
 }
 
 unsafe fn make_inheritable(handle: HANDLE) -> Result<()> {

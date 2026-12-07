@@ -96,10 +96,19 @@ async fn wait_until_readable(path: &Path) -> std::io::Result<()> {
 
 const LOADER_FAILURES: [u32; 3] = [0xC000_0135, 0xC000_0142, 0xC000_007B];
 
-pub(super) fn exit_failure(retcode: i32) -> Option<AgentFailure> {
-    LOADER_FAILURES
-        .contains(&(retcode as u32))
-        .then_some(AgentFailure::CouldNotLaunch)
+pub(super) fn classify_exit(mut result: ExecResult) -> ExecResult {
+    let code = result.retcode as u32;
+    if !LOADER_FAILURES.contains(&code) {
+        return result;
+    }
+    if !result.stderr.is_empty() && !result.stderr.ends_with('\n') {
+        result.stderr.push('\n');
+    }
+    result.stderr.push_str(&format!(
+        "A required DLL failed to load ({code:#010X}): the interpreter or a program the script ran"
+    ));
+    result.agent_failure = Some(AgentFailure::CouldNotLaunch);
+    result
 }
 
 fn resolve_interpreter(shell: &str) -> Option<Interpreter> {

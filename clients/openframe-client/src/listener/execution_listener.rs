@@ -416,6 +416,6 @@ where
 #[path = "execution_listener_tests.rs"]
 mod tests;
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 #[path = "execution_integration_tests.rs"]
 mod integration_tests;

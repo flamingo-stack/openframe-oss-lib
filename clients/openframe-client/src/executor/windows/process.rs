@@ -50,13 +50,13 @@ pub(super) async fn run_normal(
             let (out, err) =
                 join_reads(stdout_task, stderr_task, READ_GRACE, || job.terminate()).await;
             let retcode = status.code().unwrap_or(1);
-            ExecResult {
+            super::classify_exit(ExecResult {
                 stdout: clean_string(&out),
                 stderr: clean_string(&err),
                 retcode,
                 timed_out: false,
-                agent_failure: super::exit_failure(retcode),
-            }
+                agent_failure: None,
+            })
         }
         Ok(Err(e)) => {
             let (out, err) =

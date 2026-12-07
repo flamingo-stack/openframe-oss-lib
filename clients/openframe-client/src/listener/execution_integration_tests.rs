@@ -44,22 +44,49 @@ const LEGACY_KEYS: [&str; 10] = [
     "schedule_id",
 ];
 
-const OK: &str = "#!/bin/sh\necho hi\n";
-const EXITS_3: &str = "#!/bin/sh\necho boom >&2\nexit 3\n";
-const EXITS_85: &str = "#!/bin/sh\necho boom >&2\nexit 85\n";
-const EXITS_98: &str = "#!/bin/sh\necho boom >&2\nexit 98\n";
-const SLEEPS: &str = "#!/bin/sh\nsleep 30\n";
-const BAD_SHEBANG: &str = "#!/nonexistent/ofcmd-bad\necho hi\n";
+#[cfg(unix)]
+mod script {
+    pub const SHELL: &str = "SHELL";
+    pub const OK: &str = "#!/bin/sh\necho hi\n";
+    pub const OK_STDOUT: &str = "hi\n";
+    pub const EXITS_3: &str = "#!/bin/sh\necho boom >&2\nexit 3\n";
+    pub const EXITS_85: &str = "#!/bin/sh\necho boom >&2\nexit 85\n";
+    pub const EXITS_98: &str = "#!/bin/sh\necho boom >&2\nexit 98\n";
+    pub const BOOM_STDERR: &str = "boom\n";
+    pub const SLEEPS: &str = "#!/bin/sh\nsleep 30\n";
+    pub const CANNOT_LAUNCH: &str = "#!/nonexistent/ofcmd-bad\necho hi\n";
+    pub const CANNOT_LAUNCH_EXIT: i64 = 85;
+}
+
+#[cfg(windows)]
+mod script {
+    pub const SHELL: &str = "CMD";
+    pub const OK: &str = "@echo hi\r\n";
+    pub const OK_STDOUT: &str = "hi\r\n";
+    pub const EXITS_3: &str = "@echo boom>&2\r\n@exit /b 3\r\n";
+    pub const EXITS_85: &str = "@echo boom>&2\r\n@exit /b 85\r\n";
+    pub const EXITS_98: &str = "@echo boom>&2\r\n@exit /b 98\r\n";
+    pub const BOOM_STDERR: &str = "boom\r\n";
+    pub const SLEEPS: &str = "@ping -n 31 127.0.0.1 >nul\r\n";
+    pub const CANNOT_LAUNCH: &str = "@exit /b -1073741515\r\n";
+    pub const CANNOT_LAUNCH_EXIT: i64 = -1073741515;
+}
+
+use script::*;
 
 #[derive(Clone, Copy)]
 enum Kind {
     Command,
     Script,
     Bootstrap,
+    #[cfg_attr(windows, allow(dead_code))]
     Software,
 }
 
+#[cfg(unix)]
 const SINGLE_KINDS: [Kind; 4] = [Kind::Command, Kind::Script, Kind::Bootstrap, Kind::Software];
+#[cfg(windows)]
+const SINGLE_KINDS: [Kind; 3] = [Kind::Command, Kind::Script, Kind::Bootstrap];
 
 impl Kind {
     fn name(self) -> &'static str {
@@ -76,14 +103,14 @@ impl Kind {
             Kind::Command => json!({
                 "executionId": execution_id,
                 "code": code,
-                "shell": "SHELL",
+                "shell": SHELL,
                 "timeout": timeout_secs,
             }),
             _ => json!({
                 "executionId": execution_id,
                 "scriptId": format!("{execution_id}-script"),
                 "code": code,
-                "shell": "SHELL",
+                "shell": SHELL,
                 "timeoutSeconds": timeout_secs,
             }),
         }
@@ -310,7 +337,7 @@ fn schedule(execution_id: &str, scripts: &[(&str, &str, u64)]) -> Value {
             .map(|(script_id, code, timeout_secs)| json!({
                 "scriptId": script_id,
                 "code": code,
-                "shell": "SHELL",
+                "shell": SHELL,
                 "timeoutSeconds": timeout_secs,
             }))
             .collect::<Vec<_>>(),
@@ -371,7 +398,7 @@ async fn a_clean_run_goes_out_exactly_as_before_on_every_kind() {
         assert_eq!(subject, result_subject(kind.name()));
         assert_wire_shape(&result, false);
         assert_eq!(result["exit_code"], 0);
-        assert_eq!(result["stdout"], "hi\n");
+        assert_eq!(result["stdout"], OK_STDOUT);
         assert_eq!(result["timed_out"], false);
         assert!(result.get("error").is_none(), "{result}");
         assert!(result.get("failure_reason").is_none(), "{result}");
@@ -397,7 +424,7 @@ async fn a_script_own_exit_code_carries_no_reason_on_every_kind() {
             assert_eq!(subject, result_subject(kind.name()));
             assert_wire_shape(&result, false);
             assert_eq!(result["exit_code"], exit);
-            assert_eq!(result["stderr"], "boom\n");
+            assert_eq!(result["stderr"], BOOM_STDERR);
             assert_eq!(result["timed_out"], false);
             assert!(result.get("error").is_none(), "{result}");
             assert!(result.get("failure_reason").is_none(), "{result}");
@@ -421,7 +448,7 @@ async fn agent_failures_carry_their_reason_and_keep_the_legacy_fields_on_every_k
         agent
             .send(
                 kind.name(),
-                kind.request(&format!("launch-{}", kind.name()), BAD_SHEBANG, 30),
+                kind.request(&format!("launch-{}", kind.name()), CANNOT_LAUNCH, 30),
             )
             .await;
     }
@@ -445,7 +472,7 @@ async fn agent_failures_carry_their_reason_and_keep_the_legacy_fields_on_every_k
         let (subject, launch) = agent.result(&format!("launch-{}", kind.name()), None).await;
         assert_eq!(subject, result_subject(kind.name()));
         assert_wire_shape(&launch, true);
-        assert_eq!(launch["exit_code"], 85);
+        assert_eq!(launch["exit_code"], CANNOT_LAUNCH_EXIT);
         assert_eq!(launch["timed_out"], false);
         assert_eq!(launch["error"], launch["stderr"]);
         assert!(!launch["error"].as_str().unwrap().is_empty());
@@ -468,7 +495,7 @@ async fn a_schedule_reports_every_script_with_its_own_outcome() {
                     ("ok", OK, 30),
                     ("exits-85", EXITS_85, 30),
                     ("times-out", SLEEPS, 2),
-                    ("bad-shebang", BAD_SHEBANG, 30),
+                    ("cannot-launch", CANNOT_LAUNCH, 30),
                 ],
             ),
         )
@@ -478,14 +505,19 @@ async fn a_schedule_reports_every_script_with_its_own_outcome() {
     assert_eq!(ack["scheduleId"], SCHEDULE);
     assert_eq!(
         ack["scriptIds"],
-        json!(["ok", "exits-85", "times-out", "bad-shebang"])
+        json!(["ok", "exits-85", "times-out", "cannot-launch"])
     );
 
     for (script_id, exit, reason, status) in [
         ("ok", 0, None, "SUCCESS"),
         ("exits-85", 85, None, "FAILED"),
         ("times-out", 98, Some("AGENT_TIMED_OUT"), "FAILED"),
-        ("bad-shebang", 85, Some("COULD_NOT_LAUNCH"), "FAILED"),
+        (
+            "cannot-launch",
+            CANNOT_LAUNCH_EXIT,
+            Some("COULD_NOT_LAUNCH"),
+            "FAILED",
+        ),
     ] {
         let (subject, result) = agent.result("batch", Some(script_id)).await;
         assert_eq!(subject, result_subject(ScriptMessage::KIND));
