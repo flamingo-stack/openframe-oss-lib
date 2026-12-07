@@ -78,6 +78,10 @@ type OsUpdatePolicy {
     restartDeadlineSeconds: Long
     """Seconds of the countdown shown before the restart at the deadline. Null while there is no deadline."""
     restartCountdownSeconds: Int
+    """The hours in which updates are installed and the device restarts. Null = any time."""
+    installWindow: OsUpdateInstallWindow
+    """Days an update waits after its release before it is installed."""
+    daysAfterRelease: Int!
     """What happens when an update goes wrong on a device of the policy. Stored and returned only: no incident
     and no ticket is created yet."""
     incidentSettings: OsUpdateIncidentSettings!
@@ -97,6 +101,15 @@ type OsUpdatePolicy {
     updatedAt: Instant!
 }
 
+"""By the clock of the device."""
+type OsUpdateInstallWindow {
+    daysOfWeek: [DayOfWeek!]!
+    """HH:mm, 24 hours."""
+    fromTime: String!
+    """HH:mm, 24 hours. Earlier than fromTime = the window ends on the next day."""
+    toTime: String!
+}
+
 type OsUpdateIncidentSettings {
     createIncident: Boolean!
     """Read only while createIncident is true."""
@@ -111,6 +124,16 @@ enum OsUpdateIncidentSeverity {
     CRITICAL
 }
 
+enum DayOfWeek {
+    MONDAY
+    TUESDAY
+    WEDNESDAY
+    THURSDAY
+    FRIDAY
+    SATURDAY
+    SUNDAY
+}
+
 input OsUpdatePolicyInput {
     name: String!
     enabled: Boolean! = false
@@ -118,10 +141,22 @@ input OsUpdatePolicyInput {
     restartDeadlineSeconds: Long
     """From 60 (1 minute) up to 1800 (30 minutes). Required with a deadline, not kept without one."""
     restartCountdownSeconds: Int
+    """Null = any time."""
+    installWindow: OsUpdateInstallWindowInput
+    """From 0 up to 365."""
+    daysAfterRelease: Int! = 0
     """Null = no incident and no ticket."""
     incidentSettings: OsUpdateIncidentSettingsInput
     """At least one device, counted together with the devices of the mutation's `allAssignableDevices`."""
     machineIds: [String!]!
+}
+
+input OsUpdateInstallWindowInput {
+    """At least one day, each day once."""
+    daysOfWeek: [DayOfWeek!]!
+    fromTime: String!
+    """Must differ from fromTime."""
+    toTime: String!
 }
 
 """Add All Devices of createOsUpdatePolicy and updateOsUpdatePolicy. Both null = every device of

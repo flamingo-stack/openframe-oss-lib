@@ -11,6 +11,7 @@ import com.openframe.api.exception.OsUpdatePolicyNotFoundException;
 import com.openframe.api.mapper.OsUpdatePolicyResponseMapper;
 import com.openframe.api.service.device.DeviceService;
 import com.openframe.data.document.device.Machine;
+import com.openframe.data.document.rmm.osupdate.OsUpdateInstallWindow;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsUpdateIncidentSettings;
 import com.openframe.data.document.rmm.osupdate.OsUpdateIncidentSeverity;
@@ -33,6 +34,7 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.dao.DuplicateKeyException;
 
+import java.time.DayOfWeek;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -108,9 +110,13 @@ class OsUpdatePolicyServiceTest {
     @Test
     void createPolicy_inputWithEverySetting_storesThem() {
         // setup
+        OsUpdateInstallWindow installWindow = OsUpdateInstallWindow.builder()
+                .daysOfWeek(List.of(DayOfWeek.SATURDAY)).fromTime("22:00").toTime("06:00").build();
         osUpdatePolicyInput.setEnabled(true);
         osUpdatePolicyInput.setRestartDeadlineSeconds(86_400L);
         osUpdatePolicyInput.setRestartCountdownSeconds(300);
+        osUpdatePolicyInput.setInstallWindow(installWindow);
+        osUpdatePolicyInput.setDaysAfterRelease(7);
         OsUpdateIncidentSettings incidentSettings = OsUpdateIncidentSettings.builder()
                 .createIncident(true).severity(OsUpdateIncidentSeverity.HIGH).createTicket(true).build();
         osUpdatePolicyInput.setIncidentSettings(incidentSettings);
@@ -124,9 +130,12 @@ class OsUpdatePolicyServiceTest {
         assertThat(saved.isEnabled()).isTrue();
         assertThat(saved.getRestartDeadlineSeconds()).isEqualTo(86_400L);
         assertThat(saved.getRestartCountdownSeconds()).isEqualTo(300);
+        assertThat(saved.getInstallWindow()).isEqualTo(installWindow);
+        assertThat(saved.getDaysAfterRelease()).isEqualTo(7);
         assertThat(saved.getIncidentSettings()).isEqualTo(incidentSettings);
         assertThat(created.getIncidentSettings()).isEqualTo(incidentSettings);
         assertThat(created.isEnabled()).isTrue();
+        assertThat(created.getInstallWindow()).isEqualTo(installWindow);
     }
 
     @Test

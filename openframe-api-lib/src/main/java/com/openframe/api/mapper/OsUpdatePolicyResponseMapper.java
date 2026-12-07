@@ -24,6 +24,8 @@ public class OsUpdatePolicyResponseMapper {
                 .enabled(osUpdatePolicy.isEnabled())
                 .restartDeadlineSeconds(osUpdatePolicy.getRestartDeadlineSeconds())
                 .restartCountdownSeconds(osUpdatePolicy.getRestartCountdownSeconds())
+                .installWindow(osUpdatePolicy.getInstallWindow())
+                .daysAfterRelease(osUpdatePolicy.getDaysAfterRelease())
                 .incidentSettings(incidentSettings)
                 .machineIds(machineIds)
                 .deviceCount(deviceCount)

@@ -1,12 +1,14 @@
 package com.openframe.api.service.rmm.osupdate;
 
 import static org.assertj.core.api.Assertions.tuple;
+import java.time.DayOfWeek;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.ParameterizedTest;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdateIncidentSettings;
 import com.openframe.data.document.rmm.osupdate.OsUpdateIncidentSeverity;
+import com.openframe.data.document.rmm.osupdate.OsUpdateInstallWindow;
 import com.openframe.data.document.rmm.osupdate.OsUpdateManageability;
 import com.openframe.data.document.rmm.osupdate.OsUpdateManageabilityState;
 import com.openframe.data.document.device.Machine;
@@ -118,9 +120,12 @@ class OsUpdatePolicyValidatorTest {
     @Test
     void validate_policyWithEverySettingAtItsLimit_passes() {
         // setup
+        OsUpdateInstallWindow overnightWindow = window(List.of(DayOfWeek.FRIDAY, DayOfWeek.SATURDAY), "22:00", "06:00");
         osUpdatePolicyInput.enabled(true)
                 .restartDeadlineSeconds(2_592_000L)
-                .restartCountdownSeconds(1_800);
+                .restartCountdownSeconds(1_800)
+                .installWindow(overnightWindow)
+                .daysAfterRelease(365);
 
         // execution, verifications
         assertThatCode(() -> validate(List.of())).doesNotThrowAnyException();
@@ -172,6 +177,52 @@ class OsUpdatePolicyValidatorTest {
 
         // execution, verifications
         assertThatCode(() -> validate(List.of())).doesNotThrowAnyException();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {-1, 366})
+    void validate_daysAfterReleaseOutOfRange_namesTheField(int daysAfterRelease) {
+        // setup
+        osUpdatePolicyInput.daysAfterRelease(daysAfterRelease);
+
+        // execution, verifications
+        assertFieldErrors("daysAfterRelease");
+    }
+
+    @Test
+    void validate_windowWithNoDayAndTimesThatAreNotTimes_namesEachField() {
+        // setup
+        osUpdatePolicyInput.installWindow(window(List.of(), "24:00", "6:00"));
+
+        // execution, verifications
+        assertFieldErrors("installWindow.daysOfWeek", "installWindow.fromTime", "installWindow.toTime");
+    }
+
+    @Test
+    void validate_windowWithNothingSet_namesEachField() {
+        // setup
+        osUpdatePolicyInput.installWindow(window(null, null, null));
+
+        // execution, verifications
+        assertFieldErrors("installWindow.daysOfWeek", "installWindow.fromTime", "installWindow.toTime");
+    }
+
+    @Test
+    void validate_windowListingADayTwice_namesTheDays() {
+        // setup
+        osUpdatePolicyInput.installWindow(window(List.of(DayOfWeek.MONDAY, DayOfWeek.MONDAY), "01:00", "05:00"));
+
+        // execution, verifications
+        assertFieldErrors("installWindow.daysOfWeek");
+    }
+
+    @Test
+    void validate_windowThatEndsWhenItStarts_namesTheEnd() {
+        // setup
+        osUpdatePolicyInput.installWindow(window(List.of(DayOfWeek.MONDAY), "01:00", "01:00"));
+
+        // execution, verifications
+        assertFieldErrors("installWindow.toTime");
     }
 
     @Test
@@ -398,6 +449,10 @@ class OsUpdatePolicyValidatorTest {
                 .satisfies(fieldErrors -> assertThat(fieldErrors)
                         .extracting(ValidationException.FieldError::field)
                         .containsExactlyInAnyOrder(fields));
+    }
+
+    private static OsUpdateInstallWindow window(List<DayOfWeek> daysOfWeek, String fromTime, String toTime) {
+        return OsUpdateInstallWindow.builder().daysOfWeek(daysOfWeek).fromTime(fromTime).toTime(toTime).build();
     }
 
     private static Machine machine(String machineId, DeviceStatus deviceStatus) {

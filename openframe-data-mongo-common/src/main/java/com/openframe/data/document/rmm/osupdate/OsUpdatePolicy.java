@@ -47,6 +47,11 @@ public class OsUpdatePolicy implements TenantScoped {
     // Null while there is no deadline.
     private Integer restartCountdownSeconds;
 
+    // Null = updates install at any time.
+    private OsUpdateInstallWindow installWindow;
+
+    private int daysAfterRelease;
+
     // What happens when an update goes wrong on a device. Null = no incident and no ticket.
     private OsUpdateIncidentSettings incidentSettings;
 

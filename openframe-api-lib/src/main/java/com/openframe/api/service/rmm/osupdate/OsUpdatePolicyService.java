@@ -180,6 +180,8 @@ public class OsUpdatePolicyService {
         osUpdatePolicy.setEnabled(osUpdatePolicyInput.isEnabled());
         osUpdatePolicy.setRestartDeadlineSeconds(restartDeadlineSeconds);
         osUpdatePolicy.setRestartCountdownSeconds(restartCountdownSeconds);
+        osUpdatePolicy.setInstallWindow(osUpdatePolicyInput.getInstallWindow());
+        osUpdatePolicy.setDaysAfterRelease(osUpdatePolicyInput.getDaysAfterRelease());
         osUpdatePolicy.setIncidentSettings(osUpdatePolicyInput.getIncidentSettings());
         List<String> givenMachineIds = osUpdatePolicyInput.getMachineIds();
         List<String> machineIds = mergeMachineIds(givenMachineIds, allAssignableMachineIds);
