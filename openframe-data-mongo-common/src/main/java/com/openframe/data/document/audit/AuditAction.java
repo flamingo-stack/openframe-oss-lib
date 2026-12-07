@@ -391,7 +391,6 @@ public enum AuditAction {
             CHANGE, INSIGHT_GROUP),
     INSIGHT_GROUP_DEVICE_REOPEN("insight_group.device.reopen", "Device reopened in an insight group",
             CHANGE, INSIGHT_GROUP),
-    INSIGHT_GROUP_VERDICT("insight_group.verdict", "Insight group verdict recorded", CHANGE, INSIGHT_GROUP),
     INSIGHT_CHECK_SETTING_UPDATE("insight_check.setting.update", "Insight check settings changed",
             CHANGE, INSIGHT_CHECK),
     INSIGHT_CHECK_SETTING_RESET("insight_check.setting.reset", "Insight check settings reset", CHANGE, INSIGHT_CHECK),
