@@ -1,0 +1,12 @@
+flowchart TD
+    ExternalApi["External Api Service Core"] --> ApiLib["OpenFrame API Library"]
+    ExternalApi --> DataServices["Mongo, Pinot, Redis, And NATS Data Modules"]
+    ExternalApi --> Security["Security And API Key Context"]
+    ExternalApi --> Audit["Audit Module"]
+    ExternalApi --> Core["Core Exceptions, Pagination, And Proxy URL Resolution"]
+    ExternalApi --> HttpClient["Apache HTTP Client"]
+    ApiLib --> DataServices
+    Controllers["Resource Controllers"] --> ApiLib
+    ProxyService["Rest Proxy Service"] --> Core
+    ProxyService --> HttpClient
+    ProxyService --> IntegratedTools["Integrated Tool APIs"]

@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Host as "Host Provider"
+    participant Hook as "Consumer Hook"
+    participant Router as "Router Or URL Shim"
+    participant API as "Configured API"
+    participant View as "UI Surface"
+
+    Host->>Hook: Provide runtime or endpoint values
+    Hook->>Router: Read pathname and search parameters
+    Hook->>API: Fetch or submit using resolved endpoint
+    API-->>Hook: Return data or error
+    Hook-->>View: Expose stable state and callbacks
+    View->>Hook: Write filters, pagination, or user actions
+    Hook->>Router: Push or replace URL state

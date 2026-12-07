@@ -16,14 +16,14 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class DeviceStatusTest {
 
     @Test
-    void values_lifecycleOnly_exactlyFive() {
+    void values_lifecycleOnly_exactlySix() {
         // execution
         DeviceStatus[] values = DeviceStatus.values();
 
         // verifications
         assertThat(values).containsExactly(
                 DeviceStatus.PENDING, DeviceStatus.MANAGED, DeviceStatus.PENDING_DELETION,
-                DeviceStatus.DELETED, DeviceStatus.ARCHIVED);
+                DeviceStatus.DELETED, DeviceStatus.ARCHIVED, DeviceStatus.WIPED);
     }
 
     @Test
@@ -33,10 +33,10 @@ class DeviceStatusTest {
     }
 
     @Test
-    void frozen_lifecycleEndStates_includeArchived() {
+    void frozen_lifecycleEndStates_includeArchivedAndWiped() {
         // verifications
         assertThat(DeviceStatus.FROZEN).containsExactlyInAnyOrder(
-                DeviceStatus.PENDING_DELETION, DeviceStatus.DELETED, DeviceStatus.ARCHIVED);
+                DeviceStatus.PENDING_DELETION, DeviceStatus.DELETED, DeviceStatus.ARCHIVED, DeviceStatus.WIPED);
     }
 
     @Test
@@ -120,7 +120,7 @@ class DeviceStatusTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = DeviceStatus.class, names = {"PENDING", "PENDING_DELETION", "DELETED"})
+    @EnumSource(value = DeviceStatus.class, names = {"PENDING", "PENDING_DELETION", "DELETED", "WIPED"})
     void storedNames_statusWithoutRetiredNames_currentNameOnly(DeviceStatus status) {
         // execution
         Set<String> names = DeviceStatus.storedNames(status);
@@ -160,7 +160,7 @@ class DeviceStatusTest {
         Set<String> names = DeviceStatus.storedNames(statuses);
 
         // verifications
-        assertThat(names).hasSize(11).contains("ONLINE", "OFFLINE", "ACTIVE", "INACTIVE", "MAINTENANCE", "DECOMMISSIONED");
+        assertThat(names).hasSize(12).contains("ONLINE", "OFFLINE", "ACTIVE", "INACTIVE", "MAINTENANCE", "DECOMMISSIONED");
     }
 
     private static Stream<Arguments> retiredNames() {

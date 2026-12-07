@@ -1,0 +1,23 @@
+flowchart TD
+    Start["Receive User-Agent and Optional Hints"] --> Hint["Normalize Client Hint Platform"]
+    Hint --> KnownHint{{"Recognized Client Hint?"}}
+    KnownHint -->|"Yes"| HintOs["Map Hint to Visitor OS"]
+    KnownHint -->|"No"| UserAgent["Inspect User-Agent"]
+    UserAgent --> MobileIos{{"iPhone, iPad, or iPod?"}}
+    MobileIos -->|"Yes"| Ios["Classify as iOS"]
+    MobileIos -->|"No"| Android{{"Android?"}}
+    Android -->|"Yes"| AndroidOs["Classify as Android"]
+    Android -->|"No"| Windows{{"Windows Token?"}}
+    Windows -->|"Yes"| WindowsOs["Classify as Windows"]
+    Windows -->|"No"| Mac{{"Macintosh or Mac OS X?"}}
+    Mac -->|"Yes"| MacOs["Classify as Mac"]
+    Mac -->|"No"| Linux{{"Linux, X11, or CrOS?"}}
+    Linux -->|"Yes"| LinuxOs["Classify as Linux"]
+    Linux -->|"No"| Unknown["Return null"]
+    HintOs --> Touch["Apply Touch-Point Correction"]
+    Ios --> Touch
+    AndroidOs --> Touch
+    WindowsOs --> Touch
+    MacOs --> Touch
+    LinuxOs --> Touch
+    Touch --> Result["Return Visitor OS"]

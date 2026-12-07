@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Surface as "Display Surface"
+    participant Resolver as "aiProvider"
+    participant Catalog as "AI_PROVIDERS"
+    participant Icons as "Icon Set"
+    Surface->>Resolver: "Provide key and optional stated metadata"
+    Resolver->>Catalog: "Check known provider entry"
+    Catalog-->>Resolver: "Return catalog metadata or no entry"
+    Resolver-->>Surface: "Return label and icon name"
+    Surface->>Icons: "Resolve icon by returned name"
+    Icons-->>Surface: "Render provider mark"

@@ -1,0 +1,13 @@
+flowchart LR
+    Host["Host Server Or Shared Table"] --> Rates["ModelTokenRate Records"]
+    Rates --> Formatting["Rate And Amount Formatting"]
+    Rates --> Grouping["Provider Grouping"]
+    Rates --> ProviderResolver["AI Provider Resolver"]
+    Price["TokenPrice"] --> Costing["Token Cost Calculation"]
+    Balance["OpenFrame Token Balance"] --> Capacity["Model Token Capacity"]
+    Rates --> Formatting
+    Formatting --> Presentation["Server Or Client Presentation"]
+    Grouping --> Presentation
+    ProviderResolver --> Presentation
+    Costing --> Presentation
+    Capacity --> Presentation

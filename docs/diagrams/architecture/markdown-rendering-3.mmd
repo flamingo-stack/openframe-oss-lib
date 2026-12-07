@@ -1,0 +1,10 @@
+flowchart TD
+    Content["Untrusted Markdown"] --> Escape["Escape Unknown and Dangerous Tag Shapes"]
+    Escape --> Parse["Parse Raw HTML"]
+    Parse --> Schema["Allowlist Tags and Attributes"]
+    Schema --> Scrub["Strip Unsafe URLs, Events, CSS, and Elements"]
+    Scrub --> Media{"Remote Media Allowed?"}
+    Media -->|"Yes"| Load["Load Rich Media"]
+    Media -->|"No"| Notice["Render External Media Notice"]
+    Load --> Output["Safe Rendered Output"]
+    Notice --> Output

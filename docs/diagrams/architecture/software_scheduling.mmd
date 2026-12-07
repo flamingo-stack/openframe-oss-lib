@@ -1,0 +1,8 @@
+flowchart LR
+    Host["Software Action Host"] -->|"values and callbacks"| Fields["Software Schedule Fields"]
+    Host -->|"timing policy"| Timing["Software Schedule Timing"]
+    Timing -->|"time options and validation"| Fields
+    Fields -->|"date input"| DatePicker["Date Picker Input"]
+    Fields -->|"time choices"| TimeSelect["Time Select"]
+    Fields -->|"timezone choices"| ZoneSelect["Timezone Select"]
+    Fields -->|"change notifications"| Host

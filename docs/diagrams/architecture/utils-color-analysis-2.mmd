@@ -1,0 +1,8 @@
+flowchart TD
+    Start["Background Hex"] --> Convert["Convert To RGB"]
+    Convert --> Dark["Compare Against Dark Text"]
+    Convert --> Light["Compare Against Light Text"]
+    Dark --> Choose{{"Which Contrast Is Greater?"}}
+    Light --> Choose
+    Choose -->|"Dark Or Equal"| DarkTheme["Return dark"]
+    Choose -->|"Light Is Greater"| LightTheme["Return light"]

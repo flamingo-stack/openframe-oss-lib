@@ -1,0 +1,12 @@
+flowchart TD
+    FeatureCode["Feature Code"] --> Factory["createLocalStorageAdapter<T>"]
+    Factory --> Adapter["LocalStorageAdapter<T>"]
+    Adapter --> KeyResolver["Dynamic Key Resolver"]
+    Adapter --> JsonPolicy["JSON Read and Write Policy"]
+    Adapter --> StorageGuard["SSR and Access Guard"]
+    StorageGuard --> LocalBackend["window.localStorage"]
+    StorageGuard --> SessionBackend["window.sessionStorage"]
+    KeyResolver --> LocalBackend
+    KeyResolver --> SessionBackend
+    JsonPolicy --> LocalBackend
+    JsonPolicy --> SessionBackend

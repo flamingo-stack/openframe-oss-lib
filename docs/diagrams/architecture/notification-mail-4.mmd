@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Caller
+    participant HubSpotService as "HubspotApiEmailService"
+    participant API as "HubSpot API"
+
+    Caller->>HubSpotService: Send operation
+    HubSpotService->>HubSpotService: Resolve template and custom properties
+    HubSpotService->>API: POST single-send with bearer token
+    API-->>HubSpotService: 2xx response
+    HubSpotService->>HubSpotService: Release response body
+    HubSpotService-->>Caller: Complete after blocking response

@@ -1,0 +1,9 @@
+sequenceDiagram
+    participant Viewer as Document Viewer
+    participant Dal as Source DAL
+    participant Client as Source Client
+    Viewer->>Dal: getStructure(client)
+    Dal->>Client: Load source tree
+    Client-->>Dal: Source rows or files
+    Dal-->>Viewer: DocNode[]
+    Viewer->>Viewer: Build navigation from recursive nodes

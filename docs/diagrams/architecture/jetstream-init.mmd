@@ -1,0 +1,8 @@
+flowchart LR
+    Client["NATS Client"] --> Init["Jetstream Init"]
+    Init --> Context["JetStream Context"]
+    Context --> Streams["Streams"]
+    Context --> Consumers["Consumers"]
+    Context --> Messages["Messages and Publishing"]
+    Context --> KeyValue["Key Value Store"]
+    Context --> ObjectStore["Object Store"]

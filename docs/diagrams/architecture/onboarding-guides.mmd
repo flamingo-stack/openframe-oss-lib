@@ -1,0 +1,13 @@
+flowchart LR
+    Host["Host Page or Embed"] --> View["Onboarding Guide Detail View"]
+    Host --> Data["Initial Guide or Guide Endpoint"]
+    View --> Fetch["Self Fetch Hook"]
+    Fetch --> Data
+    View --> Runtime["Chat Runtime Context"]
+    View --> Captions["Caption Configuration"]
+    View --> Media["Video and Video Bites"]
+    View --> Content["Markdown Renderer"]
+    View --> Article["Page Layout and Article Primitives"]
+    View --> Related["Related Guide Cards"]
+    Host --> Slot["Related Content Slot"]
+    Slot --> Article

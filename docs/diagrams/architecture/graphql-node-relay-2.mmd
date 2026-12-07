@@ -1,0 +1,13 @@
+flowchart TD
+    Start["Application starts"] --> RelayConfig["Load RelayAutoConfiguration"]
+    RelayConfig --> Codec["Create RelayIdCodec if absent"]
+    Codec --> DgsCheck{{"DGS class available?"}}
+    DgsCheck -->|"Yes"| Wiring["Create ID encoding policy and RelayNodeIdWiring"]
+    DgsCheck -->|"No"| NodeConfig["Load NodeAutoConfiguration when available"]
+    Wiring --> NodeConfig
+    NodeConfig --> Registry["Collect ordered NodeLoader beans"]
+    Registry --> Finders["Create node finders and type wiring"]
+    Finders --> FederationCheck{{"DGS federation resolver already supplied?"}}
+    FederationCheck -->|"No"| Federation["Create NodeFederationResolver"]
+    FederationCheck -->|"Yes"| Complete["Use application resolver"]
+    Federation --> Complete

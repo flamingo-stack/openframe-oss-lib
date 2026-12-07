@@ -1,0 +1,9 @@
+flowchart LR
+    Connecting["Connecting"] --> Connected["Connected"]
+    Connected --> Disconnected["Disconnected"]
+    Disconnected --> Reconnecting["Reconnecting"]
+    Reconnecting --> Connected
+    Connected --> Closed["Closed"]
+    Connecting --> Error["Error"]
+    Reconnecting --> Error
+    Error --> Reconnecting

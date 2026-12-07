@@ -9,11 +9,14 @@ import com.openframe.api.service.processor.DeviceStatusProcessor;
 import com.openframe.api.service.rmm.schedule.ScheduleScriptDeviceService;
 import com.openframe.api.service.rmm.software.SoftwareScheduleService;
 import com.openframe.api.service.rmm.software.SoftwarePackageSelectionResolver;
+import com.openframe.audit.AuditRecorder;
 import com.openframe.data.service.rmm.ScheduleMutationTransaction;
 import com.openframe.core.exception.ConflictException;
 import com.openframe.core.exception.NotFoundException;
 import com.openframe.data.config.ClientVersionThreshold;
 import com.openframe.data.document.device.DeviceStatus;
+import com.openframe.data.document.device.DeviceWipe;
+import com.openframe.data.document.device.DeviceWipeState;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.rmm.schedule.DeviceFirstOnlineDispatch;
 import com.openframe.data.document.rmm.schedule.DeviceOnlineDispatchStatus;
@@ -32,10 +35,14 @@ import com.openframe.data.repository.rmm.DeviceOnlineDispatchRepository;
 import com.openframe.data.repository.rmm.ScriptScheduleMachineAssignedRepository;
 import com.openframe.data.repository.rmm.ScriptScheduleRepository;
 import com.openframe.data.repository.rmm.SoftwareScheduleOnlineDispatchRepository;
+import com.openframe.data.repository.rmm.osupdate.CustomDeviceOsStateRepositoryImpl;
 import com.openframe.data.repository.rmm.osupdate.CustomDeviceOsUpdateHistoryRepositoryImpl;
+import com.openframe.data.repository.rmm.osupdate.CustomOsUpdateOnDeviceRepositoryImpl;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsPendingUpdateRepository;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsUpdateHistoryRepository;
+import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceRepository;
+import com.openframe.data.repository.rmm.osupdate.OsUpdatePolicyRepository;
 import com.openframe.data.repository.rmm.SoftwareScheduleMachineAssignedRepository;
 import com.openframe.data.repository.rmm.SoftwareScheduleRepository;
 import com.openframe.data.repository.rmm.software.DeviceSoftwareRepository;
@@ -43,6 +50,7 @@ import com.openframe.data.repository.tag.TagAssignmentRepository;
 import com.openframe.data.repository.tag.TagRepository;
 import com.openframe.data.service.machine.MachineWriter;
 import com.openframe.data.service.rmm.DeletedMachineCleanup;
+import com.openframe.data.service.rmm.DeviceWipeRecorder;
 import com.openframe.data.service.rmm.ScheduleDeviceTargetResolver;
 import com.openframe.data.service.rmm.SoftwareScheduleTargetResolver;
 import com.openframe.data.service.rmm.software.DeviceSoftwareConnectivitySync;
@@ -79,6 +87,8 @@ import static com.openframe.data.service.machine.MachineFields.STATUS;
 import static com.openframe.data.service.machine.MachineUpdate.machineUpdate;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 import static org.mockito.AdditionalAnswers.delegatesTo;
@@ -138,12 +148,12 @@ class ScheduleDeviceMutationIT {
         ScheduleScript legacy = seedScriptSchedule(null);
 
         // execution
-        long removedWithEmptyList = service.removeAssignedDevices(criteria.getId(), List.of(), ACTOR);
-        long removedWithNullList = service.removeAssignedDevices(criteria.getId(), null, ACTOR);
+        List<String> removedWithEmptyList = service.removeDevices(criteria.getId(), List.of(), ACTOR);
+        List<String> removedWithNullList = service.removeDevices(criteria.getId(), null, ACTOR);
 
         // verifications
-        assertThat(removedWithEmptyList).isZero();
-        assertThat(removedWithNullList).isZero();
+        assertThat(removedWithEmptyList).isEmpty();
+        assertThat(removedWithNullList).isEmpty();
         assertThatThrownBy(() -> service.removeDevices("missing-schedule", List.of(), ACTOR))
                 .isInstanceOf(NotFoundException.class);
         assertThatThrownBy(() -> service.removeDevices(criteria.getId(), List.of(MACHINE), ACTOR))
@@ -152,8 +162,8 @@ class ScheduleDeviceMutationIT {
         assertThat(assignments.findByTenantIdAndScriptScheduleId(TENANT, criteria.getId())).hasSize(1);
         assertThat(dispatches.findByTenantIdAndMachineIdAndScheduleId(TENANT, MACHINE, criteria.getId())).isPresent();
 
-        assertThat(service.removeAssignedDevices(legacy.getId(), List.of(MACHINE, MACHINE, "missing"), ACTOR)).isEqualTo(1);
-        assertThat(service.removeAssignedDevices(legacy.getId(), List.of(MACHINE), ACTOR)).isZero();
+        assertThat(service.removeDevices(legacy.getId(), List.of(MACHINE, MACHINE, "missing"), ACTOR)).containsExactly(MACHINE);
+        assertThat(service.removeDevices(legacy.getId(), List.of(MACHINE), ACTOR)).isEmpty();
         assertThat(assignments.findByTenantIdAndScriptScheduleId(TENANT, legacy.getId())).isEmpty();
         assertThat(dispatches.findByTenantIdAndMachineIdAndScheduleId(TENANT, MACHINE, legacy.getId())).isEmpty();
     }
@@ -227,14 +237,18 @@ class ScheduleDeviceMutationIT {
         MachineRepository machines = mock(MachineRepository.class);
         when(machines.findOnPrimaryByMachineId(machineId)).thenReturn(Optional.of(managed));
         DeletedMachineCleanup cleanup = new DeletedMachineCleanup(
-                scriptAssignments, repositoryFactory.getRepository(DeviceOnlineDispatchRepository.class), assignments,
+                scriptAssignments, scriptSchedules(), repositoryFactory.getRepository(DeviceOnlineDispatchRepository.class),
+                assignments, softwareSchedules(),
                 repositoryFactory.getRepository(SoftwareScheduleOnlineDispatchRepository.class),
                 inventory, mock(SoftwareProjectionTrigger.class), mock(MachineWriter.class),
                 new ScheduleMutationTransaction(mongoTemplate.getMongoDatabaseFactory()),
-                repositoryFactory.getRepository(DeviceOsStateRepository.class),
-                repositoryFactory.getRepository(DeviceOsPendingUpdateRepository.class),
-                osUpdateHistoryRepository());
-        DeviceService service = new DeviceService(machines, cleanup, mock(DeviceSoftwareConnectivitySync.class),
+                osStateRepository(),
+                osPendingUpdateRepository(),
+                osUpdateHistoryRepository(),
+                osUpdateOnDeviceRepository(),
+                osUpdatePolicyRepository());
+        DeviceService service = new DeviceService(machines, cleanup, mock(AuditRecorder.class),
+                mock(DeviceSoftwareConnectivitySync.class),
                 mock(MachineWriter.class), mock(TagRepository.class), mock(TagAssignmentRepository.class),
                 mock(DeviceStatusProcessor.class), mock(DeviceFilterOptionMapper.class), () -> TENANT,
                 mock(ApplicationEventPublisher.class));
@@ -270,14 +284,16 @@ class ScheduleDeviceMutationIT {
         doThrow(new IllegalStateException("simulated inventory projection failure")).doNothing()
                 .when(projection).titlesChanged(TENANT, Set.of(102L));
         DeletedMachineCleanup cleanup = new DeletedMachineCleanup(
-                repositoryFactory.getRepository(ScriptScheduleMachineAssignedRepository.class),
-                repositoryFactory.getRepository(DeviceOnlineDispatchRepository.class), assignments,
+                repositoryFactory.getRepository(ScriptScheduleMachineAssignedRepository.class), scriptSchedules(),
+                repositoryFactory.getRepository(DeviceOnlineDispatchRepository.class), assignments, softwareSchedules(),
                 repositoryFactory.getRepository(SoftwareScheduleOnlineDispatchRepository.class), inventory, projection,
                 new MachineWriter(mongoTemplate, absent(), absent()),
                 new ScheduleMutationTransaction(mongoTemplate.getMongoDatabaseFactory()),
-                repositoryFactory.getRepository(DeviceOsStateRepository.class),
-                repositoryFactory.getRepository(DeviceOsPendingUpdateRepository.class),
-                osUpdateHistoryRepository());
+                osStateRepository(),
+                osPendingUpdateRepository(),
+                osUpdateHistoryRepository(),
+                osUpdateOnDeviceRepository(),
+                osUpdatePolicyRepository());
 
         // execution
         assertThatThrownBy(() -> cleanup.markDeleted(machine)).hasMessage("simulated inventory projection failure");
@@ -288,9 +304,63 @@ class ScheduleDeviceMutationIT {
         assertThat(mongoTemplate.findById(machine.getId(), Machine.class)).extracting(Machine::getStatus)
                 .isEqualTo(DeviceStatus.MANAGED);
 
-        assertThat(cleanup.markDeleted(machine).getStatus()).isEqualTo(DeviceStatus.DELETED);
+        assertThat(cleanup.markDeleted(machine).machine().getStatus()).isEqualTo(DeviceStatus.DELETED);
         assertThat(inventory.findById(installed.getId())).isEmpty();
         assertThat(assignments.findById(assignment.getId())).isEmpty();
+    }
+
+    @Test
+    void cleanupOfAWipedDeviceIsRolledBackAndRepeatedWhole() {
+        // setup
+        String deviceId = "wiped-schedule-device";
+        Instant requestedAt = Instant.parse("2026-12-01T10:15:30Z");
+        Instant wipedAt = requestedAt.plusSeconds(90);
+        MachineRepository machines = repositoryFactory.getRepository(MachineRepository.class,
+                RepositoryFragments.just(new CustomMachineRepositoryImpl(mongoTemplate, mock(ClientVersionThreshold.class))));
+        DeviceWipe pending = DeviceWipe.builder().requestId("wipe-1").state(DeviceWipeState.WIPE_PENDING).requestedAt(requestedAt).build();
+        Machine machine = new Machine();
+        machine.setTenantId(TENANT);
+        machine.setMachineId(deviceId);
+        machine.setStatus(DeviceStatus.MANAGED);
+        machine.setWipe(pending);
+        machines.save(machine);
+        SoftwareScheduleMachineAssignedRepository assignments =
+                repositoryFactory.getRepository(SoftwareScheduleMachineAssignedRepository.class);
+        SoftwareScheduleMachineAssigned assignment = assignments.save(SoftwareScheduleMachineAssigned.builder()
+                .tenantId(TENANT).softwareScheduleId("wiped-device-schedule").machineId(deviceId).build());
+        DeviceSoftwareRepository inventory = repositoryFactory.getRepository(DeviceSoftwareRepository.class);
+        DeviceSoftware installed = inventory.save(DeviceSoftware.builder()
+                .tenantId(TENANT).machineId(deviceId).softwareTitleId(103L).build());
+        SoftwareProjectionTrigger projection = mock(SoftwareProjectionTrigger.class);
+        doThrow(new IllegalStateException("simulated projection failure")).doNothing()
+                .when(projection).titlesChanged(TENANT, Set.of(103L));
+        DeletedMachineCleanup cleanup = new DeletedMachineCleanup(
+                repositoryFactory.getRepository(ScriptScheduleMachineAssignedRepository.class), scriptSchedules(),
+                repositoryFactory.getRepository(DeviceOnlineDispatchRepository.class), assignments, softwareSchedules(),
+                repositoryFactory.getRepository(SoftwareScheduleOnlineDispatchRepository.class), inventory, projection,
+                new MachineWriter(mongoTemplate, absent(), absent()),
+                new ScheduleMutationTransaction(mongoTemplate.getMongoDatabaseFactory()),
+                osStateRepository(),
+                osPendingUpdateRepository(),
+                osUpdateHistoryRepository(),
+                osUpdateOnDeviceRepository(),
+                osUpdatePolicyRepository());
+        DeviceWipeRecorder recorder = new DeviceWipeRecorder(machines, cleanup);
+
+        // execution
+        assertThatThrownBy(() -> recorder.recordWiped(TENANT, deviceId, wipedAt)).hasMessage("simulated projection failure");
+
+        // verifications
+        assertThat(inventory.findById(installed.getId())).isPresent();
+        assertThat(assignments.findById(assignment.getId())).isPresent();
+
+        assertThat(recorder.recordWiped(TENANT, deviceId, wipedAt)).isTrue();
+        assertThat(inventory.findById(installed.getId())).isEmpty();
+        assertThat(assignments.findById(assignment.getId())).isEmpty();
+        verify(projection, times(2)).titlesChanged(TENANT, Set.of(103L));
+        Machine wiped = machines.findOnPrimaryByTenantIdAndMachineId(TENANT, deviceId).orElseThrow();
+        assertThat(wiped.getWipe().getState()).isEqualTo(DeviceWipeState.WIPED);
+        assertThat(wiped.getStatus()).isEqualTo(DeviceStatus.MANAGED);
     }
 
     @Test
@@ -304,13 +374,16 @@ class ScheduleDeviceMutationIT {
                 repositoryFactory.getRepository(SoftwareScheduleOnlineDispatchRepository.class);
         MachineWriter writer = new MachineWriter(mongoTemplate, absent(), absent());
         DeletedMachineCleanup cleanup = new DeletedMachineCleanup(
-                repositoryFactory.getRepository(ScriptScheduleMachineAssignedRepository.class),
-                repositoryFactory.getRepository(DeviceOnlineDispatchRepository.class), assignments, reconnects,
+                repositoryFactory.getRepository(ScriptScheduleMachineAssignedRepository.class), scriptSchedules(),
+                repositoryFactory.getRepository(DeviceOnlineDispatchRepository.class), assignments, softwareSchedules(),
+                reconnects,
                 mock(DeviceSoftwareRepository.class), mock(SoftwareProjectionTrigger.class), writer,
                 new ScheduleMutationTransaction(mongoTemplate.getMongoDatabaseFactory()),
-                repositoryFactory.getRepository(DeviceOsStateRepository.class),
-                repositoryFactory.getRepository(DeviceOsPendingUpdateRepository.class),
-                osUpdateHistoryRepository());
+                osStateRepository(),
+                osPendingUpdateRepository(),
+                osUpdateHistoryRepository(),
+                osUpdateOnDeviceRepository(),
+                osUpdatePolicyRepository());
         String deviceId = "restored-schedule-device";
         Machine machine = new Machine();
         machine.setTenantId(TENANT);
@@ -357,13 +430,15 @@ class ScheduleDeviceMutationIT {
         SoftwareScheduleMachineAssignedRepository assignments =
                 repositoryFactory.getRepository(SoftwareScheduleMachineAssignedRepository.class);
         DeletedMachineCleanup cleanup = new DeletedMachineCleanup(
-                repositoryFactory.getRepository(ScriptScheduleMachineAssignedRepository.class),
-                repositoryFactory.getRepository(DeviceOnlineDispatchRepository.class), assignments,
+                repositoryFactory.getRepository(ScriptScheduleMachineAssignedRepository.class), scriptSchedules(),
+                repositoryFactory.getRepository(DeviceOnlineDispatchRepository.class), assignments, softwareSchedules(),
                 repositoryFactory.getRepository(SoftwareScheduleOnlineDispatchRepository.class),
                 mock(DeviceSoftwareRepository.class), mock(SoftwareProjectionTrigger.class), writer, transaction,
-                repositoryFactory.getRepository(DeviceOsStateRepository.class),
-                repositoryFactory.getRepository(DeviceOsPendingUpdateRepository.class),
-                osUpdateHistoryRepository());
+                osStateRepository(),
+                osPendingUpdateRepository(),
+                osUpdateHistoryRepository(),
+                osUpdateOnDeviceRepository(),
+                osUpdatePolicyRepository());
         SoftwareScheduleRepository schedules = repositoryFactory.getRepository(SoftwareScheduleRepository.class);
         SoftwareSchedule schedule = schedules.save(SoftwareSchedule.builder().tenantId(TENANT)
                 .selectionMode(ScheduleDeviceSelectionMode.SPECIFIC).status(ScriptStatus.ACTIVE).packages(List.of()).build());
@@ -378,7 +453,7 @@ class ScheduleDeviceMutationIT {
                 .when(interleavingMachines).findOnPrimaryByTenantIdAndMachineIdIn(TENANT, Set.copyOf(ids));
         SoftwareScheduleService service = new SoftwareScheduleService(schedules, assignments,
                 mock(SoftwareScheduleTargetResolver.class), () -> TENANT, mock(PackageManagerAvailability.class),
-                mock(SoftwarePackageSelectionResolver.class), interleavingMachines, transaction);
+                mock(SoftwarePackageSelectionResolver.class), interleavingMachines, transaction, mock(AuditRecorder.class));
 
         // execution
         assertThatThrownBy(() -> service.addDevices(schedule.getId(), ids, ACTOR)).isInstanceOf(ConflictException.class);
@@ -402,6 +477,33 @@ class ScheduleDeviceMutationIT {
     @SuppressWarnings("unchecked")
     private static <T> ObjectProvider<T> absent() {
         return mock(ObjectProvider.class);
+    }
+
+    private static ScriptScheduleRepository scriptSchedules() {
+        return repositoryFactory.getRepository(ScriptScheduleRepository.class,
+                RepositoryFragments.just(new CustomScriptScheduleRepositoryImpl(mongoTemplate)));
+    }
+
+    private static SoftwareScheduleRepository softwareSchedules() {
+        return repositoryFactory.getRepository(SoftwareScheduleRepository.class);
+    }
+
+    private static DeviceOsStateRepository osStateRepository() {
+        return repositoryFactory.getRepository(DeviceOsStateRepository.class,
+                RepositoryFragments.just(new CustomDeviceOsStateRepositoryImpl(mongoTemplate)));
+    }
+
+    private static OsUpdatePolicyRepository osUpdatePolicyRepository() {
+        return repositoryFactory.getRepository(OsUpdatePolicyRepository.class);
+    }
+
+    private static DeviceOsPendingUpdateRepository osPendingUpdateRepository() {
+        return repositoryFactory.getRepository(DeviceOsPendingUpdateRepository.class);
+    }
+
+    private static OsUpdateOnDeviceRepository osUpdateOnDeviceRepository() {
+        return repositoryFactory.getRepository(OsUpdateOnDeviceRepository.class,
+                RepositoryFragments.just(new CustomOsUpdateOnDeviceRepositoryImpl(mongoTemplate)));
     }
 
     private static DeviceOsUpdateHistoryRepository osUpdateHistoryRepository() {

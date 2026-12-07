@@ -45,8 +45,10 @@ import org.springframework.data.mongodb.repository.config.EnableMongoRepositorie
         includeFilters = @ComponentScan.Filter(type = FilterType.REGEX, pattern = {
                 ".*\\.MachineRepository",
                 ".*\\.ScriptScheduleMachineAssignedRepository",
+                ".*\\.ScriptScheduleRepository",
                 ".*\\.DeviceOnlineDispatchRepository",
                 ".*\\.SoftwareScheduleMachineAssignedRepository",
+                ".*\\.SoftwareScheduleRepository",
                 ".*\\.SoftwareScheduleOnlineDispatchRepository",
                 ".*\\.DeviceSoftwareRepository",
                 ".*\\.osupdate\\..*"

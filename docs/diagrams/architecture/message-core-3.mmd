@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant App as Application
+    participant Msg as Message Core
+    participant Client as NATS Client
+    participant Server as JetStream Server
+    App->>Msg: double_ack_with(AckKind)
+    Msg->>Client: Create inbox and subscribe
+    Msg->>Client: Publish ack with inbox as reply
+    Client->>Server: Ack command
+    Server-->>Client: Confirmation on inbox
+    Client-->>Msg: Confirmation or timeout
+    Msg-->>App: Result

@@ -1,0 +1,6 @@
+flowchart LR
+    Caller["Application service"] --> Repository["PushDeviceRepository"]
+    Repository --> Custom["CustomPushDeviceRepository"]
+    Custom --> Impl["CustomPushDeviceRepositoryImpl"]
+    Impl --> Template["TenantAwareMongoTemplate"]
+    Template --> Mongo["MongoDB PushDevice documents"]

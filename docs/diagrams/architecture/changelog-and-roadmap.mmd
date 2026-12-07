@@ -1,0 +1,14 @@
+flowchart TD
+    Host["Release Editor or Host Feature"] --> Sections["ChangelogSectionsManager"]
+    Host --> Tasks["ClickUpTasksManager"]
+    Sections --> Features["ChangelogManager: Features Added"]
+    Sections --> Bugs["ChangelogManager: Bugs Fixed"]
+    Sections --> Improvements["ChangelogManager: Improvements"]
+    Sections --> Breaking["ChangelogManager: Breaking Changes"]
+    Tasks --> ArrayManager["ArrayEntryManager"]
+    Features --> EntryType["ChangelogEntry"]
+    Bugs --> EntryType
+    Improvements --> EntryType
+    Breaking --> EntryType
+    Host --> ProductRelease["Product Release Types"]
+    ProductRelease --> EntryType

@@ -1,0 +1,8 @@
+stateDiagram-v2
+    [*] --> Ready
+    Ready --> Playing: start()
+    Playing --> Held: setHeld(true)
+    Held --> Playing: setHeld(false)
+    Playing --> Ready: stop()
+    Held --> Ready: stop()
+    Ready --> Playing: start()

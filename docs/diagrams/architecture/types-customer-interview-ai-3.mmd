@@ -1,0 +1,11 @@
+flowchart TD
+    Start["Processing Request"] --> Select["Select Enabled Stages"]
+    Select --> TranscriptStage["Transcription"]
+    Select --> SummaryStage["Summary"]
+    Select --> ClipsStage["Clip Extraction"]
+    TranscriptStage --> StageStatus["Update Stage Status"]
+    SummaryStage --> StageStatus
+    ClipsStage --> StageStatus
+    StageStatus --> Aggregate["Calculate Overall Progress"]
+    Aggregate --> Success["Return Results and Warnings"]
+    Aggregate --> Failure["Return Errors for Failed Stages"]

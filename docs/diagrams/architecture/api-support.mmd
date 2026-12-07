@@ -1,0 +1,8 @@
+flowchart LR
+    Request["Authenticated Request"] --> Security["Security Authentication"]
+    Security --> Principal["AuthPrincipal"]
+    Principal --> Fetcher["GraphQL Data Fetcher"]
+    Fetcher --> Support["CurrentPrincipalSupport"]
+    Support --> Identity["Validated Tenant Or User Identity"]
+    Identity --> Service["Domain Service Or Repository"]
+    Support --> Unauthorized["UnauthorizedException"]

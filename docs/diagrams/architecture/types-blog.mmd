@@ -1,0 +1,11 @@
+flowchart LR
+    Api["Blog API responses"] --> Domain["Types Blog domain types"]
+    Editor["Editorial forms"] --> Write["Create and update contracts"]
+    Domain --> Public["Public blog views"]
+    Domain --> Admin["Editorial dashboards"]
+    Query["Search and filter state"] --> Read["Read contracts"]
+    Read --> Public
+    Read --> Admin
+    Seo["SEO analyzer"] --> Quality["SEO analysis contracts"]
+    Quality --> Editor
+    Quality --> Admin

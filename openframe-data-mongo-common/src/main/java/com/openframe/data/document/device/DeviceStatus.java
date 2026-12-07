@@ -15,12 +15,13 @@ public enum DeviceStatus {
     MANAGED,
     PENDING_DELETION,
     DELETED,
-    ARCHIVED;
+    ARCHIVED,
+    WIPED;
 
     public static final Set<DeviceStatus> CONNECTED = EnumSet.of(MANAGED);
-    // Heartbeats keep connectivity and lastSeen moving but never change these; an ARCHIVED device also stops taking
+    // Heartbeats keep connectivity and lastSeen moving but never change these; an ARCHIVED or WIPED device also stops taking
     // hostname, timezone and package-manager reports and only a reinstall brings it back, as PENDING.
-    public static final Set<DeviceStatus> FROZEN = EnumSet.of(PENDING_DELETION, DELETED, ARCHIVED);
+    public static final Set<DeviceStatus> FROZEN = EnumSet.of(PENDING_DELETION, DELETED, ARCHIVED, WIPED);
 
     private static final Map<String, DeviceStatus> RETIRED_NAMES = Map.of(
             "ONLINE", MANAGED,

@@ -1,0 +1,14 @@
+flowchart LR
+    Message["Chat Message"] --> Parts["Ordered Parts"]
+    Message --> Metadata["Metadata And Progress"]
+    Message --> Context["Context Items"]
+    Message --> Records["Record Links"]
+    Message --> Entities["Entity Cards"]
+    Message --> Files["OpenFrame Attachments"]
+    Parts --> Renderer["Message Renderer"]
+    Metadata --> Renderer
+    Context --> Renderer
+    Records --> Host["Host Renderers"]
+    Entities --> Host
+    Files --> Renderer
+    Host --> Renderer

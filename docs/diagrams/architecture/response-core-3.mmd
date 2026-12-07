@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Caller as "JetStream Caller"
+    participant Transport as "NATS Transport"
+    participant Server as "JetStream Server"
+    participant Decoder as "Serde Decoder"
+    Caller->>Transport: Send request
+    Transport->>Server: Publish request
+    Server-->>Transport: Return response payload
+    Transport-->>Decoder: Provide serialized payload
+    Decoder-->>Caller: Return Response<T>
+    alt successful response
+        Caller->>Caller: Handle Ok(T)
+    else protocol error
+        Caller->>Caller: Handle Err { error }
+    end

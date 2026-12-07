@@ -32,7 +32,7 @@ export const BenefitCard: React.FC<BenefitCardProps> = ({
     },
     dark: {
       container: 'gap-[var(--spacing-system-xsf)] bg-transparent p-0 shadow-[0px_48px_80px_0px_rgba(0,0,0,0.24)]',
-      title: 'font-mono font-semibold text-heading-4 leading-[40px] text-ods-text-primary tracking-[-0.64px]',
+      title: 'font-heading font-semibold text-heading-4 leading-[40px] text-ods-text-primary tracking-[-0.64px]',
       description: 'font-body font-medium text-body-lg leading-6 text-ods-text-tertiary',
     },
     'auth-figma': {

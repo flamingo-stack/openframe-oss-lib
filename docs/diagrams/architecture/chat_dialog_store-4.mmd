@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant Host as Chat Thread Host
+    participant Store as Chat Dialog Store
+    participant Reducer as Chat Stream Reducer
+    Host->>Store: getReducer(dialogId, side)
+    Store-->>Host: reducer instance
+    Host->>Store: getSnapshot(dialogId, side)
+    Store-->>Host: stable ChatReducerState
+    Host->>Store: subscribe(listener)
+    Host->>Store: retain(dialogId, side)
+    Store-->>Host: release function
+    Host->>Store: mutate(dialogId, side, command)
+    Store->>Reducer: execute command
+    Reducer-->>Store: onChange
+    Store-->>Host: notify subscribers
+    Host->>Store: release()

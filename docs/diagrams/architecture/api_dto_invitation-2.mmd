@@ -1,0 +1,8 @@
+flowchart TD
+    Filter["InvitationFilterInput"] --> Statuses["Read statuses"]
+    Statuses --> HasBoth{{"Pending and expired present?"}}
+    HasBoth -->|"Yes"| Any["Return null, include both"]
+    HasBoth -->|"No"| HasExpired{{"Expired present?"}}
+    HasExpired -->|"Yes"| Expired["Return true, expired only"]
+    HasExpired -->|"No"| Pending["Return false, pending only"]
+    Statuses --> Roles["Apply roles independently"]

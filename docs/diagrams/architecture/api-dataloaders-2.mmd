@@ -1,0 +1,14 @@
+flowchart TD
+    Root["Api Dataloaders"] --> Relation["Related Object And Collection Loaders"]
+    Root --> Polymorphic["Polymorphic Assignment Loaders"]
+    Root --> Rmm["RMM Derived Value Loaders"]
+    Root --> Notification["Notification Aggregation Loader"]
+    Root --> Status["Mapped Status Loader"]
+
+    Relation --> MachineRelations["Machines, Organizations, Tags, Tools, Agents"]
+    Relation --> KnowledgeRelations["Knowledge-Base Items, Attachments, Tags, Users"]
+    Relation --> ScriptRelations["Scripts And Script Tags"]
+    Polymorphic --> Targets["Device, Ticket, Knowledge-Base Article"]
+    Rmm --> Counts["OS Update And Schedule Counts"]
+    Notification --> Unread["Unread Counts By Entity"]
+    Status --> TicketStatus["Ticket Status Definitions"]

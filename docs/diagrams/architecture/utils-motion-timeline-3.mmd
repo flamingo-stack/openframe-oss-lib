@@ -1,0 +1,12 @@
+flowchart TD
+    Request["animate element"] --> Capability{{"Element can animate?"}}
+    Capability -->|"No"| Null["Return null"]
+    Capability -->|"Yes"| Existing["Find tracked animations on element"]
+    Existing --> Settle["Commit current styles and cancel old animation"]
+    Settle --> Create["Create animation with defaults"]
+    Create --> Hold{{"Timeline held?"}}
+    Hold -->|"Yes"| Pause["Pause new animation"]
+    Hold -->|"No"| Run["Let animation play"]
+    Pause --> Track["Track animation"]
+    Run --> Track
+    Track --> Finish["On finish, commit styles and release"]

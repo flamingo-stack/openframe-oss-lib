@@ -1,0 +1,11 @@
+flowchart TD
+    Contract["Tenant Repository Contract"] --> Crud["MongoRepository CRUD"]
+    Contract --> Shared["BaseTenantRepository Contract"]
+    Contract --> Derived["Derived Domain Queries"]
+    Contract --> Explicit["Explicit Profile Update"]
+    Crud --> Standard["Save, Find, Delete, Count"]
+    Shared --> TenantOperations["Shared Tenant Operations"]
+    Derived --> DomainLookup["findByDomain"]
+    Derived --> DomainExists["existsByDomain"]
+    Derived --> DomainProjection["findByDomainIn"]
+    Explicit --> ProfileFields["name, website, updatedAt"]

@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Writer as Bite Writer
+    participant Normalizer as Utils Video Bite Id
+    participant Existing as Existing Array
+    participant Incoming as Incoming Array
+    Writer->>Normalizer: ensureBiteIds(incoming)
+    Normalizer-->>Writer: normalized bites and changed flag
+    Writer->>Incoming: Select next incoming element
+    Writer->>Normalizer: matchBiteElement(existing, incoming)
+    Normalizer->>Existing: Test id, url, and source_url legs
+    Existing-->>Normalizer: Candidate match
+    Normalizer-->>Writer: Match result
+    Writer->>Existing: Consume each matched element once
+    Writer->>Writer: Merge or preserve according to match result

@@ -1,0 +1,7 @@
+flowchart TD
+    Deserialize["Deserialize Request"] --> Construct["Construct DTO"]
+    Construct --> Validate["Run Jakarta Validation"]
+    Validate --> Decision{{"Valid?"}}
+    Decision -->|"No"| Error["Return Validation Error"]
+    Decision -->|"Yes"| Consumer["Invoke Time-Tracking Consumer"]
+    Consumer --> Persist["Persist or Query Time Entry"]

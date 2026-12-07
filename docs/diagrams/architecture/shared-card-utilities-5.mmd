@@ -1,0 +1,9 @@
+stateDiagram-v2
+    [*] --> Ready
+    Ready --> Active: isActive is true
+    Ready --> Disabled: disabled is true
+    Active --> Ready: isActive is false
+    Ready --> Loading: loading scope starts
+    Active --> Loading: loading scope starts
+    Loading --> Ready: loading scope ends
+    Disabled --> Ready: disabled is false

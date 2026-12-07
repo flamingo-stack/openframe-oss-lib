@@ -1,0 +1,9 @@
+flowchart LR
+    Vanta["Vanta snapshot"] --> Projection["Hub public-safe projection"]
+    Projection --> Contract["Types Trust Center contract"]
+    Contract --> Page["Trust Center page"]
+    Contract --> Chat["Trust Center chat card"]
+    Contract --> Pdf["Trust Center PDF"]
+    Contract --> Embed["Embedded Trust Center"]
+    Page --> Controls["Server controls endpoint"]
+    Embed --> Controls

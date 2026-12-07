@@ -1,0 +1,177 @@
+package com.openframe.api.service.rmm.osupdate;
+
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyInput;
+import com.openframe.api.exception.OsUpdatePolicyConflictException;
+import com.openframe.core.exception.ValidationException;
+import com.openframe.data.document.device.Machine;
+import com.openframe.data.document.rmm.osupdate.DeviceOsState;
+import com.openframe.data.document.rmm.osupdate.OsUpdateIncidentSettings;
+import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
+import lombok.RequiredArgsConstructor;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.stereotype.Component;
+import org.springframework.util.CollectionUtils;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+import java.util.stream.Collectors;
+
+@Component
+@ConditionalOnProperty(name = "openframe.rmm.os-update.enabled", havingValue = "true")
+@RequiredArgsConstructor
+public class OsUpdatePolicyValidator {
+
+    private static final int NAMED_DEVICES_LIMIT = 10;
+    // The limits of the software update form (PackageUpdateSettingsInput): the agent shows one restart dialog.
+    private static final long MAX_RESTART_DEADLINE_SECONDS = 2_592_000;
+    private static final int MIN_RESTART_COUNTDOWN_SECONDS = 60;
+    private static final int MAX_RESTART_COUNTDOWN_SECONDS = 1_800;
+
+    private final OsUpdatePolicyDeviceChecker osUpdatePolicyDeviceChecker;
+
+    public void validate(OsUpdatePolicyValidationContext osUpdatePolicyValidationContext) {
+        OsUpdatePolicyInput osUpdatePolicyInput = osUpdatePolicyValidationContext.getOsUpdatePolicyInput();
+        Collection<OsUpdatePolicy> otherOsUpdatePolicies = osUpdatePolicyValidationContext.getOtherOsUpdatePolicies();
+        Collection<String> addedMachineIds = osUpdatePolicyValidationContext.getAddedMachineIds();
+        Collection<Machine> addedMachines = osUpdatePolicyValidationContext.getAddedMachines();
+        Collection<DeviceOsState> addedDeviceOsStates = osUpdatePolicyValidationContext.getAddedDeviceOsStates();
+        List<ValidationException.FieldError> fieldErrors = new ArrayList<>();
+        validateName(osUpdatePolicyInput, fieldErrors);
+        validateRestart(osUpdatePolicyInput, fieldErrors);
+        validateIncidentSettings(osUpdatePolicyInput.getIncidentSettings(), fieldErrors);
+        validateMachineIds(osUpdatePolicyValidationContext, fieldErrors);
+        throwIfNotValid(fieldErrors);
+        verifyNoDeviceOfAnotherPolicy(addedMachineIds, otherOsUpdatePolicies);
+        validateAddedDevices(addedMachineIds, addedMachines, addedDeviceOsStates, otherOsUpdatePolicies);
+    }
+
+    // A policy is refused when a device would be named by it and by another policy: nobody could say which of
+    // the two applies.
+    public void verifyNoDeviceOfAnotherPolicy(Collection<String> machineIds,
+                                              Collection<OsUpdatePolicy> otherOsUpdatePolicies) {
+        otherOsUpdatePolicies.stream()
+                .map(other -> findConflict(machineIds, other))
+                .flatMap(Optional::stream)
+                .findFirst()
+                .ifPresent(conflict -> {
+                    throw new OsUpdatePolicyConflictException(conflict);
+                });
+    }
+
+    private void validateAddedDevices(Collection<String> addedMachineIds, Collection<Machine> addedMachines,
+                                      Collection<DeviceOsState> addedDeviceOsStates,
+                                      Collection<OsUpdatePolicy> otherOsUpdatePolicies) {
+        List<String> assignableMachineIds = osUpdatePolicyDeviceChecker.selectAssignableMachineIdsAmong(
+                addedMachineIds, addedMachines, addedDeviceOsStates, otherOsUpdatePolicies);
+        List<String> refusedMachineIds = addedMachineIds.stream()
+                .filter(machineId -> !assignableMachineIds.contains(machineId))
+                .toList();
+        if (refusedMachineIds.isEmpty()) {
+            return;
+        }
+        String message = "names devices a policy cannot take: " + describeDevices(refusedMachineIds);
+        ValidationException.FieldError fieldError = new ValidationException.FieldError("machineIds", message);
+        throwIfNotValid(List.of(fieldError));
+    }
+
+    // GraphQL answers with the message alone, so the message lists what is wrong.
+    private void throwIfNotValid(List<ValidationException.FieldError> fieldErrors) {
+        if (fieldErrors.isEmpty()) {
+            return;
+        }
+        String reasons = fieldErrors.stream()
+                .map(fieldError -> fieldError.field() + " " + fieldError.message())
+                .collect(Collectors.joining("; "));
+        throw new ValidationException("OS update policy is not valid: " + reasons, fieldErrors);
+    }
+
+    private void validateName(OsUpdatePolicyInput osUpdatePolicyInput,
+                              List<ValidationException.FieldError> fieldErrors) {
+        if (StringUtils.isBlank(osUpdatePolicyInput.getName())) {
+            fieldErrors.add(new ValidationException.FieldError("name", "must not be blank"));
+        }
+    }
+
+    // No deadline = the device restarts when its user does: the countdown is not read then.
+    private void validateRestart(OsUpdatePolicyInput osUpdatePolicyInput,
+                                 List<ValidationException.FieldError> fieldErrors) {
+        Long restartDeadlineSeconds = osUpdatePolicyInput.getRestartDeadlineSeconds();
+        if (restartDeadlineSeconds == null) {
+            return;
+        }
+        if (restartDeadlineSeconds <= 0 || restartDeadlineSeconds > MAX_RESTART_DEADLINE_SECONDS) {
+            fieldErrors.add(new ValidationException.FieldError(
+                    "restartDeadlineSeconds", "must be from 1 up to 2592000 (30 days)"));
+        }
+        Integer restartCountdownSeconds = osUpdatePolicyInput.getRestartCountdownSeconds();
+        if (restartCountdownSeconds == null) {
+            fieldErrors.add(new ValidationException.FieldError(
+                    "restartCountdownSeconds", "must be set when restartDeadlineSeconds is set"));
+        } else if (restartCountdownSeconds < MIN_RESTART_COUNTDOWN_SECONDS
+                || restartCountdownSeconds > MAX_RESTART_COUNTDOWN_SECONDS) {
+            fieldErrors.add(new ValidationException.FieldError(
+                    "restartCountdownSeconds", "must be from 60 (1 minute) up to 1800 (30 minutes)"));
+        }
+    }
+
+    private void validateIncidentSettings(OsUpdateIncidentSettings osUpdateIncidentSettings,
+                                          List<ValidationException.FieldError> fieldErrors) {
+        if (osUpdateIncidentSettings == null) {
+            return;
+        }
+        boolean createIncident = osUpdateIncidentSettings.isCreateIncident();
+        if (createIncident && osUpdateIncidentSettings.getSeverity() == null) {
+            fieldErrors.add(new ValidationException.FieldError(
+                    "incidentSettings.severity", "must be set when createIncident is true"));
+        }
+        if (osUpdateIncidentSettings.isCreateTicket() && !createIncident) {
+            fieldErrors.add(new ValidationException.FieldError(
+                    "incidentSettings.createTicket", "must be false when createIncident is false"));
+        }
+    }
+
+    private void validateMachineIds(OsUpdatePolicyValidationContext osUpdatePolicyValidationContext,
+                                    List<ValidationException.FieldError> fieldErrors) {
+        if (namesAnyDevice(osUpdatePolicyValidationContext)) {
+            return;
+        }
+        if (!osUpdatePolicyValidationContext.isAllAssignableDevicesAsked()) {
+            fieldErrors.add(new ValidationException.FieldError("machineIds", "must not be empty"));
+            return;
+        }
+        fieldErrors.add(new ValidationException.FieldError("allAssignableDevices",
+                "matches no device and machineIds is empty: the policy would name no device"));
+    }
+
+    private boolean namesAnyDevice(OsUpdatePolicyValidationContext osUpdatePolicyValidationContext) {
+        OsUpdatePolicyInput osUpdatePolicyInput = osUpdatePolicyValidationContext.getOsUpdatePolicyInput();
+        List<String> machineIds = osUpdatePolicyInput.getMachineIds();
+        Collection<String> allAssignableMachineIds = osUpdatePolicyValidationContext.getAllAssignableMachineIds();
+        return !CollectionUtils.isEmpty(machineIds) || !allAssignableMachineIds.isEmpty();
+    }
+
+    private Optional<String> findConflict(Collection<String> machineIds, OsUpdatePolicy other) {
+        List<String> otherMachineIds = machineIdsOf(other);
+        List<String> sharedMachineIds = machineIds.stream()
+                .filter(otherMachineIds::contains)
+                .toList();
+        return sharedMachineIds.isEmpty()
+                ? Optional.empty()
+                : Optional.of("The policy '%s' already names the devices %s"
+                        .formatted(other.getName(), describeDevices(sharedMachineIds)));
+    }
+
+    // A policy stored before the device list moved to the top level has no list.
+    private List<String> machineIdsOf(OsUpdatePolicy osUpdatePolicy) {
+        return osUpdatePolicy.getMachineIds() == null ? List.of() : osUpdatePolicy.getMachineIds();
+    }
+
+    private String describeDevices(List<String> machineIds) {
+        String namedMachineIds = machineIds.stream().limit(NAMED_DEVICES_LIMIT).collect(Collectors.joining(", "));
+        int notNamedCount = machineIds.size() - NAMED_DEVICES_LIMIT;
+        return notNamedCount > 0 ? "%s and %d more".formatted(namedMachineIds, notNamedCount) : namedMachineIds;
+    }
+}

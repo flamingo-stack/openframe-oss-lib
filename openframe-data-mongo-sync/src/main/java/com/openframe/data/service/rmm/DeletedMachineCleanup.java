@@ -1,18 +1,33 @@
 package com.openframe.data.service.rmm;
 
 import com.openframe.core.exception.ConflictException;
+import com.openframe.data.document.audit.AuditAction;
+import com.openframe.data.document.audit.AuditOutcome;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.Machine;
-import com.openframe.data.document.rmm.software.DeviceSoftware;
+import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
 import com.openframe.data.document.rmm.schedule.DeviceOnlineDispatchStatus;
+import com.openframe.data.document.rmm.schedule.ScheduleDeviceSelectionMode;
+import com.openframe.data.document.rmm.schedule.ScheduleScript;
+import com.openframe.data.document.rmm.schedule.ScheduleScriptMachineAssigned;
+import com.openframe.data.document.rmm.schedule.SoftwareSchedule;
+import com.openframe.data.document.rmm.schedule.SoftwareScheduleMachineAssigned;
+import com.openframe.data.document.rmm.script.ScriptStatus;
+import com.openframe.data.document.rmm.software.DeviceSoftware;
+import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.repository.rmm.DeviceOnlineDispatchRepository;
 import com.openframe.data.repository.rmm.ScriptScheduleMachineAssignedRepository;
+import com.openframe.data.repository.rmm.ScriptScheduleRepository;
 import com.openframe.data.repository.rmm.SoftwareScheduleMachineAssignedRepository;
 import com.openframe.data.repository.rmm.SoftwareScheduleOnlineDispatchRepository;
+import com.openframe.data.repository.rmm.SoftwareScheduleRepository;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsPendingUpdateRepository;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsUpdateHistoryRepository;
+import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceRepository;
+import com.openframe.data.repository.rmm.osupdate.OsUpdatePolicyRepository;
 import com.openframe.data.repository.rmm.software.DeviceSoftwareRepository;
+import com.openframe.data.retry.RetryOnOptimisticLockingFailure;
 import com.openframe.data.service.machine.MachineUpdate;
 import com.openframe.data.service.machine.MachineWriteResult;
 import com.openframe.data.service.machine.MachineWriter;
@@ -20,32 +35,36 @@ import com.openframe.data.service.rmm.software.SoftwareProjectionTrigger;
 import com.openframe.publishing.transaction.MongoTransactionRunner.Transaction;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.stereotype.Component;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.stereotype.Component;
 
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import static com.openframe.data.service.machine.MachineFields.ENROLLMENT_ID;
 import static com.openframe.data.service.machine.MachineFields.STATUS;
 import static com.openframe.data.service.machine.MachineUpdate.machineUpdate;
 import static java.util.stream.Collectors.toSet;
 
-/** Removes a deleted device's schedule memberships, software inventory and OS update data. */
+/** Removes a deleted or wiped device's schedule memberships, software inventory and OS update data. */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class DeletedMachineCleanup {
 
     private final ScriptScheduleMachineAssignedRepository assignedRepository;
+    private final ScriptScheduleRepository scheduleRepository;
     private final DeviceOnlineDispatchRepository onlineDeviceDispatchRepository;
     private final SoftwareScheduleMachineAssignedRepository softwareAssignedRepository;
+    private final SoftwareScheduleRepository softwareScheduleRepository;
     private final SoftwareScheduleOnlineDispatchRepository softwareOnlineDispatchRepository;
     private final DeviceSoftwareRepository deviceSoftwareRepository;
     private final SoftwareProjectionTrigger projectionTrigger;
@@ -54,13 +73,22 @@ public class DeletedMachineCleanup {
     private final DeviceOsStateRepository deviceOsStateRepository;
     private final DeviceOsPendingUpdateRepository deviceOsPendingUpdateRepository;
     private final DeviceOsUpdateHistoryRepository deviceOsUpdateHistoryRepository;
+    private final OsUpdateOnDeviceRepository osUpdateOnDeviceRepository;
+    private final OsUpdatePolicyRepository osUpdatePolicyRepository;
+
+    public record LifecycleChange(Machine machine, List<AuditEntry> scheduleRemovals) { }
 
     public void cleanUpDeletedMachine(String tenantId, String machineId) {
         if (tenantId == null || machineId == null) {
             return;
         }
         removeScriptSchedules(tenantId, machineId);
+        removeSoftwareSchedules(tenantId, machineId);
         cleanUpInventory(tenantId, machineId);
+    }
+
+    public void cleanUpWipedMachine(String tenantId, String machineId) {
+        scheduleTransaction.runWithoutResult(() -> cleanUpDeletedMachine(tenantId, machineId));
     }
 
     private void cleanUpInventory(String tenantId, String machineId) {
@@ -75,28 +103,52 @@ public class DeletedMachineCleanup {
         long removedStates = deviceOsStateRepository.deleteByTenantIdAndMachineId(tenantId, machineId);
         long removedPending = deviceOsPendingUpdateRepository.deleteByTenantIdAndMachineId(tenantId, machineId);
         long removedHistory = deviceOsUpdateHistoryRepository.deleteByTenantIdAndMachineId(tenantId, machineId);
-        if (removedStates > 0 || removedPending > 0 || removedHistory > 0) {
-            log.info("Removed {} OS state(s), {} pending OS update row(s) and {} OS update history row(s) for deleted machineId={} tenantId={}",
-                    removedStates, removedPending, removedHistory, machineId, tenantId);
+        long removedOsUpdateOnDevices = osUpdateOnDeviceRepository.deleteByTenantIdAndMachineId(tenantId, machineId);
+        removeFromOsUpdatePolicies(tenantId, machineId);
+        if (removedStates > 0 || removedPending > 0 || removedHistory > 0 || removedOsUpdateOnDevices > 0) {
+            log.info("Removed {} OS state(s), {} pending OS update row(s), {} OS update history row(s) and {} OS update "
+                            + "device row(s) for machineId={} tenantId={}",
+                    removedStates, removedPending, removedHistory, removedOsUpdateOnDevices, machineId, tenantId);
         }
     }
 
-    public Machine markDeleted(Machine expected) {
+    // A policy left without devices stays: it covers no device until one is named again.
+    private void removeFromOsUpdatePolicies(String tenantId, String machineId) {
+        List<OsUpdatePolicy> osUpdatePolicies =
+                osUpdatePolicyRepository.findByTenantIdAndMachineIdsContaining(tenantId, machineId);
+        for (OsUpdatePolicy osUpdatePolicy : osUpdatePolicies) {
+            List<String> otherMachineIds = osUpdatePolicy.getMachineIds().stream()
+                    .filter(otherMachineId -> !otherMachineId.equals(machineId))
+                    .toList();
+            osUpdatePolicy.setMachineIds(otherMachineIds);
+        }
+        osUpdatePolicyRepository.saveAll(osUpdatePolicies);
+    }
+
+    /**
+     * Runs again when Mongo reports a transient transaction error (a lock or ticket it could not get in time, a
+     * failover). The transaction rolled back and the change reads everything it writes inside itself, so the next
+     * run starts from the stored state. A write conflict is not retried: it becomes a ConflictException here.
+     */
+    @RetryOnOptimisticLockingFailure
+    public LifecycleChange markDeleted(Machine expected) {
         return runLifecycleChange(expected, () -> deleteDevice(expected));
     }
 
+    /** Retried on a transient transaction error, as {@link #markDeleted(Machine)} is. */
+    @RetryOnOptimisticLockingFailure
     public Machine reenrollDeleted(Machine expected, MachineUpdate update) {
         update.set(ENROLLMENT_ID, UUID.randomUUID().toString());
-        return runLifecycleChange(expected, () -> writeAndClearSchedules(expected, update));
+        return runLifecycleChange(expected, () -> writeAndClearSchedules(expected, update)).machine();
     }
 
-    private Machine deleteDevice(Machine expected) {
-        Machine deleted = writeAndClearSchedules(expected, machineUpdate().set(STATUS, DeviceStatus.DELETED));
-        cleanUpInventory(deleted.getTenantId(), deleted.getMachineId());
+    private LifecycleChange deleteDevice(Machine expected) {
+        LifecycleChange deleted = writeAndClearSchedules(expected, machineUpdate().set(STATUS, DeviceStatus.DELETED));
+        cleanUpInventory(deleted.machine().getTenantId(), deleted.machine().getMachineId());
         return deleted;
     }
 
-    private Machine runLifecycleChange(Machine expected, Transaction<Machine> change) {
+    private LifecycleChange runLifecycleChange(Machine expected, Transaction<LifecycleChange> change) {
         try {
             return scheduleTransaction.run(change);
         } catch (OptimisticLockingFailureException conflict) {
@@ -104,7 +156,7 @@ public class DeletedMachineCleanup {
         }
     }
 
-    private Machine writeAndClearSchedules(Machine expected, MachineUpdate update) {
+    private LifecycleChange writeAndClearSchedules(Machine expected, MachineUpdate update) {
         String tenantId = expected.getTenantId();
         String machineId = expected.getMachineId();
         Criteria lifecycle = Criteria.where("tenantId").is(tenantId)
@@ -113,11 +165,14 @@ public class DeletedMachineCleanup {
         Machine updated = machineWriter.update(machineId, lifecycle, update)
                 .map(MachineWriteResult::after)
                 .orElseThrow(() -> statusChanged(expected));
-        if (tenantId != null) {
-            removeScriptSchedules(tenantId, machineId);
-            removeSoftwareSchedules(tenantId, machineId);
+        if (tenantId == null) {
+            return new LifecycleChange(updated, List.of());
         }
-        return updated;
+        List<AuditEntry> scheduleRemovals = Stream.of(
+                        removeScriptSchedules(tenantId, machineId), removeSoftwareSchedules(tenantId, machineId))
+                .flatMap(List::stream)
+                .toList();
+        return new LifecycleChange(updated, scheduleRemovals);
     }
 
     private static Collection<String> storedStatusNames(DeviceStatus status) {
@@ -130,29 +185,64 @@ public class DeletedMachineCleanup {
         return new ConflictException("Device " + expected.getMachineId() + " changed during schedule cleanup. Try again.");
     }
 
-    private void removeScriptSchedules(String tenantId, String machineId) {
+    private List<AuditEntry> removeScriptSchedules(String tenantId, String machineId) {
         if (tenantId == null || machineId == null) {
-            return;
+            return List.of();
         }
+        List<String> scheduleIds = assignedRepository.findByTenantIdAndMachineId(tenantId, machineId).stream()
+                .map(ScheduleScriptMachineAssigned::getScriptScheduleId)
+                .toList();
+        List<AuditEntry> scheduleRemovals = scheduleRepository.findByTenantIdAndIdIn(tenantId, scheduleIds).stream()
+                .filter(DeletedMachineCleanup::listsDevices)
+                .map(schedule -> removalOf(AuditAction.SCRIPT_SCHEDULE_DEVICES_REMOVE, schedule.getId(), machineId))
+                .toList();
         long removed = assignedRepository.deleteByTenantIdAndMachineId(tenantId, machineId);
         long removedDispatch = onlineDeviceDispatchRepository.deleteByTenantIdAndMachineId(tenantId, machineId);
         if (removed > 0) {
-            log.info("Removed deleted device {} from {} schedule assignment(s) tenantId={}",
+            log.info("Removed device {} from {} schedule assignment(s) tenantId={}",
                     machineId, removed, tenantId);
         }
         if (removedDispatch > 0) {
-            log.info("Removed first-online dispatch record(s) for deleted machineId={}, count={}", machineId, removedDispatch);
+            log.info("Removed first-online dispatch record(s) for machineId={}, count={}", machineId, removedDispatch);
         }
+        return scheduleRemovals;
     }
 
-    private void removeSoftwareSchedules(String tenantId, String machineId) {
+    private List<AuditEntry> removeSoftwareSchedules(String tenantId, String machineId) {
+        List<String> scheduleIds = softwareAssignedRepository.findByTenantIdAndMachineId(tenantId, machineId).stream()
+                .map(SoftwareScheduleMachineAssigned::getSoftwareScheduleId)
+                .toList();
+        List<AuditEntry> scheduleRemovals = softwareScheduleRepository.findByTenantIdAndIdIn(tenantId, scheduleIds).stream()
+                .filter(DeletedMachineCleanup::listsDevices)
+                .map(schedule -> removalOf(AuditAction.SOFTWARE_SCHEDULE_DEVICES_REMOVE, schedule.getId(), machineId))
+                .toList();
         long removedSoftware = softwareAssignedRepository.deleteByTenantIdAndMachineId(tenantId, machineId);
         long removedReconnect = softwareOnlineDispatchRepository.deleteByTenantIdAndMachineIdAndStatus(
                 tenantId, machineId, DeviceOnlineDispatchStatus.NEW);
         if (removedSoftware > 0 || removedReconnect > 0) {
-            log.info("Removed software schedule assignments and pending reconnects for deleted machineId={} tenantId={}: assignments={}, reconnects={}",
+            log.info("Removed software schedule assignments and pending reconnects for machineId={} tenantId={}: assignments={}, reconnects={}",
                     machineId, tenantId, removedSoftware, removedReconnect);
         }
+        return scheduleRemovals;
+    }
+
+    private static boolean listsDevices(ScheduleScript schedule) {
+        return schedule.getStatus() != ScriptStatus.DELETED
+                && schedule.getSelectionMode() == ScheduleDeviceSelectionMode.SPECIFIC;
+    }
+
+    private static boolean listsDevices(SoftwareSchedule schedule) {
+        return schedule.getStatus() != ScriptStatus.DELETED
+                && schedule.getSelectionMode() == ScheduleDeviceSelectionMode.SPECIFIC;
+    }
+
+    private static AuditEntry removalOf(AuditAction action, String scheduleId, String machineId) {
+        return AuditEntry.builder()
+                .action(action)
+                .outcome(AuditOutcome.SUCCESS)
+                .targetId(scheduleId)
+                .details(Map.of("machineIds", List.of(machineId)))
+                .build();
     }
 
     private void cleanUpSoftwareInventory(String tenantId, String machineId) {
@@ -173,7 +263,7 @@ public class DeletedMachineCleanup {
 
         int titleCount = affectedTitles.size();
         int cveCount = affectedCves.size();
-        log.info("Removed {} device_software row(s) for deleted machineId={} tenantId={}; re-projected {} title(s), {} CVE(s)",
+        log.info("Removed {} device_software row(s) for machineId={} tenantId={}; re-projected {} title(s), {} CVE(s)",
                 removed, machineId, tenantId, titleCount, cveCount);
     }
 }

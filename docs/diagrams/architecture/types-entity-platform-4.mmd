@@ -1,0 +1,9 @@
+flowchart TD
+    Start["Receive hydrated association"] --> Required["Read platform_id and is_featured"]
+    Required --> FeaturedCheck{{"Is featured?"}}
+    FeaturedCheck -->|"Yes"| Order["Use featured_order when available"]
+    FeaturedCheck -->|"No"| Standard["Keep in ordinary platform collection"]
+    Order --> Label["Resolve an available platform label"]
+    Standard --> Label
+    Label --> Link["Compose platform-aware URL when metadata permits"]
+    Link --> Render["Render entity content"]

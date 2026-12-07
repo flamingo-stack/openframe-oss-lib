@@ -1,0 +1,12 @@
+flowchart TD
+    Address["Submitted Email Address"] --> Canonicalize["Canonicalize Address and Domain"]
+    Canonicalize --> AddressSource["Blocked Address Sources"]
+    Canonicalize --> DomainSource["Blocked Domain Sources"]
+    Canonicalize --> Disposable["Disposable Domain Checker"]
+    Disposable --> Enabled{{"External Check Enabled?"}}
+    Enabled -->|"yes"| Kickbox["Bounded External Check"]
+    Enabled -->|"no"| Noop["Noop Checker"]
+    AddressSource --> Policy["Registration or Invitation Policy"]
+    DomainSource --> Policy
+    Kickbox --> Policy
+    Noop --> Policy

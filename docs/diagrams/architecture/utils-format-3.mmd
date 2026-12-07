@@ -1,0 +1,10 @@
+sequenceDiagram
+    participant Surface as "Program Surface"
+    participant Format as "Utils Format"
+    participant Instant as "ProgramInstant"
+    participant Intl as "Intl Formatter"
+    Surface->>Format: Request program date or time
+    Format->>Instant: Read instant, UTC fallback, and timezone
+    Format->>Intl: Render through shared timezone policy
+    Intl-->>Format: Formatted date or time
+    Format-->>Surface: Stable display string

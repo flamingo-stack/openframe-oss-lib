@@ -1,0 +1,9 @@
+flowchart LR
+    Updates["Windows OS Updates"] --> Group["Group by Bulletin Month"]
+    Group --> Msrc["MSRC CVRF Bulletin"]
+    Updates --> Kev["CISA KEV Catalogue"]
+    Msrc --> Match["Match KB Articles"]
+    Kev --> Match
+    Match --> Fields["CVEs, Severity, Exploited"]
+    Fields --> Stored["Persist Enriched Update"]
+    Missing["Unavailable Source"] --> Retry["Leave Eligible for Later TTL Run"]

@@ -362,6 +362,7 @@ export {
   deepestTopic,
   isPagePathTopic,
   normalizeTopic,
+  pageAddressFor,
   pageTopicFor,
   type PageTopicOptions,
   sectionTopicFor,
@@ -413,6 +414,7 @@ export * from './legal-documents';
 // embed-URL conversion) — single home for all doc-viewer pure helpers across
 // hub + lib consumers (knowledge-base, data-room, and future sources).
 export * from './doc-path-utils';
+export * from './doc-page-title';
 export * from './doc-tree-nav';
 export * from './tree-builder';
 export * from './markdown-heading-id';

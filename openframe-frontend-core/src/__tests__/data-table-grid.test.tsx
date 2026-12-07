@@ -16,7 +16,9 @@ import {
   GRID_FILLER_ID,
   gridCellClass,
   type GridColumn,
+  type GridLayoutOptions,
 } from '../components/ui/data-table/data-table-grid';
+import { DATA_TABLE_ROW_FRAME_CLASS } from '../components/ui/data-table/data-table-row-classes';
 import { useDataTable } from '../components/ui/data-table/use-data-table';
 import { LoadingScope } from '../components/ui/loading-scope';
 
@@ -63,17 +65,23 @@ function Grid({
   layout = 'grid',
   loading = false,
   maxHeight,
+  minRows,
+  header = true,
+  columns = COLUMNS,
 }: {
   items?: Item[];
   layout?: 'grid' | 'cards';
   loading?: boolean;
   maxHeight?: number | 'fill';
+  minRows?: number;
+  header?: boolean;
+  columns?: ColumnDef<Item>[];
 }) {
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
   const [sort, setSort] = useState<DataTableSortState | null>(null);
   const table = useDataTable<Item>({
     data: loading ? [] : items,
-    columns: COLUMNS,
+    columns,
     getRowId: item => item.id,
     enableRowSelection: true,
     state: { rowSelection },
@@ -84,12 +92,19 @@ function Grid({
       <DataTable.Meta>
         <DataTable.RowCount />
       </DataTable.Meta>
-      <DataTable.Header
-        sort={sort}
-        onSortChange={id => setSort({ id, desc: sort?.id === id ? !sort.desc : false })}
+      {header && (
+        <DataTable.Header
+          sort={sort}
+          onSortChange={id => setSort({ id, desc: sort?.id === id ? !sort.desc : false })}
+          loading={loading}
+        />
+      )}
+      <DataTable.Body<Item>
         loading={loading}
+        skeletonRows={2}
+        minRows={minRows}
+        rowHref={item => `/items/${item.id}`}
       />
-      <DataTable.Body<Item> loading={loading} skeletonRows={2} rowHref={item => `/items/${item.id}`} />
     </DataTable>
   );
 }
@@ -148,10 +163,10 @@ function gridRowCheckbox(index: number): HTMLElement {
 }
 
 describe('buildGridLayout', () => {
-  function layoutOf(columns: ColumnDef<Item>[]) {
+  function layoutOf(columns: ColumnDef<Item>[], options?: GridLayoutOptions) {
     return renderHook(() => {
       const table = useDataTable<Item>({ data: ITEMS, columns });
-      return buildGridLayout(table.getVisibleFlatColumns());
+      return buildGridLayout(table.getVisibleFlatColumns(), options);
     }).result.current;
   }
 
@@ -203,6 +218,15 @@ describe('buildGridLayout', () => {
     const layout = layoutOf(COLUMNS.filter(column => column.id !== 'select'));
     expect(layout.columns[0]).toMatchObject({ id: 'name', pin: 'left', offset: 0 });
     expect(layout.pinnedLeft).toBe(280);
+  });
+
+  it('keeps a column that cannot be hidden, whatever the stored layout hides', () => {
+    const kept = COLUMNS.map(column => (column.id === 'name' ? { ...column, enableHiding: false } : column));
+    expect(layoutOf(kept, { hidden: ['name', 'owner'] }).columns.map(column => column.id)).toEqual([
+      'select',
+      'name',
+      'more',
+    ]);
   });
 });
 
@@ -293,11 +317,32 @@ describe('DataTable grid layout', () => {
   it('draws every grid cell 48px high and the plain text cell on one line', () => {
     const { container } = render(<Grid />);
     const gridBody = gridBodyMarkup(container);
-    const cellBoxes = [...gridBody.matchAll(/class="(flex h-12 items-center border-b[^"]*)"/g)].map(match => match[1]);
+    const cellBoxes = [
+      ...gridBody.matchAll(/class="(isolate flex h-12 items-center border-b border-ods-border[^"]*)"/g),
+    ].map(match => match[1]);
     // 3 rows x (select, name, owner, more).
     expect(cellBoxes).toHaveLength(12);
     // A string cell (the owner column's grid form) is the default one-line text.
     expect(screen.getByText('grid:Ada').className).toContain('truncate');
+  });
+
+  it('keeps what a cell draws inside the cell: every cell is its own stacking context', () => {
+    // An input at `z-10` in a scrolling cell painted over the pinned column (`z-[1]`). Each cell isolates its content.
+    const { container } = render(<Grid />);
+    const cells = [...gridBodyMarkup(container).matchAll(/class="([^"]*\bh-12 items-center[^"]*)"/g)].map(m => m[1]);
+    expect(cells.length).toBeGreaterThan(0);
+    for (const cell of cells) expect(cell.split(' ')).toContain('isolate');
+    expect(DATA_TABLE_ROW_FRAME_CLASS.split(' ')).toContain('isolate');
+  });
+
+  it('keeps every row 48px high when a column has two-line cells', () => {
+    const twoLine = COLUMNS.map(column =>
+      column.id === 'owner' ? { ...column, meta: { ...column.meta, gridSecondLine: true } } : column,
+    );
+    const { container } = render(<Grid columns={twoLine} />);
+    expect(gridBodyMarkup(container)).not.toContain('h-16');
+    expect(gridBodyMarkup(container)).toContain('flex h-12 items-center border-b border-ods-border');
+    expect(gridHeaderMarkup(container)).toContain('flex h-12 items-center border-b border-ods-border');
   });
 
   it('joins the body to the header: the body drops its top edge under a grid header', () => {
@@ -319,6 +364,107 @@ describe('DataTable grid layout', () => {
     expect(shades.every(shade => shade.includes('var(--color-bg) 100%'))).toBe(true);
   });
 
+  // CU-17tkuw69x1m: an empty body only one viewport wide could not scroll, and the header (kept at the body's scroll
+  // position) left the columns past the right edge, an applied filter included, out of reach.
+  it.each([
+    ['page', undefined],
+    ['fixed-height', 360],
+  ] as const)('keeps an empty body as wide as its columns, with the message in view (%s mode)', (_mode, maxHeight) => {
+    const { container } = render(<Grid items={[]} maxHeight={maxHeight} />);
+    const body = gridBodyMarkup(container);
+    expect(screen.getByText('No results found')).toBeTruthy();
+    // One box as wide as its widest child: a sticky message moves only inside its parent.
+    expect(openingTag(container, 'data-grid-empty')).toMatch(/class="w-max min-w-full"/);
+    // A zero-high row of every column, in the grid's order, each at its column's width.
+    const start = body.indexOf('data-grid-blank-row');
+    const blankRow = body.slice(start, body.indexOf('</div></div>', start));
+    expect([...blankRow.matchAll(/width: var\(--dtc(\d)-w\)/g)].map(match => match[1])).toEqual(['0', '1', '2', '3']);
+    expect(blankRow).not.toContain('h-12');
+    // The message: one viewport wide, kept at the left edge, under the gradients (no z-index of its own).
+    const message = openingTag(container, 'sticky left-0 w-0');
+    expect(message).toContain('min-w-[min(100%,var(--dt-viewport-w,100%))]');
+    expect(message).not.toMatch(/\bz-\[/);
+  });
+
+  // Hosts leave the header out of an empty table (LiveTable `showHeader`): with nothing past the edge to reach, the box
+  // must not scroll or shade.
+  it.each([
+    ['page', undefined],
+    ['fixed-height', 360],
+  ] as const)('keeps an empty body one viewport wide when no header is drawn (%s mode)', (_mode, maxHeight) => {
+    const { container } = render(<Grid items={[]} maxHeight={maxHeight} header={false} />);
+    expect(screen.getByText('No results found')).toBeTruthy();
+    expect(container.innerHTML).not.toContain('data-grid-header');
+    expect(openingTag(container, 'data-grid-empty')).toMatch(/class="w-max min-w-full"/);
+    expect(container.innerHTML).not.toContain('data-grid-blank-row');
+  });
+
+  // CU-17tkuw6af0q: `minRows` reserves a short page's height without drawing it. The grid drew the missing rows as
+  // empty 48px rows with dividers, so a short page showed a block of blank rows under its real ones.
+  it('reserves a short page’s missing rows as room under the block, drawing no row for them', () => {
+    const { container } = render(<Grid minRows={5} />);
+    expect(rowSlots(container)).toBe(3);
+    // No blank row of cells: the only blank row the body may hold is the empty state's zero-high one.
+    expect(container.innerHTML).not.toContain('data-grid-blank-row');
+    // The block closes at the last real row; the two missing rows (2 × 48px) are room under it, on the bordered
+    // element itself, so it stays the header's peer (a wrapper would bring back its top edge and corners).
+    const body = openingTag(container, 'data-grid-body');
+    expect(body).toContain('margin-bottom: 96px');
+    expect(body).toContain('peer-data-[grid-header]/gridheader:border-t-0');
+  });
+
+  it('adds no room under a full page', () => {
+    const { container } = render(<Grid minRows={3} />);
+    expect(openingTag(container, 'data-grid-body')).not.toContain('margin-bottom');
+  });
+
+  it('pads nothing in fixed-height mode: the table’s height is the host’s', () => {
+    const { container } = render(<Grid minRows={5} maxHeight={360} />);
+    expect(rowSlots(container)).toBe(3);
+    expect(container.innerHTML).not.toContain('data-grid-blank-row');
+    expect(container.innerHTML).not.toContain('margin-bottom');
+  });
+
+  describe('an empty body with minRows', () => {
+    const offsetHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight');
+    afterEach(() => {
+      if (offsetHeight) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', offsetHeight);
+    });
+
+    /** jsdom lays nothing out: the empty state's box measures `height`, everything else 0. */
+    function measureEmptyBox(height: number) {
+      Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+        configurable: true,
+        get(this: HTMLElement) {
+          return this.hasAttribute('data-grid-empty') ? height : 0;
+        },
+      });
+    }
+
+    it('draws the message at its own height and keeps the rest of the page as room under the block', () => {
+      measureEmptyBox(100);
+      const { container } = render(<Grid items={[]} minRows={5} />);
+      expect(screen.getByText('No results found')).toBeTruthy();
+      // No box the page's height around the message: it sits at the top of a block of its own height.
+      expect(container.innerHTML).not.toContain('min-height');
+      // 5 × 48px = 240px reserved in all: 100px of block, 140px of room under it.
+      expect(openingTag(container, 'data-grid-body')).toContain('margin-bottom: 140px');
+    });
+
+    it('adds no room when the message is taller than the page', () => {
+      measureEmptyBox(300);
+      const { container } = render(<Grid items={[]} minRows={5} />);
+      expect(openingTag(container, 'data-grid-body')).not.toContain('margin-bottom');
+    });
+
+    it('reserves nothing in fixed-height mode', () => {
+      measureEmptyBox(100);
+      const { container } = render(<Grid items={[]} minRows={5} maxHeight={360} />);
+      expect(container.innerHTML).not.toContain('min-height');
+      expect(container.innerHTML).not.toContain('margin-bottom');
+    });
+  });
+
   it('draws loading rows as grid rows: one bar per data cell, none in the utility cells', () => {
     const { container } = render(<Grid loading />);
     const gridBody = gridBodyMarkup(container);
@@ -326,6 +472,17 @@ describe('DataTable grid layout', () => {
     expect(rows).toHaveLength(2);
     // name + owner.
     expect((rows[0]?.match(/w-3\/4/g) ?? []).length).toBe(2);
+    expect(rows[0]).not.toContain('w-1/2');
+  });
+
+  it('draws a second, shorter bar in the loading cells of a column whose cells have a second line', () => {
+    const twoLine = COLUMNS.map(column =>
+      column.id === 'owner' ? { ...column, meta: { ...column.meta, gridSecondLine: true } } : column,
+    );
+    const { container } = render(<Grid loading columns={twoLine} />);
+    const rows = gridBodyMarkup(container).split('aria-hidden="true" data-loading-item').slice(1);
+    expect((rows[0]?.match(/w-3\/4/g) ?? []).length).toBe(2);
+    expect((rows[0]?.match(/w-1\/2/g) ?? []).length).toBe(1);
   });
 
   it('names no column while loading: a bar in each data header cell, no sort control, no resize handle', () => {

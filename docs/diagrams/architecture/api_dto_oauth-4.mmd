@@ -1,0 +1,9 @@
+flowchart TD
+    Authorization["Authorization response"] --> AuthDto["AuthorizationResponse"]
+    AuthDto --> Code["Authorization code"]
+    Code --> ProviderRequest["GoogleTokenRequest or SocialAuthRequest"]
+    ProviderRequest --> Provider["OAuth provider"]
+    Provider --> TokenDto["TokenResponse"]
+    TokenDto --> AccessToken["access_token"]
+    TokenDto --> RefreshToken["refresh_token"]
+    TokenDto --> TokenMetadata["token_type and expires_in"]

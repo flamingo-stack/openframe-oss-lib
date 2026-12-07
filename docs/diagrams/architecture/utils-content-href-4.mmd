@@ -1,0 +1,8 @@
+flowchart TD
+    Record["Content Record"] --> Inputs["Type, Identifier, Slug, URL"]
+    Inputs --> Normalize["Canonicalize Type And Normalize Paths"]
+    Normalize --> Select["Select Override, Local Detail, Or External Destination"]
+    Select --> Href["Resolved Href"]
+    Select --> Platform["Target Platform"]
+    Href --> Contract["Non-Nullable Result"]
+    Platform --> Contract

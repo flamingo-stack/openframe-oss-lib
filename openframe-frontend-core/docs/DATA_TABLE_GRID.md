@@ -17,7 +17,9 @@ Go through its column definitions:
 |---|---|
 | `size` on every data column (px) | The grid lays columns out by `column.getSize()`. Without it a column is TanStack's default 150px. The `meta.width` classes are for card rows only. |
 | `minSize` where the cell holds more than text | A column cannot be resized below it. The default is 120 (text). Use `GRID_MIN_WIDTH.icon` (148) for an icon and text, `GRID_MIN_WIDTH.media` (160) for a picture or an avatar and text. |
-| `meta.gridCell` | The cell's form in the grid: ONE line, normally a `DataTable.Cell` (leading icon / picture / avatar, text, tag, secondary text, trailing mark). When the column is narrow the text gives way first; a long secondary text (an email, a reason) is cut once the text is down to its first 9 characters, a short one and a tag never are. `tone="secondary"` mutes the text of a row whose subject is gone. `cell` stays the card form. A column without `gridCell` draws `cell` clipped to one line. |
+| `meta.gridCell` | The cell's form in the grid, a `DataTable.Cell`: a first line (leading icon / picture / avatar, text, tag, trailing mark) and, with `secondary`, a second line under it (a detail, a time, an email, a reason); the column then states `meta.gridSecondLine`. Both lines fit the 48px row (`text-h4` over `text-h6`, 44px). When the column is narrow the text and the second line are each cut with an ellipsis; a tag never is. Never hand-build two lines in a cell (`flex-col`): the hub's `check-grid-tables` refuses it. `tone="secondary"` mutes the text of a row whose subject is gone. `cell` stays the card form. A column without `gridCell` draws `cell` clipped to one line. |
+| `meta.gridSecondLine` where the cells have a second line | The loading rows draw a second, shorter bar under the first in that column, so the column has the same shape loading and loaded. |
+| Badges and controls sized for the row | A status in a cell is a small tag (`Tag size="stamp"`, `StatusBadge variant="button"`: 18-20px). Nothing goes under a tag: a value that belongs to it (a score, "1 hour ago") is the cell's `secondary`, drawn beside the tag on its line. A select in a cell is `SelectTrigger density="cell"` and a field `Input density="cell"` (32px, the smaller type, borderless until hovered); a button is `size="small"`. |
 | Row actions as action columns | One 56px column per action, pinned right, never hidden, not in the gear menu. Use `actionColumn({ id, cell })`. If the same columns also serve a cards table that hides the action from `md` (`hideAt: 'md'`), keep the column by hand instead: `size: GRID_ACTION_COLUMN_SIZE` and `meta: { gridKind: 'action', hideAt: 'md', ... }`. `actionColumn()` sets no `hideAt`, so it would add the action to that cards table. |
 | `selectionColumn()` first, only with a bulk action | The checkbox column: pinned left, selection in the table's `rowSelection` state. A cards table does not draw it. |
 | `meta.dateFilter` on a column that sorts and filters by date | The header draws the label and a calendar and opens the date menu (a sort direction and a range, committed on Apply); a set range or a direction that is not the list's own shows as applied. Pass the applied `sortDirection` and `range` and an `onApply`, and give the column a text `header`: a control passed as the header node is drawn as it is, with a card header's look. The cards layout does not read `meta.dateFilter`. |
@@ -28,6 +30,10 @@ Go through its column definitions:
 A column with no `meta.gridKind` is a data column: it can be resized, hidden and reordered, and the LAST data column
 takes the free width. An `open` or `actions` column left as a data column is therefore not pinned, shows up in the
 gear menu and stretches.
+
+A data column with `enableHiding: false` stays in the table: its row in the gear menu cannot hide it, and a stored
+layout that hides it is not applied to it. It can still be moved. Only the column's own flag counts (`gridCanHide`):
+the table-level TanStack option does not change the grid.
 
 ## Switching
 
@@ -52,6 +58,25 @@ With `DataTable` directly, the results count goes in `<DataTable.Meta>`, a direc
   </DataTable.Meta>
   <DataTable.Header loading={loading} />
   <DataTable.Body loading={loading} loadingCells />
+</DataTable>
+```
+
+A cursor-paged table puts its pager in the same row (the design's meta row): the page's range in place of the count,
+`<DataTable.Pagination>` (First from page 3, Previous, Next) and the auto-refresh picker after a divider. The row is
+outside the table's scroll viewport, so the pager never scrolls with the rows or the columns; below 720px of content
+the pager takes its own line under the range.
+
+```tsx
+const footer = pager.footerProps(data.list.pageInfo); // useCursorPager
+<DataTable table={table} layout="grid" maxHeight="fill">
+  <DataTable.Meta
+    pagination={<DataTable.Pagination pager={footer} loading={isPending} />}
+    actions={<AutoRefreshControl {...refresh} />}
+  >
+    <DataTable.PageRange itemName="device" rangeStart={footer.rangeStart} totalCount={totalCount} />
+  </DataTable.Meta>
+  <DataTable.Header />
+  <DataTable.Body />
 </DataTable>
 ```
 
@@ -102,18 +127,27 @@ own columns on that layout (the web app's live Scripts tables) reads the same tw
 passes `selectable` (off by default: the devices list has no bulk action yet).
 
 `DeviceSelector` is ready. Its device and customer cells are the devices list's (`DeviceNameGridCell` without the
-unread mark, `OrganizationGridCell`); the time a card row prints under the name ("Last Online: 5m ago") sits beside
-the status tag, and the customer's contact line is not drawn. Its add / remove column is an action column kept by
+unread mark, `OrganizationGridCell`); the time a card row prints under the name ("Last Online: 5m ago") is the
+status tag's second line, and the customer's contact line is not drawn. Its add / remove column is an action column kept by
 hand, with a grid form of its own: a bare icon button (a plus, the accent check for a device that is in, the trash on
 the Selected tab), each named for a screen reader ("Add <device>"), and the reason a device cannot be added as the
 control's tooltip, since a 56px cell has no room for the text a card row prints beside the button. The picker keeps
 its own card (the tabs and the search row) around the table; "Add All Devices" or the device count sits above the
-table in `DataTable.Meta`.
+table in `DataTable.Meta`. Its Device column (which cannot be hidden) is pinned by the shared rule, like every other
+grid table's first column: it scrolls away in a narrow content column, on a tablet and on a phone, while the add /
+remove column stays pinned right, so the button's tooltip names the device ("Add <device>", then the reason when it
+cannot be added). A touch screen opens no tooltip and a tap would apply at once, so a finger confirms: the first tap on
+the button shows its tooltip and applies nothing, a second tap on the same button applies (a second tap within 350 ms of
+the first is a double tap's ghost and is ignored). One button is armed at a time; a tap outside, Escape, a tab switch, a
+search, filter or page change, "Add All" / "Remove N", a criteria change or the row leaving the list clears it without
+applying. While armed, the button's `aria-describedby` names the bubble and a polite live region says "Tap again to add
+<device>". A mouse, a pen and the keyboard apply at once; a disabled row's tap shows the reason. The bubble is
+`FloatingTooltip` with `open` / `onOpenChange` controlled by the picker and `mouseOnly` hover, so a tap's compatibility
+`mouseenter` does not open it on its own.
 
-`PoliciesTable` and `LogsTableView` are ready too. Both put a card row's two lines on one with
-`GridTextWithDetailCell` (`features/feature-table-grid-cells.tsx`): the subject (a policy's name, a log's time, a
-device) keeps its width and the detail after it (the description, the log id, the customer) is the part cut. Use it
-where the second line is long; `DataTable.Cell`'s `secondary` is for a short one, which it keeps whole. `LogsTableView`
+`PoliciesTable` and `LogsTableView` are ready too. Both draw a card row's two lines as a cell's two lines
+(`GridTextWithDetailCell`, which is `DataTable.Cell` with `secondary`): the subject (a policy's name, a log's time, a
+device) on the first line and its detail (the description, the log id, the customer) under it. `LogsTableView`
 draws its Log ID header as the date header from its `dateFilter` prop, and takes the host's copy button in its grid
 form (`<LogCopyIconButton grid />`).
 

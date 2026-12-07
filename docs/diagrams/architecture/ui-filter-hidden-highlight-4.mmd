@@ -1,0 +1,6 @@
+flowchart LR
+    Data["Facet data unavailable"] --> Scope["Loading Scope active"]
+    Scope --> Stable["Keep modal and row geometry"]
+    Stable --> Labels["Render known labels"]
+    Stable --> Bars["Render skeletons for unread labels and counts"]
+    DataReady["Facet data arrives"] --> Loaded["Render interactive options"]

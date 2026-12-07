@@ -11,7 +11,7 @@ import {
   type WheelEvent,
 } from 'react';
 import { cn } from '../../../utils/cn';
-import { GRID_ACTION_COLUMN_SIZE } from './data-table-grid-columns';
+import { GRID_ACTION_COLUMN_SIZE, GRID_MIN_WIDTH } from './data-table-grid-columns';
 import { alignJustify } from './utils';
 
 /**
@@ -52,6 +52,8 @@ export interface GridColumn {
   /** The table's last column when it has settings: its header cell holds the gear that opens the settings menu. */
   settings: boolean;
   align?: 'left' | 'center' | 'right';
+  /** Its cells have a second line (`meta.gridSecondLine`): its loading bars are two. */
+  secondLine?: boolean;
 }
 
 export interface GridLayout {
@@ -63,6 +65,12 @@ export interface GridLayout {
   pinnedLeft: number;
   pinnedRight: number;
 }
+
+/**
+ * Every row's height in px, header and body, one line or two: a two-line cell (`text-h4` over `text-h6`, 44px) fits
+ * inside it, and so does every tag and control sized for the grid.
+ */
+export const GRID_ROW_HEIGHT = 48;
 
 /**
  * The filler is not a table column: it is the free width of a table that has no data column to give it to (selection
@@ -82,6 +90,22 @@ export interface GridLayoutOptions {
   hidden?: string[];
   /** The table has settings: its last column's header is the gear. */
   settings?: boolean;
+}
+
+/** The share of the table's width a pinned first data column takes at most when the viewer resizes it. */
+export const GRID_PINNED_MAX_SHARE = 0.4;
+
+/**
+ * Whether the viewer can hide a data column (the settings menu, a stored layout): not when the column says
+ * `enableHiding: false`. Only the column's own flag counts, so the menu and the layout always agree.
+ */
+export function gridCanHide<T>(column: Column<T, unknown>): boolean {
+  return column.columnDef.enableHiding !== false;
+}
+
+/** A column's least width in the grid: its own `minSize`, never below a text column's. */
+export function gridMinWidth<T>(column: Column<T, unknown>): number {
+  return Math.max(column.columnDef.minSize ?? 0, GRID_MIN_WIDTH.text);
 }
 
 /**
@@ -139,16 +163,19 @@ export function buildGridLayout<T>(
       grow: false,
       settings: false,
       align: meta?.align,
+      secondLine: meta?.gridSecondLine,
     };
     (kind === 'select' ? select : kind === 'action' ? action : designed).push(entry);
   }
+  // A column the table says can never be hidden stays, whatever an older stored layout says.
+  const unhideable = new Set(visibleColumns.filter(column => !gridCanHide(column)).map(column => column.id));
 
   const byId = new Map(designed.map(column => [column.id, column]));
   const ordered = mergeColumnOrder(
     designed.map(column => column.id),
     order,
   ).map(id => byId.get(id) as GridColumn);
-  const hiddenIds = new Set(hidden);
+  const hiddenIds = new Set(hidden?.filter(id => !unhideable.has(id)));
   const shown = ordered.filter(column => !hiddenIds.has(column.id));
   // A stored layout that hides every column the table now has would leave a table of nothing: it is not applied.
   const data = shown.length > 0 ? shown : ordered;
@@ -252,10 +279,16 @@ export const GRID_VIEWPORT_WIDTH_VAR = '--dt-viewport-w';
 export const GRID_SUB_ROW_CLASS =
   'sticky left-0 z-[3] w-0 min-w-[min(100%,var(--dt-viewport-w,100%))] overflow-x-clip break-words';
 
-/** A grid cell's box: 48px, its dividers, its fill, and its pin. The content goes inside. */
+/**
+ * A grid cell's box: 48px (`GRID_ROW_HEIGHT`), its dividers, its fill, and its pin. The content goes inside.
+ */
 export function gridCellClass(column: GridColumn, section: 'header' | 'body'): string {
   return cn(
-    'flex h-12 items-center border-b border-ods-border',
+    // `isolate`: a cell is its own stacking context, so nothing drawn inside it (an input at `z-10`, a badge, a
+    // control's icon) can climb over the table's own layers listed above: a cell that scrolls stays under the pinned
+    // cells, the gradients, the sub-rows and the header. The People Hub roster's picker (`relative z-10`) painted over
+    // the pinned Employee column. Menus and popovers are portalled, so this holds nothing a cell means to escape.
+    'isolate flex h-12 items-center border-b border-ods-border',
     section === 'header'
       ? 'bg-ods-bg transition-colors duration-200'
       : 'bg-ods-card transition-colors group-hover/gridrow:bg-ods-bg-hover',
@@ -399,6 +432,11 @@ export interface GridScrollController {
   edges: EdgeStore;
   /** The id of the column being resized, or `null`: the root draws its guide, its header its accent handle. */
   resizing: ValueStore<string | null>;
+  /**
+   * A grid header is drawn (hosts leave it out of an empty table). An empty body is as wide as the columns only under
+   * one: without a header nothing lies past the edge to scroll to, and the box would scroll and shade for nothing.
+   */
+  header: ValueStore<boolean>;
   /** Page mode: the header's own viewport, kept at the body's `scrollLeft`. */
   setHeaderViewport: (element: HTMLDivElement | null) => void;
   /** The element that scrolls horizontally: the body (page mode) or the table's one viewport (fixed mode). */
@@ -442,6 +480,7 @@ export function createGridScrollController(vertical: boolean): GridScrollControl
   return {
     edges,
     resizing: createValueStore<string | null>(null),
+    header: createValueStore(false),
     setHeaderViewport: element => {
       header = element;
       if (header && viewport) header.scrollLeft = viewport.scrollLeft;

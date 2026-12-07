@@ -1,0 +1,10 @@
+sequenceDiagram
+    participant Client as API Client
+    participant Binding as API Binding
+    participant Filter as DeviceLogFilterInput
+    participant Logs as Log Query
+    Client->>Binding: Submit log search
+    Binding->>Filter: Bind levels, terms, and Instants
+    Binding->>Binding: Enforce term count and length limits
+    Binding->>Logs: Pass validated time and text filters
+    Logs-->>Client: Return filtered log entries

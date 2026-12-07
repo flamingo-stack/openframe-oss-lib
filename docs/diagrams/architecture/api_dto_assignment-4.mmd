@@ -1,0 +1,8 @@
+flowchart TD
+    Start["Assignment records available"] --> Group["Group records by target type"]
+    Group --> Count["Count records in each group"]
+    Count --> Create["Create AssignedItemCount"]
+    Create --> Check{{"Values available?"}}
+    Check -->|"Yes"| Return["Return or map DTO"]
+    Check -->|"No"| Default["Apply caller or framework defaults"]
+    Default --> Return

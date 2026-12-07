@@ -1,0 +1,18 @@
+sequenceDiagram
+    participant Caller
+    participant Service as UserService
+    participant Repo as UserRepository
+    participant Processor as UserProcessor
+    participant Mapper as UserMapper
+    participant Audit as Audit Layer
+    Caller->>Service: updateUser(id, request)
+    Service->>Repo: findById(id)
+    Repo-->>Service: User or not found
+    Service->>Service: Require ACTIVE status
+    Service->>Repo: save(updated user)
+    Repo-->>Service: Saved user
+    Service->>Processor: postProcessUserUpdated(user)
+    Service->>Mapper: Map user response
+    Mapper-->>Service: UserResponse
+    Service-->>Caller: UserResponse
+    Audit-->>Service: Record USER_UPDATE

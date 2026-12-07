@@ -1,0 +1,7 @@
+flowchart LR
+    Pointer["Pointer or arrow key"] --> Target["Card or lane target"]
+    Target --> Slot["Board aim: lane and index"]
+    Slot --> Anchor["Preview anchor"]
+    Slot --> Event["Board change"]
+    Anchor --> Line["Insertion line"]
+    Event --> Host["Host persistence"]

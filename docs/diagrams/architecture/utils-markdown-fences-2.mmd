@@ -1,0 +1,10 @@
+flowchart TD
+    Line["Raw Source Line"] --> Match{{"Matches Fence Pattern?"}}
+    Match -->|"No"| Outside{{"Fence Is Open?"}}
+    Outside -->|"No"| Text["Return text"]
+    Outside -->|"Yes"| Inside["Return inside"]
+    Match -->|"Yes"| Active{{"Fence Is Open?"}}
+    Active -->|"No"| Open["Store Marker and Length, Return open"]
+    Active -->|"Yes"| Same{{"Same Marker, Long Enough, Blank Suffix?"}}
+    Same -->|"Yes"| Close["Clear State, Return close"]
+    Same -->|"No"| Content["Keep State, Return inside"]

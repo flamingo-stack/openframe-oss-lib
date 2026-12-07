@@ -592,7 +592,7 @@ exports[`feature tables, card layout (the default) > 'DeviceSelector, loaded' 1`
             class="flex w-full flex-col gap-[var(--spacing-system-xsf)]"
           >
             <div
-              class="overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block"
+              class="isolate overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block"
               data-loading-item="true"
             >
               <div
@@ -770,7 +770,7 @@ exports[`feature tables, card layout (the default) > 'DeviceSelector, loaded' 1`
               </div>
             </div>
             <div
-              class="overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block"
+              class="isolate overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block"
               data-loading-item="true"
             >
               <div
@@ -1268,7 +1268,7 @@ exports[`feature tables, card layout (the default) > 'DeviceSelector, loading' 1
             inert=""
           >
             <div
-              class="overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block"
+              class="isolate overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block"
               data-loading-item="true"
             >
               <div
@@ -1438,7 +1438,7 @@ exports[`feature tables, card layout (the default) > 'DeviceSelector, loading' 1
               </div>
             </div>
             <div
-              class="overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block"
+              class="isolate overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block"
               data-loading-item="true"
             >
               <div
@@ -1778,7 +1778,7 @@ exports[`feature tables, card layout (the default) > 'KnowledgeBaseTableBody, lo
       class="flex w-full flex-col gap-[var(--spacing-system-xsf)]"
     >
       <a
-        class="overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block cursor-pointer transition-colors hover:bg-ods-bg-active"
+        class="isolate overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block cursor-pointer transition-colors hover:bg-ods-bg-active"
         data-loading-item="true"
         href="/knowledge-base/k-1"
       >
@@ -1876,7 +1876,7 @@ exports[`feature tables, card layout (the default) > 'KnowledgeBaseTableBody, lo
         </div>
       </a>
       <a
-        class="overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block cursor-pointer transition-colors hover:bg-ods-bg-active"
+        class="isolate overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block cursor-pointer transition-colors hover:bg-ods-bg-active"
         data-loading-item="true"
         href="/knowledge-base/k-2"
       >
@@ -2084,7 +2084,7 @@ exports[`feature tables, card layout (the default) > 'KnowledgeBaseTableBody, lo
       inert=""
     >
       <div
-        class="overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block"
+        class="isolate overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block"
         data-loading-item="true"
       >
         <div
@@ -2234,7 +2234,7 @@ exports[`feature tables, card layout (the default) > 'KnowledgeBaseTableBody, lo
         </div>
       </div>
       <div
-        class="overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block"
+        class="isolate overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block"
         data-loading-item="true"
       >
         <div
@@ -2717,7 +2717,7 @@ exports[`feature tables, card layout (the default) > 'LogsTableView, loaded' 1`]
       class="flex w-full flex-col gap-[var(--spacing-system-xsf)]"
     >
       <a
-        class="overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block cursor-pointer transition-colors hover:bg-ods-bg-active mb-1"
+        class="isolate overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block cursor-pointer transition-colors hover:bg-ods-bg-active mb-1"
         data-loading-item="true"
         href="/logs/l-1"
       >
@@ -2917,7 +2917,7 @@ exports[`feature tables, card layout (the default) > 'LogsTableView, loaded' 1`]
         </div>
       </a>
       <a
-        class="overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block cursor-pointer transition-colors hover:bg-ods-bg-active mb-1"
+        class="isolate overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block cursor-pointer transition-colors hover:bg-ods-bg-active mb-1"
         data-loading-item="true"
         href="/logs/l-2"
       >
@@ -3257,7 +3257,7 @@ exports[`feature tables, card layout (the default) > 'LogsTableView, loading' 1`
       inert=""
     >
       <div
-        class="overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block mb-1"
+        class="isolate overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block mb-1"
         data-loading-item="true"
       >
         <div
@@ -3493,7 +3493,7 @@ exports[`feature tables, card layout (the default) > 'LogsTableView, loading' 1`
         </div>
       </div>
       <div
-        class="overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block mb-1"
+        class="isolate overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block mb-1"
         data-loading-item="true"
       >
         <div
@@ -3882,7 +3882,7 @@ exports[`feature tables, card layout (the default) > 'PoliciesTable, loaded' 1`]
       class="flex w-full flex-col gap-[var(--spacing-system-xsf)]"
     >
       <a
-        class="overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block cursor-pointer transition-colors hover:bg-ods-bg-active mb-1"
+        class="isolate overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block cursor-pointer transition-colors hover:bg-ods-bg-active mb-1"
         data-loading-item="true"
         href="/policies/p-1"
       >
@@ -4026,7 +4026,7 @@ exports[`feature tables, card layout (the default) > 'PoliciesTable, loaded' 1`]
         </div>
       </a>
       <a
-        class="overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block cursor-pointer transition-colors hover:bg-ods-bg-active mb-1"
+        class="isolate overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block cursor-pointer transition-colors hover:bg-ods-bg-active mb-1"
         data-loading-item="true"
         href="/policies/p-2"
       >
@@ -4261,7 +4261,7 @@ exports[`feature tables, card layout (the default) > 'PoliciesTable, loading' 1`
       inert=""
     >
       <div
-        class="overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block mb-1"
+        class="isolate overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block mb-1"
         data-loading-item="true"
       >
         <div
@@ -4363,7 +4363,7 @@ exports[`feature tables, card layout (the default) > 'PoliciesTable, loading' 1`
         </div>
       </div>
       <div
-        class="overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block mb-1"
+        class="isolate overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block mb-1"
         data-loading-item="true"
       >
         <div
@@ -4627,7 +4627,7 @@ exports[`feature tables, card layout (the default) > 'ScriptExecutionsTable, loa
       class="flex w-full flex-col gap-[var(--spacing-system-xsf)]"
     >
       <div
-        class="overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block mb-1"
+        class="isolate overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block mb-1"
         data-loading-item="true"
       >
         <a
@@ -4839,7 +4839,7 @@ exports[`feature tables, card layout (the default) > 'ScriptExecutionsTable, loa
         </pre>
       </div>
       <a
-        class="overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block cursor-pointer transition-colors hover:bg-ods-bg-active mb-1"
+        class="isolate overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block cursor-pointer transition-colors hover:bg-ods-bg-active mb-1"
         data-loading-item="true"
         href="/executions/e-2"
       >
@@ -5142,7 +5142,7 @@ exports[`feature tables, card layout (the default) > 'ScriptExecutionsTable, loa
       inert=""
     >
       <div
-        class="overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block mb-1"
+        class="isolate overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block mb-1"
         data-loading-item="true"
       >
         <div
@@ -5354,7 +5354,7 @@ exports[`feature tables, card layout (the default) > 'ScriptExecutionsTable, loa
         </div>
       </div>
       <div
-        class="overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block mb-1"
+        class="isolate overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block mb-1"
         data-loading-item="true"
       >
         <div
@@ -5728,7 +5728,7 @@ exports[`feature tables, card layout (the default) > 'ScriptSchedulesTable, load
       class="flex w-full flex-col gap-[var(--spacing-system-xsf)]"
     >
       <a
-        class="overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block cursor-pointer transition-colors hover:bg-ods-bg-active mb-1"
+        class="isolate overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block cursor-pointer transition-colors hover:bg-ods-bg-active mb-1"
         data-loading-item="true"
         href="/schedules/sch-1"
       >
@@ -5881,7 +5881,7 @@ exports[`feature tables, card layout (the default) > 'ScriptSchedulesTable, load
         </div>
       </a>
       <a
-        class="overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block cursor-pointer transition-colors hover:bg-ods-bg-active mb-1"
+        class="isolate overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block cursor-pointer transition-colors hover:bg-ods-bg-active mb-1"
         data-loading-item="true"
         href="/schedules/sch-2"
       >
@@ -6100,7 +6100,7 @@ exports[`feature tables, card layout (the default) > 'ScriptSchedulesTable, load
       inert=""
     >
       <div
-        class="overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block mb-1"
+        class="isolate overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block mb-1"
         data-loading-item="true"
       >
         <div
@@ -6250,7 +6250,7 @@ exports[`feature tables, card layout (the default) > 'ScriptSchedulesTable, load
         </div>
       </div>
       <div
-        class="overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block mb-1"
+        class="isolate overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block mb-1"
         data-loading-item="true"
       >
         <div
@@ -6549,7 +6549,7 @@ exports[`feature tables, card layout (the default) > 'ScriptsTable, loaded' 1`] 
       class="flex w-full flex-col gap-[var(--spacing-system-xsf)]"
     >
       <a
-        class="overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block cursor-pointer transition-colors hover:bg-ods-bg-active mb-1"
+        class="isolate overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block cursor-pointer transition-colors hover:bg-ods-bg-active mb-1"
         data-loading-item="true"
         href="/scripts/s-1"
       >
@@ -6699,7 +6699,7 @@ exports[`feature tables, card layout (the default) > 'ScriptsTable, loaded' 1`] 
         </div>
       </a>
       <a
-        class="overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block cursor-pointer transition-colors hover:bg-ods-bg-active mb-1"
+        class="isolate overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block cursor-pointer transition-colors hover:bg-ods-bg-active mb-1"
         data-loading-item="true"
         href="/scripts/s-2"
       >
@@ -6920,7 +6920,7 @@ exports[`feature tables, card layout (the default) > 'ScriptsTable, loading' 1`]
       inert=""
     >
       <div
-        class="overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block mb-1"
+        class="isolate overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block mb-1"
         data-loading-item="true"
       >
         <div
@@ -7056,7 +7056,7 @@ exports[`feature tables, card layout (the default) > 'ScriptsTable, loading' 1`]
         </div>
       </div>
       <div
-        class="overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block mb-1"
+        class="isolate overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block mb-1"
         data-loading-item="true"
       >
         <div
@@ -7218,7 +7218,7 @@ exports[`feature tables, card layout (the default) > 'SingleCustomerTenantsTable
           class="relative flex items-stretch gap-[var(--spacing-system-mf)] px-[var(--spacing-system-mf)]"
         >
           <div
-            class="items-stretch hidden content-lg:flex flex-1 min-w-0"
+            class="items-stretch hidden content-lg:flex flex-1 min-w-[5rem]"
           >
             <div
               class="flex h-12 w-full select-none items-center gap-[var(--spacing-system-xsf)] rounded-sm transition-colors duration-200 justify-start text-left"
@@ -7244,7 +7244,7 @@ exports[`feature tables, card layout (the default) > 'SingleCustomerTenantsTable
             </div>
           </div>
           <div
-            class="items-stretch hidden content-lg:flex w-[200px] content-lg:w-[216px]"
+            class="items-stretch hidden content-lg:flex min-w-0 content-md:w-[200px] content-lg:w-[216px]"
           >
             <div
               class="flex h-12 w-full select-none items-center gap-[var(--spacing-system-xsf)] rounded-sm transition-colors duration-200 justify-start text-left"
@@ -7335,7 +7335,7 @@ exports[`feature tables, card layout (the default) > 'SingleCustomerTenantsTable
           class="relative flex items-stretch gap-[var(--spacing-system-mf)] px-[var(--spacing-system-mf)]"
         >
           <div
-            class="items-stretch hidden content-lg:flex flex-1 min-w-0"
+            class="items-stretch hidden content-lg:flex flex-1 min-w-[5rem]"
           >
             <div
               class="flex h-12 w-full select-none items-center gap-[var(--spacing-system-xsf)] rounded-sm transition-colors duration-200 justify-start text-left"
@@ -7361,7 +7361,7 @@ exports[`feature tables, card layout (the default) > 'SingleCustomerTenantsTable
             </div>
           </div>
           <div
-            class="items-stretch hidden content-lg:flex w-[200px] content-lg:w-[216px]"
+            class="items-stretch hidden content-lg:flex min-w-0 content-md:w-[200px] content-lg:w-[216px]"
           >
             <div
               class="flex h-12 w-full select-none items-center gap-[var(--spacing-system-xsf)] rounded-sm transition-colors duration-200 justify-start text-left"
@@ -7397,7 +7397,7 @@ exports[`feature tables, card layout (the default) > 'SingleCustomerTenantsTable
         class="flex w-full flex-col gap-[var(--spacing-system-xsf)]"
       >
         <a
-          class="overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block cursor-pointer transition-colors hover:bg-ods-bg-active mb-[var(--spacing-system-xxs)]"
+          class="isolate overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block cursor-pointer transition-colors hover:bg-ods-bg-active mb-[var(--spacing-system-xxs)]"
           data-loading-item="true"
           href="/tenants/t-1"
         >
@@ -7405,7 +7405,7 @@ exports[`feature tables, card layout (the default) > 'SingleCustomerTenantsTable
             class="flex items-center gap-[var(--spacing-system-mf)] px-[var(--spacing-system-mf)] py-0 h-[66px] content-md:h-[78px]"
           >
             <div
-              class="flex flex-col overflow-hidden justify-start text-left flex-1 min-w-0"
+              class="flex flex-col overflow-hidden justify-start text-left flex-1 min-w-[5rem]"
             >
               <div
                 class="flex min-w-0 flex-col justify-center"
@@ -7489,13 +7489,13 @@ exports[`feature tables, card layout (the default) > 'SingleCustomerTenantsTable
               </div>
             </div>
             <div
-              class="flex flex-col overflow-hidden justify-start text-left w-[200px] content-lg:w-[216px]"
+              class="flex flex-col overflow-hidden justify-start text-left min-w-0 content-md:w-[200px] content-lg:w-[216px]"
             >
               <div
                 class="flex min-w-0 flex-col justify-center gap-[var(--spacing-system-xxs)]"
               >
                 <div
-                  class="inline-flex items-center justify-center rounded-md transition-colors duration-150 h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 bg-ods-success-secondary text-ods-success hover:bg-ods-success-secondary-hover active:bg-ods-success-secondary-active self-start"
+                  class="inline-flex items-center justify-center rounded-md transition-colors duration-150 h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 bg-ods-success-secondary text-ods-success hover:bg-ods-success-secondary-hover active:bg-ods-success-secondary-active max-w-full self-start"
                 >
                   <span
                     class="min-w-0 max-w-full"
@@ -7508,13 +7508,17 @@ exports[`feature tables, card layout (the default) > 'SingleCustomerTenantsTable
                   </span>
                 </div>
                 <div
-                  class="min-w-0 max-w-full"
+                  class="hidden min-w-0 content-md:block"
                 >
-                  <span
-                    class="text-h6 text-ods-text-secondary truncate block"
+                  <div
+                    class="min-w-0 max-w-full"
                   >
-                    Last read: —
-                  </span>
+                    <span
+                      class="text-h6 text-ods-text-secondary truncate block"
+                    >
+                      Last read: —
+                    </span>
+                  </div>
                 </div>
               </div>
             </div>
@@ -7560,7 +7564,7 @@ exports[`feature tables, card layout (the default) > 'SingleCustomerTenantsTable
           </div>
         </a>
         <a
-          class="overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block cursor-pointer transition-colors hover:bg-ods-bg-active mb-[var(--spacing-system-xxs)]"
+          class="isolate overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block cursor-pointer transition-colors hover:bg-ods-bg-active mb-[var(--spacing-system-xxs)]"
           data-loading-item="true"
           href="/tenants/t-2"
         >
@@ -7568,7 +7572,7 @@ exports[`feature tables, card layout (the default) > 'SingleCustomerTenantsTable
             class="flex items-center gap-[var(--spacing-system-mf)] px-[var(--spacing-system-mf)] py-0 h-[66px] content-md:h-[78px]"
           >
             <div
-              class="flex flex-col overflow-hidden justify-start text-left flex-1 min-w-0"
+              class="flex flex-col overflow-hidden justify-start text-left flex-1 min-w-[5rem]"
             >
               <div
                 class="flex min-w-0 flex-col justify-center"
@@ -7664,13 +7668,13 @@ exports[`feature tables, card layout (the default) > 'SingleCustomerTenantsTable
               </div>
             </div>
             <div
-              class="flex flex-col overflow-hidden justify-start text-left w-[200px] content-lg:w-[216px]"
+              class="flex flex-col overflow-hidden justify-start text-left min-w-0 content-md:w-[200px] content-lg:w-[216px]"
             >
               <div
                 class="flex min-w-0 flex-col justify-center gap-[var(--spacing-system-xxs)]"
               >
                 <div
-                  class="inline-flex items-center justify-center rounded-md transition-colors duration-150 h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 bg-ods-error-secondary text-ods-error hover:bg-ods-error-secondary-hover active:bg-ods-error-secondary-active self-start"
+                  class="inline-flex items-center justify-center rounded-md transition-colors duration-150 h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 bg-ods-error-secondary text-ods-error hover:bg-ods-error-secondary-hover active:bg-ods-error-secondary-active max-w-full self-start"
                 >
                   <span
                     class="min-w-0 max-w-full"
@@ -7683,13 +7687,17 @@ exports[`feature tables, card layout (the default) > 'SingleCustomerTenantsTable
                   </span>
                 </div>
                 <div
-                  class="min-w-0 max-w-full"
+                  class="hidden min-w-0 content-md:block"
                 >
-                  <span
-                    class="text-h6 text-ods-text-secondary truncate block"
+                  <div
+                    class="min-w-0 max-w-full"
                   >
-                    Last read: —
-                  </span>
+                    <span
+                      class="text-h6 text-ods-text-secondary truncate block"
+                    >
+                      Last read: —
+                    </span>
+                  </div>
                 </div>
               </div>
             </div>
@@ -7763,7 +7771,7 @@ exports[`feature tables, card layout (the default) > 'TenantsTableView (multi-cu
           class="relative flex items-stretch gap-[var(--spacing-system-mf)] px-[var(--spacing-system-mf)]"
         >
           <div
-            class="items-stretch hidden content-lg:flex flex-1 min-w-0"
+            class="items-stretch hidden content-lg:flex flex-1 min-w-[5rem]"
           >
             <div
               class="flex h-12 w-full select-none items-center gap-[var(--spacing-system-xsf)] rounded-sm transition-colors duration-200 justify-start text-left"
@@ -7802,7 +7810,7 @@ exports[`feature tables, card layout (the default) > 'TenantsTableView (multi-cu
             </div>
           </div>
           <div
-            class="items-stretch hidden content-lg:flex flex-none content-md:w-[200px] content-lg:w-[216px]"
+            class="items-stretch hidden content-lg:flex min-w-0 content-md:flex-none content-md:w-[200px] content-lg:w-[216px]"
           >
             <div
               class="flex h-12 w-full select-none items-center gap-[var(--spacing-system-xsf)] rounded-sm transition-colors duration-200 justify-start text-left"
@@ -7893,7 +7901,7 @@ exports[`feature tables, card layout (the default) > 'TenantsTableView (multi-cu
           class="relative flex items-stretch gap-[var(--spacing-system-mf)] px-[var(--spacing-system-mf)]"
         >
           <div
-            class="items-stretch hidden content-lg:flex flex-1 min-w-0"
+            class="items-stretch hidden content-lg:flex flex-1 min-w-[5rem]"
           >
             <div
               class="flex h-12 w-full select-none items-center gap-[var(--spacing-system-xsf)] rounded-sm transition-colors duration-200 justify-start text-left"
@@ -7932,7 +7940,7 @@ exports[`feature tables, card layout (the default) > 'TenantsTableView (multi-cu
             </div>
           </div>
           <div
-            class="items-stretch hidden content-lg:flex flex-none content-md:w-[200px] content-lg:w-[216px]"
+            class="items-stretch hidden content-lg:flex min-w-0 content-md:flex-none content-md:w-[200px] content-lg:w-[216px]"
           >
             <div
               class="flex h-12 w-full select-none items-center gap-[var(--spacing-system-xsf)] rounded-sm transition-colors duration-200 justify-start text-left"
@@ -7968,7 +7976,7 @@ exports[`feature tables, card layout (the default) > 'TenantsTableView (multi-cu
         class="flex w-full flex-col gap-[var(--spacing-system-xsf)]"
       >
         <a
-          class="overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block cursor-pointer transition-colors hover:bg-ods-bg-active mb-[var(--spacing-system-xxs)]"
+          class="isolate overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block cursor-pointer transition-colors hover:bg-ods-bg-active mb-[var(--spacing-system-xxs)]"
           data-loading-item="true"
           href="/tenants/t-1"
         >
@@ -7976,7 +7984,7 @@ exports[`feature tables, card layout (the default) > 'TenantsTableView (multi-cu
             class="flex items-center gap-[var(--spacing-system-mf)] px-[var(--spacing-system-mf)] py-0 h-[66px] content-md:h-[78px]"
           >
             <div
-              class="flex flex-col overflow-hidden justify-start text-left flex-1 min-w-0"
+              class="flex flex-col overflow-hidden justify-start text-left flex-1 min-w-[5rem]"
             >
               <div
                 class="flex min-w-0 flex-col justify-center"
@@ -8097,13 +8105,13 @@ exports[`feature tables, card layout (the default) > 'TenantsTableView (multi-cu
               </div>
             </div>
             <div
-              class="flex flex-col overflow-hidden justify-start text-left flex-none content-md:w-[200px] content-lg:w-[216px]"
+              class="flex flex-col overflow-hidden justify-start text-left min-w-0 content-md:flex-none content-md:w-[200px] content-lg:w-[216px]"
             >
               <div
                 class="flex min-w-0 flex-col justify-center gap-[var(--spacing-system-xxs)]"
               >
                 <div
-                  class="inline-flex items-center justify-center rounded-md transition-colors duration-150 h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 bg-ods-success-secondary text-ods-success hover:bg-ods-success-secondary-hover active:bg-ods-success-secondary-active self-start"
+                  class="inline-flex items-center justify-center rounded-md transition-colors duration-150 h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 bg-ods-success-secondary text-ods-success hover:bg-ods-success-secondary-hover active:bg-ods-success-secondary-active max-w-full self-start"
                 >
                   <span
                     class="min-w-0 max-w-full"
@@ -8159,7 +8167,7 @@ exports[`feature tables, card layout (the default) > 'TenantsTableView (multi-cu
           </div>
         </a>
         <a
-          class="overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block cursor-pointer transition-colors hover:bg-ods-bg-active mb-[var(--spacing-system-xxs)]"
+          class="isolate overflow-hidden rounded-md border border-ods-border bg-ods-card text-inherit no-underline block cursor-pointer transition-colors hover:bg-ods-bg-active mb-[var(--spacing-system-xxs)]"
           data-loading-item="true"
           href="/tenants/t-2"
         >
@@ -8167,7 +8175,7 @@ exports[`feature tables, card layout (the default) > 'TenantsTableView (multi-cu
             class="flex items-center gap-[var(--spacing-system-mf)] px-[var(--spacing-system-mf)] py-0 h-[66px] content-md:h-[78px]"
           >
             <div
-              class="flex flex-col overflow-hidden justify-start text-left flex-1 min-w-0"
+              class="flex flex-col overflow-hidden justify-start text-left flex-1 min-w-[5rem]"
             >
               <div
                 class="flex min-w-0 flex-col justify-center"
@@ -8267,13 +8275,13 @@ exports[`feature tables, card layout (the default) > 'TenantsTableView (multi-cu
               </div>
             </div>
             <div
-              class="flex flex-col overflow-hidden justify-start text-left flex-none content-md:w-[200px] content-lg:w-[216px]"
+              class="flex flex-col overflow-hidden justify-start text-left min-w-0 content-md:flex-none content-md:w-[200px] content-lg:w-[216px]"
             >
               <div
                 class="flex min-w-0 flex-col justify-center gap-[var(--spacing-system-xxs)]"
               >
                 <div
-                  class="inline-flex items-center justify-center rounded-md transition-colors duration-150 h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 bg-ods-error-secondary text-ods-error hover:bg-ods-error-secondary-hover active:bg-ods-error-secondary-active self-start"
+                  class="inline-flex items-center justify-center rounded-md transition-colors duration-150 h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 bg-ods-error-secondary text-ods-error hover:bg-ods-error-secondary-hover active:bg-ods-error-secondary-active max-w-full self-start"
                 >
                   <span
                     class="min-w-0 max-w-full"

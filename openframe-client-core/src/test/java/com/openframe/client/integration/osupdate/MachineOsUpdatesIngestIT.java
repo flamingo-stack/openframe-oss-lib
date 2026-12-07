@@ -85,6 +85,7 @@ class MachineOsUpdatesIngestIT extends BaseOsReportIngestIT {
 
     private static final String OTHER_TENANT_ID = "tenant-b";
     private static final String OWN_MACHINES = "os-ingest-";
+    private static final String ORGANIZATION_ID = "org-1";
 
     private static final String MAC_UPDATES_AVAILABLE = "macos-updates-available";
     private static final String MAC_UPDATES_UNREADABLE = "macos-updates-unreadable";
@@ -140,6 +141,7 @@ class MachineOsUpdatesIngestIT extends BaseOsReportIngestIT {
         stateCollection().deleteMany(ownMachines);
         pendingCollection().deleteMany(ownMachines);
         historyCollection().deleteMany(ownMachines);
+        osUpdateOnDeviceCollection().deleteMany(ownMachines);
         osUpdateCollection().deleteMany(new Document());
     }
 
@@ -195,6 +197,7 @@ class MachineOsUpdatesIngestIT extends BaseOsReportIngestIT {
         assertThat(osState)
                 .containsEntry("tenantId", TENANT_ID)
                 .containsEntry("machineId", machineId)
+                .containsEntry("organizationId", ORGANIZATION_ID)
                 .containsEntry("platform", "WINDOWS")
                 .containsEntry("osVersion", "11 24H2")
                 .containsEntry("osBuild", "26100.4061")
@@ -271,6 +274,93 @@ class MachineOsUpdatesIngestIT extends BaseOsReportIngestIT {
                     .doesNotContainKey("errorCode");
             assertThat(instant(entry, "installedAt")).isEqualTo(WINDOWS_INSTALLED_AT);
         });
+    }
+
+    @Test
+    void windowsReport_deviceWeCanManage_pendingUpdateListedAsNotInstalledAndTheInstalledOneAsInstalled() {
+        // setup
+        String machineId = newMachine();
+        ObjectNode manageable = windowsReport();
+        ((ObjectNode) manageable.get("manageability")).put("state", "MANAGEABLE").remove("reasons");
+
+        // execution
+        Instant storedByNats = publish(machineId, manageable.toString());
+        awaitProcessed();
+
+        // verifications
+        Document notInstalled = osUpdateOnDeviceRow(machineId, WINDOWS_PENDING);
+        Document installed = osUpdateOnDeviceRow(machineId, WINDOWS_INSTALLED);
+        assertThat(osUpdateOnDeviceRows(machineId)).hasSize(2);
+        assertThat(notInstalled)
+                .containsEntry("tenantId", TENANT_ID)
+                .containsEntry("organizationId", ORGANIZATION_ID)
+                .containsEntry("platform", "WINDOWS")
+                .containsEntry("status", "NOT_INSTALLED")
+                .doesNotContainKeys("installedAt", "lastInstallFailedAt", "lastInstallErrorCode");
+        assertThat(instant(notInstalled, "pendingSince")).isEqualTo(storedByNats);
+        assertThat(installed)
+                .containsEntry("tenantId", TENANT_ID)
+                .containsEntry("organizationId", ORGANIZATION_ID)
+                .containsEntry("platform", "WINDOWS")
+                .containsEntry("status", "INSTALLED")
+                .doesNotContainKeys("pendingSince", "lastInstallFailedAt", "lastInstallErrorCode");
+        assertThat(instant(installed, "installedAt")).isEqualTo(WINDOWS_INSTALLED_AT);
+    }
+
+    @Test
+    void windowsReport_pendingUpdateThatNeedsARestart_listedAsRestartPendingUntilTheDeviceStopsSayingSo() {
+        // setup
+        String machineId = newMachine();
+        ObjectNode waitingForRestart = windowsReport();
+        ((ObjectNode) waitingForRestart.get("manageability")).put("state", "MANAGEABLE").remove("reasons");
+        ObjectNode windowsOfTheItem = (ObjectNode) items(waitingForRestart).get(0).get("windows");
+        windowsOfTheItem.put("rebootRequired", true);
+        ObjectNode later = waitingForRestart.deepCopy();
+        ((ObjectNode) items(later).get(0).get("windows")).put("rebootRequired", false);
+
+        // execution
+        publish(machineId, waitingForRestart.toString());
+        awaitProcessed();
+        Document afterTheFirstReport = osUpdateOnDeviceRow(machineId, WINDOWS_PENDING);
+        publish(machineId, later.toString());
+        awaitProcessed();
+        Document afterTheLaterReport = osUpdateOnDeviceRow(machineId, WINDOWS_PENDING);
+
+        // verifications
+        assertThat(afterTheFirstReport).containsEntry("status", "RESTART_PENDING");
+        assertThat(afterTheLaterReport).containsEntry("status", "NOT_INSTALLED");
+    }
+
+    @Test
+    void windowsReport_deviceWeCannotManage_onlyTheInstalledUpdateListed() {
+        // setup
+        String machineId = newMachine();
+
+        // execution
+        publish(machineId, windowsReport().toString());
+        awaitProcessed();
+
+        // verifications
+        assertThat(osUpdateOnDeviceRows(machineId)).singleElement().satisfies(installed -> assertThat(installed)
+                .containsEntry("identifier", WINDOWS_INSTALLED)
+                .containsEntry("status", "INSTALLED"));
+    }
+
+    @Test
+    void sameWindowsReportTwice_updateDevicesWrittenOnce() {
+        // setup
+        String machineId = newMachine();
+        publish(machineId, windowsReport().toString());
+        awaitProcessed();
+        List<Document> rowsOfTheFirstReport = osUpdateOnDeviceRows(machineId);
+
+        // execution
+        publish(machineId, windowsReport().toString());
+        awaitProcessed();
+
+        // verifications
+        assertThat(rowsOfTheFirstReport).hasSize(1);
+        assertThat(osUpdateOnDeviceRows(machineId)).containsExactlyElementsOf(rowsOfTheFirstReport);
     }
 
     @Test
@@ -758,6 +848,42 @@ class MachineOsUpdatesIngestIT extends BaseOsReportIngestIT {
     }
 
     @Test
+    void failedInstallOfAPendingUpdate_markedOnIt_keptByAReportWithoutHistory_clearedByALaterSuccessfulInstall() {
+        // setup
+        String machineId = newMachine();
+        String pendingUpdateId = "a1b2c3d4-0000-4444-8888-99aabbccddee";
+        ObjectNode withFailedInstall = windowsReport();
+        history(withFailedInstall).add(
+                historyEntry(pendingUpdateId, 201, TWO_STEPS_AGO.toString(), "INSTALL", "FAILED", 2149842967L));
+        ObjectNode withoutHistory = windowsReport();
+        history(withoutHistory).removeAll();
+        ObjectNode withLaterSuccessfulInstall = windowsReport();
+        history(withLaterSuccessfulInstall).add(
+                historyEntry(pendingUpdateId, 201, stepsAgo(1).toString(), "INSTALL", "SUCCEEDED", 0L));
+
+        // execution
+        publish(machineId, withFailedInstall.toString());
+        awaitProcessed();
+        List<Document> afterTheFailure = pendingRows(machineId);
+        publish(machineId, withoutHistory.toString());
+        awaitProcessed();
+        List<Document> afterTheReportWithoutHistory = pendingRows(machineId);
+        publish(machineId, withLaterSuccessfulInstall.toString());
+        awaitProcessed();
+        List<Document> afterTheSuccessfulInstall = pendingRows(machineId);
+
+        // verifications
+        assertThat(afterTheFailure).singleElement()
+                .satisfies(pending -> assertThat(instant(pending, "lastInstallFailedAt")).isEqualTo(TWO_STEPS_AGO));
+        assertThat(afterTheReportWithoutHistory).singleElement()
+                .satisfies(pending -> assertThat(instant(pending, "lastInstallFailedAt")).isEqualTo(TWO_STEPS_AGO));
+        assertThat(afterTheSuccessfulInstall).singleElement()
+                .satisfies(pending -> assertThat(pending)
+                        .containsEntry("identifier", WINDOWS_PENDING)
+                        .doesNotContainKey("lastInstallFailedAt"));
+    }
+
+    @Test
     void historyEntriesWithoutUpdateIdOrInstallTime_skipped_sameUpdateInstalledAndUninstalledKeptApart() {
         // setup
         String machineId = newMachine();
@@ -1228,7 +1354,7 @@ class MachineOsUpdatesIngestIT extends BaseOsReportIngestIT {
     }
 
     @ParameterizedTest
-    @EnumSource(value = DeviceStatus.class, names = {"PENDING_DELETION", "DELETED", "ARCHIVED"})
+    @EnumSource(value = DeviceStatus.class, names = {"PENDING_DELETION", "DELETED", "ARCHIVED", "WIPED"})
     void reportOfAMachineInAFrozenStatus_ignored_isNotRedelivered(DeviceStatus frozen) {
         // setup
         String machineId = OWN_MACHINES + MACHINES.incrementAndGet();
@@ -1248,7 +1374,7 @@ class MachineOsUpdatesIngestIT extends BaseOsReportIngestIT {
     }
 
     @Test
-    void deletedMachineCleanup_removesTheStateThePendingUpdatesAndTheHistoryOfThatMachineOnly_updatesStay() {
+    void deletedMachineCleanup_removesTheStateThePendingUpdatesTheHistoryAndTheUpdateDevicesOfThatMachineOnly_updatesStay() {
         // setup
         String deletedMachineId = newMachine();
         String keptMachineId = newMachine();
@@ -1264,15 +1390,17 @@ class MachineOsUpdatesIngestIT extends BaseOsReportIngestIT {
         assertThat(stateDocuments(deletedMachineId)).isEmpty();
         assertThat(pendingRows(deletedMachineId)).isEmpty();
         assertThat(historyRows(deletedMachineId)).isEmpty();
+        assertThat(osUpdateOnDeviceRows(deletedMachineId)).isEmpty();
         assertThat(stateDocuments(keptMachineId)).hasSize(1);
         assertThat(pendingRows(keptMachineId)).hasSize(1);
         assertThat(historyRows(keptMachineId)).hasSize(1);
+        assertThat(osUpdateOnDeviceRows(keptMachineId)).hasSize(1);
         assertThat(osUpdatesBefore).hasSize(1);
         assertThat(osUpdates()).containsExactlyElementsOf(osUpdatesBefore);
     }
 
     @Test
-    void featureCollections_haveTheirUniqueKeysTheHistoryReadIndexAndTheHistoryTtlOfItsRetention() {
+    void featureCollections_haveTheirUniqueKeysTheHistoryReadIndexAndTheTtlsOfTheHistoryRetention() {
         // setup
 
         // execution
@@ -1280,6 +1408,7 @@ class MachineOsUpdatesIngestIT extends BaseOsReportIngestIT {
         List<Document> pendingIndexes = pendingCollection().listIndexes().into(new ArrayList<>());
         List<Document> osUpdateIndexes = osUpdateCollection().listIndexes().into(new ArrayList<>());
         List<Document> historyIndexes = historyCollection().listIndexes().into(new ArrayList<>());
+        List<Document> osUpdateOnDeviceIndexes = osUpdateOnDeviceCollection().listIndexes().into(new ArrayList<>());
 
         // verifications
         assertThat(uniqueKeys(stateIndexes)).containsExactly("{\"tenantId\": 1, \"machineId\": 1}");
@@ -1296,6 +1425,17 @@ class MachineOsUpdatesIngestIT extends BaseOsReportIngestIT {
                 .singleElement()
                 .satisfies(ttlIndex -> {
                     assertThat(ttlIndex).containsEntry("key", new Document("installedAt", 1));
+                    assertThat(ttlIndex.get("expireAfterSeconds", Number.class).longValue())
+                            .isEqualTo(RETENTION.toSeconds());
+                });
+        assertThat(uniqueKeys(osUpdateOnDeviceIndexes))
+                .containsExactly("{\"tenantId\": 1, \"machineId\": 1, \"identifier\": 1}");
+        assertThat(osUpdateOnDeviceIndexes)
+                .filteredOn(index -> "os_update_devices_ttl".equals(index.getString("name")))
+                .singleElement()
+                .satisfies(ttlIndex -> {
+                    assertThat(ttlIndex).containsEntry("key", new Document("installedAt", 1));
+                    assertThat(ttlIndex).containsEntry("partialFilterExpression", new Document("status", "INSTALLED"));
                     assertThat(ttlIndex.get("expireAfterSeconds", Number.class).longValue())
                             .isEqualTo(RETENTION.toSeconds());
                 });
@@ -1442,6 +1582,7 @@ class MachineOsUpdatesIngestIT extends BaseOsReportIngestIT {
         machine.setMachineId(machineId);
         machine.setTenantId(tenantId);
         machine.setStatus(status);
+        machine.setOrganizationId(ORGANIZATION_ID);
         machine.setHostname("host-" + machineId);
         mongoTemplate.save(machine);
     }
@@ -1466,6 +1607,10 @@ class MachineOsUpdatesIngestIT extends BaseOsReportIngestIT {
         return mongoTemplate.getCollection("device_os_update_history");
     }
 
+    private MongoCollection<Document> osUpdateOnDeviceCollection() {
+        return mongoTemplate.getCollection("os_update_devices");
+    }
+
     private Document machine(String machineId) {
         return machines().find(Filters.eq("machineId", machineId)).first();
     }
@@ -1486,6 +1631,15 @@ class MachineOsUpdatesIngestIT extends BaseOsReportIngestIT {
 
     private List<Document> historyRows(String machineId) {
         return historyCollection().find(Filters.eq("machineId", machineId)).into(new ArrayList<>());
+    }
+
+    private List<Document> osUpdateOnDeviceRows(String machineId) {
+        return osUpdateOnDeviceCollection().find(Filters.eq("machineId", machineId)).into(new ArrayList<>());
+    }
+
+    private Document osUpdateOnDeviceRow(String machineId, String identifier) {
+        Bson ofMachineAndUpdate = Filters.and(Filters.eq("machineId", machineId), Filters.eq("identifier", identifier));
+        return osUpdateOnDeviceCollection().find(ofMachineAndUpdate).first();
     }
 
     private List<Document> osUpdates() {

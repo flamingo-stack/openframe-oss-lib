@@ -35,6 +35,7 @@ import com.openframe.sdk.fleetmdm.model.SoftwareTitlesResponse;
 import com.openframe.sdk.fleetmdm.model.VulnerabilitiesResponse;
 import com.openframe.sdk.fleetmdm.model.Vulnerability;
 import com.openframe.sdk.fleetmdm.model.VulnerabilityRequest;
+import com.openframe.sdk.fleetmdm.model.WindowsWipeType;
 
 import java.io.IOException;
 import java.net.URI;
@@ -46,6 +47,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -67,6 +69,7 @@ public class FleetMdmClient {
     private static final String SOFTWARE_VERSIONS_URL = "/api/latest/fleet/software/versions/";
     private static final String VULNERABILITY_DETAIL_URL = "/api/latest/fleet/vulnerabilities/";
     private static final String INCLUDE_MANAGED_QUERY = "?include_openframe_managed=1";
+    private static final String CONFIG_URL = "/api/latest/fleet/config";
 
     static final String TENANT_ID_HEADER = "X-Tenant-Id";
 
@@ -189,6 +192,32 @@ public class FleetMdmClient {
             }
             checkResponse(response, action);
             return MAPPER.readValue(response.body(), HostSoftwareResponse.class);
+        });
+    }
+
+    public void wipeHost(long hostId, WindowsWipeType wipeType) {
+        String action = "wipe Fleet host " + hostId;
+        call(action, () -> {
+            String body = MAPPER.writeValueAsString(Map.of("windows", Map.of("wipe_type", wipeType.getValue())));
+            HttpResponse<String> response = sendRequest(HOSTS_URL + "/" + hostId + "/wipe", "POST", body);
+            if (response.statusCode() == 404) {
+                throw new FleetMdmNotFoundException("Fleet host not found: " + hostId, response.body());
+            }
+            checkResponse(response, action);
+            return null;
+        });
+    }
+
+    public void setWindowsMdmServerUrl(String windowsServerUrl) {
+        if (windowsServerUrl == null || windowsServerUrl.isBlank()) {
+            throw new FleetMdmArgumentException("Windows MDM server URL cannot be blank");
+        }
+        String action = "set the Fleet Windows MDM address";
+        call(action, () -> {
+            String body = MAPPER.writeValueAsString(Map.of("mdm", Map.of("windows_server_url", windowsServerUrl)));
+            HttpResponse<String> response = sendRequest(CONFIG_URL, "PATCH", body);
+            checkResponse(response, action);
+            return null;
         });
     }
 
@@ -1130,7 +1159,17 @@ public class FleetMdmClient {
         }
         String body = response.body() == null ? "" : response.body().trim();
         throw new FleetMdmApiException(action + " failed with HTTP " + response.statusCode()
-                + (body.isEmpty() ? "" : ": " + body), response.statusCode(), body);
+                + (body.isEmpty() ? "" : ": " + body), response.statusCode(), body, reasonOf(body));
+    }
+
+    private static String reasonOf(String body) {
+        try {
+            JsonNode root = MAPPER.readTree(body);
+            String reason = root.path("errors").path(0).path("reason").asString("");
+            return reason.isBlank() ? root.path("message").asString(null) : reason;
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private static JsonNode listNodeOrEmpty(String responseBody, String fieldName) throws IOException {

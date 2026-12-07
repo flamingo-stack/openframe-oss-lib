@@ -1,0 +1,8 @@
+flowchart LR
+    Machine["Machine"] --> Assignments["Device Tag Assignments"]
+    Assignments --> TagIds["Tag IDs"]
+    TagIds --> Tags["Tag Documents"]
+    Machine --> Message["Machine Pinot Message"]
+    Assignments --> Message
+    Tags --> Message
+    Tenant["Tenant ID Provider"] --> Message

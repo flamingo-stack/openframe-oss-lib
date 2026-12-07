@@ -1,0 +1,7 @@
+flowchart LR
+    Cve["CVE Identifier"] --> Filter["Connected Device Software with CVE"]
+    Filter --> GroupTitle["Group by Software Title"]
+    GroupTitle --> TitleData["Name, Source, Version, Devices"]
+    GroupTitle --> MachineSets["Distinct Machine Sets"]
+    TitleData --> CveResult["CveRollup"]
+    MachineSets --> CveResult

@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Host as Host page
+    participant Table as Script table
+    participant Scope as Loading scope
+    participant Data as DataTable
+    participant User as User
+    Host->>Table: Pass rows and table options
+    Table->>Scope: Read loading state
+    Scope-->>Table: Loading or ready
+    Table->>Table: Build column definitions
+    Table->>Data: Create table with stable row IDs
+    Data-->>User: Render header and rows
+    User->>Data: Select row or open destination
+    Data-->>Host: Navigate through row href

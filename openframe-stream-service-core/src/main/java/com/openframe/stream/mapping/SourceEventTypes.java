@@ -194,6 +194,8 @@ public interface SourceEventTypes {
         String LOCKED_HOST = "locked_host";
         String UNLOCKED_HOST = "unlocked_host";
         String WIPED_HOST = "wiped_host";
+        String COMPLETED_WIPE = "completed_wipe";
+        String FAILED_WIPE = "failed_wipe";
         
         // Declaration Profiles
         String CREATED_DECLARATION_PROFILE = "created_declaration_profile";

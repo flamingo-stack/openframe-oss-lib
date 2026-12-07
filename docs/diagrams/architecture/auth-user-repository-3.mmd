@@ -1,0 +1,5 @@
+flowchart TD
+    Start["Receive user ID and image URL"] --> BuildQuery["Query AuthUser by _id"]
+    BuildQuery --> BuildUpdate["Set imageUrl"]
+    BuildUpdate --> Execute["Call updateFirst"]
+    Execute --> Complete["Return to caller"]

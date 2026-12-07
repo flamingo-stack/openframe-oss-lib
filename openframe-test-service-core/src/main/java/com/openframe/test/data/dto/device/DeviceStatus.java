@@ -5,5 +5,6 @@ public enum DeviceStatus {
     MANAGED,
     PENDING_DELETION,
     DELETED,
-    ARCHIVED
+    ARCHIVED,
+    WIPED
 }

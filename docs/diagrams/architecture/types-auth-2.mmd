@@ -1,0 +1,55 @@
+classDiagram
+    class AuthUser {
+        +string id
+        +string email
+        +string name
+        +string avatar_url
+        +UserRole role
+        +string provider
+    }
+
+    class AuthContextType {
+        +AuthUser user
+        +AuthStatus status
+        +boolean isLoading
+        +boolean isSuperAdmin
+        +signInWithSSO(provider) Promise~void~
+        +signOut() Promise~void~
+    }
+
+    class JWTClaims {
+        +string sub
+        +string email
+        +UserRole user_role
+        +string aud
+        +number exp
+        +number iat
+        +string iss
+        +unknown customClaims
+    }
+
+    class UserRole {
+        <<enumeration>>
+        user
+        super_admin
+    }
+
+    class AuthStatus {
+        <<enumeration>>
+        loading
+        authenticated
+        unauthenticated
+    }
+
+    class SSOProvider {
+        <<enumeration>>
+        google
+        slack
+        microsoft
+    }
+
+    AuthContextType --> AuthUser : exposes
+    AuthContextType --> AuthStatus : reports
+    AuthContextType --> SSOProvider : accepts
+    AuthUser --> UserRole : contains
+    JWTClaims --> UserRole : may contain

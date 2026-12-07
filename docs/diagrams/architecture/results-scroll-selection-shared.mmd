@@ -1,0 +1,18 @@
+flowchart TD
+    Host["Embedding Application"] --> Page["DevSectionPage"]
+    Page --> View["DevSectionView"]
+    View --> Controls["Search and Filter Controls"]
+    View --> List["Section List Body"]
+    List --> Delivery["DeliveryLists"]
+    Delivery --> Tables["Completed and Active Tables"]
+    Delivery --> Api["Delivery API Endpoints"]
+
+    SearchHost["Documentation Search Consumer"] --> Hook["useDocSearch"]
+    Hook --> SearchBar["DocSearchBar"]
+    SearchBar --> ResultRow["DocSearchResultRow"]
+    Hook --> SearchApi["Documentation Search Endpoint"]
+    Hook --> Navigation["Navigation or Ask AI Action"]
+
+    Primitive["Shared Visual Primitives"] --> Page
+    Primitive --> SearchBar
+    Primitive --> ResultRow

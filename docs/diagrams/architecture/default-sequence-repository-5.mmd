@@ -1,0 +1,24 @@
+classDiagram
+    class SequenceRepository {
+        <<interface>>
+        +getNextValue(sequenceName) int
+    }
+
+    class DefaultSequenceRepository {
+        -MongoTemplate mongoTemplate
+        +DefaultSequenceRepository(mongoTemplate)
+        +getNextValue(sequenceName) int
+    }
+
+    class MongoTemplate {
+        +findAndModify(query, update, options, type) TenantSequence
+    }
+
+    class TenantSequence {
+        +String name
+        +int value
+    }
+
+    SequenceRepository <|.. DefaultSequenceRepository
+    DefaultSequenceRepository --> MongoTemplate
+    MongoTemplate --> TenantSequence

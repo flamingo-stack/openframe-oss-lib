@@ -1,367 +1,144 @@
-# OpenFrame OSS Lib — Repository Overview
+# OpenFrame OSS Library
 
-The **`flamingo-stack/openframe-oss-lib`** repository contains the core backend building blocks of the OpenFrame platform — an AI-driven MSP (Managed Service Provider) stack designed to unify IT operations, automation, RMM, identity, and integrations into a multi-tenant, event-driven architecture.
+## Purpose
 
-It provides:
+`openframe-oss-lib` is the shared library foundation for OpenFrame. It publishes reusable Java, Rust, TypeScript, JavaScript, and frontend modules that provide:
 
-- Multi-tenant OAuth2 / OIDC authorization server
-- Reactive gateway with JWT and API key enforcement
-- Internal REST + Relay-compliant GraphQL APIs
-- MongoDB domain model + advanced repositories
-- Kafka-based stream processing and enrichment
-- Agent lifecycle management (registration, heartbeat, RMM execution)
-- External REST API surface for integrations
-- Tool proxying and WebSocket routing
+- API, GraphQL, REST, authorization, gateway, and security capabilities.
+- MongoDB, Redis, Kafka, NATS, Loki, and Pinot integrations.
+- Event publishing, event processing, Debezium initialization, and machine delivery.
+- Device, ticket, notification, audit, RMM, and time-entry infrastructure.
+- Fleet MDM SDK integrations and agent-registration support.
+- Frontend components, chat protocols, contexts, hooks, schemas, types, and utilities.
 
-The repository is structured as a modular monorepo with clear separation between edge, API, domain, data, stream, and agent layers.
+The repository is a multi-ecosystem library rather than a standalone application. Its Java artifacts are published under `com.openframe.oss`, the frontend library is published as `@flamingo-stack/openframe-frontend-core`, and Rust artifacts include `openframe_agent_lib` and `openframe_common`.
 
----
+## End-to-End Architecture
 
-# End-to-End Architecture
-
-OpenFrame follows a layered, multi-tenant, event-driven architecture.
-
-```mermaid
-flowchart TD
-    Client["Browser / Agent / External System"] --> Gateway["Gateway Service Core"]
-
-    Gateway --> Authz["Authorization Service Core"]
-    Gateway --> Api["API Service Core (REST + GraphQL)"]
-    Gateway --> ExternalApi["External REST API Service"]
-    Gateway --> ClientAgent["Client Agent Service Core"]
-
-    Api --> Repos["Data Mongo Sync Repositories"]
-    ExternalApi --> Repos
-    ClientAgent --> Repos
-
-    Repos --> Domain["Data Mongo Domain Model"]
-    Domain --> Mongo[("MongoDB")]
-
-    ClientAgent --> Kafka["Kafka"]
-    Gateway --> Kafka
-    Kafka --> Stream["Stream Processing Core"]
-    Stream --> Mongo
-```
-
-### Architectural Characteristics
-
-- **Multi-tenant by design**
-- **Reactive edge (WebFlux + Netty)**
-- **JWT-based identity with dynamic issuers**
-- **Cursor-based pagination (keyset, not offset)**
-- **Event-driven state projections (Kafka → Mongo)**
-- **Relay-compliant GraphQL API**
-- **Pluggable tool integrations**
-
----
-
-# Core Module Overview
-
-Below is a structured overview of the primary modules in `openframe-oss-lib`.
-
----
-
-## 1. Authorization Service Core
-
-**Path:** `openframe-authorization-service-core`
-
-The identity backbone of the platform.
-
-Provides:
-
-- OAuth2 Authorization Server (Spring Authorization Server)
-- OpenID Connect login (form + SSO)
-- Multi-tenant tenant resolution
-- JWT issuance with tenant-aware claims
-- Mongo-backed OAuth persistence
-- Invitation-based registration
-- Password reset flows
-
-### Token Flow
-
-```mermaid
-sequenceDiagram
-    participant Browser
-    participant Auth as Authorization Service
-    participant Mongo
-
-    Browser->>Auth: /oauth2/authorize
-    Auth->>Auth: Resolve tenant
-    Auth->>Mongo: Load client + user
-    Auth-->>Browser: Authorization code
-    Browser->>Auth: /oauth2/token
-    Auth->>Mongo: Validate code
-    Auth-->>Browser: Signed JWT
-```
-
-📘 See module documentation:
-- `authorization-service-core`
-
----
-
-## 2. Gateway Service Core
-
-**Path:** `openframe-gateway-service-core`
-
-Reactive edge service built with Spring Cloud Gateway.
-
-Responsibilities:
-
-- JWT authentication (multi-issuer)
-- API key authentication + rate limiting
-- Role-based path authorization
-- Tenant namespace rewriting
-- REST + WebSocket proxying
-- Tool-specific upstream resolution (Fleet, MeshCentral)
-
-### Edge Security Flow
-
-```mermaid
-flowchart TD
-    Request["Incoming Request"] --> Jwt["JWT Validation"]
-    Jwt --> Roles["Authorities Mapping"]
-    Roles --> ApiKey["Optional API Key Filter"]
-    ApiKey --> Route["Route Resolution"]
-    Route --> Upstream["Forward to Upstream Service"]
-```
-
-📘 See module documentation:
-- `gateway-service-core`
-
----
-
-## 3. API Service Core (Internal API Layer)
-
-**Paths:**
-- `openframe-api-service-core`
-- `openframe-api-lib`
-
-This layer exposes:
-
-- Internal REST controllers
-- Relay-compliant GraphQL API (Netflix DGS)
-- DataLoaders for N+1 elimination
-- Cursor-based pagination
-- DTO contracts + entity mapping
-
-### GraphQL Execution Model
-
-```mermaid
-flowchart TD
-    Client["GraphQL Client"] --> Fetcher["DataFetcher"]
-    Fetcher --> Loader["DataLoader (Batch)"]
-    Loader --> Service["Domain Service"]
-    Service --> Repo["Mongo Repository"]
-```
-
-### Key Submodules
-
-- **API Contracts and Mapping**
-- **Config and Security**
-- **REST Controllers**
-- **GraphQL**
-- **DataLoaders**
-
-📘 See module documentation:
-- `api-contracts-and-mapping`
-- `api-service-core-config-and-security`
-- `api-service-core-rest-controllers`
-- `api-service-core-graphql`
-- `api-service-core-dataloaders`
-
----
-
-## 4. External REST API Service Core
-
-**Path:** `openframe-external-api-service-core`
-
-Public, API-key–secured REST surface for third-party integrations.
-
-Features:
-
-- `/api/v1/**` versioned endpoints
-- Cursor-based pagination
-- Filtering + sorting
-- Tool proxying
-- OpenAPI documentation
-
-### Proxy Flow
-
-```mermaid
-flowchart TD
-    Client["External Client"] --> Gateway
-    Gateway --> ExternalApi["External REST API"]
-    ExternalApi --> Proxy["RestProxyService"]
-    Proxy --> Tool["Integrated Tool API"]
-```
-
-📘 See module documentation:
-- `external-rest-api-service-core`
-
----
-
-## 5. Client Agent Service Core
-
-**Path:** `openframe-client-core`
-
-Handles lifecycle and ingestion of managed agents.
-
-Responsibilities:
-
-- Agent registration
-- OAuth token issuance for agents
-- Machine heartbeat ingestion (NATS)
-- Script + command result ingestion
-- RMM schedule execution
-- Execution watchdog enforcement
-- Kafka publishing for downstream enrichment
-
-### Agent Lifecycle Example
-
-```mermaid
-flowchart TD
-    Agent["Client Agent"] --> Register["Register Endpoint"]
-    Register --> Mongo
-
-    Agent --> Heartbeat["NATS Heartbeat"]
-    Heartbeat --> UpdateStatus["MachineStatusService"]
-    UpdateStatus --> Mongo
-
-    Agent --> Result["Script Result"]
-    Result --> Kafka
-```
-
-📘 See module documentation:
-- `client-agent-service-core`
-
----
-
-## 6. Data Mongo Domain Model
-
-**Path:** `openframe-data-mongo-common`
-
-Defines all MongoDB documents:
-
-- Device
-- Organization
-- User
-- Notification
-- Event
-- CommandExecution
-- ScriptExecution
-- TagAssignment
-
-All documents are:
-
-- Tenant-scoped
-- Indexed for performance
-- Designed for write-heavy event workloads
-- Soft-delete aware where required
-
-📘 See module documentation:
-- `data-mongo-domain-model`
-
----
-
-## 7. Data Mongo Sync Repositories
-
-**Path:** `openframe-data-mongo-sync`
-
-Implements advanced query logic:
-
-- Keyset (cursor-based) pagination
-- Compound sorting
-- Aggregations and faceting
-- Tenant-aware isolation
-- Deterministic ordering
+OpenFrame applications combine the reusable frontend, edge, service, domain, persistence, messaging, and agent-facing modules from this repository.
 
 ```mermaid
 flowchart LR
-    Request["Query Request"] --> Filter["Filter Criteria"]
-    Filter --> Query["MongoTemplate Query"]
-    Query --> Result["Cursor Result"]
+    User["Technician or Client"] --> Frontend["Frontend Core Components"]
+    Frontend --> Chat["Chat Protocol and Runtime"]
+    Frontend --> Gateway["Gateway Service Core"]
+
+    Gateway --> Auth["Authorization and Security"]
+    Gateway --> Api["API Service Core"]
+    Gateway --> External["External API Service Core"]
+
+    Api --> ApiLib["API Lib Core"]
+    External --> ApiLib
+    ApiLib --> Domain["Core, Audit, Notification, and Management Libraries"]
+
+    Domain --> Mongo["MongoDB Data Modules"]
+    Domain --> Redis["Redis Data Module"]
+    Domain --> Kafka["Kafka Data Module"]
+    Domain --> Nats["NATS Data Module"]
+
+    Kafka --> Stream["Stream Service Core"]
+    Kafka --> Events["Event Publishing and Processing"]
+    Events --> Debezium["Debezium Initializer"]
+
+    Nats --> Delivery["Machine Delivery"]
+    Delivery --> Client["Client Core"]
+    Client --> Agent["OpenFrame Agent"]
+    Agent --> Rust["Rust Agent Libraries"]
+
+    Domain --> Fleet["Fleet MDM SDK"]
+    Domain --> Pinot["Pinot Query and Initialization Modules"]
+    Domain --> Loki["Loki Data Module"]
 ```
 
-📘 See module documentation:
-- `data-mongo-sync-repositories`
+The architecture separates transport and infrastructure from application behavior. API modules define service-facing contracts, data modules provide persistence and messaging boundaries, event modules maintain asynchronous projections, and client or delivery modules connect backend workflows to OpenFrame agents.
 
----
-
-## 8. Stream Processing Core
-
-**Path:** `openframe-stream-service-core`
-
-Kafka-based event processing and projection engine.
-
-Responsibilities:
-
-- Ingest tool + RMM events
-- Enrich with machine + organization metadata
-- Map tool events into canonical types
-- Update Mongo execution history
-- Kafka Streams joins and transformations
-- Multi-tenant stream isolation
-
-### Stream Processing Flow
+## Runtime Data Flow
 
 ```mermaid
-flowchart TD
-    Kafka["Kafka Topic"] --> Listener["Kafka Listener"]
-    Listener --> Enrich["Enrichment Service"]
-    Enrich --> Handler["Projection Handler"]
-    Handler --> Mongo["MongoDB"]
+sequenceDiagram
+    participant User as "User or Agent"
+    participant Edge as "Gateway"
+    participant Service as "OpenFrame Service"
+    participant Data as "Data and Messaging Modules"
+    participant Worker as "Event or Delivery Worker"
+    participant Target as "Projection or Agent"
+
+    User->>Edge: Request or machine event
+    Edge->>Service: Authenticated, tenant-scoped call
+    Service->>Data: Read, write, publish, or schedule work
+    Data-->>Service: Domain result or event record
+    Data->>Worker: Kafka, NATS, or outbox event
+    Worker->>Target: Apply projection or deliver command
+    Target-->>Worker: Acknowledgement or result
+    Worker->>Data: Persist result and update state
+    Data-->>Service: Updated state for subsequent requests
 ```
 
-📘 See module documentation:
-- `stream-processing-core`
+## Core Module Documentation
 
----
+### API, Edge, and Security
 
-# Repository Structure (Logical)
+- **API Lib Core** — Shared DTOs, validation, mappers, domain services, ticketing, RMM, knowledge-base, software, vulnerability, and time-tracking contracts. Source path: `openframe-api-lib/src/main/java/com/openframe/api`.
+- **API Service Core** — REST controllers, GraphQL datafetchers, dataloaders, API DTOs, tenant context, processors, and application-facing services. Source path: `openframe-api-service-core/src/main/java/com/openframe/api`.
+- **External API Service Core** — API-key-authenticated external REST resources and controlled integrated-tool proxying. Source path: `openframe-external-api-service-core/src/main/java/com/openframe/external`.
+- **Gateway Service Core** — Reactive routing, JWT and API-key checks, tenant-aware upstream routing, WebSocket proxying, and NATS-over-WebSocket access. Source path: `openframe-gateway-service-core/src/main/java/com/openframe/gateway`.
+- **Authorization Service Core** — Multi-tenant OAuth 2.0, OIDC, SSO, registration, invitation, token, session, and tenant-signing-key flows. Source path: `openframe-authorization-service-core/src/main/java/com/openframe/authz`.
+- **Security Core** and **Security OAuth** — Shared JWT, RSA, PKCE, OAuth BFF, cookie, callback, refresh, revocation, and native sign-in primitives.
+- **GraphQL Node Relay** — Relay global identifiers, node loading, DGS wiring, federation integration, and authorization-aware resolution.
 
-```
-openframe-oss-lib/
-├── openframe-authorization-service-core
-├── openframe-gateway-service-core
-├── openframe-api-service-core
-├── openframe-api-lib
-├── openframe-client-core
-├── openframe-data-mongo-common
-├── openframe-data-mongo-sync
-├── openframe-stream-service-core
-└── openframe-external-api-service-core
-```
+### Data and Infrastructure
 
-Each module is independently testable and follows clear layering:
+- **Data Mongo Common** — Shared MongoDB documents, embedded values, filters, indexes, tenant conventions, and persistence contracts.
+- **Data Mongo Sync** — Synchronous repositories, tenant-aware templates, aggregations, lifecycle updates, and MongoDB infrastructure.
+- **Data Mongo Reactive** — Reactive repository configuration and non-blocking OAuth and onboarding access.
+- **Data Mongo Repository** — Reusable repository contracts and package-catalog search behavior.
+- **Data Redis** — Cache configuration, synchronous and reactive Redis templates, repository scanning, and tenant-aware key conventions.
+- **Data Kafka** — Kafka producers, consumers, serializers, topic registration, event envelopes, and publishing failure classification.
+- **Data Nats** — Java NATS and JetStream integration, durable listeners, machine subjects, delivery contracts, and agent messaging.
+- **Data Loki** — Tenant-aware tool-event storage, LogQL safety, Loki HTTP access, and event reconstruction.
+- **Data Pinot** and **Pinot Initializer** — Analytical device and log queries plus Pinot schema and table provisioning.
+- **Config Core** — Spring Cloud Config integration, approved logging configuration delivery, and Git-cache recovery.
+- **Core Foundation** — Shared client compatibility, JSON, pagination, email policy, hashing, REST-client, validation, and operational utilities.
+- **Core Crypto** — AES-256-GCM encryption with legacy, local, and Google Cloud KMS-backed modes.
 
-- Edge → Identity → API → Service → Repository → Domain → Database
-- Event → Kafka → Enrichment → Projection → Mongo
+### Events, Delivery, and Agent Integration
 
----
+- **Event Publishing** — Transactional MongoDB outbox capture, aggregate specifications, event schemas, topic naming, and publication boundaries.
+- **Event Processing** — Kafka projection consumers, retries, dead-letter publishing, topic validation, and projection execution.
+- **Event Jobs** — Resumable backfills, projection reconciliation, progress tracking, metrics, and distributed scheduling.
+- **Stream Service Core** — Kafka and Debezium deserialization, enrichment, normalized event mapping, RMM handling, and software reconciliation.
+- **Debezium Initializer** — Connector initialization, reconciliation, health checks, recovery, recreation limits, and continuity repair.
+- **Machine Delivery** — Delivery seeds, persistence, sequencing, retries, watchdogs, rollout scheduling, and transport-independent dispatch.
+- **Client Core** — Agent registration, machine event ingestion, RMM execution, delivery acknowledgements, recovery jobs, and feature flags.
+- **Tool Agent NATS Installation** — Fleet MDM enrollment-secret retrieval for tool-agent registration.
+- **SDK FleetMDM** — Typed Fleet MDM REST client and models for inventory, queries, policies, software, vulnerabilities, and enrollment secrets.
 
-# Design Principles
+### Domain and Cross-Cutting Modules
 
-1. **Tenant Isolation First**
-2. **Event-Driven State Management**
-3. **Keyset Pagination Everywhere**
-4. **Reactive Edge, Blocking Core**
-5. **Explicit DTO Mapping (No Direct Entity Exposure)**
-6. **Separation of Concerns Across Modules**
-7. **Pluggable Tool Integrations**
-8. **JWT-Based Stateless Security**
+- **Audit Core** — Method auditing, authorization-denial auditing, metadata evaluation, startup validation, and audit targets.
+- **Management Service Core** — Startup synchronization, administrative operations, maintenance jobs, package catalogues, and client-version coordination.
+- **Notification Core** and **Notification Mail** — Notification commands, channel extensions, read-state events, NATS relays, SMTP delivery, and HubSpot delivery.
+- **Data Device Aspect** — Device and tag projection publication to Kafka after repository changes.
+- **Data Timeentry Aspect** — Ticket-title propagation to denormalized time-entry records.
+- **FE Feature Flags** — Configuration-based and tenant-specific frontend feature flag evaluation through GraphQL.
+- **IdP Configuration** — Startup provisioning and reconciliation of the gateway OAuth client.
+- **OpenFrame Audit, Config, Crypto, and Security modules** — Shared Spring Boot auto-configuration libraries used across tenant services.
 
----
+### Frontend Modules
 
-# Conclusion
+- **Frontend Core Components** — Reusable UI components for chat, devices, tickets, software, policies, logs, knowledge bases, navigation, authentication, onboarding, media, Markdown, and responsive layouts. Source path: [`openframe-frontend-core/src/components`](https://github.com/flamingo-stack/openframe-oss-lib/tree/main/openframe-frontend-core/src/components).
+- **Frontend Core Chat Protocol** — Canonical chat messages, ordered parts, attachments, citations, approvals, progress updates, stream decoding, and reducers.
+- **Frontend Core Contexts, Hooks, and NATS** — Host runtime contexts, framework shims, API helpers, accessibility hooks, stateful hooks, and browser-safe NATS integration.
+- **Frontend Core Schemas, Types, and Utils** — Shared TypeScript contracts, validation schemas, formatting, URL, storage, Markdown, media, navigation, and platform utilities.
+- **React Embedding Example** — A small host integration showing how an embedded application supplies assistant identity, runtime configuration, authentication, and chat-opening behavior.
 
-The `openframe-oss-lib` repository is the foundational backend library of OpenFrame. It combines:
+## Published Artifacts
 
-- Multi-tenant identity
-- Reactive gateway enforcement
-- REST + GraphQL APIs
-- Advanced Mongo query infrastructure
-- Event-driven stream processing
-- Agent lifecycle management
-- Secure external integrations
+The repository currently publishes:
 
-Together, these modules form a scalable, secure, multi-tenant SaaS backend architecture purpose-built for AI-enhanced IT operations and modern MSP workflows.
+- Maven modules under `com.openframe.oss`, including API, security, data, event, delivery, notification, and Fleet MDM artifacts at version `7.3.41`.
+- The npm package `@flamingo-stack/openframe-frontend-core` at version `0.0.108`.
+- The Cargo packages `openframe_agent_lib` and `openframe_common` at version `0.1.0`.
+- The Rust NATS client dependency `async_nats` at pinned version `0.53.1`.
+
+For source-level navigation, use the repository tree and the module paths listed above: [OpenFrame OSS Library](https://github.com/flamingo-stack/openframe-oss-lib/tree/main).

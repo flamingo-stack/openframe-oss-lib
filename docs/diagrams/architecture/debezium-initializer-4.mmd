@@ -1,0 +1,6 @@
+flowchart LR
+    Base["orders"] --> Legacy["orders"]
+    Base --> V1["orders_v1"]
+    V1 --> V2["orders_v2"]
+    V2 --> Active["Next active version"]
+    Legacy -.->|"Legacy match accepted"| Base

@@ -25,6 +25,7 @@ public class OsUpdateResponse {
     private String displayName;
     private String displayVersion;
     private List<String> kbArticleIds;
+    private String releaseNotesUrl;
     private OsUpdateSeverity severity;
     private List<String> categories;
     private List<String> categoryIds;
@@ -35,6 +36,8 @@ public class OsUpdateResponse {
     private Long sizeBytes;
     private OsUpdateRebootBehavior rebootBehavior;
     private Boolean browseOnly;
+    private Boolean exploited;
+    private Instant enrichedAt;
     private Instant firstSeenAt;
     private String cursor;
 }

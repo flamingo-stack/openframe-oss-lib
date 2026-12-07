@@ -1,0 +1,5 @@
+flowchart LR
+    AssignmentService["Assignment or API service"] --> AssignedItemCount["AssignedItemCount DTO"]
+    AssignedItemCount --> AssignmentTargetType["AssignmentTargetType enum"]
+    AssignmentTargetType --> MongoCommon["openframe-data-mongo-common"]
+    AssignedItemCount --> ApiServiceCore["openframe-api-service-core"]

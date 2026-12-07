@@ -1,0 +1,6 @@
+flowchart TD
+    Start["Resolve display name"] --> HasTitle{{"Has non-blank title?"}}
+    HasTitle -->|"Yes"| Title["Use title"]
+    HasTitle -->|"No"| HasNumber{{"Has ticket number?"}}
+    HasNumber -->|"Yes"| Number["Use ticket number"]
+    HasNumber -->|"No"| Empty["Return null"]

@@ -1,0 +1,12 @@
+flowchart LR
+    DialogAPI["Dialog API"] --> DialogState["Dialog State"]
+    DialogState --> Subscription["NATS or JetStream Subscription"]
+    Subscription --> Events["Payload and Message Type"]
+    Events --> ChunkProcessor["Chunk Processor"]
+    ChunkProcessor --> MessageState["Chat Message State"]
+    Subscription --> GapSignal["Reconnect or Resync Signal"]
+    GapSignal --> Catchup["Chunk Catch-Up API"]
+    Catchup --> ChunkProcessor
+    MessageState --> UI["Chat Components"]
+    UI --> Settings["Update Settings API"]
+    UI --> Approval["Approval API"]

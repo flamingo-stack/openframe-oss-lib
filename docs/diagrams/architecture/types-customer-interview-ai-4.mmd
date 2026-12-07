@@ -1,0 +1,8 @@
+flowchart LR
+    Options["Video Processing Options"] --> Transcription["Transcription Result"]
+    Options --> Clips["Video Clips Result"]
+    Transcription --> Combined["Video Processing Result"]
+    Clips --> Combined
+    Combined --> Errors["Errors"]
+    Combined --> Warnings["Warnings"]
+    Combined --> Duration["Overall Duration"]

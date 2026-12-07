@@ -1,0 +1,11 @@
+flowchart LR
+    Hub["Hub stream"] --> Decode["Transport decoder"]
+    Nats["NATS or JetStream"] --> Decode
+    History["History hydration"] --> Init["initializeWithState"]
+    Decode --> Batch["Delta batcher"]
+    Batch --> Store["Chat dialog store"]
+    Store --> Reducer["Chat stream reducer"]
+    Init --> Reducer
+    Reducer --> Protocol["Shared chat protocol accumulator"]
+    Protocol --> Snapshot["Immutable reducer snapshot"]
+    Snapshot --> UI["Chat thread or host UI"]

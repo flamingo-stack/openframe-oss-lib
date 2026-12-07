@@ -1,0 +1,11 @@
+flowchart LR
+    SourceEvents["Source Events"] --> Deserialization["Deserialization and Event Routing"]
+    Deserialization --> Integrated["Integrated Tool Data Enrichment"]
+    Deserialization --> PreEnriched["Pre-Enriched Data Enrichment"]
+    Integrated --> EnrichedData["IntegratedToolEnrichedData"]
+    PreEnriched --> EnrichedData
+    FleetActivity["Fleet Activity Topic"] --> Activity["Activity Enrichment Stream"]
+    FleetHost["Fleet Host Activity Topic"] --> Activity
+    Activity --> FleetEvents["Fleet Events Topic"]
+    EnrichedData --> Downstream["Downstream Event Handlers"]
+    FleetEvents --> Downstream

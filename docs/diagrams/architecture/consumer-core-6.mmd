@@ -1,0 +1,13 @@
+flowchart TD
+    Configure["Build Config"] --> Select["Select Push or Pull"]
+    Select --> Create["Create or Retrieve Consumer"]
+    Create --> Cache["Store Initial Info"]
+    Cache --> Receive["Receive or Fetch Messages"]
+    Receive --> Process["Process Message"]
+    Process --> Acknowledge["Acknowledge According to Policy"]
+    Acknowledge --> Refresh["Refresh Info When Needed"]
+    Refresh --> Receive
+    Process --> Failure{"Acknowledgement Missed?"}
+    Failure -->|"yes"| Redelivery["Redeliver or Apply Backoff"]
+    Failure -->|"no"| Acknowledge
+    Redelivery --> Receive

@@ -1,0 +1,7 @@
+flowchart TD
+    Select["User selects device-online trigger"] --> Collapse["Timing section collapses"]
+    Collapse --> Preserve["Date, time, recurrence, and timezone remain mounted"]
+    Preserve --> Disable["Timing controls become inert"]
+    Disable --> OfflineHide["Offline behavior section follows the trigger"]
+    OfflineHide --> Submit["Host validates event-driven schedule"]
+    Submit --> Restore["User switches back and prior timing values reappear"]

@@ -1,0 +1,14 @@
+flowchart LR
+    HostPage["Host page"] --> ViewModel["Display view models"]
+    ViewModel --> ScriptTable["ScriptsTable"]
+    ViewModel --> ScheduleTable["ScriptSchedulesTable"]
+    ViewModel --> ExecutionTable["ScriptExecutionsTable"]
+    ScriptTable --> TablePrimitive["Shared DataTable"]
+    ScheduleTable --> TablePrimitive
+    ExecutionTable --> TablePrimitive
+    TablePrimitive --> CardLayout["Card layout"]
+    TablePrimitive --> GridLayout["Grid layout"]
+    ScriptTable --> ColumnLayouts["ScriptsTableColumnLayout"]
+    ScheduleTable --> ColumnLayouts
+    ExecutionTable --> ColumnLayouts
+    ExecutionTable --> StatusPresentation["ScriptExecutionStatusPresentation"]

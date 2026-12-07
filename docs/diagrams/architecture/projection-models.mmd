@@ -1,0 +1,6 @@
+flowchart LR
+    SourceData["OS update documents"] --> Pipeline["MongoDB aggregation pipeline"]
+    Pipeline --> Mapper["Spring Data result mapping"]
+    Mapper --> Projections["Projection Models"]
+    Projections --> Repository["OS update repository implementations"]
+    Repository --> Services["RMM services and API consumers"]

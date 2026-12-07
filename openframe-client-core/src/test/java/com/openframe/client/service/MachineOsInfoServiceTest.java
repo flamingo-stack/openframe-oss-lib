@@ -175,7 +175,7 @@ class MachineOsInfoServiceTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = DeviceStatus.class, names = {"PENDING_DELETION", "DELETED", "ARCHIVED"})
+    @EnumSource(value = DeviceStatus.class, names = {"PENDING_DELETION", "DELETED", "ARCHIVED", "WIPED"})
     void updateOsInfo_frozenMachine_nothingWrittenOrReconciled(DeviceStatus status) {
         // setup
         machine.setStatus(status);

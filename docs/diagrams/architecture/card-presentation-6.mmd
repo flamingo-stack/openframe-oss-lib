@@ -1,0 +1,4 @@
+flowchart LR
+    Ref["Deleted record reference"] --> Tombstone["DeletedDataCard"]
+    Tombstone --> Label["Resolve entity label fallback"]
+    Label --> Display["Show muted title, deletion state, and recovery note"]

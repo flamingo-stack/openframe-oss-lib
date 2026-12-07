@@ -1,0 +1,24 @@
+flowchart LR
+    subgraph InputBoundary["Input Boundary"]
+        Client["Client Request"]
+        Binding["Request Binding"]
+    end
+    subgraph DtoLayer["Api Dto Update"]
+        ClientUpdate["ForceClientUpdateRequest"]
+        AgentUpdate["ForceToolAgentUpdateRequest"]
+        AgentUpdateAll["ForceToolAgentUpdateAllRequest"]
+    end
+    subgraph ApplicationLayer["Application Layer"]
+        Scope["Scope Resolution"]
+        Policy["Authorization and Policy"]
+        Dispatch["Update Dispatch"]
+    end
+    Client --> Binding
+    Binding --> ClientUpdate
+    Binding --> AgentUpdate
+    Binding --> AgentUpdateAll
+    ClientUpdate --> Scope
+    AgentUpdate --> Scope
+    AgentUpdateAll --> Scope
+    Scope --> Policy
+    Policy --> Dispatch

@@ -1,0 +1,11 @@
+flowchart LR
+    Client["Frontend Client"] --> Contracts["Types Access Code Cohorts"]
+    Contracts --> Cohort["Access Code Cohort"]
+    Contracts --> Code["Access Code"]
+    Contracts --> Membership["Cohort Membership"]
+    Contracts --> Validation["Validation And Consumption Results"]
+    Cohort -->|"id"| Code
+    Cohort -->|"id"| Membership
+    Code -->|"access_code_id"| Membership
+    Waitlist["Waitlist Entry"] -->|"waitlist_entry_id"| Code
+    Waitlist -->|"waitlist_entry_id"| Membership

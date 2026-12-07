@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant Spring as "Spring application"
+    participant Config as "KafkaStreamsConfig"
+    participant Streams as "Kafka Streams"
+    participant Topology as "Stream topology"
+    participant Header as "KafkaConfig converter"
+    participant Outcome as "ExecutionOutcomeConfig"
+
+    Spring->>Config: Create configuration beans
+    Config->>Streams: Register application ID and Kafka properties
+    Config->>Streams: Register JSON serdes
+    Spring->>Header: Register MessageType converter
+    Spring->>Outcome: Select classifier by property
+    Streams->>Topology: Start processing with configured serdes
+    Topology->>Header: Resolve MessageType headers when needed
+    Topology->>Outcome: Classify RMM execution outcomes

@@ -1,0 +1,10 @@
+flowchart TD
+    Input["Pathname, section, or tag"] --> Normalize["normalizePath"]
+    Normalize --> Address["pageAddressFor"]
+    Normalize --> Topic["pageTopicFor"]
+    Topic --> Section["sectionTopicFor"]
+    Topic --> Validate["normalizeTopic"]
+    Validate --> Split["splitTopic"]
+    Split --> Match["topicMatchesPath"]
+    Match --> Candidates["topicCandidates"]
+    Match --> Deepest["deepestTopic"]

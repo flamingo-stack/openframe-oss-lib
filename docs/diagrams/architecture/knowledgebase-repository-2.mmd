@@ -1,0 +1,9 @@
+flowchart TD
+    Request["Repository request"] --> Base["Build base criteria"]
+    Base --> Scope["Apply parent and item ID scope"]
+    Scope --> Search["Apply name or summary search"]
+    Search --> CursorStep["Apply keyset cursor predicate"]
+    CursorStep --> Composite["Combine operator criteria"]
+    Composite --> Sort["Apply stable sort and limit"]
+    Sort --> Execute["MongoTemplate find or count"]
+    Execute --> Result["KnowledgeBaseItem results or count"]

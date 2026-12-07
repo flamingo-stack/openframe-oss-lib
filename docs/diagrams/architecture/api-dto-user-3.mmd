@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Client as "API Client"
+    participant Adapter as "User API Adapter"
+    participant Validator as "Bean Validator"
+    participant Processor as "User Processor"
+    participant Service as "User Service"
+
+    Client->>Adapter: Submit user operation input
+    Adapter->>Validator: Validate DTO fields
+    Validator-->>Adapter: Validation result
+    Adapter->>Processor: Pass valid input
+    Processor->>Service: Apply user operation or filter
+    Service-->>Adapter: Return operation result
+    Adapter-->>Client: Return API response

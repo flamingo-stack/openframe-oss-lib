@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Host as "Host feature"
+    participant CmdBox as "CommandBox"
+    participant ConvCard as "ConversationCard"
+    participant Reader as "User"
+    Host->>CmdBox: Provide command and action callbacks
+    CmdBox->>Reader: Render command and controls
+    Reader->>CmdBox: Click copy or action
+    CmdBox->>Host: Invoke supplied callback
+    Host->>ConvCard: Provide request, speakers, and outcome
+    ConvCard->>Reader: Render conversational result
+    Reader->>ConvCard: Toggle selection when available
+    ConvCard->>Host: Invoke onToggle
+    Host->>ConvCard: Supply updated pressed state

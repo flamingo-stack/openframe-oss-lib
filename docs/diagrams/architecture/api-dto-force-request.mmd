@@ -1,0 +1,6 @@
+flowchart LR
+    Client["API Client"] --> Transport["API Transport Binding"]
+    Transport --> Request["Api Dto Force Request"]
+    Request --> Orchestration["Force Operation Orchestration"]
+    Orchestration --> Targeting["Machine And Tool Targeting"]
+    Targeting --> Execution["Client Or Tool Execution"]

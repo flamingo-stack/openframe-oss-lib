@@ -1,0 +1,7 @@
+flowchart TD
+    Candidate["Vendor candidate"] --> Decision{{"Selection path?"}}
+    Decision -->|"AI"| AiSelection["Set selection_source to ai"]
+    Decision -->|"Manual"| ManualSelection["Set selection_source to manual"]
+    AiSelection --> StackState["Store vendor in client-side stack state"]
+    ManualSelection --> StackState
+    StackState --> Comparison["Use Vendor in comparison or review"]

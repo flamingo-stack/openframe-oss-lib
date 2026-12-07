@@ -7,6 +7,7 @@ import com.openframe.audit.targets.AuditTargetRepository;
 import com.openframe.audit.targets.LoadedTarget;
 import com.openframe.core.exception.ForbiddenException;
 import com.openframe.data.document.audit.AuditAction;
+import com.openframe.data.document.audit.AuditActorType;
 import com.openframe.data.document.audit.AuditChange;
 import com.openframe.data.document.audit.AuditOutcome;
 import com.openframe.data.document.audit.AuditTargetType;
@@ -21,6 +22,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
@@ -39,6 +41,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -73,6 +76,9 @@ class AuditedMethodRunnerTest {
     private static final ActionOutcome SUCCEEDED = new ActionOutcome(AuditOutcome.SUCCESS, null);
     private static final AuditContext REQUEST_CONTEXT = new AuditContext(AuditActor.staff("staff-1"),
             new AuditRequestInfo("203.0.113.1", "Chrome", "request-1", "session-1"), null);
+    private static final AuditActor TYPED_EMAIL =
+            new AuditActor(AuditActorType.USER, null, null, "ann@acme.test", List.of(), null, null, null);
+    private static final String SLOT = "pr-42:tenant-1";
 
     @Mock private AuditTargetRegistry targets;
     @Mock private AuditTargetRepository targetRepository;
@@ -236,14 +242,14 @@ class AuditedMethodRunnerTest {
         runsTheWork();
         succeeds("saved");
         updated(new Document("statusKind", "OPEN"), new Document("statusKind", "OPEN"));
-        when(writer.hadChildren(any())).thenReturn(true);
+        when(writer.stopTrackingChildrenOf(any())).thenReturn(true);
 
         runner.run(AuditAction.TICKET_UPDATE, TICKET_ID, () -> "saved");
 
         AuditEntry entry = recordedEntry();
         assertThat(entry).extracting(AuditEntry::getAction, AuditEntry::getChanges)
                 .containsExactly(AuditAction.TICKET_UPDATE, null);
-        verify(writer).hadChildren(entry.getId());
+        verify(writer).stopTrackingChildrenOf(entry.getId());
     }
 
     @Test
@@ -271,7 +277,7 @@ class AuditedMethodRunnerTest {
 
         String eventId = recordedEntry().getId();
         assertThat(Ulid.isValid(eventId)).isTrue();
-        assertThat(declaredContext()).isEqualTo(REQUEST_CONTEXT.withParentEventId(eventId));
+        assertThat(declaredContext()).isEqualTo(REQUEST_CONTEXT.under(eventId));
     }
 
     @Test
@@ -411,6 +417,111 @@ class AuditedMethodRunnerTest {
     }
 
     @Test
+    void run_refusalWithAnOnceKey_recordsItOnceUnderTheKeyAndTheKindOfTheRefusal() {
+        runsTheWork();
+        ForbiddenException refusal = refusedByTheResolver();
+
+        assertThatThrownBy(() -> runner.run(refusedOncePerClient(), () -> {
+            throw refusal;
+        })).isSameAs(refusal);
+
+        verify(recorder).recordAuditedOnce(any(), eq("203.0.113.1:ForbiddenException"), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void alreadyRecorded_refusalWithAnOnceKey_isWhetherTheOnceCheckStoredIt(boolean stored) {
+        runsTheWork();
+        ForbiddenException refusal = refusedByTheResolver();
+        when(recorder.recordAuditedOnce(any(), any(), any())).thenReturn(stored);
+
+        assertThatThrownBy(() -> runner.run(refusedOncePerClient(), () -> {
+            throw refusal;
+        })).isSameAs(refusal);
+
+        assertThat(runner.alreadyRecorded(refusal)).isEqualTo(stored);
+    }
+
+    @Test
+    void run_refusalNamingItsAuditReasonWithAnOnceKey_recordsItOnceUnderThatReason() {
+        runsTheWork();
+        AuditReasonException refusal = new AuditReasonException("User is active in another tenant: ann@acme.test");
+        when(outcomeResolver.ofFailure(refusal)).thenReturn(new ActionOutcome(AuditOutcome.REFUSED, "CANNOT_JOIN"));
+
+        assertThatThrownBy(() -> runner.run(refusedOncePerClient(), () -> {
+            throw refusal;
+        })).isSameAs(refusal);
+
+        verify(recorder).recordAuditedOnce(any(), eq("203.0.113.1:CANNOT_JOIN"), any());
+    }
+
+    @Test
+    void run_failureWithAnOnceKey_recordsEveryFailure() {
+        runsTheWork();
+        RuntimeException failure = new RuntimeException("Mongo primary unavailable");
+        when(outcomeResolver.ofFailure(failure))
+                .thenReturn(new ActionOutcome(AuditOutcome.FAILURE, "RuntimeException"));
+
+        assertThatThrownBy(() -> runner.run(refusedOncePerClient(), () -> {
+            throw failure;
+        })).isSameAs(failure);
+
+        assertThat(recordedEntry().getOutcome()).isEqualTo(AuditOutcome.FAILURE);
+    }
+
+    @Test
+    void run_workThrows_recordsTheFailureUnderTheActorTheCallNamesWithoutAResult() {
+        runsTheWork();
+        when(recorder.context()).thenReturn(REQUEST_CONTEXT);
+        ForbiddenException refusal = refusedByTheResolver();
+        AuditCall call = taggedTicket().withActorOf(_ -> TYPED_EMAIL);
+
+        assertThatThrownBy(() -> runner.run(call, () -> {
+            throw refusal;
+        })).isSameAs(refusal);
+
+        verify(recorder).recordAudited(any(), eq(REQUEST_CONTEXT.withActor(TYPED_EMAIL)));
+    }
+
+    @Test
+    void run_systemJobFailsAgainWhileItsFailureIsStored_recordsNothing() {
+        runsTheWork();
+        ForbiddenException refusal = refusedByTheResolver();
+        when(recorder.systemJobKey()).thenReturn(SLOT);
+        when(recorder.storeUnresolvedFailureOnce(eq(AuditAction.TICKET_TAG_ADD), eq(AuditOutcome.REFUSED), eq(SLOT),
+                any())).thenReturn(false);
+
+        assertThatThrownBy(() -> runner.run(taggedTicket(), () -> {
+            throw refusal;
+        })).isSameAs(refusal);
+
+        verify(recorder, never()).recordAudited(any(), any());
+    }
+
+    @Test
+    void run_systemJobSucceeds_resolvesItsFailure() {
+        runsTheWork();
+        succeeds("added");
+        when(recorder.systemJobKey()).thenReturn(SLOT);
+
+        runner.run(taggedTicket(), () -> "added");
+
+        verify(recorder).failureResolved(AuditAction.TICKET_TAG_ADD, SLOT);
+    }
+
+    @Test
+    void run_systemJobRefusedInItsResult_keepsItsFailureUnresolved() {
+        runsTheWork();
+        when(outcomeResolver.ofResult("name taken"))
+                .thenReturn(new ActionOutcome(AuditOutcome.REFUSED, "Name already taken"));
+        when(recorder.systemJobKey()).thenReturn(SLOT);
+
+        runner.run(taggedTicket(), () -> "name taken");
+
+        verify(recorder, never()).failureResolved(AuditAction.TICKET_TAG_ADD, SLOT);
+    }
+
+    @Test
     void run_workThrowsAndTheTargetIsGoneAfterIt_namesTheTargetFromTheReadBefore() {
         ticketIdKnown();
         runsTheWork();
@@ -440,18 +551,19 @@ class AuditedMethodRunnerTest {
     }
 
     @Test
-    void runWithoutCompare_workThrows_namesTheTargetFromAReadAfterTheFailure() {
+    void run_compareOffAndWorkThrows_namesTheTargetFromAReadAfterTheFailure() {
         ticketIdKnown();
         runsTheWork();
         stored(ticket("Printer offline", "org-1", "device-1"));
         IllegalStateException refusal = new IllegalStateException("Tag already added");
         when(outcomeResolver.ofFailure(refusal))
                 .thenReturn(new ActionOutcome(AuditOutcome.REFUSED, "Tag already added"));
+        AuditCall call = AuditCall.of(AuditAction.TICKET_TAG_ADD, AuditTargetType.TICKET, TICKET_ID,
+                Map.of("tagId", "tag-1")).withCompare(false);
 
-        assertThatThrownBy(() -> runner.runWithoutCompare(AuditAction.TICKET_TAG_ADD, AuditTargetType.TICKET,
-                TICKET_ID, Map.of("tagId", "tag-1"), () -> {
-                    throw refusal;
-                })).isSameAs(refusal);
+        assertThatThrownBy(() -> runner.run(call, () -> {
+            throw refusal;
+        })).isSameAs(refusal);
 
         assertThat(recordedEntry().getTargetName()).isEqualTo("Printer offline");
         verifyTheTargetWasReadOnceAfterTheWork(TICKET_ID);
@@ -486,14 +598,15 @@ class AuditedMethodRunnerTest {
     }
 
     @Test
-    void runWithoutCompare_supplier_recordsTheNamedDetailsFromOneReadAfterTheCall() {
+    void run_compareOff_recordsTheNamedDetailsFromOneReadAfterTheCall() {
         ticketIdKnown();
         runsTheWork();
         succeeds("added");
         stored(ticket("Printer offline", "org-1", "device-1"));
+        AuditCall call = AuditCall.of(AuditAction.TICKET_TAG_ADD, AuditTargetType.TICKET, TICKET_ID,
+                Map.of("tagId", "tag-1")).withCompare(false);
 
-        String result = runner.runWithoutCompare(AuditAction.TICKET_TAG_ADD, AuditTargetType.TICKET, TICKET_ID,
-                Map.of("tagId", "tag-1"), () -> "added");
+        String result = runner.run(call, () -> "added");
 
         assertThat(result).isEqualTo("added");
         assertThat(recordedEntry())
@@ -521,8 +634,8 @@ class AuditedMethodRunnerTest {
     void run_conditionNotMetButAnEventWasRecordedUnderIt_recordsTheEvent() {
         runsTheWork();
         succeeds("added");
-        when(writer.hadChildren(any())).thenReturn(true);
-        AuditCall call = taggedTicket().withRecordsResult(_ -> false);
+        when(writer.stopTrackingChildrenOf(any())).thenReturn(true);
+        AuditCall call = taggedTicket().withStoreIf(_ -> false);
 
         runner.run(call, () -> "added");
 
@@ -534,7 +647,7 @@ class AuditedMethodRunnerTest {
         runsTheWork();
         when(outcomeResolver.ofResult("name taken"))
                 .thenReturn(new ActionOutcome(AuditOutcome.REFUSED, "Name already taken"));
-        AuditCall call = taggedTicket().withRecordsResult(_ -> false);
+        AuditCall call = taggedTicket().withStoreIf(_ -> false);
 
         runner.run(call, () -> "name taken");
 
@@ -626,7 +739,7 @@ class AuditedMethodRunnerTest {
         runsTheWork();
         succeeds("signed-url");
         when(recorder.recordAudited(any(), any())).thenReturn(true);
-        when(writer.hadChildren(any())).thenReturn(false, true);
+        when(writer.stopTrackingChildrenOf(any())).thenReturn(false, true);
 
         runner.run(AuditAction.TICKET_ATTACHMENT_DOWNLOAD, TICKET_ID, () -> "signed-url");
         runner.run(AuditAction.TICKET_ATTACHMENT_DOWNLOAD, TICKET_ID, () -> "signed-url");
@@ -754,7 +867,7 @@ class AuditedMethodRunnerTest {
                 parentChanges -> assertThat(parentChanges).isNotEmpty(),
                 childChanges -> assertThat(childChanges).isNull());
         assertThat(contextCaptor.getAllValues())
-                .containsExactly(REQUEST_CONTEXT, REQUEST_CONTEXT.withParentEventId(eventId));
+                .containsExactly(REQUEST_CONTEXT, REQUEST_CONTEXT.under(eventId));
     }
 
     @Test
@@ -869,7 +982,7 @@ class AuditedMethodRunnerTest {
         InOrder order = inOrder(writer, recorder);
         order.verify(writer).trackChildrenOf(eventId);
         order.verify(recorder).runInContext(any(), ArgumentMatchers.<AuditedWork<Object, RuntimeException>>any());
-        order.verify(writer).hadChildren(eventId);
+        order.verify(writer).stopTrackingChildrenOf(eventId);
     }
 
     @Test
@@ -883,7 +996,7 @@ class AuditedMethodRunnerTest {
         assertThatThrownBy(() -> runner.run(taggedTicket(), refused)).isSameAs(refusal);
 
         String eventId = recordedEntry().getId();
-        verify(writer).hadChildren(eventId);
+        verify(writer).stopTrackingChildrenOf(eventId);
     }
 
     @Test
@@ -1066,6 +1179,158 @@ class AuditedMethodRunnerTest {
         assertThat(recordedEntry().getChanges()).containsExactly(Map.entry("budget", new AuditChange(before, after)));
     }
 
+    @ParameterizedTest
+    @MethodSource("emptyValues")
+    void run_fieldSavedEmptyWhereItWasMissing_recordsNothing(Object empty) {
+        ticketIdKnown();
+        runsTheWork();
+        succeeds("saved");
+        updated(new Document(), new Document("notes", empty));
+        noChildrenRecorded();
+
+        runner.run(AuditAction.TICKET_UPDATE, TICKET_ID, () -> "saved");
+
+        verify(recorder, never()).recordAudited(any(), any());
+    }
+
+    @Test
+    void run_valueInsideAFieldGainedAnEmptyKey_recordsNothing() {
+        ticketIdKnown();
+        runsTheWork();
+        succeeds("saved");
+        updated(new Document("contact", new Document("name", "Ann")),
+                new Document("contact", new Document("name", "Ann").append("phones", List.of())));
+        noChildrenRecorded();
+
+        runner.run(AuditAction.TICKET_UPDATE, TICKET_ID, () -> "saved");
+
+        verify(recorder, never()).recordAudited(any(), any());
+    }
+
+    @Test
+    void run_valueInsideAFieldGainedAKey_recordsTheChange() {
+        ticketIdKnown();
+        runsTheWork();
+        succeeds("saved");
+        Document before = new Document("name", "Ann");
+        Document after = new Document("name", "Ann").append("phone", "555-0100");
+        updated(new Document("contact", before), new Document("contact", after));
+
+        runner.run(AuditAction.TICKET_UPDATE, TICKET_ID, () -> "saved");
+
+        assertThat(recordedEntry().getChanges()).containsExactly(Map.entry("contact", new AuditChange(before, after)));
+    }
+
+    @Test
+    void run_valueInsideAFieldLostAKey_recordsTheChange() {
+        ticketIdKnown();
+        runsTheWork();
+        succeeds("saved");
+        Document before = new Document("name", "Ann").append("phone", "555-0100");
+        Document after = new Document("name", "Ann");
+        updated(new Document("contact", before), new Document("contact", after));
+
+        runner.run(AuditAction.TICKET_UPDATE, TICKET_ID, () -> "saved");
+
+        assertThat(recordedEntry().getChanges()).containsExactly(Map.entry("contact", new AuditChange(before, after)));
+    }
+
+    @Test
+    void run_callRecordsUnchangedAndTheRecordDidNotChange_recordsTheEvent() {
+        ticketIdKnown();
+        runsTheWork();
+        succeeds("saved");
+        updated(new Document("statusKind", "OPEN"), new Document("statusKind", "OPEN"));
+        noChildrenRecorded();
+        AuditCall call = AuditCall.of(AuditAction.TICKET_UPDATE, TICKET_ID).withStoreIfUnchanged(_ -> true);
+
+        runner.run(call, () -> "saved");
+
+        assertThat(recordedEntry()).extracting(AuditEntry::getAction, AuditEntry::getChanges)
+                .containsExactly(AuditAction.TICKET_UPDATE, null);
+    }
+
+    @Test
+    void run_changesComeWithTheResult_recordsThoseChanges() {
+        runsTheWork();
+        succeeds("saved");
+
+        runner.run(settingsSaved(Map.of("enabled", new AuditChange(true, false))), () -> "saved");
+
+        assertThat(recordedEntry().getChanges()).containsExactly(Map.entry("enabled", new AuditChange(true, false)));
+    }
+
+    @Test
+    void run_changesThatComeWithTheResultAreEmpty_recordsNothing() {
+        runsTheWork();
+        succeeds("saved");
+        noChildrenRecorded();
+
+        runner.run(settingsSaved(Map.of()), () -> "saved");
+
+        verify(recorder, never()).recordAudited(any(), any());
+    }
+
+    @Test
+    void run_callOwnsCustomerAndDevice_takesThemFromTheCallNotFromTheStoredRecord() {
+        ticketIdKnown();
+        runsTheWork();
+        succeeds("saved");
+        updated(new Document("statusKind", "OPEN"), new Document("statusKind", "ARCHIVED"));
+        AuditCall call = namedByTheCall(AuditCall.of(AuditAction.TICKET_UPDATE, TICKET_ID))
+                .withIgnoresTargetOrganizationAndDevice(true);
+
+        runner.run(call, () -> "saved");
+
+        assertThat(recordedEntry())
+                .extracting(AuditEntry::getTargetName, AuditEntry::getOrganizationId, AuditEntry::getDeviceId)
+                .containsExactly("Printer offline, edited", "org-9", "device-9");
+    }
+
+    @Test
+    void run_copyAfterTheCallLacksNameCustomerAndDevice_takesThemFromTheCopyBefore() {
+        ticketIdKnown();
+        runsTheWork();
+        succeeds("saved");
+        Ticket before = ticket("Printer offline", "org-1", "device-1");
+        Ticket after = ticket(null, null, null);
+        stored(before, after);
+        writesFields(before, new Document("title", "Printer offline"));
+        writesFields(after, new Document());
+
+        runner.run(AuditAction.TICKET_UPDATE, TICKET_ID, () -> "saved");
+
+        assertThat(recordedEntry())
+                .extracting(AuditEntry::getTargetName, AuditEntry::getOrganizationId, AuditEntry::getDeviceId)
+                .containsExactly("Printer offline", "org-1", "device-1");
+    }
+
+    @Test
+    void run_workThrowsAfterClearingNameCustomerAndDevice_takesThemFromTheCopyBefore() {
+        ticketIdKnown();
+        runsTheWork();
+        stored(ticket("Printer offline", "org-1", "device-1"), ticket(null, null, null));
+        ForbiddenException refusal = refusedByTheResolver();
+
+        assertThatThrownBy(() -> runner.run(AuditAction.TICKET_UPDATE, TICKET_ID, () -> {
+            throw refusal;
+        })).isSameAs(refusal);
+
+        assertThat(recordedEntry())
+                .extracting(AuditEntry::getTargetName, AuditEntry::getOrganizationId, AuditEntry::getDeviceId)
+                .containsExactly("Printer offline", "org-1", "device-1");
+    }
+
+    private static Stream<Object> emptyValues() {
+        return Stream.of("", List.of(), new Document());
+    }
+
+    private static AuditCall settingsSaved(Map<String, AuditChange> changes) {
+        return AuditCall.of(AuditAction.NOTIFICATION_SETTINGS_UPDATE, "user-1")
+                .withCompare(false)
+                .withChangesFromResult(_ -> changes);
+    }
+
     private AuditEntry entryOfAFailedUpdate(RuntimeException failure) {
         ticketIdKnown();
         runsTheWork();
@@ -1081,7 +1346,7 @@ class AuditedMethodRunnerTest {
     }
 
     private void noChildrenRecorded() {
-        when(writer.hadChildren(any())).thenReturn(false);
+        when(writer.stopTrackingChildrenOf(any())).thenReturn(false);
     }
 
     private void ticketIdKnown() {
@@ -1174,6 +1439,10 @@ class AuditedMethodRunnerTest {
     private static AuditCall taggedTicket() {
         return AuditCall.of(AuditAction.TICKET_TAG_ADD, AuditTargetType.TICKET, TICKET_ID, Map.of())
                 .withCompare(false);
+    }
+
+    private static AuditCall refusedOncePerClient() {
+        return taggedTicket().withRepeatedRefusalKey("203.0.113.1");
     }
 
     private static AuditCall namedByTheCall(AuditCall call) {

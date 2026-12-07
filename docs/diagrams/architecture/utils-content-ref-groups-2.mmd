@@ -1,0 +1,9 @@
+flowchart TD
+    Input["Iterable Of Present Types"] --> Deduplicate["Create Set"]
+    Deduplicate --> Registered["Select Registered Types"]
+    Registered --> Sort["Sort By Ascending Order"]
+    Deduplicate --> Unknown["Select Unregistered Types"]
+    Unknown --> Preserve["Preserve Set Insertion Order"]
+    Sort --> Combine["Concatenate Registered And Unknown"]
+    Preserve --> Combine
+    Combine --> Output["Ordered Unique Type List"]

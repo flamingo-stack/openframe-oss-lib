@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant Caller
+    participant Resolver as "clickUpDropDownOption"
+    participant Field as "Field lookup"
+    participant Options as "Option configuration"
+    Caller->>Resolver: "fields, fieldId"
+    Resolver->>Field: "Find field by id"
+    Field-->>Resolver: "Field or undefined"
+    Resolver->>Resolver: "Reject null, undefined, or empty value"
+    Resolver->>Options: "Read type_config.options"
+    Options-->>Resolver: "Options or empty array"
+    Resolver->>Options: "Match value by option id"
+    Options-->>Resolver: "Match or none"
+    Resolver->>Options: "Match normalized orderindex when needed"
+    Options-->>Resolver: "Match or none"
+    Resolver-->>Caller: "Resolved id and name, or null"

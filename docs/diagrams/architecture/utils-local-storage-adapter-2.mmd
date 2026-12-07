@@ -1,0 +1,7 @@
+flowchart LR
+    Call["load, save, or clear"] --> Namespace["Evaluate namespace()"]
+    Namespace --> HasNamespace{{"Namespace available?"}}
+    HasNamespace -->|"Yes"| Combined["namespace.key"]
+    HasNamespace -->|"No"| Base["key"]
+    Combined --> StorageOp["Use resolved key"]
+    Base --> StorageOp

@@ -1,0 +1,10 @@
+flowchart TD
+    Request["User list request"] --> Parse["Parse cursor"]
+    Parse --> Direction{"Forward or backward?"}
+    Direction -->|"Forward"| ForwardCriteria["email greater than cursor or same email with greater id"]
+    Direction -->|"Backward"| BackwardCriteria["email less than cursor or same email with lesser id"]
+    ForwardCriteria --> Ascending["Fetch ascending by email and id"]
+    BackwardCriteria --> Descending["Fetch descending by email and id"]
+    Ascending --> Page["Return limited page"]
+    Descending --> Reverse["Caller reverses page for display"]
+    Reverse --> Page

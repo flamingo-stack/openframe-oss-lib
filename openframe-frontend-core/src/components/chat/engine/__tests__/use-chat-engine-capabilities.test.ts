@@ -275,6 +275,65 @@ describe('useChatEngine: sending', () => {
     expect(JSON.stringify(result.current.messages)).toContain('Could not send.');
   });
 
+  describe('a send the server refused before storing it (`sendRefused`)', () => {
+    const refusal = new Error('Files do not fit the remaining chat context');
+    const sendRefused = (error: unknown) => error === refusal;
+
+    it('leaves nothing in the thread and frees the composer; a failure it does not name keeps its row', async () => {
+      const publish = vi.fn().mockRejectedValueOnce(refusal).mockRejectedValueOnce(new Error('offline'));
+      const { result } = setup({
+        dialogId: 'd1',
+        sendRefused,
+        sendFailureText: () => 'Could not send.',
+        transport: { publish },
+      });
+      await waitFor(() => expect(result.current.messages).toHaveLength(1));
+      const onSendFailed = vi.fn();
+      const file = { id: 'att_1', name: 'big.pdf', mediaType: 'application/pdf' };
+      await act(async () => {
+        expect(await result.current.sendMessage('read this', { openframeAttachments: [file], onSendFailed })).toBe(
+          false,
+        );
+      });
+      expect(onSendFailed).toHaveBeenCalledWith(refusal);
+      expect(texts(result.current.messages)).toEqual([['assistant', 'hello']]);
+      expect(result.current.streamingPhase).toBe('idle');
+      expect(JSON.stringify(result.current.messages)).not.toContain('data-error');
+
+      await act(async () => {
+        expect(await result.current.sendMessage('again')).toBe(false);
+      });
+      expect(texts(result.current.messages).slice(0, 2)).toEqual([
+        ['assistant', 'hello'],
+        ['user', 'again'],
+      ]);
+      expect(JSON.stringify(result.current.messages)).toContain('Could not send.');
+    });
+
+    it('leaves the dialog a first send created empty', async () => {
+      const createDialog = vi.fn(() => Promise.resolve({ dialogId: 'new1' }));
+      const publish = vi.fn(() => Promise.reject(refusal));
+      const { result } = setup({ sendRefused, history: { createDialog }, transport: { publish } });
+      await act(async () => {
+        expect(await result.current.sendMessage('first')).toBe(false);
+      });
+      expect(result.current.activeDialogId).toBe('new1');
+      expect(result.current.messages).toEqual([]);
+      expect(result.current.streamingPhase).toBe('idle');
+    });
+
+    it('leaves the dialog a launcher started with a prompt empty', async () => {
+      const createDialog = vi.fn(() => Promise.resolve({ dialogId: 'prompted' }));
+      const publish = vi.fn(() => Promise.reject(refusal));
+      const { result } = setup({ sendRefused, history: { createDialog }, transport: { publish } });
+      await act(async () => {
+        await result.current.startNewDialog({ prompt: 'check disk space' });
+      });
+      expect(result.current.activeDialogId).toBe('prompted');
+      expect(result.current.messages).toEqual([]);
+    });
+  });
+
   it('a send over a pending escalation offer cancels it', async () => {
     const { result, tail } = setup({ dialogId: 'd1', sendSupersedesPending: true });
     await waitFor(() => expect(tail.current?.fromSeq).toBe(7));

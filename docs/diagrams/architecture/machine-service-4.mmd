@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Caller as "Update Logic"
+    participant Catalog as "MachineFields"
+    participant Descriptor as "MachineField"
+    participant Machine as "Machine document"
+
+    Caller->>Catalog: Select field descriptor
+    Catalog-->>Caller: Path and typed setter
+    Caller->>Descriptor: Apply value through setter
+    Descriptor->>Machine: Invoke Machine setter
+    Machine-->>Caller: Updated in-memory document
+    Caller->>Caller: Persist through repository layer

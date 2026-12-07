@@ -1,0 +1,7 @@
+flowchart LR
+    Client["API Client"] --> ApiLayer["API Controllers or Data Fetchers"]
+    ApiLayer --> Validation["Jakarta Bean Validation"]
+    Validation --> KnowledgeDto["Api Dto Knowledgebase"]
+    KnowledgeDto --> Service["Knowledge-Base Application Services"]
+    Service --> DataLayer["Knowledge-Base Data and Repository Layer"]
+    Service --> Related["Organizations, Devices, Tickets, Tags"]

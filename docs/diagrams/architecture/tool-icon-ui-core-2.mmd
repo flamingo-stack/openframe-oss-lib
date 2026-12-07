@@ -1,0 +1,21 @@
+flowchart TD
+    ToolType["Tool Type"] --> ToolIcon["Tool Icon"]
+    ToolIcon --> IconResolver["Named Icon Resolver"]
+    IconResolver --> IconSet["Generated Icon Set"]
+
+    MenuTrigger["Menu Trigger"] --> ActionsDropdown["Actions Menu Dropdown"]
+    ActionsDropdown --> ActionsMenu["Actions Menu"]
+    ActionsMenu --> MenuRows["Grouped Menu Rows"]
+    MenuRows --> Links["Links And Actions"]
+    MenuRows --> Submenus["Submenus And Mobile Drill Down"]
+
+    FormHost["Form Host"] --> Autocomplete["Autocomplete"]
+    FormHost --> AdminDrawer["Admin Form Drawer"]
+    FormHost --> ColorPicker["Color Preset And Picker"]
+    FormHost --> Assignment["Assignee Dropdown"]
+
+    LoadingScope["Loading Scope"] --> LoadingForms["Component-Owned Skeletons"]
+    LoadingForms --> Autocomplete
+    LoadingForms --> AdminDrawer
+    LoadingForms --> Cards["Cards And Lists"]
+    LoadingForms --> Pagination["Cursor Pagination"]

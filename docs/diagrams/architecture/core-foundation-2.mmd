@@ -1,0 +1,9 @@
+flowchart TD
+    Header["Client Identity Header"] --> Parse["ClientIdentityParser"]
+    Parse --> Identity["Client Kind and Versions"]
+    Identity --> Compare["BundleVersions"]
+    Compare --> Decision{{"Known Version Below Minimum?"}}
+    Decision -->|"yes"| Gate["Apply Compatibility Policy"]
+    Decision -->|"no or unknown"| Allow["Do Not Block on Version"]
+    Origin["Application Origin"] --> Origins["AppOrigins"]
+    Origins --> Kind["Recognized Client Kind"]

@@ -32,6 +32,7 @@ class DeviceOsStateParserTest {
 
     private static final String TENANT_ID = "tenant-1";
     private static final String MACHINE_ID = "machine-1";
+    private static final String ORGANIZATION_ID = "org-1";
     private static final Instant RECEIVED_AT = Instant.parse("2026-11-20T09:14:03.120Z");
     private static final Instant REPORTED_AT = Instant.parse("2026-11-20T09:14:02.481293Z");
     private static final Instant LAST_SCAN_AT = Instant.parse("2026-11-20T08:44:00Z");
@@ -80,6 +81,7 @@ class DeviceOsStateParserTest {
         DeviceOsState expected = DeviceOsState.builder()
                 .tenantId(TENANT_ID)
                 .machineId(MACHINE_ID)
+                .organizationId(ORGANIZATION_ID)
                 .platform(OsPlatform.WINDOWS)
                 .osVersion("11 24H2")
                 .osBuild("26100.4061")
@@ -117,6 +119,7 @@ class DeviceOsStateParserTest {
         DeviceOsState expected = DeviceOsState.builder()
                 .tenantId(TENANT_ID)
                 .machineId(MACHINE_ID)
+                .organizationId(ORGANIZATION_ID)
                 .platform(OsPlatform.MACOS)
                 .receivedAt(RECEIVED_AT)
                 .build();
@@ -227,6 +230,7 @@ class DeviceOsStateParserTest {
         return ReportingDevice.builder()
                 .tenantId(TENANT_ID)
                 .machineId(MACHINE_ID)
+                .organizationId(ORGANIZATION_ID)
                 .platform(platform)
                 .receivedAt(RECEIVED_AT)
                 .build();

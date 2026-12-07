@@ -1,9 +1,12 @@
 package com.openframe.api.service.rmm.osupdate;
 
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsStateResponse;
 import com.openframe.api.exception.DeviceNotFoundException;
 import com.openframe.api.mapper.DeviceOsResponseMapper;
 import com.openframe.api.service.device.DeviceService;
+import com.openframe.api.service.rmm.osupdate.release.WindowsRelease;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsUpdateManageability;
 import com.openframe.data.document.rmm.osupdate.OsUpdateManageabilityState;
@@ -19,12 +22,15 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -38,6 +44,7 @@ class DeviceOsStateServiceTest {
 
     @Mock private DeviceOsStateRepository deviceOsStateRepository;
     @Mock private DeviceService deviceService;
+    @Mock private OsVersionService osVersionService;
     @Mock private DeviceOsResponseMapper deviceOsResponseMapper;
     @Mock private TenantIdProvider tenantIdProvider;
 
@@ -57,6 +64,7 @@ class DeviceOsStateServiceTest {
 
         // verifications
         assertThat(found).isSameAs(response);
+        verifyNoInteractions(osVersionService);
     }
 
     @Test
@@ -89,6 +97,41 @@ class DeviceOsStateServiceTest {
     }
 
     @Test
+    void findEndOfSupportAt_windowsState_endOfSupportOfTheReleaseOfItsVersionAndProduct() {
+        // setup
+        DeviceOsStateResponse response = DeviceOsStateResponse.builder()
+                .platform(OsPlatform.WINDOWS).osVersion("11 24H2").osProductName("Windows 11 Pro").build();
+        WindowsRelease windowsRelease = WindowsRelease.builder().cycle("11-24h2-w").build();
+        LocalDate endOfSupportAt = LocalDate.parse("2026-10-13");
+        when(osVersionService.findWindowsRelease(OsPlatform.WINDOWS, "11 24H2", "Windows 11 Pro"))
+                .thenReturn(windowsRelease);
+        when(deviceOsResponseMapper.toEndOfSupportAt(windowsRelease)).thenReturn(endOfSupportAt);
+
+        // execution
+        LocalDate found = deviceOsStateService.findEndOfSupportAt(response);
+
+        // verifications
+        assertThat(found).isEqualTo(endOfSupportAt);
+    }
+
+    @Test
+    void findSupportEnded_windowsState_ruleOfTheMapperOnTheReleaseOfItsVersionAndProduct() {
+        // setup
+        DeviceOsStateResponse response = DeviceOsStateResponse.builder()
+                .platform(OsPlatform.WINDOWS).osVersion("11 24H2").osProductName("Windows 11 Pro").build();
+        WindowsRelease windowsRelease = WindowsRelease.builder().cycle("11-24h2-w").build();
+        when(osVersionService.findWindowsRelease(OsPlatform.WINDOWS, "11 24H2", "Windows 11 Pro"))
+                .thenReturn(windowsRelease);
+        when(deviceOsResponseMapper.toSupportEnded(eq(windowsRelease), any(LocalDate.class))).thenReturn(true);
+
+        // execution
+        Boolean supportEnded = deviceOsStateService.findSupportEnded(response);
+
+        // verifications
+        assertThat(supportEnded).isTrue();
+    }
+
+    @Test
     void isNotManageable_deviceReportedNotManageable_true() {
         // setup
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
@@ -117,21 +160,6 @@ class DeviceOsStateServiceTest {
         assertThat(notManageable).isFalse();
     }
 
-    @Test
-    void listNotManageableMachineIds_statesInThatState_theirMachineIds() {
-        // setup
-        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
-        when(deviceOsStateRepository.findByTenantIdAndManageabilityState(
-                TENANT_ID, OsUpdateManageabilityState.NOT_MANAGEABLE))
-                .thenReturn(List.of(DeviceOsState.builder().machineId("machine-9").build()));
-
-        // execution
-        List<String> machineIds = deviceOsStateService.listNotManageableMachineIds();
-
-        // verifications
-        assertThat(machineIds).containsExactly("machine-9");
-    }
-
     private static Stream<Arguments> statesNotKnownToBeNotManageable() {
         DeviceOsState withoutManageability = DeviceOsState.builder().tenantId(TENANT_ID).machineId(MACHINE_ID).build();
         return Stream.of(
@@ -147,5 +175,53 @@ class DeviceOsStateServiceTest {
                 .reasons(List.of())
                 .build();
         return DeviceOsState.builder().tenantId(TENANT_ID).machineId(MACHINE_ID).manageability(manageability).build();
+    }
+
+    @Test
+    void listDeviceOsStates_machines_theirStatesOfTheCallersTenant() {
+        // setup
+        List<String> machineIds = List.of("machine-1", "machine-2");
+        List<DeviceOsState> states = List.of(DeviceOsState.builder().machineId("machine-1").build());
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        when(deviceOsStateRepository.findByTenantIdAndMachineIdIn(TENANT_ID, machineIds)).thenReturn(states);
+
+        // execution
+        List<DeviceOsState> deviceOsStates = deviceOsStateService.listDeviceOsStates(machineIds);
+
+        // verifications
+        assertThat(deviceOsStates).isEqualTo(states);
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    void countNotManageableDevices_everyOrganization_countOfThePlatformInTheTenant(List<String> organizationIds) {
+        // setup
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        when(deviceOsStateRepository.countByTenantIdAndPlatformAndManageabilityState(
+                TENANT_ID, OsPlatform.WINDOWS, OsUpdateManageabilityState.NOT_MANAGEABLE)).thenReturn(4L);
+
+        // execution
+        long notManageableDeviceCount =
+                deviceOsStateService.countNotManageableDevices(OsPlatform.WINDOWS, organizationIds);
+
+        // verifications
+        assertThat(notManageableDeviceCount).isEqualTo(4L);
+    }
+
+    @Test
+    void countNotManageableDevices_someOrganizations_countOfTheirDevicesOnly() {
+        // setup
+        List<String> organizationIds = List.of("org-1", "org-2");
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        when(deviceOsStateRepository.countByTenantIdAndPlatformAndManageabilityStateAndOrganizationIdIn(
+                TENANT_ID, OsPlatform.WINDOWS, OsUpdateManageabilityState.NOT_MANAGEABLE, organizationIds))
+                .thenReturn(1L);
+
+        // execution
+        long notManageableDeviceCount =
+                deviceOsStateService.countNotManageableDevices(OsPlatform.WINDOWS, organizationIds);
+
+        // verifications
+        assertThat(notManageableDeviceCount).isEqualTo(1L);
     }
 }

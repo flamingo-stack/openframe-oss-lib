@@ -2,24 +2,24 @@ package com.openframe.api.service.rmm.osupdate;
 
 import com.openframe.api.dto.GenericQueryResult;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateHistoryEntryResponse;
-import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceResponse;
 import com.openframe.api.dto.shared.CursorCodec;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.mapper.DeviceOsResponseMapper;
-import com.openframe.api.mapper.OsUpdateResponseMapper;
 import com.openframe.api.service.device.DeviceService;
 import com.openframe.api.service.shared.CursorPageAssembler;
 import com.openframe.data.document.rmm.osupdate.DeviceOsUpdateHistoryEntry;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsUpdateHistoryRepository;
-import com.openframe.data.repository.rmm.osupdate.InstalledOsUpdateDevice;
-import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceCount;
 import com.openframe.data.service.TenantIdProvider;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
+// Reads the install history of a device: every install attempt it reported, kept for the retention.
 // WARNING: client-core has a DeviceOsUpdateHistoryService bean too; the name keeps both in one context
 @Service("apiDeviceOsUpdateHistoryService")
 @ConditionalOnProperty(name = "openframe.rmm.os-update.enabled", havingValue = "true")
@@ -30,7 +30,6 @@ public class DeviceOsUpdateHistoryService {
     private final DeviceService deviceService;
     private final CursorPageAssembler cursorPageAssembler;
     private final DeviceOsResponseMapper deviceOsResponseMapper;
-    private final OsUpdateResponseMapper osUpdateResponseMapper;
     private final TenantIdProvider tenantIdProvider;
 
     public GenericQueryResult<DeviceOsUpdateHistoryEntryResponse> listUpdateHistory(
@@ -44,38 +43,23 @@ public class DeviceOsUpdateHistoryService {
                 DeviceOsUpdateHistoryEntryResponse::getCursor);
     }
 
-    // A device that installed an update more than once is counted once. scopeMachineIds null = every device.
-    public List<OsUpdateDeviceCount> countInstalledDevicesByIdentifier(List<String> identifiers,
-                                                                       List<String> scopeMachineIds) {
-        String tenantId = tenantIdProvider.getTenantId();
-        return scopeMachineIds == null
-                ? deviceOsUpdateHistoryRepository.countInstalledDevicesByIdentifier(tenantId, identifiers)
-                : deviceOsUpdateHistoryRepository.countInstalledDevicesByIdentifierOnMachines(
-                        tenantId, identifiers, scopeMachineIds);
-    }
-
-    public List<String> listInstalledIdentifiers(List<String> machineIds) {
-        return deviceOsUpdateHistoryRepository.findInstalledIdentifiersOnMachines(
-                tenantIdProvider.getTenantId(), machineIds);
-    }
-
-    // One row per device: its latest successful install. scopeMachineIds null = every device.
-    public List<OsUpdateDeviceResponse> listOsUpdateDevices(String identifier, List<String> scopeMachineIds,
-                                                            String cursor, int limit) {
-        List<InstalledOsUpdateDevice> installedDevices = deviceOsUpdateHistoryRepository.findInstalledDevicePage(
-                tenantIdProvider.getTenantId(), identifier, scopeMachineIds, cursor, limit);
-        return installedDevices.stream()
-                .map(this::toOsUpdateDeviceResponse)
-                .toList();
+    // The name of each update as the latest entry of the device's history gives it. An update the history does
+    // not name is absent.
+    public Map<String, String> findTitlesByIdentifier(String machineId, Collection<String> identifiers) {
+        if (identifiers.isEmpty()) {
+            return Map.of();
+        }
+        List<DeviceOsUpdateHistoryEntry> latestFirstEntries = deviceOsUpdateHistoryRepository
+                .findByTenantIdAndMachineIdAndIdentifierInOrderByInstalledAtDesc(
+                        tenantIdProvider.getTenantId(), machineId, identifiers);
+        return latestFirstEntries.stream()
+                .filter(historyEntry -> historyEntry.getTitle() != null)
+                .collect(Collectors.toMap(DeviceOsUpdateHistoryEntry::getIdentifier,
+                        DeviceOsUpdateHistoryEntry::getTitle, (latestTitle, earlierTitle) -> latestTitle));
     }
 
     private DeviceOsUpdateHistoryEntryResponse toResponse(DeviceOsUpdateHistoryEntry historyEntry) {
         String rawCursor = deviceOsUpdateHistoryRepository.encodeCursor(historyEntry);
         return deviceOsResponseMapper.toResponse(historyEntry, CursorCodec.encode(rawCursor));
-    }
-
-    private OsUpdateDeviceResponse toOsUpdateDeviceResponse(InstalledOsUpdateDevice installedDevice) {
-        String rawCursor = deviceOsUpdateHistoryRepository.encodeInstalledDeviceCursor(installedDevice);
-        return osUpdateResponseMapper.toInstalledDeviceResponse(installedDevice, CursorCodec.encode(rawCursor));
     }
 }

@@ -1,0 +1,7 @@
+flowchart LR
+    PostContent["Blog post content"] --> Options["SEOAnalysisOptions"]
+    Options --> Analyzer["SEO analysis process"]
+    Analyzer --> Result["SEOAnalysisResult"]
+    Result --> Review["Editorial review"]
+    Result --> Stored["BlogSEOAnalytics"]
+    Stored --> Dashboard["SEO dashboard"]

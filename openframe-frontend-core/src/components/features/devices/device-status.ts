@@ -50,10 +50,10 @@ export function getDeviceLifecycleConfig(status: string | null | undefined): Dev
       return { label: 'PENDING', variant: 'warning', icon: DotsLoaderIcon };
     case 'PENDING_DELETION':
       return { label: 'PENDING DELETION', variant: 'error', icon: TrashClockIcon };
+    // The legacy ARCHIVED is a device deleted before the delete/archive rework.
     case 'DELETED':
-      return { label: 'DELETED', variant: 'grey', icon: TrashIcon };
     case 'ARCHIVED':
-      return { label: 'ARCHIVED', variant: 'grey' };
+      return { label: 'DELETED', variant: 'grey', icon: TrashIcon };
     case 'INACTIVE':
     case 'IDLE':
       return { label: 'INACTIVE', variant: 'grey' };
@@ -141,13 +141,8 @@ export function getDeviceStatusConfig(status: string | null | undefined): Device
         variant: 'error',
         cardStatus: 'error',
       };
-    case 'ARCHIVED':
-      return {
-        label: 'ARCHIVED',
-        variant: 'grey',
-        cardStatus: 'inactive',
-      };
     case 'DELETED':
+    case 'ARCHIVED':
       return {
         label: 'DELETED',
         variant: 'error',
@@ -181,9 +176,9 @@ export function getLegacyDeviceStatusConfig(
 }
 
 /**
- * The tag a device list draws for a row: OUTDATED when the server flags the device's client
- * (`clientOutdated`), otherwise the device's status. The outdated client is what the user has to
- * act on, so it takes the place of the status rather than sitting beside it.
+ * OUTDATED when the server flags the device's client (`clientOutdated`), otherwise the device's status.
+ * @deprecated No list draws its tag from this anymore. Use `deviceLifecycleTagProps` (OUTDATED replaces the tag in
+ * the legacy display only) and, in the lifecycle display, `DeviceOutdatedIcon` beside the lifecycle tag.
  */
 export function getDeviceRowStatusConfig(device: Pick<DeviceRow, 'status' | 'clientOutdated'>): DeviceStatusConfig {
   return device.clientOutdated === true ? OUTDATED_STATUS_CONFIG : getDeviceStatusConfig(device.status);

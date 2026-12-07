@@ -108,6 +108,20 @@ class DeviceOsUpdatesReadIT extends BaseMongoIntegrationTest {
             }
             """;
 
+    private static final String DEVICE_UPDATES = """
+            query($machineId: String!) {
+              deviceOsUpdates(machineId: $machineId) {
+                identifier title status pendingSince installedAt lastInstallFailedAt lastInstallErrorCode
+                osUpdate { identifier displayName }
+              }
+            }
+            """;
+    private static final String SUPPORT = """
+            query($machineId: String!) {
+              deviceOsState(machineId: $machineId) { osVersion endOfSupportAt supportEnded }
+            }
+            """;
+
     @Autowired
     private DgsQueryExecutor queryExecutor;
 
@@ -124,6 +138,7 @@ class DeviceOsUpdatesReadIT extends BaseMongoIntegrationTest {
         stateCollection().deleteMany(ownMachines);
         pendingCollection().deleteMany(ownMachines);
         historyCollection().deleteMany(ownMachines);
+        onDeviceCollection().deleteMany(ownMachines);
         osUpdateCollection().deleteMany(Filters.regex("identifier", "^" + OWN_UPDATES));
     }
 
@@ -586,6 +601,114 @@ class DeviceOsUpdatesReadIT extends BaseMongoIntegrationTest {
     }
 
     @Test
+    void deviceUpdates_pendingFirstThenInstalledNewestFirst_eachWithItsUpdateOrTheTitleOfItsHistory() {
+        // setup
+        String namelessInTheTenant = OWN_UPDATES + "0000aaaa-1111-2222-3333-444455556666:7";
+        saveReportedDevice(windowsState(MACHINE_ID));
+        saveOsUpdate(windowsOsUpdate(TENANT_ID));
+        saveOsUpdate(osUpdate(TENANT_ID, "WINDOWS", namelessInTheTenant, null));
+        saveOnDevice(onDeviceRow(MACHINE_ID, WINDOWS_INSTALLED, "INSTALLED")
+                .append("installedAt", date(EARLIER_INSTALL)));
+        saveOnDevice(onDeviceRow(MACHINE_ID, namelessInTheTenant, "INSTALLED")
+                .append("installedAt", date(LATER_INSTALL)));
+        saveOnDevice(onDeviceRow(MACHINE_ID, WINDOWS_PENDING, "FAILED")
+                .append("pendingSince", date(EARLIER_REPORT))
+                .append("lastInstallFailedAt", date(RECEIVED))
+                .append("lastInstallErrorCode", "0x80240017"));
+        saveHistory(historyEntry(MACHINE_ID, TENANT_ID, WINDOWS_INSTALLED, EARLIER_INSTALL, "INSTALL", "SUCCEEDED")
+                .append("title", WINDOWS_INSTALLED_TITLE));
+        saveHistory(historyEntry(MACHINE_ID, TENANT_ID, namelessInTheTenant, LATER_INSTALL, "INSTALL", "SUCCEEDED")
+                .append("title", "Security Intelligence Update (KB2267602)"));
+
+        // execution
+        List<Map<String, Object>> deviceUpdates = deviceUpdates(MACHINE_ID);
+
+        // verifications
+        assertThat(deviceUpdates)
+                .extracting(update -> update.get("identifier"), update -> update.get("title"),
+                        update -> update.get("status"), update -> update.get("pendingSince"),
+                        update -> update.get("installedAt"), update -> update.get("lastInstallFailedAt"),
+                        update -> update.get("lastInstallErrorCode"))
+                .containsExactly(
+                        tuple(WINDOWS_PENDING, WINDOWS_PENDING_NAME, "FAILED", EARLIER_REPORT, null, RECEIVED,
+                                "0x80240017"),
+                        tuple(namelessInTheTenant, "Security Intelligence Update (KB2267602)", "INSTALLED", null,
+                                LATER_INSTALL, null, null),
+                        tuple(WINDOWS_INSTALLED, WINDOWS_INSTALLED_TITLE, "INSTALLED", null, EARLIER_INSTALL, null,
+                                null));
+        assertThat(deviceUpdates).extracting(update -> map(update.get("osUpdate")))
+                .extracting(osUpdate -> osUpdate == null ? null : osUpdate.get("identifier"))
+                .containsExactly(WINDOWS_PENDING, namelessInTheTenant, null);
+    }
+
+    @Test
+    void deviceUpdates_deviceThatIsNotManageable_onlyItsInstalledUpdates() {
+        // setup
+        saveReportedDevice(windowsState(MACHINE_ID).append("manageability", notManageable()));
+        saveOnDevice(onDeviceRow(MACHINE_ID, WINDOWS_PENDING, "NOT_INSTALLED")
+                .append("pendingSince", date(EARLIER_REPORT)));
+        saveOnDevice(onDeviceRow(MACHINE_ID, WINDOWS_INSTALLED, "INSTALLED")
+                .append("installedAt", date(EARLIER_INSTALL)));
+
+        // execution
+        List<Map<String, Object>> deviceUpdates = deviceUpdates(MACHINE_ID);
+
+        // verifications
+        assertThat(deviceUpdates).extracting(update -> update.get("identifier")).containsExactly(WINDOWS_INSTALLED);
+    }
+
+    @Test
+    void deviceUpdates_ofTwoDevicesAndOfAnotherTenant_onlyTheRowsOfTheDeviceAsked() {
+        // setup
+        saveReportedDevice(windowsState(MACHINE_ID));
+        saveReportedDevice(windowsState(SECOND_MACHINE_ID));
+        saveOnDevice(onDeviceRow(MACHINE_ID, WINDOWS_INSTALLED, "INSTALLED")
+                .append("installedAt", date(EARLIER_INSTALL)));
+        saveOnDevice(onDeviceRow(SECOND_MACHINE_ID, WINDOWS_PENDING, "NOT_INSTALLED")
+                .append("pendingSince", date(EARLIER_REPORT)));
+        saveOnDevice(onDeviceRow(MACHINE_ID, WINDOWS_PENDING, "NOT_INSTALLED")
+                .append("tenantId", OTHER_TENANT_ID)
+                .append("pendingSince", date(EARLIER_REPORT)));
+
+        // execution
+        List<Map<String, Object>> deviceUpdates = deviceUpdates(MACHINE_ID);
+        List<Map<String, Object>> deviceUpdatesOfTheSecond = deviceUpdates(SECOND_MACHINE_ID);
+
+        // verifications
+        assertThat(deviceUpdates).extracting(update -> update.get("identifier")).containsExactly(WINDOWS_INSTALLED);
+        assertThat(deviceUpdatesOfTheSecond).extracting(update -> update.get("identifier"))
+                .containsExactly(WINDOWS_PENDING);
+    }
+
+    @Test
+    void deviceUpdates_deviceWithoutUpdatesAndUnknownMachineId_emptyListAndDeviceNotFound() {
+        // setup
+        saveMachine(machine(MACHINE_ID, TENANT_ID));
+
+        // execution
+        List<Map<String, Object>> deviceUpdates = deviceUpdates(MACHINE_ID);
+        ExecutionResult unknown = queryExecutor.execute(DEVICE_UPDATES, Map.of("machineId", UNKNOWN_MACHINE_ID));
+
+        // verifications
+        assertThat(deviceUpdates).isEmpty();
+        assertDeviceNotFound(unknown);
+    }
+
+    @Test
+    void state_supportAskedWhileTheReferenceIsOff_bothNullBesideTheStoredState() {
+        // setup
+        saveReportedDevice(windowsState(MACHINE_ID));
+
+        // execution
+        Map<String, Object> state = map(data(SUPPORT, Map.of("machineId", MACHINE_ID)).get("deviceOsState"));
+
+        // verifications
+        assertThat(state).containsEntry("osVersion", "11 24H2")
+                .containsEntry("endOfSupportAt", null)
+                .containsEntry("supportEnded", null);
+    }
+
+    @Test
     void unknownMachineId_allThreeReadsAnswerDeviceNotFound() {
         // setup
         saveReportedDevice(windowsState(MACHINE_ID));
@@ -656,6 +779,11 @@ class DeviceOsUpdatesReadIT extends BaseMongoIntegrationTest {
     private List<Map<String, Object>> pending(String machineId) {
         Map<String, Object> data = data(PENDING, Map.of("machineId", machineId));
         return list(data.get("deviceOsPendingUpdates"));
+    }
+
+    private List<Map<String, Object>> deviceUpdates(String machineId) {
+        Map<String, Object> data = data(DEVICE_UPDATES, Map.of("machineId", machineId));
+        return list(data.get("deviceOsUpdates"));
     }
 
     private HistoryPage history(String machineId, Integer first, String after) {
@@ -804,6 +932,15 @@ class DeviceOsUpdatesReadIT extends BaseMongoIntegrationTest {
                 .append("browseOnly", false);
     }
 
+    // the document of os_update_devices the ingest derives for one update of a Windows device
+    private static Document onDeviceRow(String machineId, String identifier, String status) {
+        return new Document("tenantId", TENANT_ID)
+                .append("machineId", machineId)
+                .append("platform", "WINDOWS")
+                .append("identifier", identifier)
+                .append("status", status);
+    }
+
     private static Document historyEntry(String machineId, String tenantId, String identifier, String installedAt,
                                          String operation, String result) {
         return new Document("tenantId", tenantId)
@@ -866,6 +1003,10 @@ class DeviceOsUpdatesReadIT extends BaseMongoIntegrationTest {
         historyCollection().insertOne(historyEntry);
     }
 
+    private void saveOnDevice(Document onDeviceRow) {
+        onDeviceCollection().insertOne(onDeviceRow);
+    }
+
     private MongoCollection<Document> machines() {
         return mongoTemplate.getCollection("machines");
     }
@@ -884,5 +1025,9 @@ class DeviceOsUpdatesReadIT extends BaseMongoIntegrationTest {
 
     private MongoCollection<Document> historyCollection() {
         return mongoTemplate.getCollection("device_os_update_history");
+    }
+
+    private MongoCollection<Document> onDeviceCollection() {
+        return mongoTemplate.getCollection("os_update_devices");
     }
 }

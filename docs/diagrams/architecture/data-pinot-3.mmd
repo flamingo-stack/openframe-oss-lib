@@ -1,0 +1,19 @@
+sequenceDiagram
+    participant Caller as "Application Service"
+    participant Repo as "Pinot Repository"
+    participant Builder as "PinotQueryBuilder"
+    participant Base as "AbstractPinotRepository"
+    participant Broker as "Pinot Broker"
+
+    Caller->>Repo: Request filtered devices or logs
+    Repo->>Builder: Add tenant, filters, sort, and limit
+    Builder-->>Repo: Build Pinot SQL
+    Repo->>Base: Execute query and provide row mapper
+    Base->>Broker: Execute SQL
+    Broker-->>Base: Return ResultSetGroup
+    Base->>Base: Select first result set and map rows
+    Base-->>Repo: Return projections or counts
+    Repo-->>Caller: Return domain result
+    Broker-->>Base: Query failure
+    Base-->>Repo: Raise PinotQueryException
+    Repo-->>Caller: Propagate normalized query error

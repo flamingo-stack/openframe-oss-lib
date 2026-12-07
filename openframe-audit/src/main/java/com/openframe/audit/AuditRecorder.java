@@ -34,6 +34,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 import static com.openframe.core.constants.HttpHeaders.X_API_KEY_ID;
@@ -48,6 +49,7 @@ import static com.openframe.data.model.audit.AuditConstants.SESSION_CLAIM;
 public class AuditRecorder {
 
     private static final ThreadLocal<AuditContext> DECLARED_CONTEXT = new ThreadLocal<>();
+    private static final ThreadLocal<String> SYSTEM_JOB_KEY = new ThreadLocal<>();
     private static final int CACHE_MAX_ENTRIES = 10_000;
 
     private final ApiKeyRepository apiKeyRepository;
@@ -83,6 +85,11 @@ public class AuditRecorder {
     public String parentEventId() {
         AuditContext declared = DECLARED_CONTEXT.get();
         return declared == null ? null : declared.parentEventId();
+    }
+
+    public String rootEventId() {
+        AuditContext declared = DECLARED_CONTEXT.get();
+        return declared == null ? null : declared.rootEventId();
     }
 
     public AuditRequestInfo requestInfo() {
@@ -145,17 +152,48 @@ public class AuditRecorder {
         if (context == null) {
             return work.run();
         }
+        try (AuditScope _ = declare(context)) {
+            return work.run();
+        }
+    }
+
+    private AuditScope declare(AuditContext context) {
         AuditContext outer = DECLARED_CONTEXT.get();
         DECLARED_CONTEXT.set(context);
+        return () -> {
+            if (outer == null) {
+                DECLARED_CONTEXT.remove();
+                return;
+            }
+            DECLARED_CONTEXT.set(outer);
+        };
+    }
+
+    public AuditScope declareParent(AuditContext context) {
+        String parentEventId = context.parentEventId();
+        writer.trackChildrenOf(parentEventId);
+        AuditScope declared = declare(context);
+        return () -> {
+            declared.close();
+            writer.stopTrackingChildrenOf(parentEventId);
+        };
+    }
+
+    public <R, E extends Throwable> R runAsSystemJob(String key, AuditedWork<R, E> work) throws E {
+        SYSTEM_JOB_KEY.set(key);
         try {
             return work.run();
         } finally {
-            if (outer == null) {
-                DECLARED_CONTEXT.remove();
-            } else {
-                DECLARED_CONTEXT.set(outer);
-            }
+            SYSTEM_JOB_KEY.remove();
         }
+    }
+
+    public boolean inSystemJob() {
+        return systemJobKey() != null;
+    }
+
+    String systemJobKey() {
+        return SYSTEM_JOB_KEY.get();
     }
 
     public void runInContext(AuditContext context, Runnable work) {
@@ -193,21 +231,34 @@ public class AuditRecorder {
     }
 
     public boolean recordOnce(AuditEntry entry, String key) {
+        return recordOnce(entry, key, this::context, true);
+    }
+
+    public boolean recordOnce(AuditEntry entry, String key, AuditContext context) {
+        return recordOnce(entry, key, () -> context, true);
+    }
+
+    boolean recordAuditedOnce(AuditEntry entry, String key, AuditContext context) {
+        return recordOnce(entry, key, () -> context, false);
+    }
+
+    private boolean recordOnce(AuditEntry entry, String key, Supplier<AuditContext> contextOfEntry, boolean loadTarget) {
         entry.requireOutcome();
         try {
-            AuditContext context = context();
+            AuditContext context = contextOfEntry.get();
             AuditActor actor = context.actor();
             String onceKey = String.join(":", entry.getAction().getName(), entry.getOutcome().name(), key,
                     tenantResolver.tenantFor(actor, entry.getTenantId()), actor.identity());
+            boolean parentOfStoredEvents = entry.getId() != null && writer.hasChildren(entry.getId());
             Boolean firstStored = recordedOnce.asMap().putIfAbsent(onceKey, true);
-            if (firstStored != null) {
+            if (firstStored != null && !parentOfStoredEvents) {
                 return firstStored;
             }
             boolean stored = false;
             try {
-                stored = record(entry, context);
+                stored = write(List.of(entry), () -> context, loadTarget);
             } finally {
-                if (!stored) {
+                if (!stored && firstStored == null) {
                     recordedOnce.put(onceKey, false);
                 }
             }
@@ -220,6 +271,10 @@ public class AuditRecorder {
 
     public void recordAll(List<AuditEntry> entries) {
         write(entries, this::context, true);
+    }
+
+    public void recordAllWithoutLoadingTargets(List<AuditEntry> entries) {
+        write(entries, this::context, false);
     }
 
     boolean recordAudited(AuditEntry entry, AuditContext context) {
@@ -251,19 +306,24 @@ public class AuditRecorder {
 
     public void recordUnresolvedFailure(AuditEntry entry, String key) {
         entry.requireOutcome();
-        Set<AuditOutcome> recordedOutcomes = unresolvedFailures.get(failureKey(entry.getAction(), key),
+        storeUnresolvedFailureOnce(entry.getAction(), entry.getOutcome(), key, () -> record(entry));
+    }
+
+    boolean storeUnresolvedFailureOnce(AuditAction action, AuditOutcome outcome, String key, BooleanSupplier store) {
+        Set<AuditOutcome> recordedOutcomes = unresolvedFailures.get(failureKey(action, key),
                 _ -> ConcurrentHashMap.newKeySet());
-        if (!recordedOutcomes.add(entry.getOutcome())) {
-            return;
+        if (!recordedOutcomes.add(outcome)) {
+            return false;
         }
         boolean stored = false;
         try {
-            stored = record(entry);
+            stored = store.getAsBoolean();
         } finally {
             if (!stored) {
-                recordedOutcomes.remove(entry.getOutcome());
+                recordedOutcomes.remove(outcome);
             }
         }
+        return stored;
     }
 
     public void recordUnresolvedFailure(AuditEntry.AuditEntryBuilder entry, Throwable failure, String key) {

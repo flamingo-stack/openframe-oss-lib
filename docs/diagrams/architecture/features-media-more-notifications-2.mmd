@@ -1,0 +1,14 @@
+flowchart TD
+    Pick["Picker or Drop Event"] --> Validate["Validate Media Kind"]
+    Validate -->|"Unsupported"| Notice["Add Unsupported Notice"]
+    Validate -->|"Accepted"| Key["Build Content Key"]
+    Key --> Duplicate{{"Duplicate Content or Existing Name?"}}
+    Duplicate -->|"Yes"| Skip["Skip and Report Duplicate"]
+    Duplicate -->|"No"| Queue["Queue File"]
+    Queue --> Upload["Upload One File"]
+    Upload -->|"URL Returned"| Append["Notify Host and Append"]
+    Upload -->|"Empty or Error"| Failed["Report Failed File"]
+    Append --> More{{"More Files?"}}
+    Failed --> More
+    More -->|"Yes"| Upload
+    More -->|"No"| Complete["Clear Input and Publish Notice"]

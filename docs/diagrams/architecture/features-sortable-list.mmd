@@ -1,0 +1,16 @@
+flowchart LR
+    Consumer["Consumer renders rows and owns ordered data"] --> List["SortableList"]
+    List --> Context["List context"]
+    Context --> Hook["useSortableItem"]
+    Hook --> Handle["SortableDragHandle"]
+    Context --> Buttons["SortableMoveButtons"]
+    List --> Geometry["Slot geometry"]
+    List --> Dnd["Pragmatic drag and drop"]
+    Dnd --> Geometry
+    Geometry --> Transforms["Slot and neighbor transforms"]
+    Transforms --> List
+    Handle --> Reorder["Shared reorder"]
+    Buttons --> Reorder
+    Hook --> Reorder
+    Reorder --> Consumer
+    Reorder --> Live["Polite live announcement"]

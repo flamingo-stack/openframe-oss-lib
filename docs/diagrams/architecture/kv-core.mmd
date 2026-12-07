@@ -1,0 +1,8 @@
+flowchart LR
+    Client["OpenFrame Client"] --> Context["JetStream Context"]
+    Context --> Store["Kv Store"]
+    Store --> Stream["JetStream Stream"]
+    Stream --> Broker["NATS JetStream Server"]
+    Store --> Consumer["Ordered Consumer"]
+    Consumer --> Watchers["Watch, History, and Keys"]
+    Stream --> Entry["Entry and Operation"]

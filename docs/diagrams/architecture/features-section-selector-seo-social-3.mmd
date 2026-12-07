@@ -1,0 +1,14 @@
+flowchart TD
+    Start["Render SEO Editor"] --> TitleCheck{{"SEO title present?"}}
+    TitleCheck -->|"yes"| TitleExplicit["Use SEO title"]
+    TitleCheck -->|"no"| TitleFallback["Use source title or Untitled"]
+    DescCheck{{"SEO description present?"}} --> DescExplicit["Use SEO description"]
+    DescCheck --> DescFallback["Use source summary or No description"]
+    ImageCheck{{"OG image present?"}} --> ImageExplicit["Use OG image"]
+    ImageCheck --> ImageFallback["Use featured image or no image"]
+    TitleExplicit --> Preview["Render social preview"]
+    TitleFallback --> Preview
+    DescExplicit --> Preview
+    DescFallback --> Preview
+    ImageExplicit --> Preview
+    ImageFallback --> Preview

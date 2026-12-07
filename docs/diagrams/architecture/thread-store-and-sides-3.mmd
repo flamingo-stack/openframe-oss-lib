@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Stream as Stream
+    participant Store as Thread Store
+    participant Batch as Delta Batcher
+    participant Reducer as Reducer
+    Stream->>Store: Receive delta entry
+    Store->>Batch: Queue compatible delta
+    Stream->>Store: Receive non-delta entry
+    Store->>Batch: Flush pending delta
+    Batch->>Reducer: Apply batched delta
+    Store->>Reducer: Apply non-delta entry
+    Store->>Store: Synchronize snapshot and siblings

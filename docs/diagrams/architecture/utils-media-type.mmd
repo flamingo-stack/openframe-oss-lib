@@ -1,0 +1,8 @@
+flowchart LR
+    Consumer["Frontend Consumer"] --> MediaGuards["Media Type Guards"]
+    Consumer --> FileClassifier["File Media Classifier"]
+    Consumer --> Identity["Media Identity Helpers"]
+    MediaGuards --> Constants["MEDIA_TYPE Constants"]
+    FileClassifier --> Constants
+    FileClassifier --> Extensions["Image and Video Extension Lists"]
+    Identity --> Browser["Browser File APIs"]

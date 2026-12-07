@@ -7,10 +7,12 @@ import { Arrow01DownIcon, Arrow01UpIcon, SwitchVrIcon } from '../../icons-v2-gen
 import { TextLineSkeleton } from '../../loading/unified-skeleton';
 import { InfoHint } from '../info-hint';
 import { useDataTableContext } from './data-table';
+import type { DataTableBulkActions } from './data-table-bulk-bar';
 import { DataTableColumnFilter } from './data-table-column-filter';
 import { useDataTableLayout } from './data-table-grid';
 import { DataTableGridHeader } from './data-table-grid-header';
 import { useGridStructure } from './data-table-grid-prefs';
+import { DataTableExpandAllToggle, rowTreeOf } from './data-table-row-tree';
 import type { TailwindBreakpoint } from './types';
 import { alignJustify, BREAKPOINT_ORDER, getHideAtVisibility } from './utils';
 
@@ -53,6 +55,11 @@ export interface DataTableHeaderProps {
    * read, a layout the viewer saved). The card header does not use it.
    */
   loading?: boolean;
+  /**
+   * Grid layout: the table's bulk selection. While `count` is above zero, its bar ("N selected", the actions, Clear)
+   * takes the header row's place after the select column, at the row's height, so selecting never moves the page.
+   */
+  bulk?: DataTableBulkActions;
 }
 
 export function DataTableHeader(props: DataTableHeaderProps) {
@@ -72,6 +79,7 @@ function DataTableGridHeaderSwitch({
   sort = null,
   onSortChange,
   loading,
+  bulk,
 }: DataTableHeaderProps) {
   const table = useDataTableContext();
   const visibleColumns = table.getVisibleFlatColumns();
@@ -85,6 +93,7 @@ function DataTableGridHeaderSwitch({
       stickyHeaderOffset={stickyHeaderOffset}
       sort={sort}
       onSortChange={onSortChange}
+      bulk={bulk}
     />
   );
 }
@@ -123,8 +132,8 @@ function DataTableCardsHeader({
       )}
     >
       <div className="relative flex items-stretch gap-[var(--spacing-system-mf)] px-[var(--spacing-system-mf)]">
-        {headerGroup.headers.map(header => (
-          <HeaderCell key={header.id} header={header} sort={sort} onSortChange={onSortChange} />
+        {headerGroup.headers.map((header, index) => (
+          <HeaderCell key={header.id} header={header} sort={sort} onSortChange={onSortChange} leading={index === 0} />
         ))}
         {rightSlot && (
           <div
@@ -157,6 +166,8 @@ interface HeaderCellProps {
   header: AnyHeader;
   sort: DataTableSortState | null;
   onSortChange?: (columnId: string) => void;
+  /** The first column: it leads with Expand all / Collapse all when the table's rows open (`rowTree`). */
+  leading?: boolean;
 }
 
 type ColumnMeta = AnyHeader['column']['columnDef']['meta'];
@@ -248,7 +259,10 @@ function getCellVisibilityClasses(
  * how wide they are for exactly one frame, which is the flicker-and-jump on every
  * table's load.
  */
-function HeaderCell({ header, sort, onSortChange }: HeaderCellProps) {
+function HeaderCell({ header, sort, onSortChange, leading }: HeaderCellProps) {
+  // The table's fresh handle (`useDataTable`), not the header's own instance: a filter stored under another key is read
+  // through it, and a handle that never changes would let a compiled filter keep its first value.
+  const table = useDataTableContext();
   if (header.isPlaceholder) return null;
 
   const column = header.column;
@@ -267,6 +281,8 @@ function HeaderCell({ header, sort, onSortChange }: HeaderCellProps) {
   const filterTrigger = filter ? (
     <DataTableColumnFilter
       column={column}
+      storedAs={filter.id ? { table, id: filter.id } : undefined}
+      title={filter.title}
       options={filter.options}
       extraSections={filter.sections}
       placement={filter.placement}
@@ -280,6 +296,7 @@ function HeaderCell({ header, sort, onSortChange }: HeaderCellProps) {
     <div
       className={cn(
         'items-stretch',
+        leading && rowTreeOf(table) && 'gap-[var(--spacing-system-xsf)]',
         // Cells are hidden rather than dropped from the tree, so which columns
         // exist never depends on when an effect ran.
         getCellVisibilityClasses(keepOnTablet, meta?.hideAt),
@@ -305,6 +322,11 @@ function HeaderCell({ header, sort, onSortChange }: HeaderCellProps) {
         meta?.headerClassName,
       )}
     >
+      {leading && rowTreeOf(table) && table.getCanSomeRowsExpand() ? (
+        <div className="flex h-12 items-center">
+          <DataTableExpandAllToggle table={table} />
+        </div>
+      ) : null}
       {filterTrigger ? (
         // Only a column that HAS a hint gets the extra row, so every existing
         // filter header keeps its exact structure — the trigger stays a direct

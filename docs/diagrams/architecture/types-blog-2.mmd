@@ -1,0 +1,13 @@
+flowchart TD
+    Post["BlogPost"] --> Author["BlogAuthor"]
+    Post --> Category["BlogCategory"]
+    Post --> Tag["BlogTag"]
+    Post --> Platform["BlogPostPlatform"]
+    Post --> Media["BlogMediaAsset"]
+    Post --> Associations["Hydrated association fields"]
+    Associations --> CategoryAssoc["BlogPostCategory"]
+    Associations --> TagAssoc["TagAssoc"]
+    Platform --> Shared["EntityPlatformAssoc"]
+    Post --> Stats["BlogPostStats"]
+    Post --> Summary["BlogPostSummary"]
+    Summary --> Pagination["BlogPagination"]

@@ -1,0 +1,15 @@
+flowchart TD
+    Start["Domain Event or Service Action"] --> Request["Create Notification Request"]
+    Request --> Emit["Notification Emitter"]
+    Emit --> Lookup["Resolve Type Specification"]
+    Lookup --> Project["Project Seed to Notification Fields"]
+    Project --> Validate["Validate and Freeze Command"]
+    Validate --> Broadcast["Broadcast Command"]
+    Broadcast --> Persist["Persist Notification"]
+    Persist --> Deliver["Fan Out to Channels"]
+    Deliver --> Complete["Business Flow Continues"]
+    Emit -.-> Swallow["Log Runtime Failure and Continue"]
+    Lookup -.-> Swallow
+    Project -.-> Swallow
+    Validate -.-> Swallow
+    Broadcast -.-> Swallow

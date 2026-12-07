@@ -1,0 +1,11 @@
+flowchart LR
+    Host["Host Application"] --> Media["Media Intake and Gallery"]
+    Host --> Provider["Notifications Provider"]
+    Host --> Metadata["SEO and Open Graph Editor"]
+    Host --> Identity["OS and Platform Displays"]
+    Media --> Upload["Host Upload Callback"]
+    Provider --> Drawer["Notification Drawer"]
+    Provider --> Popups["Notification Popups"]
+    Provider --> Tile["Default or Custom Tile"]
+    Identity --> OSUtils["OS and Platform Utilities"]
+    Drawer --> Layout["App Layout Drawer or Viewport Drawer"]

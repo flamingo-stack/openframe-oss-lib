@@ -1,0 +1,55 @@
+classDiagram
+    class LoadingRegionProps {
+        +string label
+        +ElementType as
+        +boolean announce
+        +boolean status
+        +ReactNode children
+    }
+    class TextLineSkeletonProps {
+        +TextLineType type
+        +number lines
+        +ElementType as
+        +string_or_number width
+        +string className
+    }
+    class LoadingRegion {
+        +renders semantic container
+        +sets aria-busy when announcing
+        +renders LoadingStatus when enabled
+    }
+    class UnifiedSkeleton {
+        +variant
+        +width
+        +height
+        +animate
+        +aria-label
+        +as
+    }
+    class TextLineSkeleton {
+        +preserves line-height
+        +renders one bar per line
+    }
+    class TextLinesByBreakpointSkeleton {
+        +phone
+        +md
+        +lg
+        +xl
+    }
+    class InteractiveSkeleton {
+        +Button
+        +Input
+        +Chip
+    }
+    class MediaSkeleton {
+        +Avatar
+        +CardImage
+        +Icon
+    }
+    LoadingRegion --> UnifiedSkeleton : contains
+    LoadingRegion --> LoadingRegionProps : configured by
+    TextLineSkeleton --> TextLineSkeletonProps : configured by
+    TextLineSkeleton --> UnifiedSkeleton : composes
+    TextLinesByBreakpointSkeleton --> TextLineSkeleton : selects by width
+    InteractiveSkeleton --> UnifiedSkeleton : presets
+    MediaSkeleton --> UnifiedSkeleton : presets

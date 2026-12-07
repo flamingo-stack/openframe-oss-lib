@@ -1,0 +1,18 @@
+sequenceDiagram
+    participant Scheduler
+    participant KafkaConnect
+    participant Recovery
+    participant Tracker
+    participant Recreator
+    participant Source
+
+    Scheduler->>KafkaConnect: List connector names and statuses
+    Scheduler->>Recovery: Check and recover failed connectors
+    Recovery->>Tracker: Check recreation limit
+    Tracker-->>Recovery: Allow or deny recreation
+    Recovery->>Recreator: Recreate with next connector name
+    Recreator->>Source: Create source-specific snapshot or backfill conditions
+    Source-->>Recreator: Return recovery configuration
+    Recreator->>KafkaConnect: Create replacement connector
+    KafkaConnect-->>Scheduler: Connector status
+    Scheduler->>Recreator: Record checkpoints and dispatch pending backfills

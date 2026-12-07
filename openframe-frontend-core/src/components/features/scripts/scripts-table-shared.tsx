@@ -21,6 +21,7 @@ export function scriptsColumnMeta(column: ScriptsTableColumnLayout) {
     alwaysShowHeader: column.dateFilterable,
     label: column.label,
     gridKind: column.gridKind,
+    gridSecondLine: column.gridSecondLine,
   };
 }
 

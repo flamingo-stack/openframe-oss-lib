@@ -1,0 +1,6 @@
+flowchart TD
+    PlaceholderStart["Placeholder hook called"] --> Derive["Derive URL from title, site name, and aspect"]
+    PlaceholderStart --> Override{{"placeholderUrl is defined?"}}
+    Override -->|"Yes, including null"| ExplicitPlaceholder["Return explicit value"]
+    Override -->|"No"| DerivedPlaceholder["Return derived URL"]
+    Derive --> DerivedPlaceholder

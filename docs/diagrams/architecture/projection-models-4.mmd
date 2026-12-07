@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Caller as Repository caller
+    participant Repo as OS update repository
+    participant Mongo as MongoDB aggregation
+    participant Mapper as Spring Data mapper
+    Caller->>Repo: Request OS update statistics
+    Repo->>Mongo: Execute grouping and projection pipeline
+    Mongo-->>Mapper: Return grouped documents
+    Mapper-->>Repo: Map documents to projection models
+    Repo-->>Caller: Return typed results
+    Caller->>Caller: Combine repeated build or product rows when required

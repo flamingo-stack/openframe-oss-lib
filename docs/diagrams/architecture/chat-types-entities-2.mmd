@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Reader as "Server Reader"
+    participant Mapper as "Projection Mapper"
+    participant Chat as "Chat Transport"
+    participant Card as "Entity Card"
+    Reader->>Mapper: Read source row or content record
+    Mapper->>Mapper: Normalize fields and redact restricted values
+    Mapper->>Chat: Emit entity-shaped payload
+    Chat->>Card: Deliver typed card data
+    Card->>Card: Render badges, preview, and metadata
+    Card->>Reader: Follow resolved or external destination when selected

@@ -1,0 +1,9 @@
+flowchart TD
+    Start["TrustCenterPublic collections"] --> Check["Check each section collection"]
+    Check --> Content{{"Has published content?"}}
+    Content -->|"Yes"| Include["Include section in canonical order"]
+    Content -->|"No"| Omit["Omit section"]
+    Check --> Contact["Always include Contact"]
+    Include --> Output["Visible section list"]
+    Omit --> Output
+    Contact --> Output

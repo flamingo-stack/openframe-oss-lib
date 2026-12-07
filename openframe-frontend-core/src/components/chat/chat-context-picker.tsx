@@ -486,7 +486,7 @@ export function ChatContextChipStrip({
         </span>
       )}
       <span
-        className="max-w-[220px] truncate font-mono font-medium uppercase tracking-[-0.28px] text-h5"
+        className="max-w-[220px] truncate font-heading font-medium uppercase tracking-[-0.28px] text-h5"
         title={onSelect ? undefined : item.label}
       >
         {item.label}

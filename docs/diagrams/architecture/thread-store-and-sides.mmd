@@ -1,0 +1,10 @@
+flowchart LR
+    Transport["Chat Stream Transport"] --> Decoder["Per-Key Stateful Decoder"]
+    Decoder --> ThreadStore["Chat Thread Store"]
+    ThreadStore --> DialogStore["Chat Dialog Store"]
+    DialogStore --> Reducer["Chat Stream Reducer"]
+    Reducer --> Snapshot["Chat Thread Snapshot"]
+    Snapshot --> ReactHost["React Or Host Store"]
+    ThreadStore --> History["History Hydration"]
+    ThreadStore --> Retention["Active-Key Retention"]
+    ThreadStore --> Projection["Cross-Side Projection"]

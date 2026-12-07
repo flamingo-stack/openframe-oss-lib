@@ -1,7 +1,0 @@
-flowchart TD
-    NodeQuery["node(id)"] --> Finder["RelayNodeFinder"]
-    Finder --> Registry["NodeLoaderRegistry"]
-    Registry --> Device["Machine loader (DeviceService)"]
-    Registry --> Org["Organization loader (OrganizationService)"]
-    Registry --> Script["Script loader (ScriptService)"]
-    Registry --> Other["Other ApiNodeLoaderConfiguration loaders"]

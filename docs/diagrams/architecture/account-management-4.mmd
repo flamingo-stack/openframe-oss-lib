@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Server as NATS Server
+    participant Transport as async_nats Transport
+    participant Decoder as Serde Decoder
+    participant Model as Account Management
+    participant App as OpenFrame Client
+    Server->>Transport: Return JetStream account payload
+    Transport->>Decoder: Provide response bytes
+    Decoder->>Model: Deserialize Account fields
+    Model->>Model: Normalize configured negative limits
+    Model->>Model: Map api to requests
+    Model-->>App: Expose typed account snapshot

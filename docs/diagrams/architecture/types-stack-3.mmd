@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant User as User
+    participant Builder as Stack Builder
+    participant Client as API Client
+    participant Service as Stack Service
+    participant Calculator as Cost Calculator
+    User->>Builder: Choose MSP and vendors
+    Builder->>Client: CreateStackRequest or UpdateStackRequest
+    Client->>Service: Save stack metadata
+    Builder->>Client: StackVendorSelectionRequest
+    Client->>Service: Add or update vendor selection
+    Service->>Calculator: Calculate costs and margins
+    Calculator-->>Service: StackCostCalculation and MarginAnalysis
+    Service-->>Client: StackDetailResponse
+    Client-->>Builder: Render saved stack and analysis

@@ -1,0 +1,13 @@
+flowchart LR
+    Surface["Chat Surface"] --> Context["Chat Engine Context"]
+    Context --> Engine["useChatEngine"]
+    Engine --> Store["Chat Thread Store"]
+    Store --> Reducer["Chat Stream Reducer"]
+    Engine --> History["Chat History Backend"]
+    Engine --> Transport["Chat Transport"]
+    Transport --> Live["Live Tail"]
+    Transport --> Stream["Request Stream"]
+    Live --> Decoder["Stateful Chunk Decoder"]
+    Stream --> Decoder
+    Decoder --> Store
+    History --> Store

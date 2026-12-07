@@ -89,7 +89,7 @@ class DeviceOsUpdatesFlagOffIT extends BaseMongoIntegrationTest {
         assertThat(beans)
                 .doesNotContain("DeviceOsDataFetcher", "DeviceOsStateService", "DeviceOsPendingUpdateService",
                         "DeviceOsUpdateHistoryService", "DeviceOsResponseMapper",
-                        "DeviceOsGraphQLMapper", "OsUpdateDataFetcher", "OsUpdateService", "OsUpdateDeviceService",
+                        "DeviceOsGraphQLMapper", "OsUpdateDataFetcher", "OsUpdateService", "OsUpdateOnDeviceService",
                         "OsUpdateResponseMapper", "OsUpdateGraphQLMapper", "OsUpdateDeviceCountsDataLoader");
         assertThat(device.getErrors()).isEmpty();
         assertThat(device.<Map<String, Object>>getData())
@@ -119,7 +119,8 @@ class DeviceOsUpdatesFlagOffIT extends BaseMongoIntegrationTest {
     @ParameterizedTest
     @ValueSource(strings = {
             "osUpdates { pageInfo { hasNextPage } }",
-            "osUpdateDevices(osUpdateId: \"6aff19c07ce86a3f0386ff82\", status: PENDING) { pageInfo { hasNextPage } }"})
+            "osUpdateDevices(osUpdateId: \"6aff19c07ce86a3f0386ff82\") { pageInfo { hasNextPage } }",
+            "osUpdateDeviceFilters(osUpdateId: \"6aff19c07ce86a3f0386ff82\") { filteredCount }"})
     void osUpdateFlagAbsent_tenantWideListReadIsInTheSchemaAndAnswersWithAnError(String read) {
         // setup
 

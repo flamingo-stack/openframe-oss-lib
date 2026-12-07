@@ -23,6 +23,8 @@ public final class MachineFields {
     public static final MachineField<String> NICKNAME = field("nickname", Machine::setNickname);
     public static final MachineField<String> DISPLAY_NAME = field("displayName", Machine::setDisplayName);
     public static final MachineField<String> HOSTNAME = field("hostname", Machine::setHostname);
+    public static final MachineField<Instant> FETCHED_LOG_KEY_CREATED_AT =
+            field("fetchedLogKeyCreatedAt", Machine::setFetchedLogKeyCreatedAt);
     public static final MachineField<DeviceStatus> STATUS = field("status", Machine::setStatus);
     public static final MachineField<String> ENROLLMENT_ID = field("enrollmentId", Machine::setEnrollmentId);
     public static final MachineField<TelemetryStatus> TELEMETRY_STATUS =
@@ -42,6 +44,7 @@ public final class MachineFields {
     public static final MachineField<String> USER_ID = field("userId", Machine::setUserId);
     public static final MachineField<String> TIMEZONE = field("timezone", Machine::setTimezone);
     public static final MachineField<Instant> STUCK_NOTIFIED_AT = field("stuckNotifiedAt", Machine::setStuckNotifiedAt);
+    public static final MachineField<Instant> PENDING_SINCE = field("pendingSince", Machine::setPendingSince);
     public static final MachineField<Map<PackageManagerType, PackageManagerState>> PACKAGE_MANAGERS =
             field("packageManagers", Machine::setPackageManagers);
 

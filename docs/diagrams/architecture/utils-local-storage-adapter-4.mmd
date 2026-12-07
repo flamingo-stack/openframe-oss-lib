@@ -1,0 +1,19 @@
+sequenceDiagram
+    participant Feature as Feature Code
+    participant Adapter as Adapter
+    participant Guard as Storage Guard
+    participant Browser as Browser Storage
+    Feature->>Adapter: save(value)
+    Adapter->>Guard: getStorage(backend)
+    Guard-->>Adapter: Storage or null
+    alt Storage unavailable
+        Adapter-->>Feature: Return without writing
+    else Storage available
+        Adapter->>Adapter: Resolve namespace and serialize JSON
+        Adapter->>Browser: setItem(resolvedKey, json)
+        alt Write fails
+            Adapter-->>Feature: Warn and return
+        else Write succeeds
+            Adapter-->>Feature: Return
+        end
+    end

@@ -173,7 +173,7 @@ class MachineStatusServiceTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = DeviceStatus.class, names = {"PENDING_DELETION", "DELETED", "ARCHIVED"})
+    @EnumSource(value = DeviceStatus.class, names = {"PENDING_DELETION", "DELETED", "ARCHIVED", "WIPED"})
     void updateToOnline_frozenDevice_connectivityMovesStatusStays(DeviceStatus frozen) {
         // setup
         stubMachine(frozen, TelemetryStatus.OFFLINE);
@@ -191,7 +191,7 @@ class MachineStatusServiceTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = DeviceStatus.class, names = {"PENDING_DELETION", "DELETED", "ARCHIVED"})
+    @EnumSource(value = DeviceStatus.class, names = {"PENDING_DELETION", "DELETED", "ARCHIVED", "WIPED"})
     void processHeartbeat_frozenDevice_lastSeenRefreshedStatusStays(DeviceStatus frozen) {
         // setup
         stubMachine(frozen, TelemetryStatus.ONLINE);

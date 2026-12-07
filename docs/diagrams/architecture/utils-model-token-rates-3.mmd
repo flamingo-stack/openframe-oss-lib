@@ -1,0 +1,7 @@
+flowchart TD
+    Balance["OpenFrame Token Balance"] --> Capacity["tokensForBalance"]
+    InputRate["Model Input Or Output Rate"] --> Capacity
+    Capacity --> Available["Estimated Model Tokens"]
+    TokenCount["OpenFrame Token Count"] --> Cost["tokenCost"]
+    PriceRatio["TokenPrice Ratio"] --> Cost
+    Cost --> Usd["Estimated USD Cost"]

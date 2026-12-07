@@ -1,0 +1,7 @@
+flowchart TD
+    Viewport["Viewport coordinates"] --> Subtract["Subtract list origin"]
+    Subtract --> Local["List-local top and bottom edges"]
+    Scroll["Ancestor or page scroll"] --> Viewport
+    Scroll --> Pointer["Pointer and dragged item move together"]
+    Local --> Stable["Snapshot remains valid during drag"]
+    Pointer --> Stable

@@ -1,0 +1,9 @@
+flowchart TD
+    Input["Provider record arrives"] --> Read["Read provider key"]
+    Read --> Resolve["Call aiProvider"]
+    Resolve --> Metadata["Resolve label and icon independently"]
+    Metadata --> RenderLabel["Display provider label"]
+    Metadata --> FindIcon["Pass icon name to icon lookup"]
+    FindIcon --> IconAvailable{{"Matching icon available?"}}
+    IconAvailable -->|"Yes"| RenderIcon["Display provider mark"]
+    IconAvailable -->|"No"| IconFallback["Apply consuming surface fallback"]

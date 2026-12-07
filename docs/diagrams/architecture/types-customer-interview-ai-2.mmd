@@ -1,0 +1,7 @@
+stateDiagram-v2
+    [*] --> pending
+    pending --> processing
+    processing --> completed
+    processing --> failed
+    failed --> processing
+    completed --> [*]
