@@ -214,7 +214,8 @@ public class TicketService {
                     "via=#principal.actorType.name() == 'AGENT' ? 'form' : null",
                     "tagIds=#input.tagIds", "organizationIds=#input.assignedOrganizationIds",
                     "deviceIds=#input.assignedDeviceIds", "ticketIds=#input.assignedTicketIds",
-                    "articleIds=#input.assignedKnowledgeArticleIds", "insightIds={#input.insightId}"})
+                    "articleIds=#input.assignedKnowledgeArticleIds", "insightIds={#input.insightId}",
+                    "insightGroupIds={#input.insightGroupId}"})
     public Ticket createTicket(AuthPrincipal principal, CreateTicketInput input) {
         log.info("Creating ticket by {} {}", principal.getActorType(), principal.getDisplayName());
 
@@ -249,8 +250,7 @@ public class TicketService {
             createAssignments(ticketId, AssignmentTargetType.TICKET, input.getAssignedTicketIds());
             createAssignments(ticketId, AssignmentTargetType.KNOWLEDGE_ARTICLE, input.getAssignedKnowledgeArticleIds());
             linkInsight(input.getInsightId(), ticketId);
-            String insightGroupId = input.getInsightGroupId();
-            linkInsightGroup(insightGroupId, ticketId);
+            linkInsightGroup(input.getInsightGroupId(), ticketId);
         }
 
         listeners.forEach(listener -> listener.onTicketCreated(savedTicket, input, principal));
