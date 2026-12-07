@@ -19,13 +19,6 @@ import java.util.List;
 @AllArgsConstructor
 @Document(collection = "os_update_policies")
 @CompoundIndex(name = "tenant_created", def = "{'tenantId': 1, 'createdAt': 1}")
-// A device is named by one policy at most: the second save that names it fails. Policies that name no device
-// are left out of the index, or two of them would collide.
-@CompoundIndex(
-        name = "tenant_machine",
-        def = "{'tenantId': 1, 'machineIds': 1}",
-        unique = true,
-        partialFilter = "{'machineIds.0': {$exists: true}}")
 public class OsUpdatePolicy implements TenantScoped {
 
     @Id
@@ -54,8 +47,6 @@ public class OsUpdatePolicy implements TenantScoped {
 
     // What happens when an update goes wrong on a device. Null = no incident and no ticket.
     private OsUpdateIncidentSettings incidentSettings;
-
-    private List<String> machineIds;
 
     // The organizations whose devices join this policy by themselves. Null or empty = of every organization.
     private List<String> organizationIds;

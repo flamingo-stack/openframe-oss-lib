@@ -15,6 +15,7 @@ import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.OptimisticLockingFailureException;
 
@@ -40,7 +41,7 @@ class DeviceOsStateServiceTest {
     private static final Instant RECEIVED_AT = Instant.parse("2026-11-20T09:14:03.120Z");
     private static final Instant STORED_RECEIVED_AT = Instant.parse("2026-11-20T03:14:03.120Z");
     private static final Instant REBOOT_PENDING_SINCE = Instant.parse("2026-11-18T07:02:11Z");
-    private static final String POLICY_CHANGED_MEANWHILE = "policy changed meanwhile";
+    private static final String POLICIES_NOT_READ = "policies not read";
 
     @Mock private DeviceOsStateRepository deviceOsStateRepository;
     @Mock private DeviceOsReportMetrics deviceOsReportMetrics;
@@ -103,18 +104,18 @@ class DeviceOsStateServiceTest {
     }
 
     @Test
-    void saveIfNotOlder_addingTheNewDeviceToAPolicyFails_failurePropagatesAndTheStateIsNotSaved() {
+    void saveIfNotOlder_choosingThePolicyOfTheNewDeviceFails_failurePropagatesAndTheStateIsNotSaved() {
         // setup
         when(deviceOsStateRepository.findByTenantIdAndMachineId(TENANT_ID, MACHINE_ID)).thenReturn(Optional.empty());
-        doThrow(new OptimisticLockingFailureException(POLICY_CHANGED_MEANWHILE))
+        doThrow(new DataAccessResourceFailureException(POLICIES_NOT_READ))
                 .when(osUpdatePolicyAutoAddService).addNewDevice(reportedState);
 
         // execution
-        OptimisticLockingFailureException ex =
-                assertThrows(OptimisticLockingFailureException.class, () -> service.saveIfNotOlder(reportedState));
+        DataAccessResourceFailureException ex =
+                assertThrows(DataAccessResourceFailureException.class, () -> service.saveIfNotOlder(reportedState));
 
         // verifications
-        assertThat(ex.getMessage()).isEqualTo(POLICY_CHANGED_MEANWHILE);
+        assertThat(ex.getMessage()).isEqualTo(POLICIES_NOT_READ);
         verify(deviceOsStateRepository, never()).save(reportedState);
         verifyNoInteractions(deviceOsReportMetrics);
     }
@@ -149,6 +150,21 @@ class DeviceOsStateServiceTest {
                 .extracting(DeviceOsState::getId, DeviceOsState::getVersion, DeviceOsState::getReceivedAt,
                         DeviceOsState::getOsBuild, DeviceOsState::getOsVersion)
                 .containsExactly(STORED_ID, STORED_VERSION, RECEIVED_AT, "26100.4061", null);
+    }
+
+    @Test
+    void saveIfNotOlder_storedStateOfAPolicy_reportedStateSavedWithThatPolicy() {
+        // setup
+        storedState.setOsUpdatePolicyId("policy-laptops");
+        when(deviceOsStateRepository.findByTenantIdAndMachineId(TENANT_ID, MACHINE_ID))
+                .thenReturn(Optional.of(storedState));
+
+        // execution
+        service.saveIfNotOlder(reportedState);
+
+        // verifications
+        verify(deviceOsStateRepository).save(reportedState);
+        assertThat(reportedState.getOsUpdatePolicyId()).isEqualTo("policy-laptops");
     }
 
     @Test

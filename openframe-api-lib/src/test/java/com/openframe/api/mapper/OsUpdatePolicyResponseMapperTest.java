@@ -37,7 +37,6 @@ class OsUpdatePolicyResponseMapperTest {
                 .installWindow(installWindow)
                 .daysAfterRelease(7)
                 .incidentSettings(incidentSettings)
-                .machineIds(List.of("machine-1", "machine-2"))
                 .organizationIds(List.of("org-1", "org-2"))
                 .osProductType(OsProductType.SERVER)
                 .createdAt(CREATED_AT)
@@ -45,7 +44,8 @@ class OsUpdatePolicyResponseMapperTest {
                 .build();
 
         // execution
-        OsUpdatePolicyResponse response = osUpdatePolicyResponseMapper.toResponse(osUpdatePolicy);
+        OsUpdatePolicyResponse response =
+                osUpdatePolicyResponseMapper.toResponse(osUpdatePolicy, List.of("machine-1", "machine-2"));
 
         // verifications
         assertThat(response.getId()).isEqualTo("policy-1");
@@ -65,12 +65,12 @@ class OsUpdatePolicyResponseMapperTest {
     }
 
     @Test
-    void toResponse_policyOfTheOldShapeWithoutADeviceList_noDevicesEveryOrganizationNoProductTypeAndTheSettingsOff() {
+    void toResponse_policyWithItsNameOnlyAndNoDevice_noDevicesEveryOrganizationNoProductTypeAndTheSettingsOff() {
         // setup
-        OsUpdatePolicy oldShapePolicy = OsUpdatePolicy.builder().id("policy-1").name("Servers").build();
+        OsUpdatePolicy osUpdatePolicy = OsUpdatePolicy.builder().id("policy-1").name("Servers").build();
 
         // execution
-        OsUpdatePolicyResponse response = osUpdatePolicyResponseMapper.toResponse(oldShapePolicy);
+        OsUpdatePolicyResponse response = osUpdatePolicyResponseMapper.toResponse(osUpdatePolicy, List.of());
 
         // verifications
         assertThat(response.getMachineIds()).isEmpty();

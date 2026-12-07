@@ -23,7 +23,9 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
@@ -41,6 +43,8 @@ class OsUpdatePolicyValidatorTest {
     private static final OsProductType NO_PRODUCT_TYPE = null;
 
     private final OsUpdatePolicyValidator osUpdatePolicyValidator = new OsUpdatePolicyValidator(new OsUpdatePolicyDeviceChecker());
+
+    private final Map<String, String> osUpdatePolicyIdByMachineId = new HashMap<>();
 
     private OsUpdatePolicyInput.OsUpdatePolicyInputBuilder osUpdatePolicyInput;
 
@@ -236,12 +240,12 @@ class OsUpdatePolicyValidatorTest {
     }
 
     @Test
-    void validate_otherPolicyOfTheOldShapeWithoutADeviceList_passes() {
+    void validate_otherPolicyThatNamesNoDevice_passes() {
         // setup
-        OsUpdatePolicy oldShapePolicy = policy("Servers", null);
+        OsUpdatePolicy policyWithoutDevices = policy("Servers", List.of());
 
         // execution, verifications
-        assertThatCode(() -> validate(List.of(oldShapePolicy)))
+        assertThatCode(() -> validate(List.of(policyWithoutDevices)))
                 .doesNotThrowAnyException();
     }
 
@@ -326,8 +330,10 @@ class OsUpdatePolicyValidatorTest {
         osUpdatePolicyInput.machineIds(machineIds);
         OsUpdatePolicy other = policy("Servers", List.of("machine-2"));
         List<Machine> addedMachines = List.of(machine("machine-2", DeviceStatus.ONLINE));
-        List<DeviceOsState> addedDeviceOsStates = List.of(
-                deviceOsState("machine-2", OsPlatform.WINDOWS, OsUpdateManageabilityState.MANAGEABLE));
+        DeviceOsState deviceOsStateOfTheOtherPolicy =
+                deviceOsState("machine-2", OsPlatform.WINDOWS, OsUpdateManageabilityState.MANAGEABLE);
+        deviceOsStateOfTheOtherPolicy.setOsUpdatePolicyId("Servers");
+        List<DeviceOsState> addedDeviceOsStates = List.of(deviceOsStateOfTheOtherPolicy);
         OsUpdatePolicyValidationContext osUpdatePolicyValidationContext = validationContext()
                 .otherOsUpdatePolicies(List.of(other))
                 .addedMachineIds(machineIds)
@@ -339,6 +345,17 @@ class OsUpdatePolicyValidatorTest {
         assertThatThrownBy(() -> osUpdatePolicyValidator.validate(osUpdatePolicyValidationContext))
                 .isInstanceOf(OsUpdatePolicyConflictException.class)
                 .hasMessageContaining("machine-2");
+    }
+
+    @Test
+    void validate_deviceOfAPolicyThatIsNotStored_refusedAsADeviceAPolicyCannotTake() {
+        // setup
+        osUpdatePolicyIdByMachineId.put("machine-1", "policy-gone");
+
+        // execution, verifications
+        assertThatThrownBy(() -> validate(List.of()))
+                .isInstanceOf(ValidationException.class)
+                .hasMessage("OS update policy is not valid: machineIds names devices a policy cannot take: machine-1");
     }
 
     @Test
@@ -482,8 +499,8 @@ class OsUpdatePolicyValidatorTest {
                 .id("Kiosks")
                 .name("Kiosks")
                 .osProductType(OsProductType.WORKSTATION)
-                .machineIds(List.of("machine-1"))
                 .build();
+        osUpdatePolicyIdByMachineId.put("machine-1", "Kiosks");
 
         // execution, verifications
         assertThatThrownBy(() -> validate(List.of(other)))
@@ -521,7 +538,8 @@ class OsUpdatePolicyValidatorTest {
                         OsProductType.SERVER, List.of("org-3", "org-4")));
     }
 
-    // Every device of the input is added and is a manageable Windows device of the tenant.
+    // Every device of the input is added and is a manageable Windows device of the tenant; its state names the
+    // policy of osUpdatePolicyIdByMachineId, if any.
     private void validate(List<OsUpdatePolicy> otherOsUpdatePolicies) {
         OsUpdatePolicyInput input = osUpdatePolicyInput.build();
         List<String> machineIds = input.getMachineIds();
@@ -529,7 +547,7 @@ class OsUpdatePolicyValidatorTest {
                 .map(machineId -> machine(machineId, DeviceStatus.ONLINE))
                 .toList();
         List<DeviceOsState> addedDeviceOsStates = machineIds.stream()
-                .map(machineId -> deviceOsState(machineId, OsPlatform.WINDOWS, OsUpdateManageabilityState.MANAGEABLE))
+                .map(this::manageableWindowsDeviceOsState)
                 .toList();
         OsUpdatePolicyValidationContext osUpdatePolicyValidationContext = validationContext()
                 .otherOsUpdatePolicies(otherOsUpdatePolicies)
@@ -581,18 +599,26 @@ class OsUpdatePolicyValidatorTest {
                 .build();
     }
 
-    private static OsUpdatePolicy policy(String name, List<String> machineIds) {
-        return OsUpdatePolicy.builder().id(name).name(name).machineIds(machineIds).build();
+    private DeviceOsState manageableWindowsDeviceOsState(String machineId) {
+        DeviceOsState deviceOsState =
+                deviceOsState(machineId, OsPlatform.WINDOWS, OsUpdateManageabilityState.MANAGEABLE);
+        deviceOsState.setOsUpdatePolicyId(osUpdatePolicyIdByMachineId.get(machineId));
+        return deviceOsState;
     }
 
-    // A policy that names a device the input never does: only its organizations and product type can meet.
+    // machineIds: the devices whose states name the policy.
+    private OsUpdatePolicy policy(String name, List<String> machineIds) {
+        machineIds.forEach(machineId -> osUpdatePolicyIdByMachineId.put(machineId, name));
+        return OsUpdatePolicy.builder().id(name).name(name).build();
+    }
+
+    // A policy that names no device: only its organizations and product type can meet.
     private static OsUpdatePolicy policyOf(String name, OsProductType osProductType, List<String> organizationIds) {
         return OsUpdatePolicy.builder()
                 .id(name)
                 .name(name)
                 .osProductType(osProductType)
                 .organizationIds(organizationIds)
-                .machineIds(List.of("machine-of-" + name))
                 .build();
     }
 }

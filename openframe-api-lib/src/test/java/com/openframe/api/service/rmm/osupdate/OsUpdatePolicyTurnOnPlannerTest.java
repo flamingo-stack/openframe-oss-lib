@@ -28,7 +28,6 @@ class OsUpdatePolicyTurnOnPlannerTest {
     private static final Instant CREATED_SECOND = Instant.parse("2026-10-02T00:00:00Z");
     private static final OsProductType NOT_REPORTED = null;
     private static final OsProductType NO_PRODUCT_TYPE = null;
-    private static final List<String> NO_DEVICE_LIST = null;
     private static final List<OsUpdatePolicy> NO_POLICY = List.of();
 
     private final OsUpdateDefaultPolicyFactory osUpdateDefaultPolicyFactory = new OsUpdateDefaultPolicyFactory();
@@ -44,17 +43,17 @@ class OsUpdatePolicyTurnOnPlannerTest {
     void setUp() {
         laptop = manageable("machine-laptop", ORGANIZATION_ID, OsProductType.WORKSTATION);
         server = manageable("machine-server", ORGANIZATION_ID, OsProductType.SERVER);
-        laptopsPolicy = policy("policy-laptops", CREATED_FIRST, OsProductType.WORKSTATION,
-                List.of(ORGANIZATION_ID), List.of("machine-laptop"));
-        serversPolicy = policy("policy-servers", CREATED_SECOND, OsProductType.SERVER,
-                EVERY_ORGANIZATION, List.of("machine-server"));
+        laptopsPolicy = policy("policy-laptops", CREATED_FIRST, OsProductType.WORKSTATION, List.of(ORGANIZATION_ID));
+        serversPolicy = policy("policy-servers", CREATED_SECOND, OsProductType.SERVER, EVERY_ORGANIZATION);
+        laptop.setOsUpdatePolicyId("policy-laptops");
+        server.setOsUpdatePolicyId("policy-servers");
     }
 
     @Test
     void plan_devicesWithoutAPolicyAndPoliciesOfTheirProductTypeAndOrganization_eachJoinsThePolicyThatFits() {
         // setup
         OsUpdatePolicy kiosksPolicy = policy("policy-kiosks", CREATED_SECOND, OsProductType.WORKSTATION,
-                List.of(OTHER_ORGANIZATION_ID), List.of("machine-kiosk"));
+                List.of(OTHER_ORGANIZATION_ID));
         DeviceOsState newLaptop = manageable("machine-3", ORGANIZATION_ID, OsProductType.WORKSTATION);
         DeviceOsState newServer = manageable("machine-4", OTHER_ORGANIZATION_ID, OsProductType.SERVER);
         DeviceOsState newKiosk = manageable("machine-5", OTHER_ORGANIZATION_ID, OsProductType.WORKSTATION);
@@ -88,9 +87,8 @@ class OsUpdatePolicyTurnOnPlannerTest {
         List<DeviceOsState> deviceOsStates = List.of(newServer, newLaptop, newLaptopOfAnotherOrganization);
         List<String> workstationMachineIds = List.of("machine-2", "machine-3");
         List<String> serverMachineIds = List.of("machine-1");
-        OsUpdatePolicy workstationsPolicy =
-                osUpdateDefaultPolicyFactory.create(OsProductType.WORKSTATION, workstationMachineIds);
-        OsUpdatePolicy newServersPolicy = osUpdateDefaultPolicyFactory.create(OsProductType.SERVER, serverMachineIds);
+        OsUpdatePolicy workstationsPolicy = osUpdateDefaultPolicyFactory.create(OsProductType.WORKSTATION);
+        OsUpdatePolicy newServersPolicy = osUpdateDefaultPolicyFactory.create(OsProductType.SERVER);
 
         // execution
         OsUpdatePolicyTurnOnPlan osUpdatePolicyTurnOnPlan = osUpdatePolicyTurnOnPlanner.plan(deviceOsStates, NO_POLICY);
@@ -104,14 +102,14 @@ class OsUpdatePolicyTurnOnPlannerTest {
     void plan_storedAndNewTargets_storedPoliciesInTheOrderGivenThenTheNewOnes() {
         // setup
         OsUpdatePolicy kiosksPolicy = policy("policy-kiosks", CREATED_FIRST, OsProductType.WORKSTATION,
-                List.of(OTHER_ORGANIZATION_ID), List.of("machine-kiosk"));
+                List.of(OTHER_ORGANIZATION_ID));
         DeviceOsState newServer = manageable("machine-1", ORGANIZATION_ID, OsProductType.SERVER);
         DeviceOsState newKiosk = manageable("machine-2", OTHER_ORGANIZATION_ID, OsProductType.WORKSTATION);
         DeviceOsState newLaptop = manageable("machine-3", ORGANIZATION_ID, OsProductType.WORKSTATION);
         List<DeviceOsState> deviceOsStates = List.of(laptop, newServer, newKiosk, newLaptop);
         List<OsUpdatePolicy> osUpdatePolicies = List.of(laptopsPolicy, kiosksPolicy);
         List<String> serverMachineIds = List.of("machine-1");
-        OsUpdatePolicy newServersPolicy = osUpdateDefaultPolicyFactory.create(OsProductType.SERVER, serverMachineIds);
+        OsUpdatePolicy newServersPolicy = osUpdateDefaultPolicyFactory.create(OsProductType.SERVER);
 
         // execution
         OsUpdatePolicyTurnOnPlan osUpdatePolicyTurnOnPlan =
@@ -128,7 +126,7 @@ class OsUpdatePolicyTurnOnPlannerTest {
     void plan_policyOfItsOrganizationAndPolicyOfEveryOrganization_eachDeviceJoinsTheOneOfItsOrganizationFirst() {
         // setup
         OsUpdatePolicy workstationsOfEveryOrganization = policy("policy-every", CREATED_FIRST,
-                OsProductType.WORKSTATION, EVERY_ORGANIZATION, List.of("machine-kiosk"));
+                OsProductType.WORKSTATION, EVERY_ORGANIZATION);
         DeviceOsState newLaptop = manageable("machine-1", ORGANIZATION_ID, OsProductType.WORKSTATION);
         DeviceOsState newLaptopOfAnotherOrganization =
                 manageable("machine-2", ORGANIZATION_WITHOUT_POLICIES, OsProductType.WORKSTATION);
@@ -156,8 +154,7 @@ class OsUpdatePolicyTurnOnPlannerTest {
         List<DeviceOsState> deviceOsStates = List.of(laptop, newLaptopOfAnotherOrganization, newLaptopInNoOrganization);
         List<OsUpdatePolicy> osUpdatePolicies = List.of(laptopsPolicy);
         List<String> workstationMachineIds = List.of("machine-1", "machine-2");
-        OsUpdatePolicy workstationsPolicy =
-                osUpdateDefaultPolicyFactory.create(OsProductType.WORKSTATION, workstationMachineIds);
+        OsUpdatePolicy workstationsPolicy = osUpdateDefaultPolicyFactory.create(OsProductType.WORKSTATION);
 
         // execution
         OsUpdatePolicyTurnOnPlan osUpdatePolicyTurnOnPlan =
@@ -172,13 +169,13 @@ class OsUpdatePolicyTurnOnPlannerTest {
     void plan_policyWithoutAProductType_takesNoDeviceAndANewDefaultPolicyIsMade() {
         // setup
         OsUpdatePolicy policyWithoutAProductType = policy("policy-old", CREATED_FIRST, NO_PRODUCT_TYPE,
-                EVERY_ORGANIZATION, List.of("machine-laptop"));
+                EVERY_ORGANIZATION);
+        laptop.setOsUpdatePolicyId("policy-old");
         DeviceOsState newLaptop = manageable("machine-1", ORGANIZATION_ID, OsProductType.WORKSTATION);
         List<DeviceOsState> deviceOsStates = List.of(laptop, newLaptop);
         List<OsUpdatePolicy> osUpdatePolicies = List.of(policyWithoutAProductType);
         List<String> workstationMachineIds = List.of("machine-1");
-        OsUpdatePolicy workstationsPolicy =
-                osUpdateDefaultPolicyFactory.create(OsProductType.WORKSTATION, workstationMachineIds);
+        OsUpdatePolicy workstationsPolicy = osUpdateDefaultPolicyFactory.create(OsProductType.WORKSTATION);
 
         // execution
         OsUpdatePolicyTurnOnPlan osUpdatePolicyTurnOnPlan =
@@ -196,7 +193,11 @@ class OsUpdatePolicyTurnOnPlannerTest {
         DeviceOsState namedWithoutAProductType = manageable("machine-3", ORGANIZATION_ID, NOT_REPORTED);
         DeviceOsState namedServer = manageable("machine-4", ORGANIZATION_ID, OsProductType.SERVER);
         OsUpdatePolicy osUpdatePolicy = policy("policy-1", CREATED_FIRST, OsProductType.WORKSTATION,
-                EVERY_ORGANIZATION, List.of("machine-laptop", "machine-2", "machine-3", "machine-4"));
+                EVERY_ORGANIZATION);
+        laptop.setOsUpdatePolicyId("policy-1");
+        namedNotManageable.setOsUpdatePolicyId("policy-1");
+        namedWithoutAProductType.setOsUpdatePolicyId("policy-1");
+        namedServer.setOsUpdatePolicyId("policy-1");
         List<DeviceOsState> deviceOsStates =
                 List.of(laptop, namedNotManageable, namedWithoutAProductType, namedServer);
         List<OsUpdatePolicy> osUpdatePolicies = List.of(osUpdatePolicy);
@@ -239,7 +240,7 @@ class OsUpdatePolicyTurnOnPlannerTest {
         // setup
         DeviceOsState deviceOfAnOldAgent = manageable("machine-1", ORGANIZATION_ID, NOT_REPORTED);
         OsUpdatePolicy policyWithoutAProductType = policy("policy-old", CREATED_FIRST, NO_PRODUCT_TYPE,
-                EVERY_ORGANIZATION, List.of("machine-kiosk"));
+                EVERY_ORGANIZATION);
         List<DeviceOsState> deviceOsStates = List.of(laptop, deviceOfAnOldAgent);
         List<OsUpdatePolicy> osUpdatePolicies = List.of(laptopsPolicy, policyWithoutAProductType);
         OsUpdatePolicyTurnOnPlan expected = OsUpdatePolicyTurnOnPlan.builder()
@@ -257,20 +258,19 @@ class OsUpdatePolicyTurnOnPlannerTest {
     }
 
     @Test
-    void plan_policyOfTheOldShapeWithoutADeviceList_namesNoDeviceAndTakesTheDevicesThatFitIt() {
+    void plan_deviceOfAPolicyThatIsNotAmongThoseGiven_inNoneOfTheLists() {
         // setup
-        OsUpdatePolicy oldShapePolicy = policy("policy-old", CREATED_FIRST, OsProductType.WORKSTATION,
-                EVERY_ORGANIZATION, NO_DEVICE_LIST);
+        laptop.setOsUpdatePolicyId("policy-gone");
         List<DeviceOsState> deviceOsStates = List.of(laptop);
-        List<OsUpdatePolicy> osUpdatePolicies = List.of(oldShapePolicy);
+        List<OsUpdatePolicy> osUpdatePolicies = List.of(laptopsPolicy);
+        OsUpdatePolicyTurnOnPlan nothingToDo = emptyPlan();
 
         // execution
         OsUpdatePolicyTurnOnPlan osUpdatePolicyTurnOnPlan =
                 osUpdatePolicyTurnOnPlanner.plan(deviceOsStates, osUpdatePolicies);
 
         // verifications
-        assertThat(osUpdatePolicyTurnOnPlan.getTargets())
-                .containsExactly(target(oldShapePolicy, List.of("machine-laptop")));
+        assertThat(osUpdatePolicyTurnOnPlan).isEqualTo(nothingToDo);
     }
 
     @Test
@@ -304,14 +304,13 @@ class OsUpdatePolicyTurnOnPlannerTest {
     }
 
     private static OsUpdatePolicy policy(String id, Instant createdAt, OsProductType osProductType,
-                                         List<String> organizationIds, List<String> machineIds) {
+                                         List<String> organizationIds) {
         return OsUpdatePolicy.builder()
                 .id(id)
                 .name(id)
                 .createdAt(createdAt)
                 .osProductType(osProductType)
                 .organizationIds(organizationIds)
-                .machineIds(machineIds)
                 .build();
     }
 

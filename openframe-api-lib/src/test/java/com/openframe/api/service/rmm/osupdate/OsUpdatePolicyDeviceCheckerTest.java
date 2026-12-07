@@ -6,7 +6,6 @@ import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdateManageability;
 import com.openframe.data.document.rmm.osupdate.OsUpdateManageabilityState;
-import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -18,7 +17,7 @@ class OsUpdatePolicyDeviceCheckerTest {
     private final OsUpdatePolicyDeviceChecker osUpdatePolicyDeviceChecker = new OsUpdatePolicyDeviceChecker();
 
     @Test
-    void selectAssignableMachineIdsAmong_devicesOfEveryKind_manageableWindowsDevicesNoOtherPolicyNamesInTheOrderAsked() {
+    void selectAssignableMachineIdsAmong_devicesOfEveryKind_manageableWindowsDevicesNoPolicyNamesInTheOrderAsked() {
         // setup
         List<String> machineIds = List.of("machine-9", "machine-8", "machine-1", "machine-2", "machine-3",
                 "machine-4", "machine-5", "machine-6", "machine-7");
@@ -35,14 +34,12 @@ class OsUpdatePolicyDeviceCheckerTest {
                 deviceOsState("machine-5", OsPlatform.MACOS, OsUpdateManageabilityState.MANAGEABLE),
                 deviceOsState("machine-6", OsPlatform.WINDOWS, OsUpdateManageabilityState.NOT_MANAGEABLE),
                 stateWithoutManageability,
-                deviceOsState("machine-8", OsPlatform.WINDOWS, OsUpdateManageabilityState.MANAGEABLE),
+                deviceOsStateOfAPolicy("machine-8"),
                 deviceOsState("machine-9", OsPlatform.WINDOWS, OsUpdateManageabilityState.MANAGEABLE));
-        List<OsUpdatePolicy> otherOsUpdatePolicies = List.of(
-                policy("Laptops", List.of("machine-8")), policy("Old shape", null));
 
         // execution
-        List<String> assignableMachineIds = osUpdatePolicyDeviceChecker.selectAssignableMachineIdsAmong(
-                machineIds, machines, deviceOsStates, otherOsUpdatePolicies);
+        List<String> assignableMachineIds =
+                osUpdatePolicyDeviceChecker.selectAssignableMachineIdsAmong(machineIds, machines, deviceOsStates);
 
         // verifications
         assertThat(assignableMachineIds).containsExactly("machine-9", "machine-1");
@@ -52,7 +49,7 @@ class OsUpdatePolicyDeviceCheckerTest {
     void selectAssignableMachineIdsAmong_noDevice_noDevice() {
         // execution
         List<String> assignableMachineIds =
-                osUpdatePolicyDeviceChecker.selectAssignableMachineIdsAmong(List.of(), List.of(), List.of(), List.of());
+                osUpdatePolicyDeviceChecker.selectAssignableMachineIdsAmong(List.of(), List.of(), List.of());
 
         // verifications
         assertThat(assignableMachineIds).isEmpty();
@@ -65,18 +62,15 @@ class OsUpdatePolicyDeviceCheckerTest {
         stateWithoutManageability.setManageability(null);
         List<DeviceOsState> deviceOsStates = List.of(
                 deviceOsState("machine-1", OsPlatform.WINDOWS, OsUpdateManageabilityState.MANAGEABLE),
-                deviceOsState("machine-2", OsPlatform.WINDOWS, OsUpdateManageabilityState.MANAGEABLE),
+                deviceOsStateOfAPolicy("machine-2"),
                 deviceOsState("machine-3", OsPlatform.MACOS, OsUpdateManageabilityState.MANAGEABLE),
                 deviceOsState("machine-4", OsPlatform.WINDOWS, OsUpdateManageabilityState.NOT_MANAGEABLE),
                 deviceOsState("machine-5", OsPlatform.WINDOWS, null),
                 stateWithoutManageability,
                 deviceOsState("machine-7", OsPlatform.WINDOWS, OsUpdateManageabilityState.MANAGEABLE));
-        List<OsUpdatePolicy> osUpdatePolicies = List.of(
-                policy("Laptops", List.of("machine-2")), policy("Old shape", null));
 
         // execution
-        List<String> assignableMachineIds =
-                osUpdatePolicyDeviceChecker.selectAssignableMachineIds(deviceOsStates, osUpdatePolicies);
+        List<String> assignableMachineIds = osUpdatePolicyDeviceChecker.selectAssignableMachineIds(deviceOsStates);
 
         // verifications
         assertThat(assignableMachineIds).containsExactly("machine-1", "machine-7");
@@ -85,8 +79,7 @@ class OsUpdatePolicyDeviceCheckerTest {
     @Test
     void selectAssignableMachineIds_noStateReported_noDevice() {
         // execution
-        List<String> assignableMachineIds =
-                osUpdatePolicyDeviceChecker.selectAssignableMachineIds(List.of(), List.of());
+        List<String> assignableMachineIds = osUpdatePolicyDeviceChecker.selectAssignableMachineIds(List.of());
 
         // verifications
         assertThat(assignableMachineIds).isEmpty();
@@ -108,7 +101,10 @@ class OsUpdatePolicyDeviceCheckerTest {
                 .build();
     }
 
-    private static OsUpdatePolicy policy(String name, List<String> machineIds) {
-        return OsUpdatePolicy.builder().id(name).name(name).machineIds(machineIds).build();
+    private static DeviceOsState deviceOsStateOfAPolicy(String machineId) {
+        DeviceOsState deviceOsState =
+                deviceOsState(machineId, OsPlatform.WINDOWS, OsUpdateManageabilityState.MANAGEABLE);
+        deviceOsState.setOsUpdatePolicyId("policy-laptops");
+        return deviceOsState;
     }
 }

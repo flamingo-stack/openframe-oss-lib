@@ -20,18 +20,13 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.dao.OptimisticLockingFailureException;
 
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.within;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -50,7 +45,6 @@ class OsUpdatePolicyAutoAddServiceTest {
     private static final Instant CREATED_AT = Instant.parse("2026-10-01T00:00:00Z");
     private static final Instant CREATED_LATER = Instant.parse("2026-10-05T00:00:00Z");
     private static final Instant UPDATED_AT = Instant.parse("2026-10-02T08:30:00Z");
-    private static final String POLICY_CHANGED_MEANWHILE = "policy changed meanwhile";
 
     @Mock private OsUpdateSettingsRepository osUpdateSettingsRepository;
     @Mock private OsUpdatePolicyRepository osUpdatePolicyRepository;
@@ -71,7 +65,6 @@ class OsUpdatePolicyAutoAddServiceTest {
                 .name("Laptops")
                 .osProductType(OsProductType.WORKSTATION)
                 .organizationIds(EVERY_ORGANIZATION)
-                .machineIds(List.of("machine-laptop"))
                 .createdAt(CREATED_AT)
                 .updatedAt(UPDATED_AT)
                 .build();
@@ -79,7 +72,7 @@ class OsUpdatePolicyAutoAddServiceTest {
 
     @ParameterizedTest
     @MethodSource("settingsThatAddNewDevices")
-    void addNewDevice_manageableWindowsDeviceNoPolicyNamesAndAPolicyThatFits_addedAfterTheDevicesOfThatPolicy(
+    void addNewDevice_manageableWindowsDeviceAndAPolicyThatFits_itsStateNamesThatPolicy(
             Optional<OsUpdateSettings> osUpdateSettings) {
         // setup
         when(osUpdateSettingsRepository.findByTenantId(TENANT_ID)).thenReturn(osUpdateSettings);
@@ -89,16 +82,24 @@ class OsUpdatePolicyAutoAddServiceTest {
         osUpdatePolicyAutoAddService.addNewDevice(reportedState);
 
         // verifications
-        Instant now = Instant.now();
-        verify(osUpdatePolicyRepository).save(laptopsPolicy);
+        assertThat(reportedState.getOsUpdatePolicyId()).isEqualTo(LAPTOPS_POLICY_ID);
+    }
+
+    @Test
+    void addNewDevice_policyThatFits_thePolicyIsNotSavedOrChanged() {
+        // setup
+        when(osUpdateSettingsRepository.findByTenantId(TENANT_ID)).thenReturn(Optional.empty());
+        stubPoliciesOfWorkstations(laptopsPolicy);
+
+        // execution
+        osUpdatePolicyAutoAddService.addNewDevice(reportedState);
+
+        // verifications
+        verify(osUpdatePolicyRepository).findByTenantIdAndOsProductType(TENANT_ID, OsProductType.WORKSTATION);
+        verifyNoMoreInteractions(osUpdatePolicyRepository);
         assertThat(laptopsPolicy)
-                .returns(LAPTOPS_POLICY_ID, OsUpdatePolicy::getId)
                 .returns(LAPTOPS_POLICY_VERSION, OsUpdatePolicy::getVersion)
-                .returns(CREATED_AT, OsUpdatePolicy::getCreatedAt)
-                .returns(OsProductType.WORKSTATION, OsUpdatePolicy::getOsProductType)
-                .returns(EVERY_ORGANIZATION, OsUpdatePolicy::getOrganizationIds)
-                .returns(List.of("machine-laptop", MACHINE_ID), OsUpdatePolicy::getMachineIds);
-        assertThat(laptopsPolicy.getUpdatedAt()).isCloseTo(now, within(1, ChronoUnit.MINUTES));
+                .returns(UPDATED_AT, OsUpdatePolicy::getUpdatedAt);
     }
 
     @Test
@@ -110,7 +111,6 @@ class OsUpdatePolicyAutoAddServiceTest {
                 .name("Laptops of the organization")
                 .osProductType(OsProductType.WORKSTATION)
                 .organizationIds(List.of(OTHER_ORGANIZATION_ID, ORGANIZATION_ID))
-                .machineIds(List.of("machine-2"))
                 .createdAt(CREATED_LATER)
                 .build();
         when(osUpdateSettingsRepository.findByTenantId(TENANT_ID)).thenReturn(Optional.empty());
@@ -120,25 +120,7 @@ class OsUpdatePolicyAutoAddServiceTest {
         osUpdatePolicyAutoAddService.addNewDevice(reportedState);
 
         // verifications
-        verify(osUpdatePolicyRepository).save(policyOfItsOrganization);
-        assertThat(policyOfItsOrganization.getMachineIds()).containsExactly("machine-2", MACHINE_ID);
-        assertThat(laptopsPolicy.getMachineIds()).containsExactly("machine-laptop");
-        verify(osUpdatePolicyRepository, never()).save(laptopsPolicy);
-    }
-
-    @Test
-    void addNewDevice_policyOfTheOldShapeWithoutADeviceList_theDeviceIsItsOnlyOne() {
-        // setup
-        laptopsPolicy.setMachineIds(null);
-        when(osUpdateSettingsRepository.findByTenantId(TENANT_ID)).thenReturn(Optional.empty());
-        stubPoliciesOfWorkstations(laptopsPolicy);
-
-        // execution
-        osUpdatePolicyAutoAddService.addNewDevice(reportedState);
-
-        // verifications
-        verify(osUpdatePolicyRepository).save(laptopsPolicy);
-        assertThat(laptopsPolicy.getMachineIds()).containsExactly(MACHINE_ID);
+        assertThat(reportedState.getOsUpdatePolicyId()).isEqualTo("policy-org");
     }
 
     @Test
@@ -150,12 +132,9 @@ class OsUpdatePolicyAutoAddServiceTest {
                 .tenantId(TENANT_ID)
                 .name("Servers")
                 .osProductType(OsProductType.SERVER)
-                .machineIds(List.of("machine-server"))
                 .createdAt(CREATED_AT)
                 .build();
         when(osUpdateSettingsRepository.findByTenantId(TENANT_ID)).thenReturn(Optional.empty());
-        when(osUpdatePolicyRepository.existsByTenantIdAndMachineIdsContaining(TENANT_ID, MACHINE_ID))
-                .thenReturn(false);
         when(osUpdatePolicyRepository.findByTenantIdAndOsProductType(TENANT_ID, OsProductType.SERVER))
                 .thenReturn(List.of(serversPolicy));
 
@@ -163,8 +142,7 @@ class OsUpdatePolicyAutoAddServiceTest {
         osUpdatePolicyAutoAddService.addNewDevice(reportedServer);
 
         // verifications
-        verify(osUpdatePolicyRepository).save(serversPolicy);
-        assertThat(serversPolicy.getMachineIds()).containsExactly("machine-server", MACHINE_ID);
+        assertThat(reportedServer.getOsUpdatePolicyId()).isEqualTo("policy-servers");
     }
 
     @Test
@@ -178,6 +156,7 @@ class OsUpdatePolicyAutoAddServiceTest {
 
         // verifications
         verifyNoInteractions(osUpdatePolicyRepository, osUpdatePolicyChooser);
+        assertThat(reportedState.getOsUpdatePolicyId()).isNull();
     }
 
     @Test
@@ -220,22 +199,6 @@ class OsUpdatePolicyAutoAddServiceTest {
     }
 
     @Test
-    void addNewDevice_deviceAPolicyAlreadyNames_noPolicyReadOrChanged() {
-        // setup
-        when(osUpdateSettingsRepository.findByTenantId(TENANT_ID)).thenReturn(Optional.empty());
-        when(osUpdatePolicyRepository.existsByTenantIdAndMachineIdsContaining(TENANT_ID, MACHINE_ID))
-                .thenReturn(true);
-
-        // execution
-        osUpdatePolicyAutoAddService.addNewDevice(reportedState);
-
-        // verifications
-        verify(osUpdatePolicyRepository).existsByTenantIdAndMachineIdsContaining(TENANT_ID, MACHINE_ID);
-        verifyNoMoreInteractions(osUpdatePolicyRepository);
-        verifyNoInteractions(osUpdatePolicyChooser);
-    }
-
-    @Test
     void addNewDevice_noPolicyOfItsProductType_staysWithoutAPolicyAndNoPolicyIsMade() {
         // setup
         when(osUpdateSettingsRepository.findByTenantId(TENANT_ID)).thenReturn(Optional.empty());
@@ -245,13 +208,13 @@ class OsUpdatePolicyAutoAddServiceTest {
         osUpdatePolicyAutoAddService.addNewDevice(reportedState);
 
         // verifications
-        verify(osUpdatePolicyRepository).existsByTenantIdAndMachineIdsContaining(TENANT_ID, MACHINE_ID);
         verify(osUpdatePolicyRepository).findByTenantIdAndOsProductType(TENANT_ID, OsProductType.WORKSTATION);
         verifyNoMoreInteractions(osUpdatePolicyRepository);
+        assertThat(reportedState.getOsUpdatePolicyId()).isNull();
     }
 
     @Test
-    void addNewDevice_policiesOfItsProductTypeTakeOnlyOtherOrganizations_staysWithoutAPolicyAndNoneIsChanged() {
+    void addNewDevice_policiesOfItsProductTypeTakeOnlyOtherOrganizations_staysWithoutAPolicy() {
         // setup
         laptopsPolicy.setOrganizationIds(List.of(OTHER_ORGANIZATION_ID));
         when(osUpdateSettingsRepository.findByTenantId(TENANT_ID)).thenReturn(Optional.empty());
@@ -261,28 +224,7 @@ class OsUpdatePolicyAutoAddServiceTest {
         osUpdatePolicyAutoAddService.addNewDevice(reportedState);
 
         // verifications
-        verify(osUpdatePolicyRepository).existsByTenantIdAndMachineIdsContaining(TENANT_ID, MACHINE_ID);
-        verify(osUpdatePolicyRepository).findByTenantIdAndOsProductType(TENANT_ID, OsProductType.WORKSTATION);
-        verifyNoMoreInteractions(osUpdatePolicyRepository);
-        assertThat(laptopsPolicy)
-                .returns(List.of("machine-laptop"), OsUpdatePolicy::getMachineIds)
-                .returns(UPDATED_AT, OsUpdatePolicy::getUpdatedAt);
-    }
-
-    @Test
-    void addNewDevice_policyChangedByAnotherSaveMeanwhile_failurePropagates() {
-        // setup
-        when(osUpdateSettingsRepository.findByTenantId(TENANT_ID)).thenReturn(Optional.empty());
-        stubPoliciesOfWorkstations(laptopsPolicy);
-        when(osUpdatePolicyRepository.save(laptopsPolicy))
-                .thenThrow(new OptimisticLockingFailureException(POLICY_CHANGED_MEANWHILE));
-
-        // execution
-        OptimisticLockingFailureException ex = assertThrows(OptimisticLockingFailureException.class,
-                () -> osUpdatePolicyAutoAddService.addNewDevice(reportedState));
-
-        // verifications
-        assertThat(ex.getMessage()).isEqualTo(POLICY_CHANGED_MEANWHILE);
+        assertThat(reportedState.getOsUpdatePolicyId()).isNull();
     }
 
     private static Stream<Optional<OsUpdateSettings>> settingsThatAddNewDevices() {
@@ -298,8 +240,6 @@ class OsUpdatePolicyAutoAddServiceTest {
     }
 
     private void stubPoliciesOfWorkstations(OsUpdatePolicy... policiesOfWorkstations) {
-        when(osUpdatePolicyRepository.existsByTenantIdAndMachineIdsContaining(TENANT_ID, MACHINE_ID))
-                .thenReturn(false);
         when(osUpdatePolicyRepository.findByTenantIdAndOsProductType(TENANT_ID, OsProductType.WORKSTATION))
                 .thenReturn(List.of(policiesOfWorkstations));
     }

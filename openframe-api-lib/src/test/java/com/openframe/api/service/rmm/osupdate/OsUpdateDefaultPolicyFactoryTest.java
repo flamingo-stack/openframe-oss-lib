@@ -10,7 +10,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class OsUpdateDefaultPolicyFactoryTest {
 
-    private static final List<String> MACHINE_IDS = List.of("machine-1", "machine-2");
     private static final long SEVEN_DAYS_IN_SECONDS = 604_800L;
     private static final int FIVE_MINUTES_IN_SECONDS = 300;
     private static final List<String> EVERY_ORGANIZATION = null;
@@ -25,13 +24,12 @@ class OsUpdateDefaultPolicyFactoryTest {
                 .enabled(true)
                 .restartDeadlineSeconds(SEVEN_DAYS_IN_SECONDS)
                 .restartCountdownSeconds(FIVE_MINUTES_IN_SECONDS)
-                .machineIds(MACHINE_IDS)
                 .osProductType(OsProductType.WORKSTATION)
                 .organizationIds(EVERY_ORGANIZATION)
                 .build();
 
         // execution
-        OsUpdatePolicy osUpdatePolicy = osUpdateDefaultPolicyFactory.create(OsProductType.WORKSTATION, MACHINE_IDS);
+        OsUpdatePolicy osUpdatePolicy = osUpdateDefaultPolicyFactory.create(OsProductType.WORKSTATION);
 
         // verifications
         assertThat(osUpdatePolicy).isEqualTo(expected);
@@ -43,13 +41,12 @@ class OsUpdateDefaultPolicyFactoryTest {
         OsUpdatePolicy expected = OsUpdatePolicy.builder()
                 .name("Servers")
                 .enabled(true)
-                .machineIds(MACHINE_IDS)
                 .osProductType(OsProductType.SERVER)
                 .organizationIds(EVERY_ORGANIZATION)
                 .build();
 
         // execution
-        OsUpdatePolicy osUpdatePolicy = osUpdateDefaultPolicyFactory.create(OsProductType.SERVER, MACHINE_IDS);
+        OsUpdatePolicy osUpdatePolicy = osUpdateDefaultPolicyFactory.create(OsProductType.SERVER);
 
         // verifications
         assertThat(osUpdatePolicy).isEqualTo(expected);

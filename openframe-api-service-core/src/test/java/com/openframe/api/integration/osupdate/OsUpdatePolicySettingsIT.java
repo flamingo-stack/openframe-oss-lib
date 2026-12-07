@@ -662,6 +662,7 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
     private void saveOsState(String machineId, String tenantId, String platform, String manageabilityState) {
         Document osState = new Document("machineId", machineId)
                 .append("tenantId", tenantId)
+                .append("version", 0L)
                 .append("platform", platform)
                 .append("manageability", new Document("state", manageabilityState));
         mongoTemplate.getCollection(OS_STATES).insertOne(osState);

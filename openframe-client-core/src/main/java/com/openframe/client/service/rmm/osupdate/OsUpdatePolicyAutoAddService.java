@@ -14,8 +14,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
-import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 
 // OS Auto-Update, "Add new devices automatically".
@@ -31,8 +29,8 @@ public class OsUpdatePolicyAutoAddService {
     // The device reports its OS for the first time: it joins the policy OsUpdatePolicyChooser chooses. It stays
     // without a policy when the tenant switched this off, it is not a manageable Windows device, its product
     // type is not reported or no policy fits: no policy is made here.
-    // WARNING: call it before the first report is stored. A policy another save changed meanwhile fails here, the
-    // report is delivered again and the device is tried again; after the report is stored it is never tried.
+    // WARNING: call it before the first report is stored: the policy is only set on reportedState here and is
+    // stored with it; after the report is stored the device is never tried.
     public void addNewDevice(DeviceOsState reportedState) {
         String tenantId = reportedState.getTenantId();
         String machineId = reportedState.getMachineId();
@@ -41,22 +39,15 @@ public class OsUpdatePolicyAutoAddService {
         if (!placeable || !isSwitchedOn(tenantId)) {
             return;
         }
-        boolean named = osUpdatePolicyRepository.existsByTenantIdAndMachineIdsContaining(tenantId, machineId);
-        if (named) {
-            return;
-        }
         List<OsUpdatePolicy> policiesOfProductType =
                 osUpdatePolicyRepository.findByTenantIdAndOsProductType(tenantId, osProductType);
         OsUpdatePolicy osUpdatePolicy = osUpdatePolicyChooser.choose(reportedState, policiesOfProductType);
         if (osUpdatePolicy == null) {
             return;
         }
-        List<String> machineIds = new ArrayList<>(toMachineIds(osUpdatePolicy));
-        machineIds.add(machineId);
-        osUpdatePolicy.setMachineIds(machineIds);
-        osUpdatePolicy.setUpdatedAt(Instant.now());
-        osUpdatePolicyRepository.save(osUpdatePolicy);
-        log.info("New device {} joined the OS update policy {}", machineId, osUpdatePolicy.getId());
+        String osUpdatePolicyId = osUpdatePolicy.getId();
+        reportedState.setOsUpdatePolicyId(osUpdatePolicyId);
+        log.info("New device {} joined the OS update policy {}", machineId, osUpdatePolicyId);
     }
 
     // A tenant that saved no settings has no document: the defaults of OsUpdateSettings.
@@ -72,10 +63,5 @@ public class OsUpdatePolicyAutoAddService {
         boolean manageable = osUpdateManageability != null
                 && osUpdateManageability.getState() == OsUpdateManageabilityState.MANAGEABLE;
         return windows && manageable;
-    }
-
-    // A policy stored before the device list moved to the top level has no list.
-    private List<String> toMachineIds(OsUpdatePolicy osUpdatePolicy) {
-        return osUpdatePolicy.getMachineIds() == null ? List.of() : osUpdatePolicy.getMachineIds();
     }
 }

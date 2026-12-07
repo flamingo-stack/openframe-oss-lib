@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -19,6 +20,7 @@ class OsUpdatePolicyTurnOnResponseMapperTest {
     private static final Instant CREATED_AT = Instant.parse("2026-10-20T12:00:00Z");
     private static final List<String> ADDED_MACHINE_IDS = List.of("machine-3", "machine-4");
     private static final List<DeviceOsState> NO_DEVICE = List.of();
+    private static final Map<String, List<String>> NO_STORED_POLICY = Map.of();
     private static final List<OsUpdatePolicyTurnOnTarget> NO_TARGET = List.of();
 
     private final OsUpdatePolicyResponseMapper osUpdatePolicyResponseMapper = new OsUpdatePolicyResponseMapper();
@@ -26,15 +28,18 @@ class OsUpdatePolicyTurnOnResponseMapperTest {
             new OsUpdatePolicyTurnOnResponseMapper(osUpdatePolicyResponseMapper);
 
     @Test
-    void toPreviewResponse_storedPolicyTarget_thePolicyWithoutANewOneAndTheNumberOfAddedDevices() {
+    void toPreviewResponse_storedPolicyTarget_thePolicyWithTheDevicesItNamesNowAndTheNumberOfAddedDevices() {
         // setup
         OsUpdatePolicy storedPolicy = OsUpdatePolicy.builder()
                 .id("policy-1")
                 .name("Laptops")
-                .machineIds(List.of("machine-1"))
                 .createdAt(CREATED_AT)
                 .build();
-        OsUpdatePolicyResponse storedPolicyResponse = osUpdatePolicyResponseMapper.toResponse(storedPolicy);
+        List<String> namedMachineIds = List.of("machine-1");
+        Map<String, List<String>> machineIdsByPolicyId =
+                Map.of("policy-1", namedMachineIds, "policy-2", List.of("machine-9"));
+        OsUpdatePolicyResponse storedPolicyResponse =
+                osUpdatePolicyResponseMapper.toResponse(storedPolicy, namedMachineIds);
         OsUpdatePolicyTurnOnPlan osUpdatePolicyTurnOnPlan = plan(List.of(target(storedPolicy)), NO_DEVICE, NO_DEVICE);
         OsUpdatePolicyTurnOnTargetResponse targetOfTheStoredPolicy = OsUpdatePolicyTurnOnTargetResponse.builder()
                 .osUpdatePolicy(storedPolicyResponse)
@@ -48,10 +53,27 @@ class OsUpdatePolicyTurnOnResponseMapperTest {
 
         // execution
         OsUpdatePolicyTurnOnPreviewResponse preview =
-                osUpdatePolicyTurnOnResponseMapper.toPreviewResponse(osUpdatePolicyTurnOnPlan);
+                osUpdatePolicyTurnOnResponseMapper.toPreviewResponse(osUpdatePolicyTurnOnPlan, machineIdsByPolicyId);
 
         // verifications
         assertThat(preview).isEqualTo(expected);
+    }
+
+    @Test
+    void toPreviewResponse_storedPolicyTargetThatNamesNoDevice_thePolicyWithoutADevice() {
+        // setup
+        OsUpdatePolicy storedPolicy = OsUpdatePolicy.builder().id("policy-1").name("Laptops").build();
+        OsUpdatePolicyTurnOnPlan osUpdatePolicyTurnOnPlan = plan(List.of(target(storedPolicy)), NO_DEVICE, NO_DEVICE);
+
+        // execution
+        OsUpdatePolicyTurnOnPreviewResponse preview =
+                osUpdatePolicyTurnOnResponseMapper.toPreviewResponse(osUpdatePolicyTurnOnPlan, NO_STORED_POLICY);
+
+        // verifications
+        assertThat(preview.getTargets())
+                .extracting(OsUpdatePolicyTurnOnTargetResponse::getOsUpdatePolicy)
+                .extracting(OsUpdatePolicyResponse::getMachineIds)
+                .containsExactly(List.of());
     }
 
     @Test
@@ -60,9 +82,9 @@ class OsUpdatePolicyTurnOnResponseMapperTest {
         OsUpdatePolicy newPolicy = OsUpdatePolicy.builder()
                 .name("Workstations")
                 .enabled(true)
-                .machineIds(ADDED_MACHINE_IDS)
                 .build();
-        OsUpdatePolicyResponse newPolicyResponse = osUpdatePolicyResponseMapper.toResponse(newPolicy);
+        OsUpdatePolicyResponse newPolicyResponse =
+                osUpdatePolicyResponseMapper.toResponse(newPolicy, ADDED_MACHINE_IDS);
         OsUpdatePolicyTurnOnPlan osUpdatePolicyTurnOnPlan = plan(List.of(target(newPolicy)), NO_DEVICE, NO_DEVICE);
         OsUpdatePolicyTurnOnTargetResponse targetOfTheNewPolicy = OsUpdatePolicyTurnOnTargetResponse.builder()
                 .newPolicy(newPolicyResponse)
@@ -71,7 +93,7 @@ class OsUpdatePolicyTurnOnResponseMapperTest {
 
         // execution
         OsUpdatePolicyTurnOnPreviewResponse preview =
-                osUpdatePolicyTurnOnResponseMapper.toPreviewResponse(osUpdatePolicyTurnOnPlan);
+                osUpdatePolicyTurnOnResponseMapper.toPreviewResponse(osUpdatePolicyTurnOnPlan, NO_STORED_POLICY);
 
         // verifications
         assertThat(preview.getTargets()).containsExactly(targetOfTheNewPolicy);
@@ -95,7 +117,7 @@ class OsUpdatePolicyTurnOnResponseMapperTest {
 
         // execution
         OsUpdatePolicyTurnOnPreviewResponse preview =
-                osUpdatePolicyTurnOnResponseMapper.toPreviewResponse(osUpdatePolicyTurnOnPlan);
+                osUpdatePolicyTurnOnResponseMapper.toPreviewResponse(osUpdatePolicyTurnOnPlan, NO_STORED_POLICY);
 
         // verifications
         assertThat(preview).isEqualTo(expected);

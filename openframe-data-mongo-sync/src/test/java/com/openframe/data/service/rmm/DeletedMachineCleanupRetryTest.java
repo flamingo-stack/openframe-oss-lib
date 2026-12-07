@@ -14,7 +14,6 @@ import com.openframe.data.repository.rmm.osupdate.DeviceOsPendingUpdateRepositor
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsUpdateHistoryRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceRepository;
-import com.openframe.data.repository.rmm.osupdate.OsUpdatePolicyRepository;
 import com.openframe.data.repository.rmm.software.DeviceSoftwareRepository;
 import com.openframe.data.retry.OptimisticLockingRetryListener;
 import com.openframe.data.service.machine.MachineWriter;
@@ -51,8 +50,7 @@ import static org.mockito.Mockito.when;
         DeviceOsStateRepository.class,
         DeviceOsPendingUpdateRepository.class,
         DeviceOsUpdateHistoryRepository.class,
-        OsUpdateOnDeviceRepository.class,
-        OsUpdatePolicyRepository.class
+        OsUpdateOnDeviceRepository.class
 })
 class DeletedMachineCleanupRetryTest {
 

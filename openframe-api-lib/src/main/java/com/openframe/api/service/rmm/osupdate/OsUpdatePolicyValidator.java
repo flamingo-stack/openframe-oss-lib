@@ -57,16 +57,16 @@ public class OsUpdatePolicyValidator {
         validateMachineIds(osUpdatePolicyValidationContext, fieldErrors);
         throwIfNotValid(fieldErrors);
         verifyNoPolicyOfTheSameDevices(osUpdatePolicyInput, otherOsUpdatePolicies);
-        verifyNoDeviceOfAnotherPolicy(addedMachineIds, otherOsUpdatePolicies);
-        validateAddedDevices(addedMachineIds, addedMachines, addedDeviceOsStates, otherOsUpdatePolicies);
+        verifyNoDeviceOfAnotherPolicy(addedDeviceOsStates, otherOsUpdatePolicies);
+        validateAddedDevices(addedMachineIds, addedMachines, addedDeviceOsStates);
     }
 
     // A policy is refused when a device would be named by it and by another policy: nobody could say which of
     // the two applies.
-    public void verifyNoDeviceOfAnotherPolicy(Collection<String> machineIds,
+    public void verifyNoDeviceOfAnotherPolicy(Collection<DeviceOsState> deviceOsStates,
                                               Collection<OsUpdatePolicy> otherOsUpdatePolicies) {
         otherOsUpdatePolicies.stream()
-                .map(other -> findConflict(machineIds, other))
+                .map(other -> findConflict(deviceOsStates, other))
                 .flatMap(Optional::stream)
                 .findFirst()
                 .ifPresent(conflict -> {
@@ -106,10 +106,9 @@ public class OsUpdatePolicyValidator {
     }
 
     private void validateAddedDevices(Collection<String> addedMachineIds, Collection<Machine> addedMachines,
-                                      Collection<DeviceOsState> addedDeviceOsStates,
-                                      Collection<OsUpdatePolicy> otherOsUpdatePolicies) {
+                                      Collection<DeviceOsState> addedDeviceOsStates) {
         List<String> assignableMachineIds = osUpdatePolicyDeviceChecker.selectAssignableMachineIdsAmong(
-                addedMachineIds, addedMachines, addedDeviceOsStates, otherOsUpdatePolicies);
+                addedMachineIds, addedMachines, addedDeviceOsStates);
         List<String> refusedMachineIds = addedMachineIds.stream()
                 .filter(machineId -> !assignableMachineIds.contains(machineId))
                 .toList();
@@ -241,20 +240,16 @@ public class OsUpdatePolicyValidator {
         return !CollectionUtils.isEmpty(machineIds) || !allAssignableMachineIds.isEmpty();
     }
 
-    private Optional<String> findConflict(Collection<String> machineIds, OsUpdatePolicy other) {
-        List<String> otherMachineIds = machineIdsOf(other);
-        List<String> sharedMachineIds = machineIds.stream()
-                .filter(otherMachineIds::contains)
+    private Optional<String> findConflict(Collection<DeviceOsState> deviceOsStates, OsUpdatePolicy other) {
+        String otherId = other.getId();
+        List<String> sharedMachineIds = deviceOsStates.stream()
+                .filter(deviceOsState -> otherId.equals(deviceOsState.getOsUpdatePolicyId()))
+                .map(DeviceOsState::getMachineId)
                 .toList();
         return sharedMachineIds.isEmpty()
                 ? Optional.empty()
                 : Optional.of("The policy '%s' already names the devices %s"
                         .formatted(other.getName(), describeDevices(sharedMachineIds)));
-    }
-
-    // A policy stored before the device list moved to the top level has no list.
-    private List<String> machineIdsOf(OsUpdatePolicy osUpdatePolicy) {
-        return osUpdatePolicy.getMachineIds() == null ? List.of() : osUpdatePolicy.getMachineIds();
     }
 
     private String describeDevices(List<String> machineIds) {

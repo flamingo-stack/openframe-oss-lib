@@ -11,6 +11,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.Map;
 
 @Component
 @ConditionalOnProperty(name = "openframe.rmm.os-update.enabled", havingValue = "true")
@@ -19,9 +20,11 @@ public class OsUpdatePolicyTurnOnResponseMapper {
 
     private final OsUpdatePolicyResponseMapper osUpdatePolicyResponseMapper;
 
-    public OsUpdatePolicyTurnOnPreviewResponse toPreviewResponse(OsUpdatePolicyTurnOnPlan osUpdatePolicyTurnOnPlan) {
+    // machineIdsByPolicyId: the devices the stored policies of the plan name now. No entry = the policy names none.
+    public OsUpdatePolicyTurnOnPreviewResponse toPreviewResponse(OsUpdatePolicyTurnOnPlan osUpdatePolicyTurnOnPlan,
+                                                                 Map<String, List<String>> machineIdsByPolicyId) {
         List<OsUpdatePolicyTurnOnTargetResponse> targets = osUpdatePolicyTurnOnPlan.getTargets().stream()
-                .map(this::toTargetResponse)
+                .map(osUpdatePolicyTurnOnTarget -> toTargetResponse(osUpdatePolicyTurnOnTarget, machineIdsByPolicyId))
                 .toList();
         int notManageableDeviceCount = osUpdatePolicyTurnOnPlan.getNotManageableDeviceOsStates().size();
         int productTypeNotReportedDeviceCount =
@@ -33,11 +36,17 @@ public class OsUpdatePolicyTurnOnResponseMapper {
                 .build();
     }
 
-    private OsUpdatePolicyTurnOnTargetResponse toTargetResponse(OsUpdatePolicyTurnOnTarget osUpdatePolicyTurnOnTarget) {
+    // A new policy names only the added devices.
+    private OsUpdatePolicyTurnOnTargetResponse toTargetResponse(OsUpdatePolicyTurnOnTarget osUpdatePolicyTurnOnTarget,
+                                                                Map<String, List<String>> machineIdsByPolicyId) {
         OsUpdatePolicy osUpdatePolicy = osUpdatePolicyTurnOnTarget.getOsUpdatePolicy();
-        OsUpdatePolicyResponse osUpdatePolicyResponse = osUpdatePolicyResponseMapper.toResponse(osUpdatePolicy);
-        boolean stored = osUpdatePolicy.getId() != null;
-        int addedDeviceCount = osUpdatePolicyTurnOnTarget.getAddedMachineIds().size();
+        List<String> addedMachineIds = osUpdatePolicyTurnOnTarget.getAddedMachineIds();
+        String id = osUpdatePolicy.getId();
+        boolean stored = id != null;
+        List<String> machineIds = stored ? machineIdsByPolicyId.getOrDefault(id, List.of()) : addedMachineIds;
+        OsUpdatePolicyResponse osUpdatePolicyResponse =
+                osUpdatePolicyResponseMapper.toResponse(osUpdatePolicy, machineIds);
+        int addedDeviceCount = addedMachineIds.size();
         return OsUpdatePolicyTurnOnTargetResponse.builder()
                 .osUpdatePolicy(stored ? osUpdatePolicyResponse : null)
                 .newPolicy(stored ? null : osUpdatePolicyResponse)

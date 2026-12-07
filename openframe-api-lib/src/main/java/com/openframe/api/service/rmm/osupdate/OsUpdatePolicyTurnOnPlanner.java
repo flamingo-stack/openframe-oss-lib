@@ -33,11 +33,10 @@ public class OsUpdatePolicyTurnOnPlanner {
     public OsUpdatePolicyTurnOnPlan plan(List<DeviceOsState> askedDeviceOsStates,
                                          List<OsUpdatePolicy> osUpdatePolicies) {
         List<String> assignableMachineIdList =
-                osUpdatePolicyDeviceChecker.selectAssignableMachineIds(askedDeviceOsStates, osUpdatePolicies);
+                osUpdatePolicyDeviceChecker.selectAssignableMachineIds(askedDeviceOsStates);
         Set<String> assignableMachineIds = new HashSet<>(assignableMachineIdList);
-        Set<String> machineIdsOfPolicies = toMachineIds(osUpdatePolicies);
         List<DeviceOsState> withoutPolicyDeviceOsStates = askedDeviceOsStates.stream()
-                .filter(deviceOsState -> !machineIdsOfPolicies.contains(deviceOsState.getMachineId()))
+                .filter(deviceOsState -> deviceOsState.getOsUpdatePolicyId() == null)
                 .toList();
         List<DeviceOsState> notManageableDeviceOsStates = withoutPolicyDeviceOsStates.stream()
                 .filter(deviceOsState -> !assignableMachineIds.contains(deviceOsState.getMachineId()))
@@ -91,7 +90,7 @@ public class OsUpdatePolicyTurnOnPlanner {
     private OsUpdatePolicyTurnOnTarget toDefaultPolicyTarget(Map.Entry<OsProductType, List<String>> addedMachineIds) {
         List<String> machineIds = addedMachineIds.getValue();
         OsProductType osProductType = addedMachineIds.getKey();
-        OsUpdatePolicy defaultOsUpdatePolicy = osUpdateDefaultPolicyFactory.create(osProductType, machineIds);
+        OsUpdatePolicy defaultOsUpdatePolicy = osUpdateDefaultPolicyFactory.create(osProductType);
         return toTarget(defaultOsUpdatePolicy, machineIds);
     }
 
@@ -100,16 +99,5 @@ public class OsUpdatePolicyTurnOnPlanner {
                 .osUpdatePolicy(osUpdatePolicy)
                 .addedMachineIds(addedMachineIds)
                 .build();
-    }
-
-    // A policy stored before the device list moved to the top level has no list.
-    private Set<String> toMachineIds(List<OsUpdatePolicy> osUpdatePolicies) {
-        Set<String> machineIds = new HashSet<>();
-        for (OsUpdatePolicy osUpdatePolicy : osUpdatePolicies) {
-            if (osUpdatePolicy.getMachineIds() != null) {
-                machineIds.addAll(osUpdatePolicy.getMachineIds());
-            }
-        }
-        return machineIds;
     }
 }

@@ -12,9 +12,8 @@ import java.util.List;
 @ConditionalOnProperty(name = "openframe.rmm.os-update.enabled", havingValue = "true")
 public class OsUpdatePolicyResponseMapper {
 
-    public OsUpdatePolicyResponse toResponse(OsUpdatePolicy osUpdatePolicy) {
-        // A policy stored before the device list moved to the top level has no list.
-        List<String> machineIds = osUpdatePolicy.getMachineIds() == null ? List.of() : osUpdatePolicy.getMachineIds();
+    // machineIds: the devices the policy names, they are stored with the devices (DeviceOsState.osUpdatePolicyId).
+    public OsUpdatePolicyResponse toResponse(OsUpdatePolicy osUpdatePolicy, List<String> machineIds) {
         OsUpdateIncidentSettings incidentSettings = osUpdatePolicy.getIncidentSettings() == null
                 ? new OsUpdateIncidentSettings() : osUpdatePolicy.getIncidentSettings();
         int deviceCount = machineIds.size();

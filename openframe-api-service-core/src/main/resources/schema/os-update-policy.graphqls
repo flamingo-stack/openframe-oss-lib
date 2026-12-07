@@ -53,6 +53,8 @@ extend type Mutation {
     names the other policy and up to 10 of the devices. Refused with VALIDATION_ERROR when a setting is out of
     range, a device of `machineIds` is not one of osUpdatePolicyAssignableDevices (the message names up to 10 of
     those devices) or the policy would name no device.
+    Fails with OS_UPDATE_POLICY_CONFLICT as well when a device changed while its policy was being saved: the policy
+    is saved with a part of its devices, saving it again with updateOsUpdatePolicy finishes it.
     `allAssignableDevices`: Add All Devices. Every device of osUpdatePolicyAssignableDevices that matches its filter
     and search joins the policy at save, together with `machineIds`. Not stored. Null = only `machineIds`."""
     createOsUpdatePolicy(
@@ -68,18 +70,20 @@ extend type Mutation {
         allAssignableDevices: OsUpdatePolicyAllAssignableDevicesInput
     ): OsUpdatePolicy!
 
+    """Fails with OS_UPDATE_POLICY_CONFLICT when a device of the policy changed meanwhile: the policy stays with a
+    part of its devices, deleting it again finishes it."""
     deleteOsUpdatePolicy(id: ID!): ID!
 
     """Every Windows device no policy names joins a policy:
-    1. the policy that names the most devices of its organization and product type (workstation or server);
-    2. no policy names such a device: the policy that names the most devices of its product type;
-    3. no policy names a device of its product type: a new policy made with the defaults, "Workstations" (restart
-       within 7 days, 5-minute countdown) or "Servers" (restart when the user does).
-    Equal numbers = the policy created first. A disabled policy is chosen as an enabled one and stays disabled.
+    1. the policy of its product type (workstation or server) that takes its organization (`organizationIds`);
+    2. none: the policy of its product type that takes every organization;
+    3. none: a new policy made with the defaults for its product type and every organization, "Workstations"
+       (restart within 7 days, 5-minute countdown) or "Servers" (restart when the user does).
+    Several fit = the policy created first. A disabled policy is chosen as an enabled one and stays disabled.
     Not manageable devices and devices whose agent does not report the product type are left out.
     Returns the policies the devices joined, the new ones too; empty = no device to place. Fails with
-    OS_UPDATE_POLICY_CONFLICT when a policy or a device changed meanwhile: the policies saved before it keep
-    their devices, asking again places the rest."""
+    OS_UPDATE_POLICY_CONFLICT when a device changed meanwhile: the devices placed before it keep their policies,
+    asking again places the rest."""
     turnOnOsUpdatePolicies(organizationIds: [String!]): [OsUpdatePolicy!]!
 }
 
