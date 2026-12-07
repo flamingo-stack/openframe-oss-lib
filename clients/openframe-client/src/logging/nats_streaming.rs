@@ -78,6 +78,8 @@ impl NatsLogConnection {
     }
 
     pub async fn connect(&mut self) -> Result<()> {
+        crate::services::nats_connection_manager::install_classical_tls_provider();
+
         let url = format!("wss://{}/ws/nats-logs", self.server_host);
         info!(
             "NATS logs: connecting to {} (tenant={}, auth={})",
