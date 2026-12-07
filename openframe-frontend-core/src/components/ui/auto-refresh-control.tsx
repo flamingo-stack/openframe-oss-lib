@@ -51,9 +51,10 @@ export interface AutoRefreshControlProps {
 
 /**
  * The auto-refresh picker of a table (the design's `auto-refresh`): a 32px outline button with the refresh glyph, the
- * current interval in the mono caption ("OFF", "30S") and a chevron, opening the choices. The glyph takes the accent
- * while a refresh runs. It sits at the right end of the row above the table (`DataTable.Meta`'s `actions`).
- * Presentational: the timer, its gates and the URL key belong to the caller.
+ * current interval in the caption ("OFF", "30s") and a chevron, opening the choices. The glyph takes the accent
+ * while a refresh runs. On hover and keyboard focus a tooltip above it, right edges aligned, says what it does
+ * ("Auto-refresh every 30s", "Auto-refresh is off"). It sits at the right end of the row above the table
+ * (`DataTable.Meta`'s `actions`). Presentational: the timer, its gates and the URL key belong to the caller.
  */
 export function AutoRefreshControl({
   value,
@@ -65,6 +66,12 @@ export function AutoRefreshControl({
 }: AutoRefreshControlProps) {
   const current = options.find(option => option.value === value) ?? options[0];
   const on = !!current && current.value !== AUTO_REFRESH_OFF;
+
+  // The design's "h6 - title captions (original case)": the small button's `text-h5` (the heading family) without its
+  // uppercase, so an interval keeps its lowercase unit ("30s", not "30S", where the unit merges with the number). Off
+  // keeps the caps ("OFF"). Not `text-h6`: in the lib that is the body family.
+  const caption = current && <span className={on ? 'normal-case' : undefined}>{current.label}</span>;
+  const tooltip = on ? `${label} every ${current.label}` : `${label} is off`;
 
   const items = useMemo(
     () =>
@@ -88,8 +95,10 @@ export function AutoRefreshControl({
       className={cn('h-8', className)}
       ariaLabel={`${label}: ${current?.label ?? ''}`}
       icon={<Refresh02VrIcon size={16} className={cn(on ? 'text-ods-accent' : 'text-ods-text-secondary')} />}
-      label={current?.label}
+      label={caption}
       items={items}
+      // The design's tooltip component: backgrounds/overlay (`bg-ods-menu`), 8px above, right edges aligned.
+      tooltip={{ content: tooltip, side: 'top', align: 'end', sideOffset: 8, className: 'bg-ods-menu' }}
     />
   );
 }
