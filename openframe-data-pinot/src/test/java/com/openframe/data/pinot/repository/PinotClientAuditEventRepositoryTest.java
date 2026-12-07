@@ -3,6 +3,7 @@ package com.openframe.data.pinot.repository;
 import com.openframe.data.pinot.model.AuditEventProjection;
 import com.openframe.data.pinot.model.AuditEventQueryFilter;
 import com.openframe.data.pinot.model.AuditEventSearch;
+import com.openframe.data.repository.cursor.KeysetCursor;
 import org.apache.pinot.client.Connection;
 import org.apache.pinot.client.ResultSet;
 import org.apache.pinot.client.ResultSetGroup;
@@ -13,6 +14,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Sort;
 
 import java.time.Instant;
 import java.util.List;
@@ -26,6 +28,8 @@ class PinotClientAuditEventRepositoryTest {
 
     private static final Instant FROM = Instant.ofEpochMilli(1000);
     private static final String HIDDEN_ACTIONS = "action NOT IN \\([^)]*'tenant\\.delete'";
+    private static final String NEWEST_FIRST = Sort.Direction.DESC.name();
+    private static final String OLDEST_FIRST = Sort.Direction.ASC.name();
 
     @Mock private Connection connection;
     @Mock private ResultSetGroup resultSetGroup;
@@ -82,6 +86,17 @@ class PinotClientAuditEventRepositoryTest {
     }
 
     @Test
+    void findEvents_oldestFirstAfterAnEvent_asksForTheLaterEvents() {
+        answer();
+        KeysetCursor position = KeysetCursor.ofInstant("occurredAt", Sort.Direction.DESC, Instant.ofEpochMilli(5000),
+                "event-1");
+
+        repository.findEvents(filter().build(), OLDEST_FIRST, position, 21);
+
+        assertThat(executedQuery()).contains("((occurredAt > 5000) OR (occurredAt = 5000 AND id > 'event-1'))");
+    }
+
+    @Test
     void findEvents_controlCharacterAsTheCorrelationId_keepsTheCondition() {
         findEvents(filter().correlationId("\u0001").build());
 
@@ -119,14 +134,14 @@ class PinotClientAuditEventRepositoryTest {
         when(resultSet.getString(0, 0)).thenReturn("[\"null\"]");
         when(resultSet.getLong(0, 1)).thenReturn(5000L);
 
-        assertThat(repository.findEvents(filter().build(), null, 21))
+        assertThat(repository.findEvents(filter().build(), NEWEST_FIRST, null, 21))
                 .extracting(AuditEventProjection::getActorRoles)
                 .containsExactly(List.of());
     }
 
     private void findEvents(AuditEventQueryFilter filter) {
         answer();
-        repository.findEvents(filter, null, 21);
+        repository.findEvents(filter, NEWEST_FIRST, null, 21);
     }
 
     private void answer() {

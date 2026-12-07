@@ -1,5 +1,6 @@
 package com.openframe.authz.metrics;
 
+import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -20,6 +21,9 @@ public class PasswordLoginMetrics {
                                 @Value("${openframe.recaptcha.session-site-key:}") String recaptchaSessionSiteKey) {
         this.meterRegistry = meterRegistry;
         this.recaptchaSessionExpected = !recaptchaSessionSiteKey.isBlank();
+        if (recaptchaSessionExpected) {
+            registerSucceededCounters();
+        }
     }
 
     public String recordSucceeded(boolean recaptchaSessionPresent) {
@@ -27,7 +31,16 @@ public class PasswordLoginMetrics {
             return NOT_EXPECTED;
         }
         String recaptchaSession = recaptchaSessionPresent ? PRESENT : ABSENT;
-        meterRegistry.counter(SUCCEEDED_COUNTER, TAG_RECAPTCHA_SESSION, recaptchaSession).increment();
+        succeededCounter(recaptchaSession).increment();
         return recaptchaSession;
+    }
+
+    private void registerSucceededCounters() {
+        succeededCounter(PRESENT);
+        succeededCounter(ABSENT);
+    }
+
+    private Counter succeededCounter(String recaptchaSession) {
+        return meterRegistry.counter(SUCCEEDED_COUNTER, TAG_RECAPTCHA_SESSION, recaptchaSession);
     }
 }

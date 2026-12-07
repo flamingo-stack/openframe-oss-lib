@@ -86,10 +86,12 @@ const modalStack: symbol[] = [];
 // stale `data-highlighted` on items it never got to blur-clean (observed:
 // two or three select options painted "hovered" simultaneously). Popper-based
 // layers carry `data-radix-popper-content-wrapper`; the default item-aligned
-// Select content doesn't, hence the role fallbacks.
+// Select content doesn't, hence the role fallbacks. A layer of our own that is
+// not Radix marks itself `data-portaled-layer` (the table filter's floating
+// panel, `FiltersDropdown`): it handles its own Escape and Tab.
 const isInPortaledLayer = (node: Node | null): boolean =>
   node instanceof Element &&
-  node.closest('[data-radix-popper-content-wrapper], [role="listbox"], [role="menu"]') !== null;
+  node.closest('[data-radix-popper-content-wrapper], [role="listbox"], [role="menu"], [data-portaled-layer]') !== null;
 
 const Modal = forwardRef<HTMLDivElement, ModalProps>(
   ({ isOpen, onClose, children, className, size = 'default' }, ref) => {
