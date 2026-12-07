@@ -46,7 +46,7 @@ public class OsUpdatePolicyValidator {
         List<ValidationException.FieldError> fieldErrors = new ArrayList<>();
         validateName(osUpdatePolicyInput, fieldErrors);
         validateRestart(osUpdatePolicyInput, fieldErrors);
-        validateInstallWindow(osUpdatePolicyInput.getInstallWindow(), fieldErrors);
+        validateInstallWindow(osUpdatePolicyInput, fieldErrors);
         validateDaysAfterRelease(osUpdatePolicyInput, fieldErrors);
         validateIncidentSettings(osUpdatePolicyInput.getIncidentSettings(), fieldErrors);
         validateMachineIds(osUpdatePolicyValidationContext, fieldErrors);
@@ -124,30 +124,34 @@ public class OsUpdatePolicyValidator {
         }
     }
 
-    private void validateInstallWindow(OsUpdateInstallWindow osUpdateInstallWindow,
+    private void validateInstallWindow(OsUpdatePolicyInput osUpdatePolicyInput,
                                        List<ValidationException.FieldError> fieldErrors) {
+        OsUpdateInstallWindow osUpdateInstallWindow = osUpdatePolicyInput.getInstallWindow();
         if (osUpdateInstallWindow == null) {
             return;
         }
-        if (CollectionUtils.isEmpty(osUpdateInstallWindow.getDaysOfWeek())) {
+        List<DayOfWeek> daysOfWeek = osUpdateInstallWindow.getDaysOfWeek();
+        String fromTime = osUpdateInstallWindow.getFromTime();
+        String toTime = osUpdateInstallWindow.getToTime();
+        if (CollectionUtils.isEmpty(daysOfWeek)) {
             fieldErrors.add(new ValidationException.FieldError("installWindow.daysOfWeek", "must not be empty"));
-        } else if (hasRepeatedDay(osUpdateInstallWindow)) {
+        } else if (hasRepeatedDay(daysOfWeek)) {
             fieldErrors.add(new ValidationException.FieldError(
                     "installWindow.daysOfWeek", "must not list a day twice"));
         }
-        if (isNotTimeOfDay(osUpdateInstallWindow.getFromTime())) {
+        if (isNotTimeOfDay(fromTime)) {
             fieldErrors.add(new ValidationException.FieldError("installWindow.fromTime", "must be a time as HH:mm"));
         }
-        if (isNotTimeOfDay(osUpdateInstallWindow.getToTime())) {
+        if (isNotTimeOfDay(toTime)) {
             fieldErrors.add(new ValidationException.FieldError("installWindow.toTime", "must be a time as HH:mm"));
-        } else if (osUpdateInstallWindow.getToTime().equals(osUpdateInstallWindow.getFromTime())) {
+        } else if (toTime.equals(fromTime)) {
             fieldErrors.add(new ValidationException.FieldError("installWindow.toTime", "must differ from fromTime"));
         }
     }
 
-    private boolean hasRepeatedDay(OsUpdateInstallWindow osUpdateInstallWindow) {
-        List<DayOfWeek> daysOfWeek = osUpdateInstallWindow.getDaysOfWeek();
-        return daysOfWeek.stream().distinct().count() < daysOfWeek.size();
+    private boolean hasRepeatedDay(List<DayOfWeek> daysOfWeek) {
+        long distinctDayCount = daysOfWeek.stream().distinct().count();
+        return distinctDayCount < daysOfWeek.size();
     }
 
     private boolean isNotTimeOfDay(String time) {
@@ -157,7 +161,9 @@ public class OsUpdatePolicyValidator {
     private void validateDaysAfterRelease(OsUpdatePolicyInput osUpdatePolicyInput,
                                           List<ValidationException.FieldError> fieldErrors) {
         int daysAfterRelease = osUpdatePolicyInput.getDaysAfterRelease();
-        if (daysAfterRelease < 0 || daysAfterRelease > MAX_DAYS_AFTER_RELEASE) {
+        boolean negative = daysAfterRelease < 0;
+        boolean aboveMax = daysAfterRelease > MAX_DAYS_AFTER_RELEASE;
+        if (negative || aboveMax) {
             fieldErrors.add(new ValidationException.FieldError("daysAfterRelease", "must be from 0 up to 365"));
         }
     }
