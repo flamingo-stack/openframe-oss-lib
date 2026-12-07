@@ -19,6 +19,7 @@ import com.openframe.api.dto.audit.AuditEventFilters;
 import com.openframe.api.dto.audit.AuditEventSummary;
 import com.openframe.api.dto.shared.ConnectionArgs;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
+import com.openframe.api.dto.shared.SortDirection;
 import com.openframe.api.mapper.GraphQLAuditEventMapper;
 import com.openframe.api.service.AuditEventFacetService;
 import com.openframe.api.service.AuditEventQueryService;
@@ -26,7 +27,6 @@ import com.openframe.audit.AuditCall;
 import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.organization.Organization;
-import com.openframe.data.pinot.model.AuditEventOrder;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -68,16 +68,16 @@ public class AuditEventDataFetcher {
     public GenericConnection<GenericEdge<AuditEventSummary>> auditEvents(
             @InputArgument @Valid AuditEventFilterInput filter,
             @InputArgument @Size(max = MAX_SEARCH_LENGTH) String search,
-            @InputArgument AuditEventOrder order,
+            @InputArgument SortDirection direction,
             @InputArgument @Min(1) Integer first,
             @InputArgument String after) {
         AuditEventFilterCriteria criteria = filterCriteria(filter, search);
         ConnectionArgs connectionArgs = ConnectionArgs.builder().first(first).after(after).build();
         CursorPaginationCriteria pagination = CursorPaginationCriteria.fromConnectionArgs(connectionArgs);
         GenericQueryResult<AuditEventSummary> result = pagination.hasCursor() || isPartOfAnotherPage(criteria)
-                ? auditEventQueryService.findEvents(criteria, order, pagination)
+                ? auditEventQueryService.findEvents(criteria, direction, pagination)
                 : auditedMethodRunner.run(logView(criteria),
-                        () -> auditEventQueryService.findEvents(criteria, order, pagination));
+                        () -> auditEventQueryService.findEvents(criteria, direction, pagination));
         return mapper.toConnection(result);
     }
 

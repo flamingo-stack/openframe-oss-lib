@@ -3,7 +3,6 @@ package com.openframe.data.pinot.repository;
 import com.openframe.data.document.audit.AuditAction;
 import com.openframe.data.document.audit.AuditOutcome;
 import com.openframe.data.pinot.model.AuditEventColumn;
-import com.openframe.data.pinot.model.AuditEventOrder;
 import com.openframe.data.pinot.model.AuditEventProjection;
 import com.openframe.data.pinot.model.AuditEventQueryFilter;
 import com.openframe.data.pinot.model.AuditEventSearch;
@@ -73,17 +72,16 @@ public class PinotClientAuditEventRepository extends AbstractPinotRepository imp
     }
 
     @Override
-    public List<AuditEventProjection> findEvents(AuditEventQueryFilter filter, AuditEventOrder order,
+    public List<AuditEventProjection> findEvents(AuditEventQueryFilter filter, String sortDirection,
                                                  KeysetCursor position, int limit) {
-        String direction = order.getDirection().name();
         PinotQueryBuilder queryBuilder = filtered(filter)
                 .select(LIST_COLUMNS);
         if (position != null) {
             long occurredAt = position.instantValue().toEpochMilli();
-            queryBuilder.whereKeysetAfter(OCCURRED_AT, occurredAt, ID, position.id(), direction);
+            queryBuilder.whereKeysetAfter(OCCURRED_AT, occurredAt, ID, position.id(), sortDirection);
         }
         String query = queryBuilder
-                .orderBySortInput(OCCURRED_AT, direction, ID)
+                .orderBySortInput(OCCURRED_AT, sortDirection, ID)
                 .limit(limit)
                 .build();
         return executeQuery(query, this::projectionMapper);

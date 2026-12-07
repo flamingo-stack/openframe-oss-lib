@@ -8,11 +8,11 @@ import com.openframe.api.dto.audit.AuditEventSummary;
 import com.openframe.api.dto.shared.CursorPage;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.PageInfo;
+import com.openframe.api.dto.shared.SortDirection;
 import com.openframe.api.mapper.AuditEventViewMapper;
 import com.openframe.audit.AuditCall;
 import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.core.exception.NotFoundException;
-import com.openframe.data.pinot.model.AuditEventOrder;
 import com.openframe.data.pinot.model.AuditEventProjection;
 import com.openframe.data.pinot.model.AuditEventQueryFilter;
 import com.openframe.data.pinot.repository.PinotAuditEventRepository;
@@ -42,13 +42,13 @@ public class AuditEventQueryService {
     private final AuditEventViewMapper mapper;
     private final AuditedMethodRunner auditedMethodRunner;
 
-    public GenericQueryResult<AuditEventSummary> findEvents(AuditEventFilterCriteria criteria, AuditEventOrder order,
+    public GenericQueryResult<AuditEventSummary> findEvents(AuditEventFilterCriteria criteria, SortDirection direction,
                                                             CursorPaginationCriteria paginationCriteria) {
         CursorPaginationCriteria pagination = paginationCriteria.normalize();
         KeysetCursor position = AuditEventCursors.parse(pagination.getCursor());
         AuditEventQueryFilter filter = filterFactory.create(criteria);
         List<AuditEventProjection> fetched =
-                auditEventRepository.findEvents(filter, order, position, pagination.getLimit() + 1);
+                auditEventRepository.findEvents(filter, direction.name(), position, pagination.getLimit() + 1);
         CursorPage<AuditEventProjection> page = CursorPage.assemble(fetched, pagination);
         List<AuditEventSummary> events = page.items().stream().map(mapper::toSummary).toList();
         PageInfo pageInfo = PageInfo.builder()

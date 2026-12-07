@@ -3,6 +3,7 @@ package com.openframe.data.pinot.repository;
 import com.openframe.data.pinot.model.AuditEventProjection;
 import com.openframe.data.pinot.model.AuditEventQueryFilter;
 import com.openframe.data.pinot.model.AuditEventSearch;
+import com.openframe.data.repository.cursor.KeysetCursor;
 import org.apache.pinot.client.Connection;
 import org.apache.pinot.client.ResultSet;
 import org.apache.pinot.client.ResultSetGroup;
@@ -13,11 +14,11 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Sort;
 
 import java.time.Instant;
 import java.util.List;
 
-import static com.openframe.data.pinot.model.AuditEventOrder.NEWEST_FIRST;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -27,6 +28,8 @@ class PinotClientAuditEventRepositoryTest {
 
     private static final Instant FROM = Instant.ofEpochMilli(1000);
     private static final String HIDDEN_ACTIONS = "action NOT IN \\([^)]*'tenant\\.delete'";
+    private static final String NEWEST_FIRST = Sort.Direction.DESC.name();
+    private static final String OLDEST_FIRST = Sort.Direction.ASC.name();
 
     @Mock private Connection connection;
     @Mock private ResultSetGroup resultSetGroup;
@@ -80,6 +83,17 @@ class PinotClientAuditEventRepositoryTest {
         repository.countEvents(filter().search(search("option (x")).build());
 
         assertThat(executedQuery()).endsWith(" LIMIT 1");
+    }
+
+    @Test
+    void findEvents_oldestFirstAfterAnEvent_asksForTheLaterEvents() {
+        answer();
+        KeysetCursor position = KeysetCursor.ofInstant("occurredAt", Sort.Direction.DESC, Instant.ofEpochMilli(5000),
+                "event-1");
+
+        repository.findEvents(filter().build(), OLDEST_FIRST, position, 21);
+
+        assertThat(executedQuery()).contains("((occurredAt > 5000) OR (occurredAt = 5000 AND id > 'event-1'))");
     }
 
     @Test

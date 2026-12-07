@@ -1,12 +1,12 @@
 extend type Query {
-    """Audit events of the tenant from the last 92 days, in the given `order`. `search` finds, ignoring case, the events
-    where every word of it begins a word of one name: of the actor, its email, the person it acted for, the approver or
-    the target; the events of the devices whose name contains it; and the event with exactly that id or correlation
-    id."""
+    """Audit events of the tenant from the last 92 days, by time in the given `direction`. `search` finds, ignoring
+    case, the events where every word of it begins a word of one name: of the actor, its email, the person it acted
+    for, the approver or the target; the events of the devices whose name contains it; and the event with exactly that
+    id or correlation id."""
     auditEvents(
         filter: AuditEventFilterInput
         search: String
-        order: AuditEventOrder! = NEWEST_FIRST
+        direction: SortDirection! = DESC
         first: Int
         after: String
     ): AuditEventConnection!
@@ -44,11 +44,6 @@ input AuditEventFilterInput {
     rootEventId: ID
     """true: hides the children, a bulk action is then one row."""
     topLevelOnly: Boolean
-}
-
-enum AuditEventOrder {
-    NEWEST_FIRST
-    OLDEST_FIRST
 }
 
 type AuditEventConnection {
