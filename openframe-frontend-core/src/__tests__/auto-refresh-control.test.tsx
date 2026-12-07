@@ -14,14 +14,16 @@ function trigger(name: RegExp = /^Auto-refresh:/) {
   return screen.getByRole('button', { name });
 }
 
-function focusComesFrom(kind: 'keyboard' | 'after a mouse pick') {
+type FocusKind = 'keyboard' | 'after a mouse pick' | 'after a touch pick';
+
+function focusComesFrom(kind: FocusKind) {
   const matches = Element.prototype.matches;
   vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, selector: string) {
     return selector === ':focus-visible' ? kind === 'keyboard' : matches.call(this, selector);
   });
 }
 
-function focusAs(kind: 'keyboard' | 'after a mouse pick', element: HTMLElement = trigger()) {
+function focusAs(kind: FocusKind, element: HTMLElement = trigger()) {
   focusComesFrom(kind);
   act(() => element.focus());
 }
@@ -75,6 +77,24 @@ describe('AutoRefreshControl caption', () => {
     for (const label of ['Off', '10s', '30s', '1m', '5m']) {
       expect(screen.getByRole('menuitemradio', { name: label })).toBeInTheDocument();
     }
+  });
+
+  it('closes an open menu when it becomes disabled', async () => {
+    const onChange = vi.fn();
+    const { rerender } = render(<AutoRefreshControl value="30s" onChange={onChange} />);
+    fireEvent.pointerDown(trigger(), { button: 0, pointerType: 'mouse' });
+    await screen.findByRole('menu');
+
+    rerender(<AutoRefreshControl value="30s" onChange={onChange} disabled />);
+
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('does not open while disabled', () => {
+    render(<AutoRefreshControl value="30s" onChange={vi.fn()} disabled />);
+    fireEvent.pointerDown(trigger(), { button: 0, pointerType: 'mouse' });
+
+    expect(screen.queryByRole('menu')).toBeNull();
   });
 });
 
@@ -135,6 +155,18 @@ describe('AutoRefreshControl tooltip', () => {
     vi.useFakeTimers();
     render(<AutoRefreshControl value="1m" onChange={vi.fn()} />);
     focusAs('after a mouse pick');
+    act(() => {
+      vi.advanceTimersByTime(400);
+    });
+
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
+  it('stays hidden on the focus after a touch pick, a tap not counting as a hover', () => {
+    vi.useFakeTimers();
+    render(<AutoRefreshControl value="1m" onChange={vi.fn()} />);
+    fireEvent.pointerMove(trigger(), { pointerType: 'touch' });
+    focusAs('after a touch pick');
     act(() => {
       vi.advanceTimersByTime(400);
     });

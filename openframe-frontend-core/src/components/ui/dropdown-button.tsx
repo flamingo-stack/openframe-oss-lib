@@ -5,18 +5,6 @@ import { cn } from '../../utils/cn';
 import { Chevron02DownIcon } from '../icons-v2-generated';
 import { ActionsMenuDropdown, type ActionsMenuGroup, type ActionsMenuItem } from './actions-menu';
 import { Button, type ButtonProps } from './button';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './tooltip';
-
-/** A tooltip on the trigger: what the control does, shown on hover and keyboard focus. */
-export interface DropdownButtonTooltip {
-  content: React.ReactNode;
-  side?: 'top' | 'right' | 'bottom' | 'left';
-  align?: 'start' | 'center' | 'end';
-  /** Gap between the trigger and the tooltip, in px. Default 4 (the tooltip's own). */
-  sideOffset?: number;
-  /** More classes for the tooltip's box, merged over its own. */
-  className?: string;
-}
 
 /** The button's own action, when its label does something itself and the chevron holds the alternatives. */
 export interface DropdownButtonAction {
@@ -77,12 +65,6 @@ export interface DropdownButtonProps {
    * taken focus, yanking focus back OUT of the modal the action just opened.
    */
   onCloseAutoFocus?: (event: Event) => void;
-  /**
-   * A tooltip on the menu's trigger (not with `action`, which has two targets). It shows on hover and on keyboard
-   * focus, never while the menu is open or the trigger is disabled, and not when the menu hands focus back to the
-   * trigger after a mouse or touch pick (that focus is not `:focus-visible`).
-   */
-  tooltip?: DropdownButtonTooltip;
 }
 
 /**
@@ -122,10 +104,8 @@ export function DropdownButton({
   align = 'end',
   side = 'bottom',
   onCloseAutoFocus,
-  tooltip,
 }: DropdownButtonProps) {
   const [open, setOpen] = React.useState(false);
-  const [tooltipOpen, setTooltipOpen] = React.useState(false);
 
   // If the trigger becomes disabled/loading WHILE the menu is open, close it —
   // and only ever block OPEN transitions below, so Escape/outside-click can
@@ -142,27 +122,8 @@ export function DropdownButton({
     (next: boolean) => {
       if (next && (disabled || loading)) return;
       setOpen(next);
-      // Opening the menu dismisses the tooltip for good: a hover before the click must not bring it back once the
-      // menu closes (Radix only closes a hovered tooltip when the pointer leaves its content, which is not drawn now).
-      if (next) setTooltipOpen(false);
     },
     [disabled, loading],
-  );
-
-  // Radix opens a tooltip on any focus once the pointer is up, so the focus the menu hands back to its trigger after
-  // a pick would show it after a mouse or a touch pick too. Only a hover or a keyboard (`:focus-visible`) focus opens
-  // it, and never while the menu is open (a hover delay that runs out after the click).
-  const hoveredRef = React.useRef(false);
-  const handleTooltipOpenChange = React.useCallback(
-    (next: boolean) => {
-      if (next && open) return;
-      if (next && !hoveredRef.current) {
-        const focused = document.activeElement;
-        if (!(focused instanceof HTMLElement) || !focused.matches(':focus-visible')) return;
-      }
-      setTooltipOpen(next);
-    },
-    [open],
   );
 
   const resolvedAriaLabel = ariaLabel || (typeof label === 'string' ? label : undefined);
@@ -253,7 +214,7 @@ export function DropdownButton({
     </Button>
   );
 
-  const menu = (customTrigger: React.ReactNode) => (
+  return (
     <ActionsMenuDropdown
       groups={groups ?? [{ items: items ?? [] }]}
       open={open}
@@ -262,39 +223,7 @@ export function DropdownButton({
       side={side}
       onCloseAutoFocus={onCloseAutoFocus}
       triggerAriaLabel={resolvedAriaLabel}
-      customTrigger={customTrigger}
+      customTrigger={trigger}
     />
-  );
-
-  if (!tooltip) return menu(trigger);
-
-  // The tooltip's trigger is the menu's trigger itself (not a wrapper), so the menu's rows, a sibling in the React
-  // tree, never reach it: focus moving through them and the pointer crossing to them do not open the tooltip.
-  return (
-    <TooltipProvider delayDuration={300}>
-      <Tooltip open={tooltipOpen && !open && !disabled && !loading} onOpenChange={handleTooltipOpenChange}>
-        {menu(
-          <TooltipTrigger
-            asChild
-            onPointerMove={event => {
-              if (event.pointerType !== 'touch') hoveredRef.current = true;
-            }}
-            onPointerLeave={() => {
-              hoveredRef.current = false;
-            }}
-          >
-            {trigger}
-          </TooltipTrigger>,
-        )}
-        <TooltipContent
-          side={tooltip.side ?? 'top'}
-          align={tooltip.align}
-          sideOffset={tooltip.sideOffset}
-          className={tooltip.className}
-        >
-          {tooltip.content}
-        </TooltipContent>
-      </Tooltip>
-    </TooltipProvider>
   );
 }
