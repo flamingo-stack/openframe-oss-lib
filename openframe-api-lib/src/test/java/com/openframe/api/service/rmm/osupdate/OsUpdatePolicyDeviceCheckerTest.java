@@ -23,10 +23,10 @@ class OsUpdatePolicyDeviceCheckerTest {
         List<String> machineIds = List.of("machine-9", "machine-8", "machine-1", "machine-2", "machine-3",
                 "machine-4", "machine-5", "machine-6", "machine-7");
         List<Machine> machines = List.of(
-                machine("machine-1", DeviceStatus.ONLINE), machine("machine-3", DeviceStatus.DELETED),
-                machine("machine-4", DeviceStatus.OFFLINE), machine("machine-5", DeviceStatus.ONLINE),
-                machine("machine-6", DeviceStatus.ONLINE), machine("machine-7", DeviceStatus.ONLINE),
-                machine("machine-8", DeviceStatus.ONLINE), machine("machine-9", DeviceStatus.OFFLINE));
+                machine("machine-1", DeviceStatus.MANAGED), machine("machine-3", DeviceStatus.DELETED),
+                machine("machine-4", DeviceStatus.MANAGED), machine("machine-5", DeviceStatus.MANAGED),
+                machine("machine-6", DeviceStatus.MANAGED), machine("machine-7", DeviceStatus.MANAGED),
+                machine("machine-8", DeviceStatus.MANAGED), machine("machine-9", DeviceStatus.MANAGED));
         DeviceOsState stateWithoutManageability = deviceOsState("machine-7", OsPlatform.WINDOWS, null);
         stateWithoutManageability.setManageability(null);
         List<DeviceOsState> deviceOsStates = List.of(

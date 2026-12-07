@@ -74,8 +74,9 @@ public class OpenApiConfig {
                     
                     ## Changelog
                     
-                    - **1.4.0** – `ONLINE`, `OFFLINE` and any other value outside the five lifecycle statuses in `statuses`
-                      are rejected with `400 TYPE_MISMATCH`: filter on `connectivity` instead.
+                    - **1.4.0** – Device `status` adds `WIPED` (a device wiped through Fleet). `ONLINE`, `OFFLINE` and any
+                      other value outside the six lifecycle statuses (`PENDING`, `MANAGED`, `PENDING_DELETION`, `DELETED`,
+                      `ARCHIVED`, `WIPED`) in `statuses` are rejected with `400 TYPE_MISMATCH`: filter on `connectivity` instead.
                     - **1.3.0** – Device `status` is lifecycle only (`PENDING`, `MANAGED`, `PENDING_DELETION`, `DELETED`, `ARCHIVED`);
                       a device is `MANAGED` once its agent and required tools are connected. `ONLINE`/`OFFLINE` in `statuses`
                       no longer match any device and are removed in the next release: filter on `connectivity` instead.

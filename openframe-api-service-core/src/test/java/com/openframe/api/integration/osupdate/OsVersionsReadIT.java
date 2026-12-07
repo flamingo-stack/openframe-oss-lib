@@ -112,14 +112,14 @@ class OsVersionsReadIT extends BaseMongoIntegrationTest {
         buildCollection().deleteMany(new Document());
 
         machines().insertMany(List.of(
-                machine(W11_A, TENANT_ID, ORG_A, "ONLINE"),
-                machine(W11_OLD_BASE, TENANT_ID, ORG_A, "ONLINE"),
-                machine(W11_25H2, TENANT_ID, ORG_A, "OFFLINE"),
-                machine(MAC, TENANT_ID, ORG_A, "ONLINE"),
-                machine(W11_B, TENANT_ID, ORG_B, "ONLINE"),
-                machine(W10, TENANT_ID, ORG_B, "ONLINE"),
-                machine(NO_VERSION, TENANT_ID, ORG_B, "ONLINE"),
-                machine(OTHER_TENANT_MACHINE, OTHER_TENANT_ID, ORG_A, "ONLINE")));
+                machine(W11_A, TENANT_ID, ORG_A, "MANAGED"),
+                machine(W11_OLD_BASE, TENANT_ID, ORG_A, "MANAGED"),
+                machine(W11_25H2, TENANT_ID, ORG_A, "MANAGED"),
+                machine(MAC, TENANT_ID, ORG_A, "MANAGED"),
+                machine(W11_B, TENANT_ID, ORG_B, "MANAGED"),
+                machine(W10, TENANT_ID, ORG_B, "MANAGED"),
+                machine(NO_VERSION, TENANT_ID, ORG_B, "MANAGED"),
+                machine(OTHER_TENANT_MACHINE, OTHER_TENANT_ID, ORG_A, "MANAGED")));
         stateCollection().insertMany(List.of(
                 state(W11_A, TENANT_ID, "WINDOWS", "11 24H2", "26100.4061", "Windows 11 Pro"),
                 state(W11_B, TENANT_ID, "WINDOWS", "11 24H2", "26100.2033", "Windows 11 Enterprise"),
@@ -206,8 +206,8 @@ class OsVersionsReadIT extends BaseMongoIntegrationTest {
         String anotherEnterprise = OWN_MACHINES + "w11-d";
         String withoutProductName = OWN_MACHINES + "w11-e";
         machines().insertMany(List.of(
-                machine(anotherEnterprise, TENANT_ID, ORG_B, "ONLINE"),
-                machine(withoutProductName, TENANT_ID, ORG_B, "ONLINE")));
+                machine(anotherEnterprise, TENANT_ID, ORG_B, "MANAGED"),
+                machine(withoutProductName, TENANT_ID, ORG_B, "MANAGED")));
         stateCollection().insertMany(List.of(
                 state(anotherEnterprise, TENANT_ID, "WINDOWS", "11 24H2", "26100.4061", "Windows 11 Enterprise"),
                 state(withoutProductName, TENANT_ID, "WINDOWS", "11 24H2", "26100.4061", null)));

@@ -20,6 +20,6 @@ import lombok.NoArgsConstructor;
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class UpdateDeviceStatusRequest {
 
-    /** Contract values: PENDING, MANAGED, PENDING_DELETION, DELETED, ARCHIVED. Kept as String so a new backend value deserializes rather than throwing. */
+    /** Contract values: PENDING, MANAGED, PENDING_DELETION, DELETED, ARCHIVED, WIPED. Kept as String so a new backend value deserializes rather than throwing. */
     private String status;
 }

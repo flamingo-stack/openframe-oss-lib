@@ -231,9 +231,9 @@ class OsUpdatePolicyValidatorTest {
                 "machine-6", "machine-7");
         osUpdatePolicyInput.machineIds(machineIds);
         List<Machine> addedMachines = List.of(
-                machine("machine-1", DeviceStatus.ONLINE), machine("machine-3", DeviceStatus.DELETED),
-                machine("machine-4", DeviceStatus.ONLINE), machine("machine-5", DeviceStatus.ONLINE),
-                machine("machine-6", DeviceStatus.ONLINE), machine("machine-7", DeviceStatus.ONLINE));
+                machine("machine-1", DeviceStatus.MANAGED), machine("machine-3", DeviceStatus.DELETED),
+                machine("machine-4", DeviceStatus.MANAGED), machine("machine-5", DeviceStatus.MANAGED),
+                machine("machine-6", DeviceStatus.MANAGED), machine("machine-7", DeviceStatus.MANAGED));
         DeviceOsState stateWithoutManageability = deviceOsState("machine-7", OsPlatform.WINDOWS, null);
         stateWithoutManageability.setManageability(null);
         List<DeviceOsState> addedDeviceOsStates = List.of(
@@ -264,7 +264,7 @@ class OsUpdatePolicyValidatorTest {
         List<String> machineIds = List.of("machine-1", "machine-2");
         osUpdatePolicyInput.machineIds(machineIds);
         OsUpdatePolicy other = policy("Servers", List.of("machine-2"));
-        List<Machine> addedMachines = List.of(machine("machine-2", DeviceStatus.ONLINE));
+        List<Machine> addedMachines = List.of(machine("machine-2", DeviceStatus.MANAGED));
         List<DeviceOsState> addedDeviceOsStates = List.of(
                 deviceOsState("machine-2", OsPlatform.WINDOWS, OsUpdateManageabilityState.MANAGEABLE));
         OsUpdatePolicyValidationContext osUpdatePolicyValidationContext = validationContext()
@@ -365,7 +365,7 @@ class OsUpdatePolicyValidatorTest {
         OsUpdatePolicyInput input = osUpdatePolicyInput.build();
         List<String> machineIds = input.getMachineIds();
         List<Machine> addedMachines = machineIds.stream()
-                .map(machineId -> machine(machineId, DeviceStatus.ONLINE))
+                .map(machineId -> machine(machineId, DeviceStatus.MANAGED))
                 .toList();
         List<DeviceOsState> addedDeviceOsStates = machineIds.stream()
                 .map(machineId -> deviceOsState(machineId, OsPlatform.WINDOWS, OsUpdateManageabilityState.MANAGEABLE))

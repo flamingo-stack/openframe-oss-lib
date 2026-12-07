@@ -149,7 +149,7 @@ class PackageManagerBootstrapServiceTest {
     }
 
     private void givenSealedSecret(EncryptionContext context) {
-        givenMachine(DeviceStatus.ONLINE);
+        givenMachine(DeviceStatus.MANAGED);
         Script script = givenSeededScript();
         ScriptEnvVar secret = ScriptEnvVar.builder().name("TOKEN").value("s3cr3t").secret(true).build();
         script.setEnvVars(List.of(secret.sealed(v -> TestEncryption.SERVICE.encrypt(v, context))));

@@ -87,7 +87,7 @@ class GraphQLDeviceMapperTest {
         // setup
         DeviceFilterInput deviceFilterInput = DeviceFilterInput.builder()
                 .organizationIds(List.of("org-1"))
-                .statuses(List.of(DeviceStatus.ONLINE))
+                .statuses(List.of(DeviceStatus.MANAGED))
                 .build();
         OsUpdatePolicyAllAssignableDevicesInput input = OsUpdatePolicyAllAssignableDevicesInput.builder()
                 .filter(deviceFilterInput).search("host")
@@ -160,7 +160,7 @@ class GraphQLDeviceMapperTest {
     void toDeviceFilterCriteria_acceptsEmptyMdmFilters() {
         // setup
         DeviceFilterInput input = DeviceFilterInput.builder()
-                .statuses(List.of(DeviceStatus.ONLINE))
+                .statuses(List.of(DeviceStatus.MANAGED))
                 .mdmStatuses(List.of())
                 .diskEncryptionStates(List.of())
                 .build();
@@ -169,7 +169,7 @@ class GraphQLDeviceMapperTest {
         DeviceFilterCriteria criteria = mapper.toDeviceFilterCriteria(input);
 
         // verifications
-        assertThat(criteria.getStatuses()).containsExactly(DeviceStatus.ONLINE);
+        assertThat(criteria.getStatuses()).containsExactly(DeviceStatus.MANAGED);
     }
 
     @Test

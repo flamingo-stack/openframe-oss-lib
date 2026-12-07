@@ -80,7 +80,7 @@ class AgentUninstallServiceTest {
     }
 
     private void activeMachineIsDeleted(List<AuditEntry> scheduleRemovals) {
-        Machine machine = machineIs(DeviceStatus.ONLINE);
+        Machine machine = machineIs(DeviceStatus.MANAGED);
         when(deletedMachineCleanup.markDeleted(machine)).thenReturn(new LifecycleChange(machine, scheduleRemovals));
     }
 
@@ -186,7 +186,7 @@ class AgentUninstallServiceTest {
 
     @Test
     void uninstall_machineChangedByAnotherWriterAndStillThere_throwsTheConflict() {
-        Machine machine = machineIs(DeviceStatus.ONLINE);
+        Machine machine = machineIs(DeviceStatus.MANAGED);
         ConflictException conflict = new ConflictException("device changed");
         when(deletedMachineCleanup.markDeleted(machine)).thenThrow(conflict);
 

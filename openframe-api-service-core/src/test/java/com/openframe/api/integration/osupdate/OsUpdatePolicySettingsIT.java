@@ -111,14 +111,14 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
         mongoTemplate.getCollection(POLICIES).deleteMany(new Document());
         mongoTemplate.getCollection(MACHINES).deleteMany(Filters.regex("machineId", "^" + OWN_MACHINES));
         mongoTemplate.getCollection(OS_STATES).deleteMany(Filters.regex("machineId", "^" + OWN_MACHINES));
-        saveMachine(FIRST_MACHINE_ID, TENANT_ID, "WINDOWS", "ONLINE");
-        saveMachine(SECOND_MACHINE_ID, TENANT_ID, "WINDOWS", "OFFLINE");
-        saveMachine(THIRD_MACHINE_ID, TENANT_ID, "WINDOWS", "ONLINE");
-        saveMachine(MAC_MACHINE_ID, TENANT_ID, "MAC_OS", "ONLINE");
+        saveMachine(FIRST_MACHINE_ID, TENANT_ID, "WINDOWS", "MANAGED");
+        saveMachine(SECOND_MACHINE_ID, TENANT_ID, "WINDOWS", "PENDING");
+        saveMachine(THIRD_MACHINE_ID, TENANT_ID, "WINDOWS", "MANAGED");
+        saveMachine(MAC_MACHINE_ID, TENANT_ID, "MAC_OS", "MANAGED");
         saveMachine(DELETED_MACHINE_ID, TENANT_ID, "WINDOWS", "DELETED");
-        saveMachine(OTHER_TENANT_MACHINE_ID, "tenant-b", "WINDOWS", "ONLINE");
-        saveMachine(NOT_MANAGEABLE_MACHINE_ID, TENANT_ID, "WINDOWS", "ONLINE");
-        saveMachine(NO_REPORT_MACHINE_ID, TENANT_ID, "WINDOWS", "ONLINE");
+        saveMachine(OTHER_TENANT_MACHINE_ID, "tenant-b", "WINDOWS", "MANAGED");
+        saveMachine(NOT_MANAGEABLE_MACHINE_ID, TENANT_ID, "WINDOWS", "MANAGED");
+        saveMachine(NO_REPORT_MACHINE_ID, TENANT_ID, "WINDOWS", "MANAGED");
         saveOsState(FIRST_MACHINE_ID, TENANT_ID, "WINDOWS", "MANAGEABLE");
         saveOsState(SECOND_MACHINE_ID, TENANT_ID, "WINDOWS", "MANAGEABLE");
         saveOsState(THIRD_MACHINE_ID, TENANT_ID, "WINDOWS", "MANAGEABLE");
@@ -326,7 +326,7 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
     void policyCreatedWithAllAssignableDevicesOfAnOrganizationAndAStatus_onlyThoseJoinTheGivenDevicesEachOnce() {
         // setup
         moveToOrganization("org-1", FIRST_MACHINE_ID, SECOND_MACHINE_ID, MAC_MACHINE_ID);
-        Map<String, Object> filter = Map.of("organizationIds", List.of("org-1"), "statuses", List.of("OFFLINE"));
+        Map<String, Object> filter = Map.of("organizationIds", List.of("org-1"), "statuses", List.of("PENDING"));
         Map<String, Object> allAssignableDevices = Map.of("filter", filter, "search", OWN_MACHINES);
         Map<String, Object> input = input("Servers", THIRD_MACHINE_ID, SECOND_MACHINE_ID);
 

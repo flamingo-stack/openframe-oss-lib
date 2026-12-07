@@ -38,8 +38,8 @@ class MachineRepositoryCheckDevicesIT extends BaseMongoIntegrationTest {
     void setUp() {
         mongoTemplate.dropCollection(Machine.class);
         save("fs01", NORTHWIND, DeviceStatus.MANAGED, OsType.WINDOWS);
-        save("ws02", NORTHWIND, DeviceStatus.ONLINE, OsType.WINDOWS);
-        save("ws03", NORTHWIND, DeviceStatus.OFFLINE, OsType.WINDOWS);
+        save("ws02", NORTHWIND, DeviceStatus.MANAGED, OsType.WINDOWS);
+        save("ws03", NORTHWIND, DeviceStatus.MANAGED, OsType.WINDOWS);
         save("mac04", NORTHWIND, DeviceStatus.MANAGED, OsType.MAC_OS);
         save("pending05", NORTHWIND, DeviceStatus.PENDING, OsType.WINDOWS);
         save("archived06", NORTHWIND, DeviceStatus.ARCHIVED, OsType.WINDOWS);

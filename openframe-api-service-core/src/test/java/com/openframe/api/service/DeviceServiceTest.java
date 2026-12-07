@@ -519,7 +519,7 @@ class DeviceServiceTest {
         Machine m = new Machine();
         m.setMachineId("m-del");
         m.setTenantId("t-1");
-        m.setStatus(DeviceStatus.ONLINE);
+        m.setStatus(DeviceStatus.MANAGED);
         when(machineRepository.findOnPrimaryByMachineId("m-del")).thenReturn(Optional.of(m));
         List<AuditEntry> removals = List.of(AuditEntry.builder()
                 .action(AuditAction.SCRIPT_SCHEDULE_DEVICES_REMOVE)
@@ -1298,7 +1298,7 @@ class DeviceServiceTest {
                         KeysetCursor.ofInstant("lastSeen", Sort.Direction.DESC, LAST_SEEN.plusSeconds(1), ROW_1),
                         KeysetCursor.ofInstant("lastSeen", Sort.Direction.DESC, LAST_SEEN.plusSeconds(2), ROW_2)),
                 arguments("status", SortDirection.DESC,
-                        new KeysetCursor("status", Sort.Direction.DESC, "6", ROW_1),
+                        new KeysetCursor("status", Sort.Direction.DESC, "4", ROW_1),
                         new KeysetCursor("status", Sort.Direction.DESC, "3", ROW_2)),
                 arguments("connectivity", SortDirection.DESC,
                         new KeysetCursor("connectivity", Sort.Direction.DESC, "1", ROW_1),
