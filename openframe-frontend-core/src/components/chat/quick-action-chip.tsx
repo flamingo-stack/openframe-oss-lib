@@ -1,7 +1,9 @@
 'use client';
 
 import { type ReactNode, isValidElement } from 'react';
+import { useDocumentTheme } from '../../hooks/ui/use-document-theme';
 import { cn } from '../../utils/cn';
+import type { NamedIconTheme } from '../../utils/named-icon';
 import { EntityIcon, type EntityIconValue } from '../icon-display';
 import { UnifiedSkeleton } from '../loading/unified-skeleton';
 import { Button } from '../ui/button';
@@ -61,6 +63,14 @@ export interface QuickActionIconSpec extends EntityIconValue {
   /** Glyph size in px. Defaults to 16 (the chip design's config-icon size);
    *  agent marks size via the icon box instead. */
   size?: number;
+  /** The image for each host theme, when the icon came as images drawn per theme (an MCP result's `icons`): the chip
+   *  draws the one for the page's theme (`data-theme` on `<html>`), else `url`. */
+  themeUrls?: Partial<Record<NamedIconTheme, string>>;
+}
+
+/** The image a spec draws on a page of `theme`: that theme's own, else its `url`. */
+export function quickActionIconUrl(spec: QuickActionIconSpec, theme: NamedIconTheme): string | null | undefined {
+  return spec.themeUrls?.[theme] ?? spec.url;
 }
 
 const ACCENT_CLASS: Record<string, string> = {
@@ -94,15 +104,24 @@ export function renderQuickActionIcon(icon: ReactNode | QuickActionIconSpec | un
   }
   const spec = icon;
   if (!spec.name && !spec.url) return undefined;
+  if (spec.themeUrls) return <ThemedQuickActionIcon spec={spec} />;
+  return <QuickActionSpecIcon spec={spec} url={spec.url} />;
+}
+
+/** A spec drawn per host theme: the page's theme picks its image, and a theme switch redraws it. */
+function ThemedQuickActionIcon({ spec }: { spec: QuickActionIconSpec }) {
+  const theme = useDocumentTheme();
+  return <QuickActionSpecIcon spec={spec} url={quickActionIconUrl(spec, theme)} />;
+}
+
+function QuickActionSpecIcon({ spec, url }: { spec: QuickActionIconSpec; url: string | null | undefined }) {
   // Named brand tokens tint via a text class on `currentColor`; any other
   // accent value is an admin-configured CSS color, delivered as the glyph's
   // DEFAULT `color` prop — an explicit per-action `props.color` (spread after)
   // still wins.
   const tint = quickActionAccentTint(spec.accent);
   const props = tint.color ? { color: tint.color, ...(spec.props ?? {}) } : spec.props;
-  return (
-    <EntityIcon icon={{ name: spec.name, url: spec.url, props }} size={spec.size ?? 16} className={tint.className} />
-  );
+  return <EntityIcon icon={{ name: spec.name, url, props }} size={spec.size ?? 16} className={tint.className} />;
 }
 
 /**
