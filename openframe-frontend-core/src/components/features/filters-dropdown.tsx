@@ -65,11 +65,6 @@ export interface FiltersDropdownProps {
    * @default false
    */
   floating?: boolean;
-  /**
-   * The panel's accessible name: it is a `dialog`, and a screen reader reads this name when focus moves into it.
-   * @default the first section's title with a custom trigger, else `triggerLabel`
-   */
-  panelLabel?: string;
 }
 
 /** What a keyboard can land on inside the panel or the trigger. */
@@ -93,6 +88,15 @@ function focusTriggerIn(trigger: HTMLElement | null) {
   if (!trigger) return;
   const target = trigger.matches(FOCUSABLE) ? trigger : trigger.querySelector<HTMLElement>(FOCUSABLE);
   target?.focus({ preventScroll: true });
+}
+
+/**
+ * A floating panel whose header scrolled out of the table is closed. Focus in it goes back to the trigger first, not
+ * to <body> when the panel unmounts.
+ */
+function closeDetached(panel: HTMLElement, trigger: HTMLElement | null, close: () => void) {
+  if (panel.contains(document.activeElement)) focusTriggerIn(trigger);
+  close();
 }
 
 // Custom checkbox component
@@ -327,10 +331,11 @@ export const FiltersDropdown: FC<FiltersDropdownProps> = ({
   placement = 'bottom-start',
   responsive = true,
   floating = false,
-  panelLabel,
 }) => {
   const panelId = useId();
-  const dialogLabel = panelLabel ?? (triggerElement ? (sections[0]?.title ?? triggerLabel) : triggerLabel);
+  // The panel is a `dialog`: a screen reader reads this name when focus moves into it. With a custom trigger (a table
+  // header) it is the first section's title, the heading the panel opens with; with ours, the trigger's own label.
+  const dialogLabel = triggerElement ? (sections[0]?.title ?? triggerLabel) : triggerLabel;
   const portalContainer = usePortalContainer();
   const collisionBoundary = useCollisionBoundary();
   const [isOpen, setIsOpen] = useState(false);
@@ -541,11 +546,8 @@ export const FiltersDropdown: FC<FiltersDropdownProps> = ({
         if (layout.side !== floatingSide) setFloatingSide(layout.side);
         // Its header scrolled out of the table: the panel would filter a column nobody can see. Closed like Escape;
         // the unapplied picks stay for the next open. The mobile panel spans the screen, so it stays.
-        if (floating && !isMobile && layout.detached) {
-          // Focus in the panel goes back to the trigger, not to <body> when the panel unmounts.
-          if (dropdown.contains(document.activeElement)) focusTriggerIn(triggerRef.current);
-          setIsOpen(false);
-        }
+        if (floating && !isMobile && layout.detached)
+          closeDetached(dropdown, triggerRef.current, () => setIsOpen(false));
       }
       return;
     }
@@ -649,10 +651,8 @@ export const FiltersDropdown: FC<FiltersDropdownProps> = ({
         if (card) card.style.maxHeight = layout.maxHeight;
         floatingSideRef.current = layout.side;
         setFloatingSide(layout.side);
-        if (floating && !isMobile && layout.detached) {
-          if (dropdown.contains(document.activeElement)) focusTriggerIn(triggerRef.current);
-          setIsOpen(false);
-        }
+        if (floating && !isMobile && layout.detached)
+          closeDetached(dropdown, triggerRef.current, () => setIsOpen(false));
       }
     };
     window.addEventListener('scroll', reposition, true);

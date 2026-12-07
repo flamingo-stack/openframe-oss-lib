@@ -220,7 +220,6 @@ export function DataTableColumnFilter({
           {content}
         </button>
       }
-      panelLabel={title}
       sections={sections}
       currentFilters={currentFilters}
       onApply={handleApply}
