@@ -1,10 +1,12 @@
 package com.openframe.api.service.rmm.osupdate;
 
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyTurnOnPlan;
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyTurnOnTarget;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsProductType;
 import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
+import com.openframe.data.model.rmm.osupdate.OsUpdatePolicyDeviceGroup;
 import com.openframe.data.service.rmm.osupdate.OsUpdatePolicyChooser;
-import com.openframe.data.service.rmm.osupdate.OsUpdatePolicyDeviceGroup;
 import com.openframe.data.service.rmm.osupdate.OsUpdatePolicyDeviceGrouper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;

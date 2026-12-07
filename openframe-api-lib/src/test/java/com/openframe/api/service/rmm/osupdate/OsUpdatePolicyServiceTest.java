@@ -21,6 +21,8 @@ import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import com.openframe.api.dto.CountedGenericQueryResult;
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyTurnOnPlan;
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyTurnOnTarget;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.SortInput;
 import com.openframe.data.repository.rmm.osupdate.OsUpdatePolicyRepository;

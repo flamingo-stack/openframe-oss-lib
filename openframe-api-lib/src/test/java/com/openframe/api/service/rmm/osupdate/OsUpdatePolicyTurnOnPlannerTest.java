@@ -1,5 +1,7 @@
 package com.openframe.api.service.rmm.osupdate;
 
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyTurnOnPlan;
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyTurnOnTarget;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsProductType;

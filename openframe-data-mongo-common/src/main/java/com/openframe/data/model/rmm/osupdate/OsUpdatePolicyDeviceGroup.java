@@ -1,4 +1,4 @@
-package com.openframe.data.service.rmm.osupdate;
+package com.openframe.data.model.rmm.osupdate;
 
 import com.openframe.data.document.rmm.osupdate.OsProductType;
 import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;

@@ -1,4 +1,4 @@
-package com.openframe.api.service.rmm.osupdate;
+package com.openframe.api.dto.rmm.osupdate;
 
 import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
 import lombok.Builder;

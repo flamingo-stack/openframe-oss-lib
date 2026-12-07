@@ -3,6 +3,7 @@ package com.openframe.data.service.rmm.osupdate;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsProductType;
 import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
+import com.openframe.data.model.rmm.osupdate.OsUpdatePolicyDeviceGroup;
 import org.springframework.stereotype.Component;
 
 import java.util.Collection;

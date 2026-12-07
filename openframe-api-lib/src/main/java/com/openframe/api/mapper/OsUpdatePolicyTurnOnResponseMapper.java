@@ -5,8 +5,8 @@ import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyTurnOnLeftOutDeviceRespo
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyTurnOnLeftOutReason;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyTurnOnPreviewResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyTurnOnTargetResponse;
-import com.openframe.api.service.rmm.osupdate.OsUpdatePolicyTurnOnPlan;
-import com.openframe.api.service.rmm.osupdate.OsUpdatePolicyTurnOnTarget;
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyTurnOnPlan;
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyTurnOnTarget;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
 import lombok.RequiredArgsConstructor;
