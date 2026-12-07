@@ -262,6 +262,41 @@ describe('useChatEngine: what a host asked for by hand', () => {
       await waitFor(() => expect(ids(result)).toEqual(['m1', 'm2', 'm3', 'm4', 'm5', 'm6']));
     });
 
+    it('drops an older page read from the cursor a reload replaced', async () => {
+      let answerReread: (page: FetchDialogMessagesResult) => void = () => {};
+      let answerOlder: (page: FetchDialogMessagesResult) => void = () => {};
+      const reread = new Promise<FetchDialogMessagesResult>(resolve => {
+        answerReread = resolve;
+      });
+      const older = new Promise<FetchDialogMessagesResult>(resolve => {
+        answerOlder = resolve;
+      });
+      const firstPages = [Promise.resolve(page([3, 4, 5], 'c1')), reread];
+      const fetchDialogMessages = vi.fn(({ cursor }: { cursor?: string }) =>
+        cursor ? older : (firstPages.shift() ?? Promise.resolve(page([], null))),
+      );
+      const { result } = setup({ dialogId: 'd1', history: { fetchDialogMessages } });
+      await waitFor(() => expect(ids(result)).toEqual(['m3', 'm4', 'm5']));
+
+      act(() => result.current.reloadHistory?.());
+      let loadingOlder = Promise.resolve();
+      act(() => {
+        loadingOlder = result.current.loadMoreMessages();
+      });
+      await act(async () => {
+        answerReread(page([7, 8, 9], 'c3'));
+        await reread;
+      });
+      await waitFor(() => expect(ids(result)).toEqual(['m7', 'm8', 'm9']));
+      await act(async () => {
+        answerOlder(page([1, 2], null));
+        await loadingOlder;
+      });
+
+      expect(ids(result)).toEqual(['m7', 'm8', 'm9']);
+      expect(result.current.hasMoreMessages).toBe(true);
+    });
+
     it("replaces the thread, cursor and all, when it does not show the page's first rows", async () => {
       const { result } = setupPages(page([3, 4, 5], 'c1'), page([7, 8, 9], 'c3'));
       await waitFor(() => expect(ids(result)).toEqual(['m3', 'm4', 'm5']));

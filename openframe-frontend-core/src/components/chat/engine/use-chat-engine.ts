@@ -897,6 +897,9 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
   const applyHistoryPage = useCallback(
     (id: string, cursor: string | undefined, page: FetchDialogMessagesResult | 'failed' | null): void => {
       if (page === null) return;
+      // An older page read from a cursor a first page has since replaced (a reload that replaced the thread) reaches
+      // rows above ones the thread no longer shows: prepended, it would leave a hole with its own cursor past it.
+      if (cursor !== undefined && cursorEntryRef.current?.cursor !== cursor) return;
       const key = keyOfDialogRef.current(id);
       if (cursor === undefined) setLoadedFor(id);
       if (page === 'failed') {
