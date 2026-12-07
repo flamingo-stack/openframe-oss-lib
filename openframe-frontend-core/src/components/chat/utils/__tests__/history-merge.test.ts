@@ -5,6 +5,7 @@ import {
   flattenMessagePagesChronological,
   maxPersistedStreamSeq,
   mergeHistoryWithRealtime,
+  refetchedFirstPageThread,
 } from '../history-merge';
 
 interface MessageSpec {
@@ -1036,6 +1037,28 @@ describe('computeHistoryPrepend', () => {
 
   it('returns null when there is nothing to apply', () => {
     expect(computeHistoryPrepend([U0, A0], [U0, A0])).toBeNull();
+  });
+});
+
+describe('refetchedFirstPageThread', () => {
+  const older = msg({ id: 'aaaa0000', role: 'user', content: 'zeroth', timestamp: t(100) });
+  const U2 = msg({ id: 'aaaa0005', role: 'user', content: 'third question', timestamp: t(3000) });
+
+  it("keeps the rows above the page, with the thread's whole copy of the turn the page cut short", () => {
+    const cutShort = like(A0, { content: 'answer' });
+    expect(refetchedFirstPageThread([older, U0, A0, U1], [cutShort, U1, A1])).toEqual([older, U0, A0, U1, A1]);
+  });
+
+  it("keeps nothing when the thread does not show the page's first two rows together", () => {
+    // More rows came than the page holds.
+    expect(refetchedFirstPageThread([U0, A0], [U1, A1, U2])).toBeNull();
+    // A row between them the thread shows and the page does not.
+    expect(refetchedFirstPageThread([older, U0, A0, U1], [U0, U1, A1])).toBeNull();
+    expect(refetchedFirstPageThread([older, U0], [U0])).toBeNull();
+  });
+
+  it('keeps nothing above a row drawn live, which may be a row of the page under another id', () => {
+    expect(refetchedFirstPageThread([U0, OPT1, A0, U1], [A0, U1, A1])).toBeNull();
   });
 });
 
