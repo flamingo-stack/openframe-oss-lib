@@ -33,6 +33,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
@@ -46,7 +47,11 @@ import org.testcontainers.utility.DockerImageName;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 import static org.springframework.data.mongodb.core.query.Criteria.where;
 
@@ -271,19 +276,79 @@ class TenantSigningKeysIT {
         assertThat(kms.created.get(1)).endsWith("/cryptoKeyVersions/2");
     }
 
+    // --- rollback (KMS off): a new local key signs at once; the KMS key stays published for the grace
+
     @Test
-    void rollbackRotatesAKmsKeyBackToANewLocalKey() {
-        String kmsKid = kmsOn().signingKey("acme").kid();
+    void rollbackSignsWithANewLocalKeyAtOnceAndKeepsTheKmsKeyPublishedForTheGrace() {
+        TenantKey kmsKey = storedKms("acme", "v-1", true, null);
         TenantSigningKeys off = kmsOff();
 
-        assertThat(off.signingKey("acme").kid()).isEqualTo(kmsKid);
-        clock.advance(Duration.ofMinutes(2).plusSeconds(1));
-        String localKid = off.signingKey("acme").kid();
+        SigningKey key = off.signingKey("acme");
 
-        assertThat(localKid).startsWith("kid-");
-        assertThat(off.publishedKeys("acme").getKeyByKeyId(kmsKid)).isNotNull();
+        assertThat(key.kid()).startsWith("kid-").isNotEqualTo(kmsKey.getKeyId());
+        assertThat(key.sign("x".getBytes())).isNotEmpty();
+        TenantKey retired = mongo.findById(kmsKey.getId(), TenantKey.class);
+        assertThat(retired.isActive()).isFalse();
+        assertThat(retired.getRetiredAt()).isEqualTo(T0);
+        assertThat(onlyActive("acme").getKeyId()).isEqualTo(key.kid());
+        assertThat(off.publishedKeys("acme").getKeyByKeyId(kmsKey.getKeyId())).isNotNull();
         clock.advance(Duration.ofMinutes(21));
-        assertThat(off.publishedKeys("acme").getKeyByKeyId(kmsKid)).isNull();
+        assertThat(off.publishedKeys("acme").getKeyByKeyId(kmsKey.getKeyId())).isNull();
+        assertThat(off.signingKey("acme").kid()).isEqualTo(key.kid());
+    }
+
+    @Test
+    void theRollbackKeyIsPublishedBeforeItsFirstSignature() {
+        TenantKey kmsKey = storedKms("acme", "v-1", true, null);
+        TenantSigningKeys off = kmsOff();
+
+        SigningKey key = off.signingKey("acme");
+
+        assertThat(key.kid()).isNotEqualTo(kmsKey.getKeyId());
+        assertThat(off.publishedKeys("acme").getKeyByKeyId(key.kid())).isNotNull();
+    }
+
+    @Test
+    void rollbackDropsAPendingKmsKeyBeforeItEverSigns() {
+        TenantKey localKey = storedLocal("acme", true, T0.minus(Duration.ofDays(1)));
+        kmsOn().signingKey("acme");
+        String pendingKid = mongo.findOne(new Query(where("pending").is(true)), TenantKey.class).getKeyId();
+        TenantSigningKeys off = kmsOff();
+
+        off.signingKey("acme");
+        clock.advance(Duration.ofMinutes(3));
+
+        assertThat(off.signingKey("acme").kid()).isEqualTo(localKey.getKeyId());
+        assertThat(off.publishedKeys("acme").getKeyByKeyId(pendingKid)).isNull();
+        assertThat(mongo.count(new Query(where("pending").is(true)), TenantKey.class)).isZero();
+    }
+
+    // --- revocation racing a promotion: the revoked key never signs again
+
+    @Test
+    void aKeyRevokedWhileItsSuccessorIsPromotedDoesNotSign() {
+        TenantKey oldKey = storedLocal("acme", true, T0.minus(Duration.ofDays(1)));
+        TenantKey pending = storedLocal("acme", false, T0);
+        pending.setPending(true);
+        pending.setActivatesAt(T0);
+        mongo.save(pending);
+        MongoTemplate racing = spy(mongo);
+        doAnswer(invocation -> {
+            Update update = invocation.getArgument(1);
+            Document set = (Document) update.getUpdateObject().get("$set");
+            if (Boolean.TRUE.equals(set.get("active"))) {
+                // the operator revokes every published key of the tenant between our read and the promotion
+                mongo.updateMulti(new Query(where("tenantId").is("acme")),
+                        new Update().set("active", false).set("pending", false).unset("retiredAt"), TenantKey.class);
+            }
+            return invocation.callRealMethod();
+        }).when(racing).updateFirst(any(Query.class), any(Update.class), eq(TenantKey.class));
+        TenantSigningKeys keys = new TenantSigningKeys(racing, local, null, props(), tenants, clock);
+
+        String kid = keys.signingKey("acme").kid();
+
+        assertThat(kid).isNotIn(oldKey.getKeyId(), pending.getKeyId());
+        assertThat(onlyActive("acme").getKeyId()).isEqualTo(kid);
     }
 
     @Test
