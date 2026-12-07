@@ -41,6 +41,7 @@ export interface MarkdownRendererProps {
   content: string;
 }
 
+import { useHelpCenterTitleSize } from '../../../contexts/help-center-title-size-context';
 import type { DeliveryResponse } from '../../../types/delivery';
 // Canonical RoadmapItem shape lives in chat entity types — see
 // `src/components/chat/types/entities/roadmap-item.ts`. The product-release
@@ -232,6 +233,7 @@ export function ReleaseDetailPage({
   relatedContent,
   shell = true,
 }: ReleaseDetailPageProps) {
+  const titleSize = useHelpCenterTitleSize();
   const router = useRouter();
   const captions = useCaptions();
   // `shell` true → standalone `<PageShell>`; false → padding-only box (no nested
@@ -391,7 +393,7 @@ export function ReleaseDetailPage({
       subtitle={loading ? undefined : `Version: ${releaseVersion}`}
       loading={loading}
       subtitleRow="always"
-      titleSize="h1"
+      titleSize={titleSize}
       titleWrap
       titleSkeletonLines={RELEASE_TITLE_SKELETON_LINES}
       backButton={showBackButton ? { label: backLabel, onClick: () => router.push(backHref) } : undefined}

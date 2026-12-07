@@ -2,6 +2,7 @@
 
 import type React from 'react';
 import { useMemo } from 'react';
+import { useHelpCenterTitleSize } from '../../contexts/help-center-title-size-context';
 import { useRouter } from '../../embed-shims/next-navigation';
 import type { DocContent, DocNode, DocRenderHandlers, DocSourceId } from '../../types/doc-source';
 import { cn } from '../../utils/cn';
@@ -179,6 +180,7 @@ function DocViewerContent({
   folderIndexFile,
   backButton,
 }: DocViewerProps) {
+  const titleSize = useHelpCenterTitleSize();
   // Default endpoints derived from sourceId. Hub callers omit the props in 99%
   // of cases; the override is for embed contexts where the doc-viewer sits
   // behind a non-standard route.
@@ -332,7 +334,7 @@ function DocViewerContent({
       <PageLayout
         title={pageTitle}
         subtitle={pageSubtitle}
-        titleSize="h1"
+        titleSize={titleSize}
         titleWrap
         loading={headingLoading}
         backButton={backCfg ?? undefined}
