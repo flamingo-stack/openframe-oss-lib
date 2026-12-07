@@ -852,13 +852,11 @@ impl Client {
 
         self.nats_connection_manager.start_connection_watchdog();
 
-        match (
+        if let (Ok(false), Ok(server_host)) = (
             self.initial_configuration_service.is_local_mode(),
             self.initial_configuration_service.get_server_url(),
         ) {
-            (Ok(false), Ok(server_host)) => services::post_quantum_probe::start(server_host),
-            (Ok(true), _) => {}
-            (Err(e), _) | (_, Err(e)) => warn!("PQ TLS probe not started: {:#}", e),
+            services::post_quantum_probe::start(server_host);
         }
 
         self.update_handler_service.publish_running_version().await;
