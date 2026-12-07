@@ -105,10 +105,6 @@ public class TicketService {
     private final AuditedMethodRunner auditedMethodRunner;
     private final AuditRecorder auditRecorder;
 
-    /**
-     * Cursor-paginated ticket listing. Cursors are raw ticket ids. AGENT principals only see the
-     * tickets their machine owns under its current organization ({@link ClientOwnerScope}).
-     */
     public CountedGenericQueryResult<Ticket> getTickets(AuthPrincipal principal,
                                                         TicketFilterInput filter,
                                                         CursorPaginationCriteria pagination,
@@ -186,8 +182,7 @@ public class TicketService {
             return ticketRepository.findById(ticketId);
         }
         ClientOwnerScope scope = clientOwnerScopeResolver.scopeOf(principal);
-        return ticketRepository.findByIdAndOwnerMachineId(ticketId, scope.getMachineId())
-                .filter(ticket -> scope.allows(ticket.getOwner(), ticket.getCreatedAt()));
+        return ticketRepository.findById(ticketId).filter(scope::allows);
     }
 
     public Optional<Ticket> getTicketByNumber(AuthPrincipal principal, Integer ticketNumber) {
@@ -197,8 +192,7 @@ public class TicketService {
             return ticketRepository.findByTicketNumber(ticketNumber);
         }
         ClientOwnerScope scope = clientOwnerScopeResolver.scopeOf(principal);
-        return ticketRepository.findByTicketNumberAndOwnerMachineId(ticketNumber, scope.getMachineId())
-                .filter(ticket -> scope.allows(ticket.getOwner(), ticket.getCreatedAt()));
+        return ticketRepository.findByTicketNumber(ticketNumber).filter(scope::allows);
     }
 
     public Optional<Ticket> findByIdOrNumber(AuthPrincipal principal, String ticketId, Integer ticketNumber) {
