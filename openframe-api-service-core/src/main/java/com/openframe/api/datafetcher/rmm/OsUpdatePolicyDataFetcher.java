@@ -17,6 +17,9 @@ import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyAllAssignableDevicesInpu
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyDeviceCounts;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyInput;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyTurnOnLeftOutDeviceResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyTurnOnPreviewResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyTurnOnTargetResponse;
 import com.openframe.api.dto.shared.ConnectionArgs;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.SortInput;
@@ -25,14 +28,19 @@ import com.openframe.api.service.device.DeviceService;
 import com.openframe.api.service.rmm.osupdate.OsUpdatePolicyService;
 import com.openframe.data.document.device.Machine;
 import lombok.RequiredArgsConstructor;
+import org.dataloader.DataLoader;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 
 import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
 
 @DgsComponent
 @ConditionalOnProperty(name = "openframe.rmm.os-update.enabled", havingValue = "true")
 @RequiredArgsConstructor
 public class OsUpdatePolicyDataFetcher {
+
+    private static final String MACHINE_DATA_LOADER = "machineDataLoader";
 
     private final OsUpdatePolicyService osUpdatePolicyService;
     private final GraphQLDeviceMapper graphQLDeviceMapper;
@@ -79,6 +87,17 @@ public class OsUpdatePolicyDataFetcher {
     @DgsQuery
     public OsUpdatePolicyDeviceCounts osUpdatePolicyDeviceCounts(@InputArgument List<String> organizationIds) {
         return osUpdatePolicyService.countDevices(organizationIds);
+    }
+
+    @DgsQuery
+    public OsUpdatePolicyTurnOnPreviewResponse osUpdatePolicyTurnOnPreview(
+            @InputArgument List<String> organizationIds) {
+        return osUpdatePolicyService.previewTurnOnForAll(organizationIds);
+    }
+
+    @DgsMutation
+    public List<OsUpdatePolicyResponse> turnOnOsUpdatePolicies(@InputArgument List<String> organizationIds) {
+        return osUpdatePolicyService.turnOnForAll(organizationIds);
     }
 
     @DgsMutation
@@ -133,5 +152,29 @@ public class OsUpdatePolicyDataFetcher {
         List<String> machineIds = osUpdatePolicyResponse.getMachineIds();
         DeviceFilterCriteria deviceFilterCriteria = graphQLDeviceMapper.toDeviceFilterCriteria(filter);
         return deviceService.getDeviceFiltersAmong(machineIds, deviceFilterCriteria, search);
+    }
+
+    // A device that is no longer in the tenant is left out.
+    @DgsData(parentType = "OsUpdatePolicyTurnOnTarget", field = "addedDevices")
+    public CompletableFuture<List<Machine>> addedDevices(DgsDataFetchingEnvironment dgsDataFetchingEnvironment) {
+        OsUpdatePolicyTurnOnTargetResponse osUpdatePolicyTurnOnTargetResponse = dgsDataFetchingEnvironment.getSource();
+        List<String> addedMachineIds = osUpdatePolicyTurnOnTargetResponse.getAddedMachineIds();
+        DataLoader<String, Machine> machineDataLoader = dgsDataFetchingEnvironment.getDataLoader(MACHINE_DATA_LOADER);
+        return machineDataLoader.loadMany(addedMachineIds)
+                .thenApply(this::selectExisting);
+    }
+
+    @DgsData(parentType = "OsUpdatePolicyTurnOnLeftOutDevice", field = "machine")
+    public CompletableFuture<Machine> leftOutMachine(DgsDataFetchingEnvironment dgsDataFetchingEnvironment) {
+        OsUpdatePolicyTurnOnLeftOutDeviceResponse osUpdatePolicyTurnOnLeftOutDeviceResponse =
+                dgsDataFetchingEnvironment.getSource();
+        DataLoader<String, Machine> machineDataLoader = dgsDataFetchingEnvironment.getDataLoader(MACHINE_DATA_LOADER);
+        return machineDataLoader.load(osUpdatePolicyTurnOnLeftOutDeviceResponse.getMachineId());
+    }
+
+    private List<Machine> selectExisting(List<Machine> machines) {
+        return machines.stream()
+                .filter(Objects::nonNull)
+                .toList();
     }
 }

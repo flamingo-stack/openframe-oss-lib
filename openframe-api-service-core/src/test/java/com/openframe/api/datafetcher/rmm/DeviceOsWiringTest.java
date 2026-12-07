@@ -31,7 +31,6 @@ import com.openframe.api.mapper.OsUpdateSettingsResponseMapper;
 import com.openframe.api.service.rmm.osupdate.OsUpdatePolicyService;
 import com.openframe.api.service.rmm.osupdate.OsUpdateDefaultPolicyFactory;
 import com.openframe.api.service.rmm.osupdate.OsUpdatePolicyTurnOnPlanner;
-import com.openframe.api.service.rmm.osupdate.OsUpdatePolicyTurnOnService;
 import com.openframe.api.service.rmm.osupdate.OsUpdateSettingsService;
 import com.openframe.data.service.rmm.osupdate.OsUpdatePolicyChooser;
 import com.openframe.data.service.rmm.osupdate.OsUpdatePolicyDeviceGrouper;
@@ -73,7 +72,6 @@ class DeviceOsWiringTest {
                     OsUpdatePolicyValidator.class, OsUpdatePolicyDeviceChecker.class, OsUpdatePolicyResponseMapper.class,
                     OsUpdateSettingsDataFetcher.class, OsUpdateSettingsService.class,
                     OsUpdateSettingsResponseMapper.class,
-                    OsUpdatePolicyTurnOnDataFetcher.class, OsUpdatePolicyTurnOnService.class,
                     OsUpdatePolicyTurnOnPlanner.class, OsUpdateDefaultPolicyFactory.class,
                     OsUpdatePolicyTurnOnResponseMapper.class,
                     OsUpdatePolicyDeviceGrouper.class, OsUpdatePolicyChooser.class,
@@ -104,8 +102,6 @@ class DeviceOsWiringTest {
                 .doesNotHaveBean(OsUpdateSettingsDataFetcher.class)
                 .doesNotHaveBean(OsUpdateSettingsService.class)
                 .doesNotHaveBean(OsUpdateSettingsResponseMapper.class)
-                .doesNotHaveBean(OsUpdatePolicyTurnOnDataFetcher.class)
-                .doesNotHaveBean(OsUpdatePolicyTurnOnService.class)
                 .doesNotHaveBean(OsUpdatePolicyTurnOnPlanner.class)
                 .doesNotHaveBean(OsUpdateDefaultPolicyFactory.class)
                 .doesNotHaveBean(OsUpdatePolicyTurnOnResponseMapper.class)
@@ -137,8 +133,6 @@ class DeviceOsWiringTest {
                 .doesNotHaveBean(OsUpdateSettingsDataFetcher.class)
                 .doesNotHaveBean(OsUpdateSettingsService.class)
                 .doesNotHaveBean(OsUpdateSettingsResponseMapper.class)
-                .doesNotHaveBean(OsUpdatePolicyTurnOnDataFetcher.class)
-                .doesNotHaveBean(OsUpdatePolicyTurnOnService.class)
                 .doesNotHaveBean(OsUpdatePolicyTurnOnPlanner.class)
                 .doesNotHaveBean(OsUpdateDefaultPolicyFactory.class)
                 .doesNotHaveBean(OsUpdatePolicyTurnOnResponseMapper.class)
@@ -170,8 +164,6 @@ class DeviceOsWiringTest {
                 .hasSingleBean(OsUpdateSettingsDataFetcher.class)
                 .hasSingleBean(OsUpdateSettingsService.class)
                 .hasSingleBean(OsUpdateSettingsResponseMapper.class)
-                .hasSingleBean(OsUpdatePolicyTurnOnDataFetcher.class)
-                .hasSingleBean(OsUpdatePolicyTurnOnService.class)
                 .hasSingleBean(OsUpdatePolicyTurnOnPlanner.class)
                 .hasSingleBean(OsUpdateDefaultPolicyFactory.class)
                 .hasSingleBean(OsUpdatePolicyTurnOnResponseMapper.class)

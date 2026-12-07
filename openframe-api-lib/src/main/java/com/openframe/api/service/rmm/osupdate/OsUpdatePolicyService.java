@@ -7,11 +7,13 @@ import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyAllAssignableDevicesCrit
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyDeviceCounts;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyInput;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyTurnOnPreviewResponse;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.SortInput;
 import com.openframe.api.exception.OsUpdatePolicyConflictException;
 import com.openframe.api.exception.OsUpdatePolicyNotFoundException;
 import com.openframe.api.mapper.OsUpdatePolicyResponseMapper;
+import com.openframe.api.mapper.OsUpdatePolicyTurnOnResponseMapper;
 import com.openframe.api.service.device.DeviceService;
 import com.openframe.audit.Audited;
 import com.openframe.data.document.device.Machine;
@@ -24,6 +26,7 @@ import com.openframe.data.service.TenantIdProvider;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
 
@@ -52,6 +55,8 @@ public class OsUpdatePolicyService {
     private final OsUpdatePolicyResponseMapper osUpdatePolicyResponseMapper;
     private final DeviceService deviceService;
     private final DeviceOsStateRepository deviceOsStateRepository;
+    private final OsUpdatePolicyTurnOnPlanner osUpdatePolicyTurnOnPlanner;
+    private final OsUpdatePolicyTurnOnResponseMapper osUpdatePolicyTurnOnResponseMapper;
 
     public List<OsUpdatePolicyResponse> listPolicies() {
         return findPolicies().stream().map(osUpdatePolicyResponseMapper::toResponse).toList();
@@ -168,6 +173,67 @@ public class OsUpdatePolicyService {
     @Audited(action = OS_UPDATE_POLICY_DELETE, targetId = "#id")
     public void deletePolicy(String id) {
         osUpdatePolicyRepository.delete(requirePolicy(id));
+    }
+
+    // "Turn On for All": what turnOnForAll would do now with the Windows devices no policy names.
+    // organizationIds: only the devices of these organizations; null or empty = of every organization.
+    public OsUpdatePolicyTurnOnPreviewResponse previewTurnOnForAll(List<String> organizationIds) {
+        OsUpdatePolicyTurnOnPlan osUpdatePolicyTurnOnPlan = planTurnOnForAll(organizationIds);
+        return osUpdatePolicyTurnOnResponseMapper.toPreviewResponse(osUpdatePolicyTurnOnPlan);
+    }
+
+    // "Turn On for All": the policies the devices joined, the new ones too. Empty = no device to place.
+    // WARNING: the policies are saved one by one. When a policy or a device changed since the plan was made, the
+    // save fails: the policies saved before it keep their devices, asking again places the rest.
+    public List<OsUpdatePolicyResponse> turnOnForAll(List<String> organizationIds) {
+        OsUpdatePolicyTurnOnPlan osUpdatePolicyTurnOnPlan = planTurnOnForAll(organizationIds);
+        Instant now = Instant.now();
+        return osUpdatePolicyTurnOnPlan.getTargets().stream()
+                .map(osUpdatePolicyTurnOnTarget -> saveWithAddedDevices(osUpdatePolicyTurnOnTarget, now))
+                .map(osUpdatePolicyResponseMapper::toResponse)
+                .toList();
+    }
+
+    // WARNING: deleted devices are not filtered out here: deleting a device removes its OS state.
+    private OsUpdatePolicyTurnOnPlan planTurnOnForAll(List<String> organizationIds) {
+        String tenantId = tenantIdProvider.getTenantId();
+        List<DeviceOsState> tenantDeviceOsStates =
+                deviceOsStateRepository.findPlacementFieldsByTenantIdAndPlatform(tenantId, OsPlatform.WINDOWS);
+        List<DeviceOsState> askedDeviceOsStates = selectOfOrganizations(tenantDeviceOsStates, organizationIds);
+        List<OsUpdatePolicy> osUpdatePolicies = findPolicies();
+        return osUpdatePolicyTurnOnPlanner.plan(askedDeviceOsStates, tenantDeviceOsStates, osUpdatePolicies);
+    }
+
+    private List<DeviceOsState> selectOfOrganizations(List<DeviceOsState> deviceOsStates,
+                                                      List<String> organizationIds) {
+        if (CollectionUtils.isEmpty(organizationIds)) {
+            return deviceOsStates;
+        }
+        // A set: a device in no organization is asked about with null, which an immutable list refuses.
+        Set<String> askedOrganizationIds = new HashSet<>(organizationIds);
+        return deviceOsStates.stream()
+                .filter(deviceOsState -> askedOrganizationIds.contains(deviceOsState.getOrganizationId()))
+                .toList();
+    }
+
+    // A policy without an id is new: made with the defaults, it names only the added devices.
+    private OsUpdatePolicy saveWithAddedDevices(OsUpdatePolicyTurnOnTarget osUpdatePolicyTurnOnTarget, Instant now) {
+        OsUpdatePolicy osUpdatePolicy = osUpdatePolicyTurnOnTarget.getOsUpdatePolicy();
+        boolean stored = osUpdatePolicy.getId() != null;
+        if (stored) {
+            List<String> machineIds = mergeMachineIds(
+                    osUpdatePolicy.getMachineIds(), osUpdatePolicyTurnOnTarget.getAddedMachineIds());
+            osUpdatePolicy.setMachineIds(machineIds);
+        } else {
+            osUpdatePolicy.setTenantId(tenantIdProvider.getTenantId());
+            osUpdatePolicy.setCreatedAt(now);
+        }
+        osUpdatePolicy.setUpdatedAt(now);
+        try {
+            return saveUnlessDeviceTaken(osUpdatePolicy);
+        } catch (OptimisticLockingFailureException changedMeanwhile) {
+            throw new OsUpdatePolicyConflictException("The policy changed meanwhile: ask again");
+        }
     }
 
     private OsUpdatePolicyResponse save(OsUpdatePolicy osUpdatePolicy, OsUpdatePolicyInput osUpdatePolicyInput,
