@@ -408,6 +408,20 @@ export const FiltersDropdown: FC<FiltersDropdownProps> = ({
     focusTriggerIn(triggerRef.current);
   };
 
+  /**
+   * The trigger's own click opens the panel, or closes it. Closing with focus still in the panel (Safari and WKWebView
+   * do not move focus to a clicked button) gives it to the trigger, as Escape does, instead of to <body> when the panel
+   * unmounts.
+   */
+  const toggleFromTrigger = () => {
+    if (!isOpen) {
+      setIsOpen(true);
+      return;
+    }
+    if (dropdownRef.current?.contains(document.activeElement)) closeToTrigger();
+    else setIsOpen(false);
+  };
+
   // Escape and Tab inside the panel. Handled on the panel itself, before anything at the document hears them: a
   // `ModalV2` around the table listens there, and would close itself on the Escape (it skips one that was
   // `defaultPrevented`) or pull Tab back into its own panel. Tab moves between the panel's controls as usual; leaving it
@@ -743,7 +757,7 @@ export const FiltersDropdown: FC<FiltersDropdownProps> = ({
     <div ref={containerRef} className={cn('relative inline-block', className)}>
       {/* Trigger */}
       {triggerElement ? (
-        <div ref={triggerRef as RefObject<HTMLDivElement>} onClick={() => setIsOpen(!isOpen)}>
+        <div ref={triggerRef as RefObject<HTMLDivElement>} onClick={toggleFromTrigger}>
           {/* A custom trigger (a table header's button) is told whether its panel is open. Only an element can be:
               `triggerElement` is any node, and `cloneElement` throws on a string. */}
           {isValidElement<TriggerAriaProps>(triggerElement)
@@ -760,7 +774,7 @@ export const FiltersDropdown: FC<FiltersDropdownProps> = ({
           size="compact"
           noPaddingX
           ref={triggerRef as RefObject<HTMLButtonElement>}
-          onClick={() => setIsOpen(!isOpen)}
+          onClick={toggleFromTrigger}
           aria-expanded={isOpen}
           aria-haspopup="dialog"
           aria-controls={controls}

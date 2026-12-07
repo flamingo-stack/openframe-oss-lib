@@ -143,6 +143,15 @@ describe('FiltersDropdown keyboard', () => {
     expect(trigger).toHaveAttribute('aria-expanded', 'true');
   });
 
+  it('closes on a second click of the trigger and gives it the focus the panel held', () => {
+    const { trigger } = renderDropdown();
+    open(trigger);
+    expect(screen.getByRole('button', { name: /Paid/ })).toHaveFocus();
+    fireEvent.click(trigger);
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    expect(trigger).toHaveFocus();
+  });
+
   it('closes on an outside click without moving focus to the trigger', async () => {
     const { trigger } = renderDropdown();
     open(trigger);
@@ -164,6 +173,16 @@ describe('FiltersDropdown keyboard', () => {
     expect(trigger).toHaveAttribute('aria-haspopup', 'dialog');
     fireEvent.click(trigger);
     expect(screen.getByRole('dialog', { name: 'Filters' })).toBeInTheDocument();
+  });
+
+  it('gives its own trigger button the focus when a second click closes it', () => {
+    render(<FiltersDropdown triggerLabel="Filters" sections={SECTIONS} onApply={vi.fn()} />);
+    const trigger = screen.getByRole('button', { name: 'Filters' });
+    fireEvent.click(trigger);
+    expect(screen.getByRole('button', { name: /Paid/ })).toHaveFocus();
+    fireEvent.click(trigger);
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    expect(trigger).toHaveFocus();
   });
 });
 
