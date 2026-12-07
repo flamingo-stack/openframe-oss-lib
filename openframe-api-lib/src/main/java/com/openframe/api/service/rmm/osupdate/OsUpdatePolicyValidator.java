@@ -34,6 +34,10 @@ public class OsUpdatePolicyValidator {
     private static final int MAX_RESTART_COUNTDOWN_SECONDS = 1_800;
     private static final int MAX_DAYS_AFTER_RELEASE = 365;
     private static final Pattern TIME_OF_DAY = Pattern.compile("([01]\\d|2[0-3]):[0-5]\\d");
+    private static final String INSTALL_WINDOW_DAYS_OF_WEEK = "installWindow.daysOfWeek";
+    private static final String INSTALL_WINDOW_TO_TIME = "installWindow.toTime";
+    private static final String NOT_TIME_OF_DAY = "must be a time as HH:mm";
+    private static final String DAYS_AFTER_RELEASE_OUT_OF_RANGE = "must be from 0 up to " + MAX_DAYS_AFTER_RELEASE;
 
     private final OsUpdatePolicyDeviceChecker osUpdatePolicyDeviceChecker;
 
@@ -134,18 +138,18 @@ public class OsUpdatePolicyValidator {
         String fromTime = osUpdateInstallWindow.getFromTime();
         String toTime = osUpdateInstallWindow.getToTime();
         if (CollectionUtils.isEmpty(daysOfWeek)) {
-            fieldErrors.add(new ValidationException.FieldError("installWindow.daysOfWeek", "must not be empty"));
+            fieldErrors.add(new ValidationException.FieldError(INSTALL_WINDOW_DAYS_OF_WEEK, "must not be empty"));
         } else if (hasRepeatedDay(daysOfWeek)) {
             fieldErrors.add(new ValidationException.FieldError(
-                    "installWindow.daysOfWeek", "must not list a day twice"));
+                    INSTALL_WINDOW_DAYS_OF_WEEK, "must not list a day twice"));
         }
         if (isNotTimeOfDay(fromTime)) {
-            fieldErrors.add(new ValidationException.FieldError("installWindow.fromTime", "must be a time as HH:mm"));
+            fieldErrors.add(new ValidationException.FieldError("installWindow.fromTime", NOT_TIME_OF_DAY));
         }
         if (isNotTimeOfDay(toTime)) {
-            fieldErrors.add(new ValidationException.FieldError("installWindow.toTime", "must be a time as HH:mm"));
+            fieldErrors.add(new ValidationException.FieldError(INSTALL_WINDOW_TO_TIME, NOT_TIME_OF_DAY));
         } else if (toTime.equals(fromTime)) {
-            fieldErrors.add(new ValidationException.FieldError("installWindow.toTime", "must differ from fromTime"));
+            fieldErrors.add(new ValidationException.FieldError(INSTALL_WINDOW_TO_TIME, "must differ from fromTime"));
         }
     }
 
@@ -164,7 +168,7 @@ public class OsUpdatePolicyValidator {
         boolean negative = daysAfterRelease < 0;
         boolean aboveMax = daysAfterRelease > MAX_DAYS_AFTER_RELEASE;
         if (negative || aboveMax) {
-            fieldErrors.add(new ValidationException.FieldError("daysAfterRelease", "must be from 0 up to 365"));
+            fieldErrors.add(new ValidationException.FieldError("daysAfterRelease", DAYS_AFTER_RELEASE_OUT_OF_RANGE));
         }
     }
 
