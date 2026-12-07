@@ -16,8 +16,8 @@ function subscribe(onChange: () => void): () => void {
 
 /**
  * The page's resolved theme, `data-theme` on `<html>`, followed as it changes: `light` only when it says so, else
- * `dark` (the ODS default, and what a server render answers).
+ * `dark` (`namedIconTheme`'s default, also what a server render answers).
  */
 export function useDocumentTheme(): NamedIconTheme {
-  return useSyncExternalStore(subscribe, readDocumentTheme, () => 'dark');
+  return useSyncExternalStore(subscribe, readDocumentTheme, () => namedIconTheme(null));
 }

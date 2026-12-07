@@ -68,11 +68,6 @@ export interface QuickActionIconSpec extends EntityIconValue {
   themeUrls?: Partial<Record<NamedIconTheme, string>>;
 }
 
-/** The image a spec draws on a page of `theme`: that theme's own, else its `url`. */
-export function quickActionIconUrl(spec: QuickActionIconSpec, theme: NamedIconTheme): string | null | undefined {
-  return spec.themeUrls?.[theme] ?? spec.url;
-}
-
 const ACCENT_CLASS: Record<string, string> = {
   pink: 'text-ods-flamingo-pink',
   cyan: 'text-ods-flamingo-cyan',
@@ -108,10 +103,10 @@ export function renderQuickActionIcon(icon: ReactNode | QuickActionIconSpec | un
   return <QuickActionSpecIcon spec={spec} url={spec.url} />;
 }
 
-/** A spec drawn per host theme: the page's theme picks its image, and a theme switch redraws it. */
+/** A spec drawn per host theme: the page's theme picks its image (else `url`), and a theme switch redraws it. */
 function ThemedQuickActionIcon({ spec }: { spec: QuickActionIconSpec }) {
   const theme = useDocumentTheme();
-  return <QuickActionSpecIcon spec={spec} url={quickActionIconUrl(spec, theme)} />;
+  return <QuickActionSpecIcon spec={spec} url={spec.themeUrls?.[theme] ?? spec.url} />;
 }
 
 function QuickActionSpecIcon({ spec, url }: { spec: QuickActionIconSpec; url: string | null | undefined }) {
