@@ -134,15 +134,13 @@ export function DataTableColumnFilter({
   const isEmpty = sections.length === 0;
 
   const applied = activeCount > 0;
-  const gridTrigger = (
-    <div
-      className={cn(
-        'flex h-12 w-full select-none items-center gap-[var(--spacing-system-xsf)]',
-        alignJustify(align),
-        isEmpty ? 'cursor-default' : 'cursor-pointer',
-      )}
-      aria-label={isEmpty ? undefined : `Filter by ${title}`}
-    >
+  const gridBox = cn(
+    'flex h-12 w-full select-none items-center gap-[var(--spacing-system-xsf)]',
+    alignJustify(align),
+    isEmpty ? 'cursor-default' : 'cursor-pointer',
+  );
+  const gridContent = (
+    <>
       <span className={cn('whitespace-nowrap text-h5', applied ? 'text-ods-text-primary' : 'text-ods-text-secondary')}>
         {label}
       </span>
@@ -150,26 +148,22 @@ export function DataTableColumnFilter({
         // The same glyph as the card header's funnel; applied, it takes the accent.
         <Filter02Icon className={cn('h-4 w-4 shrink-0', applied ? 'text-ods-accent' : 'text-ods-text-secondary')} />
       )}
-    </div>
+    </>
   );
 
-  const cardsTrigger = (
-    <div
-      className={cn(
-        // Fixed 48px per design, same as the plain header cell next to it —
-        // NOT padding around the label. The two were drifting: 12px+20px+12px
-        // came out 44px here while the sibling was pinned to 48, so in a
-        // header mixing filterable and plain columns the labels sat on
-        // different centre lines and the filter's hit area was 4px short of
-        // the row it belongs to.
-        'group flex h-12 w-full select-none items-center gap-[var(--spacing-system-xsf)] rounded-sm transition-colors duration-200',
-        alignJustify(align),
-        isEmpty ? 'cursor-default' : 'cursor-pointer',
-      )}
-      // Only a real control announces itself as one. With no options this box
-      // is the plain header label the non-filterable columns beside it render.
-      aria-label={isEmpty ? undefined : `Filter by ${title}`}
-    >
+  const cardsBox = cn(
+    // Fixed 48px per design, same as the plain header cell next to it —
+    // NOT padding around the label. The two were drifting: 12px+20px+12px
+    // came out 44px here while the sibling was pinned to 48, so in a
+    // header mixing filterable and plain columns the labels sat on
+    // different centre lines and the filter's hit area was 4px short of
+    // the row it belongs to.
+    'group flex h-12 w-full select-none items-center gap-[var(--spacing-system-xsf)] rounded-sm transition-colors duration-200',
+    alignJustify(align),
+    isEmpty ? 'cursor-default' : 'cursor-pointer',
+  );
+  const cardsContent = (
+    <>
       <span
         className={cn(
           'whitespace-nowrap text-ods-text-secondary transition-colors duration-200 text-h5',
@@ -191,21 +185,42 @@ export function DataTableColumnFilter({
           )}
         />
       )}
-    </div>
+    </>
   );
 
-  const trigger = variant === 'grid' ? gridTrigger : cardsTrigger;
+  const box = variant === 'grid' ? gridBox : cardsBox;
+  const content = variant === 'grid' ? gridContent : cardsContent;
 
   // Same box, no dropdown: opening onto an empty list would be a worse answer
-  // than not opening at all.
+  // than not opening at all. Only a real control announces itself as one: with
+  // no options this box is the plain header label the non-filterable columns
+  // beside it render, with no tab stop.
   if (isEmpty) {
-    return <div className="block w-full">{trigger}</div>;
+    return (
+      <div className="block w-full">
+        <div className={box}>{content}</div>
+      </div>
+    );
   }
 
   return (
     <FiltersDropdown
       className="!block w-full"
-      triggerElement={trigger}
+      triggerElement={
+        // A real button, as the date header beside it is: Tab reaches it, Enter and Space open it (CU-17tkuw69x1n).
+        // The ring is inset: the grid's header cell clips what is drawn outside it.
+        <button
+          type="button"
+          className={cn(
+            box,
+            'outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ods-accent',
+          )}
+          aria-label={`Filter by ${title}`}
+        >
+          {content}
+        </button>
+      }
+      panelLabel={title}
       sections={sections}
       currentFilters={currentFilters}
       onApply={handleApply}

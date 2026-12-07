@@ -539,9 +539,12 @@ exports[`feature tables, card layout (the default) > 'DeviceSelector, loaded' 1`
                   class="relative inline-block !block w-full"
                 >
                   <div>
-                    <div
+                    <button
+                      aria-expanded="false"
+                      aria-haspopup="dialog"
                       aria-label="Filter by STATUS"
-                      class="group flex h-12 w-full select-none items-center gap-[var(--spacing-system-xsf)] rounded-sm transition-colors duration-200 justify-start text-left cursor-pointer"
+                      class="group flex h-12 w-full select-none items-center gap-[var(--spacing-system-xsf)] rounded-sm transition-colors duration-200 justify-start text-left cursor-pointer outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ods-accent"
+                      type="button"
                     >
                       <span
                         class="whitespace-nowrap text-ods-text-secondary transition-colors duration-200 text-h5 group-hover:text-ods-text-primary"
@@ -561,7 +564,7 @@ exports[`feature tables, card layout (the default) > 'DeviceSelector, loaded' 1`
                           fill="currentColor"
                         />
                       </svg>
-                    </div>
+                    </button>
                   </div>
                 </div>
               </div>
@@ -2590,9 +2593,12 @@ exports[`feature tables, card layout (the default) > 'LogsTableView, loaded' 1`]
             class="relative inline-block !block w-full"
           >
             <div>
-              <div
+              <button
+                aria-expanded="false"
+                aria-haspopup="dialog"
                 aria-label="Filter by Status"
-                class="group flex h-12 w-full select-none items-center gap-[var(--spacing-system-xsf)] rounded-sm transition-colors duration-200 justify-start text-left cursor-pointer"
+                class="group flex h-12 w-full select-none items-center gap-[var(--spacing-system-xsf)] rounded-sm transition-colors duration-200 justify-start text-left cursor-pointer outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ods-accent"
+                type="button"
               >
                 <span
                   class="whitespace-nowrap text-ods-text-secondary transition-colors duration-200 text-h5 group-hover:text-ods-text-primary"
@@ -2612,7 +2618,7 @@ exports[`feature tables, card layout (the default) > 'LogsTableView, loaded' 1`]
                     fill="currentColor"
                   />
                 </svg>
-              </div>
+              </button>
             </div>
           </div>
         </div>
@@ -2623,9 +2629,12 @@ exports[`feature tables, card layout (the default) > 'LogsTableView, loaded' 1`]
             class="relative inline-block !block w-full"
           >
             <div>
-              <div
+              <button
+                aria-expanded="false"
+                aria-haspopup="dialog"
                 aria-label="Filter by Tool"
-                class="group flex h-12 w-full select-none items-center gap-[var(--spacing-system-xsf)] rounded-sm transition-colors duration-200 justify-start text-left cursor-pointer"
+                class="group flex h-12 w-full select-none items-center gap-[var(--spacing-system-xsf)] rounded-sm transition-colors duration-200 justify-start text-left cursor-pointer outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ods-accent"
+                type="button"
               >
                 <span
                   class="whitespace-nowrap text-ods-text-secondary transition-colors duration-200 text-h5 group-hover:text-ods-text-primary"
@@ -2645,7 +2654,7 @@ exports[`feature tables, card layout (the default) > 'LogsTableView, loaded' 1`]
                     fill="currentColor"
                   />
                 </svg>
-              </div>
+              </button>
             </div>
           </div>
         </div>
