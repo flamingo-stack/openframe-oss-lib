@@ -26,10 +26,13 @@ import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateRepository;
 import com.openframe.data.service.TenantIdProvider;
 import com.openframe.api.mapper.OsUpdatePolicyResponseMapper;
+import com.openframe.api.mapper.OsUpdateSettingsResponseMapper;
 import com.openframe.api.service.rmm.osupdate.OsUpdatePolicyService;
+import com.openframe.api.service.rmm.osupdate.OsUpdateSettingsService;
 import com.openframe.api.service.rmm.osupdate.OsUpdatePolicyDeviceChecker;
 import com.openframe.api.service.rmm.osupdate.OsUpdatePolicyValidator;
 import com.openframe.data.repository.rmm.osupdate.OsUpdatePolicyRepository;
+import com.openframe.data.repository.rmm.osupdate.OsUpdateSettingsRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -53,6 +56,7 @@ class DeviceOsWiringTest {
             .withBean(DeviceService.class, () -> mock(DeviceService.class))
             .withBean(TenantIdProvider.class, () -> mock(TenantIdProvider.class))
             .withBean(OsUpdatePolicyRepository.class, () -> mock(OsUpdatePolicyRepository.class))
+            .withBean(OsUpdateSettingsRepository.class, () -> mock(OsUpdateSettingsRepository.class))
             .withBean(GraphQLDeviceMapper.class, () -> mock(GraphQLDeviceMapper.class))
             .withUserConfiguration(DeviceOsDataFetcher.class, DeviceOsStateService.class,
                     DeviceOsPendingUpdateService.class, DeviceOsUpdateHistoryService.class, CursorPageAssembler.class,
@@ -61,6 +65,8 @@ class DeviceOsWiringTest {
                     OsUpdateGraphQLMapper.class, OsUpdateDeviceCountsDataLoader.class,
                     OsUpdatePolicyDataFetcher.class, OsUpdatePolicyService.class,
                     OsUpdatePolicyValidator.class, OsUpdatePolicyDeviceChecker.class, OsUpdatePolicyResponseMapper.class,
+                    OsUpdateSettingsDataFetcher.class, OsUpdateSettingsService.class,
+                    OsUpdateSettingsResponseMapper.class,
                     OsVersionService.class, OsVersionResponseMapper.class, WindowsReleaseMatcher.class,
                     WindowsEditionGroupResolver.class);
 
@@ -85,6 +91,9 @@ class DeviceOsWiringTest {
                 .doesNotHaveBean(OsUpdatePolicyValidator.class)
                 .doesNotHaveBean(OsUpdatePolicyDeviceChecker.class)
                 .doesNotHaveBean(OsUpdatePolicyResponseMapper.class)
+                .doesNotHaveBean(OsUpdateSettingsDataFetcher.class)
+                .doesNotHaveBean(OsUpdateSettingsService.class)
+                .doesNotHaveBean(OsUpdateSettingsResponseMapper.class)
                 .doesNotHaveBean(OsVersionService.class));
     }
 
@@ -110,6 +119,9 @@ class DeviceOsWiringTest {
                 .doesNotHaveBean(OsUpdatePolicyValidator.class)
                 .doesNotHaveBean(OsUpdatePolicyDeviceChecker.class)
                 .doesNotHaveBean(OsUpdatePolicyResponseMapper.class)
+                .doesNotHaveBean(OsUpdateSettingsDataFetcher.class)
+                .doesNotHaveBean(OsUpdateSettingsService.class)
+                .doesNotHaveBean(OsUpdateSettingsResponseMapper.class)
                 .doesNotHaveBean(OsVersionService.class));
     }
 
@@ -135,6 +147,9 @@ class DeviceOsWiringTest {
                 .hasSingleBean(OsUpdatePolicyValidator.class)
                 .hasSingleBean(OsUpdatePolicyDeviceChecker.class)
                 .hasSingleBean(OsUpdatePolicyResponseMapper.class)
+                .hasSingleBean(OsUpdateSettingsDataFetcher.class)
+                .hasSingleBean(OsUpdateSettingsService.class)
+                .hasSingleBean(OsUpdateSettingsResponseMapper.class)
                 .hasSingleBean(OsVersionService.class));
     }
 

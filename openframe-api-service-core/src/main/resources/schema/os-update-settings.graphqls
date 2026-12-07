@@ -1,0 +1,18 @@
+extend type Query {
+    """The OS update settings of the tenant. A tenant that saved none gets the defaults."""
+    osUpdateSettings: OsUpdateSettings!
+}
+
+extend type Mutation {
+    updateOsUpdateSettings(input: OsUpdateSettingsInput!): OsUpdateSettings!
+}
+
+type OsUpdateSettings {
+    """OS Auto-Update: "Add new devices automatically". Default true. Stored only: nothing adds a device to a
+    policy by itself yet."""
+    addNewDevicesAutomatically: Boolean!
+}
+
+input OsUpdateSettingsInput {
+    addNewDevicesAutomatically: Boolean!
+}

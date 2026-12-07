@@ -536,6 +536,38 @@ class OsUpdateSchemaContractTest {
     }
 
     @Test
+    void osUpdateSettings_rootQueryWithoutArguments_theSettingsOfTheTenantWithTheSwitchOfNewDevices() {
+        // setup
+        Map<String, String> noArguments = Map.of();
+        Map<String, String> expectedSettingsFields = Map.of("addNewDevicesAutomatically", "Boolean!");
+
+        // execution
+        Optional<FieldDefinition> query = queryField("osUpdateSettings");
+
+        // verifications
+        assertThat(query).as("Query.osUpdateSettings").isPresent();
+        assertThat(arguments(query.get())).containsExactlyInAnyOrderEntriesOf(noArguments);
+        assertThat(print(query.get().getType())).isEqualTo("OsUpdateSettings!");
+        assertThat(fields("OsUpdateSettings")).containsExactlyInAnyOrderEntriesOf(expectedSettingsFields);
+    }
+
+    @Test
+    void updateOsUpdateSettings_takesTheSettingsInputWithARequiredSwitchAndReturnsTheSettings() {
+        // setup
+        Map<String, String> expectedArguments = Map.of("input", "OsUpdateSettingsInput!");
+        Map<String, String> expectedInputFields = Map.of("addNewDevicesAutomatically", "Boolean!");
+
+        // execution
+        Optional<FieldDefinition> mutation = mutationField("updateOsUpdateSettings");
+
+        // verifications
+        assertThat(mutation).as("Mutation.updateOsUpdateSettings").isPresent();
+        assertThat(arguments(mutation.get())).containsExactlyInAnyOrderEntriesOf(expectedArguments);
+        assertThat(print(mutation.get().getType())).isEqualTo("OsUpdateSettings!");
+        assertThat(inputFields("OsUpdateSettingsInput")).containsExactlyInAnyOrderEntriesOf(expectedInputFields);
+    }
+
+    @Test
     void deviceFilterInput_nothingOfOsUpdatePolicies() {
         // execution
         Map<String, String> deviceFilterFields = inputFields("DeviceFilterInput");
