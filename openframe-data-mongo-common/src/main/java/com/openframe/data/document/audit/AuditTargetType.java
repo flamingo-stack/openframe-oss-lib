@@ -36,6 +36,7 @@ public enum AuditTargetType {
     IMAGE("Image"),
     INSIGHT("Insight"),
     INSIGHT_CHECK("Insight check"),
+    INSIGHT_GROUP("Insight group"),
     INTEGRATED_TOOL("Integrated tool"),
     INVITATION("Invitation"),
     INVOICE("Invoice"),
