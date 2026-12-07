@@ -163,6 +163,7 @@ public class AssignmentService {
         return switch (itemType) {
             case TICKET -> AuditTargetType.TICKET;
             case INSIGHT -> AuditTargetType.INSIGHT;
+            case INSIGHT_GROUP -> AuditTargetType.INSIGHT_GROUP;
             case KNOWLEDGE_ARTICLE -> AuditTargetType.KB_ARTICLE;
         };
     }
