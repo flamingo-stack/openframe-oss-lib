@@ -15,7 +15,6 @@ import java.time.Instant;
 /**
  * The OS update settings of a tenant: one document per tenant at most. A tenant that saved none has no document
  * and gets the defaults of the fields.
- * WARNING: the settings are only stored: nothing adds a device to a policy by itself yet.
  */
 @Data
 @Builder
@@ -33,7 +32,7 @@ public class OsUpdateSettings implements TenantScoped {
 
     private String tenantId;
 
-    // OS Auto-Update: "Add new devices automatically".
+    // OS Auto-Update: "Add new devices automatically". Read at the first OS report of a device.
     @Builder.Default
     private boolean addNewDevicesAutomatically = true;
 

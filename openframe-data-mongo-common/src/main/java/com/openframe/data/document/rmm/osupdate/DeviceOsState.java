@@ -48,6 +48,9 @@ public class DeviceOsState implements TenantScoped {
 
     private String osProductName;
 
+    // Null = the agent of the device does not report it.
+    private OsProductType osProductType;
+
     private OsUpdateScanState scanState;
 
     private Instant lastScanAt;

@@ -15,6 +15,7 @@ public class DeviceOsStateService {
 
     private final DeviceOsStateRepository deviceOsStateRepository;
     private final DeviceOsReportMetrics deviceOsReportMetrics;
+    private final OsUpdatePolicyAutoAddService osUpdatePolicyAutoAddService;
 
     // false = a newer report of this device is already stored, so nothing of this one may be applied.
     public boolean saveIfNotOlder(DeviceOsState reportedState) {
@@ -35,6 +36,8 @@ public class DeviceOsStateService {
     private boolean saveFirstState(DeviceOsState reportedState) {
         Instant rebootPendingSince = resolveRebootPendingSince(reportedState, reportedState.getReceivedAt());
         reportedState.setRebootPendingSince(rebootPendingSince);
+        // Before the save: see OsUpdatePolicyAutoAddService.addNewDevice.
+        osUpdatePolicyAutoAddService.addNewDevice(reportedState);
         deviceOsStateRepository.save(reportedState);
         deviceOsReportMetrics.recordFirstReport(reportedState.getPlatform());
         return true;

@@ -24,6 +24,10 @@ public interface DeviceOsStateRepository
 
     List<DeviceOsState> findByTenantIdAndMachineIdIn(String tenantId, Collection<String> machineIds);
 
+    // Only the fields the placement of devices into policies reads.
+    @Query(fields = "{ 'machineId': 1, 'platform': 1, 'organizationId': 1, 'osProductType': 1, 'manageability': 1 }")
+    List<DeviceOsState> findPlacementFieldsByTenantIdAndPlatform(String tenantId, OsPlatform platform);
+
     // WARNING: loads machineId, platform and manageability.state only, every other field is null: never save
     // what this returns.
     @Query(fields = "{ 'machineId': 1, 'platform': 1, 'manageability.state': 1 }")

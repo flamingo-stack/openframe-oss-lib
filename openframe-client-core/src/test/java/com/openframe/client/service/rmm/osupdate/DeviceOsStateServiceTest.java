@@ -11,6 +11,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.NullSource;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -22,6 +23,8 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -37,9 +40,11 @@ class DeviceOsStateServiceTest {
     private static final Instant RECEIVED_AT = Instant.parse("2026-11-20T09:14:03.120Z");
     private static final Instant STORED_RECEIVED_AT = Instant.parse("2026-11-20T03:14:03.120Z");
     private static final Instant REBOOT_PENDING_SINCE = Instant.parse("2026-11-18T07:02:11Z");
+    private static final String POLICY_CHANGED_MEANWHILE = "policy changed meanwhile";
 
     @Mock private DeviceOsStateRepository deviceOsStateRepository;
     @Mock private DeviceOsReportMetrics deviceOsReportMetrics;
+    @Mock private OsUpdatePolicyAutoAddService osUpdatePolicyAutoAddService;
 
     @InjectMocks private DeviceOsStateService service;
 
@@ -81,6 +86,51 @@ class DeviceOsStateServiceTest {
         assertThat(reportedState)
                 .extracting(DeviceOsState::getId, DeviceOsState::getVersion, DeviceOsState::getReceivedAt)
                 .containsExactly(null, null, RECEIVED_AT);
+    }
+
+    @Test
+    void saveIfNotOlder_deviceWithoutAState_addedToAPolicyBeforeItsStateIsSaved() {
+        // setup
+        when(deviceOsStateRepository.findByTenantIdAndMachineId(TENANT_ID, MACHINE_ID)).thenReturn(Optional.empty());
+
+        // execution
+        service.saveIfNotOlder(reportedState);
+
+        // verifications
+        InOrder autoAddThenSave = inOrder(osUpdatePolicyAutoAddService, deviceOsStateRepository);
+        autoAddThenSave.verify(osUpdatePolicyAutoAddService).addNewDevice(reportedState);
+        autoAddThenSave.verify(deviceOsStateRepository).save(reportedState);
+    }
+
+    @Test
+    void saveIfNotOlder_addingTheNewDeviceToAPolicyFails_failurePropagatesAndTheStateIsNotSaved() {
+        // setup
+        when(deviceOsStateRepository.findByTenantIdAndMachineId(TENANT_ID, MACHINE_ID)).thenReturn(Optional.empty());
+        doThrow(new OptimisticLockingFailureException(POLICY_CHANGED_MEANWHILE))
+                .when(osUpdatePolicyAutoAddService).addNewDevice(reportedState);
+
+        // execution
+        OptimisticLockingFailureException ex =
+                assertThrows(OptimisticLockingFailureException.class, () -> service.saveIfNotOlder(reportedState));
+
+        // verifications
+        assertThat(ex.getMessage()).isEqualTo(POLICY_CHANGED_MEANWHILE);
+        verify(deviceOsStateRepository, never()).save(reportedState);
+        verifyNoInteractions(deviceOsReportMetrics);
+    }
+
+    @Test
+    void saveIfNotOlder_deviceWithAStoredState_notAddedToAPolicy() {
+        // setup
+        when(deviceOsStateRepository.findByTenantIdAndMachineId(TENANT_ID, MACHINE_ID))
+                .thenReturn(Optional.of(storedState));
+
+        // execution
+        service.saveIfNotOlder(reportedState);
+
+        // verifications
+        verify(deviceOsStateRepository).save(reportedState);
+        verifyNoInteractions(osUpdatePolicyAutoAddService);
     }
 
     @Test

@@ -1,0 +1,66 @@
+extend type Query {
+    """OS Auto-Update, "Turn On for All": what `turnOnOsUpdatePolicies` would do now with the Windows devices no
+    policy names. `organizationIds`: only devices of these organizations; omitted or empty = every organization."""
+    osUpdatePolicyTurnOnPreview(organizationIds: [String!]): OsUpdatePolicyTurnOnPreview!
+}
+
+extend type Mutation {
+    """Every Windows device no policy names joins a policy:
+    1. the policy that names the most devices of its organization and product type (workstation or server);
+    2. no policy names such a device: the policy that names the most devices of its product type;
+    3. no policy names a device of its product type: a new policy made with the defaults, "Workstations" (restart
+       within 7 days, 5-minute countdown) or "Servers" (restart when the user does).
+    Equal numbers = the policy created first. A disabled policy is chosen as an enabled one and stays disabled.
+    Not manageable devices and devices whose agent does not report the product type are left out.
+    Returns the policies the devices joined, the new ones too; empty = no device to place. Fails with
+    OS_UPDATE_POLICY_CONFLICT when a policy or a device changed meanwhile: the policies saved before it keep
+    their devices, asking again places the rest."""
+    turnOnOsUpdatePolicies(organizationIds: [String!]): [OsUpdatePolicy!]!
+}
+
+type OsUpdatePolicyTurnOnPreview {
+    """The stored policies first, as they were created, then the new ones. Empty = no device to place."""
+    targets: [OsUpdatePolicyTurnOnTarget!]!
+    """The devices no policy names that stay without one, the not manageable first."""
+    leftOutDevices: [OsUpdatePolicyTurnOnLeftOutDevice!]!
+}
+
+"""The devices added to one policy. One of `osUpdatePolicy` and `newPolicy` is set."""
+type OsUpdatePolicyTurnOnTarget {
+    """The stored policy the devices join. Null = they join `newPolicy`."""
+    osUpdatePolicy: OsUpdatePolicy
+    """The policy that would be made with the defaults. Null = they join `osUpdatePolicy`."""
+    newPolicy: OsUpdateNewPolicy
+    addedMachineIds: [String!]!
+    """Number of `addedMachineIds`."""
+    addedDeviceCount: Int!
+    """The devices of `addedMachineIds` that are still in the tenant."""
+    addedDevices: [Machine!]!
+}
+
+"""A policy that is not stored yet. The fields are those of OsUpdatePolicy."""
+type OsUpdateNewPolicy {
+    name: String!
+    enabled: Boolean!
+    restartDeadlineSeconds: Long
+    restartCountdownSeconds: Int
+    installWindow: OsUpdateInstallWindow
+    daysAfterRelease: Int!
+    incidentSettings: OsUpdateIncidentSettings!
+}
+
+type OsUpdatePolicyTurnOnLeftOutDevice {
+    machineId: String!
+    """Null = the device is no longer in the tenant."""
+    machine: Machine
+    reason: OsUpdatePolicyTurnOnLeftOutReason!
+    """As the device reported it: `reasons` say why it is not manageable."""
+    manageability: OsUpdateManageability
+}
+
+enum OsUpdatePolicyTurnOnLeftOutReason {
+    """We cannot manage the updates of the device."""
+    NOT_MANAGEABLE
+    """The agent of the device does not report whether it is a workstation or a server."""
+    PRODUCT_TYPE_NOT_REPORTED
+}
