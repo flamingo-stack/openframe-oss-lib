@@ -5,8 +5,6 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-import java.util.List;
-
 // The devices "Turn On for All" adds to one policy. One of osUpdatePolicy and newPolicy is set.
 @Data
 @Builder
@@ -19,8 +17,6 @@ public class OsUpdatePolicyTurnOnTargetResponse {
 
     // The policy that would be made with the defaults: no id and no dates. Null = they join osUpdatePolicy.
     private OsUpdatePolicyResponse newPolicy;
-
-    private List<String> addedMachineIds;
 
     private int addedDeviceCount;
 }

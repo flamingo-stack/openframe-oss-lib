@@ -191,11 +191,15 @@ input OsUpdateIncidentSettingsInput {
     createTicket: Boolean! = false
 }
 
+"""Numbers only: the devices themselves are those of `osUpdatePolicyAssignableDevices`."""
 type OsUpdatePolicyTurnOnPreview {
     """The stored policies first, as they were created, then the new ones. Empty = no device to place."""
     targets: [OsUpdatePolicyTurnOnTarget!]!
-    """The devices no policy names that stay without one, the not manageable first."""
-    leftOutDevices: [OsUpdatePolicyTurnOnLeftOutDevice!]!
+    """Devices no policy names that stay without one: we cannot manage their updates."""
+    notManageableDeviceCount: Int!
+    """Devices no policy names that stay without one: their agent does not report whether they are workstations
+    or servers."""
+    productTypeNotReportedDeviceCount: Int!
 }
 
 """The devices added to one policy. One of `osUpdatePolicy` and `newPolicy` is set."""
@@ -204,11 +208,7 @@ type OsUpdatePolicyTurnOnTarget {
     osUpdatePolicy: OsUpdatePolicy
     """The policy that would be made with the defaults. Null = they join `osUpdatePolicy`."""
     newPolicy: OsUpdateNewPolicy
-    addedMachineIds: [String!]!
-    """Number of `addedMachineIds`."""
     addedDeviceCount: Int!
-    """The devices of `addedMachineIds` that are still in the tenant."""
-    addedDevices: [Machine!]!
 }
 
 """A policy that is not stored yet. The fields are those of OsUpdatePolicy."""
@@ -220,20 +220,4 @@ type OsUpdateNewPolicy {
     installWindow: OsUpdateInstallWindow
     daysAfterRelease: Int!
     incidentSettings: OsUpdateIncidentSettings!
-}
-
-type OsUpdatePolicyTurnOnLeftOutDevice {
-    machineId: String!
-    """Null = the device is no longer in the tenant."""
-    machine: Machine
-    reason: OsUpdatePolicyTurnOnLeftOutReason!
-    """As the device reported it: `reasons` say why it is not manageable."""
-    manageability: OsUpdateManageability
-}
-
-enum OsUpdatePolicyTurnOnLeftOutReason {
-    """We cannot manage the updates of the device."""
-    NOT_MANAGEABLE
-    """The agent of the device does not report whether it is a workstation or a server."""
-    PRODUCT_TYPE_NOT_REPORTED
 }

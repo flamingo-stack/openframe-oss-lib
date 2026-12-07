@@ -1,6 +1,5 @@
 package com.openframe.api.schema;
 
-import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyTurnOnLeftOutReason;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateSeverityFilter;
 import com.openframe.data.document.rmm.osupdate.MacosUpdatePresence;
 import com.openframe.data.document.rmm.osupdate.OsPatchState;
@@ -571,23 +570,17 @@ class OsUpdateSchemaContractTest {
     }
 
     @Test
-    void osUpdatePolicyTurnOnPreview_organizationsOptional_theTargetsAndTheLeftOutDevices() {
+    void osUpdatePolicyTurnOnPreview_organizationsOptional_theTargetsAndTheNumbersOfLeftOutDevicesWithoutDevices() {
         // setup
         Map<String, String> expectedArguments = Map.of("organizationIds", "[String!]");
         Map<String, String> expectedPreviewFields = Map.of(
                 "targets", "[OsUpdatePolicyTurnOnTarget!]!",
-                "leftOutDevices", "[OsUpdatePolicyTurnOnLeftOutDevice!]!");
+                "notManageableDeviceCount", "Int!",
+                "productTypeNotReportedDeviceCount", "Int!");
         Map<String, String> expectedTargetFields = Map.of(
                 "osUpdatePolicy", "OsUpdatePolicy",
                 "newPolicy", "OsUpdateNewPolicy",
-                "addedMachineIds", "[String!]!",
-                "addedDeviceCount", "Int!",
-                "addedDevices", "[Machine!]!");
-        Map<String, String> expectedLeftOutDeviceFields = Map.of(
-                "machineId", "String!",
-                "machine", "Machine",
-                "reason", "OsUpdatePolicyTurnOnLeftOutReason!",
-                "manageability", "OsUpdateManageability");
+                "addedDeviceCount", "Int!");
 
         // execution
         Optional<FieldDefinition> query = queryField("osUpdatePolicyTurnOnPreview");
@@ -598,8 +591,8 @@ class OsUpdateSchemaContractTest {
         assertThat(print(query.get().getType())).isEqualTo("OsUpdatePolicyTurnOnPreview!");
         assertThat(fields("OsUpdatePolicyTurnOnPreview")).containsExactlyInAnyOrderEntriesOf(expectedPreviewFields);
         assertThat(fields("OsUpdatePolicyTurnOnTarget")).containsExactlyInAnyOrderEntriesOf(expectedTargetFields);
-        assertThat(fields("OsUpdatePolicyTurnOnLeftOutDevice"))
-                .containsExactlyInAnyOrderEntriesOf(expectedLeftOutDeviceFields);
+        assertThat(schema.getType("OsUpdatePolicyTurnOnLeftOutDevice")).isEmpty();
+        assertThat(schema.getType("OsUpdatePolicyTurnOnLeftOutReason")).isEmpty();
     }
 
     @Test
@@ -664,7 +657,6 @@ class OsUpdateSchemaContractTest {
                 Arguments.of("OsUpdateListConfidence", OsUpdateListConfidence.class),
                 Arguments.of("OsPatchState", OsPatchState.class),
                 Arguments.of("OsProductType", OsProductType.class),
-                Arguments.of("OsUpdatePolicyTurnOnLeftOutReason", OsUpdatePolicyTurnOnLeftOutReason.class),
                 Arguments.of("OsRebootPending", OsRebootPending.class),
                 Arguments.of(
                         "OsUpdateManageabilityState", OsUpdateManageabilityState.class),

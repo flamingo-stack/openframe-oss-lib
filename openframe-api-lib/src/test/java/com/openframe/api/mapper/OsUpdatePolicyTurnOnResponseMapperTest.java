@@ -1,15 +1,11 @@
 package com.openframe.api.mapper;
 
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyResponse;
-import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyTurnOnLeftOutDeviceResponse;
-import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyTurnOnLeftOutReason;
-import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyTurnOnPreviewResponse;
-import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyTurnOnTargetResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyTurnOnPlan;
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyTurnOnPreviewResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyTurnOnTarget;
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyTurnOnTargetResponse;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
-import com.openframe.data.document.rmm.osupdate.OsUpdateManageability;
-import com.openframe.data.document.rmm.osupdate.OsUpdateManageabilityState;
 import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
 import org.junit.jupiter.api.Test;
 
@@ -40,10 +36,14 @@ class OsUpdatePolicyTurnOnResponseMapperTest {
                 .build();
         OsUpdatePolicyResponse storedPolicyResponse = osUpdatePolicyResponseMapper.toResponse(storedPolicy);
         OsUpdatePolicyTurnOnPlan osUpdatePolicyTurnOnPlan = plan(List.of(target(storedPolicy)), NO_DEVICE, NO_DEVICE);
-        OsUpdatePolicyTurnOnTargetResponse expectedTarget = OsUpdatePolicyTurnOnTargetResponse.builder()
+        OsUpdatePolicyTurnOnTargetResponse targetOfTheStoredPolicy = OsUpdatePolicyTurnOnTargetResponse.builder()
                 .osUpdatePolicy(storedPolicyResponse)
-                .addedMachineIds(ADDED_MACHINE_IDS)
                 .addedDeviceCount(2)
+                .build();
+        OsUpdatePolicyTurnOnPreviewResponse expected = OsUpdatePolicyTurnOnPreviewResponse.builder()
+                .targets(List.of(targetOfTheStoredPolicy))
+                .notManageableDeviceCount(0)
+                .productTypeNotReportedDeviceCount(0)
                 .build();
 
         // execution
@@ -51,12 +51,11 @@ class OsUpdatePolicyTurnOnResponseMapperTest {
                 osUpdatePolicyTurnOnResponseMapper.toPreviewResponse(osUpdatePolicyTurnOnPlan);
 
         // verifications
-        assertThat(preview.getTargets()).containsExactly(expectedTarget);
-        assertThat(preview.getLeftOutDevices()).isEmpty();
+        assertThat(preview).isEqualTo(expected);
     }
 
     @Test
-    void toPreviewResponse_newPolicyTarget_theNewPolicyWithoutAStoredOne() {
+    void toPreviewResponse_newPolicyTarget_theNewPolicyWithoutAStoredOneAndTheNumberOfAddedDevices() {
         // setup
         OsUpdatePolicy newPolicy = OsUpdatePolicy.builder()
                 .name("Workstations")
@@ -65,9 +64,8 @@ class OsUpdatePolicyTurnOnResponseMapperTest {
                 .build();
         OsUpdatePolicyResponse newPolicyResponse = osUpdatePolicyResponseMapper.toResponse(newPolicy);
         OsUpdatePolicyTurnOnPlan osUpdatePolicyTurnOnPlan = plan(List.of(target(newPolicy)), NO_DEVICE, NO_DEVICE);
-        OsUpdatePolicyTurnOnTargetResponse expectedTarget = OsUpdatePolicyTurnOnTargetResponse.builder()
+        OsUpdatePolicyTurnOnTargetResponse targetOfTheNewPolicy = OsUpdatePolicyTurnOnTargetResponse.builder()
                 .newPolicy(newPolicyResponse)
-                .addedMachineIds(ADDED_MACHINE_IDS)
                 .addedDeviceCount(2)
                 .build();
 
@@ -76,35 +74,31 @@ class OsUpdatePolicyTurnOnResponseMapperTest {
                 osUpdatePolicyTurnOnResponseMapper.toPreviewResponse(osUpdatePolicyTurnOnPlan);
 
         // verifications
-        assertThat(preview.getTargets()).containsExactly(expectedTarget);
+        assertThat(preview.getTargets()).containsExactly(targetOfTheNewPolicy);
     }
 
     @Test
-    void toPreviewResponse_leftOutDevices_theNotManageableFirstEachWithItsReasonAndManageability() {
+    void toPreviewResponse_leftOutDevices_theNumberOfNotManageableOnesAndOfThoseWithoutAProductType() {
         // setup
-        OsUpdateManageability manageable =
-                OsUpdateManageability.builder().state(OsUpdateManageabilityState.MANAGEABLE).build();
-        OsUpdateManageability notManageable = OsUpdateManageability.builder()
-                .state(OsUpdateManageabilityState.NOT_MANAGEABLE).reasons(List.of("WSUS")).build();
-        DeviceOsState deviceOfAnOldAgent =
-                DeviceOsState.builder().machineId("machine-1").manageability(manageable).build();
-        DeviceOsState notManageableDevice =
-                DeviceOsState.builder().machineId("machine-2").manageability(notManageable).build();
-        DeviceOsState deviceWithoutManageability = DeviceOsState.builder().machineId("machine-3").build();
-        OsUpdatePolicyTurnOnPlan osUpdatePolicyTurnOnPlan = plan(NO_TARGET,
-                List.of(notManageableDevice, deviceWithoutManageability), List.of(deviceOfAnOldAgent));
-        List<OsUpdatePolicyTurnOnLeftOutDeviceResponse> expectedLeftOutDevices = List.of(
-                leftOut("machine-2", OsUpdatePolicyTurnOnLeftOutReason.NOT_MANAGEABLE, notManageable),
-                leftOut("machine-3", OsUpdatePolicyTurnOnLeftOutReason.NOT_MANAGEABLE, null),
-                leftOut("machine-1", OsUpdatePolicyTurnOnLeftOutReason.PRODUCT_TYPE_NOT_REPORTED, manageable));
+        DeviceOsState notManageableDevice = DeviceOsState.builder().machineId("machine-1").build();
+        DeviceOsState otherNotManageableDevice = DeviceOsState.builder().machineId("machine-2").build();
+        DeviceOsState deviceOfAnOldAgent = DeviceOsState.builder().machineId("machine-3").build();
+        List<DeviceOsState> notManageableDeviceOsStates = List.of(notManageableDevice, otherNotManageableDevice);
+        List<DeviceOsState> productTypeNotReportedDeviceOsStates = List.of(deviceOfAnOldAgent);
+        OsUpdatePolicyTurnOnPlan osUpdatePolicyTurnOnPlan =
+                plan(NO_TARGET, notManageableDeviceOsStates, productTypeNotReportedDeviceOsStates);
+        OsUpdatePolicyTurnOnPreviewResponse expected = OsUpdatePolicyTurnOnPreviewResponse.builder()
+                .targets(List.of())
+                .notManageableDeviceCount(2)
+                .productTypeNotReportedDeviceCount(1)
+                .build();
 
         // execution
         OsUpdatePolicyTurnOnPreviewResponse preview =
                 osUpdatePolicyTurnOnResponseMapper.toPreviewResponse(osUpdatePolicyTurnOnPlan);
 
         // verifications
-        assertThat(preview.getLeftOutDevices()).containsExactlyElementsOf(expectedLeftOutDevices);
-        assertThat(preview.getTargets()).isEmpty();
+        assertThat(preview).isEqualTo(expected);
     }
 
     private static OsUpdatePolicyTurnOnPlan plan(List<OsUpdatePolicyTurnOnTarget> targets,
@@ -121,16 +115,6 @@ class OsUpdatePolicyTurnOnResponseMapperTest {
         return OsUpdatePolicyTurnOnTarget.builder()
                 .osUpdatePolicy(osUpdatePolicy)
                 .addedMachineIds(ADDED_MACHINE_IDS)
-                .build();
-    }
-
-    private static OsUpdatePolicyTurnOnLeftOutDeviceResponse leftOut(String machineId,
-                                                                     OsUpdatePolicyTurnOnLeftOutReason reason,
-                                                                     OsUpdateManageability manageability) {
-        return OsUpdatePolicyTurnOnLeftOutDeviceResponse.builder()
-                .machineId(machineId)
-                .reason(reason)
-                .manageability(manageability)
                 .build();
     }
 }
