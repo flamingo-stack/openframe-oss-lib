@@ -24,9 +24,10 @@ import com.openframe.data.repository.rmm.SoftwareScheduleRepository;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsPendingUpdateRepository;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsUpdateHistoryRepository;
-import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceRepository;
+import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdatePolicyRepository;
 import com.openframe.data.repository.rmm.software.DeviceSoftwareRepository;
+import com.openframe.data.retry.RetryOnOptimisticLockingFailure;
 import com.openframe.data.service.machine.MachineUpdate;
 import com.openframe.data.service.machine.MachineWriteResult;
 import com.openframe.data.service.machine.MachineWriter;
@@ -69,7 +70,7 @@ public class DeletedMachineCleanup {
     private final DeviceOsStateRepository deviceOsStateRepository;
     private final DeviceOsPendingUpdateRepository deviceOsPendingUpdateRepository;
     private final DeviceOsUpdateHistoryRepository deviceOsUpdateHistoryRepository;
-    private final OsUpdateDeviceRepository osUpdateDeviceRepository;
+    private final OsUpdateOnDeviceRepository osUpdateOnDeviceRepository;
     private final OsUpdatePolicyRepository osUpdatePolicyRepository;
 
     public record LifecycleChange(Machine machine, List<AuditEntry> scheduleRemovals) { }
@@ -99,12 +100,12 @@ public class DeletedMachineCleanup {
         long removedStates = deviceOsStateRepository.deleteByTenantIdAndMachineId(tenantId, machineId);
         long removedPending = deviceOsPendingUpdateRepository.deleteByTenantIdAndMachineId(tenantId, machineId);
         long removedHistory = deviceOsUpdateHistoryRepository.deleteByTenantIdAndMachineId(tenantId, machineId);
-        long removedOsUpdateDevices = osUpdateDeviceRepository.deleteByTenantIdAndMachineId(tenantId, machineId);
+        long removedOsUpdateOnDevices = osUpdateOnDeviceRepository.deleteByTenantIdAndMachineId(tenantId, machineId);
         removeFromOsUpdatePolicies(tenantId, machineId);
-        if (removedStates > 0 || removedPending > 0 || removedHistory > 0 || removedOsUpdateDevices > 0) {
+        if (removedStates > 0 || removedPending > 0 || removedHistory > 0 || removedOsUpdateOnDevices > 0) {
             log.info("Removed {} OS state(s), {} pending OS update row(s), {} OS update history row(s) and {} OS update "
                             + "device row(s) for machineId={} tenantId={}",
-                    removedStates, removedPending, removedHistory, removedOsUpdateDevices, machineId, tenantId);
+                    removedStates, removedPending, removedHistory, removedOsUpdateOnDevices, machineId, tenantId);
         }
     }
 
@@ -121,10 +122,18 @@ public class DeletedMachineCleanup {
         osUpdatePolicyRepository.saveAll(osUpdatePolicies);
     }
 
+    /**
+     * Runs again when Mongo reports a transient transaction error (a lock or ticket it could not get in time, a
+     * failover). The transaction rolled back and the change reads everything it writes inside itself, so the next
+     * run starts from the stored state. A write conflict is not retried: it becomes a ConflictException here.
+     */
+    @RetryOnOptimisticLockingFailure
     public LifecycleChange markDeleted(Machine expected) {
         return runLifecycleChange(expected, () -> deleteDevice(expected));
     }
 
+    /** Retried on a transient transaction error, as {@link #markDeleted(Machine)} is. */
+    @RetryOnOptimisticLockingFailure
     public Machine reenrollDeleted(Machine expected, MachineUpdate update) {
         update.set(ENROLLMENT_ID, UUID.randomUUID().toString());
         return runLifecycleChange(expected, () -> writeAndClearSchedules(expected, update)).machine();

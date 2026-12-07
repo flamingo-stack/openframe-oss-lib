@@ -12,6 +12,8 @@ export const TICKET_CREATION_SOURCE = {
   FAE_FORM: 'FAE_FORM',
   /** A technician, on the dashboard, for the end user's device. */
   ADMIN_DASHBOARD: 'ADMIN_DASHBOARD',
+  /** The end user's email to the support mailbox (email-to-ticket). Its chat opens with the email itself, no receipt. */
+  EMAIL: 'EMAIL',
 } as const;
 
 /** The ticket a receipt is about. */

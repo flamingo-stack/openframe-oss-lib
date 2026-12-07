@@ -7,6 +7,8 @@ import com.openframe.api.dto.GenericEdge;
 import com.openframe.api.dto.device.DeviceEnrollmentResponse;
 import com.openframe.api.dto.device.DeviceFilterCriteria;
 import com.openframe.api.dto.device.DeviceFilterInput;
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyAllAssignableDevicesCriteria;
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyAllAssignableDevicesInput;
 import com.openframe.api.dto.shared.ConnectionArgs;
 import com.openframe.api.dto.shared.CursorCodec;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
@@ -72,10 +74,68 @@ class GraphQLDeviceMapperTest {
     }
 
     @Test
-    @DisplayName("toDeviceFilterCriteria rejects an MDM state filter instead of ignoring it")
-    void toDeviceFilterCriteria_rejectsMdmStates() {
+    void toOsUpdatePolicyAllAssignableDevicesCriteria_noInput_null() {
+        // execution
+        OsUpdatePolicyAllAssignableDevicesCriteria criteria = mapper.toOsUpdatePolicyAllAssignableDevicesCriteria(null);
+
+        // verifications
+        assertThat(criteria).isNull();
+    }
+
+    @Test
+    void toOsUpdatePolicyAllAssignableDevicesCriteria_filterAndSearch_theFilterMappedAsTheDeviceFilterAndTheSearchKept() {
         // setup
-        DeviceFilterInput input = DeviceFilterInput.builder().mdmStates(List.of("MANAGED")).build();
+        DeviceFilterInput deviceFilterInput = DeviceFilterInput.builder()
+                .organizationIds(List.of("org-1"))
+                .statuses(List.of(DeviceStatus.ONLINE))
+                .build();
+        OsUpdatePolicyAllAssignableDevicesInput input = OsUpdatePolicyAllAssignableDevicesInput.builder()
+                .filter(deviceFilterInput).search("host")
+                .build();
+        DeviceFilterCriteria expectedDeviceFilterCriteria = mapper.toDeviceFilterCriteria(deviceFilterInput);
+
+        // execution
+        OsUpdatePolicyAllAssignableDevicesCriteria criteria = mapper.toOsUpdatePolicyAllAssignableDevicesCriteria(input);
+
+        // verifications
+        assertThat(criteria.getDeviceFilterCriteria()).isEqualTo(expectedDeviceFilterCriteria);
+        assertThat(criteria.getDeviceFilterCriteria().getOrganizationIds()).containsExactly("org-1");
+        assertThat(criteria.getSearch()).isEqualTo("host");
+    }
+
+    @Test
+    void toOsUpdatePolicyAllAssignableDevicesCriteria_neitherFilterNorSearch_criteriaOfEveryAssignableDevice() {
+        // setup
+        OsUpdatePolicyAllAssignableDevicesInput input = new OsUpdatePolicyAllAssignableDevicesInput();
+        DeviceFilterCriteria noDeviceFilter = mapper.toDeviceFilterCriteria(null);
+
+        // execution
+        OsUpdatePolicyAllAssignableDevicesCriteria criteria = mapper.toOsUpdatePolicyAllAssignableDevicesCriteria(input);
+
+        // verifications
+        assertThat(criteria).isNotNull();
+        assertThat(criteria.getDeviceFilterCriteria()).isEqualTo(noDeviceFilter);
+        assertThat(criteria.getSearch()).isNull();
+    }
+
+    @Test
+    void toOsUpdatePolicyAllAssignableDevicesCriteria_mdmStateFilter_refusedAsTheDeviceFilterIs() {
+        // setup
+        DeviceFilterInput deviceFilterInput = DeviceFilterInput.builder().mdmStatuses(List.of("MANAGED")).build();
+        OsUpdatePolicyAllAssignableDevicesInput input =
+                OsUpdatePolicyAllAssignableDevicesInput.builder().filter(deviceFilterInput).build();
+
+        // execution, verifications
+        assertThatThrownBy(() -> mapper.toOsUpdatePolicyAllAssignableDevicesCriteria(input))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("MDM or disk encryption state");
+    }
+
+    @Test
+    @DisplayName("toDeviceFilterCriteria rejects an MDM state filter instead of ignoring it")
+    void toDeviceFilterCriteria_rejectsMdmStatuses() {
+        // setup
+        DeviceFilterInput input = DeviceFilterInput.builder().mdmStatuses(List.of("LOCKED")).build();
 
         // execution and verifications
         assertThatThrownBy(() -> mapper.toDeviceFilterCriteria(input))
@@ -101,7 +161,7 @@ class GraphQLDeviceMapperTest {
         // setup
         DeviceFilterInput input = DeviceFilterInput.builder()
                 .statuses(List.of(DeviceStatus.ONLINE))
-                .mdmStates(List.of())
+                .mdmStatuses(List.of())
                 .diskEncryptionStates(List.of())
                 .build();
 

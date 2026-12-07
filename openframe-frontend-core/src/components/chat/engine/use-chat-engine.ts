@@ -55,6 +55,7 @@ import type {
 } from '../types/unified-chat-state.types';
 import { buildDiscussPrompt } from '../utils/discuss-ref-prompt';
 import { extractIncompleteTailState, isCompactingTail } from '../utils/extract-incomplete-message-state';
+import { refetchedFirstPageThread } from '../utils/history-merge';
 import { processHistoricalMessages } from '../utils/process-historical-messages';
 import { formatSingularLookupInvocation, sanitizeTitleForChat } from '../utils/slash-dispatch-utils';
 import {
@@ -709,6 +710,8 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
   // Every page fact is TAGGED with its dialog, so a switch resets them by no longer matching: nothing is written from
   // the switch's effect, and a page of the dialog left can never be read as the new one's.
   const [cursorEntry, setCursorEntry] = useState<{ dialogId: string; cursor: string | null } | null>(null);
+  // The same entry, for a first page read again to tell whether the cursor past the thread's older pages is this dialog's.
+  const cursorEntryRef = useRef<{ dialogId: string; cursor: string | null } | null>(null);
   const messagesNextCursor = cursorEntry && cursorEntry.dialogId === dialogId ? cursorEntry.cursor : null;
   /** The dialog whose first page has been read (or failed): until then its history is loading. */
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
@@ -832,8 +835,11 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
     fetchChunks: liveTail?.fetchChunks,
   });
 
-  // Monotonic guard: a slow page for a dialog the user has left must not land on the one they switched to.
+  // Monotonic guards: a slow page for a dialog the user has left must not land on the one they switched to. Every read
+  // supersedes an older page still in flight; a first page is superseded only by a later first page (or the switch), so an
+  // older page read meanwhile cannot cancel a reload: the reload keeps what that page adds (`refetchedFirstPageThread`).
   const historyLoadSeqRef = useRef(0);
+  const firstPageSeqRef = useRef(0);
 
   // Intent dialogs this chat created whose first history page has not landed yet. The server may not serve a dialog it
   // created a moment ago: a `missing` first page is read once more, and such a dialog is never left for being missing.
@@ -867,18 +873,20 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
     };
   }, []);
 
-  /** One page, or `null` when a newer load superseded it, or `'failed'`. Writes nothing: `applyHistoryPage` does. */
+  /** One page, or `null` when a later load superseded it, or `'failed'`. Writes nothing: `applyHistoryPage` does. */
   const readHistoryPage = useCallback(
     async (id: string, cursor?: string): Promise<FetchDialogMessagesResult | 'failed' | null> => {
       if (!fetchDialogMessages) return null;
       historyLoadSeqRef.current += 1;
-      const seq = historyLoadSeqRef.current;
+      const guard = cursor === undefined ? firstPageSeqRef : historyLoadSeqRef;
+      if (cursor === undefined) firstPageSeqRef.current += 1;
+      const seq = guard.current;
       try {
         const result = await fetchDialogMessages({ dialogId: id, cursor, limit: messagesPageSize });
-        return seq === historyLoadSeqRef.current ? result : null;
+        return seq === guard.current ? result : null;
       } catch (err) {
         console.error('[useChatEngine] fetchDialogMessages failed:', err);
-        return seq === historyLoadSeqRef.current ? 'failed' : null;
+        return seq === guard.current ? 'failed' : null;
       }
     },
     [fetchDialogMessages, messagesPageSize],
@@ -889,6 +897,9 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
   const applyHistoryPage = useCallback(
     (id: string, cursor: string | undefined, page: FetchDialogMessagesResult | 'failed' | null): void => {
       if (page === null) return;
+      // An older page read from a cursor a first page has since replaced (a reload that replaced the thread) reaches
+      // rows above ones the thread no longer shows: prepended, it would leave a hole with its own cursor past it.
+      if (cursor !== undefined && cursorEntryRef.current?.cursor !== cursor) return;
       const key = keyOfDialogRef.current(id);
       if (cursor === undefined) setLoadedFor(id);
       if (page === 'failed') {
@@ -923,6 +934,7 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
           chatTypeFilter,
           approvalStatuses: store.snapshotOf(key).state.approvalStatuses,
         }).messages;
+      let keepsCursor = false;
       if (cursor === undefined) {
         const historyMaxSeq = maxStreamSeq(processed);
         const tailReplaysFlag = !(
@@ -950,8 +962,14 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
         } else {
           // The first page: THE hydration door. Adoption is armed only while a back-fill is still buffering, the replay
           // that would consume it. A replaying tail with no seq to resume after opens on new messages only, so it can
-          // never deliver again a prompt this history holds.
-          store.hydrate(key, processed, {
+          // never deliver again a prompt this history holds. Read again over the thread that shows it (a reload, a
+          // resync), it keeps the older pages loaded above it, and the cursor that reaches past them.
+          const kept =
+            cursorEntryRef.current?.dialogId === id
+              ? refetchedFirstPageThread(store.snapshotOf(key).messages, processed)
+              : null;
+          keepsCursor = kept !== null;
+          store.hydrate(key, kept ?? processed, {
             expectingReplay: backfills && isBufferingActive(),
             tailReplaysHistory: tailReplaysFlag,
             // The tail resumes after this seq and first delivers what it held then: turns older than any send from here.
@@ -963,7 +981,10 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
         store.mutate(key, r => r.prependMessages(processed));
       }
       if (page.tokenUsage !== undefined) store.mutate(key, r => r.setDialogTokenUsage(page.tokenUsage ?? null));
-      setCursorEntry({ dialogId: id, cursor: page.nextCursor });
+      if (!keepsCursor) {
+        cursorEntryRef.current = { dialogId: id, cursor: page.nextCursor };
+        setCursorEntry(cursorEntryRef.current);
+      }
     },
     [
       store,
@@ -1023,6 +1044,7 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
       requestedForRef.current = null;
       // Invalidates an in-flight page of the previous dialog, the clear path too.
       historyLoadSeqRef.current += 1;
+      firstPageSeqRef.current += 1;
       // Sends held for a dialog that is no longer open will not see its page: they fail where they were typed.
       for (const id of [...firstPageWaitersRef.current.keys()])
         if (id !== dialogId) settleFirstPageWaiters(id, 'unread');
@@ -1061,7 +1083,8 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
     [settleFirstPageWaiters],
   );
 
-  /** The open dialog's history read again (a reopened ticket): its first page through the hydration door. */
+  /** The open dialog's history read again (a reopened ticket): its first page through the hydration door, below the older
+   *  pages the thread loaded. */
   const reloadHistory = useCallback(() => {
     const id = currentDialogIdRef.current;
     if (id) void loadDialogHistory(id);

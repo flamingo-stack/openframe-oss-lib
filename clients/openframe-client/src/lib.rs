@@ -854,6 +854,13 @@ impl Client {
 
         self.nats_connection_manager.start_connection_watchdog();
 
+        if let (Ok(false), Ok(server_host)) = (
+            self.initial_configuration_service.is_local_mode(),
+            self.initial_configuration_service.get_server_url(),
+        ) {
+            services::post_quantum_probe::start(server_host);
+        }
+
         self.update_handler_service.publish_running_version().await;
         self.tool_agent_update_service
             .publish_installed_versions()

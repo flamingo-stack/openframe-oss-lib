@@ -30,6 +30,7 @@ public final class AssignmentNodeTypes {
         types.put(AssignmentItemType.TICKET, NodeType.TICKET);
         types.put(AssignmentItemType.KNOWLEDGE_ARTICLE, NodeType.KNOWLEDGE_BASE_ITEM);
         types.put(AssignmentItemType.INSIGHT, NodeType.INSIGHT);
+        types.put(AssignmentItemType.INSIGHT_GROUP, NodeType.INSIGHT_GROUP);
         return Collections.unmodifiableMap(types);
     }
 

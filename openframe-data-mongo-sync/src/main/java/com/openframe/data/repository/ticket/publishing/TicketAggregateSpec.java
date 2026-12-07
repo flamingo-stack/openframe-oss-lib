@@ -8,7 +8,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 
-// TicketRepository publishes with this spec, and so does CustomTicketRepositoryImpl.updateTitle, which writes outside it.
+// TicketRepository publishes with this spec, and so does TicketRepositoryOperationsImpl.updateTitle, which writes outside it.
 @Component
 @RequiredArgsConstructor
 public class TicketAggregateSpec implements AggregateSpec<Ticket, TicketEvent> {

@@ -5,6 +5,8 @@ import com.openframe.api.dto.CountedGenericConnection;
 import com.openframe.api.dto.CountedGenericQueryResult;
 import com.openframe.api.dto.GenericEdge;
 import com.openframe.api.dto.device.*;
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyAllAssignableDevicesCriteria;
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyAllAssignableDevicesInput;
 import com.openframe.api.dto.shared.CursorCodec;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.ConnectionArgs;
@@ -36,7 +38,7 @@ public class GraphQLDeviceMapper {
         if (input == null) {
             return DeviceFilterCriteria.builder().build();
         }
-        if (filtersByMdmState(input)) {
+        if (hasUnsupportedMdmFilters(input)) {
             throw new IllegalArgumentException("Filtering devices by MDM or disk encryption state is not available yet");
         }
 
@@ -54,8 +56,8 @@ public class GraphQLDeviceMapper {
                 .build();
     }
 
-    private static boolean filtersByMdmState(DeviceFilterInput input) {
-        return hasValues(input.getMdmStates()) || hasValues(input.getDiskEncryptionStates());
+    private static boolean hasUnsupportedMdmFilters(DeviceFilterInput input) {
+        return hasValues(input.getMdmStatuses()) || hasValues(input.getDiskEncryptionStates());
     }
 
     private static boolean hasValues(List<String> values) {
@@ -67,6 +69,21 @@ public class GraphQLDeviceMapper {
         DeviceFilterCriteria criteria = toDeviceFilterCriteria(input);
         criteria.setManageableByPackageManagers(manageableByPackageManagers);
         return criteria;
+    }
+
+    // Null = Add All Devices is not asked for.
+    public OsUpdatePolicyAllAssignableDevicesCriteria toOsUpdatePolicyAllAssignableDevicesCriteria(
+            OsUpdatePolicyAllAssignableDevicesInput osUpdatePolicyAllAssignableDevicesInput) {
+        if (osUpdatePolicyAllAssignableDevicesInput == null) {
+            return null;
+        }
+        DeviceFilterInput deviceFilterInput = osUpdatePolicyAllAssignableDevicesInput.getFilter();
+        DeviceFilterCriteria deviceFilterCriteria = toDeviceFilterCriteria(deviceFilterInput);
+        String search = osUpdatePolicyAllAssignableDevicesInput.getSearch();
+        return OsUpdatePolicyAllAssignableDevicesCriteria.builder()
+                .deviceFilterCriteria(deviceFilterCriteria)
+                .search(search)
+                .build();
     }
 
     public MachinePackageManagersResponse toPackageManagers(Map<PackageManagerType, PackageManagerState> states) {

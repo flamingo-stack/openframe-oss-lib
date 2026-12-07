@@ -2,8 +2,8 @@ package com.openframe.data.config;
 
 import com.openframe.data.document.audit.AuditEvent;
 import com.openframe.data.document.rmm.osupdate.DeviceOsUpdateHistoryEntry;
-import com.openframe.data.document.rmm.osupdate.OsUpdateDevice;
-import com.openframe.data.document.rmm.osupdate.OsUpdateDeviceStatus;
+import com.openframe.data.document.rmm.osupdate.OsUpdateOnDevice;
+import com.openframe.data.document.rmm.osupdate.OsUpdateOnDeviceStatus;
 import com.openframe.data.document.rmm.script.ScriptStatus;
 import com.openframe.data.repository.knowledgebase.CustomKnowledgeBaseItemRepositoryImpl;
 import lombok.extern.slf4j.Slf4j;
@@ -15,6 +15,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.index.Index;
 import org.springframework.data.mongodb.core.index.IndexInfo;
+import org.springframework.data.mongodb.core.index.IndexOperations;
 import org.springframework.data.mongodb.core.index.PartialIndexFilter;
 import org.springframework.data.mongodb.core.query.Criteria;
 
@@ -106,13 +107,13 @@ public class MongoIndexConfig implements SmartLifecycle {
         ensureTtlIndex(DeviceOsUpdateHistoryEntry.class, "device_os_update_history_ttl", "installedAt", DeviceOsUpdateHistoryEntry.RETENTION);
         // WARNING: only installed rows expire: a row still pending keeps its install time while the device waits
         // for a restart.
-        Criteria installed = Criteria.where("status").is(OsUpdateDeviceStatus.INSTALLED.name());
+        Criteria installed = Criteria.where("status").is(OsUpdateOnDeviceStatus.INSTALLED.name());
         PartialIndexFilter installedOnly = PartialIndexFilter.of(installed);
-        Index osUpdateDevicesTtl = new Index().on("installedAt", Sort.Direction.ASC)
+        Index osUpdateOnDevicesTtl = new Index().on("installedAt", Sort.Direction.ASC)
                 .expire(DeviceOsUpdateHistoryEntry.RETENTION)
                 .named("os_update_devices_ttl")
                 .partial(installedOnly);
-        ensureTtlIndex(OsUpdateDevice.class, osUpdateDevicesTtl, "os_update_devices_ttl", DeviceOsUpdateHistoryEntry.RETENTION);
+        ensureTtlIndex(OsUpdateOnDevice.class, osUpdateOnDevicesTtl, "os_update_devices_ttl", DeviceOsUpdateHistoryEntry.RETENTION);
 
         // Drop stale 'name' unique index from tags collection (legacy schema)
         dropStaleIndex("tags", "name");
@@ -216,13 +217,24 @@ public class MongoIndexConfig implements SmartLifecycle {
         }
     }
 
+    /**
+     * Reads the index list before dropping. A dropIndex call asks for an exclusive lock on the collection even
+     * when the index is already gone, and these collections are shared by every tenant: each service start
+     * queued that lock and made transactions that hold the collection fail with LockTimeout.
+     */
     private void dropStaleIndex(String collection, String indexName) {
         try {
-            mongoTemplate.indexOps(collection).dropIndex(indexName);
+            IndexOperations indexes = mongoTemplate.indexOps(collection);
+            boolean present = indexes.getIndexInfo().stream()
+                    .anyMatch(index -> indexName.equals(index.getName()));
+            if (!present) {
+                log.debug("Index '{}' not found on collection '{}', skipping", indexName, collection);
+                return;
+            }
+            indexes.dropIndex(indexName);
             log.info("Dropped stale index '{}' from collection '{}'", indexName, collection);
         } catch (Exception e) {
-            // Index doesn't exist — nothing to do
-            log.debug("Index '{}' not found on collection '{}', skipping", indexName, collection);
+            log.warn("Could not drop stale index '{}' from collection '{}'", indexName, collection, e);
         }
     }
 }

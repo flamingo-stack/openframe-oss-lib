@@ -1,7 +1,10 @@
 package com.openframe.data.pinot.repository;
 
 import com.openframe.data.pinot.repository.exception.PinotQueryException;
+import org.springframework.util.CollectionUtils;
+import org.springframework.util.StringUtils;
 
+import java.text.Normalizer;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -10,7 +13,9 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 public class PinotQueryBuilder {
@@ -36,6 +41,11 @@ public class PinotQueryBuilder {
     private static final String SQL_GREATER_EQUAL = " >= ";
     private static final String SQL_LESS_EQUAL = " <= ";
     private static final String SQL_IN = " IN ";
+    private static final String SQL_NOT_IN = " NOT IN ";
+    private static final String SQL_IS_NULL = " IS NULL";
+    private static final String WORDS_CONDITION = "(TEXT_MATCH(%1$sWords, '%2$s') AND %1$s IS NOT NULL)";
+    private static final String EQUALS_CONDITION = "(%1$s = %2$s AND %1$s IS NOT NULL)";
+    private static final String IN_CONDITION = "(%1$s IN %2$s AND %1$s IS NOT NULL)";
     private static final String SQL_COUNT_ALL = "COUNT(*)";
     private static final String SQL_COUNT_ALIAS = "count";
     private static final String SQL_AS = " as ";
@@ -62,6 +72,9 @@ public class PinotQueryBuilder {
     private static final String CURSOR_DESC_OPERATOR = "<";
     private static final String CURSOR_ASC_OPERATOR = ">";
     private static final String KEYSET_CONDITION = "((%1$s %2$s %3$s) OR (%1$s = %3$s AND %4$s %2$s %5$s))";
+
+    private static final Pattern ACCENTS = Pattern.compile("\\p{M}+");
+    private static final Pattern BETWEEN_WORDS = Pattern.compile("[^\\p{L}\\p{N}]+");
 
     private static final LocalTime END_OF_DAY = LocalTime.MAX;
 
@@ -198,17 +211,28 @@ public class PinotQueryBuilder {
 
     public PinotQueryBuilder whereIn(String field, List<String> values) {
         validateFieldName(field);
-        if (values != null && !values.isEmpty()) {
-            String inValues = values.stream()
-                    .map(value -> SINGLE_QUOTE + escapeSqlValue(value.trim()) + SINGLE_QUOTE)
-                    .collect(Collectors.joining(", "));
-            whereConditions.add(field + SQL_IN + "(" + inValues + ")");
+        if (!CollectionUtils.isEmpty(values)) {
+            whereConditions.add(field + SQL_IN + listOf(values));
         }
         return this;
     }
 
     public PinotQueryBuilder whereIn(String field, String... values) {
         return whereIn(field, values != null ? Arrays.asList(values) : null);
+    }
+
+    public PinotQueryBuilder whereNotIn(String field, List<String> values) {
+        validateFieldName(field);
+        return where(field + SQL_NOT_IN + listOf(values));
+    }
+
+    public PinotQueryBuilder whereNull(String field) {
+        validateFieldName(field);
+        return where(isNull(field));
+    }
+
+    public PinotQueryBuilder whereAny(List<String> conditions) {
+        return where("(" + String.join(SQL_OR, conditions) + ")");
     }
 
     public PinotQueryBuilder whereOr(String field, List<String> values) {
@@ -244,6 +268,36 @@ public class PinotQueryBuilder {
             }
         }
         return this;
+    }
+
+    public static String isEqual(String field, String value) {
+        return EQUALS_CONDITION.formatted(field, quoted(value.strip()));
+    }
+
+    public static String isIn(String field, List<String> values) {
+        return IN_CONDITION.formatted(field, listOf(values));
+    }
+
+    public static String isNull(String field) {
+        return field + SQL_IS_NULL;
+    }
+
+    public static List<String> haveWordsStartingWith(List<String> fields, String text) {
+        List<String> words = wordsOf(text);
+        if (words.isEmpty()) {
+            return List.of();
+        }
+        String match = words.stream().map(word -> word + "*").collect(Collectors.joining(SQL_AND));
+        return fields.stream().map(field -> WORDS_CONDITION.formatted(field, match)).toList();
+    }
+
+    static List<String> wordsOf(String text) {
+        String decomposed = Normalizer.normalize(text, Normalizer.Form.NFD);
+        String withoutAccents = ACCENTS.matcher(decomposed).replaceAll("");
+        return BETWEEN_WORDS.splitAsStream(withoutAccents)
+                .filter(StringUtils::hasText)
+                .map(word -> word.toLowerCase(Locale.ROOT))
+                .toList();
     }
 
     public PinotQueryBuilder orderBy(String... columns) {
@@ -406,7 +460,7 @@ public class PinotQueryBuilder {
         return "";
     }
 
-    private String escapeSqlValue(String value) {
+    private static String escapeSqlValue(String value) {
         if (value == null) {
             return "";
         }
@@ -465,8 +519,14 @@ public class PinotQueryBuilder {
         return this;
     }
 
-    private String quoted(String value) {
+    private static String quoted(String value) {
         return SINGLE_QUOTE + escapeSqlValue(value) + SINGLE_QUOTE;
+    }
+
+    private static String listOf(List<String> values) {
+        return values.stream()
+                .map(value -> quoted(value.trim()))
+                .collect(Collectors.joining(", ", "(", ")"));
     }
 
     private void validateTableName(String tableName) {
