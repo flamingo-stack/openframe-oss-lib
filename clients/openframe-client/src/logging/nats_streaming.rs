@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tokio::sync::mpsc;
-use tokio::time::{interval, Duration};
+use tokio::time::{interval, timeout, Duration};
 use tracing::{debug, error, info};
 
 use crate::platform::directories::get_chat_logs_directory;
@@ -22,7 +22,13 @@ use super::log_source::{FileLogSource, LogSource, LogSourceKind, LogSourceRegist
 
 const BATCH_INTERVAL_SECS: u64 = 60;
 const MAX_LOGS_PER_BATCH: usize = 50;
+const MAX_BATCHES_PER_TICK: usize = 10;
+const PUBLISH_TIMEOUT_SECS: u64 = 30;
+/// Failed publishes in a row after which the logs client is replaced instead of retried forever.
+const MAX_PUBLISH_FAILURES: u32 = 3;
 const RECONNECT_DELAY_SECS: u64 = 5;
+/// About 3 minutes of retries; a dropped client stops instead of reconnecting forever, a live one is rebuilt.
+const MAX_RECONNECTS: usize = 36;
 const KEY_CHECK_INTERVAL_SECS: u64 = 10;
 const SOURCE_DISCOVERY_INTERVAL_SECS: u64 = 30;
 const NATS_SUBJECT: &str = "agents.logs";
@@ -52,7 +58,7 @@ impl LogStreamKey {
 
 pub struct NatsLogConnection {
     jetstream: Option<jetstream::Context>,
-    server_host: String,
+    url: String,
     tenant_domain: String,
     key: LogStreamKey,
     machine_id: String,
@@ -61,7 +67,7 @@ pub struct NatsLogConnection {
 
 impl NatsLogConnection {
     pub fn new(
-        server_host: String,
+        url: String,
         tenant_domain: String,
         key: LogStreamKey,
         machine_id: String,
@@ -69,7 +75,7 @@ impl NatsLogConnection {
     ) -> Self {
         Self {
             jetstream: None,
-            server_host,
+            url,
             tenant_domain,
             key,
             machine_id,
@@ -80,10 +86,9 @@ impl NatsLogConnection {
     pub async fn connect(&mut self) -> Result<()> {
         crate::services::nats_connection_manager::install_classical_tls_provider();
 
-        let url = format!("wss://{}/ws/nats-logs", self.server_host);
         info!(
             "NATS logs: connecting to {} (tenant={}, auth={})",
-            url,
+            self.url,
             self.tenant_domain,
             self.key.kind()
         );
@@ -96,6 +101,7 @@ impl NatsLogConnection {
             .custom_header(key_header, key_value)
             .custom_header(MACHINE_ID_HEADER, &self.machine_id)
             .retry_on_initial_connect()
+            .max_reconnects(MAX_RECONNECTS)
             .reconnect_delay_callback(|attempt| {
                 let delay = Duration::from_secs(RECONNECT_DELAY_SECS);
                 error!("NATS logs: reconnecting, attempt {}", attempt);
@@ -123,7 +129,7 @@ impl NatsLogConnection {
                     }
                 }
             })
-            .connect(&url)
+            .connect(&self.url)
             .await
             .context("Failed to connect to NATS logs endpoint")?;
 
@@ -140,11 +146,15 @@ impl NatsLogConnection {
 
         let json = serde_json::to_vec(payload).context("Failed to serialize log batch")?;
 
-        js.publish(NATS_SUBJECT, json.into())
-            .await
-            .context("Failed to publish log batch")?
-            .await
-            .context("Failed to receive publish acknowledgment")?;
+        timeout(Duration::from_secs(PUBLISH_TIMEOUT_SECS), async {
+            js.publish(NATS_SUBJECT, json.into())
+                .await
+                .context("Failed to publish log batch")?
+                .await
+                .context("Failed to receive publish acknowledgment")
+        })
+        .await
+        .context("Timed out publishing log batch")??;
 
         debug!(
             "Published {} logs to NATS (ack received)",
@@ -208,7 +218,7 @@ impl LogStreamingRunManager {
             let key = self.wait_for_key().await;
 
             let mut connection = NatsLogConnection::new(
-                self.server_host.clone(),
+                format!("wss://{}/ws/nats-logs", self.server_host),
                 self.tenant_domain.clone(),
                 key,
                 self.machine_id.clone(),
@@ -246,6 +256,7 @@ impl LogStreamingRunManager {
                 source_rx,
                 rotation_manager,
                 connection,
+                Duration::from_secs(BATCH_INTERVAL_SECS),
                 self.hostname,
                 self.tenant_domain,
                 self.initial_config_service,
@@ -392,14 +403,16 @@ async fn log_streaming_loop(
     mut registry: LogSourceRegistry,
     mut source_rx: mpsc::Receiver<Box<dyn LogSource>>,
     rotation_manager: LogRotationManager,
-    connection: NatsLogConnection,
+    mut connection: NatsLogConnection,
+    batch_interval: Duration,
     hostname: String,
     tenant_domain: String,
     initial_config_service: InitialConfigurationService,
     agent_config_service: AgentConfigurationService,
 ) {
-    let mut ticker = interval(Duration::from_secs(BATCH_INTERVAL_SECS));
+    let mut ticker = interval(batch_interval);
     let mut file_position: u64 = rotation_manager.load_offset();
+    let mut failures: u32 = 0;
 
     loop {
         ticker.tick().await;
@@ -409,31 +422,45 @@ async fn log_streaming_loop(
             registry.register(source);
         }
 
-        let logs = registry.read_all(MAX_LOGS_PER_BATCH);
+        for _ in 0..MAX_BATCHES_PER_TICK {
+            let logs = registry.read_all(MAX_LOGS_PER_BATCH);
 
-        if logs.is_empty() {
-            rotation_manager.rotate_if_ready(&mut file_position);
-            continue;
-        }
+            if logs.is_empty() {
+                rotation_manager.rotate_if_ready(&mut file_position);
+                break;
+            }
 
-        let machine_id = agent_config_service.get_machine_id().ok();
-        let organization_id = initial_config_service
-            .get_org_id()
-            .ok()
-            .filter(|id| !id.trim().is_empty());
+            let machine_id = agent_config_service.get_machine_id().ok();
+            let organization_id = initial_config_service
+                .get_org_id()
+                .ok()
+                .filter(|id| !id.trim().is_empty());
 
-        let batch = LogBatchMessage {
-            machine_id,
-            hostname: hostname.clone(),
-            tenant_domain: tenant_domain.clone(),
-            organization_id,
-            logs,
-        };
+            let batch = LogBatchMessage {
+                machine_id,
+                hostname: hostname.clone(),
+                tenant_domain: tenant_domain.clone(),
+                organization_id,
+                logs,
+            };
 
-        if let Err(e) = connection.publish(&batch).await {
-            error!("Failed to publish log batch: {:#} - will retry", e);
-            registry.rollback_all();
-        } else {
+            if let Err(e) = connection.publish(&batch).await {
+                error!("Failed to publish log batch: {:#} - will retry", e);
+                registry.rollback_all();
+                failures += 1;
+                if failures >= MAX_PUBLISH_FAILURES {
+                    error!(
+                        "NATS logs: {} publishes failed in a row; replacing the client",
+                        failures
+                    );
+                    failures = 0;
+                    if let Err(e) = connection.connect().await {
+                        error!("NATS logs: failed to replace the client: {:#}", e);
+                    }
+                }
+                break;
+            }
+            failures = 0;
             registry.commit_all();
             file_position = rotation_manager.load_offset();
             rotation_manager.rotate_if_ready(&mut file_position);
