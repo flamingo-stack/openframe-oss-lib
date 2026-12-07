@@ -444,7 +444,6 @@ public enum AuditAction {
     CHAT_ATTACHMENT_DELETE("ai.chat_attachment.delete", "Chat attachment deleted", CHANGE, CHAT_ATTACHMENT),
     AUDIT_LOG_VIEW("audit_log.view", "Audit log viewed", SENSITIVE_READ, AUDIT_LOG),
     AUDIT_LOG_EVENT_VIEW("audit_log.event.view", "Audit event viewed", SENSITIVE_READ, AUDIT_LOG),
-    LOG_VIEW("log.view", "Logs viewed", SENSITIVE_READ, LOG),
     LOG_EVENT_VIEW("log.event.view", "Log event viewed", SENSITIVE_READ, LOG),
     STAFF_TENANT_ACCESS_START("staff.tenant_access.start", "OpenFrame staff opened tenant", REMOTE_ACCESS, TENANT),
     BACKOFFICE_CUSTOMER_DATA_VIEW("backoffice.customer_data.view", "Tenant data viewed by OpenFrame staff",
