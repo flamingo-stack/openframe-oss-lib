@@ -102,7 +102,6 @@ export function AutoRefreshControl({
           open={menuOpen}
           onOpenChange={onMenuOpenChange}
           align="end"
-          triggerAriaLabel={ariaLabel}
           customTrigger={
             <TooltipTrigger asChild {...triggerProps}>
               <Button
