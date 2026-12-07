@@ -9,10 +9,9 @@
  * or their counts change. The selected option is scrolled into view.
  */
 
-import { Filter } from 'lucide-react';
-import { useEffect, useRef, type ReactNode } from 'react';
-import { InteractiveSkeleton, TextLineSkeleton } from '../loading/unified-skeleton';
-import { Button } from './button';
+import type { ReactNode } from 'react';
+import { FilterPill } from './filter-pill';
+import { FilterPillRowFrame } from './filter-pill-row-frame';
 import { useLoadingScope } from './loading-scope';
 
 export interface FilterPillRowOption {
@@ -47,113 +46,20 @@ export interface FilterPillRowProps {
   optionsLoading?: boolean;
   /** How many read options the row draws while `optionsLoading`: the facet's known value count. */
   skeletonOptionCount?: number;
-  /** Custom content in the options' place, scrolled like them. */
+  /** Custom content in the options' place (a select, a date range): placed in the row as it is, never scrolled. */
   children?: ReactNode;
   /** The whole row is read on the client and has not arrived: the row draws its skeleton, as in a loading scope. */
   loading?: boolean;
 }
 
-/** The row's shell, label, scrolling options and count line, read by the row and by its skeleton. */
-const FILTER_ROW_CLASS = 'flex flex-nowrap items-center gap-3 rounded-lg border border-ods-border bg-ods-card p-4';
-const FILTER_LABEL_CLASS = 'flex shrink-0 items-center gap-2';
-/** The options' line: scrolls sideways inside the row, faded where it continues (the fade is the scroll's hint). */
-const FILTER_OPTIONS_CLASS =
-  'flex min-w-0 flex-1 flex-nowrap items-center gap-3 overflow-x-auto [scrollbar-width:thin] ' +
-  '[mask-image:linear-gradient(90deg,transparent,black_var(--spacing-system-sf),black_calc(100%-var(--spacing-system-lf)),transparent)] ' +
-  'px-[var(--spacing-system-sf)] -mx-[var(--spacing-system-sf)]';
-const FILTER_COUNT_CLASS = 'ml-auto shrink-0 whitespace-nowrap text-ods-text-secondary text-h6';
-/** The pill's button size, read by the pill and by its skeleton (`InteractiveSkeleton.Button size`). */
-const FILTER_PILL_SIZE = 'small-legacy';
-const FILTER_PILL_CLASS = 'text-h3 shrink-0 whitespace-nowrap';
-
-function FilterPillRowFrame({
-  label,
-  children,
-  count,
-  inert,
-  selectedValue,
-}: {
-  label: string;
-  children: ReactNode;
-  count?: ReactNode;
-  inert?: boolean;
-  /** The selected option's value: the line scrolls it into view when it changes. */
-  selectedValue?: string;
-}) {
-  const optionsRef = useRef<HTMLDivElement>(null);
-  // Bring the selected option into the line's view, by scrolling the line only (never the page).
-  useEffect(() => {
-    const line = optionsRef.current;
-    const selected = line?.querySelector<HTMLElement>('[aria-pressed="true"]');
-    if (!line || !selected) return;
-    const start = selected.offsetLeft - line.offsetLeft;
-    const end = start + selected.offsetWidth;
-    if (start < line.scrollLeft) line.scrollLeft = start;
-    else if (end > line.scrollLeft + line.clientWidth) line.scrollLeft = end - line.clientWidth;
-  }, [selectedValue]);
-  return (
-    <div className={FILTER_ROW_CLASS} aria-hidden={inert || undefined} inert={inert || undefined}>
-      <div className={FILTER_LABEL_CLASS}>
-        <Filter className="h-4 w-4 text-ods-accent" />
-        <span className="whitespace-nowrap text-ods-text-secondary text-h5">{label}</span>
-      </div>
-      <div ref={optionsRef} className={FILTER_OPTIONS_CLASS} role="group" aria-label={label}>
-        {children}
-      </div>
-      {count}
-    </div>
-  );
-}
-
-/** A count's place in a pill while it is read: about three digits and the brackets. */
-const FILTER_PILL_COUNT_SKELETON_CLASS = 'ml-1 inline-block w-8 align-middle';
-
-function FilterPill({
-  label,
-  count,
-  icon,
-  selected,
-  onClick,
-}: {
-  label: string;
-  count?: number | null;
-  icon?: ReactNode;
-  selected: boolean;
-  onClick?: () => void;
-}) {
-  return (
-    <Button
-      type="button"
-      variant={selected ? 'accent' : 'outline'}
-      size={FILTER_PILL_SIZE}
-      onClick={onClick}
-      tabIndex={onClick ? undefined : -1}
-      aria-pressed={selected}
-      leftIcon={icon}
-      className={FILTER_PILL_CLASS}
-    >
-      {label}
-      {count === null ? (
-        <span className={FILTER_PILL_COUNT_SKELETON_CLASS}>
-          <TextLineSkeleton type="inherit" />
-        </span>
-      ) : count !== undefined ? (
-        ` (${count})`
-      ) : null}
-    </Button>
-  );
-}
-
-function FilterCount({ label, loading }: { label?: string; loading: boolean }) {
-  if (label === undefined) return null;
-  return loading ? (
-    <div className={FILTER_COUNT_CLASS}>
-      <TextLineSkeleton type="h6" className="w-40" />
-    </div>
-  ) : (
-    <div className={FILTER_COUNT_CLASS}>{label}</div>
-  );
-}
+/** The read options not here yet: `count` pills in their loading form, the one place they are drawn. */
+const LoadingPills = ({ count }: { count: number }) => (
+  <>
+    {Array.from({ length: count }, (_, i) => (
+      <FilterPill key={`loading-${i}`} loading />
+    ))}
+  </>
+);
 
 export function FilterPillRow({
   label,
@@ -185,7 +91,8 @@ export function FilterPillRow({
     <FilterPillRowFrame
       label={label}
       selectedValue={selectedValue}
-      count={<FilterCount label={countLabel} loading={countLoading} />}
+      custom={!!children}
+      count={countLabel === undefined ? undefined : { label: countLabel, loading: countLoading }}
     >
       {children ||
         options.map(opt => (
@@ -198,16 +105,7 @@ export function FilterPillRow({
             onClick={() => onValueChange(opt.value)}
           />
         ))}
-      {!children &&
-        optionsLoading &&
-        Array.from({ length: skeletonOptionCount }, (_, i) => (
-          <InteractiveSkeleton.Button
-            key={`loading-${i}`}
-            size={FILTER_PILL_SIZE}
-            data-loading-item
-            data-testid="filter-pill-loading"
-          />
-        ))}
+      {!children && optionsLoading && <LoadingPills count={skeletonOptionCount} />}
     </FilterPillRowFrame>
   );
 }
@@ -236,7 +134,7 @@ function FilterPillRowSkeleton({
   count?: boolean;
 }) {
   return (
-    <FilterPillRowFrame label={label} inert count={count ? <FilterCount label="" loading /> : undefined}>
+    <FilterPillRowFrame label={label} inert count={count ? { label: '', loading: true } : undefined}>
       {options
         ? options.map(option => (
             <FilterPill
@@ -247,16 +145,8 @@ function FilterPillRowSkeleton({
               selected={false}
             />
           ))
-        : Array.from({ length: pills }, (_, i) => <InteractiveSkeleton.Button key={i} size={FILTER_PILL_SIZE} />)}
-      {options &&
-        Array.from({ length: extraPills }, (_, i) => (
-          <InteractiveSkeleton.Button
-            key={`loading-${i}`}
-            size={FILTER_PILL_SIZE}
-            data-loading-item
-            data-testid="filter-pill-loading"
-          />
-        ))}
+        : Array.from({ length: pills }, (_, i) => <FilterPill key={i} box />)}
+      {options && <LoadingPills count={extraPills} />}
     </FilterPillRowFrame>
   );
 }

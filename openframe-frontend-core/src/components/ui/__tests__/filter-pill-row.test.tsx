@@ -81,4 +81,14 @@ describe('FilterPillRow', () => {
     expect(screen.getByRole('button', { name: 'All Platforms', hidden: true })).toBeInTheDocument();
     expect(boxes()).toHaveLength(3);
   });
+
+  it('places custom content in the row as it is, outside the scrolling options line', () => {
+    render(
+      <FilterPillRow label="Range" selectedValue="" onValueChange={vi.fn()} options={[]}>
+        <select aria-label="Custom range" />
+      </FilterPillRow>,
+    );
+    expect(screen.getByLabelText('Custom range')).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Range' })).not.toBeInTheDocument();
+  });
 });
