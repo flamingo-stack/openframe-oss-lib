@@ -121,7 +121,7 @@ class GraphQLDeviceMapperTest {
     @Test
     void toOsUpdatePolicyAllAssignableDevicesCriteria_mdmStateFilter_refusedAsTheDeviceFilterIs() {
         // setup
-        DeviceFilterInput deviceFilterInput = DeviceFilterInput.builder().mdmStates(List.of("MANAGED")).build();
+        DeviceFilterInput deviceFilterInput = DeviceFilterInput.builder().mdmStatuses(List.of("ENROLLED")).build();
         OsUpdatePolicyAllAssignableDevicesInput input =
                 OsUpdatePolicyAllAssignableDevicesInput.builder().filter(deviceFilterInput).build();
 
