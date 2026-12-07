@@ -1,7 +1,10 @@
 import { useState, useEffect } from 'react';
 import type { SelectableOption } from '../../components/features';
 import type { PlatformConfig, PlatformOption } from '../../types/platform';
-import { transformPlatformConfigsToOptions } from '../../utils/platform-config';
+import { platformOptionsOf, transformPlatformConfigsToOptions } from '../../utils/platform-config';
+
+/** How many platform options a filter draws while the platforms load (`FilterPillRow`'s `skeletonOptionCount`). */
+export const PLATFORM_OPTIONS_LOADING_COUNT = 3;
 
 export interface UsePlatformConfigResult {
   platforms: PlatformConfig[];
@@ -146,14 +149,7 @@ export function usePlatformConfig(): UsePlatformConfigResult {
     });
   }, []);
 
-  // Create options for dropdowns with "All Platforms" option
-  const platformOptions: PlatformOption[] = [
-    { value: 'all', label: 'All Platforms' },
-    ...platforms.map((platform: PlatformConfig) => ({
-      value: platform.value,
-      label: platform.label,
-    })),
-  ];
+  const platformOptions = platformOptionsOf(platforms);
 
   // Create rich selectable options with icons and colors
   const selectableOptions = transformPlatformConfigsToOptions(platforms);
