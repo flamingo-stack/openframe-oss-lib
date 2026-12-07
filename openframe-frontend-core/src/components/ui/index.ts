@@ -127,6 +127,7 @@ export {
   TREND_TONES,
   formatTrendChange,
   trendlinePoints,
+  trendBars,
   trendTone,
   trendToneClass,
   type TrendTone,

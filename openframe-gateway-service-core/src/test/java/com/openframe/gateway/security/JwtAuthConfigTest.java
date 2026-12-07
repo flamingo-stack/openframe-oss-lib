@@ -99,6 +99,8 @@ class JwtAuthConfigTest {
         ReflectionTestUtils.setField(config, "discoveryConnectTimeout", Duration.ofSeconds(1));
         ReflectionTestUtils.setField(config, "discoveryResponseTimeout", Duration.ofMillis(500));
         ReflectionTestUtils.setField(config, "discoveryFailureTtl", Duration.ofMinutes(1));
+        ReflectionTestUtils.setField(config, "discoveryMaxIdleTime", Duration.ofSeconds(60));
+        ReflectionTestUtils.setField(config, "discoveryMaxLifeTime", Duration.ofMinutes(5));
 
         LoadingCache<String, ReactiveAuthenticationManager> cache =
                 config.issuerManagersCache(new ReactiveJwtAuthenticationConverter(), jwtConfig, issuerUrlProvider,

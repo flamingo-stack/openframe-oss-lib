@@ -49,7 +49,7 @@ import static org.springframework.util.StringUtils.hasText;
 
 @Slf4j
 @ConditionalOnProperty(name = "openframe.tenant-isolation.enabled", havingValue = "true")
-public class CustomTicketRepositoryImpl extends TenantAwareRepositorySupport implements CustomTicketRepository {
+public class TicketRepositoryOperationsImpl extends TenantAwareRepositorySupport implements TicketRepositoryOperations {
 
     private static final String SORT_DESC = "DESC";
     private static final String ID_FIELD = "_id";
@@ -107,8 +107,9 @@ public class CustomTicketRepositoryImpl extends TenantAwareRepositorySupport imp
     private final ObjectProvider<OutboxPublisher> outboxPublisher;
     private final ObjectProvider<TicketAggregateSpec> ticketSpec;
 
-    public CustomTicketRepositoryImpl(TenantAwareMongoTemplate mongoTemplate, ObjectProvider<OutboxPublisher> outboxPublisher,
-                                      ObjectProvider<TicketAggregateSpec> ticketSpec) {
+    public TicketRepositoryOperationsImpl(TenantAwareMongoTemplate mongoTemplate,
+                                          ObjectProvider<OutboxPublisher> outboxPublisher,
+                                          ObjectProvider<TicketAggregateSpec> ticketSpec) {
         super(mongoTemplate);
         this.outboxPublisher = outboxPublisher;
         this.ticketSpec = ticketSpec;

@@ -37,7 +37,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
-class CustomTicketRepositoryActivitySearchTest {
+class TicketRepositoryOperationsActivitySearchTest {
 
     private static final Instant CUT_OFF = Instant.parse("2026-10-20T10:00:00Z");
     private static final String AND_OPERATOR = "$and";
@@ -57,11 +57,11 @@ class CustomTicketRepositoryActivitySearchTest {
     @Mock private ObjectProvider<TicketAggregateSpec> ticketSpec;
     @Captor private ArgumentCaptor<Query> queryCaptor;
 
-    private CustomTicketRepositoryImpl repository;
+    private TicketRepositoryOperationsImpl repository;
 
     @BeforeEach
     void setUp() {
-        repository = new CustomTicketRepositoryImpl(mongoTemplate, outboxPublisher, ticketSpec);
+        repository = new TicketRepositoryOperationsImpl(mongoTemplate, outboxPublisher, ticketSpec);
     }
 
     @ParameterizedTest
@@ -123,7 +123,7 @@ class CustomTicketRepositoryActivitySearchTest {
         // verifications
         assertThat(alternativeCountsOf(query)).containsExactly(1, TEXT_ALTERNATIVES + 1);
         assertThat(conjunctsOf(query)).last()
-                .extracting(CustomTicketRepositoryActivitySearchTest::alternativesOf, list(Document.class))
+                .extracting(TicketRepositoryOperationsActivitySearchTest::alternativesOf, list(Document.class))
                 .last()
                 .isEqualTo(new Document("ticketNumber", 4217));
     }
@@ -257,7 +257,7 @@ class CustomTicketRepositoryActivitySearchTest {
 
     private static List<Integer> alternativeCountsOf(Document query) {
         return conjunctsOf(query).stream()
-                .map(CustomTicketRepositoryActivitySearchTest::alternativesOf)
+                .map(TicketRepositoryOperationsActivitySearchTest::alternativesOf)
                 .map(List::size)
                 .toList();
     }

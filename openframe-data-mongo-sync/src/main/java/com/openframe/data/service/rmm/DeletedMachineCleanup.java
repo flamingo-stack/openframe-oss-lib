@@ -27,6 +27,7 @@ import com.openframe.data.repository.rmm.osupdate.DeviceOsUpdateHistoryRepositor
 import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdatePolicyRepository;
 import com.openframe.data.repository.rmm.software.DeviceSoftwareRepository;
+import com.openframe.data.retry.RetryOnOptimisticLockingFailure;
 import com.openframe.data.service.machine.MachineUpdate;
 import com.openframe.data.service.machine.MachineWriteResult;
 import com.openframe.data.service.machine.MachineWriter;
@@ -121,10 +122,18 @@ public class DeletedMachineCleanup {
         osUpdatePolicyRepository.saveAll(osUpdatePolicies);
     }
 
+    /**
+     * Runs again when Mongo reports a transient transaction error (a lock or ticket it could not get in time, a
+     * failover). The transaction rolled back and the change reads everything it writes inside itself, so the next
+     * run starts from the stored state. A write conflict is not retried: it becomes a ConflictException here.
+     */
+    @RetryOnOptimisticLockingFailure
     public LifecycleChange markDeleted(Machine expected) {
         return runLifecycleChange(expected, () -> deleteDevice(expected));
     }
 
+    /** Retried on a transient transaction error, as {@link #markDeleted(Machine)} is. */
+    @RetryOnOptimisticLockingFailure
     public Machine reenrollDeleted(Machine expected, MachineUpdate update) {
         update.set(ENROLLMENT_ID, UUID.randomUUID().toString());
         return runLifecycleChange(expected, () -> writeAndClearSchedules(expected, update)).machine();
