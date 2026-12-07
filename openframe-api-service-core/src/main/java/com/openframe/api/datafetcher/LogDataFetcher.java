@@ -11,7 +11,6 @@ import com.openframe.api.mapper.GraphQLLogMapper;
 import com.openframe.api.service.LogDetailsService;
 import com.openframe.api.service.LogService;
 import com.openframe.audit.AuditCall;
-import com.openframe.audit.Audited;
 import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.core.exception.ErrorCode;
 import com.openframe.core.exception.NotFoundException;
@@ -26,7 +25,6 @@ import java.time.Instant;
 import java.util.Map;
 
 import static com.openframe.data.document.audit.AuditAction.LOG_EVENT_VIEW;
-import static com.openframe.data.document.audit.AuditAction.LOG_VIEW;
 
 @DgsComponent
 @Slf4j
@@ -49,15 +47,6 @@ public class LogDataFetcher {
     }
 
     @DgsQuery
-    @Audited(action = LOG_VIEW, condition = "!T(org.springframework.util.StringUtils).hasText(#after)"
-            + " && !T(org.springframework.util.StringUtils).hasText(#before)"
-            + " && !T(org.springframework.util.StringUtils).hasText(#filter?.deviceId)",
-            organizationId = "#filter?.organizationIds?.size() == 1 ? #filter.organizationIds[0] : null",
-            details = {"startDate=#filter?.startDate", "endDate=#filter?.endDate",
-                    "timestampFrom=#filter?.timestampFrom", "timestampTo=#filter?.timestampTo",
-                    "eventTypes=#filter?.eventTypes", "toolTypes=#filter?.toolTypes", "severities=#filter?.severities",
-                    "organizationIds=#filter?.organizationIds",
-                    "search=T(org.springframework.util.StringUtils).hasText(#search) ? #search : null"})
     public GenericConnection<GenericEdge<LogEvent>> logs(
             @InputArgument @Valid LogFilterInput filter,
             @InputArgument Integer first,

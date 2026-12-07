@@ -36,6 +36,7 @@ public enum NodeType {
     INVITATION("Invitation", "id"),
     KNOWLEDGE_BASE_ITEM("KnowledgeBaseItem", "id"),
     INSIGHT("Insight", "id"),
+    INSIGHT_GROUP("InsightGroup", "id"),
     ITEM_ASSIGNMENT("ItemAssignment", "id"),
     TIME_ENTRY("TimeEntry", "id"),
     NOTIFICATION("Notification", "id"),
