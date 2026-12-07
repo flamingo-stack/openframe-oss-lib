@@ -25,6 +25,8 @@ import com.openframe.data.repository.rmm.osupdate.OsUpdateInstallRequestDeviceRe
 import com.openframe.data.repository.rmm.osupdate.OsUpdateInstallRequestRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceRepository;
 import com.openframe.data.service.TenantIdProvider;
+import com.openframe.delivery.config.DeliveryProperties;
+import com.openframe.delivery.config.DeliveryProperties.Policy;
 import com.openframe.delivery.spec.DeliverySeed;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -50,8 +52,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.AdditionalAnswers.returnsFirstArg;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -84,8 +88,12 @@ class OsUpdateInstallServiceTest {
     private static final List<String> FAILED_STATUS_NAMES = List.of("FAILED");
     private static final Set<String> BOTH_MACHINES = Set.of(MACHINE_ID, OTHER_MACHINE_ID);
     private static final Set<String> ONE_MACHINE = Set.of(MACHINE_ID);
+    private static final Set<String> THE_OTHER_MACHINE = Set.of(OTHER_MACHINE_ID);
     private static final Set<String> NO_MACHINE = Set.of();
     private static final Map<String, OsUpdate> NO_UPDATE_OF_THE_TENANT = Map.of();
+    private static final String EARLIER_REQUEST_ID = "request-0";
+    private static final String LATER_REQUEST_ID = "request-1";
+    private static final long RECONNECT_WINDOW_SECONDS = 86_400L;
 
     @Mock private OsUpdateService osUpdateService;
     @Mock private OsUpdateOnDeviceRepository osUpdateOnDeviceRepository;
@@ -93,12 +101,14 @@ class OsUpdateInstallServiceTest {
     @Mock private OsUpdateInstallRequestDeviceRepository osUpdateInstallRequestDeviceRepository;
     @Mock private DeviceService deviceService;
     @Mock private DeliveryRouter deliveryRouter;
+    @Mock private DeliveryProperties deliveryProperties;
     @Spy private OsUpdateResponseMapper osUpdateResponseMapper = new OsUpdateResponseMapper();
     @Mock private TenantIdProvider tenantIdProvider;
 
     @Captor private ArgumentCaptor<OsUpdateInstallRequest> osUpdateInstallRequestCaptor;
     @Captor private ArgumentCaptor<List<OsUpdateInstallRequestDevice>> osUpdateInstallRequestDevicesCaptor;
     @Captor private ArgumentCaptor<OsUpdateInstallDeliverySeed> osUpdateInstallDeliverySeedCaptor;
+    @Captor private ArgumentCaptor<Instant> sentAfterCaptor;
 
     @InjectMocks private OsUpdateInstallService osUpdateInstallService;
 
@@ -122,6 +132,9 @@ class OsUpdateInstallServiceTest {
         skippedUpdateA = osUpdate(OsPlatform.WINDOWS, IDENTIFIER_A, OsUpdateType.SOFTWARE);
         skippedUpdateA.setSkippedAt(SKIPPED_AT);
         driver = osUpdate(OsPlatform.WINDOWS, DRIVER_IDENTIFIER, OsUpdateType.DRIVER);
+        Policy osUpdateInstallPolicy = new Policy();
+        osUpdateInstallPolicy.setReconnectWindowSeconds(RECONNECT_WINDOW_SECONDS);
+        lenient().when(deliveryProperties.resolve(DeliveryType.OS_UPDATE_INSTALL)).thenReturn(osUpdateInstallPolicy);
     }
 
     @Test
@@ -501,7 +514,8 @@ class OsUpdateInstallServiceTest {
 
         // verifications
         assertThat(ex.getMessage()).isEqualTo(NOTHING_TO_INSTALL);
-        verifyNoInteractions(osUpdateInstallRequestRepository, osUpdateInstallRequestDeviceRepository);
+        verifyNoInteractions(osUpdateInstallRequestRepository);
+        verify(osUpdateInstallRequestDeviceRepository, never()).saveAll(anyList());
         verify(deliveryRouter, never()).dispatch(any(DeliverySeed.class));
     }
 
@@ -530,6 +544,27 @@ class OsUpdateInstallServiceTest {
                         .containsExactly(tuple(OTHER_MACHINE_ID, OsUpdateInstallRequestDeviceStatus.NOT_DELIVERED)));
         assertThat(osUpdateInstallRequestCaptor.getValue().getDeviceCount()).isEqualTo(1);
         assertThat(response.getDeviceCount()).isEqualTo(1);
+    }
+
+    @Test
+    void installOsUpdates_sendBreaksOnTheSecondDevice_itsCommandNotDeliveredAndTheFailureRethrown() {
+        // setup
+        IllegalStateException kafkaAway = new IllegalStateException("Kafka away");
+        stubUpdatesWaitingOnTwoDevices();
+        when(osUpdateInstallRequestDeviceRepository.saveAll(anyList())).thenAnswer(returnsFirstArg());
+        when(deliveryRouter.dispatch(any(DeliverySeed.class))).thenReturn(true).thenThrow(kafkaAway);
+
+        // execution
+        IllegalStateException thrown = assertThrows(IllegalStateException.class,
+                () -> osUpdateInstallService.installOsUpdates(everyDeviceAndUpdate, USER_ID, ExecutionSource.MANUAL));
+
+        // verifications
+        verify(osUpdateInstallRequestDeviceRepository, times(2)).saveAll(osUpdateInstallRequestDevicesCaptor.capture());
+        assertThat(thrown).isSameAs(kafkaAway);
+        assertThat(osUpdateInstallRequestDevicesCaptor.getAllValues().get(1))
+                .extracting(OsUpdateInstallRequestDevice::getMachineId, OsUpdateInstallRequestDevice::getStatus)
+                .containsExactly(tuple(OTHER_MACHINE_ID, OsUpdateInstallRequestDeviceStatus.NOT_DELIVERED));
+        verify(osUpdateInstallRequestRepository, never()).save(any());
     }
 
     @Test
@@ -652,8 +687,234 @@ class OsUpdateInstallServiceTest {
 
         // verifications
         assertThat(ex.getMessage()).isEqualTo(NOTHING_TO_INSTALL);
-        verifyNoInteractions(osUpdateInstallRequestRepository, osUpdateInstallRequestDeviceRepository);
+        verifyNoInteractions(osUpdateInstallRequestRepository);
+        verify(osUpdateInstallRequestDeviceRepository, never()).saveAll(anyList());
         verify(deliveryRouter, never()).dispatch(any(DeliverySeed.class));
+    }
+
+    @Test
+    void installOsUpdates_updateInACommandOnItsWayToTheDevice_leftOutAndItsOtherUpdatesSent() {
+        // setup
+        OsUpdateInstallRequestDevice commandOnItsWay = commandOnItsWay(MACHINE_ID, IDENTIFIER_A);
+        List<String> identifiersOfTheMachine = List.of(IDENTIFIER_B);
+        List<String> identifiersOfTheOtherMachine = List.of(IDENTIFIER_A);
+        stubUpdatesWaitingOnTwoDevices();
+        stubCommandsOnTheirWayInTheTenant(commandOnItsWay);
+        stubEveryCommandStoredAndCarried();
+
+        // execution
+        osUpdateInstallService.installOsUpdates(everyDeviceAndUpdate, USER_ID, ExecutionSource.MANUAL);
+
+        // verifications
+        verify(osUpdateInstallRequestDeviceRepository).saveAll(osUpdateInstallRequestDevicesCaptor.capture());
+        assertThat(osUpdateInstallRequestDevicesCaptor.getValue())
+                .extracting(OsUpdateInstallRequestDevice::getMachineId, OsUpdateInstallRequestDevice::getIdentifiers)
+                .containsExactly(
+                        tuple(MACHINE_ID, identifiersOfTheMachine),
+                        tuple(OTHER_MACHINE_ID, identifiersOfTheOtherMachine));
+    }
+
+    @Test
+    void installOsUpdates_everyWaitingUpdateOfADeviceOnItsWay_deviceAbsentFromTheRequest() {
+        // setup
+        OsUpdateIdentifiersOfMachine waitingOnTheMachine = waiting(MACHINE_ID, IDENTIFIER_A, IDENTIFIER_B);
+        OsUpdateIdentifiersOfMachine waitingOnTheOtherMachine = waiting(OTHER_MACHINE_ID, IDENTIFIER_A);
+        List<OsUpdateIdentifiersOfMachine> waitingOnDevices = List.of(waitingOnTheMachine, waitingOnTheOtherMachine);
+        Map<String, OsUpdate> osUpdateByIdentifier = Map.of(IDENTIFIER_A, updateA, IDENTIFIER_B, updateB);
+        OsUpdateInstallRequestDevice commandOnItsWay = commandOnItsWay(MACHINE_ID, IDENTIFIER_A);
+        OsUpdateInstallRequestDevice laterCommandOnItsWay = commandOnItsWay(MACHINE_ID, IDENTIFIER_B);
+        laterCommandOnItsWay.setRequestId(LATER_REQUEST_ID);
+        stubWaitingOnEveryDevice(waitingOnDevices, osUpdateByIdentifier);
+        stubCommandsOnTheirWayInTheTenant(commandOnItsWay, laterCommandOnItsWay);
+        when(deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, THE_OTHER_MACHINE))
+                .thenReturn(THE_OTHER_MACHINE);
+        stubEveryCommandStoredAndCarried();
+
+        // execution
+        osUpdateInstallService.installOsUpdates(everyDeviceAndUpdate, USER_ID, ExecutionSource.MANUAL);
+
+        // verifications
+        verify(osUpdateInstallRequestRepository).save(osUpdateInstallRequestCaptor.capture());
+        verify(osUpdateInstallRequestDeviceRepository).saveAll(osUpdateInstallRequestDevicesCaptor.capture());
+        assertThat(osUpdateInstallRequestCaptor.getValue().getDeviceCount()).isEqualTo(1);
+        assertThat(osUpdateInstallRequestDevicesCaptor.getValue())
+                .extracting(OsUpdateInstallRequestDevice::getMachineId)
+                .containsExactly(OTHER_MACHINE_ID);
+    }
+
+    @Test
+    void installOsUpdates_everyWaitingUpdateOnItsWay_throwsBadRequestAndNothingStoredOrDispatched() {
+        // setup
+        OsUpdateIdentifiersOfMachine waitingOnTheMachine = waiting(MACHINE_ID, IDENTIFIER_A);
+        List<OsUpdateIdentifiersOfMachine> waitingOnDevices = List.of(waitingOnTheMachine);
+        Map<String, OsUpdate> osUpdateByIdentifier = Map.of(IDENTIFIER_A, updateA);
+        OsUpdateInstallRequestDevice commandOnItsWay = commandOnItsWay(MACHINE_ID, IDENTIFIER_A);
+        stubWaitingOnEveryDevice(waitingOnDevices, osUpdateByIdentifier);
+        stubCommandsOnTheirWayInTheTenant(commandOnItsWay);
+        when(deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, NO_MACHINE)).thenReturn(NO_MACHINE);
+
+        // execution
+        BadRequestException ex = assertThrows(BadRequestException.class,
+                () -> osUpdateInstallService.installOsUpdates(everyDeviceAndUpdate, USER_ID, ExecutionSource.MANUAL));
+
+        // verifications
+        assertThat(ex.getMessage()).isEqualTo(NOTHING_TO_INSTALL);
+        verifyNoInteractions(osUpdateInstallRequestRepository);
+        verify(osUpdateInstallRequestDeviceRepository, never()).saveAll(anyList());
+        verify(deliveryRouter, never()).dispatch(any(DeliverySeed.class));
+    }
+
+    @Test
+    void installOsUpdates_commandOnItsWayToAnotherDevice_updateStillSentToTheDeviceWithoutACommand() {
+        // setup
+        OsUpdateIdentifiersOfMachine waitingOnTheMachine = waiting(MACHINE_ID, IDENTIFIER_A);
+        List<OsUpdateIdentifiersOfMachine> waitingOnDevices = List.of(waitingOnTheMachine);
+        Map<String, OsUpdate> osUpdateByIdentifier = Map.of(IDENTIFIER_A, updateA);
+        OsUpdateInstallRequestDevice commandOnItsWayToTheOtherMachine = commandOnItsWay(OTHER_MACHINE_ID, IDENTIFIER_A);
+        List<String> identifiersOfTheMachine = List.of(IDENTIFIER_A);
+        stubWaitingOnEveryDevice(waitingOnDevices, osUpdateByIdentifier);
+        stubCommandsOnTheirWayInTheTenant(commandOnItsWayToTheOtherMachine);
+        when(deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, ONE_MACHINE)).thenReturn(ONE_MACHINE);
+        stubEveryCommandStoredAndCarried();
+
+        // execution
+        osUpdateInstallService.installOsUpdates(everyDeviceAndUpdate, USER_ID, ExecutionSource.MANUAL);
+
+        // verifications
+        verify(osUpdateInstallRequestDeviceRepository).saveAll(osUpdateInstallRequestDevicesCaptor.capture());
+        assertThat(osUpdateInstallRequestDevicesCaptor.getValue())
+                .extracting(OsUpdateInstallRequestDevice::getMachineId, OsUpdateInstallRequestDevice::getIdentifiers)
+                .containsExactly(tuple(MACHINE_ID, identifiersOfTheMachine));
+    }
+
+    @Test
+    void installOsUpdates_everyDeviceAsked_sentCommandsOfTheTenantReadWithinTheReconnectWindowNotPerDevice() {
+        // setup
+        stubUpdatesWaitingOnTwoDevices();
+        stubEveryCommandStoredAndCarried();
+        Instant earliestSentAfter = Instant.now().minusSeconds(RECONNECT_WINDOW_SECONDS);
+
+        // execution
+        osUpdateInstallService.installOsUpdates(everyDeviceAndUpdate, USER_ID, ExecutionSource.MANUAL);
+
+        // verifications
+        Instant latestSentAfter = Instant.now().minusSeconds(RECONNECT_WINDOW_SECONDS);
+        verify(osUpdateInstallRequestDeviceRepository).findByTenantIdAndStatusAndCreatedAtAfter(
+                eq(TENANT_ID), eq(OsUpdateInstallRequestDeviceStatus.SENT), sentAfterCaptor.capture());
+        assertThat(sentAfterCaptor.getValue()).isBetween(earliestSentAfter, latestSentAfter);
+        verify(osUpdateInstallRequestDeviceRepository, never()).findByTenantIdAndStatusAndMachineIdAndCreatedAtAfter(
+                any(), any(), any(), any());
+    }
+
+    @Test
+    void installOsUpdates_updateNamed_sentCommandsOfTheTenantReadNotPerDevice() {
+        // setup
+        OsUpdateOnDevice waitingOnTheMachine = row(MACHINE_ID, IDENTIFIER_A, OsUpdateOnDeviceStatus.NOT_INSTALLED);
+        OsUpdateOnDevice waitingOnTheOtherMachine =
+                row(OTHER_MACHINE_ID, IDENTIFIER_A, OsUpdateOnDeviceStatus.NOT_INSTALLED);
+        Set<String> identifiers = Set.of(IDENTIFIER_A);
+        OsUpdateInstallRequestDevice commandOnItsWay = commandOnItsWay(MACHINE_ID, IDENTIFIER_A);
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        when(osUpdateService.getOsUpdate(OS_UPDATE_ID)).thenReturn(updateA);
+        when(osUpdateOnDeviceRepository.findByTenantIdAndPlatformAndIdentifierAndStatusIn(
+                TENANT_ID, OsPlatform.WINDOWS, IDENTIFIER_A, WAITING_STATUSES))
+                .thenReturn(List.of(waitingOnTheMachine, waitingOnTheOtherMachine));
+        when(osUpdateService.findOsUpdatesByIdentifier(OsPlatform.WINDOWS, identifiers))
+                .thenReturn(Map.of(IDENTIFIER_A, updateA));
+        stubCommandsOnTheirWayInTheTenant(commandOnItsWay);
+        when(deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, THE_OTHER_MACHINE))
+                .thenReturn(THE_OTHER_MACHINE);
+        stubEveryCommandStoredAndCarried();
+
+        // execution
+        osUpdateInstallService.installOsUpdates(oneUpdateOnEveryDevice, USER_ID, ExecutionSource.MANUAL);
+
+        // verifications
+        verify(osUpdateInstallRequestDeviceRepository).saveAll(osUpdateInstallRequestDevicesCaptor.capture());
+        assertThat(osUpdateInstallRequestDevicesCaptor.getValue())
+                .extracting(OsUpdateInstallRequestDevice::getMachineId)
+                .containsExactly(OTHER_MACHINE_ID);
+        verify(osUpdateInstallRequestDeviceRepository, never()).findByTenantIdAndStatusAndMachineIdAndCreatedAtAfter(
+                any(), any(), any(), any());
+    }
+
+    @Test
+    void installOsUpdates_machineNamed_updateInItsCommandOnItsWayLeftOut() {
+        // setup
+        OsUpdateOnDevice updateAOnTheMachine = row(MACHINE_ID, IDENTIFIER_A, OsUpdateOnDeviceStatus.NOT_INSTALLED);
+        OsUpdateOnDevice updateBOnTheMachine = row(MACHINE_ID, IDENTIFIER_B, OsUpdateOnDeviceStatus.FAILED);
+        Set<String> identifiers = Set.of(IDENTIFIER_A, IDENTIFIER_B);
+        OsUpdateInstallRequestDevice commandOnItsWay = commandOnItsWay(MACHINE_ID, IDENTIFIER_A);
+        List<String> identifiersOfTheMachine = List.of(IDENTIFIER_B);
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        when(osUpdateOnDeviceRepository.findByTenantIdAndMachineIdAndStatusIn(TENANT_ID, MACHINE_ID, WAITING_STATUSES))
+                .thenReturn(List.of(updateAOnTheMachine, updateBOnTheMachine));
+        when(osUpdateService.findOsUpdatesByIdentifier(OsPlatform.WINDOWS, identifiers))
+                .thenReturn(Map.of(IDENTIFIER_A, updateA, IDENTIFIER_B, updateB));
+        stubCommandsOnTheirWayToTheMachine(commandOnItsWay);
+        when(deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, ONE_MACHINE)).thenReturn(ONE_MACHINE);
+        stubEveryCommandStoredAndCarried();
+
+        // execution
+        osUpdateInstallService.installOsUpdates(everyUpdateOfTheMachine, USER_ID, ExecutionSource.MANUAL);
+
+        // verifications
+        verify(osUpdateInstallRequestDeviceRepository).saveAll(osUpdateInstallRequestDevicesCaptor.capture());
+        assertThat(osUpdateInstallRequestDevicesCaptor.getValue())
+                .extracting(OsUpdateInstallRequestDevice::getMachineId, OsUpdateInstallRequestDevice::getIdentifiers)
+                .containsExactly(tuple(MACHINE_ID, identifiersOfTheMachine));
+    }
+
+    @Test
+    void installOsUpdates_machineNamed_sentCommandsOfThatMachineReadWithinTheReconnectWindowNotOfTheTenant() {
+        // setup
+        OsUpdateOnDevice updateAOnTheMachine = row(MACHINE_ID, IDENTIFIER_A, OsUpdateOnDeviceStatus.NOT_INSTALLED);
+        Set<String> identifiers = Set.of(IDENTIFIER_A);
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        when(osUpdateOnDeviceRepository.findByTenantIdAndMachineIdAndStatusIn(TENANT_ID, MACHINE_ID, WAITING_STATUSES))
+                .thenReturn(List.of(updateAOnTheMachine));
+        when(osUpdateService.findOsUpdatesByIdentifier(OsPlatform.WINDOWS, identifiers))
+                .thenReturn(Map.of(IDENTIFIER_A, updateA));
+        when(deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, ONE_MACHINE)).thenReturn(ONE_MACHINE);
+        stubEveryCommandStoredAndCarried();
+        Instant earliestSentAfter = Instant.now().minusSeconds(RECONNECT_WINDOW_SECONDS);
+
+        // execution
+        osUpdateInstallService.installOsUpdates(everyUpdateOfTheMachine, USER_ID, ExecutionSource.MANUAL);
+
+        // verifications
+        Instant latestSentAfter = Instant.now().minusSeconds(RECONNECT_WINDOW_SECONDS);
+        verify(osUpdateInstallRequestDeviceRepository).findByTenantIdAndStatusAndMachineIdAndCreatedAtAfter(
+                eq(TENANT_ID), eq(OsUpdateInstallRequestDeviceStatus.SENT), eq(MACHINE_ID), sentAfterCaptor.capture());
+        assertThat(sentAfterCaptor.getValue()).isBetween(earliestSentAfter, latestSentAfter);
+        verify(osUpdateInstallRequestDeviceRepository, never()).findByTenantIdAndStatusAndCreatedAtAfter(
+                any(), any(), any());
+    }
+
+    @Test
+    void retryFailedOsUpdates_failedUpdateInACommandOnItsWay_leftOutAndTheOtherFailedUpdateSent() {
+        // setup
+        OsUpdateIdentifiersOfMachine failedOnTheMachine = waiting(MACHINE_ID, IDENTIFIER_A, IDENTIFIER_B);
+        Set<String> identifiers = Set.of(IDENTIFIER_A, IDENTIFIER_B);
+        OsUpdateInstallRequestDevice commandOnItsWay = commandOnItsWay(MACHINE_ID, IDENTIFIER_A);
+        List<String> identifiersOfTheMachine = List.of(IDENTIFIER_B);
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        when(osUpdateOnDeviceRepository.findIdentifiersByMachineInStatuses(FAILED_STATUS_NAMES, TENANT_ID))
+                .thenReturn(List.of(failedOnTheMachine));
+        when(osUpdateService.findOsUpdatesByIdentifier(OsPlatform.WINDOWS, identifiers))
+                .thenReturn(Map.of(IDENTIFIER_A, updateA, IDENTIFIER_B, updateB));
+        stubCommandsOnTheirWayInTheTenant(commandOnItsWay);
+        when(deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, ONE_MACHINE)).thenReturn(ONE_MACHINE);
+        stubEveryCommandStoredAndCarried();
+
+        // execution
+        osUpdateInstallService.retryFailedOsUpdates(everyDeviceAndUpdate, USER_ID, ExecutionSource.MANUAL);
+
+        // verifications
+        verify(osUpdateInstallRequestDeviceRepository).saveAll(osUpdateInstallRequestDevicesCaptor.capture());
+        assertThat(osUpdateInstallRequestDevicesCaptor.getValue())
+                .extracting(OsUpdateInstallRequestDevice::getMachineId, OsUpdateInstallRequestDevice::getIdentifiers)
+                .containsExactly(tuple(MACHINE_ID, identifiersOfTheMachine));
     }
 
     @Test
@@ -680,7 +941,8 @@ class OsUpdateInstallServiceTest {
 
         // verifications
         assertThat(previewResponse.getUpdates()).containsExactly(previewOfB, previewOfA, previewOfC);
-        verifyNoInteractions(osUpdateInstallRequestRepository, osUpdateInstallRequestDeviceRepository);
+        verifyNoInteractions(osUpdateInstallRequestRepository);
+        verify(osUpdateInstallRequestDeviceRepository, never()).saveAll(anyList());
         verify(deliveryRouter, never()).dispatch(any(DeliverySeed.class));
     }
 
@@ -775,6 +1037,35 @@ class OsUpdateInstallServiceTest {
     }
 
     @Test
+    void previewInstall_updateInACommandOnItsWayToADevice_thatDeviceNotCountedForTheUpdate() {
+        // setup
+        Set<String> identifiers = Set.of(IDENTIFIER_A, IDENTIFIER_B);
+        OsUpdateResponse responseA = OsUpdateResponse.builder().identifier(IDENTIFIER_A).build();
+        OsUpdateResponse responseB = OsUpdateResponse.builder().identifier(IDENTIFIER_B).build();
+        OsUpdateInstallPreviewUpdateResponse previewOfA = previewUpdate(IDENTIFIER_A, responseA, 1);
+        OsUpdateInstallPreviewUpdateResponse previewOfB = previewUpdate(IDENTIFIER_B, responseB, 1);
+        OsUpdateInstallPreviewResponse expectedPreview = OsUpdateInstallPreviewResponse.builder()
+                .updates(List.of(previewOfA, previewOfB))
+                .deviceCount(2)
+                .onlineDeviceCount(1)
+                .offlineDeviceCount(1)
+                .build();
+        OsUpdateInstallRequestDevice commandOnItsWay = commandOnItsWay(MACHINE_ID, IDENTIFIER_A);
+        stubUpdatesWaitingOnTwoDevices();
+        stubCommandsOnTheirWayInTheTenant(commandOnItsWay);
+        when(osUpdateService.findOsUpdateResponsesByIdentifier(OsPlatform.WINDOWS, identifiers))
+                .thenReturn(Map.of(IDENTIFIER_A, responseA, IDENTIFIER_B, responseB));
+        when(deviceService.countOnlineDevices(BOTH_MACHINES)).thenReturn(1);
+
+        // execution
+        OsUpdateInstallPreviewResponse previewResponse =
+                osUpdateInstallService.previewInstall(everyDeviceAndUpdate, false);
+
+        // verifications
+        assertThat(previewResponse).isEqualTo(expectedPreview);
+    }
+
+    @Test
     void previewInstall_nothingWaiting_noUpdateAndNoDeviceWithoutThrowing() {
         // setup
         List<OsUpdateIdentifiersOfMachine> nothingWaiting = List.of();
@@ -827,11 +1118,33 @@ class OsUpdateInstallServiceTest {
                 .thenReturn(osUpdateByIdentifier);
     }
 
+    private void stubCommandsOnTheirWayInTheTenant(OsUpdateInstallRequestDevice... commandsOnTheirWay) {
+        when(osUpdateInstallRequestDeviceRepository.findByTenantIdAndStatusAndCreatedAtAfter(
+                eq(TENANT_ID), eq(OsUpdateInstallRequestDeviceStatus.SENT), any(Instant.class)))
+                .thenReturn(List.of(commandsOnTheirWay));
+    }
+
+    private void stubCommandsOnTheirWayToTheMachine(OsUpdateInstallRequestDevice... commandsOnTheirWay) {
+        when(osUpdateInstallRequestDeviceRepository.findByTenantIdAndStatusAndMachineIdAndCreatedAtAfter(
+                eq(TENANT_ID), eq(OsUpdateInstallRequestDeviceStatus.SENT), eq(MACHINE_ID), any(Instant.class)))
+                .thenReturn(List.of(commandsOnTheirWay));
+    }
+
     private static OsUpdateIdentifiersOfMachine waiting(String machineId, String... identifiers) {
         return OsUpdateIdentifiersOfMachine.builder()
                 .machineId(machineId)
                 .platform(OsPlatform.WINDOWS)
                 .identifiers(List.of(identifiers))
+                .build();
+    }
+
+    private static OsUpdateInstallRequestDevice commandOnItsWay(String machineId, String... identifiers) {
+        return OsUpdateInstallRequestDevice.builder()
+                .tenantId(TENANT_ID)
+                .requestId(EARLIER_REQUEST_ID)
+                .machineId(machineId)
+                .identifiers(List.of(identifiers))
+                .status(OsUpdateInstallRequestDeviceStatus.SENT)
                 .build();
     }
 

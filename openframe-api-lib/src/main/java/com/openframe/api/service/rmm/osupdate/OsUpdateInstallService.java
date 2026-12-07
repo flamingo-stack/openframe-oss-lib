@@ -25,6 +25,8 @@ import com.openframe.data.repository.rmm.osupdate.OsUpdateInstallRequestDeviceRe
 import com.openframe.data.repository.rmm.osupdate.OsUpdateInstallRequestRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceRepository;
 import com.openframe.data.service.TenantIdProvider;
+import com.openframe.delivery.config.DeliveryProperties;
+import com.openframe.delivery.config.DeliveryProperties.Policy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -62,6 +64,7 @@ public class OsUpdateInstallService {
     private final OsUpdateInstallRequestDeviceRepository osUpdateInstallRequestDeviceRepository;
     private final DeviceService deviceService;
     private final DeliveryRouter deliveryRouter;
+    private final DeliveryProperties deliveryProperties;
     private final OsUpdateResponseMapper osUpdateResponseMapper;
     private final TenantIdProvider tenantIdProvider;
 
@@ -156,7 +159,7 @@ public class OsUpdateInstallService {
                 .toList();
         List<OsUpdateInstallRequestDevice> storedDevices =
                 osUpdateInstallRequestDeviceRepository.saveAll(osUpdateInstallRequestDevices);
-        List<OsUpdateInstallRequestDevice> notCarriedDevices = dispatchCommands(storedDevices);
+        List<OsUpdateInstallRequestDevice> notCarriedDevices = dispatchCommands(requestId, storedDevices);
         closeNotCarried(requestId, notCarriedDevices);
         int deviceCount = storedDevices.size() - notCarriedDevices.size();
         if (deviceCount == 0) {
@@ -183,25 +186,41 @@ public class OsUpdateInstallService {
 
     // The commands no delivery route carried: the route of the device was there when the devices were picked and
     // is gone now (its agent changed, or the command was switched off).
+    // WARNING: a send that breaks half-way (Kafka away) closes the commands that did not leave before it fails
+    // the request: left SENT they would keep their updates from being sent again for the whole reconnect window.
     private List<OsUpdateInstallRequestDevice> dispatchCommands(
-            List<OsUpdateInstallRequestDevice> osUpdateInstallRequestDevices) {
+            String requestId, List<OsUpdateInstallRequestDevice> osUpdateInstallRequestDevices) {
         List<OsUpdateInstallRequestDevice> notCarriedDevices = new ArrayList<>();
-        for (OsUpdateInstallRequestDevice osUpdateInstallRequestDevice : osUpdateInstallRequestDevices) {
-            OsUpdateInstallDeliverySeed osUpdateInstallDeliverySeed = OsUpdateInstallDeliverySeed.builder()
-                    .machineId(osUpdateInstallRequestDevice.getMachineId())
-                    .requestId(osUpdateInstallRequestDevice.getRequestId())
-                    .identifiers(osUpdateInstallRequestDevice.getIdentifiers())
-                    .build();
-            boolean carried = deliveryRouter.dispatch(osUpdateInstallDeliverySeed);
-            if (!carried) {
-                notCarriedDevices.add(osUpdateInstallRequestDevice);
+        int dispatchedCount = 0;
+        try {
+            for (OsUpdateInstallRequestDevice osUpdateInstallRequestDevice : osUpdateInstallRequestDevices) {
+                boolean carried = dispatchCommand(osUpdateInstallRequestDevice);
+                if (!carried) {
+                    notCarriedDevices.add(osUpdateInstallRequestDevice);
+                }
+                dispatchedCount++;
             }
+        } catch (RuntimeException sendBroke) {
+            int deviceCount = osUpdateInstallRequestDevices.size();
+            List<OsUpdateInstallRequestDevice> notLeftDevices = new ArrayList<>(notCarriedDevices);
+            notLeftDevices.addAll(osUpdateInstallRequestDevices.subList(dispatchedCount, deviceCount));
+            closeNotCarried(requestId, notLeftDevices);
+            throw sendBroke;
         }
         return notCarriedDevices;
     }
 
-    // WARNING: no delivery event ever comes for a command no route carried: left SENT it would read as still on its
-    // way to the device.
+    private boolean dispatchCommand(OsUpdateInstallRequestDevice osUpdateInstallRequestDevice) {
+        OsUpdateInstallDeliverySeed osUpdateInstallDeliverySeed = OsUpdateInstallDeliverySeed.builder()
+                .machineId(osUpdateInstallRequestDevice.getMachineId())
+                .requestId(osUpdateInstallRequestDevice.getRequestId())
+                .identifiers(osUpdateInstallRequestDevice.getIdentifiers())
+                .build();
+        return deliveryRouter.dispatch(osUpdateInstallDeliverySeed);
+    }
+
+    // WARNING: no delivery event ever comes for a command that did not leave (no route carried it, or the send
+    // broke): left SENT it would read as still on its way to the device.
     private void closeNotCarried(String requestId, List<OsUpdateInstallRequestDevice> notCarriedDevices) {
         if (notCarriedDevices.isEmpty()) {
             return;
@@ -210,13 +229,13 @@ public class OsUpdateInstallService {
                 notCarriedDevice.setStatus(OsUpdateInstallRequestDeviceStatus.NOT_DELIVERED));
         osUpdateInstallRequestDeviceRepository.saveAll(notCarriedDevices);
         int notCarriedCount = notCarriedDevices.size();
-        log.warn("OS update install commands no delivery route carried: requestId={} devices={}",
+        log.warn("OS update install commands that did not leave: requestId={} devices={}",
                 requestId, notCarriedCount);
     }
 
     // The devices an install request sends a command to now, each with the identifiers of its updates: the ones
-    // still waiting (failedOnly: only the ones whose last install failed), without the skipped updates, and without
-    // the drivers when no update is named.
+    // still waiting (failedOnly: only the ones whose last install failed), without the skipped updates, without
+    // the drivers when no update is named, and without the updates a command on its way to the device names.
     // WARNING: a device no delivery route reaches is left out: its agent does not know the install command.
     private List<OsUpdateIdentifiersOfMachine> findSendable(OsUpdateInstallInput osUpdateInstallInput,
                                                             boolean failedOnly) {
@@ -224,13 +243,15 @@ public class OsUpdateInstallService {
         List<OsUpdateIdentifiersOfMachine> waiting = findWaiting(osUpdateInstallInput, statuses);
         boolean driversLeftOut = osUpdateInstallInput.getOsUpdateId() == null;
         List<OsUpdateIdentifiersOfMachine> allowed = findAllowed(waiting, driversLeftOut);
+        String machineId = osUpdateInstallInput.getMachineId();
+        List<OsUpdateIdentifiersOfMachine> notOnTheWay = findNotOnTheWay(allowed, machineId);
 
-        Set<String> machineIds = allowed.stream()
+        Set<String> machineIds = notOnTheWay.stream()
                 .map(OsUpdateIdentifiersOfMachine::getMachineId)
                 .collect(Collectors.toSet());
         Set<String> reachableMachineIds = deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, machineIds);
-        return allowed.stream()
-                .filter(allowedOfMachine -> reachableMachineIds.contains(allowedOfMachine.getMachineId()))
+        return notOnTheWay.stream()
+                .filter(notOnTheWayOfMachine -> reachableMachineIds.contains(notOnTheWayOfMachine.getMachineId()))
                 .toList();
     }
 
@@ -345,5 +366,53 @@ public class OsUpdateInstallService {
         boolean skipped = osUpdate.getSkippedAt() != null;
         boolean leftOutDriver = driversLeftOut && osUpdate.getUpdateType() == OsUpdateType.DRIVER;
         return !skipped && !leftOutDriver;
+    }
+
+    // Without the updates a command on its way to the device already names: a device left with no update is absent.
+    // machineId null = every device of the tenant was asked.
+    private List<OsUpdateIdentifiersOfMachine> findNotOnTheWay(List<OsUpdateIdentifiersOfMachine> allowed,
+                                                               String machineId) {
+        List<OsUpdateInstallRequestDevice> commandsOnTheWay = findCommandsOnTheWay(machineId);
+        Map<String, Set<String>> identifiersOnTheWayByMachineId = commandsOnTheWay.stream()
+                .collect(Collectors.groupingBy(OsUpdateInstallRequestDevice::getMachineId,
+                        Collectors.flatMapping(commandOnTheWay -> commandOnTheWay.getIdentifiers().stream(),
+                                Collectors.toSet())));
+        return allowed.stream()
+                .map(allowedOfMachine -> leaveOutOnTheWay(allowedOfMachine, identifiersOnTheWayByMachineId))
+                .filter(notOnTheWayOfMachine -> !notOnTheWayOfMachine.getIdentifiers().isEmpty())
+                .toList();
+    }
+
+    private static OsUpdateIdentifiersOfMachine leaveOutOnTheWay(
+            OsUpdateIdentifiersOfMachine allowedOfMachine, Map<String, Set<String>> identifiersOnTheWayByMachineId) {
+        String machineId = allowedOfMachine.getMachineId();
+        Set<String> identifiersOnTheWay = identifiersOnTheWayByMachineId.get(machineId);
+        if (identifiersOnTheWay == null) {
+            return allowedOfMachine;
+        }
+        List<String> identifiersNotOnTheWay = allowedOfMachine.getIdentifiers().stream()
+                .filter(identifier -> !identifiersOnTheWay.contains(identifier))
+                .toList();
+        return OsUpdateIdentifiersOfMachine.builder()
+                .machineId(machineId)
+                .platform(allowedOfMachine.getPlatform())
+                .identifiers(identifiersNotOnTheWay)
+                .build();
+    }
+
+    // WARNING: a SENT command is on its way only for the reconnect window of its delivery type, the longest the
+    // delivery waits for a device: a send that broke half-way leaves SENT commands no delivery stands behind.
+    private List<OsUpdateInstallRequestDevice> findCommandsOnTheWay(String machineId) {
+        String tenantId = tenantIdProvider.getTenantId();
+        Policy policy = deliveryProperties.resolve(DeliveryType.OS_UPDATE_INSTALL);
+        long reconnectWindowSeconds = policy.getReconnectWindowSeconds();
+        Instant now = Instant.now();
+        Instant sentAfter = now.minusSeconds(reconnectWindowSeconds);
+        if (machineId == null) {
+            return osUpdateInstallRequestDeviceRepository.findByTenantIdAndStatusAndCreatedAtAfter(
+                    tenantId, OsUpdateInstallRequestDeviceStatus.SENT, sentAfter);
+        }
+        return osUpdateInstallRequestDeviceRepository.findByTenantIdAndStatusAndMachineIdAndCreatedAtAfter(
+                tenantId, OsUpdateInstallRequestDeviceStatus.SENT, machineId, sentAfter);
     }
 }

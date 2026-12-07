@@ -25,6 +25,9 @@ import java.util.List;
         name = "tenant_request_machine",
         def = "{'tenantId': 1, 'requestId': 1, 'machineId': 1}",
         unique = true)
+@CompoundIndex(
+        name = "tenant_status_machine_created",
+        def = "{'tenantId': 1, 'status': 1, 'machineId': 1, 'createdAt': 1}")
 public class OsUpdateInstallRequestDevice implements TenantScoped {
 
     @Id
