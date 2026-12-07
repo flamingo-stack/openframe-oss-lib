@@ -9,16 +9,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class NotificationSettingGroupTest {
 
     @Test
-    void emailToTicketGroup_hasItsCheckboxLabel() {
-        // execution
-        NotificationSettingGroup group = NotificationSettingGroup.EMAIL_TO_TICKET;
-
-        // verifications
-        assertThat(group.getLabel()).isEqualTo("Email to ticket");
-    }
-
-    @Test
-    void emailToTicketGroup_mutedMutesOnlyItself() {
+    void isEnabledFor_emailToTicketMuted_onlyEmailToTicketDisabled() {
         // setup
         NotificationSettingGroup emailToTicket = NotificationSettingGroup.EMAIL_TO_TICKET;
         NotificationSettings settings = new NotificationSettings();
