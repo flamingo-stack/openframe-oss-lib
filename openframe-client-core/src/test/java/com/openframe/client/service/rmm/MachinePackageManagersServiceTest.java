@@ -35,6 +35,7 @@ import static com.openframe.data.document.packagesearch.PackageManagerType.CHOCO
 import static com.openframe.data.document.packagesearch.PackageManagerType.WINGET;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.entry;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
@@ -358,6 +359,26 @@ class MachinePackageManagersServiceTest {
         Machine applied = new Machine();
         updateCaptor.getValue().applyTo(applied);
         assertThat(applied.getPackageManagerDetails()).isEmpty();
+    }
+
+    @Test
+    void apply_bootstrapFails_statesStillWrittenAndFailurePropagated() {
+        // setup
+        stubMachine();
+        IllegalStateException failure = new IllegalStateException("mongo down");
+        when(bootstrapService.dispatchInstall(MACHINE_ID, BREW)).thenThrow(failure);
+        MachinePackageManagersMessage report = report(Map.of("BREW", MISSING));
+
+        // execution
+        IllegalStateException thrown =
+                assertThrows(IllegalStateException.class, () -> service.apply(MACHINE_ID, report, REPORTED_AT));
+
+        // verifications
+        assertThat(thrown.getMessage()).isEqualTo("mongo down");
+        verify(machineWriter).update(eq(MACHINE_ID), updateCaptor.capture());
+        Machine applied = new Machine();
+        updateCaptor.getValue().applyTo(applied);
+        assertThat(applied.getPackageManagers()).containsOnly(entry(BREW, MISSING));
     }
 
     @Test

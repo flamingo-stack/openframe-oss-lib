@@ -13,6 +13,7 @@ import com.openframe.data.service.rmm.software.PackageManagerAvailability;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.EnumSet;
@@ -63,18 +64,22 @@ public class MachinePackageManagerService {
         PackageManagerState state = machine.getPackageManagers().get(manager);
         MachinePackageManagerDetails details = storedDetails(machine, manager);
         boolean managed = isManaged(manager, details);
+        String version = details.getVersion();
+        Instant versionChangedAt = details.getVersionChangedAt();
+        String bootstrapExecutionId = details.getBootstrapExecutionId();
         return MachinePackageManagerResponse.builder()
                 .type(manager)
                 .state(state)
                 .managed(managed)
-                .version(details.getVersion())
-                .versionChangedAt(details.getVersionChangedAt())
-                .bootstrapExecutionId(details.getBootstrapExecutionId())
+                .version(version)
+                .versionChangedAt(versionChangedAt)
+                .bootstrapExecutionId(bootstrapExecutionId)
                 .build();
     }
 
     private boolean isManaged(PackageManagerType manager, MachinePackageManagerDetails details) {
-        return Boolean.TRUE.equals(details.getSupported()) && packageManagerAvailability.isEnabled(manager);
+        Boolean supported = details.getSupported();
+        return Boolean.TRUE.equals(supported) && packageManagerAvailability.isEnabled(manager);
     }
 
     private static MachinePackageManagerDetails storedDetails(Machine machine, PackageManagerType manager) {
@@ -86,6 +91,7 @@ public class MachinePackageManagerService {
     }
 
     private static boolean hasNotFailed(ScriptExecution execution) {
-        return !FAILED_INSTALL.contains(execution.getStatus());
+        ExecutionStatus status = execution.getStatus();
+        return !FAILED_INSTALL.contains(status);
     }
 }

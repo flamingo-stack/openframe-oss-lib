@@ -119,6 +119,19 @@ class PackageManagerDetailsTrackerTest {
     }
 
     @Test
+    void track_missingTurnsUnknown_noChangeTime() {
+        // setup
+        machine.setPackageManagers(Map.of(WINGET, MISSING));
+        ReportedPackageManagers reported = reported(Map.of(WINGET, UNKNOWN), Map.of("WINGET", details(true, null)));
+
+        // execution
+        Map<PackageManagerType, MachinePackageManagerDetails> tracked = tracker.track(machine, reported);
+
+        // verifications
+        assertThat(tracked).containsOnly(entry(WINGET, stored(true, null, null)));
+    }
+
+    @Test
     void track_sameVersion_changeTimeKept() {
         // setup
         machine.setPackageManagers(Map.of(WINGET, PRESENT));
@@ -164,7 +177,8 @@ class PackageManagerDetailsTrackerTest {
 
     @ParameterizedTest
     @NullSource
-    @ValueSource(strings = {"", " ", "11111111112222222222333333333344444444445555555555666666666677777"})
+    @ValueSource(strings = {"", " ", "1.9\nforged line", "1.\u00079",
+            "11111111112222222222333333333344444444445555555555666666666677777"})
     void track_presentWithUnusableVersion_storedVersionKept(String version) {
         // setup
         machine.setPackageManagers(Map.of(WINGET, PRESENT));

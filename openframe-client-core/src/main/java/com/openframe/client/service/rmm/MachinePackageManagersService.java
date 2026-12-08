@@ -53,16 +53,31 @@ public class MachinePackageManagersService {
 
         Map<PackageManagerType, PackageManagerState> states = toStates(machineId, report.getPackageManagers());
         Map<PackageManagerType, String> bootstrapExecutionIds = new EnumMap<>(PackageManagerType.class);
-        states.forEach((manager, state) -> bootstrapIfMissing(machineId, manager, state, bootstrapExecutionIds));
-        report.getDependencies().forEach(dependency -> bootstrapIfMissing(machineId, dependency));
+        try {
+            states.forEach((manager, state) -> bootstrapIfMissing(machineId, manager, state, bootstrapExecutionIds));
+            report.getDependencies().forEach(dependency -> bootstrapIfMissing(machineId, dependency));
+        } finally {
+            ReportedPackageManagers reported = reported(states, report, bootstrapExecutionIds, reportedAt);
+            store(machine, reported);
+        }
+    }
 
+    private static ReportedPackageManagers reported(Map<PackageManagerType, PackageManagerState> states,
+                                                    MachinePackageManagersMessage report,
+                                                    Map<PackageManagerType, String> bootstrapExecutionIds,
+                                                    Instant reportedAt) {
         Map<String, MachinePackageManagersMessage.Details> reportedDetails = reportedDetails(report);
-        ReportedPackageManagers reported = ReportedPackageManagers.builder()
+        return ReportedPackageManagers.builder()
                 .states(states)
                 .details(reportedDetails)
                 .bootstrapExecutionIds(bootstrapExecutionIds)
                 .reportedAt(reportedAt)
                 .build();
+    }
+
+    private void store(Machine machine, ReportedPackageManagers reported) {
+        String machineId = machine.getMachineId();
+        Map<PackageManagerType, PackageManagerState> states = reported.getStates();
         Map<PackageManagerType, MachinePackageManagerDetails> details = detailsTracker.track(machine, reported);
 
         MachineUpdate update = machineUpdate();

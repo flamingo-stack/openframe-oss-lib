@@ -28,7 +28,8 @@ public class PackageManagerDetailsTracker {
         Set<PackageManagerType> managers = reported.getStates().keySet();
         for (PackageManagerType manager : managers) {
             MachinePackageManagerDetails details = trackManager(manager, machine, reported);
-            if (!NOTHING_KNOWN.equals(details)) {
+            boolean nothingKnown = NOTHING_KNOWN.equals(details);
+            if (!nothingKnown) {
                 tracked.put(manager, details);
             }
         }
@@ -51,9 +52,10 @@ public class PackageManagerDetailsTracker {
         }
 
         String reportedVersion = reportedVersion(state, reportedDetails);
-        String version = reportedVersion != null ? reportedVersion : stored.getVersion();
         Instant versionChangedAt = stored.getVersionChangedAt();
-        if (hasArrived(machine, manager, state) || isChanged(stored.getVersion(), reportedVersion)) {
+        String storedVersion = stored.getVersion();
+        String version = reportedVersion != null ? reportedVersion : storedVersion;
+        if (hasArrived(machine, manager, state) || isChanged(storedVersion, reportedVersion)) {
             versionChangedAt = reported.getReportedAt();
         }
         return MachinePackageManagerDetails.builder()
@@ -89,7 +91,11 @@ public class PackageManagerDetailsTracker {
             return null;
         }
         String trimmed = version.trim();
-        return trimmed.length() > MAX_VERSION_LENGTH ? null : trimmed;
+        return isStorable(trimmed) ? trimmed : null;
+    }
+
+    private static boolean isStorable(String version) {
+        return version.length() <= MAX_VERSION_LENGTH && version.chars().noneMatch(Character::isISOControl);
     }
 
     private static boolean hasArrived(Machine machine, PackageManagerType manager, PackageManagerState state) {
