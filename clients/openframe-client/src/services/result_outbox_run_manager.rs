@@ -78,13 +78,22 @@ async fn flush_pass<P: ResultPublisher>(
             }
         };
 
+        if bytes.len() > payload_limit(None) {
+            warn!(
+                key = %key,
+                size = bytes.len(),
+                "Outbox entry exceeds the gateway frame limit and can never be delivered, dropping it"
+            );
+            let _ = store.remove(key).await;
+            continue;
+        }
+
         if bytes.len() > limit {
             warn!(
                 key = %key,
                 size = bytes.len(),
-                "Outbox entry exceeds max payload and cannot be delivered, dropping it"
+                "Outbox entry exceeds the server max payload, keeping it for a later pass"
             );
-            let _ = store.remove(key).await;
             continue;
         }
 
