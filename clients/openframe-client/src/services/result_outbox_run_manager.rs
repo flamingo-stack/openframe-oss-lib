@@ -44,60 +44,73 @@ impl<P: ResultPublisher + 'static> ResultOutboxRunManager<P> {
                     _ = notify.notified() => {}
                 }
 
-                let keys = match store.pending_keys().await {
-                    Ok(keys) => keys,
-                    Err(e) => {
-                        error!(error = %e, "Failed to read outbox pending keys");
-                        continue;
-                    }
-                };
-
-                let limit = payload_limit(publisher.max_payload().await);
-
-                for (key, subject) in keys {
-                    let bytes = match store.load_payload(key.clone()).await {
-                        Ok(Some(bytes)) => bytes,
-                        Ok(None) => {
-                            let _ = store.remove(key).await;
-                            continue;
-                        }
-                        Err(e) => {
-                            warn!(error = %e, "Failed to load outbox payload, retrying next tick");
-                            break;
-                        }
-                    };
-
-                    if bytes.len() > limit {
-                        warn!(
-                            key = %key,
-                            size = bytes.len(),
-                            "Outbox entry exceeds max payload and cannot be delivered, skipping so it does not block healthy results"
-                        );
-                        continue;
-                    }
-
-                    let outcome = if requires_stream_ack(&subject) {
-                        timeout(publish_timeout, publisher.publish_acked(&subject, &bytes)).await
-                    } else {
-                        timeout(publish_timeout, publisher.publish_raw(&subject, &bytes)).await
-                    };
-                    match outcome {
-                        Ok(Ok(())) => {
-                            if let Err(e) = store.remove(key).await {
-                                warn!(error = %e, "Delivered result but failed to remove from outbox");
-                            }
-                        }
-                        Ok(Err(e)) => {
-                            warn!(key = %key, subject = %subject, error = %e, "Outbox publish failed, retrying next tick");
-                            continue;
-                        }
-                        Err(_) => {
-                            warn!(key = %key, subject = %subject, "Outbox publish timed out, retrying next tick");
-                            continue;
-                        }
-                    }
-                }
+                flush_pass(&store, publisher.as_ref(), publish_timeout).await;
             }
         });
     }
 }
+
+async fn flush_pass<P: ResultPublisher>(
+    store: &ResultStore,
+    publisher: &P,
+    publish_timeout: Duration,
+) {
+    let keys = match store.pending_keys().await {
+        Ok(keys) => keys,
+        Err(e) => {
+            error!(error = %e, "Failed to read outbox pending keys");
+            return;
+        }
+    };
+
+    let limit = payload_limit(publisher.max_payload().await);
+
+    for (key, subject) in keys {
+        let bytes = match store.load_payload(key.clone()).await {
+            Ok(Some(bytes)) => bytes,
+            Ok(None) => {
+                let _ = store.remove(key).await;
+                continue;
+            }
+            Err(e) => {
+                warn!(error = %e, "Failed to load outbox payload, retrying next tick");
+                return;
+            }
+        };
+
+        if bytes.len() > limit {
+            warn!(
+                key = %key,
+                size = bytes.len(),
+                "Outbox entry exceeds max payload and cannot be delivered, dropping it"
+            );
+            let _ = store.remove(key).await;
+            continue;
+        }
+
+        let outcome = if requires_stream_ack(&subject) {
+            timeout(publish_timeout, publisher.publish_acked(&subject, &bytes)).await
+        } else {
+            timeout(publish_timeout, publisher.publish_raw(&subject, &bytes)).await
+        };
+        match outcome {
+            Ok(Ok(())) => {
+                if let Err(e) = store.remove(key).await {
+                    warn!(error = %e, "Delivered result but failed to remove from outbox");
+                }
+            }
+            Ok(Err(e)) => {
+                warn!(key = %key, subject = %subject, error = %e, "Outbox publish failed, retrying next tick");
+                continue;
+            }
+            Err(_) => {
+                warn!(key = %key, subject = %subject, "Outbox publish timed out, retrying next tick");
+                continue;
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "result_outbox_run_manager_tests.rs"]
+mod tests;
