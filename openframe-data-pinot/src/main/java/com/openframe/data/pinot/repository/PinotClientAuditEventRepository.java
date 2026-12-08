@@ -13,7 +13,6 @@ import org.bson.BsonArray;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
@@ -48,21 +47,22 @@ public class PinotClientAuditEventRepository extends AbstractPinotRepository imp
     private static final String PARENT_EVENT_ID = "parentEventId";
     private static final String ROOT_EVENT_ID = "rootEventId";
     private static final String ORGANIZATION_ID = "organizationId";
+    private static final String ORGANIZATION_NAME = "organizationName";
     private static final String DEVICE_ID = "deviceId";
+    private static final String DEVICE_NAME = "deviceName";
     private static final String TARGET_TYPE = "targetType";
     private static final String TARGET_ID = "targetId";
     private static final String TARGET_NAME = "targetName";
     private static final String[] LIST_COLUMNS = {ID, OCCURRED_AT, ACTION, OUTCOME, "reason", ACTOR_TYPE, ACTOR_ID,
             ACTOR_NAME, ACTOR_EMAIL, "onBehalfOfId", ON_BEHALF_OF_NAME, "approverId", APPROVER_NAME, "originTool",
-            "sourceIp", CORRELATION_ID, PARENT_EVENT_ID, ROOT_EVENT_ID, ORGANIZATION_ID, DEVICE_ID, TARGET_TYPE,
-            TARGET_ID, TARGET_NAME};
+            "sourceIp", CORRELATION_ID, PARENT_EVENT_ID, ROOT_EVENT_ID, ORGANIZATION_ID, ORGANIZATION_NAME, DEVICE_ID,
+            DEVICE_NAME, TARGET_TYPE, TARGET_ID, TARGET_NAME};
     private static final String[] DETAIL_COLUMNS = {"schemaVersion", "actorRoles", "userAgent", "sessionId",
             "tenantId", "details", "changes"};
     private static final List<String> SEARCHED_NAME_COLUMNS =
             List.of(ACTOR_NAME, ACTOR_EMAIL, ON_BEHALF_OF_NAME, APPROVER_NAME, TARGET_NAME);
     private static final List<String> FAILED_OR_REFUSED =
             List.of(AuditOutcome.FAILURE.name(), AuditOutcome.REFUSED.name());
-    private static final String NEWEST_FIRST = Sort.Direction.DESC.name();
     private static final int MAX_GROUPS = 10000;
 
     private final String auditEventsTable;
@@ -74,15 +74,16 @@ public class PinotClientAuditEventRepository extends AbstractPinotRepository imp
     }
 
     @Override
-    public List<AuditEventProjection> findEvents(AuditEventQueryFilter filter, KeysetCursor position, int limit) {
+    public List<AuditEventProjection> findEvents(AuditEventQueryFilter filter, String sortDirection,
+                                                 KeysetCursor position, int limit) {
         PinotQueryBuilder queryBuilder = filtered(filter)
                 .select(LIST_COLUMNS);
         if (position != null) {
             long occurredAt = position.instantValue().toEpochMilli();
-            queryBuilder.whereKeysetAfter(OCCURRED_AT, occurredAt, ID, position.id(), NEWEST_FIRST);
+            queryBuilder.whereKeysetAfter(OCCURRED_AT, occurredAt, ID, position.id(), sortDirection);
         }
         String query = queryBuilder
-                .orderBySortInput(OCCURRED_AT, NEWEST_FIRST, ID)
+                .orderBySortInput(OCCURRED_AT, sortDirection, ID)
                 .limit(limit)
                 .build();
         return executeQuery(query, this::projectionMapper);
@@ -236,7 +237,9 @@ public class PinotClientAuditEventRepository extends AbstractPinotRepository imp
                     .rootEventId(text.apply(ROOT_EVENT_ID))
                     .tenantId(text.apply("tenantId"))
                     .organizationId(text.apply(ORGANIZATION_ID))
+                    .organizationName(text.apply(ORGANIZATION_NAME))
                     .deviceId(text.apply(DEVICE_ID))
+                    .deviceName(text.apply(DEVICE_NAME))
                     .targetType(text.apply(TARGET_TYPE))
                     .targetId(text.apply(TARGET_ID))
                     .targetName(text.apply(TARGET_NAME))

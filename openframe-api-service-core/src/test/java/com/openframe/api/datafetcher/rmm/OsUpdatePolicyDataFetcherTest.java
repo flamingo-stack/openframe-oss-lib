@@ -12,6 +12,7 @@ import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyAllAssignableDevicesInpu
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyDeviceCounts;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyInput;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyTurnOnPreviewResponse;
 import com.openframe.api.dto.shared.ConnectionArgs;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.SortInput;
@@ -36,6 +37,8 @@ import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class OsUpdatePolicyDataFetcherTest {
+
+    private static final List<String> ORGANIZATION_IDS = List.of("org-1");
 
     @Mock private OsUpdatePolicyService osUpdatePolicyService;
     @Mock private GraphQLDeviceMapper graphQLDeviceMapper;
@@ -242,6 +245,34 @@ class OsUpdatePolicyDataFetcherTest {
 
         // verifications
         assertThat(updated).isSameAs(osUpdatePolicyResponse);
+    }
+
+    @Test
+    void osUpdatePolicyTurnOnPreview_organizations_previewOfTheServiceForThem() {
+        // setup
+        OsUpdatePolicyTurnOnPreviewResponse previewOfTheService = new OsUpdatePolicyTurnOnPreviewResponse();
+        when(osUpdatePolicyService.previewTurnOnForAll(ORGANIZATION_IDS)).thenReturn(previewOfTheService);
+
+        // execution
+        OsUpdatePolicyTurnOnPreviewResponse returned =
+                osUpdatePolicyDataFetcher.osUpdatePolicyTurnOnPreview(ORGANIZATION_IDS);
+
+        // verifications
+        assertThat(returned).isSameAs(previewOfTheService);
+    }
+
+    @Test
+    void turnOnOsUpdatePolicies_organizations_policiesTheServiceTurnedOnForThem() {
+        // setup
+        OsUpdatePolicyResponse joinedPolicy = OsUpdatePolicyResponse.builder().id("policy-1").build();
+        List<OsUpdatePolicyResponse> joinedPolicies = List.of(joinedPolicy);
+        when(osUpdatePolicyService.turnOnForAll(ORGANIZATION_IDS)).thenReturn(joinedPolicies);
+
+        // execution
+        List<OsUpdatePolicyResponse> returned = osUpdatePolicyDataFetcher.turnOnOsUpdatePolicies(ORGANIZATION_IDS);
+
+        // verifications
+        assertThat(returned).isSameAs(joinedPolicies);
     }
 
     // The mapper itself decides what Add All Devices is mapped to and what it refuses.

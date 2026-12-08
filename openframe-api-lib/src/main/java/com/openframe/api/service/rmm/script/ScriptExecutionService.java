@@ -57,8 +57,9 @@ public class ScriptExecutionService {
     }
 
     /**
-     * Persist a new {@link ScriptExecution} row in {@link ExecutionStatus#RUNNING}
-     * state immediately before the dispatch is published on NATS.
+     * Persist a new {@link ScriptExecution} row in {@link ExecutionStatus#QUEUED}
+     * state immediately before the dispatch is published on NATS. The agent's receipt
+     * moves it to {@link ExecutionStatus#RUNNING}; without one the delivery sweep fails it.
      *
      * <p>Only {@code scriptId} is stored — the script's display name is resolved
      * at read time (GraphQL {@code Execution.scriptName} field resolver), so a
@@ -73,7 +74,7 @@ public class ScriptExecutionService {
                                           String initiatedBy,
                                           ExecutionSource source) {
         // Single ad-hoc run (runScript) never originates from a schedule → scheduleId null.
-        List<ScriptExecution> saved = scriptExecutionRepository.saveRunning(RunningExecutionRows.builder()
+        List<ScriptExecution> saved = scriptExecutionRepository.saveQueued(RunningExecutionRows.builder()
                 .tenantId(tenantIdProvider.getTenantId())
                 .executionId(executionId)
                 .scriptId(scriptId)
@@ -84,13 +85,13 @@ public class ScriptExecutionService {
                 .source(source)
                 .testRun(testRunPolicy.isTestRun())
                 .build());
-        log.info("Persisted execution row: executionId={} scriptId={} machineId={} initiatedBy={} source={} testRun={} status=RUNNING",
+        log.info("Persisted execution row: executionId={} scriptId={} machineId={} initiatedBy={} source={} testRun={} status=QUEUED",
                 executionId, scriptId, machineId, initiatedBy, source, saved.get(0).isTestRun());
         return scriptExecutionMapper.toResponse(saved.get(0));
     }
 
     /**
-     * Bulk-persist one {@link ExecutionStatus#RUNNING} row per target machine
+     * Bulk-persist one {@link ExecutionStatus#QUEUED} row per target machine
      * under a shared {@code executionId} — backs batch dispatch. Unique
      * constraint is {@code (tenantId, executionId, machineId, scriptId)}: the same
      * {@code executionId} repeats across rows (a schedule run shares it across all
@@ -105,7 +106,7 @@ public class ScriptExecutionService {
                                                      Integer timeoutSeconds,
                                                      String initiatedBy,
                                                      ExecutionSource source) {
-        List<ScriptExecution> saved = scriptExecutionRepository.saveRunning(RunningExecutionRows.builder()
+        List<ScriptExecution> saved = scriptExecutionRepository.saveQueued(RunningExecutionRows.builder()
                 .tenantId(tenantIdProvider.getTenantId())
                 .executionId(executionId)
                 .scriptId(scriptId)
@@ -118,7 +119,7 @@ public class ScriptExecutionService {
                 // A schedule run keeps its parent ScheduleScriptExecution row, so it stays visible whole.
                 .testRun(scheduleId == null && testRunPolicy.isTestRun())
                 .build());
-        log.info("Persisted batch execution rows: executionId={} scriptId={} scheduleId={} machineCount={} initiatedBy={} source={} status=RUNNING",
+        log.info("Persisted batch execution rows: executionId={} scriptId={} scheduleId={} machineCount={} initiatedBy={} source={} status=QUEUED",
                 executionId, scriptId, scheduleId, machineIds.size(), initiatedBy, source);
         return saved.stream().map(scriptExecutionMapper::toResponse).toList();
     }

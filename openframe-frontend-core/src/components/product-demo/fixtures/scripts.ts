@@ -1,4 +1,9 @@
-import type { ScriptExecutionSource, ScriptExecutionStatus, ScriptExecutionTableRow } from '../../features/scripts';
+import type {
+  ScriptExecutionFailureReason,
+  ScriptExecutionSource,
+  ScriptExecutionStatus,
+  ScriptExecutionTableRow,
+} from '../../features/scripts';
 import type { DemoCast } from '../cast';
 import { DEMO_DEVICES, DEMO_ORGANIZATIONS, demoDay } from './shared';
 
@@ -79,6 +84,8 @@ interface DemoExecution {
   /** Hour and minute it was dispatched. */
   at: readonly [number, number];
   status: ScriptExecutionStatus;
+  /** Why OpenFrame could not run it: only with FAILED. */
+  failureReason?: ScriptExecutionFailureReason;
   source: ScriptExecutionSource;
   result: string;
 }
@@ -104,6 +111,7 @@ const RUN: readonly DemoExecution[] = [
     device: 'samT14',
     at: [23, 3],
     status: 'FAILED',
+    failureReason: 'AGENT_TIMED_OUT',
     source: 'SCHEDULED',
     result: [cleanupLines([230, 906, 51])[0], 'Execution timed out after 90 seconds'].join('\n\n'),
   },
@@ -173,6 +181,7 @@ export function buildScriptsFixture(cast: DemoCast): ScriptsFixture {
         executionId: run.executionId,
         timestamp: onDemoDay(...run.at),
         status: run.status,
+        failureReason: run.failureReason,
         machineName: device.hostname,
         organization: DEMO_ORGANIZATIONS[device.organization].name,
         // Every run is on behalf of Alex: the schedule is his, and the test ran because he asked.
