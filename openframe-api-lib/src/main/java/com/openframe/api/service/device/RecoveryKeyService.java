@@ -44,7 +44,7 @@ public class RecoveryKeyService {
         if (machine.getOsType() != OsType.WINDOWS) {
             throw new BadRequestException("Only a Windows device has a BitLocker recovery key in OpenFrame");
         }
-        long hostId = fleetHostIds.of(machineId)
+        long hostId = fleetHostIds.findFleetHostId(machineId)
                 .orElseThrow(() -> new BadRequestException("The device is not connected to Fleet"));
         HostEncryptionKey stored = readKey(hostId);
         log.info("BitLocker recovery key revealed for machineId={}, Fleet host {}", machineId, hostId);

@@ -67,10 +67,10 @@ class WindowsDiskEncryptionDataFetcherTest {
     void updateWindowsDiskEncryption_agent_rejected() {
         // setup
         AuthPrincipal agent = AuthPrincipal.builder().id("machine-2").actorType(ActorType.AGENT).build();
-        UpdateWindowsDiskEncryptionInput input = new UpdateWindowsDiskEncryptionInput(List.of(ORGANIZATION_ID));
 
         // execution / verifications
-        assertThatThrownBy(() -> dataFetcher.updateWindowsDiskEncryption(input, agent))
+        assertThatThrownBy(() -> dataFetcher.updateWindowsDiskEncryption(
+                new UpdateWindowsDiskEncryptionInput(List.of(ORGANIZATION_ID)), agent))
                 .isInstanceOf(UnauthorizedException.class);
         verifyNoInteractions(windowsDiskEncryptionService);
     }

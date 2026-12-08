@@ -23,7 +23,8 @@ public class DeviceLockRecorder {
     private final MachineRepository machineRepository;
 
     public boolean recordLocked(String tenantId, String machineId, Instant lockedAt) {
-        boolean locked = machineRepository.completeLock(tenantId, machineId, lockedAt, lockedAt.plus(CLOCK_DRIFT)).isPresent();
+        Instant requestedUntil = lockedAt.plus(CLOCK_DRIFT);
+        boolean locked = machineRepository.completeLock(tenantId, machineId, lockedAt, requestedUntil).isPresent();
         if (locked) {
             log.info("Locked machineId={} tenantId={}", machineId, tenantId);
         }
@@ -31,7 +32,8 @@ public class DeviceLockRecorder {
     }
 
     public boolean recordLockFailed(String tenantId, String machineId, Instant failedAt) {
-        boolean cleared = machineRepository.clearLock(tenantId, machineId, PENDING, failedAt.plus(CLOCK_DRIFT)).isPresent();
+        Instant requestedUntil = failedAt.plus(CLOCK_DRIFT);
+        boolean cleared = machineRepository.clearLock(tenantId, machineId, PENDING, requestedUntil).isPresent();
         if (cleared) {
             log.info("Lock of machineId={} tenantId={} failed", machineId, tenantId);
         }
@@ -39,8 +41,8 @@ public class DeviceLockRecorder {
     }
 
     public boolean recordUnlocked(String tenantId, String machineId, Instant unlockedAt) {
-        boolean cleared = machineRepository.clearLock(tenantId, machineId, PENDING_OR_LOCKED, unlockedAt.plus(CLOCK_DRIFT))
-                .isPresent();
+        Instant requestedUntil = unlockedAt.plus(CLOCK_DRIFT);
+        boolean cleared = machineRepository.clearLock(tenantId, machineId, PENDING_OR_LOCKED, requestedUntil).isPresent();
         if (cleared) {
             log.info("Unlocked machineId={} tenantId={}", machineId, tenantId);
         }

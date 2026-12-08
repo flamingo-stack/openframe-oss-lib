@@ -20,14 +20,14 @@ public class FleetHostIds {
 
     private final ToolConnectionRepository toolConnectionRepository;
 
-    public Optional<Long> of(String machineId) {
+    public Optional<Long> findFleetHostId(String machineId) {
         return toolConnectionRepository.findByMachineIdAndToolType(machineId, ToolType.FLEET_MDM)
                 .map(ToolConnection::getAgentToolId)
                 .filter(agentToolId -> isNumeric(agentToolId))
                 .map(Long::valueOf);
     }
 
-    public Map<String, Long> of(Collection<String> machineIds) {
+    public Map<String, Long> findFleetHostIdsByMachineId(Collection<String> machineIds) {
         if (machineIds.isEmpty()) {
             return Map.of();
         }

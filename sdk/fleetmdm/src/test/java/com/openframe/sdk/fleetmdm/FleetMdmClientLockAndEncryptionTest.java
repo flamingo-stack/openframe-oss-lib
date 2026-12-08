@@ -109,10 +109,11 @@ class FleetMdmClientLockAndEncryptionTest {
     @Test
     void getHostEncryptionKey_noKeyOrForeignHost_throwsNotFound() throws Exception {
         // setup
-        stubResponse(404, "{\"message\":\"Resource Not Found\"}");
+        stubStatus(404);
 
         // execution / verifications
-        assertThatThrownBy(() -> client().getHostEncryptionKey(42L)).isInstanceOf(FleetMdmNotFoundException.class);
+        assertThatThrownBy(() -> client().getHostEncryptionKey(42L))
+                .isInstanceOfSatisfying(FleetMdmNotFoundException.class, e -> assertThat(e.getResponseBody()).isNull());
     }
 
     @Test
@@ -127,6 +128,8 @@ class FleetMdmClientLockAndEncryptionTest {
                     assertThat(e).isNotInstanceOf(FleetMdmNotFoundException.class);
                     assertThat(e.getStatusCode()).isEqualTo(400);
                     assertThat(e.getReason()).isEqualTo(reason);
+                    assertThat(e.getResponseBody()).isNull();
+                    assertThat(e).hasMessage("read the disk encryption key of Fleet host 42 failed with HTTP 400");
                 });
     }
 

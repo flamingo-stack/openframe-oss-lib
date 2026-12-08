@@ -47,20 +47,18 @@ class DeviceLockDataFetcherTest {
     void lockWindowsDevice_agent_rejected() {
         // setup
         AuthPrincipal agent = AuthPrincipal.builder().id("machine-2").actorType(ActorType.AGENT).build();
-        LockWindowsDeviceInput input = new LockWindowsDeviceInput(MACHINE_ID, MESSAGE);
 
         // execution / verifications
-        assertThatThrownBy(() -> dataFetcher.lockWindowsDevice(input, agent)).isInstanceOf(UnauthorizedException.class);
+        assertThatThrownBy(() -> dataFetcher.lockWindowsDevice(new LockWindowsDeviceInput(MACHINE_ID, MESSAGE), agent))
+                .isInstanceOf(UnauthorizedException.class);
         verifyNoInteractions(deviceLockService);
     }
 
     @Test
     void lockWindowsDevice_noPrincipal_rejected() {
-        // setup
-        LockWindowsDeviceInput input = new LockWindowsDeviceInput(MACHINE_ID, null);
-
         // execution / verifications
-        assertThatThrownBy(() -> dataFetcher.lockWindowsDevice(input, null)).isInstanceOf(UnauthorizedException.class);
+        assertThatThrownBy(() -> dataFetcher.lockWindowsDevice(new LockWindowsDeviceInput(MACHINE_ID, null), null))
+                .isInstanceOf(UnauthorizedException.class);
         verifyNoInteractions(deviceLockService);
     }
 }

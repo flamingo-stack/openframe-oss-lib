@@ -25,6 +25,7 @@ import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataAccessResourceFailureException;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -255,7 +256,7 @@ class DeviceLockServiceTest {
     void lockWindowsDevice_deviceWithoutFleetHost_refusedWithoutCallingFleet() {
         // setup
         when(deviceService.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(windowsMachine(DeviceStatus.MANAGED)));
-        when(fleetHostIds.of(MACHINE_ID)).thenReturn(Optional.empty());
+        when(fleetHostIds.findFleetHostId(MACHINE_ID)).thenReturn(Optional.empty());
 
         // execution / verifications
         assertThatThrownBy(() -> service.lockWindowsDevice(MACHINE_ID, MESSAGE, USER_ID))
@@ -313,7 +314,7 @@ class DeviceLockServiceTest {
         givenFleet();
         FleetMdmApiException refusal = new FleetMdmApiException("lock refused", 422, "{}", "Lock needs BitLocker.");
         doThrow(refusal).when(fleet).lockHost(HOST_ID, MESSAGE);
-        RuntimeException mongoDown = new RuntimeException("mongo down");
+        DataAccessResourceFailureException mongoDown = new DataAccessResourceFailureException("mongo down");
         doThrow(mongoDown).when(machineRepository).takeBackLock(eq(MACHINE_ID), anyString(), isNull());
 
         // execution / verifications
@@ -351,7 +352,7 @@ class DeviceLockServiceTest {
     private void givenDeviceOnHost(Machine machine) {
         stored = machine;
         when(deviceService.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(machine));
-        when(fleetHostIds.of(MACHINE_ID)).thenReturn(Optional.of(HOST_ID));
+        when(fleetHostIds.findFleetHostId(MACHINE_ID)).thenReturn(Optional.of(HOST_ID));
     }
 
     private void givenFleet() {

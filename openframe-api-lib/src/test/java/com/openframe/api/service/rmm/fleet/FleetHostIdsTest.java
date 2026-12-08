@@ -26,27 +26,27 @@ class FleetHostIdsTest {
     private FleetHostIds fleetHostIds;
 
     @Test
-    void of_machineWithFleetConnection_returnsItsHostId() {
+    void findFleetHostId_machineWithFleetConnection_returnsItsHostId() {
         // setup
         when(toolConnectionRepository.findByMachineIdAndToolType("m-1", ToolType.FLEET_MDM))
                 .thenReturn(Optional.of(connection("m-1", ToolType.FLEET_MDM, "42")));
 
         // execution / verifications
-        assertThat(fleetHostIds.of("m-1")).contains(42L);
+        assertThat(fleetHostIds.findFleetHostId("m-1")).contains(42L);
     }
 
     @Test
-    void of_fleetAgentIdThatIsNoHostId_returnsNothing() {
+    void findFleetHostId_fleetAgentIdThatIsNoHostId_returnsNothing() {
         // setup
         when(toolConnectionRepository.findByMachineIdAndToolType("m-1", ToolType.FLEET_MDM))
                 .thenReturn(Optional.of(connection("m-1", ToolType.FLEET_MDM, "4C4C4544-0044-3510-8052-B4C04F4B4E33")));
 
         // execution / verifications
-        assertThat(fleetHostIds.of("m-1")).isEmpty();
+        assertThat(fleetHostIds.findFleetHostId("m-1")).isEmpty();
     }
 
     @Test
-    void of_machines_keepsOnlyFleetHostIds() {
+    void findFleetHostIdsByMachineId_keepsOnlyFleetHostIds() {
         // setup
         when(toolConnectionRepository.findByMachineIdIn(List.of("m-1", "m-2", "m-3"))).thenReturn(List.of(
                 connection("m-1", ToolType.FLEET_MDM, "7"),
@@ -54,16 +54,16 @@ class FleetHostIdsTest {
                 connection("m-3", ToolType.FLEET_MDM, "not-a-host-id")));
 
         // execution
-        Map<String, Long> hostIds = fleetHostIds.of(List.of("m-1", "m-2", "m-3"));
+        Map<String, Long> hostIds = fleetHostIds.findFleetHostIdsByMachineId(List.of("m-1", "m-2", "m-3"));
 
         // verifications
         assertThat(hostIds).containsExactly(Map.entry("m-1", 7L));
     }
 
     @Test
-    void of_noMachines_readsNothing() {
+    void findFleetHostIdsByMachineId_noMachines_readsNothing() {
         // execution / verifications
-        assertThat(fleetHostIds.of(List.of())).isEmpty();
+        assertThat(fleetHostIds.findFleetHostIdsByMachineId(List.of())).isEmpty();
         verifyNoInteractions(toolConnectionRepository);
     }
 

@@ -15,6 +15,8 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.data.mongodb.core.query.Query;
 
 import java.time.Instant;
 import java.util.EnumSet;
@@ -27,9 +29,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 @EnabledIfSystemProperty(named = "integration.tests", matches = "true")
 class CustomMachineRepositoryLockIT extends BaseMongoIntegrationTest {
 
-    private static final String MACHINE_ID = "m-1";
-    private static final String OTHER_MACHINE_ID = "m-2";
-    private static final String TENANT_ID = "tenant-1";
+    private static final String MACHINE_ID = "lock-it-m-1";
+    private static final String OTHER_MACHINE_ID = "lock-it-m-2";
+    private static final String TENANT_ID = "tenant-lock-it";
     private static final Instant REQUESTED_AT = Instant.parse("2026-12-04T10:15:30Z");
     private static final Instant MINUTE_BEFORE = REQUESTED_AT.minusSeconds(60);
 
@@ -41,7 +43,7 @@ class CustomMachineRepositoryLockIT extends BaseMongoIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        mongoTemplate.dropCollection(Machine.class);
+        mongoTemplate.remove(Query.query(Criteria.where("machineId").in(MACHINE_ID, OTHER_MACHINE_ID)), Machine.class);
         saveMachine(MACHINE_ID);
         saveMachine(OTHER_MACHINE_ID);
     }

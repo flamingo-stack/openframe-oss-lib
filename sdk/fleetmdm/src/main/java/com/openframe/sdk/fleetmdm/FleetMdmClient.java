@@ -1,5 +1,6 @@
 package com.openframe.sdk.fleetmdm;
 
+import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.DeserializationFeature;
@@ -74,6 +75,12 @@ public class FleetMdmClient {
     private static final String INCLUDE_MANAGED_QUERY = "?include_openframe_managed=1";
     private static final String CONFIG_URL = "/api/latest/fleet/config";
     private static final String DISK_ENCRYPTION_HOSTS_URL = "/api/v1/fleet/disk_encryption/hosts";
+    private static final String LOCK_MESSAGE_FIELD = "message";
+    private static final String HOST_IDS_FIELD = "host_ids";
+    private static final String APPLIED_HOSTS_FIELD = "hosts";
+    private static final String ENCRYPTION_KEY_FIELD = "encryption_key";
+    private static final String KEY_FIELD = "key";
+    private static final String KEY_UPDATED_AT_FIELD = "updated_at";
 
     static final String TENANT_ID_HEADER = "X-Tenant-Id";
 
@@ -215,9 +222,9 @@ public class FleetMdmClient {
     public void lockHost(long hostId, String message) {
         String action = "lock Fleet host " + hostId;
         call(action, () -> {
-            Map<String, String> payload = message == null ? Map.of() : Map.of("message", message);
-            HttpResponse<String> response = sendRequest(HOSTS_URL + "/" + hostId + "/lock", "POST",
-                    MAPPER.writeValueAsString(payload));
+            Map<String, String> payload = message == null ? Map.of() : Map.of(LOCK_MESSAGE_FIELD, message);
+            String body = MAPPER.writeValueAsString(payload);
+            HttpResponse<String> response = sendRequest(HOSTS_URL + "/" + hostId + "/lock", "POST", body);
             if (response.statusCode() == 404) {
                 throw new FleetMdmNotFoundException("Fleet host not found: " + hostId, response.body());
             }
@@ -230,11 +237,9 @@ public class FleetMdmClient {
         String action = "read the disk encryption key of Fleet host " + hostId;
         return call(action, () -> {
             HttpResponse<String> response = sendRequest(HOSTS_URL + "/" + hostId + "/encryption_key", "GET", null);
-            if (response.statusCode() == 404) {
-                throw new FleetMdmNotFoundException("No disk encryption key for Fleet host " + hostId, response.body());
-            }
-            checkResponse(response, action);
-            return parseEncryptionKey(response.body(), hostId);
+            checkKeyResponse(response, action, hostId);
+            String body = response.body();
+            return parseEncryptionKey(body, hostId);
         });
     }
 
@@ -251,35 +256,54 @@ public class FleetMdmClient {
             throw new FleetMdmArgumentException("hostIds must not be empty");
         }
         return call(action, () -> {
-            String body = MAPPER.writeValueAsString(Map.of("host_ids", hostIds));
+            Map<String, List<Long>> payload = Map.of(HOST_IDS_FIELD, hostIds);
+            String body = MAPPER.writeValueAsString(payload);
             HttpResponse<String> response = sendRequest(DISK_ENCRYPTION_HOSTS_URL, method, body);
             checkResponse(response, action);
-            JsonNode applied = MAPPER.readTree(response.body()).path("hosts");
-            if (!applied.canConvertToLong()) {
-                throw new FleetMdmException("Fleet did not say how many hosts it applied the change to");
-            }
-            return applied.asLong();
+            return appliedHosts(response.body());
         });
+    }
+
+    private static long appliedHosts(String body) {
+        JsonNode root = MAPPER.readTree(body);
+        JsonNode applied = root.path(APPLIED_HOSTS_FIELD);
+        if (!applied.canConvertToLong()) {
+            throw new FleetMdmException("Fleet did not say how many hosts it applied the change to");
+        }
+        return applied.asLong();
+    }
+
+    private static void checkKeyResponse(HttpResponse<String> response, String action, long hostId) {
+        int status = response.statusCode();
+        if (status == 404) {
+            throw new FleetMdmNotFoundException("No disk encryption key for Fleet host " + hostId, null);
+        }
+        if (status < 200 || status >= 300) {
+            String reason = reasonOf(response.body());
+            throw new FleetMdmApiException(action + " failed with HTTP " + status, status, null, reason);
+        }
     }
 
     private static HostEncryptionKey parseEncryptionKey(String body, long hostId) {
         JsonNode encryptionKey;
         try {
-            encryptionKey = MAPPER.readTree(body).path("encryption_key");
-        } catch (RuntimeException unreadable) {
+            JsonNode root = MAPPER.readTree(body);
+            encryptionKey = root.path(ENCRYPTION_KEY_FIELD);
+        } catch (JacksonException unreadable) {
             throw new FleetMdmException("Fleet answered the disk encryption key of host " + hostId + " with unreadable JSON");
         }
-        String key = encryptionKey.path("key").asString("");
-        String updatedAt = encryptionKey.path("updated_at").asString("");
+        String key = encryptionKey.path(KEY_FIELD).asString("");
+        String updatedAt = encryptionKey.path(KEY_UPDATED_AT_FIELD).asString("");
         if (key.isBlank() || updatedAt.isBlank()) {
             throw new FleetMdmException("Fleet answered without the disk encryption key of host " + hostId);
         }
+        Instant storedAt;
         try {
-            return new HostEncryptionKey(key, Instant.parse(updatedAt));
+            storedAt = Instant.parse(updatedAt);
         } catch (DateTimeParseException unparsable) {
-            throw new FleetMdmException("Fleet answered the disk encryption key of host " + hostId
-                    + " with an unreadable time: " + updatedAt);
+            throw new FleetMdmException("Fleet answered the disk encryption key of host " + hostId + " with an unreadable time");
         }
+        return new HostEncryptionKey(key, storedAt);
     }
 
     public void setWindowsMdmServerUrl(String windowsServerUrl) {

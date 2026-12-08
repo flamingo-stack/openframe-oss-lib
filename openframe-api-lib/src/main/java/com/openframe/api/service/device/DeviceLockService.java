@@ -15,6 +15,7 @@ import com.openframe.sdk.fleetmdm.exception.FleetMdmApiException;
 import jakarta.validation.constraints.NotBlank;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 import org.springframework.validation.annotation.Validated;
 
@@ -50,7 +51,7 @@ public class DeviceLockService {
             throw new BadRequestException("Only a managed Windows device can be locked");
         }
         String recoveryScreenMessage = recoveryScreenMessage(message);
-        long hostId = fleetHostIds.of(machineId)
+        long hostId = fleetHostIds.findFleetHostId(machineId)
                 .orElseThrow(() -> new BadRequestException("The device is not connected to Fleet"));
         FleetMdmClient fleet = fleetMdmClientProvider.client();
 
@@ -69,7 +70,8 @@ public class DeviceLockService {
             return null;
         }
         String text = message.replace("\r\n", "\n").strip();
-        if (text.codePointCount(0, text.length()) > MAX_MESSAGE_LENGTH) {
+        int textEnd = text.length();
+        if (text.codePointCount(0, textEnd) > MAX_MESSAGE_LENGTH) {
             throw new BadRequestException("The message can have up to " + MAX_MESSAGE_LENGTH + " characters");
         }
         if (text.chars().anyMatch(c -> c != '\n' && Character.isISOControl(c))) {
@@ -95,8 +97,10 @@ public class DeviceLockService {
     }
 
     private void requestLock(FleetMdmClient fleet, long hostId, Machine locking, DeviceLock previousLock) {
+        DeviceLock lock = locking.getLock();
+        String message = lock.getMessage();
         try {
-            fleet.lockHost(hostId, locking.getLock().getMessage());
+            fleet.lockHost(hostId, message);
         } catch (FleetMdmApiException failure) {
             if (isRefusal(failure)) {
                 takeBackLock(locking, previousLock, failure);
@@ -107,9 +111,11 @@ public class DeviceLockService {
 
     private void takeBackLock(Machine locking, DeviceLock previousLock, FleetMdmApiException refusal) {
         String machineId = locking.getMachineId();
+        DeviceLock lock = locking.getLock();
+        String requestId = lock.getRequestId();
         try {
-            machineRepository.takeBackLock(machineId, locking.getLock().getRequestId(), previousLock);
-        } catch (RuntimeException takeBackFailure) {
+            machineRepository.takeBackLock(machineId, requestId, previousLock);
+        } catch (DataAccessException takeBackFailure) {
             log.error("Failed to take back the refused lock of machineId={}", machineId, takeBackFailure);
             refusal.addSuppressed(takeBackFailure);
         }

@@ -6,6 +6,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.springframework.data.annotation.Id;
+import org.springframework.data.annotation.Version;
 import org.springframework.data.mongodb.core.index.Indexed;
 import org.springframework.data.mongodb.core.mapping.Document;
 
@@ -35,4 +36,9 @@ public class WindowsDiskEncryptionSettings implements TenantScoped {
     private Instant updatedAt;
 
     private String updatedBy;
+
+    private Instant savingUntil;
+
+    @Version
+    private Long version;
 }

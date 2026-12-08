@@ -153,7 +153,7 @@ class RecoveryKeyServiceTest {
     void revealRecoveryKey_deviceWithoutFleetHost_refusedWithoutCallingFleet() {
         // setup
         when(deviceService.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(windowsMachine(DeviceStatus.MANAGED)));
-        when(fleetHostIds.of(MACHINE_ID)).thenReturn(Optional.empty());
+        when(fleetHostIds.findFleetHostId(MACHINE_ID)).thenReturn(Optional.empty());
 
         // execution / verifications
         assertThatThrownBy(() -> service.revealRecoveryKey(MACHINE_ID)).isInstanceOf(BadRequestException.class);
@@ -162,7 +162,7 @@ class RecoveryKeyServiceTest {
 
     private void givenDeviceOnHost(Machine machine) {
         when(deviceService.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(machine));
-        when(fleetHostIds.of(MACHINE_ID)).thenReturn(Optional.of(HOST_ID));
+        when(fleetHostIds.findFleetHostId(MACHINE_ID)).thenReturn(Optional.of(HOST_ID));
     }
 
     private void givenFleetKey(String key) {
