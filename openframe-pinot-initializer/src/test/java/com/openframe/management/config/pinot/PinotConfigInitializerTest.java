@@ -3,6 +3,7 @@ package com.openframe.management.config.pinot;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -31,6 +32,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -41,6 +43,9 @@ class PinotConfigInitializerTest {
     private static final String DEVICES_SCHEMA_URL = "http://" + CONTROLLER + "/schemas/devices";
     private static final String DEVICES_FORCE_COMMIT_URL = "http://" + CONTROLLER + "/tables/devices/forceCommit";
     private static final String LOGS_RELOAD_URL_PREFIX = "http://" + CONTROLLER + "/segments/logs";
+    private static final String DEVICES_TABLE_URL = "http://" + CONTROLLER + "/tables/devices?type=realtime";
+    private static final String DEVICES_UPDATE_URL = "http://" + CONTROLLER + "/tables/devices_REALTIME";
+    private static final String DEVICES_RELOAD_URL = "http://" + CONTROLLER + "/segments/devices_REALTIME/reload";
     private static final String AUDIT_EVENTS_RELOAD_URL = "http://" + CONTROLLER + "/segments/audit_events_REALTIME/reload";
     private static final Pattern PLACEHOLDER = Pattern.compile("\\$\\{([^}:]+)(:[^}]*)?}");
     private static final Map<String, String> TABLE_NAMES = Map.of(
@@ -59,7 +64,7 @@ class PinotConfigInitializerTest {
     @BeforeEach
     void setUp() {
         initializer = initializerFor(ossTables());
-        when(environment.resolveRequiredPlaceholders(anyString())).thenAnswer(invocation -> resolve(invocation.getArgument(0)));
+        lenient().when(environment.resolveRequiredPlaceholders(anyString())).thenAnswer(invocation -> resolve(invocation.getArgument(0)));
         lenient().when(restTemplate.exchange(anyString(), any(HttpMethod.class), any(HttpEntity.class), eq(String.class)))
                 .thenReturn(ResponseEntity.ok("{}"));
     }
@@ -178,6 +183,99 @@ class PinotConfigInitializerTest {
                 .doesNotContain("Pinot configuration deployment FAILED");
     }
 
+    @Test
+    void init_storedDevicesTableHasTheSameIndexes_noReload() {
+        // setup
+        storedDevicesSchema(resolve(resource("schema-devices.json")));
+        storedDevicesTable("{\"REALTIME\": {\"metadata\": {\"customConfigs\": {\"" + PinotConfigInitializer.RELOAD_HASH_KEY
+                + "\": \"" + devicesHash() + "\"}}}}");
+
+        // execution
+        initializer.init();
+
+        // verifications
+        verify(restTemplate, never()).exchange(eq(DEVICES_RELOAD_URL), any(HttpMethod.class), any(HttpEntity.class), eq(String.class));
+        assertThat(devicesTableBodies()).singleElement().asString().contains(devicesHash());
+    }
+
+    @Test
+    void init_storedDevicesTableWithoutTheHash_reloadsThenStampsIt() {
+        // setup
+        storedDevicesSchema(resolve(resource("schema-devices.json")));
+        storedDevicesTable("{\"REALTIME\": {\"metadata\": {\"customConfigs\": {}}}}");
+
+        // execution
+        initializer.init();
+
+        // verifications
+        verify(restTemplate).exchange(eq(DEVICES_RELOAD_URL), eq(HttpMethod.POST), any(HttpEntity.class), eq(String.class));
+        List<String> bodies = devicesTableBodies();
+        assertThat(bodies).hasSize(2);
+        assertThat(bodies.get(0)).doesNotContain(PinotConfigInitializer.RELOAD_HASH_KEY);
+        assertThat(bodies.get(1)).contains(devicesHash());
+    }
+
+    @Test
+    void init_storedDevicesSchemaLacksAColumn_reloadsEvenWithTheSameIndexes() {
+        // setup
+        storedDevicesSchema("""
+                {"schemaName": "devices", "dimensionFieldSpecs": [{"name": "machineId", "dataType": "STRING"}]}""");
+        storedDevicesTable("{\"REALTIME\": {\"metadata\": {\"customConfigs\": {\"" + PinotConfigInitializer.RELOAD_HASH_KEY
+                + "\": \"" + devicesHash() + "\"}}}}");
+
+        // execution
+        initializer.init();
+
+        // verifications
+        verify(restTemplate).exchange(eq(DEVICES_RELOAD_URL), eq(HttpMethod.POST), any(HttpEntity.class), eq(String.class));
+    }
+
+    @Test
+    void init_devicesTableNewToTheController_noReloadAndStamped() {
+        // setup
+        when(restTemplate.exchange(eq(DEVICES_SCHEMA_URL), eq(HttpMethod.GET), any(HttpEntity.class), eq(String.class)))
+                .thenThrow(HttpClientErrorException.create(HttpStatus.NOT_FOUND, "Not Found", null, null, null));
+        when(restTemplate.exchange(eq(DEVICES_TABLE_URL), eq(HttpMethod.GET), any(HttpEntity.class), eq(String.class)))
+                .thenThrow(HttpClientErrorException.create(HttpStatus.NOT_FOUND, "Not Found", null, null, null));
+
+        // execution
+        initializer.init();
+
+        // verifications
+        verify(restTemplate, never()).exchange(eq(DEVICES_RELOAD_URL), any(HttpMethod.class), any(HttpEntity.class), eq(String.class));
+        assertThat(devicesTableBodies()).singleElement().asString().contains(devicesHash());
+    }
+
+    @Test
+    void init_reloadFails_hashNotStampedSoTheNextStartRetries() {
+        // setup
+        storedDevicesSchema(resolve(resource("schema-devices.json")));
+        storedDevicesTable("{\"REALTIME\": {}}");
+        when(restTemplate.exchange(eq(DEVICES_RELOAD_URL), eq(HttpMethod.POST), any(HttpEntity.class), eq(String.class)))
+                .thenThrow(HttpServerErrorException.create(HttpStatus.INTERNAL_SERVER_ERROR, "boom", null, null, null));
+
+        // execution
+        initializer.init();
+
+        // verifications
+        assertThat(devicesTableBodies()).noneMatch(body -> body.contains(PinotConfigInitializer.RELOAD_HASH_KEY));
+    }
+
+    @Test
+    void reloadHash_ignoresStreamConfigsButNotIndexes() {
+        // setup
+        String devices = resolve(resource("table-config-devices.json"));
+        String otherFlush = devices.replace("\"realtime.segment.flush.threshold.time\": \"24h\"",
+                "\"realtime.segment.flush.threshold.time\": \"6h\"");
+        String otherIndex = devices.replace("\"rangeIndexColumns\": [", "\"rangeIndexColumns\": [\"osType\", ");
+
+        // verifications
+        assertThat(otherFlush).isNotEqualTo(devices);
+        assertThat(otherIndex).isNotEqualTo(devices);
+        assertThat(initializer.reloadHash(otherFlush)).isEqualTo(devicesHash());
+        assertThat(initializer.reloadHash(otherIndex)).isNotEqualTo(devicesHash());
+    }
+
     private PinotConfigInitializer initializerFor(List<PinotConfig> tables) {
         DefaultResourceLoader resourceLoader = new DefaultResourceLoader();
         PinotConfigInitializer created = new PinotConfigInitializer(resourceLoader, environment, tables, restTemplate);
@@ -193,6 +291,23 @@ class PinotConfigInitializerTest {
         PinotConfig devices = ossPinotTables.devicesPinotTable();
         PinotConfig logs = ossPinotTables.logsPinotTable();
         return List.of(devices, logs);
+    }
+
+    private void storedDevicesTable(String body) {
+        when(restTemplate.exchange(eq(DEVICES_TABLE_URL), eq(HttpMethod.GET), any(HttpEntity.class), eq(String.class)))
+                .thenReturn(ResponseEntity.ok(body));
+    }
+
+    private String devicesHash() {
+        return initializer.reloadHash(resolve(resource("table-config-devices.json")));
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private List<String> devicesTableBodies() {
+        ArgumentCaptor<HttpEntity> captor = ArgumentCaptor.forClass(HttpEntity.class);
+        verify(restTemplate, atLeast(0))
+                .exchange(eq(DEVICES_UPDATE_URL), eq(HttpMethod.PUT), captor.capture(), eq(String.class));
+        return captor.getAllValues().stream().map(entity -> (String) entity.getBody()).toList();
     }
 
     private void storedDevicesSchema(String body) {

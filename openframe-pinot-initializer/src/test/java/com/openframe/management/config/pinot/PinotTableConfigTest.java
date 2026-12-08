@@ -47,6 +47,23 @@ class PinotTableConfigTest {
         assertThat(table.path("upsertConfig").path("snapshot").asString()).isEqualTo("ENABLE");
     }
 
+    // Devices take few rows a day: a 24h flush (inside the 72h topic retention) and an hourly merge of the closed
+    // segments keep the table to a few segments instead of hundreds of 2-row ones that every server start must load.
+    @Test
+    void devicesMergesSmallSegments() throws IOException {
+        JsonNode table = read("table-config-devices.json", new MockEnvironment());
+        JsonNode merge = table.path("task").path("taskTypeConfigsMap").path("UpsertCompactMergeTask");
+
+        assertThat(table.path("tableIndexConfig").path("streamConfigs").path("realtime.segment.flush.threshold.time")
+                .asString()).isEqualTo("24h");
+        assertThat(merge.path("schedule").asString()).isEqualTo("0 30 * * * ?");
+        assertThat(merge.path("bufferTimePeriod").asString()).isEqualTo("1d");
+        assertThat(merge.path("maxNumSegmentsPerTask").asString()).isEqualTo("50");
+        assertThat(merge.path("validDocIdsConsensusMode").asString()).isEqualTo("EQUAL");
+        assertThat(table.path("upsertConfig").path("snapshot").asString()).isEqualTo("ENABLE");
+        assertThat(table.path("upsertConfig").has("metadataTTL")).isFalse();
+    }
+
     @Test
     void logsHasUnscheduledInMemoryCompaction() throws IOException {
         JsonNode table = read("table-config-logs-realtime.json", new MockEnvironment());

@@ -2,8 +2,11 @@ package com.openframe.management.config.pinot;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -31,6 +34,7 @@ import org.springframework.web.client.RestTemplate;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @Slf4j
 @Configuration
@@ -53,6 +57,8 @@ public class PinotConfigInitializer {
 
     @Value("${pinot.config.retry.delay-ms:5000}")
     private long retryDelayMs;
+
+    static final String RELOAD_HASH_KEY = "openframe.reloadHash";
 
     private static final List<String> FIELD_SPECS =
             List.of("dimensionFieldSpecs", "metricFieldSpecs", "dateTimeFieldSpecs", "complexFieldSpecs");
@@ -111,8 +117,16 @@ public class PinotConfigInitializer {
 
             AtomicBoolean schemaChanged = new AtomicBoolean();
             deployWithRetry(() -> schemaChanged.set(columnsChange(schemaConfig)), "schema comparison for " + config.getName());
+            String reloadHash = reloadHash(realtimeTableConfig);
+            AtomicBoolean indexesChanged = new AtomicBoolean();
+            deployWithRetry(() -> indexesChanged.set(indexesChange(realtimeTableConfig, reloadHash)),
+                    "index comparison for " + config.getName());
+            boolean reload = schemaChanged.get() || indexesChanged.get();
+            String stampedTableConfig = withReloadHash(realtimeTableConfig, reloadHash);
             deployWithRetry(() -> deploySchema(schemaConfig), "schema for " + config.getName());
-            deployWithRetry(() -> deployTableConfig(realtimeTableConfig, config.getName()), "realtime table config for " + config.getName());
+            // Before a reload the config goes without the hash, so a reload that fails is retried at the next start.
+            String firstTableConfig = reload ? realtimeTableConfig : stampedTableConfig;
+            deployWithRetry(() -> deployTableConfig(firstTableConfig, config.getName()), "realtime table config for " + config.getName());
 
 
             if (config.getTableOfflineConfigFile() != null) {
@@ -121,7 +135,13 @@ public class PinotConfigInitializer {
 
             }
 
-            deployWithRetry(() -> reloadSegments(realtimeTableConfig), "segment reload for " + config.getName());
+            if (reload) {
+                deployWithRetry(() -> reloadSegments(realtimeTableConfig), "segment reload for " + config.getName());
+                deployWithRetry(() -> deployTableConfig(stampedTableConfig, config.getName()),
+                        "realtime table config hash for " + config.getName());
+            } else {
+                log.info("Pinot table {}: columns and indexes unchanged, no segment reload", config.getName());
+            }
             if (schemaChanged.get()) {
                 forceCommitConsumingSegments(realtimeTableConfig);
             }
@@ -241,6 +261,63 @@ public class PinotConfigInitializer {
         } catch (Exception e) {
             log.error("Error deploying table configuration for {}", configName, e);
             throw new RuntimeException("Failed to deploy table configuration for " + configName, e);
+        }
+    }
+
+    // A reload rebuilds every segment of the table on the shared servers and commits the consuming ones, so it runs only
+    // when what a segment is built with changed: the indexes and ingestion transforms, hashed here, or the columns.
+    // streamConfigs (flush thresholds, topic) and the rest of the table config apply without one.
+    String reloadHash(String tableConfig) {
+        try {
+            JsonNode table = objectMapper.readTree(tableConfig);
+            ObjectNode indexed = objectMapper.createObjectNode();
+            JsonNode indexConfig = table.path("tableIndexConfig");
+            if (indexConfig instanceof ObjectNode indexConfigObject) {
+                indexed.set("tableIndexConfig", indexConfigObject.deepCopy().without("streamConfigs"));
+            }
+            indexed.set("fieldConfigList", table.path("fieldConfigList"));
+            indexed.set("transformConfigs", table.path("ingestionConfig").path("transformConfigs"));
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest(objectMapper.writeValueAsString(indexed).getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest);
+        } catch (JacksonException | NoSuchAlgorithmException e) {
+            throw new RuntimeException("Failed to hash Pinot table configuration", e);
+        }
+    }
+
+    private String withReloadHash(String tableConfig, String reloadHash) {
+        try {
+            ObjectNode table = (ObjectNode) objectMapper.readTree(tableConfig);
+            table.withObjectProperty("metadata").withObjectProperty("customConfigs").put(RELOAD_HASH_KEY, reloadHash);
+            return objectMapper.writeValueAsString(table);
+        } catch (JacksonException e) {
+            throw new RuntimeException("Failed to read Pinot table configuration", e);
+        }
+    }
+
+    // Whether the stored table was built with other indexes than the ones about to be deployed. A table the controller
+    // does not have yet is no change: it has no segments. A stored table without the hash (deployed before it existed)
+    // or one that cannot be read counts as a change, so it is reloaded once, as every boot did before.
+    private boolean indexesChange(String tableConfig, String reloadHash) {
+        try {
+            JsonNode desired = objectMapper.readTree(tableConfig);
+            String url = String.format("http://%s/tables/%s?type=%s", pinotControllerUrl,
+                    desired.get("tableName").asString(), desired.get("tableType").asString().toLowerCase());
+            ResponseEntity<String> response =
+                    restTemplate.exchange(url, HttpMethod.GET, new HttpEntity<>(createHeaders()), String.class);
+            String stored = objectMapper.readTree(response.getBody())
+                    .path(desired.get("tableType").asString().toUpperCase())
+                    .path("metadata").path("customConfigs").path(RELOAD_HASH_KEY).asString("");
+            boolean changed = !reloadHash.equals(stored);
+            log.info("Pinot table {}: indexes {}", desired.get("tableName").asString(), changed ? "changed" : "unchanged");
+            return changed;
+        } catch (HttpClientErrorException.NotFound e) {
+            return false;
+        } catch (ResourceAccessException e) {
+            throw e;
+        } catch (Exception e) {
+            log.warn("Could not compare the Pinot table config with the stored one, treating it as changed", e);
+            return true;
         }
     }
 
