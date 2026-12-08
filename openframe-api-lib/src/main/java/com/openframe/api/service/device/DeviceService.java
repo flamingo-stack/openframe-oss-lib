@@ -109,9 +109,8 @@ public class DeviceService {
         if (machineIds.isEmpty()) {
             return 0;
         }
-        String tenantId = tenantIdProvider.getTenantId();
         long onlineDeviceCount = machineRepository
-                .countByTenantIdAndMachineIdInAndTelemetryStatus(tenantId, machineIds, TelemetryStatus.ONLINE);
+                .countByMachineIdInAndTelemetryStatus(machineIds, TelemetryStatus.ONLINE);
         return Math.toIntExact(onlineDeviceCount);
     }
 

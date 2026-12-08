@@ -7,9 +7,9 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.index.Indexed;
 import org.springframework.data.mongodb.core.mapping.Document;
 
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 
@@ -21,8 +21,6 @@ import java.util.List;
 @AllArgsConstructor
 @Document(collection = "os_update_install_requests")
 public class OsUpdateInstallRequest implements TenantScoped {
-
-    public static final Duration RETENTION = Duration.ofDays(90);
 
     @Id
     private String id;
@@ -49,6 +47,7 @@ public class OsUpdateInstallRequest implements TenantScoped {
     // The devices a delivery route carried the command to.
     private int deviceCount;
 
-    // WARNING: the request is removed RETENTION after this moment (TTL index, MongoIndexConfig).
+    // WARNING: the request is removed 90 days after this moment.
+    @Indexed(name = "os_update_install_requests_ttl", expireAfter = "90d")
     private Instant createdAt;
 }

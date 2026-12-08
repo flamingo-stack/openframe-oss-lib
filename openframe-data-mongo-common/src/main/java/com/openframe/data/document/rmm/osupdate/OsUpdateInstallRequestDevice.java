@@ -8,6 +8,7 @@ import lombok.NoArgsConstructor;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.annotation.Version;
 import org.springframework.data.mongodb.core.index.CompoundIndex;
+import org.springframework.data.mongodb.core.index.Indexed;
 import org.springframework.data.mongodb.core.mapping.Document;
 
 import java.time.Instant;
@@ -48,7 +49,7 @@ public class OsUpdateInstallRequestDevice implements TenantScoped {
 
     private OsUpdateInstallRequestDeviceStatus status;
 
-    // WARNING: the command is removed OsUpdateInstallRequest.RETENTION after this moment (TTL index,
-    // MongoIndexConfig).
+    // WARNING: the command is removed 90 days after this moment.
+    @Indexed(name = "os_update_install_request_devices_ttl", expireAfter = "90d")
     private Instant createdAt;
 }

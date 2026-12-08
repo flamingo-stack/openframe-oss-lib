@@ -1455,14 +1455,13 @@ class DeviceServiceTest {
         // verifications
         assertThat(onlineDeviceCount).isZero();
         verify(machineRepository, never())
-                .countByTenantIdAndMachineIdInAndTelemetryStatus(TENANT_ID, NO_MACHINE_IDS, TelemetryStatus.ONLINE);
+                .countByMachineIdInAndTelemetryStatus(NO_MACHINE_IDS, TelemetryStatus.ONLINE);
     }
 
     @Test
     void countOnlineDevices_machineIds_onlineDevicesOfTheTenantAmongThem() {
         // setup
-        when(machineRepository.countByTenantIdAndMachineIdInAndTelemetryStatus(
-                TENANT_ID, MACHINE_IDS, TelemetryStatus.ONLINE)).thenReturn(1L);
+        when(machineRepository.countByMachineIdInAndTelemetryStatus(MACHINE_IDS, TelemetryStatus.ONLINE)).thenReturn(1L);
 
         // execution
         int onlineDeviceCount = service().countOnlineDevices(MACHINE_IDS);
