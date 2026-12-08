@@ -7,13 +7,12 @@ import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
 
 @Repository
 public interface OsUpdateInstallRequestDeviceRepository extends MongoRepository<OsUpdateInstallRequestDevice, String> {
 
-    Optional<OsUpdateInstallRequestDevice> findByTenantIdAndRequestIdAndMachineId(String tenantId, String requestId,
-                                                                                  String machineId);
+    List<OsUpdateInstallRequestDevice> findByTenantIdAndStatus(String tenantId,
+                                                               OsUpdateInstallRequestDeviceStatus status);
 
     List<OsUpdateInstallRequestDevice> findByTenantIdAndStatusAndCreatedAtAfter(
             String tenantId, OsUpdateInstallRequestDeviceStatus status, Instant createdAt);

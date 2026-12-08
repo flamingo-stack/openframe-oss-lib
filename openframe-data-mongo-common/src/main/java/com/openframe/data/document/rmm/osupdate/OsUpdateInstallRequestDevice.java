@@ -8,12 +8,13 @@ import lombok.NoArgsConstructor;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.annotation.Version;
 import org.springframework.data.mongodb.core.index.CompoundIndex;
+import org.springframework.data.mongodb.core.index.Indexed;
 import org.springframework.data.mongodb.core.mapping.Document;
 
 import java.time.Instant;
 import java.util.List;
 
-// The install command of one device in one OsUpdateInstallRequest.
+// The install command of one device in one press of an install button.
 // WARNING: status is how far the command got, not how the installs ended: the outcome of each update is on its
 // OsUpdateOnDevice.
 @Data
@@ -38,7 +39,7 @@ public class OsUpdateInstallRequestDevice implements TenantScoped {
 
     private String tenantId;
 
-    // OsUpdateInstallRequest.id.
+    // The id the commands of one press share.
     private String requestId;
 
     private String machineId;
@@ -48,7 +49,7 @@ public class OsUpdateInstallRequestDevice implements TenantScoped {
 
     private OsUpdateInstallRequestDeviceStatus status;
 
-    // WARNING: the command is removed OsUpdateInstallRequest.RETENTION after this moment (TTL index,
-    // MongoIndexConfig).
+    // WARNING: the command is removed 90 days after this moment.
+    @Indexed(name = "os_update_install_request_devices_ttl", expireAfter = "90d")
     private Instant createdAt;
 }

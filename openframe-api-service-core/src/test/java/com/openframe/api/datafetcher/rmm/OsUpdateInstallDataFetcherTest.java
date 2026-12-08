@@ -5,8 +5,6 @@ import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallPreviewResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallPreviewUpdateResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallRequestResponse;
 import com.openframe.api.service.rmm.osupdate.OsUpdateInstallService;
-import com.openframe.data.document.rmm.script.ExecutionSource;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -16,10 +14,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.security.core.authority.AuthorityUtils;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
 import java.util.List;
 
@@ -29,7 +23,6 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class OsUpdateInstallDataFetcherTest {
 
-    private static final String ACTING_USER_ID = "user-1";
     private static final String MACHINE_ID = "machine-1";
     private static final String OS_UPDATE_ID = "6aff19c07ce86a3f0386ff82";
     private static final String INSTALL_REQUEST_ID = "request-1";
@@ -56,24 +49,12 @@ class OsUpdateInstallDataFetcherTest {
                 .onlineDeviceCount(1)
                 .offlineDeviceCount(0)
                 .build();
-        Jwt jwt = Jwt.withTokenValue("token")
-                .header("alg", "none")
-                .claim("sub", ACTING_USER_ID)
-                .build();
-        JwtAuthenticationToken authentication = new JwtAuthenticationToken(jwt, AuthorityUtils.NO_AUTHORITIES);
-        SecurityContextHolder.getContext().setAuthentication(authentication);
-    }
-
-    @AfterEach
-    void signOut() {
-        SecurityContextHolder.clearContext();
     }
 
     @Test
-    void installOsUpdates_signedInUser_requestTheServiceSendsForThatUserAsAManualOne() {
+    void installOsUpdates_input_requestTheServiceSends() {
         // setup
-        when(osUpdateInstallService.installOsUpdates(input, ACTING_USER_ID, ExecutionSource.MANUAL))
-                .thenReturn(installRequest);
+        when(osUpdateInstallService.installOsUpdates(input)).thenReturn(installRequest);
 
         // execution
         OsUpdateInstallRequestResponse sent = dataFetcher.installOsUpdates(input);
@@ -83,10 +64,9 @@ class OsUpdateInstallDataFetcherTest {
     }
 
     @Test
-    void retryFailedOsUpdates_signedInUser_retryTheServiceSendsForThatUserAsAManualOne() {
+    void retryFailedOsUpdates_input_retryTheServiceSends() {
         // setup
-        when(osUpdateInstallService.retryFailedOsUpdates(input, ACTING_USER_ID, ExecutionSource.MANUAL))
-                .thenReturn(installRequest);
+        when(osUpdateInstallService.retryFailedOsUpdates(input)).thenReturn(installRequest);
 
         // execution
         OsUpdateInstallRequestResponse sent = dataFetcher.retryFailedOsUpdates(input);

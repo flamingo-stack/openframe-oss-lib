@@ -7,8 +7,6 @@ import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallPreviewResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallPreviewUpdateResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallRequestResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateOnDeviceResponse;
-import com.openframe.data.document.rmm.osupdate.OsUpdateInstallRequest;
-import com.openframe.data.document.rmm.osupdate.OsUpdateInstallRequestFailure;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOnDevice;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOnDeviceStatus;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceFilter;
@@ -186,7 +184,6 @@ class OsUpdateResponseMapperTest {
                 .installedAt(null)
                 .lastInstallFailedAt(PUBLISHED_AT)
                 .lastInstallErrorCode("0x80070002")
-                .lastInstallRequestFailure(OsUpdateInstallRequestFailure.NOT_DELIVERED)
                 .build();
         Instant lastScanAt = Instant.parse("2026-11-21T08:44:00Z");
         OsUpdateOnDeviceResponse expected = OsUpdateOnDeviceResponse.builder()
@@ -195,7 +192,6 @@ class OsUpdateResponseMapperTest {
                 .pendingSince(FIRST_SEEN_AT)
                 .lastInstallFailedAt(PUBLISHED_AT)
                 .lastInstallErrorCode("0x80070002")
-                .lastInstallRequestFailure(OsUpdateInstallRequestFailure.NOT_DELIVERED)
                 .lastScanAt(lastScanAt)
                 .cursor(CURSOR)
                 .build();
@@ -219,7 +215,6 @@ class OsUpdateResponseMapperTest {
                 .installedAt(null)
                 .lastInstallFailedAt(PUBLISHED_AT)
                 .lastInstallErrorCode("0x80070002")
-                .lastInstallRequestFailure(OsUpdateInstallRequestFailure.NO_ANSWER)
                 .build();
         OsUpdateResponse osUpdateResponse = OsUpdateResponse.builder()
                 .id(OS_UPDATE_ID)
@@ -234,7 +229,6 @@ class OsUpdateResponseMapperTest {
                 .pendingSince(FIRST_SEEN_AT)
                 .lastInstallFailedAt(PUBLISHED_AT)
                 .lastInstallErrorCode("0x80070002")
-                .lastInstallRequestFailure(OsUpdateInstallRequestFailure.NO_ANSWER)
                 .build();
 
         // execution
@@ -296,17 +290,8 @@ class OsUpdateResponseMapperTest {
     }
 
     @Test
-    void toInstallRequestResponse_storedRequest_itsIdDeviceCountAndCreationTime() {
+    void toInstallRequestResponse_requestIdDeviceCountAndCreationTime_responseOfThem() {
         // setup
-        OsUpdateInstallRequest osUpdateInstallRequest = OsUpdateInstallRequest.builder()
-                .id(INSTALL_REQUEST_ID)
-                .tenantId("tenant-1")
-                .initiatedBy("user-1")
-                .machineId(MACHINE_ID)
-                .osUpdateId(OS_UPDATE_ID)
-                .deviceCount(4)
-                .createdAt(FIRST_SEEN_AT)
-                .build();
         OsUpdateInstallRequestResponse expected = OsUpdateInstallRequestResponse.builder()
                 .id(INSTALL_REQUEST_ID)
                 .deviceCount(4)
@@ -314,7 +299,8 @@ class OsUpdateResponseMapperTest {
                 .build();
 
         // execution
-        OsUpdateInstallRequestResponse response = mapper.toInstallRequestResponse(osUpdateInstallRequest);
+        OsUpdateInstallRequestResponse response =
+                mapper.toInstallRequestResponse(INSTALL_REQUEST_ID, 4, FIRST_SEEN_AT);
 
         // verifications
         assertThat(response).isEqualTo(expected);

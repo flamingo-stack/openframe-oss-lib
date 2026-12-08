@@ -10,7 +10,6 @@ import com.openframe.data.document.rmm.osupdate.OsUpdateAuthorization;
 import com.openframe.data.document.rmm.osupdate.OsUpdateClassification;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOnDeviceStatus;
 import com.openframe.data.document.rmm.osupdate.OsUpdateIncidentSeverity;
-import com.openframe.data.document.rmm.osupdate.OsUpdateInstallRequestFailure;
 import com.openframe.data.document.rmm.osupdate.OsUpdateInstallResult;
 import com.openframe.data.document.rmm.osupdate.OsUpdateListConfidence;
 import com.openframe.data.document.rmm.osupdate.OsUpdateManageabilityState;
@@ -97,8 +96,7 @@ class OsUpdateSchemaContractTest {
                 "pendingSince", "Instant",
                 "installedAt", "Instant",
                 "lastInstallFailedAt", "Instant",
-                "lastInstallErrorCode", "String",
-                "lastInstallRequestFailure", "OsUpdateInstallRequestFailure"));
+                "lastInstallErrorCode", "String"));
     }
 
     @Test
@@ -195,7 +193,6 @@ class OsUpdateSchemaContractTest {
                 "installedAt", "Instant",
                 "lastInstallFailedAt", "Instant",
                 "lastInstallErrorCode", "String",
-                "lastInstallRequestFailure", "OsUpdateInstallRequestFailure",
                 "lastScanAt", "Instant",
                 "machine", "Machine"));
     }
@@ -742,7 +739,6 @@ class OsUpdateSchemaContractTest {
                 Arguments.of("OsUpdateType", OsUpdateType.class),
                 Arguments.of("OsUpdateClassification", OsUpdateClassification.class),
                 Arguments.of("OsUpdateOnDeviceStatus", OsUpdateOnDeviceStatus.class),
-                Arguments.of("OsUpdateInstallRequestFailure", OsUpdateInstallRequestFailure.class),
                 Arguments.of("DayOfWeek", DayOfWeek.class),
                 Arguments.of("OsUpdateIncidentSeverity", OsUpdateIncidentSeverity.class));
     }
