@@ -2,7 +2,7 @@
 
 import { cn } from '../../../utils/cn';
 import type { BoardProps } from './board';
-import { BoardColumn } from './board-column';
+import { BoardColumn, SOLE_LANE_CLASS } from './board-column';
 import { useBoardCollapse } from './use-board-collapse';
 
 /**
@@ -58,10 +58,10 @@ export function TouchBoard({
             // one gutter more than the gap, so the next lane is always visible.
             // A collapsed lane keeps the lane's own `w-14` strip, and a sole lane
             // has nothing to peek at: it takes the track's width.
-            sole={columns.length === 1}
             className={cn(
               'snap-start',
-              !collapsed[column.id] && columns.length > 1 && 'w-[min(400px,calc(100%_-_2*var(--spacing-system-mf)))]',
+              !collapsed[column.id] &&
+                (columns.length === 1 ? SOLE_LANE_CLASS : 'w-[min(400px,calc(100%_-_2*var(--spacing-system-mf)))]'),
             )}
             onAddTicket={onAddTicket}
             onArchive={onArchiveColumn}

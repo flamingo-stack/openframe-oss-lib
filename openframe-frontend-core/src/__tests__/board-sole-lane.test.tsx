@@ -70,10 +70,21 @@ describe('Board with one lane', () => {
     expect(lane).not.toContain(PEEK_WIDTH);
   });
 
+  it.each([
+    ['drag', true],
+    ['touch', false],
+  ])('the %s board keeps it a strip while it is folded', (_kind, matches) => {
+    restore = answerMediaQueries(matches);
+    const { container } = render(<Board columns={[ACTIVE]} onChange={() => {}} initialCollapsed={{ ACTIVE: true }} />);
+    const [lane] = laneClasses(container);
+
+    expect(lane).toContain('w-14');
+    expect(lane).not.toContain('w-full');
+  });
+
   it("the board before hydration (the server's HTML) draws it at the board width too", () => {
-    const html = document.createElement('div');
-    html.innerHTML = renderToString(<Board columns={[ACTIVE]} onChange={() => {}} />);
-    const [lane] = laneClasses(html);
+    const html = renderToString(<Board columns={[ACTIVE]} onChange={() => {}} />);
+    const [lane] = laneClasses(new DOMParser().parseFromString(html, 'text/html').body);
 
     expect(lane).toContain('w-full');
     expect(lane).not.toContain(LANE_WIDTH);
