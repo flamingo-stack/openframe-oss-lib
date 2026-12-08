@@ -136,7 +136,17 @@ describe('scripts tables', () => {
   it('reads a failed run’s reason, and a reason it does not know as its raw value', () => {
     expect(scriptExecutionFailureReason('AGENT_TIMED_OUT')).toBe('Timed out');
     expect(scriptExecutionFailureReason('NO_ACK')).toBe('Not delivered');
-    expect(Object.keys(SCRIPT_EXECUTION_FAILURE_REASON_LABELS)).toHaveLength(8);
+    // The wording the ticket agreed (CU-17tkuw6dcy8), every reason: a label changes here on purpose or not at all.
+    expect(SCRIPT_EXECUTION_FAILURE_REASON_LABELS).toEqual({
+      NO_ACK: 'Not delivered',
+      NO_AGENT_RESULT: 'No result from agent',
+      AGENT_TIMED_OUT: 'Timed out',
+      NO_USER_SESSION: 'No user logged in',
+      COULD_NOT_LAUNCH: 'Could not launch',
+      INTERRUPTED: 'Interrupted by agent restart',
+      SYSTEM_SCRIPT_ERROR: 'System script error',
+      UNKNOWN: 'Unknown reason',
+    });
     expect(scriptExecutionFailureReason('SOME_NEW_REASON')).toBe('SOME_NEW_REASON');
     expect(scriptExecutionFailureReason('toString')).toBe('toString');
     expect(scriptExecutionFailureReason(null)).toBeUndefined();

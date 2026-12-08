@@ -66,7 +66,7 @@ export const SCRIPT_EXECUTION_FAILURE_REASON_LABELS = {
   NO_AGENT_RESULT: 'No result from agent',
   AGENT_TIMED_OUT: 'Timed out',
   NO_USER_SESSION: 'No user logged in',
-  COULD_NOT_LAUNCH: 'Launch failed',
+  COULD_NOT_LAUNCH: 'Could not launch',
   INTERRUPTED: 'Interrupted by agent restart',
   SYSTEM_SCRIPT_ERROR: 'System script error',
   UNKNOWN: 'Unknown reason',
