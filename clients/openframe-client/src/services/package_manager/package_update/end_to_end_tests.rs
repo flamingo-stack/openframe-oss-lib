@@ -314,7 +314,7 @@ impl Bench {
         let package_upgrades = InProgress::default();
         let gate = RestartGate::new(
             ToolOps::default().busy_tools(),
-            ExecutionService::new().running_scripts(),
+            ExecutionService::new(&crate::models::FeatureFlags::default()).running_scripts(),
             ClientUpdatePendingFlag::default().view(),
             package_upgrades.view(),
             Latch::default(),

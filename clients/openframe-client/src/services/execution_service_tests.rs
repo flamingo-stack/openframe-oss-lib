@@ -18,7 +18,7 @@ fn req(code: &str) -> ExecutionRequest<'_> {
 
 #[tokio::test]
 async fn maps_successful_execution() {
-    let r = ExecutionService::new()
+    let r = ExecutionService::new(&FeatureFlags::only(&[Feature::ScriptFailureReason]))
         .execute(&req("#!/bin/sh\necho hi\n"), "machine-1")
         .await;
     assert_eq!(r.execution_id, "exec-1");
@@ -34,7 +34,9 @@ async fn maps_successful_execution() {
 async fn maps_timeout() {
     let mut r = req("#!/bin/sh\nsleep 5\n");
     r.timeout_secs = 1;
-    let r = ExecutionService::new().execute(&r, "m").await;
+    let r = ExecutionService::new(&FeatureFlags::only(&[Feature::ScriptFailureReason]))
+        .execute(&r, "m")
+        .await;
     assert_eq!(r.exit_code, 98);
     assert!(r.timed_out);
     assert_eq!(r.failure_reason, Some(FailureReason::AgentTimedOut));
@@ -42,7 +44,7 @@ async fn maps_timeout() {
 
 #[tokio::test]
 async fn maps_spawn_failure_to_error() {
-    let r = ExecutionService::new()
+    let r = ExecutionService::new(&FeatureFlags::only(&[Feature::ScriptFailureReason]))
         .execute(&req("#!/nonexistent/ofcmd-bad\necho hi\n"), "m")
         .await;
     assert_eq!(r.exit_code, 85);
@@ -55,7 +57,9 @@ async fn maps_spawn_failure_to_error() {
 async fn a_script_own_exit_code_is_not_a_failure_reason() {
     for code in [1, 85, 98] {
         let script = format!("#!/bin/sh\necho boom >&2\nexit {code}\n");
-        let r = ExecutionService::new().execute(&req(&script), "m").await;
+        let r = ExecutionService::new(&FeatureFlags::only(&[Feature::ScriptFailureReason]))
+            .execute(&req(&script), "m")
+            .await;
         assert_eq!(r.exit_code, code);
         assert_eq!(r.stderr, "boom\n");
         assert!(!r.timed_out, "exit {code}");
@@ -66,7 +70,7 @@ async fn a_script_own_exit_code_is_not_a_failure_reason() {
 
 #[tokio::test]
 async fn a_script_counts_as_running_until_it_finishes() {
-    let service = ExecutionService::new();
+    let service = ExecutionService::new(&FeatureFlags::only(&[Feature::ScriptFailureReason]));
     let running = service.running_scripts();
     assert!(!running.any());
 
@@ -123,4 +127,29 @@ fn each_agent_failure_goes_out_as_its_reason() {
             "{agent_failure:?} timed_out={timed_out}"
         );
     }
+}
+
+#[tokio::test]
+async fn with_the_flag_off_a_result_has_the_shape_it_had_before_failure_reasons() {
+    let off = ExecutionService::new(&FeatureFlags::default());
+
+    let mut slow = req("#!/bin/sh\nsleep 5\n");
+    slow.timeout_secs = 1;
+    let timed_out = off.execute(&slow, "m").await;
+    assert!(timed_out.timed_out);
+    assert_eq!(timed_out.failure_reason, None);
+    assert!(timed_out.error.is_none());
+
+    let launch = off
+        .execute(&req("#!/nonexistent/ofcmd-bad\necho hi\n"), "m")
+        .await;
+    assert_eq!(launch.exit_code, 85);
+    assert_eq!(launch.failure_reason, None);
+    assert_eq!(launch.error.as_deref(), Some(launch.stderr.as_str()));
+
+    let own_85 = off
+        .execute(&req("#!/bin/sh\necho boom >&2\nexit 85\n"), "m")
+        .await;
+    assert_eq!(own_85.failure_reason, None);
+    assert_eq!(own_85.error.as_deref(), Some("boom\n"));
 }
