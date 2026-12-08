@@ -23,7 +23,6 @@
         <dependency>
             <groupId>io.nats</groupId>
             <artifactId>jnats</artifactId>
-            <version>${jnats.version}</version>
         </dependency>
         <dependency>
             <groupId>org.jspecify</groupId>
