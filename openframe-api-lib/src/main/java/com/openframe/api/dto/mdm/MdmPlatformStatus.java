@@ -13,7 +13,7 @@ import java.time.Instant;
 @AllArgsConstructor
 public class MdmPlatformStatus {
 
-    private String platform;
+    private MdmPlatform platform;
     private boolean connected;
     private Instant expiresAt;
     private int enrolledDevices;

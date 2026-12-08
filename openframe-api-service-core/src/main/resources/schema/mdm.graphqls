@@ -145,8 +145,6 @@ extend input DeviceFilterInput {
 }
 
 enum MdmPlatform {
-    APPLE
-    ANDROID
     WINDOWS
 }
 

@@ -26,6 +26,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 
+import java.util.List;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 class MdmSchemaTest {
@@ -178,17 +180,16 @@ class MdmSchemaTest {
         assertThat(type).isInstanceOf(GraphQLList.class);
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"APPLE", "ANDROID", "WINDOWS"})
-    void mdmPlatform_coversWindows(String value) {
+    @Test
+    void mdmPlatform_windowsOnly() {
         // setup
         GraphQLEnumType platform = schema.getTypeAs("MdmPlatform");
 
         // execution
-        GraphQLEnumValueDefinition definition = platform.getValue(value);
+        List<String> values = platform.getValues().stream().map(GraphQLEnumValueDefinition::getName).toList();
 
         // verifications
-        assertThat(definition).isNotNull();
+        assertThat(values).containsExactly("WINDOWS");
     }
 
     @ParameterizedTest
