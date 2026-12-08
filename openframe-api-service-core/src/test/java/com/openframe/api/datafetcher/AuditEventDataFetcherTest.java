@@ -2,6 +2,7 @@ package com.openframe.api.datafetcher;
 
 import com.openframe.api.dto.audit.AuditEventFilterCriteria;
 import com.openframe.api.dto.audit.AuditEventFilterInput;
+import com.openframe.api.dto.shared.SortDirection;
 import com.openframe.api.mapper.GraphQLAuditEventMapper;
 import com.openframe.api.service.AuditEventQueryService;
 import com.openframe.audit.AuditCall;
@@ -125,7 +126,7 @@ class AuditEventDataFetcherTest {
 
     private void list(AuditEventFilterCriteria criteria, String after) {
         when(mapper.toFilterCriteria(FILTER, null)).thenReturn(criteria);
-        dataFetcher.auditEvents(FILTER, null, 20, after);
+        dataFetcher.auditEvents(FILTER, null, SortDirection.DESC, 20, after);
     }
 
     private AuditCall storedCall() {
