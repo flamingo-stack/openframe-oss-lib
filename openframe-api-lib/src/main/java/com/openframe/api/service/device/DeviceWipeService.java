@@ -54,8 +54,7 @@ public class DeviceWipeService {
         if (!isNameOf(machine, confirmation.strip())) {
             throw new BadRequestException("The confirmation does not match the device's name");
         }
-        long hostId = fleetHostIds.findFleetHostId(machineId)
-                .orElseThrow(() -> new BadRequestException("The device is not connected to Fleet"));
+        long hostId = fleetHostIds.fleetHostId(machineId);
         FleetMdmClient fleet = fleetMdmClientProvider.client();
 
         DeviceWipe wipe = pendingWipe(requestedBy);

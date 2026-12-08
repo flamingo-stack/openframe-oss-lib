@@ -172,7 +172,7 @@ class DeviceWipeServiceTest {
     void wipeWindowsDevice_deviceWithoutFleetConnection_refusedWithoutCallingFleet() {
         // setup
         when(deviceService.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(windowsMachine(DeviceStatus.MANAGED)));
-        when(fleetHostIds.findFleetHostId(MACHINE_ID)).thenReturn(Optional.empty());
+        when(fleetHostIds.fleetHostId(MACHINE_ID)).thenThrow(new BadRequestException("The device is not connected to Fleet"));
 
         // execution / verifications
         assertThatThrownBy(() -> service.wipeWindowsDevice(MACHINE_ID, HOSTNAME, USER_ID))
@@ -304,7 +304,7 @@ class DeviceWipeServiceTest {
     private void givenDeviceOnHost(Machine machine) {
         stored = machine;
         when(deviceService.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(machine));
-        when(fleetHostIds.findFleetHostId(MACHINE_ID)).thenReturn(Optional.of(HOST_ID));
+        when(fleetHostIds.fleetHostId(MACHINE_ID)).thenReturn(HOST_ID);
     }
 
     private static Machine windowsMachine(DeviceStatus status) {
