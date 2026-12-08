@@ -262,7 +262,7 @@ class AuditEventWriterTest {
                 .build()), JOB_CONTEXT, true);
 
         assertThat(mappedEntry().getTargetName()).isEqualTo("Printer offline");
-        verifyNoInteractions(targetRepository);
+        verify(targetRepository, never()).load(List.of(TICKET_TARGET), "ticket-1");
     }
 
     @Test
@@ -303,26 +303,32 @@ class AuditEventWriterTest {
     }
 
     @Test
-    void write_deviceWithItsCustomerGiven_readsNoDevice() {
+    void write_deviceWithItsCustomerGiven_keepsTheGivenCustomer() {
         mapsToAnEvent();
+        Machine device = machine();
+        device.setOrganizationId("org-9");
+        when(targetRepository.load(List.of(DEVICE_TARGET), MACHINE_ID))
+                .thenReturn(Optional.of(new LoadedTarget(DEVICE_TARGET, device, null)));
 
         writer(targetsOf(DEVICE_TARGET)).write(
                 List.of(scriptRunOnTheDevice().toBuilder().organizationId("org-1").build()), JOB_CONTEXT, false);
 
         assertThat(mappedEntry().getOrganizationId()).isEqualTo("org-1");
-        verifyNoInteractions(targetRepository);
     }
 
     @Test
-    void write_deviceIsTheTarget_readsNoDeviceForItsCustomer() {
-        mapsToAnEvent();
+    void write_deviceIsTheTarget_readsTheDeviceOnceForItsName() {
+        AuditEvent event = mapsToAnEvent();
+        when(targetRepository.load(List.of(DEVICE_TARGET), MACHINE_ID))
+                .thenReturn(Optional.of(new LoadedTarget(DEVICE_TARGET, machine(), null)));
 
         writer(targetsOf(DEVICE_TARGET)).write(List.of(entry(AuditAction.DEVICE_REGISTER).toBuilder()
                 .targetId(MACHINE_ID)
                 .deviceId(MACHINE_ID)
                 .build()), JOB_CONTEXT, false);
 
-        verifyNoInteractions(targetRepository);
+        assertThat(event.getDeviceName()).isEqualTo("LAPTOP-7F3A");
+        verify(targetRepository).load(List.of(DEVICE_TARGET), MACHINE_ID);
     }
 
     @Test
