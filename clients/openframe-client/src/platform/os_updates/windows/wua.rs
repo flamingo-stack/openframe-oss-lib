@@ -13,20 +13,21 @@ use windows::Win32::System::UpdateAgent::{
     iiRequiresExclusiveHandling, orcSucceeded, AutomaticUpdates, IAutomaticUpdates2,
     ICategoryCollection, IStringCollection, ISystemInformation, IUpdate, IUpdate2, IUpdate3,
     IUpdateHistoryEntry, IUpdateSearcher, IUpdateService2, IUpdateServiceManager2, IUpdateSession,
-    SystemInformation, UpdateServiceManager, UpdateSession,
+    SystemInformation, UpdateServiceManager, UpdateSession, WU_E_UNEXPECTED,
 };
 use windows::Win32::System::Variant::{VARIANT, VT_DATE};
 
+use super::history_walk::walk_history;
 use super::model::{
     ApplicableSet, HistoryEntry, HistoryOperation, HistoryResult, HistoryWindow, ReadError,
     Reading, RebootBehavior, ScanDates, UpdateCategory, UpdateService, UpdateType, WindowsUpdate,
-    DEFENDER_DEFINITIONS_KB,
+    DEFENDER_DEFINITIONS_KB, HISTORY_WINDOW,
 };
 use crate::utils::in_progress::InProgress;
 
 const APPLICABLE_CRITERIA: &str = "IsInstalled=0 and IsHidden=0";
 const OLE_EPOCH_UNIX_MILLIS: i64 = -2_209_161_600_000;
-const HISTORY_SCAN_LIMIT: i32 = 500;
+const HISTORY_SCAN_LIMIT: i32 = 5_000;
 const HISTORY_KEEP_LIMIT: usize = 200;
 const TIMEOUT: Duration = Duration::from_secs(120);
 
@@ -143,7 +144,10 @@ fn read_in_apartment() -> WuaReadings {
     let history = searcher
         .as_ref()
         .map_err(Clone::clone)
-        .and_then(|searcher| unsafe { history(searcher) }.map_err(ReadError::com("QueryHistory")));
+        .and_then(|searcher| {
+            unsafe { history(searcher, Utc::now() - HISTORY_WINDOW) }
+                .map_err(ReadError::com("QueryHistory"))
+        });
     WuaReadings {
         applicable,
         last_scan: unsafe { last_scan() }.map_err(ReadError::com("AutomaticUpdates")),
@@ -226,33 +230,48 @@ unsafe fn categories(collection: &ICategoryCollection) -> ComResult<Vec<UpdateCa
         .collect()
 }
 
-unsafe fn history(searcher: &IUpdateSearcher) -> ComResult<HistoryWindow> {
+/// Back to `oldest`, newest first; Defender definitions and blank entries are counted, not kept.
+unsafe fn history(searcher: &IUpdateSearcher, oldest: DateTime<Utc>) -> ComResult<HistoryWindow> {
     let total_count = searcher.GetTotalHistoryCount()?;
     let mut window = HistoryWindow {
         total_count,
         scanned: 0,
         dropped_definition_updates: 0,
+        unreadable_entries: 0,
         entries: Vec::new(),
     };
-    let requested = total_count.min(HISTORY_SCAN_LIMIT);
-    if requested <= 0 {
-        return Ok(window);
-    }
-    let entries = searcher.QueryHistory(0, requested)?;
-    for index in 0..entries.Count()? {
-        let entry = entries.get_Item(index)?;
-        window.scanned += 1;
-        let title = entry.Title()?.to_string();
-        if title.contains(DEFENDER_DEFINITIONS_KB) {
-            window.dropped_definition_updates += 1;
-            continue;
-        }
-        if window.entries.len() >= HISTORY_KEEP_LIMIT {
-            break;
-        }
-        window.entries.extend(history_entry(&entry, title)?);
-    }
+    walk_history(
+        total_count,
+        HISTORY_SCAN_LIMIT,
+        oldest,
+        |start, count| history_page(searcher, start, count),
+        |entry| entry.Date().ok().and_then(ole_date),
+        |entry| {
+            window.scanned += 1;
+            let title = entry.Title()?.to_string();
+            if title.contains(DEFENDER_DEFINITIONS_KB) {
+                window.dropped_definition_updates += 1;
+                return Ok(true);
+            }
+            match history_entry(&entry, title)? {
+                Some(entry) => window.entries.push(entry),
+                None => window.unreadable_entries += 1,
+            }
+            Ok(window.entries.len() < HISTORY_KEEP_LIMIT)
+        },
+    )?;
     Ok(window)
+}
+
+unsafe fn history_page(
+    searcher: &IUpdateSearcher,
+    start: i32,
+    count: i32,
+) -> ComResult<Vec<IUpdateHistoryEntry>> {
+    let page = searcher.QueryHistory(start, count)?;
+    (0..page.Count()?)
+        .map(|index| page.get_Item(index))
+        .collect()
 }
 
 /// `None` for a blank entry: Windows counts some with no date, title or update, whose operation
@@ -261,8 +280,10 @@ unsafe fn history_entry(
     entry: &IUpdateHistoryEntry,
     title: String,
 ) -> ComResult<Option<HistoryEntry>> {
-    let Ok(operation) = entry.Operation() else {
-        return Ok(None);
+    let operation = match entry.Operation() {
+        Ok(operation) => operation,
+        Err(error) if error.code() == WU_E_UNEXPECTED => return Ok(None),
+        Err(error) => return Err(error),
     };
     let identity = entry.UpdateIdentity()?;
     Ok(Some(HistoryEntry {
