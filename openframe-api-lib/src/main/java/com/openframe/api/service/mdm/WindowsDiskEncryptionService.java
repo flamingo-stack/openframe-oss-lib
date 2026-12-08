@@ -1,6 +1,5 @@
 package com.openframe.api.service.mdm;
 
-import com.openframe.api.dto.mdm.DiskEncryptionOrganization;
 import com.openframe.api.dto.mdm.WindowsDiskEncryption;
 import com.openframe.api.service.rmm.fleet.FleetHostIds;
 import com.openframe.api.service.rmm.fleet.FleetMdmClientProvider;
@@ -10,7 +9,6 @@ import com.openframe.core.exception.ConflictException;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.mdm.WindowsDiskEncryptionSettings;
 import com.openframe.data.document.organization.Organization;
-import com.openframe.data.document.organization.OrganizationStatus;
 import com.openframe.data.document.rmm.script.OsType;
 import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.device.model.MachineOrganizationView;
@@ -32,7 +30,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -175,21 +172,10 @@ public class WindowsDiskEncryptionService {
         return applied;
     }
 
-    private WindowsDiskEncryption view(WindowsDiskEncryptionSettings settings) {
-        Set<String> required = Set.copyOf(settings.getOrganizationIds());
-        List<DiskEncryptionOrganization> organizations = organizationRepository
-                .findByStatusNot(OrganizationStatus.DELETED).stream()
-                .sorted(Comparator.comparing(Organization::getName, Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER)))
-                .map(organization -> DiskEncryptionOrganization.builder()
-                        .organizationId(organization.getOrganizationId())
-                        .required(required.contains(organization.getOrganizationId()))
-                        .build())
-                .toList();
+    private static WindowsDiskEncryption view(WindowsDiskEncryptionSettings settings) {
+        List<String> organizationIds = List.copyOf(settings.getOrganizationIds());
         return WindowsDiskEncryption.builder()
-                .organizationIds(List.copyOf(settings.getOrganizationIds()))
-                .organizations(organizations)
-                .updatedAt(settings.getUpdatedAt())
-                .updatedBy(settings.getUpdatedBy())
+                .organizationIds(organizationIds)
                 .build();
     }
 }

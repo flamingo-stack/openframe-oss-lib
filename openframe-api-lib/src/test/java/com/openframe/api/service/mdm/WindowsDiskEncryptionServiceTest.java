@@ -1,6 +1,5 @@
 package com.openframe.api.service.mdm;
 
-import com.openframe.api.dto.mdm.DiskEncryptionOrganization;
 import com.openframe.api.dto.mdm.WindowsDiskEncryption;
 import com.openframe.api.service.rmm.fleet.FleetHostIds;
 import com.openframe.api.service.rmm.fleet.FleetMdmClientProvider;
@@ -41,7 +40,6 @@ import java.util.stream.LongStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.within;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -105,8 +103,6 @@ class WindowsDiskEncryptionServiceTest {
         assertThat(afterFleet.updatedBy()).isEqualTo(USER_ID);
         assertThat(afterFleet.updatedAt()).isCloseTo(Instant.now(), within(1, ChronoUnit.MINUTES));
         assertThat(result.getOrganizationIds()).containsExactly(NORTHWIND, HARBOR);
-        assertThat(result.getUpdatedBy()).isEqualTo(USER_ID);
-        assertThat(result.getEncrypted()).isNull();
     }
 
     @Test
@@ -399,53 +395,28 @@ class WindowsDiskEncryptionServiceTest {
     }
 
     @Test
-    void getWindowsDiskEncryption_savedSettings_listsEveryOrganizationByNameWithItsRequirement() {
+    void getWindowsDiskEncryption_savedSettings_returnsTheRequiredOrganizations() {
         // setup
-        Instant updatedAt = Instant.parse("2026-12-01T09:00:00Z");
-        WindowsDiskEncryptionSettings settings = settings(NORTHWIND);
-        settings.setUpdatedAt(updatedAt);
-        settings.setUpdatedBy(USER_ID);
-        when(settingsRepository.findFirstBy()).thenReturn(Optional.of(settings));
-        when(organizationRepository.findByStatusNot(OrganizationStatus.DELETED)).thenReturn(List.of(
-                organization(NORTHWIND, "Northwind Logistics"), organization(ACME, "acme"),
-                organization(HARBOR, "Harbor Logistics")));
+        when(settingsRepository.findFirstBy()).thenReturn(Optional.of(settings(NORTHWIND, HARBOR)));
 
         // execution
         WindowsDiskEncryption result = service.getWindowsDiskEncryption();
 
         // verifications
-        assertThat(result.getOrganizationIds()).containsExactly(NORTHWIND);
-        assertThat(result.getOrganizations())
-                .extracting(DiskEncryptionOrganization::getOrganizationId, DiskEncryptionOrganization::isRequired)
-                .containsExactly(
-                        tuple(ACME, false),
-                        tuple(HARBOR, false),
-                        tuple(NORTHWIND, true));
-        assertThat(result.getOrganizations()).allSatisfy(organization -> {
-            assertThat(organization.getDevicesInMdm()).isNull();
-            assertThat(organization.getEncryptedDevices()).isNull();
-        });
-        assertThat(result.getUpdatedAt()).isEqualTo(updatedAt);
-        assertThat(result.getUpdatedBy()).isEqualTo(USER_ID);
-        assertThat(result.getEncrypted()).isNull();
-        assertThat(result.getFailed()).isNull();
+        assertThat(result.getOrganizationIds()).containsExactly(NORTHWIND, HARBOR);
+        verifyNoInteractions(organizationRepository);
     }
 
     @Test
     void getWindowsDiskEncryption_neverSaved_noOrganizationRequired() {
         // setup
         when(settingsRepository.findFirstBy()).thenReturn(Optional.empty());
-        when(organizationRepository.findByStatusNot(OrganizationStatus.DELETED))
-                .thenReturn(List.of(organization(NORTHWIND, "Northwind Logistics")));
 
         // execution
         WindowsDiskEncryption result = service.getWindowsDiskEncryption();
 
         // verifications
         assertThat(result.getOrganizationIds()).isEmpty();
-        assertThat(result.getOrganizations()).singleElement()
-                .satisfies(organization -> assertThat(organization.isRequired()).isFalse());
-        assertThat(result.getUpdatedAt()).isNull();
     }
 
     private void givenOrganizations(Organization... organizations) {
@@ -472,7 +443,6 @@ class WindowsDiskEncryptionServiceTest {
 
     private void givenSaveReturnsItsArgument() {
         givenSaves();
-        when(organizationRepository.findByStatusNot(OrganizationStatus.DELETED)).thenReturn(List.of());
     }
 
     private void givenSaves() {

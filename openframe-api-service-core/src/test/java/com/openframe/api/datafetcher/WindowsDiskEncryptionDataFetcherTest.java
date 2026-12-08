@@ -3,12 +3,12 @@ package com.openframe.api.datafetcher;
 import com.netflix.graphql.dgs.DgsDataFetchingEnvironment;
 import com.openframe.api.datafetcher.mdm.WindowsDiskEncryptionDataFetcher;
 import com.openframe.api.dataloader.OrganizationDataLoader;
-import com.openframe.api.dto.mdm.DiskEncryptionOrganization;
 import com.openframe.api.dto.mdm.UpdateWindowsDiskEncryptionInput;
 import com.openframe.api.dto.mdm.WindowsDiskEncryption;
 import com.openframe.api.service.mdm.WindowsDiskEncryptionService;
 import com.openframe.core.exception.UnauthorizedException;
 import com.openframe.data.document.organization.Organization;
+import com.openframe.data.document.organization.OrganizationStatus;
 import com.openframe.security.authentication.ActorType;
 import com.openframe.security.authentication.AuthPrincipal;
 import org.dataloader.DataLoader;
@@ -18,6 +18,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
@@ -77,15 +78,21 @@ class WindowsDiskEncryptionDataFetcherTest {
     }
 
     @Test
-    void organization_loadsTheOrganizationOfTheRow() {
+    void organizations_loadsTheRequiredOrganizationsAndLeavesOutDeletedAndMissingOnes() {
         // setup
-        Organization organization = new Organization();
-        CompletableFuture<Organization> loaded = CompletableFuture.completedFuture(organization);
-        when(dfe.getSource()).thenReturn(DiskEncryptionOrganization.builder().organizationId(ORGANIZATION_ID).build());
+        Organization kept = new Organization();
+        Organization deleted = new Organization();
+        deleted.setStatus(OrganizationStatus.DELETED);
+        List<String> organizationIds = List.of(ORGANIZATION_ID, "org-deleted", "org-missing");
+        when(dfe.getSource()).thenReturn(WindowsDiskEncryption.builder().organizationIds(organizationIds).build());
         when(dfe.<String, Organization>getDataLoader(OrganizationDataLoader.NAME)).thenReturn(organizationLoader);
-        when(organizationLoader.load(ORGANIZATION_ID)).thenReturn(loaded);
+        when(organizationLoader.loadMany(organizationIds))
+                .thenReturn(CompletableFuture.completedFuture(Arrays.asList(kept, deleted, null)));
 
-        // execution / verifications
-        assertThat(dataFetcher.organization(dfe)).isSameAs(loaded);
+        // execution
+        List<Organization> organizations = dataFetcher.organizations(dfe).join();
+
+        // verifications
+        assertThat(organizations).containsExactly(kept);
     }
 }

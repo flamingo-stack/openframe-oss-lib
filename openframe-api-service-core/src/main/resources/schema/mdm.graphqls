@@ -23,7 +23,7 @@ extend type Query {
     mdmCustomCommands(platform: MdmPlatform): [MdmCustomCommand!]!
 
     """The built-in Disk encryption profile: which organizations' PCs in MDM must encrypt their system drive with
-    BitLocker, and how far they are. Its PCs will be machines filtered by diskEncryptionStates; that filter is not
+    BitLocker. Its PCs will be machines filtered by diskEncryptionStates; that filter is not
     available yet."""
     windowsDiskEncryption: WindowsDiskEncryption!
 
@@ -352,28 +352,8 @@ enum MdmScope {
 type WindowsDiskEncryption {
     """The organizations whose PCs in MDM must encrypt."""
     organizationIds: [String!]!
-    """Every organization of the workspace, whether it must encrypt or not, sorted by name."""
-    organizations: [DiskEncryptionOrganization!]!
-    """PC counts of the organizations that must encrypt, by DiskEncryptionState. Null until OpenFrame reads the PCs'
-    encryption states."""
-    encrypted: Int
-    encrypting: Int
-    verifying: Int
-    pending: Int
-    failed: Int
-    updatedAt: Instant
-    """The id of the user who last saved the organizations."""
-    updatedBy: String
-}
-
-type DiskEncryptionOrganization {
-    organizationId: String!
-    organization: Organization
-    required: Boolean!
-    """Its PCs in MDM. Null until OpenFrame reads the PCs' MDM states."""
-    devicesInMdm: Int
-    """Its PCs whose state is ENCRYPTED. Null until OpenFrame reads the PCs' encryption states."""
-    encryptedDevices: Int
+    """The same organizations, for their names; a deleted one is left out."""
+    organizations: [Organization!]!
 }
 
 """Rejected when an id is not an organization of the workspace."""

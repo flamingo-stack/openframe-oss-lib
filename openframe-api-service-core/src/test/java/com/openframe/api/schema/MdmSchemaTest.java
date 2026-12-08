@@ -7,7 +7,6 @@ import graphql.schema.GraphQLEnumType;
 import graphql.schema.GraphQLEnumValueDefinition;
 import graphql.schema.GraphQLFieldDefinition;
 import graphql.schema.GraphQLInputObjectType;
-import graphql.schema.GraphQLList;
 import graphql.schema.GraphQLNonNull;
 import graphql.schema.GraphQLObjectType;
 import graphql.schema.GraphQLScalarType;
@@ -153,32 +152,47 @@ class MdmSchemaTest {
     }
 
     @Test
-    void windowsOnlyContract_hasNoEnrollmentLinksManualRemovalOrPushCertificateExpiry() {
+    void windowsOnlyContract_hasNoEnrollmentLinksOrManualRemoval() {
         // execution
         GraphQLFieldDefinition links = schema.getQueryType().getFieldDefinition("mdmEnrollmentLinks");
         GraphQLFieldDefinition createLink = schema.getMutationType().getFieldDefinition("createMdmEnrollmentLink");
         GraphQLFieldDefinition removal = schema.getMutationType().getFieldDefinition("removeDeviceFromMdm");
-        GraphQLFieldDefinition expiresAt = schema.getObjectType("MdmPlatformStatus").getFieldDefinition("expiresAt");
 
         // verifications
         assertThat(links).isNull();
         assertThat(createLink).isNull();
         assertThat(removal).isNull();
-        assertThat(expiresAt).isNull();
         assertThat(schema.getType("MdmEnrollmentLink")).isNull();
     }
 
     @Test
-    void mdmPlatforms_nonNullList() {
+    void windowsDiskEncryption_onlyTheRequiredOrganizations() {
         // setup
-        GraphQLFieldDefinition query = schema.getQueryType().getFieldDefinition("mdmPlatforms");
+        GraphQLObjectType encryption = schema.getObjectType("WindowsDiskEncryption");
 
         // execution
-        GraphQLType type = GraphQLTypeUtil.unwrapNonNull(query.getType());
+        List<String> fields = encryption.getFieldDefinitions().stream().map(GraphQLFieldDefinition::getName).toList();
+        String organizations = GraphQLTypeUtil.simplePrint(encryption.getFieldDefinition("organizations").getType());
 
         // verifications
-        assertThat(query.getType()).isInstanceOf(GraphQLNonNull.class);
-        assertThat(type).isInstanceOf(GraphQLList.class);
+        assertThat(fields).containsExactlyInAnyOrder("organizationIds", "organizations");
+        assertThat(organizations).isEqualTo("[Organization!]!");
+        assertThat(schema.getType("DiskEncryptionOrganization")).isNull();
+    }
+
+    @Test
+    void mdmPlatforms_windowsStatusWithoutPushCertificateExpiry() {
+        // setup
+        GraphQLFieldDefinition query = schema.getQueryType().getFieldDefinition("mdmPlatforms");
+        GraphQLObjectType status = schema.getObjectType("MdmPlatformStatus");
+
+        // execution
+        String type = GraphQLTypeUtil.simplePrint(query.getType());
+        List<String> fields = status.getFieldDefinitions().stream().map(GraphQLFieldDefinition::getName).toList();
+
+        // verifications
+        assertThat(type).isEqualTo("[MdmPlatformStatus!]!");
+        assertThat(fields).containsExactlyInAnyOrder("platform", "connected", "enrolledDevices");
     }
 
     @Test

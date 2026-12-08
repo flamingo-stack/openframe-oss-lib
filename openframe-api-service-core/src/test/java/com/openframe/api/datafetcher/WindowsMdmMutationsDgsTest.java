@@ -146,23 +146,20 @@ class WindowsMdmMutationsDgsTest {
     }
 
     @Test
-    void updateWindowsDiskEncryption_technician_passesTheOrganizationsAndReturnsNullCounts() {
+    void updateWindowsDiskEncryption_technician_passesTheOrganizationsAndReturnsThem() {
         // setup
         signIn("ADMIN");
         when(windowsDiskEncryptionService.updateWindowsDiskEncryption(List.of("org-1", "org-2"), USER_ID))
-                .thenReturn(WindowsDiskEncryption.builder().organizationIds(List.of("org-1", "org-2"))
-                        .organizations(List.of()).build());
+                .thenReturn(WindowsDiskEncryption.builder().organizationIds(List.of("org-1", "org-2")).build());
 
         // execution
         Map<String, Object> saved = queryExecutor.executeAndExtractJsonPath("""
                 mutation { updateWindowsDiskEncryption(input: { organizationIds: ["org-1", "org-2"] }) {
-                    organizationIds encrypted organizations { organizationId }
+                    organizationIds
                 } }""", "data.updateWindowsDiskEncryption");
 
         // verifications
-        assertThat(saved).containsEntry("organizationIds", List.of("org-1", "org-2"))
-                .containsEntry("encrypted", null)
-                .containsEntry("organizations", List.of());
+        assertThat(saved).containsEntry("organizationIds", List.of("org-1", "org-2"));
         verify(windowsDiskEncryptionService).updateWindowsDiskEncryption(List.of("org-1", "org-2"), USER_ID);
     }
 
