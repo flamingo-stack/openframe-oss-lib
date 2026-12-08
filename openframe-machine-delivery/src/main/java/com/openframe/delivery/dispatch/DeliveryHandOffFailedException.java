@@ -11,7 +11,7 @@ public class DeliveryHandOffFailedException extends RuntimeException {
     private final List<String> machineIds;
 
     public DeliveryHandOffFailedException(List<String> machineIds, Throwable cause) {
-        super("Delivery hand-off failed, commands that did not leave: " + machineIds.size(), cause);
+        super("Delivery hand-off failed: some commands did not leave", cause);
         this.machineIds = machineIds;
     }
 }

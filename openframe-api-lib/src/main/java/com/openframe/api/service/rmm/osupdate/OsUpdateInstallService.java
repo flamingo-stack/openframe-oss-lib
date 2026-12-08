@@ -231,9 +231,14 @@ public class OsUpdateInstallService {
             List<OsUpdateInstallRequestDevice> osUpdateInstallRequestDevices, List<String> machineIds) {
         Set<String> askedMachineIds = new HashSet<>(machineIds);
         return osUpdateInstallRequestDevices.stream()
-                .filter(osUpdateInstallRequestDevice ->
-                        askedMachineIds.contains(osUpdateInstallRequestDevice.getMachineId()))
+                .filter(osUpdateInstallRequestDevice -> isOfMachines(osUpdateInstallRequestDevice, askedMachineIds))
                 .toList();
+    }
+
+    private static boolean isOfMachines(OsUpdateInstallRequestDevice osUpdateInstallRequestDevice,
+                                        Set<String> machineIds) {
+        String machineId = osUpdateInstallRequestDevice.getMachineId();
+        return machineIds.contains(machineId);
     }
 
     // WARNING: no delivery event ever comes for a command that did not leave (no route carried it, or the send

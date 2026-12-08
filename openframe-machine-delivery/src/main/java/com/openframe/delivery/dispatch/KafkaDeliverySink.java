@@ -59,8 +59,7 @@ public class KafkaDeliverySink implements DeliverySink {
             if (hasLeft(handOff)) {
                 recordHandedOff(request);
             } else {
-                DeliveryType type = request.getType();
-                metrics.recordDispatchFailed(type);
+                recordNotHandedOff(request, handOff);
                 failedRequests.add(request);
                 failedHandOffs.add(handOff);
             }
@@ -113,6 +112,18 @@ public class KafkaDeliverySink implements DeliverySink {
         DeliveryPayload payload = request.getPayload();
         JsonNode command = objectMapper.valueToTree(payload);
         return new DeliveryDispatchMessage(audience, machineId, command, request.getDueAt());
+    }
+
+    // the exception names only the first failure: every command that did not leave is logged with its own
+    private void recordNotHandedOff(DeliveryRequest<? extends DeliveryPayload> request, CompletableFuture<?> handOff) {
+        DeliveryType type = request.getType();
+        String targetId = request.getTargetId();
+        String machineId = request.getMachineId();
+        Throwable failure = handOff.exceptionNow();
+        String reason = failure.getMessage();
+        metrics.recordDispatchFailed(type);
+        log.warn("Delivery not handed to Kafka: type={} targetId={} machineId={} reason={}",
+                type, targetId, machineId, reason);
     }
 
     private void recordHandedOff(DeliveryRequest<? extends DeliveryPayload> request) {
