@@ -28,6 +28,8 @@ use crate::test_support::NatsServer;
 
 const MACHINE: &str = "it-exec";
 const BOUND: Duration = Duration::from_secs(20);
+
+static ONE_AGENT_AT_A_TIME: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 const SCHEDULE: &str = "sch-1";
 
 /// Keys of the result the backends before `failure_reason` read (`RmmResultMessage` + `ScriptResultMessage`).
@@ -130,6 +132,7 @@ struct Agent {
     store: Arc<ResultStore>,
     flush: Arc<Notify>,
     flags: FeatureFlags,
+    _turn: tokio::sync::MutexGuard<'static, ()>,
 }
 
 impl Agent {
@@ -145,6 +148,7 @@ impl Agent {
 
     /// What `Client::start` brings up before the execution listeners: NATS, the store, the flusher.
     async fn boot(flags: FeatureFlags) -> Option<Self> {
+        let turn = ONE_AGENT_AT_A_TIME.lock().await;
         let server = NatsServer::start()?;
         let dir = tempfile::tempdir().unwrap();
         let directories = DirectoryManager::with_custom_dirs(
@@ -219,6 +223,7 @@ impl Agent {
             store,
             flush,
             flags,
+            _turn: turn,
         })
     }
 
