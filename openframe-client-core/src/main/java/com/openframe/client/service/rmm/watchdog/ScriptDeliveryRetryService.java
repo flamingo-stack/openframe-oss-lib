@@ -139,14 +139,11 @@ public class ScriptDeliveryRetryService {
         if (offlineMachineIds.contains(delivery.machineId())) {
             return failOfflineDelivery(delivery, leaves, now);
         }
-        Optional<RetryState> state = retryStore.get(delivery.executionId(), delivery.machineId());
-        if (state.isEmpty()) {
-            return failUnacknowledgedDelivery(delivery, leaves, now);
-        }
-        if (state.get().retryCount() < retrySize) {
-            return retryDelivery(delivery, state.get());
-        }
-        return failExhaustedDelivery(delivery, leaves, now);
+        return retryStore.get(delivery.executionId(), delivery.machineId())
+                .map(state -> state.retryCount() < retrySize
+                        ? retryDelivery(delivery, state)
+                        : failExhaustedDelivery(delivery, leaves, now))
+                .orElseGet(() -> failUnacknowledgedDelivery(delivery, leaves, now));
     }
 
     private Map<DeliveryKey, List<ScriptExecution>> findStuckQueuedByDelivery(Instant now) {
