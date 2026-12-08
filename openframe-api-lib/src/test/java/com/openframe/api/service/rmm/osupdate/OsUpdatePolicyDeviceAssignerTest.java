@@ -1,0 +1,264 @@
+package com.openframe.api.service.rmm.osupdate;
+
+import com.openframe.api.exception.OsUpdatePolicyConflictException;
+import com.openframe.data.document.rmm.osupdate.DeviceOsState;
+import com.openframe.data.document.rmm.osupdate.OsPlatform;
+import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
+import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
+import com.openframe.data.repository.rmm.osupdate.OsUpdatePolicyRepository;
+import com.openframe.data.service.TenantIdProvider;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.junit.jupiter.MockitoSettings;
+import org.mockito.quality.Strictness;
+import org.springframework.dao.OptimisticLockingFailureException;
+
+import java.util.Collection;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+@MockitoSettings(strictness = Strictness.LENIENT)
+class OsUpdatePolicyDeviceAssignerTest {
+
+    private static final String TENANT_ID = "tenant-1";
+    private static final String LAPTOPS_NAME_THE_DEVICE = "The policy 'Laptops' already names the devices machine-3";
+    private static final String DEVICE_CHANGED_MEANWHILE = "A device changed meanwhile: ask again";
+
+    @Mock private TenantIdProvider tenantIdProvider;
+    @Mock private DeviceOsStateRepository deviceOsStateRepository;
+    @Mock private OsUpdatePolicyRepository osUpdatePolicyRepository;
+    @Mock private OsUpdatePolicyValidator osUpdatePolicyValidator;
+    @InjectMocks private OsUpdatePolicyDeviceAssigner osUpdatePolicyDeviceAssigner;
+
+    private OsUpdatePolicy laptopsPolicy;
+    private OsUpdatePolicy kiosksPolicy;
+    // What the tenant stores: machine-1 of the Kiosks policy, machine-2 of the Laptops policy, machine-3 and
+    // machine-4 of no policy.
+    private List<DeviceOsState> storedDeviceOsStates;
+
+    @BeforeEach
+    void setUp() {
+        laptopsPolicy = OsUpdatePolicy.builder().id("policy-laptops").tenantId(TENANT_ID).name("Laptops").build();
+        kiosksPolicy = OsUpdatePolicy.builder().id("policy-kiosks").tenantId(TENANT_ID).name("Kiosks").build();
+        storedDeviceOsStates = List.of(
+                deviceOsState("machine-1", "policy-kiosks"), deviceOsState("machine-2", "policy-laptops"),
+                deviceOsState("machine-3", null), deviceOsState("machine-4", null));
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        when(osUpdatePolicyRepository.findByTenantIdOrderByCreatedAtAsc(TENANT_ID))
+                .thenReturn(List.of(laptopsPolicy, kiosksPolicy));
+        when(deviceOsStateRepository.findByTenantIdAndMachineIdIn(eq(TENANT_ID), any()))
+                .thenAnswer(invocation -> storedDeviceOsStatesOfMachines(invocation.getArgument(1)));
+    }
+
+    @Test
+    void assignDevices_devicesOfNoPolicy_theirStatesSavedWithThePolicy() {
+        // setup
+        List<DeviceOsState> assignedDeviceOsStates =
+                List.of(storedDeviceOsState("machine-3"), storedDeviceOsState("machine-4"));
+
+        // execution
+        osUpdatePolicyDeviceAssigner.assignDevices("policy-kiosks", List.of("machine-3", "machine-4"));
+
+        // verifications
+        verify(deviceOsStateRepository).saveAll(assignedDeviceOsStates);
+        assertThat(assignedDeviceOsStates)
+                .extracting(DeviceOsState::getOsUpdatePolicyId)
+                .containsExactly("policy-kiosks", "policy-kiosks");
+    }
+
+    @Test
+    void assignDevices_deviceThePolicyNamesAlready_savedWithIt() {
+        // setup
+        DeviceOsState namedDeviceOsState = storedDeviceOsState("machine-1");
+
+        // execution
+        osUpdatePolicyDeviceAssigner.assignDevices("policy-kiosks", List.of("machine-1"));
+
+        // verifications
+        verify(deviceOsStateRepository).saveAll(List.of(namedDeviceOsState));
+        assertThat(namedDeviceOsState.getOsUpdatePolicyId()).isEqualTo("policy-kiosks");
+    }
+
+    @Test
+    void assignDevices_noDevice_nothingReadOrSaved() {
+        // execution
+        osUpdatePolicyDeviceAssigner.assignDevices("policy-kiosks", List.of());
+
+        // verifications
+        verifyNoInteractions(deviceOsStateRepository);
+    }
+
+    @Test
+    void assignDevices_deviceAnotherPolicyTookMeanwhile_conflictNamingThatPolicyAndNoDeviceSaved() {
+        // setup
+        DeviceOsState takenDeviceOsState = storedDeviceOsState("machine-3");
+        takenDeviceOsState.setOsUpdatePolicyId("policy-laptops");
+        doThrow(new OsUpdatePolicyConflictException(LAPTOPS_NAME_THE_DEVICE))
+                .when(osUpdatePolicyValidator)
+                .verifyNoDeviceOfAnotherPolicy(List.of(takenDeviceOsState), List.of(laptopsPolicy));
+        List<String> machineIds = List.of("machine-3", "machine-4");
+
+        // execution, verifications
+        assertThatThrownBy(() -> osUpdatePolicyDeviceAssigner.assignDevices("policy-kiosks", machineIds))
+                .isInstanceOf(OsUpdatePolicyConflictException.class)
+                .hasMessage(LAPTOPS_NAME_THE_DEVICE);
+        verify(deviceOsStateRepository, never()).saveAll(any());
+        assertThat(storedDeviceOsState("machine-4").getOsUpdatePolicyId()).isNull();
+    }
+
+    @Test
+    void assignDevices_deviceOfAPolicyThatIsGoneAgain_conflictAndNoDeviceSaved() {
+        // setup
+        DeviceOsState takenDeviceOsState = storedDeviceOsState("machine-3");
+        takenDeviceOsState.setOsUpdatePolicyId("policy-gone");
+        List<String> machineIds = List.of("machine-3");
+
+        // execution, verifications
+        assertThatThrownBy(() -> osUpdatePolicyDeviceAssigner.assignDevices("policy-kiosks", machineIds))
+                .isInstanceOf(OsUpdatePolicyConflictException.class)
+                .hasMessage("Another policy already names one of the devices");
+        verify(osUpdatePolicyValidator)
+                .verifyNoDeviceOfAnotherPolicy(List.of(takenDeviceOsState), List.of(laptopsPolicy));
+        verify(deviceOsStateRepository, never()).saveAll(any());
+    }
+
+    @Test
+    void assignDevices_deviceChangedBeforeItsSave_conflictThatSaysToAskAgain() {
+        // setup
+        when(deviceOsStateRepository.saveAll(any()))
+                .thenThrow(new OptimisticLockingFailureException("device reported meanwhile"));
+        List<String> machineIds = List.of("machine-3");
+
+        // execution, verifications
+        assertThatThrownBy(() -> osUpdatePolicyDeviceAssigner.assignDevices("policy-kiosks", machineIds))
+                .isInstanceOf(OsUpdatePolicyConflictException.class)
+                .hasMessage(DEVICE_CHANGED_MEANWHILE);
+    }
+
+    @Test
+    void releaseDevices_devicesThePolicyNames_theirStatesSavedWithoutAPolicy() {
+        // setup
+        DeviceOsState namedDeviceOsState = storedDeviceOsState("machine-1");
+
+        // execution
+        osUpdatePolicyDeviceAssigner.releaseDevices("policy-kiosks", List.of("machine-1"));
+
+        // verifications
+        verify(deviceOsStateRepository).saveAll(List.of(namedDeviceOsState));
+        assertThat(namedDeviceOsState.getOsUpdatePolicyId()).isNull();
+    }
+
+    @Test
+    void releaseDevices_deviceAnotherPolicyTookMeanwhile_keepsThatPolicyAndIsNotSaved() {
+        // setup
+        DeviceOsState movedDeviceOsState = storedDeviceOsState("machine-1");
+        movedDeviceOsState.setOsUpdatePolicyId("policy-laptops");
+
+        // execution
+        osUpdatePolicyDeviceAssigner.releaseDevices("policy-kiosks", List.of("machine-1"));
+
+        // verifications
+        verify(deviceOsStateRepository).saveAll(List.of());
+        assertThat(movedDeviceOsState.getOsUpdatePolicyId()).isEqualTo("policy-laptops");
+    }
+
+    @Test
+    void releaseDevices_noDevice_nothingReadOrSaved() {
+        // execution
+        osUpdatePolicyDeviceAssigner.releaseDevices("policy-kiosks", List.of());
+
+        // verifications
+        verifyNoInteractions(deviceOsStateRepository);
+    }
+
+    @Test
+    void releaseDevices_deviceChangedBeforeItsSave_conflictThatSaysToAskAgain() {
+        // setup
+        when(deviceOsStateRepository.saveAll(any()))
+                .thenThrow(new OptimisticLockingFailureException("device reported meanwhile"));
+        List<String> machineIds = List.of("machine-1");
+
+        // execution, verifications
+        assertThatThrownBy(() -> osUpdatePolicyDeviceAssigner.releaseDevices("policy-kiosks", machineIds))
+                .isInstanceOf(OsUpdatePolicyConflictException.class)
+                .hasMessage(DEVICE_CHANGED_MEANWHILE);
+    }
+
+    @Test
+    void replaceDevices_devicesAddedAndRemoved_theAddedGetThePolicyAndTheRemovedLoseIt() {
+        // setup
+        DeviceOsState removedDeviceOsState = storedDeviceOsState("machine-1");
+        List<DeviceOsState> addedDeviceOsStates =
+                List.of(storedDeviceOsState("machine-3"), storedDeviceOsState("machine-4"));
+
+        // execution
+        osUpdatePolicyDeviceAssigner.replaceDevices(
+                "policy-kiosks", List.of("machine-3", "machine-4"), List.of("machine-1"));
+
+        // verifications
+        verify(deviceOsStateRepository).saveAll(addedDeviceOsStates);
+        verify(deviceOsStateRepository).saveAll(List.of(removedDeviceOsState));
+        assertThat(addedDeviceOsStates)
+                .extracting(DeviceOsState::getOsUpdatePolicyId)
+                .containsExactly("policy-kiosks", "policy-kiosks");
+        assertThat(removedDeviceOsState.getOsUpdatePolicyId()).isNull();
+    }
+
+    @Test
+    void replaceDevices_deviceKeptAndDeviceAdded_onlyTheAddedSaved() {
+        // setup
+        DeviceOsState addedDeviceOsState = storedDeviceOsState("machine-3");
+
+        // execution
+        osUpdatePolicyDeviceAssigner.replaceDevices(
+                "policy-kiosks", List.of("machine-1", "machine-3"), List.of("machine-1"));
+
+        // verifications
+        verify(deviceOsStateRepository).findByTenantIdAndMachineIdIn(TENANT_ID, List.of("machine-3"));
+        verify(deviceOsStateRepository).saveAll(List.of(addedDeviceOsState));
+        assertThat(storedDeviceOsState("machine-1").getOsUpdatePolicyId()).isEqualTo("policy-kiosks");
+    }
+
+    @Test
+    void replaceDevices_theDevicesThePolicyNamesAlready_nothingReadOrSaved() {
+        // execution
+        osUpdatePolicyDeviceAssigner.replaceDevices("policy-kiosks", List.of("machine-1"), List.of("machine-1"));
+
+        // verifications
+        verifyNoInteractions(deviceOsStateRepository);
+    }
+
+    private DeviceOsState storedDeviceOsState(String machineId) {
+        return storedDeviceOsStates.stream()
+                .filter(deviceOsState -> machineId.equals(deviceOsState.getMachineId()))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    private List<DeviceOsState> storedDeviceOsStatesOfMachines(Collection<String> machineIds) {
+        return storedDeviceOsStates.stream()
+                .filter(deviceOsState -> machineIds.contains(deviceOsState.getMachineId()))
+                .toList();
+    }
+
+    private static DeviceOsState deviceOsState(String machineId, String osUpdatePolicyId) {
+        return DeviceOsState.builder()
+                .tenantId(TENANT_ID).machineId(machineId).platform(OsPlatform.WINDOWS)
+                .osUpdatePolicyId(osUpdatePolicyId)
+                .build();
+    }
+}

@@ -20,7 +20,7 @@ public class OsUpdatePolicyValidationContext {
     Collection<OsUpdatePolicy> otherOsUpdatePolicies;
     // The devices of machineIds the stored policy does not name yet.
     Collection<String> addedMachineIds;
-    // What the tenant stores for addedMachineIds.
+    // What the tenant stores for addedMachineIds. A state names the policy of its device, if any.
     Collection<Machine> addedMachines;
     Collection<DeviceOsState> addedDeviceOsStates;
 }

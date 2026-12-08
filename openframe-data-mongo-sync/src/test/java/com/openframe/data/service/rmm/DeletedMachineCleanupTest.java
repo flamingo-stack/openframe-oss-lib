@@ -4,7 +4,6 @@ import com.openframe.data.document.audit.AuditAction;
 import com.openframe.data.document.audit.AuditOutcome;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.Machine;
-import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
 import com.openframe.data.document.rmm.schedule.DeviceOnlineDispatchStatus;
 import com.openframe.data.document.rmm.schedule.ScheduleDeviceSelectionMode;
 import com.openframe.data.document.rmm.schedule.ScheduleScript;
@@ -24,7 +23,6 @@ import com.openframe.data.repository.rmm.osupdate.DeviceOsPendingUpdateRepositor
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsUpdateHistoryRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceRepository;
-import com.openframe.data.repository.rmm.osupdate.OsUpdatePolicyRepository;
 import com.openframe.data.repository.rmm.software.DeviceSoftwareRepository;
 import com.openframe.data.service.machine.MachineUpdate;
 import com.openframe.data.service.machine.MachineWriteResult;
@@ -74,7 +72,6 @@ class DeletedMachineCleanupTest {
     @Mock private DeviceOsPendingUpdateRepository deviceOsPendingUpdateRepository;
     @Mock private DeviceOsUpdateHistoryRepository deviceOsUpdateHistoryRepository;
     @Mock private OsUpdateOnDeviceRepository osUpdateOnDeviceRepository;
-    @Mock private OsUpdatePolicyRepository osUpdatePolicyRepository;
 
     @InjectMocks private DeletedMachineCleanup cleanup;
 
@@ -119,7 +116,6 @@ class DeletedMachineCleanupTest {
         verify(deviceOsPendingUpdateRepository).deleteByTenantIdAndMachineId("t-1", "m-1");
         verify(deviceOsUpdateHistoryRepository).deleteByTenantIdAndMachineId("t-1", "m-1");
         verify(osUpdateOnDeviceRepository).deleteByTenantIdAndMachineId("t-1", "m-1");
-        verify(osUpdatePolicyRepository).findByTenantIdAndMachineIdsContaining("t-1", "m-1");
         verifyNoInteractions(machineWriter);
     }
 
@@ -132,8 +128,7 @@ class DeletedMachineCleanupTest {
         verify(scheduleTransaction).runWithoutResult(any());
         verifyNoInteractions(assignedRepository, onlineDeviceDispatchRepository, softwareAssignedRepository,
                 softwareOnlineDispatchRepository, deviceSoftwareRepository, deviceOsStateRepository,
-                deviceOsPendingUpdateRepository, deviceOsUpdateHistoryRepository, osUpdateOnDeviceRepository,
-                osUpdatePolicyRepository);
+                deviceOsPendingUpdateRepository, deviceOsUpdateHistoryRepository, osUpdateOnDeviceRepository);
     }
 
     @Test
@@ -155,7 +150,7 @@ class DeletedMachineCleanupTest {
         verifyNoInteractions(assignedRepository, softwareAssignedRepository, softwareOnlineDispatchRepository,
                 onlineDeviceDispatchRepository, deviceSoftwareRepository, projectionTrigger,
                 deviceOsStateRepository, deviceOsPendingUpdateRepository, deviceOsUpdateHistoryRepository,
-                osUpdateOnDeviceRepository, osUpdatePolicyRepository);
+                osUpdateOnDeviceRepository);
     }
 
     @Test
@@ -309,24 +304,6 @@ class DeletedMachineCleanupTest {
         verify(deviceOsPendingUpdateRepository).deleteByTenantIdAndMachineId("t-1", "m-1");
         verify(deviceOsUpdateHistoryRepository).deleteByTenantIdAndMachineId("t-1", "m-1");
         verify(osUpdateOnDeviceRepository).deleteByTenantIdAndMachineId("t-1", "m-1");
-    }
-
-    @Test
-    void cleanUpDeletedMachine_deviceNamedByPolicies_takenOutOfThemAndAPolicyLeftWithoutDevicesStays() {
-        // setup
-        OsUpdatePolicy ofTwoDevices =
-                OsUpdatePolicy.builder().id("policy-1").machineIds(List.of("m-1", "m-2")).build();
-        OsUpdatePolicy ofThisDevice = OsUpdatePolicy.builder().id("policy-2").machineIds(List.of("m-1")).build();
-        when(osUpdatePolicyRepository.findByTenantIdAndMachineIdsContaining("t-1", "m-1"))
-                .thenReturn(List.of(ofTwoDevices, ofThisDevice));
-
-        // execution
-        cleanup.cleanUpDeletedMachine("t-1", "m-1");
-
-        // verifications
-        verify(osUpdatePolicyRepository).saveAll(List.of(ofTwoDevices, ofThisDevice));
-        assertThat(ofTwoDevices.getMachineIds()).containsExactly("m-2");
-        assertThat(ofThisDevice.getMachineIds()).isEmpty();
     }
 
     @Test
