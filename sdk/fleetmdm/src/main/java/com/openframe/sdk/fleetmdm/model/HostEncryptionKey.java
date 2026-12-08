@@ -3,6 +3,9 @@ package com.openframe.sdk.fleetmdm.model;
 import java.time.Instant;
 import java.util.Objects;
 
+/**
+ * A host's BitLocker recovery key as Fleet returns it. {@link #toString()} hides the key.
+ */
 public record HostEncryptionKey(String key, Instant storedAt) {
 
     public HostEncryptionKey {

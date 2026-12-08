@@ -14,6 +14,10 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * One per tenant: the organizations whose Windows PCs must encrypt. {@code organizationIdsSentToFleet} and
+ * {@code savingUntil} track a save that is still being pushed to Fleet.
+ */
 @Document(collection = "windows_disk_encryption_settings")
 @Data
 @Builder

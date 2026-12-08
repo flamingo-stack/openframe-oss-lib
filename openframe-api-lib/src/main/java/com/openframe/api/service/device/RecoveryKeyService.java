@@ -21,6 +21,10 @@ import java.util.regex.Pattern;
 
 import static com.openframe.data.document.audit.AuditAction.DEVICE_RECOVERY_KEY_VIEW;
 
+/**
+ * Reads a Windows PC's BitLocker recovery key from Fleet when someone asks to see it. OpenFrame stores no key; every
+ * view is audited.
+ */
 @Slf4j
 @Service
 @Validated

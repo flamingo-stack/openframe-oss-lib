@@ -28,6 +28,10 @@ import static com.openframe.api.service.device.FleetDeviceActions.isRefusal;
 import static com.openframe.data.document.audit.AuditAction.DEVICE_LOCK;
 import static org.apache.commons.lang3.StringUtils.isBlank;
 
+/**
+ * Locks a managed Windows PC through Fleet. The lock state lives on {@code Machine.lock}: this service starts it as
+ * {@code LOCK_PENDING} and takes it back when Fleet refuses; Fleet's results finish it through {@code DeviceLockRecorder}.
+ */
 @Slf4j
 @Service
 @Validated
