@@ -287,6 +287,10 @@ function HeaderCell({ header, sort, onSortChange, leading }: HeaderCellProps) {
       extraSections={filter.sections}
       placement={filter.placement}
       pending={filter.pending}
+      loadOnOpen={filter.loadOnOpen}
+      loading={filter.loading}
+      onOpenChange={filter.onOpenChange}
+      search={filter.search}
       label={resolveHeaderLabel(header)}
       align={align}
     />

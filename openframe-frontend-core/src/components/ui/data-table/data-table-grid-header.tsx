@@ -230,6 +230,10 @@ function GridHeaderCell({ column, header, sort, onSortChange, loading, leading }
             extraSections={filter.sections}
             placement={filter.placement}
             pending={filter.pending}
+            loadOnOpen={filter.loadOnOpen}
+            loading={filter.loading}
+            onOpenChange={filter.onOpenChange}
+            search={filter.search}
             label={label}
             align={column.align}
           />
