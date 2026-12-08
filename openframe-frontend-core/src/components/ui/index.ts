@@ -42,6 +42,7 @@ export * from './alert-dialog';
 export * from './aspect-ratio';
 export * from './dialog';
 export * from './image-gallery-modal';
+export type { ImageGallerySlot } from './gallery-image';
 export * from './modal';
 export * from './modal-v2';
 export * from './modal-guarded-close';

@@ -7,34 +7,53 @@
  *
  * One module store, read through `useSyncExternalStore` and keyed by attachment id:
  *   - A call in flight is shared: the same image shown twice, or a thread that remounts, asks once.
- *   - A resolved address is handed out for `OPENFRAME_ATTACHMENT_PREVIEW_TTL_MS`, under the 15 minutes the backend's
- *     links live. A thread still showing it keeps it (its picture is loaded); the first thread to mount after that,
- *     once every one showing it let go, asks again.
- *   - A rejection is `failed` (the image is drawn as a file) until every thread showing it lets go; the next mount
- *     asks again.
- *   - A resolved picture that does not load is asked for again, once (`retryOpenFrameAttachmentPreview`). A second
- *     failure, or the same address again, is `failed`.
+ *   - A resolved address is fresh for `OPENFRAME_ATTACHMENT_PREVIEW_TTL_MS`, under the 15 minutes the backend's links
+ *     live, measured on the wall clock: timers stop while a laptop sleeps, the link's life does not. A thread still
+ *     showing a stale one keeps it (its thumbnail is loaded); the first thread to mount after every one showing it let
+ *     go asks again.
+ *   - A stale address is never handed to the lightbox. Opening the image in it, or stepping to it
+ *     (`viewOpenFrameAttachmentPreview`), asks again first: the lightbox draws its box and the thumbnails keep the
+ *     address they drew until the answer (`renewal: 'asking'`). A rejection leaves the thumbnails as they are
+ *     (`renewal: 'failed'`); the next view asks again. An entry asking again is kept while every thread lets go of
+ *     it, as a pending one is, so its answer is not lost.
+ *   - A picture that does not load at a stale address (a thumbnail that loads late, a second thread joining) is asked
+ *     for again, each time (`retryOpenFrameAttachmentPreview`). One that does not load at a fresh address is asked for
+ *     once per address asked for at a stale one; a second failure, the same address again or a rejection is `failed`
+ *     (the image is drawn as a file).
+ *   - A rejection of the first ask is `failed` until every thread showing it lets go; the next mount asks again.
+ *   - Nothing is asked on a timer: every ask follows a mount, a view or a picture that did not load.
  */
 
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { OpenFrameMessageAttachment } from '../../../chat-protocol/attachment-profiles';
 
-/** How long a resolved address is handed to a thread that mounts, in ms. */
+/**
+ * How long a resolved address stays fresh, in ms: reused by a thread that mounts while nothing shows it, and drawn by
+ * the lightbox without asking again.
+ */
 export const OPENFRAME_ATTACHMENT_PREVIEW_TTL_MS = 10 * 60_000;
 
-/** A sent image's picture, as the store holds it. */
+/**
+ * A sent image's picture, as the store holds it. `renewal` is a stale address being asked for again (`asking`) or one
+ * the host gave no new address for (`failed`): the thumbnails keep drawing `url`, a lightbox does not.
+ */
 export type OpenFrameAttachmentPreview =
-  { readonly status: 'pending' } | { readonly status: 'ready'; readonly url: string } | { readonly status: 'failed' };
+  | { readonly status: 'pending' }
+  | { readonly status: 'ready'; readonly url: string; readonly renewal?: 'asking' | 'failed' }
+  | { readonly status: 'failed' };
 
 interface Entry {
   state: OpenFrameAttachmentPreview;
   load: () => Promise<string>;
   /** The threads showing it now. */
   refs: number;
-  /** Past the TTL while still shown: dropped when the last thread lets go. */
-  expired: boolean;
-  /** Its picture already failed to load once and was asked for again. */
+  /** When `state`'s address was resolved, on the wall clock. */
+  resolvedAt: number;
+  /** A fresh address already failed to load once and was asked for again, since the last ask at a stale one. */
   retried: boolean;
+  /** The address a picture failed to load while the current one is in place: the same answer again is a failure. */
+  failedUrl: string | undefined;
+  /** Drops the entry once it is stale and nothing shows it. */
   timer: ReturnType<typeof setTimeout> | undefined;
 }
 
@@ -48,16 +67,13 @@ function notify(): void {
   for (const listener of [...listeners]) listener();
 }
 
+function isStale(entry: Entry): boolean {
+  return Date.now() - entry.resolvedAt >= OPENFRAME_ATTACHMENT_PREVIEW_TTL_MS;
+}
+
 function drop(id: string, entry: Entry): void {
   clearTimeout(entry.timer);
   if (entries.get(id) === entry) entries.delete(id);
-}
-
-function expire(id: string, entry: Entry): void {
-  const current = entries.get(id);
-  if (current !== entry) return;
-  if (current.refs === 0) drop(id, current);
-  else current.expired = true;
 }
 
 /** Settle `id` with an answer, unless its entry was dropped while the host was asked. */
@@ -65,61 +81,117 @@ function settle(id: string, entry: Entry, state: OpenFrameAttachmentPreview): vo
   const current = entries.get(id);
   if (current !== entry) return;
   current.state = state;
-  if (state.status === 'ready') {
-    current.expired = false;
+  if (state.status === 'ready' && !state.renewal) {
+    current.resolvedAt = Date.now();
+    current.failedUrl = undefined;
     clearTimeout(current.timer);
-    current.timer = setTimeout(() => expire(id, current), OPENFRAME_ATTACHMENT_PREVIEW_TTL_MS);
-  } else if (current.refs === 0) {
+    // An entry asking again by then is kept, as release() keeps it: this timer runs on the browser's clock, which lags the
+    // wall clock after a sleep, so it can still be due while the lightbox asks for the lapsed address again.
+    current.timer = setTimeout(() => {
+      if (current.refs === 0 && current.state.status === 'ready' && current.state.renewal !== 'asking') {
+        drop(id, current);
+      }
+    }, OPENFRAME_ATTACHMENT_PREVIEW_TTL_MS);
+  } else if (
+    (state.status === 'failed' || (state.status === 'ready' && state.renewal === 'failed')) &&
+    current.refs === 0
+  ) {
     drop(id, current);
   }
   notify();
 }
 
-/** Ask the host for `id`. `failedUrl`: the address that just did not load, so the same answer again is a failure. */
-function ask(id: string, failedUrl?: string): void {
-  const entry = entries.get(id);
-  if (!entry) return;
-  entry.state = PENDING;
+/** Ask the host for `id`, whose entry was just made (pending). */
+function ask(id: string, entry: Entry): void {
   notify();
   // A resolver that throws instead of rejecting takes the same path.
   Promise.resolve()
     .then(() => entry.load())
     .then(
-      url => settle(id, entry, url && url !== failedUrl ? { status: 'ready', url } : FAILED),
+      url => settle(id, entry, url ? { status: 'ready', url } : FAILED),
       () => settle(id, entry, FAILED),
     );
 }
 
+/** Ask the host again for `id`, whose address `url` stays drawn until the answer. */
+function renew(id: string, entry: Entry, url: string): void {
+  settle(id, entry, { status: 'ready', url, renewal: 'asking' });
+  const noNewAddress = () => {
+    // A picture that did not load at the old address is drawn as a file; otherwise the thumbnails keep it.
+    settle(id, entry, entry.failedUrl ? FAILED : { status: 'ready', url, renewal: 'failed' });
+  };
+  Promise.resolve()
+    .then(() => entry.load())
+    .then(next => {
+      if (next && next !== entry.failedUrl) settle(id, entry, { status: 'ready', url: next });
+      else noNewAddress();
+    }, noNewAddress);
+}
+
+/** An entry nothing shows, whose stale address no answer is on its way for: the next mount asks anew. */
+function isLapsed(entry: Entry): boolean {
+  return entry.refs === 0 && entry.state.status === 'ready' && entry.state.renewal !== 'asking' && isStale(entry);
+}
+
 function acquire(id: string, load: () => Promise<string>): void {
   const held = entries.get(id);
-  if (held) {
+  // An entry nothing shows any more is reused while its address is fresh, or while it is asked for again.
+  if (held && !isLapsed(held)) {
     held.refs++;
     return;
   }
-  entries.set(id, { state: PENDING, load, refs: 1, expired: false, retried: false, timer: undefined });
-  ask(id);
+  if (held) drop(id, held);
+  const entry: Entry = {
+    state: PENDING,
+    load,
+    refs: 1,
+    resolvedAt: 0,
+    retried: false,
+    failedUrl: undefined,
+    timer: undefined,
+  };
+  entries.set(id, entry);
+  ask(id, entry);
 }
 
 function release(id: string): void {
   const entry = entries.get(id);
   if (!entry) return;
   entry.refs = Math.max(0, entry.refs - 1);
-  if (entry.refs === 0 && (entry.expired || entry.state.status === 'failed')) drop(id, entry);
+  if (entry.refs > 0) return;
+  if (entry.state.status === 'failed' || isLapsed(entry)) drop(id, entry);
 }
 
 /**
- * `id`'s picture at `failedUrl` did not load (an address that expired under a thread left open): ask the host again,
- * once. After that, the image is drawn as a file.
+ * The lightbox is about to show `id` (opened on it, or stepped to it): a stale address is asked for again first, so the
+ * lightbox never loads a link that may have lapsed. Called from the user's event, before the lightbox renders.
+ */
+export function viewOpenFrameAttachmentPreview(id: string): void {
+  const entry = entries.get(id);
+  if (entry?.state.status !== 'ready' || entry.state.renewal === 'asking' || !isStale(entry)) return;
+  entry.retried = false;
+  renew(id, entry, entry.state.url);
+}
+
+/**
+ * `id`'s picture at `failedUrl` did not load. A stale address (a link that lapsed under a thread left open) is asked for
+ * again, each time; a fresh one once, and after that the image is drawn as a file.
  */
 export function retryOpenFrameAttachmentPreview(id: string, failedUrl: string): void {
   const entry = entries.get(id);
   if (entry?.state.status !== 'ready' || entry.state.url !== failedUrl) return;
-  if (entry.retried) {
+  entry.failedUrl = failedUrl;
+  // The answer on its way is the one this picture waits for.
+  if (entry.state.renewal === 'asking') return;
+  if (isStale(entry)) {
+    entry.retried = false;
+  } else if (entry.retried) {
     settle(id, entry, FAILED);
     return;
+  } else {
+    entry.retried = true;
   }
-  entry.retried = true;
-  ask(id, failedUrl);
+  renew(id, entry, failedUrl);
 }
 
 function subscribe(listener: () => void): () => void {
@@ -134,23 +206,31 @@ function subscribeNothing(): () => void {
   return () => {};
 }
 
+type EncodedPreview = [
+  id: string,
+  status: OpenFrameAttachmentPreview['status'],
+  url?: string,
+  renewal?: 'asking' | 'failed',
+];
+
 /** The answers for `ids` as one string: `useSyncExternalStore` compares snapshots by identity. */
 function encode(ids: readonly string[], read: (id: string) => OpenFrameAttachmentPreview): string {
   return JSON.stringify(
-    ids.map(id => {
+    ids.map((id): EncodedPreview => {
       const state = read(id);
-      return state.status === 'ready' ? [id, state.status, state.url] : [id, state.status];
+      if (state.status !== 'ready') return [id, state.status];
+      return state.renewal ? [id, state.status, state.url, state.renewal] : [id, state.status, state.url];
     }),
   );
 }
 
 function decode(snapshot: string): ReadonlyMap<string, OpenFrameAttachmentPreview> {
-  const answers = JSON.parse(snapshot) as [string, OpenFrameAttachmentPreview['status'], string?][];
+  const answers = JSON.parse(snapshot) as EncodedPreview[];
   return new Map(
-    answers.map(([id, status, url]): [string, OpenFrameAttachmentPreview] => [
-      id,
-      url !== undefined ? { status: 'ready', url } : status === 'failed' ? FAILED : PENDING,
-    ]),
+    answers.map(([id, status, url, renewal]): [string, OpenFrameAttachmentPreview] => {
+      if (url === undefined) return [id, status === 'failed' ? FAILED : PENDING];
+      return [id, renewal ? { status: 'ready', url, renewal } : { status: 'ready', url }];
+    }),
   );
 }
 
