@@ -2,11 +2,13 @@ package com.openframe.data.nats.connection;
 
 import io.nats.client.Connection;
 import io.nats.client.Options;
+import io.nats.spring.boot.autoconfigure.NatsProperties;
 import io.nats.spring.boot.autoconfigure.NatsAutoConfiguration;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
@@ -22,6 +24,7 @@ class LazyNatsConnectionAutoConfigurationTest {
 
     // Nothing listens on port 1
     private static final String UNREACHABLE = "nats://127.0.0.1:1";
+    private static final String SERVER_TOKEN = "server-token";
 
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
             .withConfiguration(AutoConfigurations.of(LazyNatsConnectionAutoConfiguration.class, NatsAutoConfiguration.class))
@@ -81,6 +84,109 @@ class LazyNatsConnectionAutoConfigurationTest {
     @ImportAutoConfiguration(classes = {LazyNatsConnectionAutoConfiguration.class, NatsAutoConfiguration.class},
             exclude = NatsAutoConfiguration.class)
     static class ExcludesNats {
+    }
+
+    @Test
+    void buildOptions_noTokenSupplier_usernameAndPasswordKept() throws Exception {
+        // setup
+        NatsProperties properties = new NatsProperties();
+        properties.setServer(UNREACHABLE);
+        properties.setUsername("service");
+        properties.setPassword("service-password");
+
+        // execution
+        Options options = LazyNatsConnectionAutoConfiguration.buildOptions(properties, null, null, null);
+
+        // verifications
+        assertThat(options.getUsernameChars()).containsExactly("service".toCharArray());
+        assertThat(options.getPasswordChars()).containsExactly("service-password".toCharArray());
+        assertThat(options.getTokenChars()).isNull();
+    }
+
+    @Test
+    void buildOptions_tokenSupplier_tokenSentWithoutUsernameAndPassword() throws Exception {
+        // setup
+        NatsProperties properties = new NatsProperties();
+        properties.setServer(UNREACHABLE);
+        properties.setUsername("service");
+        properties.setPassword("service-password");
+        NatsAuthTokenSupplier supplier = "token-1"::toCharArray;
+
+        // execution
+        Options options = LazyNatsConnectionAutoConfiguration.buildOptions(properties, null, null, supplier);
+
+        // verifications
+        assertThat(options.getTokenChars()).containsExactly("token-1".toCharArray());
+        assertThat(options.getUsernameChars()).isNull();
+        assertThat(options.getPasswordChars()).isNull();
+    }
+
+    @Test
+    void buildOptions_tokenSupplier_askedAgainForEveryConnect() throws Exception {
+        // setup
+        NatsProperties properties = new NatsProperties();
+        properties.setServer(UNREACHABLE);
+        AtomicInteger issued = new AtomicInteger();
+        NatsAuthTokenSupplier supplier = () -> ("token-" + issued.incrementAndGet()).toCharArray();
+
+        // execution
+        Options options = LazyNatsConnectionAutoConfiguration.buildOptions(properties, null, null, supplier);
+
+        // verifications
+        assertThat(options.getTokenChars()).containsExactly("token-1".toCharArray());
+        assertThat(options.getTokenChars()).containsExactly("token-2".toCharArray());
+    }
+
+    @Test
+    void start_serverRequiresTokenAndSupplierBeanSet_connects() {
+        // setup
+        try (GenericContainer<?> nats = tokenProtectedNats()) {
+            nats.start();
+            String server = "nats://" + nats.getHost() + ":" + nats.getMappedPort(4222);
+
+            // execution
+            runner.withUserConfiguration(SuppliesToken.class)
+                    .withPropertyValues("nats.spring.server=" + server, "nats.spring.username=service", "nats.spring.password=wrong")
+                    .run(context -> {
+
+                        // verifications
+                        assertThat(context).hasNotFailed();
+                        assertThat(context.getBean(Connection.class).getStatus()).isEqualTo(Connection.Status.CONNECTED);
+                    });
+        }
+    }
+
+    @Test
+    void start_serverRequiresTokenAndNoSupplierBean_startFails() {
+        // setup
+        try (GenericContainer<?> nats = tokenProtectedNats()) {
+            nats.start();
+            String server = "nats://" + nats.getHost() + ":" + nats.getMappedPort(4222);
+
+            // execution
+            runner.withPropertyValues("nats.spring.server=" + server).run(context -> {
+
+                // verifications
+                assertThat(context).hasFailed();
+                assertThat(context.getStartupFailure()).hasMessageContaining("Failed to start bean 'natsConnectionStarter'");
+            });
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class SuppliesToken {
+
+        @Bean
+        NatsAuthTokenSupplier natsAuthTokenSupplier() {
+            return SERVER_TOKEN::toCharArray;
+        }
+    }
+
+    private static GenericContainer<?> tokenProtectedNats() {
+        return new GenericContainer<>(DockerImageName.parse("nats:2.10-alpine"))
+                .withCommand("--auth", SERVER_TOKEN)
+                .withExposedPorts(4222)
+                .waitingFor(Wait.forLogMessage(".*Server is ready.*", 1));
     }
 
     @Test
