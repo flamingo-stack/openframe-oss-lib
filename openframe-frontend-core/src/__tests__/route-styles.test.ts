@@ -22,6 +22,7 @@ const routeStyles = require('../../scripts/route-styles.cjs') as {
     input: string;
     config: string;
   }) => Promise<(content: string | null) => Promise<string>>;
+  styleBuildId: (options: { root: string; input: string; config: string; full: string }) => Promise<string>;
   writeRouteStyles: (options: {
     root: string;
     input: string;
@@ -778,6 +779,51 @@ describe('route-styles: an app that hands its base to RouteStyles', () => {
     );
     expect(full.indexOf('--gap')).toBeGreaterThanOrEqual(0);
     expect(full.indexOf('--gap')).toBeLessThan(full.indexOf('.underline'));
+  });
+
+  it('names the build by its base too: a change to the base or a file it names moves the complete sheet', async () => {
+    const id = () =>
+      routeStyles.styleBuildId({ root, input: 'app/globals.css', config: 'tailwind.config.cjs', full: '.u{}' });
+    const before = await id();
+    expect(await id()).toBe(before);
+    writeFileSync(join(root, 'app', 'fonts', 'mono.woff2'), 'other-font-bytes');
+    const fontChanged = await id();
+    expect(fontChanged).not.toBe(before);
+    writeFileSync(
+      join(root, 'app', 'base.css'),
+      "@font-face{font-family:Mono;src:url('./fonts/mono.woff2') format('woff2')}\n:root{--gap:8px}\n",
+    );
+    expect(await id()).not.toBe(fontChanged);
+  });
+
+  it('names an app that keeps its base in Next by its utilities alone, as before', async () => {
+    const plain = finishedBuild();
+    try {
+      const id = () =>
+        routeStyles.styleBuildId({
+          root: plain,
+          input: 'app/globals.css',
+          config: 'tailwind.config.cjs',
+          full: '.u{}',
+        });
+      const before = await id();
+      // Its base, before the utilities mark: Next names the stylesheet that carries it.
+      writeFileSync(
+        join(plain, 'app', 'globals.css'),
+        `:root{--other:1px}\n@tailwind base;\n${routeStyles.UTILITIES_MARK}\n@tailwind components;\n@tailwind utilities;\n`,
+      );
+      expect(await id()).toBe(before);
+      expect(await id()).not.toBe(
+        await routeStyles.styleBuildId({
+          root: plain,
+          input: 'app/globals.css',
+          config: 'tailwind.config.cjs',
+          full: '.v{}',
+        }),
+      );
+    } finally {
+      rmSync(plain, { recursive: true, force: true });
+    }
   });
 });
 

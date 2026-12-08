@@ -36,6 +36,7 @@
 const { spawn } = require('node:child_process');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
+const { tmpdir } = require('node:os');
 const { dirname, extname, join, relative, resolve } = require('node:path');
 const { brotliCompressSync, constants } = require('node:zlib');
 
@@ -216,6 +217,23 @@ async function stylesheetBuilder({ root, input, config }) {
 async function buildBase({ root, input, config, assets }) {
   const { css, at } = await (await stylesheetCompiler({ root, input, config }))(null, [copyAssets(assets)]);
   return css.slice(0, at);
+}
+
+/**
+ * The name of a build's styles (`NEXT_STYLES_BUILD_ID`, the complete sheet's address): the content of the complete
+ * sheet. That sheet starts with the app's base when the app hands it to `RouteStyles` (`appOwnsBase`), so the base
+ * names the build too, the files its `url()`s copy included (their names are their content): a change to the base
+ * alone publishes a new address, never new bytes at the old one. An app that keeps its base in Next's own stylesheet
+ * is named by its utilities, as before: Next names that stylesheet by its content itself.
+ */
+async function styleBuildId({ root, input, config, full }) {
+  if (!(await appOwnsBase(root))) return hash(full);
+  const dir = fs.mkdtempSync(join(tmpdir(), 'next-styles-base-'));
+  try {
+    return hash((await buildBase({ root, input, config, assets: { dir, url: '' } })) + full);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 /** Every file under `dir` whose name ends with `suffix`. */
@@ -564,7 +582,11 @@ async function buildWithRouteStyles({ root, nextArgs = [], ...options }) {
   const nextBin = require.resolve('next/dist/bin/next', { paths: [root] });
   await run(process.execPath, [nextBin, 'build', ...nextArgs], {
     root,
-    env: { NEXT_STYLES: 'routes', NEXT_STYLES_OPTIONS: JSON.stringify(options), NEXT_STYLES_BUILD_ID: hash(full) },
+    env: {
+      NEXT_STYLES: 'routes',
+      NEXT_STYLES_OPTIONS: JSON.stringify(options),
+      NEXT_STYLES_BUILD_ID: await styleBuildId({ root, input: options.input, config: options.config, full }),
+    },
   });
   if (!fs.existsSync(join(stylesDir, BUILD_INFO))) {
     throw new Error('next-styles: the build did not record its settings: wrap next.config with withRouteStyles');
@@ -591,6 +613,7 @@ module.exports = {
   renderedClasses,
   stylesheetBuilder,
   buildBase,
+  styleBuildId,
   prerenderedPages,
   crawlRoutes,
   writeRouteStyles,
