@@ -143,7 +143,9 @@ export const EXECUTION_COLUMNS = {
     size: 320,
     label: 'Execution',
   },
-  status: { id: 'status', header: 'Status', width: 'w-[120px]', filterable: true, size: 160, label: 'Status' },
+  // 240px in the grid: a failed run's reason sits beside its tag ("Failed  Could not launch"), and a status is read,
+  // not guessed from a cut. A card row (120px) puts the reason under the tag instead.
+  status: { id: 'status', header: 'Status', width: 'w-[120px]', filterable: true, size: 240, label: 'Status' },
   machineId: {
     gridSecondLine: true,
     id: 'machineId',

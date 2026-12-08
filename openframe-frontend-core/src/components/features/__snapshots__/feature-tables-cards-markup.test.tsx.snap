@@ -4676,7 +4676,7 @@ exports[`feature tables, card layout (the default) > 'ScriptExecutionsTable, loa
               class="flex flex-col overflow-hidden justify-start text-left w-[120px]"
             >
               <div
-                class="flex min-w-0 flex-col items-start justify-center"
+                class="flex min-w-0 flex-wrap items-center gap-x-[var(--spacing-system-xsf)] gap-y-[var(--spacing-system-xxs)]"
               >
                 <span
                   class="inline-flex items-center justify-center rounded-md transition-colors duration-150 h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 bg-ods-success-secondary text-ods-success hover:bg-ods-success-secondary-hover active:bg-ods-success-secondary-active"
@@ -4885,30 +4885,26 @@ exports[`feature tables, card layout (the default) > 'ScriptExecutionsTable, loa
             class="flex flex-col overflow-hidden justify-start text-left w-[120px]"
           >
             <div
-              class="flex min-w-0 flex-col items-start justify-center"
+              class="flex min-w-0 flex-wrap items-center gap-x-[var(--spacing-system-xsf)] gap-y-[var(--spacing-system-xxs)]"
             >
               <span
-                class="flex shrink-0"
+                class="inline-flex items-center justify-center rounded-md transition-colors duration-150 h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 bg-ods-error-secondary text-ods-error hover:bg-ods-error-secondary-hover active:bg-ods-error-secondary-active"
               >
                 <span
-                  aria-hidden="true"
-                  class="inline-flex items-center justify-center rounded-md transition-colors duration-150 h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 bg-ods-error-secondary text-ods-error hover:bg-ods-error-secondary-hover active:bg-ods-error-secondary-active"
+                  class="min-w-0 max-w-full"
                 >
                   <span
-                    class="min-w-0 max-w-full"
+                    class="block truncate"
                   >
-                    <span
-                      class="block truncate"
-                    >
-                      Not delivered
-                    </span>
+                    Failed
                   </span>
                 </span>
-                <span
-                  class="sr-only"
-                >
-                  Failed · Not delivered
-                </span>
+              </span>
+              <span
+                class="text-h6 text-ods-text-primary"
+                data-part="reason"
+              >
+                Not delivered
               </span>
             </div>
           </div>
@@ -5205,7 +5201,7 @@ exports[`feature tables, card layout (the default) > 'ScriptExecutionsTable, loa
             class="flex flex-col overflow-hidden justify-start text-left w-[120px]"
           >
             <div
-              class="flex min-w-0 flex-col items-start justify-center"
+              class="flex min-w-0 flex-wrap items-center gap-x-[var(--spacing-system-xsf)] gap-y-[var(--spacing-system-xxs)]"
             >
               <span
                 aria-hidden="true"
@@ -5417,7 +5413,7 @@ exports[`feature tables, card layout (the default) > 'ScriptExecutionsTable, loa
             class="flex flex-col overflow-hidden justify-start text-left w-[120px]"
           >
             <div
-              class="flex min-w-0 flex-col items-start justify-center"
+              class="flex min-w-0 flex-wrap items-center gap-x-[var(--spacing-system-xsf)] gap-y-[var(--spacing-system-xxs)]"
             >
               <span
                 aria-hidden="true"

@@ -18,9 +18,7 @@ import {
   type ScriptScheduleTableRow,
   SCRIPT_SHELL_TYPES,
   SCRIPT_EXECUTION_FAILURE_REASON_LABELS,
-  SCRIPT_EXECUTION_FAILURE_REASON_TAGS,
   scriptExecutionFailureReason,
-  scriptExecutionStatusTag,
   scriptExecutionStatus,
   ScriptExecutionsTable,
   ScriptSchedulesTable,
@@ -144,57 +142,20 @@ describe('scripts tables', () => {
     expect(scriptExecutionFailureReason(null)).toBeUndefined();
   });
 
-  it('tags a failed run by its reason, in Failed’s colour, with the whole of it in the tooltip', () => {
-    expect(scriptExecutionStatusTag('FAILED', 'AGENT_TIMED_OUT')).toEqual({
-      label: 'Timed out',
-      variant: 'error',
-      detail: 'Failed · Timed out',
-    });
-    // A long reason has a short tag; its full wording stays in the tooltip.
-    expect(scriptExecutionStatusTag('FAILED', 'INTERRUPTED')).toEqual({
-      label: 'Interrupted',
-      variant: 'error',
-      detail: 'Failed · Interrupted by agent restart',
-    });
-    // No reason, an unknown one, or one the table does not know: the tag stays Failed.
-    expect(scriptExecutionStatusTag('FAILED', null)).toEqual({ label: 'Failed', variant: 'error' });
-    expect(scriptExecutionStatusTag('FAILED', 'UNKNOWN')).toMatchObject({
-      label: 'Failed',
-      detail: 'Failed · Unknown reason',
-    });
-    expect(scriptExecutionStatusTag('FAILED', 'SOME_NEW_REASON')).toMatchObject({
-      label: 'Failed',
-      detail: 'Failed · SOME_NEW_REASON',
-    });
-    // A reason belongs to FAILED only; any other status keeps its own tag.
-    expect(scriptExecutionStatusTag('SCRIPT_ERROR', 'AGENT_TIMED_OUT')).toEqual({
-      label: 'Script error',
-      variant: 'error',
-    });
-    expect(scriptExecutionStatusTag('SUCCESS')).toEqual({ label: 'Completed', variant: 'success' });
-    expect(scriptExecutionStatusTag('SOMETHING_NEW')).toEqual({ label: 'SOMETHING_NEW', variant: 'grey' });
-  });
-
-  it('keeps every reason’s tag short enough for a status column', () => {
-    const labels = Object.values(SCRIPT_EXECUTION_FAILURE_REASON_TAGS).filter(label => label !== undefined);
-    expect(labels).toHaveLength(7);
-    // The grid's status column is 160px: a longer mono-uppercase tag runs past its edge.
-    expect(labels.filter(label => label.length > 13)).toEqual([]);
-  });
-
-  it('tags the run that timed out by its reason, and says the whole of it to a screen reader', () => {
+  it('shows a failed run’s reason beside its Failed tag, in the primary tone', () => {
     render(<ScriptExecutionsTable rows={fixture.executions} />);
-    expect(screen.getByText('Timed out')).toBeTruthy();
-    // The hidden text beside the tag reads the status and the reason (the tag itself is aria-hidden: the markup test).
-    expect(screen.getByText('Failed · Timed out').className).toContain('sr-only');
+    // The tag names the status the filter offers; the reason is a value beside it, not a muted caption.
+    expect(screen.getAllByText('Failed')).toHaveLength(1);
+    const reason = screen.getByText('Timed out');
+    expect(reason.className).toContain('text-ods-text-primary');
+    expect(reason.className).not.toContain('text-ods-text-secondary');
   });
 
   it('shows an execution by its device, customer, status and what dispatched it', () => {
     render(<ScriptExecutionsTable rows={fixture.executions} />);
     expect(screen.getAllByText('SAM-T14').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Northbridge Legal').length).toBeGreaterThan(0);
-    // Its one failed run has a reason, so it is tagged by that and not by Failed.
-    expect(screen.queryAllByText('Failed')).toHaveLength(0);
+    expect(screen.getAllByText('Failed')).toHaveLength(1);
     expect(screen.getAllByText('Scheduled').length).toBeGreaterThan(0);
     // The conversation's test run was Mingo's.
     expect(screen.getAllByText('Mingo')).toHaveLength(1);
@@ -249,8 +210,8 @@ describe('scripts tables', () => {
     expect(within(script).getByText('Every day 11:00 PM · 213 devices')).toBeTruthy();
     expect(within(script).getByText('Written by Mingo · approved by Alex Reed')).toBeTruthy();
     expect(script.textContent).toContain('Remove-Item -Recurse -Force');
-    // The run: one timed out (tagged by that reason), one still going, the rest finished.
-    expect(screen.getAllByText('Timed out')).toHaveLength(1);
+    // The run: one failed, one still going, the rest finished.
+    expect(screen.getAllByText('Failed')).toHaveLength(1);
     expect(screen.getAllByText('Running')).toHaveLength(1);
     expect(screen.getAllByText('Completed').length).toBeGreaterThan(1);
     expect(screen.getAllByText('RECEPTION-01').length).toBeGreaterThan(0);
@@ -265,7 +226,7 @@ describe('scripts tables', () => {
     expect(screen.queryByRole('region', { name: 'Clear temp files' })).toBeNull();
     expect(screen.queryByText(/Freed/)).toBeNull();
     expect(screen.getAllByText('SAM-T14').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Timed out')).toHaveLength(1);
+    expect(screen.getAllByText('Failed')).toHaveLength(1);
     expect(screen.getAllByText('Running')).toHaveLength(1);
     // Four runs: the oldest stay out of the card.
     expect(screen.queryByText('RECEPTION-01')).toBeNull();

@@ -268,19 +268,19 @@ describe('the Scripts tables, grid layout', () => {
       const { container } = render(<ScriptExecutionsTable {...SCRIPT_EXECUTIONS_TABLE.loaded} layout="grid" />);
       const [first, second] = gridRows(container);
       expect(first).toMatch(/data-part="tag"[\s\S]*Success/i);
-      // A failed run with a reason is tagged by its reason.
-      expect(second).toMatch(/data-part="tag"[\s\S]*Not delivered/i);
+      expect(second).toMatch(/data-part="tag"[\s\S]*Failed/i);
     });
 
-    it('draws a failed run’s reason as its tag, with nothing muted beside it', () => {
+    it('draws a failed run’s reason beside its tag, as a value, and nothing beside a run that has none', () => {
       const { container } = render(<ScriptExecutionsTable {...SCRIPT_EXECUTIONS_TABLE.loaded} layout="grid" />);
       const [succeeded, failed] = gridRows(container).map(row => gridCell(row, EXECUTION_COLUMNS.status.id));
-      expect(failed).toMatch(/data-part="tag"[\s\S]*>Not delivered</);
-      expect(failed).not.toMatch(/>Failed</);
-      // The tag is the whole cell: no second part beside it, for a failed run or any other.
-      expect(failed).not.toContain('data-part="secondary"');
+      // The tag keeps the status the filter offers; the reason follows it in the primary tone.
+      expect(failed).toMatch(
+        /data-part="tag"[\s\S]*>Failed<[\s\S]*data-part="reason"[\s\S]*text-ods-text-primary[^>]*>Not delivered</,
+      );
+      expect(failed).not.toContain('text-ods-text-secondary');
       expect(succeeded).toMatch(/data-part="tag"[\s\S]*Success/i);
-      expect(succeeded).not.toContain('data-part="secondary"');
+      expect(succeeded).not.toContain('data-part="reason"');
     });
 
     it('draws who it ran for on one line: the chip only for a run a person did not start', () => {

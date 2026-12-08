@@ -16,18 +16,15 @@ export {
 } from './execution-cells';
 export {
   SCRIPT_EXECUTION_FAILURE_REASON_LABELS,
-  SCRIPT_EXECUTION_FAILURE_REASON_TAGS,
   SCRIPT_EXECUTION_STATUS_PRESENTATION,
   scriptExecutionFailureReason,
   scriptExecutionStatus,
-  scriptExecutionStatusTag,
 } from './execution-status';
 export type {
   ScriptExecutionFailureReason,
   ScriptExecutionSource,
   ScriptExecutionStatus,
   ScriptExecutionStatusPresentation,
-  ScriptExecutionStatusTag,
   ScriptExecutionStatusVariant,
 } from './execution-status';
 export { ScheduleDateTimeCell, ScheduleDateTimeGridCell, ScriptNameCell, ScriptNameGridCell } from './script-cells';
