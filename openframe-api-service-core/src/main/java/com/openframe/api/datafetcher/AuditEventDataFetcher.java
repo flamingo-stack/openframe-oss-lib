@@ -83,7 +83,7 @@ public class AuditEventDataFetcher {
 
     @DgsQuery
     public AuditEventDetails auditEvent(@InputArgument @NotBlank String id) {
-        return auditEventQueryService.viewEvent(mapper.toEventId(id)).orElse(null);
+        return auditEventQueryService.openEvent(mapper.toEventId(id));
     }
 
     @DgsQuery

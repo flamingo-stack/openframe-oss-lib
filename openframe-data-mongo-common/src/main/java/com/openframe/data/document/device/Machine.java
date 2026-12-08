@@ -68,6 +68,7 @@ public class Machine implements TenantScoped {
     private Set<String> withheldToolAgents;
     private String timezone;
     private Map<PackageManagerType, PackageManagerState> packageManagers;
+    private Map<PackageManagerType, MachinePackageManagerDetails> packageManagerDetails;
     private SecurityState securityState;
     private ComplianceState complianceState;
     private List<SecurityAlert> securityAlerts;

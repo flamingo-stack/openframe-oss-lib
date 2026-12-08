@@ -218,8 +218,8 @@ class ScriptDeliveryRetryServiceTest {
     }
 
     @Test
-    @DisplayName("no stored payload (retry entry gone / expired) → FAILED + evict")
-    void noPayload_fails() {
+    @DisplayName("no stored payload (ad-hoc run, or the retry entry expired) → FAILED NO_ACK as not acknowledged + evict")
+    void noPayload_failsAsNotAcknowledged() {
         ScriptExecution q = queued("exec-1", "m-1", "s-a");
         when(repository.findByStatusAndDispatchedAtBeforeAndPackageUpdateRequestIdIsNull(eq(ExecutionStatus.QUEUED), any()))
                 .thenReturn(List.of(q));
@@ -228,8 +228,16 @@ class ScriptDeliveryRetryServiceTest {
         service.retryStuckQueuedDeliveries();
 
         verify(republisher, never()).republish(any(), any());
-        verify(repository).saveAll(any());
+        ArgumentCaptor<List<ScriptExecution>> captor = listCaptor();
+        verify(repository).saveAll(captor.capture());
+        assertThat(captor.getValue()).singleElement().satisfies(r -> {
+            assertThat(r.getStatus()).isEqualTo(ExecutionStatus.FAILED);
+            assertThat(r.getFailureReason()).isEqualTo(ExecutionFailureReason.NO_ACK);
+            assertThat(r.getError()).isEqualTo("Agent did not confirm it received the script within 30 seconds");
+            assertThat(r.getFinishedAt()).isNotNull();
+        });
         verify(retryStore).evict("exec-1", "m-1");
+        verify(headerWatchdogService).finalizeAffectedHeaders(captor.getValue());
     }
 
     @Test
