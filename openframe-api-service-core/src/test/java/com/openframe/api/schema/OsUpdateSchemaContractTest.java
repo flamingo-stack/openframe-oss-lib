@@ -292,7 +292,7 @@ class OsUpdateSchemaContractTest {
     @Test
     void osUpdateInstallPreview_updatesTheInstallInputWouldSendWithTheOnlineAndOfflineDeviceCounts() {
         // setup
-        Map<String, String> expectedArguments = Map.of("input", "OsUpdateInstallInput!", "failedOnly", "Boolean");
+        Map<String, String> expectedArguments = Map.of("input", "OsUpdateInstallInput!");
         Map<String, String> expectedPreviewFields = Map.of(
                 "updates", "[OsUpdateInstallPreviewUpdate!]!",
                 "deviceCount", "Int!",
@@ -303,11 +303,15 @@ class OsUpdateSchemaContractTest {
 
         // execution
         Optional<FieldDefinition> query = queryField("osUpdateInstallPreview");
+        Optional<FieldDefinition> retryQuery = queryField("osUpdateRetryFailedPreview");
 
         // verifications
         assertThat(query).as("Query.osUpdateInstallPreview").isPresent();
         assertThat(arguments(query.get())).containsExactlyInAnyOrderEntriesOf(expectedArguments);
         assertThat(print(query.get().getType())).isEqualTo("OsUpdateInstallPreview!");
+        assertThat(retryQuery).as("Query.osUpdateRetryFailedPreview").isPresent();
+        assertThat(arguments(retryQuery.get())).containsExactlyInAnyOrderEntriesOf(expectedArguments);
+        assertThat(print(retryQuery.get().getType())).isEqualTo("OsUpdateInstallPreview!");
         assertThat(fields("OsUpdateInstallPreview")).containsExactlyInAnyOrderEntriesOf(expectedPreviewFields);
         assertThat(fields("OsUpdateInstallPreviewUpdate"))
                 .containsExactlyInAnyOrderEntriesOf(expectedPreviewUpdateFields);

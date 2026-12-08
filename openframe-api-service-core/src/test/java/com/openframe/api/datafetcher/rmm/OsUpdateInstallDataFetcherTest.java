@@ -8,9 +8,6 @@ import com.openframe.api.service.rmm.osupdate.OsUpdateInstallService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.NullSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -76,26 +73,24 @@ class OsUpdateInstallDataFetcherTest {
     }
 
     @Test
-    void osUpdateInstallPreview_failedOnly_previewOfTheRetry() {
+    void osUpdateInstallPreview_input_previewOfTheInstall() {
         // setup
-        when(osUpdateInstallService.previewInstall(input, true)).thenReturn(preview);
+        when(osUpdateInstallService.previewInstall(input)).thenReturn(preview);
 
         // execution
-        OsUpdateInstallPreviewResponse found = dataFetcher.osUpdateInstallPreview(input, true);
+        OsUpdateInstallPreviewResponse found = dataFetcher.osUpdateInstallPreview(input);
 
         // verifications
         assertThat(found).isSameAs(preview);
     }
 
-    @ParameterizedTest
-    @NullSource
-    @ValueSource(booleans = false)
-    void osUpdateInstallPreview_failedOnlyNotAsked_previewOfTheInstall(Boolean failedOnly) {
+    @Test
+    void osUpdateRetryFailedPreview_input_previewOfTheRetry() {
         // setup
-        when(osUpdateInstallService.previewInstall(input, false)).thenReturn(preview);
+        when(osUpdateInstallService.previewRetryFailed(input)).thenReturn(preview);
 
         // execution
-        OsUpdateInstallPreviewResponse found = dataFetcher.osUpdateInstallPreview(input, failedOnly);
+        OsUpdateInstallPreviewResponse found = dataFetcher.osUpdateRetryFailedPreview(input);
 
         // verifications
         assertThat(found).isSameAs(preview);
