@@ -3,11 +3,15 @@ use std::fmt;
 use std::hash::{Hash, Hasher};
 use std::str::FromStr;
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, TimeDelta, Utc};
 use serde::{Deserialize, Serialize};
 
 pub(super) const WINDOWS_11_FIRST_BUILD: u32 = 22000;
 pub(super) const DOMAIN_CONTROLLER: &str = "LanmanNT";
+const WORKSTATION: &str = "WinNT";
+const SERVER: &str = "ServerNT";
+/// How far back the report sends finished updates; the backend keeps them as long.
+pub const HISTORY_WINDOW: TimeDelta = TimeDelta::days(90);
 pub const DEFENDER_DEFINITIONS_KB: &str = "2267602";
 pub const DEFENDER_PLATFORM_KB: &str = "4052623";
 pub const MALICIOUS_SOFTWARE_REMOVAL_KB: &str = "890830";
@@ -152,6 +156,16 @@ pub struct SystemFacts {
 impl SystemFacts {
     pub fn is_domain_controller(&self) -> bool {
         self.product_type == DOMAIN_CONTROLLER
+    }
+
+    /// `ServerNT` covers Windows multi-session too. `None` for a product type Windows does not
+    /// write.
+    pub fn is_server(&self) -> Option<bool> {
+        match self.product_type.as_str() {
+            WORKSTATION => Some(false),
+            SERVER | DOMAIN_CONTROLLER => Some(true),
+            _ => None,
+        }
     }
 
     pub fn os_name(&self) -> Option<String> {
@@ -332,6 +346,8 @@ pub struct HistoryWindow {
     pub total_count: i32,
     pub scanned: u32,
     pub dropped_definition_updates: u32,
+    /// Blank entries Windows counts but cannot read (Server 2016).
+    pub unreadable_entries: u32,
     pub entries: Vec<HistoryEntry>,
 }
 
