@@ -5,6 +5,7 @@ import com.openframe.data.document.device.DeviceType;
 import com.openframe.data.document.device.DirectorySource;
 import com.openframe.data.document.device.DirectoryUserLink;
 import com.openframe.data.document.device.Machine;
+import com.openframe.data.document.device.MachinePackageManagerDetails;
 import com.openframe.data.document.device.TelemetryStatus;
 import com.openframe.data.document.packagesearch.PackageManagerState;
 import com.openframe.data.document.packagesearch.PackageManagerType;
@@ -47,6 +48,8 @@ public final class MachineFields {
     public static final MachineField<Instant> PENDING_SINCE = field("pendingSince", Machine::setPendingSince);
     public static final MachineField<Map<PackageManagerType, PackageManagerState>> PACKAGE_MANAGERS =
             field("packageManagers", Machine::setPackageManagers);
+    public static final MachineField<Map<PackageManagerType, MachinePackageManagerDetails>> PACKAGE_MANAGER_DETAILS =
+            field("packageManagerDetails", Machine::setPackageManagerDetails);
 
     // Hardware facts: copied from the registration request, then filled from the Fleet host where still blank
     public static final MachineField<String> SERIAL_NUMBER = field("serialNumber", Machine::setSerialNumber);

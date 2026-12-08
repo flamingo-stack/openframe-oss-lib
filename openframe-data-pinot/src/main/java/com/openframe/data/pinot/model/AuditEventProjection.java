@@ -33,7 +33,9 @@ public class AuditEventProjection {
     String rootEventId;
     String tenantId;
     String organizationId;
+    String organizationName;
     String deviceId;
+    String deviceName;
     String targetType;
     String targetId;
     String targetName;

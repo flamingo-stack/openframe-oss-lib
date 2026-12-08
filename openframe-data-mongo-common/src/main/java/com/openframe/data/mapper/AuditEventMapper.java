@@ -38,6 +38,8 @@ public interface AuditEventMapper {
     @Mapping(target = "actorName", ignore = true)
     @Mapping(target = "onBehalfOfName", ignore = true)
     @Mapping(target = "approverName", ignore = true)
+    @Mapping(target = "organizationName", ignore = true)
+    @Mapping(target = "deviceName", ignore = true)
     AuditEvent toEvent(AuditEntry entry, AuditActor actor, AuditRequestInfo requestInfo, String tenantId,
                        String parentEventId, String rootEventId, Instant occurredAt);
 

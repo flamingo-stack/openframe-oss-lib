@@ -417,8 +417,8 @@ class AuditRecorderTest {
         AuditContext context = contextOf(AuditActor.system());
         AuditEntry parent = denialOfAParent(true);
 
-        recorder.recordOnce(denial(), ENDPOINT, context);
-        recorder.recordOnce(parent, ENDPOINT, context);
+        recorder.recordOnce(denial(), ENDPOINT, context, ONCE_WINDOW);
+        recorder.recordOnce(parent, ENDPOINT, context, ONCE_WINDOW);
 
         verify(writer).write(List.of(parent), context, true);
     }
@@ -428,8 +428,8 @@ class AuditRecorderTest {
         AuditContext context = contextOf(AuditActor.system());
         AuditEntry childless = denialOfAParent(false);
 
-        recorder.recordOnce(denial(), ENDPOINT, context);
-        recorder.recordOnce(childless, ENDPOINT, context);
+        recorder.recordOnce(denial(), ENDPOINT, context, ONCE_WINDOW);
+        recorder.recordOnce(childless, ENDPOINT, context, ONCE_WINDOW);
 
         verify(writer, never()).write(List.of(childless), context, true);
     }
@@ -441,10 +441,10 @@ class AuditRecorderTest {
         AuditEntry parent = denialOfAParent(true);
         when(writer.write(List.of(first), context, true)).thenReturn(true);
         when(writer.write(List.of(parent), context, true)).thenReturn(false);
-        recorder.recordOnce(first, ENDPOINT, context);
-        recorder.recordOnce(parent, ENDPOINT, context);
+        recorder.recordOnce(first, ENDPOINT, context, ONCE_WINDOW);
+        recorder.recordOnce(parent, ENDPOINT, context, ONCE_WINDOW);
 
-        boolean repeatRecorded = recorder.recordOnce(first, ENDPOINT, context);
+        boolean repeatRecorded = recorder.recordOnce(first, ENDPOINT, context, ONCE_WINDOW);
 
         assertThat(repeatRecorded).isTrue();
     }
