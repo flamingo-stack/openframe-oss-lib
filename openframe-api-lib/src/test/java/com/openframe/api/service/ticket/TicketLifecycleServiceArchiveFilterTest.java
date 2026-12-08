@@ -125,6 +125,18 @@ class TicketLifecycleServiceArchiveFilterTest {
     }
 
     @Test
+    void archiveResolvedTickets_ticketsArchived_listenersGetTheirIds() {
+        Ticket printer = resolvedTicket("t-1", "Printer offline");
+        resolvedTickets = List.of(printer);
+        when(ticketRepository.moveFromStatus("t-1", "st-resolved", "st-archived", TicketStatusKind.ARCHIVED))
+                .thenReturn(Optional.of(printer));
+
+        service.archiveResolvedTickets(admin, null);
+
+        verify(listener).onTicketsArchived(List.of("t-1"), admin);
+    }
+
+    @Test
     void archiveResolved_narrowsToTheRequestedDevices() {
         TicketFilterInput filter = TicketFilterInput.builder()
                 .organizationIds(List.of("org-1"))
