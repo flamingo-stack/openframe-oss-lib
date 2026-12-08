@@ -29,22 +29,38 @@ impl RestartSignals {
 /// A Windows restart the agent asked for. It counts until its grace and a margin have passed,
 /// so a restart someone cancelled stops holding work back.
 #[derive(Clone, Default)]
-pub struct WindowsRestart(Arc<Mutex<Option<Instant>>>);
+pub struct WindowsRestart(Arc<Mutex<Option<Expected>>>);
+
+#[derive(Clone, Copy)]
+enum Expected {
+    Until(Instant),
+    /// The grace is too long for the clock.
+    UntilWithdrawn,
+}
 
 impl WindowsRestart {
     pub fn is_pending(&self) -> bool {
-        matches!(*self.until(), Some(until) if Instant::now() < until)
+        match *self.until() {
+            Some(Expected::Until(until)) => Instant::now() < until,
+            Some(Expected::UntilWithdrawn) => true,
+            None => false,
+        }
     }
 
     pub(crate) fn expect(&self, grace: Duration) {
-        *self.until() = Some(Instant::now() + grace + WINDOWS_RESTART_MARGIN);
+        *self.until() = Some(
+            grace
+                .checked_add(WINDOWS_RESTART_MARGIN)
+                .and_then(|wait| Instant::now().checked_add(wait))
+                .map_or(Expected::UntilWithdrawn, Expected::Until),
+        );
     }
 
     pub(crate) fn withdraw(&self) {
         *self.until() = None;
     }
 
-    fn until(&self) -> std::sync::MutexGuard<'_, Option<Instant>> {
+    fn until(&self) -> std::sync::MutexGuard<'_, Option<Expected>> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }

@@ -6,7 +6,7 @@ use tracing::{info, warn};
 
 use crate::config::update_config::{SELF_RESTART_IDLE_POLL_SECS, SELF_RESTART_IDLE_WAIT_SECS};
 use crate::services::agent_work::AgentWork;
-use crate::utils::in_progress::InProgressView;
+use crate::services::os_updates::update::WindowsInstallsView;
 use crate::utils::latch::Latch;
 
 #[derive(Clone)]
@@ -16,12 +16,12 @@ pub struct RestartGate {
     work: Arc<RwLock<()>>,
     requested: Arc<Notify>,
     busy: AgentWork,
-    os_update_installs: InProgressView,
+    os_update_installs: WindowsInstallsView,
 }
 
 impl RestartGate {
     /// `wanted` is set as soon as a restart is asked for; new installs wait on it.
-    pub fn new(busy: AgentWork, os_update_installs: InProgressView, wanted: Latch) -> Self {
+    pub fn new(busy: AgentWork, os_update_installs: WindowsInstallsView, wanted: Latch) -> Self {
         Self {
             wanted,
             closing: Latch::default(),

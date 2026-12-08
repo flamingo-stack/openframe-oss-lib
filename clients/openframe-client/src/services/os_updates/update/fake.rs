@@ -9,6 +9,7 @@ use crate::platform::os_updates::windows::{
     ReadError, Reading, RebootPending, RestartAnswer, RestartFailure, Source, UpdateId,
     UpdateSession, WindowsUpdate,
 };
+use crate::utils::in_progress::InProgressView;
 
 pub(super) const LCU: &str = "11111111-2222-3333-4444-555555555555:200";
 pub(super) const SSU: &str = "22222222-2222-3333-4444-555555555555:7";
@@ -79,6 +80,9 @@ pub(super) struct World {
     pub(super) accepted: Vec<UpdateId>,
     /// The install call waits for this before Windows answers.
     pub(super) install_hold: Option<Receiver<()>>,
+    /// The gate-read mark; each gate read records whether it was held.
+    pub(super) gate_mark: Option<InProgressView>,
+    pub(super) gate_read_marked: Vec<bool>,
 }
 
 impl Default for World {
@@ -105,6 +109,8 @@ impl Default for World {
             installs: Vec::new(),
             accepted: Vec::new(),
             install_hold: None,
+            gate_mark: None,
+            gate_read_marked: Vec::new(),
         }
     }
 }
@@ -133,7 +139,13 @@ impl FakeSession {
 
 impl UpdateSession for FakeSession {
     fn gate(&mut self) -> Gate {
-        self.world().gate.clone()
+        let mut world = self.world();
+        let marked = world
+            .gate_mark
+            .as_ref()
+            .is_some_and(InProgressView::is_active);
+        world.gate_read_marked.push(marked);
+        world.gate.clone()
     }
 
     fn find(&mut self, ids: &[UpdateId], source: Source) -> Reading<Vec<Found>> {
@@ -235,8 +247,8 @@ pub(super) struct FakeMachine {
     pub(super) restart: Mutex<Vec<Duration>>,
     pub(super) restart_answer: Option<Result<RestartAnswer, RestartFailure>>,
     pub(super) panics: bool,
-    /// `None`: nobody is signed in.
-    pub(super) presence: Option<Reading<Presence>>,
+    /// What each read of who is signed in answers, the last one from then on; empty: nobody.
+    pub(super) presence: Mutex<Vec<Reading<Presence>>>,
 }
 
 impl Machine for FakeMachine {
@@ -256,6 +268,11 @@ impl Machine for FakeMachine {
     }
 
     fn presence(&self) -> Reading<Presence> {
-        self.presence.clone().unwrap_or(Ok(Presence::Nobody))
+        let mut answers = self.presence.lock().unwrap();
+        match answers.len() {
+            0 => Ok(Presence::Nobody),
+            1 => answers[0].clone(),
+            _ => answers.remove(0),
+        }
     }
 }

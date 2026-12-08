@@ -1,3 +1,4 @@
+use crate::services::os_updates::update::WindowsInstalls;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -320,7 +321,7 @@ impl Bench {
                 client_update: ClientUpdatePendingFlag::default().view(),
                 package_upgrades: package_upgrades.view(),
             },
-            InProgress::default().view(),
+            WindowsInstalls::default().view(),
             Latch::default(),
         );
         let context = CommandContext::new(

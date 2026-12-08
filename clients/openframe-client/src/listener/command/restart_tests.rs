@@ -1,6 +1,7 @@
 use super::*;
 use crate::config::update_config::SELF_RESTART_IDLE_WAIT_SECS;
 use crate::services::execution_service::ExecutionService;
+use crate::services::os_updates::update::WindowsInstalls;
 use crate::services::tool_ops::ToolOps;
 use crate::services::tool_run_manager::ClientUpdatePendingFlag;
 use crate::utils::in_progress::InProgress;
@@ -15,7 +16,7 @@ struct Work {
     scripts: ExecutionService,
     client_update: ClientUpdatePendingFlag,
     package_upgrades: InProgress,
-    os_update_installs: InProgress,
+    os_update_installs: WindowsInstalls,
     wanted: Latch,
 }
 
@@ -132,7 +133,7 @@ async fn draining_sets_the_shared_restart_latch() {
 async fn a_windows_update_install_holds_the_restart_without_a_limit_and_commands_still_come_in() {
     let work = Work::default();
     let gate = work.gate();
-    let install = work.os_update_installs.begin();
+    let install = work.os_update_installs.begin(Duration::MAX);
 
     let draining = start_drain(&gate);
     sleep(Duration::from_secs(SELF_RESTART_IDLE_WAIT_SECS * 10)).await;
@@ -215,7 +216,7 @@ async fn a_client_update_deferred_by_a_busy_tool_does_not_hold_the_restart() {
 async fn two_restarts_asked_at_once_both_end_and_the_restart_is_requested() {
     let work = Work::default();
     let gate = work.gate();
-    let install = work.os_update_installs.begin();
+    let install = work.os_update_installs.begin(Duration::MAX);
 
     let first = start_drain(&gate);
     let second = start_drain(&gate);

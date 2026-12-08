@@ -1,3 +1,4 @@
+use crate::services::os_updates::update::WindowsInstalls;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -158,7 +159,7 @@ impl Agent {
                 client_update: self.tool_run_manager.client_update_pending(),
                 package_upgrades: InProgress::default().view(),
             },
-            InProgress::default().view(),
+            WindowsInstalls::default().view(),
             Latch::default(),
         );
         let context = CommandContext::new(
@@ -334,7 +335,7 @@ impl Agent {
             self.tool_run_manager.clone(),
             self.tool_ops.clone(),
             InProgress::default().view(),
-            InProgress::default().view(),
+            WindowsInstalls::default().view(),
             crate::services::agent_work::WindowsRestart::default(),
             update_handler,
         )

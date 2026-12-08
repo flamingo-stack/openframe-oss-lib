@@ -10,6 +10,7 @@ use crate::services::agent_work::WindowsRestart;
 use crate::services::github_download_service::GithubDownloadService;
 use crate::services::last_known_good_service::LastKnownGoodService;
 use crate::services::openframe_client_info_service::OpenFrameClientInfoService;
+use crate::services::os_updates::update::WindowsInstallsView;
 use crate::services::tool_ops::ToolOps;
 use crate::services::tool_run_manager::ToolRunManager;
 use crate::services::update_handler_service::UpdateHandlerService;
@@ -60,7 +61,7 @@ pub struct OpenFrameClientUpdateService {
     tool_run_manager: ToolRunManager,
     tool_ops: ToolOps,
     package_upgrades: InProgressView,
-    os_update_installs: InProgressView,
+    os_update_installs: WindowsInstallsView,
     windows_restart: WindowsRestart,
     update_handler_service: UpdateHandlerService,
     /// Set from the update request until the updater is done with this process
@@ -77,7 +78,7 @@ impl OpenFrameClientUpdateService {
         tool_run_manager: ToolRunManager,
         tool_ops: ToolOps,
         package_upgrades: InProgressView,
-        os_update_installs: InProgressView,
+        os_update_installs: WindowsInstallsView,
         windows_restart: WindowsRestart,
         update_handler_service: UpdateHandlerService,
     ) -> Self {

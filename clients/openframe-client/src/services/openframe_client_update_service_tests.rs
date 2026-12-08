@@ -6,6 +6,7 @@ use crate::services::installed_agent_message_publisher::InstalledAgentMessagePub
 use crate::services::local_tls_config_provider::LocalTlsConfigProvider;
 use crate::services::nats_connection_manager::NatsConnectionManager;
 use crate::services::nats_message_publisher::NatsMessagePublisher;
+use crate::services::os_updates::update::WindowsInstalls;
 use crate::services::result_store::ResultStore;
 use crate::services::shared_token_service::SharedTokenService;
 use crate::services::update_cleanup_service::UpdateCleanupService;
@@ -27,7 +28,7 @@ struct Fixture {
     tool_run_manager: ToolRunManager,
     #[cfg(unix)]
     package_upgrades: InProgress,
-    os_update_installs: InProgress,
+    os_update_installs: WindowsInstalls,
     windows_restart: crate::services::agent_work::WindowsRestart,
 }
 
@@ -77,7 +78,7 @@ fn fixture() -> Fixture {
         )),
     );
     let package_upgrades = InProgress::default();
-    let os_update_installs = InProgress::default();
+    let os_update_installs = WindowsInstalls::default();
     let windows_restart = crate::services::agent_work::WindowsRestart::default();
     let service = OpenFrameClientUpdateService::new(
         client_info,
@@ -197,7 +198,7 @@ async fn only_an_update_to_another_version_waits_for_busy_tools_and_parks_them()
 #[tokio::test]
 async fn an_update_waits_for_a_windows_update_install_and_is_marked_pending_first() {
     let f = fixture();
-    let install = f.os_update_installs.begin();
+    let install = f.os_update_installs.begin(Duration::MAX);
 
     let err = f.service.reserve(&update(OTHER)).err().unwrap();
 

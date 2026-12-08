@@ -6,16 +6,18 @@ use crate::platform::os_updates::windows::{ours_au, WindowsInventory};
 /// stopped getting them.
 pub const STALE_AFTER: TimeDelta = TimeDelta::days(2);
 
-/// Windows' automatic updates are the agent's, Defender is the active antivirus and its
-/// definitions are older than `STALE_AFTER`: the agent took over what used to bring them.
+/// Windows' automatic updates are the agent's, Defender is the active antivirus (not passive,
+/// its service on, its real-time protection on) and its definitions are older than
+/// `STALE_AFTER`: the agent took over what used to bring them.
 pub fn definitions_stale(inventory: &WindowsInventory) -> bool {
     let taken_over =
         matches!(&inventory.management.wu_au_policy, Ok(Some(values)) if ours_au(values));
     let Ok(Some(defender)) = &inventory.defender else {
         return false;
     };
-    let active =
-        defender.passive_mode != Some(1) && defender.service_start.is_some_and(|start| start != 4);
+    let active = defender.passive_mode != Some(1)
+        && defender.service_start.is_some_and(|start| start != 4)
+        && defender.realtime_monitoring_disabled != Some(1);
     taken_over
         && active
         && defender

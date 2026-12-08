@@ -18,6 +18,7 @@ pub(crate) fn stale() -> WindowsInventory {
         signatures_applied_at: Some(at("2026-11-30T12:00:00Z")),
         passive_mode: Some(0),
         service_start: Some(2),
+        realtime_monitoring_disabled: None,
     }));
     inventory
 }
@@ -49,7 +50,7 @@ fn definitions_are_stale_only_past_two_days() {
 #[test]
 fn old_definitions_are_left_alone_when_they_are_not_ours_to_fix() {
     type Change = fn(&mut WindowsInventory);
-    let cases: [(&str, Change); 9] = [
+    let cases: [(&str, Change); 10] = [
         ("Windows' own automatic updates", |inventory| {
             inventory.management.wu_au_policy = Ok(None)
         }),
@@ -69,6 +70,10 @@ fn old_definitions_are_left_alone_when_they_are_not_ours_to_fix() {
         ("Defender's service disabled", |inventory| {
             defender(inventory).service_start = Some(4)
         }),
+        (
+            "another antivirus took over: Defender's real-time protection off",
+            |inventory| defender(inventory).realtime_monitoring_disabled = Some(1),
+        ),
         ("Defender's service removed, its keys left", |inventory| {
             defender(inventory).service_start = None
         }),

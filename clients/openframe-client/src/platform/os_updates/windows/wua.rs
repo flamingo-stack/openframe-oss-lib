@@ -30,6 +30,7 @@ const OLE_EPOCH_UNIX_MILLIS: i64 = -2_209_161_600_000;
 const HISTORY_SCAN_LIMIT: i32 = 5_000;
 const HISTORY_KEEP_LIMIT: usize = 200;
 const TIMEOUT: Duration = Duration::from_secs(120);
+const READER_POLL: Duration = Duration::from_millis(250);
 
 /// Inventory reads: the hourly report and the install's gate.
 static READER: LazyLock<InProgress> = LazyLock::new(InProgress::default);
@@ -111,19 +112,24 @@ pub fn read_history(since: DateTime<Utc>) -> Reading<InstallHistory> {
     )
 }
 
-/// One read per `guard` at a time, on its own thread, within `TIMEOUT`.
+/// One read per `guard` at a time, on its own thread, within `TIMEOUT`. A read already
+/// running (the hourly report, or an install's gate) is waited for, up to `TIMEOUT`.
 fn on_reader_thread<T: Send + 'static>(
     guard: &'static InProgress,
     name: &str,
     work: impl FnOnce() -> T + Send + 'static,
     failed: impl Fn(ReadError) -> T,
 ) -> T {
-    if guard.view().is_active() {
-        return failed(ReadError {
-            step: "WUA",
-            hresult: None,
-            message: "the previous read has not finished".to_string(),
-        });
+    let waited_from = Instant::now();
+    while guard.view().is_active() {
+        if waited_from.elapsed() >= TIMEOUT {
+            return failed(ReadError {
+                step: "WUA",
+                hresult: None,
+                message: "the previous read has not finished".to_string(),
+            });
+        }
+        thread::sleep(READER_POLL);
     }
     let reading = guard.begin();
     let (sender, receiver) = mpsc::sync_channel(1);

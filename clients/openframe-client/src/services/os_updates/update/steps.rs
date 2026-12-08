@@ -137,7 +137,24 @@ pub(super) fn install(
                     ?error,
                     "The install call failed; Windows is asked what it did"
                 );
-                let after = session.find(&batch, Source::Cache).unwrap_or_default();
+                let after = session
+                    .find(&batch, Source::Cache)
+                    .or_else(|_| session.find(&batch, Source::Cache));
+                let after = match after {
+                    Ok(after) => after,
+                    Err(read) => {
+                        warn!(
+                            ?read,
+                            "Windows cannot say what the failed install did; a restart is assumed"
+                        );
+                        restart_required = true;
+                        for id in batch {
+                            let hresult = error.hresult.unwrap_or_default();
+                            outcomes.insert(id, InstallOutcome::Unknown { hresult });
+                        }
+                        break;
+                    }
+                };
                 for id in batch {
                     let outcome = match of(&after, &id) {
                         Some(found) if found.update.reboot_required => {

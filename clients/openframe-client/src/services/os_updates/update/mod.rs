@@ -2,9 +2,9 @@ mod plan;
 mod steps;
 
 use std::collections::HashSet;
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use tokio::sync::{oneshot, Mutex};
 use tokio::time::timeout;
@@ -15,17 +15,23 @@ use crate::platform::os_updates::windows::{
     Machine, NotManageableReason, Presence, ReadError, RestartFailure, UpdateId, UpdateSession,
 };
 use crate::services::agent_work::{AgentWork, RestartSignals};
-use crate::utils::in_progress::InProgress;
+use crate::utils::in_progress::{InProgress, InProgressGuard, InProgressView};
 
 const LIMITS: Limits = Limits {
     states: Duration::from_secs(10 * 60),
     install: Duration::from_secs(10 * 60 * 60),
+    install_hold: Duration::from_secs(10 * 60 * 60 + 30 * 60),
 };
+
+/// The longest grace `InitiateShutdownW` takes (MAX_SHUTDOWN_TIMEOUT, ten years).
+const MAX_RESTART_GRACE: Duration = Duration::from_secs(10 * 365 * 24 * 60 * 60);
 
 #[derive(Debug, Clone, Copy)]
 struct Limits {
     states: Duration,
     install: Duration,
+    /// How long a running install holds the rest of the agent back.
+    install_hold: Duration,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -51,6 +57,11 @@ pub enum InstallOutcome {
         hresult: i32,
     },
     Aborted {
+        hresult: i32,
+    },
+    /// The install call failed and Windows could not say afterwards what it did; `states`
+    /// tells later.
+    Unknown {
         hresult: i32,
     },
     /// Not downloaded, or Windows asks for another download.
@@ -117,9 +128,61 @@ pub enum RestartError {
 #[derive(Clone, Default)]
 pub struct OsUpdateActivity {
     /// Windows installs: the agent restart, its self-update and its uninstall wait for it.
-    pub installs: InProgress,
+    pub installs: WindowsInstalls,
     /// The install reads the gate: the hourly report, which reads the same, waits for it.
     pub gate_reads: InProgress,
+}
+
+/// Windows installs the agent started. One holds the rest of the agent back only until its hold
+/// ends: Windows may never answer, and the self-update must still get through.
+#[derive(Clone, Default)]
+pub struct WindowsInstalls {
+    running: InProgress,
+    held_until: Arc<std::sync::Mutex<Option<Instant>>>,
+}
+
+impl WindowsInstalls {
+    /// `hold` too long for the clock holds until the install ends.
+    pub fn begin(&self, hold: Duration) -> InProgressGuard {
+        *self
+            .held_until
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Instant::now().checked_add(hold);
+        self.running.begin()
+    }
+
+    pub fn view(&self) -> WindowsInstallsView {
+        WindowsInstallsView {
+            running: self.running.view(),
+            held_until: self.held_until.clone(),
+        }
+    }
+}
+
+#[derive(Clone)]
+pub struct WindowsInstallsView {
+    running: InProgressView,
+    held_until: Arc<std::sync::Mutex<Option<Instant>>>,
+}
+
+impl WindowsInstallsView {
+    /// An install runs and still holds the agent back.
+    pub fn is_active(&self) -> bool {
+        if !self.running.is_active() {
+            return false;
+        }
+        match *self
+            .held_until
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+        {
+            Some(until) if Instant::now() >= until => {
+                warn!("A Windows install has not answered within its limit; the agent goes on without it");
+                false
+            }
+            _ => true,
+        }
+    }
 }
 
 /// Updates Windows on request, one step at a time. Windows is asked every time; nothing is kept.
@@ -164,9 +227,10 @@ impl OsUpdater {
         let installs = self.activity.installs.clone();
         let gate_reads = self.activity.gate_reads.clone();
         let signals = self.signals.clone();
+        let hold = self.limits.install_hold;
         self.run("install", self.limits.install, move |session| {
             let begin = || {
-                let installing = installs.begin();
+                let installing = installs.begin(hold);
                 (!signals.pending()).then_some(installing)
             };
             let read_gate = || gate_reads.begin();
@@ -190,6 +254,7 @@ impl OsUpdater {
     /// Asks Windows to restart after `grace`, unless the agent is busy with work a restart cuts
     /// off. Until it comes, installs, package updates and the self-update hold back.
     pub async fn restart(&self, grace: Duration) -> Result<RestartAnswer, RestartError> {
+        let grace = grace.min(MAX_RESTART_GRACE);
         let Ok(_turn) = self.turn.clone().try_lock_owned() else {
             return Err(RestartError::Busy);
         };
@@ -209,13 +274,24 @@ impl OsUpdater {
     }
 
     /// Restarts Windows only while nobody is signed in: a locked or disconnected session may
-    /// hold open work.
+    /// hold open work. The agent waits `grace` itself and asks Windows only if still nobody is
+    /// there, so a sign-in during the grace keeps the session.
     pub async fn restart_unattended(&self, grace: Duration) -> Result<RestartAnswer, RestartError> {
         if self.signals.windows_restart.is_pending() {
             return Ok(RestartAnswer::AlreadyUnderway);
         }
+        self.nobody_signed_in()?;
+        tokio::time::sleep(grace.min(MAX_RESTART_GRACE)).await;
+        if self.signals.windows_restart.is_pending() {
+            return Ok(RestartAnswer::AlreadyUnderway);
+        }
+        self.nobody_signed_in()?;
+        self.restart(Duration::ZERO).await
+    }
+
+    fn nobody_signed_in(&self) -> Result<(), RestartError> {
         match self.machine.presence() {
-            Ok(Presence::Nobody) => self.restart(grace).await,
+            Ok(Presence::Nobody) => Ok(()),
             Ok(Presence::Away | Presence::Active) => Err(RestartError::UserSignedIn),
             Err(error) => {
                 warn!(?error, "Cannot tell whether someone is signed in");

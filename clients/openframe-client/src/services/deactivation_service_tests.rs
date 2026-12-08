@@ -2,6 +2,7 @@
 #![cfg(any(target_os = "macos", target_os = "windows"))]
 
 use super::*;
+use crate::services::os_updates::update::WindowsInstalls;
 use crate::test_support::directories;
 
 struct Fixture {
@@ -148,36 +149,88 @@ async fn a_403_pause_needs_five_410s_to_uninstall_past_the_gone_deadline() {
     assert_eq!(fx.sent(), [DeactivationCommand::Uninstall]);
 }
 
-#[tokio::test]
-async fn the_self_uninstall_stops_new_installs_and_waits_for_the_running_one() {
+static LAUNCHES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static FAILED_LAUNCHES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+fn launched(_: &Path) -> anyhow::Result<()> {
+    LAUNCHES.fetch_add(1, Ordering::SeqCst);
+    Ok(())
+}
+
+fn cannot_launch(_: &Path) -> anyhow::Result<()> {
+    FAILED_LAUNCHES.fetch_add(1, Ordering::SeqCst);
+    anyhow::bail!("spawn refused")
+}
+
+fn tool_run_manager(dm: &DirectoryManager) -> ToolRunManager {
     use crate::services::tool_ops::ToolOps;
     use crate::services::{
         AgentConfigurationService, InitialConfigurationService, InstalledToolsService,
         ToolCommandParamsResolver, ToolKillService,
     };
-    use crate::utils::in_progress::InProgress;
 
-    let dir = tempfile::tempdir().unwrap();
-    let dm = directories(&dir);
     std::fs::create_dir_all(dm.secured_dir()).unwrap();
     let config = AgentConfigurationService::new(dm.clone()).unwrap();
     let initial = InitialConfigurationService::new(dm.clone()).unwrap();
-    let tool_run_manager = ToolRunManager::new(
+    ToolRunManager::new(
         InstalledToolsService::new(dm.clone()).unwrap(),
         ToolCommandParamsResolver::new(dm.clone(), initial, config),
         ToolKillService::new(),
         ToolOps::default(),
-    );
+    )
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_self_uninstall_stops_new_installs_waits_for_the_running_one_then_launches_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let dm = directories(&dir);
     let service = DeactivationService::new(&dm);
-    let installs = InProgress::default();
+    let installs = WindowsInstalls::default();
     let agent_restart = Latch::default();
-    // Held for good: a test must never launch the real uninstaller.
-    std::mem::forget(installs.begin());
-    service.start(tool_run_manager, installs.view(), agent_restart.clone());
+    let install = installs.begin(Duration::MAX);
+    service.start(
+        tool_run_manager(&dm),
+        installs.view(),
+        agent_restart.clone(),
+        launched,
+    );
 
     service.request_uninstall().await;
-
     let latch = agent_restart.clone();
     crate::test_support::wait_until(move || latch.is_set()).await;
-    assert!(installs.view().is_active());
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    assert_eq!(
+        LAUNCHES.load(Ordering::SeqCst),
+        0,
+        "not while Windows installs"
+    );
+
+    drop(install);
+    crate::test_support::wait_until(|| LAUNCHES.load(Ordering::SeqCst) == 1).await;
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    assert_eq!(LAUNCHES.load(Ordering::SeqCst), 1);
+    assert!(
+        agent_restart.is_set(),
+        "nothing may start under the uninstall"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_self_uninstall_that_cannot_launch_lets_updates_go_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let dm = directories(&dir);
+    let service = DeactivationService::new(&dm);
+    let agent_restart = Latch::default();
+    service.start(
+        tool_run_manager(&dm),
+        WindowsInstalls::default().view(),
+        agent_restart.clone(),
+        cannot_launch,
+    );
+
+    service.request_uninstall().await;
+    tokio::time::sleep(Duration::from_secs(10 * 60)).await;
+
+    assert_eq!(FAILED_LAUNCHES.load(Ordering::SeqCst), 3);
+    assert!(!agent_restart.is_set());
 }
