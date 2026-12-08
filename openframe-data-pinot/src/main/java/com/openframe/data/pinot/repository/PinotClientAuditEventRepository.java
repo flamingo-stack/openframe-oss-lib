@@ -13,7 +13,6 @@ import org.bson.BsonArray;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
@@ -62,7 +61,6 @@ public class PinotClientAuditEventRepository extends AbstractPinotRepository imp
             List.of(ACTOR_NAME, ACTOR_EMAIL, ON_BEHALF_OF_NAME, APPROVER_NAME, TARGET_NAME);
     private static final List<String> FAILED_OR_REFUSED =
             List.of(AuditOutcome.FAILURE.name(), AuditOutcome.REFUSED.name());
-    private static final String NEWEST_FIRST = Sort.Direction.DESC.name();
     private static final int MAX_GROUPS = 10000;
 
     private final String auditEventsTable;
@@ -74,15 +72,16 @@ public class PinotClientAuditEventRepository extends AbstractPinotRepository imp
     }
 
     @Override
-    public List<AuditEventProjection> findEvents(AuditEventQueryFilter filter, KeysetCursor position, int limit) {
+    public List<AuditEventProjection> findEvents(AuditEventQueryFilter filter, String sortDirection,
+                                                 KeysetCursor position, int limit) {
         PinotQueryBuilder queryBuilder = filtered(filter)
                 .select(LIST_COLUMNS);
         if (position != null) {
             long occurredAt = position.instantValue().toEpochMilli();
-            queryBuilder.whereKeysetAfter(OCCURRED_AT, occurredAt, ID, position.id(), NEWEST_FIRST);
+            queryBuilder.whereKeysetAfter(OCCURRED_AT, occurredAt, ID, position.id(), sortDirection);
         }
         String query = queryBuilder
-                .orderBySortInput(OCCURRED_AT, NEWEST_FIRST, ID)
+                .orderBySortInput(OCCURRED_AT, sortDirection, ID)
                 .limit(limit)
                 .build();
         return executeQuery(query, this::projectionMapper);
