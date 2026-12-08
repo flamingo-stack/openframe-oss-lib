@@ -638,6 +638,9 @@
     "@joshwooding/vite-plugin-react-docgen-typescript": {
       "glob": "^14.0.7"
     },
+    "@svgr/cli": {
+      "glob": "^14.0.7"
+    },
     "nodemon": {
       "minimatch": "^11.0.10"
     }
