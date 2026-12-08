@@ -57,6 +57,7 @@ const BASELINE: Record<string, string> = {
   design_doc: '/api/design-docs?ids=a,b',
   product_feature: '/api/product-features?ids=a,b',
   market_proof: '/api/market-proofs?ids=a,b',
+  market_segment: '/api/gtm-lab/segments?ids=a,b',
   hubspot_company: '/api/hubspot-companies?ids=a,b',
   openframe_tenant: '/api/openframe-tenants?ids=a,b',
   recorded_call: '/api/recorded-calls?ids=a,b',

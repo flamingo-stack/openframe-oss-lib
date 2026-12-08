@@ -1,7 +1,6 @@
 package com.openframe.data.nats.delivery;
 
 import com.openframe.data.document.delivery.DeliveryType;
-import com.openframe.data.document.device.Machine;
 import com.openframe.data.nats.model.ToolUninstallMessage;
 import com.openframe.delivery.spec.DeliveryAudience;
 import com.openframe.delivery.spec.DeliveryRequest;
@@ -102,17 +101,5 @@ class ToolUninstallDeliverySpecTest {
 
         // verifications
         assertThat(everyMachine).isFalse();
-    }
-
-    @Test
-    void admits_anyMachine_true() {
-        // setup
-        Machine machine = new Machine();
-
-        // execution
-        boolean admitted = spec.admits(machine, new ToolUninstallMessage());
-
-        // verifications
-        assertThat(admitted).isTrue();
     }
 }

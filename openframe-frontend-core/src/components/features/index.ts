@@ -11,12 +11,12 @@ export {
   useTheme,
   useThemeToggle,
   THEME_STORAGE_KEY,
-  THEME_ATTRIBUTE,
   DEFAULT_THEME,
   type Theme,
   type ThemeProviderProps,
   type UseThemeToggleResult,
 } from '../providers/theme-provider';
+export { THEME_ATTRIBUTE } from '../../utils/theme-attribute';
 export * from './array-entry-manager';
 export * from './auth';
 export * from './auth-providers-list';

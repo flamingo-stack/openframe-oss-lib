@@ -51,6 +51,10 @@ async fn unknown_shell_is_85() {
     .await;
     assert_eq!(r.retcode, 85);
     assert!(r.stderr.contains("unsupported shell"));
+    assert_eq!(
+        r.agent_failure,
+        Some(crate::executor::AgentFailure::CouldNotLaunch)
+    );
 }
 
 async fn run(shell: &str, code: &str, args: &[String], env: &[String], timeout: u32) -> ExecResult {
@@ -311,4 +315,80 @@ Write-Output ([Security.Principal.WindowsPrincipal]$id).IsInRole([Security.Princ
         "expected an elevated token; stdout={:?}",
         r.stdout
     );
+}
+
+#[tokio::test]
+async fn a_script_file_that_cannot_be_opened_is_not_launched() {
+    let missing = std::env::temp_dir().join(format!(
+        "ofcmd_missing_{}.bat",
+        uuid::Uuid::new_v4().simple()
+    ));
+    let interpreter = resolve_interpreter("cmd").unwrap();
+    let params = ScriptParams {
+        code: "echo should not run",
+        shell: "cmd",
+        args: &[],
+        timeout_secs: 30,
+        privilege: crate::executor::Privilege::Agent,
+        env_vars: &[],
+    };
+    let r = launch(&interpreter, &missing, &params, None).await;
+    assert_eq!(r.retcode, 85);
+    assert!(r.stdout.is_empty(), "stdout: {}", r.stdout);
+    assert!(
+        r.stderr
+            .starts_with("Script file not readable before launch"),
+        "stderr: {}",
+        r.stderr
+    );
+    assert_eq!(
+        r.agent_failure,
+        Some(crate::executor::AgentFailure::CouldNotLaunch)
+    );
+}
+
+#[tokio::test]
+async fn an_interpreter_that_fails_to_load_is_could_not_launch_and_says_why() {
+    let r = run("cmd", "@exit /b -1073741515", &[], &[], 30).await;
+    assert_eq!(r.retcode, 0xC000_0135u32 as i32, "stderr: {}", r.stderr);
+    assert_eq!(
+        r.agent_failure,
+        Some(crate::executor::AgentFailure::CouldNotLaunch)
+    );
+    assert_eq!(
+        r.stderr,
+        "A required DLL failed to load (0xC0000135): the interpreter or a program the script ran"
+    );
+}
+
+#[test]
+fn a_loader_failure_is_could_not_launch_and_a_script_exit_is_not() {
+    use crate::executor::AgentFailure;
+
+    let exited = |retcode: i32, stderr: &str| {
+        classify_exit(ExecResult {
+            stdout: String::new(),
+            stderr: stderr.to_string(),
+            retcode,
+            timed_out: false,
+            agent_failure: None,
+        })
+    };
+    for code in [0xC000_0135u32, 0xC000_0142, 0xC000_007B] {
+        let r = exited(code as i32, "partial");
+        assert_eq!(
+            r.agent_failure,
+            Some(AgentFailure::CouldNotLaunch),
+            "{code:#x}"
+        );
+        assert_eq!(
+            r.stderr,
+            format!("partial\nA required DLL failed to load ({code:#010X}): the interpreter or a program the script ran")
+        );
+    }
+    for code in [0, 1, 85, 98, 255, -1] {
+        let r = exited(code, "boom");
+        assert_eq!(r.agent_failure, None, "{code}");
+        assert_eq!(r.stderr, "boom", "{code}");
+    }
 }

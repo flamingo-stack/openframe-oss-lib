@@ -33,6 +33,7 @@ pub mod openframe_client_update_service;
 pub mod os_info_report_publisher;
 pub mod os_updates;
 pub mod package_manager;
+pub mod post_quantum_probe;
 pub mod registration_processor;
 pub mod remote_access_mode_service;
 pub mod result_outbox_run_manager;
