@@ -119,6 +119,35 @@ describe('ImageGalleryModal', () => {
     expect(onNavigate).not.toHaveBeenCalled();
   });
 
+  it('draws the image stepped to in a picture of its own, never the previous picture at a new address', () => {
+    render(<ImageGalleryModal images={IMAGES} isOpen onClose={vi.fn()} />);
+    const first = screen.getByAltText('Screenshot 1');
+
+    fireEvent.click(screen.getByLabelText('Next image'));
+    expect(screen.getByAltText('Screenshot 2')).not.toBe(first);
+  });
+
+  it('loads an image that did not load again when it is stepped back to', () => {
+    render(<ImageGalleryModal images={IMAGES} isOpen onClose={vi.fn()} />);
+    fireEvent.error(screen.getByAltText('Screenshot 1'));
+    expect(galleryStatus()).toHaveTextContent('Failed to load image');
+
+    fireEvent.click(screen.getByLabelText('Next image'));
+    fireEvent.click(screen.getByLabelText('Previous image'));
+    expect(screen.getByAltText('Screenshot 1')).toHaveAttribute('src', '/a.png');
+    expect(galleryStatus().textContent).toBe('');
+  });
+
+  it('announces a step to an image the caller is asking for in the same status region', () => {
+    render(<ImageGalleryModal images={['/a.png', { status: 'pending' }]} isOpen onClose={vi.fn()} />);
+    const status = galleryStatus();
+    expect(status.textContent).toBe('');
+
+    fireEvent.click(screen.getByLabelText('Next image'));
+    expect(galleryStatus()).toBe(status);
+    expect(status).toHaveTextContent('Loading image');
+  });
+
   it('announces the failure of an image it was loading in the same status region', () => {
     const { rerender } = render(<ImageGalleryModal images={[{ status: 'pending' }]} isOpen onClose={vi.fn()} />);
     const status = galleryStatus();

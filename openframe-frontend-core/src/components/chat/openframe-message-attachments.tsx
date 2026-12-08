@@ -21,7 +21,8 @@ import { cn } from '../../utils/cn';
 import { formatFileSize } from '../../utils/format';
 import { UnifiedSkeleton } from '../loading/unified-skeleton';
 import { Button } from '../ui/button';
-import { type ImageGallerySlot, ImageGalleryModal } from '../ui/image-gallery-modal';
+import type { ImageGallerySlot } from '../ui/gallery-image';
+import { ImageGalleryModal } from '../ui/image-gallery-modal';
 import {
   type OpenFrameAttachmentPreview,
   retryOpenFrameAttachmentPreview,

@@ -315,7 +315,8 @@ describe('OpenFrameMessageAttachments with a host that resolves pictures', () =>
     const bare = { id: 'p8', name: 'lapsed.png', mediaType: 'image/png' };
     render(<OpenFrameMessageAttachments attachments={[bare]} resolveAttachmentPreview={resolve} />);
     await settle();
-    await act(async () => answers[0](linkOf(bare, 1)));
+    answers[0](linkOf(bare, 1));
+    await settle();
 
     // Fresh: the lightbox opens at once, at the thumbnail's link, and asks nothing.
     fireEvent.click(screen.getByRole('button', { name: 'Open lapsed.png' }));
@@ -333,7 +334,8 @@ describe('OpenFrameMessageAttachments with a host that resolves pictures', () =>
     await settle();
     expect(resolve).toHaveBeenCalledTimes(2);
 
-    await act(async () => answers[1](linkOf(bare, 2)));
+    answers[1](linkOf(bare, 2));
+    await settle();
     expect(screen.getByAltText('Screenshot 1')).toHaveAttribute('src', linkOf(bare, 2));
     expect(screen.getByAltText('lapsed.png')).toHaveAttribute('src', linkOf(bare, 2));
   });
@@ -403,13 +405,17 @@ describe('OpenFrameMessageAttachments with a host that resolves pictures', () =>
     render(<OpenFrameMessageAttachments attachments={[bare]} resolveAttachmentPreview={resolve} />);
     await settle();
 
-    for (const version of [2, 3]) {
+    /** One round: the link lapses, the thumbnail does not load at it, and it is drawn at the next link it asked for. */
+    const failAtLapsedLink = async (nextVersion: number) => {
       vi.setSystemTime(Date.now() + LAPSED);
       fireEvent.error(screen.getByAltText('late.png'));
       await settle();
-      expect(resolve).toHaveBeenCalledTimes(version);
-      expect(screen.getByAltText('late.png')).toHaveAttribute('src', linkOf(bare, version));
-    }
+      expect(resolve).toHaveBeenCalledTimes(nextVersion);
+      expect(screen.getByAltText('late.png')).toHaveAttribute('src', linkOf(bare, nextVersion));
+    };
+
+    await failAtLapsedLink(2);
+    await failAtLapsedLink(3);
     expect(screen.queryByRole('list', { name: 'Attached files' })).toBeNull();
   });
 
@@ -476,7 +482,8 @@ describe('OpenFrameMessageAttachments with a host that resolves pictures', () =>
     const bare = { id: 'p14', name: 'twice.png', mediaType: 'image/png' };
     render(<OpenFrameMessageAttachments attachments={[bare]} resolveAttachmentPreview={resolve} />);
     await settle();
-    await act(async () => calls[0].done(linkOf(bare, 1)));
+    calls[0].done(linkOf(bare, 1));
+    await settle();
 
     vi.setSystemTime(Date.now() + LAPSED);
     fireEvent.click(screen.getByRole('button', { name: 'Open twice.png' }));
@@ -495,7 +502,8 @@ describe('OpenFrameMessageAttachments with a host that resolves pictures', () =>
     const thread = <OpenFrameMessageAttachments attachments={[bare]} resolveAttachmentPreview={resolve} />;
     const { unmount } = render(thread);
     await settle();
-    await act(async () => calls[0].done(linkOf(bare, 1)));
+    calls[0].done(linkOf(bare, 1));
+    await settle();
 
     vi.setSystemTime(Date.now() + LAPSED);
     fireEvent.click(screen.getByRole('button', { name: 'Open remount.png' }));
@@ -504,8 +512,34 @@ describe('OpenFrameMessageAttachments with a host that resolves pictures', () =>
     render(thread);
     await settle();
     expect(resolve).toHaveBeenCalledTimes(2);
-    await act(async () => calls[1].done(linkOf(bare, 2)));
+    calls[1].done(linkOf(bare, 2));
+    await settle();
     expect(screen.getByAltText('remount.png')).toHaveAttribute('src', linkOf(bare, 2));
+  });
+
+  it('keeps the answer it asked for when the drop timer of the lapsed link fires after the thread let go', async () => {
+    // The browser's timers lag the wall clock after a sleep: the link lapsed by the clock while its timer is still due.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const { resolve, calls } = heldResolver();
+    const bare = { id: 'p22', name: 'slept.png', mediaType: 'image/png' };
+    const thread = <OpenFrameMessageAttachments attachments={[bare]} resolveAttachmentPreview={resolve} />;
+    const { unmount } = render(thread);
+    await settle();
+    calls[0].done(linkOf(bare, 1));
+    await settle();
+
+    vi.setSystemTime(Date.now() + LAPSED);
+    fireEvent.click(screen.getByRole('button', { name: 'Open slept.png' }));
+    await settle();
+    unmount();
+    vi.advanceTimersByTime(OPENFRAME_ATTACHMENT_PREVIEW_TTL_MS);
+    calls[1].done(linkOf(bare, 2));
+    await settle();
+
+    render(thread);
+    await settle();
+    expect(resolve).toHaveBeenCalledTimes(2);
+    expect(screen.getByAltText('slept.png')).toHaveAttribute('src', linkOf(bare, 2));
   });
 
   it.each<[string, string, (call: HeldCall, lapsed: string) => void]>([
@@ -519,7 +553,8 @@ describe('OpenFrameMessageAttachments with a host that resolves pictures', () =>
       const bare = { id, name: 'joined.png', mediaType: 'image/png' };
       render(<OpenFrameMessageAttachments attachments={[bare]} resolveAttachmentPreview={resolve} />);
       await settle();
-      await act(async () => calls[0].done(linkOf(bare, 1)));
+      calls[0].done(linkOf(bare, 1));
+      await settle();
 
       vi.setSystemTime(Date.now() + LAPSED);
       fireEvent.click(screen.getByRole('button', { name: 'Open joined.png' }));
@@ -528,7 +563,7 @@ describe('OpenFrameMessageAttachments with a host that resolves pictures', () =>
       await settle();
       expect(resolve).toHaveBeenCalledTimes(2);
 
-      await act(async () => answer(calls[1], linkOf(bare, 1)));
+      answer(calls[1], linkOf(bare, 1));
       await settle();
       expect(screen.getByRole('list', { name: 'Attached files' })).toBeInTheDocument();
     },
@@ -623,7 +658,7 @@ describe('OpenFrameMessageAttachments with a host that resolves pictures', () =>
     const { unmount } = render(thread);
     await settle();
     unmount();
-    await act(async () => calls[0].fail(new Error('NETWORK')));
+    calls[0].fail(new Error('NETWORK'));
     await settle();
     render(thread);
     await settle();

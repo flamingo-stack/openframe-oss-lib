@@ -85,8 +85,12 @@ function settle(id: string, entry: Entry, state: OpenFrameAttachmentPreview): vo
     current.resolvedAt = Date.now();
     current.failedUrl = undefined;
     clearTimeout(current.timer);
+    // An entry asking again by then is kept, as release() keeps it: this timer runs on the browser's clock, which lags the
+    // wall clock after a sleep, so it can still be due while the lightbox asks for the lapsed address again.
     current.timer = setTimeout(() => {
-      if (current.refs === 0) drop(id, current);
+      if (current.refs === 0 && current.state.status === 'ready' && current.state.renewal !== 'asking') {
+        drop(id, current);
+      }
     }, OPENFRAME_ATTACHMENT_PREVIEW_TTL_MS);
   } else if (
     (state.status === 'failed' || (state.status === 'ready' && state.renewal === 'failed')) &&
