@@ -686,6 +686,36 @@ fn a_failed_install_call_asks_windows_what_it_did() {
 }
 
 #[test]
+fn a_failed_install_windows_cannot_explain_is_unknown_and_assumes_a_restart() {
+    let run = Run::new(World {
+        install_error_after: Some(error(-7)),
+        find_errors: vec![None, None, Some(error(-8)), Some(error(-9))],
+        ..world(vec![offered(LCU), offered(NET)])
+    });
+
+    let report = run.install(&[LCU, NET], false).unwrap();
+
+    assert!(report.restart_required);
+    assert_eq!(
+        report.results.iter().map(|r| r.outcome).collect::<Vec<_>>(),
+        vec![InstallOutcome::Unknown { hresult: -7 }; 2]
+    );
+}
+
+#[test]
+fn a_failed_install_windows_explains_on_the_second_ask_is_read_from_it() {
+    let run = Run::new(World {
+        install_error_after: Some(error(-7)),
+        find_errors: vec![None, None, Some(error(-8))],
+        ..world(vec![offered(LCU)])
+    });
+
+    let report = run.install(&[LCU], false).unwrap();
+
+    assert_eq!(report.results[0].outcome, InstallOutcome::Installed);
+}
+
+#[test]
 fn a_failed_install_call_that_did_nothing_fails_its_batch() {
     let run = Run::new(World {
         install_error: Some(error(-7)),
@@ -716,6 +746,7 @@ fn a_licence_accepted_before_the_agent_restart_is_asked_installs_nothing() {
 #[test]
 fn the_gate_is_read_first_and_marked_while_it_is_read() {
     let run = Run::new(world(vec![offered(LCU)]));
+    run.world().gate_mark = Some(run.gate_reads.view());
     let reads = std::cell::Cell::new(0);
     let read_gate = || {
         assert!(
@@ -736,5 +767,6 @@ fn the_gate_is_read_first_and_marked_while_it_is_read() {
     .unwrap();
 
     assert_eq!(reads.get(), 1);
+    assert_eq!(run.world().gate_read_marked, [true]);
     assert!(!run.gate_reads.view().is_active());
 }

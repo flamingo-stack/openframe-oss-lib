@@ -87,28 +87,21 @@ fn decimals_become_whole_bytes() {
 }
 
 #[test]
-fn a_read_is_refused_while_the_previous_one_hangs() {
-    let _reader = lock_wua_reader();
-    let hanging = READER.begin();
+fn a_read_waits_for_the_one_running_and_then_reads() {
+    static GUARD: LazyLock<InProgress> = LazyLock::new(InProgress::default);
+    let running = GUARD.begin();
+    let ends = thread::spawn(move || {
+        thread::sleep(Duration::from_millis(300));
+        drop(running);
+    });
     let started = Instant::now();
 
-    let readings = read();
+    let read = on_reader_thread(&GUARD, "wua-test", || "read", |_| "refused");
 
-    assert!(started.elapsed() < Duration::from_secs(1));
-    for error in [
-        readings.applicable.err(),
-        readings.last_scan.err(),
-        readings.history.err(),
-        readings.reboot_required.err(),
-        readings.update_services.err(),
-    ] {
-        assert_eq!(
-            error.expect("refused").message,
-            "the previous read has not finished"
-        );
-    }
-    drop(hanging);
-    assert!(!READER.view().is_active());
+    assert_eq!(read, "read");
+    assert!(started.elapsed() >= Duration::from_millis(300));
+    assert!(!GUARD.view().is_active());
+    ends.join().unwrap();
 }
 
 #[test]

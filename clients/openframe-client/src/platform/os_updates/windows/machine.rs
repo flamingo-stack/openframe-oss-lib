@@ -26,6 +26,7 @@ const ENROLLMENTS: &str = r"SOFTWARE\Microsoft\Enrollments";
 const DEFENDER: &str = r"SOFTWARE\Microsoft\Windows Defender";
 const DEFENDER_SIGNATURES: &str = r"SOFTWARE\Microsoft\Windows Defender\Signature Updates";
 const DEFENDER_SERVICE: &str = r"SYSTEM\CurrentControlSet\Services\WinDefend";
+const DEFENDER_REALTIME: &str = r"SOFTWARE\Microsoft\Windows Defender\Real-Time Protection";
 const SERVICES: &str = r"SYSTEM\CurrentControlSet\Services";
 const FILETIME_TICKS_TO_UNIX_EPOCH: i64 = 116_444_736_000_000_000;
 
@@ -104,12 +105,16 @@ pub(super) fn values(path: &'static str) -> Reading<Option<RegValues>> {
     let Some(key) = open_if_present(path)? else {
         return Ok(None);
     };
+    key_values(&key, path).map(Some)
+}
+
+pub(super) fn key_values(key: &RegKey, path: &'static str) -> Reading<RegValues> {
     let mut values = RegValues::new();
     for entry in key.enum_values() {
         let (name, raw) = entry.map_err(|error| ReadError::io(path, error))?;
         values.insert(name, reg_value(raw));
     }
-    Ok(Some(values))
+    Ok(values)
 }
 
 fn reg_value(raw: winreg::RegValue) -> RegValue {
@@ -228,6 +233,7 @@ pub(super) fn defender() -> Reading<Option<DefenderFacts>> {
     };
     let root = open_if_present(DEFENDER)?;
     let service = open_if_present(DEFENDER_SERVICE)?;
+    let realtime = open_if_present(DEFENDER_REALTIME)?;
     Ok(Some(DefenderFacts {
         signature_version: optional(&signatures, "AVSignatureVersion"),
         engine_version: optional(&signatures, "EngineVersion"),
@@ -235,6 +241,9 @@ pub(super) fn defender() -> Reading<Option<DefenderFacts>> {
         signatures_applied_at: filetime("AVSignatureApplied"),
         passive_mode: root.as_ref().and_then(|key| optional(key, "PassiveMode")),
         service_start: service.as_ref().and_then(|key| optional(key, "Start")),
+        realtime_monitoring_disabled: realtime
+            .as_ref()
+            .and_then(|key| optional(key, "DisableRealtimeMonitoring")),
     }))
 }
 

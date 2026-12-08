@@ -416,7 +416,7 @@ pub(crate) fn presence() -> windows::core::Result<Presence> {
         WTSFreeMemory(sessions as _);
         ids
     };
-    let mut presence = Presence::Nobody;
+    let mut sessions = Vec::with_capacity(ids.len());
     for id in ids {
         let info = unsafe {
             let mut buffer = PWSTR::null();
@@ -444,9 +444,14 @@ pub(crate) fn presence() -> windows::core::Result<Presence> {
             }
             _ => Presence::Active,
         };
-        presence = presence.max(seen);
+        sessions.push(seen);
     }
-    Ok(presence)
+    Ok(most_present(sessions))
+}
+
+/// A session the agent cannot read counts as someone working.
+fn most_present(sessions: impl IntoIterator<Item = Presence>) -> Presence {
+    sessions.into_iter().max().unwrap_or(Presence::Nobody)
 }
 
 /// A session without a user does not count; a locked or disconnected one is away; anything

@@ -502,6 +502,9 @@ pub struct DefenderFacts {
     pub signatures_applied_at: Option<DateTime<Utc>>,
     pub passive_mode: Option<u32>,
     pub service_start: Option<u32>,
+    /// 1 when Defender's real-time protection is off: another antivirus took over, or someone
+    /// switched it off.
+    pub realtime_monitoring_disabled: Option<u32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

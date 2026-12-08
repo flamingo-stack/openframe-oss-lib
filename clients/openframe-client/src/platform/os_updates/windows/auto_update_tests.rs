@@ -1,0 +1,197 @@
+use winreg::enums::HKEY_CURRENT_USER;
+
+use super::*;
+use crate::platform::os_updates::windows::RegValue;
+
+const AU: &str = r"WindowsUpdate\AU";
+const WU: &str = "WindowsUpdate";
+
+/// A throwaway policy tree under HKCU, removed when dropped; HKLM is never touched.
+struct Policies {
+    path: String,
+    root: RegKey,
+}
+
+impl Policies {
+    fn new() -> Self {
+        let path = format!(r"Software\OpenFrameTest\{}", uuid::Uuid::new_v4());
+        let (root, _) = RegKey::predef(HKEY_CURRENT_USER)
+            .create_subkey(&path)
+            .unwrap();
+        Self { path, root }
+    }
+
+    fn set(&self, path: &str, values: &[(&str, u32)]) {
+        let (key, _) = self.root.create_subkey(path).unwrap();
+        for (name, data) in values {
+            key.set_value(name, data).unwrap();
+        }
+    }
+
+    /// `None` when the key is gone.
+    fn read(&self, path: &'static str) -> Option<Vec<(String, u64)>> {
+        let key = self.root.open_subkey(path).ok()?;
+        Some(
+            values(&key, path)
+                .unwrap()
+                .into_iter()
+                .map(|(name, value)| match value {
+                    RegValue::Number(number) => (name, number),
+                    other => panic!("{name} is {other:?}"),
+                })
+                .collect(),
+        )
+    }
+
+    fn take_over(&self) {
+        take_over_in(&self.root, AU).unwrap();
+    }
+
+    fn give_back(&self) -> bool {
+        give_back_in(&self.root, AU, WU).unwrap()
+    }
+
+    fn taken_over(&self) -> bool {
+        taken_over_in(&self.root, AU).unwrap()
+    }
+}
+
+impl Drop for Policies {
+    fn drop(&mut self) {
+        let _ = RegKey::predef(HKEY_CURRENT_USER).delete_subkey_all(&self.path);
+    }
+}
+
+fn sorted(values: &[(&str, u64)]) -> Option<Vec<(String, u64)>> {
+    let mut values: Vec<(String, u64)> = values
+        .iter()
+        .map(|(name, data)| (name.to_string(), *data))
+        .collect();
+    values.sort();
+    Some(values)
+}
+
+#[test]
+fn taking_over_a_clean_device_and_giving_back_leaves_no_policy() {
+    let policies = Policies::new();
+
+    policies.take_over();
+    assert_eq!(
+        policies.read(AU),
+        sorted(&[
+            ("AUOptions", 3),
+            ("NoAutoUpdate", 0),
+            ("OpenFrameAutoUpdate", 1)
+        ])
+    );
+    assert!(policies.taken_over());
+
+    assert!(policies.give_back());
+    assert_eq!(policies.read(AU), None);
+    assert_eq!(policies.read(WU), None);
+    assert!(!policies.taken_over());
+}
+
+#[test]
+fn taking_over_twice_writes_the_same() {
+    let policies = Policies::new();
+
+    policies.take_over();
+    policies.take_over();
+
+    assert_eq!(
+        policies.read(AU),
+        sorted(&[
+            ("AUOptions", 3),
+            ("NoAutoUpdate", 0),
+            ("OpenFrameAutoUpdate", 1)
+        ])
+    );
+}
+
+#[test]
+fn over_windows_servers_stock_policy_giving_back_leaves_the_stock_value() {
+    let policies = Policies::new();
+    policies.set(AU, &[("AUOptions", 3)]);
+
+    policies.take_over();
+    assert_eq!(
+        policies.read(AU),
+        sorted(&[
+            ("AUOptions", 3),
+            ("NoAutoUpdate", 0),
+            ("OpenFrameAutoUpdate", 2)
+        ])
+    );
+    policies.take_over();
+    assert_eq!(policies.read(AU).unwrap().len(), 3);
+
+    assert!(policies.give_back());
+    assert_eq!(policies.read(AU), sorted(&[("AUOptions", 3)]));
+}
+
+#[test]
+fn a_value_someone_changed_stays_and_only_the_mark_goes() {
+    let policies = Policies::new();
+    policies.take_over();
+    policies.set(AU, &[("AUOptions", 4)]);
+    assert!(!policies.taken_over());
+
+    assert!(policies.give_back());
+
+    assert_eq!(
+        policies.read(AU),
+        sorted(&[("AUOptions", 4), ("NoAutoUpdate", 0)])
+    );
+}
+
+#[test]
+fn next_to_a_foreign_value_only_the_mark_goes() {
+    let policies = Policies::new();
+    policies.take_over();
+    policies.set(AU, &[("ScheduledInstallDay", 0)]);
+
+    assert!(policies.give_back());
+
+    assert_eq!(
+        policies.read(AU),
+        sorted(&[
+            ("AUOptions", 3),
+            ("NoAutoUpdate", 0),
+            ("ScheduledInstallDay", 0)
+        ])
+    );
+}
+
+#[test]
+fn without_the_mark_nothing_is_ours_and_nothing_is_touched() {
+    let policies = Policies::new();
+    policies.set(AU, &[("AUOptions", 3), ("NoAutoUpdate", 0)]);
+
+    assert!(!policies.give_back());
+
+    assert_eq!(
+        policies.read(AU),
+        sorted(&[("AUOptions", 3), ("NoAutoUpdate", 0)])
+    );
+}
+
+#[test]
+fn a_parent_key_with_other_values_stays() {
+    let policies = Policies::new();
+    policies.set(WU, &[("ElevateNonAdmins", 1)]);
+    policies.take_over();
+
+    assert!(policies.give_back());
+
+    assert_eq!(policies.read(AU), None);
+    assert_eq!(policies.read(WU), sorted(&[("ElevateNonAdmins", 1)]));
+}
+
+#[test]
+fn nothing_to_give_back_without_a_policy() {
+    let policies = Policies::new();
+
+    assert!(!policies.give_back());
+    assert!(!policies.taken_over());
+}

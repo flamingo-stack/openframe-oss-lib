@@ -13,7 +13,7 @@ use crate::utils::latch::Latch;
 struct Agent {
     updater: Arc<OsUpdater>,
     machine: Arc<FakeMachine>,
-    installs: InProgress,
+    installs: WindowsInstalls,
     gate_reads: InProgress,
     client_update: ClientUpdatePendingFlag,
     agent_restart: Latch,
@@ -385,9 +385,12 @@ impl Machine for NoSession {
 }
 
 #[tokio::test]
-async fn a_hung_install_keeps_the_agent_waiting_past_the_limit_until_windows_answers() {
+async fn a_hung_install_holds_the_agent_until_its_hold_ends_and_blocks_new_steps_until_windows_answers(
+) {
     let mut agent = agent(with_offered_lcu());
-    Arc::get_mut(&mut agent.updater).unwrap().limits.install = Duration::from_millis(50);
+    let limits = &mut Arc::get_mut(&mut agent.updater).unwrap().limits;
+    limits.install = Duration::from_millis(50);
+    limits.install_hold = Duration::from_millis(300);
     let (release, hold) = channel();
     agent.machine.session.world().install_hold = Some(hold);
 
@@ -396,17 +399,32 @@ async fn a_hung_install_keeps_the_agent_waiting_past_the_limit_until_windows_ans
     assert!(matches!(answer, Err(UpdateError::StillRunning)));
     assert!(
         agent.installs.view().is_active(),
-        "the agent restart, self-update and uninstall must still wait"
+        "the agent restart, self-update and uninstall wait within the hold"
     );
-    assert_eq!(
-        agent.updater.restart(Duration::ZERO).await,
-        Err(RestartError::Busy)
-    );
-    release.send(()).unwrap();
     let installs = agent.installs.view();
     wait_until(move || !installs.is_active()).await;
+    assert_eq!(
+        agent.updater.restart(Duration::ZERO).await,
+        Err(RestartError::Busy),
+        "no second step while Windows still works on the first"
+    );
+    release.send(()).unwrap();
     agent.turn_free().await;
     assert!(agent.machine.restart.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_grace_longer_than_windows_takes_is_cut_to_its_longest() {
+    let agent = agent(with_offered_lcu());
+
+    assert_eq!(
+        agent.updater.restart(Duration::MAX).await,
+        Ok(RestartAnswer::Started)
+    );
+    assert_eq!(
+        *agent.machine.restart.lock().unwrap(),
+        [Duration::from_secs(315_360_000)]
+    );
 }
 
 #[tokio::test]
@@ -427,7 +445,7 @@ async fn a_restart_windows_fails_passes_its_code_on_and_may_be_asked_again() {
     assert_eq!(agent.machine.restart.lock().unwrap().len(), 2);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn an_unattended_restart_happens_only_while_nobody_is_signed_in() {
     let cases = [
         (
@@ -449,7 +467,7 @@ async fn an_unattended_restart_happens_only_while_nobody_is_signed_in() {
     ];
     for (presence, expected, case) in cases {
         let agent = agent(FakeMachine {
-            presence: Some(presence),
+            presence: std::sync::Mutex::new(vec![presence]),
             ..with_offered_lcu()
         });
 
@@ -459,7 +477,7 @@ async fn an_unattended_restart_happens_only_while_nobody_is_signed_in() {
             .await;
 
         assert_eq!(answer, expected, "{case}");
-        let asked = expected.is_ok().then_some(Duration::from_secs(30));
+        let asked = expected.is_ok().then_some(Duration::ZERO);
         assert_eq!(
             agent.machine.restart.lock().unwrap().first().copied(),
             asked,
@@ -473,10 +491,27 @@ async fn an_unattended_restart_happens_only_while_nobody_is_signed_in() {
     }
 }
 
+#[tokio::test(start_paused = true)]
+async fn a_sign_in_during_the_grace_keeps_the_session() {
+    let agent = agent(FakeMachine {
+        presence: std::sync::Mutex::new(vec![Ok(Presence::Nobody), Ok(Presence::Active)]),
+        ..with_offered_lcu()
+    });
+
+    let answer = agent
+        .updater
+        .restart_unattended(Duration::from_secs(300))
+        .await;
+
+    assert_eq!(answer, Err(RestartError::UserSignedIn));
+    assert!(agent.machine.restart.lock().unwrap().is_empty());
+    assert!(!agent.windows_restart.is_pending());
+}
+
 #[tokio::test]
 async fn an_unattended_restart_already_underway_is_not_asked_again_even_with_someone_at_work() {
     let agent = agent(FakeMachine {
-        presence: Some(Ok(Presence::Active)),
+        presence: std::sync::Mutex::new(vec![Ok(Presence::Active)]),
         ..with_offered_lcu()
     });
     agent.windows_restart.expect(Duration::from_secs(60));

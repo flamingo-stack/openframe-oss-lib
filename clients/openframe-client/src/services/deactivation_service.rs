@@ -10,8 +10,8 @@ use tokio::sync::Mutex as AsyncMutex;
 use tracing::{error, info, warn};
 
 use crate::platform::DirectoryManager;
+use crate::services::os_updates::update::WindowsInstallsView;
 use crate::services::tool_run_manager::ToolRunManager;
-use crate::utils::in_progress::InProgressView;
 use crate::utils::latch::Latch;
 
 /// Five `410 Gone`s, or five `403 Forbidden`s (each status counted on its own), with no 2xx between them before we stop tools and gate outbound calls.
@@ -146,12 +146,15 @@ impl DeactivationService {
     /// Spawn the supervisor that executes deactivation decisions off the detection path: stop /
     /// restart the managed tools and launch the detached self-uninstall. Call once, after the
     /// tool run manager exists. No-op if already started.
-    /// `agent_restart` is set before the self-uninstall, so no Windows update install starts under it.
+    /// `agent_restart` is set before the self-uninstall, so no Windows update install starts under
+    /// it, and cleared again if the uninstaller cannot be launched. `launch_uninstall` is
+    /// `platform::uninstall::spawn_detached_uninstall` outside tests.
     pub fn start(
         &self,
         tool_run_manager: ToolRunManager,
-        os_update_installs: InProgressView,
+        os_update_installs: WindowsInstallsView,
         agent_restart: Latch,
+        launch_uninstall: fn(&Path) -> anyhow::Result<()>,
     ) {
         let Some(mut commands) = self.commands_rx.lock().ok().and_then(|mut g| g.take()) else {
             return;
@@ -177,27 +180,31 @@ impl DeactivationService {
                                 tokio::time::sleep(OS_UPDATE_INSTALL_POLL).await;
                             }
                         }
-                        Self::launch_self_uninstall().await
+                        if !Self::launch_self_uninstall(launch_uninstall).await {
+                            agent_restart.clear();
+                        }
                     }
                 }
             }
         });
     }
 
-    /// Spawn the detached `openframe-client uninstall`, retrying since this is terminal.
-    async fn launch_self_uninstall() {
+    /// Spawn the detached `openframe-client uninstall`, retrying since this is terminal. `false`
+    /// when every attempt failed.
+    async fn launch_self_uninstall(launch_uninstall: fn(&Path) -> anyhow::Result<()>) -> bool {
         let install_path = crate::service::Service::get_install_location();
         info!(target: "deactivation", "launching client self-uninstall");
         for attempt in 1..=UNINSTALL_SPAWN_ATTEMPTS {
-            match crate::platform::uninstall::spawn_detached_uninstall(&install_path) {
-                Ok(()) => return,
+            match launch_uninstall(&install_path) {
+                Ok(()) => return true,
                 Err(e) => {
                     error!(target: "deactivation", "self-uninstall launch attempt {attempt}/{UNINSTALL_SPAWN_ATTEMPTS} failed: {e:#}");
                     tokio::time::sleep(UNINSTALL_SPAWN_RETRY_DELAY).await;
                 }
             }
         }
-        error!(target: "deactivation", "self-uninstall could not be launched after {UNINSTALL_SPAWN_ATTEMPTS} attempts; package and OS updates stay paused until the agent restarts");
+        error!(target: "deactivation", "self-uninstall could not be launched after {UNINSTALL_SPAWN_ATTEMPTS} attempts; package and OS updates go on");
+        false
     }
 
     async fn record_gone(&self) {

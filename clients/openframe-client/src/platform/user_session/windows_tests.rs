@@ -118,6 +118,29 @@ fn a_session_counts_by_its_user_its_state_and_its_lock() {
 }
 
 #[test]
+fn the_device_is_as_present_as_its_most_present_session() {
+    let user: Vec<u16> = "denys\0".encode_utf16().collect();
+    let none = [0u16; 21];
+    let unknown = -1;
+    let locked = WTS_SESSIONSTATE_LOCK as i32;
+    let unlocked = WTS_SESSIONSTATE_UNLOCK as i32;
+    let logon_screen = session_presence(WTSConnected, unknown, &none);
+    let services = session_presence(WTSDisconnected, unknown, &none);
+    let disconnected_admin = session_presence(WTSDisconnected, unlocked, &user);
+    let locked_user = session_presence(WTSActive, locked, &user);
+    let working_user = session_presence(WTSActive, unlocked, &user);
+
+    assert_eq!(most_present([]), Presence::Nobody);
+    assert_eq!(most_present([services, logon_screen]), Presence::Nobody);
+    assert_eq!(
+        most_present([logon_screen, disconnected_admin, services]),
+        Presence::Away
+    );
+    assert_eq!(most_present([locked_user, working_user]), Presence::Active);
+    assert_eq!(most_present([working_user, locked_user]), Presence::Active);
+}
+
+#[test]
 #[ignore = "live: reads this machine's sessions"]
 fn presence_reads_this_machine() {
     println!("{:?}", presence());
