@@ -48,6 +48,7 @@ impl Fixture {
             signals: RestartSignals {
                 client_update: ClientUpdatePendingFlag::default().view(),
                 agent_restart: agent_restart.view(),
+                windows_restart: crate::services::agent_work::WindowsRestart::default(),
             },
             package_upgrades: InProgress::default(),
         });

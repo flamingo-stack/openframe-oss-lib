@@ -1,0 +1,243 @@
+use std::collections::HashMap;
+
+use tracing::warn;
+
+use super::plan::{next_batch, screen, Candidate, Screened};
+use super::{InstallOutcome, InstallReport, InstallResult, Skip, UpdateError, UpdateState};
+use crate::platform::os_updates::windows::{
+    Attempt, Found, Installation, Manageability, NotManageableReason, OperationResult,
+    RebootPending, Source, UpdateId, UpdateSession, WU_E_INSTALL_NOT_ALLOWED,
+    WU_E_OPERATIONINPROGRESS, WU_E_UH_NEEDANOTHERDOWNLOAD,
+};
+use crate::utils::in_progress::InProgressGuard;
+
+/// Installs `ids` one batch at a time until each has a result or Windows wants a restart.
+/// `begin` marks the install as running and says whether it may start now; `read_gate` marks
+/// the gate read, which the hourly report would collide with.
+pub(super) fn install(
+    session: &mut dyn UpdateSession,
+    ids: &[UpdateId],
+    accept_eula: bool,
+    begin: &dyn Fn() -> Option<InProgressGuard>,
+    read_gate: &dyn Fn() -> InProgressGuard,
+) -> Result<InstallReport, UpdateError> {
+    let gate = {
+        let _reading = read_gate();
+        session.gate()
+    };
+    if let Manageability::NotManageable { reasons } = gate.manageability {
+        return Err(if reasons == [NotManageableReason::Unreadable] {
+            UpdateError::Unreadable
+        } else {
+            UpdateError::NotManageable(reasons)
+        });
+    }
+    match gate.reboot_pending {
+        RebootPending::No => {}
+        RebootPending::Yes => return Err(UpdateError::RestartPending),
+        RebootPending::Unknown => return Err(UpdateError::Unreadable),
+    }
+
+    let mut outcomes = HashMap::new();
+    let found = session
+        .find(ids, Source::Cache)
+        .map_err(UpdateError::Windows)?;
+    let missing: Vec<UpdateId> = ids
+        .iter()
+        .filter_map(|id| match screen(id, of(&found, id), accept_eula) {
+            Screened::Settled(outcome) => {
+                outcomes.insert(id.clone(), outcome);
+                None
+            }
+            Screened::Candidate(candidate) => (!candidate.downloaded).then_some(candidate.id),
+        })
+        .collect();
+    if !missing.is_empty() {
+        let downloaded = session.find(&missing, Source::Online).and_then(|online| {
+            let found: Vec<UpdateId> = online.into_iter().map(|found| found.id).collect();
+            if found.is_empty() {
+                return Ok(Vec::new());
+            }
+            session.download(&found)
+        });
+        if let Err(error) = downloaded {
+            warn!(?error, "Windows did not download the updates");
+        }
+    }
+
+    let mut installed = false;
+    let mut restart_required = false;
+    loop {
+        let remaining: Vec<UpdateId> = ids
+            .iter()
+            .filter(|id| !outcomes.contains_key(*id))
+            .cloned()
+            .collect();
+        if remaining.is_empty() {
+            break;
+        }
+        let found = match session.find(&remaining, Source::Cache) {
+            Ok(found) => found,
+            Err(error) if !installed => return Err(UpdateError::Windows(error)),
+            Err(error) => {
+                warn!(?error, "Windows Update could not be read between batches");
+                break;
+            }
+        };
+        let mut candidates = Vec::new();
+        for id in &remaining {
+            match screen(id, of(&found, id), accept_eula) {
+                Screened::Settled(outcome) => {
+                    outcomes.insert(id.clone(), outcome);
+                }
+                Screened::Candidate(candidate) if !candidate.downloaded => {
+                    outcomes.insert(candidate.id, InstallOutcome::NeedsDownload);
+                }
+                Screened::Candidate(candidate) => candidates.push(candidate),
+            }
+        }
+        let mut batch = Vec::new();
+        for Candidate { id, needs_eula, .. } in next_batch(&candidates) {
+            match needs_eula.then(|| session.accept_eula(&id)) {
+                Some(Err(error)) => {
+                    outcomes.insert(
+                        id,
+                        InstallOutcome::Failed {
+                            hresult: error.hresult.unwrap_or_default(),
+                        },
+                    );
+                }
+                _ => batch.push(id),
+            }
+        }
+        if batch.is_empty() {
+            continue;
+        }
+
+        let Some(_installing) = begin() else {
+            if installed {
+                break;
+            }
+            return Err(UpdateError::Busy);
+        };
+        match session.install(&batch) {
+            Err(error)
+                if matches!(
+                    error.hresult,
+                    Some(WU_E_OPERATIONINPROGRESS | WU_E_INSTALL_NOT_ALLOWED)
+                ) =>
+            {
+                if installed {
+                    break;
+                }
+                return Err(UpdateError::WindowsBusy);
+            }
+            Err(error) => {
+                warn!(
+                    ?error,
+                    "The install call failed; Windows is asked what it did"
+                );
+                let after = session.find(&batch, Source::Cache).unwrap_or_default();
+                for id in batch {
+                    let outcome = match of(&after, &id) {
+                        Some(found) if found.update.reboot_required => {
+                            restart_required = true;
+                            InstallOutcome::Installed
+                        }
+                        Some(found) if found.is_installed => InstallOutcome::Installed,
+                        _ => InstallOutcome::Failed {
+                            hresult: error.hresult.unwrap_or_default(),
+                        },
+                    };
+                    outcomes.insert(id, outcome);
+                }
+                break;
+            }
+            Ok(Installation::RestartFirst) if !installed => {
+                return Err(UpdateError::RestartPending);
+            }
+            Ok(Installation::RestartFirst) => {
+                restart_required = true;
+                break;
+            }
+            Ok(Installation::Ran {
+                updates,
+                reboot_required,
+            }) => {
+                installed = true;
+                restart_required |= reboot_required;
+                for (id, attempt) in updates {
+                    restart_required |= attempt.reboot_required;
+                    outcomes.insert(id, outcome(attempt));
+                }
+                if restart_required {
+                    break;
+                }
+            }
+        }
+    }
+
+    let unfinished = if restart_required {
+        InstallOutcome::Skipped(Skip::RestartFirst)
+    } else {
+        InstallOutcome::Skipped(Skip::NotAttempted)
+    };
+    Ok(InstallReport {
+        results: ids
+            .iter()
+            .map(|id| InstallResult {
+                id: id.clone(),
+                outcome: outcomes.get(id).copied().unwrap_or(unfinished),
+            })
+            .collect(),
+        restart_required,
+    })
+}
+
+pub(super) fn states(
+    session: &mut dyn UpdateSession,
+    ids: &[UpdateId],
+) -> Result<Vec<(UpdateId, UpdateState)>, UpdateError> {
+    let found = session
+        .find(ids, Source::Cache)
+        .map_err(UpdateError::Windows)?;
+    Ok(ids
+        .iter()
+        .map(|id| {
+            let state = match of(&found, id) {
+                None => UpdateState::Absent,
+                Some(found) if found.update.reboot_required => UpdateState::AwaitingRestart,
+                Some(found) if found.is_installed => UpdateState::Installed,
+                Some(found) if found.is_hidden => UpdateState::Hidden,
+                Some(_) => UpdateState::Offered,
+            };
+            (id.clone(), state)
+        })
+        .collect())
+}
+
+fn of<'a>(found: &'a [Found], id: &UpdateId) -> Option<&'a Found> {
+    found.iter().find(|found| &found.id == id)
+}
+
+fn outcome(attempt: Attempt) -> InstallOutcome {
+    let hresult = attempt.hresult;
+    match attempt.result {
+        Some(OperationResult::Succeeded) => InstallOutcome::Installed,
+        Some(OperationResult::SucceededWithErrors) => {
+            InstallOutcome::InstalledWithErrors { hresult }
+        }
+        Some(OperationResult::Failed) if hresult == WU_E_UH_NEEDANOTHERDOWNLOAD => {
+            InstallOutcome::NeedsDownload
+        }
+        Some(OperationResult::Failed) => InstallOutcome::Failed { hresult },
+        Some(OperationResult::Aborted) => InstallOutcome::Aborted { hresult },
+        Some(OperationResult::NotStarted | OperationResult::InProgress) | None => {
+            InstallOutcome::Skipped(Skip::NotAttempted)
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "steps_tests.rs"]
+mod tests;

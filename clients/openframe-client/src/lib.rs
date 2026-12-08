@@ -59,6 +59,7 @@ use crate::models::{
 use crate::platform::DirectoryManager;
 use crate::platform::DmgExtractor;
 use crate::services::agent_configuration_service::AgentConfigurationService;
+use crate::services::agent_work::{AgentWork, RestartSignals, WindowsRestart};
 #[cfg(any(target_os = "macos", windows))]
 use crate::services::chat_channel_service::ChatChannelService;
 use crate::services::deactivation_service::DeactivationService;
@@ -83,10 +84,11 @@ use crate::services::openframe_client_update_service::OpenFrameClientUpdateServi
 use crate::services::os_info_report_publisher::OsInfoReportPublisher;
 use crate::services::os_updates::report_publisher::OsUpdatesReportPublisher;
 use crate::services::os_updates::report_run_manager::OsUpdatesReportRunManager;
+use crate::services::os_updates::update::OsUpdateActivity;
 use crate::services::package_manager::adopt::PackageAdoptRunner;
 use crate::services::package_manager::brew::BrewLock;
 use crate::services::package_manager::package_update::{
-    OrderStore, PackageUpdateRunManager, RestartSignals, StatusReporter,
+    OrderStore, PackageUpdateRunManager, StatusReporter,
 };
 use crate::services::package_manager::report_publisher::PackageManagerReportPublisher;
 use crate::services::package_manager::report_run_manager::PackageManagerReportRunManager;
@@ -212,6 +214,8 @@ pub struct Client {
     machine_heartbeat_run_manager: MachineHeartbeatRunManager,
     package_manager_report_run_manager: PackageManagerReportRunManager,
     os_updates_report_run_manager: Option<OsUpdatesReportRunManager>,
+    os_update_activity: OsUpdateActivity,
+    agent_restart: Latch,
     hostname_report_publisher: HostnameReportPublisher,
     os_info_report_publisher: OsInfoReportPublisher,
     machine_timezone_run_manager: MachineTimezoneRunManager,
@@ -413,6 +417,8 @@ impl Client {
         let tool_ops = ToolOps::default();
         let package_upgrades = InProgress::default();
         let agent_restart = Latch::default();
+        let os_update_activity = OsUpdateActivity::default();
+        let windows_restart = WindowsRestart::default();
 
         let feature_flags_service = Arc::new(FeatureFlagsService::load(
             directory_manager.secured_dir().join("feature_flags.json"),
@@ -528,6 +534,8 @@ impl Client {
             tool_run_manager.clone(),
             tool_ops.clone(),
             package_upgrades.view(),
+            os_update_activity.installs.view(),
+            windows_restart.clone(),
             update_handler_service.clone(),
         );
 
@@ -560,10 +568,13 @@ impl Client {
         let result_store_for_recovery = result_store.clone();
 
         let restart_gate = RestartGate::new(
-            tool_ops.busy_tools(),
-            execution_service.running_scripts(),
-            tool_run_manager.client_update_pending(),
-            package_upgrades.view(),
+            AgentWork {
+                busy_tools: tool_ops.busy_tools(),
+                running_scripts: execution_service.running_scripts(),
+                client_update: tool_run_manager.client_update_pending(),
+                package_upgrades: package_upgrades.view(),
+            },
+            os_update_activity.installs.view(),
             agent_restart.clone(),
         );
         let delivery_results = DeliveryResults::new(
@@ -587,6 +598,7 @@ impl Client {
             RestartSignals {
                 client_update: tool_run_manager.client_update_pending(),
                 agent_restart: agent_restart.view(),
+                windows_restart: windows_restart.clone(),
             },
             package_upgrades.clone(),
             brew_lock.clone(),
@@ -619,6 +631,7 @@ impl Client {
                 RestartSignals {
                     client_update: tool_run_manager.client_update_pending(),
                     agent_restart: agent_restart.view(),
+                    windows_restart: windows_restart.clone(),
                 },
                 package_upgrades.clone(),
                 tool_run_manager.clone(),
@@ -665,7 +678,10 @@ impl Client {
             command_context.clone(),
         );
         let client_uninstall_listener = CommandListener::new(
-            ClientUninstallHandler::new(deactivation_service.clone()),
+            ClientUninstallHandler::new(
+                deactivation_service.clone(),
+                os_update_activity.installs.view(),
+            ),
             command_context,
         );
 
@@ -692,10 +708,13 @@ impl Client {
                 package_auto_update_enabled,
             ));
         let os_updates_report_run_manager = os_update_report_enabled.then(|| {
-            OsUpdatesReportRunManager::new(OsUpdatesReportPublisher::new(
-                nats_message_publisher.clone(),
-                config_service.clone(),
-            ))
+            OsUpdatesReportRunManager::new(
+                OsUpdatesReportPublisher::new(
+                    nats_message_publisher.clone(),
+                    config_service.clone(),
+                ),
+                os_update_activity.gate_reads.view(),
+            )
         });
 
         let script_bootstrap_execution_listener = ExecutionListener::<BootstrapScriptMessage>::new(
@@ -773,6 +792,8 @@ impl Client {
             machine_heartbeat_run_manager,
             package_manager_report_run_manager,
             os_updates_report_run_manager,
+            os_update_activity,
+            agent_restart,
             hostname_report_publisher,
             os_info_report_publisher,
             machine_timezone_run_manager,
@@ -797,8 +818,11 @@ impl Client {
         info!("Starting OpenFrame Client");
 
         // Deactivation supervisor, started first so its commands drain even if the startup auth below blocks.
-        self.deactivation_service
-            .start(self.tool_run_manager.clone());
+        self.deactivation_service.start(
+            self.tool_run_manager.clone(),
+            self.os_update_activity.installs.view(),
+            self.agent_restart.clone(),
+        );
 
         #[cfg(any(target_os = "macos", windows))]
         self.chat_channel_service.start();

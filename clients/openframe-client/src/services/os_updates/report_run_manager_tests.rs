@@ -5,6 +5,7 @@ use std::time::Instant;
 use tempfile::TempDir;
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver};
 
+use super::super::defender::tests::stale;
 use super::super::report_publisher::tests::Backend;
 use super::*;
 use crate::platform::os_updates::windows::fixtures::manageable;
@@ -44,6 +45,10 @@ fn recorded(
     (recording, received)
 }
 
+async fn untouched_defender() -> Result<()> {
+    panic!("Defender is asked to update only when its definitions are stale")
+}
+
 async fn next(reads: &mut UnboundedReceiver<Instant>) -> Instant {
     timeout(BOUND, reads.recv())
         .await
@@ -68,6 +73,9 @@ async fn the_first_read_waits_for_its_delay() {
     let running = tokio::spawn(run(
         publisher,
         source,
+        InProgress::default().view(),
+        untouched_defender,
+        Arc::new(Notify::new()),
         ReportTiming {
             first: QUIET,
             interval: NEVER,
@@ -88,6 +96,9 @@ async fn a_report_that_is_not_delivered_is_read_again_after_the_retry_delay() {
     let running = tokio::spawn(run(
         publisher,
         source,
+        InProgress::default().view(),
+        untouched_defender,
+        Arc::new(Notify::new()),
         ReportTiming {
             first: Duration::ZERO,
             interval: NEVER,
@@ -113,6 +124,9 @@ async fn a_reader_that_panics_is_tried_again() {
     let running = tokio::spawn(run(
         publisher,
         source,
+        InProgress::default().view(),
+        untouched_defender,
+        Arc::new(Notify::new()),
         ReportTiming {
             first: Duration::ZERO,
             interval: NEVER,
@@ -136,6 +150,9 @@ async fn an_os_without_a_reader_ends_the_run() {
         run(
             publisher,
             || None,
+            InProgress::default().view(),
+            untouched_defender,
+            Arc::new(Notify::new()),
             ReportTiming {
                 first: Duration::ZERO,
                 interval: SOON,
@@ -157,10 +174,11 @@ fn a_read_in_progress_does_not_hold_the_runtime() {
     runtime.spawn(async move {
         let _ = read(
             &InProgress::default(),
+            "test-read",
             move || {
                 let _ = started.send(());
                 let _ = held.lock().unwrap().recv_timeout(BOUND);
-                None
+                None::<OsUpdates>
             },
             NEVER,
         )
@@ -189,6 +207,9 @@ async fn a_delivered_report_is_repeated_after_the_interval() {
     let running = tokio::spawn(run(
         backend.publisher.clone(),
         source,
+        InProgress::default().view(),
+        untouched_defender,
+        Arc::new(Notify::new()),
         ReportTiming {
             first: Duration::ZERO,
             interval: QUIET,
@@ -215,6 +236,9 @@ async fn a_report_is_delivered_once_the_backend_has_its_stream() {
     let running = tokio::spawn(run(
         backend.publisher.clone(),
         source,
+        InProgress::default().view(),
+        untouched_defender,
+        Arc::new(Notify::new()),
         ReportTiming {
             first: Duration::ZERO,
             interval: SOON,
@@ -238,6 +262,33 @@ async fn a_report_is_delivered_once_the_backend_has_its_stream() {
 }
 
 #[tokio::test]
+async fn nothing_is_read_while_the_updater_talks_to_windows_update_and_reading_resumes_after_it() {
+    let (_dir, publisher) = disconnected().await;
+    let (source, mut reads) = recorded(|_| readable());
+    let steps = InProgress::default();
+    let step = steps.begin();
+
+    let running = tokio::spawn(run(
+        publisher,
+        source,
+        steps.view(),
+        untouched_defender,
+        Arc::new(Notify::new()),
+        ReportTiming {
+            first: Duration::ZERO,
+            interval: NEVER,
+            retry: SOON,
+            read_limit: BOUND,
+        },
+    ));
+
+    assert!(timeout(QUIET, reads.recv()).await.is_err());
+    drop(step);
+    next(&mut reads).await;
+    running.abort();
+}
+
+#[tokio::test]
 async fn a_hung_read_is_given_up_and_not_started_twice() {
     let reads = InProgress::default();
     let (release, held) = std::sync::mpsc::channel::<()>();
@@ -247,11 +298,13 @@ async fn a_hung_read_is_given_up_and_not_started_twice() {
         readable()
     };
 
-    let given_up = read(&reads, hanging, QUIET).await.unwrap_err();
-    let refused = read(&reads, readable, BOUND).await.unwrap_err();
+    let given_up = read(&reads, "test-read", hanging, QUIET).await.unwrap_err();
+    let refused = read(&reads, "test-read", readable, BOUND)
+        .await
+        .unwrap_err();
     release.send(()).unwrap();
     crate::test_support::wait_until(|| !reads.view().is_active()).await;
-    let again = read(&reads, readable, BOUND).await.unwrap();
+    let again = read(&reads, "test-read", readable, BOUND).await.unwrap();
 
     assert_eq!(given_up.to_string(), "no answer within 300ms");
     assert_eq!(refused.to_string(), "the previous read has not finished");
@@ -276,6 +329,9 @@ async fn an_unreadable_device_is_read_again_after_the_retry_delay() {
     let running = tokio::spawn(run(
         backend.publisher.clone(),
         source,
+        InProgress::default().view(),
+        untouched_defender,
+        Arc::new(Notify::new()),
         ReportTiming {
             first: Duration::ZERO,
             interval: NEVER,
@@ -320,6 +376,9 @@ async fn a_backend_that_never_takes_the_report_is_not_hammered() {
     let running = tokio::spawn(run(
         publisher,
         source,
+        InProgress::default().view(),
+        untouched_defender,
+        Arc::new(Notify::new()),
         ReportTiming {
             first: Duration::ZERO,
             interval: NEVER,
@@ -352,6 +411,9 @@ async fn a_device_closed_for_a_lasting_reason_waits_the_interval() {
     let running = tokio::spawn(run(
         backend.publisher.clone(),
         source,
+        InProgress::default().view(),
+        untouched_defender,
+        Arc::new(Notify::new()),
         ReportTiming {
             first: Duration::ZERO,
             interval: NEVER,
@@ -363,5 +425,76 @@ async fn a_device_closed_for_a_lasting_reason_waits_the_interval() {
     next(&mut reads).await;
     assert!(timeout(QUIET * 2, reads.recv()).await.is_err());
     assert_eq!(backend.stored_count().await, 1);
+    running.abort();
+}
+
+#[tokio::test]
+async fn stale_defender_definitions_are_refreshed_and_a_failed_refresh_keeps_the_run_going() {
+    let (_dir, publisher) = disconnected().await;
+    let (refreshed, mut refreshes) = unbounded_channel();
+
+    let running = tokio::spawn(run(
+        publisher,
+        || Some((stale(), Manageability::Manageable)),
+        InProgress::default().view(),
+        move || {
+            let _ = refreshed.send(());
+            async { Err(anyhow!("no network")) }
+        },
+        Arc::new(Notify::new()),
+        ReportTiming {
+            first: Duration::ZERO,
+            interval: SOON,
+            retry: SOON,
+            read_limit: BOUND,
+        },
+    ));
+
+    for _ in 0..2 {
+        timeout(BOUND, refreshes.recv())
+            .await
+            .expect("a refresh within the bound")
+            .expect("the run manager is alive");
+    }
+    running.abort();
+}
+
+#[tokio::test]
+async fn scan_now_reads_and_publishes_at_once_and_a_wake_during_a_read_reads_once_more() {
+    let (_dir, publisher) = disconnected().await;
+    let (release, held) = std::sync::mpsc::channel::<()>();
+    let held = Arc::new(std::sync::Mutex::new(held));
+    let (source, mut reads) = recorded(move |count| {
+        if count == 0 {
+            let _ = held.lock().unwrap().recv_timeout(BOUND);
+        }
+        readable()
+    });
+    let wake = Arc::new(Notify::new());
+
+    let running = tokio::spawn(run(
+        publisher,
+        source,
+        InProgress::default().view(),
+        untouched_defender,
+        wake.clone(),
+        ReportTiming {
+            first: NEVER,
+            interval: NEVER,
+            retry: NEVER,
+            read_limit: BOUND,
+        },
+    ));
+
+    wake.notify_one();
+    next(&mut reads).await;
+    wake.notify_one();
+    wake.notify_one();
+    release.send(()).unwrap();
+    next(&mut reads).await;
+    assert!(
+        timeout(QUIET, reads.recv()).await.is_err(),
+        "wakes during a read make one more read, not one each"
+    );
     running.abort();
 }

@@ -1,3 +1,4 @@
+use super::Presence;
 use crate::utils::windows_helpers::{build_command_line, to_wide, wcslen};
 use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};
@@ -399,6 +400,66 @@ fn launch_process_in_target_session(
             session_id, pid
         );
         Ok((pid, process_handle))
+    }
+}
+
+/// Who is at the device: the most present of its sessions.
+pub(crate) fn presence() -> windows::core::Result<Presence> {
+    let ids: Vec<u32> = unsafe {
+        let mut sessions: *mut WTS_SESSION_INFOW = std::ptr::null_mut();
+        let mut count = 0u32;
+        WTSEnumerateSessionsW(WTS_CURRENT_SERVER_HANDLE, 0, 1, &mut sessions, &mut count)?;
+        let ids = std::slice::from_raw_parts(sessions, count as usize)
+            .iter()
+            .map(|session| session.SessionId)
+            .collect();
+        WTSFreeMemory(sessions as _);
+        ids
+    };
+    let mut presence = Presence::Nobody;
+    for id in ids {
+        let info = unsafe {
+            let mut buffer = PWSTR::null();
+            let mut bytes = 0u32;
+            WTSQuerySessionInformationW(
+                WTS_CURRENT_SERVER_HANDLE,
+                id,
+                WTSSessionInfoEx,
+                &mut buffer,
+                &mut bytes,
+            )?;
+            let info = (bytes as usize >= std::mem::size_of::<WTSINFOEXW>())
+                .then(|| *(buffer.0 as *const WTSINFOEXW));
+            WTSFreeMemory(buffer.0 as _);
+            info
+        };
+        let seen = match info {
+            Some(info) if info.Level == 1 => {
+                let session = unsafe { info.Data.WTSInfoExLevel1 };
+                session_presence(
+                    session.SessionState,
+                    session.SessionFlags,
+                    &session.UserName,
+                )
+            }
+            _ => Presence::Active,
+        };
+        presence = presence.max(seen);
+    }
+    Ok(presence)
+}
+
+/// A session without a user does not count; a locked or disconnected one is away; anything
+/// else with a user, an unknown lock state included, is active.
+fn session_presence(state: WTS_CONNECTSTATE_CLASS, flags: i32, user: &[u16]) -> Presence {
+    if user.first().is_none_or(|first| *first == 0) {
+        return Presence::Nobody;
+    }
+    let locked = state == WTSActive && flags == WTS_SESSIONSTATE_LOCK as i32;
+    if locked || state == WTSDisconnected {
+        Presence::Away
+    } else {
+        Presence::Active
     }
 }
 

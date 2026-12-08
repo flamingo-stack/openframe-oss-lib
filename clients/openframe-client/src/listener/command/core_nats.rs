@@ -214,7 +214,10 @@ async fn conclude<H: CommandHandler>(
             info!(kind = H::KIND, dispatch_id = %dispatch_id, "Command applied, restart required");
             context.delivery.await_restart(&delivery).await;
             drop(admitted);
-            context.restart.drain_and_request().await;
+            // The drain waits for a Windows update install without a limit; the listener keeps
+            // reading meanwhile, and the gate turns its commands away once it closes.
+            let restart = context.restart.clone();
+            tokio::spawn(async move { restart.drain_and_request().await });
         }
         Outcome::Done if H::REMOVES_AGENT => {
             info!(kind = H::KIND, dispatch_id = %dispatch_id, "Command done, removing the agent");

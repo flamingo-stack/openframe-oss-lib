@@ -223,3 +223,78 @@ fn definitions_and_upgrades_are_told_by_category_or_kb() {
         (false, true)
     );
 }
+
+const LCU: &str = "0c2f1a3e-5b6d-4e7f-8a9b-0c1d2e3f4a5b";
+
+#[test]
+fn an_update_id_reads_the_text_the_report_sends() {
+    let id: UpdateId = format!("{LCU}:201").parse().unwrap();
+
+    assert_eq!(id.update_id(), LCU);
+    assert_eq!(id.revision(), 201);
+    assert_eq!(id.to_string(), format!("{LCU}:201"));
+    assert_eq!(id, UpdateId::new(LCU, 201));
+    assert_eq!(
+        format!("{LCU}:0").parse::<UpdateId>().unwrap(),
+        UpdateId::new(LCU, 0)
+    );
+}
+
+#[test]
+fn an_update_id_keeps_its_text_and_ignores_case_when_compared() {
+    use std::collections::HashSet;
+
+    let upper = LCU.to_ascii_uppercase();
+    let id: UpdateId = format!("{upper}:1").parse().unwrap();
+
+    assert_eq!(id.to_string(), format!("{upper}:1"));
+    assert_eq!(id, UpdateId::new(LCU, 1));
+    let set: HashSet<UpdateId> = [id, UpdateId::new(LCU, 1)].into_iter().collect();
+    assert_eq!(set.len(), 1);
+}
+
+#[test]
+fn only_a_guid_and_a_revision_make_an_update_id() {
+    let cases = [
+        String::new(),
+        LCU.to_string(),
+        format!("{LCU}:"),
+        format!("{LCU}:-1"),
+        format!("{LCU}:+1"),
+        format!("{LCU}:1x"),
+        format!("{LCU}:007"),
+        format!("{LCU}:00"),
+        format!("{LCU}:99999999999"),
+        format!("{LCU}:1:2"),
+        "0c2f1a3e5b6d4e7f8a9b0c1d2e3f4a5b0000:1".to_string(),
+        "0c2f1a3e-5b6d-4e7f-8a9b-0c1d2e3f4a5g:1".to_string(),
+        "0c2f1a3e-5b6d-4e7f-8a9b-0c1d2e3f4a5' or 1=1:1".to_string(),
+    ];
+    for text in cases {
+        assert_eq!(
+            text.parse::<UpdateId>(),
+            Err(InvalidUpdateId(text.clone())),
+            "{text:?}"
+        );
+    }
+}
+
+#[test]
+fn one_search_asks_for_every_id_by_guid_and_revision() {
+    let ids: Vec<UpdateId> = [
+        format!("{LCU}:201"),
+        format!("{}:0", LCU.to_ascii_uppercase()),
+    ]
+    .iter()
+    .map(|text| text.parse().unwrap())
+    .collect();
+
+    assert_eq!(
+        search_criteria(&ids),
+        format!(
+            "UpdateID='{LCU}' and RevisionNumber=201 or UpdateID='{}' and RevisionNumber=0",
+            LCU.to_ascii_uppercase()
+        )
+    );
+    assert_eq!(search_criteria(&[]), "");
+}

@@ -61,6 +61,12 @@ fn committed_editions_and_builds_are_manageable() {
         ("WinNT", "Education", "19045", "Windows 10 22H2 Education"),
         (
             "WinNT",
+            "EnterpriseEval",
+            "26300",
+            "Windows 11 Enterprise Evaluation",
+        ),
+        (
+            "WinNT",
             "Professional",
             "22000",
             "Windows 11 21H2, the first build",
@@ -268,6 +274,208 @@ fn any_update_policy_value_closes_the_gate_except_au_options_zero() {
         assert_eq!(in_au, expected, "AU {entries:?}");
         assert_eq!(in_wu, expected, "WindowsUpdate {entries:?}");
     }
+}
+
+#[test]
+fn the_agents_own_au_policy_keeps_the_device_manageable_and_anything_foreign_does_not() {
+    type Case = (
+        &'static [(&'static str, u64)],
+        Vec<NotManageableReason>,
+        &'static str,
+    );
+    let cases: [Case; 11] = [
+        (
+            &[
+                ("OpenFrameAutoUpdate", 1),
+                ("NoAutoUpdate", 0),
+                ("AUOptions", 3),
+            ],
+            vec![],
+            "taken over",
+        ),
+        (
+            &[
+                ("openframeautoupdate", 1),
+                ("noautoupdate", 0),
+                ("auoptions", 3),
+            ],
+            vec![],
+            "names in another case",
+        ),
+        (
+            &[("OpenFrameAutoUpdate", 1)],
+            vec![],
+            "a write cut after the mark",
+        ),
+        (
+            &[("OpenFrameAutoUpdate", 1), ("NoAutoUpdate", 0)],
+            vec![],
+            "a write cut before AUOptions",
+        ),
+        (
+            &[("NoAutoUpdate", 0), ("AUOptions", 3)],
+            vec![GroupPolicy],
+            "our values without the mark: a GPO could write them",
+        ),
+        (
+            &[
+                ("OpenFrameAutoUpdate", 1),
+                ("NoAutoUpdate", 0),
+                ("AUOptions", 4),
+            ],
+            vec![GroupPolicy],
+            "a GPO changed AUOptions",
+        ),
+        (
+            &[
+                ("OpenFrameAutoUpdate", 1),
+                ("NoAutoUpdate", 0),
+                ("AUOptions", 2),
+            ],
+            vec![GroupPolicy],
+            "notify-only is not our mode",
+        ),
+        (
+            &[
+                ("OpenFrameAutoUpdate", 1),
+                ("NoAutoUpdate", 1),
+                ("AUOptions", 3),
+            ],
+            vec![GroupPolicy],
+            "a GPO turned automatic updates off",
+        ),
+        (
+            &[
+                ("OpenFrameAutoUpdate", 1),
+                ("AUOptions", 3),
+                ("ScheduledInstallDay", 0),
+            ],
+            vec![GroupPolicy],
+            "a foreign value next to ours",
+        ),
+        (
+            &[
+                ("OpenFrameAutoUpdate", 2),
+                ("NoAutoUpdate", 0),
+                ("AUOptions", 3),
+            ],
+            vec![],
+            "taken over from Windows Server's stock policy",
+        ),
+        (
+            &[("OpenFrameAutoUpdate", 3), ("AUOptions", 3)],
+            vec![GroupPolicy],
+            "a mark with other data",
+        ),
+    ];
+    for (entries, expected, case) in cases {
+        let reasons =
+            reasons_after(|inventory| inventory.management.wu_au_policy = values(entries));
+        assert_eq!(reasons, expected, "{case}");
+    }
+}
+
+#[test]
+fn windows_servers_stock_au_policy_alone_keeps_a_server_manageable() {
+    type Case = (
+        &'static str,
+        &'static [(&'static str, u64)],
+        Vec<NotManageableReason>,
+        &'static str,
+    );
+    let cases: [Case; 6] = [
+        ("ServerNT", &[("AUOptions", 3)], vec![], "stock Server 2016"),
+        (
+            "ServerNT",
+            &[("auoptions", 3)],
+            vec![],
+            "name in another case",
+        ),
+        (
+            "WinNT",
+            &[("AUOptions", 3)],
+            vec![GroupPolicy],
+            "a client ships no policy: someone wrote it",
+        ),
+        (
+            "ServerNT",
+            &[("AUOptions", 4)],
+            vec![GroupPolicy],
+            "Windows installs by itself",
+        ),
+        (
+            "ServerNT",
+            &[("NoAutoUpdate", 0), ("AUOptions", 3)],
+            vec![GroupPolicy],
+            "the shape a GPO writes",
+        ),
+        (
+            "ServerNT",
+            &[("AUOptions", 3), ("ScheduledInstallDay", 0)],
+            vec![GroupPolicy],
+            "a foreign value next to it",
+        ),
+    ];
+    for (product_type, entries, expected, case) in cases {
+        let reasons = reasons_after(|inventory| {
+            let system = inventory.system.as_mut().unwrap();
+            system.product_type = product_type.into();
+            system.edition_id = if product_type == "WinNT" {
+                "Professional".into()
+            } else {
+                "ServerDatacenter".into()
+            };
+            system.current_build = if product_type == "WinNT" {
+                "26100"
+            } else {
+                "14393"
+            }
+            .into();
+            inventory.management.wu_au_policy = values(entries);
+        });
+        assert_eq!(reasons, expected, "{case}");
+    }
+}
+
+#[test]
+fn windows_servers_stock_value_counts_only_in_the_au_key_of_a_readable_server() {
+    let in_wu_key = reasons_after(|inventory| {
+        let system = inventory.system.as_mut().unwrap();
+        system.product_type = "ServerNT".into();
+        system.edition_id = "ServerDatacenter".into();
+        system.current_build = "14393".into();
+        inventory.management.wu_policy = values(&[("AUOptions", 3)]);
+    });
+    let unreadable_system = reasons_after(|inventory| {
+        inventory.system = unreadable();
+        inventory.management.wu_au_policy = values(&[("AUOptions", 3)]);
+    });
+    assert_eq!(in_wu_key, [GroupPolicy]);
+    assert_eq!(unreadable_system, [Unreadable, GroupPolicy]);
+}
+
+#[test]
+fn the_agents_mark_counts_only_in_the_au_key() {
+    let reasons = reasons_after(|inventory| {
+        inventory.management.wu_policy = values(&[
+            ("OpenFrameAutoUpdate", 1),
+            ("NoAutoUpdate", 0),
+            ("AUOptions", 3),
+        ]);
+    });
+    assert_eq!(reasons, [GroupPolicy]);
+}
+
+#[test]
+fn our_au_policy_with_a_wsus_server_is_still_wsus() {
+    let reasons = reasons_after(|inventory| {
+        inventory.management.wu_au_policy = values(&[
+            ("OpenFrameAutoUpdate", 1),
+            ("AUOptions", 3),
+            ("UseWUServer", 1),
+        ]);
+    });
+    assert_eq!(reasons, [Wsus, GroupPolicy]);
 }
 
 #[test]

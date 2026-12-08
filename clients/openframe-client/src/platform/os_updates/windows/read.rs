@@ -1,9 +1,9 @@
+use super::auto_update::AU_POLICY;
 use super::machine;
 use super::model::{ManagementSignals, RebootPending, RebootSignals, WindowsInventory};
 use super::{cim, wua};
 
 const WU_POLICY: &str = r"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate";
-const WU_AU_POLICY: &str = r"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU";
 const WU_UX_SETTINGS: &str = r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings";
 const UPDATE_POLICY_SETTINGS: &str = r"SOFTWARE\Microsoft\WindowsUpdate\UpdatePolicy\Settings";
 const MDM_UPDATE_POLICIES: &str = r"SOFTWARE\Microsoft\PolicyManager\current\device\Update";
@@ -37,7 +37,7 @@ pub fn read_inventory() -> WindowsInventory {
     let reboot_pending = RebootPending::from_signals(&reboot, &wua.applicable);
     let management = ManagementSignals {
         wu_policy: machine::values(WU_POLICY),
-        wu_au_policy: machine::values(WU_AU_POLICY),
+        wu_au_policy: machine::values(AU_POLICY),
         wu_ux_settings: machine::values(WU_UX_SETTINGS),
         update_policy_settings: machine::values(UPDATE_POLICY_SETTINGS),
         mdm_update_policies: machine::values(MDM_UPDATE_POLICIES),

@@ -51,6 +51,7 @@ fn a_manageable_device_reports_the_whole_wire_shape() {
         signature_version: Some("1.463.436.0".into()),
         engine_version: Some("1.1.26100.4".into()),
         signatures_updated_at: Some(at("2026-11-23T19:07:13Z")),
+        signatures_applied_at: Some(at("2026-11-23T11:40:02Z")),
         passive_mode: None,
         service_start: Some(2),
     }));
@@ -120,6 +121,7 @@ fn a_manageable_device_reports_the_whole_wire_shape() {
                     "signatureVersion": "1.463.436.0",
                     "engineVersion": "1.1.26100.4",
                     "signaturesUpdatedAt": "2026-11-23T19:07:13Z",
+                    "signaturesAppliedAt": "2026-11-23T11:40:02Z",
                     "passiveMode": null,
                     "serviceStart": 2
                 },

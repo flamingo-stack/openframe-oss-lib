@@ -6,7 +6,7 @@ use super::message::{
     UpdateState, WindowsDetails, WindowsUpdateDetails,
 };
 use crate::platform::os_updates::windows::{
-    self, HistoryOperation, HistoryResult, Manageability, SystemFacts, UpdateType,
+    self, HistoryOperation, HistoryResult, Manageability, SystemFacts, UpdateId, UpdateType,
     WindowsInventory, DEFENDER_PLATFORM_KB, MALICIOUS_SOFTWARE_REMOVAL_KB,
 };
 
@@ -138,7 +138,7 @@ fn scan_state(now: DateTime<Utc>, last_scan_at: Option<DateTime<Utc>>) -> ScanSt
 
 fn update_item(update: &windows::WindowsUpdate) -> UpdateItem {
     UpdateItem {
-        identifier: identifier(&update.update_id, update.revision),
+        identifier: UpdateId::new(&update.update_id, update.revision).to_string(),
         display_name: update.title.clone(),
         windows: WindowsUpdateDetails {
             kb_article_ids: update.kb_article_ids.clone(),
@@ -159,10 +159,6 @@ fn update_item(update: &windows::WindowsUpdate) -> UpdateItem {
             is_uninstallable: update.is_uninstallable,
         },
     }
-}
-
-fn identifier(update_id: &str, revision: i32) -> String {
-    format!("{update_id}:{revision}")
 }
 
 fn history(inventory: &WindowsInventory) -> Option<Vec<HistoryEntry>> {
@@ -195,7 +191,7 @@ fn last_os_install(inventory: &WindowsInventory) -> Option<LastOsInstall> {
         })
         .max_by_key(|entry| entry.installed_at)
         .map(|entry| LastOsInstall {
-            identifier: identifier(&entry.update_id, entry.revision),
+            identifier: UpdateId::new(&entry.update_id, entry.revision).to_string(),
             display_name: entry.title,
             installed_at: entry.installed_at,
         })

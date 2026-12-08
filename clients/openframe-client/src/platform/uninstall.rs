@@ -435,6 +435,16 @@ pub async fn uninstall_windows(
         Err(e) => warn!("Service uninstall warning: {} (may not be installed)", e),
     }
 
+    // After the service stop, so nothing of the agent takes Windows Update over again.
+    match crate::platform::os_updates::give_back_auto_update() {
+        Ok(true) => info!("Windows Update's own automatic updates are given back"),
+        Ok(false) => {}
+        Err(e) => warn!(
+            "Windows Update's automatic updates could not be given back: {}",
+            e
+        ),
+    }
+
     // After the service stop so a heartbeat can't resurrect the deleted machine record.
     if let Some(deregistration_service) = &deregistration_service {
         deregistration_service.deregister_best_effort().await;

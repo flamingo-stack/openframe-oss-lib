@@ -18,26 +18,13 @@ use tokio::task::JoinHandle;
 use tracing::{info, warn};
 
 use crate::models::{DeliveryRef, DeliveryResultMessage};
+use crate::services::agent_work::RestartSignals;
 use crate::services::delivery_results::DeliveryResults;
 use crate::services::package_manager::brew::BrewLock;
-use crate::services::tool_run_manager::ClientUpdatePending;
 use crate::services::{AgentConfigurationService, ToolRunManager};
 use crate::utils::in_progress::InProgress;
-use crate::utils::latch::LatchView;
 use machine::{Machine, System};
 use run::{Progress, Verdict, POLL_SECS};
-
-/// What must hold an install back: the agent is about to be replaced or restarted.
-pub struct RestartSignals {
-    pub client_update: ClientUpdatePending,
-    pub agent_restart: LatchView,
-}
-
-impl RestartSignals {
-    pub(crate) fn pending(&self) -> bool {
-        self.client_update.is_pending() || self.agent_restart.is_set()
-    }
-}
 
 /// Runs the pending update orders one install at a time and reports every change of state.
 pub struct PackageUpdateRunManager {

@@ -1,11 +1,11 @@
 use std::collections::BTreeSet;
 
 use super::model::{
-    Manageability, NotManageableReason, Reading, RegValue, SystemFacts, WindowsInventory,
-    DOMAIN_CONTROLLER, WINDOWS_11_FIRST_BUILD,
+    ours_au, stock_server_au, Manageability, NotManageableReason, Reading, RegValue, SystemFacts,
+    WindowsInventory, DOMAIN_CONTROLLER, WINDOWS_11_FIRST_BUILD,
 };
 
-const GENERAL_EDITIONS: [&str; 12] = [
+const GENERAL_EDITIONS: [&str; 13] = [
     "Professional",
     "ProfessionalN",
     "ProfessionalWorkstation",
@@ -14,6 +14,7 @@ const GENERAL_EDITIONS: [&str; 12] = [
     "ProfessionalEducationN",
     "Enterprise",
     "EnterpriseN",
+    "EnterpriseEval",
     "Education",
     "EducationN",
     "IoTEnterprise",
@@ -49,7 +50,9 @@ pub fn manageability(inventory: &WindowsInventory) -> Manageability {
     let mut reasons = BTreeSet::new();
     let management = &inventory.management;
 
-    if let Some(system) = known(&inventory.system, &mut reasons) {
+    let system = known(&inventory.system, &mut reasons);
+    let server = matches!(system.and_then(channel), Some(Channel::Server));
+    if let Some(system) = system {
         match channel(system) {
             None => {
                 reasons.insert(UnsupportedEdition);
@@ -73,7 +76,9 @@ pub fn manageability(inventory: &WindowsInventory) -> Manageability {
     }
 
     let wu_policy = known(&management.wu_policy, &mut reasons).and_then(Option::as_ref);
-    let wu_au_policy = known(&management.wu_au_policy, &mut reasons).and_then(Option::as_ref);
+    let wu_au_policy = known(&management.wu_au_policy, &mut reasons)
+        .and_then(Option::as_ref)
+        .filter(|values| !(ours_au(values) || server && stock_server_au(values)));
     if matches!(
         wu_au_policy.and_then(|values| values.get("UseWUServer")),
         Some(RegValue::Number(1))

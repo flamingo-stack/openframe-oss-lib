@@ -12,8 +12,8 @@ use windows::Win32::System::Com::{
 use windows::Win32::System::UpdateAgent::{
     iiRequiresExclusiveHandling, orcSucceeded, AutomaticUpdates, IAutomaticUpdates2,
     ICategoryCollection, IStringCollection, ISystemInformation, IUpdate, IUpdate2, IUpdate3,
-    IUpdateSearcher, IUpdateService2, IUpdateServiceManager2, IUpdateSession, SystemInformation,
-    UpdateServiceManager, UpdateSession,
+    IUpdateHistoryEntry, IUpdateSearcher, IUpdateService2, IUpdateServiceManager2, IUpdateSession,
+    SystemInformation, UpdateServiceManager, UpdateSession,
 };
 use windows::Win32::System::Variant::{VARIANT, VT_DATE};
 
@@ -30,6 +30,7 @@ const HISTORY_SCAN_LIMIT: i32 = 500;
 const HISTORY_KEEP_LIMIT: usize = 200;
 const TIMEOUT: Duration = Duration::from_secs(120);
 
+/// Inventory reads: the hourly report and the install's gate.
 static READER: LazyLock<InProgress> = LazyLock::new(InProgress::default);
 
 pub(super) struct WuaReadings {
@@ -53,7 +54,7 @@ impl WuaReadings {
 }
 
 impl ReadError {
-    fn com(step: &'static str) -> impl Fn(Error) -> Self {
+    pub(super) fn com(step: &'static str) -> impl Fn(Error) -> Self {
         move |error| Self {
             step,
             hresult: Some(error.code().0),
@@ -62,12 +63,12 @@ impl ReadError {
     }
 }
 
-struct ComApartment {
+pub(super) struct ComApartment {
     initialized: bool,
 }
 
 impl ComApartment {
-    fn enter() -> Reading<Self> {
+    pub(super) fn enter() -> Reading<Self> {
         match unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) } {
             Ok(()) => Ok(Self { initialized: true }),
             Err(error) if error.code() == RPC_E_CHANGED_MODE => Ok(Self { initialized: false }),
@@ -85,31 +86,44 @@ impl Drop for ComApartment {
 }
 
 pub(super) fn read() -> WuaReadings {
-    if READER.view().is_active() {
-        return WuaReadings::failed(ReadError {
+    on_reader_thread(
+        &READER,
+        "wua-inventory",
+        read_in_apartment,
+        WuaReadings::failed,
+    )
+}
+
+/// One read per `guard` at a time, on its own thread, within `TIMEOUT`.
+fn on_reader_thread<T: Send + 'static>(
+    guard: &'static InProgress,
+    name: &str,
+    work: impl FnOnce() -> T + Send + 'static,
+    failed: impl Fn(ReadError) -> T,
+) -> T {
+    if guard.view().is_active() {
+        return failed(ReadError {
             step: "WUA",
             hresult: None,
             message: "the previous read has not finished".to_string(),
         });
     }
-    let reading = READER.begin();
+    let reading = guard.begin();
     let (sender, receiver) = mpsc::sync_channel(1);
-    let spawned = thread::Builder::new()
-        .name("wua-inventory".into())
-        .spawn(move || {
-            let readings = read_in_apartment();
-            drop(reading);
-            let _ = sender.send(readings);
-        });
+    let spawned = thread::Builder::new().name(name.into()).spawn(move || {
+        let read = work();
+        drop(reading);
+        let _ = sender.send(read);
+    });
     if let Err(error) = spawned {
-        return WuaReadings::failed(ReadError::io("WUA thread", error));
+        return failed(ReadError::io("WUA thread", error));
     }
     let message = match receiver.recv_timeout(TIMEOUT) {
-        Ok(readings) => return readings,
+        Ok(read) => return read,
         Err(RecvTimeoutError::Timeout) => format!("no answer within {TIMEOUT:?}"),
         Err(RecvTimeoutError::Disconnected) => "reader thread ended without readings".to_string(),
     };
-    WuaReadings::failed(ReadError {
+    failed(ReadError {
         step: "WUA",
         hresult: None,
         message,
@@ -163,7 +177,7 @@ unsafe fn applicable(searcher: &IUpdateSearcher) -> ComResult<ApplicableSet> {
     })
 }
 
-unsafe fn update(update: &IUpdate) -> ComResult<WindowsUpdate> {
+pub(super) unsafe fn update(update: &IUpdate) -> ComResult<WindowsUpdate> {
     let identity = update.Identity()?;
     let behavior = update.InstallationBehavior()?;
     let update2: IUpdate2 = update.cast()?;
@@ -236,24 +250,31 @@ unsafe fn history(searcher: &IUpdateSearcher) -> ComResult<HistoryWindow> {
         if window.entries.len() >= HISTORY_KEEP_LIMIT {
             break;
         }
-        // Windows counts some blank entries (no date, title or update) whose operation it cannot
-        // read (Server 2016, `WU_E_UNEXPECTED`); one of them must not fail the whole history.
-        let Ok(operation) = entry.Operation() else {
-            continue;
-        };
-        let identity = entry.UpdateIdentity()?;
-        window.entries.push(HistoryEntry {
-            date: ole_date(entry.Date()?),
-            operation: HistoryOperation::from_code(operation.0),
-            result: HistoryResult::from_code(entry.ResultCode()?.0),
-            hresult: entry.HResult()?,
-            update_id: identity.UpdateID()?.to_string(),
-            revision: identity.RevisionNumber()?,
-            title,
-            client_application_id: entry.ClientApplicationID()?.to_string(),
-        });
+        window.entries.extend(history_entry(&entry, title)?);
     }
     Ok(window)
+}
+
+/// `None` for a blank entry: Windows counts some with no date, title or update, whose operation
+/// it cannot read (Server 2016, `WU_E_UNEXPECTED`).
+unsafe fn history_entry(
+    entry: &IUpdateHistoryEntry,
+    title: String,
+) -> ComResult<Option<HistoryEntry>> {
+    let Ok(operation) = entry.Operation() else {
+        return Ok(None);
+    };
+    let identity = entry.UpdateIdentity()?;
+    Ok(Some(HistoryEntry {
+        date: ole_date(entry.Date()?),
+        operation: HistoryOperation::from_code(operation.0),
+        result: HistoryResult::from_code(entry.ResultCode()?.0),
+        hresult: entry.HResult()?,
+        update_id: identity.UpdateID()?.to_string(),
+        revision: identity.RevisionNumber()?,
+        title,
+        client_application_id: entry.ClientApplicationID()?.to_string(),
+    }))
 }
 
 unsafe fn last_scan() -> ComResult<ScanDates> {

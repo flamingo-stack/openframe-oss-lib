@@ -147,3 +147,37 @@ async fn a_403_pause_needs_five_410s_to_uninstall_past_the_gone_deadline() {
     fx.feed(StatusCode::GONE, 4).await;
     assert_eq!(fx.sent(), [DeactivationCommand::Uninstall]);
 }
+
+#[tokio::test]
+async fn the_self_uninstall_stops_new_installs_and_waits_for_the_running_one() {
+    use crate::services::tool_ops::ToolOps;
+    use crate::services::{
+        AgentConfigurationService, InitialConfigurationService, InstalledToolsService,
+        ToolCommandParamsResolver, ToolKillService,
+    };
+    use crate::utils::in_progress::InProgress;
+
+    let dir = tempfile::tempdir().unwrap();
+    let dm = directories(&dir);
+    std::fs::create_dir_all(dm.secured_dir()).unwrap();
+    let config = AgentConfigurationService::new(dm.clone()).unwrap();
+    let initial = InitialConfigurationService::new(dm.clone()).unwrap();
+    let tool_run_manager = ToolRunManager::new(
+        InstalledToolsService::new(dm.clone()).unwrap(),
+        ToolCommandParamsResolver::new(dm.clone(), initial, config),
+        ToolKillService::new(),
+        ToolOps::default(),
+    );
+    let service = DeactivationService::new(&dm);
+    let installs = InProgress::default();
+    let agent_restart = Latch::default();
+    // Held for good: a test must never launch the real uninstaller.
+    std::mem::forget(installs.begin());
+    service.start(tool_run_manager, installs.view(), agent_restart.clone());
+
+    service.request_uninstall().await;
+
+    let latch = agent_restart.clone();
+    crate::test_support::wait_until(move || latch.is_set()).await;
+    assert!(installs.view().is_active());
+}

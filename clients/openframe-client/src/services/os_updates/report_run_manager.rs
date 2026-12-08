@@ -1,16 +1,19 @@
-use std::thread;
+use std::future::Future;
+use std::sync::Arc;
 
-use anyhow::{anyhow, bail, Context, Result};
-use tokio::sync::oneshot;
+use anyhow::{anyhow, Result};
+use tokio::sync::Notify;
 use tokio::time::{sleep, timeout, Duration};
 use tracing::{error, info, warn};
 
+use super::defender::definitions_stale;
+use super::read;
 use super::report::report;
 use super::report_publisher::OsUpdatesReportPublisher;
 use crate::platform::os_updates;
 use crate::platform::os_updates::windows::{Manageability, NotManageableReason, WindowsInventory};
 use crate::utils::failure_log_backoff::FailureLogBackoff;
-use crate::utils::in_progress::InProgress;
+use crate::utils::in_progress::{InProgress, InProgressView};
 
 const TIMING: ReportTiming = ReportTiming {
     first: Duration::from_secs(120),
@@ -31,35 +34,72 @@ struct ReportTiming {
 
 pub struct OsUpdatesReportRunManager {
     publisher: OsUpdatesReportPublisher,
+    os_update_gate_reads: InProgressView,
+    wake: Arc<Notify>,
 }
 
 impl OsUpdatesReportRunManager {
-    pub fn new(publisher: OsUpdatesReportPublisher) -> Self {
-        Self { publisher }
+    pub fn new(publisher: OsUpdatesReportPublisher, os_update_gate_reads: InProgressView) -> Self {
+        Self {
+            publisher,
+            os_update_gate_reads,
+            wake: Arc::new(Notify::new()),
+        }
+    }
+
+    /// Scan now: the next report is read and published at once, after a read that runs.
+    pub fn wake_handle(&self) -> Arc<Notify> {
+        self.wake.clone()
     }
 
     pub fn start(&self) {
         info!("Starting OS updates report run manager");
 
-        tokio::spawn(run(self.publisher.clone(), os_updates::read, TIMING));
+        tokio::spawn(run(
+            self.publisher.clone(),
+            os_updates::read,
+            self.os_update_gate_reads.clone(),
+            os_updates::refresh_defender_definitions,
+            self.wake.clone(),
+            TIMING,
+        ));
     }
 }
 
-async fn run(
+async fn run<Refresh: Future<Output = Result<()>> + Send>(
     publisher: OsUpdatesReportPublisher,
     source: impl Fn() -> Option<OsUpdates> + Clone + Send + 'static,
+    os_update_gate_reads: InProgressView,
+    refresh_defender_definitions: impl Fn() -> Refresh + Send + 'static,
+    wake: Arc<Notify>,
     timing: ReportTiming,
 ) {
     let reads = InProgress::default();
     let mut backoff = FailureLogBackoff::new();
+    let mut defender_backoff = FailureLogBackoff::new();
     let mut logged_manageability = None;
     let mut unsettled = false;
     let mut delay = timing.first;
 
     loop {
-        sleep(delay).await;
+        tokio::select! {
+            _ = sleep(delay) => {}
+            _ = wake.notified() => info!("OS updates are read now on request"),
+        }
 
-        let (inventory, manageability) = match read(&reads, source.clone(), timing.read_limit).await
+        if os_update_gate_reads.is_active() {
+            info!("OS updates are read after the update install reads its gate");
+            delay = timing.retry;
+            continue;
+        }
+
+        let (inventory, manageability) = match read(
+            &reads,
+            "os-updates-report",
+            source.clone(),
+            timing.read_limit,
+        )
+        .await
         {
             Ok(Some(read)) => read,
             Ok(None) => {
@@ -103,6 +143,29 @@ async fn run(
                 delay = next_delay(&timing, &mut unsettled, false);
             }
         }
+
+        if definitions_stale(&inventory) {
+            let defender = inventory.defender.as_ref().ok().cloned().flatten();
+            let log = defender_backoff.should_log();
+            if log {
+                info!(
+                    ?defender,
+                    "Defender definitions are stale, asking Defender to update them"
+                );
+            }
+            match refresh_defender_definitions().await {
+                Ok(()) => {
+                    defender_backoff.record_success();
+                    info!("Defender updated its definitions");
+                }
+                Err(e) => {
+                    let failures = defender_backoff.record_failure(log);
+                    if log {
+                        warn!(failures, "Defender did not update its definitions: {:#}", e);
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -113,30 +176,6 @@ fn next_delay(timing: &ReportTiming, unsettled: &mut bool, settled: bool) -> Dur
     } else {
         timing.retry
     }
-}
-
-async fn read(
-    reads: &InProgress,
-    source: impl Fn() -> Option<OsUpdates> + Send + 'static,
-    limit: Duration,
-) -> Result<Option<OsUpdates>> {
-    if reads.view().is_active() {
-        bail!("the previous read has not finished");
-    }
-    let reading = reads.begin();
-    let (sender, receiver) = oneshot::channel();
-    thread::Builder::new()
-        .name("os-updates-read".into())
-        .spawn(move || {
-            let read = source();
-            drop(reading);
-            let _ = sender.send(read);
-        })
-        .context("spawn the reader thread")?;
-    timeout(limit, receiver)
-        .await
-        .map_err(|_| anyhow!("no answer within {limit:?}"))?
-        .context("the reader thread ended early")
 }
 
 async fn publish(

@@ -1,0 +1,489 @@
+use std::sync::mpsc::{channel, Sender};
+
+use super::fake::{offered, FakeMachine, FakeSession, World, LCU, NET};
+use super::*;
+use crate::platform::os_updates::windows::fixtures::unreadable;
+use crate::services::agent_work::WindowsRestart;
+use crate::services::execution_service::ExecutionService;
+use crate::services::tool_ops::ToolOps;
+use crate::services::tool_run_manager::ClientUpdatePendingFlag;
+use crate::test_support::wait_until;
+use crate::utils::latch::Latch;
+
+struct Agent {
+    updater: Arc<OsUpdater>,
+    machine: Arc<FakeMachine>,
+    installs: InProgress,
+    gate_reads: InProgress,
+    client_update: ClientUpdatePendingFlag,
+    agent_restart: Latch,
+    windows_restart: WindowsRestart,
+    tool_ops: ToolOps,
+    scripts: ExecutionService,
+    package_upgrades: InProgress,
+}
+
+fn agent(machine: FakeMachine) -> Agent {
+    let machine = Arc::new(machine);
+    let activity = OsUpdateActivity::default();
+    let client_update = ClientUpdatePendingFlag::default();
+    let agent_restart = Latch::default();
+    let windows_restart = WindowsRestart::default();
+    let tool_ops = ToolOps::default();
+    let scripts = ExecutionService::new();
+    let package_upgrades = InProgress::default();
+    let updater = OsUpdater::new(
+        machine.clone(),
+        activity.clone(),
+        RestartSignals {
+            client_update: client_update.view(),
+            agent_restart: agent_restart.view(),
+            windows_restart: windows_restart.clone(),
+        },
+        AgentWork {
+            busy_tools: tool_ops.busy_tools(),
+            running_scripts: scripts.running_scripts(),
+            client_update: client_update.view(),
+            package_upgrades: package_upgrades.view(),
+        },
+    );
+    Agent {
+        updater: Arc::new(updater),
+        machine,
+        installs: activity.installs,
+        gate_reads: activity.gate_reads,
+        client_update,
+        agent_restart,
+        windows_restart,
+        tool_ops,
+        scripts,
+        package_upgrades,
+    }
+}
+
+fn with_offered_lcu() -> FakeMachine {
+    FakeMachine {
+        session: FakeSession(Arc::new(std::sync::Mutex::new(World {
+            updates: vec![offered(LCU), offered(NET)],
+            ..World::default()
+        }))),
+        ..FakeMachine::default()
+    }
+}
+
+/// The session opens only once the returned sender says so.
+fn held(machine: FakeMachine) -> (FakeMachine, Sender<()>) {
+    let (release, hold) = channel();
+    *machine.hold.lock().unwrap() = Some(hold);
+    (machine, release)
+}
+
+fn id(text: &str) -> UpdateId {
+    text.parse().unwrap()
+}
+
+impl Agent {
+    async fn turn_taken(&self) {
+        let turn = self.updater.turn.clone();
+        wait_until(move || turn.try_lock().is_err()).await;
+    }
+
+    async fn turn_free(&self) {
+        let turn = self.updater.turn.clone();
+        wait_until(move || turn.try_lock().is_ok()).await;
+    }
+
+    fn installs_seen(&self) -> usize {
+        self.machine.session.world().installs.len()
+    }
+}
+
+#[tokio::test]
+async fn install_and_states_ask_windows_and_answer_once_per_id() {
+    let agent = agent(with_offered_lcu());
+    let lower = id(LCU);
+    let upper = id(&LCU.to_ascii_uppercase());
+
+    let report = agent
+        .updater
+        .install(vec![lower.clone(), upper, id(NET)], false)
+        .await
+        .unwrap();
+    let states = agent.updater.states(vec![lower.clone()]).await.unwrap();
+
+    assert_eq!(
+        report.results.iter().map(|r| &r.id).collect::<Vec<_>>(),
+        vec![&lower, &id(NET)]
+    );
+    assert_eq!(states, vec![(lower, UpdateState::Installed)]);
+    assert!(!agent.installs.view().is_active());
+}
+
+#[tokio::test]
+async fn one_step_at_a_time_and_no_restart_meanwhile() {
+    let (machine, release) = held(with_offered_lcu());
+    let agent = agent(machine);
+    let updater = agent.updater.clone();
+    let first = tokio::spawn(async move { updater.install(vec![id(LCU)], false).await });
+    agent.turn_taken().await;
+
+    assert!(matches!(
+        agent.updater.states(vec![id(LCU)]).await,
+        Err(UpdateError::Busy)
+    ));
+    assert!(matches!(
+        agent.updater.install(vec![id(NET)], false).await,
+        Err(UpdateError::Busy)
+    ));
+    assert_eq!(
+        agent.updater.restart(Duration::ZERO).await,
+        Err(RestartError::Busy)
+    );
+
+    release.send(()).unwrap();
+    assert!(first.await.unwrap().is_ok());
+    assert!(agent.machine.restart.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn past_the_limit_the_caller_is_answered_and_the_step_keeps_its_turn_until_windows_is_done() {
+    let (machine, release) = held(with_offered_lcu());
+    let mut agent = agent(machine);
+    Arc::get_mut(&mut agent.updater).unwrap().limits.install = Duration::from_millis(50);
+
+    let answer = agent.updater.install(vec![id(LCU)], false).await;
+
+    assert!(matches!(answer, Err(UpdateError::StillRunning)));
+    assert!(matches!(
+        agent.updater.states(vec![id(LCU)]).await,
+        Err(UpdateError::Busy)
+    ));
+    release.send(()).unwrap();
+    agent.turn_free().await;
+    assert_eq!(
+        agent.updater.states(vec![id(LCU)]).await.unwrap(),
+        vec![(id(LCU), UpdateState::Installed)],
+        "what finished past the limit shows up in states"
+    );
+}
+
+#[tokio::test]
+async fn a_step_that_panics_is_an_internal_error_and_frees_the_turn() {
+    let agent = agent(FakeMachine {
+        panics: true,
+        ..with_offered_lcu()
+    });
+
+    assert!(matches!(
+        agent.updater.install(vec![id(LCU)], false).await,
+        Err(UpdateError::Internal)
+    ));
+    agent.turn_free().await;
+    assert!(!agent.installs.view().is_active());
+}
+
+#[tokio::test]
+async fn nothing_starts_while_the_agent_is_about_to_restart_or_be_replaced() {
+    let restarting = agent(with_offered_lcu());
+    restarting.agent_restart.set();
+    let replaced = agent(with_offered_lcu());
+    replaced.client_update.mark();
+
+    for agent in [&restarting, &replaced] {
+        assert!(matches!(
+            agent.updater.install(vec![id(LCU)], false).await,
+            Err(UpdateError::Busy)
+        ));
+        assert!(
+            agent.updater.states(vec![id(LCU)]).await.is_ok(),
+            "states only read"
+        );
+        assert_eq!(agent.installs_seen(), 0);
+    }
+}
+
+#[tokio::test]
+async fn an_agent_restart_asked_while_the_session_opens_stops_the_install_before_windows_starts() {
+    let (machine, release) = held(with_offered_lcu());
+    let agent = agent(machine);
+    let updater = agent.updater.clone();
+    let install = tokio::spawn(async move { updater.install(vec![id(LCU)], false).await });
+    agent.turn_taken().await;
+
+    agent.agent_restart.set();
+    release.send(()).unwrap();
+
+    assert!(matches!(install.await.unwrap(), Err(UpdateError::Busy)));
+    assert_eq!(agent.installs_seen(), 0);
+    assert!(!agent.installs.view().is_active());
+}
+
+#[tokio::test]
+async fn a_restart_windows_accepted_stops_later_installs_and_is_asked_for_once() {
+    let agent = agent(with_offered_lcu());
+
+    let answer = agent.updater.restart(Duration::from_secs(300)).await;
+    let again = agent.updater.restart(Duration::from_secs(60)).await;
+
+    assert_eq!(answer, Ok(RestartAnswer::Started));
+    assert_eq!(again, Ok(RestartAnswer::AlreadyUnderway));
+    assert_eq!(
+        *agent.machine.restart.lock().unwrap(),
+        vec![Duration::from_secs(300)],
+        "a repeated order must not cancel and restart our own countdown"
+    );
+    assert!(
+        agent.windows_restart.is_pending(),
+        "package updates and the self-update hold back too"
+    );
+    assert!(matches!(
+        agent.updater.install(vec![id(LCU)], false).await,
+        Err(UpdateError::Busy)
+    ));
+    assert_eq!(
+        agent.updater.states(vec![id(LCU)]).await.unwrap(),
+        vec![(id(LCU), UpdateState::Offered)],
+        "states still answer: the restart may be cancelled"
+    );
+}
+
+#[tokio::test]
+async fn a_restart_asked_while_the_agent_starts_work_is_withdrawn() {
+    let agent = agent(with_offered_lcu());
+    let upgrade = agent.package_upgrades.begin();
+
+    assert_eq!(
+        agent.updater.restart(Duration::ZERO).await,
+        Err(RestartError::Busy)
+    );
+    assert!(!agent.windows_restart.is_pending());
+    drop(upgrade);
+}
+
+#[tokio::test]
+async fn an_install_waits_while_a_restart_someone_else_in_the_agent_asked_for_is_coming() {
+    let agent = agent(with_offered_lcu());
+    agent.windows_restart.expect(Duration::from_secs(60));
+
+    assert!(matches!(
+        agent.updater.install(vec![id(LCU)], false).await,
+        Err(UpdateError::Busy)
+    ));
+    assert_eq!(
+        agent.updater.restart(Duration::ZERO).await,
+        Ok(RestartAnswer::AlreadyUnderway)
+    );
+    assert!(agent.machine.restart.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn reading_states_holds_back_nothing_else_in_the_agent() {
+    let (machine, release) = held(with_offered_lcu());
+    let agent = agent(machine);
+    let updater = agent.updater.clone();
+    let states = tokio::spawn(async move { updater.states(vec![id(LCU)]).await });
+    agent.turn_taken().await;
+
+    assert!(!agent.gate_reads.view().is_active());
+    assert!(!agent.installs.view().is_active());
+
+    release.send(()).unwrap();
+    states.await.unwrap().unwrap();
+}
+
+#[tokio::test]
+async fn a_restart_windows_refused_changes_nothing() {
+    let agent = agent(FakeMachine {
+        restart_answer: Some(Err(RestartFailure::Denied)),
+        ..with_offered_lcu()
+    });
+
+    assert_eq!(
+        agent.updater.restart(Duration::ZERO).await,
+        Err(RestartError::Windows(RestartFailure::Denied))
+    );
+    assert!(!agent.windows_restart.is_pending());
+    assert!(agent.updater.install(vec![id(LCU)], false).await.is_ok());
+}
+
+#[tokio::test]
+async fn windows_is_not_restarted_under_work_of_the_agent() {
+    let agent = agent(with_offered_lcu());
+
+    let tool = agent.tool_ops.try_lock("mesh").unwrap().mark_busy();
+    assert_eq!(
+        agent.updater.restart(Duration::ZERO).await,
+        Err(RestartError::Busy)
+    );
+    drop(tool);
+
+    let script = agent.scripts.running_for_tests();
+    assert_eq!(
+        agent.updater.restart(Duration::ZERO).await,
+        Err(RestartError::Busy)
+    );
+    drop(script);
+
+    let upgrade = agent.package_upgrades.begin();
+    assert_eq!(
+        agent.updater.restart(Duration::ZERO).await,
+        Err(RestartError::Busy)
+    );
+    drop(upgrade);
+
+    agent.client_update.mark();
+    assert_eq!(
+        agent.updater.restart(Duration::ZERO).await,
+        Err(RestartError::Busy)
+    );
+    agent.client_update.clear();
+
+    assert!(agent.machine.restart.lock().unwrap().is_empty());
+    assert_eq!(
+        agent.updater.restart(Duration::ZERO).await,
+        Ok(RestartAnswer::Started)
+    );
+}
+
+#[tokio::test]
+async fn a_session_windows_does_not_open_is_a_windows_error() {
+    let agent = agent(FakeMachine::default());
+    let machine = Arc::new(NoSession);
+    let updater = OsUpdater::new(
+        machine,
+        OsUpdateActivity::default(),
+        agent.updater.signals.clone(),
+        agent.updater.busy.clone(),
+    );
+
+    assert!(matches!(
+        updater.states(vec![id(LCU)]).await,
+        Err(UpdateError::Windows(_))
+    ));
+}
+
+struct NoSession;
+
+impl Machine for NoSession {
+    fn open_session(
+        &self,
+    ) -> crate::platform::os_updates::windows::Reading<Box<dyn UpdateSession>> {
+        Err(ReadError {
+            step: "UpdateSession",
+            hresult: Some(-1),
+            message: "no WUA".to_string(),
+        })
+    }
+
+    fn restart(&self, _grace: Duration) -> Result<RestartAnswer, RestartFailure> {
+        Err(RestartFailure::Denied)
+    }
+
+    fn presence(&self) -> crate::platform::os_updates::windows::Reading<Presence> {
+        Ok(Presence::Nobody)
+    }
+}
+
+#[tokio::test]
+async fn a_hung_install_keeps_the_agent_waiting_past_the_limit_until_windows_answers() {
+    let mut agent = agent(with_offered_lcu());
+    Arc::get_mut(&mut agent.updater).unwrap().limits.install = Duration::from_millis(50);
+    let (release, hold) = channel();
+    agent.machine.session.world().install_hold = Some(hold);
+
+    let answer = agent.updater.install(vec![id(LCU)], false).await;
+
+    assert!(matches!(answer, Err(UpdateError::StillRunning)));
+    assert!(
+        agent.installs.view().is_active(),
+        "the agent restart, self-update and uninstall must still wait"
+    );
+    assert_eq!(
+        agent.updater.restart(Duration::ZERO).await,
+        Err(RestartError::Busy)
+    );
+    release.send(()).unwrap();
+    let installs = agent.installs.view();
+    wait_until(move || !installs.is_active()).await;
+    agent.turn_free().await;
+    assert!(agent.machine.restart.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_restart_windows_fails_passes_its_code_on_and_may_be_asked_again() {
+    let agent = agent(FakeMachine {
+        restart_answer: Some(Err(RestartFailure::Failed { code: 1190 })),
+        ..with_offered_lcu()
+    });
+
+    assert_eq!(
+        agent.updater.restart(Duration::ZERO).await,
+        Err(RestartError::Windows(RestartFailure::Failed { code: 1190 }))
+    );
+    assert_eq!(
+        agent.updater.restart(Duration::ZERO).await,
+        Err(RestartError::Windows(RestartFailure::Failed { code: 1190 }))
+    );
+    assert_eq!(agent.machine.restart.lock().unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn an_unattended_restart_happens_only_while_nobody_is_signed_in() {
+    let cases = [
+        (
+            Ok(Presence::Nobody),
+            Ok(RestartAnswer::Started),
+            "nobody signed in",
+        ),
+        (
+            Ok(Presence::Away),
+            Err(RestartError::UserSignedIn),
+            "locked or disconnected: open work may wait behind the lock",
+        ),
+        (
+            Ok(Presence::Active),
+            Err(RestartError::UserSignedIn),
+            "someone works",
+        ),
+        (unreadable(), Err(RestartError::UserSignedIn), "cannot tell"),
+    ];
+    for (presence, expected, case) in cases {
+        let agent = agent(FakeMachine {
+            presence: Some(presence),
+            ..with_offered_lcu()
+        });
+
+        let answer = agent
+            .updater
+            .restart_unattended(Duration::from_secs(30))
+            .await;
+
+        assert_eq!(answer, expected, "{case}");
+        let asked = expected.is_ok().then_some(Duration::from_secs(30));
+        assert_eq!(
+            agent.machine.restart.lock().unwrap().first().copied(),
+            asked,
+            "{case}"
+        );
+        assert_eq!(
+            agent.windows_restart.is_pending(),
+            expected.is_ok(),
+            "{case}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn an_unattended_restart_already_underway_is_not_asked_again_even_with_someone_at_work() {
+    let agent = agent(FakeMachine {
+        presence: Some(Ok(Presence::Active)),
+        ..with_offered_lcu()
+    });
+    agent.windows_restart.expect(Duration::from_secs(60));
+
+    assert_eq!(
+        agent.updater.restart_unattended(Duration::ZERO).await,
+        Ok(RestartAnswer::AlreadyUnderway)
+    );
+    assert!(agent.machine.restart.lock().unwrap().is_empty());
+}

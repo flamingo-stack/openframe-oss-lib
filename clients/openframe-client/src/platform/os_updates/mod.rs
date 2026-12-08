@@ -13,3 +13,51 @@ pub fn read() -> Option<(WindowsInventory, Manageability)> {
 pub fn read() -> Option<(WindowsInventory, Manageability)> {
     None
 }
+
+/// Windows stops installing updates by itself; it keeps scanning and downloading, and Defender
+/// keeps its definitions. The caller checks
+/// first that the device is manageable.
+#[cfg(target_os = "windows")]
+pub fn take_over_auto_update() -> std::io::Result<()> {
+    windows::take_over()
+}
+
+/// Gives Windows its own automatic updates back; `Ok(false)` when the agent had not taken them.
+#[cfg(target_os = "windows")]
+pub fn give_back_auto_update() -> std::io::Result<bool> {
+    windows::give_back()
+}
+
+#[cfg(target_os = "windows")]
+pub fn auto_update_taken_over() -> std::io::Result<bool> {
+    windows::taken_over()
+}
+
+/// Asks Defender to download and install its latest definitions now; bounded.
+#[cfg(target_os = "windows")]
+pub async fn refresh_defender_definitions() -> anyhow::Result<()> {
+    windows::refresh_definitions().await
+}
+
+#[cfg(not(target_os = "windows"))]
+pub async fn refresh_defender_definitions() -> anyhow::Result<()> {
+    anyhow::bail!("Defender exists on Windows only")
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn take_over_auto_update() -> std::io::Result<()> {
+    Err(std::io::Error::new(
+        std::io::ErrorKind::Unsupported,
+        "Windows Update exists on Windows only",
+    ))
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn give_back_auto_update() -> std::io::Result<bool> {
+    Ok(false)
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn auto_update_taken_over() -> std::io::Result<bool> {
+    Ok(false)
+}

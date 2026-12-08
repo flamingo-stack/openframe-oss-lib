@@ -5,39 +5,30 @@ use tokio::time::{sleep, timeout_at, Duration, Instant};
 use tracing::{info, warn};
 
 use crate::config::update_config::{SELF_RESTART_IDLE_POLL_SECS, SELF_RESTART_IDLE_WAIT_SECS};
-use crate::services::execution_service::RunningScripts;
-use crate::services::tool_ops::BusyTools;
-use crate::services::tool_run_manager::ClientUpdatePending;
+use crate::services::agent_work::AgentWork;
 use crate::utils::in_progress::InProgressView;
 use crate::utils::latch::Latch;
 
 #[derive(Clone)]
 pub struct RestartGate {
+    wanted: Latch,
     closing: Latch,
     work: Arc<RwLock<()>>,
     requested: Arc<Notify>,
-    busy_tools: BusyTools,
-    running_scripts: RunningScripts,
-    client_update: ClientUpdatePending,
-    package_upgrades: InProgressView,
+    busy: AgentWork,
+    os_update_installs: InProgressView,
 }
 
 impl RestartGate {
-    pub fn new(
-        busy_tools: BusyTools,
-        running_scripts: RunningScripts,
-        client_update: ClientUpdatePending,
-        package_upgrades: InProgressView,
-        closing: Latch,
-    ) -> Self {
+    /// `wanted` is set as soon as a restart is asked for; new installs wait on it.
+    pub fn new(busy: AgentWork, os_update_installs: InProgressView, wanted: Latch) -> Self {
         Self {
-            closing,
+            wanted,
+            closing: Latch::default(),
             work: Arc::new(RwLock::new(())),
             requested: Arc::new(Notify::new()),
-            busy_tools,
-            running_scripts,
-            client_update,
-            package_upgrades,
+            busy,
+            os_update_installs,
         }
     }
 
@@ -50,6 +41,16 @@ impl RestartGate {
     }
 
     pub(crate) async fn drain_and_request(&self) {
+        self.wanted.set();
+        // Stopping the agent under a Windows install could leave Windows half updated, so this
+        // wait has no limit; commands are still taken meanwhile.
+        if self.os_update_installs.is_active() {
+            info!("Restart scheduled: waiting for the Windows update install to finish first");
+            while self.os_update_installs.is_active() {
+                sleep(Duration::from_secs(SELF_RESTART_IDLE_POLL_SECS)).await;
+            }
+        }
+
         self.closing.set();
         let deadline = Instant::now() + Duration::from_secs(SELF_RESTART_IDLE_WAIT_SECS);
         info!("Restart scheduled: no new commands are taken, waiting for running ones to finish");
@@ -60,10 +61,10 @@ impl RestartGate {
                 SELF_RESTART_IDLE_WAIT_SECS
             );
         }
-        while self.busy() && Instant::now() < deadline {
+        while self.busy.busy() && Instant::now() < deadline {
             sleep(Duration::from_secs(SELF_RESTART_IDLE_POLL_SECS)).await;
         }
-        if self.busy() {
+        if self.busy.busy() {
             warn!(
                 "Tool operation, script, package upgrade or client update still running after {}s, restarting anyway",
                 SELF_RESTART_IDLE_WAIT_SECS
@@ -72,17 +73,10 @@ impl RestartGate {
         // A running client update restarts the client itself; stopping the service under it could
         // interrupt the binary swap. With a tool still busy the update is only deferred and keeps
         // re-marking the flag on redelivery, so it is not worth waiting for.
-        while self.client_update.is_pending() && !self.busy_tools.any() {
+        while self.busy.client_update.is_pending() && !self.busy.busy_tools.any() {
             sleep(Duration::from_secs(SELF_RESTART_IDLE_POLL_SECS)).await;
         }
         self.requested.notify_one();
-    }
-
-    fn busy(&self) -> bool {
-        self.busy_tools.any()
-            || self.running_scripts.any()
-            || self.package_upgrades.is_active()
-            || self.client_update.is_pending()
     }
 
     pub async fn requested(&self) {

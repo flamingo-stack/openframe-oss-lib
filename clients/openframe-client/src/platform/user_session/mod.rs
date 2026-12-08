@@ -10,8 +10,19 @@ pub(crate) use macos::{is_login_user, session_user, user_homes};
 
 #[cfg(windows)]
 pub(crate) use self::windows::{
-    launch_app_in_session, launch_in_user_session, session_user, user_homes,
+    launch_app_in_session, launch_in_user_session, presence, session_user, user_homes,
 };
+
+/// Who is at the device, from the least to the most present.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Presence {
+    /// No user is signed in.
+    Nobody,
+    /// Someone is signed in, but every such session is locked or disconnected.
+    Away,
+    /// Someone works in an unlocked session, or the agent cannot tell.
+    Active,
+}
 
 /// The user a process's session belongs to; unknown off macOS and Windows.
 #[cfg(not(any(target_os = "macos", windows)))]

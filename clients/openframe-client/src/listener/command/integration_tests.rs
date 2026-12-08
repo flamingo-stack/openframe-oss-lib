@@ -21,6 +21,7 @@ use crate::models::{
     PackageUpdateStatusMessage, ToolConnection, ToolRecordState, UpdateStatus,
 };
 use crate::platform::{DirectoryManager, DmgExtractor};
+use crate::services::agent_work::{AgentWork, RestartSignals};
 use crate::services::delivery_results::DeliveryResults;
 use crate::services::execution_service::ExecutionService;
 use crate::services::feature_flags_service::FeatureFlagsService;
@@ -32,9 +33,7 @@ use crate::services::openframe_client_info_service::OpenFrameClientInfoService;
 use crate::services::openframe_client_update_service::OpenFrameClientUpdateService;
 use crate::services::package_manager::adopt::PackageAdoptRunner;
 use crate::services::package_manager::brew::BrewLock;
-use crate::services::package_manager::package_update::{
-    OrderStore, RestartSignals, StatusReporter,
-};
+use crate::services::package_manager::package_update::{OrderStore, StatusReporter};
 use crate::services::package_manager::{is_supported, ManagerId};
 use crate::services::result_outbox_run_manager::ResultOutboxRunManager;
 use crate::services::result_store::{LedgerState, ResultStore};
@@ -153,9 +152,12 @@ impl Agent {
 
     fn context(&self) -> (RestartGate, CommandContext) {
         let gate = RestartGate::new(
-            ToolOps::default().busy_tools(),
-            ExecutionService::new().running_scripts(),
-            self.tool_run_manager.client_update_pending(),
+            AgentWork {
+                busy_tools: ToolOps::default().busy_tools(),
+                running_scripts: ExecutionService::new().running_scripts(),
+                client_update: self.tool_run_manager.client_update_pending(),
+                package_upgrades: InProgress::default().view(),
+            },
             InProgress::default().view(),
             Latch::default(),
         );
@@ -332,6 +334,8 @@ impl Agent {
             self.tool_run_manager.clone(),
             self.tool_ops.clone(),
             InProgress::default().view(),
+            InProgress::default().view(),
+            crate::services::agent_work::WindowsRestart::default(),
             update_handler,
         )
     }
@@ -1359,6 +1363,7 @@ async fn launch_package_adopt(agent: &mut Agent) -> async_nats::Subscriber {
         RestartSignals {
             client_update: agent.tool_run_manager.client_update_pending(),
             agent_restart: Latch::default().view(),
+            windows_restart: crate::services::agent_work::WindowsRestart::default(),
         },
         InProgress::default(),
         BrewLock::default(),

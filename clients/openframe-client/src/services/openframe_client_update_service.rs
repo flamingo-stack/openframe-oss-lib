@@ -6,6 +6,7 @@ use crate::platform::binary_version;
 use crate::platform::directories::get_update_staging_directory;
 use crate::platform::updater_launcher::{self, LaunchedUpdater, UpdaterParams};
 use crate::service::FULL_SERVICE_NAME;
+use crate::services::agent_work::WindowsRestart;
 use crate::services::github_download_service::GithubDownloadService;
 use crate::services::last_known_good_service::LastKnownGoodService;
 use crate::services::openframe_client_info_service::OpenFrameClientInfoService;
@@ -59,6 +60,8 @@ pub struct OpenFrameClientUpdateService {
     tool_run_manager: ToolRunManager,
     tool_ops: ToolOps,
     package_upgrades: InProgressView,
+    os_update_installs: InProgressView,
+    windows_restart: WindowsRestart,
     update_handler_service: UpdateHandlerService,
     /// Set from the update request until the updater is done with this process
     update_in_progress: Arc<AtomicBool>,
@@ -74,6 +77,8 @@ impl OpenFrameClientUpdateService {
         tool_run_manager: ToolRunManager,
         tool_ops: ToolOps,
         package_upgrades: InProgressView,
+        os_update_installs: InProgressView,
+        windows_restart: WindowsRestart,
         update_handler_service: UpdateHandlerService,
     ) -> Self {
         Self {
@@ -84,6 +89,8 @@ impl OpenFrameClientUpdateService {
             tool_run_manager,
             tool_ops,
             package_upgrades,
+            os_update_installs,
+            windows_restart,
             update_handler_service,
             update_in_progress: Arc::new(AtomicBool::new(false)),
         }
@@ -127,6 +134,10 @@ impl OpenFrameClientUpdateService {
             Some("Tool operation")
         } else if self.package_upgrades.is_active() {
             Some("Package upgrade")
+        } else if self.os_update_installs.is_active() {
+            Some("Windows update install")
+        } else if self.windows_restart.is_pending() {
+            Some("Windows restart")
         } else {
             None
         }

@@ -64,3 +64,61 @@ fn homes_are_the_user_accounts_with_a_profile_path() {
     );
     assert!(homes_in(&hkcu, &key_path).is_empty());
 }
+
+#[test]
+fn a_session_counts_by_its_user_its_state_and_its_lock() {
+    let user: Vec<u16> = "denys\0".encode_utf16().collect();
+    let none = [0u16; 21];
+    let unknown = -1;
+    let locked = WTS_SESSIONSTATE_LOCK as i32;
+    let unlocked = WTS_SESSIONSTATE_UNLOCK as i32;
+    let cases = [
+        (WTSActive, unlocked, &user[..], Presence::Active, "working"),
+        (WTSActive, locked, &user[..], Presence::Away, "locked"),
+        (
+            WTSActive,
+            unknown,
+            &user[..],
+            Presence::Active,
+            "lock unknown",
+        ),
+        (
+            WTSDisconnected,
+            unlocked,
+            &user[..],
+            Presence::Away,
+            "disconnected",
+        ),
+        (WTSShadow, unlocked, &user[..], Presence::Active, "shadowed"),
+        (
+            WTSConnected,
+            unknown,
+            &none[..],
+            Presence::Nobody,
+            "the logon screen",
+        ),
+        (
+            WTSListen,
+            unknown,
+            &[][..],
+            Presence::Nobody,
+            "an RDP listener",
+        ),
+        (
+            WTSDisconnected,
+            unknown,
+            &none[..],
+            Presence::Nobody,
+            "services",
+        ),
+    ];
+    for (state, flags, user, expected, case) in cases {
+        assert_eq!(session_presence(state, flags, user), expected, "{case}");
+    }
+}
+
+#[test]
+#[ignore = "live: reads this machine's sessions"]
+fn presence_reads_this_machine() {
+    println!("{:?}", presence());
+}

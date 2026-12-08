@@ -18,9 +18,11 @@ use crate::services::tool_installation_service::ToolInstallationService;
 use crate::services::tool_ops::{ToolOpGuard, ToolOps};
 use crate::services::tool_run_manager::{ClientUpdatePending, ToolRunManager};
 use crate::services::ToolUninstallService;
+use crate::utils::in_progress::InProgressView;
 
 const TOOL_BUSY: &str = "tool busy with another operation";
 const CLIENT_UPDATE_PENDING: &str = "client update pending";
+const OS_UPDATE_INSTALLING: &str = "Windows update install in progress";
 
 #[derive(Clone)]
 pub struct FeatureFlagsHandler {
@@ -280,12 +282,17 @@ impl CommandHandler for ClientUpdateHandler {
 #[derive(Clone)]
 pub struct ClientUninstallHandler {
     deactivation_service: Arc<DeactivationService>,
+    os_update_installs: InProgressView,
 }
 
 impl ClientUninstallHandler {
-    pub fn new(deactivation_service: Arc<DeactivationService>) -> Self {
+    pub fn new(
+        deactivation_service: Arc<DeactivationService>,
+        os_update_installs: InProgressView,
+    ) -> Self {
         Self {
             deactivation_service,
+            os_update_installs,
         }
     }
 }
@@ -302,6 +309,9 @@ impl CommandHandler for ClientUninstallHandler {
     }
 
     fn begin(&self, _command: &Self::Command) -> Begin<()> {
+        if self.os_update_installs.is_active() {
+            return Begin::Busy(OS_UPDATE_INSTALLING.to_string());
+        }
         Begin::Accepted(())
     }
 

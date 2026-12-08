@@ -11,6 +11,8 @@ use tracing::{error, info, warn};
 
 use crate::platform::DirectoryManager;
 use crate::services::tool_run_manager::ToolRunManager;
+use crate::utils::in_progress::InProgressView;
+use crate::utils::latch::Latch;
 
 /// Five `410 Gone`s, or five `403 Forbidden`s (each status counted on its own), with no 2xx between them before we stop tools and gate outbound calls.
 const STOP_TOOLS_AFTER_CONSECUTIVE: u32 = 5;
@@ -32,6 +34,7 @@ const ENABLED: bool = cfg!(any(target_os = "macos", target_os = "windows"));
 /// Self-uninstall is terminal — retry the detached spawn before giving up.
 const UNINSTALL_SPAWN_ATTEMPTS: u32 = 3;
 const UNINSTALL_SPAWN_RETRY_DELAY: Duration = Duration::from_secs(30);
+const OS_UPDATE_INSTALL_POLL: Duration = Duration::from_secs(5);
 
 /// Action the internal supervisor executes, kept off the detection path.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -143,7 +146,13 @@ impl DeactivationService {
     /// Spawn the supervisor that executes deactivation decisions off the detection path: stop /
     /// restart the managed tools and launch the detached self-uninstall. Call once, after the
     /// tool run manager exists. No-op if already started.
-    pub fn start(&self, tool_run_manager: ToolRunManager) {
+    /// `agent_restart` is set before the self-uninstall, so no Windows update install starts under it.
+    pub fn start(
+        &self,
+        tool_run_manager: ToolRunManager,
+        os_update_installs: InProgressView,
+        agent_restart: Latch,
+    ) {
         let Some(mut commands) = self.commands_rx.lock().ok().and_then(|mut g| g.take()) else {
             return;
         };
@@ -160,7 +169,16 @@ impl DeactivationService {
                             error!(target: "deactivation", "failed to restart tools: {e:#}");
                         }
                     }
-                    DeactivationCommand::Uninstall => Self::launch_self_uninstall().await,
+                    DeactivationCommand::Uninstall => {
+                        agent_restart.set();
+                        if os_update_installs.is_active() {
+                            info!(target: "deactivation", "self-uninstall waits for the Windows update install to finish");
+                            while os_update_installs.is_active() {
+                                tokio::time::sleep(OS_UPDATE_INSTALL_POLL).await;
+                            }
+                        }
+                        Self::launch_self_uninstall().await
+                    }
                 }
             }
         });
@@ -179,7 +197,7 @@ impl DeactivationService {
                 }
             }
         }
-        error!(target: "deactivation", "self-uninstall could not be launched after {UNINSTALL_SPAWN_ATTEMPTS} attempts");
+        error!(target: "deactivation", "self-uninstall could not be launched after {UNINSTALL_SPAWN_ATTEMPTS} attempts; package and OS updates stay paused until the agent restarts");
     }
 
     async fn record_gone(&self) {

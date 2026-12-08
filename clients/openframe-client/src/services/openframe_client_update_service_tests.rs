@@ -27,6 +27,8 @@ struct Fixture {
     tool_run_manager: ToolRunManager,
     #[cfg(unix)]
     package_upgrades: InProgress,
+    os_update_installs: InProgress,
+    windows_restart: crate::services::agent_work::WindowsRestart,
 }
 
 fn fixture() -> Fixture {
@@ -75,6 +77,8 @@ fn fixture() -> Fixture {
         )),
     );
     let package_upgrades = InProgress::default();
+    let os_update_installs = InProgress::default();
+    let windows_restart = crate::services::agent_work::WindowsRestart::default();
     let service = OpenFrameClientUpdateService::new(
         client_info,
         GithubDownloadService::new(reqwest::Client::new(), DmgExtractor::new()),
@@ -83,6 +87,8 @@ fn fixture() -> Fixture {
         tool_run_manager.clone(),
         tool_ops.clone(),
         package_upgrades.view(),
+        os_update_installs.view(),
+        windows_restart.clone(),
         update_handler,
     );
     Fixture {
@@ -92,6 +98,8 @@ fn fixture() -> Fixture {
         tool_run_manager,
         #[cfg(unix)]
         package_upgrades,
+        os_update_installs,
+        windows_restart,
     }
 }
 
@@ -184,6 +192,34 @@ async fn only_an_update_to_another_version_waits_for_busy_tools_and_parks_them()
         !f.tool_run_manager.is_client_update_pending(),
         "a skip releases parked tools, like the downgrade skip; a live deferred update parks them again"
     );
+}
+
+#[tokio::test]
+async fn an_update_waits_for_a_windows_update_install_and_is_marked_pending_first() {
+    let f = fixture();
+    let install = f.os_update_installs.begin();
+
+    let err = f.service.reserve(&update(OTHER)).err().unwrap();
+
+    assert!(format!("{err:#}").contains("Windows update install in progress"));
+    assert!(
+        f.tool_run_manager.is_client_update_pending(),
+        "the mark comes before the check, so an install starting now sees the update"
+    );
+    drop(install);
+    assert!(f.service.reserve(&update(OTHER)).is_ok());
+}
+
+#[tokio::test]
+async fn an_update_waits_while_windows_is_about_to_restart() {
+    let f = fixture();
+    f.windows_restart.expect(std::time::Duration::from_secs(60));
+
+    let err = f.service.reserve(&update(OTHER)).err().unwrap();
+
+    assert!(format!("{err:#}").contains("Windows restart in progress"));
+    f.windows_restart.withdraw();
+    assert!(f.service.reserve(&update(OTHER)).is_ok());
 }
 
 #[cfg(unix)]

@@ -49,7 +49,7 @@ async fn shutdown_break(
 }
 
 #[derive(Clone, Default)]
-pub(crate) struct ClientUpdatePendingFlag {
+pub struct ClientUpdatePendingFlag {
     since: Arc<std::sync::Mutex<Option<std::time::Instant>>>,
 }
 
@@ -66,7 +66,7 @@ impl ClientUpdatePendingFlag {
         *self.since() = None;
     }
 
-    pub(crate) fn view(&self) -> ClientUpdatePending {
+    pub fn view(&self) -> ClientUpdatePending {
         ClientUpdatePending(self.clone())
     }
 

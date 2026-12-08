@@ -212,24 +212,27 @@ pub(super) fn defender() -> Reading<Option<DefenderFacts>> {
     let Some(signatures) = open_if_present(DEFENDER_SIGNATURES)? else {
         return Ok(None);
     };
-    let signatures_updated_at = signatures
-        .get_raw_value("SignaturesLastUpdated")
-        .ok()
-        .and_then(|raw| <[u8; 8]>::try_from(raw.bytes.as_slice()).ok())
-        .and_then(|bytes| {
-            let ticks = i64::from_le_bytes(bytes);
-            let hundred_ns = ticks.checked_sub(FILETIME_TICKS_TO_UNIX_EPOCH)?;
-            DateTime::<Utc>::from_timestamp(
-                hundred_ns.div_euclid(10_000_000),
-                (hundred_ns.rem_euclid(10_000_000) * 100) as u32,
-            )
-        });
+    let filetime = |name| {
+        signatures
+            .get_raw_value(name)
+            .ok()
+            .and_then(|raw| <[u8; 8]>::try_from(raw.bytes.as_slice()).ok())
+            .and_then(|bytes| {
+                let ticks = i64::from_le_bytes(bytes);
+                let hundred_ns = ticks.checked_sub(FILETIME_TICKS_TO_UNIX_EPOCH)?;
+                DateTime::<Utc>::from_timestamp(
+                    hundred_ns.div_euclid(10_000_000),
+                    (hundred_ns.rem_euclid(10_000_000) * 100) as u32,
+                )
+            })
+    };
     let root = open_if_present(DEFENDER)?;
     let service = open_if_present(DEFENDER_SERVICE)?;
     Ok(Some(DefenderFacts {
         signature_version: optional(&signatures, "AVSignatureVersion"),
         engine_version: optional(&signatures, "EngineVersion"),
-        signatures_updated_at,
+        signatures_updated_at: filetime("SignaturesLastUpdated"),
+        signatures_applied_at: filetime("AVSignatureApplied"),
         passive_mode: root.as_ref().and_then(|key| optional(key, "PassiveMode")),
         service_start: service.as_ref().and_then(|key| optional(key, "Start")),
     }))

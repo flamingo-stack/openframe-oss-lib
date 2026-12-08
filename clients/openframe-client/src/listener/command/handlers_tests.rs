@@ -1,5 +1,6 @@
 use super::*;
 use crate::services::tool_run_manager::ClientUpdatePendingFlag;
+use crate::utils::in_progress::InProgress;
 use serde_json::{json, Value};
 use tempfile::TempDir;
 
@@ -86,6 +87,25 @@ fn a_tool_command_reserves_the_tool_as_busy_unless_taken_or_behind_a_client_upda
         Begin::Busy(reason) if reason == CLIENT_UPDATE_PENDING
     ));
     assert!(!tool_ops.is_busy("osquery"));
+}
+
+#[test]
+fn a_remote_uninstall_is_left_to_the_backend_retry_while_windows_installs_updates() {
+    let dir = tempfile::tempdir().unwrap();
+    let installs = InProgress::default();
+    let handler = ClientUninstallHandler::new(
+        DeactivationService::new(&crate::test_support::directories(&dir)),
+        installs.view(),
+    );
+
+    let install = installs.begin();
+    assert!(matches!(
+        handler.begin(&IgnoredAny),
+        Begin::Busy(reason) if reason == OS_UPDATE_INSTALLING
+    ));
+
+    drop(install);
+    assert!(matches!(handler.begin(&IgnoredAny), Begin::Accepted(())));
 }
 
 #[tokio::test]

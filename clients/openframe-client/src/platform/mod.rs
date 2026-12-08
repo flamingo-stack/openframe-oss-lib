@@ -32,13 +32,19 @@ pub mod archive_permissions;
 #[cfg(any(target_os = "macos", windows))]
 pub(crate) mod chat_channel;
 #[cfg(target_os = "windows")]
+pub mod keep_awake;
+#[cfg(target_os = "windows")]
 pub mod powershell;
 #[cfg(target_os = "macos")]
 pub mod preferences_writer;
 #[cfg(target_os = "windows")]
+pub mod privilege;
+#[cfg(target_os = "windows")]
 pub mod windows_cleanup;
 #[cfg(target_os = "windows")]
 pub mod windows_path_migration;
+#[cfg(target_os = "windows")]
+pub mod windows_restart;
 
 // Re-export commonly used items
 pub use binary_writer::{set_executable_permissions, write_executable};
