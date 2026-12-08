@@ -31,7 +31,9 @@ fn entry(update_id: &str, date: DateTime<Utc>) -> HistoryEntry {
     }
 }
 
-fn history(entries: Vec<HistoryEntry>) -> InstallHistory {
+/// `entries` oldest first, as a test reads; the history keeps them newest first, as WUA does.
+fn history(mut entries: Vec<HistoryEntry>) -> InstallHistory {
+    entries.reverse();
     InstallHistory {
         entries,
         reaches_back: true,
@@ -91,10 +93,11 @@ fn updates_installed_together_share_a_window_that_ends_at_the_next_install() {
     assert_eq!(lcu.installed_at, at(11, 3, 0));
     assert_eq!(
         net.installed_at,
-        at(11, 3, 0),
-        "40 minutes later is the same run"
+        at(11, 3, 40),
+        "each update keeps its own install time"
     );
     assert_eq!(lcu.until, Some(at(20, 9, 0)));
+    assert_eq!(net.until, lcu.until, "40 minutes later is the same run");
     assert_eq!(
         (lcu.blue_screens, lcu.unexpected_shutdowns, lcu.app_crashes),
         (Some(2), Some(1), Some(0)),
@@ -143,7 +146,7 @@ fn a_reinstall_of_the_same_update_neither_moves_its_start_nor_cuts_other_windows
 }
 
 #[test]
-fn only_successful_installs_of_the_last_30_days_are_tracked() {
+fn installs_of_the_last_30_days_are_tracked_with_their_result() {
     let mut failed = entry(NET, at(15, 0, 0));
     failed.result = Some(HistoryResult::Failed);
     let mut removed = entry(DRIVER, at(16, 0, 0));
@@ -176,9 +179,18 @@ fn only_successful_installs_of_the_last_30_days_are_tracked() {
     assert_eq!(
         result
             .iter()
-            .map(|s| s.identifier.as_str())
+            .map(|s| (s.identifier.as_str(), s.install_result))
             .collect::<Vec<_>>(),
-        vec!["55555555-2222-3333-4444-555555555555:1"]
+        vec![
+            (
+                "22222222-2222-3333-4444-555555555555:1",
+                InstallResult::Failed
+            ),
+            (
+                "55555555-2222-3333-4444-555555555555:1",
+                InstallResult::Succeeded
+            ),
+        ]
     );
 }
 
@@ -283,4 +295,138 @@ fn a_crash_without_a_program_name_is_counted_but_not_named() {
             count: 1
         }]
     );
+}
+
+#[test]
+fn a_failed_install_ends_the_previous_window_and_gets_its_own_counts() {
+    let mut failed = entry(NET, at(15, 0, 0));
+    failed.result = Some(HistoryResult::Aborted);
+    let mut failures = failures();
+    failures.blue_screens = Ok(vec![at(15, 0, 5)]);
+
+    let result = stability(
+        &history(vec![entry(LCU, at(11, 3, 0)), failed]),
+        &failures,
+        now(),
+    );
+
+    assert_eq!(by_id(&result, LCU).until, Some(at(15, 0, 0)));
+    assert_eq!(by_id(&result, LCU).blue_screens, Some(0));
+    let net = by_id(&result, NET);
+    assert_eq!(net.install_result, InstallResult::Failed);
+    assert_eq!((net.blue_screens, net.until), (Some(1), None));
+}
+
+#[test]
+fn a_retried_update_is_tracked_once_per_result() {
+    let mut failed = entry(LCU, at(11, 3, 0));
+    failed.result = Some(HistoryResult::Failed);
+
+    let result = stability(
+        &history(vec![failed, entry(LCU, at(12, 3, 0))]),
+        &failures(),
+        now(),
+    );
+
+    assert_eq!(
+        result
+            .iter()
+            .map(|s| (s.install_result, s.installed_at, s.until))
+            .collect::<Vec<_>>(),
+        vec![
+            (InstallResult::Failed, at(11, 3, 0), Some(at(12, 3, 0))),
+            (InstallResult::Succeeded, at(12, 3, 0), None),
+        ]
+    );
+}
+
+#[test]
+fn defender_platform_and_msrt_installs_neither_count_nor_end_a_window() {
+    let mut platform = entry(NET, at(14, 3, 0));
+    platform.title =
+        "Update for Microsoft Defender Antivirus antimalware platform - KB4052623".into();
+    let mut msrt = entry(DRIVER, at(16, 3, 0));
+    msrt.title = "Windows Malicious Software Removal Tool x64 - v5.147 (KB890830)".into();
+    let mut failures = failures();
+    failures.blue_screens = Ok(vec![at(17, 0, 0)]);
+
+    let result = stability(
+        &history(vec![entry(LCU, at(11, 3, 0)), platform, msrt]),
+        &failures,
+        now(),
+    );
+
+    assert_eq!(result.len(), 1);
+    assert_eq!(
+        (result[0].until, result[0].blue_screens),
+        (None, Some(1)),
+        "the blue screen is the cumulative update's"
+    );
+}
+
+#[test]
+fn an_uninstall_ends_the_updates_window() {
+    let mut removed = entry(LCU, at(13, 0, 0));
+    removed.operation = Some(HistoryOperation::Uninstall);
+    let mut failures = failures();
+    failures.blue_screens = Ok(vec![at(12, 0, 0), at(14, 0, 0)]);
+
+    let result = stability(
+        &history(vec![
+            entry(LCU, at(11, 3, 0)),
+            removed,
+            entry(NET, at(20, 0, 0)),
+        ]),
+        &failures,
+        now(),
+    );
+
+    let lcu = by_id(&result, LCU);
+    assert_eq!((lcu.until, lcu.blue_screens), (Some(at(13, 0, 0)), Some(1)));
+}
+
+#[test]
+fn a_run_reaches_an_hour_from_its_first_install_and_no_further() {
+    let mut failures = failures();
+    failures.blue_screens = Ok(vec![at(11, 3, 45)]);
+
+    let result = stability(
+        &history(vec![
+            entry(LCU, at(11, 3, 0)),
+            entry(NET, at(11, 3, 50)),
+            entry(DRIVER, at(11, 4, 40)),
+        ]),
+        &failures,
+        now(),
+    );
+
+    let (lcu, net, driver) = (
+        by_id(&result, LCU),
+        by_id(&result, NET),
+        by_id(&result, DRIVER),
+    );
+    assert_eq!(lcu.until, Some(at(11, 4, 40)));
+    assert_eq!(
+        net.until,
+        Some(at(11, 4, 40)),
+        "50 minutes after the first: same run"
+    );
+    assert_eq!(driver.until, None, "100 minutes after the first: a new run");
+    assert_eq!(net.installed_at, at(11, 3, 50));
+    assert_eq!(
+        (lcu.blue_screens, net.blue_screens),
+        (Some(1), Some(0)),
+        "nothing before an update's own install is its"
+    );
+}
+
+#[test]
+fn a_count_that_failed_leaves_the_counts_incomplete() {
+    let mut failures = failures();
+    failures.unexpected_shutdowns = unreadable();
+
+    let result = stability(&history(vec![entry(LCU, at(11, 3, 0))]), &failures, now());
+
+    assert_eq!(result[0].unexpected_shutdowns, None);
+    assert!(!result[0].complete);
 }

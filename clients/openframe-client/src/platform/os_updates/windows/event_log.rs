@@ -14,10 +14,14 @@ const SYSTEM: &str = "System";
 const APPLICATION: &str = "Application";
 const BLUE_SCREEN: (&str, u32) = ("Microsoft-Windows-WER-SystemErrorReporting", 1001);
 const UNEXPECTED_SHUTDOWN: (&str, u32) = ("Microsoft-Windows-Kernel-Power", 41);
+/// Windows writes Kernel-Power 41 after a blue screen too, then with the bugcheck code.
+const WITHOUT_BUGCHECK: &str = "*[EventData[Data[@Name='BugcheckCode']=0]]";
 const APP_CRASH: (&str, u32) = ("Application Error", 1000);
 /// A crash loop must not make one read unbounded; past it the oldest events are left out.
 const MAX_EVENTS: usize = 10_000;
 const BATCH: usize = 64;
+/// A stopped or hung EventLog service must not hold the reader forever.
+const NEXT_TIMEOUT_MS: u32 = 30_000;
 const FILETIME_UNIX_EPOCH_SECS: i64 = 11_644_473_600;
 
 type Events = Vec<(DateTime<Utc>, Option<String>)>;
@@ -25,9 +29,13 @@ type Events = Vec<(DateTime<Utc>, Option<String>)>;
 /// Blocking.
 pub fn read_failures(since: DateTime<Utc>) -> Failures {
     let since = since.to_rfc3339_opts(SecondsFormat::Millis, true);
-    let blue_screens = newest(SYSTEM, &query(BLUE_SCREEN, &since), false);
-    let unexpected_shutdowns = newest(SYSTEM, &query(UNEXPECTED_SHUTDOWN, &since), false);
-    let app_crashes = newest(APPLICATION, &query(APP_CRASH, &since), true);
+    let blue_screens = newest(SYSTEM, &query(BLUE_SCREEN, None, &since), false);
+    let unexpected_shutdowns = newest(
+        SYSTEM,
+        &query(UNEXPECTED_SHUTDOWN, Some(WITHOUT_BUGCHECK), &since),
+        false,
+    );
+    let app_crashes = newest(APPLICATION, &query(APP_CRASH, None, &since), true);
     Failures {
         system_since: whole_since(SYSTEM, &[&blue_screens, &unexpected_shutdowns]),
         application_since: whole_since(APPLICATION, &[&app_crashes]),
@@ -37,10 +45,14 @@ pub fn read_failures(since: DateTime<Utc>) -> Failures {
     }
 }
 
-fn query((provider, id): (&str, u32), since: &str) -> String {
-    format!(
+fn query((provider, id): (&str, u32), data: Option<&str>, since: &str) -> String {
+    let system = format!(
         "*[System[Provider[@Name='{provider}'] and EventID={id} and TimeCreated[@SystemTime>='{since}']]]"
-    )
+    );
+    match data {
+        Some(data) => format!("{system} and {data}"),
+        None => system,
+    }
 }
 
 /// Up to `MAX_EVENTS` events, newest first, so a cap leaves out the oldest.
@@ -58,18 +70,23 @@ fn times(events: Reading<Events>) -> Reading<Vec<DateTime<Utc>>> {
     events.map(|events| events.into_iter().rev().map(|(at, _)| at).collect())
 }
 
-/// The log's oldest event, moved later to the oldest kept event of any count the cap cut.
 fn whole_since(log: &str, counts: &[&Reading<Events>]) -> Reading<Option<DateTime<Utc>>> {
     let oldest = read(log, "*", 1, EvtQueryForwardDirection.0, false)?
         .first()
         .map(|(at, _)| *at);
-    Ok(counts
+    Ok(whole_from(oldest, counts))
+}
+
+/// The log's oldest event, moved later to the oldest kept event of any count the cap cut;
+/// counts are newest first.
+fn whole_from(oldest: Option<DateTime<Utc>>, counts: &[&Reading<Events>]) -> Option<DateTime<Utc>> {
+    counts
         .iter()
         .filter_map(|count| count.as_ref().ok())
         .filter(|events| events.len() >= MAX_EVENTS)
         .filter_map(|events| events.last().map(|(at, _)| *at))
         .chain(oldest)
-        .max())
+        .max()
 }
 
 /// An event log handle, closed when dropped.
@@ -121,7 +138,7 @@ fn read(
         while events.len() < limit {
             let mut batch = [0isize; BATCH];
             let mut returned = 0u32;
-            match EvtNext(results.0, &mut batch, u32::MAX, 0, &mut returned) {
+            match EvtNext(results.0, &mut batch, NEXT_TIMEOUT_MS, 0, &mut returned) {
                 Ok(()) => {}
                 Err(error) if error.code() == ERROR_NO_MORE_ITEMS.to_hresult() => break,
                 Err(error) => return Err(failed("EvtNext")(error)),

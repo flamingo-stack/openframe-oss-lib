@@ -84,7 +84,6 @@ use crate::services::openframe_client_update_service::OpenFrameClientUpdateServi
 use crate::services::os_info_report_publisher::OsInfoReportPublisher;
 use crate::services::os_updates::report_publisher::OsUpdatesReportPublisher;
 use crate::services::os_updates::report_run_manager::OsUpdatesReportRunManager;
-use crate::services::os_updates::stability_run_manager::UpdateStabilityRunManager;
 use crate::services::os_updates::update::OsUpdateActivity;
 use crate::services::package_manager::adopt::PackageAdoptRunner;
 use crate::services::package_manager::brew::BrewLock;
@@ -215,7 +214,6 @@ pub struct Client {
     machine_heartbeat_run_manager: MachineHeartbeatRunManager,
     package_manager_report_run_manager: PackageManagerReportRunManager,
     os_updates_report_run_manager: Option<OsUpdatesReportRunManager>,
-    update_stability_run_manager: Option<UpdateStabilityRunManager>,
     os_update_activity: OsUpdateActivity,
     agent_restart: Latch,
     hostname_report_publisher: HostnameReportPublisher,
@@ -794,8 +792,6 @@ impl Client {
             machine_heartbeat_run_manager,
             package_manager_report_run_manager,
             os_updates_report_run_manager,
-            update_stability_run_manager: os_update_report_enabled
-                .then(UpdateStabilityRunManager::default),
             os_update_activity,
             agent_restart,
             hostname_report_publisher,
@@ -995,9 +991,6 @@ impl Client {
         info!("Script schedule execution listener started");
 
         self.package_manager_report_run_manager.start();
-        if let Some(update_stability) = &self.update_stability_run_manager {
-            update_stability.start();
-        }
         if let Some(os_updates_report) = &self.os_updates_report_run_manager {
             os_updates_report.start();
         }
