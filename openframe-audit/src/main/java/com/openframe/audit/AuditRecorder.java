@@ -2,6 +2,7 @@ package com.openframe.audit;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import com.github.benmanes.caffeine.cache.Expiry;
 import com.openframe.core.util.Sha256;
 import com.openframe.data.document.apikey.ApiKey;
 import com.openframe.data.document.audit.AuditAction;
@@ -28,6 +29,7 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -62,8 +64,8 @@ public class AuditRecorder {
     private final Cache<String, Set<AuditOutcome>> unresolvedFailures = Caffeine.newBuilder()
             .maximumSize(CACHE_MAX_ENTRIES)
             .build();
-    private final Cache<String, Boolean> recordedOnce = Caffeine.newBuilder()
-            .expireAfterWrite(ONCE_WINDOW)
+    private final Cache<String, FirstEvent> recordedOnce = Caffeine.newBuilder()
+            .expireAfter(Expiry.writing((String _, FirstEvent first) -> first.window()))
             .maximumSize(CACHE_MAX_ENTRIES)
             .ticker(this::nanosNow)
             .build();
@@ -231,18 +233,27 @@ public class AuditRecorder {
     }
 
     public boolean recordOnce(AuditEntry entry, String key) {
-        return recordOnce(entry, key, this::context, true);
+        return recordOnce(entry, key, this::context, true, ONCE_WINDOW);
     }
 
-    public boolean recordOnce(AuditEntry entry, String key, AuditContext context) {
-        return recordOnce(entry, key, () -> context, true);
+    public boolean recordOnce(AuditEntry entry, String key, AuditContext context, Duration window) {
+        return recordOnce(entry, key, () -> context, true, window);
     }
 
     boolean recordAuditedOnce(AuditEntry entry, String key, AuditContext context) {
-        return recordOnce(entry, key, () -> context, false);
+        return recordOnce(entry, key, () -> context, false, ONCE_WINDOW);
     }
 
-    private boolean recordOnce(AuditEntry entry, String key, Supplier<AuditContext> contextOfEntry, boolean loadTarget) {
+    boolean isReadRecorded(String readKey) {
+        return recordedOnce.getIfPresent(readKey) != null;
+    }
+
+    void markReadRecorded(String readKey) {
+        recordedOnce.put(readKey, new FirstEvent(true, ONCE_WINDOW));
+    }
+
+    private boolean recordOnce(AuditEntry entry, String key, Supplier<AuditContext> contextOfEntry, boolean loadTarget,
+                               Duration window) {
         entry.requireOutcome();
         try {
             AuditContext context = contextOfEntry.get();
@@ -250,16 +261,16 @@ public class AuditRecorder {
             String onceKey = String.join(":", entry.getAction().getName(), entry.getOutcome().name(), key,
                     tenantResolver.tenantFor(actor, entry.getTenantId()), actor.identity());
             boolean parentOfStoredEvents = entry.getId() != null && writer.hasChildren(entry.getId());
-            Boolean firstStored = recordedOnce.asMap().putIfAbsent(onceKey, true);
-            if (firstStored != null && !parentOfStoredEvents) {
-                return firstStored;
+            FirstEvent first = recordedOnce.asMap().putIfAbsent(onceKey, new FirstEvent(true, window));
+            if (first != null && !parentOfStoredEvents) {
+                return first.stored();
             }
             boolean stored = false;
             try {
                 stored = write(List.of(entry), () -> context, loadTarget);
             } finally {
-                if (!stored && firstStored == null) {
-                    recordedOnce.put(onceKey, false);
+                if (!stored && first == null) {
+                    recordedOnce.put(onceKey, new FirstEvent(false, window));
                 }
             }
             return stored;
@@ -345,5 +356,8 @@ public class AuditRecorder {
 
     private static String failureKey(AuditAction action, String key) {
         return action.getName() + ":" + key;
+    }
+
+    private record FirstEvent(boolean stored, Duration window) {
     }
 }

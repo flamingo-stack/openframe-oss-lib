@@ -270,7 +270,9 @@ public class TicketLifecycleService {
         auditRecorder.recordAllWithoutLoadingTargets(archivedTickets.stream()
                 .map(ticket -> statusChangeEventOf(ticket, archived))
                 .toList());
-        return archivedTickets.stream().map(Ticket::getId).toList();
+        List<String> archivedIds = archivedTickets.stream().map(Ticket::getId).toList();
+        listeners.forEach(listener -> listener.onTicketsArchived(archivedIds, principal));
+        return archivedIds;
     }
 
     private static AuditEntry statusChangeEventOf(Ticket ticket, TicketStatusDefinition archived) {
