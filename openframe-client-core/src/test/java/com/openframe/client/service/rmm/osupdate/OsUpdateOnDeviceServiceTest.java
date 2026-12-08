@@ -17,6 +17,7 @@ import com.openframe.data.document.rmm.osupdate.OsUpdateInstallResult;
 import com.openframe.data.document.rmm.osupdate.OsUpdateManageability;
 import com.openframe.data.document.rmm.osupdate.OsUpdateManageabilityState;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOperation;
+import com.openframe.data.nats.rmm.model.OsUpdateInstallResultMessage;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateInstallRequestDeviceRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceRepository;
 import com.openframe.data.service.TenantIdProvider;
@@ -43,9 +44,11 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.within;
 import static org.mockito.ArgumentMatchers.any;
@@ -77,6 +80,7 @@ class OsUpdateOnDeviceServiceTest {
     private static final Instant DISCOVERED_AT = Instant.parse("2026-11-18T07:02:11Z");
     private static final Instant EARLIER_INSTALL = Instant.parse("2026-11-19T02:10:00Z");
     private static final Instant LATER_INSTALL = Instant.parse("2026-11-20T02:10:00Z");
+    private static final Instant RESULT_RECEIVED_AT = Instant.parse("2026-11-20T08:20:05Z");
     private static final List<DeviceOsPendingUpdate> NOTHING_PENDING = List.of();
     private static final List<DeviceOsUpdateHistoryEntry> NO_HISTORY = List.of();
     private static final List<OsUpdateOnDevice> NOTHING_STORED = List.of();
@@ -870,6 +874,165 @@ class OsUpdateOnDeviceServiceTest {
                 eq(TENANT_ID), eq(OsUpdateOnDeviceStatus.INSTALLING), oldestWaitedCaptor.capture());
         assertThat(oldestWaitedCaptor.getValue()).isCloseTo(answerTimeoutAgo, within(1, ChronoUnit.MINUTES));
         assertThat(closedCount).isZero();
+    }
+
+    @Test
+    void applyInstallResult_installed_rowSavedAsInstalledWhenReceivedNoLongerPendingOrFailedOrInstalling() {
+        // setup
+        OsUpdateOnDevice stored = installingRow(EARLIER_INSTALL, ERROR_CODE);
+        stubStoredUpdate(stored);
+        OsUpdateInstallResultMessage installed =
+                installResult(OsUpdateInstallResultMessage.Outcome.INSTALLED, null);
+        OsUpdateOnDevice expected =
+                row("id-1", OsUpdateOnDeviceStatus.INSTALLED, null, RESULT_RECEIVED_AT, null, null);
+        expected.setVersion(VERSION);
+
+        // execution
+        service.applyInstallResult(MACHINE_ID, installed, RESULT_RECEIVED_AT);
+
+        // verifications
+        verify(osUpdateOnDeviceRepository).save(expected);
+    }
+
+    @Test
+    void applyInstallResult_restartPending_rowSavedAsRestartPendingStillPendingWithoutItsEarlierFailure() {
+        // setup
+        OsUpdateOnDevice stored = installingRow(EARLIER_INSTALL, ERROR_CODE);
+        stored.setInstalledAt(EARLIER_INSTALL);
+        stubStoredUpdate(stored);
+        OsUpdateInstallResultMessage restartPending =
+                installResult(OsUpdateInstallResultMessage.Outcome.RESTART_PENDING, null);
+        OsUpdateOnDevice expected =
+                row("id-1", OsUpdateOnDeviceStatus.RESTART_PENDING, DISCOVERED_AT, EARLIER_INSTALL, null, null);
+        expected.setVersion(VERSION);
+
+        // execution
+        service.applyInstallResult(MACHINE_ID, restartPending, RESULT_RECEIVED_AT);
+
+        // verifications
+        verify(osUpdateOnDeviceRepository).save(expected);
+    }
+
+    @Test
+    void applyInstallResult_failed_rowSavedAsFailedWhenReceivedWithItsCodeAndWithoutTheInstallRequest() {
+        // setup
+        OsUpdateOnDevice stored = installingRow(null, null);
+        stubStoredUpdate(stored);
+        OsUpdateInstallResultMessage failed =
+                installResult(OsUpdateInstallResultMessage.Outcome.FAILED, ERROR_CODE);
+        OsUpdateOnDevice expected =
+                row("id-1", OsUpdateOnDeviceStatus.FAILED, DISCOVERED_AT, null, RESULT_RECEIVED_AT, ERROR_CODE);
+        expected.setVersion(VERSION);
+
+        // execution
+        service.applyInstallResult(MACHINE_ID, failed, RESULT_RECEIVED_AT);
+
+        // verifications
+        verify(osUpdateOnDeviceRepository).save(expected);
+    }
+
+    @Test
+    void applyInstallResult_failedWithoutACode_codeOfTheEarlierFailureDoesNotStay() {
+        // setup
+        OsUpdateOnDevice stored = installingRow(EARLIER_INSTALL, ERROR_CODE);
+        stubStoredUpdate(stored);
+        OsUpdateInstallResultMessage failed =
+                installResult(OsUpdateInstallResultMessage.Outcome.FAILED, null);
+        OsUpdateOnDevice expected =
+                row("id-1", OsUpdateOnDeviceStatus.FAILED, DISCOVERED_AT, null, RESULT_RECEIVED_AT, null);
+        expected.setVersion(VERSION);
+
+        // execution
+        service.applyInstallResult(MACHINE_ID, failed, RESULT_RECEIVED_AT);
+
+        // verifications
+        verify(osUpdateOnDeviceRepository).save(expected);
+    }
+
+    @Test
+    void applyInstallResult_updateWithoutARow_nothingSaved() {
+        // setup
+        stubStoredUpdate(null);
+        OsUpdateInstallResultMessage installed =
+                installResult(OsUpdateInstallResultMessage.Outcome.INSTALLED, null);
+
+        // execution
+        service.applyInstallResult(MACHINE_ID, installed, RESULT_RECEIVED_AT);
+
+        // verifications
+        verify(osUpdateOnDeviceRepository, never()).save(any(OsUpdateOnDevice.class));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = OsUpdateOnDeviceStatus.class, names = {"NOT_INSTALLED", "FAILED"})
+    void applyInstallResult_rowTheCronHasNotMarkedInstallingYet_resultSavedAllTheSame(
+            OsUpdateOnDeviceStatus statusBeforeTheCron) {
+        // setup
+        OsUpdateOnDevice stored = waitingRow(IDENTIFIER, statusBeforeTheCron);
+        stubStoredUpdate(stored);
+        OsUpdateInstallResultMessage installed =
+                installResult(OsUpdateInstallResultMessage.Outcome.INSTALLED, null);
+        OsUpdateOnDevice expected = row("id-" + IDENTIFIER, OsUpdateOnDeviceStatus.INSTALLED, null,
+                RESULT_RECEIVED_AT, null, null);
+
+        // execution
+        service.applyInstallResult(MACHINE_ID, installed, RESULT_RECEIVED_AT);
+
+        // verifications
+        verify(osUpdateOnDeviceRepository).save(expected);
+    }
+
+    @Test
+    void applyInstallResult_rowInstallingByAnotherCommand_resultSavedAndTheInstallRequestCleared() {
+        // setup
+        OsUpdateOnDevice stored = installingRow(null, null);
+        stored.setInstallRequestId(OTHER_REQUEST_ID);
+        stubStoredUpdate(stored);
+        OsUpdateInstallResultMessage restartPending =
+                installResult(OsUpdateInstallResultMessage.Outcome.RESTART_PENDING, null);
+
+        // execution
+        service.applyInstallResult(MACHINE_ID, restartPending, RESULT_RECEIVED_AT);
+
+        // verifications
+        verify(osUpdateOnDeviceRepository).save(stored);
+        assertThat(stored)
+                .extracting(OsUpdateOnDevice::getStatus, OsUpdateOnDevice::getInstallRequestId,
+                        OsUpdateOnDevice::getInstallingSince)
+                .containsExactly(OsUpdateOnDeviceStatus.RESTART_PENDING, null, null);
+    }
+
+    @Test
+    void applyInstallResult_writeLostToAReportOfTheDevice_thrownToTheCaller() {
+        // setup
+        OsUpdateOnDevice stored = installingRow(null, null);
+        stubStoredUpdate(stored);
+        OsUpdateInstallResultMessage installed =
+                installResult(OsUpdateInstallResultMessage.Outcome.INSTALLED, null);
+        OptimisticLockingFailureException lostWrite = new OptimisticLockingFailureException("row changed");
+        when(osUpdateOnDeviceRepository.save(stored)).thenThrow(lostWrite);
+
+        // execution + verifications
+        assertThatThrownBy(() -> service.applyInstallResult(MACHINE_ID, installed, RESULT_RECEIVED_AT))
+                .isSameAs(lostWrite);
+    }
+
+    // stored null = the update has no row.
+    private void stubStoredUpdate(OsUpdateOnDevice stored) {
+        Optional<OsUpdateOnDevice> storedOsUpdateOnDevice = Optional.ofNullable(stored);
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        when(osUpdateOnDeviceRepository.findByTenantIdAndMachineIdAndIdentifier(TENANT_ID, MACHINE_ID, IDENTIFIER))
+                .thenReturn(storedOsUpdateOnDevice);
+    }
+
+    private static OsUpdateInstallResultMessage installResult(OsUpdateInstallResultMessage.Outcome outcome,
+                                                              String errorCode) {
+        OsUpdateInstallResultMessage osUpdateInstallResultMessage = new OsUpdateInstallResultMessage();
+        osUpdateInstallResultMessage.setRequestId(REQUEST_ID);
+        osUpdateInstallResultMessage.setIdentifier(IDENTIFIER);
+        osUpdateInstallResultMessage.setOutcome(outcome);
+        osUpdateInstallResultMessage.setErrorCode(errorCode);
+        return osUpdateInstallResultMessage;
     }
 
     private void stubSentCommands(OsUpdateInstallRequestDevice... sentCommands) {

@@ -2,6 +2,7 @@ package com.openframe.client.service.rmm.osupdate;
 
 import com.openframe.client.metrics.DeviceOsReportMetrics;
 import com.openframe.client.listener.rmm.MachineOsUpdatesListener;
+import com.openframe.client.listener.rmm.OsUpdateInstallResultListener;
 import com.openframe.client.scheduler.OsUpdateInstallScheduler;
 import com.openframe.client.service.NatsTopicMachineIdExtractor;
 import com.openframe.client.service.rmm.osupdate.parser.DeviceOsReportParser;
@@ -17,6 +18,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.convert.ApplicationConversionService;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Duration;
 
@@ -30,6 +33,7 @@ class DeviceOsWiringTest {
 
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
             .withBean(Connection.class, () -> mock(Connection.class))
+            .withBean(ObjectMapper.class, () -> JsonMapper.builder().build())
             .withBean(NatsTopicMachineIdExtractor.class, () -> mock(NatsTopicMachineIdExtractor.class))
             .withBean(MachineRepository.class, () -> mock(MachineRepository.class))
             .withBean(DeviceOsReportParser.class, () -> mock(DeviceOsReportParser.class))
@@ -41,7 +45,7 @@ class DeviceOsWiringTest {
             .withBean(DeviceOsUpdateHistoryLogService.class, () -> mock(DeviceOsUpdateHistoryLogService.class))
             .withBean(DeviceOsReportMetrics.class, () -> mock(DeviceOsReportMetrics.class))
             .withUserConfiguration(MachineOsUpdatesListener.class, DeviceOsReportFacade.class,
-                    OsUpdateInstallScheduler.class);
+                    OsUpdateInstallScheduler.class, OsUpdateInstallResultListener.class);
 
     private final ApplicationContextRunner installRunner = new ApplicationContextRunner()
             .withInitializer(context ->
@@ -92,6 +96,28 @@ class DeviceOsWiringTest {
         runner.withPropertyValues(FLAG + "=true").run(context -> assertThat(context)
                 .hasNotFailed()
                 .hasSingleBean(OsUpdateInstallScheduler.class));
+    }
+
+    @Test
+    void osUpdateFlagAbsent_installResultListenerDoesNotRun() {
+        runner.run(context -> assertThat(context)
+                .hasNotFailed()
+                .doesNotHaveBean(OsUpdateInstallResultListener.class));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"false", "yes"})
+    void osUpdateFlagAnythingButTrue_installResultListenerDoesNotRun(String value) {
+        runner.withPropertyValues(FLAG + "=" + value).run(context -> assertThat(context)
+                .hasNotFailed()
+                .doesNotHaveBean(OsUpdateInstallResultListener.class));
+    }
+
+    @Test
+    void osUpdateFlagOn_installResultListenerRuns() {
+        runner.withPropertyValues(FLAG + "=true").run(context -> assertThat(context)
+                .hasNotFailed()
+                .hasSingleBean(OsUpdateInstallResultListener.class));
     }
 
     @Test

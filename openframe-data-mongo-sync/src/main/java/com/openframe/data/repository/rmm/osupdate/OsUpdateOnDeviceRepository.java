@@ -10,12 +10,16 @@ import org.springframework.stereotype.Repository;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface OsUpdateOnDeviceRepository
         extends MongoRepository<OsUpdateOnDevice, String>, CustomOsUpdateOnDeviceRepository {
 
     List<OsUpdateOnDevice> findByTenantIdAndMachineId(String tenantId, String machineId);
+
+    Optional<OsUpdateOnDevice> findByTenantIdAndMachineIdAndIdentifier(String tenantId, String machineId,
+                                                                       String identifier);
 
     // The updates still pending on the device first, the latest reported first, then the ones only installed,
     // the latest installed first: a null sorts last in a descending order.
