@@ -64,6 +64,7 @@ pub(crate) fn manageable() -> WindowsInventory {
             total_count: 0,
             scanned: 0,
             dropped_definition_updates: 0,
+            unreadable_entries: 0,
             entries: Vec::new(),
         }),
         reboot: RebootSignals {

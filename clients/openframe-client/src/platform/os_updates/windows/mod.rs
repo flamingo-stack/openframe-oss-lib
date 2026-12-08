@@ -2,6 +2,8 @@
 pub(crate) mod fixtures;
 #[cfg(any(target_os = "windows", test))]
 mod gate;
+#[cfg(any(target_os = "windows", test))]
+mod history_walk;
 mod model;
 
 #[cfg(target_os = "windows")]

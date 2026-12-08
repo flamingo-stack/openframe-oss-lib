@@ -7,12 +7,11 @@ use super::message::{
 };
 use crate::platform::os_updates::windows::{
     self, HistoryOperation, HistoryResult, Manageability, SystemFacts, UpdateType,
-    WindowsInventory, DEFENDER_PLATFORM_KB, MALICIOUS_SOFTWARE_REMOVAL_KB,
+    WindowsInventory, DEFENDER_PLATFORM_KB, HISTORY_WINDOW, MALICIOUS_SOFTWARE_REMOVAL_KB,
 };
 
 const FRESH_SCAN: TimeDelta = TimeDelta::hours(48);
 const AGING_SCAN: TimeDelta = TimeDelta::days(7);
-const HISTORY_WINDOW: TimeDelta = TimeDelta::days(90);
 
 pub fn report(
     inventory: &WindowsInventory,
@@ -51,13 +50,14 @@ fn os_version(system: &SystemFacts) -> Option<String> {
     }
 }
 
-/// A domain controller and Windows multi-session (`ServerNT`) are servers.
 fn os_product_type(system: &SystemFacts) -> Option<OsProductType> {
-    match system.product_type.as_str() {
-        "WinNT" => Some(OsProductType::Workstation),
-        "ServerNT" | "LanmanNT" => Some(OsProductType::Server),
-        _ => None,
-    }
+    system.is_server().map(|server| {
+        if server {
+            OsProductType::Server
+        } else {
+            OsProductType::Workstation
+        }
+    })
 }
 
 fn os_build(system: &SystemFacts) -> String {
