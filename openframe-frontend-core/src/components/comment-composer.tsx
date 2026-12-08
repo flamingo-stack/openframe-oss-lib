@@ -1,6 +1,8 @@
 'use client';
 
 import { useState, type ReactNode, type RefObject } from 'react';
+import { cn } from '../utils/cn';
+import { COMMENT_BODY_MAX_CHARS, COMMENT_COUNTER_FROM, COMMENT_TITLE_MAX_CHARS } from '../utils/comment-limits';
 import { CommentMarkdown } from './comment-markdown';
 import { Button, Input, Label } from './ui';
 import { MarkdownEditor } from './ui/markdown-editor';
@@ -36,6 +38,10 @@ export interface CommentComposerProps {
   pending?: boolean;
   /** Accessible name for the body control when there is no visible label. */
   ariaLabel?: string;
+  /** The longest body the host stores. Default `COMMENT_BODY_MAX_CHARS`, the servers' own limit. */
+  maxLength?: number;
+  /** The longest title the host stores. Default `COMMENT_TITLE_MAX_CHARS`. */
+  titleMaxLength?: number;
   /**
    * Return `false` to KEEP the draft — a failed post must never lose what the
    * person typed. Anything else clears it.
@@ -65,13 +71,19 @@ export function CommentComposer({
   onCancel,
   pending = false,
   ariaLabel,
+  maxLength = COMMENT_BODY_MAX_CHARS,
+  titleMaxLength = COMMENT_TITLE_MAX_CHARS,
   onSubmit,
 }: CommentComposerProps) {
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   // A titled composer needs both halves — the host's API rejects a title-only
   // or body-only comment, and disabling Send says so before the round trip.
-  const canSubmit = body.trim().length > 0 && (!withTitle || title.trim().length > 0) && !pending;
+  // A body past the limit is kept (never cut: the person decides what goes) and cannot be sent; the counter says why.
+  const used = body.trim().length;
+  const tooLong = used > maxLength;
+  const showCounter = used >= maxLength * COMMENT_COUNTER_FROM;
+  const canSubmit = used > 0 && !tooLong && (!withTitle || title.trim().length > 0) && !pending;
 
   const submit = async () => {
     if (!canSubmit) return;
@@ -94,6 +106,7 @@ export function CommentComposer({
                 onChange={e => setTitle(e.target.value)}
                 placeholder={titlePlaceholder}
                 disabled={pending}
+                maxLength={titleMaxLength}
               />
             </div>
           ) : null}
@@ -111,6 +124,16 @@ export function CommentComposer({
               minHeight={COMMENT_EDITOR_MIN_HEIGHT}
               renderPreview={renderCommentPreview}
             />
+            {showCounter ? (
+              <p
+                aria-live="polite"
+                className={cn('text-badge', tooLong ? 'text-ods-error' : 'text-ods-text-secondary')}
+              >
+                {tooLong
+                  ? `${(used - maxLength).toLocaleString()} characters over the ${maxLength.toLocaleString()} limit`
+                  : `${used.toLocaleString()} / ${maxLength.toLocaleString()} characters`}
+              </p>
+            ) : null}
           </div>
         </div>
         <div className="flex items-start gap-[var(--spacing-system-xsf)]">
