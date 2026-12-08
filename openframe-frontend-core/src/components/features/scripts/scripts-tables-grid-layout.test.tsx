@@ -40,6 +40,13 @@ function gridRows(container: HTMLElement): string[] {
   return gridBodyMarkup(container).split('group/gridrow').slice(1);
 }
 
+/** One column's cell of a row (from `gridRows`), as markup: from its `data-grid-col` to the next cell's. */
+function gridCell(row: string, columnId: string): string {
+  const start = row.indexOf(`data-grid-col="${columnId}"`);
+  const end = row.indexOf('data-grid-col=', start + 1);
+  return start < 0 ? '' : row.slice(start, end < 0 ? undefined : end);
+}
+
 /**
  * A cell of a subject and its detail (`DataTable.Cell` with `secondary`), as markup: the subject closes the cell's
  * first line and the detail is the second line under it.
@@ -266,9 +273,11 @@ describe('the Scripts tables, grid layout', () => {
 
     it('draws a failed run’s reason beside its tag, and nothing beside a run that has none', () => {
       const { container } = render(<ScriptExecutionsTable {...SCRIPT_EXECUTIONS_TABLE.loaded} layout="grid" />);
-      const [succeeded, failed] = gridRows(container);
+      const [succeeded, failed] = gridRows(container).map(row => gridCell(row, EXECUTION_COLUMNS.status.id));
       expect(failed).toMatch(/data-part="tag"[\s\S]*Failed[\s\S]*data-part="secondary"[^>]*>Not delivered</);
-      expect(succeeded).not.toContain('Not delivered');
+      // No reason: no second part in the status cell at all, not an empty one or another label.
+      expect(succeeded).toMatch(/data-part="tag"[\s\S]*Success/i);
+      expect(succeeded).not.toContain('data-part="secondary"');
     });
 
     it('draws who it ran for on one line: the chip only for a run a person did not start', () => {
