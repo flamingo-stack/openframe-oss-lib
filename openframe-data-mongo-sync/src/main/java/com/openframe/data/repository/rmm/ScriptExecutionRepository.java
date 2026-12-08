@@ -7,6 +7,7 @@ import org.springframework.data.mongodb.repository.MongoRepository;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -25,6 +26,8 @@ public interface ScriptExecutionRepository
     Optional<ScriptExecution> findFirstByTenantIdAndExecutionId(String tenantId, String executionId);
 
     List<ScriptExecution> findByTenantIdAndExecutionId(String tenantId, String executionId);
+
+    List<ScriptExecution> findByTenantIdAndExecutionIdIn(String tenantId, Collection<String> executionIds);
 
     List<ScriptExecution> findByTenantIdAndScriptIdAndStatus(String tenantId, String scriptId, ExecutionStatus status);
 

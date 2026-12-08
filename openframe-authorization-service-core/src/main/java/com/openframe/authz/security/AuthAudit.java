@@ -42,6 +42,7 @@ import org.springframework.util.ClassUtils;
 import org.springframework.util.StringUtils;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -69,6 +70,7 @@ import static com.openframe.data.document.audit.AuditOutcome.FAILURE;
 import static com.openframe.data.document.audit.AuditOutcome.REFUSED;
 import static com.openframe.data.document.audit.AuditOutcome.SUCCESS;
 import static com.openframe.data.document.user.UserStatus.ACTIVE;
+import static com.openframe.data.model.audit.AuditConstants.ONCE_WINDOW;
 import static com.openframe.data.model.audit.AuditConstants.SESSION_ATTRIBUTE;
 
 @Slf4j
@@ -224,7 +226,7 @@ public class AuthAudit {
                 .reason(outcome.reason())
                 .details(Map.of(PROVIDER, provider))
                 .build();
-        auditRecorder.recordOnce(entry, provider + ":" + user.getId(), auditRecorder.context(actorOf(user)));
+        auditRecorder.recordOnce(entry, provider + ":" + user.getId(), auditRecorder.context(actorOf(user)), ONCE_WINDOW);
     }
 
     public void recordTenantMove(AuthUser moved) {
@@ -264,7 +266,7 @@ public class AuthAudit {
                     .reason(reason)
                     .build();
             auditRecorder.recordOnce(entry, ClientIp.current() + ":" + reason,
-                    auditRecorder.context(unprovenActor(emailShaped(typedEmail))));
+                    auditRecorder.context(unprovenActor(emailShaped(typedEmail))), ONCE_WINDOW);
         });
     }
 
@@ -298,7 +300,7 @@ public class AuthAudit {
 
     public void recordFailedByUnprovenEmail(AuditAction action, AuthUser user, String typedEmail, Exception failure) {
         tryToRecord(action, () -> auditRecorder.recordOnce(failureEventOf(action, user), user.getId(),
-                auditRecorder.context(unprovenActor(typedEmail))));
+                auditRecorder.context(unprovenActor(typedEmail)), ONCE_WINDOW));
     }
 
     private static AuditEntry failureEventOf(AuditAction action, AuthUser user) {
@@ -466,7 +468,7 @@ public class AuthAudit {
                         .details(signupDetails(tenantDomain))
                         .build();
                 String key = ClientIp.current() + ":" + kindOf(refusal);
-                auditRecorder.recordOnce(entry, key, auditRecorder.context(unprovenActor(email)));
+                auditRecorder.recordOnce(entry, key, auditRecorder.context(unprovenActor(email)), ONCE_WINDOW);
             });
         }
     }
@@ -561,7 +563,7 @@ public class AuthAudit {
                     .details(Map.of(PROVIDER, provider))
                     .build();
             String key = String.join(":", provider, String.valueOf(repeatedBy), String.valueOf(outcome.reason()));
-            auditRecorder.recordOnce(entry, key, contextOf(unprovenActor(email)));
+            auditRecorder.recordOnce(entry, key, contextOf(unprovenActor(email)), Duration.ofMinutes(1));
         }
     }
 

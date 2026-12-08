@@ -13,6 +13,7 @@ import com.openframe.api.mapper.GraphQLDeviceMapper;
 import com.openframe.api.service.FleetVulnerabilityStatusService;
 import com.openframe.api.service.NotificationRecipientResolver;
 import com.openframe.api.service.TagService;
+import com.openframe.api.service.device.MachinePackageManagerService;
 import com.openframe.api.service.device.DeviceFilterService;
 import com.openframe.api.service.device.DeviceService;
 import com.openframe.api.service.processor.DeviceStatusProcessor;
@@ -109,6 +110,11 @@ public class DeviceOsReadTestApplication {
         Mockito.when(scheduleMutationTransaction.run(Mockito.any())).thenAnswer(invocation ->
                 invocation.<MongoTransactionRunner.Transaction<Object>>getArgument(0).execute());
         return scheduleMutationTransaction;
+    }
+
+    @Bean
+    MachinePackageManagerService machinePackageManagerService() {
+        return Mockito.mock(MachinePackageManagerService.class);
     }
 
     @Bean
