@@ -13,6 +13,7 @@ import com.openframe.core.email.EmailDomainPolicy;
 import com.openframe.data.document.user.Invitation;
 import com.openframe.data.document.user.InvitationStatus;
 import com.openframe.data.document.user.UserStatus;
+import com.openframe.data.repository.apikey.ApiKeyRepository;
 import com.openframe.data.repository.auth.SsoIdentityRepository;
 import com.openframe.data.repository.user.InvitationRepository;
 import com.openframe.data.repository.user.UserRepository;
@@ -62,7 +63,7 @@ class InviteUsersTest {
     private InvitationService invitationService() {
         InvitationMapper mapper = new InvitationMapper();
         ReflectionTestUtils.setField(mapper, "ttl", Duration.ofHours(24));
-        UserService userService = new UserService(userRepository, ssoIdentityRepository, new UserMapper(),
+        UserService userService = new UserService(userRepository, ssoIdentityRepository, mock(ApiKeyRepository.class), new UserMapper(),
                 userProcessor, emailService, mock(AuditedMethodRunner.class, CALLS_REAL_METHODS), auditRecorder);
         return new InvitationService(invitationRepository, mapper, emailService, userService,
                 invitationProcessor, emailDomainPolicy, mock(AuditedMethodRunner.class, CALLS_REAL_METHODS),
