@@ -17,7 +17,10 @@ import {
   SCHEDULES_TABLE_COLUMNS,
   type ScriptScheduleTableRow,
   SCRIPT_SHELL_TYPES,
+  ExecutionStatusCell,
+  SCRIPT_EXECUTION_FAILURE_REASON_HINTS,
   SCRIPT_EXECUTION_FAILURE_REASON_LABELS,
+  scriptExecutionFailureHint,
   scriptExecutionFailureReason,
   scriptExecutionStatus,
   ScriptExecutionsTable,
@@ -150,6 +153,32 @@ describe('scripts tables', () => {
     expect(scriptExecutionFailureReason('SOME_NEW_REASON')).toBe('SOME_NEW_REASON');
     expect(scriptExecutionFailureReason('toString')).toBe('toString');
     expect(scriptExecutionFailureReason(null)).toBeUndefined();
+  });
+
+  it('says what every failure reason means and what to do next, and nothing for a reason it does not know', () => {
+    for (const reason of Object.keys(SCRIPT_EXECUTION_FAILURE_REASON_LABELS)) {
+      expect(scriptExecutionFailureHint(reason)).toMatch(/^[A-Z].+\.$/);
+    }
+    expect(Object.keys(SCRIPT_EXECUTION_FAILURE_REASON_HINTS)).toEqual(
+      Object.keys(SCRIPT_EXECUTION_FAILURE_REASON_LABELS),
+    );
+    expect(scriptExecutionFailureHint('SOME_NEW_REASON')).toBeUndefined();
+    expect(scriptExecutionFailureHint('toString')).toBeUndefined();
+    expect(scriptExecutionFailureHint(null)).toBeUndefined();
+  });
+
+  it('draws the hint under the reason only where asked (an execution’s page), in the muted tone', () => {
+    const hintText = SCRIPT_EXECUTION_FAILURE_REASON_HINTS.AGENT_TIMED_OUT;
+    const { rerender } = render(<ExecutionStatusCell status="FAILED" failureReason="AGENT_TIMED_OUT" hint />);
+    expect(screen.getByText(hintText).className).toContain('text-ods-text-secondary');
+    expect(screen.getByText('Timed out')).toBeTruthy();
+    // A list row keeps to the tag and the reason.
+    rerender(<ExecutionStatusCell status="FAILED" failureReason="AGENT_TIMED_OUT" />);
+    expect(screen.queryByText(hintText)).toBeNull();
+    // A script's own error has no reason, so no hint either.
+    rerender(<ExecutionStatusCell status="SCRIPT_ERROR" hint />);
+    expect(screen.getByText('Script error')).toBeTruthy();
+    expect(screen.queryByText(/result below|run the script again|timeout/i)).toBeNull();
   });
 
   it('shows a failed run’s reason beside its Failed tag, in the primary tone', () => {

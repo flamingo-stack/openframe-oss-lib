@@ -10,7 +10,7 @@ import { useLoadingScope } from '../../ui/loading-scope';
 import { Tag } from '../../ui/tag';
 import { TruncateText } from '../../ui/truncate-text';
 import { GridTextWithDetailCell } from '../feature-table-grid-cells';
-import { scriptExecutionFailureReason, scriptExecutionStatus } from './execution-status';
+import { scriptExecutionFailureHint, scriptExecutionFailureReason, scriptExecutionStatus } from './execution-status';
 
 /**
  * The cells of the Execution History (Figma 155:38356) and the Result block
@@ -62,6 +62,12 @@ interface ExecutionStatusCellProps {
   failureReason?: string | null;
 }
 
+/** The status cell of an execution's own page: it has the room to say what the reason means. */
+interface ExecutionStatusDetailProps extends ExecutionStatusCellProps {
+  /** Under the tag and the reason, what the reason means and what to do next. A list row leaves it out. */
+  hint?: boolean;
+}
+
 /**
  * The status as its tag: the same short list the status filter offers, so a tag always names a filter option. The
  * tag is never cut; what gives way is the reason beside it.
@@ -76,11 +82,13 @@ function ExecutionStatusTag({ status }: { status: string | null | undefined }) {
 /**
  * A status as its tag, with a failed run's reason beside it in body type and the primary tone: the reason is what the
  * reader came for, so it reads as a value, not as a muted caption. A narrow cell (a card row, the execution page) puts
- * the reason on the next line instead of cutting it.
+ * the reason on the next line instead of cutting it. With `hint` (the execution's page), a muted line under them says
+ * what the reason means and what to do next.
  */
-export function ExecutionStatusCell({ status, failureReason }: ExecutionStatusCellProps) {
+export function ExecutionStatusCell({ status, failureReason, hint = false }: ExecutionStatusDetailProps) {
   const reason = scriptExecutionFailureReason(failureReason);
-  return (
+  const help = hint ? scriptExecutionFailureHint(failureReason) : undefined;
+  const line = (
     <div className="flex min-w-0 flex-wrap items-center gap-x-[var(--spacing-system-xsf)] gap-y-[var(--spacing-system-xxs)]">
       <ExecutionStatusTag status={status} />
       {reason && (
@@ -88,6 +96,15 @@ export function ExecutionStatusCell({ status, failureReason }: ExecutionStatusCe
           {reason}
         </span>
       )}
+    </div>
+  );
+  if (!help) return line;
+  return (
+    <div className="flex min-w-0 flex-col gap-[var(--spacing-system-xxs)]">
+      {line}
+      <p data-part="hint" className="text-ods-text-secondary text-h6">
+        {help}
+      </p>
     </div>
   );
 }
@@ -175,11 +192,14 @@ export function ExecutionTimestampGridCell({ timestamp, executionId }: { timesta
   return <GridTextWithDetailCell text={timestamp || ''} detail={executionId || undefined} />;
 }
 
-/** A status as its tag, with a failed run's reason beside it (the grid row has one line). */
+/**
+ * A status as its tag, with a failed run's reason beside it (the grid row has one 48px line, too short for a tag over
+ * a second line). The column is wide enough for every reason; one a user narrows it under is cut, its whole value in
+ * a tooltip, and the row opens the execution's page, which shows it whole.
+ */
 export function ExecutionStatusGridCell({ status, failureReason }: ExecutionStatusCellProps) {
   const reason = scriptExecutionFailureReason(failureReason);
-  // Not `DataTableCell`: a tag-only cell there mutes its side text and cuts it without a tooltip. Here the reason is
-  // body text in the primary tone and, when the column is too narrow for it, cut with its whole value in a tooltip.
+  // Not `DataTableCell`: a tag-only cell there mutes its side text and cuts it without a tooltip.
   return (
     <div className="flex min-w-0 flex-1 items-center gap-[var(--spacing-system-xsf)]">
       <span data-part="tag" className="flex shrink-0">
