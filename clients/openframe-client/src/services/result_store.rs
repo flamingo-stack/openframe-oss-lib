@@ -10,7 +10,8 @@ use serde::{Deserialize, Serialize};
 use tracing::{error, info, warn};
 
 use crate::config::update_config::{
-    NATS_PAYLOAD_FALLBACK_BYTES, NATS_PAYLOAD_HEADROOM_BYTES, OUTBOX_MAX_ENTRIES,
+    GATEWAY_WS_FRAME_LIMIT_BYTES, NATS_PAYLOAD_FALLBACK_BYTES, NATS_PAYLOAD_HEADROOM_BYTES,
+    OUTBOX_MAX_ENTRIES,
 };
 use crate::models::{FailureReason, RmmResult};
 
@@ -37,6 +38,7 @@ pub trait ResultPublisher: Send + Sync {
 pub fn payload_limit(max_payload: Option<usize>) -> usize {
     max_payload
         .unwrap_or(NATS_PAYLOAD_FALLBACK_BYTES)
+        .min(GATEWAY_WS_FRAME_LIMIT_BYTES)
         .saturating_sub(NATS_PAYLOAD_HEADROOM_BYTES)
 }
 
