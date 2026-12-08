@@ -70,11 +70,13 @@ interface ExecutionStatusCellProps {
  */
 export function ExecutionStatusTag({ status, failureReason }: ExecutionStatusCellProps) {
   const tag = scriptExecutionStatusTag(status, failureReason);
-  const chip = <Tag as="span" label={tag.label} variant={tag.variant} />;
-  if (!tag.detail) return chip;
+  if (!tag.detail) return <Tag as="span" label={tag.label} variant={tag.variant} />;
+  // The tooltip opens on hover only (the tag sits inside a row link, so it takes no focus of its own): a screen reader
+  // reads the whole of it from the hidden text instead, and skips the short tag so the reason is not said twice.
   return (
     <FloatingTooltip as="span" side="top" triggerClassName="flex shrink-0" content={tag.detail}>
-      {chip}
+      <Tag as="span" label={tag.label} variant={tag.variant} aria-hidden="true" />
+      <span className="sr-only">{tag.detail}</span>
     </FloatingTooltip>
   );
 }

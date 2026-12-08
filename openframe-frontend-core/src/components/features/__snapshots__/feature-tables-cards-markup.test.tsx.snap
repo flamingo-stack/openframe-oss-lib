@@ -4891,6 +4891,7 @@ exports[`feature tables, card layout (the default) > 'ScriptExecutionsTable, loa
                 class="flex shrink-0"
               >
                 <span
+                  aria-hidden="true"
                   class="inline-flex items-center justify-center rounded-md transition-colors duration-150 h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 bg-ods-error-secondary text-ods-error hover:bg-ods-error-secondary-hover active:bg-ods-error-secondary-active"
                 >
                   <span
@@ -4902,6 +4903,11 @@ exports[`feature tables, card layout (the default) > 'ScriptExecutionsTable, loa
                       Not delivered
                     </span>
                   </span>
+                </span>
+                <span
+                  class="sr-only"
+                >
+                  Failed · Not delivered
                 </span>
               </span>
             </div>

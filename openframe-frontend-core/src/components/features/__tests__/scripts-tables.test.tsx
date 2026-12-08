@@ -181,9 +181,11 @@ describe('scripts tables', () => {
     expect(labels.filter(label => label.length > 16)).toEqual([]);
   });
 
-  it('tags the run that timed out by its reason', () => {
+  it('tags the run that timed out by its reason, and says the whole of it to a screen reader', () => {
     render(<ScriptExecutionsTable rows={fixture.executions} />);
-    expect(screen.getAllByText('Timed out')).toHaveLength(1);
+    expect(screen.getByText('Timed out')).toBeTruthy();
+    // The hidden text beside the tag reads the status and the reason (the tag itself is aria-hidden: the markup test).
+    expect(screen.getByText('Failed · Timed out').className).toContain('sr-only');
   });
 
   it('shows an execution by its device, customer, status and what dispatched it', () => {
