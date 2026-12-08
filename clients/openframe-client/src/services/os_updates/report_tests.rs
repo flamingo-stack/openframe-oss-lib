@@ -67,6 +67,7 @@ fn a_manageable_device_reports_the_whole_wire_shape() {
             "osVersion": "11 24H2",
             "osBuild": "26100.4061",
             "osProductName": "Windows 11 Pro",
+            "osProductType": "WORKSTATION",
             "osUpdateAuthorization": "NOT_REQUIRED",
             "manageability": { "state": "MANAGEABLE" },
             "rebootPending": "NO",
@@ -160,6 +161,7 @@ fn a_device_that_is_not_manageable_reports_its_os_and_its_reasons_only() {
             "osVersion": "11 24H2",
             "osBuild": "26100.4061",
             "osProductName": "Windows 11 Pro",
+            "osProductType": "WORKSTATION",
             "osUpdateAuthorization": "NOT_REQUIRED",
             "manageability": {
                 "state": "NOT_MANAGEABLE",
@@ -183,6 +185,7 @@ fn a_device_whose_system_is_unreadable_still_reports_why() {
     assert_eq!(message["architecture"], Value::Null);
     assert_eq!(message["osBuild"], Value::Null);
     assert_eq!(message["osProductName"], Value::Null);
+    assert_eq!(message["osProductType"], Value::Null);
     assert!(message.get("updates").is_none());
 }
 
@@ -253,6 +256,26 @@ fn the_version_is_the_family_and_the_release() {
 }
 
 #[test]
+fn servers_domain_controllers_and_multi_session_are_servers() {
+    let cases = [
+        ("WinNT", Some(OsProductType::Workstation)),
+        ("ServerNT", Some(OsProductType::Server)),
+        ("LanmanNT", Some(OsProductType::Server)),
+        ("", None),
+    ];
+    for (product_type, expected) in cases {
+        let mut inventory = manageable();
+        inventory.system.as_mut().unwrap().product_type = product_type.into();
+        let gate = windows::manageability(&inventory);
+        assert_eq!(
+            report(&inventory, &gate).os_product_type,
+            expected,
+            "{product_type:?}"
+        );
+    }
+}
+
+#[test]
 fn the_build_without_a_revision_is_itself() {
     let mut inventory = manageable();
     inventory.system.as_mut().unwrap().ubr = None;
@@ -305,13 +328,13 @@ fn finished_history_is_sent_by_name_and_unfinished_history_is_not_sent() {
 }
 
 #[test]
-fn history_covers_the_last_thirty_days_and_needs_a_date() {
+fn history_covers_the_last_ninety_days_and_needs_a_date() {
     let mut undated = installed();
     undated.date = None;
     let inventory = with_history(vec![
-        titled("inside", "2026-10-25T12:00:01Z"),
-        titled("on the edge", "2026-10-25T12:00:00Z"),
-        titled("outside", "2026-10-25T11:59:59Z"),
+        titled("inside", "2026-08-26T12:00:01Z"),
+        titled("on the edge", "2026-08-26T12:00:00Z"),
+        titled("outside", "2026-08-26T11:59:59Z"),
         undated,
     ]);
 

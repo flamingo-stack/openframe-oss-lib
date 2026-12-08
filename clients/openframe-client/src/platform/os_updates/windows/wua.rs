@@ -236,10 +236,15 @@ unsafe fn history(searcher: &IUpdateSearcher) -> ComResult<HistoryWindow> {
         if window.entries.len() >= HISTORY_KEEP_LIMIT {
             break;
         }
+        // Windows counts some blank entries (no date, title or update) whose operation it cannot
+        // read (Server 2016, `WU_E_UNEXPECTED`); one of them must not fail the whole history.
+        let Ok(operation) = entry.Operation() else {
+            continue;
+        };
         let identity = entry.UpdateIdentity()?;
         window.entries.push(HistoryEntry {
             date: ole_date(entry.Date()?),
-            operation: HistoryOperation::from_code(entry.Operation()?.0),
+            operation: HistoryOperation::from_code(operation.0),
             result: HistoryResult::from_code(entry.ResultCode()?.0),
             hresult: entry.HResult()?,
             update_id: identity.UpdateID()?.to_string(),

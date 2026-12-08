@@ -15,6 +15,7 @@ pub struct MachineOsUpdatesMessage {
     pub os_version: Option<String>,
     pub os_build: Option<String>,
     pub os_product_name: Option<String>,
+    pub os_product_type: Option<OsProductType>,
     pub os_update_authorization: OsUpdateAuthorization,
     pub manageability: Manageability,
     #[serde(flatten)]
@@ -25,6 +26,13 @@ pub struct MachineOsUpdatesMessage {
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum OsPlatform {
     Windows,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum OsProductType {
+    Workstation,
+    Server,
 }
 
 #[derive(Debug, Clone, Copy, Serialize)]

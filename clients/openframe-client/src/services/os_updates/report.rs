@@ -2,8 +2,8 @@ use chrono::{DateTime, TimeDelta, Utc};
 
 use super::message::{
     HistoryEntry, LastOsInstall, ListConfidence, MachineOsUpdatesMessage, OsPlatform,
-    OsUpdateAuthorization, PatchState, ScanState, UpdateItem, UpdateSet, UpdateState,
-    WindowsDetails, WindowsUpdateDetails,
+    OsProductType, OsUpdateAuthorization, PatchState, ScanState, UpdateItem, UpdateSet,
+    UpdateState, WindowsDetails, WindowsUpdateDetails,
 };
 use crate::platform::os_updates::windows::{
     self, HistoryOperation, HistoryResult, Manageability, SystemFacts, UpdateType,
@@ -12,7 +12,7 @@ use crate::platform::os_updates::windows::{
 
 const FRESH_SCAN: TimeDelta = TimeDelta::hours(48);
 const AGING_SCAN: TimeDelta = TimeDelta::days(7);
-const HISTORY_WINDOW: TimeDelta = TimeDelta::days(30);
+const HISTORY_WINDOW: TimeDelta = TimeDelta::days(90);
 
 pub fn report(
     inventory: &WindowsInventory,
@@ -26,6 +26,7 @@ pub fn report(
         os_version: system.and_then(os_version),
         os_build: system.map(os_build),
         os_product_name: system.and_then(SystemFacts::os_name),
+        os_product_type: system.and_then(os_product_type),
         os_update_authorization: OsUpdateAuthorization::NotRequired,
         manageability: manageability.clone(),
         state: match (manageability, system) {
@@ -47,6 +48,15 @@ fn os_version(system: &SystemFacts) -> Option<String> {
     {
         Some(family) => Some(format!("{family} {version}")),
         None => Some(version.clone()),
+    }
+}
+
+/// A domain controller and Windows multi-session (`ServerNT`) are servers.
+fn os_product_type(system: &SystemFacts) -> Option<OsProductType> {
+    match system.product_type.as_str() {
+        "WinNT" => Some(OsProductType::Workstation),
+        "ServerNT" | "LanmanNT" => Some(OsProductType::Server),
+        _ => None,
     }
 }
 
