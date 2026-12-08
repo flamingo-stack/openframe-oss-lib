@@ -1,6 +1,7 @@
 package com.openframe.authz.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.openframe.authz.security.SsoAcceptor;
 import jakarta.validation.constraints.NotBlank;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -43,6 +44,10 @@ public class InvitationRegistrationRequest extends CoreUserRequest {
 
     @JsonIgnore
     private String providerEmail;
+
+    /** Set only by the SSO callbacks, never from a request body: what the sign-in proves about the acceptor */
+    @JsonIgnore
+    private SsoAcceptor ssoAcceptor;
 
     @JsonIgnore
     private boolean agreeTerms;

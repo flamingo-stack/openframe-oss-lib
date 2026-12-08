@@ -4,6 +4,8 @@ import com.openframe.authz.dto.InvitationRegistrationRequest;
 import com.openframe.authz.security.AuthAudit;
 import com.openframe.authz.security.AuthAudit.ParentSignIn;
 import com.openframe.authz.security.SessionPrincipalBinder;
+import com.openframe.authz.security.SsoAcceptor;
+import com.openframe.authz.security.SsoAcceptorResolver;
 import com.openframe.authz.service.sso.apple.AppleWebTokenCapture;
 import com.openframe.authz.security.SsoCookieCodec;
 import com.openframe.authz.security.SsoInviteCookiePayload;
@@ -65,6 +67,8 @@ class SsoJoinControllerTest {
     @Mock
     private SessionPrincipalBinder sessionPrincipalBinder;
     @Mock
+    private SsoAcceptorResolver ssoAcceptorResolver;
+    @Mock
     private AppleWebTokenCapture appleWebTokenCapture;
     @Mock
     private InvitationRegistrationService invitationRegistrationService;
@@ -90,7 +94,7 @@ class SsoJoinControllerTest {
 
     @BeforeEach
     void setUp() {
-        controller = new SsoJoinController(codec, invitationValidator, invitationRegistrationService, ssoOidcUserService, tenantService, sessionPrincipalBinder, appleWebTokenCapture, userService, authAudit);
+        controller = new SsoJoinController(codec, invitationValidator, invitationRegistrationService, ssoOidcUserService, tenantService, sessionPrincipalBinder, ssoAcceptorResolver, appleWebTokenCapture, userService, authAudit);
         lenient().when(tenantService.findById("tenant-1")).thenReturn(Optional.of(tenant("tenant-1", TenantStatus.ACTIVE)));
     }
 
@@ -189,12 +193,15 @@ class SsoJoinControllerTest {
         when(invitationRegistrationService.registerByInvitation(any())).thenReturn(invited);
         when(authAudit.signIn("apple")).thenReturn(signIn);
         MockHttpServletRequest request = inviteRequest("inv-1", inTenMinutes(), "inv-1");
+        SsoAcceptor acceptor = new SsoAcceptor("x7k2@privaterelay.appleid.com", true, null);
+        when(ssoAcceptorResolver.resolve(session)).thenReturn(acceptor);
 
         controller.complete(true, session, request, response);
 
         ArgumentCaptor<InvitationRegistrationRequest> req = ArgumentCaptor.forClass(InvitationRegistrationRequest.class);
         verify(invitationRegistrationService).registerByInvitation(req.capture());
         assertThat(req.getValue().getInvitationId()).isEqualTo("inv-1");
+        assertThat(req.getValue().getSsoAcceptor()).isSameAs(acceptor);
         InOrder order = inOrder(sessionPrincipalBinder, appleWebTokenCapture);
         order.verify(sessionPrincipalBinder).bind(session, invited, request, response);
         order.verify(appleWebTokenCapture).captureIfApple(request, session);

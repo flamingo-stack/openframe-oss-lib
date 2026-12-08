@@ -4,6 +4,8 @@ import com.openframe.authz.dto.InvitationRegistrationRequest;
 import com.openframe.authz.security.AuthAudit;
 import com.openframe.authz.security.AuthAudit.SignIn;
 import com.openframe.authz.security.SessionPrincipalBinder;
+import com.openframe.authz.security.SsoAcceptor;
+import com.openframe.authz.security.SsoAcceptorResolver;
 import com.openframe.authz.security.SsoCookieCodec;
 import com.openframe.authz.security.SsoInviteCookiePayload;
 import com.openframe.authz.security.SsoRegistrationConstants;
@@ -48,6 +50,8 @@ class InviteSsoHandlerTest {
     @Mock
     private SessionPrincipalBinder sessionPrincipalBinder;
     @Mock
+    private SsoAcceptorResolver ssoAcceptorResolver;
+    @Mock
     private UserService userService;
     @Mock
     private AuthAudit authAudit;
@@ -61,7 +65,7 @@ class InviteSsoHandlerTest {
 
     @BeforeEach
     void setUp() {
-        handler = new InviteSsoHandler(codec, invitationRegistrationService, sessionPrincipalBinder, userService, authAudit);
+        handler = new InviteSsoHandler(codec, invitationRegistrationService, sessionPrincipalBinder, ssoAcceptorResolver, userService, authAudit);
     }
 
     @AfterEach
@@ -83,6 +87,8 @@ class InviteSsoHandlerTest {
         when(authAudit.signIn("google")).thenReturn(signIn);
         MockHttpServletRequest request = requestWith(true, null, false);
         var authentication = authentication("google", invitee);
+        SsoAcceptor acceptor = new SsoAcceptor("new@acme.com", true, null);
+        when(ssoAcceptorResolver.resolve(authentication)).thenReturn(acceptor);
 
         handler.handle(request, response, authentication);
 
@@ -92,6 +98,7 @@ class InviteSsoHandlerTest {
         verify(invitationRegistrationService).registerByInvitation(req.capture());
         assertThat(req.getValue().getInvitationId()).isEqualTo("inv-1");
         assertThat(req.getValue().getSwitchTenant()).isTrue();
+        assertThat(req.getValue().getSsoAcceptor()).isSameAs(acceptor);
         assertThat(req.getValue().getFirstName()).isEqualTo("New");
         assertThat(response.getHeader("Location")).isEqualTo("https://auth.example.com/oauth/continue?tenantId=tenant-9");
         verify(invitationRegistrationService, never()).isNewMemberJoin(any(), any());
@@ -107,6 +114,20 @@ class InviteSsoHandlerTest {
         handler.handle(requestWith(false, null, false), response, authentication("google", invitee));
 
         verify(invitationRegistrationService).registerByInvitation(any());
+    }
+
+    @Test
+    void handle_consentPageConfigured_checksTheInvitationAgainstWhatTheSignInProves() {
+        ReflectionTestUtils.setField(handler, "joinConfirmUrl", "/auth/sso-join");
+        var authentication = authentication("google", invitee);
+        SsoAcceptor acceptor = new SsoAcceptor("new@acme.com", true, null);
+        when(ssoAcceptorResolver.resolve(authentication)).thenReturn(acceptor);
+        when(invitationRegistrationService.isNewMemberJoin("inv-1", acceptor)).thenReturn(true);
+
+        handler.handle(requestWith(true, null, false), response, authentication);
+
+        verify(invitationRegistrationService).isNewMemberJoin("inv-1", acceptor);
+        verify(invitationRegistrationService, never()).registerByInvitation(any());
     }
 
     @Test
