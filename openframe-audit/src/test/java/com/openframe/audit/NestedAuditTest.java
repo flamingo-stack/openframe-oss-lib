@@ -184,7 +184,7 @@ class NestedAuditTest {
         Ticket ticket = new Ticket();
         ticket.setTitle("Printer offline");
         when(targetRepository.load(TICKET_TARGETS, "ticket-1"))
-                .thenReturn(Optional.of(new LoadedTarget(TICKETS, ticket)));
+                .thenReturn(Optional.of(new LoadedTarget(TICKETS, ticket, null)));
     }
 
     private void ticketsNotStored(String ticketId) {

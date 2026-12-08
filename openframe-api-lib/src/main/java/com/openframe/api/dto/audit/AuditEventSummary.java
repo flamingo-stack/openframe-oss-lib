@@ -31,7 +31,9 @@ public class AuditEventSummary {
     private String parentEventId;
     private String rootEventId;
     private String organizationId;
+    private String organizationName;
     private String deviceId;
+    private String deviceName;
     private String targetType;
     private String targetTypeLabel;
     private String targetId;
