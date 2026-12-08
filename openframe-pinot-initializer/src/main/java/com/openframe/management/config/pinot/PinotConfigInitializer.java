@@ -59,6 +59,14 @@ public class PinotConfigInitializer {
     private long retryDelayMs;
 
     static final String RELOAD_HASH_KEY = "openframe.reloadHash";
+    private static final String HASH_ALGORITHM = "SHA-256";
+    private static final String TABLE_INDEX_CONFIG = "tableIndexConfig";
+    private static final String STREAM_CONFIGS = "streamConfigs";
+    private static final String FIELD_CONFIG_LIST = "fieldConfigList";
+    private static final String INGESTION_CONFIG = "ingestionConfig";
+    private static final String TRANSFORM_CONFIGS = "transformConfigs";
+    private static final String METADATA = "metadata";
+    private static final String CUSTOM_CONFIGS = "customConfigs";
 
     private static final List<String> FIELD_SPECS =
             List.of("dimensionFieldSpecs", "metricFieldSpecs", "dateTimeFieldSpecs", "complexFieldSpecs");
@@ -121,11 +129,10 @@ public class PinotConfigInitializer {
             AtomicBoolean indexesChanged = new AtomicBoolean();
             deployWithRetry(() -> indexesChanged.set(indexesChange(realtimeTableConfig, reloadHash)),
                     "index comparison for " + config.getName());
-            boolean reload = schemaChanged.get() || indexesChanged.get();
+            boolean reload = needsReload(schemaChanged.get(), indexesChanged.get());
             String stampedTableConfig = withReloadHash(realtimeTableConfig, reloadHash);
             deployWithRetry(() -> deploySchema(schemaConfig), "schema for " + config.getName());
-            // Before a reload the config goes without the hash, so a reload that fails is retried at the next start.
-            String firstTableConfig = reload ? realtimeTableConfig : stampedTableConfig;
+            String firstTableConfig = configBeforeReload(reload, realtimeTableConfig, stampedTableConfig);
             deployWithRetry(() -> deployTableConfig(firstTableConfig, config.getName()), "realtime table config for " + config.getName());
 
 
@@ -271,24 +278,39 @@ public class PinotConfigInitializer {
         try {
             JsonNode table = objectMapper.readTree(tableConfig);
             ObjectNode indexed = objectMapper.createObjectNode();
-            JsonNode indexConfig = table.path("tableIndexConfig");
+            JsonNode indexConfig = table.path(TABLE_INDEX_CONFIG);
             if (indexConfig instanceof ObjectNode indexConfigObject) {
-                indexed.set("tableIndexConfig", indexConfigObject.deepCopy().without("streamConfigs"));
+                ObjectNode indexesOnly = indexConfigObject.deepCopy();
+                indexesOnly.remove(STREAM_CONFIGS);
+                indexed.set(TABLE_INDEX_CONFIG, indexesOnly);
             }
-            indexed.set("fieldConfigList", table.path("fieldConfigList"));
-            indexed.set("transformConfigs", table.path("ingestionConfig").path("transformConfigs"));
-            byte[] digest = MessageDigest.getInstance("SHA-256")
-                    .digest(objectMapper.writeValueAsString(indexed).getBytes(StandardCharsets.UTF_8));
+            JsonNode fieldConfigs = table.path(FIELD_CONFIG_LIST);
+            JsonNode transforms = table.path(INGESTION_CONFIG).path(TRANSFORM_CONFIGS);
+            indexed.set(FIELD_CONFIG_LIST, fieldConfigs);
+            indexed.set(TRANSFORM_CONFIGS, transforms);
+            String canonical = objectMapper.writeValueAsString(indexed);
+            byte[] bytes = canonical.getBytes(StandardCharsets.UTF_8);
+            byte[] digest = MessageDigest.getInstance(HASH_ALGORITHM).digest(bytes);
             return HexFormat.of().formatHex(digest);
         } catch (JacksonException | NoSuchAlgorithmException e) {
             throw new RuntimeException("Failed to hash Pinot table configuration", e);
         }
     }
 
+    private static boolean needsReload(boolean schemaChanged, boolean indexesChanged) {
+        return schemaChanged || indexesChanged;
+    }
+
+    // Before a reload the config goes without the hash, so a reload that fails is retried at the next start.
+    private static String configBeforeReload(boolean reload, String unstamped, String stamped) {
+        return reload ? unstamped : stamped;
+    }
+
     private String withReloadHash(String tableConfig, String reloadHash) {
         try {
             ObjectNode table = (ObjectNode) objectMapper.readTree(tableConfig);
-            table.withObjectProperty("metadata").withObjectProperty("customConfigs").put(RELOAD_HASH_KEY, reloadHash);
+            ObjectNode customConfigs = table.withObjectProperty(METADATA).withObjectProperty(CUSTOM_CONFIGS);
+            customConfigs.put(RELOAD_HASH_KEY, reloadHash);
             return objectMapper.writeValueAsString(table);
         } catch (JacksonException e) {
             throw new RuntimeException("Failed to read Pinot table configuration", e);
@@ -301,15 +323,18 @@ public class PinotConfigInitializer {
     private boolean indexesChange(String tableConfig, String reloadHash) {
         try {
             JsonNode desired = objectMapper.readTree(tableConfig);
-            String url = String.format("http://%s/tables/%s?type=%s", pinotControllerUrl,
-                    desired.get("tableName").asString(), desired.get("tableType").asString().toLowerCase());
-            ResponseEntity<String> response =
-                    restTemplate.exchange(url, HttpMethod.GET, new HttpEntity<>(createHeaders()), String.class);
-            String stored = objectMapper.readTree(response.getBody())
-                    .path(desired.get("tableType").asString().toUpperCase())
-                    .path("metadata").path("customConfigs").path(RELOAD_HASH_KEY).asString("");
+            String tableName = desired.get("tableName").asString();
+            String tableType = desired.get("tableType").asString();
+            String typeParam = tableType.toLowerCase();
+            String url = String.format("http://%s/tables/%s?type=%s", pinotControllerUrl, tableName, typeParam);
+            HttpEntity<String> request = new HttpEntity<>(createHeaders());
+            ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.GET, request, String.class);
+            JsonNode storedTable = objectMapper.readTree(response.getBody()).path(tableType.toUpperCase());
+            JsonNode customConfigs = storedTable.path(METADATA).path(CUSTOM_CONFIGS);
+            String stored = customConfigs.path(RELOAD_HASH_KEY).asString("");
             boolean changed = !reloadHash.equals(stored);
-            log.info("Pinot table {}: indexes {}", desired.get("tableName").asString(), changed ? "changed" : "unchanged");
+            String verdict = changed ? "changed" : "unchanged";
+            log.info("Pinot table {}: indexes {}", tableName, verdict);
             return changed;
         } catch (HttpClientErrorException.NotFound e) {
             return false;
