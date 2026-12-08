@@ -24,23 +24,19 @@ public class DualWriteKafkaProducer implements MessageProducer {
         this.secondary.setProducerListener(null);
     }
 
+    // WARNING: the secondary write starts on the thread that completed the primary's, the Kafka sender thread of
+    // the primary: a secondary that is away holds that thread for its max.block.ms, once per message.
     @Override
     public CompletableFuture<SendResult<String, Object>> sendAsyncMessage(String topic, KafkaMessage message, String key) {
-        throw new UnsupportedOperationException("Not supported by the dual write");
+        CompletableFuture<SendResult<String, Object>> primaryWrite = primary.sendAsyncMessage(topic, message, key);
+        primaryWrite.thenRun(() -> writeToSecondary(topic, message, key));
+        return primaryWrite;
     }
 
     @Override
     public void sendAndAwaitMessage(String topic, KafkaMessage message, String key) {
         primary.sendAndAwaitMessage(topic, message, key);
-        try {
-            secondary.send(topic, key, message).whenComplete((_, failure) -> {
-                if (failure != null) {
-                    logFailure(topic, key, failure);
-                }
-            });
-        } catch (RuntimeException e) {
-            logFailure(topic, key, e);
-        }
+        writeToSecondary(topic, message, key);
     }
 
     @Override
@@ -51,6 +47,18 @@ public class DualWriteKafkaProducer implements MessageProducer {
     public void close() {
         primaryProducerFactory.reset();
         secondary.getProducerFactory().reset();
+    }
+
+    private void writeToSecondary(String topic, KafkaMessage message, String key) {
+        try {
+            secondary.send(topic, key, message).whenComplete((_, failure) -> {
+                if (failure != null) {
+                    logFailure(topic, key, failure);
+                }
+            });
+        } catch (RuntimeException e) {
+            logFailure(topic, key, e);
+        }
     }
 
     private void logFailure(String topic, String key, Throwable failure) {

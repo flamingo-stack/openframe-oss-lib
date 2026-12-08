@@ -11,6 +11,13 @@ import com.openframe.kafka.producer.MessageProducer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+
 @Slf4j
 @RequiredArgsConstructor
 public class KafkaDeliverySink implements DeliverySink {
@@ -25,17 +32,93 @@ public class KafkaDeliverySink implements DeliverySink {
     @Override
     public void accept(DeliveryRequest<? extends DeliveryPayload> request) {
         DeliveryType type = request.getType();
-        DeliveryAudience audience = request.getAudience();
-        String machineId = request.getMachineId();
-        DeliveryPayload payload = request.getPayload();
-        JsonNode command = objectMapper.valueToTree(payload);
-        DeliveryDispatchMessage message = new DeliveryDispatchMessage(audience, machineId, command, request.getDueAt());
+        DeliveryDispatchMessage message = toMessage(request);
         try {
             producer.sendAndAwaitMessage(topic, message, keyOf(request));
         } catch (RuntimeException kafkaDown) {
             metrics.recordDispatchFailed(type);
             throw kafkaDown;
         }
+        recordHandedOff(request);
+    }
+
+    // every send is started before any is waited for, each wait bounded by the Kafka client's delivery timeout as
+    // the single hand-off is. A send that fails does not stop the others: DeliveryHandOffFailedException names
+    // the machines whose command did not leave (a rollout has no machine, its failure is the cause alone)
+    @Override
+    public void acceptAll(List<DeliveryRequest<? extends DeliveryPayload>> requests) {
+        List<DeliveryDispatchMessage> messages = requests.stream()
+                .map(this::toMessage)
+                .toList();
+        List<CompletableFuture<?>> handOffs = startAll(requests, messages);
+        List<DeliveryRequest<? extends DeliveryPayload>> failedRequests = new ArrayList<>();
+        List<CompletableFuture<?>> failedHandOffs = new ArrayList<>();
+        for (int index = 0; index < requests.size(); index++) {
+            DeliveryRequest<? extends DeliveryPayload> request = requests.get(index);
+            CompletableFuture<?> handOff = handOffs.get(index);
+            if (hasLeft(handOff)) {
+                recordHandedOff(request);
+            } else {
+                DeliveryType type = request.getType();
+                metrics.recordDispatchFailed(type);
+                failedRequests.add(request);
+                failedHandOffs.add(handOff);
+            }
+        }
+        if (!failedRequests.isEmpty()) {
+            List<String> failedMachineIds = failedRequests.stream()
+                    .map(DeliveryRequest::getMachineId)
+                    .filter(Objects::nonNull)
+                    .toList();
+            CompletableFuture<?> firstFailedHandOff = failedHandOffs.getFirst();
+            Throwable firstFailure = firstFailedHandOff.exceptionNow();
+            throw new DeliveryHandOffFailedException(failedMachineIds, firstFailure);
+        }
+    }
+
+    // one hand-off per request, in their order. A send that could not be started (the client found no broker) fails
+    // its request and every request after it, not started either: each would block as long
+    private List<CompletableFuture<?>> startAll(List<DeliveryRequest<? extends DeliveryPayload>> requests,
+                                                List<DeliveryDispatchMessage> messages) {
+        List<CompletableFuture<?>> handOffs = new ArrayList<>();
+        try {
+            for (int index = 0; index < requests.size(); index++) {
+                DeliveryRequest<? extends DeliveryPayload> request = requests.get(index);
+                DeliveryDispatchMessage message = messages.get(index);
+                String key = keyOf(request);
+                CompletableFuture<?> handOff = producer.sendAsyncMessage(topic, message, key);
+                handOffs.add(handOff);
+            }
+        } catch (RuntimeException notStarted) {
+            int notStartedCount = requests.size() - handOffs.size();
+            CompletableFuture<?> failedHandOff = CompletableFuture.failedFuture(notStarted);
+            List<CompletableFuture<?>> notStartedHandOffs = Collections.nCopies(notStartedCount, failedHandOff);
+            handOffs.addAll(notStartedHandOffs);
+        }
+        return handOffs;
+    }
+
+    private static boolean hasLeft(CompletableFuture<?> handOff) {
+        try {
+            handOff.join();
+            return true;
+        } catch (CompletionException kafkaDown) {
+            return false;
+        }
+    }
+
+    private DeliveryDispatchMessage toMessage(DeliveryRequest<? extends DeliveryPayload> request) {
+        DeliveryAudience audience = request.getAudience();
+        String machineId = request.getMachineId();
+        DeliveryPayload payload = request.getPayload();
+        JsonNode command = objectMapper.valueToTree(payload);
+        return new DeliveryDispatchMessage(audience, machineId, command, request.getDueAt());
+    }
+
+    private void recordHandedOff(DeliveryRequest<? extends DeliveryPayload> request) {
+        DeliveryType type = request.getType();
+        DeliveryAudience audience = request.getAudience();
+        String machineId = request.getMachineId();
         metrics.recordDispatched(type, SINK);
         log.info("Delivery handed to Kafka: type={} targetId={} audience={} machineId={}", type, request.getTargetId(), audience, machineId);
     }

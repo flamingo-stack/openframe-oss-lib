@@ -22,6 +22,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.kafka.KafkaException;
 import org.springframework.kafka.core.ProducerFactory;
 import org.springframework.kafka.support.LoggingProducerListener;
+import org.springframework.kafka.support.SendResult;
 
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -147,10 +148,98 @@ class DualWriteKafkaProducerTest {
     }
 
     @Test
-    void sendAsyncMessage_called_refused() {
+    void sendAsyncMessage_primaryAccepts_writeOfThePrimaryReturnedAndRowSentToBothClusters() {
+        MockProducer<String, Object> primary = cluster(primaryProducerFactory, true);
+        MockProducer<String, Object> secondary = cluster(secondaryProducerFactory, true);
+
+        CompletableFuture<SendResult<String, Object>> primaryWrite = producer.sendAsyncMessage(TOPIC, row, KEY);
+
+        assertThat(primaryWrite).isCompletedWithValueMatching(sent -> sent.getProducerRecord().value() == row);
+        assertThat(primary.history())
+                .extracting(ProducerRecord::topic, ProducerRecord::key, ProducerRecord::value)
+                .containsExactly(tuple(TOPIC, KEY, row));
+        assertThat(secondary.history())
+                .extracting(ProducerRecord::topic, ProducerRecord::key, ProducerRecord::value)
+                .containsExactly(tuple(TOPIC, KEY, row));
+        assertThat(logAppender.list).isEmpty();
+    }
+
+    @Test
+    void sendAsyncMessage_primaryNotAnsweredYet_nothingSentToSecondaryUntilThePrimaryAccepts() {
+        MockProducer<String, Object> primary = cluster(primaryProducerFactory, false);
+        MockProducer<String, Object> secondary = cluster(secondaryProducerFactory, true);
+
+        CompletableFuture<SendResult<String, Object>> primaryWrite = producer.sendAsyncMessage(TOPIC, row, KEY);
+
+        assertThat(primaryWrite).isNotDone();
+        assertThat(secondary.history()).isEmpty();
+
+        primary.completeNext();
+
+        assertThat(primaryWrite).isCompleted();
+        assertThat(secondary.history()).extracting(ProducerRecord::key).containsExactly(KEY);
+    }
+
+    @Test
+    void sendAsyncMessage_primaryFailsLater_writeFailedAndNothingSentToSecondary() {
+        MockProducer<String, Object> primary = cluster(primaryProducerFactory, false);
+        CompletableFuture<SendResult<String, Object>> primaryWrite = producer.sendAsyncMessage(TOPIC, row, KEY);
+
+        primary.errorNext(new TimeoutException("Expiring 1 record(s) for shared.devices-topic-0"));
+
+        assertThat(primaryWrite).isCompletedExceptionally();
+        verify(secondaryProducerFactory, never()).createProducer();
+    }
+
+    @Test
+    void sendAsyncMessage_primaryFailsAtOnce_throwsAndNothingSentToSecondary() {
+        when(primaryProducerFactory.createProducer()).thenReturn(unreachablePrimary);
+        when(unreachablePrimary.send(any(), any())).thenReturn(CompletableFuture.failedFuture(
+                new TimeoutException("Topic shared.devices-topic not present in metadata after 60000 ms.")));
+
         assertThatThrownBy(() -> producer.sendAsyncMessage(TOPIC, row, KEY))
-                .isInstanceOf(UnsupportedOperationException.class)
-                .hasMessage("Not supported by the dual write");
+                .isInstanceOf(KafkaException.class)
+                .rootCause().isInstanceOf(TimeoutException.class);
+        verify(secondaryProducerFactory, never()).createProducer();
+    }
+
+    @Test
+    void sendAsyncMessage_secondaryFailsAtOnce_writeOfThePrimaryStillAcceptedAndMissLogged() {
+        MockProducer<String, Object> primary = cluster(primaryProducerFactory, true);
+        secondaryNamedInTheLog();
+        when(secondaryProducerFactory.createProducer()).thenReturn(unreachableSecondary);
+        when(unreachableSecondary.send(any(), any())).thenReturn(CompletableFuture.failedFuture(
+                new TimeoutException("Topic shared.devices-topic not present in metadata after 1000 ms.")));
+
+        CompletableFuture<SendResult<String, Object>> primaryWrite = producer.sendAsyncMessage(TOPIC, row, KEY);
+
+        assertThat(primaryWrite).isCompleted();
+        assertThat(primary.history()).extracting(ProducerRecord::key).containsExactly(KEY);
+        assertThat(logAppender.list).singleElement().satisfies(event -> {
+            assertThat(event.getLevel()).isEqualTo(Level.ERROR);
+            assertThat(event.getFormattedMessage()).isEqualTo(
+                    "Write to secondary cluster failed: cluster=kafka-tenant:9092 topic=shared.devices-topic key=machine-42 "
+                            + "error=Topic shared.devices-topic not present in metadata after 1000 ms.");
+        });
+    }
+
+    @Test
+    void sendAsyncMessage_secondaryFailsLater_writeOfThePrimaryStillAcceptedAndMissLogged() {
+        cluster(primaryProducerFactory, true);
+        secondaryNamedInTheLog();
+        MockProducer<String, Object> secondary = cluster(secondaryProducerFactory, false);
+        CompletableFuture<SendResult<String, Object>> primaryWrite = producer.sendAsyncMessage(TOPIC, row, KEY);
+
+        secondary.errorNext(new TimeoutException("Expiring 1 record(s) for shared.devices-topic-0"));
+
+        assertThat(primaryWrite).isCompleted();
+        assertThat(logAppender.list).singleElement().satisfies(event -> {
+            assertThat(event.getLoggerName()).isEqualTo(DualWriteKafkaProducer.class.getName());
+            assertThat(event.getLevel()).isEqualTo(Level.ERROR);
+            assertThat(event.getFormattedMessage()).isEqualTo(
+                    "Write to secondary cluster failed: cluster=kafka-tenant:9092 topic=shared.devices-topic key=machine-42 "
+                            + "error=Expiring 1 record(s) for shared.devices-topic-0");
+        });
     }
 
     @Test
