@@ -32,13 +32,13 @@ public interface ApiKeyRepository extends MongoRepository<ApiKey, String>, BaseA
 
     /**
      * Disables every enabled key the user created in the tenant, so a removed user's keys stop
-     * working even if the account is restored later. Tenant-first because the auth server runs this
-     * while serving another tenant (a tenant switch), where the tenant aspect would scope it wrong.
-     * Keys saved without a tenant id match too: the user id alone already names one user.
+     * working even if the account is restored later. Tenant-first because the auth server runs
+     * this on the shared cluster, where no tenant-aware template adds the tenant: the explicit
+     * tenant id is the only tenant filter there.
      *
      * @return how many keys were disabled
      */
-    @Query("{ 'tenantId': { '$in': [?0, null] }, 'userId': ?1, 'enabled': true }")
+    @Query("{ 'tenantId': ?0, 'userId': ?1, 'enabled': true }")
     @Update("{ '$set': { 'enabled': false, 'updatedAt': ?2 } }")
     long disableAllByTenantIdAndUserId(String tenantId, String userId, Instant updatedAt);
 } 
