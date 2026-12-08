@@ -127,13 +127,6 @@ type OsUpdateEdge {
     cursor: String!
 }
 
-enum OsUpdateInstallRequestFailure {
-    """The command never reached the device: it stayed offline too long, or did not confirm the command."""
-    NOT_DELIVERED
-    """The device wrote the command down and told no outcome within 3 hours."""
-    NO_ANSWER
-}
-
 """Which updates on which devices to install. Sent are the updates in status NOT_INSTALLED or FAILED, without the
 skipped ones. A device whose agent does not know the install command is left out."""
 input OsUpdateInstallInput {
@@ -253,9 +246,6 @@ type DeviceOsUpdate {
     lastInstallFailedAt: Instant
     """FAILED only: the code the device gave for that install. Null = it gave none."""
     lastInstallErrorCode: String
-    """NOT_INSTALLED and FAILED only: why our last install command for the update did not end in an install or a
-    failure of the device. Null = no command was lost."""
-    lastInstallRequestFailure: OsUpdateInstallRequestFailure
 }
 
 enum OsUpdateOnDeviceStatus {
@@ -294,9 +284,6 @@ type OsUpdateOnDevice {
     lastInstallFailedAt: Instant
     """FAILED only: the code the device gave for that install. Null = it gave none."""
     lastInstallErrorCode: String
-    """NOT_INSTALLED and FAILED only: why our last install command for the update did not end in an install or a
-    failure of the device. Null = no command was lost."""
-    lastInstallRequestFailure: OsUpdateInstallRequestFailure
     """When the device last looked for updates. Null = it never did or sent no OS report."""
     lastScanAt: Instant
     """Null = the device is no longer in the tenant."""

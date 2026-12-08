@@ -7,7 +7,6 @@ import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallPreviewResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallPreviewUpdateResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallRequestResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateOnDeviceResponse;
-import com.openframe.data.document.rmm.osupdate.OsUpdateInstallRequestFailure;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOnDevice;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOnDeviceStatus;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceFilter;
@@ -185,7 +184,6 @@ class OsUpdateResponseMapperTest {
                 .installedAt(null)
                 .lastInstallFailedAt(PUBLISHED_AT)
                 .lastInstallErrorCode("0x80070002")
-                .lastInstallRequestFailure(OsUpdateInstallRequestFailure.NOT_DELIVERED)
                 .build();
         Instant lastScanAt = Instant.parse("2026-11-21T08:44:00Z");
         OsUpdateOnDeviceResponse expected = OsUpdateOnDeviceResponse.builder()
@@ -194,7 +192,6 @@ class OsUpdateResponseMapperTest {
                 .pendingSince(FIRST_SEEN_AT)
                 .lastInstallFailedAt(PUBLISHED_AT)
                 .lastInstallErrorCode("0x80070002")
-                .lastInstallRequestFailure(OsUpdateInstallRequestFailure.NOT_DELIVERED)
                 .lastScanAt(lastScanAt)
                 .cursor(CURSOR)
                 .build();
@@ -218,7 +215,6 @@ class OsUpdateResponseMapperTest {
                 .installedAt(null)
                 .lastInstallFailedAt(PUBLISHED_AT)
                 .lastInstallErrorCode("0x80070002")
-                .lastInstallRequestFailure(OsUpdateInstallRequestFailure.NO_ANSWER)
                 .build();
         OsUpdateResponse osUpdateResponse = OsUpdateResponse.builder()
                 .id(OS_UPDATE_ID)
@@ -233,7 +229,6 @@ class OsUpdateResponseMapperTest {
                 .pendingSince(FIRST_SEEN_AT)
                 .lastInstallFailedAt(PUBLISHED_AT)
                 .lastInstallErrorCode("0x80070002")
-                .lastInstallRequestFailure(OsUpdateInstallRequestFailure.NO_ANSWER)
                 .build();
 
         // execution

@@ -1,5 +1,9 @@
 package com.openframe.client.service.rmm.osupdate;
 
+import com.openframe.data.document.delivery.DeliveryFailure;
+import com.openframe.data.document.delivery.DeliveryStatus;
+import com.openframe.data.document.delivery.DeliveryType;
+import com.openframe.data.document.delivery.MachineDelivery;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.rmm.osupdate.DeviceOsPendingUpdate;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
@@ -8,7 +12,6 @@ import com.openframe.data.document.rmm.osupdate.OsUpdateOnDevice;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOnDeviceStatus;
 import com.openframe.data.document.rmm.osupdate.OsUpdateInstallRequestDevice;
 import com.openframe.data.document.rmm.osupdate.OsUpdateInstallRequestDeviceStatus;
-import com.openframe.data.document.rmm.osupdate.OsUpdateInstallRequestFailure;
 import com.openframe.data.document.rmm.osupdate.OsUpdateInstallResult;
 import com.openframe.data.document.rmm.osupdate.OsUpdateManageability;
 import com.openframe.data.document.rmm.osupdate.OsUpdateManageabilityState;
@@ -16,8 +19,12 @@ import com.openframe.data.document.rmm.osupdate.OsUpdateOperation;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateInstallRequestDeviceRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceRepository;
 import com.openframe.data.service.TenantIdProvider;
-import lombok.RequiredArgsConstructor;
+import com.openframe.delivery.config.DeliveryProperties;
+import com.openframe.delivery.config.DeliveryProperties.Policy;
+import com.openframe.delivery.track.DeliveryTracker;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
@@ -29,7 +36,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.function.BinaryOperator;
 import java.util.function.Function;
@@ -37,13 +43,8 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 @Service
-@RequiredArgsConstructor
 @Slf4j
 public class OsUpdateOnDeviceService {
-
-    // WARNING: counted from the moment the device wrote the command down, not from the moment it was sent: a device
-    // that is offline gets the command when it is back.
-    private static final Duration INSTALL_ANSWER_TIMEOUT = Duration.ofHours(3);
 
     private static final Set<OsUpdateOnDeviceStatus> INSTALLABLE_STATUSES =
             EnumSet.of(OsUpdateOnDeviceStatus.NOT_INSTALLED, OsUpdateOnDeviceStatus.FAILED);
@@ -55,6 +56,31 @@ public class OsUpdateOnDeviceService {
     private final OsUpdateInstallRequestDeviceRepository osUpdateInstallRequestDeviceRepository;
     private final DeviceOsUpdateHistoryService deviceOsUpdateHistoryService;
     private final TenantIdProvider tenantIdProvider;
+    private final DeliveryTracker deliveryTracker;
+    private final DeliveryProperties deliveryProperties;
+
+    // WARNING: counted from the moment the device wrote the command down, not from the moment it was sent: a device
+    // that is offline gets the command when it is back.
+    private final Duration installAnswerTimeout;
+
+    // WARNING: the timeout is annotated here and not on its field: a field annotation is also applied to a mock of
+    // this service in a context without Spring Boot's conversions, which cannot read a Duration.
+    public OsUpdateOnDeviceService(
+            OsUpdateOnDeviceRepository osUpdateOnDeviceRepository,
+            OsUpdateInstallRequestDeviceRepository osUpdateInstallRequestDeviceRepository,
+            DeviceOsUpdateHistoryService deviceOsUpdateHistoryService,
+            TenantIdProvider tenantIdProvider,
+            DeliveryTracker deliveryTracker,
+            DeliveryProperties deliveryProperties,
+            @Value("${openframe.rmm.os-update.install.answer-timeout:PT3H}") Duration installAnswerTimeout) {
+        this.osUpdateOnDeviceRepository = osUpdateOnDeviceRepository;
+        this.osUpdateInstallRequestDeviceRepository = osUpdateInstallRequestDeviceRepository;
+        this.deviceOsUpdateHistoryService = deviceOsUpdateHistoryService;
+        this.tenantIdProvider = tenantIdProvider;
+        this.deliveryTracker = deliveryTracker;
+        this.deliveryProperties = deliveryProperties;
+        this.installAnswerTimeout = installAnswerTimeout;
+    }
 
     // pendingUpdates: the device's pending updates as they are stored now.
     // WARNING: an installed update stays until its retention ends, whatever the later reports name: a report may
@@ -108,24 +134,24 @@ public class OsUpdateOnDeviceService {
         osUpdateOnDeviceRepository.saveAll(newOrChanged);
     }
 
-    // The device wrote the install command down: the updates it names that still wait on the device are installing.
-    public void startInstall(String requestId, String machineId) {
-        Optional<OsUpdateInstallRequestDevice> acceptedCommand =
-                saveCommandStatus(requestId, machineId, OsUpdateInstallRequestDeviceStatus.ACCEPTED);
-        acceptedCommand.ifPresent(this::markInstalling);
-    }
-
-    // The install command never reached the device: the updates it names stay as they are, with the reason.
-    public void failUndelivered(String requestId, String machineId) {
-        Optional<OsUpdateInstallRequestDevice> undeliveredCommand =
-                saveCommandStatus(requestId, machineId, OsUpdateInstallRequestDeviceStatus.NOT_DELIVERED);
-        undeliveredCommand.ifPresent(this::markNotDelivered);
+    // Returns the number of install commands that stopped being SENT, each by what became of its delivery.
+    public int closeSentInstallCommands() {
+        String tenantId = tenantIdProvider.getTenantId();
+        List<OsUpdateInstallRequestDevice> sentCommands = osUpdateInstallRequestDeviceRepository
+                .findByTenantIdAndStatus(tenantId, OsUpdateInstallRequestDeviceStatus.SENT);
+        Map<String, List<OsUpdateInstallRequestDevice>> sentCommandsByRequestId = sentCommands.stream()
+                .collect(Collectors.groupingBy(OsUpdateInstallRequestDevice::getRequestId));
+        int closedCount = 0;
+        for (List<OsUpdateInstallRequestDevice> sentCommandsOfRequest : sentCommandsByRequestId.values()) {
+            closedCount += closeSentCommandsOfRequest(sentCommandsOfRequest);
+        }
+        return closedCount;
     }
 
     // Returns the number of updates on devices that stopped waiting for the device's answer.
     public int closeUnansweredInstalls() {
         String tenantId = tenantIdProvider.getTenantId();
-        Instant oldestWaited = Instant.now().minus(INSTALL_ANSWER_TIMEOUT);
+        Instant oldestWaited = Instant.now().minus(installAnswerTimeout);
         List<OsUpdateOnDevice> unansweredOsUpdateOnDevices = osUpdateOnDeviceRepository
                 .findByTenantIdAndStatusAndInstallingSinceBefore(tenantId, OsUpdateOnDeviceStatus.INSTALLING, oldestWaited);
         for (OsUpdateOnDevice osUpdateOnDevice : unansweredOsUpdateOnDevices) {
@@ -135,54 +161,125 @@ public class OsUpdateOnDeviceService {
             osUpdateOnDevice.setStatus(statusBeforeInstall);
             osUpdateOnDevice.setInstallRequestId(null);
             osUpdateOnDevice.setInstallingSince(null);
-            osUpdateOnDevice.setLastInstallRequestFailure(OsUpdateInstallRequestFailure.NO_ANSWER);
         }
         osUpdateOnDeviceRepository.saveAll(unansweredOsUpdateOnDevices);
         return unansweredOsUpdateOnDevices.size();
     }
 
-    // Empty = no such command is stored: nothing to do for its delivery.
-    private Optional<OsUpdateInstallRequestDevice> saveCommandStatus(String requestId, String machineId,
-                                                                    OsUpdateInstallRequestDeviceStatus status) {
-        String tenantId = tenantIdProvider.getTenantId();
-        Optional<OsUpdateInstallRequestDevice> sentCommand = osUpdateInstallRequestDeviceRepository
-                .findByTenantIdAndRequestIdAndMachineId(tenantId, requestId, machineId);
-        if (sentCommand.isEmpty()) {
-            log.warn("No OS update install command requestId={} machineId={}, ignoring its delivery {}",
-                    requestId, machineId, status);
+    // WARNING: only for the SENT commands of one request, at least one: their deliveries are read in one go.
+    private int closeSentCommandsOfRequest(List<OsUpdateInstallRequestDevice> sentCommandsOfRequest) {
+        OsUpdateInstallRequestDevice anySentCommand = sentCommandsOfRequest.getFirst();
+        String requestId = anySentCommand.getRequestId();
+        List<String> machineIds = sentCommandsOfRequest.stream()
+                .map(OsUpdateInstallRequestDevice::getMachineId)
+                .toList();
+        List<MachineDelivery> deliveries =
+                deliveryTracker.findAll(DeliveryType.OS_UPDATE_INSTALL, requestId, machineIds);
+        Map<String, MachineDelivery> deliveryByMachineId = deliveries.stream()
+                .collect(Collectors.toMap(MachineDelivery::getMachineId, Function.identity()));
+        int closedCount = 0;
+        for (OsUpdateInstallRequestDevice sentCommand : sentCommandsOfRequest) {
+            String machineId = sentCommand.getMachineId();
+            MachineDelivery delivery = deliveryByMachineId.get(machineId);
+            boolean closed = closeSentCommand(sentCommand, delivery);
+            if (closed) {
+                closedCount++;
+            }
         }
-        return sentCommand.map(osUpdateInstallRequestDevice -> saveWithStatus(osUpdateInstallRequestDevice, status));
+        return closedCount;
     }
 
-    private OsUpdateInstallRequestDevice saveWithStatus(OsUpdateInstallRequestDevice osUpdateInstallRequestDevice,
-                                                        OsUpdateInstallRequestDeviceStatus status) {
-        osUpdateInstallRequestDevice.setStatus(status);
-        return osUpdateInstallRequestDeviceRepository.save(osUpdateInstallRequestDevice);
+    // delivery null = the engine has no row of the command.
+    // WARNING: a write lost to a report of the device is not tried again: the command stays SENT for the next run.
+    private boolean closeSentCommand(OsUpdateInstallRequestDevice sentCommand, MachineDelivery delivery) {
+        String requestId = sentCommand.getRequestId();
+        String machineId = sentCommand.getMachineId();
+        try {
+            return closeByDelivery(sentCommand, delivery);
+        } catch (OptimisticLockingFailureException lostWrite) {
+            log.debug("OS update install command left for the next run requestId={} machineId={}",
+                    requestId, machineId);
+            return false;
+        } catch (Exception e) {
+            log.error("Could not close the OS update install command requestId={} machineId={}",
+                    requestId, machineId, e);
+            return false;
+        }
     }
 
-    private void markInstalling(OsUpdateInstallRequestDevice osUpdateInstallRequestDevice) {
-        List<OsUpdateOnDevice> namedOsUpdateOnDevices = findInstallable(osUpdateInstallRequestDevice);
+    // WARNING: the rows of the updates are saved before the status of the command: a failure in between leaves the
+    // command SENT and the next run does it again (an update already INSTALLING is not picked by findInstallable).
+    private boolean closeByDelivery(OsUpdateInstallRequestDevice sentCommand, MachineDelivery delivery) {
+        OsUpdateInstallRequestDeviceStatus closedStatus = toClosedStatus(sentCommand, delivery);
+        if (closedStatus == null) {
+            return false;
+        }
+        if (closedStatus == OsUpdateInstallRequestDeviceStatus.ACCEPTED) {
+            Instant installingSince = toInstallingSince(delivery);
+            markInstalling(sentCommand, installingSince);
+        }
+        sentCommand.setStatus(closedStatus);
+        osUpdateInstallRequestDeviceRepository.save(sentCommand);
+        return true;
+    }
+
+    // Null = the command is still on its way. delivery null = the engine has no row of the command.
+    private OsUpdateInstallRequestDeviceStatus toClosedStatus(OsUpdateInstallRequestDevice sentCommand,
+                                                              MachineDelivery delivery) {
+        if (delivery == null) {
+            return toClosedStatusWithoutDelivery(sentCommand);
+        }
+        DeliveryStatus deliveryStatus = delivery.getStatus();
+        return switch (deliveryStatus) {
+            case DONE -> OsUpdateInstallRequestDeviceStatus.ACCEPTED;
+            case FAILED -> toClosedStatusOfFailed(delivery);
+            case CANCELLED -> OsUpdateInstallRequestDeviceStatus.NOT_DELIVERED;
+            case PENDING, ACKED -> null;
+        };
+    }
+
+    // WARNING: AGENT_ERROR alone means the device got the command and refused it: after any other failure the
+    // command never reached the device.
+    private static OsUpdateInstallRequestDeviceStatus toClosedStatusOfFailed(MachineDelivery delivery) {
+        boolean refusedByDevice = delivery.getFailure() == DeliveryFailure.AGENT_ERROR;
+        return refusedByDevice
+                ? OsUpdateInstallRequestDeviceStatus.REJECTED
+                : OsUpdateInstallRequestDeviceStatus.NOT_DELIVERED;
+    }
+
+    // Null = the command is still on its way.
+    // WARNING: the engine writes its row a moment after the command is stored, and writes none for a command that
+    // did not leave: the command waits for the row as long as the delivery waits for a device.
+    private OsUpdateInstallRequestDeviceStatus toClosedStatusWithoutDelivery(
+            OsUpdateInstallRequestDevice sentCommand) {
+        Policy policy = deliveryProperties.resolve(DeliveryType.OS_UPDATE_INSTALL);
+        long reconnectWindowSeconds = policy.getReconnectWindowSeconds();
+        Instant createdAt = sentCommand.getCreatedAt();
+        Instant onTheWayUntil = createdAt.plusSeconds(reconnectWindowSeconds);
+        Instant now = Instant.now();
+        boolean onTheWay = now.isBefore(onTheWayUntil);
+        return onTheWay ? null : OsUpdateInstallRequestDeviceStatus.NOT_DELIVERED;
+    }
+
+    private static Instant toInstallingSince(MachineDelivery delivery) {
+        Instant finishedAt = delivery.getFinishedAt();
+        return finishedAt == null ? Instant.now() : finishedAt;
+    }
+
+    private void markInstalling(OsUpdateInstallRequestDevice osUpdateInstallRequestDevice, Instant installingSince) {
+        List<OsUpdateOnDevice> namedOsUpdateOnDevices = findInstallable(osUpdateInstallRequestDevice, installingSince);
         String requestId = osUpdateInstallRequestDevice.getRequestId();
-        Instant installingSince = Instant.now();
         for (OsUpdateOnDevice osUpdateOnDevice : namedOsUpdateOnDevices) {
             osUpdateOnDevice.setStatus(OsUpdateOnDeviceStatus.INSTALLING);
             osUpdateOnDevice.setInstallRequestId(requestId);
             osUpdateOnDevice.setInstallingSince(installingSince);
-            osUpdateOnDevice.setLastInstallRequestFailure(null);
         }
         osUpdateOnDeviceRepository.saveAll(namedOsUpdateOnDevices);
     }
 
-    private void markNotDelivered(OsUpdateInstallRequestDevice osUpdateInstallRequestDevice) {
-        List<OsUpdateOnDevice> namedOsUpdateOnDevices = findInstallable(osUpdateInstallRequestDevice);
-        for (OsUpdateOnDevice osUpdateOnDevice : namedOsUpdateOnDevices) {
-            osUpdateOnDevice.setLastInstallRequestFailure(OsUpdateInstallRequestFailure.NOT_DELIVERED);
-        }
-        osUpdateOnDeviceRepository.saveAll(namedOsUpdateOnDevices);
-    }
-
-    // The updates the command names that still wait on its device.
-    private List<OsUpdateOnDevice> findInstallable(OsUpdateInstallRequestDevice osUpdateInstallRequestDevice) {
+    // The updates the command names that still wait on its device and have no outcome since installingSince.
+    private List<OsUpdateOnDevice> findInstallable(OsUpdateInstallRequestDevice osUpdateInstallRequestDevice,
+                                                   Instant installingSince) {
         String tenantId = osUpdateInstallRequestDevice.getTenantId();
         String machineId = osUpdateInstallRequestDevice.getMachineId();
         List<String> identifiers = osUpdateInstallRequestDevice.getIdentifiers();
@@ -191,7 +288,16 @@ public class OsUpdateOnDeviceService {
                 .findByTenantIdAndMachineIdAndStatusIn(tenantId, machineId, INSTALLABLE_STATUSES);
         return installableOsUpdateOnDevices.stream()
                 .filter(osUpdateOnDevice -> namedIdentifiers.contains(osUpdateOnDevice.getIdentifier()))
+                .filter(osUpdateOnDevice -> !isFailedSince(osUpdateOnDevice, installingSince))
                 .toList();
+    }
+
+    // WARNING: a failure the device reported after it got the command is already the outcome of that command. Marked
+    // INSTALLING, such an update would stay so until the answer timeout: the next reports show nothing new.
+    private static boolean isFailedSince(OsUpdateOnDevice osUpdateOnDevice, Instant installingSince) {
+        Instant lastInstallFailedAt = osUpdateOnDevice.getLastInstallFailedAt();
+        boolean everFailed = lastInstallFailedAt != null;
+        return everFailed && lastInstallFailedAt.isAfter(installingSince);
     }
 
     // WARNING: a device we cannot manage has no pending part here, as in every list and count of pending updates.
@@ -242,8 +348,6 @@ public class OsUpdateOnDeviceService {
         OsUpdateOnDeviceStatus status = stillInstalling ? OsUpdateOnDeviceStatus.INSTALLING : reportedStatus;
         String installRequestId = stillInstalling ? storedOsUpdateOnDevice.getInstallRequestId() : null;
         Instant installingSince = stillInstalling ? storedOsUpdateOnDevice.getInstallingSince() : null;
-        OsUpdateInstallRequestFailure lastInstallRequestFailure =
-                toLastInstallRequestFailure(storedOsUpdateOnDevice, reportedStatus, lastInstallFailedAt);
         Long version = storedOsUpdateOnDevice == null ? null : storedOsUpdateOnDevice.getVersion();
         return OsUpdateOnDevice.builder()
                 .id(id)
@@ -260,7 +364,6 @@ public class OsUpdateOnDeviceService {
                 .lastInstallErrorCode(lastInstallErrorCode)
                 .installRequestId(installRequestId)
                 .installingSince(installingSince)
-                .lastInstallRequestFailure(lastInstallRequestFailure)
                 .build();
     }
 
@@ -271,14 +374,6 @@ public class OsUpdateOnDeviceService {
         boolean installing = storedOsUpdateOnDevice != null
                 && storedOsUpdateOnDevice.getStatus() == OsUpdateOnDeviceStatus.INSTALLING;
         return installing && isUnchangedSince(storedOsUpdateOnDevice, reportedStatus, lastInstallFailedAt);
-    }
-
-    private static OsUpdateInstallRequestFailure toLastInstallRequestFailure(OsUpdateOnDevice storedOsUpdateOnDevice,
-                                                                             OsUpdateOnDeviceStatus reportedStatus,
-                                                                             Instant lastInstallFailedAt) {
-        boolean unchanged = storedOsUpdateOnDevice != null
-                && isUnchangedSince(storedOsUpdateOnDevice, reportedStatus, lastInstallFailedAt);
-        return unchanged ? storedOsUpdateOnDevice.getLastInstallRequestFailure() : null;
     }
 
     // The report shows the update as the stored row knew it before any install command: still waiting, with the

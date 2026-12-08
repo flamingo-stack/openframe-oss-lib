@@ -113,7 +113,6 @@ public class OsUpdateResponseMapper {
                 .installedAt(osUpdateOnDevice.getInstalledAt())
                 .lastInstallFailedAt(osUpdateOnDevice.getLastInstallFailedAt())
                 .lastInstallErrorCode(osUpdateOnDevice.getLastInstallErrorCode())
-                .lastInstallRequestFailure(osUpdateOnDevice.getLastInstallRequestFailure())
                 .lastScanAt(lastScanAt)
                 .cursor(cursor)
                 .build();
@@ -134,7 +133,6 @@ public class OsUpdateResponseMapper {
                 .installedAt(osUpdateOnDevice.getInstalledAt())
                 .lastInstallFailedAt(osUpdateOnDevice.getLastInstallFailedAt())
                 .lastInstallErrorCode(osUpdateOnDevice.getLastInstallErrorCode())
-                .lastInstallRequestFailure(osUpdateOnDevice.getLastInstallRequestFailure())
                 .build();
     }
 

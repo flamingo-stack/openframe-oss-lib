@@ -1,5 +1,9 @@
 package com.openframe.client.service.rmm.osupdate;
 
+import com.openframe.data.document.delivery.DeliveryFailure;
+import com.openframe.data.document.delivery.DeliveryStatus;
+import com.openframe.data.document.delivery.DeliveryType;
+import com.openframe.data.document.delivery.MachineDelivery;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.rmm.osupdate.DeviceOsPendingUpdate;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
@@ -9,7 +13,6 @@ import com.openframe.data.document.rmm.osupdate.OsUpdateOnDevice;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOnDeviceStatus;
 import com.openframe.data.document.rmm.osupdate.OsUpdateInstallRequestDevice;
 import com.openframe.data.document.rmm.osupdate.OsUpdateInstallRequestDeviceStatus;
-import com.openframe.data.document.rmm.osupdate.OsUpdateInstallRequestFailure;
 import com.openframe.data.document.rmm.osupdate.OsUpdateInstallResult;
 import com.openframe.data.document.rmm.osupdate.OsUpdateManageability;
 import com.openframe.data.document.rmm.osupdate.OsUpdateManageabilityState;
@@ -17,24 +20,29 @@ import com.openframe.data.document.rmm.osupdate.OsUpdateOperation;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateInstallRequestDeviceRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceRepository;
 import com.openframe.data.service.TenantIdProvider;
+import com.openframe.delivery.config.DeliveryProperties;
+import com.openframe.delivery.config.DeliveryProperties.Policy;
+import com.openframe.delivery.track.DeliveryTracker;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
-import org.mockito.InjectMocks;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.OptimisticLockingFailureException;
 
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.EnumSet;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -42,6 +50,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.within;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -58,9 +67,13 @@ class OsUpdateOnDeviceServiceTest {
     private static final String OTHER_IDENTIFIER = "kb-2";
     private static final String UNNAMED_IDENTIFIER = "kb-3";
     private static final String REQUEST_ID = "request-1";
+    private static final String OTHER_REQUEST_ID = "request-2";
+    private static final String OTHER_MACHINE_ID = "machine-2";
     private static final Long VERSION = 3L;
-    private static final Duration INSTALL_ANSWER_TIMEOUT = Duration.ofHours(3);
+    private static final Duration INSTALL_ANSWER_TIMEOUT = Duration.ofMinutes(90);
+    private static final long RECONNECT_WINDOW_SECONDS = 86_400L;
     private static final Instant INSTALLING_SINCE = Instant.parse("2026-11-20T08:00:00Z");
+    private static final Instant DELIVERY_FINISHED_AT = Instant.parse("2026-11-20T07:59:30Z");
     private static final Instant DISCOVERED_AT = Instant.parse("2026-11-18T07:02:11Z");
     private static final Instant EARLIER_INSTALL = Instant.parse("2026-11-19T02:10:00Z");
     private static final Instant LATER_INSTALL = Instant.parse("2026-11-20T02:10:00Z");
@@ -69,6 +82,8 @@ class OsUpdateOnDeviceServiceTest {
     private static final List<OsUpdateOnDevice> NOTHING_STORED = List.of();
     private static final List<OsUpdateOnDevice> NOTHING_REMOVED = List.of();
     private static final List<OsUpdateOnDevice> NOTHING_SAVED = List.of();
+    private static final List<String> MACHINE_IDS = List.of(MACHINE_ID);
+    private static final List<String> BOTH_MACHINE_IDS = List.of(MACHINE_ID, OTHER_MACHINE_ID);
     private static final Set<OsUpdateOnDeviceStatus> INSTALLABLE_STATUSES =
             EnumSet.of(OsUpdateOnDeviceStatus.NOT_INSTALLED, OsUpdateOnDeviceStatus.FAILED);
 
@@ -76,18 +91,25 @@ class OsUpdateOnDeviceServiceTest {
     @Mock private OsUpdateInstallRequestDeviceRepository osUpdateInstallRequestDeviceRepository;
     @Mock private DeviceOsUpdateHistoryService deviceOsUpdateHistoryService;
     @Mock private TenantIdProvider tenantIdProvider;
+    @Mock private DeliveryTracker deliveryTracker;
+    @Mock private DeliveryProperties deliveryProperties;
 
     @Captor private ArgumentCaptor<List<OsUpdateOnDevice>> osUpdateOnDevicesCaptor;
     @Captor private ArgumentCaptor<Instant> oldestWaitedCaptor;
 
-    @InjectMocks private OsUpdateOnDeviceService service;
+    private OsUpdateOnDeviceService service;
 
     private Machine machine;
     private DeviceOsState manageableState;
     private OsUpdateInstallRequestDevice sentCommand;
+    private OsUpdateInstallRequestDevice otherMachineCommand;
+    private OsUpdateInstallRequestDevice otherRequestCommand;
 
     @BeforeEach
     void setUp() {
+        service = new OsUpdateOnDeviceService(osUpdateOnDeviceRepository, osUpdateInstallRequestDeviceRepository,
+                deviceOsUpdateHistoryService, tenantIdProvider, deliveryTracker, deliveryProperties,
+                INSTALL_ANSWER_TIMEOUT);
         machine = new Machine();
         machine.setTenantId(TENANT_ID);
         machine.setMachineId(MACHINE_ID);
@@ -99,6 +121,22 @@ class OsUpdateOnDeviceServiceTest {
                 .requestId(REQUEST_ID)
                 .machineId(MACHINE_ID)
                 .identifiers(List.of(IDENTIFIER, OTHER_IDENTIFIER))
+                .status(OsUpdateInstallRequestDeviceStatus.SENT)
+                .build();
+        otherMachineCommand = OsUpdateInstallRequestDevice.builder()
+                .id("command-2")
+                .tenantId(TENANT_ID)
+                .requestId(REQUEST_ID)
+                .machineId(OTHER_MACHINE_ID)
+                .identifiers(List.of(IDENTIFIER))
+                .status(OsUpdateInstallRequestDeviceStatus.SENT)
+                .build();
+        otherRequestCommand = OsUpdateInstallRequestDevice.builder()
+                .id("command-3")
+                .tenantId(TENANT_ID)
+                .requestId(OTHER_REQUEST_ID)
+                .machineId(MACHINE_ID)
+                .identifiers(List.of(UNNAMED_IDENTIFIER))
                 .status(OsUpdateInstallRequestDeviceStatus.SENT)
                 .build();
     }
@@ -495,159 +533,302 @@ class OsUpdateOnDeviceServiceTest {
     }
 
     @Test
-    void replaceOsUpdateOnDevices_lostCommandAndTheReportShowsNoChange_reasonStaysAndTheRowIsNotWritten() {
+    void closeSentInstallCommands_deliveryDone_commandSavedAsAcceptedAndCounted() {
         // setup
-        OsUpdateOnDevice stored = row("id-1", OsUpdateOnDeviceStatus.NOT_INSTALLED, DISCOVERED_AT, null, null, null);
-        stored.setVersion(VERSION);
-        stored.setLastInstallRequestFailure(OsUpdateInstallRequestFailure.NOT_DELIVERED);
-        List<OsUpdateOnDevice> storedOsUpdateOnDevices = List.of(stored);
-        stubStored(storedOsUpdateOnDevices);
-        stubRetained(NO_HISTORY, NO_HISTORY);
-        DeviceOsPendingUpdate pendingUpdate = pending(null);
-        List<DeviceOsPendingUpdate> pendingUpdates = List.of(pendingUpdate);
+        MachineDelivery done = delivery(MACHINE_ID, DeliveryStatus.DONE, null);
+        stubSentCommands(sentCommand);
+        stubDeliveries(REQUEST_ID, MACHINE_IDS, done);
+        stubInstallable(MACHINE_ID, NOTHING_STORED);
 
         // execution
-        service.replaceOsUpdateOnDevices(machine, manageableState, pendingUpdates, NO_HISTORY);
-
-        // verifications
-        verify(osUpdateOnDeviceRepository).saveAll(NOTHING_SAVED);
-    }
-
-    @Test
-    void replaceOsUpdateOnDevices_lostCommandAndTheReportShowsALaterFailure_savedWithoutTheReason() {
-        // setup
-        OsUpdateOnDevice stored = row("id-1", OsUpdateOnDeviceStatus.NOT_INSTALLED, DISCOVERED_AT, null, null, null);
-        stored.setVersion(VERSION);
-        stored.setLastInstallRequestFailure(OsUpdateInstallRequestFailure.NO_ANSWER);
-        List<OsUpdateOnDevice> storedOsUpdateOnDevices = List.of(stored);
-        stubStored(storedOsUpdateOnDevices);
-        stubRetained(NO_HISTORY, NO_HISTORY);
-        OsUpdateOnDevice expected =
-                row("id-1", OsUpdateOnDeviceStatus.FAILED, DISCOVERED_AT, null, LATER_INSTALL, null);
-        expected.setVersion(VERSION);
-        DeviceOsPendingUpdate pendingUpdate = pending(LATER_INSTALL);
-        List<DeviceOsPendingUpdate> pendingUpdates = List.of(pendingUpdate);
-        List<OsUpdateOnDevice> expectedSaved = List.of(expected);
-
-        // execution
-        service.replaceOsUpdateOnDevices(machine, manageableState, pendingUpdates, NO_HISTORY);
-
-        // verifications
-        verify(osUpdateOnDeviceRepository).saveAll(expectedSaved);
-    }
-
-    @Test
-    void startInstall_commandOfTheDevice_commandSavedAsAccepted() {
-        // setup
-        stubSentCommand();
-        stubInstallable(NOTHING_STORED);
-
-        // execution
-        service.startInstall(REQUEST_ID, MACHINE_ID);
+        int closedCount = service.closeSentInstallCommands();
 
         // verifications
         verify(osUpdateInstallRequestDeviceRepository).save(sentCommand);
         assertThat(sentCommand.getStatus()).isEqualTo(OsUpdateInstallRequestDeviceStatus.ACCEPTED);
+        assertThat(closedCount).isEqualTo(1);
     }
 
     @Test
-    void startInstall_commandOfTheDevice_updatesItNamesThatStillWaitSavedAsInstallingByTheRequest() {
+    void closeSentInstallCommands_deliveryDone_updatesItNamesThatStillWaitInstallingSinceTheDeliveryFinished() {
         // setup
         OsUpdateOnDevice notInstalled = waitingRow(IDENTIFIER, OsUpdateOnDeviceStatus.NOT_INSTALLED);
-        notInstalled.setLastInstallRequestFailure(OsUpdateInstallRequestFailure.NOT_DELIVERED);
         OsUpdateOnDevice failed = waitingRow(OTHER_IDENTIFIER, OsUpdateOnDeviceStatus.FAILED);
         OsUpdateOnDevice unnamed = waitingRow(UNNAMED_IDENTIFIER, OsUpdateOnDeviceStatus.NOT_INSTALLED);
-        List<OsUpdateOnDevice> installableOsUpdateOnDevices = List.of(notInstalled, failed, unnamed);
-        stubSentCommand();
-        stubInstallable(installableOsUpdateOnDevices);
+        List<OsUpdateOnDevice> installable = List.of(notInstalled, failed, unnamed);
+        MachineDelivery done = delivery(MACHINE_ID, DeliveryStatus.DONE, null);
+        stubSentCommands(sentCommand);
+        stubDeliveries(REQUEST_ID, MACHINE_IDS, done);
+        stubInstallable(MACHINE_ID, installable);
 
         // execution
-        service.startInstall(REQUEST_ID, MACHINE_ID);
+        service.closeSentInstallCommands();
 
         // verifications
         verify(osUpdateOnDeviceRepository).saveAll(osUpdateOnDevicesCaptor.capture());
         assertThat(osUpdateOnDevicesCaptor.getValue())
                 .extracting(OsUpdateOnDevice::getIdentifier, OsUpdateOnDevice::getStatus,
-                        OsUpdateOnDevice::getInstallRequestId, OsUpdateOnDevice::getLastInstallRequestFailure)
+                        OsUpdateOnDevice::getInstallRequestId, OsUpdateOnDevice::getInstallingSince)
                 .containsExactly(
-                        tuple(IDENTIFIER, OsUpdateOnDeviceStatus.INSTALLING, REQUEST_ID, null),
-                        tuple(OTHER_IDENTIFIER, OsUpdateOnDeviceStatus.INSTALLING, REQUEST_ID, null));
-        assertThat(osUpdateOnDevicesCaptor.getValue())
-                .extracting(OsUpdateOnDevice::getInstallingSince)
-                .doesNotContainNull();
+                        tuple(IDENTIFIER, OsUpdateOnDeviceStatus.INSTALLING, REQUEST_ID, DELIVERY_FINISHED_AT),
+                        tuple(OTHER_IDENTIFIER, OsUpdateOnDeviceStatus.INSTALLING, REQUEST_ID, DELIVERY_FINISHED_AT));
     }
 
     @Test
-    void startInstall_noSuchCommand_nothingSaved() {
+    void closeSentInstallCommands_updateFailedAfterTheDeliveryFinished_itStaysFailed() {
         // setup
-        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
-        when(osUpdateInstallRequestDeviceRepository.findByTenantIdAndRequestIdAndMachineId(
-                TENANT_ID, REQUEST_ID, MACHINE_ID)).thenReturn(Optional.empty());
+        Instant failedBeforeTheCommand = DELIVERY_FINISHED_AT.minusSeconds(3600);
+        Instant failedAfterTheCommand = DELIVERY_FINISHED_AT.plusSeconds(20);
+        OsUpdateOnDevice failedEarlier = waitingRow(IDENTIFIER, OsUpdateOnDeviceStatus.FAILED);
+        failedEarlier.setLastInstallFailedAt(failedBeforeTheCommand);
+        OsUpdateOnDevice failedByTheCommand = waitingRow(OTHER_IDENTIFIER, OsUpdateOnDeviceStatus.FAILED);
+        failedByTheCommand.setLastInstallFailedAt(failedAfterTheCommand);
+        List<OsUpdateOnDevice> installable = List.of(failedEarlier, failedByTheCommand);
+        MachineDelivery done = delivery(MACHINE_ID, DeliveryStatus.DONE, null);
+        stubSentCommands(sentCommand);
+        stubDeliveries(REQUEST_ID, MACHINE_IDS, done);
+        stubInstallable(MACHINE_ID, installable);
 
         // execution
-        service.startInstall(REQUEST_ID, MACHINE_ID);
+        service.closeSentInstallCommands();
 
         // verifications
-        verify(osUpdateInstallRequestDeviceRepository, never()).save(sentCommand);
-        verifyNoInteractions(osUpdateOnDeviceRepository);
+        verify(osUpdateOnDeviceRepository).saveAll(osUpdateOnDevicesCaptor.capture());
+        assertThat(osUpdateOnDevicesCaptor.getValue())
+                .extracting(OsUpdateOnDevice::getIdentifier, OsUpdateOnDevice::getStatus)
+                .containsExactly(tuple(IDENTIFIER, OsUpdateOnDeviceStatus.INSTALLING));
+        assertThat(failedByTheCommand.getStatus()).isEqualTo(OsUpdateOnDeviceStatus.FAILED);
+        assertThat(sentCommand.getStatus()).isEqualTo(OsUpdateInstallRequestDeviceStatus.ACCEPTED);
     }
 
     @Test
-    void failUndelivered_commandOfTheDevice_commandSavedAsNotDelivered() {
+    void closeSentInstallCommands_deliveryDoneWithoutTheMomentItFinished_updatesInstallingSinceNow() {
         // setup
-        stubSentCommand();
-        stubInstallable(NOTHING_STORED);
+        Instant now = Instant.now();
+        OsUpdateOnDevice notInstalled = waitingRow(IDENTIFIER, OsUpdateOnDeviceStatus.NOT_INSTALLED);
+        List<OsUpdateOnDevice> installable = List.of(notInstalled);
+        MachineDelivery done = delivery(MACHINE_ID, DeliveryStatus.DONE, null);
+        done.setFinishedAt(null);
+        stubSentCommands(sentCommand);
+        stubDeliveries(REQUEST_ID, MACHINE_IDS, done);
+        stubInstallable(MACHINE_ID, installable);
 
         // execution
-        service.failUndelivered(REQUEST_ID, MACHINE_ID);
+        service.closeSentInstallCommands();
+
+        // verifications
+        verify(osUpdateOnDeviceRepository).saveAll(osUpdateOnDevicesCaptor.capture());
+        assertThat(osUpdateOnDevicesCaptor.getValue())
+                .singleElement()
+                .extracting(OsUpdateOnDevice::getInstallingSince, InstanceOfAssertFactories.INSTANT)
+                .isCloseTo(now, within(1, ChronoUnit.MINUTES));
+    }
+
+    @Test
+    void closeSentInstallCommands_deliveryDone_updatesSavedBeforeTheCommand() {
+        // setup
+        OsUpdateOnDevice notInstalled = waitingRow(IDENTIFIER, OsUpdateOnDeviceStatus.NOT_INSTALLED);
+        List<OsUpdateOnDevice> installable = List.of(notInstalled);
+        MachineDelivery done = delivery(MACHINE_ID, DeliveryStatus.DONE, null);
+        stubSentCommands(sentCommand);
+        stubDeliveries(REQUEST_ID, MACHINE_IDS, done);
+        stubInstallable(MACHINE_ID, installable);
+        InOrder saves = inOrder(osUpdateOnDeviceRepository, osUpdateInstallRequestDeviceRepository);
+
+        // execution
+        service.closeSentInstallCommands();
+
+        // verifications
+        saves.verify(osUpdateOnDeviceRepository).saveAll(installable);
+        saves.verify(osUpdateInstallRequestDeviceRepository).save(sentCommand);
+    }
+
+    @Test
+    void closeSentInstallCommands_deviceRefusedTheCommand_commandSavedAsRejectedAndItsUpdatesUntouched() {
+        // setup
+        MachineDelivery refused = delivery(MACHINE_ID, DeliveryStatus.FAILED, DeliveryFailure.AGENT_ERROR);
+        stubSentCommands(sentCommand);
+        stubDeliveries(REQUEST_ID, MACHINE_IDS, refused);
+
+        // execution
+        int closedCount = service.closeSentInstallCommands();
 
         // verifications
         verify(osUpdateInstallRequestDeviceRepository).save(sentCommand);
-        assertThat(sentCommand.getStatus()).isEqualTo(OsUpdateInstallRequestDeviceStatus.NOT_DELIVERED);
+        verifyNoInteractions(osUpdateOnDeviceRepository);
+        assertThat(sentCommand.getStatus()).isEqualTo(OsUpdateInstallRequestDeviceStatus.REJECTED);
+        assertThat(closedCount).isEqualTo(1);
     }
 
-    @Test
-    void failUndelivered_commandOfTheDevice_updatesItNamesThatStillWaitKeepTheirStatusAndGetTheReason() {
+    @ParameterizedTest
+    @NullSource
+    @EnumSource(value = DeliveryFailure.class, mode = EnumSource.Mode.EXCLUDE, names = "AGENT_ERROR")
+    void closeSentInstallCommands_deliveryFailedBeforeTheDevice_commandSavedAsNotDeliveredAndItsUpdatesUntouched(
+            DeliveryFailure failure) {
         // setup
-        OsUpdateOnDevice notInstalled = waitingRow(IDENTIFIER, OsUpdateOnDeviceStatus.NOT_INSTALLED);
-        OsUpdateOnDevice failed = waitingRow(OTHER_IDENTIFIER, OsUpdateOnDeviceStatus.FAILED);
-        OsUpdateOnDevice unnamed = waitingRow(UNNAMED_IDENTIFIER, OsUpdateOnDeviceStatus.NOT_INSTALLED);
-        List<OsUpdateOnDevice> installableOsUpdateOnDevices = List.of(notInstalled, failed, unnamed);
-        stubSentCommand();
-        stubInstallable(installableOsUpdateOnDevices);
+        MachineDelivery failed = delivery(MACHINE_ID, DeliveryStatus.FAILED, failure);
+        stubSentCommands(sentCommand);
+        stubDeliveries(REQUEST_ID, MACHINE_IDS, failed);
 
         // execution
-        service.failUndelivered(REQUEST_ID, MACHINE_ID);
+        int closedCount = service.closeSentInstallCommands();
 
         // verifications
-        verify(osUpdateOnDeviceRepository).saveAll(osUpdateOnDevicesCaptor.capture());
-        assertThat(osUpdateOnDevicesCaptor.getValue())
-                .extracting(OsUpdateOnDevice::getIdentifier, OsUpdateOnDevice::getStatus,
-                        OsUpdateOnDevice::getInstallRequestId, OsUpdateOnDevice::getLastInstallRequestFailure)
-                .containsExactly(
-                        tuple(IDENTIFIER, OsUpdateOnDeviceStatus.NOT_INSTALLED, null,
-                                OsUpdateInstallRequestFailure.NOT_DELIVERED),
-                        tuple(OTHER_IDENTIFIER, OsUpdateOnDeviceStatus.FAILED, null,
-                                OsUpdateInstallRequestFailure.NOT_DELIVERED));
+        verify(osUpdateInstallRequestDeviceRepository).save(sentCommand);
+        verifyNoInteractions(osUpdateOnDeviceRepository);
+        assertThat(sentCommand.getStatus()).isEqualTo(OsUpdateInstallRequestDeviceStatus.NOT_DELIVERED);
+        assertThat(closedCount).isEqualTo(1);
     }
 
     @Test
-    void failUndelivered_noSuchCommand_nothingSaved() {
+    void closeSentInstallCommands_deliveryCancelled_commandSavedAsNotDeliveredAndItsUpdatesUntouched() {
         // setup
-        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
-        when(osUpdateInstallRequestDeviceRepository.findByTenantIdAndRequestIdAndMachineId(
-                TENANT_ID, REQUEST_ID, MACHINE_ID)).thenReturn(Optional.empty());
+        MachineDelivery cancelled = delivery(MACHINE_ID, DeliveryStatus.CANCELLED, null);
+        stubSentCommands(sentCommand);
+        stubDeliveries(REQUEST_ID, MACHINE_IDS, cancelled);
 
         // execution
-        service.failUndelivered(REQUEST_ID, MACHINE_ID);
+        int closedCount = service.closeSentInstallCommands();
+
+        // verifications
+        verify(osUpdateInstallRequestDeviceRepository).save(sentCommand);
+        verifyNoInteractions(osUpdateOnDeviceRepository);
+        assertThat(sentCommand.getStatus()).isEqualTo(OsUpdateInstallRequestDeviceStatus.NOT_DELIVERED);
+        assertThat(closedCount).isEqualTo(1);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = DeliveryStatus.class, names = {"PENDING", "ACKED"})
+    void closeSentInstallCommands_deliveryStillOnItsWay_nothingSaved(DeliveryStatus deliveryStatus) {
+        // setup
+        MachineDelivery open = delivery(MACHINE_ID, deliveryStatus, null);
+        stubSentCommands(sentCommand);
+        stubDeliveries(REQUEST_ID, MACHINE_IDS, open);
+
+        // execution
+        int closedCount = service.closeSentInstallCommands();
 
         // verifications
         verify(osUpdateInstallRequestDeviceRepository, never()).save(sentCommand);
         verifyNoInteractions(osUpdateOnDeviceRepository);
+        assertThat(sentCommand.getStatus()).isEqualTo(OsUpdateInstallRequestDeviceStatus.SENT);
+        assertThat(closedCount).isZero();
     }
 
     @Test
-    void closeUnansweredInstalls_installsWithoutAnAnswer_eachBackToItsStatusBeforeTheCommandWithTheReason() {
+    void closeSentInstallCommands_noDeliveryRowWithinTheReconnectWindow_nothingSaved() {
+        // setup
+        Instant sentAnHourAgo = Instant.now().minus(1, ChronoUnit.HOURS);
+        sentCommand.setCreatedAt(sentAnHourAgo);
+        stubSentCommands(sentCommand);
+        stubDeliveries(REQUEST_ID, MACHINE_IDS);
+        stubReconnectWindow();
+
+        // execution
+        int closedCount = service.closeSentInstallCommands();
+
+        // verifications
+        verify(osUpdateInstallRequestDeviceRepository, never()).save(sentCommand);
+        verifyNoInteractions(osUpdateOnDeviceRepository);
+        assertThat(sentCommand.getStatus()).isEqualTo(OsUpdateInstallRequestDeviceStatus.SENT);
+        assertThat(closedCount).isZero();
+    }
+
+    @Test
+    void closeSentInstallCommands_noDeliveryRowAfterTheReconnectWindow_commandSavedAsNotDelivered() {
+        // setup
+        Instant sentTwoDaysAgo = Instant.now().minus(2, ChronoUnit.DAYS);
+        sentCommand.setCreatedAt(sentTwoDaysAgo);
+        stubSentCommands(sentCommand);
+        stubDeliveries(REQUEST_ID, MACHINE_IDS);
+        stubReconnectWindow();
+
+        // execution
+        int closedCount = service.closeSentInstallCommands();
+
+        // verifications
+        verify(osUpdateInstallRequestDeviceRepository).save(sentCommand);
+        verifyNoInteractions(osUpdateOnDeviceRepository);
+        assertThat(sentCommand.getStatus()).isEqualTo(OsUpdateInstallRequestDeviceStatus.NOT_DELIVERED);
+        assertThat(closedCount).isEqualTo(1);
+    }
+
+    @Test
+    void closeSentInstallCommands_commandsOfTwoRequests_deliveriesOfEachRequestReadOnce() {
+        // setup
+        MachineDelivery pending = delivery(MACHINE_ID, DeliveryStatus.PENDING, null);
+        MachineDelivery otherMachinePending = delivery(OTHER_MACHINE_ID, DeliveryStatus.PENDING, null);
+        stubSentCommands(sentCommand, otherMachineCommand, otherRequestCommand);
+        stubDeliveries(REQUEST_ID, BOTH_MACHINE_IDS, pending, otherMachinePending);
+        stubDeliveries(OTHER_REQUEST_ID, MACHINE_IDS, pending);
+
+        // execution
+        service.closeSentInstallCommands();
+
+        // verifications
+        verify(deliveryTracker).findAll(DeliveryType.OS_UPDATE_INSTALL, REQUEST_ID, BOTH_MACHINE_IDS);
+        verify(deliveryTracker).findAll(DeliveryType.OS_UPDATE_INSTALL, OTHER_REQUEST_ID, MACHINE_IDS);
+    }
+
+    @Test
+    void closeSentInstallCommands_noSentCommands_engineNotAskedAndNothingSaved() {
+        // setup
+        stubSentCommands();
+
+        // execution
+        int closedCount = service.closeSentInstallCommands();
+
+        // verifications
+        verifyNoInteractions(deliveryTracker, osUpdateOnDeviceRepository);
+        assertThat(closedCount).isZero();
+    }
+
+    @Test
+    void closeSentInstallCommands_updatesLostToAReportOfTheDevice_commandStaysSentAndTheNextOneIsClosed() {
+        // setup
+        OsUpdateOnDevice notInstalled = waitingRow(IDENTIFIER, OsUpdateOnDeviceStatus.NOT_INSTALLED);
+        List<OsUpdateOnDevice> installable = List.of(notInstalled);
+        MachineDelivery done = delivery(MACHINE_ID, DeliveryStatus.DONE, null);
+        MachineDelivery otherMachineDone = delivery(OTHER_MACHINE_ID, DeliveryStatus.DONE, null);
+        stubSentCommands(sentCommand, otherMachineCommand);
+        stubDeliveries(REQUEST_ID, BOTH_MACHINE_IDS, done, otherMachineDone);
+        stubInstallable(MACHINE_ID, installable);
+        stubInstallable(OTHER_MACHINE_ID, NOTHING_STORED);
+        when(osUpdateOnDeviceRepository.saveAll(installable))
+                .thenThrow(new OptimisticLockingFailureException("the report won the row"));
+
+        // execution
+        int closedCount = service.closeSentInstallCommands();
+
+        // verifications
+        verify(osUpdateInstallRequestDeviceRepository, never()).save(sentCommand);
+        verify(osUpdateInstallRequestDeviceRepository).save(otherMachineCommand);
+        assertThat(sentCommand.getStatus()).isEqualTo(OsUpdateInstallRequestDeviceStatus.SENT);
+        assertThat(otherMachineCommand.getStatus()).isEqualTo(OsUpdateInstallRequestDeviceStatus.ACCEPTED);
+        assertThat(closedCount).isEqualTo(1);
+    }
+
+    @Test
+    void closeSentInstallCommands_savingOneCommandThrows_notCountedAndTheNextOneIsClosed() {
+        // setup
+        MachineDelivery cancelled = delivery(MACHINE_ID, DeliveryStatus.CANCELLED, null);
+        MachineDelivery otherMachineCancelled = delivery(OTHER_MACHINE_ID, DeliveryStatus.CANCELLED, null);
+        stubSentCommands(sentCommand, otherMachineCommand);
+        stubDeliveries(REQUEST_ID, BOTH_MACHINE_IDS, cancelled, otherMachineCancelled);
+        when(osUpdateInstallRequestDeviceRepository.save(sentCommand))
+                .thenThrow(new IllegalStateException("mongo away"));
+
+        // execution
+        int closedCount = service.closeSentInstallCommands();
+
+        // verifications
+        verify(osUpdateInstallRequestDeviceRepository).save(otherMachineCommand);
+        assertThat(otherMachineCommand.getStatus()).isEqualTo(OsUpdateInstallRequestDeviceStatus.NOT_DELIVERED);
+        assertThat(closedCount).isEqualTo(1);
+    }
+
+    @Test
+    void closeUnansweredInstalls_installsWithoutAnAnswer_eachBackToItsStatusBeforeTheCommand() {
         // setup
         OsUpdateOnDevice neverFailed = installingRow(null, null);
         OsUpdateOnDevice failedBefore = installingRow(EARLIER_INSTALL, ERROR_CODE);
@@ -665,20 +846,17 @@ class OsUpdateOnDeviceServiceTest {
         verify(osUpdateOnDeviceRepository).saveAll(osUpdateOnDevicesCaptor.capture());
         assertThat(osUpdateOnDevicesCaptor.getValue())
                 .extracting(OsUpdateOnDevice::getIdentifier, OsUpdateOnDevice::getStatus,
-                        OsUpdateOnDevice::getInstallRequestId, OsUpdateOnDevice::getInstallingSince,
-                        OsUpdateOnDevice::getLastInstallRequestFailure)
+                        OsUpdateOnDevice::getInstallRequestId, OsUpdateOnDevice::getInstallingSince)
                 .containsExactly(
-                        tuple(IDENTIFIER, OsUpdateOnDeviceStatus.NOT_INSTALLED, null, null,
-                                OsUpdateInstallRequestFailure.NO_ANSWER),
-                        tuple(OTHER_IDENTIFIER, OsUpdateOnDeviceStatus.FAILED, null, null,
-                                OsUpdateInstallRequestFailure.NO_ANSWER));
+                        tuple(IDENTIFIER, OsUpdateOnDeviceStatus.NOT_INSTALLED, null, null),
+                        tuple(OTHER_IDENTIFIER, OsUpdateOnDeviceStatus.FAILED, null, null));
         assertThat(closedCount).isEqualTo(2);
     }
 
     @Test
-    void closeUnansweredInstalls_noInstallWaitsLongerThanThreeHours_noneClosed() {
+    void closeUnansweredInstalls_noInstallWaitsLongerThanTheAnswerTimeout_noneClosed() {
         // setup
-        Instant threeHoursAgo = Instant.now().minus(INSTALL_ANSWER_TIMEOUT);
+        Instant answerTimeoutAgo = Instant.now().minus(INSTALL_ANSWER_TIMEOUT);
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
         when(osUpdateOnDeviceRepository.findByTenantIdAndStatusAndInstallingSinceBefore(
                 eq(TENANT_ID), eq(OsUpdateOnDeviceStatus.INSTALLING), any(Instant.class)))
@@ -690,20 +868,32 @@ class OsUpdateOnDeviceServiceTest {
         // verifications
         verify(osUpdateOnDeviceRepository).findByTenantIdAndStatusAndInstallingSinceBefore(
                 eq(TENANT_ID), eq(OsUpdateOnDeviceStatus.INSTALLING), oldestWaitedCaptor.capture());
-        assertThat(oldestWaitedCaptor.getValue()).isCloseTo(threeHoursAgo, within(1, ChronoUnit.MINUTES));
+        assertThat(oldestWaitedCaptor.getValue()).isCloseTo(answerTimeoutAgo, within(1, ChronoUnit.MINUTES));
         assertThat(closedCount).isZero();
     }
 
-    private void stubSentCommand() {
+    private void stubSentCommands(OsUpdateInstallRequestDevice... sentCommands) {
+        List<OsUpdateInstallRequestDevice> sentCommandsOfTenant = List.of(sentCommands);
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
-        when(osUpdateInstallRequestDeviceRepository.findByTenantIdAndRequestIdAndMachineId(
-                TENANT_ID, REQUEST_ID, MACHINE_ID)).thenReturn(Optional.of(sentCommand));
-        when(osUpdateInstallRequestDeviceRepository.save(sentCommand)).thenReturn(sentCommand);
+        when(osUpdateInstallRequestDeviceRepository.findByTenantIdAndStatus(
+                TENANT_ID, OsUpdateInstallRequestDeviceStatus.SENT)).thenReturn(sentCommandsOfTenant);
     }
 
-    private void stubInstallable(List<OsUpdateOnDevice> installable) {
+    private void stubDeliveries(String requestId, List<String> machineIds, MachineDelivery... deliveries) {
+        List<MachineDelivery> deliveriesOfRequest = List.of(deliveries);
+        when(deliveryTracker.findAll(DeliveryType.OS_UPDATE_INSTALL, requestId, machineIds))
+                .thenReturn(deliveriesOfRequest);
+    }
+
+    private void stubReconnectWindow() {
+        Policy osUpdateInstallPolicy = new Policy();
+        osUpdateInstallPolicy.setReconnectWindowSeconds(RECONNECT_WINDOW_SECONDS);
+        when(deliveryProperties.resolve(DeliveryType.OS_UPDATE_INSTALL)).thenReturn(osUpdateInstallPolicy);
+    }
+
+    private void stubInstallable(String machineId, List<OsUpdateOnDevice> installable) {
         when(osUpdateOnDeviceRepository.findByTenantIdAndMachineIdAndStatusIn(
-                TENANT_ID, MACHINE_ID, INSTALLABLE_STATUSES)).thenReturn(installable);
+                TENANT_ID, machineId, INSTALLABLE_STATUSES)).thenReturn(installable);
     }
 
     private void stubStored(List<OsUpdateOnDevice> stored) {
@@ -754,6 +944,18 @@ class OsUpdateOnDeviceServiceTest {
         installing.setInstallRequestId(REQUEST_ID);
         installing.setInstallingSince(INSTALLING_SINCE);
         return installing;
+    }
+
+    private static MachineDelivery delivery(String machineId, DeliveryStatus status, DeliveryFailure failure) {
+        return MachineDelivery.builder()
+                .type(DeliveryType.OS_UPDATE_INSTALL)
+                .targetId(REQUEST_ID)
+                .machineId(machineId)
+                .tenantId(TENANT_ID)
+                .status(status)
+                .failure(failure)
+                .finishedAt(DELIVERY_FINISHED_AT)
+                .build();
     }
 
     private static OsUpdateOnDevice waitingRow(String identifier, OsUpdateOnDeviceStatus status) {

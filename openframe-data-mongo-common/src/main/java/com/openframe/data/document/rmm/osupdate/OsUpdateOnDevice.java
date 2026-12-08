@@ -84,9 +84,6 @@ public class OsUpdateOnDevice implements TenantScoped, Persistable<String> {
     // The moment we learned the device wrote that command down. Null = status is not INSTALLING.
     private Instant installingSince;
 
-    // Null = no install command for the update was lost since the device last reported a change of it.
-    private OsUpdateInstallRequestFailure lastInstallRequestFailure;
-
     // WARNING: a row stored before the version field has none: without this it would be inserted again.
     @Override
     @Transient

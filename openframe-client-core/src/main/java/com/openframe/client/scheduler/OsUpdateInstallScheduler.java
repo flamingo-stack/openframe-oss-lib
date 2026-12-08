@@ -12,16 +12,32 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(name = "openframe.rmm.os-update.enabled", havingValue = "true")
 @RequiredArgsConstructor
 @Slf4j
-public class OsUpdateInstallAnswerScheduler {
+public class OsUpdateInstallScheduler {
 
     private final OsUpdateOnDeviceService osUpdateOnDeviceService;
 
-    @Scheduled(fixedDelayString = "${openframe.rmm.os-update.install.answer-sweep.interval:PT5M}",
-            initialDelayString = "${openframe.rmm.os-update.install.answer-sweep.initial-delay:PT2M}")
-    @SchedulerLock(name = "osUpdateInstallAnswerSweep",
-            lockAtMostFor = "${openframe.rmm.os-update.install.answer-sweep.lock-at-most-for:15m}",
-            lockAtLeastFor = "${openframe.rmm.os-update.install.answer-sweep.lock-at-least-for:1m}")
+    @Scheduled(fixedDelayString = "${openframe.rmm.os-update.install.sweep.interval:PT1M}",
+            initialDelayString = "${openframe.rmm.os-update.install.sweep.initial-delay:PT1M}")
+    @SchedulerLock(name = "osUpdateInstallSweep",
+            lockAtMostFor = "${openframe.rmm.os-update.install.sweep.lock-at-most-for:5m}",
+            lockAtLeastFor = "${openframe.rmm.os-update.install.sweep.lock-at-least-for:30s}")
     public void run() {
+        closeSentInstallCommands();
+        closeUnansweredInstalls();
+    }
+
+    private void closeSentInstallCommands() {
+        try {
+            int closedCount = osUpdateOnDeviceService.closeSentInstallCommands();
+            if (closedCount > 0) {
+                log.info("Closed {} OS update install commands by their delivery", closedCount);
+            }
+        } catch (Exception e) {
+            log.error("OS update install command sweep failed", e);
+        }
+    }
+
+    private void closeUnansweredInstalls() {
         try {
             int closedCount = osUpdateOnDeviceService.closeUnansweredInstalls();
             if (closedCount > 0) {

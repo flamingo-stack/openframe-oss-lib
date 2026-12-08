@@ -197,8 +197,8 @@ public class OsUpdateInstallService {
         return deliveryRouter.dispatch(osUpdateInstallDeliverySeed);
     }
 
-    // WARNING: no delivery event ever comes for a command that did not leave (no route carried it, or the send
-    // broke): left SENT it would read as still on its way to the device.
+    // WARNING: the engine has no row of a command that did not leave (no route carried it, or the send broke):
+    // left SENT it would read as still on its way to the device.
     private void closeNotCarried(String requestId, List<OsUpdateInstallRequestDevice> notCarriedDevices) {
         if (notCarriedDevices.isEmpty()) {
             return;
