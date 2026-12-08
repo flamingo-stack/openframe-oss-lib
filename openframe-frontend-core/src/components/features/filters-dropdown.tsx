@@ -5,14 +5,10 @@ import { cloneElement, isValidElement, useEffect, useId, useRef, useState } from
 import { createPortal } from 'react-dom';
 import { useIsomorphicLayoutEffect } from '../../hooks/ui/use-isomorphic-layout-effect';
 import { cn } from '../../utils/cn';
-import { SearchIcon } from '../icons-v2-generated/interface/search-icon';
-import { CheckboxCheckmarkIcon } from '../icons-v2-generated/signs-and-symbols/checkbox-checkmark-icon';
-import { TextLineSkeleton, UnifiedSkeleton } from '../loading/unified-skeleton';
 import { Button } from '../ui';
-import { matchesFilterSearch, searchFilterOptions } from '../ui/filter-option-search';
-import { Input } from '../ui/input';
-import { LoadingItems, LoadingStatus } from '../ui/loading-scope';
 import { useCollisionBoundary, usePortalContainer } from '../ui/portal-container';
+import { useFilterQueries, useOpenChangeCallback } from '../ui/use-filter-open-state';
+import { FilterSectionList } from './filter-section-list';
 
 // Types for filter configuration
 export interface FilterOption {
@@ -127,33 +123,6 @@ function closeDetached(panel: HTMLElement, trigger: HTMLElement | null, close: (
   if (panel.contains(document.activeElement)) focusTriggerIn(trigger);
   close();
 }
-
-// Custom checkbox component
-const FilterCheckbox: FC<{
-  checked: boolean;
-  disabled?: boolean;
-  className?: string;
-}> = ({ checked, disabled = false, className }) => {
-  return (
-    <div
-      role="checkbox"
-      aria-checked={checked}
-      className={cn(
-        'relative h-6 w-6 shrink-0 rounded-[6px] transition-all duration-150',
-        checked ? 'bg-ods-accent' : 'bg-ods-bg-surface',
-        !checked && 'border-2 border-ods-border',
-        disabled && 'opacity-50',
-        className,
-      )}
-    >
-      {checked && (
-        <div className="absolute inset-0 flex items-center justify-center text-ods-text-on-accent">
-          <CheckboxCheckmarkIcon size={10} />
-        </div>
-      )}
-    </div>
-  );
-};
 
 /** A floating panel's distance from its trigger and from the edges of the room it has, in px. */
 const FLOATING_GAP = 8;
@@ -348,41 +317,8 @@ function floatingHorizontalRoom(
 // class on the dropdown panel below.
 const ANIMATION_MS = 200;
 
-/** Loading rows a section draws while its options are read: a typical three (the real count is the data's). */
-const FILTER_SKELETON_OPTIONS = 3;
-
-/** No query typed in any section: one object, so a closed panel holds no new one. */
-const NO_QUERIES: Record<string, string> = Object.freeze({});
-
 /** What the panel focuses when it opens while a section is still loading or has nothing: the panel itself. */
 const NOTHING_TO_PICK = '[data-filter-panel="loading"], [data-filter-panel="empty"]';
-
-/** A section's options while they are read: the option rows' own box, a bar for each part, and one polite status. */
-function FilterOptionsLoading() {
-  return (
-    <>
-      <LoadingStatus label="Loading options" />
-      <div
-        data-filter-panel="loading"
-        aria-hidden
-        className="divide-y divide-ods-border overflow-hidden rounded-md border border-ods-border bg-ods-bg"
-      >
-        <LoadingItems count={FILTER_SKELETON_OPTIONS}>
-          {() => (
-            <div
-              data-loading-item
-              className="flex w-full items-center gap-[var(--spacing-system-s)] px-[var(--spacing-system-m)] py-[var(--spacing-system-s)]"
-            >
-              <UnifiedSkeleton className="h-6 w-6 shrink-0 rounded-[6px]" />
-              <TextLineSkeleton type="h4" className="min-w-0 flex-1" />
-              <TextLineSkeleton type="h6" className="w-8 shrink-0" />
-            </div>
-          )}
-        </LoadingItems>
-      </div>
-    </>
-  );
-}
 
 export const FiltersDropdown: FC<FiltersDropdownProps> = ({
   triggerElement,
@@ -460,28 +396,10 @@ export const FiltersDropdown: FC<FiltersDropdownProps> = ({
     return () => clearTimeout(t);
   }, [isOpen]);
 
-  // The search fields' queries, by section id. Each opening starts with the full lists: the query is dropped on the
-  // opening edge rather than on closing, so a panel fading out keeps the list it was closed on.
-  const [queries, setQueries] = useState<Record<string, string>>(NO_QUERIES);
-  const [queriesOpen, setQueriesOpen] = useState(isOpen);
-  if (queriesOpen !== isOpen) {
-    setQueriesOpen(isOpen);
-    if (isOpen && queries !== NO_QUERIES) setQueries(NO_QUERIES);
-  }
-
-  // `onOpenChange`, once per change. In a layout effect: a host that starts reading options on `true` renders again
-  // before the opened panel is painted, so its first frame already has the loading rows. The latest callback is read
-  // through a ref, so a host passing a new function every render is still told once.
-  const onOpenChangeRef = useRef(onOpenChange);
-  useIsomorphicLayoutEffect(() => {
-    onOpenChangeRef.current = onOpenChange;
-  });
-  // Closing, and unmounting while open (the header that held it went away), tell the host it closed.
-  useIsomorphicLayoutEffect(() => {
-    if (!isOpen) return undefined;
-    onOpenChangeRef.current?.(true);
-    return () => onOpenChangeRef.current?.(false);
-  }, [isOpen]);
+  // The search fields' queries, by section id: each opening starts with the full lists (see `useFilterQueries`).
+  const { queries, setQuery } = useFilterQueries(isOpen);
+  // `onOpenChange`, once per change, before the opened panel is painted (see `useOpenChangeCallback`).
+  useOpenChangeCallback(isOpen, onOpenChange);
 
   // Opened, by the keyboard or the mouse: focus goes to the search field when the panel has one, else to the first
   // option, so the panel is used from where it opened. A floating panel sits in a portal at the end of the page, where
@@ -767,58 +685,9 @@ export const FiltersDropdown: FC<FiltersDropdownProps> = ({
     return () => document.removeEventListener('keydown', handleEscape);
   }, [isOpen]);
 
-  const handleToggleOption = (sectionId: string, optionId: string, sectionType: string) => {
-    setSelectedFilters(prev => {
-      const current = prev[sectionId] || [];
-
-      if (sectionType === 'radio') {
-        return {
-          ...prev,
-          [sectionId]: [optionId],
-        };
-      } else {
-        if (current.includes(optionId)) {
-          return {
-            ...prev,
-            [sectionId]: current.filter(id => id !== optionId),
-          };
-        } else {
-          return {
-            ...prev,
-            [sectionId]: [...current, optionId],
-          };
-        }
-      }
-    });
-  };
-
-  const handleSelectAll = (sectionId: string, section: FilterSection) => {
-    const allOptionIds = section.options.map(opt => opt.id);
-    const currentSelection = selectedFilters[sectionId] || [];
-    const isAllSelected = allOptionIds.every(id => currentSelection.includes(id));
-
-    setSelectedFilters(prev => ({
-      ...prev,
-      [sectionId]: isAllSelected ? [] : allOptionIds,
-    }));
-  };
-
-  /**
-   * Select All in a searched section: it picks, or unpicks, the options the search shows, and leaves the other picks
-   * alone (they are out of sight, so they are not what the person pointed at).
-   */
-  const handleSelectShown = (sectionId: string, shown: FilterOption[]) => {
-    const shownIds = shown.map(opt => opt.id);
-    setSelectedFilters(prev => {
-      const current = prev[sectionId] || [];
-      const isAllSelected = shownIds.every(id => current.includes(id));
-      return {
-        ...prev,
-        [sectionId]: isAllSelected
-          ? current.filter(id => !shownIds.includes(id))
-          : [...current, ...shownIds.filter(id => !current.includes(id))],
-      };
-    });
+  /** A section's picks change (an option, Select All): `change` makes the next ones from the latest. */
+  const handlePick = (sectionId: string, change: (current: string[]) => string[]) => {
+    setSelectedFilters(prev => ({ ...prev, [sectionId]: change(prev[sectionId] || []) }));
   };
 
   const handleReset = () => {
@@ -940,137 +809,13 @@ export const FiltersDropdown: FC<FiltersDropdownProps> = ({
               className="flex flex-col overflow-hidden rounded-md border border-ods-border bg-ods-bg p-4 shadow-xl"
             >
               <div data-filter-panel="list" className="max-h-[250px] min-h-0 flex-1 overflow-y-auto">
-                {sections.map((section, sectionIndex) => {
-                  const sectionSelection = selectedFilters[section.id] || [];
-                  const query = section.search ? (queries[section.id] ?? '') : '';
-                  // A searched section shows the options its query finds and every ticked one.
-                  const shown = section.search
-                    ? searchFilterOptions(section.options, query, sectionSelection)
-                    : section.options;
-                  const loading = section.loading === true;
-                  // A query that finds nothing is said, under the ticked options it keeps.
-                  const noMatch =
-                    query.trim() !== '' && !section.options.some(option => matchesFilterSearch(option.label, query));
-                  // A list read on opening that came back with nothing.
-                  const noOptions = !loading && section.loadOnOpen === true && section.options.length === 0;
-                  const allSelected = shown.every(opt => sectionSelection.includes(opt.id));
-                  // Select All picks what is on screen: nothing while the list loads or the search shows none.
-                  const canSelectAll =
-                    section.allowSelectAll === true &&
-                    section.type === 'checkbox' &&
-                    !loading &&
-                    !(shown.length === 0 && (section.loadOnOpen || section.search));
-
-                  const title = <h3 className="text-ods-text-secondary text-h5">{section.title}</h3>;
-                  const selectAll = canSelectAll && (
-                    <Button
-                      variant="link"
-                      size="compact"
-                      noPaddingX
-                      data-tone="neutral"
-                      onClick={() =>
-                        section.search ? handleSelectShown(section.id, shown) : handleSelectAll(section.id, section)
-                      }
-                    >
-                      {allSelected ? 'Deselect All' : 'Select All'}
-                    </Button>
-                  );
-
-                  return (
-                    <div key={section.id} className={cn('space-y-2', sectionIndex > 0 && 'mt-4')}>
-                      {/* Section Header — sticky so title + Select All (and the search field) stay visible while
-                          options scroll. */}
-                      {section.search ? (
-                        <div
-                          data-filter-panel="section-header"
-                          className="sticky top-0 z-10 flex flex-col gap-[var(--spacing-system-xsf)] bg-ods-bg pb-[var(--spacing-system-xsf)]"
-                        >
-                          <div className="flex items-center justify-between">
-                            {title}
-                            {selectAll}
-                          </div>
-                          <Input
-                            userValue
-                            data-filter-panel="search"
-                            aria-label={section.search.placeholder}
-                            placeholder={section.search.placeholder}
-                            value={query}
-                            onChange={event => {
-                              const { value } = event.target;
-                              setQueries(prev => ({ ...prev, [section.id]: value }));
-                            }}
-                            startAdornment={<SearchIcon />}
-                          />
-                        </div>
-                      ) : (
-                        <div
-                          data-filter-panel="section-header"
-                          className="sticky top-0 z-10 flex items-center justify-between bg-ods-bg pb-2"
-                        >
-                          {title}
-                          {selectAll}
-                        </div>
-                      )}
-
-                      {loading ? (
-                        <FilterOptionsLoading />
-                      ) : (
-                        <>
-                          {/* Options Container. A searched or loaded-on-open list that has nothing to show draws no
-                              empty box, only its line below. */}
-                          {!(shown.length === 0 && (section.search || section.loadOnOpen)) && (
-                            <div className="divide-y divide-ods-border overflow-hidden rounded-md border border-ods-border bg-ods-bg">
-                              {shown.map((option, index) => {
-                                // Handle separator type
-                                if (option.type === 'separator') {
-                                  return (
-                                    <div
-                                      key={`${section.id}-separator-${index}`}
-                                      className="my-1 border-t border-ods-border"
-                                    />
-                                  );
-                                }
-
-                                const isSelected = sectionSelection.includes(option.id);
-
-                                return (
-                                  <Button
-                                    variant="row"
-                                    type="button"
-                                    key={`${section.id}-${option.id}-${index}`}
-                                    data-filter-panel="option"
-                                    onClick={() => handleToggleOption(section.id, option.id, section.type)}
-                                    data-state={isSelected ? 'active' : undefined}
-                                    // A checked option sits on the raised surface; the hover still shows over it.
-                                    data-tone="surface"
-                                  >
-                                    <FilterCheckbox checked={isSelected} />
-                                    <span
-                                      className="min-w-0 flex-1 truncate text-ods-text-primary text-h4"
-                                      title={option.label}
-                                    >
-                                      {option.label}
-                                    </span>
-                                    {option.count !== undefined && (
-                                      <span className="shrink-0 text-ods-text-secondary text-h6">
-                                        {option.count.toLocaleString()}
-                                      </span>
-                                    )}
-                                  </Button>
-                                );
-                              })}
-                            </div>
-                          )}
-                          {(noMatch || noOptions) && (
-                            <p data-filter-panel="empty" className="text-ods-text-secondary text-h6">
-                              {noMatch ? 'No matches' : 'No options'}
-                            </p>
-                          )}
-                        </>
-                      )}
-                    </div>
-                  );
-                })}
+                <FilterSectionList
+                  sections={sections}
+                  selected={selectedFilters}
+                  queries={queries}
+                  onQueryChange={setQuery}
+                  onPick={handlePick}
+                />
               </div>
               {/* Action Buttons */}
               <div className="mt-4 flex shrink-0 gap-3">

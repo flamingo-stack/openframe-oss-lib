@@ -27,6 +27,21 @@ export interface DataTableColumnFilterStore {
   id: string;
 }
 
+/**
+ * How the dropdown reads and searches the column's own options: the `meta.filter` fields that say so, as they are. None
+ * set, the dropdown is the one it always was.
+ */
+export interface DataTableColumnFilterPanel {
+  /** The options are read when the dropdown opens: see `meta.filter.loadOnOpen`. */
+  loadOnOpen?: boolean;
+  /** With `loadOnOpen`, the options are in flight: see `meta.filter.loading`. */
+  loading?: boolean;
+  /** The dropdown opened or closed: see `meta.filter.onOpenChange`. */
+  onOpenChange?: (open: boolean) => void;
+  /** A search field above the column's own options: see `meta.filter.search`. */
+  search?: FilterSearch;
+}
+
 export interface DataTableColumnFilterProps {
   column: Column<unknown, unknown>;
   /**
@@ -44,14 +59,8 @@ export interface DataTableColumnFilterProps {
   align?: 'left' | 'center' | 'right';
   /** Options are still loading — see `meta.filter.pending`. */
   pending?: boolean;
-  /** The options are read when the dropdown opens: see `meta.filter.loadOnOpen`. */
-  loadOnOpen?: boolean;
-  /** With `loadOnOpen`, the options are in flight: see `meta.filter.loading`. */
-  loading?: boolean;
-  /** The dropdown opened or closed: see `meta.filter.onOpenChange`. */
-  onOpenChange?: (open: boolean) => void;
-  /** A search field above the column's own options: see `meta.filter.search`. */
-  search?: FilterSearch;
+  /** Read on opening, loading, the open callback and the search field: see `DataTableColumnFilterPanel`. */
+  panel?: DataTableColumnFilterPanel;
   /**
    * The trigger's look. `grid` is the grid layout's header cell: the label stays on one line and stays grey on hover
    * (the cell's fill is what changes), and an applied filter turns the label primary and the glyph accent.
@@ -70,12 +79,11 @@ export function DataTableColumnFilter({
   label,
   align = 'left',
   pending = false,
-  loadOnOpen = false,
-  loading = false,
-  onOpenChange,
-  search,
+  panel,
   variant = 'cards',
 }: DataTableColumnFilterProps) {
+  // Field by field: a host that rebuilds its `meta.filter` every render rebuilds no sections.
+  const { loadOnOpen = false, loading = false, onOpenChange, search } = panel ?? {};
   // A filter stored under another key than the column's id is read and written through the table, under that key
   // alone; one under the column's id through the column's own API, as always.
   const key = storedAs?.id ?? column.id;

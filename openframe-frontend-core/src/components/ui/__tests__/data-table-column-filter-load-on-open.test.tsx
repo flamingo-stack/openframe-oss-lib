@@ -38,7 +38,13 @@ const optionLabels = () =>
 describe.each(['grid', 'cards'] as const)('DataTableColumnFilter with loadOnOpen, %s layout', variant => {
   it('draws a funnel that opens while it has no options yet', () => {
     render(
-      <DataTableColumnFilter variant={variant} column={columnWith().column} label="Action" options={[]} loadOnOpen />,
+      <DataTableColumnFilter
+        variant={variant}
+        column={columnWith().column}
+        label="Action"
+        options={[]}
+        panel={{ loadOnOpen: true }}
+      />,
     );
     fireEvent.click(trigger());
     expect(panel()).toBeInTheDocument();
@@ -65,8 +71,7 @@ describe.each(['grid', 'cards'] as const)('DataTableColumnFilter with loadOnOpen
         column={columnWith().column}
         label="Action"
         options={ACTIONS}
-        loadOnOpen
-        onOpenChange={onOpenChange}
+        panel={{ loadOnOpen: true, onOpenChange }}
       />,
     );
     fireEvent.click(trigger());
@@ -97,8 +102,7 @@ describe.each(['grid', 'cards'] as const)('DataTableColumnFilter with loadOnOpen
             column={columnWith().column}
             label="Action"
             options={ACTIONS}
-            loadOnOpen
-            onOpenChange={open => calls.push(open)}
+            panel={{ loadOnOpen: true, onOpenChange: open => calls.push(open) }}
           />
         </>
       );
@@ -118,7 +122,7 @@ describe.each(['grid', 'cards'] as const)('DataTableColumnFilter with loadOnOpen
         column={columnWith().column}
         label="Action"
         options={ACTIONS}
-        onOpenChange={onOpenChange}
+        panel={{ onOpenChange }}
       />,
     );
     fireEvent.click(trigger());
@@ -146,9 +150,7 @@ describe.each(['grid', 'cards'] as const)('DataTableColumnFilter with loadOnOpen
             column={columnWith().column}
             label="Action"
             options={options}
-            loadOnOpen
-            loading={loading}
-            onOpenChange={open => open && setLoading(true)}
+            panel={{ loadOnOpen: true, loading, onOpenChange: open => open && setLoading(true) }}
           />
         </>
       );
@@ -169,7 +171,13 @@ describe.each(['grid', 'cards'] as const)('DataTableColumnFilter with loadOnOpen
 
   it('says there are no options when the read brought none', () => {
     render(
-      <DataTableColumnFilter variant={variant} column={columnWith().column} label="Action" options={[]} loadOnOpen />,
+      <DataTableColumnFilter
+        variant={variant}
+        column={columnWith().column}
+        label="Action"
+        options={[]}
+        panel={{ loadOnOpen: true }}
+      />,
     );
     fireEvent.click(trigger());
     expect(within(panel()).getByText('No options')).toBeInTheDocument();
@@ -180,10 +188,24 @@ describe.each(['grid', 'cards'] as const)('DataTableColumnFilter with loadOnOpen
   it('applies a pick made from options that arrived while it was open', () => {
     const { column, setFilterValue } = columnWith();
     const { rerender } = render(
-      <DataTableColumnFilter variant={variant} column={column} label="Action" options={[]} loadOnOpen loading />,
+      <DataTableColumnFilter
+        variant={variant}
+        column={column}
+        label="Action"
+        options={[]}
+        panel={{ loadOnOpen: true, loading: true }}
+      />,
     );
     fireEvent.click(trigger());
-    rerender(<DataTableColumnFilter variant={variant} column={column} label="Action" options={ACTIONS} loadOnOpen />);
+    rerender(
+      <DataTableColumnFilter
+        variant={variant}
+        column={column}
+        label="Action"
+        options={ACTIONS}
+        panel={{ loadOnOpen: true }}
+      />,
+    );
     fireEvent.click(screen.getByRole('button', { name: /Ticket deleted/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
     expect(setFilterValue).toHaveBeenLastCalledWith(['ticket.deleted']);
@@ -199,7 +221,7 @@ describe.each(['grid', 'cards'] as const)('DataTableColumnFilter with search, %s
         column={column}
         label="Action"
         options={ACTIONS}
-        search={{ placeholder: 'Search actions' }}
+        panel={{ search: { placeholder: 'Search actions' } }}
       />,
     );
     fireEvent.click(trigger());

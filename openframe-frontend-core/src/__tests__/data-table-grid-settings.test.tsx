@@ -18,7 +18,7 @@ import {
   type GridLayoutOptions,
 } from '../components/ui/data-table/data-table-grid';
 import { createGridPrefsStore } from '../components/ui/data-table/data-table-grid-prefs';
-import { dropIndex, moveId } from '../components/ui/data-table/data-table-grid-settings';
+import { dropIndex, moveId } from '../components/ui/data-table/data-table-grid-settings-prefs';
 import { useDataTable } from '../components/ui/data-table/use-data-table';
 
 /**
