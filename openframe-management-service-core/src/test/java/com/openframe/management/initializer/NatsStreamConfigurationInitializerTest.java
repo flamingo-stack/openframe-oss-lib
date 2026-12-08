@@ -2,6 +2,8 @@ package com.openframe.management.initializer;
 
 import com.openframe.core.exception.NatsException;
 import com.openframe.management.service.NatsStreamManagementService;
+import io.nats.client.api.RetentionPolicy;
+import io.nats.client.api.StorageType;
 import io.nats.client.api.StreamConfiguration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -11,6 +13,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.Duration;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -62,6 +65,24 @@ class NatsStreamConfigurationInitializerTest {
         assertThat(saved.getAllValues())
                 .extracting(StreamConfiguration::getName, StreamConfiguration::getSubjects)
                 .contains(tuple("PACKAGE_ADOPT_STATUS", List.of("machine.*.package-adopt.status")));
+    }
+
+    @Test
+    void run_osUpdateInstallResultStream_savedForTheAgentsResultSubjectAndKeptOneDay() {
+        // setup
+        when(additional.provide()).thenReturn(List.of());
+
+        // execution
+        initializer.run(null);
+
+        // verifications
+        verify(streams, atLeastOnce()).save(streamCaptor.capture());
+        assertThat(streamCaptor.getAllValues())
+                .filteredOn(configuration -> "OS_UPDATE_INSTALL_RESULT".equals(configuration.getName()))
+                .extracting(StreamConfiguration::getSubjects, StreamConfiguration::getStorageType,
+                        StreamConfiguration::getRetentionPolicy, StreamConfiguration::getMaxAge)
+                .containsExactly(tuple(List.of("machine.*.os-update.install-result"), StorageType.File,
+                        RetentionPolicy.Limits, Duration.ofDays(1)));
     }
 
     @Test

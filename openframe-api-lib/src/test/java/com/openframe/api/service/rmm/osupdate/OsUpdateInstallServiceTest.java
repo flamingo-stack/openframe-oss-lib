@@ -927,7 +927,7 @@ class OsUpdateInstallServiceTest {
 
         // execution
         OsUpdateInstallPreviewResponse previewResponse =
-                osUpdateInstallService.previewInstall(everyDeviceAndUpdate, false);
+                osUpdateInstallService.previewInstall(everyDeviceAndUpdate);
 
         // verifications
         assertThat(previewResponse.getUpdates()).containsExactly(previewOfB, previewOfA, previewOfC);
@@ -956,14 +956,14 @@ class OsUpdateInstallServiceTest {
 
         // execution
         OsUpdateInstallPreviewResponse previewResponse =
-                osUpdateInstallService.previewInstall(everyDeviceAndUpdate, false);
+                osUpdateInstallService.previewInstall(everyDeviceAndUpdate);
 
         // verifications
         assertThat(previewResponse).isEqualTo(expectedPreview);
     }
 
     @Test
-    void previewInstall_failedOnlyOfANamedMachine_itsFailedRowsCountedWithoutVerifyingTheMachine() {
+    void previewRetryFailed_namedMachine_itsFailedRowsCountedWithoutVerifyingTheMachine() {
         // setup
         OsUpdateOnDevice failedOnTheMachine = row(MACHINE_ID, IDENTIFIER_A, OsUpdateOnDeviceStatus.FAILED);
         Set<String> identifiers = Set.of(IDENTIFIER_A);
@@ -980,7 +980,7 @@ class OsUpdateInstallServiceTest {
 
         // execution
         OsUpdateInstallPreviewResponse previewResponse =
-                osUpdateInstallService.previewInstall(everyUpdateOfTheMachine, true);
+                osUpdateInstallService.previewRetryFailed(everyUpdateOfTheMachine);
 
         // verifications
         assertThat(previewResponse.getUpdates()).containsExactly(previewOfA);
@@ -1019,7 +1019,7 @@ class OsUpdateInstallServiceTest {
 
         // execution
         OsUpdateInstallPreviewResponse previewResponse =
-                osUpdateInstallService.previewInstall(oneUpdateInTheOrganizations, false);
+                osUpdateInstallService.previewInstall(oneUpdateInTheOrganizations);
 
         // verifications
         assertThat(previewResponse).isEqualTo(expectedPreview);
@@ -1048,7 +1048,7 @@ class OsUpdateInstallServiceTest {
 
         // execution
         OsUpdateInstallPreviewResponse previewResponse =
-                osUpdateInstallService.previewInstall(everyDeviceAndUpdate, false);
+                osUpdateInstallService.previewInstall(everyDeviceAndUpdate);
 
         // verifications
         assertThat(previewResponse).isEqualTo(expectedPreview);
@@ -1073,7 +1073,7 @@ class OsUpdateInstallServiceTest {
 
         // execution
         OsUpdateInstallPreviewResponse previewResponse =
-                osUpdateInstallService.previewInstall(everyDeviceAndUpdate, false);
+                osUpdateInstallService.previewInstall(everyDeviceAndUpdate);
 
         // verifications
         assertThat(previewResponse).isEqualTo(expectedPreview);

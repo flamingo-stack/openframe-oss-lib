@@ -32,9 +32,13 @@ public class OsUpdateInstallDataFetcher {
     }
 
     @DgsQuery
-    public OsUpdateInstallPreviewResponse osUpdateInstallPreview(@InputArgument @Valid OsUpdateInstallInput input,
-                                                                @InputArgument Boolean failedOnly) {
-        boolean onlyFailed = Boolean.TRUE.equals(failedOnly);
-        return osUpdateInstallService.previewInstall(input, onlyFailed);
+    public OsUpdateInstallPreviewResponse osUpdateInstallPreview(@InputArgument @Valid OsUpdateInstallInput input) {
+        return osUpdateInstallService.previewInstall(input);
+    }
+
+    @DgsQuery
+    public OsUpdateInstallPreviewResponse osUpdateRetryFailedPreview(
+            @InputArgument @Valid OsUpdateInstallInput input) {
+        return osUpdateInstallService.previewRetryFailed(input);
     }
 }

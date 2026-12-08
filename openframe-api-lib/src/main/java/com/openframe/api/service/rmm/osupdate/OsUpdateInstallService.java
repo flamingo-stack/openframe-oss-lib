@@ -68,17 +68,26 @@ public class OsUpdateInstallService {
     private final TenantIdProvider tenantIdProvider;
 
     public OsUpdateInstallRequestResponse installOsUpdates(OsUpdateInstallInput osUpdateInstallInput) {
-        return send(osUpdateInstallInput, false);
+        return send(osUpdateInstallInput, INSTALLABLE_STATUSES);
     }
 
     public OsUpdateInstallRequestResponse retryFailedOsUpdates(OsUpdateInstallInput osUpdateInstallInput) {
-        return send(osUpdateInstallInput, true);
+        return send(osUpdateInstallInput, FAILED_STATUSES);
     }
 
-    // What installOsUpdates (failedOnly: retryFailedOsUpdates) would send now: the update on the most devices first.
-    public OsUpdateInstallPreviewResponse previewInstall(OsUpdateInstallInput osUpdateInstallInput,
-                                                         boolean failedOnly) {
-        List<OsUpdateIdentifiersOfMachine> sendable = findSendable(osUpdateInstallInput, failedOnly);
+    // What installOsUpdates would send now: the update on the most devices first.
+    public OsUpdateInstallPreviewResponse previewInstall(OsUpdateInstallInput osUpdateInstallInput) {
+        return preview(osUpdateInstallInput, INSTALLABLE_STATUSES);
+    }
+
+    // What retryFailedOsUpdates would send now: the update on the most devices first.
+    public OsUpdateInstallPreviewResponse previewRetryFailed(OsUpdateInstallInput osUpdateInstallInput) {
+        return preview(osUpdateInstallInput, FAILED_STATUSES);
+    }
+
+    private OsUpdateInstallPreviewResponse preview(OsUpdateInstallInput osUpdateInstallInput,
+                                                   Set<OsUpdateOnDeviceStatus> statuses) {
+        List<OsUpdateIdentifiersOfMachine> sendable = findSendable(osUpdateInstallInput, statuses);
         List<OsUpdateInstallPreviewUpdateResponse> updates = toPreviewUpdateResponses(sendable);
         Set<String> machineIds = sendable.stream()
                 .map(OsUpdateIdentifiersOfMachine::getMachineId)
@@ -127,13 +136,14 @@ public class OsUpdateInstallService {
 
     // WARNING: the command of every device is stored before anything is sent: a device may answer before the
     // hand-off ends.
-    private OsUpdateInstallRequestResponse send(OsUpdateInstallInput osUpdateInstallInput, boolean failedOnly) {
+    private OsUpdateInstallRequestResponse send(OsUpdateInstallInput osUpdateInstallInput,
+                                                Set<OsUpdateOnDeviceStatus> statuses) {
         String machineId = osUpdateInstallInput.getMachineId();
         String osUpdateId = osUpdateInstallInput.getOsUpdateId();
         if (machineId != null) {
             deviceService.verifyDispatchable(machineId);
         }
-        List<OsUpdateIdentifiersOfMachine> sendable = findSendable(osUpdateInstallInput, failedOnly);
+        List<OsUpdateIdentifiersOfMachine> sendable = findSendable(osUpdateInstallInput, statuses);
         if (sendable.isEmpty()) {
             throw new BadRequestException("No OS updates to install");
         }
@@ -160,8 +170,8 @@ public class OsUpdateInstallService {
             throw new BadRequestException("No OS updates to install");
         }
 
-        log.info("Sent OS update install requestId={} devices={} machineId={} osUpdateId={} failedOnly={}",
-                requestId, deviceCount, machineId, osUpdateId, failedOnly);
+        log.info("Sent OS update install requestId={} devices={} machineId={} osUpdateId={} statuses={}",
+                requestId, deviceCount, machineId, osUpdateId, statuses);
         return osUpdateResponseMapper.toInstallRequestResponse(requestId, deviceCount, createdAt);
     }
 
@@ -234,12 +244,11 @@ public class OsUpdateInstallService {
     }
 
     // The devices an install request sends a command to now, each with the identifiers of its updates: the ones
-    // still waiting (failedOnly: only the ones whose last install failed), without the skipped updates, without
-    // the drivers when no update is named, and without the updates a command on its way to the device names.
+    // in one of the statuses, without the skipped updates, without the drivers when no update is named, and
+    // without the updates a command on its way to the device names.
     // WARNING: a device no delivery route reaches is left out: its agent does not know the install command.
     private List<OsUpdateIdentifiersOfMachine> findSendable(OsUpdateInstallInput osUpdateInstallInput,
-                                                            boolean failedOnly) {
-        Set<OsUpdateOnDeviceStatus> statuses = failedOnly ? FAILED_STATUSES : INSTALLABLE_STATUSES;
+                                                            Set<OsUpdateOnDeviceStatus> statuses) {
         List<OsUpdateIdentifiersOfMachine> waiting = findWaiting(osUpdateInstallInput, statuses);
         boolean driversLeftOut = osUpdateInstallInput.getOsUpdateId() == null;
         List<OsUpdateIdentifiersOfMachine> allowed = findAllowed(waiting, driversLeftOut);

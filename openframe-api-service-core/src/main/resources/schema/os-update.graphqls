@@ -13,8 +13,11 @@ extend type Mutation {
 }
 
 extend type Query {
-    """What `installOsUpdates` would send now, or `retryFailedOsUpdates` with failedOnly."""
-    osUpdateInstallPreview(input: OsUpdateInstallInput!, failedOnly: Boolean): OsUpdateInstallPreview!
+    """What `installOsUpdates` would send now."""
+    osUpdateInstallPreview(input: OsUpdateInstallInput!): OsUpdateInstallPreview!
+
+    """What `retryFailedOsUpdates` would send now."""
+    osUpdateRetryFailedPreview(input: OsUpdateInstallInput!): OsUpdateInstallPreview!
 
     """OS and update state as the device agent last reported it. Null = the device never sent an OS report.
     Unknown machineId → DEVICE_NOT_FOUND."""

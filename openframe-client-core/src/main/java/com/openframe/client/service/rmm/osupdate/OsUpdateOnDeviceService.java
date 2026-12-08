@@ -16,6 +16,7 @@ import com.openframe.data.document.rmm.osupdate.OsUpdateInstallResult;
 import com.openframe.data.document.rmm.osupdate.OsUpdateManageability;
 import com.openframe.data.document.rmm.osupdate.OsUpdateManageabilityState;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOperation;
+import com.openframe.data.nats.rmm.model.OsUpdateInstallResultMessage;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateInstallRequestDeviceRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceRepository;
 import com.openframe.data.service.TenantIdProvider;
@@ -36,6 +37,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.BinaryOperator;
 import java.util.function.Function;
@@ -164,6 +166,61 @@ public class OsUpdateOnDeviceService {
         }
         osUpdateOnDeviceRepository.saveAll(unansweredOsUpdateOnDevices);
         return unansweredOsUpdateOnDevices.size();
+    }
+
+    // osUpdateInstallResultMessage: with an identifier and an outcome.
+    // WARNING: the device's next OS report rebuilds the row from Windows' own state and stays the source of truth:
+    // the result only makes the outcome visible at once. It is applied whatever the row's status and
+    // installRequestId are: the cron may not have marked the row INSTALLING yet. The moment of the outcome is the
+    // backend's on purpose: the cron's guard compares it with the delivery's finishedAt.
+    public void applyInstallResult(String machineId, OsUpdateInstallResultMessage osUpdateInstallResultMessage,
+                                   Instant receivedAt) {
+        String tenantId = tenantIdProvider.getTenantId();
+        String identifier = osUpdateInstallResultMessage.getIdentifier();
+        Optional<OsUpdateOnDevice> storedOsUpdateOnDevice = osUpdateOnDeviceRepository
+                .findByTenantIdAndMachineIdAndIdentifier(tenantId, machineId, identifier);
+        storedOsUpdateOnDevice.ifPresentOrElse(
+                osUpdateOnDevice -> saveInstallResult(osUpdateOnDevice, osUpdateInstallResultMessage, receivedAt),
+                () -> log.debug("OS update install result: no row machineId={} identifier={}", machineId, identifier));
+    }
+
+    // WARNING: a write lost to a report of the device or to the cron is thrown, not tried again.
+    private void saveInstallResult(OsUpdateOnDevice osUpdateOnDevice,
+                                   OsUpdateInstallResultMessage osUpdateInstallResultMessage, Instant receivedAt) {
+        OsUpdateInstallResultMessage.Outcome outcome = osUpdateInstallResultMessage.getOutcome();
+        switch (outcome) {
+            case INSTALLED -> markInstalled(osUpdateOnDevice, receivedAt);
+            case RESTART_PENDING -> markRestartPending(osUpdateOnDevice);
+            case FAILED -> markFailed(osUpdateOnDevice, osUpdateInstallResultMessage, receivedAt);
+        }
+        osUpdateOnDevice.setInstallRequestId(null);
+        osUpdateOnDevice.setInstallingSince(null);
+        osUpdateOnDeviceRepository.save(osUpdateOnDevice);
+    }
+
+    private static void markInstalled(OsUpdateOnDevice osUpdateOnDevice, Instant installedAt) {
+        osUpdateOnDevice.setStatus(OsUpdateOnDeviceStatus.INSTALLED);
+        osUpdateOnDevice.setInstalledAt(installedAt);
+        osUpdateOnDevice.setPendingSince(null);
+        clearLastFailedInstall(osUpdateOnDevice);
+    }
+
+    private static void markRestartPending(OsUpdateOnDevice osUpdateOnDevice) {
+        osUpdateOnDevice.setStatus(OsUpdateOnDeviceStatus.RESTART_PENDING);
+        clearLastFailedInstall(osUpdateOnDevice);
+    }
+
+    private static void clearLastFailedInstall(OsUpdateOnDevice osUpdateOnDevice) {
+        osUpdateOnDevice.setLastInstallFailedAt(null);
+        osUpdateOnDevice.setLastInstallErrorCode(null);
+    }
+
+    private static void markFailed(OsUpdateOnDevice osUpdateOnDevice,
+                                   OsUpdateInstallResultMessage osUpdateInstallResultMessage, Instant failedAt) {
+        String errorCode = osUpdateInstallResultMessage.getErrorCode();
+        osUpdateOnDevice.setStatus(OsUpdateOnDeviceStatus.FAILED);
+        osUpdateOnDevice.setLastInstallFailedAt(failedAt);
+        osUpdateOnDevice.setLastInstallErrorCode(errorCode);
     }
 
     // WARNING: only for the SENT commands of one request, at least one: their deliveries are read in one go.
