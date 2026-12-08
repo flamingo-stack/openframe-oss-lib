@@ -60,6 +60,8 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
 
     private static final String POLICY_FIELDS = """
             id name enabled restartDeadlineSeconds restartCountdownSeconds
+            installWindow { daysOfWeek fromTime toTime }
+            daysAfterRelease
             incidentSettings { createIncident severity createTicket }
             machineIds deviceCount
             """;
@@ -130,10 +132,14 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
     @Test
     void policyCreatedWithEverySetting_readBackAsItWasSaved() {
         // setup
+        Map<String, Object> installWindow = Map.of(
+                "daysOfWeek", List.of("FRIDAY", "SATURDAY"), "fromTime", "22:00", "toTime", "06:00");
         Map<String, Object> input = new HashMap<>(input("Servers", FIRST_MACHINE_ID, SECOND_MACHINE_ID));
         input.put("enabled", true);
         input.put("restartDeadlineSeconds", 86_400);
         input.put("restartCountdownSeconds", 300);
+        input.put("installWindow", installWindow);
+        input.put("daysAfterRelease", 7);
         Map<String, Object> incidentSettings = Map.of("createIncident", true, "severity", "HIGH", "createTicket", true);
         input.put("incidentSettings", incidentSettings);
 
@@ -151,6 +157,8 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
                 .containsEntry("name", "Servers")
                 .containsEntry("enabled", true)
                 .containsEntry("restartCountdownSeconds", 300)
+                .containsEntry("installWindow", installWindow)
+                .containsEntry("daysAfterRelease", 7)
                 .containsEntry("incidentSettings", incidentSettings)
                 .containsEntry("machineIds", List.of(FIRST_MACHINE_ID, SECOND_MACHINE_ID));
         assertThat(((Number) readPolicy.get("restartDeadlineSeconds")).longValue()).isEqualTo(86_400L);
@@ -170,7 +178,9 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
         assertThat(createdPolicy)
                 .containsEntry("enabled", false)
                 .containsEntry("restartDeadlineSeconds", null)
-                .containsEntry("restartCountdownSeconds", null);
+                .containsEntry("restartCountdownSeconds", null)
+                .containsEntry("installWindow", null)
+                .containsEntry("daysAfterRelease", 0);
         Map<String, Object> incidentSettingsOff = new HashMap<>();
         incidentSettingsOff.put("createIncident", false);
         incidentSettingsOff.put("severity", null);
@@ -201,8 +211,12 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
     @Test
     void policyWithSettingsOutOfRange_refusedNamingEachOfThem() {
         // setup
+        Map<String, Object> installWindow = Map.of(
+                "daysOfWeek", List.of("MONDAY", "MONDAY"), "fromTime", "25:00", "toTime", "06:00");
         Map<String, Object> input = new HashMap<>(input("Servers", FIRST_MACHINE_ID));
         input.put("restartDeadlineSeconds", 2_592_001);
+        input.put("installWindow", installWindow);
+        input.put("daysAfterRelease", 366);
 
         // execution
         ExecutionResult created = queryExecutor.execute(CREATE, Map.of("input", input));
@@ -210,7 +224,10 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
         // verifications
         assertError(created, "VALIDATION_ERROR",
                 "restartDeadlineSeconds must be from 1 up to 2592000 (30 days)",
-                "restartCountdownSeconds must be set when restartDeadlineSeconds is set");
+                "restartCountdownSeconds must be set when restartDeadlineSeconds is set",
+                "installWindow.daysOfWeek must not list a day twice",
+                "installWindow.fromTime must be a time as HH:mm",
+                "daysAfterRelease must be from 0 up to 365");
         assertThat(mongoTemplate.getCollection(POLICIES).countDocuments()).isZero();
     }
 
@@ -297,6 +314,7 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
         assertThat(policies).singleElement().satisfies(oldShapePolicy -> assertThat(oldShapePolicy)
                 .containsEntry("name", "Old shape")
                 .containsEntry("enabled", false)
+                .containsEntry("installWindow", null)
                 .containsEntry("machineIds", List.of())
                 .containsEntry("deviceCount", 0));
     }
@@ -644,6 +662,7 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
     private void saveOsState(String machineId, String tenantId, String platform, String manageabilityState) {
         Document osState = new Document("machineId", machineId)
                 .append("tenantId", tenantId)
+                .append("version", 0L)
                 .append("platform", platform)
                 .append("manageability", new Document("state", manageabilityState));
         mongoTemplate.getCollection(OS_STATES).insertOne(osState);

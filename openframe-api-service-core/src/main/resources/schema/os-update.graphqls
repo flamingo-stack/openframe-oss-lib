@@ -308,6 +308,8 @@ type DeviceOsState {
     osVersion: String
     osBuild: String
     osProductName: String
+    """Workstation or server, as the agent reports it. Null = the agent of the device does not report it."""
+    osProductType: OsProductType
 
     """How current the OS's own check for updates is. UNKNOWN or null = we do not know what is pending."""
     scanState: OsUpdateScanState
@@ -364,6 +366,12 @@ enum OsPatchState {
     UP_TO_DATE
     UPDATES_AVAILABLE
     UNKNOWN
+}
+
+"""A domain controller is a SERVER."""
+enum OsProductType {
+    WORKSTATION
+    SERVER
 }
 
 enum OsRebootPending {

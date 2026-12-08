@@ -1,0 +1,53 @@
+package com.openframe.api.service.rmm.osupdate;
+
+import com.openframe.api.dto.rmm.osupdate.OsUpdateSettingsInput;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateSettingsResponse;
+import com.openframe.api.mapper.OsUpdateSettingsResponseMapper;
+import com.openframe.data.document.rmm.osupdate.OsUpdateSettings;
+import com.openframe.data.repository.rmm.osupdate.OsUpdateSettingsRepository;
+import com.openframe.data.service.TenantIdProvider;
+import lombok.RequiredArgsConstructor;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.stereotype.Service;
+
+import java.time.Instant;
+
+@Service
+@ConditionalOnProperty(name = "openframe.rmm.os-update.enabled", havingValue = "true")
+@RequiredArgsConstructor
+public class OsUpdateSettingsService {
+
+    private final TenantIdProvider tenantIdProvider;
+    private final OsUpdateSettingsRepository osUpdateSettingsRepository;
+    private final OsUpdateSettingsResponseMapper osUpdateSettingsResponseMapper;
+
+    public OsUpdateSettingsResponse getSettings() {
+        OsUpdateSettings osUpdateSettings = findOrDefault();
+        return osUpdateSettingsResponseMapper.toResponse(osUpdateSettings);
+    }
+
+    public OsUpdateSettingsResponse updateSettings(OsUpdateSettingsInput osUpdateSettingsInput) {
+        Instant now = Instant.now();
+        OsUpdateSettings osUpdateSettings = findOrDefault();
+        if (osUpdateSettings.getCreatedAt() == null) {
+            osUpdateSettings.setCreatedAt(now);
+        }
+        osUpdateSettings.setAddNewDevicesAutomatically(osUpdateSettingsInput.getAddNewDevicesAutomatically());
+        osUpdateSettings.setUpdatedAt(now);
+        OsUpdateSettings savedOsUpdateSettings = osUpdateSettingsRepository.save(osUpdateSettings);
+        return osUpdateSettingsResponseMapper.toResponse(savedOsUpdateSettings);
+    }
+
+    // A tenant that saved no settings has no document: it gets the defaults, stored at its first update.
+    private OsUpdateSettings findOrDefault() {
+        String tenantId = tenantIdProvider.getTenantId();
+        return osUpdateSettingsRepository.findByTenantId(tenantId)
+                .orElseGet(() -> toDefaultSettings(tenantId));
+    }
+
+    private OsUpdateSettings toDefaultSettings(String tenantId) {
+        return OsUpdateSettings.builder()
+                .tenantId(tenantId)
+                .build();
+    }
+}
