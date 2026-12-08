@@ -4,10 +4,13 @@ import com.openframe.client.publisher.EventLogsPublisher;
 import com.openframe.data.config.MongoIndexConfig;
 import com.openframe.client.listener.rmm.MachinePackageManagersListener;
 import com.openframe.client.service.NatsTopicMachineIdExtractor;
+import com.openframe.client.service.rmm.BootstrapDispatch;
 import com.openframe.client.service.rmm.MachinePackageManagersService;
 import com.openframe.client.service.rmm.PackageManagerBootstrapService;
+import com.openframe.client.service.rmm.PackageManagerDetailsTracker;
 import com.openframe.data.config.ClientVersionThreshold;
 import com.openframe.data.config.PackageManagerProperties;
+import com.openframe.data.document.packagesearch.PackageManagerType;
 import com.openframe.data.repository.device.CustomMachineRepositoryImpl;
 import com.openframe.data.service.TenantIdProvider;
 import com.openframe.data.service.machine.MachineWriter;
@@ -66,7 +69,8 @@ import org.springframework.data.mongodb.repository.config.EnableMongoRepositorie
         ScheduleMutationTransaction.class,
         NatsTopicMachineIdExtractor.class,
         MachinePackageManagersListener.class,
-        MachinePackageManagersService.class
+        MachinePackageManagersService.class,
+        PackageManagerDetailsTracker.class
 })
 public class OsReportIngestTestApplication {
 
@@ -89,7 +93,10 @@ public class OsReportIngestTestApplication {
 
     @Bean
     public PackageManagerBootstrapService packageManagerBootstrapService() {
-        return Mockito.mock(PackageManagerBootstrapService.class);
+        PackageManagerBootstrapService bootstrapService = Mockito.mock(PackageManagerBootstrapService.class);
+        Mockito.when(bootstrapService.dispatchInstall(Mockito.anyString(), Mockito.any(PackageManagerType.class)))
+                .thenReturn(BootstrapDispatch.notRunning());
+        return bootstrapService;
     }
 
     @Bean
