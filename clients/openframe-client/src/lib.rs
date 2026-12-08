@@ -53,8 +53,8 @@ use crate::listener::execution_listener::ExecutionListener;
 use crate::listener::remote_access_message_listener::RemoteAccessMessageListener;
 use crate::logging::nats_streaming::LogStreamingRunManager;
 use crate::models::{
-    BootstrapScriptMessage, CommandMessage, Feature, ScriptMessage, ScriptScheduleExecutionMessage,
-    SoftwareScriptMessage,
+    BootstrapScriptMessage, CommandMessage, Feature, FeatureFlags, ScriptMessage,
+    ScriptScheduleExecutionMessage, SoftwareScriptMessage,
 };
 use crate::platform::DirectoryManager;
 use crate::platform::DmgExtractor;
@@ -217,6 +217,7 @@ pub struct Client {
     machine_timezone_run_manager: MachineTimezoneRunManager,
     result_outbox_run_manager: ResultOutboxRunManager<NatsMessagePublisher>,
     result_store: Arc<ResultStore>,
+    feature_flags: FeatureFlags,
     update_handler_service: UpdateHandlerService,
     tool_agent_update_service: ToolAgentUpdateService,
     openframe_client_info_service: OpenFrameClientInfoService,
@@ -550,7 +551,8 @@ impl Client {
             tool_run_manager.clone(),
         );
 
-        let execution_service = ExecutionService::new();
+        let execution_service = ExecutionService::new(feature_flags_service.flags());
+        let feature_flags = feature_flags_service.flags().clone();
 
         let result_outbox_run_manager = ResultOutboxRunManager::new(
             result_store.clone(),
@@ -778,6 +780,7 @@ impl Client {
             machine_timezone_run_manager,
             result_outbox_run_manager,
             result_store: result_store_for_recovery,
+            feature_flags,
             update_handler_service,
             tool_agent_update_service,
             openframe_client_info_service,
@@ -945,7 +948,7 @@ impl Client {
 
         // Recover interrupted scheduled scripts, then start the outbox flusher,
         // both strictly before any execution listener can accept new batches
-        if let Err(e) = self.result_store.recover().await {
+        if let Err(e) = self.result_store.recover(&self.feature_flags).await {
             error!("Failed to recover scheduled result outbox: {:#}", e);
         }
         self.result_outbox_run_manager.start();
