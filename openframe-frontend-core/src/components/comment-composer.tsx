@@ -1,7 +1,15 @@
 'use client';
 
 import { useState, type ReactNode, type RefObject } from 'react';
-import { Button, Input, Label, Textarea } from './ui';
+import { CommentMarkdown } from './comment-markdown';
+import { Button, Input, Label } from './ui';
+import { MarkdownEditor } from './ui/markdown-editor';
+
+/** The comment box's height: a few lines, growing by the editor's drag handle. */
+const COMMENT_EDITOR_HEIGHT = 160;
+const COMMENT_EDITOR_MIN_HEIGHT = 120;
+
+const renderCommentPreview = (source: string) => <CommentMarkdown content={source} />;
 
 export interface CommentComposerDraft {
   title: string;
@@ -36,8 +44,8 @@ export interface CommentComposerProps {
 }
 
 /**
- * THE comment composer: one bordered box with the field(s) inside and Send
- * beside it (stacked on mobile).
+ * THE comment composer: the optional title field above a markdown editor, and
+ * Send beside it (stacked on mobile). A comment body is markdown everywhere.
  *
  * One component for every comment surface — the vendor page and the design-doc
  * threads — so the two cannot drift in shape, spacing or submit behaviour. It
@@ -76,29 +84,34 @@ export function CommentComposer({
   return (
     <div className="flex flex-col gap-[var(--spacing-system-xsf)]">
       <div className="flex flex-col gap-[var(--spacing-system-sf)] md:flex-row">
-        <div className="flex-1 overflow-hidden rounded-lg border border-ods-border bg-ods-bg">
+        <div className="flex min-w-0 flex-1 flex-col gap-[var(--spacing-system-xsf)]">
           {withTitle ? (
-            <div className="border-b border-ods-border">
-              <Label className="px-3 pb-1 pt-2 text-ods-text-secondary text-badge">{titleLabel}</Label>
+            <div className="flex flex-col gap-[var(--spacing-system-xxs)]">
+              <Label className="text-ods-text-secondary text-badge">{titleLabel}</Label>
               <Input
                 ref={titleRef}
                 value={title}
                 onChange={e => setTitle(e.target.value)}
                 placeholder={titlePlaceholder}
                 disabled={pending}
-                className="rounded-none border-0 bg-transparent focus-visible:ring-0"
               />
             </div>
           ) : null}
-          {withTitle ? <Label className="px-3 pb-1 pt-2 text-ods-text-secondary text-badge">{bodyLabel}</Label> : null}
-          <Textarea
-            value={body}
-            onChange={e => setBody(e.target.value)}
-            placeholder={placeholder}
-            disabled={pending}
-            aria-label={ariaLabel ?? (withTitle ? bodyLabel : submitLabel)}
-            className="min-h-[64px] rounded-none border-0 bg-transparent focus-visible:ring-0"
-          />
+          <div className="flex flex-col gap-[var(--spacing-system-xxs)]">
+            {withTitle ? <Label className="text-ods-text-secondary text-badge">{bodyLabel}</Label> : null}
+            {/* Comments are markdown: the box is the lib's markdown editor, and its preview is the comment body itself. */}
+            <MarkdownEditor
+              value={body}
+              onChange={setBody}
+              placeholder={placeholder}
+              disabled={pending}
+              ariaLabel={ariaLabel ?? (withTitle ? bodyLabel : submitLabel)}
+              preview="edit"
+              height={COMMENT_EDITOR_HEIGHT}
+              minHeight={COMMENT_EDITOR_MIN_HEIGHT}
+              renderPreview={renderCommentPreview}
+            />
+          </div>
         </div>
         <div className="flex items-start gap-[var(--spacing-system-xsf)]">
           {onCancel ? (
