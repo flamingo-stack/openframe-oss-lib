@@ -80,14 +80,18 @@ public class ApiKeyValidationService {
 
         return findOwner(apiKey)
                 .filter(owner -> owner.getStatus() == UserStatus.ACTIVE)
-                .map(owner -> {
-                    log.debug("API key validation successful for: {}", parsed.keyId());
-                    return ApiKeyValidationResult.valid(apiKey);
-                })
-                .switchIfEmpty(Mono.fromSupplier(() -> {
-                    log.warn("Owner {} of API key {} is missing or not active", apiKey.getUserId(), parsed.keyId());
-                    return ApiKeyValidationResult.invalid("API key owner is not active");
-                }));
+                .map(owner -> accepted(apiKey))
+                .switchIfEmpty(Mono.fromSupplier(() -> ownerNotActive(apiKey)));
+    }
+
+    private static ApiKeyValidationResult accepted(ApiKey apiKey) {
+        log.debug("API key validation successful for: {}", apiKey.getKeyId());
+        return ApiKeyValidationResult.valid(apiKey);
+    }
+
+    private static ApiKeyValidationResult ownerNotActive(ApiKey apiKey) {
+        log.warn("Owner {} of API key {} is missing or not active", apiKey.getUserId(), apiKey.getKeyId());
+        return ApiKeyValidationResult.invalid("API key owner is not active");
     }
 
     /**
