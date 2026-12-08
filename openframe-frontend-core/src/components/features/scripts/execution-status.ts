@@ -85,11 +85,11 @@ export const SCRIPT_EXECUTION_FAILURE_REASON_HINTS = {
     'The script ran past its timeout and was stopped. Raise the timeout, or check what the script waits for.',
   NO_USER_SESSION:
     "The script runs in a user's session, and no one was logged in on the device. Run it again when someone is logged in.",
-  COULD_NOT_LAUNCH: "The device could not start the script. The agent's message is in the result below.",
+  COULD_NOT_LAUNCH: "The device could not start the script. The agent's message is in the Result.",
   INTERRUPTED:
     'The agent restarted while the script ran, so its outcome is unknown. Check the device before running the script again.',
-  SYSTEM_SCRIPT_ERROR: "One of OpenFrame's own scripts failed on the device. Its output is in the result below.",
-  UNKNOWN: "The device reported a reason OpenFrame does not recognize. The agent's message is in the result below.",
+  SYSTEM_SCRIPT_ERROR: "One of OpenFrame's own scripts failed on the device. Its output is in the Result.",
+  UNKNOWN: "The device reported a reason OpenFrame does not recognize. The agent's message is in the Result.",
 } as const satisfies Record<ScriptExecutionFailureReason, string>;
 
 /** What a failure reason means and what to do next, or undefined for no reason or one the table does not know. */
