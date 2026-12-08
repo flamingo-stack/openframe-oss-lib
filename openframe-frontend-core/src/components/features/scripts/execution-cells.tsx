@@ -62,12 +62,6 @@ interface ExecutionStatusCellProps {
   failureReason?: string | null;
 }
 
-/** The status cell of an execution's own page: it has the room to say what the reason means. */
-interface ExecutionStatusDetailProps extends ExecutionStatusCellProps {
-  /** Under the tag and the reason, what the reason means and what to do next. A list row leaves it out. */
-  hint?: boolean;
-}
-
 /**
  * The status as its tag: the same short list the status filter offers, so a tag always names a filter option. The
  * tag is never cut; what gives way is the reason beside it.
@@ -82,13 +76,11 @@ function ExecutionStatusTag({ status }: { status: string | null | undefined }) {
 /**
  * A status as its tag, with a failed run's reason beside it in body type and the primary tone: the reason is what the
  * reader came for, so it reads as a value, not as a muted caption. A narrow cell (a card row, the execution page) puts
- * the reason on the next line instead of cutting it. With `hint` (the execution's page), a muted line under them says
- * what the reason means and what to do next.
+ * the reason on the next line instead of cutting it.
  */
-export function ExecutionStatusCell({ status, failureReason, hint = false }: ExecutionStatusDetailProps) {
+export function ExecutionStatusCell({ status, failureReason }: ExecutionStatusCellProps) {
   const reason = scriptExecutionFailureReason(failureReason);
-  const help = hint ? scriptExecutionFailureHint(failureReason) : undefined;
-  const line = (
+  return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-[var(--spacing-system-xsf)] gap-y-[var(--spacing-system-xxs)]">
       <ExecutionStatusTag status={status} />
       {reason && (
@@ -98,13 +90,28 @@ export function ExecutionStatusCell({ status, failureReason, hint = false }: Exe
       )}
     </div>
   );
-  if (!help) return line;
+}
+
+/** What a failed run's reason means and what to do next, as a muted line; nothing for a run with no known reason. */
+export function ExecutionFailureHint({ failureReason }: { failureReason?: string | null }) {
+  const hint = scriptExecutionFailureHint(failureReason);
+  if (!hint) return null;
+  return (
+    <p data-part="hint" className="text-ods-text-secondary text-h6">
+      {hint}
+    </p>
+  );
+}
+
+/**
+ * The status of an execution's own page: the status cell, and under it what a failed run's reason means. A list row
+ * draws the cell alone.
+ */
+export function ExecutionStatusDetail({ status, failureReason }: ExecutionStatusCellProps) {
   return (
     <div className="flex min-w-0 flex-col gap-[var(--spacing-system-xxs)]">
-      {line}
-      <p data-part="hint" className="text-ods-text-secondary text-h6">
-        {help}
-      </p>
+      <ExecutionStatusCell status={status} failureReason={failureReason} />
+      <ExecutionFailureHint failureReason={failureReason} />
     </div>
   );
 }
