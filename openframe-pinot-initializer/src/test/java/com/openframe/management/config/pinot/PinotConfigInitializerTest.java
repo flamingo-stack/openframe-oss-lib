@@ -47,6 +47,7 @@ class PinotConfigInitializerTest {
     private static final String DEVICES_UPDATE_URL = "http://" + CONTROLLER + "/tables/devices_REALTIME";
     private static final String DEVICES_RELOAD_URL = "http://" + CONTROLLER + "/segments/devices_REALTIME/reload";
     private static final String AUDIT_EVENTS_RELOAD_URL = "http://" + CONTROLLER + "/segments/audit_events_REALTIME/reload";
+    private static final String COMPACT_MERGE_TASK = "UpsertCompactMergeTask";
     private static final Pattern PLACEHOLDER = Pattern.compile("\\$\\{([^}:]+)(:[^}]*)?}");
     private static final Map<String, String> TABLE_NAMES = Map.of(
             "pinot.tables.devices.name", "devices",
@@ -262,11 +263,50 @@ class PinotConfigInitializerTest {
     }
 
     @Test
+    void init_reloadOnChangeOff_reloadsEvenWithTheSameIndexes() {
+        // setup
+        ReflectionTestUtils.setField(initializer, "reloadOnChange", false);
+        storedDevicesSchema(resolve(resource("schema-devices.json")));
+        storedDevicesTable("{\"REALTIME\": {\"metadata\": {\"customConfigs\": {\"" + PinotConfigInitializer.RELOAD_HASH_KEY
+                + "\": \"" + devicesHash() + "\"}}}}");
+
+        // execution
+        initializer.init();
+
+        // verifications
+        verify(restTemplate).exchange(eq(DEVICES_RELOAD_URL), eq(HttpMethod.POST), any(HttpEntity.class), eq(String.class));
+        assertThat(devicesTableBodies()).last().asString().contains(devicesHash());
+    }
+
+    @Test
+    void init_compactMergeOff_devicesTableGoesWithoutTheMergeTask() {
+        // execution
+        initializer.init();
+
+        // verifications
+        assertThat(devicesTableBodies()).isNotEmpty()
+                .noneMatch(body -> body.contains(COMPACT_MERGE_TASK))
+                .allMatch(body -> body.contains("UpsertCompactionTask"));
+    }
+
+    @Test
+    void init_compactMergeOn_devicesTableKeepsTheMergeTask() {
+        // setup
+        ReflectionTestUtils.setField(initializer, "compactMergeEnabled", true);
+
+        // execution
+        initializer.init();
+
+        // verifications
+        assertThat(devicesTableBodies()).isNotEmpty().allMatch(body -> body.contains(COMPACT_MERGE_TASK));
+    }
+
+    @Test
     void reloadHash_ignoresStreamConfigsButNotIndexes() {
         // setup
         String devices = resolve(resource("table-config-devices.json"));
-        String otherFlush = devices.replace("\"realtime.segment.flush.threshold.time\": \"24h\"",
-                "\"realtime.segment.flush.threshold.time\": \"6h\"");
+        String otherFlush = devices.replaceFirst("\"realtime.segment.flush.threshold.time\": \"[^\"]*\"",
+                "\"realtime.segment.flush.threshold.time\": \"48h\"");
         String otherIndex = devices.replace("\"rangeIndexColumns\": [", "\"rangeIndexColumns\": [\"osType\", ");
 
         // verifications
@@ -283,6 +323,7 @@ class PinotConfigInitializerTest {
         ReflectionTestUtils.setField(created, "pinotConfigEnabled", true);
         ReflectionTestUtils.setField(created, "maxRetries", 1);
         ReflectionTestUtils.setField(created, "retryDelayMs", 0L);
+        ReflectionTestUtils.setField(created, "reloadOnChange", true);
         return created;
     }
 

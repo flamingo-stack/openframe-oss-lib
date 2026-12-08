@@ -58,6 +58,14 @@ public class PinotConfigInitializer {
     @Value("${pinot.config.retry.delay-ms:5000}")
     private long retryDelayMs;
 
+    // Off: every start reloads, as before. On: only when the columns or the reload hash changed.
+    @Value("${pinot.config.reload-on-change.enabled:false}")
+    private boolean reloadOnChange;
+
+    // Off: UpsertCompactMergeTask is dropped from the table config before the deploy, so the controller stops it.
+    @Value("${pinot.tables.devices.compact-merge.enabled:false}")
+    private boolean compactMergeEnabled;
+
     static final String RELOAD_HASH_KEY = "openframe.reloadHash";
     private static final String HASH_ALGORITHM = "SHA-256";
     private static final String TABLE_INDEX_CONFIG = "tableIndexConfig";
@@ -67,6 +75,9 @@ public class PinotConfigInitializer {
     private static final String TRANSFORM_CONFIGS = "transformConfigs";
     private static final String METADATA = "metadata";
     private static final String CUSTOM_CONFIGS = "customConfigs";
+    private static final String TASK = "task";
+    private static final String TASK_TYPE_CONFIGS_MAP = "taskTypeConfigsMap";
+    private static final String COMPACT_MERGE_TASK = "UpsertCompactMergeTask";
 
     private static final List<String> FIELD_SPECS =
             List.of("dimensionFieldSpecs", "metricFieldSpecs", "dateTimeFieldSpecs", "complexFieldSpecs");
@@ -121,7 +132,8 @@ public class PinotConfigInitializer {
 
         try {
             String schemaConfig = resolvePlaceholders(loadResource(config.getSchemaFile()));
-            String realtimeTableConfig = resolvePlaceholders(loadResource(config.getTableRealtimeConfigFile()));
+            String resolvedRealtimeConfig = resolvePlaceholders(loadResource(config.getTableRealtimeConfigFile()));
+            String realtimeTableConfig = withEnabledTasks(resolvedRealtimeConfig);
 
             AtomicBoolean schemaChanged = new AtomicBoolean();
             deployWithRetry(() -> schemaChanged.set(columnsChange(schemaConfig)), "schema comparison for " + config.getName());
@@ -297,8 +309,25 @@ public class PinotConfigInitializer {
         }
     }
 
-    private static boolean needsReload(boolean schemaChanged, boolean indexesChanged) {
-        return schemaChanged || indexesChanged;
+    private boolean needsReload(boolean schemaChanged, boolean indexesChanged) {
+        return !reloadOnChange || schemaChanged || indexesChanged;
+    }
+
+    private String withEnabledTasks(String tableConfig) {
+        if (compactMergeEnabled) {
+            return tableConfig;
+        }
+        try {
+            JsonNode table = objectMapper.readTree(tableConfig);
+            JsonNode tasks = table.path(TASK).path(TASK_TYPE_CONFIGS_MAP);
+            if (!(tasks instanceof ObjectNode taskMap) || !taskMap.has(COMPACT_MERGE_TASK)) {
+                return tableConfig;
+            }
+            taskMap.remove(COMPACT_MERGE_TASK);
+            return objectMapper.writeValueAsString(table);
+        } catch (JacksonException e) {
+            throw new RuntimeException("Failed to read Pinot table configuration", e);
+        }
     }
 
     // Before a reload the config goes without the hash, so a reload that fails is retried at the next start.
