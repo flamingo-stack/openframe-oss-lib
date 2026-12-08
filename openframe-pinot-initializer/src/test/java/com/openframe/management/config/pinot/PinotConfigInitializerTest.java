@@ -248,6 +248,19 @@ class PinotConfigInitializerTest {
     }
 
     @Test
+    void init_storedDevicesTableUnreadable_reloadsAsIfChanged() {
+        // setup
+        storedDevicesSchema(resolve(resource("schema-devices.json")));
+        storedDevicesTable("not json");
+
+        // execution
+        initializer.init();
+
+        // verifications
+        verify(restTemplate).exchange(eq(DEVICES_RELOAD_URL), eq(HttpMethod.POST), any(HttpEntity.class), eq(String.class));
+    }
+
+    @Test
     void init_reloadFails_hashNotStampedSoTheNextStartRetries() {
         // setup
         storedDevicesSchema(resolve(resource("schema-devices.json")));

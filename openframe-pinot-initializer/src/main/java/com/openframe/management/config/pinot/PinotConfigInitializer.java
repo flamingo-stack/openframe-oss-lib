@@ -141,7 +141,9 @@ public class PinotConfigInitializer {
             AtomicBoolean indexesChanged = new AtomicBoolean();
             deployWithRetry(() -> indexesChanged.set(indexesChange(realtimeTableConfig, reloadHash)),
                     "index comparison for " + config.getName());
-            boolean reload = needsReload(schemaChanged.get(), indexesChanged.get());
+            boolean columnsChanged = schemaChanged.get();
+            boolean indexHashChanged = indexesChanged.get();
+            boolean reload = needsReload(columnsChanged, indexHashChanged);
             String stampedTableConfig = withReloadHash(realtimeTableConfig, reloadHash);
             deployWithRetry(() -> deploySchema(schemaConfig), "schema for " + config.getName());
             String firstTableConfig = configBeforeReload(reload, realtimeTableConfig, stampedTableConfig);
@@ -358,7 +360,9 @@ public class PinotConfigInitializer {
             String url = String.format("http://%s/tables/%s?type=%s", pinotControllerUrl, tableName, typeParam);
             HttpEntity<String> request = new HttpEntity<>(createHeaders());
             ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.GET, request, String.class);
-            JsonNode storedTable = objectMapper.readTree(response.getBody()).path(tableType.toUpperCase());
+            String body = response.getBody();
+            String storedType = tableType.toUpperCase();
+            JsonNode storedTable = objectMapper.readTree(body).path(storedType);
             JsonNode customConfigs = storedTable.path(METADATA).path(CUSTOM_CONFIGS);
             String stored = customConfigs.path(RELOAD_HASH_KEY).asString("");
             boolean changed = !reloadHash.equals(stored);
