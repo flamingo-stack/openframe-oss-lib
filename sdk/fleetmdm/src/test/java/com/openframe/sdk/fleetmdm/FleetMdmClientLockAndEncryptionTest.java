@@ -103,7 +103,7 @@ class FleetMdmClientLockAndEncryptionTest {
         assertThat(request.uri()).hasToString(BASE_URL + "/api/v1/fleet/hosts/42/encryption_key");
         assertThat(key.key()).isEqualTo(KEY);
         assertThat(key.storedAt()).isEqualTo(Instant.parse("2026-10-14T10:20:00Z"));
-        assertThat(key.toString()).doesNotContain(KEY);
+        assertThat(key.toString()).doesNotContain(KEY).contains("key=<hidden>");
     }
 
     @Test
@@ -113,7 +113,7 @@ class FleetMdmClientLockAndEncryptionTest {
 
         // execution / verifications
         assertThatThrownBy(() -> client().getHostEncryptionKey(42L))
-                .isInstanceOfSatisfying(FleetMdmNotFoundException.class, e -> assertThat(e.getResponseBody()).isNull());
+                .isInstanceOfSatisfying(FleetMdmNotFoundException.class, e -> assertThat(e.getResponseBody()).isEmpty());
     }
 
     @Test
@@ -128,9 +128,29 @@ class FleetMdmClientLockAndEncryptionTest {
                     assertThat(e).isNotInstanceOf(FleetMdmNotFoundException.class);
                     assertThat(e.getStatusCode()).isEqualTo(400);
                     assertThat(e.getReason()).isEqualTo(reason);
-                    assertThat(e.getResponseBody()).isNull();
+                    assertThat(e.getResponseBody()).isEmpty();
                     assertThat(e).hasMessage("read the disk encryption key of Fleet host 42 failed with HTTP 400");
                 });
+    }
+
+    @Test
+    void getHostEncryptionKey_redirect_isNotTakenForAKey() throws Exception {
+        // setup
+        stubResponse(302, "");
+
+        // execution / verifications
+        assertThatThrownBy(() -> client().getHostEncryptionKey(42L))
+                .isInstanceOfSatisfying(FleetMdmApiException.class, e -> assertThat(e.getStatusCode()).isEqualTo(302));
+    }
+
+    @Test
+    void getHostEncryptionKey_informationalAnswer_isNotTakenForAKey() throws Exception {
+        // setup
+        stubResponse(199, "");
+
+        // execution / verifications
+        assertThatThrownBy(() -> client().getHostEncryptionKey(42L))
+                .isInstanceOfSatisfying(FleetMdmApiException.class, e -> assertThat(e.getStatusCode()).isEqualTo(199));
     }
 
     @Test

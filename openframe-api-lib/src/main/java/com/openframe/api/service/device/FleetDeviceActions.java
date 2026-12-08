@@ -7,6 +7,9 @@ import com.openframe.sdk.fleetmdm.exception.FleetMdmApiException;
 
 final class FleetDeviceActions {
 
+    private static final int CLIENT_ERROR_FROM = 400;
+    private static final int SERVER_ERROR_FROM = 500;
+
     private FleetDeviceActions() {
     }
 
@@ -16,6 +19,6 @@ final class FleetDeviceActions {
 
     static boolean isRefusal(FleetMdmApiException failure) {
         int status = failure.getStatusCode();
-        return status >= 400 && status < 500;
+        return status >= CLIENT_ERROR_FROM && status < SERVER_ERROR_FROM;
     }
 }

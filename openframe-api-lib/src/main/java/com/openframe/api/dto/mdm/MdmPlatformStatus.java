@@ -5,8 +5,6 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-import java.time.Instant;
-
 @Data
 @Builder
 @NoArgsConstructor
@@ -15,6 +13,5 @@ public class MdmPlatformStatus {
 
     private MdmPlatform platform;
     private boolean connected;
-    private Instant expiresAt;
     private int enrolledDevices;
 }

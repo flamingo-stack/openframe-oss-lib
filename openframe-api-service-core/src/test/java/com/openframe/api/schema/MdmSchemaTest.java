@@ -153,18 +153,19 @@ class MdmSchemaTest {
     }
 
     @Test
-    void revokeMdmEnrollmentLink_returnsTheLinkWithItsRevocationTime() {
-        // setup
-        GraphQLFieldDefinition mutation = schema.getMutationType().getFieldDefinition("revokeMdmEnrollmentLink");
-
+    void windowsOnlyContract_hasNoEnrollmentLinksManualRemovalOrPushCertificateExpiry() {
         // execution
-        String type = GraphQLTypeUtil.simplePrint(mutation.getType());
-        GraphQLType revokedAt = schema.getObjectType("MdmEnrollmentLink").getFieldDefinition("revokedAt").getType();
+        GraphQLFieldDefinition links = schema.getQueryType().getFieldDefinition("mdmEnrollmentLinks");
+        GraphQLFieldDefinition createLink = schema.getMutationType().getFieldDefinition("createMdmEnrollmentLink");
+        GraphQLFieldDefinition removal = schema.getMutationType().getFieldDefinition("removeDeviceFromMdm");
+        GraphQLFieldDefinition expiresAt = schema.getObjectType("MdmPlatformStatus").getFieldDefinition("expiresAt");
 
         // verifications
-        assertThat(type).isEqualTo("MdmEnrollmentLink!");
-        assertThat(GraphQLTypeUtil.simplePrint(mutation.getArgument("id").getType())).isEqualTo("ID!");
-        assertThat(GraphQLTypeUtil.simplePrint(revokedAt)).isEqualTo("Instant");
+        assertThat(links).isNull();
+        assertThat(createLink).isNull();
+        assertThat(removal).isNull();
+        assertThat(expiresAt).isNull();
+        assertThat(schema.getType("MdmEnrollmentLink")).isNull();
     }
 
     @Test

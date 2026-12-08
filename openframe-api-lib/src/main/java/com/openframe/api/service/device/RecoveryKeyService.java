@@ -48,9 +48,11 @@ public class RecoveryKeyService {
                 .orElseThrow(() -> new BadRequestException("The device is not connected to Fleet"));
         HostEncryptionKey stored = readKey(hostId);
         log.info("BitLocker recovery key revealed for machineId={}, Fleet host {}", machineId, hostId);
+        String storedKey = stored.key();
+        String recoveryScreenKey = asOnRecoveryScreen(storedKey, machineId);
         return RecoveryKey.builder()
                 .machineId(machineId)
-                .key(asOnRecoveryScreen(stored.key(), machineId))
+                .key(recoveryScreenKey)
                 .storedAt(stored.storedAt())
                 .build();
     }

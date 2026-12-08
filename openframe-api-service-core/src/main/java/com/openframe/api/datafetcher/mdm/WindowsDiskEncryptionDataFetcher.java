@@ -19,6 +19,7 @@ import org.dataloader.DataLoader;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
 
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 import static com.openframe.api.support.CurrentPrincipalSupport.requireHumanUserId;
@@ -39,13 +40,15 @@ public class WindowsDiskEncryptionDataFetcher {
     public WindowsDiskEncryption updateWindowsDiskEncryption(@InputArgument @Valid UpdateWindowsDiskEncryptionInput input,
                                                              @AuthenticationPrincipal AuthPrincipal principal) {
         String updatedBy = requireHumanUserId(principal);
-        return windowsDiskEncryptionService.updateWindowsDiskEncryption(input.getOrganizationIds(), updatedBy);
+        List<String> organizationIds = input.getOrganizationIds();
+        return windowsDiskEncryptionService.updateWindowsDiskEncryption(organizationIds, updatedBy);
     }
 
     @DgsData(parentType = "DiskEncryptionOrganization", field = "organization")
     public CompletableFuture<Organization> organization(DgsDataFetchingEnvironment dfe) {
         DiskEncryptionOrganization source = dfe.getSource();
         DataLoader<String, Organization> loader = dfe.getDataLoader(OrganizationDataLoader.NAME);
-        return loader.load(source.getOrganizationId());
+        String organizationId = source.getOrganizationId();
+        return loader.load(organizationId);
     }
 }

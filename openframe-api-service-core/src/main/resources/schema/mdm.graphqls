@@ -12,14 +12,9 @@ extend enum OsType {
 }
 
 extend type Query {
-    """Apple, Android and Windows MDM for this workspace. The push certificate and the Android enterprise are set up
-    once per environment by OpenFrame; Windows needs no setup: the agent enrolls every eligible PC. Lists every
-    platform, connected or not."""
+    """Windows MDM for this workspace. It needs no setup: the agent enrolls every eligible PC. Lists every platform,
+    connected or not."""
     mdmPlatforms: [MdmPlatformStatus!]!
-
-    """Enrollment links, newest first. One active link per organization and platform. Apple and Android only: the
-    OpenFrame agent enrolls Windows PCs, so there are no WINDOWS links."""
-    mdmEnrollmentLinks(organizationId: String, platform: MdmPlatform): [MdmEnrollmentLink!]!
 
     """Commands sent to one device over MDM, newest first: predefined, custom and the ones OpenFrame sends itself."""
     mdmCommands(machineId: String!, first: Int, after: String): MdmCommandConnection!
@@ -50,31 +45,11 @@ extend type Query {
 }
 
 extend type Mutation {
-    """Returns the active link of this organization and platform, or makes one with a new URL that expires in 30 days.
-    A link is active while it is neither expired nor revoked."""
-    createMdmEnrollmentLink(input: CreateMdmEnrollmentLinkInput!): MdmEnrollmentLink!
-
-    """Moves the expiry 30 days from now. The URL stays the same; an expired link works again. Rejected for a revoked
-    link, and for an expired one when the organization already has another active link for the platform."""
-    renewMdmEnrollmentLink(id: ID!): MdmEnrollmentLink!
-
-    """Stops the link for good, e.g. when the URL reached the wrong person: it enrolls nobody from now on and cannot be
-    renewed. Devices it already enrolled stay managed. createMdmEnrollmentLink then makes a link with a new URL."""
-    revokeMdmEnrollmentLink(id: ID!): MdmEnrollmentLink!
-
-    """Emails the link to one person. Rejected for an expired or revoked link."""
-    sendMdmEnrollmentLink(input: SendMdmEnrollmentLinkInput!): MdmEnrollmentLink!
-
     """Sends a predefined command. Only the commands in the device's mdm.availableCommands are accepted."""
     runMdmCommand(input: RunMdmCommandInput!): MdmCommandDispatch!
 
     """Sends a saved custom command to a device of the command's platform."""
     runMdmCustomCommand(input: RunMdmCustomCommandInput!): MdmCommandDispatch!
-
-    """Takes OpenFrame's profiles off the device and stops managing it. An iPhone or iPad keeps everything else; an
-    Android work profile is deleted with its apps and data. The device stays listed with mdm.state UNENROLLED.
-    Rejected for a Windows PC: every eligible PC with the agent stays in MDM."""
-    removeDeviceFromMdm(machineId: String!): Machine!
 
     """Sets which organizations' PCs in MDM must encrypt. An organization taken out decrypts nothing: BitLocker stays on
     at its PCs and their recovery keys stay in OpenFrame; OpenFrame stops checking them."""
@@ -152,40 +127,8 @@ type MdmPlatformStatus {
     platform: MdmPlatform!
     """WINDOWS: true when the environment runs Windows MDM; it then covers every organization of the workspace."""
     connected: Boolean!
-    """Apple only: when the push certificate expires. Every Apple device stops taking commands on that day."""
-    expiresAt: Instant
     """Devices of this workspace MDM manages on this platform."""
     enrolledDevices: Int!
-}
-
-type MdmEnrollmentLink {
-    id: ID!
-    organizationId: String!
-    organization: Organization
-    platform: MdmPlatform!
-    """The public OpenFrame page the person opens on the device. The QR code encodes this URL."""
-    url: String!
-    expiresAt: Instant!
-    """An expired link enrolls nobody; devices it already enrolled stay managed."""
-    expired: Boolean!
-    """Set once the link is revoked; a revoked link enrolls nobody and cannot be renewed."""
-    revokedAt: Instant
-    enrolledDevices: Int!
-    lastUsedAt: Instant
-    lastSentTo: String
-    createdAt: Instant!
-    createdBy: String!
-}
-
-"""WINDOWS is rejected: the OpenFrame agent enrolls Windows PCs."""
-input CreateMdmEnrollmentLinkInput {
-    organizationId: String!
-    platform: MdmPlatform!
-}
-
-input SendMdmEnrollmentLinkInput {
-    id: ID!
-    email: String!
 }
 
 enum MdmEnrollmentState {
@@ -242,8 +185,6 @@ type DeviceMdm {
     enrolledAt: Instant
     unenrolledAt: Instant
     lastCheckInAt: Instant
-    """The link the device enrolled through; null for AGENT."""
-    enrollmentLinkId: ID
     """The predefined commands this device accepts now, decided by platform, supervision and state. Show these and
     no others; empty when the device is UNENROLLED, and always empty on Windows, which uses actions."""
     availableCommands: [MdmPredefinedCommand!]!

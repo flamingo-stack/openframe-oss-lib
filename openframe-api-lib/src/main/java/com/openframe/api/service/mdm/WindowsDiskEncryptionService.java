@@ -60,7 +60,9 @@ public class WindowsDiskEncryptionService {
     private final TenantIdProvider tenantIdProvider;
 
     public WindowsDiskEncryption getWindowsDiskEncryption() {
-        return view(settingsRepository.findFirstBy().orElseGet(WindowsDiskEncryptionSettings::new));
+        WindowsDiskEncryptionSettings settings = settingsRepository.findFirstBy()
+                .orElseGet(WindowsDiskEncryptionSettings::new);
+        return view(settings);
     }
 
     @Audited(action = DISK_ENCRYPTION_UPDATE, compare = false, storeIfUnchanged = true,
@@ -71,7 +73,9 @@ public class WindowsDiskEncryptionService {
         FleetMdmClient fleet = fleetMdmClientProvider.client();
         WindowsDiskEncryptionSettings settings = settingsRepository.findFirstBy().orElseGet(this::newSettings);
         Instant now = Instant.now();
-        if (settings.getSavingUntil() != null && settings.getSavingUntil().isAfter(now)) {
+        Instant savingUntil = settings.getSavingUntil();
+        boolean savingElsewhere = savingUntil != null && savingUntil.isAfter(now);
+        if (savingElsewhere) {
             throw new ConflictException(SAVED_ELSEWHERE);
         }
         Set<String> possiblyRequiredInFleet = new LinkedHashSet<>(settings.getOrganizationIds());
@@ -87,8 +91,10 @@ public class WindowsDiskEncryptionService {
         long releasedHosts;
         boolean sent = false;
         try {
-            requiredHosts = sendToFleet(windowsHostIds(required), fleet::requireHostDiskEncryption);
-            releasedHosts = sendToFleet(windowsHostIds(released), fleet::liftHostDiskEncryption);
+            List<Long> requiredHostIds = windowsHostIds(required);
+            List<Long> releasedHostIds = windowsHostIds(released);
+            requiredHosts = sendToFleet(requiredHostIds, fleet::requireHostDiskEncryption);
+            releasedHosts = sendToFleet(releasedHostIds, fleet::liftHostDiskEncryption);
             sent = true;
         } finally {
             if (!sent) {

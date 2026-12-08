@@ -81,6 +81,9 @@ public class FleetMdmClient {
     private static final String ENCRYPTION_KEY_FIELD = "encryption_key";
     private static final String KEY_FIELD = "key";
     private static final String KEY_UPDATED_AT_FIELD = "updated_at";
+    private static final int HTTP_NOT_FOUND = 404;
+    private static final int HTTP_SUCCESS_FROM = 200;
+    private static final int HTTP_SUCCESS_UNTIL = 300;
 
     static final String TENANT_ID_HEADER = "X-Tenant-Id";
 
@@ -221,16 +224,19 @@ public class FleetMdmClient {
 
     public void lockHost(long hostId, String message) {
         String action = "lock Fleet host " + hostId;
-        call(action, () -> {
-            Map<String, String> payload = message == null ? Map.of() : Map.of(LOCK_MESSAGE_FIELD, message);
-            String body = MAPPER.writeValueAsString(payload);
-            HttpResponse<String> response = sendRequest(HOSTS_URL + "/" + hostId + "/lock", "POST", body);
-            if (response.statusCode() == 404) {
-                throw new FleetMdmNotFoundException("Fleet host not found: " + hostId, response.body());
-            }
-            checkResponse(response, action);
-            return null;
-        });
+        call(action, () -> postLock(hostId, message, action));
+    }
+
+    private Void postLock(long hostId, String message, String action) throws IOException, InterruptedException {
+        Map<String, String> payload = message == null ? Map.of() : Map.of(LOCK_MESSAGE_FIELD, message);
+        String body = MAPPER.writeValueAsString(payload);
+        HttpResponse<String> response = sendRequest(HOSTS_URL + "/" + hostId + "/lock", "POST", body);
+        if (response.statusCode() == HTTP_NOT_FOUND) {
+            String answer = response.body();
+            throw new FleetMdmNotFoundException("Fleet host not found: " + hostId, answer);
+        }
+        checkResponse(response, action);
+        return null;
     }
 
     public HostEncryptionKey getHostEncryptionKey(long hostId) {
@@ -255,13 +261,17 @@ public class FleetMdmClient {
         if (hostIds == null || hostIds.isEmpty()) {
             throw new FleetMdmArgumentException("hostIds must not be empty");
         }
-        return call(action, () -> {
-            Map<String, List<Long>> payload = Map.of(HOST_IDS_FIELD, hostIds);
-            String body = MAPPER.writeValueAsString(payload);
-            HttpResponse<String> response = sendRequest(DISK_ENCRYPTION_HOSTS_URL, method, body);
-            checkResponse(response, action);
-            return appliedHosts(response.body());
-        });
+        return call(action, () -> sendDiskEncryption(hostIds, method, action));
+    }
+
+    private long sendDiskEncryption(List<Long> hostIds, String method, String action)
+            throws IOException, InterruptedException {
+        Map<String, List<Long>> payload = Map.of(HOST_IDS_FIELD, hostIds);
+        String body = MAPPER.writeValueAsString(payload);
+        HttpResponse<String> response = sendRequest(DISK_ENCRYPTION_HOSTS_URL, method, body);
+        checkResponse(response, action);
+        String answer = response.body();
+        return appliedHosts(answer);
     }
 
     private static long appliedHosts(String body) {
@@ -275,12 +285,14 @@ public class FleetMdmClient {
 
     private static void checkKeyResponse(HttpResponse<String> response, String action, long hostId) {
         int status = response.statusCode();
-        if (status == 404) {
-            throw new FleetMdmNotFoundException("No disk encryption key for Fleet host " + hostId, null);
+        if (status == HTTP_NOT_FOUND) {
+            throw new FleetMdmNotFoundException("No disk encryption key for Fleet host " + hostId, "");
         }
-        if (status < 200 || status >= 300) {
-            String reason = reasonOf(response.body());
-            throw new FleetMdmApiException(action + " failed with HTTP " + status, status, null, reason);
+        boolean succeeded = status >= HTTP_SUCCESS_FROM && status < HTTP_SUCCESS_UNTIL;
+        if (!succeeded) {
+            String answer = response.body();
+            String reason = reasonOf(answer);
+            throw new FleetMdmApiException(action + " failed with HTTP " + status, status, "", reason);
         }
     }
 
