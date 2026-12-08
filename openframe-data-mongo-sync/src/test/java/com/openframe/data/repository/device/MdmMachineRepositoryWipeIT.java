@@ -24,7 +24,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringBootTest(classes = MachineIntegrationTestApplication.class)
 @Tag("integration")
 @EnabledIfSystemProperty(named = "integration.tests", matches = "true")
-class CustomMachineRepositoryWipeIT extends BaseMongoIntegrationTest {
+class MdmMachineRepositoryWipeIT extends BaseMongoIntegrationTest {
 
     private static final String MACHINE_ID = "m-1";
     private static final String OTHER_MACHINE_ID = "m-2";
@@ -37,7 +37,10 @@ class CustomMachineRepositoryWipeIT extends BaseMongoIntegrationTest {
     private MongoTemplate mongoTemplate;
 
     @Autowired
-    private MachineRepository repository;
+    private MdmMachineRepository repository;
+
+    @Autowired
+    private MachineRepository machines;
 
     @BeforeEach
     void setUp() {
@@ -343,9 +346,9 @@ class CustomMachineRepositoryWipeIT extends BaseMongoIntegrationTest {
         saveWipe(MACHINE_ID, state);
 
         // execution
-        boolean wiped = repository.existsByTenantIdAndMachineIdAndWipeState(TENANT_ID, MACHINE_ID, DeviceWipeState.WIPED);
-        boolean otherTenant = repository.existsByTenantIdAndMachineIdAndWipeState("tenant-2", MACHINE_ID, state);
-        boolean neverWiped = repository.existsByTenantIdAndMachineIdAndWipeState(TENANT_ID, OTHER_MACHINE_ID, state);
+        boolean wiped = machines.existsByTenantIdAndMachineIdAndWipeState(TENANT_ID, MACHINE_ID, DeviceWipeState.WIPED);
+        boolean otherTenant = machines.existsByTenantIdAndMachineIdAndWipeState("tenant-2", MACHINE_ID, state);
+        boolean neverWiped = machines.existsByTenantIdAndMachineIdAndWipeState(TENANT_ID, OTHER_MACHINE_ID, state);
 
         // verifications
         assertThat(wiped).isEqualTo(state == DeviceWipeState.WIPED);
@@ -364,7 +367,7 @@ class CustomMachineRepositoryWipeIT extends BaseMongoIntegrationTest {
     }
 
     private Machine stored(String machineId) {
-        return repository.findByMachineId(machineId).orElseThrow();
+        return machines.findByMachineId(machineId).orElseThrow();
     }
 
     private void saveMachine(String machineId) {
