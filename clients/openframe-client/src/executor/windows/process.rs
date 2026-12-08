@@ -8,7 +8,7 @@ use super::job::JobHandle;
 use super::Interpreter;
 use crate::executor::env::apply_env_vars;
 use crate::executor::output::{clean_string, join_reads, read_capped};
-use crate::executor::{ExecResult, ScriptParams};
+use crate::executor::{AgentFailure, ExecResult, ScriptParams};
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const READ_GRACE: Duration = Duration::from_secs(5);
@@ -31,14 +31,7 @@ pub(super) async fn run_normal(
 
     let mut child = match cmd.spawn() {
         Ok(child) => child,
-        Err(e) => {
-            return ExecResult {
-                stdout: String::new(),
-                stderr: e.to_string(),
-                retcode: 85,
-                timed_out: false,
-            }
-        }
+        Err(e) => return ExecResult::not_launched(e.into()),
     };
 
     let pid = child.id().unwrap_or(0);
@@ -56,12 +49,14 @@ pub(super) async fn run_normal(
         Ok(Ok(status)) => {
             let (out, err) =
                 join_reads(stdout_task, stderr_task, READ_GRACE, || job.terminate()).await;
-            ExecResult {
+            let retcode = status.code().unwrap_or(1);
+            super::classify_exit(ExecResult {
                 stdout: clean_string(&out),
                 stderr: clean_string(&err),
-                retcode: status.code().unwrap_or(1),
+                retcode,
                 timed_out: false,
-            }
+                agent_failure: None,
+            })
         }
         Ok(Err(e)) => {
             let (out, err) =
@@ -71,6 +66,7 @@ pub(super) async fn run_normal(
                 stderr: format!("{}\n{}", clean_string(&err), e),
                 retcode: 1,
                 timed_out: false,
+                agent_failure: Some(AgentFailure::LostProcess),
             }
         }
         Err(_) => {
@@ -88,6 +84,7 @@ pub(super) async fn run_normal(
                 ),
                 retcode: 98,
                 timed_out: true,
+                agent_failure: None,
             }
         }
     }

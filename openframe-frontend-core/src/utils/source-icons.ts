@@ -104,6 +104,7 @@ export const SOURCE_ICON_NAMES: Record<string, string> = {
   'product-features': 'puzzle-01',
   'market-proofs': 'message-quote',
   'bug-hunter': 'bug',
+  'gtm-lab-segments': 'crosshair-01',
   'openframe-tenants': 'openframe',
   'recorded-calls': 'call',
 
@@ -208,6 +209,7 @@ export const SOURCE_LABELS_BY_TABLE: Record<string, string> = {
   'product-features': 'Product Features',
   'market-proofs': 'Proofs',
   'bug-hunter': 'Bug Hunter',
+  'gtm-lab-segments': 'GTM Lab segments',
   'openframe-tenants': 'OpenFrame Tenants',
   'recorded-calls': 'Recorded calls',
 
@@ -314,6 +316,7 @@ export const DEFAULT_DOCUMENT_TYPE_TO_TABLE_ID: Record<string, string> = {
   product_feature: 'product-features',
   market_proof: 'market-proofs',
   bug_hunter_issue: 'bug-hunter',
+  market_segment: 'gtm-lab-segments',
   openframe_tenant: 'openframe-tenants',
   recorded_call: 'recorded-calls',
 

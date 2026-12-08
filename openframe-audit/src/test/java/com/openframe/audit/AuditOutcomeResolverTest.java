@@ -35,6 +35,7 @@ import java.util.Optional;
 import java.util.concurrent.CompletionException;
 import java.util.stream.Stream;
 
+import static com.openframe.audit.AuditOutcomeResolver.UNEXPECTED_FAILURE_REASON;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
@@ -136,13 +137,13 @@ class AuditOutcomeResolverTest {
     }
 
     @Test
-    void ofFailure_handlerAnswersAServerErrorForAnExceptionWithItsOwnStatus_isFailureNamedByItsType() {
+    void ofFailure_handlerAnswersAServerErrorForAnExceptionWithItsOwnStatus_isFailureWithTheFixedReason() {
         ResponseStatusException failure = new ResponseStatusException(HttpStatus.CONFLICT, REFUSAL);
         handledAsThrown(failure);
         when(exceptionHandlerStatuses.statusOf(failure)).thenReturn(Optional.of(HttpStatus.INTERNAL_SERVER_ERROR));
 
         assertThat(resolver.ofFailure(failure))
-                .isEqualTo(new ActionOutcome(AuditOutcome.FAILURE, "ResponseStatusException"));
+                .isEqualTo(new ActionOutcome(AuditOutcome.FAILURE, UNEXPECTED_FAILURE_REASON));
     }
 
     @ParameterizedTest
@@ -161,7 +162,7 @@ class AuditOutcomeResolverTest {
         when(failureStatus.statusOf(denied)).thenReturn(Optional.of(HttpStatus.INTERNAL_SERVER_ERROR));
 
         assertThat(new AuditOutcomeResolver(List.of(failureStatus), exceptionHandlerStatuses, new ObjectMapper()).ofFailure(denied))
-                .isEqualTo(new ActionOutcome(AuditOutcome.FAILURE, "AccessDeniedException"));
+                .isEqualTo(new ActionOutcome(AuditOutcome.FAILURE, UNEXPECTED_FAILURE_REASON));
     }
 
     @Test
@@ -172,16 +173,6 @@ class AuditOutcomeResolverTest {
 
         assertThat(resolver.ofFailure(failure))
                 .isEqualTo(new ActionOutcome(AuditOutcome.REFUSED, "Ticket is already closed"));
-    }
-
-    @Test
-    void ofFailure_nestedExceptionClass_isNamedWithItsOuterClass() {
-        HttpClientErrorException failure =
-                HttpClientErrorException.create(HttpStatus.NOT_FOUND, "Not Found", HttpHeaders.EMPTY, new byte[0], null);
-        noHandlerAnswers(failure);
-
-        assertThat(resolver.ofFailure(failure))
-                .isEqualTo(new ActionOutcome(AuditOutcome.FAILURE, "HttpClientErrorException.NotFound"));
     }
 
     @Test
@@ -245,13 +236,13 @@ class AuditOutcomeResolverTest {
     @ParameterizedTest
     @ValueSource(strings = {OAuth2ErrorCodes.SERVER_ERROR, OAuth2ErrorCodes.TEMPORARILY_UNAVAILABLE,
             "invalid_token_response", "invalid_user_info_response"})
-    void ofFailure_oauthErrorOfAServerThatDidNotAnswer_isFailureNamedByItsType(String errorCode) {
+    void ofFailure_oauthErrorOfAServerThatDidNotAnswer_isFailureWithTheFixedReason(String errorCode) {
         OAuth2AuthenticationException failure = new OAuth2AuthenticationException(
                 new OAuth2Error(errorCode, "Failed to generate access token.", null));
         handledAsThrown(failure);
 
         assertThat(resolver.ofFailure(failure))
-                .isEqualTo(new ActionOutcome(AuditOutcome.FAILURE, "OAuth2AuthenticationException"));
+                .isEqualTo(new ActionOutcome(AuditOutcome.FAILURE, UNEXPECTED_FAILURE_REASON));
     }
 
     @ParameterizedTest
@@ -273,12 +264,12 @@ class AuditOutcomeResolverTest {
     }
 
     @Test
-    void ofFailure_signInThatCouldNotBeChecked_isFailureNamedByItsType() {
+    void ofFailure_signInThatCouldNotBeChecked_isFailureWithTheFixedReason() {
         InternalAuthenticationServiceException failure = new InternalAuthenticationServiceException("Mongo timed out");
         handledAsThrown(failure);
 
         assertThat(resolver.ofFailure(failure))
-                .isEqualTo(new ActionOutcome(AuditOutcome.FAILURE, "InternalAuthenticationServiceException"));
+                .isEqualTo(new ActionOutcome(AuditOutcome.FAILURE, UNEXPECTED_FAILURE_REASON));
     }
 
     @Test
@@ -291,20 +282,20 @@ class AuditOutcomeResolverTest {
     }
 
     @Test
-    void ofFailure_exceptionCarryingAServerErrorStatus_isFailureNamedByItsType() {
+    void ofFailure_exceptionCarryingAServerErrorStatus_isFailureWithTheFixedReason() {
         InternalException failure = new InternalException("Mongo timed out");
         noHandlerAnswers(failure);
 
         assertThat(resolver.ofFailure(failure))
-                .isEqualTo(new ActionOutcome(AuditOutcome.FAILURE, "InternalException"));
+                .isEqualTo(new ActionOutcome(AuditOutcome.FAILURE, UNEXPECTED_FAILURE_REASON));
     }
 
     @Test
-    void ofFailure_statusUnknown_isFailureNamedByItsType() {
+    void ofFailure_statusUnknown_isFailureWithTheFixedReason() {
         RuntimeException failure = new RuntimeException("Stripe is down");
         noHandlerAnswers(failure);
 
-        assertThat(resolver.ofFailure(failure)).isEqualTo(new ActionOutcome(AuditOutcome.FAILURE, "RuntimeException"));
+        assertThat(resolver.ofFailure(failure)).isEqualTo(new ActionOutcome(AuditOutcome.FAILURE, UNEXPECTED_FAILURE_REASON));
     }
 
     @Test

@@ -22,7 +22,7 @@ public class DeviceFilters {
     private List<DeviceFilterOption> directorySources;
     private List<DeviceFilterOption> userLinks;
     @Builder.Default
-    private List<DeviceFilterOption> mdmStates = List.of();
+    private List<DeviceFilterOption> mdmStatuses = List.of();
     @Builder.Default
     private List<DeviceFilterOption> diskEncryptionStates = List.of();
     private Integer filteredCount;

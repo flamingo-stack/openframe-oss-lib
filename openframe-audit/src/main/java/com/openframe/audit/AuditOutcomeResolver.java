@@ -38,6 +38,7 @@ import static com.openframe.data.document.audit.AuditOutcome.SUCCESS;
 @RequiredArgsConstructor
 public class AuditOutcomeResolver {
 
+    public static final String UNEXPECTED_FAILURE_REASON = "Something went wrong";
     private static final Set<String> OAUTH_SERVER_FAULTS = Set.of(OAuth2ErrorCodes.SERVER_ERROR,
             OAuth2ErrorCodes.TEMPORARILY_UNAVAILABLE, "invalid_token_response", "invalid_user_info_response");
     private static final String MESSAGE_FIELD = "message";
@@ -66,7 +67,9 @@ public class AuditOutcomeResolver {
         HttpStatusCode status = statusOf(handled);
         AuditOutcome outcome = AuditOutcome.ofStatus(status == null ? null : status.value());
         String type = ClassUtils.getShortName(handled.getClass());
-        String reason = outcome == FAILURE ? type : Objects.requireNonNullElse(refusalReasonOf(handled), type);
+        String reason = outcome == FAILURE
+                ? UNEXPECTED_FAILURE_REASON
+                : Objects.requireNonNullElse(refusalReasonOf(handled), type);
         return new ActionOutcome(outcome, reason);
     }
 
