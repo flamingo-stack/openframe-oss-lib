@@ -9,7 +9,7 @@ use tokio::time::{timeout, Duration};
 use super::ExecutionListener;
 use crate::clients::AuthClient;
 use crate::models::{
-    BootstrapScriptMessage, CommandMessage, ExecutionMessage, ScriptMessage,
+    BootstrapScriptMessage, CommandMessage, ExecutionMessage, Feature, FeatureFlags, ScriptMessage,
     ScriptScheduleExecutionMessage, SoftwareScriptMessage,
 };
 use crate::platform::DirectoryManager;
@@ -28,6 +28,8 @@ use crate::test_support::NatsServer;
 
 const MACHINE: &str = "it-exec";
 const BOUND: Duration = Duration::from_secs(20);
+
+static ONE_AGENT_AT_A_TIME: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 const SCHEDULE: &str = "sch-1";
 
 /// Keys of the result the backends before `failure_reason` read (`RmmResultMessage` + `ScriptResultMessage`).
@@ -129,17 +131,24 @@ struct Agent {
     seen: Vec<(String, Value)>,
     store: Arc<ResultStore>,
     flush: Arc<Notify>,
+    flags: FeatureFlags,
+    _turn: tokio::sync::MutexGuard<'static, ()>,
 }
 
 impl Agent {
     async fn start() -> Option<Self> {
-        let mut agent = Self::boot().await?;
+        Self::start_with(FeatureFlags::only(&[Feature::ScriptFailureReason])).await
+    }
+
+    async fn start_with(flags: FeatureFlags) -> Option<Self> {
+        let mut agent = Self::boot(flags).await?;
         agent.listen().await;
         Some(agent)
     }
 
     /// What `Client::start` brings up before the execution listeners: NATS, the store, the flusher.
-    async fn boot() -> Option<Self> {
+    async fn boot(flags: FeatureFlags) -> Option<Self> {
+        let turn = ONE_AGENT_AT_A_TIME.lock().await;
         let server = NatsServer::start()?;
         let dir = tempfile::tempdir().unwrap();
         let directories = DirectoryManager::with_custom_dirs(
@@ -213,11 +222,13 @@ impl Agent {
             seen: Vec::new(),
             store,
             flush,
+            flags,
+            _turn: turn,
         })
     }
 
     async fn listen(&mut self) {
-        let execution = ExecutionService::new();
+        let execution = ExecutionService::new(&self.flags);
         macro_rules! listen {
             ($message:ty) => {
                 ExecutionListener::<$message>::new(
@@ -536,7 +547,8 @@ async fn a_schedule_reports_every_script_with_its_own_outcome() {
 
 #[tokio::test]
 async fn a_schedule_cut_by_a_restart_is_reported_interrupted() {
-    let Some(mut agent) = Agent::boot().await else {
+    let Some(mut agent) = Agent::boot(FeatureFlags::only(&[Feature::ScriptFailureReason])).await
+    else {
         return;
     };
     let subject = result_subject(ScriptMessage::KIND);
@@ -560,7 +572,7 @@ async fn a_schedule_cut_by_a_restart_is_reported_interrupted() {
         )
         .await
         .unwrap();
-    assert_eq!(agent.store.recover().await.unwrap(), 2);
+    assert_eq!(agent.store.recover(&agent.flags).await.unwrap(), 2);
     agent.flush.notify_one();
 
     for (script_id, error) in [
@@ -576,5 +588,49 @@ async fn a_schedule_cut_by_a_restart_is_reported_interrupted() {
         assert_eq!(result["schedule_id"], SCHEDULE);
         assert_eq!(result["failure_reason"], "INTERRUPTED");
         assert_eq!(legacy_status(&result), "FAILED");
+    }
+}
+
+#[tokio::test]
+async fn with_the_flag_off_failures_go_out_without_a_reason_as_before_on_every_kind() {
+    let Some(mut agent) = Agent::start_with(FeatureFlags::default()).await else {
+        return;
+    };
+    for kind in SINGLE_KINDS {
+        for (prefix, code, timeout_secs) in [
+            ("timeout", SLEEPS, 2),
+            ("launch", CANNOT_LAUNCH, 30),
+            ("exit-85", EXITS_85, 30),
+        ] {
+            let id = format!("{prefix}-{}", kind.name());
+            agent
+                .send(kind.name(), kind.request(&id, code, timeout_secs))
+                .await;
+        }
+    }
+
+    for kind in SINGLE_KINDS {
+        let (_, timed_out) = agent
+            .result(&format!("timeout-{}", kind.name()), None)
+            .await;
+        assert_wire_shape(&timed_out, false);
+        assert_eq!(timed_out["timed_out"], true);
+        assert!(timed_out.get("error").is_none(), "{timed_out}");
+
+        let (_, launch) = agent.result(&format!("launch-{}", kind.name()), None).await;
+        assert_wire_shape(&launch, false);
+        assert_eq!(launch["exit_code"], CANNOT_LAUNCH_EXIT);
+        assert_eq!(
+            launch.get("error").is_some(),
+            CANNOT_LAUNCH_EXIT == 85,
+            "{launch}"
+        );
+
+        let (_, own_85) = agent
+            .result(&format!("exit-85-{}", kind.name()), None)
+            .await;
+        assert_wire_shape(&own_85, false);
+        assert_eq!(own_85["error"], own_85["stderr"]);
+        assert_eq!(legacy_status(&own_85), "FAILED");
     }
 }
