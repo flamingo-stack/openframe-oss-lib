@@ -360,6 +360,7 @@
                 <artifactId>nats-spring-cloud-stream-binder</artifactId>
                 <version>${nats.version}</version>
             </dependency>
+            <!-- Above the version nats-spring-cloud-stream-binder brings: Options.Builder.tokenSupplier -->
             <dependency>
                 <groupId>io.nats</groupId>
                 <artifactId>jnats</artifactId>

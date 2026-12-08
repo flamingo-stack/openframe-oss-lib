@@ -64,9 +64,25 @@ public class LazyNatsConnectionAutoConfiguration {
         }
         if (authTokenSupplier != null) {
             builder.userInfo((char[]) null, null);
-            builder.tokenSupplier(authTokenSupplier::get);
+            builder.authHandler(null);
+            builder.tokenSupplier(() -> requiredToken(authTokenSupplier));
         }
         return builder.build();
+    }
+
+    private static char[] requiredToken(NatsAuthTokenSupplier authTokenSupplier) {
+        char[] token;
+        try {
+            token = authTokenSupplier.get();
+        } catch (RuntimeException e) {
+            log.error("NATS auth token supplier failed", e);
+            throw e;
+        }
+        if (token == null || token.length == 0) {
+            log.error("NATS auth token supplier returned no token");
+            throw new IllegalStateException("NATS auth token supplier returned no token");
+        }
+        return token;
     }
 
     @Bean
