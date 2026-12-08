@@ -1,6 +1,7 @@
 pub mod windows;
 
-use windows::{Manageability, WindowsInventory};
+use chrono::{DateTime, Utc};
+use windows::{Failures, InstallHistory, Manageability, Reading, WindowsInventory};
 
 #[cfg(target_os = "windows")]
 pub fn read() -> Option<(WindowsInventory, Manageability)> {
@@ -11,6 +12,27 @@ pub fn read() -> Option<(WindowsInventory, Manageability)> {
 
 #[cfg(not(target_os = "windows"))]
 pub fn read() -> Option<(WindowsInventory, Manageability)> {
+    None
+}
+
+/// What update stability counts from: the installs since `history_since` and the failures
+/// since `failures_since`. Blocking. `None` off Windows.
+#[cfg(target_os = "windows")]
+pub fn read_stability_inputs(
+    history_since: DateTime<Utc>,
+    failures_since: DateTime<Utc>,
+) -> Option<(Reading<InstallHistory>, Failures)> {
+    Some((
+        windows::read_history(history_since),
+        windows::read_failures(failures_since),
+    ))
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn read_stability_inputs(
+    _history_since: DateTime<Utc>,
+    _failures_since: DateTime<Utc>,
+) -> Option<(Reading<InstallHistory>, Failures)> {
     None
 }
 

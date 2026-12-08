@@ -18,9 +18,9 @@ use windows::Win32::System::UpdateAgent::{
 use windows::Win32::System::Variant::{VARIANT, VT_DATE};
 
 use super::model::{
-    ApplicableSet, HistoryEntry, HistoryOperation, HistoryResult, HistoryWindow, ReadError,
-    Reading, RebootBehavior, ScanDates, UpdateCategory, UpdateService, UpdateType, WindowsUpdate,
-    DEFENDER_DEFINITIONS_KB,
+    ApplicableSet, HistoryEntry, HistoryOperation, HistoryResult, HistoryWindow, InstallHistory,
+    ReadError, Reading, RebootBehavior, ScanDates, UpdateCategory, UpdateService, UpdateType,
+    WindowsUpdate, DEFENDER_DEFINITIONS_KB,
 };
 use crate::utils::in_progress::InProgress;
 
@@ -32,6 +32,11 @@ const TIMEOUT: Duration = Duration::from_secs(120);
 
 /// Inventory reads: the hourly report and the install's gate.
 static READER: LazyLock<InProgress> = LazyLock::new(InProgress::default);
+/// History reads for update stability: kept apart, so they never make an inventory read fail.
+static HISTORY_READER: LazyLock<InProgress> = LazyLock::new(InProgress::default);
+/// How far a history read for update stability may scan, whatever its date reaches.
+const HISTORY_SINCE_SCAN_LIMIT: i32 = 5_000;
+const HISTORY_PAGE: i32 = 200;
 
 pub(super) struct WuaReadings {
     pub(super) applicable: Reading<ApplicableSet>,
@@ -91,6 +96,20 @@ pub(super) fn read() -> WuaReadings {
         "wua-inventory",
         read_in_apartment,
         WuaReadings::failed,
+    )
+}
+
+/// Every install, uninstall and failure since `since`, for update stability.
+pub fn read_history(since: DateTime<Utc>) -> Reading<InstallHistory> {
+    on_reader_thread(
+        &HISTORY_READER,
+        "wua-history",
+        move || {
+            let _apartment = ComApartment::enter()?;
+            let searcher = unsafe { searcher() }.map_err(ReadError::com("CreateUpdateSearcher"))?;
+            unsafe { history_since(&searcher, since) }.map_err(ReadError::com("QueryHistory"))
+        },
+        Err,
     )
 }
 
@@ -253,6 +272,42 @@ unsafe fn history(searcher: &IUpdateSearcher) -> ComResult<HistoryWindow> {
         window.entries.extend(history_entry(&entry, title)?);
     }
     Ok(window)
+}
+
+/// Newest first, page by page, until an entry is older than `since` or the scan limit is hit.
+unsafe fn history_since(
+    searcher: &IUpdateSearcher,
+    since: DateTime<Utc>,
+) -> ComResult<InstallHistory> {
+    let total = searcher
+        .GetTotalHistoryCount()?
+        .min(HISTORY_SINCE_SCAN_LIMIT);
+    let mut history = InstallHistory {
+        entries: Vec::new(),
+        reaches_back: false,
+    };
+    let mut start = 0;
+    while start < total {
+        let page = searcher.QueryHistory(start, HISTORY_PAGE.min(total - start))?;
+        let count = page.Count()?;
+        if count <= 0 {
+            break;
+        }
+        for index in 0..count {
+            let entry = page.get_Item(index)?;
+            if ole_date(entry.Date()?).is_some_and(|date| date < since) {
+                history.reaches_back = true;
+                return Ok(history);
+            }
+            let title = entry.Title()?.to_string();
+            if !title.contains(DEFENDER_DEFINITIONS_KB) {
+                history.entries.extend(history_entry(&entry, title)?);
+            }
+        }
+        start += count;
+    }
+    history.reaches_back = start >= searcher.GetTotalHistoryCount()?;
+    Ok(history)
 }
 
 /// `None` for a blank entry: Windows counts some with no date, title or update, whose operation

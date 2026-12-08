@@ -12,6 +12,8 @@ mod cim;
 #[cfg(target_os = "windows")]
 mod defender;
 #[cfg(target_os = "windows")]
+mod event_log;
+#[cfg(target_os = "windows")]
 mod machine;
 #[cfg(target_os = "windows")]
 mod read;
@@ -24,9 +26,13 @@ mod wua_session;
 pub(super) use auto_update::{give_back, take_over, taken_over};
 #[cfg(target_os = "windows")]
 pub(super) use defender::refresh_definitions;
+#[cfg(target_os = "windows")]
+pub(super) use event_log::read_failures;
 #[cfg(any(target_os = "windows", test))]
 pub(crate) use gate::manageability;
 pub use model::*;
 #[cfg(target_os = "windows")]
 pub(super) use read::read_inventory;
 pub use session::*;
+#[cfg(target_os = "windows")]
+pub(super) use wua::read_history;

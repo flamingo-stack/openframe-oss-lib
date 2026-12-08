@@ -335,6 +335,28 @@ pub struct HistoryWindow {
     pub entries: Vec<HistoryEntry>,
 }
 
+/// The installs, uninstalls and failures since a moment, for update stability.
+#[derive(Debug, Clone)]
+pub struct InstallHistory {
+    /// Newest first; Defender definitions left out.
+    pub entries: Vec<HistoryEntry>,
+    /// The read reached the moment (or the first entry); otherwise older entries are missing.
+    pub reaches_back: bool,
+}
+
+/// What went wrong on the device since a moment, as the Windows event logs keep it.
+#[derive(Debug, Clone)]
+pub struct Failures {
+    pub blue_screens: Reading<Vec<DateTime<Utc>>>,
+    pub unexpected_shutdowns: Reading<Vec<DateTime<Utc>>>,
+    /// The time and, when the event names it, the program of each crash.
+    pub app_crashes: Reading<Vec<(DateTime<Utc>, Option<String>)>>,
+    /// From when the System log's counts are whole: its oldest event, or later when a count
+    /// was capped; `None` when the log is empty.
+    pub system_since: Reading<Option<DateTime<Utc>>>,
+    pub application_since: Reading<Option<DateTime<Utc>>>,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HistoryEntry {
