@@ -31,9 +31,9 @@ export function FilterPill({
   loading?: boolean;
   box?: boolean;
 }) {
-  // loading-standard-ok(PROP_ONLY_SWITCH): the row reads the scope; its skeleton keeps stated options real pills
+  // loading-standard-ok(PROP_ONLY_SWITCH): FilterPillRow reads the scope and draws its skeleton with `box` pills
   if (box) return <InteractiveSkeleton.Button size={FILTER_PILL_SIZE} />;
-  // loading-standard-ok(PROP_ONLY_SWITCH): the row reads the scope; its skeleton keeps stated options real pills
+  // loading-standard-ok(PROP_ONLY_SWITCH): FilterPillRow reads the scope and hands its switch down as `loading`
   if (loading)
     return <InteractiveSkeleton.Button size={FILTER_PILL_SIZE} data-loading-item data-testid="filter-pill-loading" />;
   return (
