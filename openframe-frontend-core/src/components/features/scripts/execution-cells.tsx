@@ -64,14 +64,19 @@ interface ExecutionStatusCellProps {
 
 /**
  * A status as its tag, with a failed run's reason under it. `items-start` keeps the tag at its own width in a stretch
- * column.
+ * column; in a column narrower than the tag (a phone's card beside the device's floor) the tag ends in "…" instead of
+ * running past the row.
  */
 export function ExecutionStatusCell({ status, failureReason }: ExecutionStatusCellProps) {
   const presentation = scriptExecutionStatus(status);
   const reason = scriptExecutionFailureReason(failureReason);
   return (
     <div className="flex min-w-0 flex-col items-start justify-center gap-1">
-      <Tag label={presentation?.label ?? String(status ?? '')} variant={presentation?.variant ?? 'grey'} />
+      <Tag
+        label={presentation?.label ?? String(status ?? '')}
+        variant={presentation?.variant ?? 'grey'}
+        className="max-w-full"
+      />
       {reason && (
         <TruncateText variant="h6" tone="secondary">
           {reason}
