@@ -17,8 +17,6 @@ import {
   SCHEDULES_TABLE_COLUMNS,
   type ScriptScheduleTableRow,
   SCRIPT_SHELL_TYPES,
-  ExecutionStatusCell,
-  ExecutionStatusDetail,
   SCRIPT_EXECUTION_FAILURE_REASON_HINTS,
   SCRIPT_EXECUTION_FAILURE_REASON_LABELS,
   scriptExecutionFailureHint,
@@ -166,20 +164,6 @@ describe('scripts tables', () => {
     expect(scriptExecutionFailureHint('SOME_NEW_REASON')).toBeUndefined();
     expect(scriptExecutionFailureHint('toString')).toBeUndefined();
     expect(scriptExecutionFailureHint(null)).toBeUndefined();
-  });
-
-  it('draws the hint under the reason on an execution’s page only, in the muted tone', () => {
-    const hintText = SCRIPT_EXECUTION_FAILURE_REASON_HINTS.AGENT_TIMED_OUT;
-    const { rerender } = render(<ExecutionStatusDetail status="FAILED" failureReason="AGENT_TIMED_OUT" />);
-    expect(screen.getByText(hintText).className).toContain('text-ods-text-secondary');
-    expect(screen.getByText('Timed out')).toBeTruthy();
-    // A list row keeps to the tag and the reason.
-    rerender(<ExecutionStatusCell status="FAILED" failureReason="AGENT_TIMED_OUT" />);
-    expect(screen.queryByText(hintText)).toBeNull();
-    // A script's own error has no reason, so no hint either.
-    rerender(<ExecutionStatusDetail status="SCRIPT_ERROR" />);
-    expect(screen.getByText('Script error')).toBeTruthy();
-    expect(screen.queryByText(/result below|run the script again|timeout/i)).toBeNull();
   });
 
   it('shows a failed run’s reason beside its Failed tag, in the primary tone', () => {

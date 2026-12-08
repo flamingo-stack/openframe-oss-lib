@@ -73,8 +73,8 @@ export const SCRIPT_EXECUTION_FAILURE_REASON_LABELS = {
 } as const satisfies Record<ScriptExecutionFailureReason, string>;
 
 /**
- * What each failure reason means for the person reading it, and what to do next: the line an execution's page shows
- * under its reason. The agent's own message is the page's Result, so these say what the reason means, not the detail.
+ * What each failure reason means for the person reading it, and what to do next: what an execution's page says about
+ * a failed run. The agent's own message is the page's Result, so these say what the reason means, not the detail.
  */
 export const SCRIPT_EXECUTION_FAILURE_REASON_HINTS = {
   NO_ACK:

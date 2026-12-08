@@ -10,7 +10,7 @@ import { useLoadingScope } from '../../ui/loading-scope';
 import { Tag } from '../../ui/tag';
 import { TruncateText } from '../../ui/truncate-text';
 import { GridTextWithDetailCell } from '../feature-table-grid-cells';
-import { scriptExecutionFailureHint, scriptExecutionFailureReason, scriptExecutionStatus } from './execution-status';
+import { scriptExecutionFailureReason, scriptExecutionStatus } from './execution-status';
 
 /**
  * The cells of the Execution History (Figma 155:38356) and the Result block
@@ -88,30 +88,6 @@ export function ExecutionStatusCell({ status, failureReason }: ExecutionStatusCe
           {reason}
         </span>
       )}
-    </div>
-  );
-}
-
-/** What a failed run's reason means and what to do next, as a muted line; nothing for a run with no known reason. */
-export function ExecutionFailureHint({ failureReason }: { failureReason?: string | null }) {
-  const hint = scriptExecutionFailureHint(failureReason);
-  if (!hint) return null;
-  return (
-    <p data-part="hint" className="text-ods-text-secondary text-h6">
-      {hint}
-    </p>
-  );
-}
-
-/**
- * The status of an execution's own page: the status cell, and under it what a failed run's reason means. A list row
- * draws the cell alone.
- */
-export function ExecutionStatusDetail({ status, failureReason }: ExecutionStatusCellProps) {
-  return (
-    <div className="flex min-w-0 flex-col gap-[var(--spacing-system-xxs)]">
-      <ExecutionStatusCell status={status} failureReason={failureReason} />
-      <ExecutionFailureHint failureReason={failureReason} />
     </div>
   );
 }
