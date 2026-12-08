@@ -4901,7 +4901,7 @@ exports[`feature tables, card layout (the default) > 'ScriptExecutionsTable, loa
                 </span>
               </span>
               <span
-                class="text-h6 text-ods-text-primary"
+                class="text-ods-text-primary text-h6"
                 data-part="reason"
               >
                 Not delivered

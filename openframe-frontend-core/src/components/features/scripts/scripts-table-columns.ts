@@ -143,9 +143,10 @@ export const EXECUTION_COLUMNS = {
     size: 320,
     label: 'Execution',
   },
-  // 240px in the grid: a failed run's reason sits beside its tag ("Failed  Could not launch"), and a status is read,
-  // not guessed from a cut. A card row (120px) puts the reason under the tag instead.
-  status: { id: 'status', header: 'Status', width: 'w-[120px]', filterable: true, size: 240, label: 'Status' },
+  // 216px in the grid: a failed run's reason sits beside its tag ("Failed  Could not launch"), and the usual reasons
+  // fit whole; 216 is what the product page's scripts screen has left beside its code pane. A card row (120px) puts
+  // the reason under the tag instead.
+  status: { id: 'status', header: 'Status', width: 'w-[120px]', filterable: true, size: 216, label: 'Status' },
   machineId: {
     gridSecondLine: true,
     id: 'machineId',
