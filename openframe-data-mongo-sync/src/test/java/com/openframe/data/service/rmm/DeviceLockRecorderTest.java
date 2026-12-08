@@ -2,7 +2,7 @@ package com.openframe.data.service.rmm;
 
 import com.openframe.data.document.device.DeviceLockState;
 import com.openframe.data.document.device.Machine;
-import com.openframe.data.repository.device.MachineRepository;
+import com.openframe.data.repository.device.MdmMachineRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -24,7 +24,7 @@ class DeviceLockRecorderTest {
     private static final Instant AT = Instant.parse("2026-12-07T10:15:30Z");
     private static final Instant REQUESTED_UNTIL = Instant.parse("2026-12-07T10:15:35Z");
 
-    @Mock private MachineRepository machineRepository;
+    @Mock private MdmMachineRepository mdmMachineRepository;
 
     @InjectMocks
     private DeviceLockRecorder recorder;
@@ -32,7 +32,7 @@ class DeviceLockRecorderTest {
     @Test
     void recordLocked_lockOfTheDevice_completesIt() {
         // setup
-        when(machineRepository.completeLock(TENANT_ID, MACHINE_ID, AT, REQUESTED_UNTIL)).thenReturn(Optional.of(new Machine()));
+        when(mdmMachineRepository.completeLock(TENANT_ID, MACHINE_ID, AT, REQUESTED_UNTIL)).thenReturn(Optional.of(new Machine()));
 
         // execution / verifications
         assertThat(recorder.recordLocked(TENANT_ID, MACHINE_ID, AT)).isTrue();
@@ -41,7 +41,7 @@ class DeviceLockRecorderTest {
     @Test
     void recordLocked_noMatchingLock_recordsNothing() {
         // setup
-        when(machineRepository.completeLock(TENANT_ID, MACHINE_ID, AT, REQUESTED_UNTIL)).thenReturn(Optional.empty());
+        when(mdmMachineRepository.completeLock(TENANT_ID, MACHINE_ID, AT, REQUESTED_UNTIL)).thenReturn(Optional.empty());
 
         // execution / verifications
         assertThat(recorder.recordLocked(TENANT_ID, MACHINE_ID, AT)).isFalse();
@@ -50,7 +50,7 @@ class DeviceLockRecorderTest {
     @Test
     void recordLockFailed_clearsOnlyAPendingLock() {
         // setup
-        when(machineRepository.clearLock(TENANT_ID, MACHINE_ID, EnumSet.of(DeviceLockState.LOCK_PENDING), REQUESTED_UNTIL))
+        when(mdmMachineRepository.clearLock(TENANT_ID, MACHINE_ID, EnumSet.of(DeviceLockState.LOCK_PENDING), REQUESTED_UNTIL))
                 .thenReturn(Optional.of(new Machine()));
 
         // execution / verifications
@@ -60,7 +60,7 @@ class DeviceLockRecorderTest {
     @Test
     void recordLockFailed_noPendingLock_recordsNothing() {
         // setup
-        when(machineRepository.clearLock(TENANT_ID, MACHINE_ID, EnumSet.of(DeviceLockState.LOCK_PENDING), REQUESTED_UNTIL))
+        when(mdmMachineRepository.clearLock(TENANT_ID, MACHINE_ID, EnumSet.of(DeviceLockState.LOCK_PENDING), REQUESTED_UNTIL))
                 .thenReturn(Optional.empty());
 
         // execution / verifications
@@ -70,7 +70,7 @@ class DeviceLockRecorderTest {
     @Test
     void recordUnlocked_clearsALockedOrStillPendingLock() {
         // setup
-        when(machineRepository.clearLock(TENANT_ID, MACHINE_ID,
+        when(mdmMachineRepository.clearLock(TENANT_ID, MACHINE_ID,
                 EnumSet.of(DeviceLockState.LOCK_PENDING, DeviceLockState.LOCKED), REQUESTED_UNTIL))
                 .thenReturn(Optional.of(new Machine()));
 
@@ -81,7 +81,7 @@ class DeviceLockRecorderTest {
     @Test
     void recordUnlocked_noLock_recordsNothing() {
         // setup
-        when(machineRepository.clearLock(TENANT_ID, MACHINE_ID,
+        when(mdmMachineRepository.clearLock(TENANT_ID, MACHINE_ID,
                 EnumSet.of(DeviceLockState.LOCK_PENDING, DeviceLockState.LOCKED), REQUESTED_UNTIL))
                 .thenReturn(Optional.empty());
 

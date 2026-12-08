@@ -10,7 +10,7 @@ import com.openframe.data.document.device.DeviceWipe;
 import com.openframe.data.document.device.DeviceWipeState;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.rmm.script.OsType;
-import com.openframe.data.repository.device.MachineRepository;
+import com.openframe.data.repository.device.MdmMachineRepository;
 import com.openframe.sdk.fleetmdm.FleetMdmClient;
 import com.openframe.sdk.fleetmdm.exception.FleetMdmApiException;
 import com.openframe.sdk.fleetmdm.exception.FleetMdmException;
@@ -56,7 +56,7 @@ class DeviceWipeServiceTest {
     @Mock private FleetHostIds fleetHostIds;
     @Mock private FleetMdmClientProvider fleetMdmClientProvider;
     @Mock private FleetMdmClient fleet;
-    @Mock private MachineRepository machineRepository;
+    @Mock private MdmMachineRepository mdmMachineRepository;
 
     @Captor private ArgumentCaptor<DeviceWipe> written;
     @Captor private ArgumentCaptor<Instant> inFlightSince;
@@ -77,8 +77,8 @@ class DeviceWipeServiceTest {
         Machine result = service.wipeWindowsDevice(MACHINE_ID, HOSTNAME, USER_ID);
 
         // verifications
-        InOrder order = inOrder(machineRepository, fleet);
-        order.verify(machineRepository).startWipe(eq(MACHINE_ID), written.capture(), any(Instant.class));
+        InOrder order = inOrder(mdmMachineRepository, fleet);
+        order.verify(mdmMachineRepository).startWipe(eq(MACHINE_ID), written.capture(), any(Instant.class));
         order.verify(fleet).wipeHost(HOST_ID, WindowsWipeType.DO_WIPE_PROTECTED);
         order.verifyNoMoreInteractions();
         assertThat(result.getWipe()).isEqualTo(written.getValue());
@@ -190,7 +190,7 @@ class DeviceWipeServiceTest {
 
         // execution / verifications
         assertThatThrownBy(() -> service.wipeWindowsDevice(MACHINE_ID, HOSTNAME, USER_ID)).isSameAs(failure);
-        verifyNoInteractions(machineRepository);
+        verifyNoInteractions(mdmMachineRepository);
     }
 
     @Test
@@ -198,13 +198,13 @@ class DeviceWipeServiceTest {
         // setup
         givenDeviceOnHost(windowsMachine(DeviceStatus.MANAGED));
         when(fleetMdmClientProvider.client()).thenReturn(fleet);
-        when(machineRepository.startWipe(eq(MACHINE_ID), any(DeviceWipe.class), any(Instant.class))).thenReturn(Optional.empty());
+        when(mdmMachineRepository.startWipe(eq(MACHINE_ID), any(DeviceWipe.class), any(Instant.class))).thenReturn(Optional.empty());
 
         // execution / verifications
         assertThatThrownBy(() -> service.wipeWindowsDevice(MACHINE_ID, HOSTNAME, USER_ID))
                 .isInstanceOf(ConflictException.class);
         verifyNoInteractions(fleet);
-        verify(machineRepository, never()).takeBackWipe(any(), any(), any());
+        verify(mdmMachineRepository, never()).takeBackWipe(any(), any(), any());
     }
 
     @Test
@@ -217,7 +217,7 @@ class DeviceWipeServiceTest {
         service.wipeWindowsDevice(MACHINE_ID, HOSTNAME, USER_ID);
 
         // verifications
-        verify(machineRepository).startWipe(eq(MACHINE_ID), written.capture(), inFlightSince.capture());
+        verify(mdmMachineRepository).startWipe(eq(MACHINE_ID), written.capture(), inFlightSince.capture());
         Instant minuteBeforeRequest = written.getValue().getRequestedAt().minus(1, ChronoUnit.MINUTES);
         assertThat(inFlightSince.getValue()).isEqualTo(minuteBeforeRequest);
     }
@@ -233,10 +233,10 @@ class DeviceWipeServiceTest {
 
         // execution / verifications
         assertThatThrownBy(() -> service.wipeWindowsDevice(MACHINE_ID, HOSTNAME, USER_ID)).isSameAs(failure);
-        verify(machineRepository).startWipe(eq(MACHINE_ID), written.capture(), any(Instant.class));
+        verify(mdmMachineRepository).startWipe(eq(MACHINE_ID), written.capture(), any(Instant.class));
         String requestId = written.getValue().getRequestId();
         assertThat(requestId).isNotEqualTo("earlier");
-        verify(machineRepository).takeBackWipe(MACHINE_ID, requestId, previous);
+        verify(mdmMachineRepository).takeBackWipe(MACHINE_ID, requestId, previous);
     }
 
     @Test
@@ -247,7 +247,7 @@ class DeviceWipeServiceTest {
         // execution / verifications
         assertThatThrownBy(() -> service.wipeWindowsDevice(MACHINE_ID, HOSTNAME, USER_ID))
                 .isInstanceOf(FleetMdmApiException.class);
-        verify(machineRepository).takeBackWipe(eq(MACHINE_ID), anyString(), isNull());
+        verify(mdmMachineRepository).takeBackWipe(eq(MACHINE_ID), anyString(), isNull());
     }
 
     @Test
@@ -255,7 +255,7 @@ class DeviceWipeServiceTest {
         // setup
         FleetMdmApiException failure = givenFleetAnswersWipe(windowsMachine(DeviceStatus.MANAGED), 422);
         IllegalStateException takeBackFailure = new IllegalStateException("Mongo is down");
-        doThrow(takeBackFailure).when(machineRepository).takeBackWipe(eq(MACHINE_ID), anyString(), isNull());
+        doThrow(takeBackFailure).when(mdmMachineRepository).takeBackWipe(eq(MACHINE_ID), anyString(), isNull());
 
         // execution / verifications
         assertThatThrownBy(() -> service.wipeWindowsDevice(MACHINE_ID, HOSTNAME, USER_ID))
@@ -271,7 +271,7 @@ class DeviceWipeServiceTest {
 
         // execution / verifications
         assertThatThrownBy(() -> service.wipeWindowsDevice(MACHINE_ID, HOSTNAME, USER_ID)).isSameAs(failure);
-        verify(machineRepository, never()).takeBackWipe(any(), any(), any());
+        verify(mdmMachineRepository, never()).takeBackWipe(any(), any(), any());
     }
 
     @Test
@@ -284,7 +284,7 @@ class DeviceWipeServiceTest {
 
         // execution / verifications
         assertThatThrownBy(() -> service.wipeWindowsDevice(MACHINE_ID, HOSTNAME, USER_ID)).isSameAs(failure);
-        verify(machineRepository, never()).takeBackWipe(any(), any(), any());
+        verify(mdmMachineRepository, never()).takeBackWipe(any(), any(), any());
     }
 
     private FleetMdmApiException givenFleetAnswersWipe(Machine machine, int status) {
@@ -298,7 +298,7 @@ class DeviceWipeServiceTest {
     private void givenFleet() {
         when(fleetMdmClientProvider.client()).thenReturn(fleet);
         Optional<Machine> before = Optional.of(stored);
-        when(machineRepository.startWipe(eq(MACHINE_ID), any(DeviceWipe.class), any(Instant.class))).thenReturn(before);
+        when(mdmMachineRepository.startWipe(eq(MACHINE_ID), any(DeviceWipe.class), any(Instant.class))).thenReturn(before);
     }
 
     private void givenDeviceOnHost(Machine machine) {

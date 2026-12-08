@@ -5,6 +5,8 @@ import com.netflix.graphql.dgs.springgraphql.autoconfig.DgsSpringGraphQLAutoConf
 import com.openframe.api.config.DgsAuthPrincipalArgumentResolver;
 import com.openframe.api.config.InstantScalarConfig;
 import com.openframe.api.datafetcher.mdm.DeviceLockDataFetcher;
+import com.openframe.api.datafetcher.mdm.RecoveryKeyDataFetcher;
+import com.openframe.api.datafetcher.mdm.WindowsDiskEncryptionDataFetcher;
 import com.openframe.api.dto.mdm.RecoveryKey;
 import com.openframe.api.dto.mdm.WindowsDiskEncryption;
 import com.openframe.api.exception.GraphQLExceptionHandler;

@@ -27,7 +27,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringBootTest(classes = MachineIntegrationTestApplication.class)
 @Tag("integration")
 @EnabledIfSystemProperty(named = "integration.tests", matches = "true")
-class CustomMachineRepositoryLockIT extends BaseMongoIntegrationTest {
+class MdmMachineRepositoryLockIT extends BaseMongoIntegrationTest {
 
     private static final String MACHINE_ID = "lock-it-m-1";
     private static final String OTHER_MACHINE_ID = "lock-it-m-2";
@@ -39,7 +39,10 @@ class CustomMachineRepositoryLockIT extends BaseMongoIntegrationTest {
     private MongoTemplate mongoTemplate;
 
     @Autowired
-    private MachineRepository repository;
+    private MdmMachineRepository repository;
+
+    @Autowired
+    private MachineRepository machines;
 
     @BeforeEach
     void setUp() {
@@ -296,7 +299,7 @@ class CustomMachineRepositoryLockIT extends BaseMongoIntegrationTest {
     }
 
     private Machine stored(String machineId) {
-        return repository.findByMachineId(machineId).orElseThrow();
+        return machines.findByMachineId(machineId).orElseThrow();
     }
 
     private void saveMachine(String machineId) {

@@ -10,7 +10,7 @@ import com.openframe.data.document.device.DeviceLockState;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.rmm.script.OsType;
-import com.openframe.data.repository.device.MachineRepository;
+import com.openframe.data.repository.device.MdmMachineRepository;
 import com.openframe.sdk.fleetmdm.FleetMdmClient;
 import com.openframe.sdk.fleetmdm.exception.FleetMdmApiException;
 import com.openframe.sdk.fleetmdm.exception.FleetMdmException;
@@ -58,7 +58,7 @@ class DeviceLockServiceTest {
     @Mock private FleetHostIds fleetHostIds;
     @Mock private FleetMdmClientProvider fleetMdmClientProvider;
     @Mock private FleetMdmClient fleet;
-    @Mock private MachineRepository machineRepository;
+    @Mock private MdmMachineRepository mdmMachineRepository;
 
     @Captor private ArgumentCaptor<DeviceLock> written;
     @Captor private ArgumentCaptor<Instant> inFlightSince;
@@ -78,8 +78,8 @@ class DeviceLockServiceTest {
         Machine result = service.lockWindowsDevice(MACHINE_ID, MESSAGE, USER_ID);
 
         // verifications
-        InOrder order = inOrder(machineRepository, fleet);
-        order.verify(machineRepository).startLock(eq(MACHINE_ID), written.capture(), inFlightSince.capture());
+        InOrder order = inOrder(mdmMachineRepository, fleet);
+        order.verify(mdmMachineRepository).startLock(eq(MACHINE_ID), written.capture(), inFlightSince.capture());
         order.verify(fleet).lockHost(HOST_ID, MESSAGE);
         order.verifyNoMoreInteractions();
         DeviceLock lock = written.getValue();
@@ -145,7 +145,7 @@ class DeviceLockServiceTest {
         // execution / verifications
         assertThatThrownBy(() -> service.lockWindowsDevice(MACHINE_ID, tooLong, USER_ID))
                 .isInstanceOf(BadRequestException.class);
-        verifyNoInteractions(machineRepository, fleetMdmClientProvider);
+        verifyNoInteractions(mdmMachineRepository, fleetMdmClientProvider);
     }
 
     @Test
@@ -213,7 +213,7 @@ class DeviceLockServiceTest {
         // execution / verifications
         assertThatThrownBy(() -> service.lockWindowsDevice(MACHINE_ID, message, USER_ID))
                 .isInstanceOf(BadRequestException.class);
-        verifyNoInteractions(machineRepository, fleetMdmClientProvider);
+        verifyNoInteractions(mdmMachineRepository, fleetMdmClientProvider);
     }
 
     @Test
@@ -224,7 +224,7 @@ class DeviceLockServiceTest {
         // execution / verifications
         assertThatThrownBy(() -> service.lockWindowsDevice(MACHINE_ID, MESSAGE, USER_ID))
                 .isInstanceOf(DeviceNotFoundException.class);
-        verifyNoInteractions(machineRepository, fleetMdmClientProvider);
+        verifyNoInteractions(mdmMachineRepository, fleetMdmClientProvider);
     }
 
     @Test
@@ -237,7 +237,7 @@ class DeviceLockServiceTest {
         // execution / verifications
         assertThatThrownBy(() -> service.lockWindowsDevice(MACHINE_ID, MESSAGE, USER_ID))
                 .isInstanceOf(BadRequestException.class);
-        verifyNoInteractions(machineRepository, fleetMdmClientProvider);
+        verifyNoInteractions(mdmMachineRepository, fleetMdmClientProvider);
     }
 
     @ParameterizedTest
@@ -249,7 +249,7 @@ class DeviceLockServiceTest {
         // execution / verifications
         assertThatThrownBy(() -> service.lockWindowsDevice(MACHINE_ID, MESSAGE, USER_ID))
                 .isInstanceOf(BadRequestException.class);
-        verifyNoInteractions(machineRepository, fleetMdmClientProvider);
+        verifyNoInteractions(mdmMachineRepository, fleetMdmClientProvider);
     }
 
     @Test
@@ -261,7 +261,7 @@ class DeviceLockServiceTest {
         // execution / verifications
         assertThatThrownBy(() -> service.lockWindowsDevice(MACHINE_ID, MESSAGE, USER_ID))
                 .isInstanceOf(BadRequestException.class);
-        verifyNoInteractions(machineRepository, fleetMdmClientProvider);
+        verifyNoInteractions(mdmMachineRepository, fleetMdmClientProvider);
     }
 
     @Test
@@ -273,7 +273,7 @@ class DeviceLockServiceTest {
         // execution / verifications
         assertThatThrownBy(() -> service.lockWindowsDevice(MACHINE_ID, MESSAGE, USER_ID))
                 .isInstanceOf(IllegalStateException.class);
-        verifyNoInteractions(machineRepository);
+        verifyNoInteractions(mdmMachineRepository);
     }
 
     @Test
@@ -281,7 +281,7 @@ class DeviceLockServiceTest {
         // setup
         givenDeviceOnHost(windowsMachine(DeviceStatus.MANAGED));
         when(fleetMdmClientProvider.client()).thenReturn(fleet);
-        when(machineRepository.startLock(eq(MACHINE_ID), any(DeviceLock.class), any(Instant.class)))
+        when(mdmMachineRepository.startLock(eq(MACHINE_ID), any(DeviceLock.class), any(Instant.class)))
                 .thenReturn(Optional.empty());
 
         // execution / verifications
@@ -303,8 +303,8 @@ class DeviceLockServiceTest {
 
         // execution / verifications
         assertThatThrownBy(() -> service.lockWindowsDevice(MACHINE_ID, MESSAGE, USER_ID)).isSameAs(refusal);
-        verify(machineRepository).startLock(eq(MACHINE_ID), written.capture(), any(Instant.class));
-        verify(machineRepository).takeBackLock(MACHINE_ID, written.getValue().getRequestId(), previous);
+        verify(mdmMachineRepository).startLock(eq(MACHINE_ID), written.capture(), any(Instant.class));
+        verify(mdmMachineRepository).takeBackLock(MACHINE_ID, written.getValue().getRequestId(), previous);
     }
 
     @Test
@@ -315,7 +315,7 @@ class DeviceLockServiceTest {
         FleetMdmApiException refusal = new FleetMdmApiException("lock refused", 422, "{}", "Lock needs BitLocker.");
         doThrow(refusal).when(fleet).lockHost(HOST_ID, MESSAGE);
         DataAccessResourceFailureException mongoDown = new DataAccessResourceFailureException("mongo down");
-        doThrow(mongoDown).when(machineRepository).takeBackLock(eq(MACHINE_ID), anyString(), isNull());
+        doThrow(mongoDown).when(mdmMachineRepository).takeBackLock(eq(MACHINE_ID), anyString(), isNull());
 
         // execution / verifications
         assertThatThrownBy(() -> service.lockWindowsDevice(MACHINE_ID, MESSAGE, USER_ID))
@@ -333,7 +333,7 @@ class DeviceLockServiceTest {
 
         // execution / verifications
         assertThatThrownBy(() -> service.lockWindowsDevice(MACHINE_ID, MESSAGE, USER_ID)).isSameAs(timeout);
-        verify(machineRepository, never()).takeBackLock(anyString(), anyString(), any());
+        verify(mdmMachineRepository, never()).takeBackLock(anyString(), anyString(), any());
     }
 
     @Test
@@ -346,7 +346,7 @@ class DeviceLockServiceTest {
 
         // execution / verifications
         assertThatThrownBy(() -> service.lockWindowsDevice(MACHINE_ID, MESSAGE, USER_ID)).isSameAs(serverError);
-        verify(machineRepository, never()).takeBackLock(anyString(), anyString(), any());
+        verify(mdmMachineRepository, never()).takeBackLock(anyString(), anyString(), any());
     }
 
     private void givenDeviceOnHost(Machine machine) {
@@ -357,7 +357,7 @@ class DeviceLockServiceTest {
 
     private void givenFleet() {
         when(fleetMdmClientProvider.client()).thenReturn(fleet);
-        when(machineRepository.startLock(eq(MACHINE_ID), any(DeviceLock.class), any(Instant.class)))
+        when(mdmMachineRepository.startLock(eq(MACHINE_ID), any(DeviceLock.class), any(Instant.class)))
                 .thenReturn(Optional.of(stored));
     }
 

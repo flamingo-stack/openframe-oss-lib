@@ -9,7 +9,7 @@ import com.openframe.core.exception.ConflictException;
 import com.openframe.data.document.device.DeviceLock;
 import com.openframe.data.document.device.DeviceLockState;
 import com.openframe.data.document.device.Machine;
-import com.openframe.data.repository.device.MachineRepository;
+import com.openframe.data.repository.device.MdmMachineRepository;
 import com.openframe.sdk.fleetmdm.FleetMdmClient;
 import com.openframe.sdk.fleetmdm.exception.FleetMdmApiException;
 import jakarta.validation.constraints.NotBlank;
@@ -41,7 +41,7 @@ public class DeviceLockService {
     private final DeviceService deviceService;
     private final FleetHostIds fleetHostIds;
     private final FleetMdmClientProvider fleetMdmClientProvider;
-    private final MachineRepository machineRepository;
+    private final MdmMachineRepository mdmMachineRepository;
 
     @Audited(action = DEVICE_LOCK, targetId = "#machineId", storeIfUnchanged = true)
     public Machine lockWindowsDevice(@NotBlank String machineId, String message, @NotBlank String requestedBy) {
@@ -92,7 +92,7 @@ public class DeviceLockService {
 
     private Machine startLock(String machineId, DeviceLock lock) {
         Instant stillInFlightSince = lock.getRequestedAt().minus(FLEET_ANSWER_WINDOW);
-        return machineRepository.startLock(machineId, lock, stillInFlightSince)
+        return mdmMachineRepository.startLock(machineId, lock, stillInFlightSince)
                 .orElseThrow(() -> new ConflictException("The device has changed or its lock was requested less than a minute ago"));
     }
 
@@ -114,7 +114,7 @@ public class DeviceLockService {
         DeviceLock lock = locking.getLock();
         String requestId = lock.getRequestId();
         try {
-            machineRepository.takeBackLock(machineId, requestId, previousLock);
+            mdmMachineRepository.takeBackLock(machineId, requestId, previousLock);
         } catch (DataAccessException takeBackFailure) {
             log.error("Failed to take back the refused lock of machineId={}", machineId, takeBackFailure);
             refusal.addSuppressed(takeBackFailure);

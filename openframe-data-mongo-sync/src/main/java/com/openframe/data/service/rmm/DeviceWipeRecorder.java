@@ -1,6 +1,6 @@
 package com.openframe.data.service.rmm;
 
-import com.openframe.data.repository.device.MachineRepository;
+import com.openframe.data.repository.device.MdmMachineRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -15,12 +15,12 @@ public class DeviceWipeRecorder {
 
     private static final Duration CLOCK_DRIFT = Duration.ofSeconds(5);
 
-    private final MachineRepository machineRepository;
+    private final MdmMachineRepository mdmMachineRepository;
     private final DeletedMachineCleanup machineCleanup;
 
     public boolean recordWiped(String tenantId, String machineId, Instant wipedAt) {
         Instant requestedUntil = wipedAt.plus(CLOCK_DRIFT);
-        boolean wiped = machineRepository.completeWipe(tenantId, machineId, wipedAt, requestedUntil).isPresent();
+        boolean wiped = mdmMachineRepository.completeWipe(tenantId, machineId, wipedAt, requestedUntil).isPresent();
         if (wiped) {
             machineCleanup.cleanUpWipedMachine(tenantId, machineId);
             log.info("Wiped machineId={} tenantId={}", machineId, tenantId);
@@ -30,7 +30,7 @@ public class DeviceWipeRecorder {
 
     public boolean recordFailed(String tenantId, String machineId, String error, Instant failedAt) {
         Instant requestedUntil = failedAt.plus(CLOCK_DRIFT);
-        boolean failed = machineRepository.failWipe(tenantId, machineId, error, requestedUntil).isPresent();
+        boolean failed = mdmMachineRepository.failWipe(tenantId, machineId, error, requestedUntil).isPresent();
         if (failed) {
             log.info("Wipe of machineId={} tenantId={} failed: {}", machineId, tenantId, error);
         }

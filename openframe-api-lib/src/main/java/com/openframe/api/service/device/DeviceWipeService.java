@@ -9,7 +9,7 @@ import com.openframe.core.exception.ConflictException;
 import com.openframe.data.document.device.DeviceWipe;
 import com.openframe.data.document.device.DeviceWipeState;
 import com.openframe.data.document.device.Machine;
-import com.openframe.data.repository.device.MachineRepository;
+import com.openframe.data.repository.device.MdmMachineRepository;
 import com.openframe.sdk.fleetmdm.FleetMdmClient;
 import com.openframe.sdk.fleetmdm.exception.FleetMdmApiException;
 import com.openframe.sdk.fleetmdm.model.WindowsWipeType;
@@ -41,7 +41,7 @@ public class DeviceWipeService {
     private final DeviceService deviceService;
     private final FleetHostIds fleetHostIds;
     private final FleetMdmClientProvider fleetMdmClientProvider;
-    private final MachineRepository machineRepository;
+    private final MdmMachineRepository mdmMachineRepository;
 
     // TODO(CU-17tkuw6a582): mdm.wipe and WIPE in mdm.actions, once Machine.mdm is served
     @Audited(action = DEVICE_WIPE, targetId = "#machineId", storeIfUnchanged = true)
@@ -82,7 +82,7 @@ public class DeviceWipeService {
     // Written before Fleet is asked: an online device can answer before the call returns
     private Machine startWipe(String machineId, DeviceWipe wipe) {
         Instant stillInFlightSince = wipe.getRequestedAt().minus(FLEET_ANSWER_WINDOW);
-        return machineRepository.startWipe(machineId, wipe, stillInFlightSince)
+        return mdmMachineRepository.startWipe(machineId, wipe, stillInFlightSince)
                 .orElseThrow(() -> new ConflictException("The device has changed or its wipe was requested less than a minute ago"));
     }
 
@@ -101,7 +101,7 @@ public class DeviceWipeService {
         String machineId = wiping.getMachineId();
         String requestId = wiping.getWipe().getRequestId();
         try {
-            machineRepository.takeBackWipe(machineId, requestId, previousWipe);
+            mdmMachineRepository.takeBackWipe(machineId, requestId, previousWipe);
         } catch (RuntimeException takeBackFailure) {
             log.error("Failed to take back the refused wipe of machineId={}", machineId, takeBackFailure);
             refusal.addSuppressed(takeBackFailure);
