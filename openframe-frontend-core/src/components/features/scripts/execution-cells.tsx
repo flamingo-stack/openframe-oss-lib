@@ -6,11 +6,12 @@ import { AgentMark } from '../../agent-mark';
 import { MonitorIcon } from '../../icons-v2-generated/devices/monitor-icon';
 import { TextLineSkeleton } from '../../loading/unified-skeleton';
 import { DataTableCell, type DataTableCellLeading } from '../../ui/data-table/data-table-cell';
+import { FloatingTooltip } from '../../ui/floating-tooltip';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { Tag } from '../../ui/tag';
 import { TruncateText } from '../../ui/truncate-text';
 import { GridTextWithDetailCell } from '../feature-table-grid-cells';
-import { scriptExecutionFailureReason, scriptExecutionStatus } from './execution-status';
+import { scriptExecutionStatusTag } from './execution-status';
 
 /**
  * The cells of the Execution History (Figma 155:38356) and the Result block
@@ -58,25 +59,31 @@ export function ExecutionTimestampCell({ timestamp, executionId }: { timestamp: 
 /** The props of a status cell: the status, and why OpenFrame could not run the script when it failed. */
 interface ExecutionStatusCellProps {
   status: string | null | undefined;
-  /** The product's `failureReason`: drawn with the tag, as its label. Set only with FAILED. */
+  /** The product's `failureReason`, set only with FAILED: the tag says it instead of Failed. */
   failureReason?: string | null;
 }
 
 /**
- * A status as its tag, with a failed run's reason under it. `items-start` keeps the tag at its own width in a stretch
- * column.
+ * A status as one tag. A failed run with a known reason is tagged by its reason in Failed's colour ("Timed out"), and
+ * the tag's tooltip says the whole of it ("Failed · Timed out"). The reason used to be muted text beside a Failed tag:
+ * the one thing the reader came for was the faintest thing in the row, and the column cut it.
  */
-export function ExecutionStatusCell({ status, failureReason }: ExecutionStatusCellProps) {
-  const presentation = scriptExecutionStatus(status);
-  const reason = scriptExecutionFailureReason(failureReason);
+export function ExecutionStatusTag({ status, failureReason }: ExecutionStatusCellProps) {
+  const tag = scriptExecutionStatusTag(status, failureReason);
+  const chip = <Tag as="span" label={tag.label} variant={tag.variant} />;
+  if (!tag.detail) return chip;
   return (
-    <div className="flex min-w-0 flex-col items-start justify-center gap-1">
-      <Tag label={presentation?.label ?? String(status ?? '')} variant={presentation?.variant ?? 'grey'} />
-      {reason && (
-        <TruncateText variant="h6" tone="secondary">
-          {reason}
-        </TruncateText>
-      )}
+    <FloatingTooltip as="span" side="top" triggerClassName="flex shrink-0" content={tag.detail}>
+      {chip}
+    </FloatingTooltip>
+  );
+}
+
+/** A status as its tag. `items-start` keeps the tag at its own width in a stretch column. */
+export function ExecutionStatusCell({ status, failureReason }: ExecutionStatusCellProps) {
+  return (
+    <div className="flex min-w-0 flex-col items-start justify-center">
+      <ExecutionStatusTag status={status} failureReason={failureReason} />
     </div>
   );
 }
@@ -166,13 +173,7 @@ export function ExecutionTimestampGridCell({ timestamp, executionId }: { timesta
 
 /** A status as its tag, with a failed run's reason beside it (the grid row has one line). */
 export function ExecutionStatusGridCell({ status, failureReason }: ExecutionStatusCellProps) {
-  const presentation = scriptExecutionStatus(status);
-  return (
-    <DataTableCell
-      tag={<Tag label={presentation?.label ?? String(status ?? '')} variant={presentation?.variant ?? 'grey'} />}
-      secondary={scriptExecutionFailureReason(failureReason)}
-    />
-  );
+  return <DataTableCell tag={<ExecutionStatusTag status={status} failureReason={failureReason} />} />;
 }
 
 /** The device an execution ran on, with its customer beside it. The device stays whole; the customer is the part cut. */

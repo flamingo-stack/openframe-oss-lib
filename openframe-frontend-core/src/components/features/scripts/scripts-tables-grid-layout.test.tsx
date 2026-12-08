@@ -268,14 +268,17 @@ describe('the Scripts tables, grid layout', () => {
       const { container } = render(<ScriptExecutionsTable {...SCRIPT_EXECUTIONS_TABLE.loaded} layout="grid" />);
       const [first, second] = gridRows(container);
       expect(first).toMatch(/data-part="tag"[\s\S]*Success/i);
-      expect(second).toMatch(/data-part="tag"[\s\S]*Failed/i);
+      // A failed run with a reason is tagged by its reason.
+      expect(second).toMatch(/data-part="tag"[\s\S]*Not delivered/i);
     });
 
-    it('draws a failed run’s reason beside its tag, and nothing beside a run that has none', () => {
+    it('draws a failed run’s reason as its tag, with nothing muted beside it', () => {
       const { container } = render(<ScriptExecutionsTable {...SCRIPT_EXECUTIONS_TABLE.loaded} layout="grid" />);
       const [succeeded, failed] = gridRows(container).map(row => gridCell(row, EXECUTION_COLUMNS.status.id));
-      expect(failed).toMatch(/data-part="tag"[\s\S]*Failed[\s\S]*data-part="secondary"[^>]*>Not delivered</);
-      // No reason: no second part in the status cell at all, not an empty one or another label.
+      expect(failed).toMatch(/data-part="tag"[\s\S]*>Not delivered</);
+      expect(failed).not.toMatch(/>Failed</);
+      // The tag is the whole cell: no second part beside it, for a failed run or any other.
+      expect(failed).not.toContain('data-part="secondary"');
       expect(succeeded).toMatch(/data-part="tag"[\s\S]*Success/i);
       expect(succeeded).not.toContain('data-part="secondary"');
     });

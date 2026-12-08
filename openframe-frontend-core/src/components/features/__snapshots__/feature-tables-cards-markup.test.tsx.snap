@@ -4676,9 +4676,9 @@ exports[`feature tables, card layout (the default) > 'ScriptExecutionsTable, loa
               class="flex flex-col overflow-hidden justify-start text-left w-[120px]"
             >
               <div
-                class="flex min-w-0 flex-col items-start justify-center gap-1"
+                class="flex min-w-0 flex-col items-start justify-center"
               >
-                <div
+                <span
                   class="inline-flex items-center justify-center rounded-md transition-colors duration-150 h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 bg-ods-success-secondary text-ods-success hover:bg-ods-success-secondary-hover active:bg-ods-success-secondary-active"
                 >
                   <span
@@ -4690,7 +4690,7 @@ exports[`feature tables, card layout (the default) > 'ScriptExecutionsTable, loa
                       Completed
                     </span>
                   </span>
-                </div>
+                </span>
               </div>
             </div>
             <div
@@ -4885,30 +4885,25 @@ exports[`feature tables, card layout (the default) > 'ScriptExecutionsTable, loa
             class="flex flex-col overflow-hidden justify-start text-left w-[120px]"
           >
             <div
-              class="flex min-w-0 flex-col items-start justify-center gap-1"
+              class="flex min-w-0 flex-col items-start justify-center"
             >
-              <div
-                class="inline-flex items-center justify-center rounded-md transition-colors duration-150 h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 bg-ods-error-secondary text-ods-error hover:bg-ods-error-secondary-hover active:bg-ods-error-secondary-active"
+              <span
+                class="flex shrink-0"
               >
                 <span
-                  class="min-w-0 max-w-full"
+                  class="inline-flex items-center justify-center rounded-md transition-colors duration-150 h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 bg-ods-error-secondary text-ods-error hover:bg-ods-error-secondary-hover active:bg-ods-error-secondary-active"
                 >
                   <span
-                    class="block truncate"
+                    class="min-w-0 max-w-full"
                   >
-                    Failed
+                    <span
+                      class="block truncate"
+                    >
+                      Not delivered
+                    </span>
                   </span>
                 </span>
-              </div>
-              <div
-                class="min-w-0 max-w-full"
-              >
-                <span
-                  class="text-h6 text-ods-text-secondary truncate block"
-                >
-                  Not delivered
-                </span>
-              </div>
+              </span>
             </div>
           </div>
           <div
@@ -5204,7 +5199,7 @@ exports[`feature tables, card layout (the default) > 'ScriptExecutionsTable, loa
             class="flex flex-col overflow-hidden justify-start text-left w-[120px]"
           >
             <div
-              class="flex min-w-0 flex-col items-start justify-center gap-1"
+              class="flex min-w-0 flex-col items-start justify-center"
             >
               <span
                 aria-hidden="true"
@@ -5416,7 +5411,7 @@ exports[`feature tables, card layout (the default) > 'ScriptExecutionsTable, loa
             class="flex flex-col overflow-hidden justify-start text-left w-[120px]"
           >
             <div
-              class="flex min-w-0 flex-col items-start justify-center gap-1"
+              class="flex min-w-0 flex-col items-start justify-center"
             >
               <span
                 aria-hidden="true"
