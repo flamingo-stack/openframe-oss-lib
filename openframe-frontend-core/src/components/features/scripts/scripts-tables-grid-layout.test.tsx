@@ -264,6 +264,13 @@ describe('the Scripts tables, grid layout', () => {
       expect(second).toMatch(/data-part="tag"[\s\S]*Failed/i);
     });
 
+    it('draws a failed run’s reason beside its tag, and nothing beside a run that has none', () => {
+      const { container } = render(<ScriptExecutionsTable {...SCRIPT_EXECUTIONS_TABLE.loaded} layout="grid" />);
+      const [succeeded, failed] = gridRows(container);
+      expect(failed).toMatch(/data-part="tag"[\s\S]*Failed[\s\S]*data-part="secondary"[^>]*>Not delivered</);
+      expect(succeeded).not.toContain('Not delivered');
+    });
+
     it('draws who it ran for on one line: the chip only for a run a person did not start', () => {
       const { container } = render(<ScriptExecutionsTable {...SCRIPT_EXECUTIONS_TABLE.loaded} layout="grid" />);
       const [manual, byMingo] = gridRows(container);
