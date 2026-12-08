@@ -78,7 +78,8 @@ public class LazyNatsConnectionAutoConfiguration {
             log.error("NATS auth token supplier failed", e);
             throw e;
         }
-        if (token == null || token.length == 0) {
+        boolean noToken = token == null || token.length == 0;
+        if (noToken) {
             log.error("NATS auth token supplier returned no token");
             throw new IllegalStateException("NATS auth token supplier returned no token");
         }
