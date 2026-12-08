@@ -178,7 +178,8 @@ describe('scripts tables', () => {
   it('keeps every reason’s tag short enough for a status column', () => {
     const labels = Object.values(SCRIPT_EXECUTION_FAILURE_REASON_TAGS).filter(label => label !== undefined);
     expect(labels).toHaveLength(7);
-    expect(labels.filter(label => label.length > 16)).toEqual([]);
+    // The grid's status column is 160px: a longer mono-uppercase tag runs past its edge.
+    expect(labels.filter(label => label.length > 13)).toEqual([]);
   });
 
   it('tags the run that timed out by its reason, and says the whole of it to a screen reader', () => {

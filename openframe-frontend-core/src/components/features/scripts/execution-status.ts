@@ -66,23 +66,24 @@ export const SCRIPT_EXECUTION_FAILURE_REASON_LABELS = {
   NO_AGENT_RESULT: 'No result from agent',
   AGENT_TIMED_OUT: 'Timed out',
   NO_USER_SESSION: 'No user logged in',
-  COULD_NOT_LAUNCH: 'Could not launch',
+  COULD_NOT_LAUNCH: 'Launch failed',
   INTERRUPTED: 'Interrupted by agent restart',
   SYSTEM_SCRIPT_ERROR: 'System script error',
   UNKNOWN: 'Unknown reason',
 } as const satisfies Record<ScriptExecutionFailureReason, string>;
 
 /**
- * A reason as its tag says it: short, because the tag is never cut and its label is mono uppercase. The full wording
+ * A reason as its tag says it: 13 characters at most ("NOT DELIVERED"), because the tag is never cut, its label is
+ * mono uppercase, and the grid's status column is 160px (a 16-character tag ran past its edge). The full wording
  * (`SCRIPT_EXECUTION_FAILURE_REASON_LABELS`) is the tag's tooltip. UNKNOWN says nothing a plain Failed does not, so it
  * has no tag of its own.
  */
 export const SCRIPT_EXECUTION_FAILURE_REASON_TAGS = {
   NO_ACK: 'Not delivered',
-  NO_AGENT_RESULT: 'No agent result',
+  NO_AGENT_RESULT: 'No result',
   AGENT_TIMED_OUT: 'Timed out',
-  NO_USER_SESSION: 'No user session',
-  COULD_NOT_LAUNCH: 'Could not launch',
+  NO_USER_SESSION: 'Not logged in',
+  COULD_NOT_LAUNCH: 'Launch failed',
   INTERRUPTED: 'Interrupted',
   SYSTEM_SCRIPT_ERROR: 'System error',
   UNKNOWN: undefined,
