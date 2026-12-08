@@ -20,6 +20,7 @@ const FILTER_COUNT_CLASS = 'ml-auto shrink-0 whitespace-nowrap text-ods-text-sec
 
 /** The count line at the row's end ("Showing 1-10 of 42"), a bar while it is read. */
 function FilterCount({ label, loading }: { label: string; loading: boolean }) {
+  // loading-standard-ok(PROP_ONLY_SWITCH): FilterPillRow reads the scope and hands its switch down as `count.loading`
   return <div className={FILTER_COUNT_CLASS}>{loading ? <TextLineSkeleton type="h6" className="w-40" /> : label}</div>;
 }
 
