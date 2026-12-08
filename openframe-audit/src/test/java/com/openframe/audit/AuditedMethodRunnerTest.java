@@ -913,7 +913,7 @@ class AuditedMethodRunnerTest {
         Document after = connection(true);
         when(targetRepository.load(CONNECTION_TARGETS, CONNECTION_ID))
                 .thenThrow(new DataAccessResourceFailureException("Mongo primary unavailable"))
-                .thenReturn(Optional.of(new LoadedTarget(CONNECTION_TARGET, after)));
+                .thenReturn(Optional.of(new LoadedTarget(CONNECTION_TARGET, after, null)));
 
         runner.run(AuditAction.DIRECTORY_CONNECTION_UPDATE, CONNECTION_ID, () -> "saved");
 
@@ -1400,7 +1400,7 @@ class AuditedMethodRunnerTest {
         Document connection = connection(true);
         when(targets.find(AuditTargetType.DIRECTORY_CONNECTION)).thenReturn(CONNECTION_TARGETS);
         when(targetRepository.load(CONNECTION_TARGETS, CONNECTION_ID))
-                .thenReturn(Optional.of(new LoadedTarget(CONNECTION_TARGET, connection)));
+                .thenReturn(Optional.of(new LoadedTarget(CONNECTION_TARGET, connection, null)));
         return connection;
     }
 
@@ -1408,8 +1408,8 @@ class AuditedMethodRunnerTest {
         when(writer.targetIdOf(AuditTargetType.DIRECTORY_CONNECTION, CONNECTION_ID)).thenReturn(CONNECTION_ID);
         when(targets.find(AuditTargetType.DIRECTORY_CONNECTION)).thenReturn(CONNECTION_TARGETS);
         when(targetRepository.load(CONNECTION_TARGETS, CONNECTION_ID)).thenReturn(
-                Optional.of(new LoadedTarget(CONNECTION_TARGET, before)),
-                Optional.of(new LoadedTarget(CONNECTION_TARGET, after)));
+                Optional.of(new LoadedTarget(CONNECTION_TARGET, before, null)),
+                Optional.of(new LoadedTarget(CONNECTION_TARGET, after, null)));
         writesFields(before, before);
         writesFields(after, after);
     }
@@ -1464,7 +1464,7 @@ class AuditedMethodRunnerTest {
     }
 
     private static Optional<LoadedTarget> loaded(Ticket ticket) {
-        return Optional.ofNullable(ticket).map(found -> new LoadedTarget(TICKET_TARGET, found));
+        return Optional.ofNullable(ticket).map(found -> new LoadedTarget(TICKET_TARGET, found, null));
     }
 
     private static Ticket ticket(String title, String organizationId, String deviceId) {
