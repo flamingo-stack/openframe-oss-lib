@@ -224,19 +224,15 @@ public class FleetMdmClient {
 
     public void lockHost(long hostId, String message) {
         String action = "lock Fleet host " + hostId;
-        call(action, () -> postLock(hostId, message, action));
-    }
-
-    private Void postLock(long hostId, String message, String action) throws IOException, InterruptedException {
         Map<String, String> payload = message == null ? Map.of() : Map.of(LOCK_MESSAGE_FIELD, message);
         String body = MAPPER.writeValueAsString(payload);
-        HttpResponse<String> response = sendRequest(HOSTS_URL + "/" + hostId + "/lock", "POST", body);
+        String path = HOSTS_URL + "/" + hostId + "/lock";
+        HttpResponse<String> response = call(action, () -> sendRequest(path, "POST", body));
         if (response.statusCode() == HTTP_NOT_FOUND) {
             String answer = response.body();
             throw new FleetMdmNotFoundException("Fleet host not found: " + hostId, answer);
         }
         checkResponse(response, action);
-        return null;
     }
 
     public HostEncryptionKey getHostEncryptionKey(long hostId) {
@@ -261,22 +257,22 @@ public class FleetMdmClient {
         if (hostIds == null || hostIds.isEmpty()) {
             throw new FleetMdmArgumentException("hostIds must not be empty");
         }
-        return call(action, () -> sendDiskEncryption(hostIds, method, action));
-    }
-
-    private long sendDiskEncryption(List<Long> hostIds, String method, String action)
-            throws IOException, InterruptedException {
         Map<String, List<Long>> payload = Map.of(HOST_IDS_FIELD, hostIds);
         String body = MAPPER.writeValueAsString(payload);
-        HttpResponse<String> response = sendRequest(DISK_ENCRYPTION_HOSTS_URL, method, body);
+        HttpResponse<String> response = call(action, () -> sendRequest(DISK_ENCRYPTION_HOSTS_URL, method, body));
         checkResponse(response, action);
         String answer = response.body();
         return appliedHosts(answer);
     }
 
     private static long appliedHosts(String body) {
-        JsonNode root = MAPPER.readTree(body);
-        JsonNode applied = root.path(APPLIED_HOSTS_FIELD);
+        JsonNode applied;
+        try {
+            JsonNode root = MAPPER.readTree(body);
+            applied = root.path(APPLIED_HOSTS_FIELD);
+        } catch (JacksonException unreadable) {
+            throw new FleetMdmException("Fleet answered the disk encryption change with unreadable JSON");
+        }
         if (!applied.canConvertToLong()) {
             throw new FleetMdmException("Fleet did not say how many hosts it applied the change to");
         }

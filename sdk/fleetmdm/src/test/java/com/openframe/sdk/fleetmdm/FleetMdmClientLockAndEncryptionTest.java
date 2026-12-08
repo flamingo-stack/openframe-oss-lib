@@ -228,6 +228,17 @@ class FleetMdmClientLockAndEncryptionTest {
     }
 
     @Test
+    void requireHostDiskEncryption_unreadableAnswer_failsWithFleetMdmException() throws Exception {
+        // setup
+        stubResponse(200, "not json");
+
+        // execution / verifications
+        assertThatThrownBy(() -> client().requireHostDiskEncryption(List.of(7L)))
+                .isInstanceOf(FleetMdmException.class)
+                .hasMessageContaining("unreadable JSON");
+    }
+
+    @Test
     void requireHostDiskEncryption_noHosts_isRejectedWithoutACall() {
         // execution / verifications
         assertThatThrownBy(() -> client().requireHostDiskEncryption(List.of()))
