@@ -46,7 +46,9 @@ public class AuditEvent {
     private String rootEventId;
     private String tenantId;
     private String organizationId;
+    private String organizationName;
     private String deviceId;
+    private String deviceName;
     private AuditTargetType targetType;
     private String targetId;
     private String targetName;

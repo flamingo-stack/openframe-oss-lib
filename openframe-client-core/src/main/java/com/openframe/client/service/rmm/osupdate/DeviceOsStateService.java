@@ -15,6 +15,7 @@ public class DeviceOsStateService {
 
     private final DeviceOsStateRepository deviceOsStateRepository;
     private final DeviceOsReportMetrics deviceOsReportMetrics;
+    private final OsUpdatePolicyAutoAddService osUpdatePolicyAutoAddService;
 
     // false = a newer report of this device is already stored, so nothing of this one may be applied.
     public boolean saveIfNotOlder(DeviceOsState reportedState) {
@@ -35,6 +36,8 @@ public class DeviceOsStateService {
     private boolean saveFirstState(DeviceOsState reportedState) {
         Instant rebootPendingSince = resolveRebootPendingSince(reportedState, reportedState.getReceivedAt());
         reportedState.setRebootPendingSince(rebootPendingSince);
+        // Before the save: see OsUpdatePolicyAutoAddService.addNewDevice.
+        osUpdatePolicyAutoAddService.addNewDevice(reportedState);
         deviceOsStateRepository.save(reportedState);
         deviceOsReportMetrics.recordFirstReport(reportedState.getPlatform());
         return true;
@@ -42,10 +45,12 @@ public class DeviceOsStateService {
 
     // The version is the stored one: when another report replaced the state meanwhile, the save fails and the
     // report is delivered again instead of overwriting it.
+    // WARNING: the policy is the stored one as well: the report of the agent knows nothing of policies.
     private void replaceStoredState(DeviceOsState storedState, DeviceOsState reportedState) {
         Instant rebootPendingSince = resolveRebootPendingSince(reportedState, storedState.getRebootPendingSince());
         reportedState.setId(storedState.getId());
         reportedState.setVersion(storedState.getVersion());
+        reportedState.setOsUpdatePolicyId(storedState.getOsUpdatePolicyId());
         reportedState.setRebootPendingSince(rebootPendingSince);
         deviceOsStateRepository.save(reportedState);
         deviceOsReportMetrics.recordReportInterval(

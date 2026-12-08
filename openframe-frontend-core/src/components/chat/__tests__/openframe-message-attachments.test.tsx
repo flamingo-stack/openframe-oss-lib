@@ -104,11 +104,34 @@ describe('OpenFrameMessageAttachments', () => {
 const linkOf = (attachment: OpenFrameMessageAttachment, version = 1) =>
   `https://storage.example/${attachment.id}?v=${version}`;
 
+/** Past the backend's 15-minute link, and so past the store's freshness. */
+const LAPSED = 16 * 60_000;
+
 /** Lets the resolver's answer (a few promise hops) reach the store and the thread. */
 const settle = () =>
   act(async () => {
     for (let hop = 0; hop < 5; hop++) await Promise.resolve();
   });
+
+interface HeldCall {
+  done: (url: string) => void;
+  fail: (error: Error) => void;
+}
+
+/** A resolver the test answers by hand, call by call. */
+function heldResolver() {
+  const calls: HeldCall[] = [];
+  const resolve = vi.fn(
+    (_: OpenFrameMessageAttachment) =>
+      new Promise<string>((done, fail) => {
+        calls.push({ done, fail });
+      }),
+  );
+  return { resolve, calls };
+}
+
+/** What the lightbox announces about the image shown. */
+const lightboxStatus = () => within(screen.getByRole('dialog')).getByRole('status');
 
 // The store is module-wide and keyed by attachment id: each test uses ids of its own.
 describe('OpenFrameMessageAttachments with a host that resolves pictures', () => {
@@ -186,7 +209,7 @@ describe('OpenFrameMessageAttachments with a host that resolves pictures', () =>
   });
 
   it('asks once for an image shown twice or shown again, and anew once the answer is stale and let go', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
     const resolve = vi.fn((attachment: OpenFrameMessageAttachment) =>
       Promise.resolve(linkOf(attachment, resolve.mock.calls.length)),
     );
@@ -219,7 +242,7 @@ describe('OpenFrameMessageAttachments with a host that resolves pictures', () =>
   });
 
   it('keeps a picture shown past its lifetime, and asks again only when a thread mounts after it was let go', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
     const resolve = vi.fn((attachment: OpenFrameMessageAttachment) =>
       Promise.resolve(linkOf(attachment, resolve.mock.calls.length)),
     );
@@ -277,6 +300,369 @@ describe('OpenFrameMessageAttachments with a host that resolves pictures', () =>
     expect(resolve).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole('img', { name: 'same.png' })).toBeNull();
     expect(screen.getByRole('list', { name: 'Attached files' })).toBeInTheDocument();
+  });
+
+  it('opens a picture whose link lapsed at a new link: a box until it comes, never the old one, by the clock alone', async () => {
+    // No timer runs: a laptop that slept past the link's life.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const answers: ((url: string) => void)[] = [];
+    const resolve = vi.fn(
+      (_: OpenFrameMessageAttachment) =>
+        new Promise<string>(done => {
+          answers.push(done);
+        }),
+    );
+    const bare = { id: 'p8', name: 'lapsed.png', mediaType: 'image/png' };
+    render(<OpenFrameMessageAttachments attachments={[bare]} resolveAttachmentPreview={resolve} />);
+    await settle();
+    answers[0](linkOf(bare, 1));
+    await settle();
+
+    // Fresh: the lightbox opens at once, at the thumbnail's link, and asks nothing.
+    fireEvent.click(screen.getByRole('button', { name: 'Open lapsed.png' }));
+    expect(screen.getByAltText('Screenshot 1')).toHaveAttribute('src', linkOf(bare, 1));
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(resolve).toHaveBeenCalledTimes(1);
+
+    vi.setSystemTime(Date.now() + LAPSED);
+    fireEvent.click(screen.getByRole('button', { name: 'Open lapsed.png' }));
+    // From its first frame the lightbox draws its box, never the lapsed link.
+    expect(screen.queryByAltText('Screenshot 1')).toBeNull();
+    expect(screen.getByText('Loading image')).toBeInTheDocument();
+    // The thumbnail keeps the picture it drew.
+    expect(screen.getByAltText('lapsed.png')).toHaveAttribute('src', linkOf(bare, 1));
+    await settle();
+    expect(resolve).toHaveBeenCalledTimes(2);
+
+    answers[1](linkOf(bare, 2));
+    await settle();
+    expect(screen.getByAltText('Screenshot 1')).toHaveAttribute('src', linkOf(bare, 2));
+    expect(screen.getByAltText('lapsed.png')).toHaveAttribute('src', linkOf(bare, 2));
+  });
+
+  it('asks first for the link of an image stepped to in the lightbox once it lapsed', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const resolve = vi.fn((attachment: OpenFrameMessageAttachment) =>
+      Promise.resolve(linkOf(attachment, resolve.mock.calls.length)),
+    );
+    const first = { id: 'p9a', name: 'first.png', mediaType: 'image/png' };
+    const second = { id: 'p9b', name: 'second.png', mediaType: 'image/png' };
+    render(<OpenFrameMessageAttachments attachments={[first, second]} resolveAttachmentPreview={resolve} />);
+    await settle();
+    expect(resolve).toHaveBeenCalledTimes(2);
+
+    vi.setSystemTime(Date.now() + LAPSED);
+    fireEvent.click(screen.getByRole('button', { name: 'Open first.png' }));
+    await settle();
+    expect(screen.getByAltText('Screenshot 1')).toHaveAttribute('src', linkOf(first, 3));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next image' }));
+    expect(screen.queryByAltText('Screenshot 2')).toBeNull();
+    expect(screen.getByText('Loading image')).toBeInTheDocument();
+    await settle();
+    expect(screen.getByAltText('Screenshot 2')).toHaveAttribute('src', linkOf(second, 4));
+    expect(resolve).toHaveBeenCalledTimes(4);
+  });
+
+  it('keeps the thumbnail and shows the failure in the lightbox when the host has no new link, and asks on the next opening', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    let refuse = false;
+    const resolve = vi.fn((attachment: OpenFrameMessageAttachment) =>
+      refuse ? Promise.reject(new Error('NETWORK')) : Promise.resolve(linkOf(attachment, resolve.mock.calls.length)),
+    );
+    const bare = { id: 'p10', name: 'refused.png', mediaType: 'image/png' };
+    render(
+      <OpenFrameMessageAttachments
+        attachments={[bare]}
+        onOpenAttachment={vi.fn()}
+        resolveAttachmentPreview={resolve}
+      />,
+    );
+    await settle();
+
+    vi.setSystemTime(Date.now() + LAPSED);
+    refuse = true;
+    fireEvent.click(screen.getByRole('button', { name: 'Open refused.png' }));
+    await settle();
+    expect(resolve).toHaveBeenCalledTimes(2);
+    expect(lightboxStatus()).toHaveTextContent('Failed to load image');
+    expect(screen.getByAltText('refused.png')).toHaveAttribute('src', linkOf(bare, 1));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    refuse = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Open refused.png' }));
+    await settle();
+    expect(resolve).toHaveBeenCalledTimes(3);
+    expect(screen.getByAltText('Screenshot 1')).toHaveAttribute('src', linkOf(bare, 3));
+  });
+
+  it('asks again each time a thumbnail does not load at a link that lapsed, and never draws the file for it', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const resolve = vi.fn((attachment: OpenFrameMessageAttachment) =>
+      Promise.resolve(linkOf(attachment, resolve.mock.calls.length)),
+    );
+    const bare = { id: 'p11', name: 'late.png', mediaType: 'image/png' };
+    render(<OpenFrameMessageAttachments attachments={[bare]} resolveAttachmentPreview={resolve} />);
+    await settle();
+
+    /** One round: the link lapses, the thumbnail does not load at it, and it is drawn at the next link it asked for. */
+    const failAtLapsedLink = async (nextVersion: number) => {
+      vi.setSystemTime(Date.now() + LAPSED);
+      fireEvent.error(screen.getByAltText('late.png'));
+      await settle();
+      expect(resolve).toHaveBeenCalledTimes(nextVersion);
+      expect(screen.getByAltText('late.png')).toHaveAttribute('src', linkOf(bare, nextVersion));
+    };
+
+    await failAtLapsedLink(2);
+    await failAtLapsedLink(3);
+    expect(screen.queryByRole('list', { name: 'Attached files' })).toBeNull();
+  });
+
+  it('holds the lightbox images in place when one is drawn as a file while it is open', async () => {
+    const onOpen = vi.fn();
+    const resolve = vi.fn((attachment: OpenFrameMessageAttachment) =>
+      Promise.resolve(linkOf(attachment, resolve.mock.calls.length)),
+    );
+    const first = { id: 'p12a', name: 'gone.png', mediaType: 'image/png' };
+    const second = { id: 'p12b', name: 'kept.png', mediaType: 'image/png' };
+    render(
+      <OpenFrameMessageAttachments
+        attachments={[first, second]}
+        onOpenAttachment={onOpen}
+        resolveAttachmentPreview={resolve}
+      />,
+    );
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: 'Open kept.png' }));
+
+    // The first image fails twice at a fresh link: it turns into a file under the open lightbox.
+    fireEvent.error(screen.getByAltText('gone.png'));
+    await settle();
+    fireEvent.error(screen.getByAltText('gone.png'));
+    await settle();
+    expect(screen.getByRole('list', { name: 'Attached files' })).toBeInTheDocument();
+
+    expect(screen.getByText('2 / 2')).toBeInTheDocument();
+    expect(screen.getByAltText('Screenshot 2')).toHaveAttribute('src', linkOf(second, 2));
+    fireEvent.click(screen.getByRole('button', { name: 'Download' }));
+    expect(onOpen).toHaveBeenLastCalledWith(second);
+    fireEvent.click(screen.getByRole('button', { name: 'Previous image' }));
+    expect(lightboxStatus()).toHaveTextContent('Failed to load image');
+  });
+
+  it('asks for the link of the image stepped back to when an image before it was drawn as a file', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const resolve = vi.fn((attachment: OpenFrameMessageAttachment) =>
+      Promise.resolve(linkOf(attachment, resolve.mock.calls.length)),
+    );
+    const gone = { id: 'p13a', name: 'gone.png', mediaType: 'image/png' };
+    const kept = { id: 'p13b', name: 'kept.png', mediaType: 'image/png' };
+    const last = { id: 'p13c', name: 'last.png', mediaType: 'image/png' };
+    render(<OpenFrameMessageAttachments attachments={[gone, kept, last]} resolveAttachmentPreview={resolve} />);
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: 'Open last.png' }));
+    fireEvent.error(screen.getByAltText('gone.png'));
+    await settle();
+    fireEvent.error(screen.getByAltText('gone.png'));
+    await settle();
+    expect(screen.getByRole('list', { name: 'Attached files' })).toBeInTheDocument();
+
+    vi.setSystemTime(Date.now() + LAPSED);
+    fireEvent.click(screen.getByRole('button', { name: 'Previous image' }));
+    expect(screen.queryByAltText('Screenshot 2')).toBeNull();
+    expect(screen.getByText('Loading image')).toBeInTheDocument();
+    await settle();
+    expect(screen.getByAltText('Screenshot 2')).toHaveAttribute('src', linkOf(kept, 5));
+  });
+
+  it('asks once for a lapsed picture opened again before its new link came', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const { resolve, calls } = heldResolver();
+    const bare = { id: 'p14', name: 'twice.png', mediaType: 'image/png' };
+    render(<OpenFrameMessageAttachments attachments={[bare]} resolveAttachmentPreview={resolve} />);
+    await settle();
+    calls[0].done(linkOf(bare, 1));
+    await settle();
+
+    vi.setSystemTime(Date.now() + LAPSED);
+    fireEvent.click(screen.getByRole('button', { name: 'Open twice.png' }));
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open twice.png' }));
+    await settle();
+    expect(resolve).toHaveBeenCalledTimes(2);
+    expect(screen.getByText('Loading image')).toBeInTheDocument();
+  });
+
+  it('keeps asking for a lapsed picture across a thread that remounts, and draws the answer it waited for', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const { resolve, calls } = heldResolver();
+    const bare = { id: 'p15', name: 'remount.png', mediaType: 'image/png' };
+    const thread = <OpenFrameMessageAttachments attachments={[bare]} resolveAttachmentPreview={resolve} />;
+    const { unmount } = render(thread);
+    await settle();
+    calls[0].done(linkOf(bare, 1));
+    await settle();
+
+    vi.setSystemTime(Date.now() + LAPSED);
+    fireEvent.click(screen.getByRole('button', { name: 'Open remount.png' }));
+    await settle();
+    unmount();
+    render(thread);
+    await settle();
+    expect(resolve).toHaveBeenCalledTimes(2);
+    calls[1].done(linkOf(bare, 2));
+    await settle();
+    expect(screen.getByAltText('remount.png')).toHaveAttribute('src', linkOf(bare, 2));
+  });
+
+  it('keeps the answer it asked for when the drop timer of the lapsed link fires after the thread let go', async () => {
+    // The browser's timers lag the wall clock after a sleep: the link lapsed by the clock while its timer is still due.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const { resolve, calls } = heldResolver();
+    const bare = { id: 'p22', name: 'slept.png', mediaType: 'image/png' };
+    const thread = <OpenFrameMessageAttachments attachments={[bare]} resolveAttachmentPreview={resolve} />;
+    const { unmount } = render(thread);
+    await settle();
+    calls[0].done(linkOf(bare, 1));
+    await settle();
+
+    vi.setSystemTime(Date.now() + LAPSED);
+    fireEvent.click(screen.getByRole('button', { name: 'Open slept.png' }));
+    await settle();
+    unmount();
+    vi.advanceTimersByTime(OPENFRAME_ATTACHMENT_PREVIEW_TTL_MS);
+    calls[1].done(linkOf(bare, 2));
+    await settle();
+
+    render(thread);
+    await settle();
+    expect(resolve).toHaveBeenCalledTimes(2);
+    expect(screen.getByAltText('slept.png')).toHaveAttribute('src', linkOf(bare, 2));
+  });
+
+  it.each<[string, string, (call: HeldCall, lapsed: string) => void]>([
+    ['refuses', 'p16a', call => call.fail(new Error('NETWORK'))],
+    ['answers with the lapsed link', 'p16b', (call, lapsed) => call.done(lapsed)],
+  ])(
+    'waits for the link the lightbox asked for when a thumbnail does not load at the lapsed one, and draws the file when the host %s',
+    async (_, id, answer) => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      const { resolve, calls } = heldResolver();
+      const bare = { id, name: 'joined.png', mediaType: 'image/png' };
+      render(<OpenFrameMessageAttachments attachments={[bare]} resolveAttachmentPreview={resolve} />);
+      await settle();
+      calls[0].done(linkOf(bare, 1));
+      await settle();
+
+      vi.setSystemTime(Date.now() + LAPSED);
+      fireEvent.click(screen.getByRole('button', { name: 'Open joined.png' }));
+      await settle();
+      fireEvent.error(screen.getByAltText('joined.png'));
+      await settle();
+      expect(resolve).toHaveBeenCalledTimes(2);
+
+      answer(calls[1], linkOf(bare, 1));
+      await settle();
+      expect(screen.getByRole('list', { name: 'Attached files' })).toBeInTheDocument();
+    },
+  );
+
+  it('gives a picture one more ask at each link asked for past a lapse', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const resolve = vi.fn((attachment: OpenFrameMessageAttachment) =>
+      Promise.resolve(linkOf(attachment, resolve.mock.calls.length)),
+    );
+    const bare = { id: 'p17', name: 'blip.png', mediaType: 'image/png' };
+    render(<OpenFrameMessageAttachments attachments={[bare]} resolveAttachmentPreview={resolve} />);
+    await settle();
+    fireEvent.error(screen.getByAltText('blip.png'));
+    await settle();
+    expect(screen.getByAltText('blip.png')).toHaveAttribute('src', linkOf(bare, 2));
+
+    vi.setSystemTime(Date.now() + LAPSED);
+    fireEvent.click(screen.getByRole('button', { name: 'Open blip.png' }));
+    await settle();
+    expect(screen.getByAltText('blip.png')).toHaveAttribute('src', linkOf(bare, 3));
+    fireEvent.error(screen.getByAltText('blip.png'));
+    await settle();
+    expect(resolve).toHaveBeenCalledTimes(4);
+    expect(screen.getByAltText('blip.png')).toHaveAttribute('src', linkOf(bare, 4));
+    expect(screen.queryByRole('list', { name: 'Attached files' })).toBeNull();
+  });
+
+  it('keeps a thumbnail that recovered from a lapsed link when a later lightbox ask is refused', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    let refuse = false;
+    const resolve = vi.fn((attachment: OpenFrameMessageAttachment) =>
+      refuse ? Promise.reject(new Error('NETWORK')) : Promise.resolve(linkOf(attachment, resolve.mock.calls.length)),
+    );
+    const bare = { id: 'p18', name: 'recovered.png', mediaType: 'image/png' };
+    render(<OpenFrameMessageAttachments attachments={[bare]} resolveAttachmentPreview={resolve} />);
+    await settle();
+    vi.setSystemTime(Date.now() + LAPSED);
+    fireEvent.error(screen.getByAltText('recovered.png'));
+    await settle();
+    expect(screen.getByAltText('recovered.png')).toHaveAttribute('src', linkOf(bare, 2));
+
+    vi.setSystemTime(Date.now() + LAPSED);
+    refuse = true;
+    fireEvent.click(screen.getByRole('button', { name: 'Open recovered.png' }));
+    await settle();
+    expect(resolve).toHaveBeenCalledTimes(3);
+    expect(lightboxStatus()).toHaveTextContent('Failed to load image');
+    expect(screen.getByAltText('recovered.png')).toHaveAttribute('src', linkOf(bare, 2));
+    expect(screen.queryByRole('list', { name: 'Attached files' })).toBeNull();
+  });
+
+  it('asks anew for a picture let go while fresh once the clock alone says its link lapsed', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const resolve = vi.fn((attachment: OpenFrameMessageAttachment) =>
+      Promise.resolve(linkOf(attachment, resolve.mock.calls.length)),
+    );
+    const bare = { id: 'p19', name: 'slept.png', mediaType: 'image/png' };
+    const thread = <OpenFrameMessageAttachments attachments={[bare]} resolveAttachmentPreview={resolve} />;
+    const { unmount } = render(thread);
+    await settle();
+    unmount();
+    vi.setSystemTime(Date.now() + LAPSED);
+    render(thread);
+    await settle();
+    expect(resolve).toHaveBeenCalledTimes(2);
+    expect(screen.getByAltText('slept.png')).toHaveAttribute('src', linkOf(bare, 2));
+  });
+
+  it('asks again on the next mount for a picture whose first ask was refused while shown', async () => {
+    let refuse = true;
+    const resolve = vi.fn((attachment: OpenFrameMessageAttachment) =>
+      refuse ? Promise.reject(new Error('NETWORK')) : Promise.resolve(linkOf(attachment, resolve.mock.calls.length)),
+    );
+    const bare = { id: 'p20', name: 'refused-first.png', mediaType: 'image/png' };
+    const thread = <OpenFrameMessageAttachments attachments={[bare]} resolveAttachmentPreview={resolve} />;
+    const { unmount } = render(thread);
+    await settle();
+    expect(screen.getByRole('list', { name: 'Attached files' })).toBeInTheDocument();
+    unmount();
+    refuse = false;
+    render(thread);
+    await settle();
+    expect(resolve).toHaveBeenCalledTimes(2);
+    expect(screen.getByAltText('refused-first.png')).toHaveAttribute('src', linkOf(bare, 2));
+  });
+
+  it('asks again on the next mount for a picture whose first ask was refused after every thread let go', async () => {
+    const { resolve, calls } = heldResolver();
+    const bare = { id: 'p21', name: 'refused-late.png', mediaType: 'image/png' };
+    const thread = <OpenFrameMessageAttachments attachments={[bare]} resolveAttachmentPreview={resolve} />;
+    const { unmount } = render(thread);
+    await settle();
+    unmount();
+    calls[0].fail(new Error('NETWORK'));
+    await settle();
+    render(thread);
+    await settle();
+    expect(resolve).toHaveBeenCalledTimes(2);
   });
 
   it('never asks for a file, or for an image that has a picture of its own', async () => {

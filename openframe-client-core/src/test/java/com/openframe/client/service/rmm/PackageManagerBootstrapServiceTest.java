@@ -165,7 +165,7 @@ class PackageManagerBootstrapServiceTest {
         when(scriptExecutionRepository.findFirstByTenantIdAndMachineIdAndScriptIdAndSourceOrderByDispatchedAtDesc(
                 any(), any(), any(), any())).thenReturn(Optional.empty());
 
-        service.dispatchInstall(MACHINE_ID, PackageManagerType.WINGET);
+        BootstrapDispatch dispatch = service.dispatchInstall(MACHINE_ID, PackageManagerType.WINGET);
 
         ArgumentCaptor<ScriptExecution> row = ArgumentCaptor.forClass(ScriptExecution.class);
         verify(scriptExecutionRepository).save(row.capture());
@@ -183,6 +183,8 @@ class PackageManagerBootstrapServiceTest {
         assertThat(message.getValue().getShell()).isEqualTo(ScriptShell.POWERSHELL);
         assertThat(message.getValue().getPrivilegeLevel()).isEqualTo(PrivilegeLevel.USER);
         assertThat(message.getValue().getExecutionId()).isEqualTo(row.getValue().getExecutionId());
+        assertThat(dispatch.isRunning()).isTrue();
+        assertThat(dispatch.getExecutionId()).isEqualTo(row.getValue().getExecutionId());
     }
 
     @Test
@@ -214,10 +216,11 @@ class PackageManagerBootstrapServiceTest {
         givenSeededScript();
         givenLastExecution(ExecutionStatus.RUNNING, Instant.now().minusSeconds(COOLDOWN_SECONDS * 10));
 
-        service.dispatchInstall(MACHINE_ID, PackageManagerType.WINGET);
+        BootstrapDispatch dispatch = service.dispatchInstall(MACHINE_ID, PackageManagerType.WINGET);
 
         verify(scriptBootstrapNatsPublisher, never()).publishBootstrapScript(anyString(), any());
         verify(scriptExecutionRepository, never()).save(any());
+        assertThat(dispatch.getExecutionId()).isEqualTo("prior-exec");
     }
 
     @Test
@@ -227,9 +230,10 @@ class PackageManagerBootstrapServiceTest {
         givenSeededScript();
         givenLastExecution(ExecutionStatus.FAILED, Instant.now().minusSeconds(60));
 
-        service.dispatchInstall(MACHINE_ID, PackageManagerType.WINGET);
+        BootstrapDispatch dispatch = service.dispatchInstall(MACHINE_ID, PackageManagerType.WINGET);
 
         verify(scriptBootstrapNatsPublisher, never()).publishBootstrapScript(anyString(), any());
+        assertThat(dispatch.isRunning()).isFalse();
     }
 
     @Test
@@ -249,9 +253,10 @@ class PackageManagerBootstrapServiceTest {
     void ignoresUnknownMachine() {
         when(machineRepository.findByMachineId(MACHINE_ID)).thenReturn(Optional.empty());
 
-        service.dispatchInstall(MACHINE_ID, PackageManagerType.BREW);
+        BootstrapDispatch dispatch = service.dispatchInstall(MACHINE_ID, PackageManagerType.BREW);
 
         verify(scriptBootstrapNatsPublisher, never()).publishBootstrapScript(anyString(), any());
+        assertThat(dispatch.isRunning()).isFalse();
     }
 
     @Test
@@ -259,9 +264,10 @@ class PackageManagerBootstrapServiceTest {
     void ignoresDeletedMachine() {
         givenMachine(DeviceStatus.PENDING_DELETION);
 
-        service.dispatchInstall(MACHINE_ID, PackageManagerType.BREW);
+        BootstrapDispatch dispatch = service.dispatchInstall(MACHINE_ID, PackageManagerType.BREW);
 
         verify(scriptBootstrapNatsPublisher, never()).publishBootstrapScript(anyString(), any());
+        assertThat(dispatch.isRunning()).isFalse();
     }
 
     @Test
@@ -282,9 +288,10 @@ class PackageManagerBootstrapServiceTest {
                 TENANT_ID, SystemScriptCode.INSTALL_BREW.canonicalName(), ScriptType.SYSTEM))
                 .thenReturn(Optional.empty());
 
-        service.dispatchInstall(MACHINE_ID, PackageManagerType.BREW);
+        BootstrapDispatch dispatch = service.dispatchInstall(MACHINE_ID, PackageManagerType.BREW);
 
         verify(scriptBootstrapNatsPublisher, never()).publishBootstrapScript(anyString(), any());
+        assertThat(dispatch.isRunning()).isFalse();
         verify(scriptExecutionRepository, never()).save(any());
     }
 }

@@ -6,6 +6,8 @@ import com.openframe.core.exception.ValidationException;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsUpdateIncidentSettings;
+import com.openframe.data.document.rmm.osupdate.OsUpdateInstallWindow;
+import com.openframe.data.document.rmm.osupdate.OsProductType;
 import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
@@ -13,10 +15,12 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.util.CollectionUtils;
 
+import java.time.DayOfWeek;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Component
@@ -29,6 +33,12 @@ public class OsUpdatePolicyValidator {
     private static final long MAX_RESTART_DEADLINE_SECONDS = 2_592_000;
     private static final int MIN_RESTART_COUNTDOWN_SECONDS = 60;
     private static final int MAX_RESTART_COUNTDOWN_SECONDS = 1_800;
+    private static final int MAX_DAYS_AFTER_RELEASE = 365;
+    private static final Pattern TIME_OF_DAY = Pattern.compile("([01]\\d|2[0-3]):[0-5]\\d");
+    private static final String INSTALL_WINDOW_DAYS_OF_WEEK = "installWindow.daysOfWeek";
+    private static final String INSTALL_WINDOW_TO_TIME = "installWindow.toTime";
+    private static final String NOT_TIME_OF_DAY = "must be a time as HH:mm";
+    private static final String DAYS_AFTER_RELEASE_OUT_OF_RANGE = "must be from 0 up to " + MAX_DAYS_AFTER_RELEASE;
 
     private final OsUpdatePolicyDeviceChecker osUpdatePolicyDeviceChecker;
 
@@ -41,19 +51,22 @@ public class OsUpdatePolicyValidator {
         List<ValidationException.FieldError> fieldErrors = new ArrayList<>();
         validateName(osUpdatePolicyInput, fieldErrors);
         validateRestart(osUpdatePolicyInput, fieldErrors);
+        validateInstallWindow(osUpdatePolicyInput, fieldErrors);
+        validateDaysAfterRelease(osUpdatePolicyInput, fieldErrors);
         validateIncidentSettings(osUpdatePolicyInput.getIncidentSettings(), fieldErrors);
         validateMachineIds(osUpdatePolicyValidationContext, fieldErrors);
         throwIfNotValid(fieldErrors);
-        verifyNoDeviceOfAnotherPolicy(addedMachineIds, otherOsUpdatePolicies);
-        validateAddedDevices(addedMachineIds, addedMachines, addedDeviceOsStates, otherOsUpdatePolicies);
+        verifyNoPolicyOfTheSameDevices(osUpdatePolicyInput, otherOsUpdatePolicies);
+        verifyNoDeviceOfAnotherPolicy(addedDeviceOsStates, otherOsUpdatePolicies);
+        validateAddedDevices(addedMachineIds, addedMachines, addedDeviceOsStates);
     }
 
     // A policy is refused when a device would be named by it and by another policy: nobody could say which of
     // the two applies.
-    public void verifyNoDeviceOfAnotherPolicy(Collection<String> machineIds,
+    public void verifyNoDeviceOfAnotherPolicy(Collection<DeviceOsState> deviceOsStates,
                                               Collection<OsUpdatePolicy> otherOsUpdatePolicies) {
         otherOsUpdatePolicies.stream()
-                .map(other -> findConflict(machineIds, other))
+                .map(other -> findConflict(deviceOsStates, other))
                 .flatMap(Optional::stream)
                 .findFirst()
                 .ifPresent(conflict -> {
@@ -61,11 +74,41 @@ public class OsUpdatePolicyValidator {
                 });
     }
 
+    // A policy is refused when it and another policy take the devices of one organization and product type:
+    // nobody could say which of the two a new device joins. A policy of every organization and a policy of
+    // chosen organizations go together: the device joins the policy of its organization.
+    private void verifyNoPolicyOfTheSameDevices(OsUpdatePolicyInput osUpdatePolicyInput,
+                                                Collection<OsUpdatePolicy> otherOsUpdatePolicies) {
+        OsProductType osProductType = osUpdatePolicyInput.getOsProductType();
+        if (osProductType == null) {
+            return;
+        }
+        List<String> organizationIds = organizationIdsOf(osUpdatePolicyInput.getOrganizationIds());
+        otherOsUpdatePolicies.stream()
+                .filter(other -> other.getOsProductType() == osProductType)
+                .filter(other -> takesSameOrganization(organizationIds, organizationIdsOf(other.getOrganizationIds())))
+                .findFirst()
+                .ifPresent(other -> {
+                    throw new OsUpdatePolicyConflictException(
+                            "The policy '%s' already takes the devices of the same organization and type"
+                                    .formatted(other.getName()));
+                });
+    }
+
+    private boolean takesSameOrganization(List<String> organizationIds, List<String> otherOrganizationIds) {
+        boolean bothOfEveryOrganization = organizationIds.isEmpty() && otherOrganizationIds.isEmpty();
+        boolean shared = organizationIds.stream().anyMatch(otherOrganizationIds::contains);
+        return bothOfEveryOrganization || shared;
+    }
+
+    private List<String> organizationIdsOf(List<String> organizationIds) {
+        return organizationIds == null ? List.of() : organizationIds;
+    }
+
     private void validateAddedDevices(Collection<String> addedMachineIds, Collection<Machine> addedMachines,
-                                      Collection<DeviceOsState> addedDeviceOsStates,
-                                      Collection<OsUpdatePolicy> otherOsUpdatePolicies) {
+                                      Collection<DeviceOsState> addedDeviceOsStates) {
         List<String> assignableMachineIds = osUpdatePolicyDeviceChecker.selectAssignableMachineIdsAmong(
-                addedMachineIds, addedMachines, addedDeviceOsStates, otherOsUpdatePolicies);
+                addedMachineIds, addedMachines, addedDeviceOsStates);
         List<String> refusedMachineIds = addedMachineIds.stream()
                 .filter(machineId -> !assignableMachineIds.contains(machineId))
                 .toList();
@@ -117,6 +160,50 @@ public class OsUpdatePolicyValidator {
         }
     }
 
+    private void validateInstallWindow(OsUpdatePolicyInput osUpdatePolicyInput,
+                                       List<ValidationException.FieldError> fieldErrors) {
+        OsUpdateInstallWindow osUpdateInstallWindow = osUpdatePolicyInput.getInstallWindow();
+        if (osUpdateInstallWindow == null) {
+            return;
+        }
+        List<DayOfWeek> daysOfWeek = osUpdateInstallWindow.getDaysOfWeek();
+        String fromTime = osUpdateInstallWindow.getFromTime();
+        String toTime = osUpdateInstallWindow.getToTime();
+        if (CollectionUtils.isEmpty(daysOfWeek)) {
+            fieldErrors.add(new ValidationException.FieldError(INSTALL_WINDOW_DAYS_OF_WEEK, "must not be empty"));
+        } else if (hasRepeatedDay(daysOfWeek)) {
+            fieldErrors.add(new ValidationException.FieldError(
+                    INSTALL_WINDOW_DAYS_OF_WEEK, "must not list a day twice"));
+        }
+        if (isNotTimeOfDay(fromTime)) {
+            fieldErrors.add(new ValidationException.FieldError("installWindow.fromTime", NOT_TIME_OF_DAY));
+        }
+        if (isNotTimeOfDay(toTime)) {
+            fieldErrors.add(new ValidationException.FieldError(INSTALL_WINDOW_TO_TIME, NOT_TIME_OF_DAY));
+        } else if (toTime.equals(fromTime)) {
+            fieldErrors.add(new ValidationException.FieldError(INSTALL_WINDOW_TO_TIME, "must differ from fromTime"));
+        }
+    }
+
+    private boolean hasRepeatedDay(List<DayOfWeek> daysOfWeek) {
+        long distinctDayCount = daysOfWeek.stream().distinct().count();
+        return distinctDayCount < daysOfWeek.size();
+    }
+
+    private boolean isNotTimeOfDay(String time) {
+        return time == null || !TIME_OF_DAY.matcher(time).matches();
+    }
+
+    private void validateDaysAfterRelease(OsUpdatePolicyInput osUpdatePolicyInput,
+                                          List<ValidationException.FieldError> fieldErrors) {
+        int daysAfterRelease = osUpdatePolicyInput.getDaysAfterRelease();
+        boolean negative = daysAfterRelease < 0;
+        boolean aboveMax = daysAfterRelease > MAX_DAYS_AFTER_RELEASE;
+        if (negative || aboveMax) {
+            fieldErrors.add(new ValidationException.FieldError("daysAfterRelease", DAYS_AFTER_RELEASE_OUT_OF_RANGE));
+        }
+    }
+
     private void validateIncidentSettings(OsUpdateIncidentSettings osUpdateIncidentSettings,
                                           List<ValidationException.FieldError> fieldErrors) {
         if (osUpdateIncidentSettings == null) {
@@ -153,20 +240,16 @@ public class OsUpdatePolicyValidator {
         return !CollectionUtils.isEmpty(machineIds) || !allAssignableMachineIds.isEmpty();
     }
 
-    private Optional<String> findConflict(Collection<String> machineIds, OsUpdatePolicy other) {
-        List<String> otherMachineIds = machineIdsOf(other);
-        List<String> sharedMachineIds = machineIds.stream()
-                .filter(otherMachineIds::contains)
+    private Optional<String> findConflict(Collection<DeviceOsState> deviceOsStates, OsUpdatePolicy other) {
+        String otherId = other.getId();
+        List<String> sharedMachineIds = deviceOsStates.stream()
+                .filter(deviceOsState -> otherId.equals(deviceOsState.getOsUpdatePolicyId()))
+                .map(DeviceOsState::getMachineId)
                 .toList();
         return sharedMachineIds.isEmpty()
                 ? Optional.empty()
                 : Optional.of("The policy '%s' already names the devices %s"
                         .formatted(other.getName(), describeDevices(sharedMachineIds)));
-    }
-
-    // A policy stored before the device list moved to the top level has no list.
-    private List<String> machineIdsOf(OsUpdatePolicy osUpdatePolicy) {
-        return osUpdatePolicy.getMachineIds() == null ? List.of() : osUpdatePolicy.getMachineIds();
     }
 
     private String describeDevices(List<String> machineIds) {

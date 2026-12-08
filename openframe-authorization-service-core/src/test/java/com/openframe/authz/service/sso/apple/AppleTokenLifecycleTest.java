@@ -38,6 +38,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import static com.openframe.audit.AuditOutcomeResolver.UNEXPECTED_FAILURE_REASON;
 import static com.openframe.authz.support.SsoTestFixtures.activeUser;
 import static com.openframe.authz.support.SsoTestFixtures.authentication;
 import static com.openframe.authz.support.SsoTestFixtures.oidcUser;
@@ -234,7 +235,7 @@ class AppleTokenLifecycleTest {
         verify(auditRecorder).recordUnresolvedFailure(entry.capture(), eq("u-1"));
         assertThat(entry.getValue())
                 .extracting(AuditEntry::getOutcome, AuditEntry::getReason)
-                .containsExactly(FAILURE, "IllegalArgumentException");
+                .containsExactly(FAILURE, UNEXPECTED_FAILURE_REASON);
     }
 
     @Test

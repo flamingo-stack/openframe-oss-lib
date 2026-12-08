@@ -9,8 +9,10 @@
  * Server-safe: no React, no browser APIs beyond TextDecoder.
  */
 
+import type { QuickActionIconSpec } from '../components/chat/quick-action-chip';
 import { MESSAGE_TYPE } from '../components/chat/types/message.types';
 import { AUTO_CONTINUATION_DIRECTIVE_PREFIX } from '../components/chat/utils/auto-continuation-directive';
+import type { NamedIconTheme } from '../utils/named-icon';
 import {
   parseMessageMetadata,
   parseStoredParts,
@@ -110,22 +112,35 @@ function sourcePartOfRow(row: Record<string, unknown>): ChatSourcePart | null {
   });
 }
 
-/** An MCP quick action names an icon per host theme; the chat is dark. */
-function darkIconOf(icons: unknown): { url: string } | undefined {
+/**
+ * An MCP quick action's `icons` as the chip's icon: an image per host theme. The chip keeps each theme's image
+ * (`themeUrls`) and draws the one for the page's theme (a light host, Fae, gets the dark glyph); `url` is the dark one,
+ * the chat's own theme, else the first, for a renderer that reads no theme.
+ */
+function chipIconOf(icons: unknown): QuickActionIconSpec | undefined {
   if (!Array.isArray(icons)) return undefined;
   const images = icons.filter(isRecord).filter(icon => nonEmpty(icon.src));
-  const image = images.find(icon => icon.theme === 'dark') ?? images[0];
-  return image ? { url: image.src as string } : undefined;
+  const first = images[0];
+  if (!first) return undefined;
+  const themeUrls: Partial<Record<NamedIconTheme, string>> = {};
+  for (const theme of ['light', 'dark'] as const) {
+    const image = images.find(icon => icon.theme === theme);
+    if (image) themeUrls[theme] = image.src as string;
+  }
+  return {
+    url: themeUrls.dark ?? (first.src as string),
+    ...(Object.keys(themeUrls).length > 0 ? { themeUrls } : {}),
+  };
 }
 
-function withDarkIcons(groups: unknown): unknown {
+function withChipIcons(groups: unknown): unknown {
   if (!Array.isArray(groups)) return groups;
   return (groups as unknown[]).map((group): unknown =>
     isRecord(group) && Array.isArray(group.prompts)
       ? {
           ...group,
           prompts: (group.prompts as unknown[]).map((chip): unknown =>
-            isRecord(chip) ? { ...chip, icon: darkIconOf(chip.icons) } : chip,
+            isRecord(chip) ? { ...chip, icon: chipIconOf(chip.icons) } : chip,
           ),
         }
       : group,
@@ -149,7 +164,7 @@ function toolAnswerParts(result: unknown): ChatPart[] {
   if (!answer) return nonEmpty(result) ? [{ type: 'text', text: result as string }] : [];
   const parts = parseStoredParts([
     { type: 'text', text: nonEmpty(answer.text) },
-    { type: 'data-suggestions', data: { groups: withDarkIcons(answer.groups), note: answer.note } },
+    { type: 'data-suggestions', data: { groups: withChipIcons(answer.groups), note: answer.note } },
   ]);
   if (parts.length > 0) return parts;
   return [{ type: 'text', text: `\`\`\`json\n${JSON.stringify(answer, null, 2)}\n\`\`\`` }];

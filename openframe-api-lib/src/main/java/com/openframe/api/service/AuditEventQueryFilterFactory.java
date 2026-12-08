@@ -22,7 +22,7 @@ import static org.springframework.util.StringUtils.hasText;
 @ConditionalOnProperty(name = "pinot.tables.audit-events.name")
 public class AuditEventQueryFilterFactory {
 
-    private static final Duration SEARCHABLE_PERIOD = Duration.ofDays(92);
+    static final Duration SEARCHABLE_PERIOD = Duration.ofDays(92);
 
     private final MachineRepository machineRepository;
     private final TenantIdProvider tenantIdProvider;
