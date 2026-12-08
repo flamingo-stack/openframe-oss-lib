@@ -71,3 +71,29 @@ fn one_healthy_sample_does_not_earn_the_window_back() {
     let sustained = Instant::now() - MIN_STALL_WINDOW;
     assert!(sustained.elapsed() >= MIN_STALL_WINDOW);
 }
+
+#[tokio::test]
+async fn connecting_installs_the_classical_provider_so_the_nats_client_hello_stays_classical() {
+    let dir = tempfile::tempdir().unwrap();
+    let directories = crate::test_support::directories(&dir);
+    let config = crate::test_support::registered_agent(&directories).await;
+    let manager =
+        crate::test_support::connection_manager("wss://127.0.0.1:9".into(), &directories, &config);
+
+    let _ = manager.connect().await;
+
+    let groups: Vec<_> = CryptoProvider::get_default()
+        .expect("a process-default provider")
+        .kx_groups
+        .iter()
+        .map(|group| group.name())
+        .collect();
+    assert_eq!(
+        groups,
+        vec![
+            async_nats::rustls::NamedGroup::X25519,
+            async_nats::rustls::NamedGroup::secp256r1,
+            async_nats::rustls::NamedGroup::secp384r1,
+        ]
+    );
+}

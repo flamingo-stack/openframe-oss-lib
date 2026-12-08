@@ -33,6 +33,7 @@ pub const FALLBACK_PUBLISH_MAX_RETRIES: u32 = 20;
 
 pub const NATS_PAYLOAD_FALLBACK_BYTES: usize = 5 * 1024 * 1024;
 pub const NATS_PAYLOAD_HEADROOM_BYTES: usize = 64 * 1024;
+pub const GATEWAY_WS_FRAME_LIMIT_BYTES: usize = 1024 * 1024;
 
 // Last-known-good update ratchet
 /// How long the updater waits for the new binary's boot marker.

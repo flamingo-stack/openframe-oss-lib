@@ -3,6 +3,7 @@ package com.openframe.api.dto.rmm.osupdate;
 import com.openframe.data.document.rmm.osupdate.LastOsInstall;
 import com.openframe.data.document.rmm.osupdate.OsPatchState;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
+import com.openframe.data.document.rmm.osupdate.OsProductType;
 import com.openframe.data.document.rmm.osupdate.OsRebootPending;
 import com.openframe.data.document.rmm.osupdate.OsUpdateAuthorization;
 import com.openframe.data.document.rmm.osupdate.OsUpdateListConfidence;
@@ -21,6 +22,7 @@ public class DeviceOsStateResponse {
     private String osVersion;
     private String osBuild;
     private String osProductName;
+    private OsProductType osProductType;
     private OsUpdateScanState scanState;
     private Instant lastScanAt;
     private OsUpdateListConfidence pendingUpdatesConfidence;

@@ -1,7 +1,7 @@
 'use client';
 
-import type { FC, ReactNode, RefObject } from 'react';
-import { useEffect, useRef, useState } from 'react';
+import type { FC, KeyboardEvent as ReactKeyboardEvent, ReactNode, RefObject } from 'react';
+import { cloneElement, isValidElement, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useIsomorphicLayoutEffect } from '../../hooks/ui/use-isomorphic-layout-effect';
 import { cn } from '../../utils/cn';
@@ -65,6 +65,38 @@ export interface FiltersDropdownProps {
    * @default false
    */
   floating?: boolean;
+}
+
+/** What a keyboard can land on inside the panel or the trigger. */
+const FOCUSABLE =
+  'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/** The ARIA a custom trigger gets: the dropdown knows whether it is open, the element passed in does not. */
+interface TriggerAriaProps {
+  'aria-expanded'?: boolean;
+  'aria-haspopup'?: 'dialog';
+  'aria-controls'?: string;
+}
+
+/**
+ * Focus the trigger's own button. Never "whatever had focus before the panel opened": Safari and WKWebView do not focus
+ * a button on click, so a panel opened with the mouse there had nothing to give focus back to, and it fell to <body>.
+ * A custom trigger is wrapped in a box of ours, so its button is the first focusable inside; a trigger with none (a
+ * plain label some consumer passes) takes no focus, as before.
+ */
+function focusTriggerIn(trigger: HTMLElement | null) {
+  if (!trigger) return;
+  const target = trigger.matches(FOCUSABLE) ? trigger : trigger.querySelector<HTMLElement>(FOCUSABLE);
+  target?.focus({ preventScroll: true });
+}
+
+/**
+ * A floating panel whose header scrolled out of the table is closed. Focus in it goes back to the trigger first, not
+ * to <body> when the panel unmounts.
+ */
+function closeDetached(panel: HTMLElement, trigger: HTMLElement | null, close: () => void) {
+  if (panel.contains(document.activeElement)) focusTriggerIn(trigger);
+  close();
 }
 
 // Custom checkbox component
@@ -300,6 +332,10 @@ export const FiltersDropdown: FC<FiltersDropdownProps> = ({
   responsive = true,
   floating = false,
 }) => {
+  const panelId = useId();
+  // The panel is a `dialog`: a screen reader reads this name when focus moves into it. With a custom trigger (a table
+  // header) it is the first section's title, the heading the panel opens with; with ours, the trigger's own label.
+  const dialogLabel = triggerElement ? (sections[0]?.title ?? triggerLabel) : triggerLabel;
   const portalContainer = usePortalContainer();
   const collisionBoundary = useCollisionBoundary();
   const [isOpen, setIsOpen] = useState(false);
@@ -357,6 +393,62 @@ export const FiltersDropdown: FC<FiltersDropdownProps> = ({
     const t = setTimeout(() => setShouldRender(false), ANIMATION_MS);
     return () => clearTimeout(t);
   }, [isOpen]);
+
+  // Opened, by the keyboard or the mouse: focus goes to the first option, so the panel is used from where it opened.
+  // A floating panel sits in a portal at the end of the page, where Tab from the trigger would never reach it. The
+  // panel is in the DOM by now: `shouldRender` is raised in the same render as `isOpen`. `preventScroll`: the layout
+  // effect has already placed it, and the page must not jump to it.
+  useEffect(() => {
+    if (!isOpen) return;
+    const panel = dropdownRef.current;
+    if (!panel) return;
+    const first =
+      panel.querySelector<HTMLElement>('[data-filter-panel="option"]') ?? panel.querySelector<HTMLElement>(FOCUSABLE);
+    (first ?? panel).focus({ preventScroll: true });
+  }, [isOpen]);
+
+  /** Closed from inside the panel (Escape, Apply, Reset, Tab out of it): focus goes back to the trigger. */
+  const closeToTrigger = () => {
+    setIsOpen(false);
+    focusTriggerIn(triggerRef.current);
+  };
+
+  /**
+   * The trigger's own click opens the panel, or closes it. Closing with focus still in the panel (Safari and WKWebView
+   * do not move focus to a clicked button) gives it to the trigger, as Escape does, instead of to <body> when the panel
+   * unmounts.
+   */
+  const toggleFromTrigger = () => {
+    if (!isOpen) {
+      setIsOpen(true);
+      return;
+    }
+    if (dropdownRef.current?.contains(document.activeElement)) closeToTrigger();
+    else setIsOpen(false);
+  };
+
+  // Escape and Tab inside the panel. Handled on the panel itself, before anything at the document hears them: a
+  // `ModalV2` around the table listens there, and would close itself on the Escape (it skips one that was
+  // `defaultPrevented`) or pull Tab back into its own panel. Tab moves between the panel's controls as usual; leaving it
+  // past the last one, or before the first, closes it and returns to the trigger, so the next Tab goes on along the
+  // header instead of into the portal's place at the end of the page. No focus trap: this is not a modal.
+  const handlePanelKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      closeToTrigger();
+      return;
+    }
+    if (event.key !== 'Tab') return;
+    const panel = event.currentTarget;
+    const items = Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE));
+    const active = document.activeElement;
+    const leaving = event.shiftKey ? active === panel || active === items[0] : active === items[items.length - 1];
+    if (!leaving) return;
+    event.preventDefault();
+    event.stopPropagation();
+    closeToTrigger();
+  };
 
   // Check if mobile on mount and resize. `responsive: false` means "never treat
   // this as mobile" — a fact about the PROP, so it masks the measurement below
@@ -454,7 +546,8 @@ export const FiltersDropdown: FC<FiltersDropdownProps> = ({
         if (layout.side !== floatingSide) setFloatingSide(layout.side);
         // Its header scrolled out of the table: the panel would filter a column nobody can see. Closed like Escape;
         // the unapplied picks stay for the next open. The mobile panel spans the screen, so it stays.
-        if (floating && !isMobile && layout.detached) setIsOpen(false);
+        if (floating && !isMobile && layout.detached)
+          closeDetached(dropdown, triggerRef.current, () => setIsOpen(false));
       }
       return;
     }
@@ -558,7 +651,8 @@ export const FiltersDropdown: FC<FiltersDropdownProps> = ({
         if (card) card.style.maxHeight = layout.maxHeight;
         floatingSideRef.current = layout.side;
         setFloatingSide(layout.side);
-        if (floating && !isMobile && layout.detached) setIsOpen(false);
+        if (floating && !isMobile && layout.detached)
+          closeDetached(dropdown, triggerRef.current, () => setIsOpen(false));
       }
     };
     window.addEventListener('scroll', reposition, true);
@@ -623,14 +717,14 @@ export const FiltersDropdown: FC<FiltersDropdownProps> = ({
     });
     setSelectedFilters(defaults);
     onReset?.();
-    setIsOpen(false);
+    closeToTrigger();
   };
 
   const handleApply = () => {
     onApply(selectedFilters);
     // No placement reset — see the note above the outside-click effect. `Reset`
     // never did one, which is why only Apply and the dismiss paths slid.
-    setIsOpen(false);
+    closeToTrigger();
   };
 
   const getActiveFiltersCount = () => {
@@ -656,13 +750,23 @@ export const FiltersDropdown: FC<FiltersDropdownProps> = ({
   // Floating: the panel leaves this component's box (and whatever clips it) for the active portal container.
   const renderPanel = (panel: ReactNode) =>
     isFloating ? createPortal(panel, portalContainer ?? document.body) : panel;
+  // The trigger names the panel it opens only while there is one to point at.
+  const controls = shouldRender ? panelId : undefined;
 
   return (
     <div ref={containerRef} className={cn('relative inline-block', className)}>
       {/* Trigger */}
       {triggerElement ? (
-        <div ref={triggerRef as RefObject<HTMLDivElement>} onClick={() => setIsOpen(!isOpen)}>
-          {triggerElement}
+        <div ref={triggerRef as RefObject<HTMLDivElement>} onClick={toggleFromTrigger}>
+          {/* A custom trigger (a table header's button) is told whether its panel is open. Only an element can be:
+              `triggerElement` is any node, and `cloneElement` throws on a string. */}
+          {isValidElement<TriggerAriaProps>(triggerElement)
+            ? cloneElement(triggerElement, {
+                'aria-expanded': isOpen,
+                'aria-haspopup': 'dialog',
+                'aria-controls': controls,
+              })
+            : triggerElement}
         </div>
       ) : (
         <Button
@@ -670,8 +774,10 @@ export const FiltersDropdown: FC<FiltersDropdownProps> = ({
           size="compact"
           noPaddingX
           ref={triggerRef as RefObject<HTMLButtonElement>}
-          onClick={() => setIsOpen(!isOpen)}
+          onClick={toggleFromTrigger}
           aria-expanded={isOpen}
+          aria-haspopup="dialog"
+          aria-controls={controls}
           // Filters applied: the trigger holds the accent. Otherwise the secondary text, the primary on hover.
           data-state={getActiveFiltersCount() > 0 ? 'active' : undefined}
           data-tone="neutral"
@@ -685,8 +791,18 @@ export const FiltersDropdown: FC<FiltersDropdownProps> = ({
         renderPanel(
           <div
             ref={dropdownRef}
+            id={panelId}
+            role="dialog"
+            aria-label={dialogLabel}
+            // Script-focusable: a click on a bare spot inside moves focus here, not to <body>, so Escape and Tab
+            // are still the panel's to handle.
+            tabIndex={-1}
+            onKeyDown={handlePanelKeyDown}
+            // A layer of its own for a `ModalV2` around the table: portalled out of the modal's panel, it would
+            // otherwise be pulled focus back from (see `isInPortaledLayer`).
+            data-portaled-layer=""
             className={cn(
-              'z-50',
+              'z-50 outline-none',
               opensAbove ? 'origin-bottom' : 'origin-top',
               // CSS transitions (not @keyframes) so mid-animation interruption
               // interpolates smoothly from the current computed value.

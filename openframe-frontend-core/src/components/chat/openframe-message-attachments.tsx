@@ -21,11 +21,13 @@ import { cn } from '../../utils/cn';
 import { formatFileSize } from '../../utils/format';
 import { UnifiedSkeleton } from '../loading/unified-skeleton';
 import { Button } from '../ui/button';
+import type { ImageGallerySlot } from '../ui/gallery-image';
 import { ImageGalleryModal } from '../ui/image-gallery-modal';
 import {
   type OpenFrameAttachmentPreview,
   retryOpenFrameAttachmentPreview,
   useOpenFrameAttachmentPreviews,
+  viewOpenFrameAttachmentPreview,
 } from './hooks/use-openframe-attachment-previews';
 import { OpenFrameAttachmentTile } from './openframe-attachment-tile';
 
@@ -38,8 +40,9 @@ export interface OpenFrameMessageAttachmentsProps {
   /**
    * The picture of a sent image that has none of its own (no `thumbnailUrl`, no `previewUrl`): the host answers an
    * address it signs (its preview link), drawn as the thumbnail and in the lightbox. Asked once per attachment id
-   * while the answer is fresh (about 10 minutes); a skeleton meanwhile, and the file tile when it rejects. Absent:
-   * such an image is drawn as a file.
+   * while the answer is fresh (about 10 minutes); a skeleton meanwhile, and the file tile when it rejects. Asked again
+   * while the thread stays open: when the lightbox shows an image whose answer is older than that, and when a picture
+   * does not load. So every call signs a new address. Absent: such an image is drawn as a file.
    */
   resolveAttachmentPreview?: (attachment: OpenFrameMessageAttachment) => Promise<string>;
   className?: string;
@@ -113,6 +116,28 @@ interface DrawnAttachment {
   picture: string | undefined;
 }
 
+const PENDING_SLOT: ImageGallerySlot = { status: 'pending' };
+const UNAVAILABLE_SLOT: ImageGallerySlot = { status: 'unavailable' };
+
+/**
+ * What the lightbox draws for an image: its full picture; for one the host resolves, the address only while fresh, a
+ * box while a lapsed one is asked for again, and nothing to draw once the host has none.
+ */
+function lightboxSlotOf(drawn: DrawnAttachment | undefined): ImageGallerySlot {
+  if (!drawn) return UNAVAILABLE_SLOT;
+  const { attachment, preview, picture } = drawn;
+  if (!preview) return attachment.previewUrl ?? picture ?? UNAVAILABLE_SLOT;
+  if (preview.status === 'ready' && !preview.renewal) return preview.url;
+  if (preview.status === 'pending' || (preview.status === 'ready' && preview.renewal === 'asking')) return PENDING_SLOT;
+  return UNAVAILABLE_SLOT;
+}
+
+/** The lightbox: the images it opened over, by attachment id, so one that drops out while it is open holds its place. */
+interface OpenLightbox {
+  ids: readonly string[];
+  index: number;
+}
+
 export function OpenFrameMessageAttachments({
   attachments,
   align = 'end',
@@ -120,10 +145,10 @@ export function OpenFrameMessageAttachments({
   resolveAttachmentPreview,
   className,
 }: OpenFrameMessageAttachmentsProps) {
-  const [openImage, setOpenImage] = useState<number | null>(null);
+  const [lightbox, setLightbox] = useState<OpenLightbox | null>(null);
   const unpictured = useMemo(() => attachments.filter(lacksPicture), [attachments]);
   const previews = useOpenFrameAttachmentPreviews(unpictured, resolveAttachmentPreview);
-  const { files, images, viewable } = useMemo(() => {
+  const { files, images, viewable, byId } = useMemo(() => {
     const drawn = attachments.map((attachment): DrawnAttachment => {
       const preview = previews.get(attachment.id);
       const resolved = preview?.status === 'ready' ? preview.url : undefined;
@@ -136,12 +161,21 @@ export function OpenFrameMessageAttachments({
       files: drawn.filter(entry => !isImage(entry)).map(entry => entry.attachment),
       images: grid,
       viewable: grid.filter(entry => !!entry.picture),
+      byId: new Map(drawn.map(entry => [entry.attachment.id, entry])),
     };
   }, [attachments, previews]);
-  const lightboxImages = useMemo(
-    () => viewable.map(({ attachment, picture }) => attachment.previewUrl ?? picture ?? ''),
-    [viewable],
-  );
+  const lightboxImages = lightbox ? lightbox.ids.map(id => lightboxSlotOf(byId.get(id))) : [];
+
+  // Both run in the user's event, before the lightbox renders: a link that may have lapsed is asked for again first.
+  const openLightbox = (id: string) => {
+    viewOpenFrameAttachmentPreview(id);
+    const ids = viewable.map(entry => entry.attachment.id);
+    setLightbox({ ids, index: ids.indexOf(id) });
+  };
+  const attachmentShownAt = (index: number) => {
+    const id = lightbox?.ids[index];
+    return id === undefined ? undefined : byId.get(id)?.attachment;
+  };
 
   if (attachments.length === 0) return null;
   const rowClass = cn(
@@ -174,7 +208,7 @@ export function OpenFrameMessageAttachments({
               <SentImage
                 name={image.attachment.name}
                 picture={image.picture}
-                onOpen={() => setOpenImage(viewable.indexOf(image))}
+                onOpen={() => openLightbox(image.attachment.id)}
                 onPictureFailed={
                   image.preview ? url => retryOpenFrameAttachmentPreview(image.attachment.id, url) : undefined
                 }
@@ -185,16 +219,20 @@ export function OpenFrameMessageAttachments({
       )}
       <ImageGalleryModal
         images={lightboxImages}
-        isOpen={openImage !== null}
-        initialIndex={openImage ?? 0}
-        onClose={() => setOpenImage(null)}
+        isOpen={lightbox !== null}
+        initialIndex={lightbox?.index ?? 0}
+        onClose={() => setLightbox(null)}
         showCloseButton
+        onNavigate={index => {
+          const id = lightbox?.ids[index];
+          if (id !== undefined) viewOpenFrameAttachmentPreview(id);
+        }}
         // The host signs and opens (downloads) a file, the image shown included.
         onDownload={
           onOpenAttachment
             ? index => {
-                const image = viewable[index];
-                if (image) onOpenAttachment(image.attachment);
+                const attachment = attachmentShownAt(index);
+                if (attachment) onOpenAttachment(attachment);
               }
             : undefined
         }

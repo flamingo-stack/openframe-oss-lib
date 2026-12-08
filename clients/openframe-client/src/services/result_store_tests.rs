@@ -33,6 +33,7 @@ fn result(execution_id: &str, script_id: &str) -> RmmResult {
         execution_time_ms: 1,
         timed_out: false,
         error: None,
+        failure_reason: None,
         script_id: Some(script_id.to_string()),
         schedule_id: Some("sch".to_string()),
     }
@@ -115,6 +116,7 @@ async fn recover_distinguishes_started_flag() {
         let bytes = s.load_payload(key).await.unwrap().unwrap();
         let r: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
         assert_eq!(r["exit_code"], 85);
+        assert_eq!(r["failure_reason"], "INTERRUPTED");
         errors.push(r["error"].as_str().unwrap().to_string());
     }
     errors.sort();
@@ -192,10 +194,13 @@ async fn oversize_result_is_truncated_under_limit() {
     let mut r = result("ex", "a");
     r.stdout = "x".repeat(limit + 1024);
     r.stderr = "diagnostic".to_string();
+    r.timed_out = true;
+    r.failure_reason = Some(FailureReason::AgentTimedOut);
     let bytes = ResultStore::encode_result(&r, limit);
     assert!(bytes.len() <= limit);
     let decoded: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
     assert_eq!(decoded["error"], TRUNCATION_MARKER);
+    assert_eq!(decoded["failure_reason"], "AGENT_TIMED_OUT");
     assert_eq!(
         decoded["stderr"], "diagnostic",
         "stderr preferred over stdout"
@@ -218,20 +223,28 @@ async fn prune_keeps_newest_drops_oldest() {
 }
 
 #[test]
-fn payload_limit_follows_live_max_payload() {
-    use crate::config::update_config::{NATS_PAYLOAD_FALLBACK_BYTES, NATS_PAYLOAD_HEADROOM_BYTES};
+fn a_result_over_the_gateway_frame_limit_goes_out_truncated_under_it() {
+    let mut big = result("ex", "a");
+    big.stdout = "x".repeat(1_200_000);
+    for advertised in [None, Some(5 * 1024 * 1024)] {
+        let bytes = ResultStore::encode_result(&big, payload_limit(advertised));
+        assert!(bytes.len() < 1_048_576, "{advertised:?}: {}", bytes.len());
+        let sent: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(sent["error"], TRUNCATION_MARKER);
+        assert!(!sent["stdout"].as_str().unwrap().is_empty());
+    }
+}
 
-    // Unknown live value → fallback minus headroom.
+#[test]
+fn payload_limit_is_the_smaller_of_server_and_gateway_frame_minus_headroom() {
+    use crate::config::update_config::NATS_PAYLOAD_HEADROOM_BYTES;
+
+    let frame = 1_048_576 - NATS_PAYLOAD_HEADROOM_BYTES;
+    assert_eq!(payload_limit(None), frame);
+    assert_eq!(payload_limit(Some(5 * 1024 * 1024)), frame);
     assert_eq!(
-        payload_limit(None),
-        NATS_PAYLOAD_FALLBACK_BYTES - NATS_PAYLOAD_HEADROOM_BYTES
+        payload_limit(Some(512 * 1024)),
+        512 * 1024 - NATS_PAYLOAD_HEADROOM_BYTES
     );
-    // A raised server limit is honored automatically.
-    let raised = 8 * 1024 * 1024;
-    assert_eq!(
-        payload_limit(Some(raised)),
-        raised - NATS_PAYLOAD_HEADROOM_BYTES
-    );
-    // A pathologically small limit saturates to 0 rather than underflowing.
     assert_eq!(payload_limit(Some(1024)), 0);
 }

@@ -21,6 +21,7 @@ public class MachineOsUpdatesMessage {
     private String osVersion;
     private String osBuild;
     private String osProductName;
+    private String osProductType;
 
     private String rebootPending;
     private String osUpdateAuthorization;
