@@ -155,6 +155,7 @@ function BoardShell({ columns, laneEndInset, className }: BoardProps) {
                 joinLeft={joinLeft}
                 joinRight={joinRight}
                 endInset={laneEndInset}
+                sole={columns.length === 1}
               />
             </Fragment>
           );
@@ -653,6 +654,7 @@ function DragBoard({
                       joinLeft={joinLeft}
                       joinRight={joinRight}
                       endInset={laneEndInset}
+                      sole={view.length === 1}
                     />
                   </Fragment>
                 );

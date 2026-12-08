@@ -56,10 +56,12 @@ export function TouchBoard({
             onToggleCollapse={toggle}
             // The peek IS the column navigation: capped under the track width by
             // one gutter more than the gap, so the next lane is always visible.
-            // A collapsed lane keeps the lane's own `w-14` strip.
+            // A collapsed lane keeps the lane's own `w-14` strip, and a sole lane
+            // has nothing to peek at: it takes the track's width.
+            sole={columns.length === 1}
             className={cn(
               'snap-start',
-              !collapsed[column.id] && 'w-[min(400px,calc(100%_-_2*var(--spacing-system-mf)))]',
+              !collapsed[column.id] && columns.length > 1 && 'w-[min(400px,calc(100%_-_2*var(--spacing-system-mf)))]',
             )}
             onAddTicket={onAddTicket}
             onArchive={onArchiveColumn}

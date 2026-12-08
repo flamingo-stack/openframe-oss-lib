@@ -41,6 +41,11 @@ export interface BoardColumnProps {
   touchMode?: boolean;
   /** A CSS length the list keeps clear at its end (`BoardProps.laneEndInset`). */
   endInset?: string;
+  /**
+   * The board's only lane: open, it takes the board's width. A lane's 400px is room for its neighbours, so with none
+   * it would leave blank space beside a lane narrowed to it.
+   */
+  sole?: boolean;
   /** Merged last, so the touch pager can override the fixed lane width. */
   className?: string;
 }
@@ -64,6 +69,7 @@ export const BoardColumn = memo(function BoardColumnImpl({
   joinRight = false,
   touchMode = false,
   endInset,
+  sole = false,
   className,
 }: BoardColumnProps) {
   // The drop zone is the WHOLE lane, header included — not just the list. A
@@ -122,7 +128,7 @@ export const BoardColumn = memo(function BoardColumnImpl({
       className={cn(
         'flex h-full shrink-0 flex-col gap-[var(--spacing-system-sf)] overflow-hidden rounded-md border border-ods-border p-[var(--spacing-system-sf)]',
         'transition-[width] duration-300 ease-out',
-        collapsed ? 'w-14' : 'w-[400px]',
+        collapsed ? 'w-14' : sole ? 'w-full' : 'w-[400px]',
         column.system && 'bg-ods-card',
         joinLeft && 'rounded-l-none border-l-0',
         joinRight && 'rounded-r-none',
