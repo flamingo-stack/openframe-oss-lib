@@ -78,7 +78,7 @@ public class OsUpdateOnDevice implements TenantScoped, Persistable<String> {
     // Null with a failed install = the device gave no code.
     private String lastInstallErrorCode;
 
-    // OsUpdateInstallRequest.id of the command the device is installing the update by. Null = status is not INSTALLING.
+    // requestId of the command the device is installing the update by. Null = status is not INSTALLING.
     private String installRequestId;
 
     // The moment we learned the device wrote that command down. Null = status is not INSTALLING.

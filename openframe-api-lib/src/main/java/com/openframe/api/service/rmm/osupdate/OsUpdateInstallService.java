@@ -11,18 +11,15 @@ import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.document.delivery.DeliveryType;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
-import com.openframe.data.document.rmm.osupdate.OsUpdateInstallRequest;
 import com.openframe.data.document.rmm.osupdate.OsUpdateInstallRequestDevice;
 import com.openframe.data.document.rmm.osupdate.OsUpdateInstallRequestDeviceStatus;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOnDevice;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOnDeviceStatus;
 import com.openframe.data.document.rmm.osupdate.OsUpdateType;
-import com.openframe.data.document.rmm.script.ExecutionSource;
 import com.openframe.data.nats.delivery.OsUpdateInstallDeliverySeed;
 import com.openframe.data.nats.delivery.route.DeliveryRouter;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateIdentifiersOfMachine;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateInstallRequestDeviceRepository;
-import com.openframe.data.repository.rmm.osupdate.OsUpdateInstallRequestRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceRepository;
 import com.openframe.data.service.TenantIdProvider;
 import com.openframe.delivery.config.DeliveryProperties;
@@ -60,7 +57,6 @@ public class OsUpdateInstallService {
 
     private final OsUpdateService osUpdateService;
     private final OsUpdateOnDeviceRepository osUpdateOnDeviceRepository;
-    private final OsUpdateInstallRequestRepository osUpdateInstallRequestRepository;
     private final OsUpdateInstallRequestDeviceRepository osUpdateInstallRequestDeviceRepository;
     private final DeviceService deviceService;
     private final DeliveryRouter deliveryRouter;
@@ -68,14 +64,12 @@ public class OsUpdateInstallService {
     private final OsUpdateResponseMapper osUpdateResponseMapper;
     private final TenantIdProvider tenantIdProvider;
 
-    public OsUpdateInstallRequestResponse installOsUpdates(OsUpdateInstallInput osUpdateInstallInput,
-                                                           String initiatedBy, ExecutionSource source) {
-        return send(osUpdateInstallInput, false, initiatedBy, source);
+    public OsUpdateInstallRequestResponse installOsUpdates(OsUpdateInstallInput osUpdateInstallInput) {
+        return send(osUpdateInstallInput, false);
     }
 
-    public OsUpdateInstallRequestResponse retryFailedOsUpdates(OsUpdateInstallInput osUpdateInstallInput,
-                                                               String initiatedBy, ExecutionSource source) {
-        return send(osUpdateInstallInput, true, initiatedBy, source);
+    public OsUpdateInstallRequestResponse retryFailedOsUpdates(OsUpdateInstallInput osUpdateInstallInput) {
+        return send(osUpdateInstallInput, true);
     }
 
     // What installOsUpdates (failedOnly: retryFailedOsUpdates) would send now: the update on the most devices first.
@@ -129,13 +123,10 @@ public class OsUpdateInstallService {
     }
 
     // WARNING: the command of every device is stored before anything is sent: a device may answer before the loop
-    // ends. The request is stored last: it counts the devices a route carried the command to, and a press that
-    // reached no device leaves no request.
-    private OsUpdateInstallRequestResponse send(OsUpdateInstallInput osUpdateInstallInput, boolean failedOnly,
-                                                String initiatedBy, ExecutionSource source) {
+    // ends.
+    private OsUpdateInstallRequestResponse send(OsUpdateInstallInput osUpdateInstallInput, boolean failedOnly) {
         String machineId = osUpdateInstallInput.getMachineId();
         String osUpdateId = osUpdateInstallInput.getOsUpdateId();
-        List<String> organizationIds = osUpdateInstallInput.getOrganizationIds();
         if (machineId != null) {
             deviceService.verifyDispatchable(machineId);
         }
@@ -166,22 +157,9 @@ public class OsUpdateInstallService {
             throw new BadRequestException("No OS updates to install");
         }
 
-        OsUpdateInstallRequest osUpdateInstallRequest = OsUpdateInstallRequest.builder()
-                .id(requestId)
-                .tenantId(tenantId)
-                .initiatedBy(initiatedBy)
-                .source(source)
-                .machineId(machineId)
-                .osUpdateId(osUpdateId)
-                .organizationIds(organizationIds)
-                .failedOnly(failedOnly)
-                .deviceCount(deviceCount)
-                .createdAt(createdAt)
-                .build();
-        osUpdateInstallRequestRepository.save(osUpdateInstallRequest);
-        log.info("Sent OS update install requestId={} devices={} machineId={} osUpdateId={} failedOnly={} source={}",
-                requestId, deviceCount, machineId, osUpdateId, failedOnly, source);
-        return osUpdateResponseMapper.toInstallRequestResponse(osUpdateInstallRequest);
+        log.info("Sent OS update install requestId={} devices={} machineId={} osUpdateId={} failedOnly={}",
+                requestId, deviceCount, machineId, osUpdateId, failedOnly);
+        return osUpdateResponseMapper.toInstallRequestResponse(requestId, deviceCount, createdAt);
     }
 
     // The commands no delivery route carried: the route of the device was there when the devices were picked and

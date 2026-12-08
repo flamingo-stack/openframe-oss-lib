@@ -13,7 +13,6 @@ import com.openframe.api.dto.rmm.osupdate.OsUpdateResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateSeverityFilter;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
 import com.openframe.data.document.rmm.osupdate.OsUpdateClassification;
-import com.openframe.data.document.rmm.osupdate.OsUpdateInstallRequest;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOnDevice;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOnDeviceStatus;
 import com.openframe.data.document.rmm.osupdate.OsUpdateSeverity;
@@ -139,11 +138,12 @@ public class OsUpdateResponseMapper {
                 .build();
     }
 
-    public OsUpdateInstallRequestResponse toInstallRequestResponse(OsUpdateInstallRequest osUpdateInstallRequest) {
+    public OsUpdateInstallRequestResponse toInstallRequestResponse(String requestId, int deviceCount,
+                                                                   Instant createdAt) {
         return OsUpdateInstallRequestResponse.builder()
-                .id(osUpdateInstallRequest.getId())
-                .deviceCount(osUpdateInstallRequest.getDeviceCount())
-                .createdAt(osUpdateInstallRequest.getCreatedAt())
+                .id(requestId)
+                .deviceCount(deviceCount)
+                .createdAt(createdAt)
                 .build();
     }
 
