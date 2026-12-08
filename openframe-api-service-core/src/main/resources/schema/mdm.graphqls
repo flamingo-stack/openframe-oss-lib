@@ -66,9 +66,9 @@ extend type Mutation {
     too. Cannot be cancelled or undone. Rejected unless confirmation matches the device's name."""
     wipeWindowsDevice(input: WipeWindowsDeviceInput!): Machine!
 
-    """Returns the BitLocker recovery key of the PC's system drive. Every call is recorded in the audit log and in
-    mdmDeviceEvents with the caller's name. The key is not kept anywhere else in OpenFrame and is never part of
-    Machine. A locked PC is unlocked with it: the person at the PC types it on the BitLocker recovery screen."""
+    """Returns the BitLocker recovery key of the PC's system drive. Every call is recorded in the audit log with the
+    caller's name. The key is not kept anywhere else in OpenFrame and is never part of Machine. A locked PC is
+    unlocked with it: the person at the PC types it on the BitLocker recovery screen."""
     revealRecoveryKey(machineId: String!): RecoveryKey!
 
     """Rejected when the payload breaks the rules of CreateMdmProfileInput."""
