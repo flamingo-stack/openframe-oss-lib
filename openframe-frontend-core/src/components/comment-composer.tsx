@@ -122,7 +122,6 @@ export function CommentComposer({
             height={COMMENT_EDITOR_HEIGHT}
             minHeight={COMMENT_EDITOR_MIN_HEIGHT}
             renderPreview={renderCommentPreview}
-            toolbar="compact"
           />
           {showCounter ? (
             <p aria-live="polite" className={cn('text-badge', tooLong ? 'text-ods-error' : 'text-ods-text-secondary')}>
