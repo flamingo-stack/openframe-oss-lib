@@ -10,7 +10,7 @@ import { useLoadingScope } from '../../ui/loading-scope';
 import { Tag } from '../../ui/tag';
 import { TruncateText } from '../../ui/truncate-text';
 import { GridTextWithDetailCell } from '../feature-table-grid-cells';
-import { scriptExecutionStatus } from './execution-status';
+import { scriptExecutionFailureReason, scriptExecutionStatus } from './execution-status';
 
 /**
  * The cells of the Execution History (Figma 155:38356) and the Result block
@@ -55,12 +55,28 @@ export function ExecutionTimestampCell({ timestamp, executionId }: { timestamp: 
   );
 }
 
-/** A status as its tag; the flex row keeps the tag at its own width in a stretch column. */
-export function ExecutionStatusCell({ status }: { status: string | null | undefined }) {
+/** The props of a status cell: the status, and why OpenFrame could not run the script when it failed. */
+interface ExecutionStatusCellProps {
+  status: string | null | undefined;
+  /** The product's `failureReason`: drawn with the tag, as its label. Set only with FAILED. */
+  failureReason?: string | null;
+}
+
+/**
+ * A status as its tag, with a failed run's reason under it. `items-start` keeps the tag at its own width in a stretch
+ * column.
+ */
+export function ExecutionStatusCell({ status, failureReason }: ExecutionStatusCellProps) {
   const presentation = scriptExecutionStatus(status);
+  const reason = scriptExecutionFailureReason(failureReason);
   return (
-    <div className="flex">
+    <div className="flex min-w-0 flex-col items-start justify-center gap-1">
       <Tag label={presentation?.label ?? String(status ?? '')} variant={presentation?.variant ?? 'grey'} />
+      {reason && (
+        <TruncateText variant="h6" tone="secondary">
+          {reason}
+        </TruncateText>
+      )}
     </div>
   );
 }
@@ -148,12 +164,13 @@ export function ExecutionTimestampGridCell({ timestamp, executionId }: { timesta
   return <GridTextWithDetailCell text={timestamp || ''} detail={executionId || undefined} />;
 }
 
-/** A status as its tag. */
-export function ExecutionStatusGridCell({ status }: { status: string | null | undefined }) {
+/** A status as its tag, with a failed run's reason beside it (the grid row has one line). */
+export function ExecutionStatusGridCell({ status, failureReason }: ExecutionStatusCellProps) {
   const presentation = scriptExecutionStatus(status);
   return (
     <DataTableCell
       tag={<Tag label={presentation?.label ?? String(status ?? '')} variant={presentation?.variant ?? 'grey'} />}
+      secondary={scriptExecutionFailureReason(failureReason)}
     />
   );
 }

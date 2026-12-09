@@ -11,6 +11,7 @@ import com.openframe.data.document.rmm.osupdate.LastOsInstall;
 import com.openframe.data.document.rmm.osupdate.MacosUpdatePresence;
 import com.openframe.data.document.rmm.osupdate.OsPatchState;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
+import com.openframe.data.document.rmm.osupdate.OsProductType;
 import com.openframe.data.document.rmm.osupdate.OsRebootPending;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
 import com.openframe.data.document.rmm.osupdate.OsUpdateClassification;
@@ -66,6 +67,7 @@ class DeviceOsResponseMapperTest {
                 .osVersion("11 24H2")
                 .osBuild("26100.4061")
                 .osProductName("Windows 11 Pro")
+                .osProductType(OsProductType.WORKSTATION)
                 .scanState(OsUpdateScanState.FRESH)
                 .lastScanAt(LAST_SCAN_AT)
                 .pendingUpdatesConfidence(OsUpdateListConfidence.RETAINED)
@@ -83,6 +85,7 @@ class DeviceOsResponseMapperTest {
                 .osVersion("11 24H2")
                 .osBuild("26100.4061")
                 .osProductName("Windows 11 Pro")
+                .osProductType(OsProductType.WORKSTATION)
                 .scanState(OsUpdateScanState.FRESH)
                 .lastScanAt(LAST_SCAN_AT)
                 .pendingUpdatesConfidence(OsUpdateListConfidence.RETAINED)

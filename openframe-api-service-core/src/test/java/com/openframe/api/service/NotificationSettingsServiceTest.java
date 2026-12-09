@@ -86,7 +86,8 @@ class NotificationSettingsServiceTest {
                         tuple(NotificationSettingGroup.MINGO_MESSAGES, "New messages from Mingo"),
                         tuple(NotificationSettingGroup.APPROVAL_TICKET, "Approval required ticket"),
                         tuple(NotificationSettingGroup.APPROVAL_MINGO, "Approval required Mingo"),
-                        tuple(NotificationSettingGroup.INSIGHTS, "Insights"));
+                        tuple(NotificationSettingGroup.INSIGHTS, "Insights"),
+                        tuple(NotificationSettingGroup.EMAIL_TO_TICKET, "Email to ticket"));
     }
 
     @Test
