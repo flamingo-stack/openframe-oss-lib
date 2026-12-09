@@ -32,13 +32,6 @@ class ValidatorsTest {
     }
 
     @Test
-    void shouldAcceptPendingUnexpiredInvitation() {
-        when(invitationRepository.findById("inv-1")).thenReturn(Optional.of(invitation(InvitationStatus.PENDING, null)));
-
-        assertThat(invitationValidator.loadAndEnsureAcceptable("inv-1").getId()).isEqualTo("inv-1");
-    }
-
-    @Test
     void shouldFindInvitationByTheTokenFromItsEmail() {
         AuthInvitation invitation = invitation(InvitationStatus.PENDING, null);
         invitation.setAcceptTokenHash(InvitationAcceptToken.hash("token-from-email"));
@@ -50,13 +43,25 @@ class ValidatorsTest {
     }
 
     @Test
-    void shouldNotOpenInvitationWithTokenByItsId() {
-        AuthInvitation invitation = invitation(InvitationStatus.PENDING, null);
-        invitation.setAcceptTokenHash(InvitationAcceptToken.hash("token-from-email"));
-        when(invitationRepository.findById("inv-1")).thenReturn(Optional.of(invitation));
+    void shouldNotOpenInvitationWithoutTokenByItsId() {
+        String idHash = InvitationAcceptToken.hash("inv-1");
+        when(invitationRepository.findByAcceptTokenHash(idHash)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> invitationValidator.loadAndEnsureAcceptable("inv-1"))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("Invitation not found");
+        verify(invitationRepository, never()).findById("inv-1");
+    }
+
+    @Test
+    void shouldNotOpenInvitationWithTokenByItsId() {
+        AuthInvitation invitation = invitation(InvitationStatus.PENDING, null);
+        invitation.setAcceptTokenHash(InvitationAcceptToken.hash("token-from-email"));
+        String idHash = InvitationAcceptToken.hash("inv-1");
+        when(invitationRepository.findByAcceptTokenHash(idHash)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> invitationValidator.loadAndEnsureAcceptable("inv-1"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("Invitation not found");
+        verify(invitationRepository, never()).findById("inv-1");
     }
 
     @Test
@@ -70,8 +75,6 @@ class ValidatorsTest {
 
     @Test
     void shouldRejectUnknownUsedRevokedOrExpiredInvitation() {
-        when(invitationRepository.findById("missing")).thenReturn(Optional.empty());
-
         assertThatThrownBy(() -> invitationValidator.loadAndEnsureAcceptable("missing"))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("Invitation not found");
         assertThatThrownBy(() -> invitationValidator.ensureAcceptable(invitation(InvitationStatus.ACCEPTED, null)))
