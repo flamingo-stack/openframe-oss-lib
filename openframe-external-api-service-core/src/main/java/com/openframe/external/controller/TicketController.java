@@ -10,6 +10,7 @@ import com.openframe.api.dto.ticket.UpdateTicketInput;
 import com.openframe.api.service.ticket.*;
 import com.openframe.core.dto.ErrorResponse;
 import com.openframe.data.document.ticket.Ticket;
+import com.openframe.data.document.ticket.TicketCreationSource;
 import com.openframe.external.web.ApiCaller;
 import com.openframe.external.dto.ticket.*;
 import com.openframe.external.mapper.TicketMapper;
@@ -193,6 +194,7 @@ public class TicketController {
                 .organizationId(request.customerId())
                 .assigneeId(request.assigneeId())
                 .tagIds(request.tagIds())
+                .creationSource(TicketCreationSource.API)
                 .build();
         return ticketReadService.toResponse(principal, ticketService.createTicket(principal, input));
     }
