@@ -45,7 +45,7 @@ public class OsUpdatePolicyInstallService {
     private final OsUpdateInstallDispatchService osUpdateInstallDispatchService;
     private final TenantIdProvider tenantIdProvider;
 
-    // Kept free at the end of an install window: the device starts its last batch of installs no later than that.
+    // How long before the window closes the device stops starting installs: startBefore = window end - startMargin.
     private final Duration startMargin;
 
     // WARNING: the margin is annotated here and not on its field: a field annotation is also applied to a mock of
