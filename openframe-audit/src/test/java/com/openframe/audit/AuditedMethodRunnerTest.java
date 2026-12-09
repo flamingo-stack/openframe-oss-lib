@@ -17,7 +17,6 @@ import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.model.audit.AuditRequestInfo;
 import org.bson.Document;
 import org.bson.types.Decimal128;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -32,11 +31,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.OptimisticLockingFailureException;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.web.context.request.RequestContextHolder;
-import org.springframework.web.context.request.ServletRequestAttributes;
 
 import java.math.BigDecimal;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -96,11 +93,6 @@ class AuditedMethodRunnerTest {
     @BeforeEach
     void setUp() {
         runner = new AuditedMethodRunner(targets, targetRepository, outcomeResolver, recorder, writer, documentConverter, true);
-    }
-
-    @AfterEach
-    void clearRequest() {
-        RequestContextHolder.resetRequestAttributes();
     }
 
     @Test
@@ -686,8 +678,8 @@ class AuditedMethodRunnerTest {
     }
 
     @Test
-    void run_sameSensitiveReadTwiceBySameActorInOneRequest_recordsItOnce() {
-        inARequest();
+    void run_sameSensitiveReadTwiceBySameActor_recordsItOnce() {
+        remembersRecordedReads();
         ticketIdKnown();
         runsTheWork();
         succeeds("signed-url");
@@ -703,8 +695,8 @@ class AuditedMethodRunnerTest {
     }
 
     @Test
-    void run_sameSensitiveReadByAnotherActorInOneRequest_recordsBoth() {
-        inARequest();
+    void run_sameSensitiveReadByAnotherActor_recordsBoth() {
+        remembersRecordedReads();
         ticketIdKnown();
         runsTheWork();
         succeeds("signed-url");
@@ -720,7 +712,7 @@ class AuditedMethodRunnerTest {
 
     @Test
     void run_sameSensitiveReadTwiceAndTheFirstEventWasNotStored_recordsItAgain() {
-        inARequest();
+        remembersRecordedReads();
         ticketIdKnown();
         runsTheWork();
         succeeds("signed-url");
@@ -734,7 +726,7 @@ class AuditedMethodRunnerTest {
 
     @Test
     void run_sameSensitiveReadTwiceAndAnEventWasRecordedUnderTheSecond_recordsBoth() {
-        inARequest();
+        remembersRecordedReads();
         ticketIdKnown();
         runsTheWork();
         succeeds("signed-url");
@@ -748,8 +740,8 @@ class AuditedMethodRunnerTest {
     }
 
     @Test
-    void run_sensitiveReadRefusedThenAnsweredInOneRequest_recordsBoth() {
-        inARequest();
+    void run_sensitiveReadRefusedThenAnswered_recordsBoth() {
+        remembersRecordedReads();
         ticketIdKnown();
         runsTheWork();
         when(outcomeResolver.ofResult("denied")).thenReturn(new ActionOutcome(AuditOutcome.REFUSED, "Not yours"));
@@ -764,8 +756,8 @@ class AuditedMethodRunnerTest {
     }
 
     @Test
-    void run_twoSensitiveReadsOfOneTargetInOneRequest_recordsBoth() {
-        inARequest();
+    void run_twoSensitiveReadsOfOneTarget_recordsBoth() {
+        remembersRecordedReads();
         runsTheWork();
         succeeds("secret");
         when(recorder.recordAudited(any(), any())).thenReturn(true);
@@ -779,8 +771,8 @@ class AuditedMethodRunnerTest {
     }
 
     @Test
-    void run_sensitiveReadsOfTwoTargetsInOneRequest_recordsBoth() {
-        inARequest();
+    void run_sensitiveReadsOfTwoTargets_recordsBoth() {
+        remembersRecordedReads();
         runsTheWork();
         succeeds("signed-url");
         when(recorder.recordAudited(any(), any())).thenReturn(true);
@@ -913,7 +905,7 @@ class AuditedMethodRunnerTest {
         Document after = connection(true);
         when(targetRepository.load(CONNECTION_TARGETS, CONNECTION_ID))
                 .thenThrow(new DataAccessResourceFailureException("Mongo primary unavailable"))
-                .thenReturn(Optional.of(new LoadedTarget(CONNECTION_TARGET, after)));
+                .thenReturn(Optional.of(new LoadedTarget(CONNECTION_TARGET, after, null)));
 
         runner.run(AuditAction.DIRECTORY_CONNECTION_UPDATE, CONNECTION_ID, () -> "saved");
 
@@ -1000,8 +992,8 @@ class AuditedMethodRunnerTest {
     }
 
     @Test
-    void run_sameSensitiveReadOfAnotherItemOfTheTargetInOneRequest_recordsBoth() {
-        inARequest();
+    void run_sameSensitiveReadOfAnotherItemOfTheTarget_recordsBoth() {
+        remembersRecordedReads();
         ticketIdKnown();
         runsTheWork();
         succeeds("signed-url");
@@ -1016,7 +1008,7 @@ class AuditedMethodRunnerTest {
 
     @Test
     void run_sameSensitiveReadWithDetailsThatOnlyLookTheSame_recordsBoth() {
-        inARequest();
+        remembersRecordedReads();
         ticketIdKnown();
         runsTheWork();
         succeeds("signed-url");
@@ -1030,7 +1022,7 @@ class AuditedMethodRunnerTest {
 
     @Test
     void run_sameSensitiveReadWithADetailTheEventDrops_recordsItOnce() {
-        inARequest();
+        remembersRecordedReads();
         ticketIdKnown();
         runsTheWork();
         succeeds("signed-url");
@@ -1077,8 +1069,8 @@ class AuditedMethodRunnerTest {
     }
 
     @Test
-    void run_sameSensitiveReadOfTwoTargetTypesWithOneIdInOneRequest_recordsBoth() {
-        inARequest();
+    void run_sameSensitiveReadOfTwoTargetTypesWithOneId_recordsBoth() {
+        remembersRecordedReads();
         runsTheWork();
         succeeds("output");
         when(recorder.recordAudited(any(), any())).thenReturn(true);
@@ -1369,8 +1361,12 @@ class AuditedMethodRunnerTest {
         return refusal;
     }
 
-    private static void inARequest() {
-        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(new MockHttpServletRequest()));
+    private void remembersRecordedReads() {
+        Set<String> recordedReads = new HashSet<>();
+        lenient().doAnswer(invocation -> recordedReads.add(invocation.getArgument(0)))
+                .when(recorder).markReadRecorded(any());
+        lenient().when(recorder.isReadRecorded(any()))
+                .thenAnswer(invocation -> recordedReads.contains(invocation.<String>getArgument(0)));
     }
 
     private void stored(Ticket ticket) {
@@ -1400,7 +1396,7 @@ class AuditedMethodRunnerTest {
         Document connection = connection(true);
         when(targets.find(AuditTargetType.DIRECTORY_CONNECTION)).thenReturn(CONNECTION_TARGETS);
         when(targetRepository.load(CONNECTION_TARGETS, CONNECTION_ID))
-                .thenReturn(Optional.of(new LoadedTarget(CONNECTION_TARGET, connection)));
+                .thenReturn(Optional.of(new LoadedTarget(CONNECTION_TARGET, connection, null)));
         return connection;
     }
 
@@ -1408,8 +1404,8 @@ class AuditedMethodRunnerTest {
         when(writer.targetIdOf(AuditTargetType.DIRECTORY_CONNECTION, CONNECTION_ID)).thenReturn(CONNECTION_ID);
         when(targets.find(AuditTargetType.DIRECTORY_CONNECTION)).thenReturn(CONNECTION_TARGETS);
         when(targetRepository.load(CONNECTION_TARGETS, CONNECTION_ID)).thenReturn(
-                Optional.of(new LoadedTarget(CONNECTION_TARGET, before)),
-                Optional.of(new LoadedTarget(CONNECTION_TARGET, after)));
+                Optional.of(new LoadedTarget(CONNECTION_TARGET, before, null)),
+                Optional.of(new LoadedTarget(CONNECTION_TARGET, after, null)));
         writesFields(before, before);
         writesFields(after, after);
     }
@@ -1464,7 +1460,7 @@ class AuditedMethodRunnerTest {
     }
 
     private static Optional<LoadedTarget> loaded(Ticket ticket) {
-        return Optional.ofNullable(ticket).map(found -> new LoadedTarget(TICKET_TARGET, found));
+        return Optional.ofNullable(ticket).map(found -> new LoadedTarget(TICKET_TARGET, found, null));
     }
 
     private static Ticket ticket(String title, String organizationId, String deviceId) {
