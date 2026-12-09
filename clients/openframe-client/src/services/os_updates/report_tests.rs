@@ -2,7 +2,9 @@ use super::*;
 use crate::platform::os_updates::windows::fixtures::{
     at, category, installed, manageable, unreadable, update,
 };
-use crate::platform::os_updates::windows::{DefenderFacts, NotManageableReason};
+use crate::platform::os_updates::windows::{
+    DefenderFacts, HistoryOperation, HistoryResult, NotManageableReason,
+};
 use serde_json::{json, Value};
 
 const DRIVERS: &str = "ebfc1fc5-71a4-4f7b-9aca-3b9a503104a0";

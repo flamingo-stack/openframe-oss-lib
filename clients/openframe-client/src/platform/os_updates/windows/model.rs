@@ -5,8 +5,8 @@ use serde::{Deserialize, Serialize};
 
 pub(super) const WINDOWS_11_FIRST_BUILD: u32 = 22000;
 pub(super) const DOMAIN_CONTROLLER: &str = "LanmanNT";
-const WORKSTATION: &str = "WinNT";
-const SERVER: &str = "ServerNT";
+pub(super) const WORKSTATION: &str = "WinNT";
+pub(super) const SERVER: &str = "ServerNT";
 /// How far back the report sends finished updates; the backend keeps them as long.
 pub const HISTORY_WINDOW: TimeDelta = TimeDelta::days(90);
 pub const DEFENDER_DEFINITIONS_KB: &str = "2267602";
@@ -253,6 +253,10 @@ pub struct HistoryWindow {
     pub dropped_definition_updates: u32,
     /// Blank entries Windows counts but cannot read (Server 2016).
     pub unreadable_entries: u32,
+    /// Nothing inside the window was left out: the read passed its start or the first entry,
+    /// and the keep limit cut nothing.
+    pub complete: bool,
+    /// Newest first: the window, then the newest OS install before it when the window has none.
     pub entries: Vec<HistoryEntry>,
 }
 
@@ -267,6 +271,20 @@ pub struct HistoryEntry {
     pub revision: i32,
     pub title: String,
     pub client_application_id: String,
+}
+
+/// The monthly Defender platform update and the Malicious Software Removal Tool: Windows
+/// Update brings them, but they change nothing about the OS.
+pub fn is_maintenance_update(title: &str) -> bool {
+    title.contains(DEFENDER_PLATFORM_KB) || title.contains(MALICIOUS_SOFTWARE_REMOVAL_KB)
+}
+
+/// A successful install of an OS update: a KB that is not maintenance.
+pub fn is_os_install(entry: &HistoryEntry) -> bool {
+    entry.operation == Some(HistoryOperation::Install)
+        && entry.result == Some(HistoryResult::Succeeded)
+        && entry.title.contains("KB")
+        && !is_maintenance_update(&entry.title)
 }
 
 #[derive(Debug, Clone, Serialize)]

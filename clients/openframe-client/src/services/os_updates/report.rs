@@ -6,8 +6,7 @@ use super::message::{
     UpdateState, WindowsDetails, WindowsUpdateDetails,
 };
 use crate::platform::os_updates::windows::{
-    self, HistoryOperation, HistoryResult, Manageability, SystemFacts, UpdateType,
-    WindowsInventory, DEFENDER_PLATFORM_KB, HISTORY_WINDOW, MALICIOUS_SOFTWARE_REMOVAL_KB,
+    self, Manageability, SystemFacts, UpdateType, WindowsInventory, HISTORY_WINDOW,
 };
 
 const FRESH_SCAN: TimeDelta = TimeDelta::hours(48);
@@ -185,14 +184,8 @@ fn last_os_install(inventory: &WindowsInventory) -> Option<LastOsInstall> {
         .ok()?
         .entries
         .iter()
+        .filter(|entry| windows::is_os_install(entry))
         .filter_map(finished)
-        .filter(|entry| {
-            entry.operation == HistoryOperation::Install
-                && entry.result_code == HistoryResult::Succeeded
-                && entry.title.contains("KB")
-                && !entry.title.contains(DEFENDER_PLATFORM_KB)
-                && !entry.title.contains(MALICIOUS_SOFTWARE_REMOVAL_KB)
-        })
         .max_by_key(|entry| entry.installed_at)
         .map(|entry| LastOsInstall {
             identifier: identifier(&entry.update_id, entry.revision),
