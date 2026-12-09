@@ -6,6 +6,7 @@ import com.openframe.authz.service.processor.UserEmailVerifiedProcessor;
 import com.openframe.data.document.auth.AuthUser;
 import com.openframe.data.document.user.UserRole;
 import com.openframe.data.document.user.UserStatus;
+import com.openframe.data.repository.apikey.ApiKeyRepository;
 import com.openframe.data.repository.auth.AuthUserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -40,6 +41,8 @@ class UserServiceTest {
     @Mock
     private AuthUserRepository repository;
     @Mock
+    private ApiKeyRepository apiKeyRepository;
+    @Mock
     private UserEmailVerifiedProcessor verifiedProcessor;
     @Mock
     private AuthAudit authAudit;
@@ -51,8 +54,19 @@ class UserServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new UserService(repository, encoder, verifiedProcessor, authAudit, auditedMethodRunner);
+        service = new UserService(repository, apiKeyRepository, encoder, verifiedProcessor, authAudit, auditedMethodRunner);
         lenient().when(repository.save(any(AuthUser.class))).thenAnswer(inv -> inv.getArgument(0));
+    }
+
+    @Test
+    void deactivateUser_marksItDeletedAndDisablesItsApiKeys() {
+        AuthUser user = activeUser("u-1", "tenant-a", "ada@acme.com");
+
+        service.deactivateUser(user);
+
+        assertThat(user.getStatus()).isEqualTo(UserStatus.DELETED);
+        verify(repository).save(user);
+        verify(apiKeyRepository).disableAllByTenantIdAndUserId(eq("tenant-a"), eq("u-1"), any(Instant.class));
     }
 
     private static AuthUser deleted(String email) {
