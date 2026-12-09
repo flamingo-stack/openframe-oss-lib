@@ -163,7 +163,7 @@ public class AuditEventDataFetcher {
                 ? criteria.getOrganizationIds().getFirst() : null;
         return AuditCall.of(AUDIT_LOG_VIEW, null, details)
                 .withOrganizationIdOf(_ -> organizationId)
-                .withOnceWithoutTarget(true);
+                .withOncePerHourWithoutTarget(true);
     }
 
     private static boolean isOneId(List<String> ids) {

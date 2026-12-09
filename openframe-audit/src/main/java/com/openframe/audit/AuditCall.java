@@ -29,7 +29,7 @@ public record AuditCall(AuditAction action,
                         Function<Object, String> deviceIdOf,
                         Function<Object, AuditActor> actorOf,
                         String repeatedRefusalKey,
-                        boolean onceWithoutTarget) {
+                        boolean oncePerHourWithoutTarget) {
 
     public static AuditCall of(AuditAction action, String targetId) {
         return of(action, targetId, Map.of());
