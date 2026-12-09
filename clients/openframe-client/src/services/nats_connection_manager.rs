@@ -6,7 +6,6 @@ use crate::services::{
 };
 use anyhow::{Context, Result};
 use async_nats::http::{header::AUTHORIZATION, HeaderMap, HeaderValue};
-use async_nats::rustls::crypto::aws_lc_rs;
 use async_nats::{Client, Event};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -22,10 +21,6 @@ const PROBE_INTERVAL: Duration = Duration::from_secs(15);
 const MAX_PROBE_GAP: Duration = Duration::from_secs(45);
 const MIN_STALL_WINDOW: Duration = Duration::from_secs(90);
 const MAX_STALL_WINDOW: Duration = Duration::from_secs(30 * 60);
-
-pub fn install_tls_provider() {
-    let _ = aws_lc_rs::default_provider().install_default();
-}
 
 fn widen_stall_window(current: Duration) -> Duration {
     (current * 3).min(MAX_STALL_WINDOW)
@@ -91,8 +86,6 @@ impl NatsConnectionManager {
     }
 
     pub async fn connect(&self) -> Result<()> {
-        install_tls_provider();
-
         // Server-assigned machine_id names the NATS connection; the local one goes in the header
         let machine_id = self.config_service.get_machine_id()?;
         let local_machine_id = self.machine_id_service.get();

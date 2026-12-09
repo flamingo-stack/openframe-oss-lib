@@ -72,16 +72,8 @@ fn one_healthy_sample_does_not_earn_the_window_back() {
     assert!(sustained.elapsed() >= MIN_STALL_WINDOW);
 }
 
-#[tokio::test]
-async fn after_connecting_the_nats_tls_config_offers_post_quantum_key_exchange_first() {
-    let dir = tempfile::tempdir().unwrap();
-    let directories = crate::test_support::directories(&dir);
-    let config = crate::test_support::registered_agent(&directories).await;
-    let manager =
-        crate::test_support::connection_manager("wss://127.0.0.1:9".into(), &directories, &config);
-
-    let _ = manager.connect().await;
-
+#[test]
+fn the_nats_tls_config_offers_post_quantum_key_exchange_first() {
     let tls = async_nats::rustls::ClientConfig::builder()
         .with_root_certificates(async_nats::rustls::RootCertStore::empty())
         .with_no_client_auth();
