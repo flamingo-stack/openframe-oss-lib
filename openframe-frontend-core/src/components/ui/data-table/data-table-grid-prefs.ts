@@ -14,6 +14,11 @@ export interface GridColumnPrefs {
   order: string[];
   /** Data column ids the viewer hid. */
   hidden: string[];
+  /**
+   * Data column ids hidden by default (`meta.defaultHidden`) that the viewer showed. Absent until there is one, so a
+   * layout without such a column is kept as it always was.
+   */
+  shown?: string[];
   /** Widths the viewer set by resizing, in px, by column id. */
   sizing: Record<string, number>;
 }
@@ -36,6 +41,11 @@ export interface DataTableSettings {
    * the menu has no such item.
    */
   autoRefresh?: { enabled: boolean; onChange: (enabled: boolean) => void };
+  /**
+   * The menu's "Reset to default" row, below the columns: it removes the kept layout, so order, widths and visibility
+   * are the design's again. Without this the menu has no such row.
+   */
+  resetToDefault?: boolean;
 }
 
 export interface GridPrefsStore {
@@ -49,6 +59,11 @@ export interface GridPrefsStore {
    */
   update: (change: (prefs: GridColumnPrefs) => GridColumnPrefs, options?: { persist?: boolean }) => void;
   persist: () => void;
+  /**
+   * Back to the designed layout (the settings menu's "Reset to default"): the kept layout is removed from storage, and
+   * every column takes its designed place, width and visibility again, `meta.defaultHidden` included.
+   */
+  reset: () => void;
 }
 
 interface StoredPrefs extends GridColumnPrefs {
@@ -60,11 +75,12 @@ const isStringArray = (value: unknown): value is string[] =>
 
 function isStoredPrefs(parsed: unknown): parsed is StoredPrefs {
   if (typeof parsed !== 'object' || parsed === null) return false;
-  const { version, order, hidden, sizing } = parsed as Record<string, unknown>;
+  const { version, order, hidden, shown, sizing } = parsed as Record<string, unknown>;
   return (
     version === 1 &&
     isStringArray(order) &&
     isStringArray(hidden) &&
+    (shown === undefined || isStringArray(shown)) &&
     typeof sizing === 'object' &&
     sizing !== null &&
     Object.values(sizing).every(size => typeof size === 'number' && Number.isFinite(size) && size > 0)
@@ -92,7 +108,14 @@ export function createGridPrefsStore(storageKey?: string): GridPrefsStore {
   const get = () => {
     if (value === null) {
       const stored = storage?.load();
-      value = stored ? { order: stored.order, hidden: stored.hidden, sizing: stored.sizing } : EMPTY_GRID_PREFS;
+      value = stored
+        ? {
+            order: stored.order,
+            hidden: stored.hidden,
+            ...(stored.shown?.length ? { shown: stored.shown } : {}),
+            sizing: stored.sizing,
+          }
+        : EMPTY_GRID_PREFS;
     }
     return value;
   };
@@ -116,6 +139,12 @@ export function createGridPrefsStore(storageKey?: string): GridPrefsStore {
       for (const listener of listeners) listener();
     },
     persist,
+    reset() {
+      storage?.clear();
+      if (value === EMPTY_GRID_PREFS) return;
+      value = EMPTY_GRID_PREFS;
+      for (const listener of listeners) listener();
+    },
   };
 }
 
@@ -155,18 +184,21 @@ export function useGridPref<S>(select: (prefs: GridColumnPrefs) => S): S {
 
 const selectOrder = (prefs: GridColumnPrefs) => prefs.order;
 const selectHidden = (prefs: GridColumnPrefs) => prefs.hidden;
+const selectShown = (prefs: GridColumnPrefs) => prefs.shown;
 
 /**
  * The grid's columns as the header and the rows draw them: the table's visible columns with the viewer's order and
- * hidden columns applied. Widths are not part of it (every cell reads its width from the root's CSS variables), so a
- * resize builds no new structure and renders no row.
+ * hidden columns applied, and the columns hidden by default the viewer has not shown left out. Widths are not part of
+ * it (every cell reads its width from the root's CSS variables), so a resize builds no new structure and renders no
+ * row.
  */
 export function useGridStructure<T>(visibleColumns: Column<T, unknown>[]): GridLayout {
   const { settingsEnabled } = useContext(GridPrefsContext);
   const order = useGridPref(selectOrder);
   const hidden = useGridPref(selectHidden);
+  const shown = useGridPref(selectShown);
   return useMemo(
-    () => buildGridLayout(visibleColumns, { order, hidden, settings: settingsEnabled }),
-    [visibleColumns, order, hidden, settingsEnabled],
+    () => buildGridLayout(visibleColumns, { order, hidden, shown, settings: settingsEnabled }),
+    [visibleColumns, order, hidden, shown, settingsEnabled],
   );
 }

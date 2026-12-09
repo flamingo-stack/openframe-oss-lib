@@ -64,12 +64,18 @@ interface ExecutionStatusCellProps {
 
 /**
  * The status as its tag: the same short list the status filter offers, so a tag always names a filter option. The
- * tag is never cut; what gives way is the reason beside it.
+ * grid never cuts it (what gives way there is the reason beside it); a card column narrower than the tag (a phone's
+ * card beside the device's floor) ends its label in "…" (`max-w-full`) instead of running past the row.
  */
-function ExecutionStatusTag({ status }: { status: string | null | undefined }) {
+function ExecutionStatusTag({ status, className }: { status: string | null | undefined; className?: string }) {
   const presentation = scriptExecutionStatus(status);
   return (
-    <Tag as="span" label={presentation?.label ?? String(status ?? '')} variant={presentation?.variant ?? 'grey'} />
+    <Tag
+      as="span"
+      label={presentation?.label ?? String(status ?? '')}
+      variant={presentation?.variant ?? 'grey'}
+      className={className}
+    />
   );
 }
 
@@ -82,7 +88,7 @@ export function ExecutionStatusCell({ status, failureReason }: ExecutionStatusCe
   const reason = scriptExecutionFailureReason(failureReason);
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-[var(--spacing-system-xsf)] gap-y-[var(--spacing-system-xxs)]">
-      <ExecutionStatusTag status={status} />
+      <ExecutionStatusTag status={status} className="max-w-full" />
       {reason && (
         <span data-part="reason" className="text-ods-text-primary text-h6">
           {reason}

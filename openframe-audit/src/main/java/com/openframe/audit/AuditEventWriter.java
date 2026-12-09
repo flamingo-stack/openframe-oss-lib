@@ -194,7 +194,25 @@ public class AuditEventWriter {
         event.setActorName(names.actor());
         event.setOnBehalfOfName(names.onBehalfOf());
         event.setApproverName(names.approver());
+        event.setOrganizationName(customerOrDeviceName(entryToUse, AuditTargetType.ORGANIZATION, entryToUse.getOrganizationId()));
+        event.setDeviceName(customerOrDeviceName(entryToUse, AuditTargetType.DEVICE, entryToUse.getDeviceId()));
         return event;
+    }
+
+    private String customerOrDeviceName(AuditEntry entry, AuditTargetType type, String id) {
+        if (id == null) {
+            return null;
+        }
+        boolean targetIsThisCustomerOrDevice = entry.targetTypeOrDefault() == type && id.equals(entry.getTargetId());
+        if (targetIsThisCustomerOrDevice && entry.getTargetName() != null) {
+            return entry.getTargetName();
+        }
+        try {
+            return targetRepository.load(targets.find(type), id).map(LoadedTarget::name).orElse(null);
+        } catch (RuntimeException e) {
+            log.error("Audit {} {} not read, {} is stored without its name", type, id, entry.getAction().getName(), e);
+            return null;
+        }
     }
 
     private AuditEntry withoutFieldsOfAnotherTenant(AuditEntry entry, String tenantId) {
