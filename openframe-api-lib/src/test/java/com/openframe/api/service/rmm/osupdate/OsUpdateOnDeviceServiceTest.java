@@ -234,7 +234,7 @@ class OsUpdateOnDeviceServiceTest {
         // verifications
         assertThat(filters.getFilteredCount()).isEqualTo(2);
         assertThat(filters.getNotManageableDeviceCount()).isEqualTo(3);
-        assertThat(filters.getStatuses()).hasSize(4);
+        assertThat(filters.getStatuses()).hasSize(5);
     }
 
     @Test
