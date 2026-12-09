@@ -304,7 +304,7 @@ public class AuditedMethodRunner {
 
     private static String sensitiveReadKeyOf(AuditCall auditCall, AuditContext context, String targetId,
                                              Map<String, Object> details) {
-        String storedDetails = details == null ? "" : new Document(new TreeMap<>(details)).toJson();
+        String storedDetails = targetId == null || details == null ? "" : new Document(new TreeMap<>(details)).toJson();
         String actor = context == null ? "" : context.actor().identity();
         return String.join(":", READ_RECORDED, auditCall.action().getName(), String.valueOf(auditCall.targetType()),
                 targetId, actor, storedDetails);
