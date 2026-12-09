@@ -6,7 +6,7 @@ use rustls::server::Acceptor;
 use rustls::{NamedGroup, Stream};
 use std::io::{Read, Write};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::{mpsc, Arc};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tokio::time::Duration;
@@ -77,7 +77,9 @@ async fn fails_at_once_on_not_found() {
 }
 
 /// HTTPS server behind a network that cuts every connection with a post-quantum ClientHello.
-fn server_without_post_quantum() -> String {
+/// The receiver gets, per connection, whether its ClientHello was post-quantum.
+fn server_without_post_quantum() -> (String, mpsc::Receiver<bool>) {
+    let (hellos, seen) = mpsc::channel();
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("https://{}/asset.zip", listener.local_addr().unwrap());
     let config = Arc::new(untrusted_tls_config());
@@ -92,7 +94,9 @@ fn server_without_post_quantum() -> String {
                 }
             };
             let groups = accepted.client_hello().named_groups().unwrap().to_vec();
-            if groups.contains(&NamedGroup::X25519MLKEM768) {
+            let post_quantum = groups.contains(&NamedGroup::X25519MLKEM768);
+            hellos.send(post_quantum).unwrap();
+            if post_quantum {
                 continue;
             }
             let mut tls = accepted
@@ -106,7 +110,7 @@ fn server_without_post_quantum() -> String {
                 .unwrap();
         }
     });
-    url
+    (url, seen)
 }
 
 #[tokio::test]
@@ -117,10 +121,10 @@ async fn downloads_through_a_network_that_cuts_post_quantum_connections() {
         DmgExtractor::new(),
     );
 
-    let bytes = service
-        .download_with_retry(&server_without_post_quantum())
-        .await
-        .unwrap();
+    let (url, seen) = server_without_post_quantum();
+
+    let bytes = service.download_with_retry(&url).await.unwrap();
 
     assert_eq!(bytes.as_ref(), b"body");
+    assert_eq!(seen.try_iter().collect::<Vec<_>>(), [true, false]);
 }
