@@ -3,6 +3,7 @@ package com.openframe.client.service.rmm;
 import com.openframe.data.config.PackageManagerProperties;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.Machine;
+import com.openframe.data.document.device.MachinePackageManagerDetails;
 import com.openframe.data.document.packagesearch.PackageManagerState;
 import com.openframe.data.document.packagesearch.PackageManagerType;
 import com.openframe.data.document.rmm.bootstrap.SystemScriptCode;
@@ -20,6 +21,7 @@ import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,6 +35,7 @@ import static com.openframe.data.document.packagesearch.PackageManagerType.CHOCO
 import static com.openframe.data.document.packagesearch.PackageManagerType.WINGET;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.entry;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
@@ -44,6 +47,8 @@ import static org.mockito.Mockito.when;
 class MachinePackageManagersServiceTest {
 
     private static final String MACHINE_ID = "machine-1";
+    private static final String EXECUTION_ID = "execution-1";
+    private static final Instant REPORTED_AT = Instant.parse("2026-12-08T10:00:00Z");
 
     @Mock private MachineRepository machineRepository;
     @Mock private MachineWriter machineWriter;
@@ -59,7 +64,8 @@ class MachinePackageManagersServiceTest {
     @BeforeEach
     void setUp() {
         packageManagerProperties = new PackageManagerProperties();
-        service = new MachinePackageManagersService(machineRepository, machineWriter, packageManagerProperties, bootstrapService);
+        service = new MachinePackageManagersService(machineRepository, machineWriter, packageManagerProperties, bootstrapService,
+                new PackageManagerDetailsTracker());
         machine = new Machine();
         machine.setMachineId(MACHINE_ID);
         machine.setStatus(DeviceStatus.ONLINE);
@@ -71,7 +77,7 @@ class MachinePackageManagersServiceTest {
         when(machineRepository.findByMachineId(MACHINE_ID)).thenReturn(Optional.empty());
 
         // execution
-        service.apply(MACHINE_ID, report(Map.of("BREW", MISSING)));
+        service.apply(MACHINE_ID, report(Map.of("BREW", MISSING)), REPORTED_AT);
 
         // verifications
         verifyNoInteractions(machineWriter, bootstrapService);
@@ -85,7 +91,7 @@ class MachinePackageManagersServiceTest {
         stubMachine();
 
         // execution
-        service.apply(MACHINE_ID, report(Map.of("BREW", MISSING)));
+        service.apply(MACHINE_ID, report(Map.of("BREW", MISSING)), REPORTED_AT);
 
         // verifications
         verifyNoInteractions(machineWriter, bootstrapService);
@@ -97,7 +103,7 @@ class MachinePackageManagersServiceTest {
         stubMachine();
 
         // execution
-        service.apply(MACHINE_ID, report(Map.of("BREW", UNSUPPORTED, "WINGET", UNSUPPORTED, "CHOCO", MISSING)));
+        service.apply(MACHINE_ID, report(Map.of("BREW", UNSUPPORTED, "WINGET", UNSUPPORTED, "CHOCO", MISSING)), REPORTED_AT);
 
         // verifications
         verify(machineWriter).update(eq(MACHINE_ID), updateCaptor.capture());
@@ -115,7 +121,7 @@ class MachinePackageManagersServiceTest {
         stubMachine();
 
         // execution
-        service.apply(MACHINE_ID, report(Map.of("BREW", PRESENT, "WINGET", UNSUPPORTED, "CHOCO", UNSUPPORTED)));
+        service.apply(MACHINE_ID, report(Map.of("BREW", PRESENT, "WINGET", UNSUPPORTED, "CHOCO", UNSUPPORTED)), REPORTED_AT);
 
         // verifications
         verify(machineWriter, never()).update(eq(MACHINE_ID), any(MachineUpdate.class));
@@ -125,9 +131,10 @@ class MachinePackageManagersServiceTest {
     void apply_missingEnabledManager_bootstrapped() {
         // setup
         stubMachine();
+        when(bootstrapService.dispatchInstall(MACHINE_ID, BREW)).thenReturn(BootstrapDispatch.notRunning());
 
         // execution
-        service.apply(MACHINE_ID, report(Map.of("BREW", MISSING, "WINGET", UNSUPPORTED, "CHOCO", UNSUPPORTED)));
+        service.apply(MACHINE_ID, report(Map.of("BREW", MISSING, "WINGET", UNSUPPORTED, "CHOCO", UNSUPPORTED)), REPORTED_AT);
 
         // verifications
         verify(bootstrapService).dispatchInstall(MACHINE_ID, BREW);
@@ -142,7 +149,7 @@ class MachinePackageManagersServiceTest {
         stubMachine();
 
         // execution
-        service.apply(MACHINE_ID, report(Map.of("CHOCO", MISSING)));
+        service.apply(MACHINE_ID, report(Map.of("CHOCO", MISSING)), REPORTED_AT);
 
         // verifications
         verify(bootstrapService, never()).dispatchInstall(MACHINE_ID, CHOCO);
@@ -153,9 +160,10 @@ class MachinePackageManagersServiceTest {
         // setup
         packageManagerProperties.setChocoEnabled(true);
         stubMachine();
+        when(bootstrapService.dispatchInstall(MACHINE_ID, CHOCO)).thenReturn(BootstrapDispatch.notRunning());
 
         // execution
-        service.apply(MACHINE_ID, report(Map.of("CHOCO", MISSING)));
+        service.apply(MACHINE_ID, report(Map.of("CHOCO", MISSING)), REPORTED_AT);
 
         // verifications
         verify(bootstrapService).dispatchInstall(MACHINE_ID, CHOCO);
@@ -168,7 +176,7 @@ class MachinePackageManagersServiceTest {
         stubMachine();
 
         // execution
-        service.apply(MACHINE_ID, report(Map.of("BREW", state)));
+        service.apply(MACHINE_ID, report(Map.of("BREW", state)), REPORTED_AT);
 
         // verifications
         verify(bootstrapService, never()).dispatchInstall(MACHINE_ID, BREW);
@@ -183,7 +191,7 @@ class MachinePackageManagersServiceTest {
         reported.put("BREW", PRESENT);
 
         // execution
-        service.apply(MACHINE_ID, report(reported));
+        service.apply(MACHINE_ID, report(reported), REPORTED_AT);
 
         // verifications
         verify(machineWriter).update(eq(MACHINE_ID), updateCaptor.capture());
@@ -202,7 +210,7 @@ class MachinePackageManagersServiceTest {
         reported.put("WINGET", UNSUPPORTED);
 
         // execution
-        service.apply(MACHINE_ID, report(reported));
+        service.apply(MACHINE_ID, report(reported), REPORTED_AT);
 
         // verifications
         verify(machineWriter).update(eq(MACHINE_ID), updateCaptor.capture());
@@ -217,7 +225,7 @@ class MachinePackageManagersServiceTest {
         stubMachine();
 
         // execution
-        service.apply(MACHINE_ID, report(Map.of("WINGET", PRESENT), dependency("WINGET_CLIENT_MODULE", MISSING)));
+        service.apply(MACHINE_ID, report(Map.of("WINGET", PRESENT), dependency("WINGET_CLIENT_MODULE", MISSING)), REPORTED_AT);
 
         // verifications
         verify(bootstrapService).dispatchInstall(MACHINE_ID, WINGET, SystemScriptCode.INSTALL_WINGET_CLIENT_MODULE);
@@ -231,7 +239,7 @@ class MachinePackageManagersServiceTest {
         stubMachine();
 
         // execution
-        service.apply(MACHINE_ID, report(Map.of("WINGET", PRESENT), dependency("WINGET_CLIENT_MODULE", state)));
+        service.apply(MACHINE_ID, report(Map.of("WINGET", PRESENT), dependency("WINGET_CLIENT_MODULE", state)), REPORTED_AT);
 
         // verifications
         verify(bootstrapService, never()).dispatchInstall(eq(MACHINE_ID), any(), any());
@@ -243,10 +251,150 @@ class MachinePackageManagersServiceTest {
         stubMachine();
 
         // execution
-        service.apply(MACHINE_ID, report(Map.of("WINGET", PRESENT), dependency("WINGET_SOURCE_CACHE", MISSING)));
+        service.apply(MACHINE_ID, report(Map.of("WINGET", PRESENT), dependency("WINGET_SOURCE_CACHE", MISSING)), REPORTED_AT);
 
         // verifications
         verify(bootstrapService, never()).dispatchInstall(eq(MACHINE_ID), any(), any());
+    }
+
+    @Test
+    void apply_detailsReported_supportedAndVersionStored() {
+        // setup
+        stubMachine();
+        MachinePackageManagersMessage report = report(Map.of("BREW", UNSUPPORTED, "WINGET", PRESENT));
+        report.setDetails(Map.of("BREW", details(false, null), "WINGET", details(true, "1.9.25200")));
+
+        // execution
+        service.apply(MACHINE_ID, report, REPORTED_AT);
+
+        // verifications
+        verify(machineWriter).update(eq(MACHINE_ID), updateCaptor.capture());
+        Machine applied = new Machine();
+        updateCaptor.getValue().applyTo(applied);
+        assertThat(applied.getPackageManagerDetails()).containsOnly(
+                entry(BREW, MachinePackageManagerDetails.builder().supported(false).build()),
+                entry(WINGET, MachinePackageManagerDetails.builder().supported(true).version("1.9.25200").build()));
+        assertThat(updateCaptor.getValue().paths()).containsExactly("packageManagers", "packageManagerDetails");
+    }
+
+    @Test
+    void apply_unchangedStatesAndDetails_notWritten() {
+        // setup
+        machine.setPackageManagers(Map.of(WINGET, PRESENT));
+        machine.setPackageManagerDetails(Map.of(WINGET,
+                MachinePackageManagerDetails.builder().supported(true).version("1.9.25200").build()));
+        stubMachine();
+        MachinePackageManagersMessage report = report(Map.of("WINGET", PRESENT));
+        report.setDetails(Map.of("WINGET", details(true, "1.9.25200")));
+
+        // execution
+        service.apply(MACHINE_ID, report, REPORTED_AT);
+
+        // verifications
+        verify(machineWriter, never()).update(eq(MACHINE_ID), any(MachineUpdate.class));
+    }
+
+    @Test
+    void apply_onlyDetailsChanged_statesNotRewritten() {
+        // setup
+        machine.setPackageManagers(Map.of(WINGET, PRESENT));
+        stubMachine();
+        MachinePackageManagersMessage report = report(Map.of("WINGET", PRESENT));
+        report.setDetails(Map.of("WINGET", details(true, "1.9.25200")));
+
+        // execution
+        service.apply(MACHINE_ID, report, REPORTED_AT);
+
+        // verifications
+        verify(machineWriter).update(eq(MACHINE_ID), updateCaptor.capture());
+        assertThat(updateCaptor.getValue().paths()).containsExactly("packageManagerDetails");
+    }
+
+    @Test
+    void apply_nullDetails_treatedAsNoDetails() {
+        // setup
+        machine.setPackageManagers(Map.of(WINGET, PRESENT));
+        stubMachine();
+        MachinePackageManagersMessage report = report(Map.of("WINGET", PRESENT));
+        report.setDetails(null);
+
+        // execution
+        service.apply(MACHINE_ID, report, REPORTED_AT);
+
+        // verifications
+        verify(machineWriter, never()).update(eq(MACHINE_ID), any(MachineUpdate.class));
+    }
+
+    @Test
+    void apply_bootstrapRunning_executionIdStored() {
+        // setup
+        stubMachine();
+        when(bootstrapService.dispatchInstall(MACHINE_ID, BREW)).thenReturn(BootstrapDispatch.running(EXECUTION_ID));
+
+        // execution
+        service.apply(MACHINE_ID, report(Map.of("BREW", MISSING)), REPORTED_AT);
+
+        // verifications
+        verify(machineWriter).update(eq(MACHINE_ID), updateCaptor.capture());
+        Machine applied = new Machine();
+        updateCaptor.getValue().applyTo(applied);
+        assertThat(applied.getPackageManagerDetails()).containsOnly(
+                entry(BREW, MachinePackageManagerDetails.builder().bootstrapExecutionId(EXECUTION_ID).build()));
+    }
+
+    @Test
+    void apply_bootstrapNotRunning_storedExecutionIdCleared() {
+        // setup
+        machine.setPackageManagers(Map.of(BREW, MISSING));
+        machine.setPackageManagerDetails(Map.of(BREW,
+                MachinePackageManagerDetails.builder().bootstrapExecutionId(EXECUTION_ID).build()));
+        stubMachine();
+        when(bootstrapService.dispatchInstall(MACHINE_ID, BREW)).thenReturn(BootstrapDispatch.notRunning());
+
+        // execution
+        service.apply(MACHINE_ID, report(Map.of("BREW", MISSING)), REPORTED_AT);
+
+        // verifications
+        verify(machineWriter).update(eq(MACHINE_ID), updateCaptor.capture());
+        Machine applied = new Machine();
+        updateCaptor.getValue().applyTo(applied);
+        assertThat(applied.getPackageManagerDetails()).isEmpty();
+    }
+
+    @Test
+    void apply_bootstrapFails_statesStillWrittenAndFailurePropagated() {
+        // setup
+        stubMachine();
+        IllegalStateException failure = new IllegalStateException("mongo down");
+        when(bootstrapService.dispatchInstall(MACHINE_ID, BREW)).thenThrow(failure);
+        MachinePackageManagersMessage report = report(Map.of("BREW", MISSING));
+
+        // execution
+        IllegalStateException thrown =
+                assertThrows(IllegalStateException.class, () -> service.apply(MACHINE_ID, report, REPORTED_AT));
+
+        // verifications
+        assertThat(thrown.getMessage()).isEqualTo("mongo down");
+        verify(machineWriter).update(eq(MACHINE_ID), updateCaptor.capture());
+        Machine applied = new Machine();
+        updateCaptor.getValue().applyTo(applied);
+        assertThat(applied.getPackageManagers()).containsOnly(entry(BREW, MISSING));
+    }
+
+    @Test
+    void apply_dependencyBootstrapRunning_managerExecutionIdNotStored() {
+        // setup
+        machine.setPackageManagers(Map.of(WINGET, PRESENT));
+        stubMachine();
+        when(bootstrapService.dispatchInstall(MACHINE_ID, WINGET, SystemScriptCode.INSTALL_WINGET_CLIENT_MODULE))
+                .thenReturn(BootstrapDispatch.running(EXECUTION_ID));
+
+        // execution
+        service.apply(MACHINE_ID, report(Map.of("WINGET", PRESENT), dependency("WINGET_CLIENT_MODULE", MISSING)),
+                REPORTED_AT);
+
+        // verifications
+        verify(machineWriter, never()).update(eq(MACHINE_ID), any(MachineUpdate.class));
     }
 
     private void stubMachine() {
@@ -264,6 +412,13 @@ class MachinePackageManagersServiceTest {
         MachinePackageManagersMessage report = report(packageManagers);
         report.setDependencies(List.of(dependency));
         return report;
+    }
+
+    private static MachinePackageManagersMessage.Details details(Boolean supported, String version) {
+        MachinePackageManagersMessage.Details details = new MachinePackageManagersMessage.Details();
+        details.setSupported(supported);
+        details.setVersion(version);
+        return details;
     }
 
     private static MachinePackageManagersMessage.Dependency dependency(String name, PackageManagerState state) {
