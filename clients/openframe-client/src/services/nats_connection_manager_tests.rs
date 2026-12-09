@@ -1,4 +1,7 @@
 use super::*;
+use async_nats::rustls::{server::Acceptor, NamedGroup};
+use tokio::io::AsyncReadExt;
+use tokio::net::TcpListener;
 
 /// The window must widen fast enough that a permanently broken connector stops leaking a task
 /// every 90s, and must stop at the ceiling rather than growing without bound.
@@ -73,27 +76,36 @@ fn one_healthy_sample_does_not_earn_the_window_back() {
 }
 
 #[tokio::test]
-async fn connecting_installs_the_classical_provider_so_the_nats_client_hello_stays_classical() {
+async fn the_agent_offers_the_nats_server_post_quantum_key_exchange_first() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("wss://{}", listener.local_addr().unwrap());
     let dir = tempfile::tempdir().unwrap();
     let directories = crate::test_support::directories(&dir);
     let config = crate::test_support::registered_agent(&directories).await;
-    let manager =
-        crate::test_support::connection_manager("wss://127.0.0.1:9".into(), &directories, &config);
+    std::fs::write(
+        directories.secured_dir().join("initial_config.json"),
+        r#"{"server_host": "", "initial_key": "", "local_mode": false}"#,
+    )
+    .unwrap();
+    let manager = crate::test_support::connection_manager(url, &directories, &config);
 
-    let _ = manager.connect().await;
+    let offered = timeout(Duration::from_secs(30), async {
+        manager.connect().await.unwrap();
+        let (mut stream, _) = listener.accept().await.unwrap();
+        let mut acceptor = Acceptor::default();
+        loop {
+            let mut chunk = [0; 4096];
+            let read = stream.read(&mut chunk).await.unwrap();
+            assert!(read > 0, "the agent closed before sending a ClientHello");
+            acceptor.read_tls(&mut &chunk[..read]).unwrap();
+            if let Some(accepted) = acceptor.accept().map_err(|(error, _)| error).unwrap() {
+                break accepted.client_hello().named_groups().unwrap().to_vec();
+            }
+        }
+    })
+    .await
+    .expect("a ClientHello within the deadline");
 
-    let groups: Vec<_> = CryptoProvider::get_default()
-        .expect("a process-default provider")
-        .kx_groups
-        .iter()
-        .map(|group| group.name())
-        .collect();
-    assert_eq!(
-        groups,
-        vec![
-            async_nats::rustls::NamedGroup::X25519,
-            async_nats::rustls::NamedGroup::secp256r1,
-            async_nats::rustls::NamedGroup::secp384r1,
-        ]
-    );
+    assert_eq!(offered.first(), Some(&NamedGroup::X25519MLKEM768));
+    assert!(offered.contains(&NamedGroup::X25519));
 }
