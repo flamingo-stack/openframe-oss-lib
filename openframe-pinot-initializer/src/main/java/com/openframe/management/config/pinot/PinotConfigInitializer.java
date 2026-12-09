@@ -91,6 +91,13 @@ public class PinotConfigInitializer {
     private static final String TASK_TYPE_CONFIGS_MAP = "taskTypeConfigsMap";
     private static final String COMPACT_MERGE_TASK = "UpsertCompactMergeTask";
     private static final String RELOAD_JOB_ID = "reloadJobId";
+    private static final String TABLE_NAME = "tableName";
+    private static final String TABLE_TYPE = "tableType";
+    private static final String RELOAD_STATUS = "status";
+    private static final String FAILURE_COUNT = "failureCount";
+    private static final String SUCCESS_COUNT = "successCount";
+    private static final String TOTAL_SEGMENT_COUNT = "totalSegmentCount";
+    private static final String TOTAL_SERVER_CALLS_FAILED = "totalServerCallsFailed";
 
     private static final List<String> FIELD_SPECS =
             List.of("dimensionFieldSpecs", "metricFieldSpecs", "dateTimeFieldSpecs", "complexFieldSpecs");
@@ -152,11 +159,11 @@ public class PinotConfigInitializer {
             deployWithRetry(() -> schemaChanged.set(columnsChange(schemaConfig)), "schema comparison for " + config.getName());
             String reloadHash = reloadHash(realtimeTableConfig);
             AtomicBoolean indexesChanged = new AtomicBoolean();
-            deployWithRetry(() -> indexesChanged.set(indexesChange(realtimeTableConfig, reloadHash)),
+            deployWithRetry(() -> indexesChanged.set(hasIndexesChanged(realtimeTableConfig, reloadHash)),
                     "index comparison for " + config.getName());
             boolean columnsChanged = schemaChanged.get();
             boolean indexHashChanged = indexesChanged.get();
-            boolean reload = needsReload(columnsChanged, indexHashChanged);
+            boolean reload = shouldReload(columnsChanged, indexHashChanged);
             String stampedTableConfig = withReloadHash(realtimeTableConfig, reloadHash);
             deployWithRetry(() -> deploySchema(schemaConfig), "schema for " + config.getName());
             String firstTableConfig = configBeforeReload(reload, realtimeTableConfig, stampedTableConfig);
@@ -329,7 +336,7 @@ public class PinotConfigInitializer {
         }
     }
 
-    private boolean needsReload(boolean schemaChanged, boolean indexesChanged) {
+    private boolean shouldReload(boolean schemaChanged, boolean indexesChanged) {
         return !reloadOnChange || schemaChanged || indexesChanged;
     }
 
@@ -369,18 +376,10 @@ public class PinotConfigInitializer {
     // Whether the stored table was built with other indexes than the ones about to be deployed. A table the controller
     // does not have yet is no change: it has no segments. A stored table without the hash (deployed before it existed)
     // or one that cannot be read counts as a change, so it is reloaded once, as every boot did before.
-    private boolean indexesChange(String tableConfig, String reloadHash) {
+    private boolean hasIndexesChanged(String tableConfig, String reloadHash) {
         try {
-            JsonNode desired = objectMapper.readTree(tableConfig);
-            String tableName = desired.get("tableName").asString();
-            String tableType = desired.get("tableType").asString();
-            String typeParam = tableType.toLowerCase();
-            String url = String.format("http://%s/tables/%s?type=%s", pinotControllerUrl, tableName, typeParam);
-            HttpEntity<String> request = new HttpEntity<>(createHeaders());
-            ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.GET, request, String.class);
-            String body = response.getBody();
-            String storedType = tableType.toUpperCase();
-            JsonNode storedTable = objectMapper.readTree(body).path(storedType);
+            String tableName = resolveTableNameWithType(tableConfig);
+            JsonNode storedTable = storedTable(tableConfig);
             JsonNode customConfigs = storedTable.path(METADATA).path(CUSTOM_CONFIGS);
             String stored = customConfigs.path(RELOAD_HASH_KEY).asString("");
             boolean changed = !reloadHash.equals(stored);
@@ -430,7 +429,7 @@ public class PinotConfigInitializer {
     private String reloadJobId(String body, String tableName) {
         try {
             JsonNode answer = objectMapper.readTree(body);
-            String status = answer.path("status").asString("{}");
+            String status = answer.path(RELOAD_STATUS).asString("{}");
             JsonNode perTable = objectMapper.readTree(status);
             String jobId = perTable.path(tableName).path(RELOAD_JOB_ID).asString("");
             return jobId.isEmpty() ? null : jobId;
@@ -440,20 +439,26 @@ public class PinotConfigInitializer {
     }
 
     private String storedTableConfig(String tableConfig) {
+        JsonNode stored = storedTable(tableConfig);
+        if (!stored.isObject()) {
+            String tableName = resolveTableNameWithType(tableConfig);
+            throw new IllegalStateException("The controller holds no config for " + tableName);
+        }
+        return objectMapper.writeValueAsString(stored);
+    }
+
+    // The table config the controller holds for this table and type; a missing node when the answer has none.
+    private JsonNode storedTable(String tableConfig) {
         JsonNode desired = objectMapper.readTree(tableConfig);
-        String tableName = desired.path("tableName").asString();
-        String tableType = desired.path("tableType").asString();
+        String tableName = desired.path(TABLE_NAME).asString();
+        String tableType = desired.path(TABLE_TYPE).asString();
         String typeParam = tableType.toLowerCase();
         String url = String.format("http://%s/tables/%s?type=%s", pinotControllerUrl, tableName, typeParam);
         HttpEntity<String> request = new HttpEntity<>(createHeaders());
         ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.GET, request, String.class);
         String body = response.getBody();
         String storedType = tableType.toUpperCase();
-        JsonNode stored = objectMapper.readTree(body).path(storedType);
-        if (!stored.isObject()) {
-            throw new IllegalStateException("The controller holds no " + storedType + " config for " + tableName);
-        }
-        return objectMapper.writeValueAsString(stored);
+        return objectMapper.readTree(body).path(storedType);
     }
 
     // The stored config names the table with its type suffix, so it is written back by the name the deploy used.
@@ -476,7 +481,7 @@ public class PinotConfigInitializer {
     // config the controller holds now, so a newer start's config is never replaced by this one's.
     private void stampWhenReloaded(String jobId, String tableConfig, String reloadHash, String configName) {
         try {
-            if (reloadFinished(jobId, configName)) {
+            if (isReloadFinished(jobId, configName)) {
                 String current = storedTableConfig(tableConfig);
                 String stamped = withReloadHash(current, reloadHash);
                 String tableNameWithType = resolveTableNameWithType(tableConfig);
@@ -487,7 +492,7 @@ public class PinotConfigInitializer {
         }
     }
 
-    private boolean reloadFinished(String jobId, String configName) {
+    private boolean isReloadFinished(String jobId, String configName) {
         if (jobId == null) {
             log.warn("Pinot table {}: the reload answer names no job, hash left unstamped", configName);
             return false;
@@ -498,12 +503,12 @@ public class PinotConfigInitializer {
         long deadline = System.currentTimeMillis() + reloadWaitTimeoutMs;
         while (true) {
             JsonNode status = reloadStatus(jobId);
-            long failed = status.path("failureCount").asLong(0);
+            long failed = status.path(FAILURE_COUNT).asLong(0);
             if (failed > 0) {
                 log.warn("Pinot table {}: reload job {} failed on {} segment(s), hash left unstamped", configName, jobId, failed);
                 return false;
             }
-            if (reloadComplete(status)) {
+            if (isReloadComplete(status)) {
                 log.info("Pinot table {}: reload job {} finished", configName, jobId);
                 return true;
             }
@@ -516,10 +521,10 @@ public class PinotConfigInitializer {
         }
     }
 
-    private static boolean reloadComplete(JsonNode status) {
-        int total = status.path("totalSegmentCount").asInt(-1);
-        int succeeded = status.path("successCount").asInt(0);
-        int serverCallsFailed = status.path("totalServerCallsFailed").asInt(0);
+    private static boolean isReloadComplete(JsonNode status) {
+        int total = status.path(TOTAL_SEGMENT_COUNT).asInt(-1);
+        int succeeded = status.path(SUCCESS_COUNT).asInt(0);
+        int serverCallsFailed = status.path(TOTAL_SERVER_CALLS_FAILED).asInt(0);
         return total >= 0 && succeeded >= total && serverCallsFailed == 0;
     }
 
@@ -590,10 +595,10 @@ public class PinotConfigInitializer {
     private void forceCommitConsumingSegments(String tableConfig) {
         try {
             JsonNode tableConfigJson = objectMapper.readTree(tableConfig);
-            if (!"REALTIME".equalsIgnoreCase(tableConfigJson.get("tableType").asString())) {
+            if (!"REALTIME".equalsIgnoreCase(tableConfigJson.get(TABLE_TYPE).asString())) {
                 return;
             }
-            String tableName = tableConfigJson.get("tableName").asString();
+            String tableName = tableConfigJson.get(TABLE_NAME).asString();
             String url = String.format("http://%s/tables/%s/forceCommit", pinotControllerUrl, tableName);
             ResponseEntity<String> response =
                     restTemplate.exchange(url, HttpMethod.POST, new HttpEntity<>(null, createHeaders()), String.class);
@@ -610,8 +615,8 @@ public class PinotConfigInitializer {
     private String resolveTableNameWithType(String tableConfig) {
         try {
             JsonNode tableConfigJson = objectMapper.readTree(tableConfig);
-            String baseTableName = tableConfigJson.get("tableName").asString();
-            String tableType = tableConfigJson.get("tableType").asString();
+            String baseTableName = tableConfigJson.get(TABLE_NAME).asString();
+            String tableType = tableConfigJson.get(TABLE_TYPE).asString();
             if ("REALTIME".equalsIgnoreCase(tableType)) {
                 return baseTableName + "_REALTIME";
             }
