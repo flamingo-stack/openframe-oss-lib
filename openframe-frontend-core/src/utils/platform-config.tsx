@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import type React from 'react';
 import { PlatformMark } from '../components/chat/utils/icon-loading';
 import type { SelectableOption } from '../components/features';
-import type { PlatformConfig, PlatformName } from '../types/platform';
+import type { PlatformConfig, PlatformName, PlatformOption } from '../types/platform';
 import { cn } from './cn';
 import { getPlatformBrandClasses } from './platform-identity';
 
@@ -65,4 +65,20 @@ export function getPlatformIconComponent(platformName: string, className: string
 // keeps `transformPlatformConfigsToOptions` readable without shadowing that export.
 function getPlatformColorClass(platformName: string): string {
   return getPlatformBrandClasses(platformName).accentBg;
+}
+
+/**
+ * THE platform options: "All Platforms", then each platform with its small icon. A dropdown's options and a filter
+ * row's pills alike (`usePlatformConfig().platformOptions` is this over the configured platforms; a screen that shows
+ * a narrower list, such as the platforms with rows, passes that list).
+ */
+export function platformOptionsOf(platforms: readonly PlatformConfig[]): PlatformOption[] {
+  return [
+    { value: 'all', label: 'All Platforms' },
+    ...platforms.map(platform => ({
+      value: platform.value,
+      label: platform.label,
+      icon: getSmallPlatformIcon(platform.value),
+    })),
+  ];
 }

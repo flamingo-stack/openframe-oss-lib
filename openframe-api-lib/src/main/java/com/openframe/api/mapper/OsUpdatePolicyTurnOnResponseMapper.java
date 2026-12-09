@@ -1,0 +1,56 @@
+package com.openframe.api.mapper;
+
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyTurnOnPreviewResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyTurnOnTargetResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyTurnOnPlan;
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyTurnOnTarget;
+import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
+import lombok.RequiredArgsConstructor;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.stereotype.Component;
+
+import java.util.List;
+import java.util.Map;
+
+@Component
+@ConditionalOnProperty(name = "openframe.rmm.os-update.enabled", havingValue = "true")
+@RequiredArgsConstructor
+public class OsUpdatePolicyTurnOnResponseMapper {
+
+    private final OsUpdatePolicyResponseMapper osUpdatePolicyResponseMapper;
+
+    // machineIdsByPolicyId: the devices the stored policies of the plan name now. No entry = the policy names none.
+    public OsUpdatePolicyTurnOnPreviewResponse toPreviewResponse(OsUpdatePolicyTurnOnPlan osUpdatePolicyTurnOnPlan,
+                                                                 Map<String, List<String>> machineIdsByPolicyId) {
+        List<OsUpdatePolicyTurnOnTargetResponse> targets = osUpdatePolicyTurnOnPlan.getTargets().stream()
+                .map(osUpdatePolicyTurnOnTarget -> toTargetResponse(osUpdatePolicyTurnOnTarget, machineIdsByPolicyId))
+                .toList();
+        int notManageableDeviceCount = osUpdatePolicyTurnOnPlan.getNotManageableDeviceOsStates().size();
+        int productTypeNotReportedDeviceCount =
+                osUpdatePolicyTurnOnPlan.getProductTypeNotReportedDeviceOsStates().size();
+        return OsUpdatePolicyTurnOnPreviewResponse.builder()
+                .targets(targets)
+                .notManageableDeviceCount(notManageableDeviceCount)
+                .productTypeNotReportedDeviceCount(productTypeNotReportedDeviceCount)
+                .build();
+    }
+
+    // A new policy names only the added devices.
+    private OsUpdatePolicyTurnOnTargetResponse toTargetResponse(OsUpdatePolicyTurnOnTarget osUpdatePolicyTurnOnTarget,
+                                                                Map<String, List<String>> machineIdsByPolicyId) {
+        OsUpdatePolicy osUpdatePolicy = osUpdatePolicyTurnOnTarget.getOsUpdatePolicy();
+        List<String> addedMachineIds = osUpdatePolicyTurnOnTarget.getAddedMachineIds();
+        String id = osUpdatePolicy.getId();
+        boolean stored = id != null;
+        List<String> machineIds = stored ? machineIdsByPolicyId.getOrDefault(id, List.of()) : addedMachineIds;
+        OsUpdatePolicyResponse osUpdatePolicyResponse =
+                osUpdatePolicyResponseMapper.toResponse(osUpdatePolicy, machineIds);
+        int addedDeviceCount = addedMachineIds.size();
+        return OsUpdatePolicyTurnOnTargetResponse.builder()
+                .osUpdatePolicy(stored ? osUpdatePolicyResponse : null)
+                .newPolicy(stored ? null : osUpdatePolicyResponse)
+                .addedDeviceCount(addedDeviceCount)
+                .build();
+    }
+}

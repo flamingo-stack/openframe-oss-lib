@@ -154,7 +154,7 @@ impl Agent {
     fn context(&self) -> (RestartGate, CommandContext) {
         let gate = RestartGate::new(
             ToolOps::default().busy_tools(),
-            ExecutionService::new().running_scripts(),
+            ExecutionService::new(&crate::models::FeatureFlags::default()).running_scripts(),
             self.tool_run_manager.client_update_pending(),
             InProgress::default().view(),
             Latch::default(),

@@ -17,6 +17,7 @@ import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyAllAssignableDevicesInpu
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyDeviceCounts;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyInput;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyTurnOnPreviewResponse;
 import com.openframe.api.dto.shared.ConnectionArgs;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.SortInput;
@@ -79,6 +80,17 @@ public class OsUpdatePolicyDataFetcher {
     @DgsQuery
     public OsUpdatePolicyDeviceCounts osUpdatePolicyDeviceCounts(@InputArgument List<String> organizationIds) {
         return osUpdatePolicyService.countDevices(organizationIds);
+    }
+
+    @DgsQuery
+    public OsUpdatePolicyTurnOnPreviewResponse osUpdatePolicyTurnOnPreview(
+            @InputArgument List<String> organizationIds) {
+        return osUpdatePolicyService.previewTurnOnForAll(organizationIds);
+    }
+
+    @DgsMutation
+    public List<OsUpdatePolicyResponse> turnOnOsUpdatePolicies(@InputArgument List<String> organizationIds) {
+        return osUpdatePolicyService.turnOnForAll(organizationIds);
     }
 
     @DgsMutation

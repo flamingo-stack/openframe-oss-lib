@@ -39,5 +39,7 @@ public class OsUpdateResponse {
     private Boolean exploited;
     private Instant enrichedAt;
     private Instant firstSeenAt;
+    // Null = not skipped.
+    private Instant skippedAt;
     private String cursor;
 }

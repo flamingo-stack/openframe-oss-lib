@@ -24,6 +24,7 @@ public class DeviceOsResponseMapper {
                 .osVersion(deviceOsState.getOsVersion())
                 .osBuild(deviceOsState.getOsBuild())
                 .osProductName(deviceOsState.getOsProductName())
+                .osProductType(deviceOsState.getOsProductType())
                 .scanState(deviceOsState.getScanState())
                 .lastScanAt(deviceOsState.getLastScanAt())
                 .pendingUpdatesConfidence(deviceOsState.getPendingUpdatesConfidence())

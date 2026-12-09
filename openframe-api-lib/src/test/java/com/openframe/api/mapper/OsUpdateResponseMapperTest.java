@@ -3,6 +3,9 @@ package com.openframe.api.mapper;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceCounts;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceFilters;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallPreviewResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallPreviewUpdateResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallRequestResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateOnDeviceResponse;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOnDevice;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOnDeviceStatus;
@@ -40,6 +43,8 @@ class OsUpdateResponseMapperTest {
     private static final String CURSOR = "cursor-1";
     private static final Instant FIRST_SEEN_AT = Instant.parse("2026-11-20T09:14:03.120Z");
     private static final Instant PUBLISHED_AT = Instant.parse("2026-11-11T18:00:00Z");
+    private static final Instant SKIPPED_AT = Instant.parse("2026-11-22T10:30:00Z");
+    private static final String INSTALL_REQUEST_ID = "request-1";
 
     private OsUpdateResponseMapper mapper;
 
@@ -110,6 +115,8 @@ class OsUpdateResponseMapperTest {
                 .exploited(true)
                 .enrichedAt(FIRST_SEEN_AT)
                 .firstSeenAt(FIRST_SEEN_AT)
+                .skippedAt(SKIPPED_AT)
+                .skippedBy("user-1")
                 .build();
         OsUpdateResponse expected = OsUpdateResponse.builder()
                 .id(OS_UPDATE_ID)
@@ -132,6 +139,7 @@ class OsUpdateResponseMapperTest {
                 .exploited(true)
                 .enrichedAt(FIRST_SEEN_AT)
                 .firstSeenAt(FIRST_SEEN_AT)
+                .skippedAt(SKIPPED_AT)
                 .cursor(CURSOR)
                 .build();
 
@@ -282,6 +290,66 @@ class OsUpdateResponseMapperTest {
     }
 
     @Test
+    void toInstallRequestResponse_requestIdDeviceCountAndCreationTime_responseOfThem() {
+        // setup
+        OsUpdateInstallRequestResponse expected = OsUpdateInstallRequestResponse.builder()
+                .id(INSTALL_REQUEST_ID)
+                .deviceCount(4)
+                .createdAt(FIRST_SEEN_AT)
+                .build();
+
+        // execution
+        OsUpdateInstallRequestResponse response =
+                mapper.toInstallRequestResponse(INSTALL_REQUEST_ID, 4, FIRST_SEEN_AT);
+
+        // verifications
+        assertThat(response).isEqualTo(expected);
+    }
+
+    @Test
+    void toInstallPreviewUpdateResponse_updateOfTheTenant_identifierWithTheUpdateAndItsDeviceCount() {
+        // setup
+        OsUpdateResponse osUpdateResponse = OsUpdateResponse.builder()
+                .id(OS_UPDATE_ID)
+                .identifier(IDENTIFIER)
+                .build();
+        OsUpdateInstallPreviewUpdateResponse expected = OsUpdateInstallPreviewUpdateResponse.builder()
+                .identifier(IDENTIFIER)
+                .osUpdate(osUpdateResponse)
+                .deviceCount(3)
+                .build();
+
+        // execution
+        OsUpdateInstallPreviewUpdateResponse response =
+                mapper.toInstallPreviewUpdateResponse(IDENTIFIER, osUpdateResponse, 3);
+
+        // verifications
+        assertThat(response).isEqualTo(expected);
+    }
+
+    @Test
+    void toInstallPreviewResponse_someDevicesOnline_theUpdatesWithTheDevicesNotOnlineCountedAsOffline() {
+        // setup
+        OsUpdateInstallPreviewUpdateResponse previewOfTheUpdate = OsUpdateInstallPreviewUpdateResponse.builder()
+                .identifier(IDENTIFIER)
+                .deviceCount(5)
+                .build();
+        List<OsUpdateInstallPreviewUpdateResponse> updates = List.of(previewOfTheUpdate);
+        OsUpdateInstallPreviewResponse expected = OsUpdateInstallPreviewResponse.builder()
+                .updates(updates)
+                .deviceCount(5)
+                .onlineDeviceCount(3)
+                .offlineDeviceCount(2)
+                .build();
+
+        // execution
+        OsUpdateInstallPreviewResponse response = mapper.toInstallPreviewResponse(updates, 5, 3);
+
+        // verifications
+        assertThat(response).isEqualTo(expected);
+    }
+
+    @Test
     void toOsUpdateDeviceFilters_everyStatusRequested_everyStatusIsAnOptionAndTheFilteredCountIsTheirSum() {
         // setup
         List<OsUpdateOnDeviceStatusCount> statusCounts = List.of(
@@ -295,8 +363,8 @@ class OsUpdateResponseMapperTest {
         assertThat(filters.getStatuses())
                 .extracting(OsUpdateFilterOption::getValue, OsUpdateFilterOption::getCount)
                 .containsExactly(
-                        tuple("NOT_INSTALLED", 0), tuple("FAILED", 2), tuple("RESTART_PENDING", 0),
-                        tuple("INSTALLED", 19));
+                        tuple("NOT_INSTALLED", 0), tuple("INSTALLING", 0), tuple("FAILED", 2),
+                        tuple("RESTART_PENDING", 0), tuple("INSTALLED", 19));
         assertThat(filters.getFilteredCount()).isEqualTo(21);
         assertThat(filters.getNotManageableDeviceCount()).isEqualTo(3);
     }
@@ -319,7 +387,7 @@ class OsUpdateResponseMapperTest {
 
         // verifications
         assertThat(filters.getFilteredCount()).isEqualTo(2);
-        assertThat(filters.getStatuses()).extracting(OsUpdateFilterOption::getCount).containsExactly(7, 2, 0, 19);
+        assertThat(filters.getStatuses()).extracting(OsUpdateFilterOption::getCount).containsExactly(7, 0, 2, 0, 19);
     }
 
     @Test
@@ -327,11 +395,12 @@ class OsUpdateResponseMapperTest {
         // setup
         List<OsUpdateOnDeviceStatusCount> statusCounts = List.of(
                 new OsUpdateOnDeviceStatusCount(IDENTIFIER, OsUpdateOnDeviceStatus.NOT_INSTALLED, 7L),
+                new OsUpdateOnDeviceStatusCount(IDENTIFIER, OsUpdateOnDeviceStatus.INSTALLING, 3L),
                 new OsUpdateOnDeviceStatusCount(IDENTIFIER, OsUpdateOnDeviceStatus.FAILED, 2L),
                 new OsUpdateOnDeviceStatusCount(IDENTIFIER, OsUpdateOnDeviceStatus.RESTART_PENDING, 4L),
                 new OsUpdateOnDeviceStatusCount(IDENTIFIER, OsUpdateOnDeviceStatus.INSTALLED, 19L));
         OsUpdateDeviceCounts expected = OsUpdateDeviceCounts.builder()
-                .pendingDeviceCount(13)
+                .pendingDeviceCount(16)
                 .installedDeviceCount(19)
                 .failedDeviceCount(2)
                 .build();

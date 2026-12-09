@@ -15,7 +15,8 @@ public enum NotificationSettingGroup {
     MINGO_MESSAGES("New messages from Mingo"),
     APPROVAL_TICKET("Approval required ticket"),
     APPROVAL_MINGO("Approval required Mingo"),
-    INSIGHTS("Insights");
+    INSIGHTS("Insights"),
+    EMAIL_TO_TICKET("Email to ticket");
 
     private final String label;
 }

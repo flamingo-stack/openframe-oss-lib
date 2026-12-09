@@ -17,6 +17,8 @@ import {
   SCHEDULES_TABLE_COLUMNS,
   type ScriptScheduleTableRow,
   SCRIPT_SHELL_TYPES,
+  SCRIPT_EXECUTION_FAILURE_REASON_LABELS,
+  scriptExecutionFailureReason,
   scriptExecutionStatus,
   ScriptExecutionsTable,
   ScriptSchedulesTable,
@@ -127,6 +129,23 @@ describe('scripts tables', () => {
     expect(scriptExecutionStatus('QUEUED')?.inFlight).toBe(true);
     expect(scriptExecutionStatus('toString')).toBeUndefined();
     expect(scriptExecutionStatus(null)).toBeUndefined();
+    // A script that ran and exited non-zero is its own outcome, not OpenFrame's failure.
+    expect(scriptExecutionStatus('SCRIPT_ERROR')).toEqual({ label: 'Script error', variant: 'error', inFlight: false });
+  });
+
+  it('reads a failed run’s reason, and a reason it does not know as its raw value', () => {
+    expect(scriptExecutionFailureReason('AGENT_TIMED_OUT')).toBe('Timed out');
+    expect(scriptExecutionFailureReason('NO_ACK')).toBe('Not delivered');
+    expect(Object.keys(SCRIPT_EXECUTION_FAILURE_REASON_LABELS)).toHaveLength(8);
+    expect(scriptExecutionFailureReason('SOME_NEW_REASON')).toBe('SOME_NEW_REASON');
+    expect(scriptExecutionFailureReason('toString')).toBe('toString');
+    expect(scriptExecutionFailureReason(null)).toBeUndefined();
+  });
+
+  it('shows why a run failed under its status', () => {
+    render(<ScriptExecutionsTable rows={fixture.executions} />);
+    // The run that went past its timeout.
+    expect(screen.getAllByText('Timed out')).toHaveLength(1);
   });
 
   it('shows an execution by its device, customer, status and what dispatched it', () => {
