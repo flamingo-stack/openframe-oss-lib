@@ -73,7 +73,7 @@ fn one_healthy_sample_does_not_earn_the_window_back() {
 }
 
 #[tokio::test]
-async fn connecting_installs_the_classical_provider_so_the_nats_client_hello_stays_classical() {
+async fn after_connecting_the_nats_tls_config_offers_post_quantum_key_exchange_first() {
     let dir = tempfile::tempdir().unwrap();
     let directories = crate::test_support::directories(&dir);
     let config = crate::test_support::registered_agent(&directories).await;
@@ -82,18 +82,14 @@ async fn connecting_installs_the_classical_provider_so_the_nats_client_hello_sta
 
     let _ = manager.connect().await;
 
-    let groups: Vec<_> = CryptoProvider::get_default()
-        .expect("a process-default provider")
-        .kx_groups
-        .iter()
-        .map(|group| group.name())
-        .collect();
+    let tls = async_nats::rustls::ClientConfig::builder()
+        .with_root_certificates(async_nats::rustls::RootCertStore::empty())
+        .with_no_client_auth();
     assert_eq!(
-        groups,
-        vec![
-            async_nats::rustls::NamedGroup::X25519,
-            async_nats::rustls::NamedGroup::secp256r1,
-            async_nats::rustls::NamedGroup::secp384r1,
-        ]
+        tls.crypto_provider()
+            .kx_groups
+            .first()
+            .map(|group| group.name()),
+        Some(async_nats::rustls::NamedGroup::X25519MLKEM768)
     );
 }

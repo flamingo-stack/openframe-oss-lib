@@ -84,7 +84,7 @@ impl NatsLogConnection {
     }
 
     pub async fn connect(&mut self) -> Result<()> {
-        crate::services::nats_connection_manager::install_classical_tls_provider();
+        crate::services::nats_connection_manager::install_tls_provider();
 
         info!(
             "NATS logs: connecting to {} (tenant={}, auth={})",
