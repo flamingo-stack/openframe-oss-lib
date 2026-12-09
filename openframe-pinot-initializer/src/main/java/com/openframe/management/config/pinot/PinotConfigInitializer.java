@@ -10,8 +10,10 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import tools.jackson.databind.json.JsonMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -66,6 +68,16 @@ public class PinotConfigInitializer {
     @Value("${pinot.tables.devices.compact-merge.enabled:false}")
     private boolean compactMergeEnabled;
 
+    // How long a start waits for a segment reload to finish before it leaves the hash unstamped for the next start.
+    @Value("${pinot.config.reload-wait.timeout-ms:600000}")
+    private long reloadWaitTimeoutMs;
+
+    @Value("${pinot.config.reload-wait.poll-ms:5000}")
+    private long reloadPollMs;
+
+    // The wait runs off the startup thread: readiness is only reported after ApplicationReadyEvent listeners return.
+    private Executor reloadWaiter = task -> Thread.ofVirtual().name("pinot-reload-wait").start(task);
+
     static final String RELOAD_HASH_KEY = "openframe.reloadHash";
     private static final String HASH_ALGORITHM = "SHA-256";
     private static final String TABLE_INDEX_CONFIG = "tableIndexConfig";
@@ -78,6 +90,7 @@ public class PinotConfigInitializer {
     private static final String TASK = "task";
     private static final String TASK_TYPE_CONFIGS_MAP = "taskTypeConfigsMap";
     private static final String COMPACT_MERGE_TASK = "UpsertCompactMergeTask";
+    private static final String RELOAD_JOB_ID = "reloadJobId";
 
     private static final List<String> FIELD_SPECS =
             List.of("dimensionFieldSpecs", "metricFieldSpecs", "dateTimeFieldSpecs", "complexFieldSpecs");
@@ -157,9 +170,14 @@ public class PinotConfigInitializer {
             }
 
             if (reload) {
-                deployWithRetry(() -> reloadSegments(realtimeTableConfig), "segment reload for " + config.getName());
-                deployWithRetry(() -> deployTableConfig(stampedTableConfig, config.getName()),
-                        "realtime table config hash for " + config.getName());
+                AtomicReference<String> reloadJob = new AtomicReference<>();
+                deployWithRetry(() -> reloadJob.set(reloadSegments(realtimeTableConfig)), "segment reload for " + config.getName());
+                String jobId = reloadJob.get();
+                if (reloadOnChange) {
+                    reloadWaiter.execute(() -> stampWhenReloaded(jobId, realtimeTableConfig, reloadHash, config.getName()));
+                } else {
+                    stampHash(stampedTableConfig, config.getName());
+                }
             } else {
                 log.info("Pinot table {}: columns and indexes unchanged, no segment reload", config.getName());
             }
@@ -381,7 +399,8 @@ public class PinotConfigInitializer {
 
     // A column added to the schema only materialises in already-persisted segments when they are
     // reloaded; without this, queries selecting the new column see it missing on historical data.
-    private void reloadSegments(String tableConfig) {
+    // Returns the controller's reload job id; "" when the table has no segments, null when the answer names no job.
+    private String reloadSegments(String tableConfig) {
         String tableName = resolveTableNameWithType(tableConfig);
         try {
             String url = String.format("http://%s/segments/%s/reload", pinotControllerUrl, tableName);
@@ -390,18 +409,142 @@ public class PinotConfigInitializer {
             HttpEntity<String> request = new HttpEntity<>(null, headers);
             ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.POST, request, String.class);
 
-            if (response.getStatusCode() == HttpStatus.OK) {
-                log.info("Triggered segment reload for {}: {}", tableName, response.getBody());
-            } else {
+            if (response.getStatusCode() != HttpStatus.OK) {
                 log.error("Failed to trigger segment reload for {}. Status: {}", tableName, response.getStatusCode());
                 throw new RuntimeException("Failed to trigger segment reload. Status: " + response.getStatusCode());
             }
+            String body = response.getBody();
+            log.info("Triggered segment reload for {}: {}", tableName, body);
+            return reloadJobId(body, tableName);
 
         } catch (HttpClientErrorException.NotFound e) {
             log.info("No segments in {} yet, nothing to reload", tableName);
+            return "";
         } catch (Exception e) {
             log.error("Error triggering segment reload", e);
             throw new RuntimeException("Failed to trigger segment reload", e);
+        }
+    }
+
+    // The answer is {"status": "{\"<table>\": {\"reloadJobId\": ...}}"}: the per-table map is a JSON string.
+    private String reloadJobId(String body, String tableName) {
+        try {
+            JsonNode answer = objectMapper.readTree(body);
+            String status = answer.path("status").asString("{}");
+            JsonNode perTable = objectMapper.readTree(status);
+            String jobId = perTable.path(tableName).path(RELOAD_JOB_ID).asString("");
+            return jobId.isEmpty() ? null : jobId;
+        } catch (JacksonException e) {
+            return null;
+        }
+    }
+
+    private String storedTableConfig(String tableConfig) {
+        JsonNode desired = objectMapper.readTree(tableConfig);
+        String tableName = desired.path("tableName").asString();
+        String tableType = desired.path("tableType").asString();
+        String typeParam = tableType.toLowerCase();
+        String url = String.format("http://%s/tables/%s?type=%s", pinotControllerUrl, tableName, typeParam);
+        HttpEntity<String> request = new HttpEntity<>(createHeaders());
+        ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.GET, request, String.class);
+        String body = response.getBody();
+        String storedType = tableType.toUpperCase();
+        JsonNode stored = objectMapper.readTree(body).path(storedType);
+        if (!stored.isObject()) {
+            throw new IllegalStateException("The controller holds no " + storedType + " config for " + tableName);
+        }
+        return objectMapper.writeValueAsString(stored);
+    }
+
+    // The stored config names the table with its type suffix, so it is written back by the name the deploy used.
+    private void updateTableConfig(String tableNameWithType, String tableConfig) {
+        String url = String.format("http://%s/tables/%s", pinotControllerUrl, tableNameWithType);
+        HttpEntity<String> request = new HttpEntity<>(tableConfig, createHeaders());
+        ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.PUT, request, String.class);
+        if (response.getStatusCode() != HttpStatus.OK) {
+            throw new IllegalStateException("Failed to stamp the reload hash on " + tableNameWithType + ": " + response.getStatusCode());
+        }
+        log.info("Pinot table {}: reload hash stamped", tableNameWithType);
+    }
+
+    private void stampHash(String stampedTableConfig, String configName) {
+        deployWithRetry(() -> deployTableConfig(stampedTableConfig, configName), "realtime table config hash for " + configName);
+    }
+
+    // Stamps the hash once the reload finished on every segment. A failed segment, a missing job id or a reload still
+    // running at the timeout leaves the hash off, and the next start reloads again. Only the hash is written into the
+    // config the controller holds now, so a newer start's config is never replaced by this one's.
+    private void stampWhenReloaded(String jobId, String tableConfig, String reloadHash, String configName) {
+        try {
+            if (reloadFinished(jobId, configName)) {
+                String current = storedTableConfig(tableConfig);
+                String stamped = withReloadHash(current, reloadHash);
+                String tableNameWithType = resolveTableNameWithType(tableConfig);
+                deployWithRetry(() -> updateTableConfig(tableNameWithType, stamped), "reload hash for " + configName);
+            }
+        } catch (RuntimeException e) {
+            log.warn("Pinot table {}: could not stamp the reload hash, the next start reloads again", configName, e);
+        }
+    }
+
+    private boolean reloadFinished(String jobId, String configName) {
+        if (jobId == null) {
+            log.warn("Pinot table {}: the reload answer names no job, hash left unstamped", configName);
+            return false;
+        }
+        if (jobId.isEmpty()) {
+            return true;
+        }
+        long deadline = System.currentTimeMillis() + reloadWaitTimeoutMs;
+        while (true) {
+            JsonNode status = reloadStatus(jobId);
+            long failed = status.path("failureCount").asLong(0);
+            if (failed > 0) {
+                log.warn("Pinot table {}: reload job {} failed on {} segment(s), hash left unstamped", configName, jobId, failed);
+                return false;
+            }
+            if (reloadComplete(status)) {
+                log.info("Pinot table {}: reload job {} finished", configName, jobId);
+                return true;
+            }
+            if (System.currentTimeMillis() >= deadline) {
+                log.warn("Pinot table {}: reload job {} still running after {} ms, hash left unstamped",
+                        configName, jobId, reloadWaitTimeoutMs);
+                return false;
+            }
+            pause(reloadPollMs);
+        }
+    }
+
+    private static boolean reloadComplete(JsonNode status) {
+        int total = status.path("totalSegmentCount").asInt(-1);
+        int succeeded = status.path("successCount").asInt(0);
+        int serverCallsFailed = status.path("totalServerCallsFailed").asInt(0);
+        return total >= 0 && succeeded >= total && serverCallsFailed == 0;
+    }
+
+    private JsonNode reloadStatus(String jobId) {
+        String url = String.format("http://%s/segments/segmentReloadStatus/%s", pinotControllerUrl, jobId);
+        try {
+            HttpEntity<String> request = new HttpEntity<>(createHeaders());
+            ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.GET, request, String.class);
+            String body = response.getBody();
+            if (body == null) {
+                return objectMapper.createObjectNode();
+            }
+            return objectMapper.readTree(body);
+        } catch (Exception e) {
+            log.warn("Could not read the status of reload job {}", jobId, e);
+            return objectMapper.createObjectNode();
+        }
+    }
+
+    private static void pause(long millis) {
+        try {
+            TimeUnit.MILLISECONDS.sleep(millis);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new RuntimeException("Interrupted while waiting for a Pinot segment reload", e);
         }
     }
 
