@@ -338,4 +338,18 @@ class TicketConversationServiceTest {
         assertThat(items).extracting(ConversationEntry::author).containsExactly(named, client,
                 new ConversationAuthor(ConversationAuthorRole.TECHNICIAN, TECH_ID, "Ada Lovelace"));
     }
+
+    @Test
+    void getConversation_exactlyLimitEntries_noNextPage() {
+        // setup
+        messages.add(message("m1", T1));
+        givenNotes(note("n2", T2));
+
+        // execution
+        TicketConversationResponse page = service.getConversation(principal, TICKET_ID, null, 2);
+
+        // verifications
+        assertThat(page.items()).hasSize(2);
+        assertThat(page.pageInfo().isHasNextPage()).isFalse();
+    }
 }
