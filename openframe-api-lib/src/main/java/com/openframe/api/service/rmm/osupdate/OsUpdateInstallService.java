@@ -246,7 +246,6 @@ public class OsUpdateInstallService {
     // (findIdentifiersByMachineInStatuses), never as the rows of its updates.
     private List<OsUpdateIdentifiersOfMachine> findWaiting(OsUpdateInstallInput osUpdateInstallInput,
                                                            Set<OsUpdateOnDeviceStatus> statuses) {
-        String tenantId = tenantIdProvider.getTenantId();
         String machineId = osUpdateInstallInput.getMachineId();
         String osUpdateId = osUpdateInstallInput.getOsUpdateId();
         if (machineId == null && osUpdateId == null) {
@@ -254,7 +253,7 @@ public class OsUpdateInstallService {
             return findWaitingOfTenant(organizationIds, statuses);
         }
         List<OsUpdateOnDevice> waiting = osUpdateId == null
-                ? osUpdateOnDeviceRepository.findByTenantIdAndMachineIdAndStatusIn(tenantId, machineId, statuses)
+                ? osUpdateOnDeviceRepository.findByMachineIdAndStatusIn(machineId, statuses)
                 : findWaitingOfOsUpdate(osUpdateId, statuses);
         List<OsUpdateOnDevice> waitingOfAskedDevices = waiting.stream()
                 .filter(osUpdateOnDevice -> isAsked(osUpdateOnDevice, osUpdateInstallInput))
@@ -263,12 +262,10 @@ public class OsUpdateInstallService {
     }
 
     private List<OsUpdateOnDevice> findWaitingOfOsUpdate(String osUpdateId, Set<OsUpdateOnDeviceStatus> statuses) {
-        String tenantId = tenantIdProvider.getTenantId();
         OsUpdate osUpdate = osUpdateService.getOsUpdate(osUpdateId);
         OsPlatform platform = osUpdate.getPlatform();
         String identifier = osUpdate.getIdentifier();
-        return osUpdateOnDeviceRepository
-                .findByTenantIdAndPlatformAndIdentifierAndStatusIn(tenantId, platform, identifier, statuses);
+        return osUpdateOnDeviceRepository.findByPlatformAndIdentifierAndStatusIn(platform, identifier, statuses);
     }
 
     private List<OsUpdateIdentifiersOfMachine> findWaitingOfTenant(List<String> organizationIds,
@@ -390,16 +387,15 @@ public class OsUpdateInstallService {
     // WARNING: a SENT command is on its way only for the reconnect window of its delivery type, the longest the
     // delivery waits for a device: a send that broke half-way leaves SENT commands no delivery stands behind.
     private List<OsUpdateInstallRequestDevice> findCommandsOnTheWay(String machineId) {
-        String tenantId = tenantIdProvider.getTenantId();
         Policy policy = deliveryProperties.resolve(DeliveryType.OS_UPDATE_INSTALL);
         long reconnectWindowSeconds = policy.getReconnectWindowSeconds();
         Instant now = Instant.now();
         Instant sentAfter = now.minusSeconds(reconnectWindowSeconds);
         if (machineId == null) {
-            return osUpdateInstallRequestDeviceRepository.findByTenantIdAndStatusAndCreatedAtAfter(
-                    tenantId, OsUpdateInstallRequestDeviceStatus.SENT, sentAfter);
+            return osUpdateInstallRequestDeviceRepository
+                    .findByStatusAndCreatedAtAfter(OsUpdateInstallRequestDeviceStatus.SENT, sentAfter);
         }
-        return osUpdateInstallRequestDeviceRepository.findByTenantIdAndStatusAndMachineIdAndCreatedAtAfter(
-                tenantId, OsUpdateInstallRequestDeviceStatus.SENT, machineId, sentAfter);
+        return osUpdateInstallRequestDeviceRepository.findByStatusAndMachineIdAndCreatedAtAfter(
+                OsUpdateInstallRequestDeviceStatus.SENT, machineId, sentAfter);
     }
 }

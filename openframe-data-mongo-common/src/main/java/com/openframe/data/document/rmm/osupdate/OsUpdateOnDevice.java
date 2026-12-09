@@ -40,8 +40,8 @@ import java.time.Instant;
         name = "tenant_organization_platform_identifier",
         def = "{'tenantId': 1, 'organizationId': 1, 'platform': 1, 'identifier': 1}")
 @CompoundIndex(
-        name = "tenant_status_installing_since",
-        def = "{'tenantId': 1, 'status': 1, 'installingSince': 1}")
+        name = "tenant_status_id",
+        def = "{'tenantId': 1, 'status': 1, '_id': 1}")
 public class OsUpdateOnDevice implements TenantScoped, Persistable<String> {
 
     @Id

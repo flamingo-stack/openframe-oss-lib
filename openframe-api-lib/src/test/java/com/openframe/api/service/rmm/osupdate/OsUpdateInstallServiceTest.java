@@ -234,7 +234,7 @@ class OsUpdateInstallServiceTest {
         Set<String> identifiers = Set.of(IDENTIFIER_A, IDENTIFIER_B);
         List<String> identifiersOfTheMachine = List.of(IDENTIFIER_A, IDENTIFIER_B);
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
-        when(osUpdateOnDeviceRepository.findByTenantIdAndMachineIdAndStatusIn(TENANT_ID, MACHINE_ID, WAITING_STATUSES))
+        when(osUpdateOnDeviceRepository.findByMachineIdAndStatusIn(MACHINE_ID, WAITING_STATUSES))
                 .thenReturn(List.of(updateAOnTheMachine, updateBOnTheMachine));
         when(osUpdateService.findOsUpdatesByIdentifier(OsPlatform.WINDOWS, identifiers))
                 .thenReturn(Map.of(IDENTIFIER_A, updateA, IDENTIFIER_B, updateB));
@@ -277,8 +277,8 @@ class OsUpdateInstallServiceTest {
         List<String> identifiersOfEachMachine = List.of(DRIVER_IDENTIFIER);
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
         when(osUpdateService.getOsUpdate(OS_UPDATE_ID)).thenReturn(driver);
-        when(osUpdateOnDeviceRepository.findByTenantIdAndPlatformAndIdentifierAndStatusIn(
-                TENANT_ID, OsPlatform.WINDOWS, DRIVER_IDENTIFIER, WAITING_STATUSES))
+        when(osUpdateOnDeviceRepository.findByPlatformAndIdentifierAndStatusIn(
+                OsPlatform.WINDOWS, DRIVER_IDENTIFIER, WAITING_STATUSES))
                 .thenReturn(List.of(waitingOnTheMachine, failedOnTheOtherMachine));
         when(osUpdateService.findOsUpdatesByIdentifier(OsPlatform.WINDOWS, identifiers))
                 .thenReturn(Map.of(DRIVER_IDENTIFIER, driver));
@@ -306,8 +306,8 @@ class OsUpdateInstallServiceTest {
         List<String> identifiersOfTheMachine = List.of(IDENTIFIER_A);
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
         when(osUpdateService.getOsUpdate(OS_UPDATE_ID)).thenReturn(updateA);
-        when(osUpdateOnDeviceRepository.findByTenantIdAndPlatformAndIdentifierAndStatusIn(
-                TENANT_ID, OsPlatform.WINDOWS, IDENTIFIER_A, WAITING_STATUSES))
+        when(osUpdateOnDeviceRepository.findByPlatformAndIdentifierAndStatusIn(
+                OsPlatform.WINDOWS, IDENTIFIER_A, WAITING_STATUSES))
                 .thenReturn(List.of(waitingOnTheMachine, waitingOnTheOtherMachine));
         when(osUpdateService.findOsUpdatesByIdentifier(OsPlatform.WINDOWS, identifiers))
                 .thenReturn(Map.of(IDENTIFIER_A, updateA));
@@ -608,8 +608,8 @@ class OsUpdateInstallServiceTest {
         List<String> identifiersOfTheMachine = List.of(IDENTIFIER_A);
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
         when(osUpdateService.getOsUpdate(OS_UPDATE_ID)).thenReturn(updateA);
-        when(osUpdateOnDeviceRepository.findByTenantIdAndPlatformAndIdentifierAndStatusIn(
-                TENANT_ID, OsPlatform.WINDOWS, IDENTIFIER_A, WAITING_STATUSES))
+        when(osUpdateOnDeviceRepository.findByPlatformAndIdentifierAndStatusIn(
+                OsPlatform.WINDOWS, IDENTIFIER_A, WAITING_STATUSES))
                 .thenReturn(List.of(waitingInTheOrganization, waitingInAnotherOrganization));
         when(osUpdateService.findOsUpdatesByIdentifier(OsPlatform.WINDOWS, identifiers))
                 .thenReturn(Map.of(IDENTIFIER_A, updateA));
@@ -634,8 +634,7 @@ class OsUpdateInstallServiceTest {
         OsUpdateOnDevice waitingInAnotherOrganization =
                 row(MACHINE_ID, IDENTIFIER_A, OsUpdateOnDeviceStatus.NOT_INSTALLED);
         waitingInAnotherOrganization.setOrganizationId(OTHER_ORGANIZATION_ID);
-        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
-        when(osUpdateOnDeviceRepository.findByTenantIdAndMachineIdAndStatusIn(TENANT_ID, MACHINE_ID, WAITING_STATUSES))
+        when(osUpdateOnDeviceRepository.findByMachineIdAndStatusIn(MACHINE_ID, WAITING_STATUSES))
                 .thenReturn(List.of(waitingInAnotherOrganization));
         when(deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, NO_MACHINE)).thenReturn(NO_MACHINE);
 
@@ -754,11 +753,11 @@ class OsUpdateInstallServiceTest {
 
         // verifications
         Instant latestSentAfter = Instant.now().minusSeconds(RECONNECT_WINDOW_SECONDS);
-        verify(osUpdateInstallRequestDeviceRepository).findByTenantIdAndStatusAndCreatedAtAfter(
-                eq(TENANT_ID), eq(OsUpdateInstallRequestDeviceStatus.SENT), sentAfterCaptor.capture());
+        verify(osUpdateInstallRequestDeviceRepository).findByStatusAndCreatedAtAfter(
+                eq(OsUpdateInstallRequestDeviceStatus.SENT), sentAfterCaptor.capture());
         assertThat(sentAfterCaptor.getValue()).isBetween(earliestSentAfter, latestSentAfter);
-        verify(osUpdateInstallRequestDeviceRepository, never()).findByTenantIdAndStatusAndMachineIdAndCreatedAtAfter(
-                any(), any(), any(), any());
+        verify(osUpdateInstallRequestDeviceRepository, never()).findByStatusAndMachineIdAndCreatedAtAfter(
+                any(), any(), any());
     }
 
     @Test
@@ -771,8 +770,8 @@ class OsUpdateInstallServiceTest {
         OsUpdateInstallRequestDevice commandOnItsWay = commandOnItsWay(MACHINE_ID, IDENTIFIER_A);
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
         when(osUpdateService.getOsUpdate(OS_UPDATE_ID)).thenReturn(updateA);
-        when(osUpdateOnDeviceRepository.findByTenantIdAndPlatformAndIdentifierAndStatusIn(
-                TENANT_ID, OsPlatform.WINDOWS, IDENTIFIER_A, WAITING_STATUSES))
+        when(osUpdateOnDeviceRepository.findByPlatformAndIdentifierAndStatusIn(
+                OsPlatform.WINDOWS, IDENTIFIER_A, WAITING_STATUSES))
                 .thenReturn(List.of(waitingOnTheMachine, waitingOnTheOtherMachine));
         when(osUpdateService.findOsUpdatesByIdentifier(OsPlatform.WINDOWS, identifiers))
                 .thenReturn(Map.of(IDENTIFIER_A, updateA));
@@ -789,8 +788,8 @@ class OsUpdateInstallServiceTest {
         assertThat(osUpdateInstallRequestDevicesCaptor.getValue())
                 .extracting(OsUpdateInstallRequestDevice::getMachineId)
                 .containsExactly(OTHER_MACHINE_ID);
-        verify(osUpdateInstallRequestDeviceRepository, never()).findByTenantIdAndStatusAndMachineIdAndCreatedAtAfter(
-                any(), any(), any(), any());
+        verify(osUpdateInstallRequestDeviceRepository, never()).findByStatusAndMachineIdAndCreatedAtAfter(
+                any(), any(), any());
     }
 
     @Test
@@ -802,7 +801,7 @@ class OsUpdateInstallServiceTest {
         OsUpdateInstallRequestDevice commandOnItsWay = commandOnItsWay(MACHINE_ID, IDENTIFIER_A);
         List<String> identifiersOfTheMachine = List.of(IDENTIFIER_B);
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
-        when(osUpdateOnDeviceRepository.findByTenantIdAndMachineIdAndStatusIn(TENANT_ID, MACHINE_ID, WAITING_STATUSES))
+        when(osUpdateOnDeviceRepository.findByMachineIdAndStatusIn(MACHINE_ID, WAITING_STATUSES))
                 .thenReturn(List.of(updateAOnTheMachine, updateBOnTheMachine));
         when(osUpdateService.findOsUpdatesByIdentifier(OsPlatform.WINDOWS, identifiers))
                 .thenReturn(Map.of(IDENTIFIER_A, updateA, IDENTIFIER_B, updateB));
@@ -826,7 +825,7 @@ class OsUpdateInstallServiceTest {
         OsUpdateOnDevice updateAOnTheMachine = row(MACHINE_ID, IDENTIFIER_A, OsUpdateOnDeviceStatus.NOT_INSTALLED);
         Set<String> identifiers = Set.of(IDENTIFIER_A);
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
-        when(osUpdateOnDeviceRepository.findByTenantIdAndMachineIdAndStatusIn(TENANT_ID, MACHINE_ID, WAITING_STATUSES))
+        when(osUpdateOnDeviceRepository.findByMachineIdAndStatusIn(MACHINE_ID, WAITING_STATUSES))
                 .thenReturn(List.of(updateAOnTheMachine));
         when(osUpdateService.findOsUpdatesByIdentifier(OsPlatform.WINDOWS, identifiers))
                 .thenReturn(Map.of(IDENTIFIER_A, updateA));
@@ -839,11 +838,11 @@ class OsUpdateInstallServiceTest {
 
         // verifications
         Instant latestSentAfter = Instant.now().minusSeconds(RECONNECT_WINDOW_SECONDS);
-        verify(osUpdateInstallRequestDeviceRepository).findByTenantIdAndStatusAndMachineIdAndCreatedAtAfter(
-                eq(TENANT_ID), eq(OsUpdateInstallRequestDeviceStatus.SENT), eq(MACHINE_ID), sentAfterCaptor.capture());
+        verify(osUpdateInstallRequestDeviceRepository).findByStatusAndMachineIdAndCreatedAtAfter(
+                eq(OsUpdateInstallRequestDeviceStatus.SENT), eq(MACHINE_ID), sentAfterCaptor.capture());
         assertThat(sentAfterCaptor.getValue()).isBetween(earliestSentAfter, latestSentAfter);
-        verify(osUpdateInstallRequestDeviceRepository, never()).findByTenantIdAndStatusAndCreatedAtAfter(
-                any(), any(), any());
+        verify(osUpdateInstallRequestDeviceRepository, never()).findByStatusAndCreatedAtAfter(
+                any(), any());
     }
 
     @Test
@@ -934,8 +933,7 @@ class OsUpdateInstallServiceTest {
         Set<String> identifiers = Set.of(IDENTIFIER_A);
         OsUpdateResponse responseA = OsUpdateResponse.builder().identifier(IDENTIFIER_A).build();
         OsUpdateInstallPreviewUpdateResponse previewOfA = previewUpdate(IDENTIFIER_A, responseA, 1);
-        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
-        when(osUpdateOnDeviceRepository.findByTenantIdAndMachineIdAndStatusIn(TENANT_ID, MACHINE_ID, FAILED_STATUSES))
+        when(osUpdateOnDeviceRepository.findByMachineIdAndStatusIn(MACHINE_ID, FAILED_STATUSES))
                 .thenReturn(List.of(failedOnTheMachine));
         when(osUpdateService.findOsUpdatesByIdentifier(OsPlatform.WINDOWS, identifiers))
                 .thenReturn(Map.of(IDENTIFIER_A, updateA));
@@ -970,10 +968,9 @@ class OsUpdateInstallServiceTest {
                 .onlineDeviceCount(1)
                 .offlineDeviceCount(0)
                 .build();
-        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
         when(osUpdateService.getOsUpdate(OS_UPDATE_ID)).thenReturn(updateA);
-        when(osUpdateOnDeviceRepository.findByTenantIdAndPlatformAndIdentifierAndStatusIn(
-                TENANT_ID, OsPlatform.WINDOWS, IDENTIFIER_A, WAITING_STATUSES))
+        when(osUpdateOnDeviceRepository.findByPlatformAndIdentifierAndStatusIn(
+                OsPlatform.WINDOWS, IDENTIFIER_A, WAITING_STATUSES))
                 .thenReturn(List.of(waitingInTheOrganization, waitingInAnotherOrganization));
         when(osUpdateService.findOsUpdatesByIdentifier(OsPlatform.WINDOWS, identifiers))
                 .thenReturn(Map.of(IDENTIFIER_A, updateA));
@@ -1073,14 +1070,14 @@ class OsUpdateInstallServiceTest {
     }
 
     private void stubCommandsOnTheirWayInTheTenant(OsUpdateInstallRequestDevice... commandsOnTheirWay) {
-        when(osUpdateInstallRequestDeviceRepository.findByTenantIdAndStatusAndCreatedAtAfter(
-                eq(TENANT_ID), eq(OsUpdateInstallRequestDeviceStatus.SENT), any(Instant.class)))
+        when(osUpdateInstallRequestDeviceRepository.findByStatusAndCreatedAtAfter(
+                eq(OsUpdateInstallRequestDeviceStatus.SENT), any(Instant.class)))
                 .thenReturn(List.of(commandsOnTheirWay));
     }
 
     private void stubCommandsOnTheirWayToTheMachine(OsUpdateInstallRequestDevice... commandsOnTheirWay) {
-        when(osUpdateInstallRequestDeviceRepository.findByTenantIdAndStatusAndMachineIdAndCreatedAtAfter(
-                eq(TENANT_ID), eq(OsUpdateInstallRequestDeviceStatus.SENT), eq(MACHINE_ID), any(Instant.class)))
+        when(osUpdateInstallRequestDeviceRepository.findByStatusAndMachineIdAndCreatedAtAfter(
+                eq(OsUpdateInstallRequestDeviceStatus.SENT), eq(MACHINE_ID), any(Instant.class)))
                 .thenReturn(List.of(commandsOnTheirWay));
     }
 
