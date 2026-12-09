@@ -263,4 +263,79 @@ class TicketConversationServiceTest {
         user.setLastName(lastName);
         return user;
     }
+
+    @Test
+    void getConversation_firstAndNextPage_hasPreviousPageOnlyAfterACursor() {
+        // setup
+        messages.add(message("m1", T1));
+        messages.add(message("m2", T2));
+
+        // execution
+        TicketConversationResponse first = service.getConversation(principal, TICKET_ID, null, 1);
+        TicketConversationResponse next = service.getConversation(principal, TICKET_ID, first.pageInfo().getEndCursor(), 1);
+
+        // verifications
+        assertThat(first.pageInfo().isHasPreviousPage()).isFalse();
+        assertThat(next.pageInfo().isHasPreviousPage()).isTrue();
+    }
+
+    @Test
+    void getConversation_pageEndingOnANote_noteNotRepeatedOnTheNextPage() {
+        // setup
+        messages.add(message("m1", T1));
+        messages.add(message("m3", T3));
+        givenNotes(note("n2", T2));
+
+        // execution
+        TicketConversationResponse first = service.getConversation(principal, TICKET_ID, null, 2);
+        TicketConversationResponse next = service.getConversation(principal, TICKET_ID, first.pageInfo().getEndCursor(), 2);
+
+        // verifications
+        assertThat(first.items()).extracting(ConversationEntry::id).containsExactly("m1", "n2");
+        assertThat(next.items()).extracting(ConversationEntry::id).containsExactly("m3");
+    }
+
+    @Test
+    void getConversation_technicianWithoutAnyName_nameStaysNull() {
+        // setup
+        givenNotes(note("n1", T1));
+        when(userRepository.findAllById(any())).thenReturn(List.of(user(TECH_ID, " ", null)));
+
+        // execution
+        ConversationEntry entry = service.getConversation(principal, TICKET_ID, null, 50).items().getFirst();
+
+        // verifications
+        assertThat(entry.author().name()).isNull();
+    }
+
+    @Test
+    void getConversation_technicianWithLastNameOnly_lastNameUsed() {
+        // setup
+        givenNotes(note("n1", T1));
+        when(userRepository.findAllById(any())).thenReturn(List.of(user(TECH_ID, null, "Lovelace")));
+
+        // execution
+        ConversationEntry entry = service.getConversation(principal, TICKET_ID, null, 50).items().getFirst();
+
+        // verifications
+        assertThat(entry.author().name()).isEqualTo("Lovelace");
+    }
+
+    @Test
+    void getConversation_namedOrNonTechnicianAuthors_notRenamed() {
+        // setup
+        ConversationAuthor named = new ConversationAuthor(ConversationAuthorRole.TECHNICIAN, TECH_ID, "Grace");
+        ConversationAuthor client = new ConversationAuthor(ConversationAuthorRole.CLIENT, TECH_ID, null);
+        messages.add(entry("m1", T1, named));
+        messages.add(entry("m2", T2, client));
+        givenNotes(note("n3", T3));
+        when(userRepository.findAllById(any())).thenReturn(List.of(user(TECH_ID, "Ada", "Lovelace")));
+
+        // execution
+        List<ConversationEntry> items = service.getConversation(principal, TICKET_ID, null, 50).items();
+
+        // verifications
+        assertThat(items).extracting(ConversationEntry::author).containsExactly(named, client,
+                new ConversationAuthor(ConversationAuthorRole.TECHNICIAN, TECH_ID, "Ada Lovelace"));
+    }
 }
