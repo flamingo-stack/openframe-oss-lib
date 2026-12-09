@@ -475,7 +475,7 @@ function EvidenceCard({ item }: { item: SecurityStoryEvidence }) {
       className={cn(CARD_CLASS, 'flex flex-col gap-[var(--spacing-system-xsf)] hover:border-ods-border-hover')}
     >
       <div className="flex items-center gap-[var(--spacing-system-sf)]">
-        <SquareAvatar variant="round" size="sm" fallback={who} alt="" />
+        <SquareAvatar variant="round" size="sm" src={item.avatarUrl ?? undefined} fallback={who} alt="" />
         <div className="flex min-w-0 flex-1 flex-col">
           <span className="flex flex-wrap items-center gap-[var(--spacing-system-xsf)]">
             <b className={BODY_CLASS}>{who}</b>
@@ -541,11 +541,23 @@ export function StoryEvidence({ story }: { story: SecurityStory }) {
               href={l.url}
               target="_blank"
               rel="noopener noreferrer"
-              className={cn(CARD_CLASS, 'flex flex-col hover:border-ods-border-hover')}
+              className={cn(
+                CARD_CLASS,
+                'flex items-center gap-[var(--spacing-system-sf)] hover:border-ods-border-hover',
+              )}
             >
-              <b className={BODY_CLASS}>{l.title ?? hostOf(l.url)}</b>
-              <span className={MUTED_CLASS}>
-                {[l.publisher, storyDate(l.publishedAt), hostOf(l.url)].filter(Boolean).join(' · ')}
+              <SquareAvatar
+                variant="round"
+                size="sm"
+                src={l.avatarUrl ?? undefined}
+                fallback={l.publisher ?? hostOf(l.url)}
+                alt=""
+              />
+              <span className="flex min-w-0 flex-1 flex-col">
+                <b className={BODY_CLASS}>{l.title ?? hostOf(l.url)}</b>
+                <span className={MUTED_CLASS}>
+                  {[l.publisher, storyDate(l.publishedAt), hostOf(l.url)].filter(Boolean).join(' · ')}
+                </span>
               </span>
             </Link>
           ))}

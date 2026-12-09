@@ -216,7 +216,14 @@ export function SiteHeader({
   const primaryCta =
     typeof nav.primaryCta === 'object' ? (
       <Button variant="accent" href={nav.primaryCta.href}>
-        {nav.primaryCta.label}
+        {nav.primaryCta.shortLabel ? (
+          <>
+            <span className="hidden sm:inline">{nav.primaryCta.label}</span>
+            <span className="sm:hidden">{nav.primaryCta.shortLabel}</span>
+          </>
+        ) : (
+          nav.primaryCta.label
+        )}
       </Button>
     ) : nav.primaryCta === 'none' ? null : (
       (cta ?? null)

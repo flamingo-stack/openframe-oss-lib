@@ -86,7 +86,12 @@ export interface NavMenu {
   showSocial?: boolean;
 }
 
-export type SiteNavPrimaryCta = 'trial' | 'waitlist' | 'none' | { label: string; href: string };
+/**
+ * The header's primary action. The object form is a link button; its `shortLabel` is what the HEADER shows below
+ * `sm`, where a long label beside the visitor's own actions and the menu would overflow a phone's bar (the mobile
+ * sheet and the footer band keep `label`).
+ */
+export type SiteNavPrimaryCta = 'trial' | 'waitlist' | 'none' | { label: string; href: string; shortLabel?: string };
 
 export interface SiteNav {
   menus: NavMenu[];

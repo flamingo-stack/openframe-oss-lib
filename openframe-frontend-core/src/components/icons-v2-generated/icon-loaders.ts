@@ -1281,6 +1281,7 @@ export const ICON_LOADERS: Readonly<Record<string, () => Promise<IconModule>>> =
   OpenframeLogoIcon: () => import('./logos/openframe-logo-icon').then(module => ({ default: module.OpenframeLogoIcon })),
   OpenframeTextIcon: () => import('./logos/openframe-text-icon').then(module => ({ default: module.OpenframeTextIcon })),
   OpenmspLogoIcon: () => import('./logos/openmsp-logo-icon').then(module => ({ default: module.OpenmspLogoIcon })),
+  OpensecMarkIcon: () => import('./logos/opensec-mark-icon').then(module => ({ default: module.OpensecMarkIcon })),
   OpsIcon: () => import('./interface/ops-icon').then(module => ({ default: module.OpsIcon })),
   OpteryLogoIcon: () => import('./brand-logos/optery-logo-icon').then(module => ({ default: module.OpteryLogoIcon })),
   OsqueryLogoGreyIcon: () => import('./brand-logos/osquery-logo-grey-icon').then(module => ({ default: module.OsqueryLogoGreyIcon })),

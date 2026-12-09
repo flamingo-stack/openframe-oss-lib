@@ -214,7 +214,7 @@ function StoryBody({
   const backLabel = (backButton ? backButton.label : undefined) ?? 'Latest';
 
   return (
-    <article className="mx-auto flex w-full max-w-[860px] flex-col gap-[var(--spacing-system-lf)]">
+    <article className="flex w-full flex-col gap-[var(--spacing-system-lf)]">
       <header className="flex flex-col gap-[var(--spacing-system-sf)]">
         <Breadcrumb>
           <BreadcrumbList>

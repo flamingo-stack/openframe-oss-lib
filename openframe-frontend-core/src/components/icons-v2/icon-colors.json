@@ -283,6 +283,9 @@
     "secondaryColor": "var(--color-bg)",
     "tertiaryColor": "var(--ods-open-yellow-base)"
   },
+  "logos/opensec-mark": {
+    "color": "var(--ods-accent)"
+  },
   "security/shield-check-classic": {
     "color": "var(--color-text-primary)"
   },

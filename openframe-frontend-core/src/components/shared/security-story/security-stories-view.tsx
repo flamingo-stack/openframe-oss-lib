@@ -17,6 +17,7 @@ import {
   SECURITY_STORY_URGENCY_LABELS,
   SECURITY_STORY_URGENCY_MEANINGS,
   SECURITY_STORY_URGENCY_URL_VALUES,
+  SECURITY_STORIES_PAGE_SIZE,
   securityStoryUrgencyFromUrl,
   type SecurityStoryListResponse,
 } from '../../../types/security-story';
@@ -31,8 +32,6 @@ import { UnifiedPagination } from '../../unified-pagination';
 import { SecurityStoryCard } from './security-story-card';
 
 const DEFAULT_ENDPOINT = '/api/stories';
-/** Stories a page lists when the host states no `itemsPerPage`: the public API's own page size. */
-export const SECURITY_STORIES_PAGE_SIZE = 20;
 const URGENCY_PARAM_KEY = 'urgency';
 const PAGE_PARAM_KEY = 'page';
 /** The filter's "every urgency" value (never written to the URL). */

@@ -175,6 +175,11 @@ export interface SecurityStoryEvidence {
   authorName: string | null;
   authorHandle: string | null;
   publisher: string | null;
+  /**
+   * The source's own picture: a post's author avatar, else the publisher's site icon. Null draws the
+   * name's initials.
+   */
+  avatarUrl: string | null;
   role: SecurityStoryPostRole | null;
   publishedAt: string | null;
   text: string | null;
@@ -289,3 +294,10 @@ export function visibleSecurityStoryQuestions(
     return !!answer && q.showIf.answers.includes(answer);
   });
 }
+
+/**
+ * Stories a list page shows when the host states no `itemsPerPage`: the public API's own page size. Here, in the
+ * server-safe types module, because a server page reads it too: exported from a client module, a server component
+ * receives a client reference instead of the number.
+ */
+export const SECURITY_STORIES_PAGE_SIZE = 20;

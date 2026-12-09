@@ -116,6 +116,16 @@ describe('SiteHeader', () => {
     expect(screen.queryByRole('button', { name: 'Mingo AI' })).toBeNull();
     expect(screen.queryByRole('button', { name: /menu/ })).toBeNull();
   });
+
+  it("shows a link CTA's short label below sm and its label from sm", () => {
+    const nav = {
+      ...siteNav,
+      primaryCta: { label: 'Get alerts for my software', shortLabel: 'Get alerts', href: '/alerts' },
+    };
+    render(<SiteHeader nav={nav} pathname="/" logo={<span>Logo</span>} />);
+    expect(screen.getByText('Get alerts for my software')).toHaveClass('hidden', 'sm:inline');
+    expect(screen.getByText('Get alerts')).toHaveClass('sm:hidden');
+  });
 });
 
 describe('MobileNavSheet', () => {
