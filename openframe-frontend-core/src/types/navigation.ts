@@ -98,11 +98,7 @@ export interface SiteNav {
   footerColumns: NavGroup[];
   signIn?: NavLink;
   primaryCta: SiteNavPrimaryCta;
-  /**
-   * The footer's closing band. `primary` is the band's own main action (the accent button), for a site whose
-   * header CTA is its own (`primaryCta: 'none'`) but whose band still closes on its one call to action.
-   */
-  closingBand?: { heading: string; subheading: string; primary?: NavLink; secondary?: NavLink };
+  closingBand?: { heading: string; subheading: string; secondary?: NavLink };
   legal: { company: string; notes: string[]; links: NavLink[] };
   brand: {
     name: string;

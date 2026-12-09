@@ -2,19 +2,13 @@
 
 /**
  * `<SecurityStoryCard>`: one security story in a list (the Latest list, a home section, the recap), in the content card
- * frame it owns. ONE anatomy at every size, in the order a business reader decides: the software's directory logo
- * (when the directory lists it), the urgency badge, the dates and the sources; the title; then side by side from the
- * content's md step who it is for (one short line, at most two lines on the card) and the fix in one sentence; and
- * "Read the story", the card's one action. The
- * whole card is a link to the story, through the lib's ONE content-card link (`useContentCardLink`), as the product
- * release card is, so its action is drawn as a button inside the link, never a second control.
+ * frame it owns, the whole card a link to the story (the lib's ONE content-card link, `useContentCardLink`). Little
+ * text: the meta row (the software's logo, the urgency badge, the dates, the sources), the title, and the fix in one
+ * line. Fix with OpenFrame Mingo is NOT on a card: it belongs on the story page, after the reader's check.
  *
- * Fix with OpenFrame Mingo is NOT on a card: it belongs on the story page, after the reader has checked whether the
- * story touches them.
- *
- * TWO sizes, no other: `featured` (a home's week, a list's first card) adds, from the content's lg step, a side column
- * with what the story puts at risk and the typical incident cost it cites (labelled as typical, with its study); stacked
- * below that step, with the action last. `compact` is every other card, the recap email's stories included.
+ * TWO sizes, no other: `featured` (a list's first card) states who it is for and the fix, with a side column of what
+ * the story puts at risk and the typical incident cost it cites from the content's lg step, and "Read the story".
+ * `compact` is every other card.
  *
  * `<SecurityStoryCardList>` is THE list of story cards: every surface that lists stories mounts it.
  *
@@ -22,7 +16,6 @@
  */
 
 import Link from '../../../embed-shims/next-link';
-import { TEXT_LINES_MIN } from '../../../styles/component-sizes';
 import {
   FOCUS_RING_CLASS,
   SECURITY_STORY_LINE_LABELS,
@@ -85,7 +78,10 @@ type CardSize = keyof typeof SIZE;
  * the card's whole column (never balanced into two short lines, which left the column's right half empty); only the
  * fix sentence keeps a reading measure.
  */
-const TITLE_CLASS = cn('line-clamp-2 text-pretty text-ods-text-primary text-h3', TEXT_LINES_MIN[2]);
+const TITLE_CLASS = 'line-clamp-2 text-pretty text-ods-text-primary text-h2';
+/** A compact card's one line under its title: the fix, in the body's secondary colour. */
+const COMPACT_FIX_CLASS = 'line-clamp-1 text-ods-text-secondary text-h4';
+const COMPACT_FIX_LINES = { phone: 1, md: 1, lg: 1 } as const;
 const TITLE_LINES = { phone: 2, md: 2, lg: 2 } as const;
 const COLUMN_CLASS = 'flex min-w-0 flex-col gap-[var(--spacing-system-sf)]';
 const KICKER_CLASS = 'text-ods-text-secondary text-h5';
@@ -95,10 +91,9 @@ const BLOCK_CLASS = 'flex min-w-0 flex-col gap-[var(--spacing-system-xsf)]';
  * if", "Puts at risk" (a compact card's; a featured card states it in its side column) and "The fix", by how many the
  * story has. The fix alone is one column.
  */
-const BLOCKS_CLASS: Record<1 | 2 | 3, string> = {
+const BLOCKS_CLASS: Record<1 | 2, string> = {
   1: 'grid grid-cols-1 gap-[var(--spacing-system-m)]',
   2: 'grid grid-cols-1 gap-[var(--spacing-system-m)] content-md:grid-cols-2',
-  3: 'grid grid-cols-1 gap-[var(--spacing-system-m)] content-md:grid-cols-3',
 };
 const FIX_ONLY_CLASS = BLOCKS_CLASS[1];
 /**
@@ -200,22 +195,14 @@ function ReadAction() {
   );
 }
 
-/** The story's lines: who it is for, what it puts at risk (a compact card), and the fix, side by side. */
-function StoryLines({ story, withRisk }: { story: SecurityStorySummary; withRisk: boolean }) {
-  const risk = withRisk ? story.atRisk : null;
-  const count = (1 + (story.forYou ? 1 : 0) + (risk ? 1 : 0)) as 1 | 2 | 3;
+/** A featured card's lines: who it is for and the fix, side by side (what it puts at risk is in its side column). */
+function StoryLines({ story }: { story: SecurityStorySummary }) {
   return (
-    <div className={BLOCKS_CLASS[count]}>
+    <div className={BLOCKS_CLASS[story.forYou ? 2 : 1]}>
       {story.forYou && (
         <div className={BLOCK_CLASS} data-loading-optional>
           <span className={KICKER_CLASS}>{SECURITY_STORY_LINE_LABELS.forYou}</span>
           <p className={FOR_YOU_CLASS}>{story.forYou}</p>
-        </div>
-      )}
-      {risk && (
-        <div className={BLOCK_CLASS} data-loading-optional>
-          <span className={KICKER_CLASS}>{SECURITY_STORY_LINE_LABELS.atRisk}</span>
-          <p className={FEATURED_RISK_CLASS}>{risk}</p>
         </div>
       )}
       <div className={BLOCK_CLASS}>
@@ -246,7 +233,7 @@ function LoadedSecurityStoryCard({
     <>
       <SecurityStoryMetaRow story={story} />
       <h3 className={TITLE_CLASS}>{story.title}</h3>
-      <StoryLines story={story} withRisk={!featured} />
+      {featured ? <StoryLines story={story} /> : story.fixLine && <p className={COMPACT_FIX_CLASS}>{story.fixLine}</p>}
     </>
   );
   return (
@@ -261,12 +248,7 @@ function LoadedSecurityStoryCard({
             </div>
           </div>
         ) : (
-          <div className={COLUMN_CLASS}>
-            {main}
-            <div className="flex">
-              <ReadAction />
-            </div>
-          </div>
+          <div className={COLUMN_CLASS}>{main}</div>
         )}
       </article>
     </Link>
@@ -287,7 +269,7 @@ function SecurityStoryCardSkeleton({
   const main = (
     <>
       <SecurityStoryMetaRow story={LOADING_META} loading />
-      <TextLinesByBreakpointSkeleton type="h3" lines={TITLE_LINES} />
+      <TextLinesByBreakpointSkeleton type="h2" lines={TITLE_LINES} />
       <div className={FIX_ONLY_CLASS}>
         <div className={BLOCK_CLASS}>
           <span className={KICKER_CLASS}>{SECURITY_STORY_LINE_LABELS.fix}</span>
@@ -308,8 +290,9 @@ function SecurityStoryCardSkeleton({
           </div>
         ) : (
           <div className={COLUMN_CLASS}>
-            {main}
-            <div className="flex">{action}</div>
+            <SecurityStoryMetaRow story={LOADING_META} loading />
+            <TextLinesByBreakpointSkeleton type="h2" lines={TITLE_LINES} />
+            <TextLinesByBreakpointSkeleton type="h4" lines={COMPACT_FIX_LINES} />
           </div>
         )}
       </div>

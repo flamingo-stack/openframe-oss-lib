@@ -11,7 +11,7 @@
  * with (`SecurityStoryMetaRow`), the title and its lead on one measure, then "Does this affect you?" (its answer, and
  * who is and is not affected as its help); what happened, what it could cost, what to do, then the fix card (the fix,
  * the email of the steps and `FixWithMingoButton`, equal secondaries, and `FixWithMingoNote`), and everything else
- * folded under one "Details" list (THE shared FAQ accordion). The column is a reading width on the page shell's left edge. On a phone a bottom
+ * folded under one "Details" list (THE shared FAQ accordion). The page is the article layout every detail page uses (`ArticleDetailLayout`, the blog post's). On a phone a bottom
  * bar (`PhoneActionBar`) carries the stage's one action while neither the check nor the fix card is on screen. The
  * breadcrumb names the software the story is about. A highlight's `[n]` opens the sources and scrolls to the one it
  * rests on. A withdrawn story says so first, an archived one that it is no longer updated (the lib's `Alert`). The
@@ -37,7 +37,7 @@ import { cn } from '../../../utils/cn';
 import { ContentCardFrame } from '../../chat/entity-cards/content-card-frame';
 import { EmptyState } from '../../empty-state';
 import { FaqAccordion } from '../../faq-accordion';
-import { PageShell } from '../../layout/article-detail-layout';
+import { ArticleDetailLayout } from '../../layout/article-detail-layout';
 import { SectionHeading } from '../../layout/page-heading';
 import { LoadingFallback } from '../../loading/loading-fallback';
 import {
@@ -80,7 +80,6 @@ const STORY_HIGHLIGHTS_SKELETON_COUNT = 3;
  * The article's one column, centred, at a reading width: prose, lists, the cost tiles, the fix card and the details
  * share it, so the page has one right edge (no side column left empty, no box wider than the text beside it).
  */
-const ARTICLE_WIDTH_CLASS = 'max-w-[880px]';
 /** The folded parts, by id: the highlights' refs open `sources`. */
 const DETAILS = {
   mingo: 'mingo',
@@ -150,7 +149,7 @@ export interface SecurityStoryDetailPageProps {
   endpoint?: string;
   /** The breadcrumb's way back to the list. Default `{ label: 'Latest', href: '/stories' }`; `false` hides the link. */
   backButton?: { label?: string; href?: string } | false;
-  /** Render the standalone `<PageShell>`. Default true. */
+  /** Render the standalone `<ArticleDetailLayout>`. Default true. */
   shell?: boolean;
   /** Where "try OpenFrame free" goes; the story's campaign tags are added. */
   downloadUrl: string;
@@ -183,7 +182,7 @@ export function SecurityStoryDetailPage({
   relatedContent,
 }: SecurityStoryDetailPageProps) {
   const renderShell = (node: ReactNode) =>
-    shell ? <PageShell>{node}</PageShell> : <div className="page-shell-content">{node}</div>;
+    shell ? <ArticleDetailLayout>{node}</ArticleDetailLayout> : <div className="page-shell-content">{node}</div>;
   const seed = initialData == null ? undefined : initialData;
   const {
     data: story,
@@ -296,7 +295,7 @@ function StoryBody({
   ];
 
   return (
-    <article className={cn('flex w-full flex-col gap-[var(--spacing-system-xl)]', ARTICLE_WIDTH_CLASS)}>
+    <article className={'flex w-full flex-col gap-[var(--spacing-system-xl)]'}>
       <Breadcrumb>
         <BreadcrumbList>
           {backButton !== false && (
