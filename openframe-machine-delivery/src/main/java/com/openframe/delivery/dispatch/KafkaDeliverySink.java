@@ -8,21 +8,23 @@ import com.openframe.delivery.spec.DeliveryAudience;
 import com.openframe.delivery.spec.DeliveryPayload;
 import com.openframe.delivery.spec.DeliveryRequest;
 import com.openframe.kafka.producer.MessageProducer;
+import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
 
 @Slf4j
 @RequiredArgsConstructor
 public class KafkaDeliverySink implements DeliverySink {
 
     public static final String SINK = "kafka";
+
+    // WARNING: well below Kafka's default limit of 1 MiB per record (the producer's max.request.size, the broker's
+    // message.max.bytes): a record over it is refused as a whole, with every command in it.
+    static final int MAX_BATCH_BYTES = 512 * 1024;
 
     private final MessageProducer producer;
     private final ObjectMapper objectMapper;
@@ -33,8 +35,9 @@ public class KafkaDeliverySink implements DeliverySink {
     public void accept(DeliveryRequest<? extends DeliveryPayload> request) {
         DeliveryType type = request.getType();
         DeliveryDispatchMessage message = toMessage(request);
+        String key = keyOf(request);
         try {
-            producer.sendAndAwaitMessage(topic, message, keyOf(request));
+            producer.sendAndAwaitMessage(topic, message, key);
         } catch (RuntimeException kafkaDown) {
             metrics.recordDispatchFailed(type);
             throw kafkaDown;
@@ -42,68 +45,76 @@ public class KafkaDeliverySink implements DeliverySink {
         recordHandedOff(request);
     }
 
-    // every send is started before any is waited for, each wait bounded by the Kafka client's delivery timeout as
-    // the single hand-off is. A send that fails does not stop the others: DeliveryHandOffFailedException names
-    // the machines whose command did not leave (a rollout has no machine, its failure is the cause alone)
+    // one record per batch, the batches cut by size. A batch that does not leave stops the ones after it:
+    // DeliveryHandOffFailedException names the machines of that batch and of every batch after it.
+    // WARNING: a batch has no single machine for its key: one machine's commands stay in order only because the
+    // hand-off topic has one partition.
     @Override
     public void acceptAll(List<DeliveryRequest<? extends DeliveryPayload>> requests) {
-        List<DeliveryDispatchMessage> messages = requests.stream()
-                .map(this::toMessage)
+        if (requests.size() <= 1) {
+            requests.forEach(this::accept);
+            return;
+        }
+        List<Batch> batches = toBatches(requests);
+        for (int index = 0; index < batches.size(); index++) {
+            Batch batch = batches.get(index);
+            try {
+                sendBatch(batch);
+            } catch (RuntimeException kafkaDown) {
+                List<Batch> notSentBatches = batches.subList(index, batches.size());
+                throw notHandedOff(notSentBatches, kafkaDown);
+            }
+            batch.getRequests().forEach(this::recordHandedOff);
+        }
+    }
+
+    private void sendBatch(Batch batch) {
+        List<DeliveryDispatchMessage> messages = batch.getMessages();
+        DeliveryDispatchBatchMessage batchMessage = new DeliveryDispatchBatchMessage(messages);
+        DeliveryRequest<? extends DeliveryPayload> firstRequest = batch.getRequests().getFirst();
+        String key = keyOf(firstRequest);
+        producer.sendAndAwaitMessage(topic, batchMessage, key);
+    }
+
+    // WARNING: a request bigger than MAX_BATCH_BYTES alone still goes, in a batch of its own.
+    private List<Batch> toBatches(List<DeliveryRequest<? extends DeliveryPayload>> requests) {
+        List<Batch> batches = new ArrayList<>();
+        Batch batch = new Batch();
+        int batchBytes = 0;
+        for (DeliveryRequest<? extends DeliveryPayload> request : requests) {
+            DeliveryDispatchMessage message = toMessage(request);
+            byte[] serialized = objectMapper.writeValueAsBytes(message);
+            int messageBytes = serialized.length;
+            boolean overLimit = batchBytes + messageBytes > MAX_BATCH_BYTES;
+            boolean batchEmpty = batch.getRequests().isEmpty();
+            if (overLimit && !batchEmpty) {
+                batches.add(batch);
+                batch = new Batch();
+                batchBytes = 0;
+            }
+            batch.getRequests().add(request);
+            batch.getMessages().add(message);
+            batchBytes += messageBytes;
+        }
+        batches.add(batch);
+        return batches;
+    }
+
+    private DeliveryHandOffFailedException notHandedOff(List<Batch> notSentBatches, RuntimeException kafkaDown) {
+        List<DeliveryRequest<? extends DeliveryPayload>> notSent = notSentBatches.stream()
+                .flatMap(notSentBatch -> notSentBatch.getRequests().stream())
                 .toList();
-        List<CompletableFuture<?>> handOffs = startAll(requests, messages);
-        List<DeliveryRequest<? extends DeliveryPayload>> failedRequests = new ArrayList<>();
-        List<CompletableFuture<?>> failedHandOffs = new ArrayList<>();
-        for (int index = 0; index < requests.size(); index++) {
-            DeliveryRequest<? extends DeliveryPayload> request = requests.get(index);
-            CompletableFuture<?> handOff = handOffs.get(index);
-            if (hasLeft(handOff)) {
-                recordHandedOff(request);
-            } else {
-                recordNotHandedOff(request, handOff);
-                failedRequests.add(request);
-                failedHandOffs.add(handOff);
-            }
+        for (DeliveryRequest<? extends DeliveryPayload> request : notSent) {
+            DeliveryType type = request.getType();
+            metrics.recordDispatchFailed(type);
         }
-        if (!failedRequests.isEmpty()) {
-            List<String> failedMachineIds = failedRequests.stream()
-                    .map(DeliveryRequest::getMachineId)
-                    .filter(Objects::nonNull)
-                    .toList();
-            CompletableFuture<?> firstFailedHandOff = failedHandOffs.getFirst();
-            Throwable firstFailure = firstFailedHandOff.exceptionNow();
-            throw new DeliveryHandOffFailedException(failedMachineIds, firstFailure);
-        }
-    }
-
-    // one hand-off per request, in their order. A send that could not be started (the client found no broker) fails
-    // its request and every request after it, not started either: each would block as long
-    private List<CompletableFuture<?>> startAll(List<DeliveryRequest<? extends DeliveryPayload>> requests,
-                                                List<DeliveryDispatchMessage> messages) {
-        List<CompletableFuture<?>> handOffs = new ArrayList<>();
-        try {
-            for (int index = 0; index < requests.size(); index++) {
-                DeliveryRequest<? extends DeliveryPayload> request = requests.get(index);
-                DeliveryDispatchMessage message = messages.get(index);
-                String key = keyOf(request);
-                CompletableFuture<?> handOff = producer.sendAsyncMessage(topic, message, key);
-                handOffs.add(handOff);
-            }
-        } catch (RuntimeException notStarted) {
-            int notStartedCount = requests.size() - handOffs.size();
-            CompletableFuture<?> failedHandOff = CompletableFuture.failedFuture(notStarted);
-            List<CompletableFuture<?>> notStartedHandOffs = Collections.nCopies(notStartedCount, failedHandOff);
-            handOffs.addAll(notStartedHandOffs);
-        }
-        return handOffs;
-    }
-
-    private static boolean hasLeft(CompletableFuture<?> handOff) {
-        try {
-            handOff.join();
-            return true;
-        } catch (CompletionException kafkaDown) {
-            return false;
-        }
+        String reason = kafkaDown.getMessage();
+        log.warn("Delivery batch not handed to Kafka: requests={} reason={}", notSent.size(), reason);
+        List<String> machineIds = notSent.stream()
+                .map(DeliveryRequest::getMachineId)
+                .filter(Objects::nonNull)
+                .toList();
+        return new DeliveryHandOffFailedException(machineIds, kafkaDown);
     }
 
     private DeliveryDispatchMessage toMessage(DeliveryRequest<? extends DeliveryPayload> request) {
@@ -112,18 +123,6 @@ public class KafkaDeliverySink implements DeliverySink {
         DeliveryPayload payload = request.getPayload();
         JsonNode command = objectMapper.valueToTree(payload);
         return new DeliveryDispatchMessage(audience, machineId, command, request.getDueAt());
-    }
-
-    // the exception names only the first failure: every command that did not leave is logged with its own
-    private void recordNotHandedOff(DeliveryRequest<? extends DeliveryPayload> request, CompletableFuture<?> handOff) {
-        DeliveryType type = request.getType();
-        String targetId = request.getTargetId();
-        String machineId = request.getMachineId();
-        Throwable failure = handOff.exceptionNow();
-        String reason = failure.getMessage();
-        metrics.recordDispatchFailed(type);
-        log.warn("Delivery not handed to Kafka: type={} targetId={} machineId={} reason={}",
-                type, targetId, machineId, reason);
     }
 
     private void recordHandedOff(DeliveryRequest<? extends DeliveryPayload> request) {
@@ -137,5 +136,13 @@ public class KafkaDeliverySink implements DeliverySink {
     // the key keeps one machine's hand-offs in order; a rollout has no machine, its target does the same job
     private static String keyOf(DeliveryRequest<? extends DeliveryPayload> request) {
         return request.isForEveryMachine() ? request.getTargetId() : request.getMachineId();
+    }
+
+    // the requests of one record and their messages, in the same order
+    @Getter
+    private static class Batch {
+
+        private final List<DeliveryRequest<? extends DeliveryPayload>> requests = new ArrayList<>();
+        private final List<DeliveryDispatchMessage> messages = new ArrayList<>();
     }
 }

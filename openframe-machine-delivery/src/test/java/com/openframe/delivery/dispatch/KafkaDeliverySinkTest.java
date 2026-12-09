@@ -10,22 +10,20 @@ import com.openframe.delivery.spec.TestPayload;
 import com.openframe.kafka.producer.MessageProducer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.kafka.support.SendResult;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.concurrent.CompletableFuture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -47,6 +45,7 @@ class KafkaDeliverySinkTest {
     @Mock private DeliveryMetrics metrics;
 
     @Captor private ArgumentCaptor<DeliveryDispatchMessage> messageCaptor;
+    @Captor private ArgumentCaptor<DeliveryDispatchBatchMessage> batchCaptor;
 
     private KafkaDeliverySink sink;
     private DeliveryRequest<TestPayload> request;
@@ -105,113 +104,87 @@ class KafkaDeliverySinkTest {
         verify(metrics).recordDispatchFailed(DeliveryType.TOOL_INSTALLATION);
     }
 
-    // a wait before the last send is started would never end: the first two are answered only when it starts
     @Test
-    @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
-    void acceptAll_requests_everySendStartedBeforeAnyIsWaitedForAndEachCounted() {
+    void acceptAll_requests_oneRecordWithEveryCommandInOrderKeyedByTheFirstMachine() {
         // setup
         DeliveryRequest<TestPayload> second = requestFor(SECOND_MACHINE_ID);
         DeliveryRequest<TestPayload> third = requestFor(THIRD_MACHINE_ID);
-        CompletableFuture<SendResult<String, Object>> firstSend = new CompletableFuture<>();
-        CompletableFuture<SendResult<String, Object>> secondSend = new CompletableFuture<>();
-        when(producer.sendAsyncMessage(eq(TOPIC), any(), eq(MACHINE_ID))).thenReturn(firstSend);
-        when(producer.sendAsyncMessage(eq(TOPIC), any(), eq(SECOND_MACHINE_ID))).thenReturn(secondSend);
-        when(producer.sendAsyncMessage(eq(TOPIC), any(), eq(THIRD_MACHINE_ID)))
-                .thenAnswer(lastSendStarted -> answerEverySend(firstSend, secondSend));
 
         // execution
         sink.acceptAll(List.of(request, second, third));
 
         // verifications
-        verify(producer, times(3)).sendAsyncMessage(eq(TOPIC), messageCaptor.capture(), any());
-        assertThat(messageCaptor.getAllValues())
+        verify(producer).sendAndAwaitMessage(eq(TOPIC), batchCaptor.capture(), eq(MACHINE_ID));
+        assertThat(batchCaptor.getValue().getMessages())
                 .extracting(DeliveryDispatchMessage::getMachineId)
                 .containsExactly(MACHINE_ID, SECOND_MACHINE_ID, THIRD_MACHINE_ID);
-        assertThat(messageCaptor.getAllValues().getFirst().getPayload().get("delivery").get("dispatchId").asString())
-                .isEqualTo(DISPATCH_ID);
-        verify(producer, never()).sendAndAwaitMessage(any(), any(), any());
         verify(metrics, times(3)).recordDispatched(DeliveryType.TOOL_INSTALLATION, "kafka");
-        verify(metrics, never()).recordDispatchFailed(any());
     }
 
     @Test
-    void acceptAll_oneSendFails_theOthersCountedAndTheFailedMachineNamed() {
+    void acceptAll_oneRequest_sentAsASingleHandOff() {
+        // execution
+        sink.acceptAll(List.of(request));
+
+        // verifications
+        verify(producer).sendAndAwaitMessage(eq(TOPIC), messageCaptor.capture(), eq(MACHINE_ID));
+        assertThat(messageCaptor.getValue().getMachineId()).isEqualTo(MACHINE_ID);
+        verify(metrics).recordDispatched(DeliveryType.TOOL_INSTALLATION, "kafka");
+    }
+
+    @Test
+    void acceptAll_requestsOverTheSizeLimit_cutIntoRecordsInOrder() {
         // setup
-        DeliveryRequest<TestPayload> second = requestFor(SECOND_MACHINE_ID);
-        DeliveryRequest<TestPayload> third = requestFor(THIRD_MACHINE_ID);
+        DeliveryRequest<TestPayload> first = bigRequestFor(MACHINE_ID);
+        DeliveryRequest<TestPayload> second = bigRequestFor(SECOND_MACHINE_ID);
+        DeliveryRequest<TestPayload> third = bigRequestFor(THIRD_MACHINE_ID);
+
+        // execution
+        sink.acceptAll(List.of(first, second, third));
+
+        // verifications
+        verify(producer, times(2)).sendAndAwaitMessage(eq(TOPIC), batchCaptor.capture(), any());
+        assertThat(batchCaptor.getAllValues())
+                .extracting(batch -> batch.getMessages().stream().map(DeliveryDispatchMessage::getMachineId).toList())
+                .containsExactly(List.of(MACHINE_ID, SECOND_MACHINE_ID), List.of(THIRD_MACHINE_ID));
+        verify(metrics, times(3)).recordDispatched(DeliveryType.TOOL_INSTALLATION, "kafka");
+    }
+
+    @Test
+    void acceptAll_aLaterRecordFails_itsMachinesNamedAndTheEarlierRecordCounted() {
+        // setup
+        DeliveryRequest<TestPayload> first = bigRequestFor(MACHINE_ID);
+        DeliveryRequest<TestPayload> second = bigRequestFor(SECOND_MACHINE_ID);
+        DeliveryRequest<TestPayload> third = bigRequestFor(THIRD_MACHINE_ID);
         IllegalStateException kafkaDown = new IllegalStateException("kafka down");
-        when(producer.sendAsyncMessage(eq(TOPIC), any(), eq(MACHINE_ID)))
-                .thenReturn(CompletableFuture.completedFuture(null));
-        when(producer.sendAsyncMessage(eq(TOPIC), any(), eq(SECOND_MACHINE_ID)))
-                .thenReturn(CompletableFuture.failedFuture(kafkaDown));
-        when(producer.sendAsyncMessage(eq(TOPIC), any(), eq(THIRD_MACHINE_ID)))
-                .thenReturn(CompletableFuture.completedFuture(null));
+        doNothing().doThrow(kafkaDown).when(producer).sendAndAwaitMessage(eq(TOPIC), any(), any());
 
         // execution + verifications
-        assertThatThrownBy(() -> sink.acceptAll(List.of(request, second, third)))
-                .isInstanceOfSatisfying(DeliveryHandOffFailedException.class, handOffFailed ->
-                        assertThat(handOffFailed.getMachineIds()).containsExactly(SECOND_MACHINE_ID))
-                .hasCause(kafkaDown);
+        assertThatThrownBy(() -> sink.acceptAll(List.of(first, second, third)))
+                .isInstanceOfSatisfying(DeliveryHandOffFailedException.class, failure -> {
+                    assertThat(failure.getMachineIds()).containsExactly(THIRD_MACHINE_ID);
+                    assertThat(failure.getCause()).isSameAs(kafkaDown);
+                });
         verify(metrics, times(2)).recordDispatched(DeliveryType.TOOL_INSTALLATION, "kafka");
         verify(metrics).recordDispatchFailed(DeliveryType.TOOL_INSTALLATION);
     }
 
     @Test
-    void acceptAll_aSendCannotBeStarted_itAndTheOnesAfterItFailedAndTheStartedOneStillWaitedFor() {
+    void acceptAll_firstRecordFails_everyMachineNamedAndNoLaterRecordSent() {
         // setup
-        DeliveryRequest<TestPayload> second = requestFor(SECOND_MACHINE_ID);
-        DeliveryRequest<TestPayload> third = requestFor(THIRD_MACHINE_ID);
-        IllegalStateException noBroker = new IllegalStateException("no broker");
-        when(producer.sendAsyncMessage(eq(TOPIC), any(), eq(MACHINE_ID)))
-                .thenReturn(CompletableFuture.completedFuture(null));
-        when(producer.sendAsyncMessage(eq(TOPIC), any(), eq(SECOND_MACHINE_ID))).thenThrow(noBroker);
+        DeliveryRequest<TestPayload> first = bigRequestFor(MACHINE_ID);
+        DeliveryRequest<TestPayload> second = bigRequestFor(SECOND_MACHINE_ID);
+        DeliveryRequest<TestPayload> third = bigRequestFor(THIRD_MACHINE_ID);
+        doThrow(new IllegalStateException("kafka down"))
+                .when(producer).sendAndAwaitMessage(eq(TOPIC), any(), eq(MACHINE_ID));
 
         // execution + verifications
-        assertThatThrownBy(() -> sink.acceptAll(List.of(request, second, third)))
-                .isInstanceOfSatisfying(DeliveryHandOffFailedException.class, handOffFailed ->
-                        assertThat(handOffFailed.getMachineIds()).containsExactly(SECOND_MACHINE_ID, THIRD_MACHINE_ID))
-                .hasCause(noBroker);
-        verify(producer, never()).sendAsyncMessage(any(), any(), eq(THIRD_MACHINE_ID));
-        verify(metrics).recordDispatched(DeliveryType.TOOL_INSTALLATION, "kafka");
-        verify(metrics, times(2)).recordDispatchFailed(DeliveryType.TOOL_INSTALLATION);
-    }
-
-    @Test
-    void acceptAll_everySendFails_everyMachineNamedAndTheFirstFailureIsTheCause() {
-        // setup
-        DeliveryRequest<TestPayload> second = requestFor(SECOND_MACHINE_ID);
-        IllegalStateException firstFailure = new IllegalStateException("first");
-        IllegalStateException secondFailure = new IllegalStateException("second");
-        when(producer.sendAsyncMessage(eq(TOPIC), any(), eq(MACHINE_ID)))
-                .thenReturn(CompletableFuture.failedFuture(firstFailure));
-        when(producer.sendAsyncMessage(eq(TOPIC), any(), eq(SECOND_MACHINE_ID)))
-                .thenReturn(CompletableFuture.failedFuture(secondFailure));
-
-        // execution + verifications
-        assertThatThrownBy(() -> sink.acceptAll(List.of(request, second)))
-                .isInstanceOfSatisfying(DeliveryHandOffFailedException.class, handOffFailed ->
-                        assertThat(handOffFailed.getMachineIds()).containsExactly(MACHINE_ID, SECOND_MACHINE_ID))
-                .hasCause(firstFailure);
+        assertThatThrownBy(() -> sink.acceptAll(List.of(first, second, third)))
+                .isInstanceOfSatisfying(DeliveryHandOffFailedException.class, failure -> assertThat(failure.getMachineIds())
+                        .containsExactly(MACHINE_ID, SECOND_MACHINE_ID, THIRD_MACHINE_ID));
+        verify(producer, never()).sendAndAwaitMessage(eq(TOPIC), any(), eq(THIRD_MACHINE_ID));
         verify(metrics, never()).recordDispatched(any(), any());
-        verify(metrics, times(2)).recordDispatchFailed(DeliveryType.TOOL_INSTALLATION);
-    }
-
-    @Test
-    void acceptAll_rolloutFails_thrownWithoutAMachine() {
-        // setup
-        DeliveryRequest<TestPayload> rollout = request.toBuilder()
-                .machineId(null)
-                .audience(DeliveryAudience.EVERY_MACHINE)
-                .build();
-        IllegalStateException kafkaDown = new IllegalStateException("kafka down");
-        when(producer.sendAsyncMessage(eq(TOPIC), any(), eq(TARGET_ID)))
-                .thenReturn(CompletableFuture.failedFuture(kafkaDown));
-
-        // execution + verifications
-        assertThatThrownBy(() -> sink.acceptAll(List.of(rollout)))
-                .isInstanceOfSatisfying(DeliveryHandOffFailedException.class, handOffFailed ->
-                        assertThat(handOffFailed.getMachineIds()).isEmpty())
-                .hasCause(kafkaDown);
+        verify(metrics, times(3)).recordDispatchFailed(DeliveryType.TOOL_INSTALLATION);
     }
 
     @Test
@@ -232,11 +205,11 @@ class KafkaDeliverySinkTest {
                 .build();
     }
 
-    private static CompletableFuture<SendResult<String, Object>> answerEverySend(
-            CompletableFuture<SendResult<String, Object>> firstSend,
-            CompletableFuture<SendResult<String, Object>> secondSend) {
-        firstSend.complete(null);
-        secondSend.complete(null);
-        return CompletableFuture.completedFuture(null);
+    // two fit a record, three do not
+    private DeliveryRequest<TestPayload> bigRequestFor(String machineId) {
+        DeliveryRequest<TestPayload> machineRequest = requestFor(machineId);
+        String value = "x".repeat(KafkaDeliverySink.MAX_BATCH_BYTES / 3);
+        machineRequest.getPayload().setValue(value);
+        return machineRequest;
     }
 }
