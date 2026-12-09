@@ -21,7 +21,6 @@ class OsUpdateInstallDeliverySpecTest {
     private static final long RESTART_DEADLINE_SECONDS = 604_800L;
     private static final int RESTART_COUNTDOWN_SECONDS = 300;
     private static final Instant START_BEFORE = Instant.parse("2026-12-10T01:00:00Z");
-    private static final Instant ISSUED_AT = Instant.parse("2026-12-09T22:15:00Z");
     private static final String DEFENDER_UPDATE = "ffeeddcc-1111-2222-3333-445566778899:198";
 
     private final OsUpdateInstallDeliverySpec spec = new OsUpdateInstallDeliverySpec();
@@ -102,7 +101,6 @@ class OsUpdateInstallDeliverySpecTest {
                 .restartDeadlineSeconds(RESTART_DEADLINE_SECONDS)
                 .restartCountdownSeconds(RESTART_COUNTDOWN_SECONDS)
                 .startBefore(START_BEFORE)
-                .issuedAt(ISSUED_AT)
                 .build();
 
         // execution
@@ -113,7 +111,6 @@ class OsUpdateInstallDeliverySpecTest {
         assertThat(payload.getRestartDeadlineSeconds()).isEqualTo(RESTART_DEADLINE_SECONDS);
         assertThat(payload.getRestartCountdownSeconds()).isEqualTo(RESTART_COUNTDOWN_SECONDS);
         assertThat(payload.getStartBefore()).isEqualTo(START_BEFORE);
-        assertThat(payload.getIssuedAt()).isEqualTo(ISSUED_AT);
     }
 
     @Test
@@ -125,7 +122,6 @@ class OsUpdateInstallDeliverySpecTest {
                 .restartDeadlineSeconds(RESTART_DEADLINE_SECONDS)
                 .restartCountdownSeconds(RESTART_COUNTDOWN_SECONDS)
                 .startBefore(START_BEFORE)
-                .issuedAt(ISSUED_AT)
                 .build();
 
         // execution
@@ -135,7 +131,6 @@ class OsUpdateInstallDeliverySpecTest {
         assertThat(json.get("restartDeadlineSeconds").asLong()).isEqualTo(RESTART_DEADLINE_SECONDS);
         assertThat(json.get("restartCountdownSeconds").asInt()).isEqualTo(RESTART_COUNTDOWN_SECONDS);
         assertThat(json.get("startBefore").asString()).isEqualTo("2026-12-10T01:00:00Z");
-        assertThat(json.get("issuedAt").asString()).isEqualTo("2026-12-09T22:15:00Z");
     }
 
     @Test

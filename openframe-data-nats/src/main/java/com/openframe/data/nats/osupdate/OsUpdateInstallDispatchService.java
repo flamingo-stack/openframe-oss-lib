@@ -285,7 +285,6 @@ public class OsUpdateInstallDispatchService {
                 .restartDeadlineSeconds(restartDeadlineSeconds)
                 .restartCountdownSeconds(restartCountdownSeconds)
                 .startBefore(command.getStartBefore())
-                .issuedAt(command.getCreatedAt())
                 .build();
     }
 

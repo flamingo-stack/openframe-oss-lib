@@ -34,7 +34,6 @@ public class OsUpdateInstallDeliverySpec implements DeliverySpec<OsUpdateInstall
                 .restartDeadlineSeconds(seed.getRestartDeadlineSeconds())
                 .restartCountdownSeconds(seed.getRestartCountdownSeconds())
                 .startBefore(seed.getStartBefore())
-                .issuedAt(seed.getIssuedAt())
                 .build();
         return DeliveryRequest.<OsUpdateInstallMessage>builder()
                 .type(DeliveryType.OS_UPDATE_INSTALL)

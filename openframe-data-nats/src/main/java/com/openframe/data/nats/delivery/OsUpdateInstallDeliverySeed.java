@@ -20,7 +20,6 @@ public class OsUpdateInstallDeliverySeed implements DeliverySeed {
     private final Integer restartCountdownSeconds;
     // Null = install now.
     private final Instant startBefore;
-    private final Instant issuedAt;
 
     @Override
     public DeliveryType getType() {

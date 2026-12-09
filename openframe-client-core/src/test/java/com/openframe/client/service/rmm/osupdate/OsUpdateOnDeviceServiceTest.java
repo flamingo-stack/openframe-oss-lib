@@ -1194,7 +1194,7 @@ class OsUpdateOnDeviceServiceTest {
         OsUpdateOnDevice notInstalled = waitingRow(IDENTIFIER, OsUpdateOnDeviceStatus.NOT_INSTALLED);
         stubStoredUpdate(notInstalled);
         OsUpdateInstallResultMessage notStarted =
-                installResult(OsUpdateInstallResultMessage.Outcome.NOT_STARTED, "CLOCK_SKEW");
+                installResult(OsUpdateInstallResultMessage.Outcome.NOT_STARTED, "DEVICE_CLOCK_WRONG");
 
         // execution
         service.applyInstallResult(MACHINE_ID, notStarted, RESULT_RECEIVED_AT);

@@ -137,7 +137,6 @@ class OsUpdateInstallDispatchServiceTest {
 
         // verifications
         assertThat(osUpdateInstallDispatch.getDeviceCount()).isEqualTo(2);
-        Instant issuedAt = osUpdateInstallDispatch.getCreatedAt();
         verify(osUpdateInstallRequestDeviceRepository).saveAll(osUpdateInstallRequestDevicesCaptor.capture());
         assertThat(osUpdateInstallRequestDevicesCaptor.getValue())
                 .extracting(OsUpdateInstallRequestDevice::getMachineId, OsUpdateInstallRequestDevice::getStartBefore)
@@ -146,11 +145,10 @@ class OsUpdateInstallDispatchServiceTest {
         assertThat(osUpdateInstallDeliverySeedsCaptor.getValue())
                 .extracting(OsUpdateInstallDeliverySeed::getMachineId, OsUpdateInstallDeliverySeed::getIdentifiers,
                         OsUpdateInstallDeliverySeed::getRestartDeadlineSeconds,
-                        OsUpdateInstallDeliverySeed::getStartBefore, OsUpdateInstallDeliverySeed::getIssuedAt)
+                        OsUpdateInstallDeliverySeed::getStartBefore)
                 .containsExactly(
-                        tuple(MACHINE_ID, List.of(IDENTIFIER_A), RESTART_DEADLINE_SECONDS, START_BEFORE, issuedAt),
-                        tuple(OTHER_MACHINE_ID, List.of(IDENTIFIER_B), RESTART_DEADLINE_SECONDS, OTHER_START_BEFORE,
-                                issuedAt));
+                        tuple(MACHINE_ID, List.of(IDENTIFIER_A), RESTART_DEADLINE_SECONDS, START_BEFORE),
+                        tuple(OTHER_MACHINE_ID, List.of(IDENTIFIER_B), RESTART_DEADLINE_SECONDS, OTHER_START_BEFORE));
     }
 
     @Test

@@ -20,7 +20,7 @@ public class OsUpdateInstallResultMessage {
     private Outcome outcome;
 
     // With FAILED: the device's code, null = it gave none. With NOT_STARTED: WINDOW_PASSED, ANSWER_TIMEOUT or
-    // CLOCK_SKEW.
+    // DEVICE_CLOCK_WRONG.
     private String errorCode;
 
     public enum Outcome {

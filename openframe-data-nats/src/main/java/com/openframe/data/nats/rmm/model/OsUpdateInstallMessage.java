@@ -33,6 +33,4 @@ public class OsUpdateInstallMessage implements DeliveryPayload {
     // The last moment the device may start a batch of installs, checked before each: past it, every update not
     // started is answered NOT_STARTED. Null = install now.
     private Instant startBefore;
-    // When the command was made: a device whose clock is behind it by more than an hour installs nothing.
-    private Instant issuedAt;
 }
