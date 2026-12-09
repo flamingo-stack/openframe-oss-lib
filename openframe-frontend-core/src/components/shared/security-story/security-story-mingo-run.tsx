@@ -54,20 +54,10 @@ export interface SecurityStoryMingoRunProps {
   className?: string;
 }
 
-/** The stage's window height, whatever step it is on (the story page's window grows with its steps instead). */
+/** The window's one height, whatever step it is on and on every page (its skeleton too): the layout never moves. */
 const RUN_FRAME_CLASS = 'h-[360px]';
 
-function MingoRunBody({
-  slug,
-  script,
-  step,
-  anchor,
-}: {
-  slug: string;
-  script: SecurityStoryScript;
-  step: number;
-  anchor: 'top' | 'bottom';
-}) {
+function MingoRunBody({ slug, script, step }: { slug: string; script: SecurityStoryScript; step: number }) {
   return (
     <>
       <div className="flex shrink-0 items-center gap-[var(--spacing-system-sf)] border-b border-ods-border px-4 py-3">
@@ -75,13 +65,12 @@ function MingoRunBody({
         <span className="text-ods-text-primary text-h4">Mingo</span>
         <span className="truncate text-ods-text-secondary text-code">{securityStoryMingoCommand(slug)}</span>
       </div>
-      {/* In the stage's fixed window the newest step sits at the bottom and earlier ones fade out at the top, as Mingo's
-          own feed does in a short window; on the story page the window grows with the steps, newest last. */}
+      {/* One fixed window everywhere: the newest step at the bottom, earlier ones fade out at the top (Mingo's own feed). */}
       <IncidentFeed
         items={feedItems(script, step)}
         statusLabels={STATUS_LABELS}
         emptyLabel="Reading the story"
-        anchor={anchor}
+        anchor="bottom"
       />
     </>
   );
@@ -108,8 +97,8 @@ function SelfPlayingRun({
   });
   return (
     <div ref={ref} {...live.holdProps} className={className}>
-      <AppWindowFrame agent={MINGO} title="Mingo">
-        <MingoRunBody slug={slug} script={script} step={live.step} anchor="top" />
+      <AppWindowFrame agent={MINGO} title="Mingo" className={RUN_FRAME_CLASS}>
+        <MingoRunBody slug={slug} script={script} step={live.step} />
       </AppWindowFrame>
     </div>
   );
@@ -137,7 +126,7 @@ export function SecurityStoryMingoRun({
   if (step === undefined) return <SelfPlayingRun slug={slug} script={script} className={className} />;
   return (
     <AppWindowFrame agent={MINGO} title="Mingo" className={cn(RUN_FRAME_CLASS, className)}>
-      <MingoRunBody slug={slug} script={script} step={step} anchor="bottom" />
+      <MingoRunBody slug={slug} script={script} step={step} />
     </AppWindowFrame>
   );
 }

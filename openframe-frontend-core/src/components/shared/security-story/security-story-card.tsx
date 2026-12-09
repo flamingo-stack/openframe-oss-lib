@@ -39,8 +39,18 @@ const LOADING_META = {
   linkCount: 0,
 } as const;
 
-/** The card's body: the meta row, the title and the fix, in one column. */
-const BODY_CLASS = 'flex min-w-0 flex-col gap-[var(--spacing-system-sf)] p-[var(--spacing-system-mf)]';
+/**
+ * The card's body: the meta row, the title, the fix, and the sources row pinned to the foot (`mt-auto`), so cards of a
+ * row (a carousel, the home's stage) end on one line whatever their titles' length.
+ */
+const BODY_CLASS = 'flex h-full min-w-0 flex-col gap-[var(--spacing-system-sf)]';
+/** The card's sizes: one layout, two paddings (a list's card, and the home stage's large one). */
+const SIZE_BODY_CLASS: Record<SecurityStoryCardSize, string> = {
+  default: 'p-[var(--spacing-system-mf)]',
+  large: 'p-[var(--spacing-system-lf)] gap-[var(--spacing-system-mf)]',
+};
+export type SecurityStoryCardSize = 'default' | 'large';
+const SOURCES_ROW_CLASS = 'mt-auto pt-[var(--spacing-system-xsf)]';
 /** The title: the section heading's size, across the card, always whole (a headline is never cut). */
 const TITLE_CLASS = 'text-pretty text-ods-text-primary text-h2';
 const TITLE_LINES = { phone: 4, md: 2, lg: 2 } as const;
@@ -63,6 +73,8 @@ export interface SecurityStoryCardProps {
   basePath?: string;
   /** The card sits inside another frame (the recap email): no frame of its own at any width. */
   nested?: boolean;
+  /** `large`: the home stage's card, the same layout with more room. */
+  size?: SecurityStoryCardSize;
   className?: string;
 }
 
@@ -71,32 +83,38 @@ export function SecurityStoryCard({
   loading,
   basePath = '/stories',
   nested = false,
+  size = 'default',
   className,
 }: SecurityStoryCardProps) {
   const frame = cn(nested && NESTED_FRAME_CLASS, className);
-  if (useLoadingScope() || loading || !story) return <SecurityStoryCardSkeleton nested={nested} className={frame} />;
-  return <LoadedSecurityStoryCard story={story} basePath={basePath} nested={nested} className={frame} />;
+  if (useLoadingScope() || loading || !story)
+    return <SecurityStoryCardSkeleton nested={nested} size={size} className={frame} />;
+  return <LoadedSecurityStoryCard story={story} basePath={basePath} nested={nested} size={size} className={frame} />;
 }
 
 function LoadedSecurityStoryCard({
   story,
   basePath,
   nested,
+  size,
   className,
 }: {
   story: SecurityStorySummary;
   basePath: string;
   nested: boolean;
+  size: SecurityStoryCardSize;
   className?: string;
 }) {
   const link = useContentCardLink({ type: SECURITY_STORY_DOCUMENT_TYPE, slug: story.slug, basePath, url: story.url });
   return (
     <Link {...link} className={cn(CONTENT_CARD_FRAME_CLASS, 'block', FOCUS_RING_CLASS, className)}>
-      <article className={cn(BODY_CLASS, nested && NESTED_BODY_CLASS)}>
+      <article className={cn(BODY_CLASS, SIZE_BODY_CLASS[size], nested && NESTED_BODY_CLASS)}>
         <SecurityStoryMetaRow story={story} compact />
         <h3 className={TITLE_CLASS}>{story.title}</h3>
         {story.fixLine && <p className={FIX_CLASS}>{story.fixLine}</p>}
-        <SourcesRow story={story} />
+        <div className={SOURCES_ROW_CLASS}>
+          <SourcesRow story={story} />
+        </div>
       </article>
     </Link>
   );
@@ -136,14 +154,24 @@ function SourcesRow({
 }
 
 /** The card while its story is read: the same frame, rows and line boxes. */
-function SecurityStoryCardSkeleton({ nested, className }: { nested: boolean; className?: string }) {
+function SecurityStoryCardSkeleton({
+  nested,
+  size,
+  className,
+}: {
+  nested: boolean;
+  size: SecurityStoryCardSize;
+  className?: string;
+}) {
   return (
     <div className={cn(CONTENT_CARD_SKELETON_FRAME_CLASS, 'block', className)} aria-hidden="true">
-      <div className={cn(BODY_CLASS, nested && NESTED_BODY_CLASS)}>
+      <div className={cn(BODY_CLASS, SIZE_BODY_CLASS[size], nested && NESTED_BODY_CLASS)}>
         <SecurityStoryMetaRow story={LOADING_META} loading compact />
         <TextLinesByBreakpointSkeleton type="h2" lines={TITLE_LINES} />
         <TextLinesByBreakpointSkeleton type="h4" lines={FIX_LINES} />
-        <SourcesRow loading />
+        <div className={SOURCES_ROW_CLASS}>
+          <SourcesRow loading />
+        </div>
       </div>
     </div>
   );

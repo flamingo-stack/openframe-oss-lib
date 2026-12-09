@@ -53,52 +53,32 @@ describe('SecurityStoryDetailPage', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(STORY.title);
     expect(screen.getByText(/Install Microsoft's July 2025 SharePoint update/)).toBeInTheDocument();
     const headings = screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent);
-    expect(headings).toEqual([
-      'Does this affect you?',
+    expect(headings.slice(0, 6)).toEqual([
+      'Who this affects.',
       'What happened.',
       'What it could cost a company like yours.',
       'What to do.',
       'Or let Mingo do it.',
-      'Details.',
+      'What people are saying.',
     ]);
-    const folded = ['Messages ready to send', 'Related software', 'What people are saying'];
-    for (const name of folded) expect(screen.getByRole('button', { name })).toBeInTheDocument();
-    // The action rail: before an answer the steps by email lead, and Mingo waits as the outline action.
+    // No accordion: nothing on the page is folded.
+    expect(screen.queryByRole('button', { name: 'Related software' })).not.toBeInTheDocument();
+    // The action rail: the steps by email and Mingo, equal secondaries.
     const rail = within(screen.getByRole('complementary', { name: 'What to do now' }));
     expect(rail.getByRole('button', { name: 'Fix with OpenFrame Mingo' })).toBeInTheDocument();
     expect(rail.getByRole('link', { name: 'Email these steps to my IT person' })).toBeInTheDocument();
-    // The provider message's {link} is the story's own address.
-    fireEvent.click(screen.getByRole('button', { name: 'Messages ready to send' }));
-    expect(screen.getByText(`A problem was reported: ${STORY.url}. Can you check?`)).toBeInTheDocument();
   });
 
-  it('folds the steps and messages for a "not affected" answer, and shows them again on request', () => {
+  it('says who is and is not affected up front, and never folds the steps', () => {
     render(<SecurityStoryDetailPage initialData={STORY} {...HOST} />);
-    fireEvent.click(screen.getByRole('radio', { name: 'No' }));
-    expect(screen.getByText('You are not affected. Nothing to do.')).toBeInTheDocument();
-    expect(screen.queryByText('Take the server off the internet')).not.toBeInTheDocument();
-    expect(screen.queryByText(`A problem was reported: ${STORY.url}. Can you check?`)).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Show them anyway' }));
+    expect(screen.getByText('Affected')).toBeInTheDocument();
+    expect(screen.getByText(STORY.whoAffected as string)).toBeInTheDocument();
+    expect(screen.getByText('Not affected')).toBeInTheDocument();
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
     expect(screen.getByText('Take the server off the internet')).toBeInTheDocument();
-  });
-
-  it('opens with the check: the title, then "Does this affect you?" before what happened', () => {
-    render(<SecurityStoryDetailPage initialData={STORY} {...HOST} />);
-    const check = screen.getByRole('heading', { name: 'Does this affect you?' });
-    const happened = screen.getByRole('heading', { name: 'What happened.' });
-    expect(check.compareDocumentPosition(happened) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // Who is affected explains the verdict: shown once the reader answers. The breadcrumb names the software.
-    expect(screen.queryByText('Affects')).not.toBeInTheDocument();
     expect(
       within(screen.getByRole('navigation', { name: 'breadcrumb' })).getByText('SharePoint Server'),
     ).toBeInTheDocument();
-  });
-
-  it('explains the verdict with who is or is not affected, after an answer', () => {
-    render(<SecurityStoryDetailPage initialData={STORY} {...HOST} />);
-    fireEvent.click(screen.getByRole('radio', { name: 'No' }));
-    expect(screen.getByText('Not affected')).toBeInTheDocument();
-    expect(screen.queryByText('Affects')).not.toBeInTheDocument();
   });
 
   it('picks the money figure from the reader revenue band', () => {

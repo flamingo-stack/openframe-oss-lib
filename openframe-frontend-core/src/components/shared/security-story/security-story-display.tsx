@@ -223,7 +223,7 @@ export function SecurityStoryFigureTile({
       {loading || !figure ? (
         <>
           <TextLineSkeleton type="h2" className="w-1/2" />
-          <TextLineSkeleton type="h6" lines={2} className="w-full" />
+          <TextLineSkeleton type="h4" lines={2} className="w-full" />
         </>
       ) : (
         <>
@@ -239,7 +239,8 @@ export function SecurityStoryFigureTile({
           >
             {figure.value}
           </b>
-          <span className={SECURITY_STORY_SECONDARY_CLASS}>{figure.label}</span>
+          {/* What the figure counts, at reading size: the sentence that makes the number mean something. */}
+          <span className="text-ods-text-secondary text-h4">{figure.label}</span>
           {/* The study sits at the tile's foot, so tiles of one row end on one line whatever their labels' length. */}
           <span className={cn(size === 'tile' && 'mt-auto pt-[var(--spacing-system-xxs)]')}>
             <SecurityStoryStudyLink figure={figure} />

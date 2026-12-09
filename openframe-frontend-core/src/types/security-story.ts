@@ -328,35 +328,6 @@ export function securityStoryFixLink(slug: string, source: string): string {
   return `openframe-console://mingo/script?name=${encodeURIComponent(securityStoryMingoCommand(slug))}&source=${encodeURIComponent(source)}`;
 }
 
-/** The verdict the answers give, or null while a visible question is unanswered. */
-export function securityStoryVerdict(
-  story: Pick<SecurityStory, 'questions' | 'verdicts'>,
-  answers: Partial<Record<string, SecurityStoryAnswer>>,
-): SecurityStoryVerdict | null {
-  const visible = visibleSecurityStoryQuestions(story.questions, answers);
-  if (visible.some(q => !answers[q.id])) return null;
-  for (const verdict of story.verdicts) {
-    const holds = Object.entries(verdict.when).every(([id, accepted]) => {
-      const answer = answers[id];
-      return !!answer && !!accepted && accepted.includes(answer);
-    });
-    if (holds) return verdict;
-  }
-  return null;
-}
-
-/** The questions shown for the answers so far (a question with `showIf` waits for its condition). */
-export function visibleSecurityStoryQuestions(
-  questions: SecurityStoryQuestion[],
-  answers: Partial<Record<string, SecurityStoryAnswer>>,
-): SecurityStoryQuestion[] {
-  return questions.filter(q => {
-    if (!q.showIf) return true;
-    const answer = answers[q.showIf.questionId];
-    return !!answer && q.showIf.answers.includes(answer);
-  });
-}
-
 /**
  * Stories a list page shows when the host states no `itemsPerPage`: the public API's own page size. Here, in the
  * server-safe types module, because a server page reads it too: exported from a client module, a server component

@@ -4,6 +4,7 @@ export {
   SecurityStoryCard,
   SecurityStoryCardList,
   type SecurityStoryCardProps,
+  type SecurityStoryCardSize,
   type SecurityStoryCardListProps,
 } from './security-story-card';
 export { SecurityStoriesView, type SecurityStoriesViewProps } from './security-stories-view';
@@ -42,3 +43,8 @@ export {
   MINGO_RUN_STEP_MS,
   type SecurityStoryMingoRunProps,
 } from './security-story-mingo-run';
+export {
+  SecurityStoryEvidenceStrip,
+  type SecurityStoryEvidenceStripItem,
+  type SecurityStoryEvidenceStripProps,
+} from './security-story-evidence-strip';

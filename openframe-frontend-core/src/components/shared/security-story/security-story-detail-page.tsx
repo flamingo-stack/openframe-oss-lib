@@ -20,7 +20,7 @@
  * While the story is read the page draws itself in a loading scope: every part is its own skeleton.
  */
 
-import { type ReactNode, type RefObject, Fragment, useEffect, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, Fragment, useRef } from 'react';
 import Link from '../../../embed-shims/next-link';
 import { useContentMdUp } from '../../../hooks/ui/use-content-breakpoint';
 import { useSelfFetch } from '../../../hooks/use-self-fetch';
@@ -29,18 +29,14 @@ import {
   EMAIL_STEPS_LABEL,
   QUIET_LINK_CLASS,
   SECURITY_STORY_KIND_LABELS,
-  securityStoryVerdict,
+  securityStoryMingoCommand,
   type SecurityStory,
-  type SecurityStoryAnswer,
   SECURITY_STORY_FIX_LABEL,
 } from '../../../types/security-story';
-import { securityStoryMingoCommand } from '../../../types/security-story';
 import { cn } from '../../../utils/cn';
-import { ContentCardFrame } from '../../chat/entity-cards/content-card-frame';
+import { CONTENT_CARD_FRAME_CLASS, ContentCardFrame } from '../../chat/entity-cards/content-card-frame';
 import { EmptyState } from '../../empty-state';
-import { FaqAccordion } from '../../faq-accordion';
 import { ArticleDetailLayout } from '../../layout/article-detail-layout';
-import { SectionHeading } from '../../layout/page-heading';
 import { LoadingFallback } from '../../loading/loading-fallback';
 import {
   InteractiveSkeleton,
@@ -55,20 +51,16 @@ import { useLoadingScope } from '../../ui/loading-scope';
 import { StickyActionBar, useBetweenAnchors } from '../../ui/sticky-action-bar';
 import { FixWithMingoButton, FixWithMingoNote } from './fix-with-mingo-button';
 import { SECURITY_STORY_SECONDARY_CLASS, SecurityStoryMetaRow, storyDate } from './security-story-display';
+import { SecurityStoryEvidenceStrip } from './security-story-evidence-strip';
 import { stepsMailto } from './security-story-links';
 import { SecurityStoryMingoRun } from './security-story-mingo-run';
 import {
-  evidenceAnchorId,
-  scrollToEvidence,
-  StoryEvidence,
   StoryHelps,
   StoryHistory,
   StoryImpact,
   StoryItDetails,
-  StoryMessages,
   StoryPart,
   StoryParagraph,
-  StoryQuestions,
   StorySoftware,
   StorySteps,
 } from './security-story-sections';
@@ -78,16 +70,15 @@ const DEFAULT_ENDPOINT = '/api/stories';
 const TITLE_LINES = { phone: 4, md: 3, lg: 2 } as const;
 /** The highlights the page's loading state draws: every story carries three. */
 const STORY_HIGHLIGHTS_SKELETON_COUNT = 3;
-/** The folded parts, by id: the highlights' refs open `sources`. */
-const DETAILS = {
-  full: 'full',
-  messages: 'messages',
-  software: 'software',
-  sources: 'sources',
-  it: 'it',
-  history: 'history',
-} as const;
-type DetailId = (typeof DETAILS)[keyof typeof DETAILS];
+/** Where a highlight's `[n]` refs lead: the story's sources strip. */
+const STORY_SOURCES_ID = 'story-sources';
+
+/** Who it affects, beside who it does not: two cells from the content's md step. */
+const AFFECTS_GRID_CLASS = 'grid grid-cols-1 gap-[var(--spacing-system-sf)] content-md:grid-cols-2';
+const AFFECTS_CELL_CLASS = cn(
+  CONTENT_CARD_FRAME_CLASS,
+  'flex flex-col gap-[var(--spacing-system-xsf)] p-[var(--spacing-system-mf)]',
+);
 
 /**
  * The story the page draws while it is read: every field empty, so each part draws its own skeleton.
@@ -231,67 +222,14 @@ function StoryBody({
   relatedContent?: ReactNode;
 }) {
   const loading = useLoadingScope();
-  const [answers, setAnswers] = useState<Partial<Record<string, SecurityStoryAnswer>>>({});
-  const [showAnyway, setShowAnyway] = useState(false);
-  const [openDetails, setOpenDetails] = useState<DetailId[]>([]);
-  const verdict = loading ? null : securityStoryVerdict(story, answers);
-  const notAffected = !!verdict?.notAffected;
-  const stage: ReaderStage = verdict === null ? 'unanswered' : notAffected ? 'not-affected' : 'affected';
-  const folded = notAffected && !showAnyway;
-  const answer = (questionId: string, value: SecurityStoryAnswer) =>
-    setAnswers(prev => ({ ...prev, [questionId]: value }));
-  const revealSources = () =>
-    setOpenDetails(prev => (prev.includes(DETAILS.sources) ? prev : [...prev, DETAILS.sources]));
-
   const checked = storyDate(story.checkedAt);
-  // The phone's bottom bar: between the meta row and the fix card, hidden while the question is on screen.
+  // The phone's bottom bar: between the meta row and the fix card.
   const metaRef = useRef<HTMLDivElement>(null);
-  const checkRef = useRef<HTMLDivElement>(null);
   const railRef = useRef<HTMLDivElement>(null);
-  const barVisible = usePhoneBarVisible({ story, stage, metaRef, checkRef, railRef });
+  const barVisible = usePhoneBarVisible({ metaRef, railRef });
   const backHref = (backButton ? backButton.href : undefined) ?? '/stories';
   const backLabel = (backButton ? backButton.label : undefined) ?? 'Latest';
-
-  const details: { id: DetailId; title: string; show: boolean; body: ReactNode }[] = [
-    {
-      id: DETAILS.full,
-      title: 'The full story',
-      show: !!story.whatHappened && story.highlights.length > 0,
-      body: <StoryParagraph text={story.whatHappened} />,
-    },
-    {
-      id: DETAILS.messages,
-      title: 'Messages ready to send',
-      show: story.messages.length > 0 && !folded,
-      body: <StoryMessages story={story} />,
-    },
-    {
-      id: DETAILS.software,
-      title: 'Related software',
-      show: story.software.length > 0 || story.helps.length > 0,
-      body: (
-        <div className="flex flex-col gap-[var(--spacing-system-l)]">
-          {story.software.length > 0 && (
-            <StorySoftware software={story.software} marginReportHref={host.marginReportHref} />
-          )}
-          {story.helps.length > 0 && <StoryHelps helps={story.helps} />}
-        </div>
-      ),
-    },
-    { id: DETAILS.sources, title: 'What people are saying', show: true, body: <StoryEvidence story={story} /> },
-    {
-      id: DETAILS.it,
-      title: 'Details for your IT person',
-      show: story.itDetails.length > 0 || story.cveIds.length > 0,
-      body: <StoryItDetails story={story} />,
-    },
-    {
-      id: DETAILS.history,
-      title: 'How this story was made',
-      show: !!story.checkedBy || story.changes.length > 0,
-      body: <StoryHistory story={story} />,
-    },
-  ];
+  const sources = story.evidence.map(item => ({ item }));
 
   return (
     <article className={'flex w-full flex-col gap-[var(--spacing-system-xl)]'}>
@@ -347,16 +285,14 @@ function StoryBody({
         )}
       </header>
 
-      <div ref={checkRef}>
-        <StoryPart title="Does this affect you?">
-          <StoryQuestions story={story} answers={answers} onAnswer={answer} verdict={verdict} />
-        </StoryPart>
-      </div>
+      {/* Who it touches, said plainly and always shown (no self-check: readers scan, and steps are never folded). */}
+      <StoryPart title="Who this affects">
+        <StoryAffects story={story} />
+      </StoryPart>
 
       <StoryPart title="What happened">
         <div className="flex flex-col gap-[var(--spacing-system-mf)]">
-          <StoryHighlights story={story} onReveal={revealSources} />
-          {/* The bullets say it; the full paragraph is in Details. A story with no bullets shows the paragraph here. */}
+          <StoryHighlights story={story} />
           {(loading || story.highlights.length === 0) && <StoryParagraph text={story.whatHappened} lines={4} />}
         </div>
       </StoryPart>
@@ -366,22 +302,11 @@ function StoryBody({
       </StoryPart>
 
       <StoryPart id="story-steps" title="What to do">
-        <div>
-          {folded ? (
-            <p className="flex flex-wrap items-center gap-[var(--spacing-system-xsf)] text-ods-text-secondary text-h4">
-              You told us you are not affected, so these steps are folded.
-              <Button size="small" variant="outline" onClick={() => setShowAnyway(true)}>
-                Show them anyway
-              </Button>
-            </p>
-          ) : (
-            <StorySteps steps={story.steps} />
-          )}
-        </div>
+        <StorySteps steps={story.steps} />
       </StoryPart>
 
       {/* Mingo running the same fix, step by step: the shared scripted run, playing while it is on screen. */}
-      {(loading || (story.script && !folded)) && (
+      {(loading || story.script) && (
         <StoryPart title="Or let Mingo do it">
           <SecurityStoryMingoRun slug={story.slug} script={story.script} loading={loading} />
           {story.script && (
@@ -398,32 +323,41 @@ function StoryBody({
         <ActionRail story={story} host={host} />
       </div>
 
-      {!loading && (
-        <section
-          aria-labelledby="story-details"
-          className="flex flex-col gap-[var(--spacing-system-sf)]"
-          data-loading-optional
-        >
-          <div id="story-details">
-            <SectionHeading title="Details" />
-          </div>
-          {/* THE shared FAQ accordion: one accordion on every page. */}
-          <FaqAccordion
-            items={details
-              .filter(d => d.show)
-              .map(d => ({
-                id: d.id,
-                question: d.title,
-                answer: d.body,
-                anchorId: d.id === DETAILS.sources ? 'story-sources' : `story-detail-${d.id}`,
-              }))}
-            openIds={openDetails}
-            onOpenIdsChange={ids => setOpenDetails(ids as DetailId[])}
-          />
-        </section>
+      {/* The posts and reports it rests on: THE sources strip (a home's too). A highlight's [n] scrolls here. */}
+      {(loading || sources.length > 0) && (
+        <StoryPart title="What people are saying">
+          <SecurityStoryEvidenceStrip id={STORY_SOURCES_ID} items={sources} loading={loading} />
+        </StoryPart>
       )}
 
-      {!loading && <PhoneActionBar story={story} host={host} stage={stage} visible={barVisible} />}
+      {!loading && (story.software.length > 0 || story.helps.length > 0) && (
+        <StoryPart title="Software in this story">
+          <div className="flex flex-col gap-[var(--spacing-system-l)]" data-loading-optional>
+            {story.software.length > 0 && (
+              <StorySoftware software={story.software} marginReportHref={host.marginReportHref} />
+            )}
+            {story.helps.length > 0 && <StoryHelps helps={story.helps} />}
+          </div>
+        </StoryPart>
+      )}
+
+      {!loading && (story.itDetails.length > 0 || story.cveIds.length > 0) && (
+        <StoryPart title="For your IT person">
+          <div data-loading-optional>
+            <StoryItDetails story={story} />
+          </div>
+        </StoryPart>
+      )}
+
+      {!loading && (!!story.checkedBy || story.changes.length > 0) && (
+        <StoryPart title="How this story was made">
+          <div data-loading-optional>
+            <StoryHistory story={story} />
+          </div>
+        </StoryPart>
+      )}
+
+      {!loading && <PhoneActionBar story={story} visible={barVisible} />}
 
       {/* Keyed for the same reason as the release page's slot (a server-built slot crossing the RSC boundary). */}
       <Fragment key="related-content">{relatedContent}</Fragment>
@@ -446,12 +380,6 @@ function StorySubject({ story }: { story: Pick<SecurityStory, 'software' | 'soft
   }
   return <>{software?.name ?? story.softwareNames[0] ?? SECURITY_STORY_KIND_LABELS[story.kind]}</>;
 }
-
-/**
- * Where the reader is: before they answer the check, after an answer that says the story touches them (Yes or Not
- * sure), or after one that says it does not. The phone bar's one action follows it.
- */
-type ReaderStage = 'unanswered' | 'affected' | 'not-affected';
 
 /**
  * The fix card after "What to do": the fix in one sentence and its two actions, a pair of equal secondaries (the
@@ -509,85 +437,79 @@ function EmailStepsButton({ story, className }: { story: SecurityStory; classNam
   );
 }
 
-/** Whether an element is on screen (any part of it in the viewport). */
-function useOnScreen(ref: RefObject<Element | null>): boolean {
-  const [onScreen, setOnScreen] = useState(false);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || typeof IntersectionObserver === 'undefined') return undefined;
-    const observer = new IntersectionObserver(([entry]) => setOnScreen(!!entry?.isIntersecting));
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [ref]);
-  return onScreen;
-}
-
 /** The site header's height: the meta row counts as passed once it is under it. */
 const SITE_HEADER_PX = 72;
 
 /**
  * Whether the phone's bottom bar shows: past the meta row and before the fix card (the action is never shown twice,
- * and the bar never covers the article's end), never while the "Does this affect you?" check is on screen (the reader
- * answers the question first), and only when the stage has an action.
+ * and the bar never covers the article's end).
  */
 function usePhoneBarVisible({
-  story,
-  stage,
   metaRef,
-  checkRef,
   railRef,
 }: {
-  story: SecurityStory;
-  stage: ReaderStage;
   metaRef: RefObject<HTMLDivElement | null>;
-  checkRef: RefObject<HTMLDivElement | null>;
   railRef: RefObject<HTMLDivElement | null>;
 }): boolean {
   // Between the meta row and the fix card: once the card is reached the bar is gone for good, so it never covers the
   // article's end.
   const beforeRail = useBetweenAnchors({ after: metaRef, before: railRef, topOffset: SITE_HEADER_PX });
-  const checkOnScreen = useOnScreen(checkRef);
   const contentMdUp = useContentMdUp();
-  const hasAction = stage === 'unanswered' || (stage === 'affected' && !!story.script);
-  return contentMdUp === false && hasAction && beforeRail && !checkOnScreen;
+  return contentMdUp === false && beforeRail;
 }
 
-/**
- * The phone's bottom bar: the stage's ONE action (before an answer the steps by email, after Yes or Not sure Fix with
- * OpenFrame Mingo, after No nothing), a secondary like every story action.
- */
-function PhoneActionBar({
-  story,
-  host,
-  stage,
-  visible,
-}: {
-  story: SecurityStory;
-  host: HostFacts;
-  stage: ReaderStage;
-  visible: boolean;
-}) {
-  if (stage === 'not-affected' || (stage === 'affected' && !story.script)) return null;
+/** The phone's bottom bar: the steps by email, a secondary like every story action. */
+function PhoneActionBar({ story, visible }: { story: SecurityStory; visible: boolean }) {
   return (
     // Hidden, it is also invisible: parked under the fold, it would still be drawn in a full-page capture.
     <StickyActionBar visible={visible} className={cn('content-md:hidden', !visible && 'invisible')}>
-      {stage === 'unanswered' ? (
-        <EmailStepsButton story={story} />
-      ) : (
-        <FixWithMingoButton
-          story={story}
-          priceLine={host.priceLine}
-          downloadUrl={host.downloadUrl}
-          sourceTag={host.sourceTag}
-          fullWidth
-        />
-      )}
+      <EmailStepsButton story={story} />
     </StickyActionBar>
   );
 }
 
-/** The highlights, each with numbered refs that open the sources and scroll to the one it rests on. */
-function StoryHighlights({ story, onReveal }: { story: Pick<SecurityStory, 'highlights'>; onReveal: () => void }) {
+/**
+ * Who this affects and who it does not, in plain words and always shown, with how to find out. A self-check was tried
+ * and removed (decided 2026-12-09): readers scan, an answer that appears only after a click misses most of them, and
+ * the fix steps are never folded behind one.
+ */
+function StoryAffects({
+  story,
+}: {
+  story: Pick<SecurityStory, 'whoAffected' | 'notAffected' | 'forYou' | 'questions'>;
+}) {
+  if (useLoadingScope()) {
+    return (
+      <div className={AFFECTS_GRID_CLASS}>
+        {[0, 1].map(i => (
+          <div key={i} className={AFFECTS_CELL_CLASS}>
+            <TextLineSkeleton type="h5" className="w-24" />
+            <TextLineSkeleton type="h4" lines={2} className="w-full" />
+          </div>
+        ))}
+      </div>
+    );
+  }
+  const howToFind = story.questions.find(q => q.howToFind)?.howToFind ?? null;
+  return (
+    <div className="flex flex-col gap-[var(--spacing-system-sf)]">
+      <div className={AFFECTS_GRID_CLASS}>
+        <div className={AFFECTS_CELL_CLASS}>
+          <span className="text-ods-text-secondary text-h5">Affected</span>
+          <p className="text-ods-text-primary text-h4">{story.whoAffected ?? story.forYou}</p>
+        </div>
+        <div className={AFFECTS_CELL_CLASS}>
+          <span className="text-ods-text-secondary text-h5">Not affected</span>
+          <p className="text-ods-text-primary text-h4">{story.notAffected || 'The sources do not say.'}</p>
+        </div>
+      </div>
+      {howToFind && <p className={SECURITY_STORY_SECONDARY_CLASS}>How to find out: {howToFind}</p>}
+    </div>
+  );
+}
+
+/** The highlights, each with numbered refs that lead to the sources strip. */
+function StoryHighlights({ story }: { story: Pick<SecurityStory, 'highlights'> }) {
   if (useLoadingScope()) {
     return (
       <ul className="flex flex-col gap-[var(--spacing-system-xxs)] pl-[var(--spacing-system-mf)]">
@@ -608,8 +530,7 @@ function StoryHighlights({ story, onReveal }: { story: Pick<SecurityStory, 'high
           {h.refs.map(n => (
             <Link
               key={n}
-              href={`#${evidenceAnchorId(n)}`}
-              onClick={e => scrollToEvidence(e, n, onReveal)}
+              href={`#${STORY_SOURCES_ID}`}
               className={cn('ml-[var(--spacing-system-xxs)]', QUIET_LINK_CLASS)}
               aria-label={`Source ${n}`}
             >

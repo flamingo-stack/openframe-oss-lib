@@ -2,9 +2,10 @@
 
 /**
  * `<SecurityStoryEvidenceCard>`: one post or official entry behind a security story, the content card every list of
- * them draws (the story page's "What people are saying", a homepage's posts). The author's picture (`avatarUrl`: the X
- * author's avatar, else the publisher's site icon), name, role, handle and date, the X mark for a post; the text with
- * its links clickable and shortened to their host and path; and, given `story`, the story it is behind as a link.
+ * them draws (the story page's "What people are saying", a homepage's posts). Calm by design: the author's picture
+ * (`avatarUrl`: the X author's avatar, else the publisher's site icon), name, and one quiet line (its role and date),
+ * the X mark for a post; the text with its links clickable and shortened; and, given `story`, the story it is behind
+ * on one line.
  * The head opens the post where it was published. `loading` (or a loading scope) draws the same box.
  */
 
@@ -26,7 +27,6 @@ import { XLogoIcon } from '../../icons-v2-generated/brand-logos/x-logo-icon';
 import { TextLineSkeleton } from '../../loading/unified-skeleton';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { SquareAvatar } from '../../ui/square-avatar';
-import { Tag } from '../../ui/tag';
 import { SECURITY_STORY_SECONDARY_CLASS, storyDate } from './security-story-display';
 
 const FRAME_CLASS = 'flex h-full flex-col gap-[var(--spacing-system-sf)] p-[var(--spacing-system-mf)]';
@@ -118,7 +118,6 @@ export function SecurityStoryEvidenceCard({
           <TextLineSkeleton type="h6" lines={textLines ?? SKELETON_TEXT_LINES} className="w-full" />
           {story && (
             <div className={STORY_CLASS}>
-              <TextLineSkeleton type="h6" className="w-16" />
               <TextLineSkeleton type="h6" className="w-4/5" />
             </div>
           )}
@@ -127,7 +126,8 @@ export function SecurityStoryEvidenceCard({
     );
   }
   const who = item.authorName ?? item.publisher ?? evidenceHost(item.url);
-  const meta = [item.authorHandle ? `@${item.authorHandle}` : null, storyDate(item.publishedAt)]
+  // One quiet line under the name: what kind of voice it is and when (the handle is on X, a tap away).
+  const meta = [item.role ? SECURITY_STORY_POST_ROLE_LABELS[item.role] : null, storyDate(item.publishedAt)]
     .filter(Boolean)
     .join(' · ');
   const clamp: CSSProperties | undefined = textLines ? { WebkitLineClamp: textLines } : undefined;
@@ -146,10 +146,7 @@ export function SecurityStoryEvidenceCard({
             padded={item.kind !== 'post'}
           />
           <span className="flex min-w-0 flex-1 flex-col">
-            <span className="flex min-w-0 items-center gap-[var(--spacing-system-xsf)]">
-              <b className="truncate text-ods-text-primary text-h6">{who}</b>
-              {item.role && <Tag size="compact" variant="outline" label={SECURITY_STORY_POST_ROLE_LABELS[item.role]} />}
-            </span>
+            <b className="truncate text-ods-text-primary text-h6">{who}</b>
             {meta && <span className={MUTED_CLASS}>{meta}</span>}
           </span>
           <span
@@ -173,10 +170,7 @@ export function SecurityStoryEvidenceCard({
         )}
         {story && (
           <Link href={story.url} className={cn(STORY_CLASS, 'group/story')}>
-            <span className={SECURITY_STORY_SECONDARY_CLASS}>From the story</span>
-            <span className="line-clamp-2 text-ods-text-primary text-h6 group-hover/story:underline">
-              {story.title}
-            </span>
+            <span className="truncate text-ods-text-secondary text-h6 group-hover/story:underline">{story.title}</span>
           </Link>
         )}
       </div>
