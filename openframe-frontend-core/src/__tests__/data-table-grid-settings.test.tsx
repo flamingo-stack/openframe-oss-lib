@@ -554,8 +554,17 @@ describe('columns hidden by default (`meta.defaultHidden`) and Reset to default'
     expect(screen.getByText('Kyiv')).toBeInTheDocument();
   });
 
-  it('offers Reset to default only once the layout differs from the design', () => {
+  it('has no Reset to default unless the table offers it', () => {
     render(<Grid settings={{ storageKey: STORAGE_KEY }} columns={DEFAULT_HIDDEN} />);
+    openMenu();
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Owner' }));
+    expect(screen.queryByRole('menuitem', { name: 'Reset to default' })).not.toBeInTheDocument();
+    // Nor the separator above it: the menu keeps only the one between its shown and hidden columns.
+    expect(within(screen.getByRole('menu')).getAllByRole('separator')).toHaveLength(1);
+  });
+
+  it('offers Reset to default only once the layout differs from the design', () => {
+    render(<Grid settings={{ storageKey: STORAGE_KEY, resetToDefault: true }} columns={DEFAULT_HIDDEN} />);
     openMenu();
     expect(resetRow()).toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Owner' }));
@@ -563,7 +572,9 @@ describe('columns hidden by default (`meta.defaultHidden`) and Reset to default'
   });
 
   it('resets order, widths and visibility to the design and removes the kept layout', () => {
-    const { container } = render(<Grid settings={{ storageKey: STORAGE_KEY }} columns={DEFAULT_HIDDEN} />);
+    const { container } = render(
+      <Grid settings={{ storageKey: STORAGE_KEY, resetToDefault: true }} columns={DEFAULT_HIDDEN} />,
+    );
     // Widen Owner, show City, move Owner after City, hide nothing else.
     fireEvent.keyDown(screen.getByRole('separator', { name: 'Resize Owner column' }), { key: 'ArrowRight' });
     openMenu();
@@ -620,7 +631,7 @@ describe('columns hidden by default (`meta.defaultHidden`) and Reset to default'
           <output aria-label="Applied filters">
             {columnFilters.map(filter => `${filter.id}=${String(filter.value)}`).join(' ')}
           </output>
-          <DataTable table={table} layout="grid" settings={{}}>
+          <DataTable table={table} layout="grid" settings={{ resetToDefault: true }}>
             <DataTable.Header />
             <DataTable.Body<Item> />
           </DataTable>

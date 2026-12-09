@@ -198,7 +198,8 @@ declare module '@tanstack/react-table' {
     /**
      * GRID layout: the column starts hidden. Until the viewer changes the table's layout it is not drawn, and the
      * settings menu lists it unticked, to be shown from there; the viewer's choice is then kept with the layout. The
-     * menu's "Reset to default" hides it again. A column with `enableHiding: false` ignores it. Cards ignore it.
+     * menu's "Reset to default" (`settings.resetToDefault`) hides it again. A column with `enableHiding: false` ignores
+     * it. Cards ignore it.
      */
     defaultHidden?: boolean;
     /**

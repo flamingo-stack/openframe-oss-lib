@@ -72,10 +72,11 @@ const keepOpen = (event: Event) => event.preventDefault();
 /**
  * The settings menu (the design's `table/settings-menu`): auto-refresh when the page offers it, then the columns the
  * table shows, in order, then the hidden columns (the ones the viewer hid, and the ones hidden by default,
- * `meta.defaultHidden`, not shown yet), then "Reset to default". A row switches its column on or off (hiding a column
- * also resets its filter); a shown column moves by its dragger, or with Alt + Arrow Up / Down. A data column with
- * `enableHiding: false` is listed and moves, but its row does not hide it. Reset drops the kept layout: order, widths
- * and visibility go back to the design. Selection and action columns are not listed: they are always there.
+ * `meta.defaultHidden`, not shown yet), then "Reset to default" when the table offers it (`settings.resetToDefault`).
+ * A row switches its column on or off (hiding a column also resets its filter); a shown column moves by its dragger,
+ * or with Alt + Arrow Up / Down. A data column with `enableHiding: false` is listed and moves, but its row does not
+ * hide it. Reset drops the kept layout: order, widths and visibility go back to the design. Selection and action
+ * columns are not listed: they are always there.
  */
 function GridSettingsMenu() {
   const table = useDataTableContext();
@@ -276,16 +277,20 @@ function GridSettingsMenu() {
           <span className={LABEL_CLASS}>{labels.get(id)}</span>
         </DropdownMenuPrimitive.CheckboxItem>
       ))}
-      <MenuSeparator />
-      <DropdownMenuPrimitive.Item
-        data-settings-reset
-        className={ACTION_ROW_CLASS}
-        // Nothing kept, nothing changed: the table is already as designed.
-        disabled={prefs === EMPTY_GRID_PREFS}
-        onSelect={reset}
-      >
-        <span className={LABEL_CLASS}>Reset to default</span>
-      </DropdownMenuPrimitive.Item>
+      {settings?.resetToDefault && (
+        <>
+          <MenuSeparator />
+          <DropdownMenuPrimitive.Item
+            data-settings-reset
+            className={ACTION_ROW_CLASS}
+            // Nothing kept, nothing changed: the table is already as designed.
+            disabled={prefs === EMPTY_GRID_PREFS}
+            onSelect={reset}
+          >
+            <span className={LABEL_CLASS}>Reset to default</span>
+          </DropdownMenuPrimitive.Item>
+        </>
+      )}
     </div>
   );
 }

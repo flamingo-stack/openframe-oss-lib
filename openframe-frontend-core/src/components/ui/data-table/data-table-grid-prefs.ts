@@ -41,6 +41,11 @@ export interface DataTableSettings {
    * the menu has no such item.
    */
   autoRefresh?: { enabled: boolean; onChange: (enabled: boolean) => void };
+  /**
+   * The menu's "Reset to default" row, below the columns: it removes the kept layout, so order, widths and visibility
+   * are the design's again. Without this the menu has no such row.
+   */
+  resetToDefault?: boolean;
 }
 
 export interface GridPrefsStore {
