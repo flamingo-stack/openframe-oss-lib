@@ -26,6 +26,7 @@ class FakeKmsSigningClient implements KmsSigningClient {
     final List<String> signedWith = new CopyOnWriteArrayList<>();
     volatile boolean failCreate;
     volatile boolean failSign;
+    volatile boolean failDisable;
 
     @Override
     public String createVersion(String keyName) {
@@ -62,6 +63,9 @@ class FakeKmsSigningClient implements KmsSigningClient {
 
     @Override
     public void disableVersion(String versionName) {
+        if (failDisable) {
+            throw new IllegalStateException("KMS unavailable");
+        }
         disabled.add(versionName);
     }
 

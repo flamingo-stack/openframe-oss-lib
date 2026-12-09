@@ -430,6 +430,22 @@ class TenantSigningKeysIT {
         assertThat(kms.disabled).isEmpty();
     }
 
+    @Test
+    void aVersionThatCouldNotBeDisabledIsDisabledOnTheNextVersion() {
+        TenantKey revoked = storedKms("acme", "v-revoked", false, null);
+        kms.failDisable = true;
+
+        kmsOn().signingKey("acme");
+
+        assertThat(mongo.findById(revoked.getId(), TenantKey.class).getKmsDisabledAt()).isNull();
+        kms.failDisable = false;
+        mongo.updateMulti(new Query(where("tenantId").is("acme").and("active").is(true)),
+                new Update().set("active", false), TenantKey.class);
+        kmsOn().signingKey("acme");
+        assertThat(kms.disabled).contains("v-revoked");
+        assertThat(mongo.findById(revoked.getId(), TenantKey.class).getKmsDisabledAt()).isEqualTo(T0);
+    }
+
     // --- criteria 4, 5, 12 end to end: a token signed before the cutover verifies until the old key's grace ends
 
     @Test
