@@ -94,7 +94,7 @@ export function FixWithMingoDialog({
         )}
         <div className="flex flex-wrap gap-[var(--spacing-system-xsf)]">
           {desktop && script ? (
-            <Button href={securityStoryFixLink(script.name, sourceTag)} onClick={onOpenApp}>
+            <Button href={securityStoryFixLink(story.slug, sourceTag)} onClick={onOpenApp}>
               Open OpenFrame
             </Button>
           ) : (

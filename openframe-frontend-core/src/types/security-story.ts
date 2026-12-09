@@ -233,7 +233,7 @@ export interface SecurityStoryEvidence {
 
 /** Fix with OpenFrame Mingo: the story's prompt and the steps it asks Mingo to take. */
 export interface SecurityStoryScript {
-  /** The `/name` in Mingo and the MCP prompt name. */
+  /** The play's title. Never a command: a story's command is `/opensec <slug>` (`securityStoryMingoCommand`). */
   name: string;
   prompt: string;
   asksFor: string;
@@ -313,11 +313,19 @@ export interface SecurityStoryListResponse {
 }
 
 /**
- * Fix with OpenFrame Mingo opens the desktop app with this link; it carries only the prompt name and the source tag the
- * HOST names (the site the reader came from).
+ * THE Mingo command of a story: `/opensec <slug>` (design doc #104, 8.1). One command for every story, the story named by
+ * its slug; the play stays on the story's row, and its own name is never a command.
  */
-export function securityStoryFixLink(scriptName: string, source: string): string {
-  return `openframe-console://mingo/script?name=${encodeURIComponent(scriptName)}&source=${encodeURIComponent(source)}`;
+export function securityStoryMingoCommand(slug: string): string {
+  return `/opensec ${slug}`;
+}
+
+/**
+ * Fix with OpenFrame Mingo opens the desktop app with this link; it carries the story's command
+ * (`securityStoryMingoCommand`) and the source tag the HOST names (the site the reader came from).
+ */
+export function securityStoryFixLink(slug: string, source: string): string {
+  return `openframe-console://mingo/script?name=${encodeURIComponent(securityStoryMingoCommand(slug))}&source=${encodeURIComponent(source)}`;
 }
 
 /** The verdict the answers give, or null while a visible question is unanswered. */

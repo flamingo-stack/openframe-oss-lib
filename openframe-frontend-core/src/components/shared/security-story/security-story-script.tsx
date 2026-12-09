@@ -1,8 +1,7 @@
 'use client';
 
 /**
- * A story's Mingo prompt as the page, a home and the Fix dialog show it: what it asks for (its name with `showName`, for
- * the technical details only), and its steps, each led by the lib's step number (`StepNumber`, the marker of every
+ * A story's Mingo prompt as the page, a home and the Fix dialog show it: what it asks for and its steps, each led by the lib's step number (`StepNumber`, the marker of every
  * numbered step). A step that waits for the reader's OK says so in a plain note with a lock, never a box that reads
  * as a button.
  */
@@ -12,23 +11,10 @@ import { Lock } from 'lucide-react';
 import type { SecurityStoryScript } from '../../../types/security-story';
 import { StepNumber } from '../../ui/numbered-step';
 
-export function SecurityStoryScriptSteps({
-  script,
-  showName = false,
-}: {
-  script: SecurityStoryScript;
-  showName?: boolean;
-}) {
+export function SecurityStoryScriptSteps({ script }: { script: SecurityStoryScript }) {
   return (
     <div className="flex flex-col gap-[var(--spacing-system-sf)]">
-      <p className="text-ods-text-secondary text-h6">
-        {showName && (
-          <>
-            Mingo prompt <b className="text-ods-text-primary">/{script.name}</b> ·{' '}
-          </>
-        )}
-        {script.asksFor}
-      </p>
+      <p className="text-ods-text-secondary text-h6">{script.asksFor}</p>
       <ol className="flex flex-col gap-[var(--spacing-system-sf)]">
         {script.steps.map((step, i) => (
           <li key={`${i}-${step.text}`} className="flex items-start gap-[var(--spacing-system-xsf)]">

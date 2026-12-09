@@ -34,6 +34,7 @@ import {
   type SecurityStoryAnswer,
   SECURITY_STORY_FIX_LABEL,
 } from '../../../types/security-story';
+import { securityStoryMingoCommand } from '../../../types/security-story';
 import { cn } from '../../../utils/cn';
 import { ContentCardFrame } from '../../chat/entity-cards/content-card-frame';
 import { EmptyState } from '../../empty-state';
@@ -382,11 +383,11 @@ function StoryBody({
       {/* Mingo running the same fix, step by step: the shared scripted run, playing while it is on screen. */}
       {(loading || (story.script && !folded)) && (
         <StoryPart title="Or let Mingo do it">
-          <SecurityStoryMingoRun script={story.script} loading={loading} />
+          <SecurityStoryMingoRun slug={story.slug} script={story.script} loading={loading} />
           {story.script && (
             <p className={SECURITY_STORY_SECONDARY_CLASS}>
-              Nothing changes until you approve the steps that wait for your OK. The same prompt runs as /
-              {story.script.name} in Mingo{host.mcpLine ? `, ${host.mcpLine}` : ''}.
+              Nothing changes until you approve the steps that wait for your OK. The same prompt runs as{' '}
+              {securityStoryMingoCommand(story.slug)} in Mingo{host.mcpLine ? `, ${host.mcpLine}` : ''}.
             </p>
           )}
         </StoryPart>
