@@ -1365,6 +1365,7 @@ async fn launch_package_adopt(agent: &mut Agent) -> async_nats::Subscriber {
             client_update: agent.tool_run_manager.client_update_pending(),
             agent_restart: Latch::default().view(),
             windows_restart: crate::services::agent_work::WindowsRestart::default(),
+            uninstall: crate::utils::latch::Latch::default().view(),
         },
         InProgress::default(),
         BrewLock::default(),

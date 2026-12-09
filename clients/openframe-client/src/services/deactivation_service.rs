@@ -146,14 +146,15 @@ impl DeactivationService {
     /// Spawn the supervisor that executes deactivation decisions off the detection path: stop /
     /// restart the managed tools and launch the detached self-uninstall. Call once, after the
     /// tool run manager exists. No-op if already started.
-    /// `agent_restart` is set before the self-uninstall, so no Windows update install starts under
-    /// it, and cleared again if the uninstaller cannot be launched. `launch_uninstall` is
+    /// `uninstall_wanted` is set before the self-uninstall, so no Windows update install starts
+    /// under it, and cleared again if the uninstaller cannot be launched; it is the agent's
+    /// own, apart from an agent restart's. `launch_uninstall` is
     /// `platform::uninstall::spawn_detached_uninstall` outside tests.
     pub fn start(
         &self,
         tool_run_manager: ToolRunManager,
         os_update_installs: WindowsInstallsView,
-        agent_restart: Latch,
+        uninstall_wanted: Latch,
         launch_uninstall: fn(&Path) -> anyhow::Result<()>,
     ) {
         let Some(mut commands) = self.commands_rx.lock().ok().and_then(|mut g| g.take()) else {
@@ -173,7 +174,7 @@ impl DeactivationService {
                         }
                     }
                     DeactivationCommand::Uninstall => {
-                        agent_restart.set();
+                        uninstall_wanted.set();
                         if os_update_installs.is_active() {
                             info!(target: "deactivation", "self-uninstall waits for the Windows update install to finish");
                             while os_update_installs.is_active() {
@@ -181,7 +182,7 @@ impl DeactivationService {
                             }
                         }
                         if !Self::launch_self_uninstall(launch_uninstall).await {
-                            agent_restart.clear();
+                            uninstall_wanted.clear();
                         }
                     }
                 }

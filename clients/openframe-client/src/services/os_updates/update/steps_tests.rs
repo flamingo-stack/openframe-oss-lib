@@ -1,4 +1,5 @@
 use std::cell::Cell;
+use std::time::{Duration, Instant};
 
 use super::super::fake::{error, id, offered, succeeded, with, FakeSession, World, LCU, NET, SSU};
 use super::super::Exclusion;
@@ -8,8 +9,8 @@ use crate::utils::in_progress::InProgress;
 struct Run {
     session: FakeSession,
     installs: InProgress,
-    gate_reads: InProgress,
     refuse_after: Option<usize>,
+    deadline: Instant,
 }
 
 impl Run {
@@ -17,8 +18,8 @@ impl Run {
         Self {
             session: FakeSession(std::sync::Arc::new(std::sync::Mutex::new(world))),
             installs: InProgress::default(),
-            gate_reads: InProgress::default(),
             refuse_after: None,
+            deadline: Instant::now() + Duration::from_secs(60 * 60),
         }
     }
 
@@ -35,9 +36,7 @@ impl Run {
         };
         let ids: Vec<UpdateId> = ids.iter().map(|text| id(text)).collect();
         let mut session = self.session.clone();
-        let report = install(&mut session, &ids, accept_eula, &begin, &|| {
-            self.gate_reads.begin()
-        });
+        let report = install(&mut session, &ids, accept_eula, &begin, self.deadline);
         assert!(
             !self.installs.view().is_active(),
             "the install mark outlived the step"
@@ -620,7 +619,7 @@ fn windows_busy_on_the_second_batch_keeps_the_first_and_leaves_the_rest() {
         &[id(LCU), id(SSU)],
         false,
         &begin,
-        &|| run.gate_reads.begin(),
+        run.deadline,
     )
     .unwrap();
 
@@ -650,7 +649,7 @@ fn windows_wanting_a_restart_before_the_second_batch_keeps_the_first() {
         &[id(LCU), id(SSU)],
         false,
         &begin,
-        &|| run.gate_reads.begin(),
+        run.deadline,
     )
     .unwrap();
 
@@ -744,29 +743,34 @@ fn a_licence_accepted_before_the_agent_restart_is_asked_installs_nothing() {
 }
 
 #[test]
-fn the_gate_is_read_first_and_marked_while_it_is_read() {
+fn the_gate_is_read_first() {
     let run = Run::new(world(vec![offered(LCU)]));
-    run.world().gate_mark = Some(run.gate_reads.view());
-    let reads = std::cell::Cell::new(0);
-    let read_gate = || {
-        assert!(
-            run.world().searches.is_empty(),
-            "the gate comes before any search"
-        );
-        reads.set(reads.get() + 1);
-        run.gate_reads.begin()
-    };
 
-    install(
-        &mut run.session.clone(),
-        &[id(LCU)],
-        false,
-        &|| Some(run.installs.begin()),
-        &read_gate,
-    )
-    .unwrap();
+    run.install(&[LCU], false).unwrap();
 
-    assert_eq!(reads.get(), 1);
-    assert_eq!(run.world().gate_read_marked, [true]);
-    assert!(!run.gate_reads.view().is_active());
+    assert_eq!(run.world().gate_reads, [0], "no search before the gate");
+}
+
+#[test]
+fn no_batch_starts_once_the_install_limit_passed() {
+    let mut run = Run::new(world(vec![
+        offered(LCU),
+        with(offered(SSU), |f| f.update.requires_exclusive_install = true),
+    ]));
+    run.deadline = Instant::now() + Duration::from_millis(50);
+    let (release, hold) = std::sync::mpsc::channel();
+    run.world().install_hold = Some(hold);
+    let releases = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(200));
+        release.send(()).unwrap();
+    });
+
+    let outcomes = run.outcomes(&[LCU, SSU]);
+
+    releases.join().unwrap();
+    assert_eq!(
+        outcomes,
+        vec![skipped(Skip::NotAttempted), InstallOutcome::Installed]
+    );
+    assert_eq!(run.world().installs.len(), 1);
 }

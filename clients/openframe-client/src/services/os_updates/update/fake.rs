@@ -9,7 +9,6 @@ use crate::platform::os_updates::windows::{
     ReadError, Reading, RebootPending, RestartAnswer, RestartFailure, Source, UpdateId,
     UpdateSession, WindowsUpdate,
 };
-use crate::utils::in_progress::InProgressView;
 
 pub(super) const LCU: &str = "11111111-2222-3333-4444-555555555555:200";
 pub(super) const SSU: &str = "22222222-2222-3333-4444-555555555555:7";
@@ -80,9 +79,8 @@ pub(super) struct World {
     pub(super) accepted: Vec<UpdateId>,
     /// The install call waits for this before Windows answers.
     pub(super) install_hold: Option<Receiver<()>>,
-    /// The gate-read mark; each gate read records whether it was held.
-    pub(super) gate_mark: Option<InProgressView>,
-    pub(super) gate_read_marked: Vec<bool>,
+    /// How many searches came before each gate read.
+    pub(super) gate_reads: Vec<usize>,
 }
 
 impl Default for World {
@@ -109,8 +107,7 @@ impl Default for World {
             installs: Vec::new(),
             accepted: Vec::new(),
             install_hold: None,
-            gate_mark: None,
-            gate_read_marked: Vec::new(),
+            gate_reads: Vec::new(),
         }
     }
 }
@@ -140,11 +137,8 @@ impl FakeSession {
 impl UpdateSession for FakeSession {
     fn gate(&mut self) -> Gate {
         let mut world = self.world();
-        let marked = world
-            .gate_mark
-            .as_ref()
-            .is_some_and(InProgressView::is_active);
-        world.gate_read_marked.push(marked);
+        let searches = world.searches.len();
+        world.gate_reads.push(searches);
         world.gate.clone()
     }
 

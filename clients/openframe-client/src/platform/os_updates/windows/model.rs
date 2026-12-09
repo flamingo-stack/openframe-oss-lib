@@ -569,7 +569,7 @@ pub struct DefenderFacts {
     /// The last time Defender got definitions; absent until its first update.
     pub signatures_updated_at: Option<DateTime<Utc>>,
     /// When the definitions in use were published: what Defender counts their age from.
-    pub signatures_applied_at: Option<DateTime<Utc>>,
+    pub signatures_published_at: Option<DateTime<Utc>>,
     pub passive_mode: Option<u32>,
     pub service_start: Option<u32>,
     /// 1 when Defender's real-time protection is off: another antivirus took over, or someone

@@ -215,7 +215,7 @@ pub struct Client {
     package_manager_report_run_manager: PackageManagerReportRunManager,
     os_updates_report_run_manager: Option<OsUpdatesReportRunManager>,
     os_update_activity: OsUpdateActivity,
-    agent_restart: Latch,
+    uninstall_wanted: Latch,
     hostname_report_publisher: HostnameReportPublisher,
     os_info_report_publisher: OsInfoReportPublisher,
     machine_timezone_run_manager: MachineTimezoneRunManager,
@@ -417,6 +417,7 @@ impl Client {
         let tool_ops = ToolOps::default();
         let package_upgrades = InProgress::default();
         let agent_restart = Latch::default();
+        let uninstall_wanted = Latch::default();
         let os_update_activity = OsUpdateActivity::default();
         let windows_restart = WindowsRestart::default();
 
@@ -599,6 +600,7 @@ impl Client {
                 client_update: tool_run_manager.client_update_pending(),
                 agent_restart: agent_restart.view(),
                 windows_restart: windows_restart.clone(),
+                uninstall: uninstall_wanted.view(),
             },
             package_upgrades.clone(),
             brew_lock.clone(),
@@ -632,6 +634,7 @@ impl Client {
                     client_update: tool_run_manager.client_update_pending(),
                     agent_restart: agent_restart.view(),
                     windows_restart: windows_restart.clone(),
+                    uninstall: uninstall_wanted.view(),
                 },
                 package_upgrades.clone(),
                 tool_run_manager.clone(),
@@ -708,13 +711,10 @@ impl Client {
                 package_auto_update_enabled,
             ));
         let os_updates_report_run_manager = os_update_report_enabled.then(|| {
-            OsUpdatesReportRunManager::new(
-                OsUpdatesReportPublisher::new(
-                    nats_message_publisher.clone(),
-                    config_service.clone(),
-                ),
-                os_update_activity.gate_reads.view(),
-            )
+            OsUpdatesReportRunManager::new(OsUpdatesReportPublisher::new(
+                nats_message_publisher.clone(),
+                config_service.clone(),
+            ))
         });
 
         let mut script_bootstrap_execution_listener =
@@ -798,7 +798,7 @@ impl Client {
             package_manager_report_run_manager,
             os_updates_report_run_manager,
             os_update_activity,
-            agent_restart,
+            uninstall_wanted,
             hostname_report_publisher,
             os_info_report_publisher,
             machine_timezone_run_manager,
@@ -826,7 +826,7 @@ impl Client {
         self.deactivation_service.start(
             self.tool_run_manager.clone(),
             self.os_update_activity.installs.view(),
-            self.agent_restart.clone(),
+            self.uninstall_wanted.clone(),
             crate::platform::uninstall::spawn_detached_uninstall,
         );
 

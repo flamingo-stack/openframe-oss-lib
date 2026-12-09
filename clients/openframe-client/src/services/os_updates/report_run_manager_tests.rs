@@ -73,7 +73,6 @@ async fn the_first_read_waits_for_its_delay() {
     let running = tokio::spawn(run(
         publisher,
         source,
-        InProgress::default().view(),
         untouched_defender,
         Arc::new(Notify::new()),
         ReportTiming {
@@ -96,7 +95,6 @@ async fn a_report_that_is_not_delivered_is_read_again_after_the_retry_delay() {
     let running = tokio::spawn(run(
         publisher,
         source,
-        InProgress::default().view(),
         untouched_defender,
         Arc::new(Notify::new()),
         ReportTiming {
@@ -124,7 +122,6 @@ async fn a_reader_that_panics_is_tried_again() {
     let running = tokio::spawn(run(
         publisher,
         source,
-        InProgress::default().view(),
         untouched_defender,
         Arc::new(Notify::new()),
         ReportTiming {
@@ -150,7 +147,6 @@ async fn an_os_without_a_reader_ends_the_run() {
         run(
             publisher,
             || None,
-            InProgress::default().view(),
             untouched_defender,
             Arc::new(Notify::new()),
             ReportTiming {
@@ -207,7 +203,6 @@ async fn a_delivered_report_is_repeated_after_the_interval() {
     let running = tokio::spawn(run(
         backend.publisher.clone(),
         source,
-        InProgress::default().view(),
         untouched_defender,
         Arc::new(Notify::new()),
         ReportTiming {
@@ -236,7 +231,6 @@ async fn a_report_is_delivered_once_the_backend_has_its_stream() {
     let running = tokio::spawn(run(
         backend.publisher.clone(),
         source,
-        InProgress::default().view(),
         untouched_defender,
         Arc::new(Notify::new()),
         ReportTiming {
@@ -258,33 +252,6 @@ async fn a_report_is_delivered_once_the_backend_has_its_stream() {
     })
     .await
     .expect("the report is delivered");
-    running.abort();
-}
-
-#[tokio::test]
-async fn nothing_is_read_while_the_updater_talks_to_windows_update_and_reading_resumes_after_it() {
-    let (_dir, publisher) = disconnected().await;
-    let (source, mut reads) = recorded(|_| readable());
-    let steps = InProgress::default();
-    let step = steps.begin();
-
-    let running = tokio::spawn(run(
-        publisher,
-        source,
-        steps.view(),
-        untouched_defender,
-        Arc::new(Notify::new()),
-        ReportTiming {
-            first: Duration::ZERO,
-            interval: NEVER,
-            retry: SOON,
-            read_limit: BOUND,
-        },
-    ));
-
-    assert!(timeout(QUIET, reads.recv()).await.is_err());
-    drop(step);
-    next(&mut reads).await;
     running.abort();
 }
 
@@ -329,7 +296,6 @@ async fn an_unreadable_device_is_read_again_after_the_retry_delay() {
     let running = tokio::spawn(run(
         backend.publisher.clone(),
         source,
-        InProgress::default().view(),
         untouched_defender,
         Arc::new(Notify::new()),
         ReportTiming {
@@ -376,7 +342,6 @@ async fn a_backend_that_never_takes_the_report_is_not_hammered() {
     let running = tokio::spawn(run(
         publisher,
         source,
-        InProgress::default().view(),
         untouched_defender,
         Arc::new(Notify::new()),
         ReportTiming {
@@ -411,7 +376,6 @@ async fn a_device_closed_for_a_lasting_reason_waits_the_interval() {
     let running = tokio::spawn(run(
         backend.publisher.clone(),
         source,
-        InProgress::default().view(),
         untouched_defender,
         Arc::new(Notify::new()),
         ReportTiming {
@@ -436,7 +400,6 @@ async fn stale_defender_definitions_are_refreshed_and_a_failed_refresh_keeps_the
     let running = tokio::spawn(run(
         publisher,
         || Some((stale(), Manageability::Manageable)),
-        InProgress::default().view(),
         move || {
             let _ = refreshed.send(());
             async { Err(anyhow!("no network")) }
@@ -475,7 +438,6 @@ async fn scan_now_reads_and_publishes_at_once_and_a_wake_during_a_read_reads_onc
     let running = tokio::spawn(run(
         publisher,
         source,
-        InProgress::default().view(),
         untouched_defender,
         wake.clone(),
         ReportTiming {

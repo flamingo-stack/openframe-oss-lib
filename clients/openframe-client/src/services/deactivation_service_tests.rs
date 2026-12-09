@@ -186,17 +186,17 @@ async fn the_self_uninstall_stops_new_installs_waits_for_the_running_one_then_la
     let dm = directories(&dir);
     let service = DeactivationService::new(&dm);
     let installs = WindowsInstalls::default();
-    let agent_restart = Latch::default();
+    let uninstall_wanted = Latch::default();
     let install = installs.begin(Duration::MAX);
     service.start(
         tool_run_manager(&dm),
         installs.view(),
-        agent_restart.clone(),
+        uninstall_wanted.clone(),
         launched,
     );
 
     service.request_uninstall().await;
-    let latch = agent_restart.clone();
+    let latch = uninstall_wanted.clone();
     crate::test_support::wait_until(move || latch.is_set()).await;
     tokio::time::sleep(Duration::from_secs(60)).await;
     assert_eq!(
@@ -210,7 +210,7 @@ async fn the_self_uninstall_stops_new_installs_waits_for_the_running_one_then_la
     tokio::time::sleep(Duration::from_secs(60)).await;
     assert_eq!(LAUNCHES.load(Ordering::SeqCst), 1);
     assert!(
-        agent_restart.is_set(),
+        uninstall_wanted.is_set(),
         "nothing may start under the uninstall"
     );
 }
@@ -220,11 +220,11 @@ async fn a_self_uninstall_that_cannot_launch_lets_updates_go_on() {
     let dir = tempfile::tempdir().unwrap();
     let dm = directories(&dir);
     let service = DeactivationService::new(&dm);
-    let agent_restart = Latch::default();
+    let uninstall_wanted = Latch::default();
     service.start(
         tool_run_manager(&dm),
         WindowsInstalls::default().view(),
-        agent_restart.clone(),
+        uninstall_wanted.clone(),
         cannot_launch,
     );
 
@@ -232,5 +232,5 @@ async fn a_self_uninstall_that_cannot_launch_lets_updates_go_on() {
     tokio::time::sleep(Duration::from_secs(10 * 60)).await;
 
     assert_eq!(FAILED_LAUNCHES.load(Ordering::SeqCst), 3);
-    assert!(!agent_restart.is_set());
+    assert!(!uninstall_wanted.is_set());
 }

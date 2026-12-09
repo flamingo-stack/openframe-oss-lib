@@ -189,6 +189,7 @@ impl Fixture {
                 client_update: ClientUpdatePendingFlag::default().view(),
                 agent_restart: agent_restart.view(),
                 windows_restart: crate::services::agent_work::WindowsRestart::default(),
+                uninstall: crate::utils::latch::Latch::default().view(),
             },
             package_upgrades,
         };

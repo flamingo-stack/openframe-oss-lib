@@ -52,6 +52,7 @@ async fn main() -> anyhow::Result<()> {
             client_update: client_update.view(),
             agent_restart: Latch::default().view(),
             windows_restart: WindowsRestart::default(),
+            uninstall: Latch::default().view(),
         },
         AgentWork {
             busy_tools: ToolOps::default().busy_tools(),

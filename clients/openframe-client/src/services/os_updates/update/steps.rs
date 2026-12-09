@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::time::Instant;
 
 use tracing::warn;
 
@@ -12,19 +13,16 @@ use crate::platform::os_updates::windows::{
 use crate::utils::in_progress::InProgressGuard;
 
 /// Installs `ids` one batch at a time until each has a result or Windows wants a restart.
-/// `begin` marks the install as running and says whether it may start now; `read_gate` marks
-/// the gate read, which the hourly report would collide with.
+/// `begin` marks the install as running and says whether it may start now. No batch starts
+/// past `deadline`: the caller has been told the limit passed.
 pub(super) fn install(
     session: &mut dyn UpdateSession,
     ids: &[UpdateId],
     accept_eula: bool,
     begin: &dyn Fn() -> Option<InProgressGuard>,
-    read_gate: &dyn Fn() -> InProgressGuard,
+    deadline: Instant,
 ) -> Result<InstallReport, UpdateError> {
-    let gate = {
-        let _reading = read_gate();
-        session.gate()
-    };
+    let gate = session.gate();
     if let Manageability::NotManageable { reasons } = gate.manageability {
         return Err(if reasons == [NotManageableReason::Unreadable] {
             UpdateError::Unreadable
@@ -112,6 +110,10 @@ pub(super) fn install(
         }
         if batch.is_empty() {
             continue;
+        }
+        if Instant::now() >= deadline {
+            warn!("The install limit passed; Windows is asked to install no more");
+            break;
         }
 
         let Some(_installing) = begin() else {
