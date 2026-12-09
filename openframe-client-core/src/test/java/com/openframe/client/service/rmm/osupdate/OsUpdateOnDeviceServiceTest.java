@@ -458,6 +458,24 @@ class OsUpdateOnDeviceServiceTest {
     }
 
     @Test
+    void replaceOsUpdateOnDevices_installingUpdateOfACommandWithAStartBefore_keepsItsStartBeforeAndIsNotWritten() {
+        // setup
+        OsUpdateOnDevice stored = installingRow(null, null);
+        stored.setInstallStartBefore(INSTALLING_SINCE);
+        List<OsUpdateOnDevice> storedOsUpdateOnDevices = List.of(stored);
+        stubStored(storedOsUpdateOnDevices);
+        stubRetained(NO_HISTORY, NO_HISTORY);
+        DeviceOsPendingUpdate pendingUpdate = pending(null);
+        List<DeviceOsPendingUpdate> pendingUpdates = List.of(pendingUpdate);
+
+        // execution
+        service.replaceOsUpdateOnDevices(machine, manageableState, pendingUpdates, NO_HISTORY);
+
+        // verifications
+        verify(osUpdateOnDeviceRepository).saveAll(NOTHING_SAVED);
+    }
+
+    @Test
     void replaceOsUpdateOnDevices_installingUpdateReportedWithTheFailureKnownBeforeTheCommand_staysInstalling() {
         // setup
         OsUpdateOnDevice stored = installingRow(EARLIER_INSTALL, ERROR_CODE);

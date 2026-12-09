@@ -536,6 +536,7 @@ public class OsUpdateOnDeviceService {
         OsUpdateOnDeviceStatus status = stillInstalling ? OsUpdateOnDeviceStatus.INSTALLING : reportedStatus;
         String installRequestId = stillInstalling ? storedOsUpdateOnDevice.getInstallRequestId() : null;
         Instant installingSince = stillInstalling ? storedOsUpdateOnDevice.getInstallingSince() : null;
+        Instant installStartBefore = stillInstalling ? storedOsUpdateOnDevice.getInstallStartBefore() : null;
         Long version = storedOsUpdateOnDevice == null ? null : storedOsUpdateOnDevice.getVersion();
         return OsUpdateOnDevice.builder()
                 .id(id)
@@ -552,6 +553,7 @@ public class OsUpdateOnDeviceService {
                 .lastInstallErrorCode(lastInstallErrorCode)
                 .installRequestId(installRequestId)
                 .installingSince(installingSince)
+                .installStartBefore(installStartBefore)
                 .build();
     }
 
