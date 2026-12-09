@@ -9,6 +9,9 @@ import org.springframework.security.crypto.encrypt.TextEncryptor;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.Base64;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
 
 import static org.springframework.util.StringUtils.hasText;
 
@@ -95,6 +98,48 @@ public class EncryptionService {
         }
         String plainText = decrypt(ciphertext, context);
         return encryptEnvelope(plainText, context);
+    }
+
+    /**
+     * A rewrap run: moves envelope data keys off non-primary versions of the tenants' KMS keys through {@code wrapper},
+     * calling KMS once per data key for the life of the session. Legacy and blank values are left alone.
+     */
+    public RewrapSession rewrapSession(DekWrapper wrapper) {
+        if (envelope == null) {
+            throw new IllegalStateException("Rewrap needs Cloud KMS");
+        }
+        return new RewrapSession(envelope, wrapper);
+    }
+
+    /** One run of the rewrap job; not thread-safe. */
+    public static final class RewrapSession {
+
+        private final EnvelopeCipher envelope;
+        private final DekWrapper wrapper;
+        private final Map<EnvelopeCipher.ReadKeyId, Optional<byte[]>> rewrapped = new HashMap<>();
+
+        private RewrapSession(EnvelopeCipher envelope, DekWrapper wrapper) {
+            this.envelope = envelope;
+            this.wrapper = wrapper;
+        }
+
+        /** The value with its data key under the primary version, or empty when there is nothing to change. */
+        public Optional<String> rewrap(String stored, String tenantId) {
+            if (!hasText(stored) || !stored.startsWith(ENVELOPE_PREFIX)) {
+                return Optional.empty();
+            }
+            byte[] sealed = decode(stored);
+            return envelope.rewrap(sealed, tenantId, wrapper, rewrapped)
+                    .map(bytes -> ENVELOPE_PREFIX + Base64.getEncoder().encodeToString(bytes));
+        }
+
+        private static byte[] decode(String stored) {
+            try {
+                return Base64.getDecoder().decode(stored.substring(ENVELOPE_PREFIX_LENGTH));
+            } catch (IllegalArgumentException e) {
+                throw new EncryptionException(ErrorCode.DECRYPTION_FAILED, "Malformed envelope value", e);
+            }
+        }
     }
 
     private String encryptEnvelope(String plainText, EncryptionContext context) {
