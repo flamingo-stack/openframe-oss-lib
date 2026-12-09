@@ -11,11 +11,11 @@ import static org.apache.commons.lang3.StringUtils.isNumeric;
 
 @Component
 @RequiredArgsConstructor
-public class FleetHostIds {
+public class FleetHostIdResolver {
 
     private final ToolConnectionRepository toolConnectionRepository;
 
-    public long fleetHostId(String machineId) {
+    public long resolve(String machineId) {
         String agentToolId = toolConnectionRepository.findByMachineIdAndToolType(machineId, ToolType.FLEET_MDM)
                 .map(ToolConnection::getAgentToolId)
                 .orElse(null);

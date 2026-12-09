@@ -3,7 +3,7 @@ package com.openframe.data.integration.support;
 import com.openframe.data.config.ClientVersionThreshold;
 import com.openframe.data.repository.device.CustomMachineRepositoryImpl;
 import com.openframe.data.repository.device.MachineRepository;
-import com.openframe.data.repository.device.MdmMachineRepository;
+import com.openframe.data.service.machine.MachineWriter;
 import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.context.annotation.Import;
@@ -27,7 +27,7 @@ import org.springframework.data.mongodb.repository.config.EnableMongoRepositorie
 @Import({
         ClientVersionThreshold.class,
         CustomMachineRepositoryImpl.class,
-        MdmMachineRepository.class
+        MachineWriter.class
 })
 public class MachineIntegrationTestApplication {
 }

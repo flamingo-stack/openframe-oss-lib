@@ -30,7 +30,6 @@ import com.openframe.data.document.rmm.script.ScriptStatus;
 import com.openframe.data.document.rmm.software.DeviceSoftware;
 import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.device.CustomMachineRepositoryImpl;
-import com.openframe.data.repository.device.MdmMachineRepository;
 import com.openframe.data.repository.rmm.CustomScriptScheduleRepositoryImpl;
 import com.openframe.data.repository.rmm.DeviceOnlineDispatchRepository;
 import com.openframe.data.repository.rmm.ScriptScheduleMachineAssignedRepository;
@@ -342,7 +341,7 @@ class ScheduleDeviceMutationIT {
                 osPendingUpdateRepository(),
                 osUpdateHistoryRepository(),
                 osUpdateOnDeviceRepository());
-        DeviceWipeRecorder recorder = new DeviceWipeRecorder(new MdmMachineRepository(mongoTemplate), cleanup);
+        DeviceWipeRecorder recorder = new DeviceWipeRecorder(new MachineWriter(mongoTemplate, absent(), absent()), cleanup);
 
         // execution
         assertThatThrownBy(() -> recorder.recordWiped(TENANT, deviceId, wipedAt)).hasMessage("simulated projection failure");

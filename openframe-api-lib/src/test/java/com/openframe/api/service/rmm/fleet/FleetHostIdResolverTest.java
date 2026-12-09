@@ -17,46 +17,46 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
-class FleetHostIdsTest {
+class FleetHostIdResolverTest {
 
     @Mock private ToolConnectionRepository toolConnectionRepository;
 
     @InjectMocks
-    private FleetHostIds fleetHostIds;
+    private FleetHostIdResolver fleetHostIdResolver;
 
     @Test
-    void fleetHostId_machineWithFleetConnection_returnsItsHostId() {
+    void resolve_machineWithFleetConnection_returnsItsHostId() {
         // setup
         when(toolConnectionRepository.findByMachineIdAndToolType("m-1", ToolType.FLEET_MDM))
                 .thenReturn(Optional.of(connection("m-1", ToolType.FLEET_MDM, "42")));
 
         // execution
-        long hostId = fleetHostIds.fleetHostId("m-1");
+        long hostId = fleetHostIdResolver.resolve("m-1");
 
         // verifications
         assertThat(hostId).isEqualTo(42L);
     }
 
     @Test
-    void fleetHostId_fleetAgentIdThatIsNoHostId_refused() {
+    void resolve_fleetAgentIdThatIsNoHostId_refused() {
         // setup
         when(toolConnectionRepository.findByMachineIdAndToolType("m-1", ToolType.FLEET_MDM))
                 .thenReturn(Optional.of(connection("m-1", ToolType.FLEET_MDM, "4C4C4544-0044-3510-8052-B4C04F4B4E33")));
 
         // execution / verifications
-        assertThatThrownBy(() -> fleetHostIds.fleetHostId("m-1"))
+        assertThatThrownBy(() -> fleetHostIdResolver.resolve("m-1"))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessage("The device is not connected to Fleet");
     }
 
     @Test
-    void fleetHostId_noFleetConnection_refused() {
+    void resolve_noFleetConnection_refused() {
         // setup
         when(toolConnectionRepository.findByMachineIdAndToolType("m-1", ToolType.FLEET_MDM))
                 .thenReturn(Optional.empty());
 
         // execution / verifications
-        assertThatThrownBy(() -> fleetHostIds.fleetHostId("m-1"))
+        assertThatThrownBy(() -> fleetHostIdResolver.resolve("m-1"))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessage("The device is not connected to Fleet");
     }
