@@ -156,32 +156,98 @@ public class OsUpdateOnDeviceService {
     // Returns the number of updates on devices that stopped waiting for the device's answer.
     public int closeUnansweredInstalls() {
         OsUpdateOnDeviceStatus installing = OsUpdateOnDeviceStatus.INSTALLING;
-        Instant oldestWaited = Instant.now().minus(installAnswerTimeout);
+        Instant now = Instant.now();
+        Instant oldestWaited = now.minus(installAnswerTimeout);
         List<OsUpdateOnDevice> page = osUpdateOnDeviceRepository
                 .findByStatusAndInstallingSinceBeforeOrderByIdAsc(installing, oldestWaited, PAGE_LIMIT);
-        int closedCount = closeUnansweredInstallsOfPage(page);
+        int closedCount = closeUnansweredInstallsOfPage(page, now);
         while (page.size() == PAGE_SIZE) {
             String afterId = page.getLast().getId();
             page = osUpdateOnDeviceRepository.findByStatusAndInstallingSinceBeforeAndIdGreaterThanOrderByIdAsc(
                     installing, oldestWaited, afterId, PAGE_LIMIT);
-            closedCount += closeUnansweredInstallsOfPage(page);
+            closedCount += closeUnansweredInstallsOfPage(page, now);
         }
         return closedCount;
     }
 
-    // osUpdateInstallResultMessage: with an identifier and an outcome.
+    // osUpdateInstallResultMessage: with a requestId, an identifier and an outcome.
     // WARNING: the device's next OS report rebuilds the row from Windows' own state and stays the source of truth:
-    // the result only makes the outcome visible at once. It is applied whatever the row's status and
-    // installRequestId are: the cron may not have marked the row INSTALLING yet. The moment of the outcome is the
-    // backend's on purpose: the cron's guard compares it with the delivery's finishedAt.
+    // the result only makes the outcome visible at once. It is applied whatever the row's status, and also to a row
+    // with no installRequestId: the cron may not have marked the row INSTALLING yet. A row INSTALLING by another
+    // command keeps it: the answer of an older command must not overwrite a newer one. The moment of the outcome is
+    // the backend's on purpose: the cron's guard compares it with the delivery's finishedAt.
     public void applyInstallResult(String machineId, OsUpdateInstallResultMessage osUpdateInstallResultMessage,
                                    Instant receivedAt) {
+        OsUpdateInstallResultMessage.Outcome outcome = osUpdateInstallResultMessage.getOutcome();
+        if (outcome == OsUpdateInstallResultMessage.Outcome.NOT_STARTED) {
+            closeNotStarted(machineId, osUpdateInstallResultMessage);
+            return;
+        }
+        String requestId = osUpdateInstallResultMessage.getRequestId();
         String identifier = osUpdateInstallResultMessage.getIdentifier();
-        Optional<OsUpdateOnDevice> storedOsUpdateOnDevice =
-                osUpdateOnDeviceRepository.findByMachineIdAndIdentifier(machineId, identifier);
+        Optional<OsUpdateOnDevice> storedOsUpdateOnDevice = osUpdateOnDeviceRepository
+                .findByMachineIdAndIdentifier(machineId, identifier)
+                .filter(osUpdateOnDevice -> isOfCommand(osUpdateOnDevice, requestId));
         storedOsUpdateOnDevice.ifPresentOrElse(
                 osUpdateOnDevice -> saveInstallResult(osUpdateOnDevice, osUpdateInstallResultMessage, receivedAt),
-                () -> log.debug("OS update install result: no row machineId={} identifier={}", machineId, identifier));
+                () -> log.debug("OS update install result: no row of the command requestId={} machineId={} "
+                        + "identifier={}", requestId, machineId, identifier));
+    }
+
+    private static boolean isOfCommand(OsUpdateOnDevice osUpdateOnDevice, String requestId) {
+        String installRequestId = osUpdateOnDevice.getInstallRequestId();
+        return installRequestId == null || installRequestId.equals(requestId);
+    }
+
+    // The command is closed before the update: left SENT, closeSentInstallCommands would mark the update INSTALLING
+    // afterwards. The update goes back to its status before the install, not FAILED: the auto-update sends it in the
+    // next window.
+    // WARNING: a run of closeSentInstallCommands that read the command before this write still marks the update
+    // INSTALLING: it waits for the answer timeout.
+    private void closeNotStarted(String machineId, OsUpdateInstallResultMessage osUpdateInstallResultMessage) {
+        String requestId = osUpdateInstallResultMessage.getRequestId();
+        String identifier = osUpdateInstallResultMessage.getIdentifier();
+        String reason = osUpdateInstallResultMessage.getErrorCode();
+        osUpdateInstallRequestDeviceRepository.findByRequestIdAndMachineId(requestId, machineId)
+                .filter(osUpdateInstallRequestDevice -> isOpen(osUpdateInstallRequestDevice.getStatus()))
+                .ifPresent(this::saveNotStarted);
+        osUpdateOnDeviceRepository.findByMachineIdAndIdentifier(machineId, identifier)
+                .filter(osUpdateOnDevice -> isInstallingBy(osUpdateOnDevice, requestId))
+                .ifPresent(this::saveStatusBeforeInstall);
+        log.info("OS update install not started requestId={} machineId={} identifier={} reason={}",
+                requestId, machineId, identifier, reason);
+    }
+
+    // ACCEPTED: the device wrote the command down, which it does before it looks at startBefore.
+    private static boolean isOpen(OsUpdateInstallRequestDeviceStatus osUpdateInstallRequestDeviceStatus) {
+        return osUpdateInstallRequestDeviceStatus == OsUpdateInstallRequestDeviceStatus.SENT
+                || osUpdateInstallRequestDeviceStatus == OsUpdateInstallRequestDeviceStatus.ACCEPTED;
+    }
+
+    private void saveNotStarted(OsUpdateInstallRequestDevice osUpdateInstallRequestDevice) {
+        osUpdateInstallRequestDevice.setStatus(OsUpdateInstallRequestDeviceStatus.NOT_STARTED);
+        osUpdateInstallRequestDeviceRepository.save(osUpdateInstallRequestDevice);
+    }
+
+    private static boolean isInstallingBy(OsUpdateOnDevice osUpdateOnDevice, String requestId) {
+        boolean installing = osUpdateOnDevice.getStatus() == OsUpdateOnDeviceStatus.INSTALLING;
+        return installing && requestId.equals(osUpdateOnDevice.getInstallRequestId());
+    }
+
+    private void saveStatusBeforeInstall(OsUpdateOnDevice osUpdateOnDevice) {
+        setStatusBeforeInstall(osUpdateOnDevice);
+        osUpdateOnDeviceRepository.save(osUpdateOnDevice);
+    }
+
+    private static void setStatusBeforeInstall(OsUpdateOnDevice osUpdateOnDevice) {
+        boolean everFailed = osUpdateOnDevice.getLastInstallFailedAt() != null;
+        OsUpdateOnDeviceStatus statusBeforeInstall = everFailed
+                ? OsUpdateOnDeviceStatus.FAILED
+                : OsUpdateOnDeviceStatus.NOT_INSTALLED;
+        osUpdateOnDevice.setStatus(statusBeforeInstall);
+        osUpdateOnDevice.setInstallRequestId(null);
+        osUpdateOnDevice.setInstallingSince(null);
+        osUpdateOnDevice.setInstallStartBefore(null);
     }
 
     // WARNING: a write lost to a report of the device or to the cron is thrown, not tried again.
@@ -195,6 +261,7 @@ public class OsUpdateOnDeviceService {
         }
         osUpdateOnDevice.setInstallRequestId(null);
         osUpdateOnDevice.setInstallingSince(null);
+        osUpdateOnDevice.setInstallStartBefore(null);
         osUpdateOnDeviceRepository.save(osUpdateOnDevice);
     }
 
@@ -348,10 +415,12 @@ public class OsUpdateOnDeviceService {
     private void markInstalling(OsUpdateInstallRequestDevice osUpdateInstallRequestDevice, Instant installingSince) {
         List<OsUpdateOnDevice> namedOsUpdateOnDevices = findInstallable(osUpdateInstallRequestDevice, installingSince);
         String requestId = osUpdateInstallRequestDevice.getRequestId();
+        Instant startBefore = osUpdateInstallRequestDevice.getStartBefore();
         for (OsUpdateOnDevice osUpdateOnDevice : namedOsUpdateOnDevices) {
             osUpdateOnDevice.setStatus(OsUpdateOnDeviceStatus.INSTALLING);
             osUpdateOnDevice.setInstallRequestId(requestId);
             osUpdateOnDevice.setInstallingSince(installingSince);
+            osUpdateOnDevice.setInstallStartBefore(startBefore);
         }
         osUpdateOnDeviceRepository.saveAll(namedOsUpdateOnDevices);
     }
@@ -370,10 +439,10 @@ public class OsUpdateOnDeviceService {
                 .toList();
     }
 
-    private int closeUnansweredInstallsOfPage(List<OsUpdateOnDevice> unansweredOsUpdateOnDevices) {
+    private int closeUnansweredInstallsOfPage(List<OsUpdateOnDevice> unansweredOsUpdateOnDevices, Instant now) {
         int closedCount = 0;
         for (OsUpdateOnDevice osUpdateOnDevice : unansweredOsUpdateOnDevices) {
-            boolean closed = closeUnansweredInstall(osUpdateOnDevice);
+            boolean closed = !isAnswerStillDue(osUpdateOnDevice, now) && closeUnansweredInstall(osUpdateOnDevice);
             if (closed) {
                 closedCount++;
             }
@@ -381,17 +450,22 @@ public class OsUpdateOnDeviceService {
         return closedCount;
     }
 
+    // A command with a startBefore may start its last batch of installs then: its answer is waited for the answer
+    // timeout after that moment, not after installingSince.
+    private boolean isAnswerStillDue(OsUpdateOnDevice osUpdateOnDevice, Instant now) {
+        Instant installStartBefore = osUpdateOnDevice.getInstallStartBefore();
+        if (installStartBefore == null) {
+            return false;
+        }
+        Instant answerDueUntil = installStartBefore.plus(installAnswerTimeout);
+        return now.isBefore(answerDueUntil);
+    }
+
     // WARNING: a write lost to a report or a result of the device is not tried again: that write has the newer state.
     private boolean closeUnansweredInstall(OsUpdateOnDevice osUpdateOnDevice) {
         String machineId = osUpdateOnDevice.getMachineId();
         String identifier = osUpdateOnDevice.getIdentifier();
-        boolean everFailed = osUpdateOnDevice.getLastInstallFailedAt() != null;
-        OsUpdateOnDeviceStatus statusBeforeInstall = everFailed
-                ? OsUpdateOnDeviceStatus.FAILED
-                : OsUpdateOnDeviceStatus.NOT_INSTALLED;
-        osUpdateOnDevice.setStatus(statusBeforeInstall);
-        osUpdateOnDevice.setInstallRequestId(null);
-        osUpdateOnDevice.setInstallingSince(null);
+        setStatusBeforeInstall(osUpdateOnDevice);
         try {
             osUpdateOnDeviceRepository.save(osUpdateOnDevice);
             return true;

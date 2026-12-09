@@ -84,6 +84,10 @@ public class OsUpdateOnDevice implements TenantScoped, Persistable<String> {
     // The moment we learned the device wrote that command down. Null = status is not INSTALLING.
     private Instant installingSince;
 
+    // startBefore of the command the device is installing by: it is waited for until then and the answer timeout
+    // after. Null = status is not INSTALLING, or that command had none.
+    private Instant installStartBefore;
+
     // WARNING: a row stored before the version field has none: without this it would be inserted again.
     @Override
     @Transient

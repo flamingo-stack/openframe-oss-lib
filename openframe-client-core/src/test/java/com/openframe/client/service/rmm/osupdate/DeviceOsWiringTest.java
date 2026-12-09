@@ -4,11 +4,15 @@ import com.openframe.client.metrics.DeviceOsReportMetrics;
 import com.openframe.client.listener.rmm.MachineOsUpdatesListener;
 import com.openframe.client.listener.rmm.OsUpdateInstallResultListener;
 import com.openframe.client.scheduler.OsUpdateInstallScheduler;
+import com.openframe.client.scheduler.OsUpdatePolicyInstallScheduler;
 import com.openframe.client.service.NatsTopicMachineIdExtractor;
 import com.openframe.client.service.rmm.osupdate.parser.DeviceOsReportParser;
+import com.openframe.data.nats.osupdate.OsUpdateInstallDispatchService;
 import com.openframe.data.repository.device.MachineRepository;
+import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateInstallRequestDeviceRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceRepository;
+import com.openframe.data.repository.rmm.osupdate.OsUpdatePolicyRepository;
 import com.openframe.data.service.TenantIdProvider;
 import com.openframe.delivery.config.DeliveryProperties;
 import com.openframe.delivery.track.DeliveryTracker;
@@ -30,6 +34,8 @@ class DeviceOsWiringTest {
 
     private static final String FLAG = "openframe.rmm.os-update.enabled";
     private static final String ANSWER_TIMEOUT = "openframe.rmm.os-update.install.answer-timeout";
+    private static final String STREAM_FLAG = "spring.cloud.stream.enabled";
+    private static final String START_MARGIN = "openframe.rmm.os-update.auto-update.start-margin";
 
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
             .withBean(Connection.class, () -> mock(Connection.class))
@@ -58,6 +64,18 @@ class DeviceOsWiringTest {
             .withBean(DeliveryTracker.class, () -> mock(DeliveryTracker.class))
             .withBean(DeliveryProperties.class, () -> mock(DeliveryProperties.class))
             .withUserConfiguration(OsUpdateOnDeviceService.class);
+
+    private final ApplicationContextRunner autoUpdateRunner = new ApplicationContextRunner()
+            .withInitializer(context ->
+                    context.getBeanFactory().setConversionService(ApplicationConversionService.getSharedInstance()))
+            .withBean(OsUpdatePolicyRepository.class, () -> mock(OsUpdatePolicyRepository.class))
+            .withBean(DeviceOsStateRepository.class, () -> mock(DeviceOsStateRepository.class))
+            .withBean(MachineRepository.class, () -> mock(MachineRepository.class))
+            .withBean(OsUpdateOnDeviceRepository.class, () -> mock(OsUpdateOnDeviceRepository.class))
+            .withBean(OsUpdateInstallDispatchService.class, () -> mock(OsUpdateInstallDispatchService.class))
+            .withBean(TenantIdProvider.class, () -> mock(TenantIdProvider.class))
+            .withUserConfiguration(OsUpdateInstallWindowChecker.class, OsUpdatePolicyInstallService.class,
+                    OsUpdatePolicyInstallScheduler.class);
 
     @Test
     void osUpdateFlagAbsent_neitherTheListenerNorTheFacadeRuns() {
@@ -134,5 +152,32 @@ class DeviceOsWiringTest {
                 .hasNotFailed()
                 .getBean(OsUpdateOnDeviceService.class)
                 .hasFieldOrPropertyWithValue("installAnswerTimeout", Duration.ofMinutes(45)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {FLAG + "=true", STREAM_FLAG + "=true"})
+    void autoUpdate_onlyOneOfItsTwoFlagsOn_itsCronDoesNotRun(String flag) {
+        autoUpdateRunner.withPropertyValues(flag).run(context -> assertThat(context)
+                .hasNotFailed()
+                .doesNotHaveBean(OsUpdatePolicyInstallScheduler.class)
+                .doesNotHaveBean(OsUpdatePolicyInstallService.class));
+    }
+
+    @Test
+    void autoUpdate_bothFlagsOnAndNoStartMarginKey_cronRunsAndKeepsAnHourAtTheEndOfTheWindow() {
+        autoUpdateRunner.withPropertyValues(FLAG + "=true", STREAM_FLAG + "=true").run(context -> {
+            assertThat(context).hasNotFailed().hasSingleBean(OsUpdatePolicyInstallScheduler.class);
+            assertThat(context.getBean(OsUpdatePolicyInstallService.class))
+                    .hasFieldOrPropertyWithValue("startMargin", Duration.ofHours(1));
+        });
+    }
+
+    @Test
+    void autoUpdate_startMarginKeySet_keepsThatLongAtTheEndOfTheWindow() {
+        autoUpdateRunner.withPropertyValues(FLAG + "=true", STREAM_FLAG + "=true", START_MARGIN + "=PT30M")
+                .run(context -> assertThat(context)
+                        .hasNotFailed()
+                        .getBean(OsUpdatePolicyInstallService.class)
+                        .hasFieldOrPropertyWithValue("startMargin", Duration.ofMinutes(30)));
     }
 }

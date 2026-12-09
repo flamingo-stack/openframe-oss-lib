@@ -19,12 +19,15 @@ public class OsUpdateInstallResultMessage {
     @JsonFormat(with = JsonFormat.Feature.READ_UNKNOWN_ENUM_VALUES_AS_NULL)
     private Outcome outcome;
 
-    // Only with FAILED. Null = the device gave no code.
+    // With FAILED: the device's code, null = it gave none. With NOT_STARTED: WINDOW_PASSED, ANSWER_TIMEOUT or
+    // CLOCK_SKEW.
     private String errorCode;
 
     public enum Outcome {
         INSTALLED,
         RESTART_PENDING,
-        FAILED
+        FAILED,
+        // Nothing was installed by the command, errorCode tells why: the command is over, the update is sent again.
+        NOT_STARTED
     }
 }
