@@ -94,9 +94,8 @@ public class MongoIndexConfig implements SmartLifecycle {
         // Every invitation accept is this lookup. Sparse: invitations sent before the token have no hash.
         mongoTemplate.indexOps("invitations")
             .ensureIndex(new Index().on("acceptTokenHash", Sort.Direction.ASC)
-                                    .unique()
                                     .sparse()
-                                    .named("invitations_accept_token_hash_unique"));
+                                    .named("invitations_accept_token_hash"));
 
         mongoTemplate.indexOps("application_events")
             .ensureIndex(new Index().on("userId", Sort.Direction.ASC)
