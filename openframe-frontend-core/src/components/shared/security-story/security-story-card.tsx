@@ -22,6 +22,7 @@
  */
 
 import Link from '../../../embed-shims/next-link';
+import { TEXT_LINES_MIN } from '../../../styles/component-sizes';
 import {
   FOCUS_RING_CLASS,
   SECURITY_STORY_LINE_LABELS,
@@ -75,8 +76,8 @@ export const SECURITY_STORY_DOCUMENT_TYPE = 'security_advisory';
  * is the title, the lines and the action. The title is the same at both sizes.
  */
 const SIZE = {
-  featured: { body: 'flex min-w-0 flex-col p-[var(--spacing-system-l)]' },
-  compact: { body: 'flex min-w-0 flex-col gap-[var(--spacing-system-mf)] p-[var(--spacing-system-lf)]' },
+  featured: { body: 'flex min-w-0 flex-col p-[var(--spacing-system-mf)]' },
+  compact: { body: 'flex min-w-0 flex-col p-[var(--spacing-system-mf)]' },
 } as const;
 type CardSize = keyof typeof SIZE;
 /**
@@ -84,9 +85,9 @@ type CardSize = keyof typeof SIZE;
  * the card's whole column (never balanced into two short lines, which left the column's right half empty); only the
  * fix sentence keeps a reading measure.
  */
-const TITLE_CLASS = 'text-pretty text-ods-text-primary text-h2';
-const TITLE_LINES = { phone: 3, md: 2, lg: 2 } as const;
-const COLUMN_CLASS = 'flex min-w-0 flex-col gap-[var(--spacing-system-mf)]';
+const TITLE_CLASS = cn('line-clamp-2 text-pretty text-ods-text-primary text-h3', TEXT_LINES_MIN[2]);
+const TITLE_LINES = { phone: 2, md: 2, lg: 2 } as const;
+const COLUMN_CLASS = 'flex min-w-0 flex-col gap-[var(--spacing-system-sf)]';
 const KICKER_CLASS = 'text-ods-text-secondary text-h5';
 const BLOCK_CLASS = 'flex min-w-0 flex-col gap-[var(--spacing-system-xsf)]';
 /**
@@ -95,9 +96,9 @@ const BLOCK_CLASS = 'flex min-w-0 flex-col gap-[var(--spacing-system-xsf)]';
  * story has. The fix alone is one column.
  */
 const BLOCKS_CLASS: Record<1 | 2 | 3, string> = {
-  1: 'grid grid-cols-1 gap-[var(--spacing-system-l)]',
-  2: 'grid grid-cols-1 gap-[var(--spacing-system-l)] content-md:grid-cols-2',
-  3: 'grid grid-cols-1 gap-[var(--spacing-system-l)] content-md:grid-cols-3',
+  1: 'grid grid-cols-1 gap-[var(--spacing-system-m)]',
+  2: 'grid grid-cols-1 gap-[var(--spacing-system-m)] content-md:grid-cols-2',
+  3: 'grid grid-cols-1 gap-[var(--spacing-system-m)] content-md:grid-cols-3',
 };
 const FIX_ONLY_CLASS = BLOCKS_CLASS[1];
 /**
@@ -106,25 +107,25 @@ const FIX_ONLY_CLASS = BLOCKS_CLASS[1];
  */
 const NESTED_FRAME_CLASS = 'rounded-none border-0 bg-transparent';
 const NESTED_BODY_CLASS = 'px-0';
-const FOR_YOU_CLASS = 'line-clamp-2 text-ods-text-primary text-h4';
+const FOR_YOU_CLASS = 'line-clamp-2 text-ods-text-primary text-h6';
 /** The fix sentence runs the card's whole copy column, the title's edge (a reading measure is the story page's). */
-const FIX_CLASS = 'text-ods-text-primary text-h4';
+const FIX_CLASS = 'line-clamp-2 text-ods-text-primary text-h6';
 const FOR_YOU_LINES = { phone: 2, md: 2, lg: 2 } as const;
-const FIX_LINES = { phone: 3, md: 2, lg: 2 } as const;
+const FIX_LINES = { phone: 2, md: 2, lg: 2 } as const;
 /**
  * The featured card's grid: from the content's lg step the story and its action on the left and the side column
  * beside both; stacked below it in reading order (story, side, action), so the action is always the card's last thing.
  */
 const FEATURED_GRID_CLASS =
-  'grid grid-cols-1 gap-[var(--spacing-system-l)] content-lg:grid-cols-[minmax(0,1fr)_minmax(0,360px)] content-lg:grid-rows-[auto_1fr]';
+  'grid grid-cols-1 gap-[var(--spacing-system-m)] content-lg:grid-cols-[minmax(0,1fr)_minmax(0,320px)] content-lg:grid-rows-[auto_1fr]';
 const FEATURED_MAIN_CLASS = cn(COLUMN_CLASS, 'content-lg:col-start-1 content-lg:row-start-1');
 const FEATURED_ASIDE_CLASS = cn(
   COLUMN_CLASS,
-  'border-t border-ods-border pt-[var(--spacing-system-l)]',
-  'content-lg:col-start-2 content-lg:row-span-2 content-lg:row-start-1 content-lg:border-l content-lg:border-t-0 content-lg:pl-[var(--spacing-system-l)] content-lg:pt-0',
+  'border-t border-ods-border pt-[var(--spacing-system-m)]',
+  'content-lg:col-start-2 content-lg:row-span-2 content-lg:row-start-1 content-lg:border-l content-lg:border-t-0 content-lg:pl-[var(--spacing-system-m)] content-lg:pt-0',
 );
 const FEATURED_ACTION_CLASS = 'flex content-lg:col-start-1 content-lg:row-start-2 content-lg:items-end';
-const FEATURED_RISK_CLASS = 'text-ods-text-primary text-h4';
+const FEATURED_RISK_CLASS = 'line-clamp-3 text-ods-text-primary text-h6';
 
 export interface SecurityStoryCardProps {
   /** The story. Not needed while `loading`. */
@@ -173,7 +174,7 @@ function FeaturedAside({ aside }: { aside: NonNullable<ReturnType<typeof feature
           {aside ? (
             <p className={FEATURED_RISK_CLASS}>{aside.risk}</p>
           ) : (
-            <TextLinesByBreakpointSkeleton type="h4" lines={FOR_YOU_LINES} />
+            <TextLinesByBreakpointSkeleton type="h6" lines={FOR_YOU_LINES} />
           )}
         </div>
       )}
@@ -286,11 +287,11 @@ function SecurityStoryCardSkeleton({
   const main = (
     <>
       <SecurityStoryMetaRow story={LOADING_META} loading />
-      <TextLinesByBreakpointSkeleton type="h2" lines={TITLE_LINES} />
+      <TextLinesByBreakpointSkeleton type="h3" lines={TITLE_LINES} />
       <div className={FIX_ONLY_CLASS}>
         <div className={BLOCK_CLASS}>
           <span className={KICKER_CLASS}>{SECURITY_STORY_LINE_LABELS.fix}</span>
-          <TextLinesByBreakpointSkeleton type="h4" lines={FIX_LINES} />
+          <TextLinesByBreakpointSkeleton type="h6" lines={FIX_LINES} />
         </div>
       </div>
     </>
