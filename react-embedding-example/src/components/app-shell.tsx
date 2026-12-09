@@ -35,6 +35,7 @@ const NAV: ReadonlyArray<{ id: string; label: string; links: ReadonlyArray<NavEn
       { to: '/roadmap', label: 'Roadmap' },
       { to: '/bug-fixes-and-enhancements', label: 'Delivery' },
       { to: '/releases', label: 'Releases' },
+      { to: '/stories', label: 'Security stories' },
       { to: '/download', label: 'Download' },
       { to: '/trust-center', label: 'Trust' },
     ],

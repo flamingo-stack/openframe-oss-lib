@@ -45,6 +45,7 @@ const brandHub = (hub: string) => `${BRAND_NAME} ${hub}`;
 
 export const platformDisplayNames = {
   openmsp: 'OpenMSP',
+  opensec: 'OpenSec',
   openframe: 'OpenFrame',
   flamingo: BRAND_NAME,
   'marketing-hub': brandHub('Marketing Hub'),
@@ -70,6 +71,8 @@ export const platformShortNames: Partial<Record<PlatformName, string>> = {
 export const platformDescriptions = {
   openmsp:
     'Comprehensive directory and comparison platform for managed service providers (MSPs) and technology vendors. Reduce vendor costs and discover open-source alternatives.',
+  opensec:
+    'The security briefing for people who run the company: which software problems could hurt your business, what they could cost, and how to fix them.',
   openframe: 'AI-driven open-source security operations center (SOC) and endpoint detection platform for MSPs.',
   flamingo:
     'AI-driven open-source OS for MSPs. Swap bloated vendor tools for open ones. Automate the boring crap. Take your margin back.',
@@ -80,6 +83,7 @@ export const platformDescriptions = {
 
 export const platformSlogans = {
   openmsp: 'Find Your Perfect MSP Partner',
+  opensec: 'The security briefing for people who run the company',
   openframe: 'Open-Source Security Operations',
   flamingo: 'Open-Source OS for MSPs',
   tmcg: 'Miami Cyber Community',
@@ -232,6 +236,7 @@ export interface PlatformBrand {
 export const PLATFORM_BRAND: Record<PlatformName, PlatformBrand> = {
   openframe: { accentStem: 'open-yellow', secondaryStem: 'flamingo-cyan' },
   openmsp: { accentStem: 'open-yellow', secondaryStem: 'open-yellow' },
+  opensec: { accentStem: 'open-yellow', secondaryStem: 'open-yellow' },
   flamingo: { accentStem: 'flamingo-pink', secondaryStem: 'flamingo-pink' },
   tmcg: { accentStem: 'flamingo-pink', secondaryStem: 'flamingo-pink' },
   'marketing-hub': { accentStem: 'flamingo-pink', secondaryStem: 'flamingo-pink' },
@@ -315,6 +320,7 @@ export function getPlatformColor(platformName: string) {
  */
 export const platformHexColors: Record<PlatformName, string> = {
   openmsp: '#ffc008',
+  opensec: '#ffc008',
   openframe: '#ffc008',
   flamingo: '#f357bb',
   universal: '#888888',

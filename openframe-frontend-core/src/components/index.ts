@@ -86,6 +86,7 @@ export * from './shared/doc-search';
 
 // Product Release components
 export * from './shared/product-release';
+export * from './shared/security-story';
 
 // Dev-center shared components (Roadmap / Delivery / DevSectionView chrome)
 export * from './shared/dev-section';

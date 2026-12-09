@@ -36,6 +36,7 @@ import Image from '../../../embed-shims/next-image';
 import Link from '../../../embed-shims/next-link';
 import { IMAGE_FIXED_PX } from '../../../styles/image-sizes';
 import type { DesignDoc } from '../../../types/design-doc';
+import { SECURITY_STORY_URGENCY_LABELS, type SecurityStoryUrgency } from '../../../types/security-story';
 import {
   TRUST_CENTER_DOCUMENT_TYPE,
   TRUST_CENTER_TAGLINE,
@@ -74,6 +75,7 @@ import { EyeIcon } from '../../icons-v2-generated/interface/eye-icon';
 import { CompassIcon } from '../../icons-v2-generated/map-and-travel/compass-icon';
 import { MapIcon } from '../../icons-v2-generated/map-and-travel/map-icon';
 import { ShieldCheckIcon } from '../../icons-v2-generated/security/shield-check-icon';
+import { ShieldExclamationIcon } from '../../icons-v2-generated/security/shield-exclamation-icon';
 import { Megaphone01Icon } from '../../icons-v2-generated/shopping/megaphone-01-icon';
 import { TagIcon } from '../../icons-v2-generated/shopping/tag-icon';
 import { CheckSquareIcon } from '../../icons-v2-generated/signs-and-symbols/check-square-icon';
@@ -1169,6 +1171,38 @@ function OnboardingGuideChatCard({
   );
 }
 
+/** OpenSec security story → shield glyph, its urgency as the pill (red only for "Act today"), "For you" under the
+ *  title. The row is the list API's `SecurityStorySummary`. */
+function SecurityStoryChatCard({
+  item,
+  chatRef,
+  isNewTab,
+  actions,
+}: {
+  item: ChatCardItem | undefined;
+  chatRef: ChatRef;
+  isNewTab: boolean;
+  actions: RecordMenuActions;
+}) {
+  const urgency = item?.urgency as SecurityStoryUrgency | undefined;
+  const label = urgency ? SECURITY_STORY_URGENCY_LABELS[urgency] : undefined;
+  const displayRef = fetchedItemDisplayRef(item, chatRef);
+  return (
+    <EntityMingoCard
+      title={item?.title ?? ''}
+      description={
+        (item?.forYou as string | null | undefined) ?? (item?.subtitle as string | null | undefined) ?? undefined
+      }
+      fallbackIcon={<ShieldExclamationIcon size={24} />}
+      status={label ? { label, variant: urgency === 'act_today' ? 'error' : 'grey' } : undefined}
+      chatRef={displayRef}
+      isNewTab={isNewTab}
+      actions={actions}
+      menuAriaLabel="Story actions"
+    />
+  );
+}
+
 /** Program (podcast / webinar / event) → per-type icon + type pill. Cover is
  *  the program `cover_url`. */
 function ProgramChatCard({
@@ -1831,6 +1865,15 @@ export const CHAT_CARD_REGISTRY: Record<string, ChatCardRegistryEntry> = {
         actions={opts.actions}
         ogPlaceholder={opts?.extras?.buildOgPlaceholderUrl?.(item?.title ?? '') ?? null}
       />
+    ),
+  },
+  security_advisory: {
+    label: 'Security story',
+    contentRefType: 'security_advisory',
+    bareInline: true,
+    skeleton: () => <MingoInfoCard loading title="" />,
+    render: (item, chatRef, opts) => (
+      <SecurityStoryChatCard item={item} chatRef={chatRef} isNewTab={opts.isNewTab} actions={opts.actions} />
     ),
   },
   marketing_campaign: {

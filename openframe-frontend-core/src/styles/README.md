@@ -161,6 +161,7 @@ Platforms set **brand accent + link colors only** (and a couple of intentional b
 | ----------------- | ---------------------------- | ------------------------------------ |
 | `openframe`       | Yellow `--ods-open-yellow-base`     | Cyan links                    |
 | `openmsp`         | Yellow `--ods-open-yellow-base`     |                               |
+| `opensec`         | Yellow `--ods-open-yellow-base`     | OpenMSP's yellow; no mark of its own yet |
 | `flamingo`        | Pink `--ods-flamingo-pink-base`     | Dark scrim by-design          |
 | `tmcg`            | Pink `--ods-flamingo-pink-base`     | Cards share page background; dark scrim |
 | `marketing-hub`   | Pink `--ods-flamingo-pink-base`     |                               |

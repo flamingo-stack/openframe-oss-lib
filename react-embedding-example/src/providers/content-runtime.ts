@@ -12,6 +12,7 @@ import { EP, HUB_PUBLIC_ORIGIN } from '../config/endpoints'
 const CONTENT_ROUTES = {
   onboardingGuide: (slug: string) => `/onboarding-guides/${slug}`,
   release: (slug: string) => `/releases/${slug}`,
+  securityStory: (slug: string) => `/stories/${slug}`,
   knowledgeBase: DOCS_BASE_ROUTE,
   roadmap: '/roadmap',
   delivery: '/bug-fixes-and-enhancements',

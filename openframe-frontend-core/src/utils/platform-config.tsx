@@ -22,6 +22,7 @@ function renderPlatformIcon(platformName: string, className: string): React.Reac
 export const platformIcons: Record<PlatformName, React.ReactNode> = {
   openframe: renderPlatformIcon('openframe', 'h-5 w-5'),
   openmsp: renderPlatformIcon('openmsp', 'h-5 w-5'),
+  opensec: renderPlatformIcon('opensec', 'h-5 w-5'),
   flamingo: renderPlatformIcon('flamingo', 'h-5 w-5'),
   'marketing-hub': renderPlatformIcon('marketing-hub', 'h-5 w-5'),
   'product-hub': renderPlatformIcon('product-hub', 'h-5 w-5'),

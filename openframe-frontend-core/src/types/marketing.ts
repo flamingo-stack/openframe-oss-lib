@@ -189,6 +189,7 @@ export type ContentSourceType =
   | 'ai_prompt' // Squawkbox prompt library entries (lives on people-hub)
   | 'faq' // FAQ Q&A pair (single-page /faqs index; deep-link by category anchor)
   | 'design_doc' // Internal design docs (product-hub admin; preview route only, no public page)
+  | 'security_advisory' // OpenSec security stories (published only; lives on opensec)
   | 'from_scratch';
 
 /**

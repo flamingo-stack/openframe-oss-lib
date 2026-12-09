@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 
 export type PlatformName =
   | 'openmsp'
+  | 'opensec'
   | 'tmcg'
   | 'flamingo'
   | 'universal'
