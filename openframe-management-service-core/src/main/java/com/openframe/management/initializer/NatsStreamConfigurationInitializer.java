@@ -6,6 +6,7 @@ import com.openframe.data.nats.packageupdate.PackageUpdateStatusMessage;
 import com.openframe.data.nats.model.MachineOsInfoMessage;
 import com.openframe.data.nats.rmm.model.MachineOsUpdatesMessage;
 import com.openframe.data.nats.rmm.model.MachinePackageManagersMessage;
+import com.openframe.data.nats.rmm.model.OsUpdateInstallResultMessage;
 import com.openframe.management.service.NatsStreamManagementService;
 import io.nats.client.api.RetentionPolicy;
 import io.nats.client.api.StorageType;
@@ -92,6 +93,13 @@ public class NatsStreamConfigurationInitializer implements ApplicationRunner {
             StreamConfiguration.builder()
                     .name(PackageUpdateStatusMessage.STREAM)
                     .subjects(List.of(PackageUpdateStatusMessage.SUBJECT_FILTER))
+                    .storageType(StorageType.File)
+                    .retentionPolicy(RetentionPolicy.Limits)
+                    .maxAge(Duration.ofDays(1))
+                    .build(),
+            StreamConfiguration.builder()
+                    .name(OsUpdateInstallResultMessage.STREAM)
+                    .subjects(List.of(OsUpdateInstallResultMessage.SUBJECT_FILTER))
                     .storageType(StorageType.File)
                     .retentionPolicy(RetentionPolicy.Limits)
                     .maxAge(Duration.ofDays(1))

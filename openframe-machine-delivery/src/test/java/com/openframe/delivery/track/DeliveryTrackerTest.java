@@ -22,6 +22,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 import static com.openframe.delivery.config.DeliveryTestPolicies.RESULT_TIMEOUT;
@@ -41,6 +42,9 @@ class DeliveryTrackerTest {
     private static final String MACHINE_ID = "mach-42";
     private static final String TARGET_ID = "fleetmdm-agent";
     private static final String DELIVERY_ID = DeliveryId.of(DeliveryType.TOOL_INSTALLATION, TARGET_ID, MACHINE_ID);
+    private static final String OTHER_MACHINE_ID = "mach-43";
+    private static final String OTHER_DELIVERY_ID =
+            DeliveryId.of(DeliveryType.TOOL_INSTALLATION, TARGET_ID, OTHER_MACHINE_ID);
     private static final String DISPATCH_ID = "d-1";
     private static final String ERROR = "download failed";
     private static final String REASON = "request revoked";
@@ -271,6 +275,35 @@ class DeliveryTrackerTest {
 
         // verifications
         verifyNoInteractions(closer);
+    }
+
+    @Test
+    void findAll_machinesOfOneTarget_rowsReadInOneGoByTheirDeliveryIds() {
+        // setup
+        List<String> machineIds = List.of(MACHINE_ID, OTHER_MACHINE_ID);
+        List<String> deliveryIds = List.of(DELIVERY_ID, OTHER_DELIVERY_ID);
+        MachineDelivery row = row();
+        List<MachineDelivery> rows = List.of(row);
+        when(repository.findAllById(deliveryIds)).thenReturn(rows);
+
+        // execution
+        List<MachineDelivery> found = tracker.findAll(DeliveryType.TOOL_INSTALLATION, TARGET_ID, machineIds);
+
+        // verifications
+        assertThat(found).containsExactly(row);
+    }
+
+    @Test
+    void findAll_noMachines_emptyWithoutARead() {
+        // setup
+        List<String> noMachineIds = List.of();
+
+        // execution
+        List<MachineDelivery> found = tracker.findAll(DeliveryType.TOOL_INSTALLATION, TARGET_ID, noMachineIds);
+
+        // verifications
+        assertThat(found).isEmpty();
+        verifyNoInteractions(repository);
     }
 
     private static MachineDelivery row() {
