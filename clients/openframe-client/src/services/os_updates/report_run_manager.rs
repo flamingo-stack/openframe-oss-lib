@@ -13,7 +13,7 @@ use super::report_publisher::OsUpdatesReportPublisher;
 use crate::platform::os_updates;
 use crate::platform::os_updates::windows::{Manageability, NotManageableReason, WindowsInventory};
 use crate::utils::failure_log_backoff::FailureLogBackoff;
-use crate::utils::in_progress::{InProgress, InProgressView};
+use crate::utils::in_progress::InProgress;
 
 const TIMING: ReportTiming = ReportTiming {
     first: Duration::from_secs(120),
@@ -34,15 +34,13 @@ struct ReportTiming {
 
 pub struct OsUpdatesReportRunManager {
     publisher: OsUpdatesReportPublisher,
-    os_update_gate_reads: InProgressView,
     wake: Arc<Notify>,
 }
 
 impl OsUpdatesReportRunManager {
-    pub fn new(publisher: OsUpdatesReportPublisher, os_update_gate_reads: InProgressView) -> Self {
+    pub fn new(publisher: OsUpdatesReportPublisher) -> Self {
         Self {
             publisher,
-            os_update_gate_reads,
             wake: Arc::new(Notify::new()),
         }
     }
@@ -58,7 +56,6 @@ impl OsUpdatesReportRunManager {
         tokio::spawn(run(
             self.publisher.clone(),
             os_updates::read,
-            self.os_update_gate_reads.clone(),
             os_updates::refresh_defender_definitions,
             self.wake.clone(),
             TIMING,
@@ -69,7 +66,6 @@ impl OsUpdatesReportRunManager {
 async fn run<Refresh: Future<Output = Result<()>> + Send>(
     publisher: OsUpdatesReportPublisher,
     source: impl Fn() -> Option<OsUpdates> + Clone + Send + 'static,
-    os_update_gate_reads: InProgressView,
     refresh_defender_definitions: impl Fn() -> Refresh + Send + 'static,
     wake: Arc<Notify>,
     timing: ReportTiming,
@@ -85,12 +81,6 @@ async fn run<Refresh: Future<Output = Result<()>> + Send>(
         tokio::select! {
             _ = sleep(delay) => {}
             _ = wake.notified() => info!("OS updates are read now on request"),
-        }
-
-        if os_update_gate_reads.is_active() {
-            info!("OS updates are read after the update install reads its gate");
-            delay = timing.retry;
-            continue;
         }
 
         let (inventory, manageability) = match read(

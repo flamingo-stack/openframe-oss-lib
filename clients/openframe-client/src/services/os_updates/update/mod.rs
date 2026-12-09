@@ -129,8 +129,6 @@ pub enum RestartError {
 pub struct OsUpdateActivity {
     /// Windows installs: the agent restart, its self-update and its uninstall wait for it.
     pub installs: WindowsInstalls,
-    /// The install reads the gate: the hourly report, which reads the same, waits for it.
-    pub gate_reads: InProgress,
 }
 
 /// Windows installs the agent started. One holds the rest of the agent back only until its hold
@@ -225,16 +223,15 @@ impl OsUpdater {
         }
         let ids = unique(ids);
         let installs = self.activity.installs.clone();
-        let gate_reads = self.activity.gate_reads.clone();
         let signals = self.signals.clone();
         let hold = self.limits.install_hold;
+        let deadline = Instant::now() + self.limits.install;
         self.run("install", self.limits.install, move |session| {
             let begin = || {
                 let installing = installs.begin(hold);
                 (!signals.pending()).then_some(installing)
             };
-            let read_gate = || gate_reads.begin();
-            steps::install(session, &ids, accept_eula, &begin, &read_gate)
+            steps::install(session, &ids, accept_eula, &begin, deadline)
         })
         .await
     }
@@ -267,10 +264,17 @@ impl OsUpdater {
             windows_restart.withdraw();
             return Err(RestartError::Busy);
         }
-        self.machine.restart(grace).map_err(|failure| {
-            windows_restart.withdraw();
-            RestartError::Windows(failure)
-        })
+        match self.machine.restart(grace) {
+            Ok(RestartAnswer::ShutdownScheduled) => {
+                windows_restart.withdraw();
+                Ok(RestartAnswer::ShutdownScheduled)
+            }
+            Ok(answer) => Ok(answer),
+            Err(failure) => {
+                windows_restart.withdraw();
+                Err(RestartError::Windows(failure))
+            }
+        }
     }
 
     /// Restarts Windows only while nobody is signed in: a locked or disconnected session may

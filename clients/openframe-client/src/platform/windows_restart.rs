@@ -70,9 +70,8 @@ fn refused(error: &Error) -> Result<RestartAnswer, RestartFailure> {
 fn answer(code: u32) -> Result<RestartAnswer, RestartFailure> {
     match code {
         code if code == ERROR_SUCCESS.0 => Ok(RestartAnswer::Started),
-        code if code == ERROR_SHUTDOWN_IN_PROGRESS.0 || code == ERROR_SHUTDOWN_IS_SCHEDULED.0 => {
-            Ok(RestartAnswer::AlreadyUnderway)
-        }
+        code if code == ERROR_SHUTDOWN_IN_PROGRESS.0 => Ok(RestartAnswer::AlreadyUnderway),
+        code if code == ERROR_SHUTDOWN_IS_SCHEDULED.0 => Ok(RestartAnswer::ShutdownScheduled),
         code if code == ERROR_ACCESS_DENIED.0 => Err(RestartFailure::Denied),
         code => Err(RestartFailure::Failed { code }),
     }

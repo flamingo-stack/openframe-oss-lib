@@ -21,7 +21,7 @@ pub fn definitions_stale(inventory: &WindowsInventory) -> bool {
     taken_over
         && active
         && defender
-            .signatures_applied_at
+            .signatures_published_at
             .is_some_and(|published| inventory.read_at - published > STALE_AFTER)
 }
 

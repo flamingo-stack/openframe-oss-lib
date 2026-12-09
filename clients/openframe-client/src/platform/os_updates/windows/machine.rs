@@ -238,7 +238,7 @@ pub(super) fn defender() -> Reading<Option<DefenderFacts>> {
         signature_version: optional(&signatures, "AVSignatureVersion"),
         engine_version: optional(&signatures, "EngineVersion"),
         signatures_updated_at: filetime("SignaturesLastUpdated"),
-        signatures_applied_at: filetime("AVSignatureApplied"),
+        signatures_published_at: filetime("AVSignatureApplied"),
         passive_mode: root.as_ref().and_then(|key| optional(key, "PassiveMode")),
         service_start: service.as_ref().and_then(|key| optional(key, "Start")),
         realtime_monitoring_disabled: realtime

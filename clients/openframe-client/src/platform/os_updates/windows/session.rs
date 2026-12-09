@@ -86,6 +86,9 @@ pub trait UpdateSession {
 pub enum RestartAnswer {
     Started,
     AlreadyUnderway,
+    /// A shutdown someone scheduled is left as it is: it may be a power-off, or come much
+    /// later, so the agent does not count it as its restart.
+    ShutdownScheduled,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -100,7 +103,7 @@ pub enum RestartFailure {
 /// What updating needs from the device.
 pub trait Machine: Send + Sync {
     fn open_session(&self) -> Reading<Box<dyn UpdateSession>>;
-    /// Asks Windows to restart after `grace`; a restart someone else scheduled is replaced.
+    /// Asks Windows to restart after `grace`; a shutdown already scheduled is left as it is.
     fn restart(&self, grace: Duration) -> Result<RestartAnswer, RestartFailure>;
     fn presence(&self) -> Reading<Presence>;
 }

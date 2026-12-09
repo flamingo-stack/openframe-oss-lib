@@ -1,6 +1,5 @@
 use std::io;
 
-use tracing::warn;
 use winreg::enums::{HKEY_LOCAL_MACHINE, KEY_READ, KEY_WRITE};
 use winreg::RegKey;
 
@@ -13,16 +12,16 @@ pub(super) const AU_POLICY: &str = r"SOFTWARE\Policies\Microsoft\Windows\Windows
 /// `take_over` creates it when missing; an empty one is removed with the AU key.
 const WU_POLICY: &str = r"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate";
 
-/// Windows stops downloading and installing updates by itself; it keeps scanning and notifying.
+/// Windows stops installing updates by itself; it keeps scanning and downloading.
 /// The caller checks first that the device is manageable. Idempotent. Over Windows Server's stock
 /// policy the mark says so, and giving back leaves the stock value.
 pub fn take_over() -> io::Result<()> {
     take_over_in(&RegKey::predef(HKEY_LOCAL_MACHINE), AU_POLICY)
 }
 
-/// Removes what `take_over` wrote, as long as it is still ours, the mark last; Windows Server's
-/// stock value stays. Next to a value someone else wrote only the mark goes: that policy may use
-/// the same data. `Ok(false)` when there was nothing of ours.
+/// Removes what `take_over` wrote, each value whose data is still ours, the mark last; values
+/// someone else wrote and Windows Server's stock value stay. `Ok(false)` when there was nothing
+/// of ours.
 pub fn give_back() -> io::Result<bool> {
     give_back_in(&RegKey::predef(HKEY_LOCAL_MACHINE), AU_POLICY, WU_POLICY)
 }
@@ -65,17 +64,13 @@ fn give_back_in(root: &RegKey, au: &'static str, wu: &'static str) -> io::Result
         Some(data) if data == mark_data => false,
         _ => return Ok(false),
     };
-    if ours_au(&values(&key, au)?) {
-        for (name, data) in ours.iter().rev() {
-            if over_stock && (*name, *data) == STOCK_SERVER_AU {
-                continue;
-            }
-            if key.get_value::<u32, _>(name).ok() == Some(*data) {
-                key.delete_value(name)?;
-            }
+    for (name, data) in ours.iter().rev() {
+        if over_stock && (*name, *data) == STOCK_SERVER_AU {
+            continue;
         }
-    } else {
-        warn!("Someone else's Windows Update policy sits next to ours; only the agent's mark is removed");
+        if key.get_value::<u32, _>(name).ok() == Some(*data) {
+            key.delete_value(name)?;
+        }
     }
     key.delete_value(mark)?;
     drop(key);

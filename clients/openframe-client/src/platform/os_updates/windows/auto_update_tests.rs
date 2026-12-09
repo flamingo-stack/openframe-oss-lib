@@ -131,7 +131,7 @@ fn over_windows_servers_stock_policy_giving_back_leaves_the_stock_value() {
 }
 
 #[test]
-fn a_value_someone_changed_stays_and_only_the_mark_goes() {
+fn a_value_someone_changed_stays_and_ours_go() {
     let policies = Policies::new();
     policies.take_over();
     policies.set(AU, &[("AUOptions", 4)]);
@@ -139,28 +139,18 @@ fn a_value_someone_changed_stays_and_only_the_mark_goes() {
 
     assert!(policies.give_back());
 
-    assert_eq!(
-        policies.read(AU),
-        sorted(&[("AUOptions", 4), ("NoAutoUpdate", 0)])
-    );
+    assert_eq!(policies.read(AU), sorted(&[("AUOptions", 4)]));
 }
 
 #[test]
-fn next_to_a_foreign_value_only_the_mark_goes() {
+fn next_to_a_foreign_value_ours_go_and_the_foreign_one_stays() {
     let policies = Policies::new();
     policies.take_over();
     policies.set(AU, &[("ScheduledInstallDay", 0)]);
 
     assert!(policies.give_back());
 
-    assert_eq!(
-        policies.read(AU),
-        sorted(&[
-            ("AUOptions", 3),
-            ("NoAutoUpdate", 0),
-            ("ScheduledInstallDay", 0)
-        ])
-    );
+    assert_eq!(policies.read(AU), sorted(&[("ScheduledInstallDay", 0)]));
 }
 
 #[test]

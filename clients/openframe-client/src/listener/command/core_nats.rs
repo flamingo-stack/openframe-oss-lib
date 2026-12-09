@@ -214,7 +214,7 @@ async fn conclude<H: CommandHandler>(
             info!(kind = H::KIND, dispatch_id = %dispatch_id, "Command applied, restart required");
             context.delivery.await_restart(&delivery).await;
             drop(admitted);
-            // The drain waits for a Windows update install without a limit; the listener keeps
+            // The drain waits for a Windows update install up to its hold; the listener keeps
             // reading meanwhile, and the gate turns its commands away once it closes.
             let restart = context.restart.clone();
             tokio::spawn(async move { restart.drain_and_request().await });

@@ -43,7 +43,8 @@ impl RestartGate {
     pub(crate) async fn drain_and_request(&self) {
         self.wanted.set();
         // Stopping the agent under a Windows install could leave Windows half updated, so this
-        // wait has no limit; commands are still taken meanwhile.
+        // waits for it, up to its hold (the install limit + 30 min); commands are still taken
+        // meanwhile.
         if self.os_update_installs.is_active() {
             info!("Restart scheduled: waiting for the Windows update install to finish first");
             while self.os_update_installs.is_active() {

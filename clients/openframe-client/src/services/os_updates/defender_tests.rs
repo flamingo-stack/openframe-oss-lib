@@ -15,7 +15,7 @@ pub(crate) fn stale() -> WindowsInventory {
         signature_version: Some("1.437.1.0".into()),
         engine_version: Some("1.1.25070.4".into()),
         signatures_updated_at: None,
-        signatures_applied_at: Some(at("2026-11-30T12:00:00Z")),
+        signatures_published_at: Some(at("2026-11-30T12:00:00Z")),
         passive_mode: Some(0),
         service_start: Some(2),
         realtime_monitoring_disabled: None,
@@ -40,10 +40,10 @@ fn definitions_older_than_two_days_under_our_takeover_are_stale() {
 #[test]
 fn definitions_are_stale_only_past_two_days() {
     let mut inventory = stale();
-    defender(&mut inventory).signatures_applied_at = Some(at("2026-12-01T12:00:00Z"));
+    defender(&mut inventory).signatures_published_at = Some(at("2026-12-01T12:00:00Z"));
     assert!(!definitions_stale(&inventory), "exactly two days");
 
-    defender(&mut inventory).signatures_applied_at = Some(at("2026-12-01T11:59:59Z"));
+    defender(&mut inventory).signatures_published_at = Some(at("2026-12-01T11:59:59Z"));
     assert!(definitions_stale(&inventory), "a second past two days");
 }
 
@@ -78,7 +78,7 @@ fn old_definitions_are_left_alone_when_they_are_not_ours_to_fix() {
             defender(inventory).service_start = None
         }),
         ("no definitions date", |inventory| {
-            defender(inventory).signatures_applied_at = None
+            defender(inventory).signatures_published_at = None
         }),
     ];
     for (case, change) in cases {

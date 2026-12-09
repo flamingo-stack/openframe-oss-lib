@@ -14,7 +14,6 @@ struct Agent {
     updater: Arc<OsUpdater>,
     machine: Arc<FakeMachine>,
     installs: WindowsInstalls,
-    gate_reads: InProgress,
     client_update: ClientUpdatePendingFlag,
     agent_restart: Latch,
     windows_restart: WindowsRestart,
@@ -39,6 +38,7 @@ fn agent(machine: FakeMachine) -> Agent {
             client_update: client_update.view(),
             agent_restart: agent_restart.view(),
             windows_restart: windows_restart.clone(),
+            uninstall: Latch::default().view(),
         },
         AgentWork {
             busy_tools: tool_ops.busy_tools(),
@@ -51,7 +51,6 @@ fn agent(machine: FakeMachine) -> Agent {
         updater: Arc::new(updater),
         machine,
         installs: activity.installs,
-        gate_reads: activity.gate_reads,
         client_update,
         agent_restart,
         windows_restart,
@@ -146,7 +145,7 @@ async fn one_step_at_a_time_and_no_restart_meanwhile() {
 }
 
 #[tokio::test]
-async fn past_the_limit_the_caller_is_answered_and_the_step_keeps_its_turn_until_windows_is_done() {
+async fn past_the_limit_the_caller_is_answered_and_no_install_starts_after_it() {
     let (machine, release) = held(with_offered_lcu());
     let mut agent = agent(machine);
     Arc::get_mut(&mut agent.updater).unwrap().limits.install = Duration::from_millis(50);
@@ -162,9 +161,10 @@ async fn past_the_limit_the_caller_is_answered_and_the_step_keeps_its_turn_until
     agent.turn_free().await;
     assert_eq!(
         agent.updater.states(vec![id(LCU)]).await.unwrap(),
-        vec![(id(LCU), UpdateState::Installed)],
-        "what finished past the limit shows up in states"
+        vec![(id(LCU), UpdateState::Offered)],
+        "Windows is not asked to install after the caller was told the limit passed"
     );
+    assert_eq!(agent.installs_seen(), 0);
 }
 
 #[tokio::test]
@@ -284,7 +284,6 @@ async fn reading_states_holds_back_nothing_else_in_the_agent() {
     let states = tokio::spawn(async move { updater.states(vec![id(LCU)]).await });
     agent.turn_taken().await;
 
-    assert!(!agent.gate_reads.view().is_active());
     assert!(!agent.installs.view().is_active());
 
     release.send(()).unwrap();
@@ -411,6 +410,20 @@ async fn a_hung_install_holds_the_agent_until_its_hold_ends_and_blocks_new_steps
     release.send(()).unwrap();
     agent.turn_free().await;
     assert!(agent.machine.restart.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_shutdown_someone_scheduled_is_not_counted_as_the_agents_restart() {
+    let agent = agent(FakeMachine {
+        restart_answer: Some(Ok(RestartAnswer::ShutdownScheduled)),
+        ..with_offered_lcu()
+    });
+
+    assert_eq!(
+        agent.updater.restart(Duration::from_secs(60)).await,
+        Ok(RestartAnswer::ShutdownScheduled)
+    );
+    assert!(!agent.windows_restart.is_pending());
 }
 
 #[tokio::test]
