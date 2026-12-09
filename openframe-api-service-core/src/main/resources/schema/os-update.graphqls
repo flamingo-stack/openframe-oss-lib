@@ -10,6 +10,16 @@ extend type Mutation {
     skipOsUpdate(id: ID!): OsUpdate!
 
     unskipOsUpdate(id: ID!): OsUpdate!
+
+    """Scan Now: the device reads its OS updates at once and sends its OS report; `deviceOsState.lastScanAt` shows
+    when it has. An offline device scans when it is back. A device that sent no Windows OS report → BAD_REQUEST,
+    unknown machineId → DEVICE_NOT_FOUND, an agent that does not know the command → CONFLICT."""
+    scanDeviceOsUpdates(machineId: String!): Boolean!
+
+    """Restart Now: the device restarts Windows. Online devices only: an offline one → BAD_REQUEST, the command is
+    never kept for later. A device that sent no Windows OS report → BAD_REQUEST, unknown machineId →
+    DEVICE_NOT_FOUND, an agent that does not know the command → CONFLICT."""
+    restartDevice(machineId: String!): Boolean!
 }
 
 extend type Query {
