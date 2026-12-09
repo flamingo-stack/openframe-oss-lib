@@ -200,8 +200,9 @@ public class OsUpdateOnDeviceService {
     }
 
     // The command is closed before the update: left SENT, closeSentInstallCommands would mark the update INSTALLING
-    // afterwards. The update goes back to its status before the install, not FAILED: the auto-update sends it in the
-    // next window.
+    // afterwards. A wrong clock does not pass by itself: the update is FAILED with DEVICE_CLOCK_WRONG, so only the
+    // technician's Retry sends it again. Any other reason does: the update goes back to its status before the
+    // install and the auto-update sends it in the next window.
     // WARNING: a run of closeSentInstallCommands that read the command before this write still marks the update
     // INSTALLING: it waits for the answer timeout.
     private void closeNotStarted(String machineId, OsUpdateInstallResultMessage osUpdateInstallResultMessage) {
@@ -211,9 +212,17 @@ public class OsUpdateOnDeviceService {
         osUpdateInstallRequestDeviceRepository.findByRequestIdAndMachineId(requestId, machineId)
                 .filter(osUpdateInstallRequestDevice -> isOpen(osUpdateInstallRequestDevice.getStatus()))
                 .ifPresent(this::saveNotStarted);
-        osUpdateOnDeviceRepository.findByMachineIdAndIdentifier(machineId, identifier)
-                .filter(osUpdateOnDevice -> isInstallingBy(osUpdateOnDevice, requestId))
-                .ifPresent(this::saveStatusBeforeInstall);
+        Optional<OsUpdateOnDevice> storedOsUpdateOnDevice =
+                osUpdateOnDeviceRepository.findByMachineIdAndIdentifier(machineId, identifier);
+        if (OsUpdateInstallResultMessage.DEVICE_CLOCK_WRONG.equals(reason)) {
+            storedOsUpdateOnDevice
+                    .filter(osUpdateOnDevice -> isWaitingFor(osUpdateOnDevice, requestId))
+                    .ifPresent(this::saveClockWrong);
+        } else {
+            storedOsUpdateOnDevice
+                    .filter(osUpdateOnDevice -> isInstallingBy(osUpdateOnDevice, requestId))
+                    .ifPresent(this::saveStatusBeforeInstall);
+        }
         log.info("OS update install not started requestId={} machineId={} identifier={} reason={}",
                 requestId, machineId, identifier, reason);
     }
@@ -234,20 +243,42 @@ public class OsUpdateOnDeviceService {
         return installing && requestId.equals(osUpdateOnDevice.getInstallRequestId());
     }
 
+    // An update the cron has not marked INSTALLING yet waits for the command too.
+    private static boolean isWaitingFor(OsUpdateOnDevice osUpdateOnDevice, String requestId) {
+        boolean notMarkedYet = INSTALLABLE_STATUSES.contains(osUpdateOnDevice.getStatus());
+        return notMarkedYet || isInstallingBy(osUpdateOnDevice, requestId);
+    }
+
+    private void saveClockWrong(OsUpdateOnDevice osUpdateOnDevice) {
+        osUpdateOnDevice.setStatus(OsUpdateOnDeviceStatus.FAILED);
+        osUpdateOnDevice.setLastInstallErrorCode(OsUpdateInstallResultMessage.DEVICE_CLOCK_WRONG);
+        clearInstall(osUpdateOnDevice);
+        osUpdateOnDeviceRepository.save(osUpdateOnDevice);
+    }
+
+    private static boolean isClockWrong(OsUpdateOnDevice osUpdateOnDevice) {
+        String lastInstallErrorCode = osUpdateOnDevice.getLastInstallErrorCode();
+        return OsUpdateInstallResultMessage.DEVICE_CLOCK_WRONG.equals(lastInstallErrorCode);
+    }
+
+    private static void clearInstall(OsUpdateOnDevice osUpdateOnDevice) {
+        osUpdateOnDevice.setInstallRequestId(null);
+        osUpdateOnDevice.setInstallingSince(null);
+        osUpdateOnDevice.setInstallStartBefore(null);
+    }
+
     private void saveStatusBeforeInstall(OsUpdateOnDevice osUpdateOnDevice) {
         setStatusBeforeInstall(osUpdateOnDevice);
         osUpdateOnDeviceRepository.save(osUpdateOnDevice);
     }
 
     private static void setStatusBeforeInstall(OsUpdateOnDevice osUpdateOnDevice) {
-        boolean everFailed = osUpdateOnDevice.getLastInstallFailedAt() != null;
-        OsUpdateOnDeviceStatus statusBeforeInstall = everFailed
+        boolean failedBefore = osUpdateOnDevice.getLastInstallFailedAt() != null || isClockWrong(osUpdateOnDevice);
+        OsUpdateOnDeviceStatus statusBeforeInstall = failedBefore
                 ? OsUpdateOnDeviceStatus.FAILED
                 : OsUpdateOnDeviceStatus.NOT_INSTALLED;
         osUpdateOnDevice.setStatus(statusBeforeInstall);
-        osUpdateOnDevice.setInstallRequestId(null);
-        osUpdateOnDevice.setInstallingSince(null);
-        osUpdateOnDevice.setInstallStartBefore(null);
+        clearInstall(osUpdateOnDevice);
     }
 
     // WARNING: a write lost to a report of the device or to the cron is thrown, not tried again.
@@ -259,9 +290,7 @@ public class OsUpdateOnDeviceService {
             case RESTART_PENDING -> markRestartPending(osUpdateOnDevice);
             case FAILED -> markFailed(osUpdateOnDevice, osUpdateInstallResultMessage, receivedAt);
         }
-        osUpdateOnDevice.setInstallRequestId(null);
-        osUpdateOnDevice.setInstallingSince(null);
-        osUpdateOnDevice.setInstallStartBefore(null);
+        clearInstall(osUpdateOnDevice);
         osUpdateOnDeviceRepository.save(osUpdateOnDevice);
     }
 
@@ -529,14 +558,15 @@ public class OsUpdateOnDeviceService {
         String id = storedOsUpdateOnDevice == null ? null : storedOsUpdateOnDevice.getId();
         Instant pendingSince = pendingUpdate == null ? null : pendingUpdate.getDiscoveredAt();
         Instant lastInstallFailedAt = pendingUpdate == null ? null : pendingUpdate.getLastInstallFailedAt();
-        String lastInstallErrorCode =
-                toLastInstallErrorCode(lastInstallFailedAt, latestInstall, storedOsUpdateOnDevice);
         OsUpdateOnDeviceStatus reportedStatus = toStatus(pendingUpdate);
-        boolean stillInstalling = isStillInstalling(storedOsUpdateOnDevice, reportedStatus, lastInstallFailedAt);
-        OsUpdateOnDeviceStatus status = stillInstalling ? OsUpdateOnDeviceStatus.INSTALLING : reportedStatus;
-        String installRequestId = stillInstalling ? storedOsUpdateOnDevice.getInstallRequestId() : null;
-        Instant installingSince = stillInstalling ? storedOsUpdateOnDevice.getInstallingSince() : null;
-        Instant installStartBefore = stillInstalling ? storedOsUpdateOnDevice.getInstallStartBefore() : null;
+        boolean statusKept = isStatusKept(storedOsUpdateOnDevice, reportedStatus, lastInstallFailedAt);
+        OsUpdateOnDeviceStatus status = statusKept ? storedOsUpdateOnDevice.getStatus() : reportedStatus;
+        String lastInstallErrorCode = statusKept
+                ? storedOsUpdateOnDevice.getLastInstallErrorCode()
+                : toLastInstallErrorCode(lastInstallFailedAt, latestInstall, storedOsUpdateOnDevice);
+        String installRequestId = statusKept ? storedOsUpdateOnDevice.getInstallRequestId() : null;
+        Instant installingSince = statusKept ? storedOsUpdateOnDevice.getInstallingSince() : null;
+        Instant installStartBefore = statusKept ? storedOsUpdateOnDevice.getInstallStartBefore() : null;
         Long version = storedOsUpdateOnDevice == null ? null : storedOsUpdateOnDevice.getVersion();
         return OsUpdateOnDevice.builder()
                 .id(id)
@@ -557,13 +587,14 @@ public class OsUpdateOnDeviceService {
                 .build();
     }
 
-    // WARNING: a report keeps INSTALLING while it shows no outcome of the command: the update still waits on the
-    // device and its last failed install is the one known before the command.
-    private static boolean isStillInstalling(OsUpdateOnDevice storedOsUpdateOnDevice,
-                                             OsUpdateOnDeviceStatus reportedStatus, Instant lastInstallFailedAt) {
-        boolean installing = storedOsUpdateOnDevice != null
-                && storedOsUpdateOnDevice.getStatus() == OsUpdateOnDeviceStatus.INSTALLING;
-        return installing && isUnchangedSince(storedOsUpdateOnDevice, reportedStatus, lastInstallFailedAt);
+    // WARNING: a report keeps the status the backend set while it shows nothing new of the update: INSTALLING until
+    // the outcome of the command, FAILED with DEVICE_CLOCK_WRONG until Windows installs the update or fails it.
+    private static boolean isStatusKept(OsUpdateOnDevice storedOsUpdateOnDevice,
+                                        OsUpdateOnDeviceStatus reportedStatus, Instant lastInstallFailedAt) {
+        boolean setByTheBackend = storedOsUpdateOnDevice != null
+                && (storedOsUpdateOnDevice.getStatus() == OsUpdateOnDeviceStatus.INSTALLING
+                || isClockWrong(storedOsUpdateOnDevice));
+        return setByTheBackend && isUnchangedSince(storedOsUpdateOnDevice, reportedStatus, lastInstallFailedAt);
     }
 
     // The report shows the update as the stored row knew it before any install command: still waiting, with the

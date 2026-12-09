@@ -67,6 +67,7 @@ class OsUpdateOnDeviceServiceTest {
     private static final String MACHINE_ID = "machine-1";
     private static final String ORGANIZATION_ID = "org-1";
     private static final String ERROR_CODE = "0x80070002";
+    private static final String CLOCK_WRONG = OsUpdateInstallResultMessage.DEVICE_CLOCK_WRONG;
     private static final String IDENTIFIER = "kb-1";
     private static final String OTHER_IDENTIFIER = "kb-2";
     private static final String UNNAMED_IDENTIFIER = "kb-3";
@@ -1194,7 +1195,7 @@ class OsUpdateOnDeviceServiceTest {
         OsUpdateOnDevice notInstalled = waitingRow(IDENTIFIER, OsUpdateOnDeviceStatus.NOT_INSTALLED);
         stubStoredUpdate(notInstalled);
         OsUpdateInstallResultMessage notStarted =
-                installResult(OsUpdateInstallResultMessage.Outcome.NOT_STARTED, "DEVICE_CLOCK_WRONG");
+                installResult(OsUpdateInstallResultMessage.Outcome.NOT_STARTED, "WINDOW_PASSED");
 
         // execution
         service.applyInstallResult(MACHINE_ID, notStarted, RESULT_RECEIVED_AT);
@@ -1203,6 +1204,194 @@ class OsUpdateOnDeviceServiceTest {
         verify(osUpdateInstallRequestDeviceRepository).save(sent);
         assertThat(sent.getStatus()).isEqualTo(OsUpdateInstallRequestDeviceStatus.NOT_STARTED);
         verify(osUpdateOnDeviceRepository, never()).save(any(OsUpdateOnDevice.class));
+    }
+
+    @Test
+    void applyInstallResult_clockWrong_commandClosedAndItsInstallingUpdateFailedWithWindowsOwnFailureKept() {
+        // setup
+        OsUpdateInstallRequestDevice accepted = sentCommandOfMachine(MACHINE_ID);
+        accepted.setStatus(OsUpdateInstallRequestDeviceStatus.ACCEPTED);
+        when(osUpdateInstallRequestDeviceRepository.findByRequestIdAndMachineId(REQUEST_ID, MACHINE_ID))
+                .thenReturn(Optional.of(accepted));
+        OsUpdateOnDevice installing = installingRow(EARLIER_INSTALL, ERROR_CODE);
+        installing.setInstallStartBefore(INSTALLING_SINCE);
+        stubStoredUpdate(installing);
+        OsUpdateInstallResultMessage clockWrong =
+                installResult(OsUpdateInstallResultMessage.Outcome.NOT_STARTED, CLOCK_WRONG);
+
+        // execution
+        service.applyInstallResult(MACHINE_ID, clockWrong, RESULT_RECEIVED_AT);
+
+        // verifications
+        verify(osUpdateInstallRequestDeviceRepository).save(accepted);
+        assertThat(accepted.getStatus()).isEqualTo(OsUpdateInstallRequestDeviceStatus.NOT_STARTED);
+        verify(osUpdateOnDeviceRepository).save(installing);
+        assertThat(installing)
+                .extracting(OsUpdateOnDevice::getStatus, OsUpdateOnDevice::getLastInstallErrorCode,
+                        OsUpdateOnDevice::getLastInstallFailedAt, OsUpdateOnDevice::getInstallRequestId,
+                        OsUpdateOnDevice::getInstallingSince, OsUpdateOnDevice::getInstallStartBefore)
+                .containsExactly(OsUpdateOnDeviceStatus.FAILED, CLOCK_WRONG, EARLIER_INSTALL, null, null, null);
+    }
+
+    @Test
+    void applyInstallResult_clockWrongBeforeTheCronMarkedTheUpdate_updateFailedWithoutAFailedInstall() {
+        // setup
+        OsUpdateInstallRequestDevice sent = sentCommandOfMachine(MACHINE_ID);
+        when(osUpdateInstallRequestDeviceRepository.findByRequestIdAndMachineId(REQUEST_ID, MACHINE_ID))
+                .thenReturn(Optional.of(sent));
+        OsUpdateOnDevice notInstalled = waitingRow(IDENTIFIER, OsUpdateOnDeviceStatus.NOT_INSTALLED);
+        stubStoredUpdate(notInstalled);
+        OsUpdateInstallResultMessage clockWrong =
+                installResult(OsUpdateInstallResultMessage.Outcome.NOT_STARTED, CLOCK_WRONG);
+
+        // execution
+        service.applyInstallResult(MACHINE_ID, clockWrong, RESULT_RECEIVED_AT);
+
+        // verifications
+        assertThat(sent.getStatus()).isEqualTo(OsUpdateInstallRequestDeviceStatus.NOT_STARTED);
+        verify(osUpdateOnDeviceRepository).save(notInstalled);
+        assertThat(notInstalled)
+                .extracting(OsUpdateOnDevice::getStatus, OsUpdateOnDevice::getLastInstallErrorCode,
+                        OsUpdateOnDevice::getLastInstallFailedAt)
+                .containsExactly(OsUpdateOnDeviceStatus.FAILED, CLOCK_WRONG, null);
+    }
+
+    @Test
+    void applyInstallResult_clockWrongOfAnOlderCommand_updateInstallingByANewerOneUntouched() {
+        // setup
+        when(osUpdateInstallRequestDeviceRepository.findByRequestIdAndMachineId(REQUEST_ID, MACHINE_ID))
+                .thenReturn(Optional.empty());
+        OsUpdateOnDevice installingByNewer = installingRow(null, null);
+        installingByNewer.setInstallRequestId(OTHER_REQUEST_ID);
+        stubStoredUpdate(installingByNewer);
+        OsUpdateInstallResultMessage clockWrong =
+                installResult(OsUpdateInstallResultMessage.Outcome.NOT_STARTED, CLOCK_WRONG);
+
+        // execution
+        service.applyInstallResult(MACHINE_ID, clockWrong, RESULT_RECEIVED_AT);
+
+        // verifications
+        verify(osUpdateOnDeviceRepository, never()).save(any(OsUpdateOnDevice.class));
+        assertThat(installingByNewer.getStatus()).isEqualTo(OsUpdateOnDeviceStatus.INSTALLING);
+    }
+
+    @Test
+    void applyInstallResult_clockWrongOfAnInstalledUpdate_updateUntouched() {
+        // setup
+        when(osUpdateInstallRequestDeviceRepository.findByRequestIdAndMachineId(REQUEST_ID, MACHINE_ID))
+                .thenReturn(Optional.empty());
+        OsUpdateOnDevice installed = waitingRow(IDENTIFIER, OsUpdateOnDeviceStatus.INSTALLED);
+        stubStoredUpdate(installed);
+        OsUpdateInstallResultMessage clockWrong =
+                installResult(OsUpdateInstallResultMessage.Outcome.NOT_STARTED, CLOCK_WRONG);
+
+        // execution
+        service.applyInstallResult(MACHINE_ID, clockWrong, RESULT_RECEIVED_AT);
+
+        // verifications
+        verify(osUpdateOnDeviceRepository, never()).save(any(OsUpdateOnDevice.class));
+        assertThat(installed.getStatus()).isEqualTo(OsUpdateOnDeviceStatus.INSTALLED);
+    }
+
+    @Test
+    void closeUnansweredInstalls_retryOfAnUpdateFailedForTheClock_backToFailedForTheClock() {
+        // setup
+        OsUpdateOnDevice retried = installingRow(null, CLOCK_WRONG);
+        stubUnansweredInstalls(retried);
+
+        // execution
+        int closedCount = service.closeUnansweredInstalls();
+
+        // verifications
+        verify(osUpdateOnDeviceRepository).save(retried);
+        assertThat(retried)
+                .extracting(OsUpdateOnDevice::getStatus, OsUpdateOnDevice::getLastInstallErrorCode,
+                        OsUpdateOnDevice::getInstallRequestId)
+                .containsExactly(OsUpdateOnDeviceStatus.FAILED, CLOCK_WRONG, null);
+        assertThat(closedCount).isEqualTo(1);
+    }
+
+    @Test
+    void replaceOsUpdateOnDevices_failedForTheClockAndTheReportShowsNothingNew_staysFailedAndIsNotWritten() {
+        // setup
+        OsUpdateOnDevice failedForTheClock = row("id-1", OsUpdateOnDeviceStatus.FAILED, DISCOVERED_AT, null,
+                null, CLOCK_WRONG);
+        failedForTheClock.setVersion(VERSION);
+        List<OsUpdateOnDevice> storedOsUpdateOnDevices = List.of(failedForTheClock);
+        stubStored(storedOsUpdateOnDevices);
+        stubRetained(NO_HISTORY, NO_HISTORY);
+        DeviceOsPendingUpdate pendingUpdate = pending(null);
+        List<DeviceOsPendingUpdate> pendingUpdates = List.of(pendingUpdate);
+
+        // execution
+        service.replaceOsUpdateOnDevices(machine, manageableState, pendingUpdates, NO_HISTORY);
+
+        // verifications
+        verify(osUpdateOnDeviceRepository).saveAll(NOTHING_SAVED);
+    }
+
+    @Test
+    void replaceOsUpdateOnDevices_failedForTheClockAndWindowsFailedItSince_savedWithWindowsFailure() {
+        // setup
+        OsUpdateOnDevice failedForTheClock = row("id-1", OsUpdateOnDeviceStatus.FAILED, DISCOVERED_AT, null,
+                EARLIER_INSTALL, CLOCK_WRONG);
+        failedForTheClock.setVersion(VERSION);
+        List<OsUpdateOnDevice> storedOsUpdateOnDevices = List.of(failedForTheClock);
+        stubStored(storedOsUpdateOnDevices);
+        DeviceOsUpdateHistoryEntry laterFailure = install(LATER_INSTALL, OsUpdateInstallResult.FAILED, ERROR_CODE);
+        List<DeviceOsUpdateHistoryEntry> history = List.of(laterFailure);
+        stubRetained(history, history);
+        DeviceOsPendingUpdate pendingUpdate = pending(LATER_INSTALL);
+        List<DeviceOsPendingUpdate> pendingUpdates = List.of(pendingUpdate);
+
+        // execution
+        service.replaceOsUpdateOnDevices(machine, manageableState, pendingUpdates, history);
+
+        // verifications
+        verify(osUpdateOnDeviceRepository).saveAll(osUpdateOnDevicesCaptor.capture());
+        assertThat(osUpdateOnDevicesCaptor.getValue())
+                .extracting(OsUpdateOnDevice::getStatus, OsUpdateOnDevice::getLastInstallFailedAt,
+                        OsUpdateOnDevice::getLastInstallErrorCode)
+                .containsExactly(tuple(OsUpdateOnDeviceStatus.FAILED, LATER_INSTALL, ERROR_CODE));
+    }
+
+    @Test
+    void replaceOsUpdateOnDevices_failedForTheClockAndInstalledSince_savedInstalledWithoutTheCode() {
+        // setup
+        OsUpdateOnDevice failedForTheClock = row("id-1", OsUpdateOnDeviceStatus.FAILED, DISCOVERED_AT, null,
+                null, CLOCK_WRONG);
+        failedForTheClock.setVersion(VERSION);
+        List<OsUpdateOnDevice> storedOsUpdateOnDevices = List.of(failedForTheClock);
+        stubStored(storedOsUpdateOnDevices);
+        DeviceOsUpdateHistoryEntry installed = install(LATER_INSTALL, OsUpdateInstallResult.SUCCEEDED, null);
+        List<DeviceOsUpdateHistoryEntry> history = List.of(installed);
+        stubRetained(history, history);
+
+        // execution
+        service.replaceOsUpdateOnDevices(machine, manageableState, NOTHING_PENDING, history);
+
+        // verifications
+        verify(osUpdateOnDeviceRepository).saveAll(osUpdateOnDevicesCaptor.capture());
+        assertThat(osUpdateOnDevicesCaptor.getValue())
+                .extracting(OsUpdateOnDevice::getStatus, OsUpdateOnDevice::getLastInstallErrorCode)
+                .containsExactly(tuple(OsUpdateOnDeviceStatus.INSTALLED, null));
+    }
+
+    @Test
+    void replaceOsUpdateOnDevices_retryOfAnUpdateFailedForTheClockStillWaiting_keepsInstallingAndTheCode() {
+        // setup
+        OsUpdateOnDevice retried = installingRow(null, CLOCK_WRONG);
+        List<OsUpdateOnDevice> storedOsUpdateOnDevices = List.of(retried);
+        stubStored(storedOsUpdateOnDevices);
+        stubRetained(NO_HISTORY, NO_HISTORY);
+        DeviceOsPendingUpdate pendingUpdate = pending(null);
+        List<DeviceOsPendingUpdate> pendingUpdates = List.of(pendingUpdate);
+
+        // execution
+        service.replaceOsUpdateOnDevices(machine, manageableState, pendingUpdates, NO_HISTORY);
+
+        // verifications
+        verify(osUpdateOnDeviceRepository).saveAll(NOTHING_SAVED);
     }
 
     @Test

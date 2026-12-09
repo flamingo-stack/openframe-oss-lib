@@ -11,6 +11,8 @@ public class OsUpdateInstallResultMessage {
 
     public static final String STREAM = "OS_UPDATE_INSTALL_RESULT";
     public static final String SUBJECT_FILTER = "machine.*.os-update.install-result";
+    // NOT_STARTED because the device's clock is off by more than an hour: it refuses every command until it is set.
+    public static final String DEVICE_CLOCK_WRONG = "DEVICE_CLOCK_WRONG";
 
     private String requestId;
     private String identifier;
