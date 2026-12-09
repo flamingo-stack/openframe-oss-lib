@@ -15,8 +15,10 @@ export {
   ScriptExecutionResult,
 } from './execution-cells';
 export {
+  SCRIPT_EXECUTION_FAILURE_REASON_HINTS,
   SCRIPT_EXECUTION_FAILURE_REASON_LABELS,
   SCRIPT_EXECUTION_STATUS_PRESENTATION,
+  scriptExecutionFailureHint,
   scriptExecutionFailureReason,
   scriptExecutionStatus,
 } from './execution-status';
