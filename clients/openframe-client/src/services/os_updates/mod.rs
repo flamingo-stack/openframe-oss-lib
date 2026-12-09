@@ -1,4 +1,5 @@
 pub mod defender;
+pub mod install;
 pub mod message;
 pub mod report;
 pub mod report_publisher;

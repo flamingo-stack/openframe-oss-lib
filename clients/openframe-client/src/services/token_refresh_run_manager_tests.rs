@@ -367,6 +367,22 @@ async fn real_loop_stays_bounded_when_every_token_looks_already_expired() {
 }
 
 #[tokio::test]
+async fn a_refresh_tells_how_far_the_device_clock_is_from_the_backends() {
+    // A device three hours ahead of the server.
+    let server = mock_auth_server(3600, -THREE_HOURS).await;
+    let dir = tempfile::tempdir().unwrap();
+    let manager = registered_manager(&dir, server.url.clone()).await;
+    let clock = manager.server_clock();
+    assert_eq!(clock.read(), None);
+
+    manager.start();
+
+    crate::test_support::wait_until(|| clock.read().is_some()).await;
+    let off = clock.read().unwrap().drift.num_seconds() - THREE_HOURS;
+    assert!(off.abs() <= 5, "{off}");
+}
+
+#[tokio::test]
 async fn real_loop_has_the_same_cadence_with_an_accurate_clock() {
     let server = mock_auth_server(1, 0).await;
     let dir = tempfile::tempdir().unwrap();

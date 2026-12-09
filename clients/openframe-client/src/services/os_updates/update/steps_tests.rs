@@ -770,7 +770,7 @@ fn no_batch_starts_once_the_install_limit_passed() {
     releases.join().unwrap();
     assert_eq!(
         outcomes,
-        vec![skipped(Skip::NotAttempted), InstallOutcome::Installed]
+        vec![skipped(Skip::StartBoundPassed), InstallOutcome::Installed]
     );
     assert_eq!(run.world().installs.len(), 1);
 }

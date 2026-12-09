@@ -1,51 +1,18 @@
 use std::sync::Arc;
 
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use tokio::time::{sleep, timeout, Duration};
 use tracing::{debug, error, info, warn};
 
 use crate::models::AgentTokenResponse;
 use crate::services::deactivation_service::DeactivationService;
 use crate::services::AgentAuthService;
+use crate::utils::boot_clock;
+use crate::utils::server_clock::ServerClock;
 use openframe_common::auth::jwt;
 
 /// Device-vs-server clock difference worth a warning.
 const SKEW_WARN: Duration = Duration::from_secs(5 * 60);
-
-/// Time since boot on a clock that keeps counting through sleep and hibernation. `Instant` does not on macOS
-/// (`CLOCK_UPTIME_RAW`) and Linux (`CLOCK_MONOTONIC`), so a deadline kept on it would slip by the length of every nap.
-mod boot_clock {
-    use std::time::Duration;
-
-    #[cfg(any(target_os = "linux", target_vendor = "apple"))]
-    pub fn now() -> Duration {
-        // Linux counts sleep on CLOCK_BOOTTIME; Apple's CLOCK_MONOTONIC does too (only CLOCK_UPTIME_RAW stops).
-        #[cfg(target_os = "linux")]
-        let id = libc::CLOCK_BOOTTIME;
-        #[cfg(target_vendor = "apple")]
-        let id = libc::CLOCK_MONOTONIC;
-        let mut ts = libc::timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        };
-        // SAFETY: `ts` is a valid out-pointer for the duration of the call and `id` is a supported clock.
-        let rc = unsafe { libc::clock_gettime(id, &mut ts) };
-        debug_assert_eq!(rc, 0, "clock_gettime failed");
-        Duration::new(
-            ts.tv_sec.max(0) as u64,
-            ts.tv_nsec.clamp(0, 999_999_999) as u32,
-        )
-    }
-
-    /// `Instant` is `QueryPerformanceCounter`, which Windows documents as counting through standby and hibernation.
-    #[cfg(not(any(target_os = "linux", target_vendor = "apple")))]
-    pub fn now() -> Duration {
-        use std::sync::OnceLock;
-        use std::time::Instant;
-        static START: OnceLock<Instant> = OnceLock::new();
-        START.get_or_init(Instant::now).elapsed()
-    }
-}
 
 /// Refresh timing; production values by default, shrunk in tests to run the real loop at millisecond scale.
 #[derive(Debug, Clone, Copy)]
@@ -88,6 +55,7 @@ impl Default for RefreshTiming {
 pub struct TokenRefreshRunManager {
     auth_service: AgentAuthService,
     deactivation: Arc<DeactivationService>,
+    server_clock: ServerClock,
     timing: RefreshTiming,
 }
 
@@ -96,13 +64,20 @@ impl TokenRefreshRunManager {
         Self {
             auth_service,
             deactivation,
+            server_clock: ServerClock::default(),
             timing: RefreshTiming::default(),
         }
+    }
+
+    /// Set again by every token refresh.
+    pub fn server_clock(&self) -> ServerClock {
+        self.server_clock.clone()
     }
 
     pub fn start(&self) {
         let auth_service = self.auth_service.clone();
         let deactivation = self.deactivation.clone();
+        let server_clock = self.server_clock.clone();
         let timing = self.timing;
 
         info!("Starting proactive token refresh run manager");
@@ -122,6 +97,7 @@ impl TokenRefreshRunManager {
                     if let Ok(Ok(response)) =
                         timeout(timing.reauth_timeout, auth_service.reauthenticate()).await
                     {
+                        set_server_clock(&server_clock, &response, sent_boot);
                         schedule = schedule_after_refresh(&timing, &response, sent_wall, sent_boot);
                     }
                     continue;
@@ -141,6 +117,7 @@ impl TokenRefreshRunManager {
                     let (sent_wall, sent_boot) = (Utc::now().timestamp(), boot_clock::now());
                     match timeout(timing.reauth_timeout, auth_service.reauthenticate()).await {
                         Ok(Ok(response)) => {
+                            set_server_clock(&server_clock, &response, sent_boot);
                             schedule =
                                 schedule_after_refresh(&timing, &response, sent_wall, sent_boot);
                             info!("Proactively refreshed access token; shared_token.enc updated");
@@ -214,6 +191,18 @@ impl RefreshTiming {
 
     fn ttl_from_secs(&self, secs: i64) -> Duration {
         Duration::from_secs(secs as u64).min(self.max_ttl)
+    }
+}
+
+/// The token was issued after the request was sent, so counting from `sent_boot` puts the backend's
+/// time at most the request's length ahead, never behind.
+fn set_server_clock(clock: &ServerClock, response: &AgentTokenResponse, sent_boot: Duration) {
+    let issued = jwt::token_times_unix(&response.access_token)
+        .and_then(|times| times.iat)
+        .and_then(|iat| DateTime::from_timestamp(iat, 0));
+    match issued {
+        Some(issued) => clock.set(issued, sent_boot),
+        None => warn!("Token refresh: the token does not say when it was issued; the backend's time stays unknown"),
     }
 }
 

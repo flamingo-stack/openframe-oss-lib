@@ -5,7 +5,7 @@ pub mod package_update;
 pub mod report_publisher;
 pub mod report_run_manager;
 mod state;
-mod status_outbox;
+pub(crate) mod status_outbox;
 mod support;
 pub mod update_gate;
 

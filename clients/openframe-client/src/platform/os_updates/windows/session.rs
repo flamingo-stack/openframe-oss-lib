@@ -106,6 +106,8 @@ pub trait Machine: Send + Sync {
     /// Asks Windows to restart after `grace`; a shutdown already scheduled is left as it is.
     fn restart(&self, grace: Duration) -> Result<RestartAnswer, RestartFailure>;
     fn presence(&self) -> Reading<Presence>;
+    /// `None`: a product type Windows does not write.
+    fn is_server(&self) -> Reading<Option<bool>>;
 }
 
 /// The device the agent runs on.
@@ -152,6 +154,20 @@ impl Machine for System {
             step: "WTS",
             hresult: None,
             message: "Windows sessions exist on Windows only".to_string(),
+        })
+    }
+
+    #[cfg(target_os = "windows")]
+    fn is_server(&self) -> Reading<Option<bool>> {
+        super::machine::system_facts().map(|system| system.is_server())
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    fn is_server(&self) -> Reading<Option<bool>> {
+        Err(super::model::ReadError {
+            step: "ProductType",
+            hresult: None,
+            message: "the product type exists on Windows only".to_string(),
         })
     }
 }

@@ -15,15 +15,17 @@ pub enum Feature {
     DeliveryClientUpdate,
     PackageAutoUpdate,
     OsUpdateReport,
+    OsUpdateInstall,
 }
 
 impl Feature {
-    pub const ALL: [Feature; 5] = [
+    pub const ALL: [Feature; 6] = [
         Feature::DeliveryToolInstallation,
         Feature::DeliveryClientUninstall,
         Feature::DeliveryClientUpdate,
         Feature::PackageAutoUpdate,
         Feature::OsUpdateReport,
+        Feature::OsUpdateInstall,
     ];
 
     pub fn name(self) -> &'static str {
@@ -33,6 +35,7 @@ impl Feature {
             Feature::DeliveryClientUpdate => "delivery-client-update",
             Feature::PackageAutoUpdate => "package-auto-update",
             Feature::OsUpdateReport => "os-update-report",
+            Feature::OsUpdateInstall => "os-update-install",
         }
     }
 
@@ -41,7 +44,8 @@ impl Feature {
             Feature::DeliveryToolInstallation
             | Feature::DeliveryClientUninstall
             | Feature::DeliveryClientUpdate
-            | Feature::PackageAutoUpdate => false,
+            | Feature::PackageAutoUpdate
+            | Feature::OsUpdateInstall => false,
             Feature::OsUpdateReport => true,
         }
     }

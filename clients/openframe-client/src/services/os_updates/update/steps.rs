@@ -65,6 +65,7 @@ pub(super) fn install(
 
     let mut installed = false;
     let mut restart_required = false;
+    let mut bound_passed = false;
     loop {
         let remaining: Vec<UpdateId> = ids
             .iter()
@@ -112,7 +113,8 @@ pub(super) fn install(
             continue;
         }
         if Instant::now() >= deadline {
-            warn!("The install limit passed; Windows is asked to install no more");
+            warn!("The install bound passed; Windows is asked to install no more");
+            bound_passed = true;
             break;
         }
 
@@ -198,6 +200,8 @@ pub(super) fn install(
 
     let unfinished = if restart_required {
         InstallOutcome::Skipped(Skip::RestartFirst)
+    } else if bound_passed {
+        InstallOutcome::Skipped(Skip::StartBoundPassed)
     } else {
         InstallOutcome::Skipped(Skip::NotAttempted)
     };

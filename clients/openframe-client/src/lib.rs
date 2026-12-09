@@ -46,8 +46,8 @@ use crate::config::update_config::{
 };
 use crate::listener::command::{
     ClientUninstallHandler, ClientUpdateHandler, CommandContext, CommandListener,
-    FeatureFlagsHandler, PackageAdoptHandler, PackageUpdateHandler, RestartGate,
-    ToolInstallationHandler, ToolUninstallHandler, ToolUpdateHandler,
+    FeatureFlagsHandler, OsUpdateInstallHandler, PackageAdoptHandler, PackageUpdateHandler,
+    RestartGate, ToolInstallationHandler, ToolUninstallHandler, ToolUpdateHandler,
 };
 use crate::listener::execution_listener::ExecutionListener;
 use crate::listener::remote_access_message_listener::RemoteAccessMessageListener;
@@ -56,6 +56,7 @@ use crate::models::{
     BootstrapScriptMessage, CommandMessage, Feature, ScriptMessage, ScriptScheduleExecutionMessage,
     SoftwareScriptMessage,
 };
+use crate::platform::os_updates::windows as os_update_machine;
 use crate::platform::DirectoryManager;
 use crate::platform::DmgExtractor;
 use crate::services::agent_configuration_service::AgentConfigurationService;
@@ -82,9 +83,10 @@ use crate::services::nats_message_publisher::NatsMessagePublisher;
 use crate::services::openframe_client_info_service::OpenFrameClientInfoService;
 use crate::services::openframe_client_update_service::OpenFrameClientUpdateService;
 use crate::services::os_info_report_publisher::OsInfoReportPublisher;
+use crate::services::os_updates::install::{InstallQueue, InstallWorker};
 use crate::services::os_updates::report_publisher::OsUpdatesReportPublisher;
 use crate::services::os_updates::report_run_manager::OsUpdatesReportRunManager;
-use crate::services::os_updates::update::OsUpdateActivity;
+use crate::services::os_updates::update::{OsUpdateActivity, OsUpdater};
 use crate::services::package_manager::adopt::PackageAdoptRunner;
 use crate::services::package_manager::brew::BrewLock;
 use crate::services::package_manager::package_update::{
@@ -181,6 +183,11 @@ struct PackageUpdate {
     manager: PackageUpdateRunManager,
 }
 
+struct OsUpdateInstall {
+    listener: CommandListener<OsUpdateInstallHandler>,
+    worker: InstallWorker,
+}
+
 struct PackageAdopt {
     listener: CommandListener<PackageAdoptHandler>,
     runner: Arc<PackageAdoptRunner>,
@@ -200,6 +207,7 @@ pub struct Client {
     client_update_listener: CommandListener<ClientUpdateHandler>,
     client_uninstall_listener: CommandListener<ClientUninstallHandler>,
     package_update: Option<PackageUpdate>,
+    os_update_install: Option<OsUpdateInstall>,
     package_adopt: PackageAdopt,
     restart_gate: RestartGate,
     command_execution_listener: ExecutionListener<CommandMessage>,
@@ -431,6 +439,9 @@ impl Client {
         let os_update_report_enabled = feature_flags_service
             .flags()
             .is_enabled(Feature::OsUpdateReport);
+        let os_update_install_enabled = feature_flags_service
+            .flags()
+            .is_enabled(Feature::OsUpdateInstall);
 
         // Initialize tool run manager
         let tool_run_manager = ToolRunManager::new(
@@ -642,6 +653,46 @@ impl Client {
             );
             PackageUpdate { listener, manager }
         });
+        let os_update_install = os_update_install_enabled.then(|| {
+            let queue = Arc::new(InstallQueue::load(
+                directory_manager
+                    .secured_dir()
+                    .join("os_update_installs.json"),
+            ));
+            let updater = Arc::new(OsUpdater::new(
+                Arc::new(os_update_machine::System),
+                os_update_activity.clone(),
+                RestartSignals {
+                    client_update: tool_run_manager.client_update_pending(),
+                    agent_restart: agent_restart.view(),
+                    windows_restart: windows_restart.clone(),
+                    uninstall: uninstall_wanted.view(),
+                },
+                AgentWork {
+                    busy_tools: tool_ops.busy_tools(),
+                    running_scripts: execution_service.running_scripts(),
+                    client_update: tool_run_manager.client_update_pending(),
+                    package_upgrades: package_upgrades.view(),
+                },
+            ));
+            OsUpdateInstall {
+                listener: CommandListener::new(
+                    OsUpdateInstallHandler::new(
+                        queue.clone(),
+                        token_refresh_run_manager.server_clock(),
+                    ),
+                    command_context.clone(),
+                ),
+                worker: InstallWorker::new(
+                    queue,
+                    updater,
+                    token_refresh_run_manager.server_clock(),
+                    nats_message_publisher.clone(),
+                    result_store.clone(),
+                    flush_notify.clone(),
+                ),
+            }
+        });
         let feature_flags_listener = CommandListener::new(
             FeatureFlagsHandler::new(feature_flags_service),
             command_context.clone(),
@@ -783,6 +834,7 @@ impl Client {
             client_update_listener,
             client_uninstall_listener,
             package_update,
+            os_update_install,
             package_adopt,
             restart_gate,
             command_execution_listener,
@@ -904,6 +956,9 @@ impl Client {
         if let Some(package_update) = &self.package_update {
             package_update.listener.start().await?;
         }
+        if let Some(os_update_install) = &self.os_update_install {
+            os_update_install.listener.start().await?;
+        }
         self.package_adopt.listener.start().await?;
         let restart_gate = self.restart_gate.clone();
         tokio::spawn(async move {
@@ -1002,6 +1057,9 @@ impl Client {
         }
         if let Some(package_update) = &self.package_update {
             package_update.manager.start();
+        }
+        if let Some(os_update_install) = &self.os_update_install {
+            os_update_install.worker.start();
         }
         self.package_adopt.runner.start();
 

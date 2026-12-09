@@ -11,14 +11,14 @@ use crate::services::result_store::ResultStore;
 
 /// Publishes status events through the durable outbox, so a report survives a disconnect.
 #[derive(Clone)]
-pub(super) struct StatusOutbox {
+pub(crate) struct StatusOutbox {
     publisher: NatsMessagePublisher,
     store: Arc<ResultStore>,
     flush: Arc<Notify>,
 }
 
 impl StatusOutbox {
-    pub(super) fn new(
+    pub(crate) fn new(
         publisher: NatsMessagePublisher,
         store: Arc<ResultStore>,
         flush: Arc<Notify>,
@@ -30,7 +30,7 @@ impl StatusOutbox {
         }
     }
 
-    pub(super) async fn publish(
+    pub(crate) async fn publish(
         &self,
         kind: &str,
         subject: String,

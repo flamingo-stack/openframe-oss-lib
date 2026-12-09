@@ -77,6 +77,8 @@ pub enum Skip {
     Hidden,
     RestartFirst,
     NotAttempted,
+    /// Its batch would have started past the bound the caller gave or the install limit.
+    StartBoundPassed,
     Excluded(Exclusion),
 }
 
@@ -121,6 +123,9 @@ pub enum RestartError {
     /// Someone is signed in, even locked or disconnected, or the agent cannot tell: an
     /// unattended restart waits.
     UserSignedIn,
+    /// A server, or a device the agent cannot tell is not one: its services run with nobody
+    /// signed in, so it restarts only when someone asks for it explicitly.
+    Server,
     Windows(RestartFailure),
 }
 
@@ -212,11 +217,13 @@ impl OsUpdater {
         }
     }
 
-    /// Downloads what is missing, then installs. Restarts nothing.
+    /// Downloads what is missing, then installs. Restarts nothing. No batch starts past
+    /// `start_before` or the install limit.
     pub async fn install(
         &self,
         ids: Vec<UpdateId>,
         accept_eula: bool,
+        start_before: Option<Instant>,
     ) -> Result<InstallReport, UpdateError> {
         if self.signals.pending() {
             return Err(UpdateError::Busy);
@@ -225,7 +232,8 @@ impl OsUpdater {
         let installs = self.activity.installs.clone();
         let signals = self.signals.clone();
         let hold = self.limits.install_hold;
-        let deadline = Instant::now() + self.limits.install;
+        let limit = Instant::now() + self.limits.install;
+        let deadline = start_before.map_or(limit, |bound| bound.min(limit));
         self.run("install", self.limits.install, move |session| {
             let begin = || {
                 let installing = installs.begin(hold);
@@ -277,12 +285,16 @@ impl OsUpdater {
         }
     }
 
-    /// Restarts Windows only while nobody is signed in: a locked or disconnected session may
+    /// Restarts a workstation only while nobody is signed in, never a server: a locked or
+    /// disconnected session may
     /// hold open work. The agent waits `grace` itself and asks Windows only if still nobody is
     /// there, so a sign-in during the grace keeps the session.
     pub async fn restart_unattended(&self, grace: Duration) -> Result<RestartAnswer, RestartError> {
         if self.signals.windows_restart.is_pending() {
             return Ok(RestartAnswer::AlreadyUnderway);
+        }
+        if !matches!(self.machine.is_server(), Ok(Some(false))) {
+            return Err(RestartError::Server);
         }
         self.nobody_signed_in()?;
         tokio::time::sleep(grace.min(MAX_RESTART_GRACE)).await;
