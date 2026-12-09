@@ -77,7 +77,11 @@ fn fixture() -> Fixture {
     let package_upgrades = InProgress::default();
     let service = OpenFrameClientUpdateService::new(
         client_info,
-        GithubDownloadService::new(reqwest::Client::new(), DmgExtractor::new()),
+        GithubDownloadService::new(
+            reqwest::Client::new(),
+            reqwest::Client::new(),
+            DmgExtractor::new(),
+        ),
         update_state,
         last_known_good,
         tool_run_manager.clone(),

@@ -82,8 +82,12 @@ mod extract {
     }
 
     fn extract(archive: Bytes, target: &str) -> anyhow::Result<Bytes> {
-        GithubDownloadService::new(reqwest::Client::new(), DmgExtractor::new())
-            .extract_from_zip(archive, target)
+        GithubDownloadService::new(
+            reqwest::Client::new(),
+            reqwest::Client::new(),
+            DmgExtractor::new(),
+        )
+        .extract_from_zip(archive, target)
     }
 
     #[test]

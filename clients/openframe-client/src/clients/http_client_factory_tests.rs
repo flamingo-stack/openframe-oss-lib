@@ -2,8 +2,7 @@ use super::*;
 use std::io::{Read, Write};
 use std::sync::Arc;
 
-use rustls::pki_types::PrivateKeyDer;
-use rustls::{NamedGroup, ServerConfig, ServerConnection};
+use rustls::{NamedGroup, ServerConnection};
 
 #[tokio::test]
 async fn the_agent_offers_the_gateway_post_quantum_key_exchange_first() {
@@ -22,12 +21,7 @@ async fn the_agent_offers_the_gateway_post_quantum_key_exchange_first() {
 
 /// HTTPS server on a certificate no OS trusts. Answers one request with 204.
 fn untrusted_https_server() -> String {
-    let issued = rcgen::generate_simple_self_signed(vec!["127.0.0.1".to_string()]).unwrap();
-    let key = PrivateKeyDer::try_from(issued.signing_key.serialize_der()).unwrap();
-    let config = ServerConfig::builder()
-        .with_no_client_auth()
-        .with_single_cert(vec![issued.cert.der().clone()], key)
-        .unwrap();
+    let config = crate::test_support::untrusted_tls_config();
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("https://{}", listener.local_addr().unwrap());
     std::thread::spawn(move || {
@@ -62,4 +56,15 @@ async fn local_mode_accepts_a_certificate_the_os_does_not_trust() {
     let response = client.get(untrusted_https_server()).send().await.unwrap();
 
     assert_eq!(response.status(), reqwest::StatusCode::NO_CONTENT);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_server_silent_after_the_client_hello_is_a_failed_connection() {
+    let silent = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("https://{}", silent.local_addr().unwrap());
+    let client = build_agent_http_client("machine", Duration::from_secs(300), false).unwrap();
+
+    let error = client.get(url).send().await.unwrap_err();
+
+    assert!(error.is_connect(), "{error:?}");
 }

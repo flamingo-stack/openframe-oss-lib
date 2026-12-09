@@ -66,7 +66,11 @@ fn rejection_names_the_offending_entry() {
 }
 
 fn service() -> GithubDownloadService {
-    GithubDownloadService::new(reqwest::Client::new(), DmgExtractor::new())
+    GithubDownloadService::new(
+        reqwest::Client::new(),
+        reqwest::Client::new(),
+        DmgExtractor::new(),
+    )
 }
 
 fn tar_gz(entries: &[(&str, u32)]) -> Bytes {

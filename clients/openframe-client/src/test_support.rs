@@ -4,7 +4,8 @@ use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use rustls::{server::Acceptor, NamedGroup};
+use rustls::pki_types::PrivateKeyDer;
+use rustls::{server::Acceptor, NamedGroup, ServerConfig};
 use tempfile::TempDir;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -135,6 +136,16 @@ pub(crate) fn connection_manager(
         deactivation,
         MachineIdService::new(directories),
     )
+}
+
+/// TLS server configuration with a certificate for 127.0.0.1 that no OS trusts.
+pub(crate) fn untrusted_tls_config() -> ServerConfig {
+    let issued = rcgen::generate_simple_self_signed(vec!["127.0.0.1".to_string()]).unwrap();
+    let key = PrivateKeyDer::try_from(issued.signing_key.serialize_der()).unwrap();
+    ServerConfig::builder()
+        .with_no_client_auth()
+        .with_single_cert(vec![issued.cert.der().clone()], key)
+        .unwrap()
 }
 
 /// Key exchange groups, in order, of the ClientHello the next connection to `listener` sends.

@@ -64,14 +64,20 @@ mod retry_tests;
 #[derive(Clone)]
 pub struct GithubDownloadService {
     http_client: Client,
+    tls12_client: Client,
     #[allow(dead_code)] // read only by macos-only dmg extraction path
     dmg_extractor: crate::platform::DmgExtractor,
 }
 
 impl GithubDownloadService {
-    pub fn new(http_client: Client, dmg_extractor: crate::platform::DmgExtractor) -> Self {
+    pub fn new(
+        http_client: Client,
+        tls12_client: Client,
+        dmg_extractor: crate::platform::DmgExtractor,
+    ) -> Self {
         Self {
             http_client,
+            tls12_client,
             dmg_extractor,
         }
     }
@@ -141,35 +147,41 @@ impl GithubDownloadService {
 
     /// Download with a growing pause between attempts until the retry budget runs out.
     /// No status, 5xx, 403, 408 and 429 are retried; any other status fails at once.
+    /// A failed connection switches the next attempt between the two TLS clients.
     async fn download_with_retry(&self, url: &str) -> Result<Bytes> {
         let deadline = Instant::now() + Duration::from_secs(DOWNLOAD_RETRY_BUDGET_SECS);
         let mut delay = Duration::from_secs(DOWNLOAD_RETRY_INITIAL_DELAY_SECS);
         let mut attempt = 0;
+        let mut clients = [&self.http_client, &self.tls12_client];
 
         loop {
             attempt += 1;
             info!("Download attempt {} for: {}", attempt, url);
 
-            let error = match tokio::time::timeout_at(deadline, self.download(url)).await {
-                Ok(Ok(bytes)) => {
-                    info!("Download successful on attempt {}", attempt);
-                    return Ok(bytes);
-                }
-                Ok(Err(e)) => e,
-                Err(_) => anyhow!(
-                    "Download timeout after {} seconds",
-                    DOWNLOAD_RETRY_BUDGET_SECS
-                ),
-            };
+            let error =
+                match tokio::time::timeout_at(deadline, self.download(clients[0], url)).await {
+                    Ok(Ok(bytes)) => {
+                        info!("Download successful on attempt {}", attempt);
+                        return Ok(bytes);
+                    }
+                    Ok(Err(e)) => e,
+                    Err(_) => anyhow!(
+                        "Download timeout after {} seconds",
+                        DOWNLOAD_RETRY_BUDGET_SECS
+                    ),
+                };
 
-            let status = error
-                .downcast_ref::<reqwest::Error>()
-                .and_then(|e| e.status());
+            let request_error = error.downcast_ref::<reqwest::Error>();
+            let status = request_error.and_then(|e| e.status());
             if status.is_some_and(|s| !(s.is_server_error() || s == 403 || s == 408 || s == 429)) {
                 return Err(error);
             }
             if Instant::now() + delay >= deadline {
                 return Err(error.context(format!("Download failed after {} attempts", attempt)));
+            }
+
+            if request_error.is_some_and(|e| e.is_connect()) {
+                clients.swap(0, 1);
             }
 
             warn!(
@@ -184,9 +196,8 @@ impl GithubDownloadService {
     }
 
     /// Downloads file from URL and returns bytes
-    async fn download(&self, url: &str) -> Result<Bytes> {
-        let response = self
-            .http_client
+    async fn download(&self, client: &Client, url: &str) -> Result<Bytes> {
+        let response = client
             .get(url)
             .send()
             .await

@@ -38,7 +38,7 @@ pub use cli::run;
 #[cfg(any(unix, windows))]
 pub mod executor;
 
-use crate::clients::build_agent_http_client;
+use crate::clients::{build_agent_http_client, build_tls12_http_client};
 use crate::clients::{AuthClient, RegistrationClient, RemoteAccessClient, ToolApiClient};
 use crate::config::update_config::{
     DOWNLOAD_CLIENT_TIMEOUT_SECS, HTTP_CLIENT_TIMEOUT_SECS, SELF_RESTART_EXIT_CODE,
@@ -282,6 +282,13 @@ impl Client {
         )
         .context("Failed to create download HTTP client")?;
 
+        let tls12_download_client = build_tls12_http_client(
+            &machine_id,
+            Duration::from_secs(DOWNLOAD_CLIENT_TIMEOUT_SECS),
+            local_mode,
+        )
+        .context("Failed to create TLS 1.2 download HTTP client")?;
+
         // Initialize http url
         let http_url = format!(
             "https://{}",
@@ -476,7 +483,7 @@ impl Client {
 
         // Initialize GitHub download service (used by update and installation services)
         let github_download_service =
-            GithubDownloadService::new(download_client.clone(), DmgExtractor::new());
+            GithubDownloadService::new(download_client, tls12_download_client, DmgExtractor::new());
 
         // Initialize update state and cleanup services (needed by update service)
         let update_state_service = UpdateStateService::new(directory_manager.clone())
