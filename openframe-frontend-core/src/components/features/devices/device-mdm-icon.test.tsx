@@ -136,9 +136,14 @@ describe('the DEVICE cell in the lifecycle display, both renderers', () => {
       });
     }
 
-    it(`${layout}: names the device by the name the row shows`, () => {
-      render(<DevicesTableBody devices={[device({ mdmStatus: 'LOCK_PENDING' })]} layout={layout} />);
-      expect(screen.getByRole('img', { name: LOCK_SENT_HINT })).toBeTruthy();
+    it(`${layout}: names a device without a nickname by its hostname, as its row does`, () => {
+      const { container } = render(
+        <DevicesTableBody devices={[device({ mdmStatus: 'LOCK_PENDING', nickname: null })]} layout={layout} />,
+      );
+      expect(markup(container)).toContain('>nw-lt-011-host<');
+      expect(
+        screen.getByRole('img', { name: "Lock sent: nw-lt-011-host locks the next time it's online." }),
+      ).toBeTruthy();
     });
 
     it(`${layout}: the name, then the tag, then the MDM mark, then the outdated mark`, () => {
