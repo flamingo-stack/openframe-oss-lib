@@ -88,6 +88,8 @@ export interface GridLayoutOptions {
   order?: string[];
   /** Data column ids the viewer hid. */
   hidden?: string[];
+  /** Data column ids hidden by default (`meta.defaultHidden`) that the viewer showed. */
+  shown?: string[];
   /** The table has settings: its last column's header is the gear. */
   settings?: boolean;
 }
@@ -101,6 +103,26 @@ export const GRID_PINNED_MAX_SHARE = 0.4;
  */
 export function gridCanHide<T>(column: Column<T, unknown>): boolean {
   return column.columnDef.enableHiding !== false;
+}
+
+/**
+ * The data columns a grid table hides: the ones the viewer hid, and the ones hidden by default (`meta.defaultHidden`)
+ * the viewer has not shown. A column that cannot be hidden (`gridCanHide`) is never among them, whatever the layout
+ * says. The table's layout and the settings menu both read it, so they always agree.
+ */
+export function gridHiddenIds<T>(
+  columns: Column<T, unknown>[],
+  { hidden, shown }: Pick<GridLayoutOptions, 'hidden' | 'shown'>,
+): Set<string> {
+  const hiddenByViewer = new Set(hidden);
+  const shownByViewer = new Set(shown);
+  const ids = new Set<string>();
+  for (const column of columns) {
+    if (!gridCanHide(column)) continue;
+    const byDefault = column.columnDef.meta?.defaultHidden === true && !shownByViewer.has(column.id);
+    if (hiddenByViewer.has(column.id) || byDefault) ids.add(column.id);
+  }
+  return ids;
 }
 
 /** A column's least width in the grid: its own `minSize`, never below a text column's. */
@@ -142,7 +164,7 @@ export function mergeColumnOrder(designed: string[], saved: string[] | undefined
  */
 export function buildGridLayout<T>(
   visibleColumns: Column<T, unknown>[],
-  { sizing, order, hidden, settings = false }: GridLayoutOptions = {},
+  { sizing, order, hidden, shown, settings = false }: GridLayoutOptions = {},
 ): GridLayout {
   const select: GridColumn[] = [];
   const designed: GridColumn[] = [];
@@ -167,18 +189,17 @@ export function buildGridLayout<T>(
     };
     (kind === 'select' ? select : kind === 'action' ? action : designed).push(entry);
   }
-  // A column the table says can never be hidden stays, whatever an older stored layout says.
-  const unhideable = new Set(visibleColumns.filter(column => !gridCanHide(column)).map(column => column.id));
-
   const byId = new Map(designed.map(column => [column.id, column]));
   const ordered = mergeColumnOrder(
     designed.map(column => column.id),
     order,
   ).map(id => byId.get(id) as GridColumn);
-  const hiddenIds = new Set(hidden?.filter(id => !unhideable.has(id)));
-  const shown = ordered.filter(column => !hiddenIds.has(column.id));
+  // The viewer's hidden columns and the ones hidden by default; a column the table says can never be hidden stays,
+  // whatever an older stored layout says.
+  const hiddenIds = gridHiddenIds(visibleColumns, { hidden, shown });
+  const drawn = ordered.filter(column => !hiddenIds.has(column.id));
   // A stored layout that hides every column the table now has would leave a table of nothing: it is not applied.
-  const data = shown.length > 0 ? shown : ordered;
+  const data = drawn.length > 0 ? drawn : ordered;
 
   if (settings) {
     if (action.length === 0) {
