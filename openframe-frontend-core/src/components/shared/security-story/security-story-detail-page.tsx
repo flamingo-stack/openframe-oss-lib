@@ -11,7 +11,7 @@
  * with (`SecurityStoryMetaRow`), the title and its lead on one measure, then "Does this affect you?" (its answer, and
  * who is and is not affected as its help); what happened, what it could cost, what to do, then the fix card (the fix,
  * the email of the steps and `FixWithMingoButton`, equal secondaries, and `FixWithMingoNote`), and everything else
- * folded under one "Details" list (the lib's `Accordion` in the FAQ's frame). The column is a reading width. On a phone a bottom
+ * folded under one "Details" list (THE shared FAQ accordion). The column is a reading width on the page shell's left edge. On a phone a bottom
  * bar (`PhoneActionBar`) carries the stage's one action while neither the check nor the fix card is on screen. The
  * breadcrumb names the software the story is about. A highlight's `[n]` opens the sources and scrolls to the one it
  * rests on. A withdrawn story says so first, an archived one that it is no longer updated (the lib's `Alert`). The
@@ -36,7 +36,7 @@ import {
 import { cn } from '../../../utils/cn';
 import { ContentCardFrame } from '../../chat/entity-cards/content-card-frame';
 import { EmptyState } from '../../empty-state';
-import { FAQ_ACCORDION_FRAME_CLASS, FAQ_QUESTION_CLASS, FAQ_ROW_HEADER_CLASS } from '../../faq-accordion';
+import { FaqAccordion } from '../../faq-accordion';
 import { PageShell } from '../../layout/article-detail-layout';
 import { SectionHeading } from '../../layout/page-heading';
 import { LoadingFallback } from '../../loading/loading-fallback';
@@ -46,7 +46,6 @@ import {
   TextLinesByBreakpointSkeleton,
   UnifiedSkeleton,
 } from '../../loading/unified-skeleton';
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '../../ui/accordion';
 import { Alert, AlertDescription, AlertTitle } from '../../ui/alert';
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbSeparator } from '../../ui/breadcrumb';
 import { Button } from '../../ui/button';
@@ -81,7 +80,7 @@ const STORY_HIGHLIGHTS_SKELETON_COUNT = 3;
  * The article's one column, centred, at a reading width: prose, lists, the cost tiles, the fix card and the details
  * share it, so the page has one right edge (no side column left empty, no box wider than the text beside it).
  */
-const ARTICLE_WIDTH_CLASS = 'max-w-[700px]';
+const ARTICLE_WIDTH_CLASS = 'max-w-[880px]';
 /** The folded parts, by id: the highlights' refs open `sources`. */
 const DETAILS = {
   mingo: 'mingo',
@@ -297,7 +296,7 @@ function StoryBody({
   ];
 
   return (
-    <article className={cn('mx-auto flex w-full flex-col gap-[var(--spacing-system-xl)]', ARTICLE_WIDTH_CLASS)}>
+    <article className={cn('flex w-full flex-col gap-[var(--spacing-system-xl)]', ARTICLE_WIDTH_CLASS)}>
       <Breadcrumb>
         <BreadcrumbList>
           {backButton !== false && (
@@ -396,31 +395,19 @@ function StoryBody({
           <div id="story-details">
             <SectionHeading title="Details" />
           </div>
-          {/* The FAQ's accordion frame and rows: one accordion look on every page. */}
-          <Accordion
-            type="multiple"
-            value={openDetails}
-            onValueChange={value => setOpenDetails(value as DetailId[])}
-            className={FAQ_ACCORDION_FRAME_CLASS}
-          >
-            {details
+          {/* THE shared FAQ accordion: one accordion on every page. */}
+          <FaqAccordion
+            items={details
               .filter(d => d.show)
-              .map(d => (
-                <AccordionItem
-                  key={d.id}
-                  value={d.id}
-                  id={d.id === DETAILS.sources ? 'story-sources' : undefined}
-                  className="border-b-0 hover:bg-ods-bg-hover"
-                >
-                  <AccordionTrigger
-                    className={cn(FAQ_ROW_HEADER_CLASS, FAQ_QUESTION_CLASS, 'hover:no-underline [&>svg]:size-6')}
-                  >
-                    {d.title}
-                  </AccordionTrigger>
-                  <AccordionContent className="px-[var(--spacing-system-lf)] text-h4">{d.body}</AccordionContent>
-                </AccordionItem>
-              ))}
-          </Accordion>
+              .map(d => ({
+                id: d.id,
+                question: d.title,
+                answer: d.body,
+                anchorId: d.id === DETAILS.sources ? 'story-sources' : `story-detail-${d.id}`,
+              }))}
+            openIds={openDetails}
+            onOpenIdsChange={ids => setOpenDetails(ids as DetailId[])}
+          />
         </section>
       )}
 

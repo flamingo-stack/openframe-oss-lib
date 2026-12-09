@@ -107,9 +107,9 @@ const FIX_ONLY_CLASS = BLOCKS_CLASS[1];
  */
 const NESTED_FRAME_CLASS = 'rounded-none border-0 bg-transparent';
 const NESTED_BODY_CLASS = 'px-0';
-const FOR_YOU_CLASS = 'line-clamp-2 text-ods-text-primary text-h6';
+const FOR_YOU_CLASS = 'line-clamp-2 text-ods-text-primary text-h4';
 /** The fix sentence runs the card's whole copy column, the title's edge (a reading measure is the story page's). */
-const FIX_CLASS = 'line-clamp-2 text-ods-text-primary text-h6';
+const FIX_CLASS = 'line-clamp-2 text-ods-text-primary text-h4';
 const FOR_YOU_LINES = { phone: 2, md: 2, lg: 2 } as const;
 const FIX_LINES = { phone: 2, md: 2, lg: 2 } as const;
 /**
@@ -125,7 +125,7 @@ const FEATURED_ASIDE_CLASS = cn(
   'content-lg:col-start-2 content-lg:row-span-2 content-lg:row-start-1 content-lg:border-l content-lg:border-t-0 content-lg:pl-[var(--spacing-system-m)] content-lg:pt-0',
 );
 const FEATURED_ACTION_CLASS = 'flex content-lg:col-start-1 content-lg:row-start-2 content-lg:items-end';
-const FEATURED_RISK_CLASS = 'line-clamp-3 text-ods-text-primary text-h6';
+const FEATURED_RISK_CLASS = 'line-clamp-3 text-ods-text-primary text-h4';
 
 export interface SecurityStoryCardProps {
   /** The story. Not needed while `loading`. */
@@ -174,7 +174,7 @@ function FeaturedAside({ aside }: { aside: NonNullable<ReturnType<typeof feature
           {aside ? (
             <p className={FEATURED_RISK_CLASS}>{aside.risk}</p>
           ) : (
-            <TextLinesByBreakpointSkeleton type="h6" lines={FOR_YOU_LINES} />
+            <TextLinesByBreakpointSkeleton type="h4" lines={FOR_YOU_LINES} />
           )}
         </div>
       )}
@@ -291,7 +291,7 @@ function SecurityStoryCardSkeleton({
       <div className={FIX_ONLY_CLASS}>
         <div className={BLOCK_CLASS}>
           <span className={KICKER_CLASS}>{SECURITY_STORY_LINE_LABELS.fix}</span>
-          <TextLinesByBreakpointSkeleton type="h6" lines={FIX_LINES} />
+          <TextLinesByBreakpointSkeleton type="h4" lines={FIX_LINES} />
         </div>
       </div>
     </>
