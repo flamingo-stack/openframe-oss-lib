@@ -15,6 +15,7 @@
 import Link from '../../../embed-shims/next-link';
 import {
   FOCUS_RING_CLASS,
+  SECURITY_STORY_BASE_PATH,
   SECURITY_STORY_DOCUMENT_TYPE,
   type SecurityStorySummary,
 } from '../../../types/security-story';
@@ -81,7 +82,7 @@ export interface SecurityStoryCardProps {
 export function SecurityStoryCard({
   story,
   loading,
-  basePath = '/stories',
+  basePath = SECURITY_STORY_BASE_PATH,
   nested = false,
   size = 'default',
   className,

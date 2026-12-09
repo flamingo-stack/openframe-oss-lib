@@ -27,6 +27,7 @@ export {
   SecurityStoryEvidenceCard,
   evidenceHost,
   type SecurityStoryEvidenceCardProps,
+  type SecurityStoryEvidenceStory,
 } from './security-story-evidence-card';
 export {
   EMAIL_STEPS_LABEL,

@@ -14,6 +14,8 @@ import { type CSSProperties, Fragment } from 'react';
 import Link from '../../../embed-shims/next-link';
 import {
   INLINE_LINK_CLASS,
+  SECURITY_STORY_BASE_PATH,
+  SECURITY_STORY_DOCUMENT_TYPE,
   SECURITY_STORY_POST_ROLE_LABELS,
   type SecurityStoryEvidence,
 } from '../../../types/security-story';
@@ -23,6 +25,7 @@ import {
   CONTENT_CARD_FRAME_CLASS,
   CONTENT_CARD_SKELETON_FRAME_CLASS,
 } from '../../chat/entity-cards/content-card-frame';
+import { useContentCardLink } from '../../chat/entity-cards/use-content-card-link';
 import { XLogoIcon } from '../../icons-v2-generated/brand-logos/x-logo-icon';
 import { TextLineSkeleton } from '../../loading/unified-skeleton';
 import { useLoadingScope } from '../../ui/loading-scope';
@@ -82,11 +85,33 @@ function PostText({ text }: { text: string }) {
   );
 }
 
+/** The story a card sits behind: linked through the host's content link rule, like every story card. */
+export interface SecurityStoryEvidenceStory {
+  title: string;
+  slug: string;
+  url: string;
+}
+
+/** The link to the story under a post: the same rule as the story card (`useContentCardLink`), so it stays on this site. */
+function StoryLink({ story }: { story: SecurityStoryEvidenceStory }) {
+  const link = useContentCardLink({
+    type: SECURITY_STORY_DOCUMENT_TYPE,
+    slug: story.slug,
+    basePath: SECURITY_STORY_BASE_PATH,
+    url: story.url,
+  });
+  return (
+    <Link {...link} className={cn(STORY_CLASS, 'group/story')}>
+      <span className="truncate text-ods-text-secondary text-h6 group-hover/story:underline">{story.title}</span>
+    </Link>
+  );
+}
+
 export interface SecurityStoryEvidenceCardProps {
   /** The post or entry. Not needed while `loading`. */
   item?: SecurityStoryEvidence;
   /** The story it is behind, drawn as a link under the text (a list outside the story's own page). */
-  story?: { title: string; url: string };
+  story?: SecurityStoryEvidenceStory;
   /** The element id (a story page scrolls a highlight's `[n]` to it). */
   id?: string;
   /** Still read: the card draws its own skeleton. */
@@ -168,11 +193,7 @@ export function SecurityStoryEvidenceCard({
             <PostText text={item.text} />
           </p>
         )}
-        {story && (
-          <Link href={story.url} className={cn(STORY_CLASS, 'group/story')}>
-            <span className="truncate text-ods-text-secondary text-h6 group-hover/story:underline">{story.title}</span>
-          </Link>
-        )}
+        {story && <StoryLink story={story} />}
       </div>
     </div>
   );

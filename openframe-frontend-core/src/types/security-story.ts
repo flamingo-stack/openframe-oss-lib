@@ -340,3 +340,5 @@ export const SECURITY_STORY_FIX_LABEL = 'The fix';
 
 /** The document type a story is, in every registry (cards, routes, chat). */
 export const SECURITY_STORY_DOCUMENT_TYPE = 'security_advisory';
+/** Where a story's page lives when the host wires no content link rule (`composeContentUrl`). */
+export const SECURITY_STORY_BASE_PATH = '/stories';
