@@ -14,8 +14,8 @@ import com.openframe.data.repository.rmm.osupdate.OsUpdateIdentifiersOfMachine;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdatePolicyRepository;
 import com.openframe.data.service.TenantIdProvider;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
@@ -32,6 +32,7 @@ import java.util.Map;
 @Slf4j
 @Service
 @ConditionalOnProperty(name = {"openframe.rmm.os-update.enabled", "spring.cloud.stream.enabled"}, havingValue = "true")
+@RequiredArgsConstructor
 public class OsUpdatePolicyInstallService {
 
     static final int PAGE_SIZE = 500;
@@ -44,30 +45,6 @@ public class OsUpdatePolicyInstallService {
     private final OsUpdateInstallWindowService osUpdateInstallWindowService;
     private final OsUpdateInstallDispatchService osUpdateInstallDispatchService;
     private final TenantIdProvider tenantIdProvider;
-
-    // How long before the window closes the device stops starting installs: startBefore = window end - startMargin.
-    private final Duration startMargin;
-
-    // WARNING: the margin is annotated here and not on its field: a field annotation is also applied to a mock of
-    // this service in a context without Spring Boot's conversions, which cannot read a Duration.
-    public OsUpdatePolicyInstallService(
-            OsUpdatePolicyRepository osUpdatePolicyRepository,
-            DeviceOsStateRepository deviceOsStateRepository,
-            MachineRepository machineRepository,
-            OsUpdateOnDeviceRepository osUpdateOnDeviceRepository,
-            OsUpdateInstallWindowService osUpdateInstallWindowService,
-            OsUpdateInstallDispatchService osUpdateInstallDispatchService,
-            TenantIdProvider tenantIdProvider,
-            @Value("${openframe.rmm.os-update.auto-update.start-margin:PT1H}") Duration startMargin) {
-        this.osUpdatePolicyRepository = osUpdatePolicyRepository;
-        this.deviceOsStateRepository = deviceOsStateRepository;
-        this.machineRepository = machineRepository;
-        this.osUpdateOnDeviceRepository = osUpdateOnDeviceRepository;
-        this.osUpdateInstallWindowService = osUpdateInstallWindowService;
-        this.osUpdateInstallDispatchService = osUpdateInstallDispatchService;
-        this.tenantIdProvider = tenantIdProvider;
-        this.startMargin = startMargin;
-    }
 
     // The number of devices a command was sent to.
     // WARNING: a policy that fails is skipped, not the run: the other policies still send.
@@ -148,8 +125,8 @@ public class OsUpdatePolicyInstallService {
         return deviceCount;
     }
 
-    // The last moment each device whose window is open may start installing: the end of its window less the
-    // margin. A device with less than the margin left in its window is absent.
+    // The end of the open window of each device: the last moment it may start installing. A device whose window
+    // is closed is absent.
     private Map<String, Instant> findStartBeforeByMachineId(List<String> machineIds,
                                                             OsUpdateInstallWindow installWindow, Instant now) {
         List<Machine> machines = machineRepository.findByMachineIdIn(machineIds);
@@ -157,9 +134,7 @@ public class OsUpdatePolicyInstallService {
         for (Machine machine : machines) {
             String timezone = machine.getTimezone();
             osUpdateInstallWindowService.findOpenWindowEnd(installWindow, timezone, now)
-                    .map(windowEnd -> windowEnd.minus(startMargin))
-                    .filter(now::isBefore)
-                    .ifPresent(startBefore -> startBeforeByMachineId.put(machine.getMachineId(), startBefore));
+                    .ifPresent(windowEnd -> startBeforeByMachineId.put(machine.getMachineId(), windowEnd));
         }
         return startBeforeByMachineId;
     }

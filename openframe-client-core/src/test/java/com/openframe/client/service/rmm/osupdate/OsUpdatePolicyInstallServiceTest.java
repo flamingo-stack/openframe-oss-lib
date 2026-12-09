@@ -50,7 +50,6 @@ class OsUpdatePolicyInstallServiceTest {
     private static final String OTHER_MACHINE_ID = "machine-2";
     private static final String IDENTIFIER = "update-a:1";
     private static final String KYIV = "Europe/Kyiv";
-    private static final Duration START_MARGIN = Duration.ofHours(1);
     private static final int DAYS_AFTER_RELEASE = 7;
     // Monday 2026-12-07 23:00 in Kyiv.
     private static final Instant NOW = Instant.parse("2026-12-07T21:00:00Z");
@@ -73,7 +72,7 @@ class OsUpdatePolicyInstallServiceTest {
     void setUp() {
         service = new OsUpdatePolicyInstallService(osUpdatePolicyRepository, deviceOsStateRepository,
                 machineRepository, osUpdateOnDeviceRepository, osUpdateInstallWindowService,
-                osUpdateInstallDispatchService, tenantIdProvider, START_MARGIN);
+                osUpdateInstallDispatchService, tenantIdProvider);
         nightWindow = OsUpdateInstallWindow.builder()
                 .daysOfWeek(List.of(DayOfWeek.MONDAY))
                 .fromTime("22:00")
@@ -86,7 +85,7 @@ class OsUpdatePolicyInstallServiceTest {
     }
 
     @Test
-    void sendDueInstalls_deviceInItsOpenWindow_sentWithTheWindowEndLessTheMarginAndTheReleaseDay() {
+    void sendDueInstalls_deviceInItsOpenWindow_sentWithTheWindowEndAsStartBeforeAndTheReleaseDay() {
         // setup
         stubPolicies(nightPolicy);
         stubDevicesOfPolicy(POLICY_ID, MACHINE_ID);
@@ -95,7 +94,7 @@ class OsUpdatePolicyInstallServiceTest {
         List<OsUpdateIdentifiersOfMachine> waiting = stubNotInstalled(List.of(MACHINE_ID));
         Instant releasedBefore = NOW.minus(Duration.ofDays(DAYS_AFTER_RELEASE));
         when(osUpdateInstallDispatchService.findSendableOfPolicy(waiting, releasedBefore)).thenReturn(waiting);
-        Map<String, Instant> startBeforeByMachineId = Map.of(MACHINE_ID, WINDOW_END.minus(START_MARGIN));
+        Map<String, Instant> startBeforeByMachineId = Map.of(MACHINE_ID, WINDOW_END);
         when(osUpdateInstallDispatchService.dispatchOfPolicy(waiting, nightPolicy, startBeforeByMachineId))
                 .thenReturn(dispatched(1));
 
@@ -107,13 +106,12 @@ class OsUpdatePolicyInstallServiceTest {
     }
 
     @Test
-    void sendDueInstalls_lessThanTheMarginLeftInTheWindow_nothingReadOrSent() {
+    void sendDueInstalls_windowOfTheDeviceClosed_nothingReadOrSent() {
         // setup
         stubPolicies(nightPolicy);
         stubDevicesOfPolicy(POLICY_ID, MACHINE_ID);
         stubMachineInKyiv(MACHINE_ID);
-        Instant endInHalfAnHour = NOW.plus(Duration.ofMinutes(30));
-        when(osUpdateInstallWindowService.findOpenWindowEnd(nightWindow, KYIV, NOW)).thenReturn(Optional.of(endInHalfAnHour));
+        when(osUpdateInstallWindowService.findOpenWindowEnd(nightWindow, KYIV, NOW)).thenReturn(Optional.empty());
 
         // execution
         int sentCount = service.sendDueInstalls(NOW);

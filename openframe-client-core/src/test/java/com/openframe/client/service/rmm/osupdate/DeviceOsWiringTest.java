@@ -35,7 +35,6 @@ class DeviceOsWiringTest {
     private static final String FLAG = "openframe.rmm.os-update.enabled";
     private static final String ANSWER_TIMEOUT = "openframe.rmm.os-update.install.answer-timeout";
     private static final String STREAM_FLAG = "spring.cloud.stream.enabled";
-    private static final String START_MARGIN = "openframe.rmm.os-update.auto-update.start-margin";
 
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
             .withBean(Connection.class, () -> mock(Connection.class))
@@ -164,20 +163,10 @@ class DeviceOsWiringTest {
     }
 
     @Test
-    void autoUpdate_bothFlagsOnAndNoStartMarginKey_cronRunsAndKeepsAnHourAtTheEndOfTheWindow() {
-        autoUpdateRunner.withPropertyValues(FLAG + "=true", STREAM_FLAG + "=true").run(context -> {
-            assertThat(context).hasNotFailed().hasSingleBean(OsUpdatePolicyInstallScheduler.class);
-            assertThat(context.getBean(OsUpdatePolicyInstallService.class))
-                    .hasFieldOrPropertyWithValue("startMargin", Duration.ofHours(1));
-        });
-    }
-
-    @Test
-    void autoUpdate_startMarginKeySet_keepsThatLongAtTheEndOfTheWindow() {
-        autoUpdateRunner.withPropertyValues(FLAG + "=true", STREAM_FLAG + "=true", START_MARGIN + "=PT30M")
-                .run(context -> assertThat(context)
-                        .hasNotFailed()
-                        .getBean(OsUpdatePolicyInstallService.class)
-                        .hasFieldOrPropertyWithValue("startMargin", Duration.ofMinutes(30)));
+    void autoUpdate_bothFlagsOn_itsCronRuns() {
+        autoUpdateRunner.withPropertyValues(FLAG + "=true", STREAM_FLAG + "=true").run(context -> assertThat(context)
+                .hasNotFailed()
+                .hasSingleBean(OsUpdatePolicyInstallScheduler.class)
+                .hasSingleBean(OsUpdatePolicyInstallService.class));
     }
 }

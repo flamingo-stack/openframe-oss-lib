@@ -99,9 +99,9 @@ type OsUpdatePolicy {
     restartDeadlineSeconds: Long
     """Seconds of the countdown shown before the restart at the deadline. Null while there is no deadline."""
     restartCountdownSeconds: Int
-    """The hours in which the auto-update installs, by the clock of the device: the device starts nothing later than
-    an hour before the window closes, an update it did not start is sent again in the next window. A technician's
-    install ignores it. Null = any time."""
+    """The hours in which the auto-update starts installing, by the time zone of the device: an install already
+    started is not cut at the end, an update not started is sent again in the next window. A technician's install
+    ignores it. Null = any time."""
     installWindow: OsUpdateInstallWindow
     """Days an update waits after its release before it is installed."""
     daysAfterRelease: Int!
