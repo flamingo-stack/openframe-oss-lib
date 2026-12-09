@@ -68,7 +68,6 @@ public class FakeKmsClient implements KmsClient, DekWrapper {
         };
     }
 
-    // one version only: always the primary, so a rewrap run under the fake has nothing to do
     @Override
     public Unwrapped unwrap(String keyUri, byte[] wrapped, byte[] associatedData) {
         try {
