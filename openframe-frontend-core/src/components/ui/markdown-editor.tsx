@@ -113,7 +113,30 @@ body .w-md-editor .w-md-editor-bar { width: 24px !important; height: 12px !impor
 body .w-md-editor .w-md-editor-bar svg { display: none !important; }
 body .w-md-editor .w-md-editor-bar::after { content: '' !important; display: block !important; width: 24px !important; height: 4px !important; border-top: 2px solid var(--color-border-default) !important; border-bottom: 2px solid var(--color-border-default) !important; margin-top: 2px !important; border-radius: 1px !important; }
 body .w-md-editor .w-md-editor-bar:hover::after { border-color: var(--color-text-secondary) !important; }
+/* The COMPACT toolbar (a comment box): ONE row at every width. The full toolbar wraps, which on a phone
+   took three rows of a 160px editor and left a sliver to type in. Here a row too long for the box scrolls
+   sideways instead (no scrollbar drawn: a swipe moves it), and the buttons are square. It holds no dropdown
+   command (the title group is left out), so the sideways scroll cannot clip one. */
+.ods-md-editor-compact .w-md-editor-toolbar { flex-wrap: nowrap !important; overflow-x: auto !important; overflow-y: hidden !important; scrollbar-width: none !important; padding: 8px !important; gap: 8px !important; }
+.ods-md-editor-compact .w-md-editor-toolbar::-webkit-scrollbar { display: none !important; }
+.ods-md-editor-compact .w-md-editor-toolbar ul { flex-shrink: 0 !important; white-space: nowrap !important; }
+.ods-md-editor-compact .w-md-editor-toolbar ul li button { padding: 8px !important; }
 `;
+
+/** The commands a compact toolbar keeps, by the vendor's command names: inline formatting, links and lists. */
+const COMPACT_TOOLBAR_COMMANDS = new Set([
+  'bold',
+  'italic',
+  'strikethrough',
+  'link',
+  'quote',
+  'code',
+  'unordered-list',
+  'ordered-list',
+  'checked-list',
+]);
+/** The view commands a compact toolbar keeps: write and preview (no split view, no full screen). */
+const COMPACT_EXTRA_COMMANDS = new Set(['edit', 'preview']);
 
 function MarkdownEditorStyles() {
   useEffect(() => {
@@ -160,6 +183,12 @@ export interface MarkdownEditorProps {
   preview?: 'live' | 'edit' | 'preview';
   /** Accessible name for the text area when there is no visible label. */
   ariaLabel?: string;
+  /**
+   * `full` (the default): every vendor command, wrapping onto more rows when the field is narrow. `compact`: the
+   * formatting a comment needs (bold, italic, strikethrough, link, quote, code, lists) and Write / Preview, on ONE
+   * row that scrolls sideways when the field is narrower than it. A comment box takes `compact`.
+   */
+  toolbar?: 'full' | 'compact';
 }
 
 export function MarkdownEditor({
@@ -175,7 +204,9 @@ export function MarkdownEditor({
   renderPreview,
   preview = 'live',
   ariaLabel,
+  toolbar = 'full',
 }: MarkdownEditorProps) {
+  const compact = toolbar === 'compact';
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState('');
@@ -297,13 +328,25 @@ export function MarkdownEditor({
       }
     : null;
 
-  const extraCommands = uploadCommand ? [...defaultExtraCommands, uploadCommand] : defaultExtraCommands;
+  const viewCommands = compact
+    ? defaultExtraCommands.filter(command => command.name !== undefined && COMPACT_EXTRA_COMMANDS.has(command.name))
+    : defaultExtraCommands;
+  const extraCommands = uploadCommand ? [...viewCommands, uploadCommand] : viewCommands;
+  // Until the vendor's commands load, a compact editor shows an empty row rather than the vendor's full default
+  // toolbar (which would wrap, then collapse to one row as they arrive).
+  const commands = compact
+    ? (toolbarCommands ?? []).filter(
+        command => command.name !== undefined && COMPACT_TOOLBAR_COMMANDS.has(command.name),
+      )
+    : toolbarCommands;
 
   const wrapperRef = useRef<HTMLDivElement>(null);
   const isDraggingRef = useRef(false);
   const mouseYRef = useRef(0);
   const rafRef = useRef<number>(0);
-  const scrollParentRef = useRef<HTMLElement | Window>(window);
+  // Set when a drag starts. Never `window` here: this component renders on the server too (a comment box on a
+  // server-rendered page), where `window` does not exist and reading it fails the whole page.
+  const scrollParentRef = useRef<HTMLElement | Window | null>(null);
 
   const EDGE_ZONE = 60;
   const MAX_SCROLL_SPEED = 15;
@@ -322,7 +365,7 @@ export function MarkdownEditor({
 
   const scrollLoop = useCallback(function step() {
     if (!isDraggingRef.current) return;
-    const parent = scrollParentRef.current;
+    const parent = scrollParentRef.current ?? window;
     const isWindow = parent === window;
     const viewportBottom = isWindow ? window.innerHeight : (parent as HTMLElement).getBoundingClientRect().bottom;
     const distFromBottom = viewportBottom - mouseYRef.current;
@@ -374,7 +417,11 @@ export function MarkdownEditor({
   }, [scrollLoop, findScrollParent]);
 
   return (
-    <div ref={wrapperRef} className={cn('advanced-blog-editor', className)} onPaste={handlePaste}>
+    <div
+      ref={wrapperRef}
+      className={cn('advanced-blog-editor', compact && 'ods-md-editor-compact', className)}
+      onPaste={handlePaste}
+    >
       {onUploadFile && (
         <input
           ref={fileInputRef}
@@ -397,7 +444,7 @@ export function MarkdownEditor({
             visibleDragbar={true}
             height={height}
             minHeight={minHeight}
-            commands={toolbarCommands}
+            commands={commands}
             extraCommands={extraCommands}
             style={
               {
