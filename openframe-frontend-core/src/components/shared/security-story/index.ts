@@ -3,7 +3,6 @@
 export {
   SecurityStoryCard,
   SecurityStoryCardList,
-  SECURITY_STORY_DOCUMENT_TYPE,
   type SecurityStoryCardProps,
   type SecurityStoryCardListProps,
 } from './security-story-card';
@@ -13,7 +12,6 @@ export { FixWithMingoDialog, FIX_APP_OPEN_WAIT_MS, type FixWithMingoDialogProps 
 export { FixWithMingoButton, FixWithMingoNote, type FixWithMingoButtonProps } from './fix-with-mingo-button';
 export {
   SecurityStoryUrgencyTag,
-  SecurityStoryTrendTag,
   SecurityStoryFigureTile,
   SecurityStoryStudyLink,
   securityStorySourcesLine,

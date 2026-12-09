@@ -12,8 +12,6 @@ import type { ReactNode } from 'react';
 import Link from '../../../embed-shims/next-link';
 import type { AvatarSize } from '../../../styles/component-sizes';
 import {
-  FOCUS_RING_CLASS,
-  SECURITY_STORY_TREND_LABELS,
   SECURITY_STORY_URGENCIES,
   SECURITY_STORY_URGENCY_BADGE,
   SECURITY_STORY_URGENCY_LABELS,
@@ -21,7 +19,6 @@ import {
   QUIET_LINK_CLASS,
   type SecurityStoryFigure,
   type SecurityStorySummary,
-  type SecurityStoryTrend,
   type SecurityStoryUrgency,
 } from '../../../types/security-story';
 import { cn } from '../../../utils/cn';
@@ -30,7 +27,6 @@ import { CONTENT_CARD_FRAME_CLASS } from '../../chat/entity-cards/content-card-f
 import { TextLineSkeleton } from '../../loading/unified-skeleton';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { StatusBadge } from '../../ui/status-badge';
-import { Tag } from '../../ui/tag';
 import { VendorIcon } from '../../vendor-icon';
 
 /** A story's secondary line (a date, a source, a hint): ONE class for the card, the page and its sections. */
@@ -54,13 +50,6 @@ export function SecurityStorySoftwareLogo({
   return <VendorIcon vendor={{ title: name, logo: url ?? null }} size={size} loading={loading} />;
 }
 
-/** A rising story is the one trend worth a colour. */
-const TREND_TAG_VARIANT: Record<SecurityStoryTrend, 'success' | 'outline'> = {
-  rising: 'success',
-  steady: 'outline',
-  cooling: 'outline',
-};
-
 /** Each urgency's sign, beside its word: the badge never relies on colour alone. */
 const URGENCY_ICON: Record<SecurityStoryUrgency, ReactNode> = {
   act_today: <AlertTriangle />,
@@ -70,7 +59,7 @@ const URGENCY_ICON: Record<SecurityStoryUrgency, ReactNode> = {
 
 /**
  * The urgency, always as its word and its sign: one filled badge at the caption step (`text-h5`), coloured by
- * `SECURITY_STORY_URGENCY_BADGE` (filled red for Act today, the loudest thing on a story).
+ * `SECURITY_STORY_URGENCY_BADGE` (the soft red for Act today).
  */
 export function SecurityStoryUrgencyTag({
   urgency,
@@ -94,10 +83,6 @@ export function SecurityStoryUrgencyTag({
   );
 }
 
-export function SecurityStoryTrendTag({ trend }: { trend: SecurityStoryTrend }) {
-  return <Tag size="compact" variant={TREND_TAG_VARIANT[trend]} label={SECURITY_STORY_TREND_LABELS[trend]} />;
-}
-
 /** A stored date as the stories print it ("Jul 20, 2025"); nothing for none. */
 export function storyDate(value: string | null | undefined): string | null {
   return value ? formatDateShort(value) : null;
@@ -111,21 +96,21 @@ export function securityStorySourcesLine(story: Pick<SecurityStorySummary, 'post
 }
 
 /**
- * THE facts line of a story, wherever it is shown (a card, the story page): when it was first reported, when it was
- * rechecked and what it is built on ("First reported Nov 27, 2026 · rechecked Dec 8, 2026 · 3 sources").
+ * THE facts of a story, wherever they are shown (a card, the story page): when it was first reported, when it was
+ * rechecked and what it is built on (["Nov 27, 2026", "updated Dec 8, 2026", "3 sources"]). `compact` (a card): the
+ * date and the sources only.
  */
-export function securityStoryFactsLine(
+export function securityStoryFacts(
   story: Pick<SecurityStorySummary, 'firstReportedAt' | 'checkedAt' | 'postCount' | 'linkCount'>,
-): string {
+  compact = false,
+): string[] {
   const reported = storyDate(story.firstReportedAt);
   const checked = storyDate(story.checkedAt);
   return [
-    reported && `First reported ${reported}`,
-    checked && checked !== reported && `rechecked ${checked}`,
+    reported,
+    !compact && checked && checked !== reported ? `updated ${checked}` : null,
     securityStorySourcesLine(story),
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  ].filter((fact): fact is string => !!fact);
 }
 
 /** The row keeps a logo's height whether or not the story has one, so a row (and its skeleton) is one height. */
@@ -139,39 +124,50 @@ const META_ROW_CLASS = 'flex min-h-8 flex-wrap items-center gap-[var(--spacing-s
 export function SecurityStoryMetaRow({
   story,
   loading: loadingProp,
+  compact = false,
 }: {
   story: Pick<
     SecurityStorySummary,
     'softwareLogo' | 'urgency' | 'firstReportedAt' | 'checkedAt' | 'postCount' | 'linkCount'
   >;
   loading?: boolean;
+  /** A card's row: the date and the sources only. */
+  compact?: boolean;
 }) {
   const loading = useLoadingScope() || !!loadingProp;
   if (loading) {
     return (
       <div className={META_ROW_CLASS}>
         <SecurityStoryUrgencyTag urgency="watch" loading />
-        <TextLineSkeleton type="h6" as="span" className="w-56" />
+        <TextLineSkeleton type="h6" as="span" className={compact ? 'w-36' : 'w-56'} />
       </div>
     );
   }
-  const facts = securityStoryFactsLine(story);
+  const facts = securityStoryFacts(story, compact);
   return (
     <div className={META_ROW_CLASS}>
       {story.softwareLogo && <SecurityStorySoftwareLogo name={story.softwareLogo.name} url={story.softwareLogo.url} />}
       <SecurityStoryUrgencyTag urgency={story.urgency} />
-      {facts && <span className={SECURITY_STORY_SECONDARY_CLASS}>{facts}</span>}
+      {facts.length > 0 && (
+        // Each fact keeps its words together, so a wrap never leaves "sources" alone on a line.
+        <span className={cn(SECURITY_STORY_SECONDARY_CLASS, 'flex flex-wrap gap-x-[var(--spacing-system-xxs)]')}>
+          {facts.map((fact, i) => (
+            <span key={i} className="whitespace-nowrap">
+              {i > 0 && '· '}
+              {fact}
+            </span>
+          ))}
+        </span>
+      )}
     </div>
   );
 }
 
 /**
- * Where a figure is from: its study as a link, else the story itself. `asText`: the study's name without its link, for
- * a figure drawn inside another link (a featured card, which is one link to its story).
+ * Where a figure is from: its study as a link, else the story itself.
  */
-export function SecurityStoryStudyLink({ figure, asText }: { figure: SecurityStoryFigure; asText?: boolean }) {
+export function SecurityStoryStudyLink({ figure }: { figure: SecurityStoryFigure }) {
   if (!figure.study) return <span className={SECURITY_STORY_SECONDARY_CLASS}>From the story</span>;
-  if (asText) return <span className={SECURITY_STORY_SECONDARY_CLASS}>{figure.study.name}</span>;
   return (
     <Link className={QUIET_LINK_CLASS} href={figure.study.url} target="_blank" rel="noopener noreferrer">
       {figure.study.name}
@@ -194,10 +190,8 @@ export interface SecurityStoryFigureTileProps {
   caption?: string;
   /** The figure is still read: the tile draws its own skeleton (also in a loading scope). */
   loading?: boolean;
-  /** `lead`: a figure on its own (a home's lead story); `tile`: one of a grid, in the content card frame. */
+  /** `lead`: a figure on its own (the story page's money figure); `tile`: one of a grid, in the content card frame. */
   size?: 'lead' | 'tile';
-  /** The tile sits inside a link (a featured card): its study is named, never a second link. */
-  inLink?: boolean;
   className?: string;
 }
 
@@ -206,14 +200,13 @@ const FIGURE_TILE_FRAME_CLASS = cn(CONTENT_CARD_FRAME_CLASS, 'p-[var(--spacing-s
 
 /**
  * THE impact figure, wherever a story states one, one anatomy everywhere: its label (`text-h5`), the figure (primary
- * text, `text-h2`: the brand's yellow is the call to action's), what it counts and where it is from. The story page's cost grid and a home's lead story both draw it.
+ * text, `text-h2`: the brand's yellow is the call to action's), what it counts and where it is from. The story page's cost grid and its money figure draw it.
  */
 export function SecurityStoryFigureTile({
   figure,
   caption,
   loading: loadingProp,
   size = 'tile',
-  inLink,
   className,
 }: SecurityStoryFigureTileProps) {
   const loading = useLoadingScope() || !!loadingProp;
@@ -248,7 +241,7 @@ export function SecurityStoryFigureTile({
           <span className={SECURITY_STORY_SECONDARY_CLASS}>{figure.label}</span>
           {/* The study sits at the tile's foot, so tiles of one row end on one line whatever their labels' length. */}
           <span className={cn(size === 'tile' && 'mt-auto pt-[var(--spacing-system-xxs)]')}>
-            <SecurityStoryStudyLink figure={figure} asText={inLink} />
+            <SecurityStoryStudyLink figure={figure} />
           </span>
         </>
       )}
@@ -257,84 +250,21 @@ export function SecurityStoryFigureTile({
 }
 
 export interface SecurityStoryUrgencyKeyProps {
-  /** `column`: one badge under another (a side panel, a hint); `grid`: the three side by side from the content's md step. */
-  layout?: 'column' | 'grid';
-  /** How many stories each urgency holds: shown beside its badge. */
-  counts?: Partial<Record<SecurityStoryUrgency, number>> | null;
-  /** Where each urgency links to (the list at that urgency, `securityStoryUrgencyHref`). */
-  href?: (urgency: SecurityStoryUrgency) => string;
-  /** `held`: only the urgencies that hold a story (with `counts`). */
-  only?: 'held';
-  /** Still read: each row's badge and count draw their skeleton (the meanings are written copy). */
-  loading?: boolean;
   className?: string;
 }
 
-const KEY_LAYOUT_CLASS: Record<NonNullable<SecurityStoryUrgencyKeyProps['layout']>, { list: string; row: string }> = {
-  column: {
-    list: 'flex flex-col gap-[var(--spacing-system-sf)]',
-    row: 'flex flex-col gap-[var(--spacing-system-xxs)]',
-  },
-  grid: {
-    list: 'grid grid-cols-1 gap-[var(--spacing-system-l)] content-md:grid-cols-3',
-    row: 'flex flex-col gap-[var(--spacing-system-xsf)] border-t border-ods-border pt-[var(--spacing-system-mf)]',
-  },
-};
-
-/**
- * THE urgency key: each badge above what it means, wherever a page explains the labels (About, a home's status panel,
- * a list's filter hint). With `counts`, each badge says how many stories it holds; with `href`, each row links to the
- * list at that urgency. While loading, one row (the typical week) draws its badge's and count's boxes.
- */
-export function SecurityStoryUrgencyKey({
-  layout = 'column',
-  counts,
-  href,
-  only,
-  loading: loadingProp,
-  className,
-}: SecurityStoryUrgencyKeyProps) {
-  const loading = useLoadingScope() || !!loadingProp;
-  const all = SECURITY_STORY_URGENCIES as readonly SecurityStoryUrgency[];
-  const rows = loading && only ? all.slice(0, 1) : only === 'held' ? all.filter(u => (counts?.[u] ?? 0) > 0) : all;
-  const { list, row } = KEY_LAYOUT_CLASS[layout];
-  // A key of links is a list of links; a key of words is a description list.
-  const linked = !!href && !loading;
-  const List = linked ? 'ul' : 'dl';
-  const Row = linked ? 'li' : 'div';
-  const Term = linked ? 'span' : 'dt';
-  const Meaning = linked ? 'span' : 'dd';
+/** THE urgency key: each badge above what it means, wherever a page explains the labels (the list filter's hint). */
+export function SecurityStoryUrgencyKey({ className }: SecurityStoryUrgencyKeyProps) {
   return (
-    <List className={cn(list, className)}>
-      {rows.map(u => {
-        const body = (
-          <>
-            <Term className="flex items-center gap-[var(--spacing-system-sf)]">
-              <SecurityStoryUrgencyTag urgency={u} staticText={!counts} loading={loading && !!counts} />
-              {counts &&
-                (loading ? (
-                  <TextLineSkeleton type="h6" as="span" className="w-16" />
-                ) : (
-                  <span className="text-ods-text-primary text-h6">
-                    {counts[u] ?? 0} {(counts[u] ?? 0) === 1 ? 'story' : 'stories'}
-                  </span>
-                ))}
-            </Term>
-            <Meaning className="text-ods-text-secondary text-h6">{SECURITY_STORY_URGENCY_MEANINGS[u]}</Meaning>
-          </>
-        );
-        return (
-          <Row key={u} className={linked ? undefined : row} data-loading-item={only ? true : undefined}>
-            {linked ? (
-              <Link href={href(u)} className={cn(row, 'group', FOCUS_RING_CLASS)}>
-                {body}
-              </Link>
-            ) : (
-              body
-            )}
-          </Row>
-        );
-      })}
-    </List>
+    <dl className={cn('flex flex-col gap-[var(--spacing-system-sf)]', className)}>
+      {SECURITY_STORY_URGENCIES.map(u => (
+        <div key={u} className="flex flex-col gap-[var(--spacing-system-xxs)]">
+          <dt className="flex items-center">
+            <SecurityStoryUrgencyTag urgency={u} staticText />
+          </dt>
+          <dd className="text-ods-text-secondary text-h6">{SECURITY_STORY_URGENCY_MEANINGS[u]}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }

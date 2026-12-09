@@ -45,8 +45,9 @@ export const SECURITY_STORY_URGENCY_MEANINGS: Record<SecurityStoryUrgency, strin
  * loudest signal on any story surface), soft orange for this week, neutral for keep an eye on. THE table: the site's badges
  * and the desk's read it.
  */
-export const SECURITY_STORY_URGENCY_BADGE: Record<SecurityStoryUrgency, 'red' | 'orangeSoft' | 'default'> = {
-  act_today: 'red',
+export const SECURITY_STORY_URGENCY_BADGE: Record<SecurityStoryUrgency, 'error' | 'orangeSoft' | 'default'> = {
+  // The soft red: a list of urgent stories reads calm, never a wall of alarms; the word and the sign say it.
+  act_today: 'error',
   // Orange, never the warning yellow: yellow is the one call to action's (Sign up free).
   this_week: 'orangeSoft',
   watch: 'default',
@@ -62,18 +63,6 @@ export const FOCUS_RING_CLASS = 'focus-visible:outline-none focus-visible:ring-2
 /** The same link in a quiet line (a source, a study, a highlight's reference): secondary text, primary on hover. */
 export const QUIET_LINK_CLASS =
   'text-ods-text-secondary underline underline-offset-4 text-h6 hover:text-ods-text-primary';
-/**
- * The words every short form of a story uses (its card, the weekly recap page and the recap email): the kickers of its
- * lines and its one link. ONE copy, so the card, the page and the email never word them differently.
- */
-export const SECURITY_STORY_LINE_LABELS = {
-  forYou: 'For you if',
-  atRisk: 'Puts at risk',
-  /** A cost figure on a card: a typical figure from a named study, never this story's price. */
-  typicalCost: 'Typical incident cost',
-  fix: 'The fix',
-  readStory: 'Read the story',
-} as const;
 /** The label of the one action every story surface offers. */
 export const FIX_WITH_MINGO_LABEL = 'Fix with OpenFrame Mingo';
 /** The label of the email of a story's steps, wherever it is offered (the story's rail, the Fix dialog). */
@@ -286,10 +275,6 @@ export interface SecurityStorySummary {
   /** Stop: no longer updated (archived) or withdrawn because it was wrong. */
   noLongerUpdated: boolean;
   withdrawn: boolean;
-  /** What the story puts at risk, in one line (the featured card's side). */
-  atRisk?: string | null;
-  /** The typical incident cost the story cites, with its study (the featured card's side): never this story's price. */
-  typicalCost?: SecurityStoryFigure | null;
 }
 
 /** A story in full. */
@@ -367,3 +352,9 @@ export function visibleSecurityStoryQuestions(
  * receives a client reference instead of the number.
  */
 export const SECURITY_STORIES_PAGE_SIZE = 20;
+
+/** The label over a story's fix wherever it is named (the story's action rail, the weekly recap email). */
+export const SECURITY_STORY_FIX_LABEL = 'The fix';
+
+/** The document type a story is, in every registry (cards, routes, chat). */
+export const SECURITY_STORY_DOCUMENT_TYPE = 'security_advisory';

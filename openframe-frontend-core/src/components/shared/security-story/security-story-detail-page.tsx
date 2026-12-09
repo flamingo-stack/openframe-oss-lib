@@ -21,10 +21,10 @@
  */
 
 import { type ReactNode, type RefObject, Fragment, useEffect, useRef, useState } from 'react';
-
 import Link from '../../../embed-shims/next-link';
 import { useContentMdUp } from '../../../hooks/ui/use-content-breakpoint';
 import { useSelfFetch } from '../../../hooks/use-self-fetch';
+import { PHONE_FULL_WIDTH_CLASS } from '../../../styles/component-sizes';
 import {
   EMAIL_STEPS_LABEL,
   QUIET_LINK_CLASS,
@@ -32,6 +32,7 @@ import {
   securityStoryVerdict,
   type SecurityStory,
   type SecurityStoryAnswer,
+  SECURITY_STORY_FIX_LABEL,
 } from '../../../types/security-story';
 import { cn } from '../../../utils/cn';
 import { ContentCardFrame } from '../../chat/entity-cards/content-card-frame';
@@ -76,16 +77,11 @@ const DEFAULT_ENDPOINT = '/api/stories';
 const TITLE_LINES = { phone: 4, md: 3, lg: 2 } as const;
 /** The highlights the page's loading state draws: every story carries three. */
 const STORY_HIGHLIGHTS_SKELETON_COUNT = 3;
-/**
- * The article's one column, centred, at a reading width: prose, lists, the cost tiles, the fix card and the details
- * share it, so the page has one right edge (no side column left empty, no box wider than the text beside it).
- */
 /** The folded parts, by id: the highlights' refs open `sources`. */
 const DETAILS = {
-  mingo: 'mingo',
-  messages: 'messages',
+  full: 'full',
+  actions: 'actions',
   software: 'software',
-  helps: 'helps',
   sources: 'sources',
   it: 'it',
   history: 'history',
@@ -256,28 +252,34 @@ function StoryBody({
 
   const details: { id: DetailId; title: string; show: boolean; body: ReactNode }[] = [
     {
-      id: DETAILS.mingo,
-      title: 'What Mingo will do',
-      show: !!story.script,
-      body: <StoryMingo script={story.script} mcpLine={host.mcpLine} />,
+      id: DETAILS.full,
+      title: 'The full story',
+      show: !!story.whatHappened && story.highlights.length > 0,
+      body: <StoryParagraph text={story.whatHappened} />,
     },
     {
-      id: DETAILS.messages,
-      title: 'Messages ready to send',
-      show: story.messages.length > 0 && !folded,
-      body: <StoryMessages story={story} />,
+      id: DETAILS.actions,
+      title: 'What the two buttons send',
+      show: (story.messages.length > 0 && !folded) || !!story.script,
+      body: (
+        <div className="flex flex-col gap-[var(--spacing-system-l)]">
+          {story.messages.length > 0 && !folded && <StoryMessages story={story} />}
+          {story.script && <StoryMingo script={story.script} mcpLine={host.mcpLine} />}
+        </div>
+      ),
     },
     {
       id: DETAILS.software,
       title: 'Related software',
-      show: story.software.length > 0,
-      body: <StorySoftware software={story.software} marginReportHref={host.marginReportHref} />,
-    },
-    {
-      id: DETAILS.helps,
-      title: 'Open-source tools that can help',
-      show: story.helps.length > 0,
-      body: <StoryHelps helps={story.helps} />,
+      show: story.software.length > 0 || story.helps.length > 0,
+      body: (
+        <div className="flex flex-col gap-[var(--spacing-system-l)]">
+          {story.software.length > 0 && (
+            <StorySoftware software={story.software} marginReportHref={host.marginReportHref} />
+          )}
+          {story.helps.length > 0 && <StoryHelps helps={story.helps} />}
+        </div>
+      ),
     },
     { id: DETAILS.sources, title: 'What people are saying', show: true, body: <StoryEvidence story={story} /> },
     {
@@ -357,7 +359,8 @@ function StoryBody({
       <StoryPart title="What happened">
         <div className="flex flex-col gap-[var(--spacing-system-mf)]">
           <StoryHighlights story={story} onReveal={revealSources} />
-          <StoryParagraph text={story.whatHappened} lines={4} />
+          {/* The bullets say it; the full paragraph is in Details. A story with no bullets shows the paragraph here. */}
+          {(loading || story.highlights.length === 0) && <StoryParagraph text={story.whatHappened} lines={4} />}
         </div>
       </StoryPart>
 
@@ -458,7 +461,7 @@ function ActionRail({ story, host }: { story: SecurityStory; host: HostFacts }) 
       ) : (
         story.fixLine && (
           <div className="flex flex-col gap-[var(--spacing-system-xxs)]">
-            <span className="text-ods-text-secondary text-h5">The fix</span>
+            <span className="text-ods-text-secondary text-h5">{SECURITY_STORY_FIX_LABEL}</span>
             <p className="text-ods-text-primary text-h3">{story.fixLine}</p>
           </div>
         )
@@ -477,7 +480,7 @@ function ActionRail({ story, host }: { story: SecurityStory; host: HostFacts }) 
               priceLine={host.priceLine}
               downloadUrl={host.downloadUrl}
               sourceTag={host.sourceTag}
-              className="w-full content-md:w-auto"
+              className={PHONE_FULL_WIDTH_CLASS}
             />
           </>
         )}
@@ -487,10 +490,10 @@ function ActionRail({ story, host }: { story: SecurityStory; host: HostFacts }) 
   );
 }
 
-/** The email of a story's steps: a secondary, as every story action. */
+/** The email of a story's steps: a secondary, equal to the Fix button beside it (most readers hand the steps on). */
 function EmailStepsButton({ story, className }: { story: SecurityStory; className?: string }) {
   return (
-    <Button variant="outline" href={stepsMailto(story)} className={cn('w-full content-md:w-auto', className)}>
+    <Button variant="outline" href={stepsMailto(story)} className={cn(PHONE_FULL_WIDTH_CLASS, className)}>
       {EMAIL_STEPS_LABEL}
     </Button>
   );

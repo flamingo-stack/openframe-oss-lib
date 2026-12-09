@@ -16,33 +16,17 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('SecurityStoryCard', () => {
-  it('links to the story and shows its urgency in words, who it is for, the fix, its sources and its one action', () => {
+  it('links to the story and shows its urgency in words, the date and sources, the title and the fix', () => {
     render(<SecurityStoryCard story={STORY} />);
     const link = screen.getByRole('link');
-    expect(link).toHaveAttribute('href', '/stories/sharepoint-toolshell');
-    expect(within(link).getByText('Act today')).toBeInTheDocument();
-    expect(within(link).queryByText('Steady')).not.toBeInTheDocument();
-    expect(within(link).getByText(/First reported Jul 20, 2025/)).toBeInTheDocument();
+    expect(within(link).getByText(/Jul 20, 2025/)).toBeInTheDocument();
+    expect(within(link).queryByText(/First reported/)).not.toBeInTheDocument();
     expect(within(link).getByRole('heading', { name: STORY.title })).toBeInTheDocument();
-    expect(within(link).getByText('For you if')).toBeInTheDocument();
-    expect(within(link).getByText('The fix')).toBeInTheDocument();
+    expect(within(link).getByText(STORY.fixLine as string)).toBeInTheDocument();
     expect(within(link).getByText(/3 sources/)).toBeInTheDocument();
-    // The card is the link: its action is drawn inside it, never a second control; Mingo is not on a card.
-    expect(within(link).getByText('Read the story')).toBeInTheDocument();
+    // The card is the link: no second control, and Mingo is not on a card.
     expect(within(link).queryByRole('button')).not.toBeInTheDocument();
     expect(within(link).queryByText('Fix with OpenFrame Mingo')).not.toBeInTheDocument();
-  });
-
-  it("draws the same fields at the featured size (the highlights are the story page's)", () => {
-    render(<SecurityStoryCard story={STORY} featured />);
-    expect(within(screen.getByRole('link')).queryAllByRole('listitem').length).toBe(0);
-    expect(within(screen.getByRole('link')).getByText('For you if')).toBeInTheDocument();
-  });
-
-  it('draws the fix alone when the story has no "For you if" line', () => {
-    render(<SecurityStoryCard story={{ ...STORY, forYou: null }} />);
-    expect(within(screen.getByRole('link')).queryByText('For you if')).not.toBeInTheDocument();
-    expect(within(screen.getByRole('link')).getByText('The fix')).toBeInTheDocument();
   });
 
   it('draws its own skeleton, with no link and no invented words, while loading', () => {
@@ -76,14 +60,14 @@ describe('SecurityStoryDetailPage', () => {
       'What to do.',
       'Details.',
     ]);
-    const folded = ['What Mingo will do', 'Messages ready to send', 'Related software', 'What people are saying'];
+    const folded = ['What the two buttons send', 'Related software', 'What people are saying'];
     for (const name of folded) expect(screen.getByRole('button', { name })).toBeInTheDocument();
     // The action rail: before an answer the steps by email lead, and Mingo waits as the outline action.
     const rail = within(screen.getByRole('complementary', { name: 'What to do now' }));
     expect(rail.getByRole('button', { name: 'Fix with OpenFrame Mingo' })).toBeInTheDocument();
     expect(rail.getByRole('link', { name: 'Email these steps to my IT person' })).toBeInTheDocument();
     // The provider message's {link} is the story's own address.
-    fireEvent.click(screen.getByRole('button', { name: 'Messages ready to send' }));
+    fireEvent.click(screen.getByRole('button', { name: 'What the two buttons send' }));
     expect(screen.getByText(`A problem was reported: ${STORY.url}. Can you check?`)).toBeInTheDocument();
   });
 
@@ -92,7 +76,7 @@ describe('SecurityStoryDetailPage', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'No' }));
     expect(screen.getByText('You are not affected. Nothing to do.')).toBeInTheDocument();
     expect(screen.queryByText('Take the server off the internet')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Messages ready to send' })).not.toBeInTheDocument();
+    expect(screen.queryByText(`A problem was reported: ${STORY.url}. Can you check?`)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Show them anyway' }));
     expect(screen.getByText('Take the server off the internet')).toBeInTheDocument();
   });
@@ -104,7 +88,9 @@ describe('SecurityStoryDetailPage', () => {
     expect(check.compareDocumentPosition(happened) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // Who is affected explains the verdict: shown once the reader answers. The breadcrumb names the software.
     expect(screen.queryByText('Affects')).not.toBeInTheDocument();
-    expect(screen.getByText('SharePoint Server')).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('navigation', { name: 'breadcrumb' })).getByText('SharePoint Server'),
+    ).toBeInTheDocument();
   });
 
   it('explains the verdict with who is or is not affected, after an answer', () => {

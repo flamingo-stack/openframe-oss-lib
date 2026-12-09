@@ -10,8 +10,8 @@ export interface FeatureCardItem {
   icon?: React.ComponentType<{ size?: number; color?: string; className?: string }>;
   iconColor?: string;
   title: string;
-  /** Small label above the title (a number such as "01", a category). */
-  eyebrow?: string;
+  /** Small label above the title (a number such as "01", a category, a badge). */
+  eyebrow?: React.ReactNode;
   /** One accent line under the title (a tagline). */
   subtitle?: string;
   /**

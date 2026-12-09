@@ -6,19 +6,16 @@
  * page is. The view reads `?urgency=` (spelled by `SECURITY_STORY_URGENCY_URL_VALUES`) and `?page=` from the URL,
  * asks the server for that page (`?urgency=&page=&pageSize=`: the server filters, counts and pages), and draws the
  * filter pills (small, with each urgency's count; an urgency that holds no story is left out, and the row itself only
- * once there are two stories to choose between), the labels in one muted line linking to where they are explained
- * (`labelsHref`), the cards (`SecurityStoryCardList`, the first page's first card featured) across the full width, the
- * pager when there is more than one page, and its empty, error and loading states.
+ * once there are two stories to choose between; its hint says what each urgency means), the cards
+ * (`SecurityStoryCardList`, one card shape) across the full width, the pager when there is more than one page, and its empty, error and loading states.
  *
  * SSR: pass `initialData` to hydrate the first page without a client round trip.
  */
 
 import { useRouter, useSearchParams, usePathname } from '../../../embed-shims';
-import Link from '../../../embed-shims/next-link';
 import { useSelfFetch } from '../../../hooks/use-self-fetch';
 import {
   SECURITY_STORY_URGENCIES,
-  QUIET_LINK_CLASS,
   SECURITY_STORY_URGENCY_LABELS,
   SECURITY_STORY_URGENCY_PARAM,
   SECURITY_STORY_URGENCY_URL_VALUES,
@@ -36,32 +33,10 @@ import { FilterPillRow } from '../../ui/filter-pill-row';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { UnifiedPagination } from '../../unified-pagination';
 import { SecurityStoryCardList } from './security-story-card';
-import { SecurityStoryUrgencyKey, SecurityStoryUrgencyTag } from './security-story-display';
+import { SecurityStoryUrgencyKey } from './security-story-display';
 
 /** The filter shows once a reader has two stories to choose between. */
 const FILTER_MIN_STORIES = 2;
-
-/**
- * The labels in one muted line above the list, linking to where they are explained (`labelsHref`): the list runs the
- * page's full width, never beside a second copy of the key. Below the content's md step it stacks (the caption, the
- * badges, the link, each on its own line), so no part hangs alone at a wrap.
- */
-function LabelsLine({ href }: { href: string }) {
-  // The real badges (the key looks like what it explains), written copy: they stay real while the list loads.
-  return (
-    <div className="flex flex-col items-start gap-[var(--spacing-system-xsf)] text-ods-text-secondary text-h6 content-md:flex-row content-md:flex-wrap content-md:items-center content-md:gap-[var(--spacing-system-sf)]">
-      <span>Labels:</span>
-      <div className="flex flex-wrap items-center gap-[var(--spacing-system-xsf)] content-md:gap-[var(--spacing-system-sf)]">
-        {SECURITY_STORY_URGENCIES.map(u => (
-          <SecurityStoryUrgencyTag key={u} urgency={u} staticText />
-        ))}
-      </div>
-      <Link href={href} className={QUIET_LINK_CLASS}>
-        What they mean
-      </Link>
-    </div>
-  );
-}
 
 const DEFAULT_ENDPOINT = '/api/stories';
 const URGENCY_PARAM_KEY = SECURITY_STORY_URGENCY_PARAM;
@@ -99,8 +74,6 @@ export interface SecurityStoriesViewProps {
   itemsPerPage?: number;
   /** Fallback detail-href prefix when `runtime.composeContentUrl` is not wired. Default `/stories`. */
   basePath?: string;
-  /** Where the urgency labels are explained (an About page's section): a muted line above the list links there. */
-  labelsHref?: string;
   className?: string;
 }
 
@@ -109,7 +82,6 @@ export function SecurityStoriesView({
   initialData,
   itemsPerPage = SECURITY_STORIES_PAGE_SIZE,
   basePath = '/stories',
-  labelsHref,
   className,
 }: SecurityStoriesViewProps = {}) {
   const searchParams = useSearchParams();
@@ -157,11 +129,9 @@ export function SecurityStoriesView({
 
   return (
     <div className={cn('flex w-full min-w-0 flex-col gap-[var(--spacing-system-lf)]', className)}>
-      {labelsHref && <LabelsLine href={labelsHref} />}
       {showFilter && (
         <FilterPillRow
           bare
-          size="small"
           label="How urgent"
           labelHint={URGENCY_HINT}
           selectedValue={urgencyValue}
@@ -195,7 +165,6 @@ export function SecurityStoriesView({
               loading={isLoading}
               skeletonRows={itemsPerPage}
               basePath={basePath}
-              featureFirst={currentPage === 1}
             />
           </LoadingRegion>
           <UnifiedPagination

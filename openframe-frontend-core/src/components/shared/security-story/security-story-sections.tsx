@@ -231,9 +231,6 @@ export function StoryImpact({ impact }: { impact: SecurityStory['impact'] }) {
           <span className="text-ods-text-secondary text-h5">What this puts at risk</span>
           <TextLineSkeleton type="h3" className="w-3/4" />
         </ContentCardFrame>
-        <span className="pt-[var(--spacing-system-xsf)] text-ods-text-secondary text-h5">
-          If it goes wrong: typical figures for a company your size
-        </span>
         <div className={IMPACT_GRID_CLASS}>
           {IMPACT_TILE_LABELS.map(label => (
             <SecurityStoryFigureTile key={label} caption={label} loading />
@@ -261,11 +258,6 @@ export function StoryImpact({ impact }: { impact: SecurityStory['impact'] }) {
           <span className="text-ods-text-secondary text-h5">What this puts at risk</span>
           <p className="text-ods-text-primary text-h3">{impact.data.value}</p>
         </ContentCardFrame>
-      )}
-      {tiles.length > 0 && (
-        <span className="pt-[var(--spacing-system-xsf)] text-ods-text-secondary text-h5">
-          If it goes wrong: typical figures for a company your size
-        </span>
       )}
       {!impact.money && impact.revenueBands.length > 1 && (
         <div
@@ -341,7 +333,7 @@ export function StorySteps({ steps }: { steps: SecurityStory['steps'] }) {
 }
 
 /**
- * "What Mingo will do": the prompt and its steps (the ones that wait for an OK marked), an example run as the result
+ * In "What the two buttons send", Mingo's part: the prompt and its steps (the ones that wait for an OK marked), an example run as the result
  * block it is, and where else the same prompt runs (`mcpLine`, the host's words).
  */
 export function StoryMingo({ script, mcpLine }: { script: SecurityStory['script']; mcpLine?: string }) {
@@ -382,7 +374,7 @@ function StoryMessage({ title, body }: { title: string; body: string }) {
   );
 }
 
-/** "Messages ready to send", by audience, one under the other; `{link}` in a body is the story's address. */
+/** In "What the two buttons send", the messages ready to send, by audience, one under the other; `{link}` in a body is the story's address. */
 export function StoryMessages({ story }: { story: Pick<SecurityStory, 'messages' | 'url'> }) {
   return (
     <div className="flex flex-col">
@@ -448,7 +440,7 @@ export function StorySoftware({
   );
 }
 
-/** "Open-source tools that can help". */
+/** In "Related software", the open-source tools that can help. */
 export function StoryHelps({ helps }: { helps: SecurityStory['helps'] }) {
   return (
     <div className="flex flex-col gap-[var(--spacing-system-sf)]">
