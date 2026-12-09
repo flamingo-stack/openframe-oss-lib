@@ -10,8 +10,5 @@ public interface DeliverySink {
 
     void accept(DeliveryRequest<? extends DeliveryPayload> request);
 
-    // one by one unless the sink has a hand-off for many: a request that fails stops the ones after it
-    default void acceptAll(List<DeliveryRequest<? extends DeliveryPayload>> requests) {
-        requests.forEach(this::accept);
-    }
+    void acceptAll(List<DeliveryRequest<? extends DeliveryPayload>> requests);
 }

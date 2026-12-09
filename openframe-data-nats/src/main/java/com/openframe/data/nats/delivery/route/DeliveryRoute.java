@@ -25,10 +25,7 @@ public interface DeliveryRoute {
 
     void send(DeliverySeed seed);
 
-    // one by one unless the route has a hand-off for many: a seed that fails stops the ones after it
-    default void sendAll(Collection<? extends DeliverySeed> seeds) {
-        seeds.forEach(this::send);
-    }
+    void sendAll(Collection<? extends DeliverySeed> seeds);
 
     void sendToEveryMachine(DeliverySeed seed);
 }
