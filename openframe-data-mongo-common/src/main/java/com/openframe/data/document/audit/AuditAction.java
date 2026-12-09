@@ -205,6 +205,8 @@ public enum AuditAction {
     OS_UPDATE_POLICY_DELETE("os_update_policy.delete", "OS update policy deleted", CHANGE, OS_UPDATE_POLICY),
     OS_UPDATE_OVERRIDE_SET("os_update.override.set", "OS update exception set", CHANGE, OS_UPDATE),
     OS_UPDATE_OVERRIDE_REMOVE("os_update.override.remove", "OS update exception removed", CHANGE, OS_UPDATE),
+    OS_UPDATE_SKIP("os_update.skip", "OS update skipped", CHANGE, OS_UPDATE),
+    OS_UPDATE_UNSKIP("os_update.unskip", "OS update unskipped", CHANGE, OS_UPDATE),
     SCRIPT_SCHEDULE_CREATE("script_schedule.create", "Script schedule created", CHANGE, SCRIPT_SCHEDULE),
     SCRIPT_SCHEDULE_UPDATE("script_schedule.update", "Script schedule edited", CHANGE, SCRIPT_SCHEDULE),
     SCRIPT_SCHEDULE_DELETE("script_schedule.delete", "Script schedule deleted", CHANGE, SCRIPT_SCHEDULE),
