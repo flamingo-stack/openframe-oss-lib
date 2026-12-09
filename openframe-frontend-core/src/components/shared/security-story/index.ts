@@ -12,3 +12,8 @@ export {
 } from './security-story-display';
 export { SecurityStoryScriptSteps } from './security-story-script';
 export { fillStoryLink, storyTryFreeUrl, stepsMailto, providerMailto, selfCheckMailto } from './security-story-links';
+export {
+  SecurityStoryEvidenceCard,
+  evidenceHost,
+  type SecurityStoryEvidenceCardProps,
+} from './security-story-evidence-card';

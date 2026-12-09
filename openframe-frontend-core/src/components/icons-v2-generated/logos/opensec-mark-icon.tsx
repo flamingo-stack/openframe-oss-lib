@@ -15,7 +15,7 @@ export function OpensecMarkIcon({
     <svg
       xmlns="http://www.w3.org/2000/svg"
       fill="none"
-      viewBox="0 0 120 120"
+      viewBox="0 0 24 24"
       width={size}
       height={size}
       className={className}
@@ -24,7 +24,7 @@ export function OpensecMarkIcon({
       <path
         fill={color}
         fillRule="evenodd"
-        d="m60 8 42 14v34c0 27.6-17.8 46.2-42 56-24.2-9.8-42-28.4-42-56V22zM38.5 57.5 47 49l9 9 19-19 8.5 8.5L56 75z"
+        d="M12 1c6.075 0 11 4.925 11 11s-4.925 11-11 11S1 18.075 1 12 5.925 1 12 1m0 3.6a7.4 7.4 0 1 0 0 14.8 7.4 7.4 0 0 0 0-14.8m-.95 8a2.6 2.6 0 1 1 1.9 0l.65 4c.06.38-.2.6-.5.6h-2.2c-.3 0-.56-.22-.5-.6Z"
         clipRule="evenodd"
       />
     </svg>

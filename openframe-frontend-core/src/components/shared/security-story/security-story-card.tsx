@@ -44,7 +44,7 @@ const BODY_CLASS = 'flex min-w-0 flex-col gap-[var(--spacing-system-xsf)]';
 const TITLE_CLASS = 'line-clamp-2 min-h-[2lh] text-ods-text-primary text-h3';
 const HIGHLIGHTS_CLASS =
   'flex list-disc flex-col gap-[var(--spacing-system-xxs)] pl-[var(--spacing-system-mf)] text-ods-text-primary text-h4 marker:text-ods-accent';
-const HIGHLIGHT_CLASS = 'line-clamp-2';
+const HIGHLIGHT_CLASS = 'line-clamp-2 align-top';
 const FOR_YOU_CLASS =
   'border-l-2 border-ods-accent bg-ods-bg py-[var(--spacing-system-xxs)] pl-[var(--spacing-system-s)] text-ods-text-secondary text-h6';
 /** The highlights a card draws (every story carries three). */
@@ -103,8 +103,9 @@ function LoadedSecurityStoryCard({
           {story.highlights.length > 0 && (
             <ul className={HIGHLIGHTS_CLASS}>
               {story.highlights.slice(0, CARD_HIGHLIGHTS).map(h => (
-                <li key={h.text} className={HIGHLIGHT_CLASS} data-loading-item>
-                  {h.text}
+                <li key={h.text} data-loading-item>
+                  {/* The clamp sits on the text, not the item: a clamped item is no list item and loses its bullet. */}
+                  <span className={HIGHLIGHT_CLASS}>{h.text}</span>
                 </li>
               ))}
             </ul>
@@ -135,7 +136,7 @@ function SecurityStoryCardSkeleton({ className }: { className?: string }) {
           <TextLineSkeleton type="h3" lines={2} className="w-full" />
           <ul className={HIGHLIGHTS_CLASS}>
             {Array.from({ length: CARD_HIGHLIGHTS_SKELETON_COUNT }, (_, i) => (
-              <li key={i} data-loading-item className={HIGHLIGHT_CLASS}>
+              <li key={i} data-loading-item>
                 <TextLineSkeleton type="inherit" as="span" className="w-full" />
               </li>
             ))}

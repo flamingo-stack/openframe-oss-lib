@@ -119,8 +119,6 @@ export interface SecurityStoryDetailPageProps {
   shell?: boolean;
   /** Where "try OpenFrame free" goes; the story's campaign tags are added. */
   downloadUrl?: string;
-  /** Where "get alerts for this software" goes; left out when the host has no alerts page. */
-  alertsHref?: string;
   /** The margin report's page; left out when the host has none. */
   marginReportHref?: string;
   /** The host's price line for the Fix dialog ("Free for 30 days, then …"); the lib types no number. */
@@ -136,7 +134,6 @@ export function SecurityStoryDetailPage({
   backButton,
   shell = true,
   downloadUrl = DEFAULT_DOWNLOAD_URL,
-  alertsHref,
   marginReportHref,
   priceLine,
   relatedContent,
@@ -166,7 +163,6 @@ export function SecurityStoryDetailPage({
       story={view}
       backButton={backButton}
       downloadUrl={downloadUrl}
-      alertsHref={alertsHref}
       marginReportHref={marginReportHref}
       priceLine={priceLine}
       relatedContent={relatedContent}
@@ -179,7 +175,6 @@ function StoryBody({
   story,
   backButton,
   downloadUrl,
-  alertsHref,
   marginReportHref,
   priceLine,
   relatedContent,
@@ -187,7 +182,6 @@ function StoryBody({
   story: SecurityStory;
   backButton: SecurityStoryDetailPageProps['backButton'];
   downloadUrl: string;
-  alertsHref?: string;
   marginReportHref?: string;
   priceLine?: string | null;
   relatedContent?: ReactNode;
@@ -324,14 +318,7 @@ function StoryBody({
 
       <StorySection title="Does this affect you?">
         <StoryQuestions story={story} answers={answers} onAnswer={answer} verdict={verdict} />
-        <div className="flex flex-wrap gap-[var(--spacing-system-xsf)]">
-          {fixButton('accent')}
-          {alertsHref && (
-            <Button variant="outline" href={alertsHref}>
-              Get alerts for this software
-            </Button>
-          )}
-        </div>
+        <div className="flex flex-wrap gap-[var(--spacing-system-xsf)]">{fixButton('accent')}</div>
         <p className={MUTED_CLASS}>
           Mingo checks first and changes nothing without your OK. OpenSec is made by Flamingo, which sells OpenFrame.
         </p>

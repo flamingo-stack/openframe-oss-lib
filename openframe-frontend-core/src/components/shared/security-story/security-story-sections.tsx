@@ -13,24 +13,21 @@ import {
   SECURITY_STORY_ANSWER_LABELS,
   SECURITY_STORY_ANSWERS,
   SECURITY_STORY_MESSAGE_AUDIENCE_LABELS,
-  SECURITY_STORY_POST_ROLE_LABELS,
   SECURITY_STORY_TREND_LABELS,
   type SecurityStory,
   type SecurityStoryAnswer,
-  type SecurityStoryEvidence,
   type SecurityStoryFigure,
   type SecurityStoryVerdict,
   visibleSecurityStoryQuestions,
 } from '../../../types/security-story';
 import { cn } from '../../../utils/cn';
-import { XLogoIcon } from '../../icons-v2-generated/brand-logos/x-logo-icon';
 import { TextLineSkeleton, UnifiedSkeleton } from '../../loading/unified-skeleton';
 import { Button } from '../../ui/button';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { RadioGroupBlock } from '../../ui/radio-group';
 import { SquareAvatar } from '../../ui/square-avatar';
-import { Tag } from '../../ui/tag';
 import { storyDate } from './security-story-display';
+import { evidenceHost, SecurityStoryEvidenceCard } from './security-story-evidence-card';
 import { fillStoryLink } from './security-story-links';
 import { SecurityStoryScriptSteps } from './security-story-script';
 
@@ -452,67 +449,13 @@ export function StoryHelps({ helps }: { helps: SecurityStory['helps'] }) {
   );
 }
 
-function hostOf(url: string): string {
-  try {
-    return new URL(url).hostname.replace(/^www\./, '');
-  } catch {
-    return url;
-  }
-}
-
-/** One post or official entry, opening where it was published. Its id is what a highlight's `[n]` scrolls to. */
-function EvidenceCard({ item }: { item: SecurityStoryEvidence }) {
-  const who = item.authorName ?? item.publisher ?? hostOf(item.url);
-  const date = storyDate(item.publishedAt);
-  return (
-    <Link
-      id={evidenceAnchorId(item.position)}
-      data-loading-item
-      tabIndex={-1}
-      href={item.url}
-      target="_blank"
-      rel="noopener noreferrer"
-      className={cn(CARD_CLASS, 'flex flex-col gap-[var(--spacing-system-xsf)] hover:border-ods-border-hover')}
-    >
-      <div className="flex items-center gap-[var(--spacing-system-sf)]">
-        <SquareAvatar variant="round" size="sm" src={item.avatarUrl ?? undefined} fallback={who} alt="" />
-        <div className="flex min-w-0 flex-1 flex-col">
-          <span className="flex flex-wrap items-center gap-[var(--spacing-system-xsf)]">
-            <b className={BODY_CLASS}>{who}</b>
-            {item.role && <Tag size="compact" variant="outline" label={SECURITY_STORY_POST_ROLE_LABELS[item.role]} />}
-          </span>
-          <span className={MUTED_CLASS}>
-            {[item.authorHandle ? `@${item.authorHandle}` : null, date].filter(Boolean).join(' · ')}
-          </span>
-        </div>
-        <span className="flex items-center gap-[var(--spacing-system-xxs)] text-ods-text-secondary text-h6">
-          <span className="rounded bg-ods-bg px-[var(--spacing-system-xs)] text-ods-text-primary">{item.position}</span>
-          {item.kind === 'post' && <XLogoIcon size={14} color="var(--color-text-primary)" aria-hidden="true" />}
-        </span>
-      </div>
-      {item.text && (
-        <p className={BODY_CLASS}>
-          {item.isSummary && <span className={MUTED_CLASS}>Summary of the post: </span>}
-          {item.text}
-        </p>
-      )}
-    </Link>
-  );
-}
-
 /** "What people are saying": the posts, the links shared, and why the story is here. */
 export function StoryEvidence({ story }: { story: SecurityStory }) {
   if (useLoadingScope()) {
     return (
       <div className="flex flex-col gap-[var(--spacing-system-sf)]">
         {Array.from({ length: STORY_EVIDENCE_SKELETON_COUNT }, (_, i) => (
-          <div key={i} data-loading-item className={cn(CARD_CLASS, 'flex flex-col gap-[var(--spacing-system-xsf)]')}>
-            <div className="flex items-center gap-[var(--spacing-system-sf)]">
-              <SquareAvatar variant="round" size="sm" loading />
-              <TextLineSkeleton type="h4" className="w-1/3" />
-            </div>
-            <TextLineSkeleton type="h4" lines={2} className="w-full" />
-          </div>
+          <SecurityStoryEvidenceCard key={i} loading />
         ))}
       </div>
     );
@@ -527,7 +470,7 @@ export function StoryEvidence({ story }: { story: SecurityStory }) {
       </p>
       <div className="flex flex-col gap-[var(--spacing-system-sf)]">
         {posts.map(p => (
-          <EvidenceCard key={p.position} item={p} />
+          <SecurityStoryEvidenceCard key={p.position} id={evidenceAnchorId(p.position)} item={p} />
         ))}
       </div>
       {links.length > 0 && (
@@ -550,13 +493,13 @@ export function StoryEvidence({ story }: { story: SecurityStory }) {
                 variant="round"
                 size="sm"
                 src={l.avatarUrl ?? undefined}
-                fallback={l.publisher ?? hostOf(l.url)}
+                fallback={l.publisher ?? evidenceHost(l.url)}
                 alt=""
               />
               <span className="flex min-w-0 flex-1 flex-col">
-                <b className={BODY_CLASS}>{l.title ?? hostOf(l.url)}</b>
+                <b className={BODY_CLASS}>{l.title ?? evidenceHost(l.url)}</b>
                 <span className={MUTED_CLASS}>
-                  {[l.publisher, storyDate(l.publishedAt), hostOf(l.url)].filter(Boolean).join(' · ')}
+                  {[l.publisher, storyDate(l.publishedAt), evidenceHost(l.url)].filter(Boolean).join(' · ')}
                 </span>
               </span>
             </Link>
