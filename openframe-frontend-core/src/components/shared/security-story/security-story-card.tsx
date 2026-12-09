@@ -3,8 +3,8 @@
 /**
  * `<SecurityStoryCard>`: one security story in a list (the Latest list, a home section, the recap, About's example), in
  * the content card frame it owns, the whole card a link to the story (the lib's ONE content-card link,
- * `useContentCardLink`). ONE shape, little text: the meta row (the software's logo, the urgency badge, the date, the
- * sources), the title (always whole), and the fix (whole on a phone, two lines from the content's md step). Fix with OpenFrame Mingo is NOT on a card: it belongs on the story page, after the
+ * `useContentCardLink`). ONE shape, little text: the meta row (the software's logo, the urgency badge, the date), the
+ * title (always whole), the fix (whole on a phone, two lines from the content's md step) and where it was reported (`SourcesRow`). Fix with OpenFrame Mingo is NOT on a card: it belongs on the story page, after the
  * reader's check.
  *
  * `<SecurityStoryCardList>` is THE list of story cards: every surface that lists stories mounts it.
@@ -24,7 +24,8 @@ import {
   CONTENT_CARD_SKELETON_FRAME_CLASS,
 } from '../../chat/entity-cards/content-card-frame';
 import { useContentCardLink } from '../../chat/entity-cards/use-content-card-link';
-import { TextLinesByBreakpointSkeleton } from '../../loading/unified-skeleton';
+import { TextLineSkeleton, TextLinesByBreakpointSkeleton } from '../../loading/unified-skeleton';
+import { AvatarStack } from '../../ui/avatar-stack';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { SecurityStoryMetaRow } from './security-story-display';
 
@@ -95,8 +96,42 @@ function LoadedSecurityStoryCard({
         <SecurityStoryMetaRow story={story} compact />
         <h3 className={TITLE_CLASS}>{story.title}</h3>
         {story.fixLine && <p className={FIX_CLASS}>{story.fixLine}</p>}
+        <SourcesRow story={story} />
       </article>
     </Link>
+  );
+}
+
+/** How many sources a card pictures before its "+N" circle. */
+const SOURCES_FACES = 4;
+
+/**
+ * Where the story was reported: the sources' pictures (the shared avatar stack: an author's X avatar, a publisher's
+ * site icon) and the first two names. Every published story has a source, so the row is always drawn.
+ */
+function SourcesRow({
+  story,
+  loading,
+}: {
+  story?: Pick<SecurityStorySummary, 'sources' | 'postCount' | 'linkCount'>;
+  loading?: boolean;
+}) {
+  const sources = story?.sources ?? [];
+  const total = story ? story.postCount + story.linkCount : 0;
+  const named = sources.slice(0, 2).map(s => s.name);
+  const more = Math.max(total - named.length, 0);
+  return (
+    <div className="flex min-w-0 items-center gap-[var(--spacing-system-xsf)]">
+      <AvatarStack people={sources} total={total} max={SOURCES_FACES} size="xs" label="Sources" loading={loading} />
+      {loading ? (
+        <TextLineSkeleton type="h6" className="w-40" />
+      ) : (
+        <span className="min-w-0 truncate text-ods-text-secondary text-h6">
+          {named.join(', ')}
+          {more > 0 ? ` and ${more} more` : ''}
+        </span>
+      )}
+    </div>
   );
 }
 
@@ -108,6 +143,7 @@ function SecurityStoryCardSkeleton({ nested, className }: { nested: boolean; cla
         <SecurityStoryMetaRow story={LOADING_META} loading compact />
         <TextLinesByBreakpointSkeleton type="h2" lines={TITLE_LINES} />
         <TextLinesByBreakpointSkeleton type="h4" lines={FIX_LINES} />
+        <SourcesRow loading />
       </div>
     </div>
   );

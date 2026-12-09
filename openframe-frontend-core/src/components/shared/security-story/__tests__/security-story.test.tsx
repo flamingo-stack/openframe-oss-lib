@@ -16,14 +16,14 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('SecurityStoryCard', () => {
-  it('links to the story and shows its urgency in words, the date and sources, the title and the fix', () => {
+  it('links to the story and shows its urgency in words, the date, the title, the fix and its sources', () => {
     render(<SecurityStoryCard story={STORY} />);
     const link = screen.getByRole('link');
     expect(within(link).getByText(/Jul 20, 2025/)).toBeInTheDocument();
     expect(within(link).queryByText(/First reported/)).not.toBeInTheDocument();
     expect(within(link).getByRole('heading', { name: STORY.title })).toBeInTheDocument();
     expect(within(link).getByText(STORY.fixLine as string)).toBeInTheDocument();
-    expect(within(link).getByText(/3 sources/)).toBeInTheDocument();
+    expect(within(link).getByText('Khoa Dinh, Microsoft Threat Intelligence and 1 more')).toBeInTheDocument();
     // The card is the link: no second control, and Mingo is not on a card.
     expect(within(link).queryByRole('button')).not.toBeInTheDocument();
     expect(within(link).queryByText('Fix with OpenFrame Mingo')).not.toBeInTheDocument();
@@ -58,16 +58,17 @@ describe('SecurityStoryDetailPage', () => {
       'What happened.',
       'What it could cost a company like yours.',
       'What to do.',
+      'Or let Mingo do it.',
       'Details.',
     ]);
-    const folded = ['What the two buttons send', 'Related software', 'What people are saying'];
+    const folded = ['Messages ready to send', 'Related software', 'What people are saying'];
     for (const name of folded) expect(screen.getByRole('button', { name })).toBeInTheDocument();
     // The action rail: before an answer the steps by email lead, and Mingo waits as the outline action.
     const rail = within(screen.getByRole('complementary', { name: 'What to do now' }));
     expect(rail.getByRole('button', { name: 'Fix with OpenFrame Mingo' })).toBeInTheDocument();
     expect(rail.getByRole('link', { name: 'Email these steps to my IT person' })).toBeInTheDocument();
     // The provider message's {link} is the story's own address.
-    fireEvent.click(screen.getByRole('button', { name: 'What the two buttons send' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Messages ready to send' }));
     expect(screen.getByText(`A problem was reported: ${STORY.url}. Can you check?`)).toBeInTheDocument();
   });
 

@@ -270,6 +270,9 @@ export interface SecurityStorySummary {
   cveIds: string[];
   /** Who is talking about it: the evidence's distinct authors, at most four. */
   voices: { name: string; handle: string | null }[];
+  /** Where it was reported: the evidence's distinct authors and publishers with their pictures, at most five (a card's
+   *  sources row). */
+  sources: { name: string; avatarUrl: string | null }[];
   postCount: number;
   linkCount: number;
   /** Stop: no longer updated (archived) or withdrawn because it was wrong. */

@@ -109,7 +109,8 @@ export function securityStoryFacts(
   return [
     reported,
     !compact && checked && checked !== reported ? `updated ${checked}` : null,
-    securityStorySourcesLine(story),
+    // A card pictures its sources on a row of their own; the count is the story page's.
+    compact ? null : securityStorySourcesLine(story),
   ].filter((fact): fact is string => !!fact);
 }
 

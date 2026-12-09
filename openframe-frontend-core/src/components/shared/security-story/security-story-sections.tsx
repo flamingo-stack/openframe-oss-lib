@@ -40,7 +40,6 @@ import { SquareAvatar } from '../../ui/square-avatar';
 import { SECURITY_STORY_SECONDARY_CLASS, SecurityStoryFigureTile, storyDate } from './security-story-display';
 import { evidenceHost, SecurityStoryEvidenceCard } from './security-story-evidence-card';
 import { fillStoryLink } from './security-story-links';
-import { SecurityStoryScriptSteps } from './security-story-script';
 
 const BODY_CLASS = 'text-ods-text-primary text-h4';
 const ROW_CLASS =
@@ -332,32 +331,6 @@ export function StorySteps({ steps }: { steps: SecurityStory['steps'] }) {
   );
 }
 
-/**
- * In "What the two buttons send", Mingo's part: the prompt and its steps (the ones that wait for an OK marked), an example run as the result
- * block it is, and where else the same prompt runs (`mcpLine`, the host's words).
- */
-export function StoryMingo({ script, mcpLine }: { script: SecurityStory['script']; mcpLine?: string }) {
-  if (!script) return null;
-  return (
-    <div className="flex flex-col gap-[var(--spacing-system-sf)]">
-      <SecurityStoryScriptSteps script={script} showName />
-      {script.example && (
-        <div className="flex flex-col gap-[var(--spacing-system-xxs)]">
-          <span className="text-ods-text-secondary text-h5">Example run</span>
-          <pre className="whitespace-pre-wrap break-words rounded-md bg-ods-bg-base p-[var(--spacing-system-mf)] text-ods-text-primary text-code">
-            {script.example.replace(/ - /g, '\n- ')}
-          </pre>
-        </div>
-      )}
-      <p className={SECURITY_STORY_SECONDARY_CLASS}>
-        Nothing changes until you approve the steps that wait for your OK. The same prompt runs as /{script.name} in
-        Mingo
-        {mcpLine ? `, ${mcpLine}` : ''}.
-      </p>
-    </div>
-  );
-}
-
 /** One message ready to send, with its copy button in its head. */
 function StoryMessage({ title, body }: { title: string; body: string }) {
   const { copy, copied } = useCopyToClipboard({ successDescription: 'Paste it into your email or chat.' });
@@ -374,7 +347,7 @@ function StoryMessage({ title, body }: { title: string; body: string }) {
   );
 }
 
-/** In "What the two buttons send", the messages ready to send, by audience, one under the other; `{link}` in a body is the story's address. */
+/** "Messages ready to send", by audience, one under the other; `{link}` in a body is the story's address. */
 export function StoryMessages({ story }: { story: Pick<SecurityStory, 'messages' | 'url'> }) {
   return (
     <div className="flex flex-col">

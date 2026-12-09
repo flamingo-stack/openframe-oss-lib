@@ -53,8 +53,9 @@ import { Button } from '../../ui/button';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { StickyActionBar, useBetweenAnchors } from '../../ui/sticky-action-bar';
 import { FixWithMingoButton, FixWithMingoNote } from './fix-with-mingo-button';
-import { SecurityStoryMetaRow, storyDate } from './security-story-display';
+import { SECURITY_STORY_SECONDARY_CLASS, SecurityStoryMetaRow, storyDate } from './security-story-display';
 import { stepsMailto } from './security-story-links';
+import { SecurityStoryMingoRun } from './security-story-mingo-run';
 import {
   evidenceAnchorId,
   scrollToEvidence,
@@ -64,7 +65,6 @@ import {
   StoryImpact,
   StoryItDetails,
   StoryMessages,
-  StoryMingo,
   StoryPart,
   StoryParagraph,
   StoryQuestions,
@@ -80,7 +80,7 @@ const STORY_HIGHLIGHTS_SKELETON_COUNT = 3;
 /** The folded parts, by id: the highlights' refs open `sources`. */
 const DETAILS = {
   full: 'full',
-  actions: 'actions',
+  messages: 'messages',
   software: 'software',
   sources: 'sources',
   it: 'it',
@@ -110,6 +110,7 @@ const EMPTY_STORY: SecurityStory = {
   softwareLogo: null,
   cveIds: [],
   voices: [],
+  sources: [],
   postCount: 0,
   linkCount: 0,
   noLongerUpdated: false,
@@ -258,15 +259,10 @@ function StoryBody({
       body: <StoryParagraph text={story.whatHappened} />,
     },
     {
-      id: DETAILS.actions,
-      title: 'What the two buttons send',
-      show: (story.messages.length > 0 && !folded) || !!story.script,
-      body: (
-        <div className="flex flex-col gap-[var(--spacing-system-l)]">
-          {story.messages.length > 0 && !folded && <StoryMessages story={story} />}
-          {story.script && <StoryMingo script={story.script} mcpLine={host.mcpLine} />}
-        </div>
-      ),
+      id: DETAILS.messages,
+      title: 'Messages ready to send',
+      show: story.messages.length > 0 && !folded,
+      body: <StoryMessages story={story} />,
     },
     {
       id: DETAILS.software,
@@ -382,6 +378,19 @@ function StoryBody({
           )}
         </div>
       </StoryPart>
+
+      {/* Mingo running the same fix, step by step: the shared scripted run, playing while it is on screen. */}
+      {(loading || (story.script && !folded)) && (
+        <StoryPart title="Or let Mingo do it">
+          <SecurityStoryMingoRun script={story.script} loading={loading} />
+          {story.script && (
+            <p className={SECURITY_STORY_SECONDARY_CLASS}>
+              Nothing changes until you approve the steps that wait for your OK. The same prompt runs as /
+              {story.script.name} in Mingo{host.mcpLine ? `, ${host.mcpLine}` : ''}.
+            </p>
+          )}
+        </StoryPart>
+      )}
 
       {/* The fix and its actions follow the steps they act on, in the article's one column. */}
       <div ref={railRef}>

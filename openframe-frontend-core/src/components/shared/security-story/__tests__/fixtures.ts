@@ -25,6 +25,11 @@ export const STORY: SecurityStory = {
     { name: 'Khoa Dinh', handle: '_l0gg' },
     { name: 'Microsoft Threat Intelligence', handle: 'MsftSecIntel' },
   ],
+  sources: [
+    { name: 'Khoa Dinh', avatarUrl: null },
+    { name: 'Microsoft Threat Intelligence', avatarUrl: null },
+    { name: 'Microsoft', avatarUrl: null },
+  ],
   postCount: 2,
   linkCount: 1,
   noLongerUpdated: false,

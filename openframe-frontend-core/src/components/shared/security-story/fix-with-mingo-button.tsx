@@ -10,9 +10,9 @@
  */
 
 import { useState } from 'react';
-
 import { FIX_WITH_MINGO_LABEL, MINGO_LINE, type SecurityStory } from '../../../types/security-story';
 import { cn } from '../../../utils/cn';
+import { AgentAvatar } from '../../agent-mark';
 import { Button } from '../../ui/button';
 import { FixWithMingoDialog } from './fix-with-mingo-dialog';
 import { SECURITY_STORY_SECONDARY_CLASS } from './security-story-display';
@@ -50,6 +50,8 @@ export function FixWithMingoButton({
         size={size}
         fullWidth={fullWidth}
         className={className}
+        // Mingo's own avatar (its identity icon in avatar management), as everywhere Mingo is named.
+        leftIcon={<AgentAvatar agent="mingo" size={20} />}
         onClick={() => setOpen(true)}
       >
         {FIX_WITH_MINGO_LABEL}
