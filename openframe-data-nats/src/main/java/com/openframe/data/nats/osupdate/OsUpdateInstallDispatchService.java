@@ -70,8 +70,10 @@ public class OsUpdateInstallDispatchService {
     // WARNING: a device no delivery route reaches is left out: its agent does not know the install command.
     public List<OsUpdateIdentifiersOfMachine> findSendable(List<OsUpdateIdentifiersOfMachine> waiting,
                                                            boolean driversLeftOut, String machineId) {
-        Predicate<OsUpdate> allowed = osUpdate -> isAllowedToTechnician(osUpdate, driversLeftOut);
-        return findSendable(waiting, allowed, machineId);
+        Predicate<OsUpdate> allowedOsUpdate = osUpdate -> isAllowedToTechnician(osUpdate, driversLeftOut);
+        List<OsUpdateIdentifiersOfMachine> allowed = findAllowed(waiting, allowedOsUpdate);
+        List<OsUpdateInstallRequestDevice> commandsOnTheWay = findCommandsOnTheWay(machineId);
+        return findReachableNotOnTheWay(allowed, commandsOnTheWay);
     }
 
     // What the auto-update of a policy sends: the waiting updates released before releasedBefore, without the skipped
@@ -79,8 +81,13 @@ public class OsUpdateInstallDispatchService {
     // release, or one the tenant's updates do not have, waits.
     public List<OsUpdateIdentifiersOfMachine> findSendableOfPolicy(List<OsUpdateIdentifiersOfMachine> waiting,
                                                                    Instant releasedBefore) {
-        Predicate<OsUpdate> allowed = osUpdate -> isAllowedToPolicy(osUpdate, releasedBefore);
-        return findSendable(waiting, allowed, null);
+        Predicate<OsUpdate> allowedOsUpdate = osUpdate -> isAllowedToPolicy(osUpdate, releasedBefore);
+        List<OsUpdateIdentifiersOfMachine> allowed = findAllowed(waiting, allowedOsUpdate);
+        Set<String> machineIds = allowed.stream()
+                .map(OsUpdateIdentifiersOfMachine::getMachineId)
+                .collect(Collectors.toSet());
+        List<OsUpdateInstallRequestDevice> commandsOnTheWay = findCommandsOnTheWayOfMachines(machineIds);
+        return findReachableNotOnTheWay(allowed, commandsOnTheWay);
     }
 
     // A technician's install: installed now, each device restarts as the policy that names it says.
@@ -98,10 +105,9 @@ public class OsUpdateInstallDispatchService {
         return dispatch(sendable, machineId -> osUpdatePolicy, startBeforeByMachineId);
     }
 
-    private List<OsUpdateIdentifiersOfMachine> findSendable(List<OsUpdateIdentifiersOfMachine> waiting,
-                                                            Predicate<OsUpdate> allowedOsUpdate, String machineId) {
-        List<OsUpdateIdentifiersOfMachine> allowed = findAllowed(waiting, allowedOsUpdate);
-        List<OsUpdateIdentifiersOfMachine> notOnTheWay = findNotOnTheWay(allowed, machineId);
+    private List<OsUpdateIdentifiersOfMachine> findReachableNotOnTheWay(
+            List<OsUpdateIdentifiersOfMachine> allowed, List<OsUpdateInstallRequestDevice> commandsOnTheWay) {
+        List<OsUpdateIdentifiersOfMachine> notOnTheWay = findNotOnTheWay(allowed, commandsOnTheWay);
 
         Set<String> machineIds = notOnTheWay.stream()
                 .map(OsUpdateIdentifiersOfMachine::getMachineId)
@@ -194,10 +200,8 @@ public class OsUpdateInstallDispatchService {
     }
 
     // Without the updates a command on its way to the device already names: a device left with no update is absent.
-    // machineId null = more than one device was asked.
-    private List<OsUpdateIdentifiersOfMachine> findNotOnTheWay(List<OsUpdateIdentifiersOfMachine> allowed,
-                                                               String machineId) {
-        List<OsUpdateInstallRequestDevice> commandsOnTheWay = findCommandsOnTheWay(machineId);
+    private static List<OsUpdateIdentifiersOfMachine> findNotOnTheWay(
+            List<OsUpdateIdentifiersOfMachine> allowed, List<OsUpdateInstallRequestDevice> commandsOnTheWay) {
         Map<String, Set<String>> identifiersOnTheWayByMachineId = commandsOnTheWay.stream()
                 .collect(Collectors.groupingBy(OsUpdateInstallRequestDevice::getMachineId,
                         Collectors.flatMapping(commandOnTheWay -> commandOnTheWay.getIdentifiers().stream(),
@@ -225,19 +229,41 @@ public class OsUpdateInstallDispatchService {
                 .build();
     }
 
-    // WARNING: a SENT command is on its way only for the reconnect window of its delivery type, the longest the
-    // delivery waits for a device: a send that broke half-way leaves SENT commands no delivery stands behind. One
-    // whose startBefore passed installs nothing when it arrives: its updates may go out again.
+    // machineId null = more than one device was asked.
     private List<OsUpdateInstallRequestDevice> findCommandsOnTheWay(String machineId) {
-        Policy policy = deliveryProperties.resolve(DeliveryType.OS_UPDATE_INSTALL);
-        long reconnectWindowSeconds = policy.getReconnectWindowSeconds();
         Instant now = Instant.now();
-        Instant sentAfter = now.minusSeconds(reconnectWindowSeconds);
+        Instant sentAfter = findOldestOnTheWay(now);
         List<OsUpdateInstallRequestDevice> sentCommands = machineId == null
                 ? osUpdateInstallRequestDeviceRepository
                         .findByStatusAndCreatedAtAfter(OsUpdateInstallRequestDeviceStatus.SENT, sentAfter)
                 : osUpdateInstallRequestDeviceRepository.findByStatusAndMachineIdAndCreatedAtAfter(
                         OsUpdateInstallRequestDeviceStatus.SENT, machineId, sentAfter);
+        return leaveOutNotStartable(sentCommands, now);
+    }
+
+    private List<OsUpdateInstallRequestDevice> findCommandsOnTheWayOfMachines(Set<String> machineIds) {
+        if (machineIds.isEmpty()) {
+            return List.of();
+        }
+        Instant now = Instant.now();
+        Instant sentAfter = findOldestOnTheWay(now);
+        List<OsUpdateInstallRequestDevice> sentCommands = osUpdateInstallRequestDeviceRepository
+                .findByStatusAndMachineIdInAndCreatedAtAfter(OsUpdateInstallRequestDeviceStatus.SENT, machineIds,
+                        sentAfter);
+        return leaveOutNotStartable(sentCommands, now);
+    }
+
+    // WARNING: a SENT command is on its way only for the reconnect window of its delivery type, the longest the
+    // delivery waits for a device: a send that broke half-way leaves SENT commands no delivery stands behind.
+    private Instant findOldestOnTheWay(Instant now) {
+        Policy policy = deliveryProperties.resolve(DeliveryType.OS_UPDATE_INSTALL);
+        long reconnectWindowSeconds = policy.getReconnectWindowSeconds();
+        return now.minusSeconds(reconnectWindowSeconds);
+    }
+
+    // A command whose startBefore passed installs nothing when it arrives: its updates may go out again.
+    private static List<OsUpdateInstallRequestDevice> leaveOutNotStartable(
+            List<OsUpdateInstallRequestDevice> sentCommands, Instant now) {
         return sentCommands.stream()
                 .filter(sentCommand -> isStillStartable(sentCommand, now))
                 .toList();

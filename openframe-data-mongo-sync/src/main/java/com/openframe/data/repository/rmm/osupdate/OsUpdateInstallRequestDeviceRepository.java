@@ -7,6 +7,7 @@ import org.springframework.data.mongodb.repository.MongoRepository;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -26,4 +27,7 @@ public interface OsUpdateInstallRequestDeviceRepository extends MongoRepository<
 
     List<OsUpdateInstallRequestDevice> findByStatusAndMachineIdAndCreatedAtAfter(
             OsUpdateInstallRequestDeviceStatus status, String machineId, Instant createdAt);
+
+    List<OsUpdateInstallRequestDevice> findByStatusAndMachineIdInAndCreatedAtAfter(
+            OsUpdateInstallRequestDeviceStatus status, Collection<String> machineIds, Instant createdAt);
 }

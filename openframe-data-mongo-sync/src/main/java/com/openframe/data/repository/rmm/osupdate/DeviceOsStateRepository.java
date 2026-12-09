@@ -38,12 +38,16 @@ public interface DeviceOsStateRepository
 
     // WARNING: loads machineId and osUpdatePolicyId only, every other field is null: never save what this returns.
     @Query(fields = "{ 'machineId': 1, 'osUpdatePolicyId': 1 }")
+    List<DeviceOsState> findByTenantIdAndOsUpdatePolicyIdIn(String tenantId, Collection<String> osUpdatePolicyIds);
+
+    // WARNING: loads machineId only, every other field but the id is null: never save what this returns.
+    @Query(fields = "{ 'machineId': 1 }")
     List<DeviceOsState> findByOsUpdatePolicyIdOrderByIdAsc(String osUpdatePolicyId, Limit limit);
 
+    // WARNING: loads machineId only, every other field but the id is null: never save what this returns.
+    @Query(fields = "{ 'machineId': 1 }")
     List<DeviceOsState> findByOsUpdatePolicyIdAndIdGreaterThanOrderByIdAsc(String osUpdatePolicyId, String afterId,
                                                                           Limit limit);
-
-    List<DeviceOsState> findByTenantIdAndOsUpdatePolicyIdIn(String tenantId, Collection<String> osUpdatePolicyIds);
 
     long countByTenantIdAndPlatformAndManageabilityState(String tenantId, OsPlatform platform,
                                                          OsUpdateManageabilityState manageabilityState);

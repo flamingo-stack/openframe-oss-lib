@@ -42,6 +42,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -163,8 +164,8 @@ class OsUpdateInstallDispatchServiceTest {
         Instant ahead = Instant.now().plusSeconds(3_600);
         OsUpdateInstallRequestDevice expired = commandOnItsWay(IDENTIFIER_A, passed);
         OsUpdateInstallRequestDevice stillStartable = commandOnItsWay(IDENTIFIER_B, ahead);
-        when(osUpdateInstallRequestDeviceRepository.findByStatusAndCreatedAtAfter(
-                eq(OsUpdateInstallRequestDeviceStatus.SENT), any(Instant.class)))
+        when(osUpdateInstallRequestDeviceRepository.findByStatusAndMachineIdInAndCreatedAtAfter(
+                eq(OsUpdateInstallRequestDeviceStatus.SENT), eq(Set.of(MACHINE_ID)), any(Instant.class)))
                 .thenReturn(List.of(expired, stillStartable));
         stubEveryDeviceReachable();
 
@@ -175,6 +176,7 @@ class OsUpdateInstallDispatchServiceTest {
         // verifications
         assertThat(sendable).extracting(OsUpdateIdentifiersOfMachine::getIdentifiers)
                 .containsExactly(List.of(IDENTIFIER_A));
+        verify(osUpdateInstallRequestDeviceRepository, never()).findByStatusAndCreatedAtAfter(any(), any());
     }
 
     @Test
