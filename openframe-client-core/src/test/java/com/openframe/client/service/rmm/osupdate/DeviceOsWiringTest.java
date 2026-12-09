@@ -74,7 +74,7 @@ class DeviceOsWiringTest {
             .withBean(OsUpdateOnDeviceRepository.class, () -> mock(OsUpdateOnDeviceRepository.class))
             .withBean(OsUpdateInstallDispatchService.class, () -> mock(OsUpdateInstallDispatchService.class))
             .withBean(TenantIdProvider.class, () -> mock(TenantIdProvider.class))
-            .withUserConfiguration(OsUpdateInstallWindowChecker.class, OsUpdatePolicyInstallService.class,
+            .withUserConfiguration(OsUpdateInstallWindowService.class, OsUpdatePolicyInstallService.class,
                     OsUpdatePolicyInstallScheduler.class);
 
     @Test

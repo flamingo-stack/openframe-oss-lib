@@ -25,7 +25,6 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 // Auto-update: the devices of every enabled policy whose install window is open get the updates that wait on them,
 // the ones released at least daysAfterRelease ago, with the moment they may start installing before. A failed update
@@ -42,7 +41,7 @@ public class OsUpdatePolicyInstallService {
     private final DeviceOsStateRepository deviceOsStateRepository;
     private final MachineRepository machineRepository;
     private final OsUpdateOnDeviceRepository osUpdateOnDeviceRepository;
-    private final OsUpdateInstallWindowChecker osUpdateInstallWindowChecker;
+    private final OsUpdateInstallWindowService osUpdateInstallWindowService;
     private final OsUpdateInstallDispatchService osUpdateInstallDispatchService;
     private final TenantIdProvider tenantIdProvider;
 
@@ -56,7 +55,7 @@ public class OsUpdatePolicyInstallService {
             DeviceOsStateRepository deviceOsStateRepository,
             MachineRepository machineRepository,
             OsUpdateOnDeviceRepository osUpdateOnDeviceRepository,
-            OsUpdateInstallWindowChecker osUpdateInstallWindowChecker,
+            OsUpdateInstallWindowService osUpdateInstallWindowService,
             OsUpdateInstallDispatchService osUpdateInstallDispatchService,
             TenantIdProvider tenantIdProvider,
             @Value("${openframe.rmm.os-update.auto-update.start-margin:PT1H}") Duration startMargin) {
@@ -64,7 +63,7 @@ public class OsUpdatePolicyInstallService {
         this.deviceOsStateRepository = deviceOsStateRepository;
         this.machineRepository = machineRepository;
         this.osUpdateOnDeviceRepository = osUpdateOnDeviceRepository;
-        this.osUpdateInstallWindowChecker = osUpdateInstallWindowChecker;
+        this.osUpdateInstallWindowService = osUpdateInstallWindowService;
         this.osUpdateInstallDispatchService = osUpdateInstallDispatchService;
         this.tenantIdProvider = tenantIdProvider;
         this.startMargin = startMargin;
@@ -108,21 +107,28 @@ public class OsUpdatePolicyInstallService {
         return sentCount;
     }
 
+    // A policy without a window installs any time: every device of the page, no startBefore.
     private int sendDueInstallsOfPage(OsUpdatePolicy osUpdatePolicy, List<DeviceOsState> page, Instant now) {
         List<String> machineIds = page.stream()
                 .map(DeviceOsState::getMachineId)
                 .toList();
         OsUpdateInstallWindow installWindow = osUpdatePolicy.getInstallWindow();
+        if (installWindow == null) {
+            Map<String, Instant> noStartBefore = Map.of();
+            return sendDueInstalls(osUpdatePolicy, machineIds, noStartBefore, now);
+        }
         Map<String, Instant> startBeforeByMachineId = findStartBeforeByMachineId(machineIds, installWindow, now);
-        Set<String> openWindowMachineIds = startBeforeByMachineId.keySet();
-        List<String> inWindowMachineIds = installWindow == null
-                ? machineIds
-                : List.copyOf(openWindowMachineIds);
-        if (inWindowMachineIds.isEmpty()) {
+        List<String> inWindowMachineIds = List.copyOf(startBeforeByMachineId.keySet());
+        return sendDueInstalls(osUpdatePolicy, inWindowMachineIds, startBeforeByMachineId, now);
+    }
+
+    private int sendDueInstalls(OsUpdatePolicy osUpdatePolicy, List<String> machineIds,
+                                Map<String, Instant> startBeforeByMachineId, Instant now) {
+        if (machineIds.isEmpty()) {
             return 0;
         }
         List<OsUpdateOnDevice> notInstalled = osUpdateOnDeviceRepository
-                .findByMachineIdInAndStatus(inWindowMachineIds, OsUpdateOnDeviceStatus.NOT_INSTALLED);
+                .findByMachineIdInAndStatus(machineIds, OsUpdateOnDeviceStatus.NOT_INSTALLED);
         List<OsUpdateIdentifiersOfMachine> waiting =
                 osUpdateInstallDispatchService.toIdentifiersOfMachines(notInstalled);
         Duration daysAfterRelease = Duration.ofDays(osUpdatePolicy.getDaysAfterRelease());
@@ -143,22 +149,17 @@ public class OsUpdatePolicyInstallService {
     }
 
     // The last moment each device whose window is open may start installing: the end of its window less the
-    // margin. A device with less than the margin left in its window is absent. installWindow null = empty: every
-    // device installs now.
+    // margin. A device with less than the margin left in its window is absent.
     private Map<String, Instant> findStartBeforeByMachineId(List<String> machineIds,
                                                             OsUpdateInstallWindow installWindow, Instant now) {
-        if (installWindow == null) {
-            return Map.of();
-        }
         List<Machine> machines = machineRepository.findByMachineIdIn(machineIds);
         Map<String, Instant> startBeforeByMachineId = new HashMap<>();
         for (Machine machine : machines) {
             String timezone = machine.getTimezone();
-            Instant windowEnd = osUpdateInstallWindowChecker.findOpenWindowEnd(installWindow, timezone, now);
-            Instant startBefore = windowEnd == null ? null : windowEnd.minus(startMargin);
-            if (startBefore != null && now.isBefore(startBefore)) {
-                startBeforeByMachineId.put(machine.getMachineId(), startBefore);
-            }
+            osUpdateInstallWindowService.findOpenWindowEnd(installWindow, timezone, now)
+                    .map(windowEnd -> windowEnd.minus(startMargin))
+                    .filter(now::isBefore)
+                    .ifPresent(startBefore -> startBeforeByMachineId.put(machine.getMachineId(), startBefore));
         }
         return startBeforeByMachineId;
     }

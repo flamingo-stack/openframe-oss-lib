@@ -27,6 +27,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -60,7 +61,7 @@ class OsUpdatePolicyInstallServiceTest {
     @Mock private DeviceOsStateRepository deviceOsStateRepository;
     @Mock private MachineRepository machineRepository;
     @Mock private OsUpdateOnDeviceRepository osUpdateOnDeviceRepository;
-    @Mock private OsUpdateInstallWindowChecker osUpdateInstallWindowChecker;
+    @Mock private OsUpdateInstallWindowService osUpdateInstallWindowService;
     @Mock private OsUpdateInstallDispatchService osUpdateInstallDispatchService;
     @Mock private TenantIdProvider tenantIdProvider;
 
@@ -71,7 +72,7 @@ class OsUpdatePolicyInstallServiceTest {
     @BeforeEach
     void setUp() {
         service = new OsUpdatePolicyInstallService(osUpdatePolicyRepository, deviceOsStateRepository,
-                machineRepository, osUpdateOnDeviceRepository, osUpdateInstallWindowChecker,
+                machineRepository, osUpdateOnDeviceRepository, osUpdateInstallWindowService,
                 osUpdateInstallDispatchService, tenantIdProvider, START_MARGIN);
         nightWindow = OsUpdateInstallWindow.builder()
                 .daysOfWeek(List.of(DayOfWeek.MONDAY))
@@ -90,7 +91,7 @@ class OsUpdatePolicyInstallServiceTest {
         stubPolicies(nightPolicy);
         stubDevicesOfPolicy(POLICY_ID, MACHINE_ID);
         stubMachineInKyiv(MACHINE_ID);
-        when(osUpdateInstallWindowChecker.findOpenWindowEnd(nightWindow, KYIV, NOW)).thenReturn(WINDOW_END);
+        when(osUpdateInstallWindowService.findOpenWindowEnd(nightWindow, KYIV, NOW)).thenReturn(Optional.of(WINDOW_END));
         List<OsUpdateIdentifiersOfMachine> waiting = stubNotInstalled(List.of(MACHINE_ID));
         Instant releasedBefore = NOW.minus(Duration.ofDays(DAYS_AFTER_RELEASE));
         when(osUpdateInstallDispatchService.findSendableOfPolicy(waiting, releasedBefore)).thenReturn(waiting);
@@ -112,7 +113,7 @@ class OsUpdatePolicyInstallServiceTest {
         stubDevicesOfPolicy(POLICY_ID, MACHINE_ID);
         stubMachineInKyiv(MACHINE_ID);
         Instant endInHalfAnHour = NOW.plus(Duration.ofMinutes(30));
-        when(osUpdateInstallWindowChecker.findOpenWindowEnd(nightWindow, KYIV, NOW)).thenReturn(endInHalfAnHour);
+        when(osUpdateInstallWindowService.findOpenWindowEnd(nightWindow, KYIV, NOW)).thenReturn(Optional.of(endInHalfAnHour));
 
         // execution
         int sentCount = service.sendDueInstalls(NOW);
@@ -140,7 +141,7 @@ class OsUpdatePolicyInstallServiceTest {
 
         // verifications
         assertThat(sentCount).isEqualTo(2);
-        verifyNoInteractions(machineRepository, osUpdateInstallWindowChecker);
+        verifyNoInteractions(machineRepository, osUpdateInstallWindowService);
     }
 
     @Test
