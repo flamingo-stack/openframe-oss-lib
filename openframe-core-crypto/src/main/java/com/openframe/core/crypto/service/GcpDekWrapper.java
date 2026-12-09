@@ -1,7 +1,6 @@
 package com.openframe.core.crypto.service;
 
 import com.google.api.client.googleapis.javanet.GoogleNetHttpTransport;
-import com.google.api.client.googleapis.json.GoogleJsonError;
 import com.google.api.client.googleapis.json.GoogleJsonResponseException;
 import com.google.api.client.json.gson.GsonFactory;
 import com.google.api.services.cloudkms.v1.CloudKMS;
@@ -55,7 +54,7 @@ public class GcpDekWrapper implements DekWrapper {
             boolean usedPrimary = Boolean.TRUE.equals(response.getUsedPrimary());
             return new Unwrapped(rawKey, usedPrimary);
         } catch (IOException e) {
-            throw failure("unwrap a data key with", name, e);
+            throw toEncryptionException("unwrap a data key with", name, e);
         }
     }
 
@@ -67,7 +66,7 @@ public class GcpDekWrapper implements DekWrapper {
         try {
             return keys().encrypt(name, request).execute().decodeCiphertext();
         } catch (IOException e) {
-            throw failure("wrap a data key with", name, e);
+            throw toEncryptionException("wrap a data key with", name, e);
         }
     }
 
@@ -75,17 +74,18 @@ public class GcpDekWrapper implements DekWrapper {
         return keyUri.startsWith(SCHEME) ? keyUri.substring(SCHEME.length()) : keyUri;
     }
 
-    // a ciphertext of another key is INVALID_ARGUMENT, as in the envelope cipher; anything else is unavailability
-    private static EncryptionException failure(String action, String keyName, IOException e) {
-        if (e instanceof GoogleJsonResponseException response) {
-            GoogleJsonError details = response.getDetails();
-            if (details != null && INVALID_ARGUMENT.equals(details.get("status"))) {
-                return new EncryptionException(ErrorCode.DECRYPTION_FAILED,
-                        "The data key does not unwrap under " + keyName, e);
-            }
+    private static EncryptionException toEncryptionException(String action, String keyName, IOException e) {
+        if (isWrongKey(e)) {
+            return new EncryptionException(ErrorCode.DECRYPTION_FAILED,
+                    "The data key does not unwrap under " + keyName, e);
         }
         return new EncryptionException(ErrorCode.ENCRYPTION_KEY_UNAVAILABLE,
                 "Could not " + action + " the Cloud KMS key " + keyName, e);
+    }
+
+    private static boolean isWrongKey(IOException e) {
+        return e instanceof GoogleJsonResponseException response && response.getDetails() != null
+                && INVALID_ARGUMENT.equals(response.getDetails().get("status"));
     }
 
     private CloudKMS.Projects.Locations.KeyRings.CryptoKeys keys() {
