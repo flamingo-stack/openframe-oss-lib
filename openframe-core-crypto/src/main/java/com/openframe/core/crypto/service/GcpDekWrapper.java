@@ -12,23 +12,18 @@ import com.google.auth.http.HttpCredentialsAdapter;
 import com.google.auth.oauth2.GoogleCredentials;
 import com.openframe.core.exception.EncryptionException;
 import com.openframe.core.exception.ErrorCode;
+import lombok.RequiredArgsConstructor;
 
 import java.io.IOException;
 
-/**
- * {@link DekWrapper} over the Cloud KMS REST API, the client Tink's GcpKmsAead uses too: the same key and additional
- * data, so a key wrapped here unwraps through Tink and back.
- */
+// the Cloud KMS REST client Tink's GcpKmsAead uses too, so a key wrapped here unwraps through Tink and back
+@RequiredArgsConstructor
 public class GcpDekWrapper implements DekWrapper {
 
     private static final String SCHEME = "gcp-kms://";
     private static final String INVALID_ARGUMENT = "INVALID_ARGUMENT";
 
     private final CloudKMS kms;
-
-    public GcpDekWrapper(CloudKMS kms) {
-        this.kms = kms;
-    }
 
     public static GcpDekWrapper withDefaultCredentials() {
         try {
