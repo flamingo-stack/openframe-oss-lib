@@ -133,4 +133,5 @@ enum TicketCreationSource {
     ADMIN_DASHBOARD
     EMAIL
     MDM_PROFILE
+    API
 }

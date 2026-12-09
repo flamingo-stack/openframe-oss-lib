@@ -226,7 +226,7 @@ public class TicketService {
                 .ticketNumber(ticketNumberService.getNextTicketNumber())
                 .title(input.getTitle())
                 .description(input.getDescription())
-                .creationSource(isAgentCreated ? TicketCreationSource.FAE_FORM : TicketCreationSource.ADMIN_DASHBOARD)
+                .creationSource(isAgentCreated ? TicketCreationSource.FAE_FORM : adminCreationSource(input))
                 .build();
 
         if (isAgentCreated) {
@@ -538,6 +538,10 @@ public class TicketService {
 
     private void applyInitialStatus(Ticket ticket, TicketStatusKind kind) {
         ticketLifecycleService.applyInitialStatus(ticket, kind);
+    }
+
+    private static TicketCreationSource adminCreationSource(CreateTicketInput input) {
+        return input.getCreationSource() != null ? input.getCreationSource() : TicketCreationSource.ADMIN_DASHBOARD;
     }
 
     private void applyManualStatusIfLifecycle(Ticket ticket, String requestedStatusId) {

@@ -9,5 +9,6 @@ public enum TicketCreationSource {
     FAE_DIALOG,
     ADMIN_DASHBOARD,
     EMAIL,
-    MDM_PROFILE
+    MDM_PROFILE,
+    API
 }
