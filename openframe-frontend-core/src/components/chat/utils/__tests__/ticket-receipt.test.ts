@@ -22,6 +22,17 @@ describe('ticketReceiptText', () => {
   });
 });
 
+describe('a ticket created through the External API', () => {
+  it("opens with the technician's receipt, like a dashboard ticket", () => {
+    expect(TICKET_CREATION_SOURCE.API).toBe('API');
+    expect(ticketHasReceipt({ creationSource: 'API' })).toBe(true);
+    expect(ticketReceiptText({ creationSource: 'API', title: 'Disk full', creatorName: 'Ann' })).toBe(
+      "Ann created a ticket for an issue affecting your device. We'll keep you updated here.\n\n**Disk full**  \n(No description provided)",
+    );
+    expect(ticketReceiptText({ creationSource: 'API' })).toMatch(/^Your technician created a ticket/);
+  });
+});
+
 describe('ticketReceiptMessage', () => {
   it('only a ticket made by a form opens with one', () => {
     expect(ticketHasReceipt({ creationSource: 'FAE_FORM' })).toBe(true);
