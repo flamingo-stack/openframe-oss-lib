@@ -176,7 +176,8 @@ public class SsoJoinController {
         Object stamped = request.getSession(false) == null ? null
                 : request.getSession(false).getAttribute(SESSION_ATTR_JOIN_INVITE_ID);
         if (!invitationId.equals(stamped)) {
-            log.warn("event=sso-join-invite-session-mismatch invitationId={}", invitationId);
+            // The value is the accept token: never logged.
+            log.warn("event=sso-join-invite-session-mismatch");
             throw expired();
         }
     }

@@ -25,6 +25,7 @@ import com.openframe.data.document.user.InvitationStatus;
 import com.openframe.data.document.user.User;
 import com.openframe.data.document.user.UserRole;
 import com.openframe.data.document.user.UserStatus;
+import com.openframe.data.repository.apikey.ApiKeyRepository;
 import com.openframe.data.repository.auth.SsoIdentityRepository;
 import com.openframe.data.repository.user.InvitationListFilter;
 import com.openframe.data.repository.user.InvitationRepository;
@@ -74,7 +75,7 @@ class UserListingTest {
     @Mock private EmailDomainPolicy emailDomainPolicy;
 
     private UserService userService() {
-        return new UserService(userRepository, ssoIdentityRepository, new UserMapper(), userProcessor, emailService,
+        return new UserService(userRepository, ssoIdentityRepository, mock(ApiKeyRepository.class), new UserMapper(), userProcessor, emailService,
                 mock(AuditedMethodRunner.class, CALLS_REAL_METHODS), mock(AuditRecorder.class));
     }
 
