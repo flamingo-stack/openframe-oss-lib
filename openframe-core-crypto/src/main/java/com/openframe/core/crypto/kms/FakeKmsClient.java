@@ -72,7 +72,9 @@ public class FakeKmsClient implements KmsClient, DekWrapper {
     @Override
     public Unwrapped unwrap(String keyUri, byte[] wrapped, byte[] associatedData) {
         try {
-            return new Unwrapped(getAead(keyUri).decrypt(wrapped, associatedData), true);
+            Aead aead = getAead(keyUri);
+            byte[] rawKey = aead.decrypt(wrapped, associatedData);
+            return new Unwrapped(rawKey, true);
         } catch (GeneralSecurityException e) {
             throw new EncryptionException(ErrorCode.DECRYPTION_FAILED, "Not a ciphertext of " + keyUri, e);
         }
@@ -81,7 +83,8 @@ public class FakeKmsClient implements KmsClient, DekWrapper {
     @Override
     public byte[] wrap(String keyUri, byte[] rawKey, byte[] associatedData) {
         try {
-            return getAead(keyUri).encrypt(rawKey, associatedData);
+            Aead aead = getAead(keyUri);
+            return aead.encrypt(rawKey, associatedData);
         } catch (GeneralSecurityException e) {
             throw new EncryptionException(ErrorCode.ENCRYPTION_KEY_UNAVAILABLE, e.getMessage(), e);
         }

@@ -50,8 +50,10 @@ public class GcpDekWrapper implements DekWrapper {
                 .encodeAdditionalAuthenticatedData(associatedData);
         try {
             DecryptResponse response = keys().decrypt(name, request).execute();
+            byte[] rawKey = response.decodePlaintext();
             // proto3 JSON leaves a false boolean out
-            return new Unwrapped(response.decodePlaintext(), Boolean.TRUE.equals(response.getUsedPrimary()));
+            boolean usedPrimary = Boolean.TRUE.equals(response.getUsedPrimary());
+            return new Unwrapped(rawKey, usedPrimary);
         } catch (IOException e) {
             throw failure("unwrap a data key with", name, e);
         }

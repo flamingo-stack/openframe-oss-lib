@@ -70,7 +70,7 @@ public class EncryptionConfiguration {
         }
     }
 
-    /** Direct KMS access for the rewrap job; created on first use, so services without the job never build it. */
+    // direct KMS access for the rewrap job; created on first use, so services without the job never build it
     @Bean
     @Lazy
     public DekWrapper dekWrapper(@Value("${security.encryption.fake-kms.enabled:false}") boolean fakeKms) {
