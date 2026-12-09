@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use super::model::{
     ours_au, stock_server_au, Manageability, NotManageableReason, Reading, RegValue, SystemFacts,
-    WindowsInventory, DOMAIN_CONTROLLER, WINDOWS_11_FIRST_BUILD,
+    WindowsInventory, DOMAIN_CONTROLLER, SERVER, WINDOWS_11_FIRST_BUILD, WORKSTATION,
 };
 
 const GENERAL_EDITIONS: [&str; 13] = [
@@ -160,10 +160,10 @@ fn known<'a, T>(
 fn channel(system: &SystemFacts) -> Option<Channel> {
     let edition = system.edition_id.as_str();
     match system.product_type.as_str() {
-        "WinNT" if GENERAL_EDITIONS.contains(&edition) => Some(Channel::General),
-        "WinNT" if LTSC_EDITIONS.contains(&edition) => Some(Channel::Ltsc),
-        "ServerNT" if edition == MULTI_SESSION_EDITION => Some(Channel::General),
-        "ServerNT" | DOMAIN_CONTROLLER
+        WORKSTATION if GENERAL_EDITIONS.contains(&edition) => Some(Channel::General),
+        WORKSTATION if LTSC_EDITIONS.contains(&edition) => Some(Channel::Ltsc),
+        SERVER if edition == MULTI_SESSION_EDITION => Some(Channel::General),
+        SERVER | DOMAIN_CONTROLLER
             if edition.starts_with("Server") && !AZURE_SERVER_EDITIONS.contains(&edition) =>
         {
             Some(Channel::Server)

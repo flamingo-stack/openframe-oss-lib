@@ -13,22 +13,21 @@ use windows::Win32::System::UpdateAgent::{
     iiRequiresExclusiveHandling, orcSucceeded, AutomaticUpdates, IAutomaticUpdates2,
     ICategoryCollection, IStringCollection, ISystemInformation, IUpdate, IUpdate2, IUpdate3,
     IUpdateHistoryEntry, IUpdateSearcher, IUpdateService2, IUpdateServiceManager2, IUpdateSession,
-    SystemInformation, UpdateServiceManager, UpdateSession, WU_E_UNEXPECTED,
+    SystemInformation, UpdateServiceManager, UpdateSession,
 };
 use windows::Win32::System::Variant::{VARIANT, VT_DATE};
 
-use super::history_walk::walk_history;
+use super::history_walk::{row_kind, walk_history, HistoryKeep, Kind, Row};
 use super::model::{
     ApplicableSet, HistoryEntry, HistoryOperation, HistoryResult, HistoryWindow, InstallHistory,
     ReadError, Reading, RebootBehavior, ScanDates, UpdateCategory, UpdateService, UpdateType,
-    WindowsUpdate, DEFENDER_DEFINITIONS_KB, HISTORY_WINDOW,
+    WindowsUpdate, HISTORY_WINDOW,
 };
 use crate::utils::in_progress::InProgress;
 
 const APPLICABLE_CRITERIA: &str = "IsInstalled=0 and IsHidden=0";
 const OLE_EPOCH_UNIX_MILLIS: i64 = -2_209_161_600_000;
 const HISTORY_SCAN_LIMIT: i32 = 5_000;
-const HISTORY_KEEP_LIMIT: usize = 200;
 const TIMEOUT: Duration = Duration::from_secs(120);
 const READER_POLL: Duration = Duration::from_millis(250);
 
@@ -252,37 +251,18 @@ unsafe fn categories(collection: &ICategoryCollection) -> ComResult<Vec<UpdateCa
         .collect()
 }
 
-/// Back to `oldest`, newest first; Defender definitions and blank entries are counted, not kept.
+/// Back to `oldest`, newest first, and on to the newest OS install when the window has none;
+/// Defender definitions and blank entries are counted, not kept.
 unsafe fn history(searcher: &IUpdateSearcher, oldest: DateTime<Utc>) -> ComResult<HistoryWindow> {
     let total_count = searcher.GetTotalHistoryCount()?;
-    let mut window = HistoryWindow {
-        total_count,
-        scanned: 0,
-        dropped_definition_updates: 0,
-        unreadable_entries: 0,
-        entries: Vec::new(),
-    };
-    walk_history(
+    let mut keep = HistoryKeep::new(total_count, oldest);
+    let reached_first = walk_history(
         total_count,
         HISTORY_SCAN_LIMIT,
-        oldest,
         |start, count| history_page(searcher, start, count),
-        |entry| entry.Date().ok().and_then(ole_date),
-        |entry| {
-            window.scanned += 1;
-            let title = entry.Title()?.to_string();
-            if title.contains(DEFENDER_DEFINITIONS_KB) {
-                window.dropped_definition_updates += 1;
-                return Ok(true);
-            }
-            match history_entry(&entry, title)? {
-                Some(entry) => window.entries.push(entry),
-                None => window.unreadable_entries += 1,
-            }
-            Ok(window.entries.len() < HISTORY_KEEP_LIMIT)
-        },
+        |entry| Ok(keep.take(history_row(&entry)?)),
     )?;
-    Ok(window)
+    Ok(keep.finish(reached_first))
 }
 
 /// Back to `since`, newest first, for update stability; Defender definitions and blank entries
@@ -292,23 +272,26 @@ unsafe fn history_since(
     since: DateTime<Utc>,
 ) -> ComResult<InstallHistory> {
     let mut entries = Vec::new();
-    let reaches_back = walk_history(
+    let mut passed_since = false;
+    let reached_first = walk_history(
         searcher.GetTotalHistoryCount()?,
         HISTORY_SCAN_LIMIT,
-        since,
         |start, count| history_page(searcher, start, count),
-        |entry| entry.Date().ok().and_then(ole_date),
         |entry| {
-            let title = entry.Title()?.to_string();
-            if !title.contains(DEFENDER_DEFINITIONS_KB) {
-                entries.extend(history_entry(&entry, title)?);
+            let Row::Entry(entry) = history_row(&entry)? else {
+                return Ok(true);
+            };
+            if entry.date.is_some_and(|date| date < since) {
+                passed_since = true;
+                return Ok(false);
             }
+            entries.push(entry);
             Ok(true)
         },
     )?;
     Ok(InstallHistory {
         entries,
-        reaches_back,
+        reaches_back: passed_since || reached_first,
     })
 }
 
@@ -323,21 +306,23 @@ unsafe fn history_page(
         .collect()
 }
 
-/// `None` for a blank entry: Windows counts some with no date, title or update, whose operation
-/// it cannot read (Server 2016, `WU_E_UNEXPECTED`).
-unsafe fn history_entry(
-    entry: &IUpdateHistoryEntry,
-    title: String,
-) -> ComResult<Option<HistoryEntry>> {
-    let operation = match entry.Operation() {
-        Ok(operation) => operation,
-        Err(error) if error.code() == WU_E_UNEXPECTED => return Ok(None),
-        Err(error) => return Err(error),
+unsafe fn history_row(entry: &IUpdateHistoryEntry) -> ComResult<Row> {
+    let title = entry.Title()?.to_string();
+    let operation = entry.Operation();
+    let code = operation
+        .as_ref()
+        .map(|operation| operation.0)
+        .map_err(|error| error.code().0);
+    let operation = match row_kind(&title, code) {
+        Ok(Kind::Definition) => return Ok(Row::Definition),
+        Ok(Kind::Unreadable) => return Ok(Row::Unreadable),
+        Ok(Kind::Operation(operation)) => operation,
+        Err(_) => return operation.map(|_| Row::Unreadable),
     };
     let identity = entry.UpdateIdentity()?;
-    Ok(Some(HistoryEntry {
+    Ok(Row::Entry(HistoryEntry {
         date: ole_date(entry.Date()?),
-        operation: HistoryOperation::from_code(operation.0),
+        operation: HistoryOperation::from_code(operation),
         result: HistoryResult::from_code(entry.ResultCode()?.0),
         hresult: entry.HResult()?,
         update_id: identity.UpdateID()?.to_string(),

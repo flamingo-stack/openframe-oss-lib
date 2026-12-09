@@ -298,3 +298,29 @@ fn one_search_asks_for_every_id_by_guid_and_revision() {
     );
     assert_eq!(search_criteria(&[]), "");
 }
+
+#[test]
+fn one_blue_screen_counts_once_and_a_power_loss_is_an_unexpected_shutdown() {
+    use chrono::TimeZone;
+    let at = |hour: u32, minute: u32, second: u32| {
+        chrono::Utc
+            .with_ymd_and_hms(2026, 12, 8, hour, minute, second)
+            .unwrap()
+    };
+    let power_losses = [
+        (at(1, 0, 0), Some(209)),
+        (at(2, 0, 0), Some(0)),
+        (at(3, 0, 0), None),
+        (at(4, 0, 0), Some(122)),
+    ];
+    let bugcheck_reports = [at(1, 0, 12), at(4, 9, 0), at(4, 11, 0), at(5, 0, 0)];
+
+    let (blue_screens, shutdowns) = split_crashes(&power_losses, &bugcheck_reports);
+
+    assert_eq!(
+        blue_screens,
+        [at(1, 0, 0), at(4, 0, 0), at(4, 11, 0), at(5, 0, 0)],
+        "a 41 with a code; a dump report more than 10 minutes from any 41"
+    );
+    assert_eq!(shutdowns, [at(2, 0, 0), at(3, 0, 0)], "code 0, or not read");
+}

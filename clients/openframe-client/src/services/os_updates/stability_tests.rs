@@ -298,26 +298,6 @@ fn a_crash_without_a_program_name_is_counted_but_not_named() {
 }
 
 #[test]
-fn a_failed_install_ends_the_previous_window_and_gets_its_own_counts() {
-    let mut failed = entry(NET, at(15, 0, 0));
-    failed.result = Some(HistoryResult::Aborted);
-    let mut failures = failures();
-    failures.blue_screens = Ok(vec![at(15, 0, 5)]);
-
-    let result = stability(
-        &history(vec![entry(LCU, at(11, 3, 0)), failed]),
-        &failures,
-        now(),
-    );
-
-    assert_eq!(by_id(&result, LCU).until, Some(at(15, 0, 0)));
-    assert_eq!(by_id(&result, LCU).blue_screens, Some(0));
-    let net = by_id(&result, NET);
-    assert_eq!(net.install_result, InstallResult::Failed);
-    assert_eq!((net.blue_screens, net.until), (Some(1), None));
-}
-
-#[test]
 fn a_retried_update_is_tracked_once_per_result() {
     let mut failed = entry(LCU, at(11, 3, 0));
     failed.result = Some(HistoryResult::Failed);
@@ -386,7 +366,43 @@ fn an_uninstall_ends_the_updates_window() {
 }
 
 #[test]
-fn a_run_reaches_an_hour_from_its_first_install_and_no_further() {
+fn a_count_that_failed_leaves_the_counts_incomplete() {
+    let mut failures = failures();
+    failures.unexpected_shutdowns = unreadable();
+
+    let result = stability(&history(vec![entry(LCU, at(11, 3, 0))]), &failures, now());
+
+    assert_eq!(result[0].unexpected_shutdowns, None);
+    assert!(!result[0].complete);
+}
+
+#[test]
+fn a_failed_install_has_its_own_day_and_cuts_no_window() {
+    let mut failed = entry(NET, at(15, 0, 0));
+    failed.result = Some(HistoryResult::Aborted);
+    let mut failures = failures();
+    failures.blue_screens = Ok(vec![at(15, 0, 5), at(17, 0, 0)]);
+
+    let result = stability(
+        &history(vec![entry(LCU, at(11, 3, 0)), failed]),
+        &failures,
+        now(),
+    );
+
+    let lcu = by_id(&result, LCU);
+    assert_eq!(
+        (lcu.until, lcu.blue_screens),
+        (None, Some(2)),
+        "a failed install changed nothing: the installed update keeps its window"
+    );
+    let net = by_id(&result, NET);
+    assert_eq!(net.install_result, InstallResult::Failed);
+    assert_eq!(net.run_started_at, at(15, 0, 0));
+    assert_eq!((net.until, net.blue_screens), (Some(at(16, 0, 0)), Some(1)));
+}
+
+#[test]
+fn a_run_chains_installs_less_than_an_hour_apart_and_each_counts_from_its_own() {
     let mut failures = failures();
     failures.blue_screens = Ok(vec![at(11, 3, 45)]);
 
@@ -395,6 +411,7 @@ fn a_run_reaches_an_hour_from_its_first_install_and_no_further() {
             entry(LCU, at(11, 3, 0)),
             entry(NET, at(11, 3, 50)),
             entry(DRIVER, at(11, 4, 40)),
+            entry("44444444-2222-3333-4444-555555555555", at(11, 6, 0)),
         ]),
         &failures,
         now(),
@@ -405,14 +422,20 @@ fn a_run_reaches_an_hour_from_its_first_install_and_no_further() {
         by_id(&result, NET),
         by_id(&result, DRIVER),
     );
-    assert_eq!(lcu.until, Some(at(11, 4, 40)));
     assert_eq!(
-        net.until,
-        Some(at(11, 4, 40)),
-        "50 minutes after the first: same run"
+        [
+            lcu.run_started_at,
+            net.run_started_at,
+            driver.run_started_at
+        ],
+        [at(11, 3, 0); 3],
+        "50 minutes after the one before: the same run"
     );
-    assert_eq!(driver.until, None, "100 minutes after the first: a new run");
-    assert_eq!(net.installed_at, at(11, 3, 50));
+    assert_eq!(
+        driver.until,
+        Some(at(11, 6, 0)),
+        "80 minutes later: a new run"
+    );
     assert_eq!(
         (lcu.blue_screens, net.blue_screens),
         (Some(1), Some(0)),
@@ -421,12 +444,50 @@ fn a_run_reaches_an_hour_from_its_first_install_and_no_further() {
 }
 
 #[test]
-fn a_count_that_failed_leaves_the_counts_incomplete() {
+fn an_uninstalled_and_reinstalled_update_has_a_window_per_install() {
+    let mut removed = entry(LCU, at(13, 0, 0));
+    removed.operation = Some(HistoryOperation::Uninstall);
     let mut failures = failures();
-    failures.unexpected_shutdowns = unreadable();
+    failures.blue_screens = Ok(vec![at(12, 0, 0), at(14, 0, 0), at(16, 0, 0)]);
+
+    let result = stability(
+        &history(vec![
+            entry(LCU, at(11, 3, 0)),
+            removed,
+            entry(LCU, at(15, 0, 0)),
+        ]),
+        &failures,
+        now(),
+    );
+
+    assert_eq!(
+        result
+            .iter()
+            .map(|s| (s.installed_at, s.until, s.blue_screens))
+            .collect::<Vec<_>>(),
+        vec![
+            (at(11, 3, 0), Some(at(13, 0, 0)), Some(1)),
+            (at(15, 0, 0), None, Some(1)),
+        ]
+    );
+}
+
+#[test]
+fn a_crashed_program_name_is_cut() {
+    let long = "x".repeat(100);
+    let mut failures = failures();
+    failures.app_crashes = Ok(vec![
+        (at(12, 0, 0), Some(format!("{long}.exe"))),
+        (at(12, 1, 0), Some(format!("{long}2.exe"))),
+    ]);
 
     let result = stability(&history(vec![entry(LCU, at(11, 3, 0))]), &failures, now());
 
-    assert_eq!(result[0].unexpected_shutdowns, None);
-    assert!(!result[0].complete);
+    assert_eq!(
+        result[0].crashed_apps,
+        vec![CrashedApp {
+            name: "x".repeat(64),
+            count: 2
+        }]
+    );
 }

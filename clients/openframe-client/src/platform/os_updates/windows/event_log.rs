@@ -4,18 +4,18 @@ use windows::Win32::Foundation::ERROR_NO_MORE_ITEMS;
 use windows::Win32::System::EventLog::{
     EvtClose, EvtCreateRenderContext, EvtNext, EvtQuery, EvtQueryChannelPath,
     EvtQueryForwardDirection, EvtQueryReverseDirection, EvtRender, EvtRenderContextUser,
-    EvtRenderContextValues, EvtRenderEventValues, EvtVarTypeFileTime, EvtVarTypeString, EVT_HANDLE,
-    EVT_VARIANT,
+    EvtRenderContextValues, EvtRenderEventValues, EvtVarTypeFileTime, EvtVarTypeString,
+    EvtVarTypeUInt32, EVT_HANDLE, EVT_VARIANT,
 };
 
-use super::model::{Failures, ReadError, Reading};
+use super::model::{split_crashes, Failures, ReadError, Reading};
 
 const SYSTEM: &str = "System";
 const APPLICATION: &str = "Application";
-const BLUE_SCREEN: (&str, u32) = ("Microsoft-Windows-WER-SystemErrorReporting", 1001);
-const UNEXPECTED_SHUTDOWN: (&str, u32) = ("Microsoft-Windows-Kernel-Power", 41);
-/// Windows writes Kernel-Power 41 after a blue screen too, then with the bugcheck code.
-const WITHOUT_BUGCHECK: &str = "*[EventData[Data[@Name='BugcheckCode']=0]]";
+/// Written when a blue screen left a crash dump.
+const BUGCHECK_REPORT: (&str, u32) = ("Microsoft-Windows-WER-SystemErrorReporting", 1001);
+/// Written on the boot after any unclean stop; its BugcheckCode is not 0 after a blue screen.
+const POWER_LOSS: (&str, u32) = ("Microsoft-Windows-Kernel-Power", 41);
 const APP_CRASH: (&str, u32) = ("Application Error", 1000);
 /// A crash loop must not make one read unbounded; past it the oldest events are left out.
 const MAX_EVENTS: usize = 10_000;
@@ -24,69 +24,114 @@ const BATCH: usize = 64;
 const NEXT_TIMEOUT_MS: u32 = 30_000;
 const FILETIME_UNIX_EPOCH_SECS: i64 = 11_644_473_600;
 
-type Events = Vec<(DateTime<Utc>, Option<String>)>;
+/// Events newest first: the time, and what the event says when it was asked for.
+type Events<T> = Vec<(DateTime<Utc>, Option<T>)>;
 
 /// Blocking.
 pub fn read_failures(since: DateTime<Utc>) -> Failures {
     let since = since.to_rfc3339_opts(SecondsFormat::Millis, true);
-    let blue_screens = newest(SYSTEM, &query(BLUE_SCREEN, None, &since), false);
-    let unexpected_shutdowns = newest(
-        SYSTEM,
-        &query(UNEXPECTED_SHUTDOWN, Some(WITHOUT_BUGCHECK), &since),
-        false,
-    );
-    let app_crashes = newest(APPLICATION, &query(APP_CRASH, None, &since), true);
+    let power_losses = newest(SYSTEM, &query(POWER_LOSS, &since), Detail::BugcheckCode);
+    let bugcheck_reports = newest(SYSTEM, &query(BUGCHECK_REPORT, &since), Detail::Nothing);
+    let app_crashes = newest(APPLICATION, &query(APP_CRASH, &since), Detail::Program);
+    let system_since = whole_since(SYSTEM, &[capped(&power_losses), capped(&bugcheck_reports)]);
+    let application_since = whole_since(APPLICATION, &[capped(&app_crashes)]);
+    let losses: Reading<Vec<(DateTime<Utc>, Option<u32>)>> = power_losses.map(|events| {
+        events
+            .into_iter()
+            .rev()
+            .map(|(at, code)| (at, code.as_ref().and_then(Value::number)))
+            .collect()
+    });
+    let reports: Reading<Vec<DateTime<Utc>>> =
+        bugcheck_reports.map(|events| events.into_iter().rev().map(|(at, _)| at).collect());
+    let (blue_screens, unexpected_shutdowns) = match (&losses, reports) {
+        (Ok(losses), Ok(reports)) => {
+            let (blue_screens, shutdowns) = split_crashes(losses, &reports);
+            (Ok(blue_screens), Ok(shutdowns))
+        }
+        (Ok(losses), Err(error)) => (Err(error), Ok(split_crashes(losses, &[]).1)),
+        (Err(error), _) => (Err(error.clone()), Err(error.clone())),
+    };
     Failures {
-        system_since: whole_since(SYSTEM, &[&blue_screens, &unexpected_shutdowns]),
-        application_since: whole_since(APPLICATION, &[&app_crashes]),
-        blue_screens: times(blue_screens),
-        unexpected_shutdowns: times(unexpected_shutdowns),
-        app_crashes: app_crashes.map(|events| events.into_iter().rev().collect()),
+        system_since,
+        application_since,
+        blue_screens,
+        unexpected_shutdowns,
+        app_crashes: app_crashes.map(|events| {
+            events
+                .into_iter()
+                .rev()
+                .map(|(at, program)| (at, program.and_then(|program| program.into_string())))
+                .collect()
+        }),
     }
 }
 
-fn query((provider, id): (&str, u32), data: Option<&str>, since: &str) -> String {
-    let system = format!(
+fn query((provider, id): (&str, u32), since: &str) -> String {
+    format!(
         "*[System[Provider[@Name='{provider}'] and EventID={id} and TimeCreated[@SystemTime>='{since}']]]"
-    );
-    match data {
-        Some(data) => format!("{system} and {data}"),
-        None => system,
+    )
+}
+
+/// What `read` takes from each event besides its time.
+#[derive(Clone, Copy)]
+enum Detail {
+    Nothing,
+    /// The first event data: the crashed program of Application Error 1000.
+    Program,
+    /// Kernel-Power 41's BugcheckCode.
+    BugcheckCode,
+}
+
+/// A detail as read.
+enum Value {
+    Text(String),
+    Number(u32),
+}
+
+impl Value {
+    fn into_string(self) -> Option<String> {
+        match self {
+            Value::Text(text) => Some(text),
+            Value::Number(_) => None,
+        }
+    }
+
+    fn number(&self) -> Option<u32> {
+        match self {
+            Value::Number(number) => Some(*number),
+            Value::Text(_) => None,
+        }
     }
 }
 
 /// Up to `MAX_EVENTS` events, newest first, so a cap leaves out the oldest.
-fn newest(log: &str, xpath: &str, with_program: bool) -> Reading<Events> {
-    read(
-        log,
-        xpath,
-        MAX_EVENTS,
-        EvtQueryReverseDirection.0,
-        with_program,
-    )
+fn newest(log: &str, xpath: &str, detail: Detail) -> Reading<Events<Value>> {
+    read(log, xpath, MAX_EVENTS, EvtQueryReverseDirection.0, detail)
 }
 
-fn times(events: Reading<Events>) -> Reading<Vec<DateTime<Utc>>> {
-    events.map(|events| events.into_iter().rev().map(|(at, _)| at).collect())
+/// The oldest kept event of a count the cap cut.
+fn capped<T>(events: &Reading<Events<T>>) -> Option<DateTime<Utc>> {
+    events
+        .as_ref()
+        .ok()
+        .filter(|events| events.len() >= MAX_EVENTS)
+        .and_then(|events| events.last().map(|(at, _)| *at))
 }
 
-fn whole_since(log: &str, counts: &[&Reading<Events>]) -> Reading<Option<DateTime<Utc>>> {
-    let oldest = read(log, "*", 1, EvtQueryForwardDirection.0, false)?
+fn whole_since(log: &str, capped: &[Option<DateTime<Utc>>]) -> Reading<Option<DateTime<Utc>>> {
+    let oldest = read(log, "*", 1, EvtQueryForwardDirection.0, Detail::Nothing)?
         .first()
         .map(|(at, _)| *at);
-    Ok(whole_from(oldest, counts))
+    Ok(whole_from(oldest, capped))
 }
 
-/// The log's oldest event, moved later to the oldest kept event of any count the cap cut;
-/// counts are newest first.
-fn whole_from(oldest: Option<DateTime<Utc>>, counts: &[&Reading<Events>]) -> Option<DateTime<Utc>> {
-    counts
-        .iter()
-        .filter_map(|count| count.as_ref().ok())
-        .filter(|events| events.len() >= MAX_EVENTS)
-        .filter_map(|events| events.last().map(|(at, _)| *at))
-        .chain(oldest)
-        .max()
+/// The log's oldest event, moved later to the oldest kept event of any count the cap cut.
+fn whole_from(
+    oldest: Option<DateTime<Utc>>,
+    capped: &[Option<DateTime<Utc>>],
+) -> Option<DateTime<Utc>> {
+    capped.iter().flatten().copied().chain(oldest).max()
 }
 
 /// An event log handle, closed when dropped.
@@ -98,14 +143,14 @@ impl Drop for Handle {
     }
 }
 
-/// The time, and the first event data when `with_program`, of up to `limit` events.
+/// The time, and `detail`, of up to `limit` events.
 fn read(
     log: &str,
     xpath: &str,
     limit: usize,
     direction: u32,
-    with_program: bool,
-) -> Reading<Events> {
+    detail: Detail,
+) -> Reading<Events<Value>> {
     let failed = |step: &'static str| {
         move |error: Error| ReadError {
             step,
@@ -121,10 +166,17 @@ fn read(
             )
             .map_err(failed("EvtCreateRenderContext"))?,
         );
-        let data = Handle(
-            EvtCreateRenderContext(None, EvtRenderContextUser.0)
-                .map_err(failed("EvtCreateRenderContext"))?,
-        );
+        let data = match detail {
+            Detail::Nothing => None,
+            Detail::Program => Some(EvtCreateRenderContext(None, EvtRenderContextUser.0)),
+            Detail::BugcheckCode => Some(EvtCreateRenderContext(
+                Some(&[w!("Event/EventData/Data[@Name='BugcheckCode']")]),
+                EvtRenderContextValues.0,
+            )),
+        }
+        .transpose()
+        .map_err(failed("EvtCreateRenderContext"))?
+        .map(Handle);
         let results = Handle(
             EvtQuery(
                 EVT_HANDLE::default(),
@@ -155,20 +207,23 @@ fn read(
                         .and_then(|value| filetime(value.Anonymous.FileTimeVal))
                 })
                 .map_err(failed("EvtRender"))?;
-                let program = if with_program {
-                    render(&data, event, |values| {
-                        values
-                            .first()
-                            .filter(|value| value.Type == EvtVarTypeString.0 as u32)
-                            .and_then(|value| value.Anonymous.StringVal.to_string().ok())
-                            .filter(|program| !program.is_empty())
+                let value = match &data {
+                    None => None,
+                    Some(data) => render(data, event, |values| {
+                        let value = values.first()?;
+                        if value.Type == EvtVarTypeString.0 as u32 {
+                            let text = value.Anonymous.StringVal.to_string().ok()?;
+                            (!text.is_empty()).then_some(Value::Text(text))
+                        } else if value.Type == EvtVarTypeUInt32.0 as u32 {
+                            Some(Value::Number(value.Anonymous.UInt32Val))
+                        } else {
+                            None
+                        }
                     })
-                    .map_err(failed("EvtRender"))?
-                } else {
-                    None
+                    .map_err(failed("EvtRender"))?,
                 };
                 if let Some(at) = at {
-                    events.push((at, program));
+                    events.push((at, value));
                 }
             }
         }

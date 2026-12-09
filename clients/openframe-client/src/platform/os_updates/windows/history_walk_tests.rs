@@ -3,92 +3,226 @@ use std::convert::Infallible;
 use chrono::{TimeDelta, TimeZone};
 
 use super::*;
+use crate::platform::os_updates::windows::{HistoryOperation, HistoryResult};
 
 const NOW: i64 = 1_796_000_000;
+const DAY: i64 = 24;
 
-struct Walked {
-    taken: Vec<usize>,
-    pages: Vec<(i32, i32)>,
-    complete: bool,
+fn now() -> DateTime<Utc> {
+    Utc.timestamp_opt(NOW, 0).unwrap()
 }
 
-/// `ages[i]` is the age in hours of the i-th newest entry; `None` is an entry without a date.
-fn walk(ages: &[Option<i64>], scan_limit: i32, keep: usize, oldest_hours: i64) -> Walked {
-    let now = Utc.timestamp_opt(NOW, 0).unwrap();
-    let mut pages = Vec::new();
-    let mut taken = Vec::new();
-    let complete = walk_history(
-        ages.len() as i32,
-        scan_limit,
-        now - TimeDelta::hours(oldest_hours),
-        |start, count| {
-            pages.push((start, count));
-            Ok::<_, Infallible>((start..start + count).map(|index| index as usize).collect())
+/// A row `hours` old; `None` has no date.
+fn entry(name: &str, hours: Option<i64>, os_install: bool) -> HistoryEntry {
+    HistoryEntry {
+        date: hours.map(|hours| now() - TimeDelta::hours(hours)),
+        operation: Some(HistoryOperation::Install),
+        result: Some(HistoryResult::Succeeded),
+        hresult: 0,
+        update_id: name.into(),
+        revision: 1,
+        title: if os_install {
+            format!("{name} (KB5000001)")
+        } else {
+            format!("{name} driver")
         },
-        |index| ages[*index].map(|hours| now - TimeDelta::hours(hours)),
-        |index| {
-            taken.push(index);
-            Ok(taken.len() < keep)
-        },
-    )
-    .unwrap();
-    Walked {
-        taken,
-        pages,
-        complete,
+        client_application_id: String::new(),
     }
 }
 
-#[test]
-fn the_walk_stops_at_the_first_entry_older_than_the_window() {
-    let walked = walk(&[Some(1), Some(2), Some(30), Some(3)], 5_000, 200, 24);
+fn keep(rows: Vec<Row>, reached_first: bool) -> (HistoryWindow, usize) {
+    let mut keep = HistoryKeep::new(rows.len() as i32, now() - TimeDelta::hours(90 * DAY));
+    let mut read = 0;
+    for row in rows {
+        read += 1;
+        if !keep.take(row) {
+            break;
+        }
+    }
+    (keep.finish(reached_first), read)
+}
 
-    assert_eq!(walked.taken, [0, 1]);
-    assert!(walked.complete);
+fn names(window: &HistoryWindow) -> Vec<&str> {
+    window
+        .entries
+        .iter()
+        .map(|entry| entry.update_id.as_str())
+        .collect()
 }
 
 #[test]
-fn an_entry_without_a_date_does_not_stop_the_walk() {
-    let walked = walk(&[Some(1), None, Some(2), Some(30)], 5_000, 200, 24);
+fn a_row_is_a_definition_a_blank_row_an_operation_or_a_failure() {
+    let unexpected = 0x8024_FFFF_u32 as i32;
+    let cases = [
+        (
+            "Security Intelligence Update (KB2267602)",
+            Ok(1),
+            Ok(Kind::Definition),
+        ),
+        (
+            "Security Intelligence Update (KB2267602)",
+            Err(-5),
+            Ok(Kind::Definition),
+        ),
+        ("", Err(unexpected), Ok(Kind::Unreadable)),
+        (
+            "2025-07 Cumulative Update (KB5062560)",
+            Ok(2),
+            Ok(Kind::Operation(2)),
+        ),
+        ("2025-07 Cumulative Update (KB5062560)", Err(-5), Err(-5)),
+    ];
+    for (title, operation, expected) in cases {
+        assert_eq!(
+            row_kind(title, operation),
+            expected,
+            "{title} {operation:?}"
+        );
+    }
+}
 
-    assert_eq!(walked.taken, [0, 1, 2]);
-    assert!(walked.complete);
+fn walk(total: i32, scan_limit: i32, stop_after: usize, empty_from: i32) -> (Vec<i32>, bool) {
+    let mut taken = Vec::new();
+    let reached_first = walk_history(
+        total,
+        scan_limit,
+        |start, count| {
+            let end = (start + count).min(empty_from.max(start));
+            Ok::<_, Infallible>((start..end).collect())
+        },
+        |index| {
+            taken.push(index);
+            Ok(taken.len() < stop_after)
+        },
+    )
+    .unwrap();
+    (taken, reached_first)
 }
 
 #[test]
-fn reaching_the_first_entry_is_complete() {
-    let walked = walk(&[Some(1), Some(2)], 5_000, 200, 24);
+fn the_walk_reads_page_by_page_to_the_first_entry() {
+    let (taken, reached_first) = walk(250, 5_000, usize::MAX, i32::MAX);
 
-    assert_eq!(walked.taken, [0, 1]);
-    assert!(walked.complete);
+    assert_eq!(taken, (0..250).collect::<Vec<_>>());
+    assert!(reached_first);
 }
 
 #[test]
-fn the_scan_limit_leaves_the_walk_incomplete() {
-    let walked = walk(&[Some(1); 10], 4, 200, 24);
-
-    assert_eq!(walked.taken, [0, 1, 2, 3]);
-    assert!(!walked.complete);
+fn the_walk_stops_at_the_scan_limit_or_when_asked() {
+    assert_eq!(
+        walk(250, 120, usize::MAX, i32::MAX),
+        ((0..120).collect(), false)
+    );
+    assert_eq!(walk(250, 5_000, 3, i32::MAX), ((0..3).collect(), false));
 }
 
 #[test]
-fn a_full_keep_leaves_the_walk_incomplete() {
-    let walked = walk(&[Some(1); 10], 5_000, 3, 24);
-
-    assert_eq!(walked.taken, [0, 1, 2]);
-    assert!(!walked.complete);
+fn an_empty_page_ends_the_walk_short_of_the_first_entry() {
+    assert_eq!(
+        walk(250, 5_000, usize::MAX, 150),
+        ((0..150).collect(), false)
+    );
 }
 
 #[test]
-fn many_entries_inside_the_window_are_read_page_by_page_down_to_the_oldest() {
-    let mut ages: Vec<Option<i64>> = (0..650).map(|index| Some(index / 10)).collect();
-    ages.push(Some(24 * 91));
+fn the_window_is_kept_and_the_walk_stops_past_it_once_an_os_install_is_kept() {
+    let (window, read) = keep(
+        vec![
+            Row::Entry(entry("new", Some(1), true)),
+            Row::Entry(entry("edge", Some(90 * DAY - 1), false)),
+            Row::Entry(entry("old", Some(91 * DAY), true)),
+            Row::Entry(entry("older", Some(92 * DAY), true)),
+        ],
+        false,
+    );
 
-    let walked = walk(&ages, 5_000, usize::MAX, 24 * 90);
+    assert_eq!(names(&window), ["new", "edge"]);
+    assert_eq!(read, 3);
+    assert!(window.complete);
+}
 
-    assert_eq!(walked.taken.len(), 650);
-    assert_eq!(walked.taken.last(), Some(&649));
-    assert_eq!(walked.pages[..2], [(0, 100), (100, 100)]);
-    assert_eq!(walked.pages.last(), Some(&(600, 51)));
-    assert!(walked.complete);
+#[test]
+fn a_device_not_patched_for_months_still_keeps_its_last_os_install() {
+    let (window, read) = keep(
+        vec![
+            Row::Entry(entry("driver", Some(10 * DAY), false)),
+            Row::Entry(entry("old driver", Some(100 * DAY), false)),
+            Row::Entry(entry("lcu", Some(110 * DAY), true)),
+            Row::Entry(entry("older lcu", Some(120 * DAY), true)),
+        ],
+        false,
+    );
+
+    assert_eq!(names(&window), ["driver", "lcu"]);
+    assert_eq!(read, 3);
+    assert!(window.complete);
+}
+
+#[test]
+fn a_row_without_a_date_counts_as_inside_and_does_not_stop_the_walk() {
+    let (window, _) = keep(
+        vec![
+            Row::Entry(entry("undated", None, false)),
+            Row::Entry(entry("lcu", Some(DAY), true)),
+        ],
+        true,
+    );
+
+    assert_eq!(names(&window), ["undated", "lcu"]);
+    assert!(window.complete);
+}
+
+#[test]
+fn definitions_and_blank_rows_are_counted_not_kept_and_not_held_against_the_limit() {
+    let mut rows: Vec<Row> = (0..HISTORY_KEEP_LIMIT + 50)
+        .map(|_| Row::Definition)
+        .collect();
+    rows.push(Row::Unreadable);
+    rows.push(Row::Entry(entry("lcu", Some(DAY), true)));
+
+    let (window, _) = keep(rows, true);
+
+    assert_eq!(names(&window), ["lcu"]);
+    assert_eq!(
+        window.dropped_definition_updates as usize,
+        HISTORY_KEEP_LIMIT + 50
+    );
+    assert_eq!(window.unreadable_entries, 1);
+    assert!(window.complete);
+}
+
+#[test]
+fn a_full_keep_cuts_the_window_but_still_finds_an_os_install() {
+    let mut rows: Vec<Row> = (0..HISTORY_KEEP_LIMIT + 5)
+        .map(|index| Row::Entry(entry(&format!("driver {index}"), Some(1), false)))
+        .collect();
+    rows.push(Row::Entry(entry("lcu", Some(2 * DAY), true)));
+    rows.push(Row::Entry(entry("never read", Some(3 * DAY), true)));
+
+    let (window, read) = keep(rows, false);
+
+    assert_eq!(window.entries.len(), HISTORY_KEEP_LIMIT + 1);
+    assert_eq!(names(&window).last(), Some(&"lcu"));
+    assert_eq!(read, HISTORY_KEEP_LIMIT + 6);
+    assert!(!window.complete);
+}
+
+#[test]
+fn a_row_read_twice_across_pages_is_kept_once() {
+    let (window, _) = keep(
+        vec![
+            Row::Entry(entry("lcu", Some(DAY), true)),
+            Row::Entry(entry("lcu", Some(DAY), true)),
+        ],
+        true,
+    );
+
+    assert_eq!(names(&window), ["lcu"]);
+}
+
+#[test]
+fn a_walk_cut_by_the_scan_limit_inside_the_window_is_incomplete() {
+    let (window, _) = keep(vec![Row::Entry(entry("lcu", Some(DAY), true))], false);
+
+    assert!(!window.complete);
 }
