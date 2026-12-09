@@ -1,7 +1,7 @@
 'use client';
 
 import { cn } from '../../../utils/cn';
-import { EraserIcon, LockIcon } from '../../icons-v2-generated';
+import { type IconRef, NamedIcon } from '../../chat/utils/icon-loading';
 import { DEVICE_HINT_FOCUS_CLASS, DeviceStatusHint } from './device-status-hint';
 
 /**
@@ -18,7 +18,8 @@ export const DEVICE_MDM_MARK_STATUS = {
 export type DeviceMdmMarkStatus = (typeof DEVICE_MDM_MARK_STATUS)[keyof typeof DEVICE_MDM_MARK_STATUS];
 
 interface DeviceMdmMark {
-  icon: typeof LockIcon;
+  /** By name: its module loads the first time this mark is drawn. */
+  icon: IconRef;
   /**
    * Locked is the error red and wiped the design's grey (system-greys/grey, the panel's secondary text). A sent lock
    * or wipe is the design's orange, which ODS does not have: it is drawn in the warning color, as the outdated-agent
@@ -33,19 +34,29 @@ interface DeviceMdmMark {
 
 const DEVICE_MDM_MARKS = {
   LOCK_PENDING: {
-    icon: LockIcon,
+    icon: { set: 'LockIcon' },
     toneClass: 'text-ods-warning',
     label: deviceName => `Lock sent: ${deviceName} locks the next time it's online.`,
     tooltip: true,
   },
   LOCKED: {
-    icon: LockIcon,
+    icon: { set: 'LockIcon' },
     toneClass: 'text-ods-error',
     label: () => 'Locked with BitLocker: waiting for the recovery key.',
     tooltip: true,
   },
-  WIPE_PENDING: { icon: EraserIcon, toneClass: 'text-ods-warning', label: () => 'Wipe sent', tooltip: false },
-  WIPED: { icon: EraserIcon, toneClass: 'text-ods-text-panel-secondary', label: () => 'Wiped', tooltip: false },
+  WIPE_PENDING: {
+    icon: { set: 'EraserIcon' },
+    toneClass: 'text-ods-warning',
+    label: () => 'Wipe sent',
+    tooltip: false,
+  },
+  WIPED: {
+    icon: { set: 'EraserIcon' },
+    toneClass: 'text-ods-text-panel-secondary',
+    label: () => 'Wiped',
+    tooltip: false,
+  },
 } satisfies Record<DeviceMdmMarkStatus, DeviceMdmMark>;
 
 const MARK_STATUSES: readonly string[] = Object.values(DEVICE_MDM_MARK_STATUS);
@@ -76,7 +87,6 @@ export interface DeviceMdmIconProps {
 export function DeviceMdmIcon({ mdmStatus, deviceName, className }: DeviceMdmIconProps) {
   if (!isMarkStatus(mdmStatus)) return null;
   const mark: DeviceMdmMark = DEVICE_MDM_MARKS[mdmStatus];
-  const Icon = mark.icon;
   const label = mark.label(deviceName);
   const icon = (
     <span
@@ -92,7 +102,7 @@ export function DeviceMdmIcon({ mdmStatus, deviceName, className }: DeviceMdmIco
         className,
       )}
     >
-      <Icon size={16} aria-hidden />
+      <NamedIcon icon={mark.icon} size={16} />
     </span>
   );
   if (!mark.tooltip) return icon;

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it } from 'vitest';
 import { EraserIcon, LockIcon } from '../../icons-v2-generated';
@@ -83,13 +83,14 @@ describe('DeviceMdmIcon', () => {
   });
 
   for (const { status, name, Icon, tone } of MARKS) {
-    it(`${status}: a 16px ${Icon.name} in ${tone}, named "${name}"`, () => {
+    it(`${status}: a 16px ${Icon.name} in ${tone}, named "${name}"`, async () => {
       expect(showsDeviceMdmMark(status)).toBe(true);
-      const expected = markup(render(<Icon size={16} aria-hidden />).container);
+      const expected = markup(render(<Icon size={16} />).container);
       render(<DeviceMdmIcon mdmStatus={status} deviceName="NW-LT-011" />);
       const icon = screen.getByRole('img', { name });
       expect(icon.className).toContain(tone);
-      expect(icon.innerHTML).toBe(expected);
+      // Loaded by name: a 16px box until the icon's module arrives.
+      await waitFor(() => expect(icon.innerHTML).toBe(expected));
     });
   }
 
