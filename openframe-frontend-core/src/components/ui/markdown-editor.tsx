@@ -121,6 +121,12 @@ body .w-md-editor .w-md-editor-bar:hover::after { border-color: var(--color-text
 .ods-md-editor-compact .w-md-editor-toolbar::-webkit-scrollbar { display: none !important; }
 .ods-md-editor-compact .w-md-editor-toolbar ul { flex-shrink: 0 !important; white-space: nowrap !important; }
 .ods-md-editor-compact .w-md-editor-toolbar ul li button { padding: 8px !important; }
+/* The compact box's inner spacing: ONE 12px inset around the text. The rules above pad every layer 16px (the area,
+   the input, the text box and both the highlighted copy and the textarea inside it), so the text sat about 32px in.
+   The textarea lies over the highlighted copy at the text box's corner, so the two keep the SAME padding, or the caret
+   drifts off the letters. */
+.ods-md-editor-compact .w-md-editor-area, .ods-md-editor-compact .w-md-editor-input, .ods-md-editor-compact .w-md-editor-text { padding: 0 !important; }
+.ods-md-editor-compact .w-md-editor-text-pre, .ods-md-editor-compact .w-md-editor-text-input, .ods-md-editor-compact .w-md-editor-text-textarea { padding: 12px !important; }
 `;
 
 /** The commands a compact toolbar keeps, by the vendor's command names: inline formatting, links and lists. */
