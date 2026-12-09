@@ -10,6 +10,7 @@ import com.openframe.api.service.processor.InvitationProcessor;
 import com.openframe.api.service.processor.UserProcessor;
 import com.openframe.api.service.user.InvitationService.InviteUsersResult;
 import com.openframe.core.email.EmailDomainPolicy;
+import com.openframe.core.util.InvitationAcceptToken;
 import com.openframe.data.document.user.Invitation;
 import com.openframe.data.document.user.InvitationStatus;
 import com.openframe.data.document.user.UserStatus;
@@ -105,6 +106,25 @@ class InviteUsersTest {
         // The one whose email failed was saved first: it must not stay behind as a pending invitation.
         verify(invitationRepository).delete(argThat((Invitation invitation) -> "boom@acme.io".equals(invitation.getEmail())));
         verify(invitationRepository, times(1)).delete(any(Invitation.class));
+    }
+
+    @Test
+    @DisplayName("the email carries a token only its hash is stored for, never the id the tenant can read")
+    void emailCarriesTheAcceptToken() {
+        when(invitationRepository.save(any(Invitation.class))).thenAnswer(call -> call.getArgument(0));
+
+        InviteUsersResult result = invitationService().inviteUsers(List.of("a@acme.io", "b@acme.io"));
+
+        ArgumentCaptor<String> tokens = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Invitation> saved = ArgumentCaptor.forClass(Invitation.class);
+        verify(emailService, times(2)).sendInvitationEmail(anyString(), tokens.capture());
+        verify(invitationRepository, times(2)).save(saved.capture());
+        assertThat(tokens.getAllValues()).doesNotHaveDuplicates().allSatisfy(token -> assertThat(token).hasSize(43));
+        assertThat(tokens.getAllValues())
+                .doesNotContainAnyElementsOf(result.invitations().stream().map(InvitationResponse::getId).toList());
+        assertThat(saved.getAllValues()).extracting(Invitation::getAcceptTokenHash)
+                .containsExactly(InvitationAcceptToken.hash(tokens.getAllValues().get(0)),
+                        InvitationAcceptToken.hash(tokens.getAllValues().get(1)));
     }
 
     @Test

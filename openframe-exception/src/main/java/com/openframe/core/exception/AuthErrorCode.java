@@ -24,7 +24,6 @@ public enum AuthErrorCode {
     ACCOUNT_ALREADY_LINKED("This account is already connected to an organization. Please sign in instead."),
     ORGANIZATION_SSO_REQUIRED("Your organization uses its own sign-in for this provider. Enter your email on the login page to be redirected to it."),
     PASSWORD_LOGIN_DISABLED("OpenFrame SSO is turned off for your organization. Please sign in with another provider."),
-    ACCOUNT_CONTROL_NOT_PROVEN("This email already has an OpenFrame account. To accept the invitation, sign in the way you sign in to that account: its password, or the SSO account it uses."),
     INVITATION_FAILED("Invitation acceptance failed. Please try again."),
     INVITATION_USED("Invitation already used or revoked"),
     INVITATION_EXPIRED("Invitation expired"),

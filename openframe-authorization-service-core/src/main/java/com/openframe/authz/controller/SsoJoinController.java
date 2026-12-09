@@ -4,8 +4,6 @@ import com.openframe.authz.dto.InvitationRegistrationRequest;
 import com.openframe.authz.security.AuthAudit;
 import com.openframe.authz.security.AuthAudit.ParentSignIn;
 import com.openframe.authz.security.SessionPrincipalBinder;
-import com.openframe.authz.security.SsoAcceptor;
-import com.openframe.authz.security.SsoAcceptorResolver;
 import com.openframe.authz.security.SsoCookieCodec;
 import com.openframe.authz.security.SsoInviteCookiePayload;
 import com.openframe.authz.security.SsoLoginCookiePayload;
@@ -67,7 +65,6 @@ public class SsoJoinController {
     private final SsoOidcUserService ssoOidcUserService;
     private final TenantService tenantService;
     private final SessionPrincipalBinder sessionPrincipalBinder;
-    private final SsoAcceptorResolver ssoAcceptorResolver;
     private final AppleWebTokenCapture appleWebTokenCapture;
     private final UserService userService;
     private final AuthAudit authAudit;
@@ -134,8 +131,6 @@ public class SsoJoinController {
                     payload.invitationId(), names[0], names[1], resolvePictureUrl(user),
                     Boolean.TRUE.equals(payload.switchTenant()), providerEmail);
             req.setAgreeTerms(true);
-            SsoAcceptor acceptor = ssoAcceptorResolver.resolve(authentication);
-            req.setSsoAcceptor(acceptor);
             AuthUser created = invitationRegistrationService.registerByInvitation(req);
             userService.recordSsoLogin(created);
             sessionPrincipalBinder.bind(authentication, created, request, response);
@@ -181,7 +176,8 @@ public class SsoJoinController {
         Object stamped = request.getSession(false) == null ? null
                 : request.getSession(false).getAttribute(SESSION_ATTR_JOIN_INVITE_ID);
         if (!invitationId.equals(stamped)) {
-            log.warn("event=sso-join-invite-session-mismatch invitationId={}", invitationId);
+            // The value is the accept token: never logged.
+            log.warn("event=sso-join-invite-session-mismatch");
             throw expired();
         }
     }

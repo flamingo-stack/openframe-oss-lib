@@ -324,24 +324,4 @@ class UserServiceTest {
         assertThatCode(() -> service.recordSsoLogin(activeUser("u", "tenant-9", "ada@acme.com")))
                 .doesNotThrowAnyException();
     }
-
-    @Test
-    void passwordMatches_theAccountPassword_true() {
-        AuthUser user = activeUser("u", "t", "ada@acme.com");
-        user.setPasswordHash(encoder.encode("Str0ng-password!"));
-
-        assertThat(service.passwordMatches(user, "Str0ng-password!")).isTrue();
-    }
-
-    @Test
-    void passwordMatches_anotherPasswordOrNoneOnEitherSide_false() {
-        AuthUser user = activeUser("u", "t", "ada@acme.com");
-        user.setPasswordHash(encoder.encode("Str0ng-password!"));
-        AuthUser withoutPassword = activeUser("u2", "t", "bob@acme.com");
-        withoutPassword.setPasswordHash(null);
-
-        assertThat(service.passwordMatches(user, "another")).isFalse();
-        assertThat(service.passwordMatches(user, null)).isFalse();
-        assertThat(service.passwordMatches(withoutPassword, "Str0ng-password!")).isFalse();
-    }
 }

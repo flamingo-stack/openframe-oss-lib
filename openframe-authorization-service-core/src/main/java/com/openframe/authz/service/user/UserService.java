@@ -152,12 +152,6 @@ public class UserService {
         return registerVerifiedUser(tenantId, email, firstName, lastName, password, roles, AuthAudit.INVITATION);
     }
 
-    /** Whether the raw password is the one this account signs in with */
-    public boolean passwordMatches(AuthUser user, String rawPassword) {
-        String hash = user.getPasswordHash();
-        return hash != null && rawPassword != null && passwordEncoder.matches(rawPassword, hash);
-    }
-
     public void deactivateUser(AuthUser user) {
         user.setStatus(DELETED);
         userRepository.save(user);

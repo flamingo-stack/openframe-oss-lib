@@ -5,8 +5,6 @@ import com.openframe.core.constants.SsoFlowCookieNames;
 import com.openframe.authz.dto.InvitationRegistrationRequest;
 import com.openframe.authz.security.AuthAudit;
 import com.openframe.authz.security.SessionPrincipalBinder;
-import com.openframe.authz.security.SsoAcceptor;
-import com.openframe.authz.security.SsoAcceptorResolver;
 import com.openframe.authz.security.SsoCookieCodec;
 import com.openframe.authz.security.SsoInviteCookiePayload;
 import com.openframe.authz.service.user.InvitationRegistrationService;
@@ -35,7 +33,6 @@ public class InviteSsoHandler implements SsoFlowHandler {
     private final SsoCookieCodec ssoCookieCodec;
     private final InvitationRegistrationService invitationRegistrationService;
     private final SessionPrincipalBinder sessionPrincipalBinder;
-    private final SsoAcceptorResolver ssoAcceptorResolver;
     private final UserService userService;
     private final AuthAudit authAudit;
 
@@ -66,13 +63,12 @@ public class InviteSsoHandler implements SsoFlowHandler {
 
         requireEmail(user); // ensure email present even if not directly used
         String providerEmail = SsoAuthentication.email(authentication);
-        SsoAcceptor acceptor = ssoAcceptorResolver.resolve(authentication);
 
         // Consent gate: a brand-new member confirms the account + accepts Terms first. The flow
         // cookie is KEPT so SsoJoinController can finalize from the same session. Existing members
         // (re-accepting) and unconfigured environments proceed straight through.
         if (StringUtils.hasText(joinConfirmUrl)
-                && invitationRegistrationService.isNewMemberJoin(payload.invitationId(), acceptor)) {
+                && invitationRegistrationService.isNewMemberJoin(payload.invitationId(), providerEmail)) {
             // Bind this session to the invitation so only it can finalize (see SsoJoinController).
             request.getSession(true).setAttribute(SESSION_ATTR_JOIN_INVITE_ID, payload.invitationId());
             redirectToJoinConfirm(response, joinConfirmUrl, payload.redirectTo(), payload.authMobile());
@@ -83,7 +79,6 @@ public class InviteSsoHandler implements SsoFlowHandler {
         InvitationRegistrationRequest req = InvitationRegistrationRequest.fromSso(
                 payload.invitationId(), names[0], names[1], resolvePictureUrl(user),
                 Boolean.TRUE.equals(payload.switchTenant()), providerEmail);
-        req.setSsoAcceptor(acceptor);
 
         var userCreated = invitationRegistrationService.registerByInvitation(req);
         String targetTenantId = userCreated.getTenantId();
