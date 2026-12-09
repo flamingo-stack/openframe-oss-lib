@@ -1,3 +1,4 @@
+use crate::services::agent_auth_service::REAUTHENTICATION_TIMEOUT;
 use crate::services::agent_configuration_service::AgentConfigurationService;
 use crate::services::deactivation_service::DeactivationService;
 use crate::services::local_tls_config_provider::LocalTlsConfigProvider;
@@ -16,9 +17,6 @@ use tracing::{error, info, warn};
 
 /// Reconnect delay while suspended (gone or 403), instead of the 5s storm; reverts to 5s on recovery.
 const SUSPENDED_RECONNECT_DELAY: Duration = Duration::from_secs(5 * 60);
-
-/// Above the 10s Windows may spend on a certificate revocation lookup in each TLS handshake.
-const REAUTHENTICATION_TIMEOUT: Duration = Duration::from_secs(30);
 
 const PROBE_INTERVAL: Duration = Duration::from_secs(15);
 const MAX_PROBE_GAP: Duration = Duration::from_secs(45);
@@ -310,7 +308,7 @@ impl NatsConnectionManager {
             Ok(Err(e)) => {
                 error!("Reauthentication failed in auth_url_callback: {:#}", e);
                 Err(async_nats::AuthError::new(format!(
-                    "Reauthentication failed: {}",
+                    "Reauthentication failed: {:#}",
                     e
                 )))
             }

@@ -5,6 +5,7 @@ use tokio::time::{sleep, timeout, Duration};
 use tracing::{debug, error, info, warn};
 
 use crate::models::AgentTokenResponse;
+use crate::services::agent_auth_service::REAUTHENTICATION_TIMEOUT;
 use crate::services::deactivation_service::DeactivationService;
 use crate::services::AgentAuthService;
 use openframe_common::auth::jwt;
@@ -78,7 +79,7 @@ impl Default for RefreshTiming {
             min_interval: Duration::from_secs(60),
             wait_slice: Duration::from_secs(60),
             retry_interval: Duration::from_secs(60),
-            reauth_timeout: Duration::from_secs(30),
+            reauth_timeout: REAUTHENTICATION_TIMEOUT,
         }
     }
 }
