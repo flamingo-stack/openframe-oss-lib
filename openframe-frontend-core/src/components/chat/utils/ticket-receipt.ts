@@ -14,7 +14,14 @@ export const TICKET_CREATION_SOURCE = {
   ADMIN_DASHBOARD: 'ADMIN_DASHBOARD',
   /** The end user's email to the support mailbox (email-to-ticket). Its chat opens with the email itself, no receipt. */
   EMAIL: 'EMAIL',
+  /** A technician's integration, through the External API, for the end user's device. */
+  API: 'API',
 } as const;
+
+/** Made by a technician, on the dashboard or through their integration. */
+function isTechnicianCreated(source: string | null | undefined): boolean {
+  return source === TICKET_CREATION_SOURCE.ADMIN_DASHBOARD || source === TICKET_CREATION_SOURCE.API;
+}
 
 /** The ticket a receipt is about. */
 export interface ChatTicketReceipt {
@@ -30,13 +37,13 @@ export interface ChatTicketReceipt {
 /** Whether a ticket opens with a receipt: one made by a form, the user's or a technician's. */
 export function ticketHasReceipt(ticket: Pick<ChatTicketReceipt, 'creationSource'> | null | undefined): boolean {
   const source = ticket?.creationSource;
-  return source === TICKET_CREATION_SOURCE.FAE_FORM || source === TICKET_CREATION_SOURCE.ADMIN_DASHBOARD;
+  return source === TICKET_CREATION_SOURCE.FAE_FORM || isTechnicianCreated(source);
 }
 
 /** The receipt's text. */
 export function ticketReceiptText(ticket: Omit<ChatTicketReceipt, 'id'>): string {
   const lead =
-    ticket.creationSource === TICKET_CREATION_SOURCE.ADMIN_DASHBOARD
+    isTechnicianCreated(ticket.creationSource)
       ? `${ticket.creatorName || 'Your technician'} created a ticket for an issue affecting your device. We'll keep you updated here.`
       : 'Your request has been received. We will contact you shortly.';
   return [lead, '', `**${ticket.title || 'Untitled'}**  `, ticket.description || '(No description provided)'].join(
