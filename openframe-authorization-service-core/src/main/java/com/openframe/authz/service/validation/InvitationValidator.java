@@ -6,6 +6,7 @@ import com.openframe.data.document.auth.AuthInvitation;
 import com.openframe.data.repository.auth.AuthInvitationRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 import java.time.Instant;
 import java.util.Optional;
@@ -28,7 +29,7 @@ public class InvitationValidator {
      * tenant can read ids.
      */
     public AuthInvitation load(String acceptReference) {
-        if (acceptReference == null || acceptReference.isBlank()) {
+        if (!StringUtils.hasText(acceptReference)) {
             throw new IllegalArgumentException(NOT_FOUND);
         }
         String tokenHash = InvitationAcceptToken.hash(acceptReference);
