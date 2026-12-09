@@ -1,0 +1,13 @@
+flowchart TD
+    Input["Markdown input"] --> Parse["Parse with GFM extensions"]
+    Parse --> Breaks["Convert newlines to break nodes"]
+    Breaks --> HAST["Convert MDAST to HAST"]
+    HAST --> RawHTML["Parse embedded raw HTML"]
+    RawHTML --> Filter["Remove non-prose elements"]
+    Filter --> Text["Extract text from HAST"]
+    Text --> Mode{{"Selected mode?"}}
+    Mode -->|"article"| ArticleWhitespace["Normalize line breaks and paragraph spacing"]
+    Mode -->|"preview"| PreviewWhitespace["Collapse whitespace to one line"]
+    ArticleWhitespace --> Cap["Apply optional maxChars"]
+    PreviewWhitespace --> Cap
+    Cap --> Output["Plain text result"]

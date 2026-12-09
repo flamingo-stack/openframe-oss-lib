@@ -1,0 +1,17 @@
+sequenceDiagram
+    participant App as Client
+    participant Store as Kv Store
+    participant JS as JetStream
+    participant Consumer as Ordered Consumer
+
+    App->>Store: put(key, value)
+    Store->>JS: Publish value subject
+    JS-->>Store: Publish acknowledgement and revision
+    Store-->>App: Revision
+    App->>Store: update(key, value, revision)
+    Store->>JS: Publish with expected last sequence
+    JS-->>Store: Accept or reject revision
+    Store-->>App: New revision or conflict
+    App->>Store: watch(key)
+    Store->>Consumer: Create filtered ordered consumer
+    Consumer-->>App: Entry stream

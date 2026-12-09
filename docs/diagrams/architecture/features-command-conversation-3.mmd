@@ -1,0 +1,17 @@
+flowchart TD
+    CardStart["Host supplies conversation props"] --> CardLoading{{"Loading scope or loading prop?"}}
+    CardLoading -->|"Yes"| CardSkeleton["Render structural card skeleton"]
+    CardLoading -->|"No"| Tint["Resolve optional agent tint"]
+    Tint --> Request["Render requester turn and quoted request"]
+    Request --> ContextCheck{{"Context supplied?"}}
+    ContextCheck -->|"Yes"| Context["Render context label and status quo"]
+    ContextCheck -->|"No"| Outcome["Render responder and outcome"]
+    Context --> Outcome
+    Outcome --> SelectCheck{{"Selection supplied?"}}
+    SelectCheck -->|"Yes"| Selectable["Render toggle and card click behavior"]
+    SelectCheck -->|"No"| FooterCheck{{"Footer label and value supplied?"}}
+    Selectable --> FooterCheck
+    FooterCheck -->|"Yes"| Footer["Render reader responsibility tag"]
+    FooterCheck -->|"No"| CardEnd["Return completed card"]
+    Footer --> CardEnd
+    CardSkeleton --> CardEnd

@@ -9,8 +9,9 @@ extend type Query {
     deviceOsUpdatePolicy(machineId: String!): OsUpdatePolicy
 
     """The devices a policy can still take: the device reported its OS, the OS is Windows, it is manageable and no
-    policy names it. Paged, searched and sorted as devices."""
+    policy names it. Filtered, paged, searched and sorted as devices."""
     osUpdatePolicyAssignableDevices(
+        filter: DeviceFilterInput
         first: Int
         after: String
         last: Int
@@ -18,19 +19,72 @@ extend type Query {
         search: String
         sort: SortInput
     ): DeviceConnection!
+
+    """The filter options of osUpdatePolicyAssignableDevices, each with the number of those devices it leaves."""
+    osUpdatePolicyAssignableDeviceFilters(filter: DeviceFilterInput, search: String): DeviceFilters!
+
+    """How the Windows devices that reported their OS stand with the policies. `organizationIds`: only devices of
+    these organizations; omitted or empty = every organization."""
+    osUpdatePolicyDeviceCounts(organizationIds: [String!]): OsUpdatePolicyDeviceCounts!
+
+    """OS Auto-Update, "Turn On for All": what `turnOnOsUpdatePolicies` would do now with the Windows devices no
+    policy names. `organizationIds`: only devices of these organizations; omitted or empty = every organization."""
+    osUpdatePolicyTurnOnPreview(organizationIds: [String!]): OsUpdatePolicyTurnOnPreview!
+}
+
+"""A device is in one of the four device counts only, so they add up to `deviceCount`."""
+type OsUpdatePolicyDeviceCounts {
+    """Windows devices that reported their OS. Deleted devices are not counted."""
+    deviceCount: Int!
+    """Devices a policy with `enabled` true names."""
+    enabledPolicyDeviceCount: Int!
+    """Policies with `enabled` true that name a counted device."""
+    enabledPolicyCount: Int!
+    """Devices a policy with `enabled` false names."""
+    disabledPolicyDeviceCount: Int!
+    """Devices no policy names and a policy can take: the devices of `osUpdatePolicyAssignableDevices`."""
+    noPolicyDeviceCount: Int!
+    """Devices no policy names and none can take: we cannot manage their updates."""
+    notManageableDeviceCount: Int!
 }
 
 extend type Mutation {
     """Refused with OS_UPDATE_POLICY_CONFLICT when another policy already names one of the devices; the message
     names the other policy and up to 10 of the devices. Refused with VALIDATION_ERROR when a setting is out of
-    range or a device is not one of osUpdatePolicyAssignableDevices; the message names up to 10 of those devices."""
-    createOsUpdatePolicy(input: OsUpdatePolicyInput!): OsUpdatePolicy!
+    range, a device of `machineIds` is not one of osUpdatePolicyAssignableDevices (the message names up to 10 of
+    those devices) or the policy would name no device.
+    Fails with OS_UPDATE_POLICY_CONFLICT as well when a device changed while its policy was being saved: the policy
+    is saved with a part of its devices, saving it again with updateOsUpdatePolicy finishes it.
+    `allAssignableDevices`: Add All Devices. Every device of osUpdatePolicyAssignableDevices that matches its filter
+    and search joins the policy at save, together with `machineIds`. Not stored. Null = only `machineIds`."""
+    createOsUpdatePolicy(
+        input: OsUpdatePolicyInput!
+        allAssignableDevices: OsUpdatePolicyAllAssignableDevicesInput
+    ): OsUpdatePolicy!
 
     """Replaces the policy as a whole. Refused like createOsUpdatePolicy; a device the policy already names is
-    not checked again."""
-    updateOsUpdatePolicy(id: ID!, input: OsUpdatePolicyInput!): OsUpdatePolicy!
+    not checked again. `allAssignableDevices`: as in createOsUpdatePolicy."""
+    updateOsUpdatePolicy(
+        id: ID!
+        input: OsUpdatePolicyInput!
+        allAssignableDevices: OsUpdatePolicyAllAssignableDevicesInput
+    ): OsUpdatePolicy!
 
+    """Fails with OS_UPDATE_POLICY_CONFLICT when a device of the policy changed meanwhile: the policy stays with a
+    part of its devices, deleting it again finishes it."""
     deleteOsUpdatePolicy(id: ID!): ID!
+
+    """Every Windows device no policy names joins a policy:
+    1. the policy of its product type (workstation or server) that takes its organization (`organizationIds`);
+    2. none: the policy of its product type that takes every organization;
+    3. none: a new policy made with the defaults for its product type and every organization, "Workstations"
+       (restart within 7 days, 5-minute countdown) or "Servers" (restart when the user does).
+    Several fit = the policy created first. A disabled policy is chosen as an enabled one and stays disabled.
+    Not manageable devices and devices whose agent does not report the product type are left out.
+    Returns the policies the devices joined, the new ones too; empty = no device to place. Fails with
+    OS_UPDATE_POLICY_CONFLICT when a device changed meanwhile: the devices placed before it keep their policies,
+    asking again places the rest."""
+    turnOnOsUpdatePolicies(organizationIds: [String!]): [OsUpdatePolicy!]!
 }
 
 type OsUpdatePolicy {
@@ -48,13 +102,26 @@ type OsUpdatePolicy {
     installWindow: OsUpdateInstallWindow
     """Days an update waits after its release before it is installed."""
     daysAfterRelease: Int!
-    """true: only security updates are installed, quality updates are left out."""
-    securityOnly: Boolean!
     """What happens when an update goes wrong on a device of the policy. Stored and returned only: no incident
     and no ticket is created yet."""
     incidentSettings: OsUpdateIncidentSettings!
     """The devices the policy names. A device is named by one policy at most."""
     machineIds: [String!]!
+    """The organizations whose devices join the policy by themselves: a new device, and the devices
+    `turnOnOsUpdatePolicies` places. Empty = of every organization."""
+    organizationIds: [String!]!
+    """The devices that join the policy by themselves. Null = no device joins it by itself."""
+    osProductType: OsProductType
+    """Number of `machineIds`."""
+    deviceCount: Int!
+    """
+    The devices the policy names. Same filter/search/sort/pagination as the top-level devices query.
+    Sortable fields and default order as on devices. When both directions are sent, last/before wins.
+    Only pageInfo.startCursor / endCursor are valid paging cursors.
+    """
+    assignedDevices(filter: DeviceFilterInput, first: Int, after: String, last: Int, before: String, search: String, sort: SortInput): DeviceConnection!
+    """The filter options of assignedDevices, each with the number of those devices it leaves."""
+    assignedDeviceFilters(filter: DeviceFilterInput, search: String): DeviceFilters!
     createdAt: Instant!
     updatedAt: Instant!
 }
@@ -103,11 +170,15 @@ input OsUpdatePolicyInput {
     installWindow: OsUpdateInstallWindowInput
     """From 0 up to 365."""
     daysAfterRelease: Int! = 0
-    securityOnly: Boolean! = false
     """Null = no incident and no ticket."""
     incidentSettings: OsUpdateIncidentSettingsInput
-    """At least one device."""
+    """At least one device, counted together with the devices of the mutation's `allAssignableDevices`."""
     machineIds: [String!]!
+    """Null or empty = of every organization. Refused when another policy of the same `osProductType` takes one
+    of these organizations, or both take every organization."""
+    organizationIds: [String!]
+    """Null = no device joins the policy by itself."""
+    osProductType: OsProductType
 }
 
 input OsUpdateInstallWindowInput {
@@ -118,10 +189,51 @@ input OsUpdateInstallWindowInput {
     toTime: String!
 }
 
+"""Add All Devices of createOsUpdatePolicy and updateOsUpdatePolicy. Both null = every device of
+osUpdatePolicyAssignableDevices."""
+input OsUpdatePolicyAllAssignableDevicesInput {
+    """Applied and refused as the filter of osUpdatePolicyAssignableDevices."""
+    filter: DeviceFilterInput
+    search: String
+}
+
 input OsUpdateIncidentSettingsInput {
     createIncident: Boolean! = false
     """Required when createIncident is true."""
     severity: OsUpdateIncidentSeverity
     """true only with createIncident true."""
     createTicket: Boolean! = false
+}
+
+"""Numbers only: the devices themselves are those of `osUpdatePolicyAssignableDevices`."""
+type OsUpdatePolicyTurnOnPreview {
+    """The stored policies first, as they were created, then the new ones. Empty = no device to place."""
+    targets: [OsUpdatePolicyTurnOnTarget!]!
+    """Devices no policy names that stay without one: we cannot manage their updates."""
+    notManageableDeviceCount: Int!
+    """Devices no policy names that stay without one: their agent does not report whether they are workstations
+    or servers."""
+    productTypeNotReportedDeviceCount: Int!
+}
+
+"""The devices added to one policy. One of `osUpdatePolicy` and `newPolicy` is set."""
+type OsUpdatePolicyTurnOnTarget {
+    """The stored policy the devices join. Null = they join `newPolicy`."""
+    osUpdatePolicy: OsUpdatePolicy
+    """The policy that would be made with the defaults. Null = they join `osUpdatePolicy`."""
+    newPolicy: OsUpdateNewPolicy
+    addedDeviceCount: Int!
+}
+
+"""A policy that is not stored yet. The fields are those of OsUpdatePolicy."""
+type OsUpdateNewPolicy {
+    name: String!
+    enabled: Boolean!
+    restartDeadlineSeconds: Long
+    restartCountdownSeconds: Int
+    installWindow: OsUpdateInstallWindow
+    daysAfterRelease: Int!
+    incidentSettings: OsUpdateIncidentSettings!
+    organizationIds: [String!]!
+    osProductType: OsProductType
 }

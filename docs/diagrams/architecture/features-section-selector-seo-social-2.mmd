@@ -1,0 +1,17 @@
+sequenceDiagram
+    participant Parent as "Parent Form"
+    participant Selector as "SectionSelector"
+    participant Seo as "SEOEditorPreview"
+    participant Social as "SocialLinksManager"
+    participant Upload as "Upload Endpoint"
+
+    Parent->>Selector: Provide sections and activeSection
+    Selector->>Parent: onSectionChange(sectionId)
+    Parent->>Seo: Provide SEO values and source content
+    Seo->>Parent: Field change callback
+    Parent->>Seo: Provide upload handler
+    Seo->>Upload: Upload selected image
+    Upload-->>Seo: Return image URL
+    Seo->>Parent: onOgImageUrlChange(url)
+    Parent->>Social: Provide links and platform definitions
+    Social->>Parent: onChange(updatedLinks)

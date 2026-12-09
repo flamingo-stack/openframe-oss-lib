@@ -28,6 +28,9 @@ import java.util.List;
         name = "tenant_first_seen",
         def = "{'tenantId': 1, 'firstSeenAt': -1, '_id': -1}")
 @CompoundIndex(
+        name = "tenant_published",
+        def = "{'tenantId': 1, 'publishedAt': -1, '_id': -1}")
+@CompoundIndex(
         name = "tenant_id",
         def = "{'tenantId': 1, '_id': 1}")
 public class OsUpdate implements TenantScoped, Persistable<String> {
@@ -77,6 +80,12 @@ public class OsUpdate implements TenantScoped, Persistable<String> {
 
     // Null = never checked against the vendor's bulletin. Set also when the bulletin has no data for the update.
     private Instant enrichedAt;
+
+    // Null = not skipped. A skipped update is left out of every install command.
+    private Instant skippedAt;
+
+    // User.id of the technician who skipped the update. Null = not skipped.
+    private String skippedBy;
 
     @Override
     @Transient

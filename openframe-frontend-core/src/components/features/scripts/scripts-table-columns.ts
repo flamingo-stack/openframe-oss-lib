@@ -18,6 +18,8 @@ export interface ScriptsTableColumnLayout {
   minSize?: number;
   /** The column's name in the grid's settings menu, in sentence case. */
   label?: string;
+  /** Its grid cells have a second line (`meta.gridSecondLine`): its loading rows draw two bars. */
+  gridSecondLine?: boolean;
   /** A row-action column in the grid: 56px, pinned right, never hidden. */
   gridKind?: 'action';
   hideAt?: 'md' | 'lg' | 'xl' | '2xl';
@@ -56,7 +58,7 @@ const OPEN_COLUMN = {
 } satisfies ScriptsTableColumnLayout;
 
 export const SCRIPT_COLUMNS = {
-  name: { id: 'name', header: 'Name', width: 'flex-1 min-w-0', size: 360, label: 'Name' },
+  name: { id: 'name', header: 'Name', width: 'flex-1 min-w-0', size: 360, label: 'Name', gridSecondLine: true },
   shellType: {
     id: 'shellType',
     header: 'Shell Type',
@@ -90,7 +92,7 @@ export const SCRIPT_COLUMNS = {
 } satisfies Record<string, ScriptsTableColumnLayout>;
 
 export const SCHEDULE_COLUMNS = {
-  name: { id: 'name', header: 'Script', width: 'flex-1 min-w-0', size: 360, label: 'Script' },
+  name: { id: 'name', header: 'Script', width: 'flex-1 min-w-0', size: 360, label: 'Script', gridSecondLine: true },
   supportedPlatforms: {
     id: 'supportedPlatforms',
     header: 'OS',
@@ -101,6 +103,7 @@ export const SCHEDULE_COLUMNS = {
     label: 'OS',
   },
   dateTime: {
+    gridSecondLine: true,
     id: 'dateTime',
     header: 'Date & Time',
     width: 'w-[100px] content-md:w-[160px]',
@@ -132,15 +135,21 @@ export const SCHEDULE_COLUMNS = {
 
 export const EXECUTION_COLUMNS = {
   executionId: {
+    gridSecondLine: true,
     id: 'executionId',
     header: 'Execution',
     width: 'w-[160px]',
     dateFilterable: true,
-    size: 320,
+    // 248px in the grid: the time whole, the id (a UUID) cut with its whole value in a tooltip. The id gives the
+    // status column the width its reasons need: the two share what the product page's scripts screen has.
+    size: 248,
     label: 'Execution',
   },
-  status: { id: 'status', header: 'Status', width: 'w-[120px]', filterable: true, size: 160, label: 'Status' },
+  // 288px in the grid: a failed run's reason sits beside its tag ("Failed  Interrupted by agent restart") and every
+  // reason fits whole, the longest included. A card row (120px) puts the reason under the tag instead.
+  status: { id: 'status', header: 'Status', width: 'w-[120px]', filterable: true, size: 288, label: 'Status' },
   machineId: {
+    gridSecondLine: true,
     id: 'machineId',
     header: 'Device',
     width: 'w-[200px]',
@@ -151,6 +160,7 @@ export const EXECUTION_COLUMNS = {
     label: 'Device',
   },
   initiatorId: {
+    gridSecondLine: true,
     id: 'initiatorId',
     header: 'Executed by',
     width: 'flex-1 min-w-0',

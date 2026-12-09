@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant SurfaceA as "First Ask Surface"
+    participant Queue as "Prompt Queue"
+    participant Host as "Host Prompt Endpoint"
+    participant SurfaceB as "Second Ask Surface"
+
+    SurfaceA->>Queue: Enter and take first turn
+    Queue->>Host: Fetch prompts without exclusions
+    Host-->>Queue: Return prompt ids
+    Queue-->>SurfaceA: Settle selected ids
+    SurfaceB->>Queue: Enter and wait
+    Queue->>Host: Fetch prompts excluding Surface A ids
+    Host-->>Queue: Return different prompt ids
+    Queue-->>SurfaceB: Settle selected ids

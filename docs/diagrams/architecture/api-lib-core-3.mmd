@@ -1,0 +1,10 @@
+flowchart TD
+    Request["OS update request"] --> Tenant["Resolve tenant"]
+    Tenant --> Scope["Resolve organization or device scope"]
+    Scope --> State["Read device manageability"]
+    State --> Pending["Read pending updates"]
+    State --> History["Read successful install history"]
+    Pending --> Counts["Combine pending and failed counts"]
+    History --> Counts
+    Counts --> Page["Map responses and encode cursors"]
+    Page --> Result["Return scoped page"]

@@ -1,0 +1,10 @@
+sequenceDiagram
+    participant Producer as "Asset Producer"
+    participant Contract as "Media Contract"
+    participant Consumer as "Frontend Consumer"
+    participant Renderer as "Media Renderer"
+    Producer->>Contract: "Provide id, type, and src"
+    Contract-->>Consumer: "Expose typed media metadata"
+    Consumer->>Consumer: "Select image or video behavior"
+    Consumer->>Renderer: "Pass source and optional metadata"
+    Renderer-->>Consumer: "Display asset"

@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Consumer as Sequence Consumer
+    participant Repo as DefaultSequenceRepository
+    participant Mongo as MongoTemplate
+    participant Store as MongoDB
+
+    Consumer->>Repo: getNextValue(sequenceName)
+    Repo->>Repo: Build name query
+    Repo->>Repo: Build value increment
+    Repo->>Mongo: findAndModify(query, update, options, TenantSequence)
+    Mongo->>Store: Match name, increment value, upsert
+    Store-->>Mongo: Updated TenantSequence
+    Mongo-->>Repo: Updated document
+    Repo->>Repo: Log assigned value
+    Repo-->>Consumer: Return integer value

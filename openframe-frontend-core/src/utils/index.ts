@@ -408,12 +408,15 @@ export * from './humanity-signals';
 // so the host's draft endpoint re-applies the same filter the browser hook runs.
 // Also exported via the granular subpath `./utils/form-rescue`.
 export * from './form-rescue';
+// Also exported via the granular subpath `./utils/comment-limits` (server code reads the limits without the barrel).
+export * from './comment-limits';
 export * from './legal-documents';
 
 // Doc-source viewer utilities (path parsing, tree building, section extraction,
 // embed-URL conversion) — single home for all doc-viewer pure helpers across
 // hub + lib consumers (knowledge-base, data-room, and future sources).
 export * from './doc-path-utils';
+export * from './doc-page-title';
 export * from './doc-tree-nav';
 export * from './tree-builder';
 export * from './markdown-heading-id';

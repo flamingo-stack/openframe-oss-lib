@@ -1,0 +1,9 @@
+flowchart TD
+    Consumer["API Controller or Data Fetcher"] --> UserService["UserService"]
+    UserService --> Repository["UserRepository"]
+    UserService --> Mapper["UserMapper"]
+    UserService --> Processor["UserProcessor"]
+    UserService --> Audit["Audit Recorder and Runner"]
+    UserService --> Sso["SsoIdentityRepository"]
+    UserService --> Email["EmailService"]
+    UserService --> Models["User and AuthUser Models"]

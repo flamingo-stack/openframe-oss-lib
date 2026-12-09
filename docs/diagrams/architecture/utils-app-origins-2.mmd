@@ -1,0 +1,9 @@
+flowchart TD
+    Input["Candidate URL"] --> Resolve["Resolve Against Page Root"]
+    Resolve --> PageCheck{{"Same Scheme and Host?"}}
+    PageCheck -->|"Yes"| PageAllowed["App Page Origin"]
+    PageCheck -->|"No"| SchemeCheck{{"HTTP or HTTPS?"}}
+    SchemeCheck -->|"No"| Reject["Reject"]
+    SchemeCheck -->|"Yes"| AdapterCheck{{"Exact Match in allowedOrigins?"}}
+    AdapterCheck -->|"Yes"| Approved["Approved Host Origin"]
+    AdapterCheck -->|"No"| Reject

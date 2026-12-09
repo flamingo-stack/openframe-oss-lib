@@ -1,0 +1,14 @@
+flowchart TD
+    Host["Host application"] --> Legal["Legal document surfaces"]
+    Host --> Onboarding["Onboarding walkthrough"]
+    Host --> Releases["Product release surfaces"]
+    Host --> Roadmap["Roadmap surfaces"]
+    Host --> SharedUI["Shared UI, markdown, loading, and media primitives"]
+
+    Legal --> LegalAPI["Legal API endpoints"]
+    Releases --> ReleaseAPI["Release and linked-task endpoints"]
+    Roadmap --> RoadmapAPI["Roadmap and vote endpoints"]
+    Onboarding --> BrowserState["Browser storage and completion checks"]
+    Releases --> SharedUI
+    Roadmap --> SharedUI
+    Legal --> SharedUI

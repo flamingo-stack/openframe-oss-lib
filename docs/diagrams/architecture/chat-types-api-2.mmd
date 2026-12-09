@@ -1,0 +1,13 @@
+flowchart TD
+    Start["Dialog subscription enabled"] --> Connect["Open NATS WebSocket"]
+    Connect --> Live["Receive live events"]
+    Connect --> Replay["Replay retained JetStream events"]
+    Live --> Gap{{"Disconnect or resync detected?"}}
+    Replay --> ReplayDone["Replay complete"]
+    Gap -->|"No"| Live
+    Gap -->|"Yes"| Rebuild["Rebuild or reconnect consumer"]
+    Rebuild --> Replaying["Deliver events after last known sequence"]
+    Replaying --> CaughtUp["Increase caughtUpCount"]
+    CaughtUp --> Refetch["Refetch persisted history"]
+    ReplayDone --> Live
+    Refetch --> Live

@@ -1,0 +1,7 @@
+flowchart TD
+    Start["Operation fails"] --> Initial["Use initial delay"]
+    Initial --> Retry["Retry operation"]
+    Retry -->|"Success"| Complete["Complete"]
+    Retry -->|"Failure"| Multiply["Multiply delay by backoff factor"]
+    Multiply --> Cap["Cap delay at maximum"]
+    Cap --> Retry

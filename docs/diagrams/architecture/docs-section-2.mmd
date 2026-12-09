@@ -1,0 +1,11 @@
+flowchart LR
+    Provider["DocNavigationProvider"] --> Context["DocNavigationContextValue"]
+    Context --> Viewer["DocViewer"]
+    Viewer --> Tree["useDocumentTree"]
+    Tree --> NodeLookup["DocNode Lookup"]
+    Tree --> Navigation["Sidebar and Mobile Navigation"]
+    Viewer --> ContentState["DocContent State"]
+    ContentState --> Renderer["renderContent"]
+    Viewer --> Sections["Document Sections"]
+    Sections --> ScrollSpy["useScrollSpy"]
+    ScrollSpy --> StickyNav["StickySectionNav"]

@@ -31,6 +31,7 @@
         <spring-cloud.version>2025.1.3</spring-cloud.version>
         <pinot.version>1.5.1</pinot.version>
         <nats.version>0.6.2+3.5</nats.version>
+        <jnats.version>2.21.5</jnats.version>
         <jjwt.version>0.11.5</jjwt.version>
         <jsonwebtoken.version>0.11.5</jsonwebtoken.version>
         <netflix.dgs.version>12.1.0</netflix.dgs.version>
@@ -44,6 +45,9 @@
         <tomcat.version>11.0.26</tomcat.version>
         <freemarker.version>2.3.35</freemarker.version>
         <bcprov-lts8on.version>2.73.13</bcprov-lts8on.version>
+        <tink.version>1.24.0</tink.version>
+        <tink-gcpkms.version>1.12.0</tink-gcpkms.version>
+        <guava.version>33.7.2-jre</guava.version>
         <libthrift.version>0.25.0</libthrift.version>
         <async-http-client.version>3.0.14</async-http-client.version>
         <lz4-java.version>1.8.1</lz4-java.version>
@@ -297,6 +301,22 @@
                 <artifactId>bcprov-lts8on</artifactId>
                 <version>${bcprov-lts8on.version}</version>
             </dependency>
+            <dependency>
+                <groupId>com.google.crypto.tink</groupId>
+                <artifactId>tink</artifactId>
+                <version>${tink.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.google.crypto.tink</groupId>
+                <artifactId>tink-gcpkms</artifactId>
+                <version>${tink-gcpkms.version}</version>
+            </dependency>
+            <!-- Tink brings guava 33.5.0 (CVE-2026-102554) -->
+            <dependency>
+                <groupId>com.google.guava</groupId>
+                <artifactId>guava</artifactId>
+                <version>${guava.version}</version>
+            </dependency>
             <!-- No longer managed by Spring Boot 4; @Recover has no counterpart in Spring Framework 7 retry -->
             <dependency>
                 <groupId>org.springframework.retry</groupId>
@@ -339,6 +359,12 @@
                 <groupId>io.nats</groupId>
                 <artifactId>nats-spring-cloud-stream-binder</artifactId>
                 <version>${nats.version}</version>
+            </dependency>
+            <!-- Above the version nats-spring-cloud-stream-binder brings: Options.Builder.tokenSupplier -->
+            <dependency>
+                <groupId>io.nats</groupId>
+                <artifactId>jnats</artifactId>
+                <version>${jnats.version}</version>
             </dependency>
             <dependency>
                 <groupId>io.jsonwebtoken</groupId>

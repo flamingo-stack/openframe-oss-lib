@@ -1,0 +1,10 @@
+flowchart TD
+    Request["/help-center/roadmap"] --> NormalizeRequest["Normalize pathname"]
+    NormalizeRequest --> Base["Normalize basePath /help-center"]
+    Base --> Compare{{"Path is the mount or below it?"}}
+    Compare -->|"Below mount"| Strip["Remove /help-center"]
+    Compare -->|"At mount"| Home["Use /"]
+    Compare -->|"Outside mount"| Keep["Keep normalized path"]
+    Strip --> Result["/roadmap"]
+    Home --> Result
+    Keep --> Result

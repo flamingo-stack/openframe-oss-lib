@@ -1,0 +1,9 @@
+flowchart TD
+    PendingRequest["Pending Update Page Request"] --> TenantPlatform["Match Tenant, Platform, and Identifier"]
+    TenantPlatform --> DeviceFilter["Apply Included and Excluded Machine Filters"]
+    DeviceFilter --> CursorCheck{{"Cursor Supplied?"}}
+    CursorCheck -->|"No"| SortPending["Sort by Discovered Time and Machine ID"]
+    CursorCheck -->|"Yes"| Boundary["Apply Exclusive Keyset Boundary"]
+    Boundary --> SortPending
+    SortPending --> LimitPending["Limit Page Size"]
+    LimitPending --> PendingRows["Pending Device Rows"]

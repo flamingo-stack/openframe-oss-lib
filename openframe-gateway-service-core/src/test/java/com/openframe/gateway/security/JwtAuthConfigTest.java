@@ -9,6 +9,7 @@ import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
+import com.openframe.gateway.security.revocation.RevokedKeyRegistry;
 import com.openframe.gateway.security.tenant.IssuerUrlProvider;
 import com.openframe.security.jwt.JwtConfig;
 import com.sun.net.httpserver.HttpExchange;
@@ -98,9 +99,12 @@ class JwtAuthConfigTest {
         ReflectionTestUtils.setField(config, "discoveryConnectTimeout", Duration.ofSeconds(1));
         ReflectionTestUtils.setField(config, "discoveryResponseTimeout", Duration.ofMillis(500));
         ReflectionTestUtils.setField(config, "discoveryFailureTtl", Duration.ofMinutes(1));
+        ReflectionTestUtils.setField(config, "discoveryMaxIdleTime", Duration.ofSeconds(60));
+        ReflectionTestUtils.setField(config, "discoveryMaxLifeTime", Duration.ofMinutes(5));
 
         LoadingCache<String, ReactiveAuthenticationManager> cache =
-                config.issuerManagersCache(new ReactiveJwtAuthenticationConverter(), jwtConfig, issuerUrlProvider);
+                config.issuerManagersCache(new ReactiveJwtAuthenticationConverter(), jwtConfig, issuerUrlProvider,
+                        new RevokedKeyRegistry(Duration.ofHours(1)));
         TokenRevocationChecker revocationOff = new TokenRevocationChecker(null, null, null, false, Duration.ofSeconds(10), 100L);
         resolver = config.jwtIssuerAuthenticationManagerResolver(cache, jwtConfig, issuerUrlProvider, revocationOff);
     }

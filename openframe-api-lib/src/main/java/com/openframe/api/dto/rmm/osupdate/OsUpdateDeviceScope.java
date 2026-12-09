@@ -10,6 +10,6 @@ public class OsUpdateDeviceScope {
 
     public static final OsUpdateDeviceScope EVERY_DEVICE = new OsUpdateDeviceScope(null);
 
-    // Null = every device of the tenant; empty = no device.
-    List<String> machineIds;
+    // Null or empty = every device of the tenant.
+    List<String> organizationIds;
 }

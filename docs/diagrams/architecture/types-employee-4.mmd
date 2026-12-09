@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Directory as Employee Directory
+    participant Contract as Types Employee
+    participant Picker as People Picker
+    participant Profile as Profile Consumer
+    Directory->>Contract: Provides employee-shaped payload
+    Contract-->>Picker: Supplies EmployeeDirectoryRow contract
+    Picker-->>Directory: Displays selectable person fields
+    Directory-->>Profile: Supplies complete employee data
+    Contract-->>Profile: Exposes Employee or EmployeeProfileData
+    Profile-->>Contract: Reads department reference when present

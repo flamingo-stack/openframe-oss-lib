@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Caller as Repository Caller
+    participant Impl as Repository Implementation
+    participant Cursor as Cursor Parser
+    participant Mongo as MongoTemplate
+    participant Store as MongoDB
+
+    Caller->>Impl: Request a filtered page
+    Impl->>Cursor: Parse cursor when present
+    Cursor-->>Impl: Typed boundary
+    Impl->>Mongo: Execute query or aggregation
+    Mongo->>Store: Read documents and grouped results
+    Store-->>Mongo: Database result
+    Mongo-->>Impl: Mapped documents or projections
+    Impl-->>Caller: Page and cursor-ready rows

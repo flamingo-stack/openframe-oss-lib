@@ -1,0 +1,11 @@
+flowchart LR
+    Pick["Pick, Drop, Or Paste"] --> Stage["Stage Attachment Items"]
+    Stage --> Gate["Context And Limit Gate"]
+    Gate -->|"allowed"| Send["onMessageSend"]
+    Gate -->|"refused"| Notice["Display Notice"]
+    Send --> Message["Sent Message Attachment IDs"]
+    Message --> Thread["Attachment Tiles And Image Grid"]
+    Send -->|"failure"| Restore["onMessageSendFailed"]
+    Restore --> Stage
+    Reset["Conversation Reset"] --> Clear["onComposerReset"]
+    Clear --> Stage

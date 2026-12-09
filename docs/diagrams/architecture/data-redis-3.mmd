@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant Service as "OpenFrame Service"
+    participant Boot as "Spring Boot"
+    participant Config as "Data Redis Configuration"
+    participant Redis as "Redis or Valkey"
+
+    Service->>Boot: Configure Redis host and feature properties
+    Boot->>Config: Create Redis connection factories
+    Config->>Boot: Register Lettuce maintenance customizer
+    Boot->>Config: Evaluate spring.redis.enabled
+    Config->>Config: Build templates, cache manager, and repository scanning
+    Config->>Redis: Establish client connections on first use
+    Service->>Config: Read or write a cache or Redis value
+    Config->>Redis: Serialize key and value
+    Redis-->>Config: Return stored value
+    Config-->>Service: Deserialize and return result

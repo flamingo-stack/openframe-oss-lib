@@ -1,0 +1,10 @@
+flowchart TD
+    Message["Deserialized Debezium Message"] --> Tenant["Resolve Canonical Tenant"]
+    Tenant --> Agent["Read Agent Identifier"]
+    Agent --> Scoped["Tenant and Tool Scoped Cache Lookup"]
+    Scoped --> Found{{"Machine Found?"}}
+    Found -->|"Yes"| MachineData["Add Machine and Organization Context"]
+    Found -->|"No"| MachineId["Fallback Machine ID Lookup"]
+    MachineId --> MachineData
+    MachineData --> User["Copy User ID"]
+    User --> Result["IntegratedToolEnrichedData"]

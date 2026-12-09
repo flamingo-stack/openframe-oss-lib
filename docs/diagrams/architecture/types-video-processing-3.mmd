@@ -1,0 +1,7 @@
+flowchart LR
+    Entity["Entity record"] --> Shared["Shared processing fields"]
+    Shared --> Provider["External processing workflow"]
+    Provider --> Result["Transcript, clips, and confidence"]
+    Result --> Editor["Editor reconciliation"]
+    Editor --> Persisted["Persisted teaser or highlight"]
+    Persisted --> Playback["Playback and preview UI"]

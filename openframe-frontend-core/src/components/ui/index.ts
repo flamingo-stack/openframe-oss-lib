@@ -42,6 +42,7 @@ export * from './alert-dialog';
 export * from './aspect-ratio';
 export * from './dialog';
 export * from './image-gallery-modal';
+export type { ImageGallerySlot } from './gallery-image';
 export * from './modal';
 export * from './modal-v2';
 export * from './modal-guarded-close';
@@ -127,6 +128,7 @@ export {
   TREND_TONES,
   formatTrendChange,
   trendlinePoints,
+  trendBars,
   trendTone,
   trendToneClass,
   type TrendTone,
@@ -267,6 +269,7 @@ export { IconTile } from './icon-tile';
 export { PolicyLink } from './policy-link';
 export type { DateRange } from 'react-day-picker';
 export { TitleBlock, TITLE_BLOCK_MIN_HEIGHT } from '../layout/title-block';
+export { PageTitle } from '../layout/page-picture';
 export type { TitleBlockProps } from '../layout/title-block';
 export type { SortableColumn, SortConfig, SortDirection } from './sort-column-item';
 export {

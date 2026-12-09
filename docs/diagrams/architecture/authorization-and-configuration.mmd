@@ -1,0 +1,10 @@
+flowchart LR
+    Security["Spring Security"] -->|"AccessDeniedException"| Observer["AccessDeniedObserver"]
+    Observer --> Auditor["AccessDeniedAuditor"]
+    Auditor --> Runner["AuditedMethodRunner"]
+    Auditor --> Request["Servlet Request Context"]
+    Auditor --> Recorder["AuditRecorder"]
+    Recorder --> Entry["AuditEntry"]
+    Entry --> Store["Audit Subsystem"]
+    Auto["AuditAutoConfiguration"] --> Scan["Audit Component Scan"]
+    Scan --> Auditor

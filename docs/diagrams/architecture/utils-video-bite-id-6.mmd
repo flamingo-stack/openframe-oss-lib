@@ -1,0 +1,9 @@
+flowchart LR
+    Incoming["Incoming Bites"] --> Normalize["Normalize Ids"]
+    Normalize --> Changed{"Changed?"}
+    Changed -->|"Yes"| SaveNormalized["Persist Normalized Data"]
+    Changed -->|"No"| MatchExisting["Match Against Existing Data"]
+    SaveNormalized --> MatchExisting
+    MatchExisting --> Consume["Consume Existing Elements Once"]
+    Consume --> Merge["Merge Or Guard Replacement"]
+    Merge --> Output["Stable Stored Bites"]

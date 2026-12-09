@@ -1,0 +1,16 @@
+flowchart LR
+    FleetRows["Fleet Installed Program Rows"] --> Inputs["InstalledProgram Values"]
+    Inputs --> WingetId["Winget Installed ID Matcher"]
+    Inputs --> WingetCorrelation["Winget Program Correlator"]
+    Inputs --> ChocoCorrelation["Chocolatey Program Correlator"]
+    Inputs --> BrewCask["Homebrew Cask Matcher"]
+    Inputs --> BrewApp["Homebrew App Adoption Matcher"]
+    WingetId --> Catalog["Package Catalog"]
+    WingetCorrelation --> Catalog
+    ChocoCorrelation --> Catalog
+    BrewCask --> Catalog
+    BrewApp --> CaskIndex["Homebrew Cask Index"]
+    BrewApp --> Evidence["ID, Name, and Edition Evidence"]
+    Catalog --> Matches["PackageMatch Results"]
+    CaskIndex --> Matches
+    Evidence --> Matches

@@ -1,0 +1,10 @@
+flowchart LR
+    Caller["Page or feature caller"] --> Metric["MetricValue"]
+    Caller --> Msp["MSPDisplay"]
+    Caller --> Topic["PageTopicLabel"]
+    Metric --> Loading["Loading scope"]
+    Msp --> Loading
+    Msp --> Image["Proxied image URL"]
+    Msp --> Avatar["Square avatar"]
+    Topic --> PageContext["Page topic and address context"]
+    Loading --> Skeleton["Shared skeleton components"]

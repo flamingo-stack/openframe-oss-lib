@@ -146,7 +146,11 @@ export function LegalDocumentPage({
 
   const { documents } = useLegalDocuments({ apiEndpoint: documentsEndpoint, enabled: Boolean(documentsEndpoint) });
   const listed = documents.find(doc => doc.docType === docType);
-  const title = titleProp ?? data?.title ?? listed?.title ?? 'Legal document';
+  const knownTitle = titleProp ?? data?.title ?? listed?.title;
+  // Until the document or the list names it, the heading draws its loading form: a stand-in such as "Legal document"
+  // changed to the document's own title a moment later and flashed at the top of the page.
+  const headingLoading = isLoading && !knownTitle;
+  const title = knownTitle ?? 'Legal document';
   const errorTitle = errorTitleProp ?? `Unable to load ${title}`;
   const emptyStateMessage = emptyStateMessageProp ?? `${title} is not available at this time.`;
 
@@ -166,6 +170,7 @@ export function LegalDocumentPage({
       backButton={backCfg}
       titleSize="h1"
       titleWrap
+      loading={headingLoading}
     >
       <DataSyncLine sync={data ? { source: 'github', syncedAt: data.lastSynced } : null} loading={isLoading} />
 

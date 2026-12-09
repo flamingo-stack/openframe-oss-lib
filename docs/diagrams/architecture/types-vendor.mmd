@@ -1,0 +1,9 @@
+flowchart LR
+    DataSource["Vendor API or persistence"] --> VendorContract["Vendor contracts"]
+    VendorContract --> Catalog["Catalog and search views"]
+    VendorContract --> Detail["Vendor detail views"]
+    VendorContract --> Compare["Comparison views"]
+    VendorContract --> Stack["Stack-building flows"]
+    FeatureContract["Feature and category contracts"] --> Compare
+    FeatureContract --> Stack
+    Classification["Vendor classification value"] --> ClassificationContract["VendorClassification"]

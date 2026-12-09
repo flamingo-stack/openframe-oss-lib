@@ -2,12 +2,12 @@ import { act, render, renderHook, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DeviceConnectivityIcon } from './device-connectivity-icon';
+import { getDeviceFilterColumns } from './device-filter-options';
 import { DeviceLifecycleTag, deviceLifecycleTagProps } from './device-lifecycle-tag';
 import { getLegacyDeviceStatusConfig } from './device-status';
 import { DeviceStatusDisplayProvider } from './device-status-display';
-import { deviceStatusFilterGroups, splitStatusFilterValue } from './device-statuses';
+import { deviceStatusFilterGroups, splitStatusFilterValue, TRASH_STATUSES } from './device-statuses';
 import { DevicesGrid } from './devices-grid';
-import { getDeviceFilterColumns } from './devices-table-columns';
 import type { DeviceFilters } from './types';
 import { useTagFilterModal } from './use-tag-filter-modal';
 
@@ -179,49 +179,67 @@ describe('getDeviceFilterColumns in the legacy display', () => {
   const columns = getDeviceFilterColumns(FACETS, { statusDisplay: 'legacy' });
   const status = columns.find(column => column.key === 'status')?.filterOptions ?? [];
 
-  it('offers ONLINE and OFFLINE as STATUS options in place of MANAGED, with no Connectivity group', () => {
-    expect(status.map(option => option.label)).toEqual(['ONLINE', 'OFFLINE', 'PENDING', 'PENDING DELETION']);
+  it('offers Online and Offline as STATUS options in place of Managed, with no Connectivity group', () => {
+    expect(status.map(option => option.label)).toEqual(['Online', 'Offline', 'Pending']);
     expect(columns.some(column => column.key === 'connectivity')).toBe(false);
   });
 
+  it('offers only the Trash statuses in the Trash, with no Online or Offline', () => {
+    const trash = getDeviceFilterColumns(
+      { ...FACETS, statuses: [...FACETS.statuses, { value: 'ARCHIVED', count: 2 }] },
+      { statusDisplay: 'legacy', statusOptions: TRASH_STATUSES },
+    );
+    expect(trash.find(column => column.key === 'status')?.filterOptions?.map(option => option.label)).toEqual([
+      'Pending deletion',
+      'Deleted',
+    ]);
+  });
+
   it('filters ONLINE and OFFLINE on connectivity, counted by the connectivity facet', () => {
-    const online = status.find(option => option.label === 'ONLINE');
+    const online = status.find(option => option.label === 'Online');
     expect(online?.count).toBe(3);
-    expect(splitStatusFilterValue([online?.value ?? ''])).toEqual({ statuses: [], connectivity: ['ONLINE'] });
+    expect(splitStatusFilterValue([online?.value ?? ''])).toEqual({
+      statuses: [],
+      connectivity: ['ONLINE'],
+      agentVersion: [],
+    });
   });
 
   it('keeps MANAGED where the backend counts no connectivity, so managed devices can still be picked', () => {
     const noConnectivity = getDeviceFilterColumns({ ...FACETS, connectivity: undefined }, { statusDisplay: 'legacy' });
     expect(noConnectivity.find(column => column.key === 'status')?.filterOptions?.map(option => option.label)).toEqual([
-      'MANAGED',
-      'PENDING',
-      'PENDING DELETION',
+      'Managed',
+      'Pending',
     ]);
   });
 
-  it('is the lifecycle STATUS and its Connectivity group by default', () => {
+  it('is the lifecycle MANAGEMENT group and its Connectivity group by default', () => {
     const lifecycle = getDeviceFilterColumns(FACETS);
-    expect(lifecycle.find(column => column.key === 'status')?.filterOptions?.map(option => option.label)).toEqual([
-      'MANAGED',
-      'PENDING',
-      'PENDING DELETION',
-    ]);
+    const management = lifecycle.find(column => column.key === 'status');
+    expect(management?.label).toBe('MANAGEMENT');
+    expect(management?.filterOptions?.map(option => option.label)).toEqual(['Managed', 'Pending']);
     expect(lifecycle.some(column => column.key === 'connectivity')).toBe(true);
   });
 });
 
 describe('deviceStatusFilterGroups', () => {
   it('keeps Connectivity a group of its own in the lifecycle display', () => {
-    expect(deviceStatusFilterGroups(['PENDING'], ['ONLINE'], 'lifecycle')).toEqual({
+    expect(deviceStatusFilterGroups(['PENDING'], ['ONLINE'], 'lifecycle', ['OUTDATED'])).toEqual({
       status: ['PENDING'],
       connectivity: ['ONLINE'],
+      agentVersion: ['OUTDATED'],
     });
   });
 
-  it('puts the Connectivity picks inside STATUS in the legacy display', () => {
-    const groups = deviceStatusFilterGroups(['PENDING'], ['ONLINE'], 'legacy');
-    expect(Object.keys(groups)).toEqual(['status']);
-    expect(splitStatusFilterValue(groups.status)).toEqual({ statuses: ['PENDING'], connectivity: ['ONLINE'] });
+  it('puts the Connectivity picks inside STATUS in the legacy display, Agent version still a group of its own', () => {
+    const groups = deviceStatusFilterGroups(['PENDING'], ['ONLINE'], 'legacy', ['OUTDATED']);
+    expect(Object.keys(groups)).toEqual(['status', 'agentVersion']);
+    expect(groups.agentVersion).toEqual(['OUTDATED']);
+    expect(splitStatusFilterValue(groups.status)).toEqual({
+      statuses: ['PENDING'],
+      connectivity: ['ONLINE'],
+      agentVersion: [],
+    });
   });
 });
 
@@ -229,7 +247,7 @@ describe('useTagFilterModal in the legacy display', () => {
   it('sends the ONLINE / OFFLINE STATUS picks as connectivity', () => {
     const columns = getDeviceFilterColumns(FACETS, { statusDisplay: 'legacy' });
     const status = columns.find(column => column.key === 'status')?.filterOptions ?? [];
-    const online = status.find(option => option.label === 'ONLINE')?.value ?? '';
+    const online = status.find(option => option.label === 'Online')?.value ?? '';
     const setParams = vi.fn();
     const { result } = renderHook(
       () => useTagFilterModal({ tags: [], deviceFilters: FACETS, columns, setParams, onApplied: () => {} }),
@@ -294,7 +312,7 @@ describe('an outdated client (clientOutdated)', () => {
     expect(screen.queryByText('ONLINE')).not.toBeInTheDocument();
   });
 
-  it('offers OUTDATED in STATUS, counted by its own facet, in either display', () => {
+  it('offers an Agent version group, counted by its own facet, and no OUTDATED status, in either display', () => {
     const facets: DeviceFilters = {
       ...FACETS,
       clientOutdated: [
@@ -303,10 +321,15 @@ describe('an outdated client (clientOutdated)', () => {
       ],
     };
     for (const statusDisplay of ['lifecycle', 'legacy'] as const) {
-      const status = getDeviceFilterColumns(facets, { statusDisplay }).find(column => column.key === 'status');
-      expect(status?.filterOptions?.find(option => option.value === 'OUTDATED')).toMatchObject({
-        label: 'OUTDATED',
-        count: 2,
+      const columns = getDeviceFilterColumns(facets, { statusDisplay });
+      const status = columns.find(column => column.key === 'status');
+      expect(status?.filterOptions?.some(option => option.value === 'OUTDATED')).toBe(false);
+      expect(columns.find(column => column.key === 'agentVersion')).toMatchObject({
+        label: 'AGENT VERSION',
+        filterOptions: [
+          { id: 'OUTDATED', label: 'Outdated', value: 'OUTDATED', count: 2 },
+          { id: 'UP_TO_DATE', label: 'Up to date', value: 'UP_TO_DATE', count: 4 },
+        ],
       });
     }
   });

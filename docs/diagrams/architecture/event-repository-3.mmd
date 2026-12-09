@@ -1,0 +1,17 @@
+sequenceDiagram
+    participant Service as Application Service
+    participant Repo as ExternalApplicationEventRepository
+    participant Spring as Spring Data Proxy
+    participant Mongo as MongoDB
+    Service->>Repo: Call a repository method
+    Repo->>Spring: Dispatch method and parameters
+    alt User and timestamp query
+        Spring->>Mongo: Match userId and timestamp range
+    else Type and tag query
+        Spring->>Mongo: Match type and metadata.tags
+    else Standard CRUD operation
+        Spring->>Mongo: Execute CRUD command
+    end
+    Mongo-->>Spring: Return matching documents
+    Spring-->>Repo: Map documents to events
+    Repo-->>Service: Return event list or CRUD result

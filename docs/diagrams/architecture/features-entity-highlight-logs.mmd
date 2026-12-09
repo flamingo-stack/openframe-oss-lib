@@ -1,0 +1,20 @@
+flowchart TD
+    Host["Host Entity Page or Admin Form"] --> Editing["Entity Editing"]
+    Host --> Media["Video and Highlight Media"]
+    Host --> Tables["Feature Tables and Filters"]
+    Host --> Content["Content and Prototype Management"]
+
+    Editing --> Summary["EntitySummaryEditor"]
+    Media --> VideoSection["EntityVideoSection"]
+    Media --> HighlightFlow["Highlight Video Workflow"]
+    Tables --> TableLayout["FeatureTableLayout"]
+    Tables --> FilterDropdown["FiltersDropdown"]
+    Content --> Figma["FigmaPrototypeViewer"]
+    Content --> LinkManagers["Release and Knowledge Base Managers"]
+
+    Summary --> SharedUi["Shared UI and AI Enrichment Components"]
+    VideoSection --> Video["Video Primitive"]
+    HighlightFlow --> AI["AI Enrich Section"]
+    HighlightFlow --> Preview["Video Preview and Upload"]
+    TableLayout --> DataTable["DataTable"]
+    FilterDropdown --> Portal["Portal and Collision Utilities"]

@@ -7,6 +7,9 @@ module.exports = {
   descProp: false,
   exportType: 'named',
   jsxRuntime: 'automatic',
+  // The generated files' own format. SVGR's Prettier also reads the repository's .editorconfig (indent_size = 4), so
+  // without this a rebuild re-indented every icon; the committed set is 2 spaces.
+  prettierConfig: { tabWidth: 2, useTabs: false },
   replaceAttrValues: {
     '#888': '{color}',
     '#888888': '{color}',

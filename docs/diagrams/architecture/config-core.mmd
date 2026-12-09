@@ -1,0 +1,9 @@
+flowchart LR
+    Application["Spring Boot Application"] --> Configuration["ConfigServerConfiguration"]
+    Configuration --> ConfigServer["Spring Cloud Config Server"]
+    Application --> CacheRepair["ConfigGitCacheRepair"]
+    CacheRepair --> GitCache["Persistent JGit Cache"]
+    GitCache --> Repository["Configuration Git Repository"]
+    Service["Configuration Client"] --> Logging["LoggingConfigController"]
+    Logging --> Resources["Classpath logging XML"]
+    Logging --> Service

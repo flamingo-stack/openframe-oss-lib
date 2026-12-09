@@ -29,6 +29,8 @@ public interface CustomMachineRepository {
 
     List<String> findMachineIds(String tenantId, MachineQueryFilter filter, String search);
 
+    List<String> findMachineIdsByName(String tenantId, String name);
+
     List<Machine> findMachinesWithCursor(String tenantId, MachineQueryFilter filter, String search,
                                          CursorPosition position, boolean backward, int limit,
                                          String sortField, String sortDirection);
@@ -59,6 +61,10 @@ public interface CustomMachineRepository {
     Optional<Machine> startWipe(String machineId, DeviceWipe pendingWipe, Instant stillInFlightSince);
 
     void takeBackWipe(String machineId, String requestId, DeviceWipe previousWipe);
+
+    Optional<Machine> completeWipe(String tenantId, String machineId, Instant wipedAt, Instant requestedUntil);
+
+    Optional<Machine> failWipe(String tenantId, String machineId, String error, Instant requestedUntil);
 
     // Live machines missing a Fleet host fact, never checked or checked before checkedBefore: never checked first
     List<Machine> findDueForFleetHostFacts(String tenantId, Instant checkedBefore, int limit);

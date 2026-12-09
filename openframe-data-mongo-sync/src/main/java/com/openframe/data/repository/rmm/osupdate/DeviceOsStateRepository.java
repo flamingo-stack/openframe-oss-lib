@@ -24,14 +24,28 @@ public interface DeviceOsStateRepository
 
     List<DeviceOsState> findByTenantIdAndMachineIdIn(String tenantId, Collection<String> machineIds);
 
-    // WARNING: loads machineId, platform and manageability.state only, every other field is null: never save
-    // what this returns.
-    @Query(fields = "{ 'machineId': 1, 'platform': 1, 'manageability.state': 1 }")
-    List<DeviceOsState> findByTenantId(String tenantId);
+    // WARNING: loads machineId, organizationId, platform, osProductType, manageability.state and osUpdatePolicyId
+    // only, every other field is null: never save what this returns.
+    @Query(fields = "{ 'machineId': 1, 'organizationId': 1, 'platform': 1, 'osProductType': 1, "
+            + "'manageability.state': 1, 'osUpdatePolicyId': 1 }")
+    List<DeviceOsState> findByTenantIdAndPlatform(String tenantId, OsPlatform platform);
 
-    @Query(fields = "{ 'machineId': 1 }")
-    List<DeviceOsState> findByTenantIdAndManageabilityState(String tenantId,
-                                                            OsUpdateManageabilityState manageabilityState);
+    // WARNING: loads the same fields only, as findByTenantIdAndPlatform: never save what this returns.
+    @Query(fields = "{ 'machineId': 1, 'organizationId': 1, 'platform': 1, 'osProductType': 1, "
+            + "'manageability.state': 1, 'osUpdatePolicyId': 1 }")
+    List<DeviceOsState> findByTenantIdAndPlatformAndOrganizationIdIn(String tenantId, OsPlatform platform,
+                                                                     Collection<String> organizationIds);
+
+    // WARNING: loads machineId and osUpdatePolicyId only, every other field is null: never save what this returns.
+    @Query(fields = "{ 'machineId': 1, 'osUpdatePolicyId': 1 }")
+    List<DeviceOsState> findByTenantIdAndOsUpdatePolicyIdIn(String tenantId, Collection<String> osUpdatePolicyIds);
+
+    long countByTenantIdAndPlatformAndManageabilityState(String tenantId, OsPlatform platform,
+                                                         OsUpdateManageabilityState manageabilityState);
+
+    long countByTenantIdAndPlatformAndManageabilityStateAndOrganizationIdIn(
+            String tenantId, OsPlatform platform, OsUpdateManageabilityState manageabilityState,
+            Collection<String> organizationIds);
 
     @Query(value = "{ 'tenantId': ?0, 'platform': ?1, 'osVersion': ?2, 'machineId': { $gt: ?3 } }",
             sort = "{ 'machineId': 1 }")

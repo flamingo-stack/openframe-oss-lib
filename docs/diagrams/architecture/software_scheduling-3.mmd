@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant User
+    participant Fields as Software Schedule Fields
+    participant Policy as Timing Policy
+    participant Host
+    User->>Fields: Select date, time, or timezone
+    Fields->>Host: Invoke matching change callback
+    Host->>Fields: Render updated controlled value
+    Fields->>Policy: Recompute options and start validation
+    Policy-->>Fields: Return options, earliest day, or error
+    Fields-->>User: Render current controls and validation state

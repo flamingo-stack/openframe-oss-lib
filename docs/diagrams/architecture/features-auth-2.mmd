@@ -1,0 +1,12 @@
+flowchart TD
+    Start["Authentication entry"] --> Login["LoginForm"]
+    Login -->|"email resolves to organization"| Tenant["Tenant sign-in methods"]
+    Login -->|"new organization"| CreateOrg["CreateOrganizationForm"]
+    Login -->|"OpenFrame credentials"| OpenLogin["OpenFrameSsoLoginForm"]
+    CreateOrg --> Complete["CompleteAccountForm"]
+    Tenant --> Join["SsoJoinForm when account creation is required"]
+    OpenLogin --> Forgot["PasswordResetForm"]
+    CreateOrg --> Complete
+    Join --> Done["Host-owned account creation"]
+    Complete --> Done
+    Forgot --> Done

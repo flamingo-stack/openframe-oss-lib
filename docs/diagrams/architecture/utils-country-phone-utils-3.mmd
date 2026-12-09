@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Consumer as Frontend Consumer
+    participant Utils as Utils Country Phone Utils
+    participant Parser as libphonenumber-js
+    Consumer->>Utils: formatPhoneE164(number, country)
+    Utils->>Parser: parsePhoneNumber(number, country)
+    alt Parsed number is valid
+        Parser-->>Utils: Valid phone object
+        Utils-->>Consumer: E.164 formatted number
+    else Parse fails or number is invalid
+        Parser-->>Utils: Error or invalid result
+        Utils->>Parser: getCountryCallingCode(country)
+        Utils-->>Consumer: Calling code plus digits-only input
+    end

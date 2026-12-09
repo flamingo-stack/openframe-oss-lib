@@ -1,0 +1,11 @@
+flowchart LR
+    Caller["RMM service or API caller"] --> Contracts["Repository interfaces"]
+    Contracts --> Pending["Pending update repository"]
+    Contracts --> State["Device OS state repository"]
+    Contracts --> History["Update history repository"]
+    Contracts --> Catalog["OS update repository"]
+    Pending --> Mongo["MongoTemplate and MongoDB"]
+    State --> Mongo
+    History --> Mongo
+    Catalog --> Mongo
+    Mongo --> Projections["Result and aggregation models"]

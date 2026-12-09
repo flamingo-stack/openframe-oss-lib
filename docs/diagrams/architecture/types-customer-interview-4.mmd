@@ -1,0 +1,7 @@
+flowchart TD
+    Interview["CustomerInterview"] --> Platforms["platforms: PlatformRecord[]"]
+    Interview --> Associations["customer_interview_platforms: EntityPlatformAssoc[]"]
+    Interview --> Customer["user: UserProfile"]
+    Customer --> Msp["msp: MSP"]
+    Interview --> Author["author: UserProfile"]
+    Interview --> LinkedCase["case_study: CaseStudy"]

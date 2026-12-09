@@ -1,0 +1,19 @@
+sequenceDiagram
+    participant Client as "API Client"
+    participant API as "API Boundary"
+    participant Validator as "Validation and Binding"
+    participant Handler as "Device Handler"
+    participant Backend as "Device or Log Backend"
+
+    Client->>API: Submit device query or action input
+    API->>Validator: Bind request fields to DTO
+    Validator->>Handler: Provide typed input
+    alt Device or log search
+        Handler->>Backend: Translate filters into a query
+        Backend-->>Handler: Return matching records
+    else Windows device wipe
+        Handler->>Backend: Validate and dispatch wipe request
+        Backend-->>Handler: Return dispatch result
+    end
+    Handler-->>API: Return operation result
+    API-->>Client: Return response

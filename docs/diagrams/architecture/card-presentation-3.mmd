@@ -1,0 +1,4 @@
+flowchart LR
+    Renderer["Chat message renderer"] --> Detect["Detect BlockCard element identity"]
+    Detect --> Inline["Use inline payload"]
+    Detect --> Block["Place children in block-level region"]

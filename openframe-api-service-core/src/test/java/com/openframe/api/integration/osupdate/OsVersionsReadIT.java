@@ -63,7 +63,7 @@ class OsVersionsReadIT extends BaseMongoIntegrationTest {
             query($filter: OsVersionFilterInput, $first: Int, $after: String) {
               osVersions(filter: $filter, first: $first, after: $after) {
                 edges { cursor node {
-                  osVersion deviceCount devicesBehindCount currentBuild endOfSupportAt supportEnded
+                  osVersion deviceCount osProductNames devicesBehindCount currentBuild endOfSupportAt supportEnded
                   enterpriseEndOfSupportAt enterpriseSupportEnded
                 } }
                 pageInfo { hasNextPage hasPreviousPage startCursor endCursor }
@@ -175,6 +175,51 @@ class OsVersionsReadIT extends BaseMongoIntegrationTest {
                 node -> node.get("devicesBehindCount"))
                 .containsExactly(tuple("11 24H2", 1, 0), tuple("10 22H2", 1, 0));
         assertThat(withoutDevices.nodes()).isEmpty();
+    }
+
+    @Test
+    void osVersions_productNames_theOnesOfTheCountedDevicesMostDevicesFirst() {
+        // setup
+
+        // execution
+        Page page = osVersions(null, null, null);
+        Page orgA = osVersions(Map.of("organizationIds", List.of(ORG_A)), null, null);
+        Page orgB = osVersions(Map.of("organizationIds", List.of(ORG_B)), null, null);
+
+        // verifications
+        assertThat(page.nodes()).extracting(node -> node.get("osVersion"), node -> node.get("osProductNames"))
+                .containsExactly(
+                        tuple("11 25H2", List.of("Windows 11 Pro")),
+                        tuple("11 24H2", List.of("Windows 11 Pro", "Windows 11 Enterprise")),
+                        tuple("10 22H2", List.of("Windows 10 Pro")));
+        assertThat(orgA.nodes()).extracting(node -> node.get("osVersion"), node -> node.get("osProductNames"))
+                .containsExactly(
+                        tuple("11 25H2", List.of("Windows 11 Pro")), tuple("11 24H2", List.of("Windows 11 Pro")));
+        assertThat(orgB.nodes()).extracting(node -> node.get("osVersion"), node -> node.get("osProductNames"))
+                .containsExactly(
+                        tuple("11 24H2", List.of("Windows 11 Enterprise")), tuple("10 22H2", List.of("Windows 10 Pro")));
+    }
+
+    @Test
+    void osVersions_productNamesOfAsManyDevicesAndADeviceWithoutOne_byNameAndTheDeviceCountedWithoutAName() {
+        // setup
+        String anotherEnterprise = OWN_MACHINES + "w11-d";
+        String withoutProductName = OWN_MACHINES + "w11-e";
+        machines().insertMany(List.of(
+                machine(anotherEnterprise, TENANT_ID, ORG_B, "ONLINE"),
+                machine(withoutProductName, TENANT_ID, ORG_B, "ONLINE")));
+        stateCollection().insertMany(List.of(
+                state(anotherEnterprise, TENANT_ID, "WINDOWS", "11 24H2", "26100.4061", "Windows 11 Enterprise"),
+                state(withoutProductName, TENANT_ID, "WINDOWS", "11 24H2", "26100.4061", null)));
+
+        // execution
+        Page page = osVersions(null, 1, osVersions(null, 1, null).endCursor());
+
+        // verifications
+        assertThat(page.nodes())
+                .extracting(node -> node.get("osVersion"), node -> node.get("deviceCount"),
+                        node -> node.get("devicesBehindCount"), node -> node.get("osProductNames"))
+                .containsExactly(tuple("11 24H2", 5, 1, List.of("Windows 11 Enterprise", "Windows 11 Pro")));
     }
 
     @Test

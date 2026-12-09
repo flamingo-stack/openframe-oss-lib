@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant Client as "API Client"
+    participant Gateway as "Gateway Or Spring MVC"
+    participant Controller as "External Controller"
+    participant Service as "Shared Domain Service"
+    participant Mapper as "External Mapper"
+    participant Client2 as "API Client"
+
+    Client->>Gateway: Request with X-API-Key
+    Gateway->>Controller: Authenticated request and ApiCaller
+    Controller->>Controller: Validate request, cursor, and sort inputs
+    Controller->>Service: Invoke tenant-scoped domain operation
+    Service-->>Controller: Domain result
+    Controller->>Mapper: Convert domain result to external DTO
+    Mapper-->>Controller: External response
+    Controller-->>Client2: JSON response and HTTP status

@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Mutation as "Read-State Mutation"
+    participant Store as "Notification State Store"
+    participant Listener as "Read-State Listener"
+    participant Nats as "Notification NATS Publisher"
+    participant Clients as "Open Web Tabs and Devices"
+
+    Mutation->>Store: Persist read or dismiss transition
+    Store->>Listener: Notify persisted transition
+    Listener->>Listener: Ignore non-user recipients
+    Listener->>Nats: Publish user notification IDs and transition
+    Nats-->>Clients: Deliver live read-state update

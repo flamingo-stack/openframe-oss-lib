@@ -1,0 +1,10 @@
+flowchart TD
+    FetchLayer["Category and vendor fetch layer"] --> CategoryState["CategoryData"]
+    CategoryState --> CategoryRecords["RealCategory records"]
+    CategoryState --> VendorRecords["Vendor records"]
+    CategoryRecords --> CardAdapter["Presentation adapter"]
+    VendorRecords --> CardAdapter
+    CardAdapter --> GeneralProps["CategoryCardProps"]
+    CardAdapter --> VendorProps["RealCategoryCardProps"]
+    GeneralProps --> GeneralCard["General category card"]
+    VendorProps --> VendorCard["Vendor-aware category card"]

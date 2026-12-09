@@ -1,0 +1,12 @@
+flowchart TD
+    Start["Candidate names"] --> Next["Read next name"]
+    Next --> FoldName["Lowercase and remove non-alphanumerics"]
+    FoldName --> HasText{{"Has folded text?"}}
+    HasText -->|"No"| MoreNames{{"More names?"}}
+    HasText -->|"Yes"| FindAlias["Check aliases by prefix"]
+    FindAlias --> Longest["Keep longest matching alias"]
+    Longest --> Found{{"Match found?"}}
+    Found -->|"Yes"| ReturnStandard["Return canonical ComplianceStandard"]
+    Found -->|"No"| MoreNames
+    MoreNames -->|"Yes"| Next
+    MoreNames -->|"No"| ReturnNull["Return null"]

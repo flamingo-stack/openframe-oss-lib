@@ -1,0 +1,6 @@
+flowchart TD
+    Define["Define IconProps"] --> Import["Import Type in Icon Component"]
+    Import --> Accept["Accept Icon Props"]
+    Accept --> Resolve["Resolve Defaults and Presentation"]
+    Resolve --> Render["Render SVG"]
+    Render --> Verify["Verify Accessibility and Visual Output"]

@@ -1,0 +1,9 @@
+flowchart TD
+    Start["Policy asks whether value is blocked"] --> Select["Select address or domain source"]
+    Select --> Lookup["Call repository.existsById(value)"]
+    Lookup --> Result{{"Repository lookup succeeds?"}}
+    Result -->|"yes"| Exists{{"Identifier exists?"}}
+    Exists -->|"yes"| Blocked["Return true: blocked"]
+    Exists -->|"no"| Allowed["Return false: not blocked"]
+    Result -->|"no, DataAccessException"| Warn["Log warning with privacy-safe context"]
+    Warn --> FailOpen["Return false: allow lookup caller to continue"]

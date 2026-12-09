@@ -33,11 +33,14 @@ export function pathToNodeId(path: string): string {
  * Used by both data-room and knowledge-base [...path] route handlers.
  */
 export function normalizeDocPath(segments: string[], folderIndexFile: string = DEFAULT_FOLDER_INDEX_FILE): string {
+  // A route hands its segments over as the address carries them, still encoded (`execution%20history%20tests`),
+  // while the tree keys the decoded name: read them back the way `docRoutePath` wrote them, or every document whose
+  // name holds a space answers 404.
   // Lowercase BOTH sides BEFORE comparison so paths from URL segments
   // (`readme.md`) and the canonical folder-index constant (`README.md`)
   // strip uniformly. Lowercasing only at the end (the previous shape) left
   // lowercase URL inputs unstripped → bogus content lookups.
-  const lowerPath = (segments?.join('/') || '').toLowerCase();
+  const lowerPath = decodeDocRoutePath(segments?.join('/') || '').toLowerCase();
   const lowerIndex = folderIndexFile.toLowerCase();
 
   const suffix = `/${lowerIndex}`;
@@ -78,7 +81,11 @@ export function docRoutePath(...parts: string[]): string {
 
 /** The tree path a route's tail names (`docRoutePath`'s inverse): no query or fragment, and decoded as the tree keys it. */
 export function docTreePathOfRoute(tail: string): string {
-  const path = tail.split(/[?#]/, 1)[0];
+  return decodeDocRoutePath(tail.split(/[?#]/, 1)[0]);
+}
+
+/** A route path decoded as `encodeDocPathSegment` encoded it (`decodeURI`); a malformed escape is kept as written. */
+function decodeDocRoutePath(path: string): string {
   try {
     return decodeURI(path);
   } catch {

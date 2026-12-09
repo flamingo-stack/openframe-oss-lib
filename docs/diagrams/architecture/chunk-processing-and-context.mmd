@@ -1,0 +1,11 @@
+flowchart LR
+    Transport["NATS Chat Transport"] --> Processor["useChatChunkProcessor"]
+    Processor --> Decoder["Bound Thread Decoder"]
+    Decoder --> Entry["Chat Stream Entry"]
+    Entry --> Participant["Direct Message Rules"]
+    Participant --> Apply["Bound Thread Apply"]
+    Apply --> Reducer["Thread Reducer"]
+    Entry --> Observe["Chat Chunk Observers"]
+    Observe --> Host["Chat Host"]
+    Host --> Provider["Chat Engine Provider"]
+    Provider --> Panels["Chat Panels"]

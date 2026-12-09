@@ -1,0 +1,11 @@
+flowchart LR
+    Host["Host Feature or Page"] --> Table["Knowledge Base Table"]
+    Host --> Article["Knowledge Base Article View"]
+    Table --> DataTable["Shared Data Table"]
+    Table --> TableCells["Name and Date Cells"]
+    Article --> PageLayout["Shared Page Layout"]
+    Article --> Metadata["Author, Updated, and Status Metadata"]
+    Article --> Content["Host-Rendered Article Content"]
+    Article --> Attachments["Shared Attachment Section"]
+    DataTable --> Navigation["Row Navigation and New Tab Action"]
+    PageLayout --> Actions["Host Actions and Menu"]

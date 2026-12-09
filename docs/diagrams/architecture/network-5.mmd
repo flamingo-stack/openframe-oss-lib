@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant State as Chat State
+    participant Fetcher as Fetch Chunks Function
+    participant Service as Network Service
+    participant Store as Chunk Source
+    State->>Fetcher: Request dialog chunks
+    Fetcher->>Service: Pass dialog ID and chat type
+    Service->>Store: Load chunks after sequence
+    Store-->>Service: Ordered chunk collection
+    Service-->>Fetcher: Promise of ChunkData array
+    Fetcher-->>State: Merge historical or missing chunks

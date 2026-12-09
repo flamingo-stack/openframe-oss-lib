@@ -1,0 +1,10 @@
+flowchart LR
+    Client["GraphQL Client"] --> DGS["DGS Resolver Layer"]
+    DGS --> Identity["Relay ID and Auth Translation"]
+    DGS --> Pagination["Pagination and Mapping"]
+    Identity --> Services["RMM Domain Services"]
+    Pagination --> Services
+    Services --> Data["Repositories and Read Models"]
+    DGS --> Loaders["Request DataLoaders"]
+    Loaders --> Related["Users, Machines, Scripts, Tags, and Counts"]
+    DGS --> Audit["Audit Interceptors"]

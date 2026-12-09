@@ -13,7 +13,7 @@ import java.util.Optional;
 
 @Repository
 @TenantAwareRepository
-public interface TicketRepository extends MongoRepository<Ticket, String>, CustomTicketRepository {
+public interface TicketRepository extends MongoRepository<Ticket, String>, TicketRepositoryOperations {
 
     Optional<Ticket> findByTicketNumber(Integer ticketNumber);
 
@@ -21,9 +21,6 @@ public interface TicketRepository extends MongoRepository<Ticket, String>, Custo
 
     @Query("{ '_id': ?0, 'owner.machineId': ?1 }")
     Optional<Ticket> findByIdAndOwnerMachineId(String id, String machineId);
-
-    @Query("{ 'ticketNumber': ?0, 'owner.machineId': ?1 }")
-    Optional<Ticket> findByTicketNumberAndOwnerMachineId(Integer ticketNumber, String machineId);
 
     long countByStatusId(String statusId);
 

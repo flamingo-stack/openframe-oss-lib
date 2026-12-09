@@ -1,0 +1,7 @@
+flowchart TD
+    Cohort["Access Code Cohort"] -->|"cohort_id"| AccessCode["Access Code"]
+    Cohort -->|"cohort_id"| Membership["Cohort Membership"]
+    Waitlist["Waitlist Entry"] -->|"waitlist_entry_id"| AccessCode
+    Waitlist -->|"waitlist_entry_id"| Membership
+    AccessCode -->|"access_code_id"| Membership
+    Cohort -->|"enriched counters"| CohortStats["Cohort With Stats"]

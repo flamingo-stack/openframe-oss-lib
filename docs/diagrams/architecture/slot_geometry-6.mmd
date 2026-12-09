@@ -1,0 +1,7 @@
+flowchart TD
+    Start["Original index from"] --> Direction{"Destination is after origin?"}
+    Direction -->|"Yes"| Forward["Indices from plus one through to"]
+    Direction -->|"No"| Backward["Indices to through from minus one"]
+    Forward --> Up["Return negative step"]
+    Backward --> Down["Return positive step"]
+    Direction -->|"No affected range"| None["Return zero"]

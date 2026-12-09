@@ -104,7 +104,7 @@ class AuditEventWriterTest {
     void write_severalEntries_readsTheActorsNameOnce() {
         AuditEvent first = AuditEvent.builder().id("event-1").build();
         AuditEvent second = AuditEvent.builder().id("event-2").build();
-        when(auditEventMapper.toEvent(any(), any(), any(), any(), any(), any())).thenReturn(first, second);
+        when(auditEventMapper.toEvent(any(), any(), any(), any(), any(), any(), any())).thenReturn(first, second);
         when(userRepository.findById("staff-1")).thenReturn(Optional.of(user("John", null)));
 
         writer.write(List.of(entry(AuditAction.TICKET_ARCHIVE), entry(AuditAction.TICKET_ARCHIVE)),
@@ -118,7 +118,7 @@ class AuditEventWriterTest {
     void write_insertFails_logsEveryEventAsJsonAndReturnsFalse() {
         AuditEvent first = AuditEvent.builder().id("event-1").action("ticket.archive").build();
         AuditEvent second = AuditEvent.builder().id("event-2").build();
-        when(auditEventMapper.toEvent(any(), any(), any(), any(), any(), any())).thenReturn(first, second);
+        when(auditEventMapper.toEvent(any(), any(), any(), any(), any(), any(), any())).thenReturn(first, second);
         when(auditEventRepository.insert(List.of(first, second)))
                 .thenThrow(new DataAccessResourceFailureException("mongo down"));
 
@@ -262,7 +262,7 @@ class AuditEventWriterTest {
                 .build()), JOB_CONTEXT, true);
 
         assertThat(mappedEntry().getTargetName()).isEqualTo("Printer offline");
-        verifyNoInteractions(targetRepository);
+        verify(targetRepository, never()).load(List.of(TICKET_TARGET), "ticket-1");
     }
 
     @Test
@@ -273,7 +273,7 @@ class AuditEventWriterTest {
         Machine device = new Machine();
         device.setOrganizationId("org-9");
         when(targetRepository.load(List.of(deviceTarget), MACHINE_ID))
-                .thenReturn(Optional.of(new LoadedTarget(deviceTarget, device)));
+                .thenReturn(Optional.of(new LoadedTarget(deviceTarget, device, null)));
 
         writer(targetsOf(deviceTarget)).write(List.of(entry(AuditAction.SCRIPT_RUN).toBuilder()
                 .targetId("script-1")
@@ -292,7 +292,7 @@ class AuditEventWriterTest {
         device.setOrganizationId("org-9");
         when(targetRepository.load(List.of(TICKET_TARGET), "ticket-1")).thenReturn(ticketWithoutCustomer);
         when(targetRepository.load(List.of(DEVICE_TARGET), "device-7"))
-                .thenReturn(Optional.of(new LoadedTarget(DEVICE_TARGET, device)));
+                .thenReturn(Optional.of(new LoadedTarget(DEVICE_TARGET, device, null)));
 
         writer(new AuditTargetRegistry(List.of(() -> List.of(TICKET_TARGET, DEVICE_TARGET))))
                 .write(List.of(ticketArchive()), JOB_CONTEXT, true);
@@ -303,26 +303,32 @@ class AuditEventWriterTest {
     }
 
     @Test
-    void write_deviceWithItsCustomerGiven_readsNoDevice() {
+    void write_deviceWithItsCustomerGiven_keepsTheGivenCustomer() {
         mapsToAnEvent();
+        Machine device = machine();
+        device.setOrganizationId("org-9");
+        when(targetRepository.load(List.of(DEVICE_TARGET), MACHINE_ID))
+                .thenReturn(Optional.of(new LoadedTarget(DEVICE_TARGET, device, null)));
 
         writer(targetsOf(DEVICE_TARGET)).write(
                 List.of(scriptRunOnTheDevice().toBuilder().organizationId("org-1").build()), JOB_CONTEXT, false);
 
         assertThat(mappedEntry().getOrganizationId()).isEqualTo("org-1");
-        verifyNoInteractions(targetRepository);
     }
 
     @Test
-    void write_deviceIsTheTarget_readsNoDeviceForItsCustomer() {
-        mapsToAnEvent();
+    void write_deviceIsTheTarget_readsTheDeviceOnceForItsName() {
+        AuditEvent event = mapsToAnEvent();
+        when(targetRepository.load(List.of(DEVICE_TARGET), MACHINE_ID))
+                .thenReturn(Optional.of(new LoadedTarget(DEVICE_TARGET, machine(), null)));
 
         writer(targetsOf(DEVICE_TARGET)).write(List.of(entry(AuditAction.DEVICE_REGISTER).toBuilder()
                 .targetId(MACHINE_ID)
                 .deviceId(MACHINE_ID)
                 .build()), JOB_CONTEXT, false);
 
-        verifyNoInteractions(targetRepository);
+        assertThat(event.getDeviceName()).isEqualTo("LAPTOP-7F3A");
+        verify(targetRepository).load(List.of(DEVICE_TARGET), MACHINE_ID);
     }
 
     @Test
@@ -382,7 +388,7 @@ class AuditEventWriterTest {
         config.setProvider("google");
         when(tenantResolver.isolatedTenantId()).thenReturn(SERVED_TENANT_ID);
         when(targetRepository.load(List.of(ssoTarget), SERVED_TENANT_ID))
-                .thenReturn(Optional.of(new LoadedTarget(ssoTarget, config)));
+                .thenReturn(Optional.of(new LoadedTarget(ssoTarget, config, null)));
 
         writer(targetsOf(ssoTarget)).write(List.of(entry(AuditAction.SSO_CONFIG_TOGGLE)), JOB_CONTEXT, true);
 
@@ -397,7 +403,7 @@ class AuditEventWriterTest {
         Invitation invitation = new Invitation();
         invitation.setEmail("new@acme.com");
         when(targetRepository.load(List.of(invitations), "abc"))
-                .thenReturn(Optional.of(new LoadedTarget(invitations, invitation)));
+                .thenReturn(Optional.of(new LoadedTarget(invitations, invitation, null)));
 
         writer(targetsOf(invitations)).write(
                 List.of(entry(AuditAction.INVITATION_REVOKE).toBuilder().targetId("abc").build()), JOB_CONTEXT, true);
@@ -582,12 +588,12 @@ class AuditEventWriterTest {
     }
 
     private AuditEvent mapsTo(AuditEvent event) {
-        when(auditEventMapper.toEvent(any(), any(), any(), any(), any(), any())).thenReturn(event);
+        when(auditEventMapper.toEvent(any(), any(), any(), any(), any(), any(), any())).thenReturn(event);
         return event;
     }
 
     private AuditEntry mappedEntry() {
-        verify(auditEventMapper).toEvent(entryCaptor.capture(), any(), any(), any(), any(), any());
+        verify(auditEventMapper).toEvent(entryCaptor.capture(), any(), any(), any(), any(), any(), any());
         return entryCaptor.getValue();
     }
 
@@ -628,7 +634,7 @@ class AuditEventWriterTest {
         ticket.setTitle("Printer offline");
         ticket.setOrganizationId("org-7");
         ticket.setDeviceId("device-7");
-        return Optional.of(new LoadedTarget(TICKET_TARGET, ticket));
+        return Optional.of(new LoadedTarget(TICKET_TARGET, ticket, null));
     }
 
     private static User user(String firstName, String lastName) {

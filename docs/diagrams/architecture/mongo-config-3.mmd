@@ -1,0 +1,11 @@
+flowchart LR
+    Request["Service Operation"] --> Repository["Spring Data Repository"]
+    Repository --> Operations{{"Tenant Isolation?"}}
+    Operations -->|"No"| Standard["Standard Mongo Operations"]
+    Operations -->|"Yes"| Isolated["Tenant Aware Mongo Operations"]
+    Standard --> Converter["Mapping Mongo Converter"]
+    Isolated --> TenantFilter["Tenant Context And Query Isolation"]
+    TenantFilter --> Converter
+    Converter --> DateRules["UTC Dates And Decimal128"]
+    Converter --> Mongo[("MongoDB")]
+    DateRules --> Mongo

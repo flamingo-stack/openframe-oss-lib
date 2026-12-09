@@ -1,0 +1,14 @@
+flowchart LR
+    Consumer["Consumer state and onReorder"] --> List["SortableList"]
+    List --> Context["SortableList context"]
+    Context --> Item["Sortable items"]
+    Context --> Controls["Drag handles and move buttons"]
+    List --> Geometry["Slot geometry"]
+    List --> Dnd["Pragmatic drag and drop"]
+    List --> Scroll["Ancestor auto-scroll"]
+    List --> Animation["FLIP drop animation"]
+    List --> Live["Polite live region"]
+    Controls -->|"reorder(from, to)"| Context
+    Dnd -->|"pointer position"| Geometry
+    Geometry -->|"slot and transforms"| List
+    List -->|"single committed callback"| Consumer

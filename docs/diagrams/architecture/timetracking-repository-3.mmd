@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Client as "Time Tracking Caller"
+    participant Repo as "Time Entry Repository"
+    participant Mongo as "MongoDB"
+
+    Client->>Repo: Request page with filter and cursor
+    Repo->>Repo: Validate sort field and cursor
+    Repo->>Repo: Build keyset comparison predicate
+    Repo->>Mongo: Execute tenant-aware query or aggregation
+    Mongo-->>Repo: Ordered page of time entries
+    Repo->>Repo: Build next keyset cursor
+    Repo-->>Client: Entries and cursor position

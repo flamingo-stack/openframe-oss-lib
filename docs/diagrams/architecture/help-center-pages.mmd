@@ -1,0 +1,13 @@
+flowchart TD
+    Host["Host application"] --> Pages["Help Center Pages"]
+    Pages --> Chrome["PageShell and PageLayout"]
+    Pages --> Dev["DevSectionPage"]
+    Pages --> Direct["Direct page orchestration"]
+    Dev --> Delivery["DeliveryLists"]
+    Dev --> Guides["OnboardingGuidesCatalogView"]
+    Dev --> Releases["ProductReleasesView"]
+    Dev --> Roadmap["RoadmapView"]
+    Direct --> Downloads["Downloads sections and cards"]
+    Direct --> Trust["Trust Center sections and controls"]
+    Pages --> Hooks["Data hooks and SSR hydration"]
+    Hooks --> APIs["Host API or content proxy"]

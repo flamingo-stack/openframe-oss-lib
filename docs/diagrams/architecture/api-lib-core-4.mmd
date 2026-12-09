@@ -1,0 +1,11 @@
+flowchart TD
+    Input["Create ticket input"] --> Principal["Inspect authenticated principal"]
+    Principal --> Agent{{"Agent principal?"}}
+    Agent -->|"yes"| Device["Load principal device and organization"]
+    Agent -->|"no"| Admin["Validate admin references"]
+    Device --> Status["Apply initial lifecycle status"]
+    Admin --> Status
+    Status --> Rank["Compute top status-column rank"]
+    Rank --> Save["Save ticket"]
+    Save --> Assign["Create tags and assignments"]
+    Save --> Notify["Invoke TicketEventListener extension points"]

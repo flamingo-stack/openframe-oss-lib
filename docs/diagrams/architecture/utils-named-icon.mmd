@@ -1,0 +1,11 @@
+flowchart LR
+    Caller["Server Image Renderer or MCP Producer"] --> NamedIcon["Utils Named Icon"]
+    NamedIcon --> RefResolver["iconRefFor"]
+    NamedIcon --> EntityValue["EntityIconValue"]
+    RefResolver --> Generated["Generated Icon Loaders"]
+    RefResolver --> Lucide["Lucide Dynamic Icon Imports"]
+    NamedIcon --> ImageMetadata["StandardIcon Records"]
+    Generated --> Loaded["LoadedNamedIcon"]
+    Lucide --> Loaded
+    ImageMetadata --> Mcp["MCP Icon Consumers"]
+    Loaded --> Renderer["Server-Side Image Renderer"]

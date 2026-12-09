@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Caller as "Ticket Write Caller"
+    participant Repo as "Ticket Repository"
+    participant Mongo as "MongoDB"
+    participant Outbox as "Outbox Publisher"
+    participant Projection as "Time-Entry Projection"
+    participant View as "Time-Entry Ticket View"
+
+    Caller->>Repo: Update ticket title
+    Repo->>Mongo: Find and modify title and updatedAt
+    Mongo-->>Repo: Return changed ticket
+    Repo->>Outbox: Publish tickets aggregate event
+    Outbox->>Projection: Deliver ticket ID and title event
+    Projection->>View: Reconcile ticket fields

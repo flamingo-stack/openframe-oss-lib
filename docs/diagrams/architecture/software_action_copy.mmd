@@ -1,0 +1,10 @@
+flowchart TD
+    SoftwareFeature["Software Feature"] --> ActionForm["Software Action Form"]
+    SoftwareFeature --> ScheduleFields["Software Scheduling"]
+    SoftwareFeature --> PackageRows["Software Package Rows"]
+    SoftwareFeature --> UpdateSettings["Software Update Settings"]
+    ActionForm --> CopyCatalog["Software Action Copy"]
+    ScheduleFields --> CopyCatalog
+    CopyCatalog --> InstallCopy["Install Copy"]
+    CopyCatalog --> UpdateCopy["Update Copy"]
+    CopyCatalog --> ActionLookup["Action Lookup"]

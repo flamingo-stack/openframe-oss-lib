@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { fn } from 'storybook/test';
 import { FiltersDropdown, type FilterSection } from '../components/features/filters-dropdown';
 import { Button } from '../components/ui/button';
+import { BRAND_NAME } from '../utils/platform-identity';
 
 const meta = {
   title: 'Features/FiltersDropdown',
@@ -126,7 +127,7 @@ export const WithSeparator: Story = {
           { id: 'openframe', label: 'OpenFrame', value: 'openframe' },
           { id: 'openmsp', label: 'OpenMSP', value: 'openmsp' },
           { id: 'sep', label: '', value: '', type: 'separator' },
-          { id: 'flamingo', label: 'Flamingo', value: 'flamingo' },
+          { id: 'flamingo', label: BRAND_NAME, value: 'flamingo' },
         ],
         allowSelectAll: true,
       },

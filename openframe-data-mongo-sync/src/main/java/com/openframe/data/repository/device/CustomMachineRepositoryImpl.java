@@ -71,6 +71,8 @@ public class CustomMachineRepositoryImpl implements CustomMachineRepository {
     private static final String WIPE_REQUEST_ID_FIELD = "wipe.requestId";
     private static final String WIPE_STATE_FIELD = "wipe.state";
     private static final String WIPE_REQUESTED_AT_FIELD = "wipe.requestedAt";
+    private static final String WIPE_WIPED_AT_FIELD = "wipe.wipedAt";
+    private static final String WIPE_ERROR_FIELD = "wipe.error";
     private static final String VERSION_FIELD = "version";
     private static final String STATUS_FIELD = "status";
     private static final String TELEMETRY_STATUS_FIELD = "telemetryStatus";
@@ -107,7 +109,7 @@ public class CustomMachineRepositoryImpl implements CustomMachineRepository {
     );
     private static final String DEFAULT_SORT_FIELD = "_id";
     // The order a DESC status sort returns (the frontends send DESC meaning "online first"); ASC is its exact reverse.
-    static final List<String> STATUS_DESC_ORDER = List.of("MANAGED", "ONLINE", "OFFLINE", "PENDING", "PENDING_DELETION");
+    static final List<String> STATUS_DESC_ORDER = List.of("MANAGED", "ONLINE", "OFFLINE", "PENDING", "WIPED", "PENDING_DELETION");
     private static final String STATUS_RANK_FIELD = "_statusRank";
     private static final int UNKNOWN_STATUS_RANK = 0;
     // "connectivity" sorts on telemetryStatus; DESC means online first, like the status sort.
@@ -126,8 +128,6 @@ public class CustomMachineRepositoryImpl implements CustomMachineRepository {
     private static final String NOT_OUTDATED_FACET_VALUE = "false";
 
     private static final String TENANT_ID_FIELD = "tenantId";
-    private static final List<DeviceStatus> RETIRED_STATUSES =
-            List.of(DeviceStatus.PENDING_DELETION, DeviceStatus.DELETED, DeviceStatus.ARCHIVED);
 
     private final MongoTemplate mongoTemplate;
     private final ClientVersionThreshold clientVersionThreshold;
@@ -598,6 +598,16 @@ public class CustomMachineRepositoryImpl implements CustomMachineRepository {
     }
 
     @Override
+    public List<String> findMachineIdsByName(String tenantId, String name) {
+        Criteria named = namePatternCriteria(Pattern.quote(name));
+        Query query = withTenant(tenantId, new Query(named));
+        query.fields().include(MACHINE_ID_FIELD);
+        return mongoTemplate.find(query, Machine.class).stream()
+                .map(Machine::getMachineId)
+                .toList();
+    }
+
+    @Override
     public List<Machine> findMachinesWithCursor(String tenantId, MachineQueryFilter filter, String search,
                                                 CursorPosition position, boolean backward, int limit,
                                                 String sortField, String sortDirection) {
@@ -989,6 +999,45 @@ public class CustomMachineRepositoryImpl implements CustomMachineRepository {
         mongoTemplate.updateFirst(query, update, Machine.class);
     }
 
+    @Override
+    public Optional<Machine> completeWipe(String tenantId, String machineId, Instant wipedAt, Instant requestedUntil) {
+        Criteria unfinished = wipeRequestedUntil(requestedUntil)
+                .and(WIPE_STATE_FIELD).in(DeviceWipeState.WIPE_PENDING, DeviceWipeState.FAILED);
+        Criteria alreadyCompleted = Criteria.where(WIPE_STATE_FIELD).is(DeviceWipeState.WIPED)
+                .and(WIPE_WIPED_AT_FIELD).is(wipedAt);
+        Criteria completable = new Criteria().orOperator(unfinished, alreadyCompleted);
+        Update update = new Update()
+                .set(WIPE_STATE_FIELD, DeviceWipeState.WIPED)
+                .set(WIPE_WIPED_AT_FIELD, wipedAt)
+                .unset(WIPE_ERROR_FIELD);
+        return finishWipe(tenantId, machineId, completable, update);
+    }
+
+    @Override
+    public Optional<Machine> failWipe(String tenantId, String machineId, String error, Instant requestedUntil) {
+        Criteria pending = wipeRequestedUntil(requestedUntil)
+                .and(WIPE_STATE_FIELD).is(DeviceWipeState.WIPE_PENDING);
+        Update update = new Update()
+                .set(WIPE_STATE_FIELD, DeviceWipeState.FAILED)
+                .set(WIPE_ERROR_FIELD, error);
+        return finishWipe(tenantId, machineId, pending, update);
+    }
+
+    private static Criteria wipeRequestedUntil(Instant requestedUntil) {
+        return Criteria.where(WIPE_REQUESTED_AT_FIELD).lte(requestedUntil);
+    }
+
+    private Optional<Machine> finishWipe(String tenantId, String machineId, Criteria wipe, Update update) {
+        Criteria machine = Criteria.where(TENANT_ID_FIELD).is(tenantId).and(MACHINE_ID_FIELD).is(machineId);
+        Criteria machineWithWipe = new Criteria().andOperator(machine, wipe);
+        Query query = new Query(machineWithWipe);
+        Instant now = Instant.now();
+        update.set(UPDATED_AT_FIELD, now);
+        FindAndModifyOptions returnNew = FindAndModifyOptions.options().returnNew(true);
+        Machine finished = mongoTemplate.findAndModify(query, update, returnNew, Machine.class);
+        return Optional.ofNullable(finished);
+    }
+
     // No index serves "any fact blank": the filter runs server side over the tenant's machines, once per backfill run
     @Override
     public List<Machine> findDueForFleetHostFacts(String tenantId, Instant checkedBefore, int limit) {
@@ -1003,7 +1052,7 @@ public class CustomMachineRepositoryImpl implements CustomMachineRepository {
                 Criteria.where(HOST_FACTS_CHECKED_AT_FIELD).lt(checkedBefore));
         Query query = new Query(new Criteria().andOperator(
                 Criteria.where(TENANT_ID_FIELD).is(tenantId),
-                Criteria.where(STATUS_FIELD).nin(RETIRED_STATUSES),
+                Criteria.where(STATUS_FIELD).nin(DeviceStatus.FROZEN),
                 missingAnyFact,
                 due))
                 .with(Sort.by(Sort.Direction.ASC, HOST_FACTS_CHECKED_AT_FIELD, MACHINE_ID_FIELD))

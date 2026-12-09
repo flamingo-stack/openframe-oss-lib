@@ -5,6 +5,7 @@ import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.LastOsInstall;
 import com.openframe.data.document.rmm.osupdate.OsPatchState;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
+import com.openframe.data.document.rmm.osupdate.OsProductType;
 import com.openframe.data.document.rmm.osupdate.OsRebootPending;
 import com.openframe.data.document.rmm.osupdate.OsUpdateAuthorization;
 import com.openframe.data.document.rmm.osupdate.OsUpdateListConfidence;
@@ -32,6 +33,7 @@ class DeviceOsStateParserTest {
 
     private static final String TENANT_ID = "tenant-1";
     private static final String MACHINE_ID = "machine-1";
+    private static final String ORGANIZATION_ID = "org-1";
     private static final Instant RECEIVED_AT = Instant.parse("2026-11-20T09:14:03.120Z");
     private static final Instant REPORTED_AT = Instant.parse("2026-11-20T09:14:02.481293Z");
     private static final Instant LAST_SCAN_AT = Instant.parse("2026-11-20T08:44:00Z");
@@ -69,6 +71,7 @@ class DeviceOsStateParserTest {
         message.setOsVersion("11 24H2");
         message.setOsBuild("26100.4061");
         message.setOsProductName("Windows 11 Pro");
+        message.setOsProductType("WORKSTATION");
         message.setScanState("FRESH");
         message.setLastScanAt(LAST_SCAN_AT);
         message.setPatchState("UPDATES_AVAILABLE");
@@ -80,10 +83,12 @@ class DeviceOsStateParserTest {
         DeviceOsState expected = DeviceOsState.builder()
                 .tenantId(TENANT_ID)
                 .machineId(MACHINE_ID)
+                .organizationId(ORGANIZATION_ID)
                 .platform(OsPlatform.WINDOWS)
                 .osVersion("11 24H2")
                 .osBuild("26100.4061")
                 .osProductName("Windows 11 Pro")
+                .osProductType(OsProductType.WORKSTATION)
                 .scanState(OsUpdateScanState.FRESH)
                 .lastScanAt(LAST_SCAN_AT)
                 .pendingUpdatesConfidence(OsUpdateListConfidence.CONFIRMED)
@@ -117,6 +122,7 @@ class DeviceOsStateParserTest {
         DeviceOsState expected = DeviceOsState.builder()
                 .tenantId(TENANT_ID)
                 .machineId(MACHINE_ID)
+                .organizationId(ORGANIZATION_ID)
                 .platform(OsPlatform.MACOS)
                 .receivedAt(RECEIVED_AT)
                 .build();
@@ -140,6 +146,7 @@ class DeviceOsStateParserTest {
         message.setPatchState("HALF_PATCHED");
         message.setRebootPending("MAYBE");
         message.setOsUpdateAuthorization("PENDING_APPROVAL");
+        message.setOsProductType("DOMAIN_CONTROLLER");
         message.setManageability(manageability);
         message.setUpdates(updates);
         message.setOsVersion("26.1");
@@ -151,8 +158,8 @@ class DeviceOsStateParserTest {
         assertThat(state)
                 .extracting(DeviceOsState::getScanState, DeviceOsState::getPatchState, DeviceOsState::getRebootPending,
                         DeviceOsState::getOsUpdateAuthorization, DeviceOsState::getPendingUpdatesConfidence,
-                        DeviceOsState::getOsVersion)
-                .containsExactly(null, null, null, null, null, "26.1");
+                        DeviceOsState::getOsProductType, DeviceOsState::getOsVersion)
+                .containsExactly(null, null, null, null, null, null, "26.1");
         assertThat(state.getManageability())
                 .extracting(OsUpdateManageability::getState, OsUpdateManageability::getReasons)
                 .containsExactly(null, List.of("WSUS", "REASON_FROM_A_NEWER_AGENT"));
@@ -177,6 +184,22 @@ class DeviceOsStateParserTest {
 
         // verifications
         assertThat(state.getPendingUpdatesConfidence()).isEqualTo(expected);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "WORKSTATION, WORKSTATION",
+            "SERVER,      SERVER"
+    })
+    void parse_productType_storedAsTheDeviceSaidIt(String reported, OsProductType expected) {
+        // setup
+        message.setOsProductType(reported);
+
+        // execution
+        DeviceOsState state = parser.parse(windowsDevice, message);
+
+        // verifications
+        assertThat(state.getOsProductType()).isEqualTo(expected);
     }
 
     @Test
@@ -227,6 +250,7 @@ class DeviceOsStateParserTest {
         return ReportingDevice.builder()
                 .tenantId(TENANT_ID)
                 .machineId(MACHINE_ID)
+                .organizationId(ORGANIZATION_ID)
                 .platform(platform)
                 .receivedAt(RECEIVED_AT)
                 .build();

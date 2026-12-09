@@ -1,0 +1,14 @@
+flowchart TD
+    Application["Application Service Method"] --> Annotation["@Audited Metadata"]
+    Annotation --> Proxy["Spring AOP Proxy"]
+    Proxy --> Aspect["AuditAspect"]
+    Aspect --> Expressions["AuditExpressions"]
+    Aspect --> Call["AuditCall"]
+    Call --> Runner["AuditedMethodRunner"]
+    Runner --> Target["Target Method Execution"]
+    Runner --> AuditStore["Audit Recording Pipeline"]
+    Startup["Spring Startup"] --> Checker["AuditedMethodsCheck"]
+    Checker --> BeanFactory["ConfigurableListableBeanFactory"]
+    Checker --> StartupDecision{{"Valid Audit Configuration?"}}
+    StartupDecision -->|"Yes"| Ready["Application Ready"]
+    StartupDecision -->|"No"| Failure["Startup Fails"]

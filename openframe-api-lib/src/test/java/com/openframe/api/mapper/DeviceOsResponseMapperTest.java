@@ -3,6 +3,7 @@ package com.openframe.api.mapper;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsPendingUpdateResponse;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsStateResponse;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateHistoryEntryResponse;
+import com.openframe.api.service.rmm.osupdate.release.WindowsRelease;
 import com.openframe.data.document.rmm.osupdate.DeviceOsPendingUpdate;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.DeviceOsUpdateHistoryEntry;
@@ -10,6 +11,7 @@ import com.openframe.data.document.rmm.osupdate.LastOsInstall;
 import com.openframe.data.document.rmm.osupdate.MacosUpdatePresence;
 import com.openframe.data.document.rmm.osupdate.OsPatchState;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
+import com.openframe.data.document.rmm.osupdate.OsProductType;
 import com.openframe.data.document.rmm.osupdate.OsRebootPending;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
 import com.openframe.data.document.rmm.osupdate.OsUpdateClassification;
@@ -27,6 +29,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -64,6 +67,7 @@ class DeviceOsResponseMapperTest {
                 .osVersion("11 24H2")
                 .osBuild("26100.4061")
                 .osProductName("Windows 11 Pro")
+                .osProductType(OsProductType.WORKSTATION)
                 .scanState(OsUpdateScanState.FRESH)
                 .lastScanAt(LAST_SCAN_AT)
                 .pendingUpdatesConfidence(OsUpdateListConfidence.RETAINED)
@@ -81,6 +85,7 @@ class DeviceOsResponseMapperTest {
                 .osVersion("11 24H2")
                 .osBuild("26100.4061")
                 .osProductName("Windows 11 Pro")
+                .osProductType(OsProductType.WORKSTATION)
                 .scanState(OsUpdateScanState.FRESH)
                 .lastScanAt(LAST_SCAN_AT)
                 .pendingUpdatesConfidence(OsUpdateListConfidence.RETAINED)
@@ -237,5 +242,49 @@ class DeviceOsResponseMapperTest {
 
         // verifications
         assertThat(response).isEqualTo(expected);
+    }
+
+    @Test
+    void toEndOfSupportAtAndSupportEnded_dayAfterTheEndOfSupport_thatDateAndEnded() {
+        // setup
+        WindowsRelease windowsRelease = WindowsRelease.builder()
+                .cycle("11-24h2-w").endOfSupportAt(LocalDate.parse("2026-10-13")).build();
+        LocalDate dayAfter = LocalDate.parse("2026-10-14");
+
+        // execution
+        LocalDate endOfSupportAt = mapper.toEndOfSupportAt(windowsRelease);
+        Boolean supportEnded = mapper.toSupportEnded(windowsRelease, dayAfter);
+
+        // verifications
+        assertThat(endOfSupportAt).isEqualTo(LocalDate.parse("2026-10-13"));
+        assertThat(supportEnded).isTrue();
+    }
+
+    @Test
+    void toSupportEnded_lastDayOfSupport_notEnded() {
+        // setup
+        WindowsRelease windowsRelease = WindowsRelease.builder()
+                .cycle("11-24h2-w").endOfSupportAt(LocalDate.parse("2026-10-13")).build();
+        LocalDate lastDay = LocalDate.parse("2026-10-13");
+
+        // execution
+        Boolean supportEnded = mapper.toSupportEnded(windowsRelease, lastDay);
+
+        // verifications
+        assertThat(supportEnded).isFalse();
+    }
+
+    @Test
+    void toEndOfSupportAtAndSupportEnded_noRelease_bothNull() {
+        // setup
+        LocalDate today = LocalDate.parse("2026-12-04");
+
+        // execution
+        LocalDate endOfSupportAt = mapper.toEndOfSupportAt(null);
+        Boolean supportEnded = mapper.toSupportEnded(null, today);
+
+        // verifications
+        assertThat(endOfSupportAt).isNull();
+        assertThat(supportEnded).isNull();
     }
 }

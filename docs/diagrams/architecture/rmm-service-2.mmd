@@ -1,0 +1,14 @@
+flowchart TD
+    Event["Wipe Result Event"] --> Kind{{"Wipe Completed?"}}
+    Kind -->|"Yes"| Complete["Call completeWipe"]
+    Kind -->|"No"| Failed["Call failWipe"]
+    Complete --> WindowA["Use wipedAt Plus Five Seconds"]
+    Failed --> WindowB["Use failedAt Plus Five Seconds"]
+    WindowA --> AppliedA{{"Transition Applied?"}}
+    WindowB --> AppliedB{{"Transition Applied?"}}
+    AppliedA -->|"Yes"| Cleanup["Run Wiped-Machine Cleanup"]
+    AppliedA -->|"No"| ReturnFalseA["Return false"]
+    AppliedB -->|"Yes"| LogFailure["Log Recorded Failure"]
+    AppliedB -->|"No"| ReturnFalseB["Return false"]
+    Cleanup --> ReturnTrueA["Return true"]
+    LogFailure --> ReturnTrueB["Return true"]

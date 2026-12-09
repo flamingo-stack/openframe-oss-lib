@@ -1,0 +1,14 @@
+flowchart TD
+    Host["Host Surface"] --> Contracts["Data and Props Contracts"]
+    Contracts --> Card["Comment Card"]
+    Contracts --> Composer["Comment Composer"]
+    Contracts --> Thread["Comment Thread"]
+    Contracts --> Contact["Contact Form"]
+    Contracts --> Empty["Empty State and FAQ"]
+    Thread --> Card
+    Thread --> Composer
+    Contact --> Schema["Contact Schema and Form Hooks"]
+    Card --> Loading["Loading Scope and Skeletons"]
+    Thread --> Loading
+    Contact --> Submission["Built-In or Custom Submission"]
+    Empty --> Navigation["Router or Link CTA"]

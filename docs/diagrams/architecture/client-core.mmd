@@ -1,0 +1,13 @@
+flowchart LR
+    Agent["OpenFrame Agent"] -->|"HTTP registration and token requests"| Http["Client Core HTTP Controllers"]
+    Agent -->|"NATS machine events"| Nats["NATS and JetStream Listeners"]
+    Nats --> Services["Client Core Services"]
+    Kafka["Tenant Kafka"] -->|"Delivery hand-off"| Dispatch["Delivery Dispatch Listener"]
+    Dispatch --> Services
+    Services --> Mongo["MongoDB Data Services"]
+    Services -->|"NATS commands and delivery results"| Agent
+    GraphQL["GraphQL Client"] --> Flags["Feature Flags Data Fetcher"]
+    Flags --> Services
+    Schedulers["Scheduled RMM Jobs"] --> Services
+    Schedulers --> Redis["Redis ShedLock"]
+    Services --> Events["Kafka Event Logs"]

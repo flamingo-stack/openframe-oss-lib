@@ -40,20 +40,24 @@ function gridRows(container: HTMLElement): string[] {
   return gridBodyMarkup(container).split('group/gridrow').slice(1);
 }
 
-/**
- * A cell of a subject and its detail (`GridTextWithDetailCell`), as markup: the subject's text takes its own width and
- * the detail right after it takes what the column leaves (`flex-1`), so the detail is the part a narrow column cuts.
- */
-function subjectThenDetail(subject: string, detail: string): RegExp {
-  return new RegExp(
-    `<span class="(?![^"]*flex-1)[^"]*"><span[^>]*>${subject}</span></span>` +
-      `<span class="[^"]*flex-1[^"]*"><span[^>]*>${detail}</span>`,
-  );
+/** One column's cell of a row (from `gridRows`), as markup: from its `data-grid-col` to the next cell's. */
+function gridCell(row: string, columnId: string): string {
+  const start = row.indexOf(`data-grid-col="${columnId}"`);
+  const end = row.indexOf('data-grid-col=', start + 1);
+  return start < 0 ? '' : row.slice(start, end < 0 ? undefined : end);
 }
 
-/** The same cell with no detail: the subject closes its line. */
+/**
+ * A cell of a subject and its detail (`DataTable.Cell` with `secondary`), as markup: the subject closes the cell's
+ * first line and the detail is the second line under it.
+ */
+function subjectThenDetail(subject: string, detail: string): RegExp {
+  return new RegExp(`>${subject}</span></span></div><span data-part="secondary"[^>]*>[\\s\\S]*?>${detail}</span>`);
+}
+
+/** The same cell with no detail: the subject closes its line and the cell. */
 function subjectAlone(subject: string): RegExp {
-  return new RegExp(`<span[^>]*>${subject}</span></span></div>`);
+  return new RegExp(`>${subject}</span></span></div></div>`);
 }
 
 /** The grid header's data columns, in drawn order. An action column has no header cell of this kind. */
@@ -153,15 +157,13 @@ describe('the Scripts tables, grid layout', () => {
   });
 
   describe('ScriptsTable', () => {
-    it('puts the description beside the name, not under it', () => {
+    it('puts the description under the name', () => {
       const { container } = render(<ScriptsTable {...SCRIPTS_TABLE.loaded} layout="grid" />);
-      // The name keeps its width; the description after it is the part a narrow column cuts.
+      // The description is the cell's second line.
       const [first, second] = gridRows(container);
       expect(first).toMatch(subjectThenDetail('Restart print spooler', 'Stops and starts the spooler service'));
       // A script with no description is its name alone.
       expect(second).toMatch(subjectAlone('Clear temp files'));
-      // No cell of the grid stacks two lines.
-      expect(gridBodyMarkup(container)).not.toContain('flex-col');
     });
 
     it('draws the author with an avatar on the name’s line, and nothing where nobody is recorded', () => {
@@ -209,20 +211,17 @@ describe('the Scripts tables, grid layout', () => {
   });
 
   describe('ScriptSchedulesTable', () => {
-    it('puts the time beside the date, and what starts a schedule with no date in its place', () => {
+    it('puts the time under the date, and what starts a schedule with no date in its place', () => {
       const { container } = render(<ScriptSchedulesTable {...SCRIPT_SCHEDULES_TABLE.loaded} layout="grid" />);
       const [first, second] = gridRows(container);
-      // The date keeps its width; the time after it is the part a narrow column cuts.
+      // The time is the date's second line.
       expect(first).toMatch(subjectThenDetail('12 Nov 2026', '02:00'));
       expect(second).toContain('Device Online');
-      expect(gridBodyMarkup(container)).not.toContain('flex-col');
     });
 
-    it('keeps the date whole beside a time that carries a note', () => {
-      // `DataTable.Cell` would cut the date first here: a secondary text this long makes its main text give way.
+    it('puts a time that carries a note under the date', () => {
       const { container } = render(<ScheduleDateTimeGridCell date="04/09/2026" time="18:00 · device local time" />);
       expect(container.innerHTML).toMatch(subjectThenDetail('04/09/2026', '18:00 · device local time'));
-      expect(container.innerHTML).not.toContain('min-w-[9ch]');
     });
 
     it('draws the repeat and the device count as one line each, and no repeat where there is none', () => {
@@ -253,9 +252,9 @@ describe('the Scripts tables, grid layout', () => {
   });
 
   describe('ScriptExecutionsTable', () => {
-    it('puts the id beside the time and the customer beside the device', () => {
+    it('puts the id under the time and the customer under the device', () => {
       const { container } = render(<ScriptExecutionsTable {...SCRIPT_EXECUTIONS_TABLE.loaded} layout="grid" />);
-      // The time and the device keep their width; the id and the customer are the parts a narrow column cuts.
+      // The id and the customer are second lines.
       const [first, second] = gridRows(container);
       expect(first).toMatch(subjectThenDetail('11 Nov 2026, 10:15', 'EX-1001'));
       expect(first).toMatch(subjectThenDetail('reception-01', 'Acme Logistics'));
@@ -270,6 +269,18 @@ describe('the Scripts tables, grid layout', () => {
       const [first, second] = gridRows(container);
       expect(first).toMatch(/data-part="tag"[\s\S]*Success/i);
       expect(second).toMatch(/data-part="tag"[\s\S]*Failed/i);
+    });
+
+    it('draws a failed run’s reason beside its tag, as a value, and nothing beside a run that has none', () => {
+      const { container } = render(<ScriptExecutionsTable {...SCRIPT_EXECUTIONS_TABLE.loaded} layout="grid" />);
+      const [succeeded, failed] = gridRows(container).map(row => gridCell(row, EXECUTION_COLUMNS.status.id));
+      // The tag keeps the status the filter offers; the reason follows it in the primary tone.
+      expect(failed).toMatch(
+        /data-part="tag"[\s\S]*>Failed<[\s\S]*data-part="reason"[\s\S]*text-ods-text-primary[^>]*>Not delivered</,
+      );
+      expect(failed).not.toContain('text-ods-text-secondary');
+      expect(succeeded).toMatch(/data-part="tag"[\s\S]*Success/i);
+      expect(succeeded).not.toContain('data-part="reason"');
     });
 
     it('draws who it ran for on one line: the chip only for a run a person did not start', () => {

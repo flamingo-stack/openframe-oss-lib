@@ -1,0 +1,21 @@
+classDiagram
+    class AiProvider {
+        +string label
+        +string icon
+    }
+    class AI_PROVIDERS {
+        <<readonly record>>
+        +string providerKey
+        +AiProvider providerMetadata
+    }
+    class aiProvider {
+        <<function>>
+        +resolve(key, stated) AiProvider
+    }
+    class IconSet {
+        <<external renderer>>
+        +findIcon(name)
+    }
+    aiProvider ..> AI_PROVIDERS : "reads known metadata"
+    aiProvider ..> AiProvider : "returns"
+    IconSet ..> AiProvider : "uses icon name"

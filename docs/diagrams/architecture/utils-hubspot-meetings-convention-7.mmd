@@ -1,0 +1,15 @@
+flowchart TD
+    FetchLinks["Fetch Meeting Links"] --> EachLink["Process Each Link"]
+    EachLink --> Parse["Parse Editable Name"]
+    Parse --> ListingCheck["Check Audience Key"]
+    ListingCheck --> ListedDecision{{"Audience Key Exists?"}}
+    ListedDecision -->|"Yes"| AddDirectory["Add Display Metadata to Directory Group"]
+    ListedDecision -->|"No"| KeepDirect["Keep Available for Direct Deep-link"]
+    EachLink --> SlugNormalize["Normalize Link Slug"]
+    SlugNormalize --> SlugCheck["Validate Slug Shape"]
+    SlugCheck --> RouteDecision{{"Valid Path Input?"}}
+    RouteDecision -->|"Yes"| Resolve["Resolve Link by Normalized Slug"]
+    RouteDecision -->|"No"| RouteError["Reject Unsafe Path Input"]
+    AddDirectory --> Render["Render Booking Directory"]
+    Resolve --> Booking["Open Booking Experience"]
+    KeepDirect --> Booking

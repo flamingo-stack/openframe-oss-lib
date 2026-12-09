@@ -1,0 +1,10 @@
+flowchart LR
+    ChatTypesChat["Chat Types Chat"] --> ChatTypesMessage["Chat Types Message"]
+    ChatTypesChat --> ChatTypesAPI["Chat Types API"]
+    ChatTypesChat --> ChatTypesComponent["Chat Types Component"]
+    ChatTypesChat --> ChatTypesNetwork["Chat Types Network Processing Unified"]
+    ChatTypesChat --> ChatStream["Chat Stream Processing"]
+    ChatTypesMessage --> ChatComponents["Chat Core Components"]
+    ChatTypesAPI --> ChatEngine["Chat Engine And Transport"]
+    ChatTypesNetwork --> ChatEngine
+    ChatStream --> ChatEngine

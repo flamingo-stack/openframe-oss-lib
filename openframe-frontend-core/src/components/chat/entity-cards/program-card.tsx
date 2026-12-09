@@ -19,7 +19,7 @@
  * renders the SAME three zones as the other portrait entity cards
  * (CaseStudyCard et al.): wide media slot → fixed 72px title zone → fixed
  * 60px person/meta footer, p-6 / gap-6. The program's identity lives in the
- * Azeret Mono title and the date · duration meta line — not in a different
+ * Red Hat Display title and the date · duration meta line — not in a different
  * layout.
  *
  * The card writes NO click logic — callers wrap with their own anchor
@@ -578,7 +578,7 @@ function LoadedProgramCard<T extends BaseProgramItem>({
         placeholderUrl={placeholderUrl}
         imageAlt={item.title}
         title={item.title}
-        titleClassName="font-['Azeret_Mono'] font-semibold text-lg leading-6"
+        titleClassName="font-heading font-semibold text-lg leading-6"
         priority={priority}
         person={
           profile

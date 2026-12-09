@@ -1,0 +1,11 @@
+flowchart TD
+    Fetch["Fetch feature data"] --> Map["Map to table row view model"]
+    Map --> LoadingCheck{{"Data ready?"}}
+    LoadingCheck -->|"No"| Skeleton["Render loading rows"]
+    LoadingCheck -->|"Yes"| RowsCheck{{"Rows present?"}}
+    RowsCheck -->|"No"| Empty["Render empty message"]
+    RowsCheck -->|"Yes"| Render["Render table rows"]
+    Render --> Navigate["Navigate using href"]
+    Render --> Actions["Render host actions"]
+    Render --> Refresh["Host filters, pages, or refreshes"]
+    Refresh --> Fetch

@@ -1,0 +1,12 @@
+flowchart LR
+    Sources["API Responses, User Input, and Browser State"] --> Schemas["Schemas"]
+    Sources --> Types["Types"]
+    Sources --> Utils["Utilities"]
+    Schemas --> Contracts["Validated Contracts"]
+    Types --> Contracts
+    Utils --> Presentation["Frontend Presentation"]
+    Utils --> DataAccess["Data Access and Host Integrations"]
+    Contracts --> Components["Shared Components and Features"]
+    DataAccess --> Components
+    Presentation --> Hosts["OpenFrame Frontend Hosts"]
+    Components --> Hosts

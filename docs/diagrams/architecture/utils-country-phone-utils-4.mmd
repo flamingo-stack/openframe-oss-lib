@@ -1,0 +1,7 @@
+flowchart TD
+    Selector["Country Selector"] --> Load["getCountryPhoneData()"]
+    Load --> Priority["Render Priority Countries"]
+    Load --> Others["Render Alphabetical Other Countries"]
+    Priority --> Select["User Selects Country Code"]
+    Others --> Select
+    Select --> PhoneField["Use Country Code With Phone Utilities"]

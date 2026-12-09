@@ -1,0 +1,16 @@
+flowchart TD
+    Record["Content record"] --> Props["Map to portrait props"]
+    Props --> Media["Media zone"]
+    Props --> Type["Optional content-type chip"]
+    Props --> Title["Fixed title zone"]
+    Props --> Person["Optional person footer"]
+    Media --> Wide{{"Image ratio at least 1.3?"}}
+    Wide -->|"Yes"| CoverFill["Wide cover fill"]
+    Wide -->|"No"| Contained["Contained image on sampled edge color"]
+    Media --> Fallback["Fallback chain on image error"]
+    Type --> Title
+    Title --> Link["Whole card link"]
+    Person --> Link
+    CoverFill --> Link
+    Contained --> Link
+    Fallback --> Link

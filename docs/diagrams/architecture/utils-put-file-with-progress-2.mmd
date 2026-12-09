@@ -1,0 +1,19 @@
+flowchart TD
+    Start["Start Upload"] --> AlreadyAborted{{"Signal Already Aborted?"}}
+    AlreadyAborted -->|"Yes"| Cancelled["Reject: Upload cancelled"]
+    AlreadyAborted -->|"No"| Create["Create XMLHttpRequest"]
+    Create --> Configure["Register Events and Configure PUT"]
+    Configure --> Send["Send Blob Bytes"]
+    Send --> Event{{"Request Event"}}
+    Event -->|"Progress"| Report["Report loaded / total"]
+    Report --> Event
+    Event -->|"2xx Load"| Success["Resolve Promise"]
+    Event -->|"Non-2xx Load"| HttpFailure["Reject with Status Details"]
+    Event -->|"Error"| NetworkFailure["Reject: Network Error"]
+    Event -->|"Abort"| CancelledDuring["Reject: Upload Cancelled"]
+    Event -->|"Timeout"| Timeout["Reject: Upload Timed Out"]
+    Success --> Cleanup["Detach Listeners and Finish"]
+    HttpFailure --> Cleanup
+    NetworkFailure --> Cleanup
+    CancelledDuring --> Cleanup
+    Timeout --> Cleanup

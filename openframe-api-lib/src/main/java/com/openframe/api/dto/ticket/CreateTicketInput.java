@@ -28,6 +28,8 @@ public class CreateTicketInput {
     // TODO: insight is a SaaS concept and should not be named here.
     /** Raw insight id when the ticket is filed from an insight; links the two on create. */
     private String insightId;
+    // Raw insight group id when the ticket is filed from a group; links the two on create.
+    private String insightGroupId;
     @Size(max = 20)
     private List<String> tagIds;
     //TODO Backward compatibility alias. Remove after FE alignment

@@ -262,10 +262,17 @@ export default defineConfig([
       // no `screen` query reaches a row. The contract is the grid's geometry (the column widths it sets on its root)
       // against the frame's layout width (the frame's inner box style).
       'src/__tests__/product-demo-tables-layout.test.tsx',
+      // The Devices screen draws the grid and the phone rows and its frame's content area shows one: the contract is
+      // the `content-md:` classes on the box around each form, inside the same inert picture, which jsdom does not
+      // apply and no `screen` query reaches.
+      'src/__tests__/product-demo-devices-layout.test.tsx',
       // What a tenants card row guarantees its tenant on a phone: the contract is the flex classes on the row's
       // role-less cell boxes (a floor, a width, whether a cell gives way) and the box around the access tag, which
       // jsdom does not lay out and no `screen` query reaches, so the test walks from the tenant's name and the tag.
       'src/components/features/cloud-tenants/tenants-table-phone-row.test.tsx',
+      // The same contract for the Scripts card's run rows on a phone: the device floor and the status column's width
+      // are classes on the row's role-less cell boxes, and the tag's ellipsis on the box around its label.
+      'src/__tests__/product-demo-scripts-phone-row.test.tsx',
     ],
     rules: {
       'testing-library/no-node-access': 'off',

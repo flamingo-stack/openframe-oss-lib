@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant User as "User"
+    participant Card as "Ticket card"
+    participant Board as "Drag board"
+    participant Host as "Host application"
+
+    User->>Card: Start drag
+    Card->>Board: Publish ticket identity and native preview
+    Board->>Board: Resolve target into a board aim
+    Board->>Card: Draw insertion line
+    User->>Board: Release pointer
+    Board->>Board: Create board change
+    Board->>Board: Apply pending move view
+    Board->>Host: Call onChange
+    Host-->>Board: Return updated columns
+    Board->>Board: Stop pending view when move settles

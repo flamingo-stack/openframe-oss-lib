@@ -1,0 +1,6 @@
+flowchart TD
+    Start["Render MetricValue"] --> Scope{{"Loading scope active?"}}
+    Scope -->|"Yes"| MetricSkeleton["Render value skeleton and label"]
+    Scope -->|"No"| MetricContent["Render value and label"]
+    MetricSkeleton --> Finish["Return compact metric row"]
+    MetricContent --> Finish

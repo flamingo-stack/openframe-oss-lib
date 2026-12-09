@@ -1,0 +1,10 @@
+flowchart TD
+    start["List request"] --> base["Filter by item ID and target type"]
+    base --> search["Add literal display name search when present"]
+    search --> position{{"Cursor present?"}}
+    position -->|"No"| sort["Apply field sort and ID tie-break"]
+    position -->|"Yes"| anchor["Validate or resolve cursor anchor"]
+    anchor --> criteria["Add keyset boundary criteria"]
+    criteria --> sort
+    sort --> limit["Apply page limit"]
+    limit --> result["Return assignment rows"]

@@ -2,16 +2,26 @@
 
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import Image from '../../embed-shims/next-image';
-import { IMAGE_SLOT } from '../../styles/image-sizes';
+import { Download01Icon } from '../icons-v2-generated/interface/download-01-icon';
+import { XmarkIcon } from '../icons-v2-generated/signs-and-symbols/xmark-icon';
 import { Button } from './button';
+import { GalleryImage, type ImageGallerySlot } from './gallery-image';
 import { Modal } from './modal';
 
 interface ImageGalleryModalProps {
-  images: string[];
+  images: readonly ImageGallerySlot[];
   isOpen: boolean;
   onClose: () => void;
   initialIndex?: number;
+  /** Opt-in: a visible × ("Close") in the top corner. Off by default: Escape and the backdrop close the gallery. */
+  showCloseButton?: boolean;
+  /** Opt-in: a Download button in the top corner, called with the index of the image shown. Absent → no button. */
+  onDownload?: (index: number) => void;
+  /**
+   * The viewer stepped to another image (an arrow or an arrow key), with its index; not called on opening. Called in
+   * the same event, before that image renders: a caller whose address may have lapsed swaps it for `pending` there.
+   */
+  onNavigate?: (index: number) => void;
 }
 
 /**
@@ -19,8 +29,17 @@ interface ImageGalleryModalProps {
  * Reusable component extracted from TMCG event detail page
  * Features: Keyboard navigation, prev/next buttons, image counter
  */
-export function ImageGalleryModal({ images, isOpen, onClose, initialIndex = 0 }: ImageGalleryModalProps) {
+export function ImageGalleryModal({
+  images,
+  isOpen,
+  onClose,
+  initialIndex = 0,
+  showCloseButton = false,
+  onDownload,
+  onNavigate,
+}: ImageGalleryModalProps) {
   const [selectedImageIndex, setSelectedImageIndex] = useState(initialIndex);
+  const [statusRegion, setStatusRegion] = useState<HTMLSpanElement | null>(null);
 
   // Reset to initial index when the modal opens. Adjusted while rendering
   // rather than from an effect: opening otherwise paints one frame of whatever
@@ -31,26 +50,34 @@ export function ImageGalleryModal({ images, isOpen, onClose, initialIndex = 0 }:
     if (isOpen) setSelectedImageIndex(initialIndex);
   }
 
-  // Functional updaters, so neither callback closes over the current index and
-  // both stay stable — the keydown listener below then re-subscribes only when
-  // the modal opens/closes or the gallery length changes, instead of on every
-  // arrow press.
-  const imageCount = images.length;
-  // The arrows (and the arrow keys) loop: back from the first image is the last, next from the last is the first.
-  const goToPreviousImage = useCallback(() => {
-    setSelectedImageIndex(i => (i > 0 ? i - 1 : imageCount - 1));
-  }, [imageCount]);
-
-  const goToNextImage = useCallback(() => {
-    setSelectedImageIndex(i => (i < imageCount - 1 ? i + 1 : 0));
-  }, [imageCount]);
-
-  // `onClose` is a prop and is almost always written inline; through a ref the
-  // listener does not re-subscribe on every parent render.
+  // `onClose` and `onNavigate` are props and almost always written inline; through
+  // refs the listener does not re-subscribe on every parent render.
   const onCloseRef = useRef(onClose);
+  const onNavigateRef = useRef(onNavigate);
   useEffect(() => {
     onCloseRef.current = onClose;
+    onNavigateRef.current = onNavigate;
   });
+
+  // The next index is worked out here, not in a state updater: the caller hears of
+  // it in the same event, and an updater must stay pure. The keydown listener below
+  // re-subscribes on every arrow press as a result.
+  const imageCount = images.length;
+  const showImage = useCallback((index: number) => {
+    setSelectedImageIndex(index);
+    onNavigateRef.current?.(index);
+  }, []);
+  // The arrows (and the arrow keys) loop: back from the first image is the last, next from the last is the first.
+  // A single image has nowhere to go: the arrow keys do nothing, as there are no arrows.
+  const goToPreviousImage = useCallback(() => {
+    if (imageCount < 2) return;
+    showImage(selectedImageIndex > 0 ? selectedImageIndex - 1 : imageCount - 1);
+  }, [showImage, selectedImageIndex, imageCount]);
+
+  const goToNextImage = useCallback(() => {
+    if (imageCount < 2) return;
+    showImage(selectedImageIndex < imageCount - 1 ? selectedImageIndex + 1 : 0);
+  }, [showImage, selectedImageIndex, imageCount]);
 
   // Keyboard navigation
   useEffect(() => {
@@ -85,6 +112,29 @@ export function ImageGalleryModal({ images, isOpen, onClose, initialIndex = 0 }:
   return (
     <Modal isOpen={isOpen} onClose={onClose} className="max-w-[95vw]">
       <div className="relative flex items-center justify-center rounded-lg bg-black">
+        {(showCloseButton || onDownload) && (
+          <div className="absolute right-[var(--spacing-system-mf)] top-[var(--spacing-system-mf)] z-[10000] flex items-center gap-[var(--spacing-system-xs)]">
+            {onDownload && (
+              <Button
+                variant="overlay"
+                size="small"
+                onClick={() => onDownload(selectedImageIndex)}
+                leftIcon={<Download01Icon aria-hidden="true" />}
+              >
+                Download
+              </Button>
+            )}
+            {showCloseButton && (
+              <Button
+                variant="overlay"
+                size="icon-sm"
+                aria-label="Close"
+                onClick={onClose}
+                leftIcon={<XmarkIcon aria-hidden="true" />}
+              />
+            )}
+          </div>
+        )}
         {/* Navigation Buttons */}
         {images.length > 1 && (
           <>
@@ -118,35 +168,14 @@ export function ImageGalleryModal({ images, isOpen, onClose, initialIndex = 0 }:
         {/* Current Image */}
         {images[selectedImageIndex] && (
           <div className="relative flex h-[90vh] w-[90vw] max-w-none items-center justify-center">
-            <Image
-              src={images[selectedImageIndex]}
+            {/* Keyed by the index: each image starts afresh, never with the previous picture or the addresses it failed at. */}
+            <GalleryImage
+              key={selectedImageIndex}
+              slot={images[selectedImageIndex]}
               alt={`Screenshot ${selectedImageIndex + 1}`}
-              fill
-              className="object-contain"
-              sizes={IMAGE_SLOT.full}
-              priority={true}
-              unoptimized
-              onError={e => {
-                // Handle HEIC and other unsupported formats
-                const target = e.target as HTMLImageElement;
-                const imageUrl = images[selectedImageIndex];
-                const isHeic = imageUrl.toLowerCase().match(/\.heic$/);
-
-                target.style.display = 'none';
-                const parent = target.parentElement;
-                if (parent && !parent.querySelector('.image-error')) {
-                  const errorDiv = document.createElement('div');
-                  errorDiv.className =
-                    'image-error flex flex-col items-center justify-center text-white text-center px-8';
-                  errorDiv.innerHTML = `
-                    <p class="text-xl mb-4">${isHeic ? 'HEIC format not supported in browser' : 'Failed to load image'}</p>
-                    <a href="${imageUrl}" download class="px-4 py-2 bg-white/10 hover:bg-white/20 rounded border border-white/20 transition-colors">
-                      Download original file
-                    </a>
-                  `;
-                  parent.appendChild(errorDiv);
-                }
-              }}
+              // The caller's Download asks for a link of its own: the address that failed is not offered.
+              offerDownloadLink={!onDownload}
+              statusRegion={statusRegion}
             />
           </div>
         )}
@@ -157,6 +186,10 @@ export function ImageGalleryModal({ images, isOpen, onClose, initialIndex = 0 }:
             {selectedImageIndex + 1} / {images.length}
           </div>
         )}
+
+        {/* One region for every image and every state, mounted while the gallery is open: a status inserted with its
+            text already in it is not read by every screen reader, so the image shown writes its state into this one. */}
+        <span ref={setStatusRegion} role="status" aria-live="polite" className="sr-only" />
       </div>
     </Modal>
   );

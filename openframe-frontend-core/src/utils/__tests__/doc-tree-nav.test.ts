@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DocNode } from '../../types/doc-source';
-import { rootDocumentPath } from '../doc-tree-nav';
+import { rootDocumentPath, folderDocumentPath } from '../doc-tree-nav';
 
 const file = (path: string, documentType?: DocNode['documentType']): DocNode => ({
   id: path,
@@ -35,5 +35,17 @@ describe('rootDocumentPath', () => {
     expect(rootDocumentPath([folder('a', [file('a/flow.mmd')])])).toBeNull();
     expect(rootDocumentPath([folder('empty', [])])).toBeNull();
     expect(rootDocumentPath([])).toBeNull();
+  });
+});
+
+describe('folderDocumentPath', () => {
+  it("is the folder's own self-named document before its first one", () => {
+    const f = folder('arch/auth-core', [file('arch/auth-core/authentication.md'), file('arch/auth-core/auth-core.md')]);
+    expect(folderDocumentPath(f)).toBe('arch/auth-core/auth-core.md');
+  });
+
+  it('is its first document when none is named after it', () => {
+    const f = folder('arch/auth-core', [file('arch/auth-core/authentication.md'), file('arch/auth-core/tokens.md')]);
+    expect(folderDocumentPath(f)).toBe('arch/auth-core/authentication.md');
   });
 });

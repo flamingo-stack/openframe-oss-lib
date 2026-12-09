@@ -46,7 +46,7 @@ import {
   type TrustCenterPublic,
   type TrustFrameworkMonitoringEntry,
 } from '../../../types/trust-center';
-import { isAppOriginUrl } from '../../../utils/app-origins';
+import { blockedMediaUrl, isAppMediaUrl } from '../../../utils/app-origins';
 import { formatDateShort } from '../../../utils/date-formatters';
 import { designDocStatusDisplay, formatCompletionLabel } from '../../../utils/design-doc-readiness';
 import { formatDateUTC as formatDate } from '../../../utils/format';
@@ -1430,6 +1430,10 @@ const REF_GLYPH_CARD_CONFIGS: Record<string, GlyphCardConfig> = {
   product_feature: { label: 'Feature' },
   // What a customer said in one record, backing a feature: a glyph card, opening the proof's drawer.
   market_proof: { label: 'Proof' },
+  // A production problem the recording bug watch found (Bug Hunter): a glyph card, opening the issue's drawer.
+  bug_hunter_issue: { label: 'Issue' },
+  // A GTM Lab segment (a buying profile in one place): a glyph card, opening the segment on GTM Lab.
+  market_segment: { label: 'Segment' },
   // A HubSpot company (an account): a glyph card, opening the company in HubSpot.
   hubspot_company: { label: 'HubSpot company' },
   recorded_call: { label: 'Call', media: true },
@@ -2482,8 +2486,8 @@ export function renderChatInlineEntityCard(
       const externalUrl = chatRef.id.startsWith('mp4-') && decoded.videoUrl;
       return (
         <BlockCard inline={<ChatInlineVideoPill chatRef={displayRef} />}>
-          {externalUrl && !isAppOriginUrl(externalUrl) ? (
-            <ExternalMediaNotice url={externalUrl} kind="video" label={displayRef.title} />
+          {externalUrl && !isAppMediaUrl(externalUrl) ? (
+            <ExternalMediaNotice url={blockedMediaUrl(externalUrl)} kind="video" label={displayRef.title} />
           ) : (
             <ChatCardDisclosureRow kind={CHAT_CARD_DISCLOSURE.VIDEO} chatRef={displayRef} />
           )}

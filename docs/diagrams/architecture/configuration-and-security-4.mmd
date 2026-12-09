@@ -1,4 +1,0 @@
-flowchart TD
-    Principal["Authenticated Principal"] --> UserSvc["UserService.findActiveByEmailAndTenant()"]
-    UserSvc --> Claims["Add Custom Claims"]
-    Claims --> Token["Signed JWT Access Token"]

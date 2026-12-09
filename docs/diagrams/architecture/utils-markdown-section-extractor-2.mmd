@@ -1,0 +1,24 @@
+flowchart TD
+    Start["Receive Markdown and options"] --> Merge["Merge options with defaults"]
+    Merge --> Scan["Scan headings with shared scanner"]
+    Scan --> LevelCheck{{"Heading level within maxLevel?"}}
+    LevelCheck -->|"No"| Next["Inspect next scanned heading"]
+    LevelCheck -->|"Yes"| TitleCheck{{"Strip formatting markers?"}}
+    TitleCheck -->|"Yes"| Normalize["Strip inline Markdown and trim"]
+    TitleCheck -->|"No"| Preserve["Preserve scanned title"]
+    Normalize --> EmojiCheck{{"Remove emojis?"}}
+    Preserve --> EmojiCheck
+    EmojiCheck -->|"Yes"| RemoveEmoji["Strip heading emojis"]
+    EmojiCheck -->|"No"| Slug["Slugify heading base"]
+    RemoveEmoji --> Slug
+    Slug --> EmptyCheck{{"Slug is empty?"}}
+    EmptyCheck -->|"Yes"| Fallback["Use section ordinal fallback"]
+    EmptyCheck -->|"No"| DuplicateCheck{{"Handle duplicate IDs?"}}
+    Fallback --> DuplicateCheck
+    DuplicateCheck -->|"Yes"| Dedupe["Apply heading ID deduper"]
+    DuplicateCheck -->|"No"| Emit["Emit MarkdownSection"]
+    Dedupe --> Emit
+    Emit --> Next
+    Next --> More{{"More headings?"}}
+    More -->|"Yes"| LevelCheck
+    More -->|"No"| Finish["Return MarkdownSection[]"]

@@ -1,0 +1,12 @@
+flowchart TD
+    Application["Spring Boot Application"] --> Condition{{"openframe.loki.enabled = true?"}}
+    Condition -->|"No"| Disabled["Loki integration not created"]
+    Condition -->|"Yes"| Properties["LokiProperties\nopenframe.loki"]
+    Properties --> Config["LokiConfig"]
+    Config --> Builder["RestClient.Builder\nObjectProvider"]
+    Config --> Settings["HttpClientSettings\nconnect and read timeouts"]
+    Builder --> RestClient["RestClient\nbase URL and request factory"]
+    Settings --> RestClient
+    RestClient --> LokiClient["LokiClient"]
+    LokiClient --> ClientBean["LokiClient bean"]
+    LokiClient --> EventRepository["LokiLogEventRepository bean"]

@@ -1,0 +1,8 @@
+sequenceDiagram
+    participant Reader as "Related Record Reader"
+    participant Api as "PostgREST API"
+    participant Departments as "Departments Relation"
+    Reader->>Api: "Request record with department embed"
+    Api->>Departments: "Select id, name, slug and optional display fields"
+    Departments-->>Api: "Embedded department row"
+    Api-->>Reader: "Record containing DepartmentRef-compatible data"

@@ -1,0 +1,5 @@
+flowchart LR
+    Caller["Authentication or user service"] --> Contract["CustomAuthUserRepository"]
+    Contract --> Implementation["CustomAuthUserRepositoryImpl"]
+    Implementation --> Template["Spring Data MongoTemplate"]
+    Template --> Mongo["MongoDB AuthUser document"]

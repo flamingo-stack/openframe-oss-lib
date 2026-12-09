@@ -1,0 +1,9 @@
+flowchart TD
+    Begin["Drag begins"] --> Capture["Capture original geometry"]
+    Capture --> Offset["Receive current drag offset"]
+    Offset --> Target["Resolve nearest target slot"]
+    Target --> Translations["Calculate item translations"]
+    Translations --> Paint["Render dragged item and displaced rows"]
+    Paint --> More["More drag movement?"]
+    More -->|"Yes"| Offset
+    More -->|"No"| Drop["Drop at resolved slot"]

@@ -3,6 +3,7 @@ package com.openframe.client.service.rmm.osupdate.parser;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.LastOsInstall;
 import com.openframe.data.document.rmm.osupdate.OsPatchState;
+import com.openframe.data.document.rmm.osupdate.OsProductType;
 import com.openframe.data.document.rmm.osupdate.OsRebootPending;
 import com.openframe.data.document.rmm.osupdate.OsUpdateAuthorization;
 import com.openframe.data.document.rmm.osupdate.OsUpdateListConfidence;
@@ -25,10 +26,12 @@ public class DeviceOsStateParser {
         return DeviceOsState.builder()
                 .tenantId(reportingDevice.getTenantId())
                 .machineId(reportingDevice.getMachineId())
+                .organizationId(reportingDevice.getOrganizationId())
                 .platform(reportingDevice.getPlatform())
                 .osVersion(message.getOsVersion())
                 .osBuild(message.getOsBuild())
                 .osProductName(message.getOsProductName())
+                .osProductType(reportedEnumParser.parse(OsProductType.class, message.getOsProductType()))
                 .scanState(reportedEnumParser.parse(OsUpdateScanState.class, message.getScanState()))
                 .lastScanAt(message.getLastScanAt())
                 .pendingUpdatesConfidence(parsePendingUpdatesConfidence(message.getUpdates()))

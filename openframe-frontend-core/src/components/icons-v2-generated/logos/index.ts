@@ -1,4 +1,3 @@
-export { FlamingoLogoIcon } from './flamingo-logo-icon';
 export { FlamingoMarkIcon } from './flamingo-mark-icon';
 export { MiamiCyberGangLogoIcon } from './miami-cyber-gang-logo-icon';
 export { MingoLogoIcon } from './mingo-logo-icon';

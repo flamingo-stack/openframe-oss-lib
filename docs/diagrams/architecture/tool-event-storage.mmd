@@ -1,0 +1,10 @@
+flowchart LR
+    Producer["OpenFrame service"] --> Event["LokiLogEvent"]
+    Event --> Mapper["Jackson mapper"]
+    Mapper --> Line["JSON log line"]
+    Line --> Repository["Loki log event repository"]
+    Repository --> Client["Loki client"]
+    Client --> Gateway["Loki gateway"]
+    Gateway --> Query["Tool event lookup"]
+    Query --> Mapper
+    Mapper --> Event

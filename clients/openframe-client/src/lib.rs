@@ -53,12 +53,14 @@ use crate::listener::execution_listener::ExecutionListener;
 use crate::listener::remote_access_message_listener::RemoteAccessMessageListener;
 use crate::logging::nats_streaming::LogStreamingRunManager;
 use crate::models::{
-    BootstrapScriptMessage, CommandMessage, Feature, ScriptMessage, ScriptScheduleExecutionMessage,
-    SoftwareScriptMessage,
+    BootstrapScriptMessage, CommandMessage, Feature, FeatureFlags, ScriptMessage,
+    ScriptScheduleExecutionMessage, SoftwareScriptMessage,
 };
 use crate::platform::DirectoryManager;
 use crate::platform::DmgExtractor;
 use crate::services::agent_configuration_service::AgentConfigurationService;
+#[cfg(any(target_os = "macos", windows))]
+use crate::services::chat_channel_service::ChatChannelService;
 use crate::services::deactivation_service::DeactivationService;
 use crate::services::delivery_results::DeliveryResults;
 use crate::services::device_data_fetcher::DeviceDataFetcher;
@@ -215,6 +217,7 @@ pub struct Client {
     machine_timezone_run_manager: MachineTimezoneRunManager,
     result_outbox_run_manager: ResultOutboxRunManager<NatsMessagePublisher>,
     result_store: Arc<ResultStore>,
+    feature_flags: FeatureFlags,
     update_handler_service: UpdateHandlerService,
     tool_agent_update_service: ToolAgentUpdateService,
     openframe_client_info_service: OpenFrameClientInfoService,
@@ -226,6 +229,8 @@ pub struct Client {
     log_key_service: Arc<LogKeyService>,
     remote_access_mode_service: Arc<RemoteAccessModeService>,
     deactivation_service: Arc<DeactivationService>,
+    #[cfg(any(target_os = "macos", windows))]
+    chat_channel_service: ChatChannelService,
 }
 
 impl Client {
@@ -233,7 +238,8 @@ impl Client {
         let config = Arc::new(RwLock::new(ClientConfiguration::default()));
 
         // Check if in development mode
-        let directory_manager = if std::env::var("OPENFRAME_DEV_MODE").is_ok() {
+        let dev_mode = std::env::var("OPENFRAME_DEV_MODE").is_ok();
+        let directory_manager = if dev_mode {
             info!("Client running in development mode, using user directories");
             DirectoryManager::for_development()
         } else {
@@ -370,6 +376,15 @@ impl Client {
         // Initialize installed tools service
         let installed_tools_service = InstalledToolsService::new(directory_manager.clone())
             .context("Failed to initialize installed tools service")?;
+
+        #[cfg(any(target_os = "macos", windows))]
+        let chat_channel_service = ChatChannelService::new(
+            config_service.clone(),
+            initial_configuration_service.clone(),
+            installed_tools_service.clone(),
+            directory_manager.clone(),
+            dev_mode,
+        );
 
         // Initialize NATS message publisher
         let nats_message_publisher = NatsMessagePublisher::new(nats_connection_manager.clone());
@@ -536,7 +551,8 @@ impl Client {
             tool_run_manager.clone(),
         );
 
-        let execution_service = ExecutionService::new();
+        let execution_service = ExecutionService::new(feature_flags_service.flags());
+        let feature_flags = feature_flags_service.flags().clone();
 
         let result_outbox_run_manager = ResultOutboxRunManager::new(
             result_store.clone(),
@@ -764,6 +780,7 @@ impl Client {
             machine_timezone_run_manager,
             result_outbox_run_manager,
             result_store: result_store_for_recovery,
+            feature_flags,
             update_handler_service,
             tool_agent_update_service,
             openframe_client_info_service,
@@ -774,6 +791,8 @@ impl Client {
             log_key_service,
             remote_access_mode_service,
             deactivation_service,
+            #[cfg(any(target_os = "macos", windows))]
+            chat_channel_service,
         })
     }
 
@@ -783,6 +802,10 @@ impl Client {
         // Deactivation supervisor, started first so its commands drain even if the startup auth below blocks.
         self.deactivation_service
             .start(self.tool_run_manager.clone());
+
+        #[cfg(any(target_os = "macos", windows))]
+        self.chat_channel_service.start();
+        crate::platform::system_service::restore_saved_failure_actions().await;
 
         if let Err(e) = self
             .openframe_client_info_service
@@ -831,6 +854,13 @@ impl Client {
         self.nats_connection_manager.connect().await?;
 
         self.nats_connection_manager.start_connection_watchdog();
+
+        if let (Ok(false), Ok(server_host)) = (
+            self.initial_configuration_service.is_local_mode(),
+            self.initial_configuration_service.get_server_url(),
+        ) {
+            services::post_quantum_probe::start(server_host);
+        }
 
         self.update_handler_service.publish_running_version().await;
         self.tool_agent_update_service
@@ -918,7 +948,7 @@ impl Client {
 
         // Recover interrupted scheduled scripts, then start the outbox flusher,
         // both strictly before any execution listener can accept new batches
-        if let Err(e) = self.result_store.recover().await {
+        if let Err(e) = self.result_store.recover(&self.feature_flags).await {
             error!("Failed to recover scheduled result outbox: {:#}", e);
         }
         self.result_outbox_run_manager.start();

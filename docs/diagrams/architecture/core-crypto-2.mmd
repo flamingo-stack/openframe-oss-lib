@@ -1,0 +1,13 @@
+flowchart TD
+    Start["Create EncryptionService bean"] --> Template{{"Key template has text?"}}
+    Template -->|"No"| Required{{"KMS required?"}}
+    Required -->|"Yes"| FailRequired["Fail startup"]
+    Required -->|"No"| TinkWithoutTemplate{{"Tink writes enabled?"}}
+    TinkWithoutTemplate -->|"Yes"| FailTink["Fail startup"]
+    TinkWithoutTemplate -->|"No"| LegacyMode["Use legacy mode"]
+    Template -->|"Yes"| FakeRequired{{"Fake KMS and required?"}}
+    FakeRequired -->|"Yes"| FailFake["Fail startup"]
+    FakeRequired -->|"No"| LegacyPolicy{{"Legacy reads disabled and Tink writes disabled?"}}
+    LegacyPolicy -->|"Yes"| FailMigration["Fail startup"]
+    LegacyPolicy -->|"No"| SelectClient["Select fake or Google KMS client"]
+    SelectClient --> KmsMode["Use KMS-backed mode"]

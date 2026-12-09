@@ -8,7 +8,12 @@ import type {
   OpenFrameAttachmentProfile,
   OpenFrameMessageAttachment,
 } from '../../../chat-protocol/attachment-profiles';
-import type { ChatMessage, ChatMessageMetadata, ChatPart } from '../../../chat-protocol/chat-message';
+import type {
+  ChatMessage,
+  ChatMessageMetadata,
+  ChatPart,
+  OpenFrameTicketFilesReceipt,
+} from '../../../chat-protocol/chat-message';
 import type { ActionsMenuGroup } from '../../ui/actions-menu';
 import type { AvatarStackPerson } from '../../ui/avatar-stack';
 import type { ChatRef } from '../chat-ref.types';
@@ -232,6 +237,10 @@ export interface ChatMessageEnhancedProps extends HTMLAttributes<HTMLDivElement>
   openframeAttachments?: readonly OpenFrameMessageAttachment[];
   /** A sent OpenFrame file was clicked (any file that does not open in the lightbox). */
   onOpenAttachment?: (attachment: OpenFrameMessageAttachment) => void;
+  /** The picture of a sent OpenFrame image that has none of its own (see `OpenFrameChatAttachments`). */
+  resolveAttachmentPreview?: (attachment: OpenFrameMessageAttachment) => Promise<string>;
+  /** The row is a ticket receipt (`metadata.openframeTicketFiles`): one centred chip, in both appearances. */
+  openframeTicketFiles?: OpenFrameTicketFilesReceipt;
 }
 
 // ========== Chat Message List Props ==========
@@ -355,6 +364,8 @@ export interface ChatMessageListProps extends HTMLAttributes<HTMLDivElement> {
   NavLinkAnchor?: NavLinkAnchorComponent;
   /** A sent OpenFrame file was clicked: forwarded to every message (see `ChatMessageEnhancedProps`). */
   onOpenAttachment?: (attachment: OpenFrameMessageAttachment) => void;
+  /** The picture of a sent OpenFrame image that has none of its own: forwarded to every message. */
+  resolveAttachmentPreview?: (attachment: OpenFrameMessageAttachment) => Promise<string>;
 }
 
 export interface ChatMessageListRef {
@@ -472,6 +483,17 @@ export interface OpenFrameComposerAttachments {
   items: readonly OpenFrameAttachmentItem[];
   /** Files the chat already holds (sent before), for the counter and the chat limit. */
   chatFileCount: number;
+  /**
+   * The model's tokens left in the chat's context: Send waits while the staged files' estimates need more. Unknown:
+   * no gate. `EmbeddableChat` fills it from the chat's usage and budget when the host does not.
+   */
+  contextTokensLeft?: number;
+  /**
+   * Why the server refused the last send when no tile says it (a chat or message limit, the context left, a file it
+   * could not read this time), drawn first under the tray: the refused message left no row in the thread to say it.
+   * `useOpenFrameAttachmentUploads().notice`.
+   */
+  notice?: string;
   /** Files picked, dropped or pasted, unchecked: run `validateOpenFrameAttachments` and stage the results. */
   onAddFiles: (files: File[]) => void;
   /** Remove a ready file, cancel an upload, or dismiss a refused file. */
@@ -482,8 +504,34 @@ export interface OpenFrameComposerAttachments {
 export interface OpenFrameChatAttachments extends OpenFrameComposerAttachments {
   /** A sent file (not an image with a picture) was clicked: the host signs and opens it. */
   onOpenAttachment?: (attachment: OpenFrameMessageAttachment) => void;
-  /** The composer sent a message: the host moves its ready items into it and clears the tray. */
-  onMessageSend?: (text: string) => void;
+  /**
+   * The picture of a sent image that has none of its own (no `thumbnailUrl`, no `previewUrl`): the host answers an
+   * address it signs (its preview link), drawn as the thumbnail and in the lightbox. Asked once per attachment id while
+   * the answer is fresh (about 10 minutes, under a 15-minute link); a skeleton meanwhile, and the file tile when it
+   * rejects. Asked again while the thread stays open: when the lightbox shows an image whose answer is older than that,
+   * and when a picture does not load (each time for an old answer, once for a fresh one). So every call signs a new
+   * address. Absent: such an image is drawn as a file.
+   */
+  resolveAttachmentPreview?: (attachment: OpenFrameMessageAttachment) => Promise<string>;
+  /**
+   * The composer is sending a message: the host moves its ready items into it and clears the tray. Called before the
+   * send; the files it returns (each `id` the server's attachment id, e.g. `openFrameSentAttachmentOf` over
+   * `takeForSend()`) ride on the send as `openframeAttachments`: the bubble draws them and the publish sends their ids.
+   */
+  onMessageSend?: (text: string) => readonly OpenFrameMessageAttachment[] | void;
+  /**
+   * The send failed on the composer it left (no conversation switch since), whatever the box holds now: these are the
+   * files `onMessageSend` returned for it. The host puts them back in its tray (`useOpenFrameAttachmentUploads().restore`)
+   * for the next send. `error`: why it failed, when the chat was told (`UnifiedSendMessageOptions.onSendFailed`), so the
+   * host can show the files its server refused (`MingoUserError.errors`, each with its `attachmentId`).
+   */
+  onMessageSendFailed?: (files: readonly OpenFrameMessageAttachment[], error?: unknown) => void;
+  /**
+   * The conversation changed (another dialog, a new chat, the mode): the composer dropped its draft, and the host
+   * empties its tray too (`useOpenFrameAttachmentUploads().clear`), so files staged for one chat never go out in
+   * another. Not called while a new chat's first send names it.
+   */
+  onComposerReset?: () => void;
 }
 
 export interface ChatInputProps extends Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'onSubmit'> {
@@ -574,6 +622,11 @@ export interface ChatInputProps extends Omit<TextareaHTMLAttributes<HTMLTextArea
    * never lost. Omit for no limit.
    */
   maxLength?: number;
+  /**
+   * With `openframeAttachments`: whether the input is its own drop zone (and draws the drop overlay). Default `true`.
+   * `false` when a card around it owns the drop (`ChatComposer`'s context card), so only one overlay shows.
+   */
+  openframeDropZone?: boolean;
 }
 
 export interface ChatInputRef {
@@ -776,6 +829,9 @@ export interface DialogItem {
   archived?: boolean;
   /** The backend has not generated its title yet and will soon: a chat that refreshes reads it again sooner. */
   awaitsTitle?: boolean;
+  /** The files sent in the whole conversation, however little of its history is loaded. Like `archived`, read off
+   *  `UnifiedChatState.activeDialog` (a record read with chat attachments on); rows of a list never carry it. */
+  attachmentCount?: number;
 }
 
 // ========== Chat Sidebar Props ==========

@@ -6,6 +6,7 @@ import {
   type ChatMessage,
   type ChatPart,
 } from '../../../chat-protocol/chat-message';
+import { openFrameRowContentKey } from '../../../chat-protocol/openframe-message-attachments';
 
 /**
  * Reconciliation between persisted dialog history (processed GraphQL pages)
@@ -181,8 +182,8 @@ function withoutPersistedTicketEvents(
   return { ...m, parts };
 }
 
-/** A user row's identity is its text under its author kind; empty text is no
- *  identity. `''` for any other row.
+/** A user row's identity is its text and files (`openFrameRowContentKey`) under
+ *  its author kind; a row with neither is no identity. `''` for any other row.
  *  The kind is part of the key because technician (`authorType: 'admin'`) and
  *  system rows share role `user` with the host's own sends: without it a
  *  technician who typed the same text is the own bubble's "twin", and the own
@@ -191,9 +192,9 @@ function withoutPersistedTicketEvents(
  *  the operator IS the admin, so the rule stays symmetric per host). */
 function userTwinKey(m: ChatMessage): string {
   if (m.role !== 'user') return '';
-  const text = textOfParts(m.parts);
-  if (text === '') return '';
-  return `${m.metadata?.author?.authorType ?? 'user'}\u0000${text}`;
+  const content = openFrameRowContentKey(m);
+  if (content === '') return '';
+  return `${m.metadata?.author?.authorType ?? 'user'}\u0000${content}`;
 }
 
 /** What a set of rows says about the turns they render, so another copy of one
@@ -699,6 +700,30 @@ export function mergeHistoryWithRealtime(input: HistoryMergeInput): ChatMessage[
   });
 
   return [...olderThanWindowMessages, ...processedToUse, ...dedupedRealtimeMessages];
+}
+
+/**
+ * A first page read again over a thread that already shows it (a reload, a resync): the thread it makes when the rows
+ * above the page can stay in front of it, so the older pages loaded there are not lost to the read. `null` when they
+ * cannot, and the page then replaces the thread as a first page does.
+ *
+ * The thread's own shape decides, not a clock: the page's SECOND row is the boundary, and the thread must show the
+ * page's first row right before it. The first row is the one a page can cut short (an assistant turn takes its LAST
+ * row's id, so a turn started above the page has the same id in both, whole in the thread and partial in the page):
+ * the thread's copy is the one kept. A thread that does not show the two together (more rows came than the page holds,
+ * or a row was inserted between them), or that shows a row drawn live above them (a client-minted id, which may be a
+ * row of the page under another id), keeps nothing.
+ */
+export function refetchedFirstPageThread(
+  existingMessages: readonly ChatMessage[],
+  page: readonly ChatMessage[],
+): ChatMessage[] | null {
+  if (page.length < 2) return null;
+  const boundary = existingMessages.findIndex(m => m.id === page[1].id);
+  if (boundary < 1 || existingMessages[boundary - 1].id !== page[0].id) return null;
+  const above = existingMessages.slice(0, boundary);
+  if (above.some(m => isClientMintedId(m.id))) return null;
+  return [...above, ...page.slice(1)];
 }
 
 export interface HistoryPrependResult {

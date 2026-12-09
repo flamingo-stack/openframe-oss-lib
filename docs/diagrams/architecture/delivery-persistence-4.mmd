@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant Worker as Delivery worker
+    participant Repo as Delivery Persistence
+    participant Mongo as MongoDB primary
+    Worker->>Repo: findDue(status, types, before, limit)
+    Repo->>Mongo: Primary read sorted by dueAt
+    Mongo-->>Repo: MachineDelivery batch
+    Repo-->>Worker: Due deliveries
+    Worker->>Repo: markRepublished or postpone
+    Repo->>Mongo: Conditional update by status and dispatch timestamp
+    Mongo-->>Repo: Modified count
+    Repo-->>Worker: Boolean result
+    Worker->>Repo: markAcked, markDone, or markFailed
+    Repo->>Mongo: Conditional update by status and dispatch ID
+    Mongo-->>Repo: Modified count
+    Repo-->>Worker: Boolean result

@@ -1,0 +1,8 @@
+flowchart TD
+    Start["Receive VendorWithLinks"] --> HasNew{{"Normalized links available?"}}
+    HasNew -->|"Yes"| UseNew["Use VendorLink records"]
+    HasNew -->|"No"| ReadLegacy["Read website, repository, and other_link"]
+    ReadLegacy --> Convert["Create VendorLinkFallback values"]
+    UseNew --> Order["Apply display order and display configuration"]
+    Convert --> Order
+    Order --> Render["Render vendor destinations"]

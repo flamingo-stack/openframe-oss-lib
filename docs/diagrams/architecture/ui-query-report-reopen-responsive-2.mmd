@@ -1,0 +1,8 @@
+flowchart TD
+    Query["Query Result Rows"] --> Derive["Derive Column Keys"]
+    Derive --> Order["Apply Explicit Column Order"]
+    Order --> Grid["Query Report Grid"]
+    Grid --> Cells["One-Line Text Cells"]
+    Cells --> Nulls["Null Values Become Dashes"]
+    Grid --> Loading["Loading Skeleton Columns"]
+    Grid --> Export["Report-Level CSV Export"]

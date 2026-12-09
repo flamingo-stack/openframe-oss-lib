@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 // Unified Platform Types
 // Used across announcements, blog posts, and platform configuration
 
@@ -66,6 +67,8 @@ export interface PlatformConfig {
 export interface PlatformOption {
   value: string;
   label: string;
+  /** The platform's small icon (none on "All Platforms"): a filter pill draws it before the label. */
+  icon?: ReactNode;
 }
 
 // Platform filter types

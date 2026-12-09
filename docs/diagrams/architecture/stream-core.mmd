@@ -1,0 +1,14 @@
+flowchart LR
+    Client["OpenFrame Client"] --> Context["JetStream Context"]
+    Context --> Stream["Stream Handle"]
+    Stream --> Config["Stream Configuration"]
+    Stream --> Metadata["Stream Metadata"]
+    Stream --> Messages["Direct And Raw Message APIs"]
+    Stream --> Consumers["Consumer Lifecycle APIs"]
+    Stream --> Purge["Delete And Purge APIs"]
+    Context --> Nats["NATS Request Transport"]
+    Messages --> Nats
+    Consumers --> Nats
+    Purge --> Nats
+    Metadata --> Nats
+    Nats --> Server["JetStream Server"]

@@ -1,0 +1,13 @@
+flowchart LR
+    Host["Embedding Host"] --> Section["Related Content Section"]
+    Section --> Mode["Reference Acquisition"]
+    Mode --> Controlled["Controlled References"]
+    Mode --> Suggestion["Suggestion or Author Fetch"]
+    Controlled --> Grouping["Type Grouping and Ordering"]
+    Suggestion --> Grouping
+    Grouping --> ListFetch["Per-Type List Fetch"]
+    ListFetch --> Registry["Related Card Registry"]
+    Registry --> Cards["Sized Content Cards"]
+    Registry --> Skeletons["Type-Matched Skeletons"]
+    Section --> Navigation["Link Provider and URL Resolver"]
+    Section --> Loading["Loading Scope and Loading Region"]

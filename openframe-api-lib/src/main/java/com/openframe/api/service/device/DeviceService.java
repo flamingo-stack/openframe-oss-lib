@@ -29,6 +29,7 @@ import com.openframe.data.repository.device.MachineNameMatches;
 import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.tag.TagAssignmentRepository;
 import com.openframe.data.repository.tag.TagRepository;
+import com.openframe.data.document.device.TelemetryStatus;
 import com.openframe.data.service.TenantIdProvider;
 import com.openframe.data.service.machine.MachineWriteResult;
 import com.openframe.data.service.machine.MachineWriter;
@@ -103,6 +104,16 @@ public class DeviceService {
         return result;
     }
 
+    // Empty machineIds = 0. A device that never sent a heartbeat is not online.
+    public int countOnlineDevices(Collection<String> machineIds) {
+        if (machineIds.isEmpty()) {
+            return 0;
+        }
+        long onlineDeviceCount = machineRepository
+                .countByMachineIdInAndTelemetryStatus(machineIds, TelemetryStatus.ONLINE);
+        return Math.toIntExact(onlineDeviceCount);
+    }
+
     public void verifyExists(String machineId) {
         if (findByMachineId(machineId).isEmpty()) {
             throw new DeviceNotFoundException("Device not found: " + machineId);
@@ -175,6 +186,14 @@ public class DeviceService {
         Collection<String> scope = machineIds == null ? List.of() : machineIds;
         MachineQueryFilter filter = machineFilter(filterOptions, null, scope);
         return deviceFilters(filter, search);
+    }
+
+    public List<String> findDeviceIdsAmong(Collection<String> machineIds,
+                                           DeviceFilterCriteria filterOptions, String search) {
+        Collection<String> scope = machineIds == null ? List.of() : machineIds;
+        MachineQueryFilter filter = machineFilter(filterOptions, null, scope);
+        String tenantId = tenantIdProvider.getTenantId();
+        return machineRepository.findMachineIds(tenantId, filter, search);
     }
 
     public CountedGenericQueryResult<Machine> queryDevicesForPlatforms(Collection<OsType> osTypes,

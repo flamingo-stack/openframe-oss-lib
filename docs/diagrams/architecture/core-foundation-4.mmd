@@ -1,0 +1,9 @@
+flowchart LR
+    Argument["Tool Argument"] --> Condition["Composable Conditions"]
+    Condition --> Field["Field and Collection Checks"]
+    Condition --> Value["Value and Pattern Checks"]
+    Condition --> Guard["Conditional Checks"]
+    Field --> Rule["Tool Argument Rule"]
+    Value --> Rule
+    Guard --> Rule
+    Rule --> Violations["Constraint Violations"]

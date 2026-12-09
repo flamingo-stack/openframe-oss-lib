@@ -1,0 +1,18 @@
+sequenceDiagram
+    participant Source as Integrated Tool
+    participant Cdc as Debezium CDC
+    participant Pipeline as Stream Pipeline
+    participant Parser as TimestampParser
+    participant Handler as Event Handler
+
+    Source->>Cdc: Emit database change with timestamp
+    Cdc->>Pipeline: Deliver ISO 8601 timestamp text
+    Pipeline->>Parser: Call parseIso8601(timestamp)
+    alt Timestamp is valid
+        Parser-->>Pipeline: Optional containing epoch milliseconds
+        Pipeline->>Handler: Continue normalized event processing
+    else Timestamp is invalid
+        Parser-->>Pipeline: Empty Optional
+        Parser->>Parser: Log warning
+        Pipeline->>Handler: Apply caller-specific missing-time policy
+    end

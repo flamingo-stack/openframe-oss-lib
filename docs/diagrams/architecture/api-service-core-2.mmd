@@ -1,0 +1,17 @@
+sequenceDiagram
+    participant Client as API Client
+    participant Adapter as REST or GraphQL Adapter
+    participant Context as Auth and Tenant Context
+    participant Service as Application Service
+    participant Data as Repository or Integration
+    participant Processor as Lifecycle Processor
+
+    Client->>Adapter: Submit API request
+    Adapter->>Context: Resolve authenticated identity and tenant
+    Adapter->>Service: Validate and delegate operation
+    Service->>Data: Read or modify domain data
+    Data-->>Service: Return domain result
+    Service->>Processor: Run optional post-operation hook
+    Processor-->>Service: Complete processing
+    Service-->>Adapter: Return API result
+    Adapter-->>Client: Serialize response

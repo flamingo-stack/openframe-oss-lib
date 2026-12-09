@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant User as "User"
+    participant List as "Dialog List"
+    participant State as "Unified Chat State"
+    participant Host as "Host Fetch Callback"
+    participant Backend as "Dialog Backend"
+    User->>List: "Scroll to the end"
+    List->>State: "loadMoreDialogs()"
+    State->>Host: "fetchDialogs(cursor, limit, search, scope)"
+    Host->>Backend: "Resolve page request"
+    Backend-->>Host: "dialogs and nextCursor"
+    Host-->>State: "FetchDialogsResult"
+    State-->>List: "Append page and update hasMoreDialogs"

@@ -1,0 +1,12 @@
+flowchart TD
+    Input["Path and Options"] --> Base["Read API Base URL"]
+    Base --> EntityCheck{{"Complete Entity Scope?"}}
+    EntityCheck -->|"Yes"| EntityParams["Add entityType and entityId"]
+    EntityCheck -->|"No"| CountCheck{{"Count Is Defined?"}}
+    EntityParams --> CountCheck
+    CountCheck -->|"Yes"| CountParam["Add count"]
+    CountCheck -->|"No"| ExtraParams["Inspect extraParams"]
+    CountParam --> ExtraParams
+    ExtraParams --> Filter["Skip Undefined and Empty Values"]
+    Filter --> Serialize["Serialize URLSearchParams"]
+    Serialize --> Result["Return Base URL, Path, and Optional Query"]

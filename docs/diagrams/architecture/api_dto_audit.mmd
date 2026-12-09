@@ -1,0 +1,9 @@
+flowchart LR
+    Client["API or GraphQL Client"] --> Boundary["API Request Boundary"]
+    Boundary --> Filter["LogFilterInput"]
+    Boundary --> Sort["LogSortInput"]
+    Sort --> Field["LogSortField"]
+    Sort --> Direction["SortDirection"]
+    Filter --> Query["Audit Log Query Handling"]
+    Sort --> Query
+    Query --> Results["Audit Log Results"]

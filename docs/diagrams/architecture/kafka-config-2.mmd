@@ -1,0 +1,8 @@
+flowchart TD
+    Explicit["openframe.stream.kafka-streams.bootstrap-servers"] --> Decision{{"Value available?"}}
+    Decision -->|"Yes"| Selected["Use stream-specific cluster"]
+    Decision -->|"No"| Tenant["spring.oss-tenant.kafka.bootstrap-servers"]
+    Tenant --> TenantDecision{{"Value available?"}}
+    TenantDecision -->|"Yes"| TenantSelected["Use tenant cluster"]
+    TenantDecision -->|"No"| Saas["spring.saas.kafka.bootstrap-servers"]
+    Saas --> SaasSelected["Use SaaS cluster or empty value"]

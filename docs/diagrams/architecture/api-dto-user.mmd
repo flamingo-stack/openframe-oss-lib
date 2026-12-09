@@ -1,0 +1,9 @@
+flowchart LR
+    Client["API Client"] --> Adapter["User Controller or Data Fetcher"]
+    Adapter --> Validation["Jakarta Bean Validation"]
+    Validation --> Dto["Api Dto User Inputs"]
+    Dto --> Processor["Default User Processor"]
+    Processor --> Service["User Service"]
+    Service --> Data["User Data and Repository Layer"]
+    Dto --> Filter["User Filter Criteria"]
+    Filter --> Service

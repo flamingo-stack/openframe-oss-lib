@@ -1,0 +1,11 @@
+flowchart TD
+    Type["Entity Type: type"] --> Key["Selection Key: type plus id"]
+    Record["ChatContextItem"] --> Key
+    Query["Debounced query"] --> Render["renderItems"]
+    Type --> Render
+    Key --> Selected["selectedKeys"]
+    Selected --> Check["Checked row state"]
+    Toggle["onToggle(item)"] --> Selected
+    Limit["maxItems"] --> Cap["atLimit"]
+    Cap --> Disabled["Disable non-selected rows"]
+    Selected --> Payload["Message contextItems"]

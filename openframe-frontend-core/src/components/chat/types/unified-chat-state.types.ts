@@ -16,6 +16,7 @@
  */
 
 import type { ChatAttachment } from '../../../chat-protocol/attachment';
+import type { OpenFrameMessageAttachment } from '../../../chat-protocol/attachment-profiles';
 import type { ChatMessage } from '../../../chat-protocol/chat-message';
 import type { ChatRef } from '../chat-ref.types';
 import type { ChatUsagePanelData } from '../usage/chat-usage';
@@ -208,6 +209,20 @@ export interface UnifiedSendMessageOptions {
    * Empty/undefined when the picker isn't configured or nothing is selected.
    */
   contextItems?: ChatContextItem[];
+
+  /**
+   * The OpenFrame (Mingo, Fae) chat files the message carries: ready files, each `id` the server's attachment id. The
+   * optimistic bubble draws them, and the host's publish sends their ids (`MingoSendMessageInput.attachmentIds`). With
+   * files the text may be empty. Absent without the feature.
+   */
+  openframeAttachments?: readonly OpenFrameMessageAttachment[];
+
+  /**
+   * Told why the send failed (the transport's error) before `sendMessage` resolves `false`, so the composer can hand
+   * it to the host with the files it puts back (`OpenFrameChatAttachments.onMessageSendFailed`). The chat engine calls
+   * it; an adapter that settles its own failures may not.
+   */
+  onSendFailed?: (error: unknown) => void;
 }
 
 // ─── Return shape ────────────────────────────────────────────────────────────
@@ -388,7 +403,10 @@ export interface UnifiedChatState {
   /** The thread's tail is a context compaction still running: the composer stays locked, as for a turn. */
   isCompacting?: boolean;
 
-  /** Read the open dialog's history again (a ticket reopened elsewhere), through the same door as its first read. */
+  /**
+   * Read the open dialog's history again (a ticket reopened elsewhere), through the same door as its first read. The
+   * older pages the thread loaded above its first page stay.
+   */
   reloadHistory?: () => void;
 
   /** Delete a dialog from history. No-op (resolves) when the adapter doesn't

@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant Source as "Content Source"
+    participant Resolver as "Related Content Resolver"
+    participant Config as "Utils Content Ref Groups"
+    participant Section as "Related Content Section"
+    participant Cards as "Entity Card Dispatch"
+
+    Source->>Resolver: Provide content references
+    Resolver->>Config: Request type ordering
+    Config-->>Resolver: Ordered unique types
+    Resolver->>Config: Resolve label and presentation metadata
+    Config-->>Resolver: Label, layout, and card size
+    Resolver->>Section: Provide grouped content
+    Section->>Cards: Render each item with configured card size
+    Cards-->>Section: Render cards in list or grid layout
+    Section-->>Source: Display related content sections

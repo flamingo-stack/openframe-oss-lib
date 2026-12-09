@@ -19,6 +19,7 @@ import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import com.openframe.data.repository.rmm.osupdate.OsVersionBuildRepository;
 import com.openframe.data.repository.rmm.osupdate.OsVersionBuildCount;
 import com.openframe.data.repository.rmm.osupdate.OsVersionDeviceCounts;
+import com.openframe.data.repository.rmm.osupdate.OsVersionProductNameCount;
 import com.openframe.data.service.TenantIdProvider;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -33,6 +34,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -64,7 +66,7 @@ class OsVersionServiceTest {
 
     @BeforeEach
     void createTheService() {
-        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        lenient().when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
         osVersionService = new OsVersionService(deviceOsStateRepository, osVersionBuildRepository, deviceService,
                 windowsReleaseClientProvider, new WindowsReleaseMatcher(), new WindowsEditionGroupResolver(),
                 new CursorPageAssembler(), new OsVersionResponseMapper(), tenantIdProvider);
@@ -76,9 +78,10 @@ class OsVersionServiceTest {
         CursorPaginationCriteria pagination = CursorPaginationCriteria.builder().limit(1).build();
         OsVersionDeviceCounts windows11 = new OsVersionDeviceCounts("11 24H2", List.of(
                 new OsVersionBuildCount("26100.4061", 3), new OsVersionBuildCount("26099.10", 2),
-                new OsVersionBuildCount("26099.9", 4), new OsVersionBuildCount(null, 1)));
+                new OsVersionBuildCount("26099.9", 4), new OsVersionBuildCount(null, 1)),
+                List.of(new OsVersionProductNameCount("Windows 11 Pro", 10)));
         OsVersionDeviceCounts windows10 = new OsVersionDeviceCounts("10 22H2", List.of(
-                new OsVersionBuildCount("19045.1", 1)));
+                new OsVersionBuildCount("19045.1", 1)), List.of());
         when(deviceOsStateRepository.findOsVersionPage(OsPlatform.WINDOWS, null, null, 2, TENANT_ID))
                 .thenReturn(List.of(windows11, windows10));
         when(windowsReleaseClientProvider.getIfAvailable()).thenReturn(windowsReleaseClient);
@@ -94,6 +97,7 @@ class OsVersionServiceTest {
         assertThat(osVersions.getItems()).singleElement().isEqualTo(OsVersionResponse.builder()
                 .osVersion("11 24H2")
                 .deviceCount(10)
+                .osProductNames(List.of("Windows 11 Pro"))
                 .devicesBehindCount(4)
                 .currentBuild("26100.4061")
                 .endOfSupportAt(LocalDate.parse("2026-10-13"))
@@ -113,7 +117,7 @@ class OsVersionServiceTest {
         // setup
         CursorPaginationCriteria pagination = CursorPaginationCriteria.builder().cursor("11 24H2").build();
         OsVersionDeviceCounts windows10 = new OsVersionDeviceCounts("10 22H2", List.of(
-                new OsVersionBuildCount("19045.1", 2)));
+                new OsVersionBuildCount("19045.1", 2)), List.of());
         when(deviceService.findDeviceIdsOfOrganizations(ORGANIZATIONS)).thenReturn(ORGANIZATION_MACHINE_IDS);
         when(deviceOsStateRepository.findOsVersionPage(
                 OsPlatform.WINDOWS, ORGANIZATION_MACHINE_IDS, "11 24H2", 21, TENANT_ID))
@@ -187,6 +191,45 @@ class OsVersionServiceTest {
                 OsVersionDeviceResponse::getUpToDate, OsVersionDeviceResponse::getEndOfSupportAt)
                 .containsExactly(tuple("machine-2", null, null));
         assertThat(devices.getPageInfo().isHasPreviousPage()).isTrue();
+    }
+
+    @Test
+    void findWindowsRelease_windowsDevice_releaseOfItsVersionForItsEditionGroup() {
+        // setup
+        when(windowsReleaseClientProvider.getIfAvailable()).thenReturn(windowsReleaseClient);
+        when(windowsReleaseClient.listWindowsReleases())
+                .thenReturn(List.of(WINDOWS_11_24H2_ENTERPRISE, WINDOWS_11_24H2));
+
+        // execution
+        WindowsRelease windowsRelease =
+                osVersionService.findWindowsRelease(OsPlatform.WINDOWS, "11 24H2", "Windows 11 Enterprise");
+
+        // verifications
+        assertThat(windowsRelease).isSameAs(WINDOWS_11_24H2_ENTERPRISE);
+    }
+
+    @Test
+    void findWindowsRelease_windowsDeviceWithoutReference_null() {
+        // setup
+
+        // execution
+        WindowsRelease windowsRelease =
+                osVersionService.findWindowsRelease(OsPlatform.WINDOWS, "11 24H2", "Windows 11 Pro");
+
+        // verifications
+        assertThat(windowsRelease).isNull();
+    }
+
+    @Test
+    void findWindowsRelease_macDevice_nullWithoutReadingTheReference() {
+        // setup
+
+        // execution
+        WindowsRelease windowsRelease = osVersionService.findWindowsRelease(OsPlatform.MACOS, "15.1", null);
+
+        // verifications
+        assertThat(windowsRelease).isNull();
+        verifyNoInteractions(windowsReleaseClientProvider);
     }
 
     private static DeviceOsState state(String machineId, String osBuild, String osProductName) {

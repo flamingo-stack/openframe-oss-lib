@@ -1,0 +1,8 @@
+flowchart LR
+    Source["Raw Markdown Lines"] --> Tracker["FenceTracker"]
+    Tracker --> Classification["FenceLineRole"]
+    Tracker --> State["Open Marker State"]
+    Classification --> Heading["Heading Scanner"]
+    Classification --> Streaming["Streaming Block Splitter"]
+    State --> Sanitizer["Length-Preserving Sanitizer Mask"]
+    Blank["isBlankLine"] --> Tracker

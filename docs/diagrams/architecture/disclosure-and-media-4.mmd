@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Reader
+    participant Action as Disclosure Action
+    participant Hook as Disclosure Hook
+    participant Renderer as ChatVideoEntityCard
+    participant Section as EntityVideoSection
+    Reader->>Action: Select Watch video
+    Action->>Hook: Toggle open state
+    Hook->>Renderer: Mount with derived ChatRef
+    Renderer->>Section: Pass normalized URLs and posters
+    Section-->>Reader: Show player and media tabs
+    Reader->>Action: Select Hide video
+    Action->>Hook: Toggle closed state
+    Hook-->>Renderer: Keep mounted during transition
+    Hook-->>Reader: Unmount after close transition

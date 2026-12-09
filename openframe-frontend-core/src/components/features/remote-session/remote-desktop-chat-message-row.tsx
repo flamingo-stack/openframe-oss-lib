@@ -34,7 +34,7 @@ export interface RemoteDesktopChatMessageRowProps {
  * an accent-colored name, the end user's rows a plain grey name; the timestamp
  * sits right-aligned on the name row and the message body follows below.
  *
- * Names are Azeret Mono 18/24 medium in the mockup - a combination the ODS
+ * Names are Red Hat Display 18/24 medium in the mockup - a combination the ODS
  * composite utilities don't carry (`text-h5` is the 14px uppercase caption),
  * so the heading family is applied over `text-h4` via the ODS font variable.
  *

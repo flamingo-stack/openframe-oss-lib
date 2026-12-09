@@ -1,0 +1,8 @@
+flowchart TD
+    Row["Source Or Record Row"] --> CTA["Resolve Source Row CTA"]
+    CTA --> Compose["Host URL Composer"]
+    Compose --> Target["Resolve Runtime Href And Tab Target"]
+    Target --> Click["Execute Navigation"]
+    Click -->|"Same tab"| HostRouter["Host In-App Router"]
+    Click -->|"New tab"| External["Host Opener Or Browser"]
+    Click -->|"Hash target"| Hash["Same-Page Hash Navigation"]

@@ -1,0 +1,9 @@
+sequenceDiagram
+    Editor->>Form: Enter post content and metadata
+    Form->>CreateContract: Build CreateBlogPostData
+    CreateContract->>Api: Submit content and associations
+    Api-->>Form: Return BlogPost
+    Editor->>Form: Modify selected fields
+    Form->>UpdateContract: Build UpdateBlogPostData
+    UpdateContract->>Api: Submit partial update
+    Api-->>Form: Return updated BlogPost

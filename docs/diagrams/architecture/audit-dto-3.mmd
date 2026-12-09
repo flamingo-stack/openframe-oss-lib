@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Persistence as Spring Data MongoDB
+    participant Listener as IntegratedToolAgentChangeLogger
+    participant Agent as IntegratedToolAgent
+    participant Log as Application Logger
+    Persistence->>Listener: onBeforeSave(BeforeSaveEvent)
+    Listener->>Agent: Read audit fields
+    Listener->>Listener: Format PublishState
+    Listener->>Log: Write save-before entry
+    Persistence->>Listener: onAfterSave(AfterSaveEvent)
+    Listener->>Agent: Read audit fields
+    Listener->>Listener: Format PublishState
+    Listener->>Log: Write save-after entry

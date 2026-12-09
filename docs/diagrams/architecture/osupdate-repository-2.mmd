@@ -1,0 +1,7 @@
+flowchart TD
+    Request["Pending update page request"] --> Scope["Tenant, platform, and identifier"]
+    Scope --> Exclusions["Exclude machine IDs"]
+    Exclusions --> Optional["Apply optional machine-ID allowlist"]
+    Optional --> Cursor["Apply discoveredAt and machineId cursor"]
+    Cursor --> Sort["Newest discovered first"]
+    Sort --> Page["Return limited DeviceOsPendingUpdate rows"]

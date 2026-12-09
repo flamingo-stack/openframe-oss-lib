@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { getDeviceConnectivityConfig, getDeviceLifecycleConfig } from './device-status';
 import {
+  agentVersionStatuses,
   ARCHIVE_LIFECYCLE_STATUSES,
+  clientOutdatedFilter,
   expandDeviceStatuses,
   isArchiveLifecycle,
   isArchiveLifecycleStatus,
@@ -28,7 +30,19 @@ describe('expandDeviceStatuses', () => {
   });
 
   it('drops duplicates and keeps other statuses as they are', () => {
-    expect(expandDeviceStatuses(['ONLINE', 'MANAGED', 'DELETED'], false)).toEqual(['ONLINE', 'OFFLINE', 'DELETED']);
+    expect(expandDeviceStatuses(['ONLINE', 'MANAGED', 'PENDING_DELETION'], false)).toEqual([
+      'ONLINE',
+      'OFFLINE',
+      'PENDING_DELETION',
+    ]);
+  });
+
+  it('sends DELETED with the legacy ARCHIVED, once', () => {
+    expect(expandDeviceStatuses(['PENDING_DELETION', 'DELETED', 'ARCHIVED'], true)).toEqual([
+      'PENDING_DELETION',
+      'DELETED',
+      'ARCHIVED',
+    ]);
   });
 });
 
@@ -42,6 +56,24 @@ describe('managed status', () => {
   it('maps the legacy statuses to the UI value MANAGED', () => {
     expect(toUiDeviceStatus('ONLINE')).toBe('MANAGED');
     expect(toUiDeviceStatus('PENDING_DELETION')).toBe('PENDING_DELETION');
+  });
+
+  it('maps the legacy ARCHIVED to the UI value DELETED', () => {
+    expect(toUiDeviceStatus('ARCHIVED')).toBe('DELETED');
+    expect(toUiDeviceStatus('DELETED')).toBe('DELETED');
+  });
+
+  it('sums the DELETED and ARCHIVED facet rows into one DELETED row', () => {
+    expect(
+      mergeStatusFacets([
+        { value: 'PENDING_DELETION', count: 2 },
+        { value: 'ARCHIVED', count: 4 },
+        { value: 'DELETED', count: 1 },
+      ]),
+    ).toEqual([
+      { value: 'PENDING_DELETION', count: 2 },
+      { value: 'DELETED', count: 5 },
+    ]);
   });
 
   it('sums the MANAGED, ONLINE and OFFLINE facet rows into one', () => {
@@ -71,8 +103,49 @@ describe('connectivity', () => {
   it('round-trips through the STATUS column filter value', () => {
     const value = joinStatusFilterValue(['MANAGED'], ['ONLINE']);
     expect(value).toEqual(['MANAGED', 'connectivity:ONLINE']);
-    expect(splitStatusFilterValue(value)).toEqual({ statuses: ['MANAGED'], connectivity: ['ONLINE'] });
-    expect(splitStatusFilterValue(undefined)).toEqual({ statuses: [], connectivity: [] });
+    expect(splitStatusFilterValue(value)).toEqual({
+      statuses: ['MANAGED'],
+      connectivity: ['ONLINE'],
+      agentVersion: [],
+    });
+    expect(splitStatusFilterValue(undefined)).toEqual({ statuses: [], connectivity: [], agentVersion: [] });
+  });
+});
+
+describe('agent version', () => {
+  it('round-trips through the STATUS column filter value beside connectivity', () => {
+    const value = joinStatusFilterValue(['MANAGED'], ['ONLINE'], ['OUTDATED']);
+    expect(value).toEqual(['MANAGED', 'connectivity:ONLINE', 'agentVersion:OUTDATED']);
+    expect(splitStatusFilterValue(value)).toEqual({
+      statuses: ['MANAGED'],
+      connectivity: ['ONLINE'],
+      agentVersion: ['OUTDATED'],
+    });
+  });
+
+  it('narrows the server by one side only: Outdated true, Up to date false, neither or both not at all', () => {
+    expect(clientOutdatedFilter(['OUTDATED'])).toBe(true);
+    expect(clientOutdatedFilter(['UP_TO_DATE'])).toBe(false);
+    expect(clientOutdatedFilter([])).toBeUndefined();
+    expect(clientOutdatedFilter(['UP_TO_DATE', 'OUTDATED'])).toBeUndefined();
+    expect(clientOutdatedFilter(['SOMETHING_ELSE'])).toBeUndefined();
+  });
+
+  it('drops the archive statuses in the lifecycle display, where their devices never show the mark', () => {
+    expect(agentVersionStatuses(['MANAGED', 'PENDING_DELETION'], 'lifecycle')).toEqual(['MANAGED']);
+    expect(agentVersionStatuses(['PENDING', 'MANAGED', 'DELETED', 'ARCHIVED'], 'lifecycle')).toEqual([
+      'PENDING',
+      'MANAGED',
+    ]);
+  });
+
+  it('keeps archive statuses that are all there is: an empty list would read as no status filter', () => {
+    expect(agentVersionStatuses(['PENDING_DELETION'], 'lifecycle')).toEqual(['PENDING_DELETION']);
+    expect(agentVersionStatuses([], 'lifecycle')).toEqual([]);
+  });
+
+  it('keeps every status in the legacy display, which reads OUTDATED on archive devices too', () => {
+    expect(agentVersionStatuses(['MANAGED', 'PENDING_DELETION'], 'legacy')).toEqual(['MANAGED', 'PENDING_DELETION']);
   });
 });
 
@@ -84,7 +157,7 @@ describe('getDeviceLifecycleConfig', () => {
     ['PENDING', 'PENDING', 'warning'],
     ['PENDING_DELETION', 'PENDING DELETION', 'error'],
     ['DELETED', 'DELETED', 'grey'],
-    ['ARCHIVED', 'ARCHIVED', 'grey'],
+    ['ARCHIVED', 'DELETED', 'grey'],
   ])('%s reads %s (%s)', (status, label, variant) => {
     const config = getDeviceLifecycleConfig(status);
     expect(config.label).toBe(label);

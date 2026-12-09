@@ -5,10 +5,11 @@ import {
   TextLineSkeleton,
   TextLinesByBreakpointSkeleton,
 } from '../loading/unified-skeleton';
+import { PageTitle } from './page-picture';
 
 /**
  * THE page-title style — the ODS `text-h1` token (`--font-size-h1-title` =
- * 40 / 48 / 56px, Azeret Mono semibold), which already owns the responsive
+ * 40 / 48 / 56px, Red Hat Display semibold), which already owns the responsive
  * letter-spacing (-0.02em). Mirrors the global `h1 { @apply text-h1 }` base, so
  * every page heading is the SAME size across the lib and every consuming app.
  *
@@ -65,9 +66,12 @@ export function PageHeading({
   // boolean `false` — exclude it (and empty string) so we never render an empty
   // <p> that adds phantom vertical gap beneath the heading.
   const hasDescription = description != null && description !== '' && typeof description !== 'boolean';
+  // The page's `<h1>` is THE page title element (`PageTitle`): a plain box inside a loading state, so a streamed page
+  // that carries its loading copy beside the loaded one still holds one `<h1>`.
+  const Heading = Tag === 'h1' ? PageTitle : Tag;
   return (
     <>
-      <Tag className={headingClass}>{accentSentenceMarks(children)}</Tag>
+      <Heading className={headingClass}>{accentSentenceMarks(children)}</Heading>
       {hasDescription && <p className={descClass}>{description}</p>}
     </>
   );
@@ -200,7 +204,7 @@ const SECTION_HEADING_LAYOUT = {
 
 export interface SectionHeadingProps {
   /**
-   * The small label above the heading (Azeret Mono, uppercase, accent colour).
+   * The small label above the heading (Red Hat Display, uppercase, accent colour).
    * On a page heading (`level="page"`) it is part of the `<h1>`: a hero's
    * eyebrow names what the page is about ("Endpoint management software") above
    * its positioning line, so the page's heading, and its accessible name, say
@@ -248,7 +252,7 @@ export interface SectionHeadingProps {
 }
 
 /**
- * THE eyebrow: the small label over a heading (Azeret Mono, uppercase, in the accent).
+ * THE eyebrow: the small label over a heading (Red Hat Display, uppercase, in the accent).
  * `SectionHeading` draws it, and so does any heading that is not a `SectionHeading`
  * (a call-to-action band's label), so a change to the eyebrow lands everywhere.
  */
@@ -308,7 +312,8 @@ export function SectionHeading({
   }
   const accentClassName = headingAccentClass(platform, tone);
   const layout = SECTION_HEADING_LAYOUT[level];
-  const Tag = presentational ? 'div' : level === 'page' ? 'h1' : 'h2';
+  // A hero's `<h1>` is THE page title element (`PageTitle`, a plain box inside a loading state); a section's is `<h2>`.
+  const Tag = presentational ? 'div' : level === 'page' ? PageTitle : 'h2';
   const eyebrowNode = eyebrow ? (
     <SectionEyebrow platform={platform} tone={tone}>
       {eyebrow}

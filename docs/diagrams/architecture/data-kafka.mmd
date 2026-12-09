@@ -1,0 +1,14 @@
+flowchart LR
+    App["OpenFrame application"] --> Auto["Oss tenant Kafka auto configuration"]
+    Props["spring.oss-tenant properties"] --> Auto
+    Auto --> ProducerFactory["Producer factory"]
+    Auto --> ConsumerFactory["Consumer factory"]
+    Auto --> ListenerFactory["Listener container factory"]
+    Auto --> Admin["Kafka admin and topics"]
+    ProducerFactory --> Serdes["Kafka JSON serializers"]
+    ConsumerFactory --> Serdes
+    ProducerFactory --> Template["Kafka template"]
+    Template --> Producer["Kafka producers"]
+    Producer --> Broker["Kafka cluster"]
+    Broker --> ConsumerFactory
+    ConsumerFactory --> ListenerFactory

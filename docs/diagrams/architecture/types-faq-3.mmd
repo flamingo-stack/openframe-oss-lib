@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Producer as Content Producer
+    participant Contract as Faq Contract
+    participant Renderer as FAQ Renderer
+    participant Metadata as Structured Data Builder
+    participant Assistant as Ask Mingo Surface
+    Producer->>Contract: Provide question, answer, placement, and lifecycle fields
+    Contract-->>Renderer: Describe written FAQ record
+    Contract-->>Metadata: Describe FAQPage source record
+    Renderer->>Renderer: Filter active records and order them
+    Metadata->>Metadata: Serialize written questions and answers
+    Assistant->>Assistant: Read assistant prompts from AssistantRuntime.askPromptsUrl
+    Note over Assistant: Assistant prompts are not Faq records

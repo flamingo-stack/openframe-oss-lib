@@ -1,0 +1,10 @@
+flowchart TD
+    Host["Demo Host"] --> CastProvider["Product Demo Cast Provider"]
+    CastProvider --> Cast["Resolved Demo Cast"]
+    Cast --> Fixtures["Scenario Fixtures"]
+    Fixtures --> ScreenRegistry["Product Screen Registry"]
+    ScreenRegistry --> ProductScreen["Product Screen"]
+    ProductScreen --> Frame["Product Screen Frame"]
+    ProductScreen --> Loading["Screen Loading State"]
+    Frame --> FeatureViews["Product Feature Views"]
+    Fixtures --> FeatureViews

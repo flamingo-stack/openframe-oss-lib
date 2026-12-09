@@ -29,6 +29,7 @@ import com.openframe.data.document.assignment.AssignmentTargetType;
 import com.openframe.data.document.audit.AuditChange;
 import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.document.audit.AuditOutcome;
+import com.openframe.data.document.audit.AuditVia;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.organization.Organization;
 import com.openframe.data.document.organization.OrganizationStatus;
@@ -105,10 +106,6 @@ public class TicketService {
     private final AuditedMethodRunner auditedMethodRunner;
     private final AuditRecorder auditRecorder;
 
-    /**
-     * Cursor-paginated ticket listing. Cursors are raw ticket ids. AGENT principals only see the
-     * tickets their machine owns under its current organization ({@link ClientOwnerScope}).
-     */
     public CountedGenericQueryResult<Ticket> getTickets(AuthPrincipal principal,
                                                         TicketFilterInput filter,
                                                         CursorPaginationCriteria pagination,
@@ -186,8 +183,7 @@ public class TicketService {
             return ticketRepository.findById(ticketId);
         }
         ClientOwnerScope scope = clientOwnerScopeResolver.scopeOf(principal);
-        return ticketRepository.findByIdAndOwnerMachineId(ticketId, scope.getMachineId())
-                .filter(ticket -> scope.allows(ticket.getOwner(), ticket.getCreatedAt()));
+        return ticketRepository.findById(ticketId).filter(scope::allows);
     }
 
     public Optional<Ticket> getTicketByNumber(AuthPrincipal principal, Integer ticketNumber) {
@@ -197,8 +193,7 @@ public class TicketService {
             return ticketRepository.findByTicketNumber(ticketNumber);
         }
         ClientOwnerScope scope = clientOwnerScopeResolver.scopeOf(principal);
-        return ticketRepository.findByTicketNumberAndOwnerMachineId(ticketNumber, scope.getMachineId())
-                .filter(ticket -> scope.allows(ticket.getOwner(), ticket.getCreatedAt()));
+        return ticketRepository.findByTicketNumber(ticketNumber).filter(scope::allows);
     }
 
     public Optional<Ticket> findByIdOrNumber(AuthPrincipal principal, String ticketId, Integer ticketNumber) {
@@ -217,10 +212,11 @@ public class TicketService {
             details = {"statusId=#result == null ? #input.statusId : #result.statusId", "assigneeId=#input.assigneeId",
                     "deviceId=#result == null ? #input.deviceId : null",
                     "organizationId=#result == null ? #input.organizationId : null",
-                    "via=#principal.actorType.name() == 'AGENT' ? 'form' : null",
+                    "via=#principal.actorType.name() == 'AGENT' ? T(com.openframe.data.document.audit.AuditVia).FORM.value : null",
                     "tagIds=#input.tagIds", "organizationIds=#input.assignedOrganizationIds",
                     "deviceIds=#input.assignedDeviceIds", "ticketIds=#input.assignedTicketIds",
-                    "articleIds=#input.assignedKnowledgeArticleIds", "insightIds={#input.insightId}"})
+                    "articleIds=#input.assignedKnowledgeArticleIds", "insightIds={#input.insightId}",
+                    "insightGroupIds={#input.insightGroupId}"})
     public Ticket createTicket(AuthPrincipal principal, CreateTicketInput input) {
         log.info("Creating ticket by {} {}", principal.getActorType(), principal.getDisplayName());
 
@@ -255,6 +251,7 @@ public class TicketService {
             createAssignments(ticketId, AssignmentTargetType.TICKET, input.getAssignedTicketIds());
             createAssignments(ticketId, AssignmentTargetType.KNOWLEDGE_ARTICLE, input.getAssignedKnowledgeArticleIds());
             linkInsight(input.getInsightId(), ticketId);
+            linkInsightGroup(input.getInsightGroupId(), ticketId);
         }
 
         listeners.forEach(listener -> listener.onTicketCreated(savedTicket, input, principal));
@@ -266,7 +263,7 @@ public class TicketService {
      * (set later by the conversational layer) and status is ACTIVE because the AI handles it.
      */
     @Transactional
-    @Audited(action = TICKET_CREATE, targetId = "#result.id", details = {"via='dialog'", "statusId=#result.statusId"})
+    @Audited(action = TICKET_CREATE, targetId = "#result.id", details = {"via=T(com.openframe.data.document.audit.AuditVia).DIALOG.value", "statusId=#result.statusId"})
     public Ticket createTicketFromDialog(AuthPrincipal principal) {
         log.info("Creating ticket from dialog for {}", principal.getDisplayName());
 
@@ -312,7 +309,7 @@ public class TicketService {
      */
     @Transactional
     @Audited(action = TICKET_CREATE, targetId = "#result.id", targetName = "#title",
-            details = {"via='escalation'", "statusId=#result.statusId"})
+            details = {"via=T(com.openframe.data.document.audit.AuditVia).ESCALATION.value", "statusId=#result.statusId"})
     public Ticket createEscalationTicket(AuthPrincipal principal, String title, String description) {
         log.info("Creating escalation ticket from dialog for {}", principal.getDisplayName());
 
@@ -430,7 +427,7 @@ public class TicketService {
         }
 
         String adminId = principal.getId();
-        auditedMethodRunner.run(TICKET_ASSIGN, ticketId, Map.of("assigneeId", adminId, "via", "direct-mode"), () -> {
+        auditedMethodRunner.run(TICKET_ASSIGN, ticketId, Map.of("assigneeId", adminId, "via", AuditVia.DIRECT_MODE.getValue()), () -> {
             populateAssignee(ticket, adminId);
             ticketRepository.save(ticket);
         });
@@ -490,7 +487,6 @@ public class TicketService {
         log.info("Archiving resolved tickets by: {}, filter: {}", principal.getDisplayName(), filter);
 
         List<String> archivedIds = ticketLifecycleService.archiveResolvedTickets(principal, filter);
-        listeners.forEach(listener -> listener.onTicketsArchived(archivedIds, principal));
         log.info("Archived {} resolved tickets", archivedIds.size());
         return archivedIds.size();
     }
@@ -704,6 +700,14 @@ public class TicketService {
             return;
         }
         assignmentService.assignItem(insightId, AssignmentItemType.INSIGHT, AssignmentTargetType.TICKET, ticketId);
+    }
+
+    private void linkInsightGroup(String insightGroupId, String ticketId) {
+        if (!hasText(insightGroupId)) {
+            return;
+        }
+        assignmentService.assignItem(insightGroupId, AssignmentItemType.INSIGHT_GROUP, AssignmentTargetType.TICKET,
+                ticketId);
     }
 
     private void createAssignments(String ticketId, AssignmentTargetType targetType, List<String> targetIds) {

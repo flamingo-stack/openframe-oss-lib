@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Sync as Catalog Synchronizer
+    participant Repo as Package Catalog Repository
+    participant Mongo as MongoDB
+    Sync->>Repo: upsertAll(entries)
+    Repo->>Mongo: Start unordered bulk operation
+    loop for each entry
+        Repo->>Mongo: Replace by _id with upsert
+    end
+    Mongo-->>Repo: Bulk result
+    Repo-->>Sync: Completed

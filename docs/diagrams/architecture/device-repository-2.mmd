@@ -1,0 +1,15 @@
+flowchart TD
+    Request["Paged machine request"] --> Position["Read CursorPosition"]
+    Position --> Kind{{"Cursor kind?"}}
+    Kind -->|"None"| Base["Build tenant and filter query"]
+    Kind -->|"RowId"| Anchor["Load anchor machine"]
+    Kind -->|"KeysetCursor"| Validate["Validate sort and direction"]
+    Kind -->|"Unrecognised"| Reject["Throw InvalidCursorException"]
+    Anchor --> Validate
+    Validate --> Ranked{{"Ranked sort?"}}
+    Base --> Ranked
+    Ranked -->|"No"| Criteria["Apply field and id cursor criteria"]
+    Ranked -->|"Yes"| Pipeline["Add rank, cursor, and sort stages"]
+    Criteria --> Fetch["Fetch bounded page"]
+    Pipeline --> Fetch
+    Fetch --> Result["Return machines"]

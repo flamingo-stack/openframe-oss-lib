@@ -1,0 +1,19 @@
+sequenceDiagram
+    participant Consumer
+    participant Controller
+    participant Browser
+    participant Geometry
+
+    Consumer->>Controller: attach()
+    Consumer->>Controller: toggle()
+    Controller->>Controller: Add switching mask
+    Controller->>Browser: requestFullscreen() or exitFullscreen()
+    Browser-->>Controller: resize events during viewport swap
+    Controller->>Geometry: onGeometryPulse()
+    Browser-->>Controller: fullscreenchange
+    Controller->>Controller: Derive isFullscreen from active element
+    Controller->>Consumer: onFullscreenChange(state)
+    Controller->>Geometry: requestAnimationFrame geometry pulse
+    Controller->>Controller: Wait for quiet resize or hard cap
+    Controller->>Geometry: Final geometry pulse
+    Controller->>Controller: Remove switching mask

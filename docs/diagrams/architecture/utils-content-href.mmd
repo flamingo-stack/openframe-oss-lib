@@ -1,0 +1,11 @@
+flowchart LR
+    PageView["Catalog Or Detail View"] --> Resolver["resolveContentHref"]
+    ChatSurface["Chat Card Or Source Row"] --> Composer["composeContentUrl Seam"]
+    Resolver --> Composer
+    Resolver --> Fallback["buildDefaultHref"]
+    Composer --> Embedder["makeEmbedderComposeContentUrl"]
+    Embedder --> Canonicalizer["canonicalContentRefType"]
+    Embedder --> RouteTable["Embedder Content Routes"]
+    Embedder --> Helpers["Path And Anchor Helpers"]
+    Embedder --> Result["Composed Content URL"]
+    Fallback --> Result

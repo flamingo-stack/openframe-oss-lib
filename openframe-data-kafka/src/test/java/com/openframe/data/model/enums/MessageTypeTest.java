@@ -73,4 +73,17 @@ class MessageTypeTest {
                 Destination.TENANT_REMOTE_SESSION_EVENT);
         assertThat(type.getEventHandlerType()).isEqualTo(EventHandlerType.COMMON_TYPE);
     }
+
+    @Test
+    void fleetMdmEvent_routesToTheEventLogsPinotAndTheDeviceWipe() {
+        // setup
+        MessageType type = MessageType.FLEET_MDM_EVENT;
+
+        // execution
+        List<Destination> destinations = type.getDestinationList();
+
+        // verifications
+        assertThat(destinations).containsExactly(Destination.LOKI_EVENT_LOG, Destination.KAFKA_PINOT,
+                Destination.MONGO_DEVICE_WIPE);
+    }
 }

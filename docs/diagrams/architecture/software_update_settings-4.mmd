@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Host as Host form
+    participant Settings as Settings fields
+    participant Policy as Policy fields
+    participant User as User
+
+    Host->>Settings: Pass value and onChange
+    Settings->>Policy: Pass current policy and field name
+    User->>Policy: Select deadline
+    Policy->>Policy: Convert choice to policy state
+    Policy-->>Settings: Return updated policy
+    Settings-->>Host: Return updated settings value
+    User->>Settings: Enable auto-update
+    Settings->>Settings: Render reuse or separate-policy controls
+    Settings-->>Host: Return auto-update settings

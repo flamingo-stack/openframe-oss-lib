@@ -1,12 +1,26 @@
-/* ODS fonts: THE one place Azeret Mono and DM Sans are loaded, for every app
-   (Next, Vite, Storybook). Self-hosted: the Latin woff2 subsets of
-   @fontsource/azeret-mono and @fontsource/dm-sans (SIL OFL 1.1, licenses in
-   ./fonts), so no build or page ever fetches Google Fonts.
+/* ODS fonts: THE one place the three ODS families are loaded, for every app
+   (Next, Vite, Storybook). Self-hosted Latin woff2 subsets (SIL OFL 1.1,
+   licenses in ./fonts), so no build or page ever fetches Google Fonts:
 
-   The family names are the ones the ODS tokens name (`--font-family-heading`,
-   `--font-family-body` in ods-design-tokens.css), so every `font-heading`,
-   `font-body`, `text-h1`..`text-h6` resolves to these files. The two variables
-   below keep `var(--font-azeret-mono)` / `var(--font-dm-sans)` working. */
+     Red Hat Display  headings and wordmarks  --font-family-heading
+     DM Sans          body text              --font-family-body
+     Azeret Mono      code, commands, ids    --font-family-mono
+
+   Red Hat Display is ONE variable file (every weight from 300 to 900); the
+   others are one file per weight. The family names are the ones the ODS tokens
+   name (ods-design-tokens.css), so every `font-heading`, `font-body`,
+   `font-mono`, `text-h1`..`text-h6`, `text-code` and `text-wordmark` resolves
+   to these files. Name a family through those tokens only, never by name. */
+
+@font-face {
+  font-family: 'Red Hat Display';
+  font-style: normal;
+  font-weight: 300 900;
+  font-display: swap;
+  src:
+    url('./fonts/red-hat-display-latin-wght-normal.woff2') format('woff2-variations'),
+    url('./fonts/red-hat-display-latin-wght-normal.woff2') format('woff2');
+}
 
 @font-face {
   font-family: 'Azeret Mono';
@@ -63,9 +77,18 @@
    (`font-display: swap`). A system font scaled to the web font's advance width
    and line box, so the text keeps its line breaks and height when the swap
    happens and nothing below it moves (layout shift). The figures are measured
-   from the files in ./fonts: Azeret Mono's advance is 0.65em against 0.60em
-   for the system monospaces, DM Sans averages 6% wider than Arial. The
-   overrides are the web font's own ascent and descent divided by the scale. */
+   from the files in ./fonts: Red Hat Display (at 600) averages 3% wider than
+   Arial, Azeret Mono's advance is 0.65em against 0.60em for the system
+   monospaces, DM Sans averages 6% wider than Arial. The overrides are the web
+   font's own ascent and descent divided by the scale. */
+@font-face {
+  font-family: 'Red Hat Display Fallback';
+  src: local('Arial'), local('Helvetica'), local('Liberation Sans'), local('Roboto');
+  size-adjust: 103%;
+  ascent-override: 98.8%;
+  descent-override: 29.6%;
+  line-gap-override: 0%;
+}
 @font-face {
   font-family: 'Azeret Mono Fallback';
   src:
@@ -83,9 +106,4 @@
   ascent-override: 93.6%;
   descent-override: 29.2%;
   line-gap-override: 0%;
-}
-
-:root {
-  --font-azeret-mono: 'Azeret Mono';
-  --font-dm-sans: 'DM Sans';
 }
