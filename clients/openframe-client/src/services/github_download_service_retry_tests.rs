@@ -1,7 +1,7 @@
 use super::GithubDownloadService;
-use crate::clients::{build_agent_http_client, build_tls12_http_client};
+use crate::clients::build_download_clients;
 use crate::platform::DmgExtractor;
-use crate::test_support::untrusted_tls_config;
+use crate::test_support::{download_clients, untrusted_tls_config};
 use rustls::server::Acceptor;
 use rustls::{NamedGroup, Stream};
 use std::io::{Read, Write};
@@ -40,8 +40,7 @@ async fn download(replies: &'static [u16]) -> (Option<Vec<u8>>, usize) {
         }
     });
 
-    let client = reqwest::Client::builder().no_proxy().build().unwrap();
-    let service = GithubDownloadService::new(client.clone(), client, DmgExtractor::new());
+    let service = GithubDownloadService::new(download_clients(), DmgExtractor::new());
     let result = service.download_with_retry(&url).await;
     (
         result.ok().map(|bytes| bytes.to_vec()),
@@ -87,7 +86,7 @@ fn server_without_post_quantum() -> String {
             let mut socket = socket.unwrap();
             let mut acceptor = Acceptor::default();
             let accepted = loop {
-                acceptor.read_tls(&mut socket).unwrap();
+                assert!(acceptor.read_tls(&mut socket).unwrap() > 0);
                 if let Some(accepted) = acceptor.accept().map_err(|(error, _)| error).unwrap() {
                     break accepted;
                 }
@@ -114,8 +113,7 @@ fn server_without_post_quantum() -> String {
 async fn downloads_through_a_network_that_cuts_post_quantum_connections() {
     let timeout = Duration::from_secs(30);
     let service = GithubDownloadService::new(
-        build_agent_http_client("machine", timeout, true).unwrap(),
-        build_tls12_http_client("machine", timeout, true).unwrap(),
+        build_download_clients("machine", timeout, true).unwrap(),
         DmgExtractor::new(),
     );
 

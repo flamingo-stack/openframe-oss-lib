@@ -9,7 +9,7 @@ use rustls::{server::Acceptor, NamedGroup, ServerConfig};
 use tempfile::TempDir;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-use crate::clients::AuthClient;
+use crate::clients::{AuthClient, DownloadClients};
 use crate::platform::directories::DirectoryManager;
 use crate::services::backend_call_retry::RetryTiming;
 use crate::services::local_tls_config_provider::LocalTlsConfigProvider;
@@ -136,6 +136,14 @@ pub(crate) fn connection_manager(
         deactivation,
         MachineIdService::new(directories),
     )
+}
+
+pub(crate) fn download_clients() -> DownloadClients {
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    DownloadClients {
+        default: client.clone(),
+        tls12: client,
+    }
 }
 
 /// TLS server configuration with a certificate for 127.0.0.1 that no OS trusts.

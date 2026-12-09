@@ -3,6 +3,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use super::{CheckCategory, CheckResult};
+use crate::config::update_config::HTTP_CONNECT_TIMEOUT_SECS;
 use crate::installation_initial_config_service::InstallConfigParams;
 use crate::platform::permissions::PermissionUtils;
 use crate::services::MACHINE_ID_HEADER;
@@ -228,6 +229,7 @@ pub async fn check_tls_handshake(server_url: &str, machine_id: Option<&str>) -> 
 
     let client = match reqwest::Client::builder()
         .timeout(TLS_PROBE_TIMEOUT)
+        .connect_timeout(Duration::from_secs(HTTP_CONNECT_TIMEOUT_SECS))
         .build()
     {
         Ok(c) => c,
@@ -270,6 +272,7 @@ pub async fn check_websocket_upgrade(server_url: &str, machine_id: Option<&str>)
 
     let client = match reqwest::Client::builder()
         .timeout(TLS_PROBE_TIMEOUT)
+        .connect_timeout(Duration::from_secs(HTTP_CONNECT_TIMEOUT_SECS))
         .build()
     {
         Ok(c) => c,

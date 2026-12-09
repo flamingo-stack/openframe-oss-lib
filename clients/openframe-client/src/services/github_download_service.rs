@@ -1,3 +1,4 @@
+use crate::clients::DownloadClients;
 use crate::config::update_config::{
     DOWNLOAD_RETRY_BUDGET_SECS, DOWNLOAD_RETRY_INITIAL_DELAY_SECS, DOWNLOAD_RETRY_MAX_DELAY_SECS,
     MIN_BINARY_SIZE_BYTES,
@@ -63,21 +64,15 @@ mod retry_tests;
 
 #[derive(Clone)]
 pub struct GithubDownloadService {
-    http_client: Client,
-    tls12_client: Client,
+    clients: DownloadClients,
     #[allow(dead_code)] // read only by macos-only dmg extraction path
     dmg_extractor: crate::platform::DmgExtractor,
 }
 
 impl GithubDownloadService {
-    pub fn new(
-        http_client: Client,
-        tls12_client: Client,
-        dmg_extractor: crate::platform::DmgExtractor,
-    ) -> Self {
+    pub fn new(clients: DownloadClients, dmg_extractor: crate::platform::DmgExtractor) -> Self {
         Self {
-            http_client,
-            tls12_client,
+            clients,
             dmg_extractor,
         }
     }
@@ -152,24 +147,24 @@ impl GithubDownloadService {
         let deadline = Instant::now() + Duration::from_secs(DOWNLOAD_RETRY_BUDGET_SECS);
         let mut delay = Duration::from_secs(DOWNLOAD_RETRY_INITIAL_DELAY_SECS);
         let mut attempt = 0;
-        let mut clients = [&self.http_client, &self.tls12_client];
+        let mut client = &self.clients.default;
+        let mut other_client = &self.clients.tls12;
 
         loop {
             attempt += 1;
             info!("Download attempt {} for: {}", attempt, url);
 
-            let error =
-                match tokio::time::timeout_at(deadline, self.download(clients[0], url)).await {
-                    Ok(Ok(bytes)) => {
-                        info!("Download successful on attempt {}", attempt);
-                        return Ok(bytes);
-                    }
-                    Ok(Err(e)) => e,
-                    Err(_) => anyhow!(
-                        "Download timeout after {} seconds",
-                        DOWNLOAD_RETRY_BUDGET_SECS
-                    ),
-                };
+            let error = match tokio::time::timeout_at(deadline, self.download(client, url)).await {
+                Ok(Ok(bytes)) => {
+                    info!("Download successful on attempt {}", attempt);
+                    return Ok(bytes);
+                }
+                Ok(Err(e)) => e,
+                Err(_) => anyhow!(
+                    "Download timeout after {} seconds",
+                    DOWNLOAD_RETRY_BUDGET_SECS
+                ),
+            };
 
             let request_error = error.downcast_ref::<reqwest::Error>();
             let status = request_error.and_then(|e| e.status());
@@ -181,7 +176,10 @@ impl GithubDownloadService {
             }
 
             if request_error.is_some_and(|e| e.is_connect()) {
-                clients.swap(0, 1);
+                std::mem::swap(&mut client, &mut other_client);
+                warn!(
+                    "Could not connect; the next attempt switches between default TLS and TLS 1.2"
+                );
             }
 
             warn!(

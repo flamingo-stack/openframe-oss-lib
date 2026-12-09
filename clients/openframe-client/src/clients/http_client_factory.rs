@@ -15,15 +15,23 @@ pub fn build_agent_http_client(
     Ok(client_builder(machine_id, timeout, accept_invalid_certs)?.build()?)
 }
 
-/// For networks that drop the larger post-quantum ClientHello: TLS 1.2 has no such key exchange.
-pub fn build_tls12_http_client(
+#[derive(Clone)]
+pub struct DownloadClients {
+    pub default: Client,
+    /// For networks that drop the larger post-quantum ClientHello: TLS 1.2 has no such key exchange.
+    pub tls12: Client,
+}
+
+pub fn build_download_clients(
     machine_id: &str,
     timeout: Duration,
     accept_invalid_certs: bool,
-) -> Result<Client> {
-    Ok(client_builder(machine_id, timeout, accept_invalid_certs)?
-        .tls_version_max(Version::TLS_1_2)
-        .build()?)
+) -> Result<DownloadClients> {
+    let builder = || client_builder(machine_id, timeout, accept_invalid_certs);
+    Ok(DownloadClients {
+        default: builder()?.build()?,
+        tls12: builder()?.tls_version_max(Version::TLS_1_2).build()?,
+    })
 }
 
 fn client_builder(
