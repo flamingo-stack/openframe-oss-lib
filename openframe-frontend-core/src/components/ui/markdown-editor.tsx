@@ -153,6 +153,13 @@ export interface MarkdownEditorProps {
   onFileUploaded?: (url: string, filename: string) => void;
   /** Custom preview renderer. Receives the markdown source string. */
   renderPreview?: (source: string) => React.ReactNode;
+  /**
+   * What the editor shows: `live` (source and preview side by side, the default), `edit` (the source only, with the
+   * toolbar's preview toggle) or `preview`. A narrow field, such as a comment box, takes `edit`.
+   */
+  preview?: 'live' | 'edit' | 'preview';
+  /** Accessible name for the text area when there is no visible label. */
+  ariaLabel?: string;
 }
 
 export function MarkdownEditor({
@@ -166,6 +173,8 @@ export function MarkdownEditor({
   onUploadFile,
   onFileUploaded,
   renderPreview,
+  preview = 'live',
+  ariaLabel,
 }: MarkdownEditorProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isUploading, setIsUploading] = useState(false);
@@ -383,7 +392,7 @@ export function MarkdownEditor({
           <MDEditor
             value={value}
             onChange={handleChange}
-            preview="live"
+            preview={preview}
             hideToolbar={false}
             visibleDragbar={true}
             height={height}
@@ -409,6 +418,7 @@ export function MarkdownEditor({
             textareaProps={{
               placeholder,
               disabled,
+              'aria-label': ariaLabel,
               style: {
                 fontFamily: 'var(--font-family-body)',
                 fontSize: '18px',
