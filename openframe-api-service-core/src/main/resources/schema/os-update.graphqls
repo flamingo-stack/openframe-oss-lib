@@ -1,4 +1,24 @@
+extend type Mutation {
+    """Sends the install command to the devices of the input, one command per device with all its updates.
+    Nothing to send → BAD_REQUEST. Unknown osUpdateId → OS_UPDATE_NOT_FOUND, unknown machineId → DEVICE_NOT_FOUND."""
+    installOsUpdates(input: OsUpdateInstallInput!): OsUpdateInstallRequest!
+
+    """`installOsUpdates` for the updates in status FAILED only."""
+    retryFailedOsUpdates(input: OsUpdateInstallInput!): OsUpdateInstallRequest!
+
+    """Leaves the update out of every install command until `unskipOsUpdate`. Commands already sent stay."""
+    skipOsUpdate(id: ID!): OsUpdate!
+
+    unskipOsUpdate(id: ID!): OsUpdate!
+}
+
 extend type Query {
+    """What `installOsUpdates` would send now."""
+    osUpdateInstallPreview(input: OsUpdateInstallInput!): OsUpdateInstallPreview!
+
+    """What `retryFailedOsUpdates` would send now."""
+    osUpdateRetryFailedPreview(input: OsUpdateInstallInput!): OsUpdateInstallPreview!
+
     """OS and update state as the device agent last reported it. Null = the device never sent an OS report.
     Unknown machineId → DEVICE_NOT_FOUND."""
     deviceOsState(machineId: String!): DeviceOsState
@@ -110,6 +130,46 @@ type OsUpdateEdge {
     cursor: String!
 }
 
+"""Which updates on which devices to install. Sent are the updates in status NOT_INSTALLED or FAILED, without the
+skipped ones. A device whose agent does not know the install command is left out."""
+input OsUpdateInstallInput {
+    """Omitted = every device."""
+    machineId: String
+    """Omitted = every update, the drivers left out."""
+    osUpdateId: ID
+    """Only devices of these organizations. Omitted or empty = every organization."""
+    organizationIds: [String!]
+}
+
+"""One press of an install button."""
+type OsUpdateInstallRequest {
+    id: ID!
+    """The devices an install command was sent to. A device that is online gets it at once, a device that is
+    offline when it is back within a day."""
+    deviceCount: Int!
+    createdAt: Instant!
+}
+
+type OsUpdateInstallPreview {
+    """The update on the most devices first. Empty = nothing to send."""
+    updates: [OsUpdateInstallPreviewUpdate!]!
+    """The devices an install command would be sent to."""
+    deviceCount: Int!
+    """Of `deviceCount`: the devices that are online and get the command at once."""
+    onlineDeviceCount: Int!
+    """Of `deviceCount`: the devices that are offline and get the command when they are back within a day."""
+    offlineDeviceCount: Int!
+}
+
+type OsUpdateInstallPreviewUpdate {
+    """Opaque id of the update, as the OS names it."""
+    identifier: String!
+    """Null = the updates of the tenant do not have it."""
+    osUpdate: OsUpdate
+    """The devices the update would be sent to."""
+    deviceCount: Int!
+}
+
 """An OS update as the first device of the tenant that reported it described it."""
 type OsUpdate {
     id: ID!
@@ -144,6 +204,9 @@ type OsUpdate {
     exploited: Boolean
     """When the update was last checked against the vendor's bulletin, with or without data. Null = not checked yet."""
     enrichedAt: Instant
+    """When a technician skipped the update: no install command names it until it is unskipped. Null = not
+    skipped."""
+    skippedAt: Instant
     """When a device of the tenant first reported the update."""
     firstSeenAt: Instant!
 
@@ -191,6 +254,9 @@ type DeviceOsUpdate {
 enum OsUpdateOnDeviceStatus {
     """Pending on the device, not installed."""
     NOT_INSTALLED
+    """Pending on the device, and the device wrote down our command to install it and has not told the outcome.
+    A device that is offline stays NOT_INSTALLED or FAILED until it gets the command."""
+    INSTALLING
     """Pending on the device, and its latest install of the update failed or was aborted."""
     FAILED
     """Pending on the device, and the device says a restart is required to finish its install."""
