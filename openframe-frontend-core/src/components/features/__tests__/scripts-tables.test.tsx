@@ -17,7 +17,9 @@ import {
   SCHEDULES_TABLE_COLUMNS,
   type ScriptScheduleTableRow,
   SCRIPT_SHELL_TYPES,
+  SCRIPT_EXECUTION_FAILURE_REASON_HINTS,
   SCRIPT_EXECUTION_FAILURE_REASON_LABELS,
+  scriptExecutionFailureHint,
   scriptExecutionFailureReason,
   scriptExecutionStatus,
   ScriptExecutionsTable,
@@ -136,16 +138,41 @@ describe('scripts tables', () => {
   it('reads a failed run’s reason, and a reason it does not know as its raw value', () => {
     expect(scriptExecutionFailureReason('AGENT_TIMED_OUT')).toBe('Timed out');
     expect(scriptExecutionFailureReason('NO_ACK')).toBe('Not delivered');
-    expect(Object.keys(SCRIPT_EXECUTION_FAILURE_REASON_LABELS)).toHaveLength(8);
+    // The wording the ticket agreed (CU-17tkuw6dcy8), every reason: a label changes here on purpose or not at all.
+    expect(SCRIPT_EXECUTION_FAILURE_REASON_LABELS).toEqual({
+      NO_ACK: 'Not delivered',
+      NO_AGENT_RESULT: 'No result from agent',
+      AGENT_TIMED_OUT: 'Timed out',
+      NO_USER_SESSION: 'No user logged in',
+      COULD_NOT_LAUNCH: 'Could not launch',
+      INTERRUPTED: 'Interrupted by agent restart',
+      SYSTEM_SCRIPT_ERROR: 'System script error',
+      UNKNOWN: 'Unknown reason',
+    });
     expect(scriptExecutionFailureReason('SOME_NEW_REASON')).toBe('SOME_NEW_REASON');
     expect(scriptExecutionFailureReason('toString')).toBe('toString');
     expect(scriptExecutionFailureReason(null)).toBeUndefined();
   });
 
-  it('shows why a run failed under its status', () => {
+  it('says what every failure reason means and what to do next, and nothing for a reason it does not know', () => {
+    for (const reason of Object.keys(SCRIPT_EXECUTION_FAILURE_REASON_LABELS)) {
+      expect(scriptExecutionFailureHint(reason)).toMatch(/^[A-Z].+\.$/);
+    }
+    expect(Object.keys(SCRIPT_EXECUTION_FAILURE_REASON_HINTS)).toEqual(
+      Object.keys(SCRIPT_EXECUTION_FAILURE_REASON_LABELS),
+    );
+    expect(scriptExecutionFailureHint('SOME_NEW_REASON')).toBeUndefined();
+    expect(scriptExecutionFailureHint('toString')).toBeUndefined();
+    expect(scriptExecutionFailureHint(null)).toBeUndefined();
+  });
+
+  it('shows a failed run’s reason beside its Failed tag, in the primary tone', () => {
     render(<ScriptExecutionsTable rows={fixture.executions} />);
-    // The run that went past its timeout.
-    expect(screen.getAllByText('Timed out')).toHaveLength(1);
+    // The tag names the status the filter offers; the reason is a value beside it, not a muted caption.
+    expect(screen.getAllByText('Failed')).toHaveLength(1);
+    const reason = screen.getByText('Timed out');
+    expect(reason.className).toContain('text-ods-text-primary');
+    expect(reason.className).not.toContain('text-ods-text-secondary');
   });
 
   it('shows an execution by its device, customer, status and what dispatched it', () => {
