@@ -1,0 +1,6 @@
+flowchart TD
+    Item["DeliveryItem"] --> Known{{"Known task type?"}}
+    Known -->|"Request"| Enhancement["Show ENHANCEMENT"]
+    Known -->|"Bug"| BugFix["Show BUG-FIX in attention red"]
+    Known -->|"Other string"| Fallback["Use consumer fallback behavior"]
+    Item --> Icon["Use customItemId for type icon when present"]

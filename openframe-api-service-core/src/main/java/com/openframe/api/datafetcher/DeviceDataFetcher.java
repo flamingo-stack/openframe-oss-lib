@@ -8,6 +8,7 @@ import com.netflix.graphql.dgs.DgsQuery;
 import com.netflix.graphql.dgs.InputArgument;
 import com.openframe.api.dataloader.MachineTagDataLoader;
 import com.openframe.api.dataloader.OrganizationDataLoader;
+import com.openframe.api.dataloader.PackageManagerInstallingDataLoader;
 import com.openframe.api.dataloader.UnreadNotificationDataLoader;
 import com.openframe.api.dataloader.UnreadNotificationKey;
 import com.openframe.api.dto.notification.NotificationRecipient;
@@ -19,6 +20,7 @@ import com.openframe.api.dto.device.DeviceFilterCriteria;
 import com.openframe.api.dto.device.DeviceFilterInput;
 import com.openframe.api.dto.device.DeviceFilterFacet;
 import com.openframe.api.dto.device.DeviceFilters;
+import com.openframe.api.dto.device.MachinePackageManagerResponse;
 import com.openframe.api.dto.device.MachinePackageManagersResponse;
 import com.openframe.api.dto.device.MachineTag;
 import com.openframe.api.dto.shared.ConnectionArgs;
@@ -28,6 +30,7 @@ import com.openframe.api.mapper.GraphQLDeviceMapper;
 import com.openframe.graphql.relay.RelayIdCodec;
 import com.openframe.api.service.device.DeviceFilterService;
 import com.openframe.api.service.device.DeviceService;
+import com.openframe.api.service.device.MachinePackageManagerService;
 import com.openframe.api.service.FleetVulnerabilityStatusService;
 import com.openframe.api.service.NotificationRecipientResolver;
 import com.openframe.api.service.TagService;
@@ -42,7 +45,10 @@ import com.openframe.data.document.organization.OrganizationStatus;
 import com.openframe.data.document.tag.Tag;
 import com.openframe.data.document.tool.ToolConnection;
 import com.openframe.data.document.tool.ToolType;
+import com.openframe.data.document.toolagent.UnsupportedTool;
 import com.openframe.data.document.notification.NotificationEntityType;
+import com.openframe.data.service.ToolOsSupportService;
+import com.openframe.data.service.ToolOsSupportService.AgentWithToolType;
 import com.openframe.data.service.rmm.software.PackageManagerAvailability;
 import graphql.schema.DataFetchingFieldSelectionSet;
 import jakarta.validation.Valid;
@@ -66,15 +72,19 @@ import static com.openframe.graphql.relay.NodeType.MACHINE;
 @RequiredArgsConstructor
 public class DeviceDataFetcher {
 
+    private static final String AGENTS_WITH_MIN_OS_VERSION = DeviceDataFetcher.class.getName() + ".agentsWithMinOsVersion";
+
     private final DeviceService deviceService;
     private final DeviceFilterService deviceFilterService;
     private final TagService tagService;
     private final FleetVulnerabilityStatusService fleetVulnerabilityStatusService;
     private final GraphQLDeviceMapper mapper;
     private final PackageManagerAvailability packageManagerAvailability;
+    private final MachinePackageManagerService machinePackageManagerService;
     private final RelayIdCodec relayIdCodec;
     private final NotificationRecipientResolver recipientResolver;
     private final ClientVersionThreshold clientVersionThreshold;
+    private final ToolOsSupportService toolOsSupportService;
 
     @DgsQuery
     public CompletableFuture<DeviceFilters> deviceFilters(@InputArgument @Valid DeviceFilterInput filter,
@@ -229,9 +239,34 @@ public class DeviceDataFetcher {
     }
 
     @DgsData(parentType = "Machine")
+    public List<MachinePackageManagerResponse> packageManagerDetails(DgsDataFetchingEnvironment dfe) {
+        Machine machine = dfe.getSource();
+        return machinePackageManagerService.detailsOf(machine);
+    }
+
+    @DgsData(parentType = "MachinePackageManager")
+    public CompletableFuture<Boolean> installing(DgsDataFetchingEnvironment dfe) {
+        MachinePackageManagerResponse packageManager = dfe.getSource();
+        String bootstrapExecutionId = packageManager.getBootstrapExecutionId();
+        if (bootstrapExecutionId == null) {
+            return CompletableFuture.completedFuture(false);
+        }
+        DataLoader<String, Boolean> loader = dfe.getDataLoader(PackageManagerInstallingDataLoader.NAME);
+        return loader.load(bootstrapExecutionId);
+    }
+
+    @DgsData(parentType = "Machine")
     public boolean softwareManagementSupported(DgsDataFetchingEnvironment dfe) {
         Machine machine = dfe.getSource();
         return packageManagerAvailability.isSoftwareManageable(machine);
+    }
+
+    @DgsData(parentType = "Machine")
+    public List<UnsupportedTool> unsupportedTools(DgsDataFetchingEnvironment dfe) {
+        Machine machine = dfe.getSource();
+        List<AgentWithToolType> agents = dfe.getGraphQlContext()
+                .computeIfAbsent(AGENTS_WITH_MIN_OS_VERSION, key -> toolOsSupportService.agentsWithMinOsVersion());
+        return toolOsSupportService.unsupportedTools(machine, agents);
     }
 
     @DgsData(parentType = "Machine")

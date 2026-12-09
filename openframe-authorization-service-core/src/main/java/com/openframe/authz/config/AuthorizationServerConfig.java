@@ -5,6 +5,8 @@ import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.source.JWKSource;
 import com.nimbusds.jose.proc.SecurityContext;
 import com.openframe.authz.keys.TenantKeyService;
+import com.openframe.authz.security.AuthAudit;
+import com.openframe.authz.security.LogoutAuditProvider;
 import com.openframe.authz.security.ProviderAwareAuthenticationEntryPoint;
 import com.openframe.authz.security.grant.AppleNativeGrantAuthenticationConverter;
 import com.openframe.authz.security.grant.AppleNativeGrantAuthenticationProvider;
@@ -24,6 +26,7 @@ import com.openframe.data.document.auth.AuthUser;
 import com.openframe.data.document.user.UserRole;
 import com.openframe.data.model.audit.AuditConstants;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
@@ -60,9 +63,11 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.util.matcher.MediaTypeRequestMatcher;
 
 import java.util.Locale;
-import java.util.Objects;
+import java.util.Set;
 
 import com.openframe.authz.util.AuthUserPrincipals;
+import com.openframe.authz.security.ThrottlingAuthenticationManager;
+import com.openframe.authz.service.ratelimit.LoginAttemptLimiter;
 
 import static com.openframe.authz.config.tenant.TenantContext.getTenantId;
 
@@ -87,7 +92,9 @@ public class AuthorizationServerConfig {
             SsoOidcUserService ssoOidcUserService,
             UserService userService,
             OAuth2AuthorizationService authorizationService,
-            OAuth2TokenGenerator<? extends OAuth2Token> tokenGenerator) throws Exception {
+            OAuth2TokenGenerator<? extends OAuth2Token> tokenGenerator,
+            AuthAudit authAudit,
+            ObjectProvider<AuthorizationServerChainCustomizer> chainCustomizers) {
 
         // Constructed inline ON PURPOSE — never expose an AuthenticationProvider as a bean: Spring
         // Boot then makes it the global AuthenticationManager's ONLY provider and skips wiring the
@@ -95,9 +102,9 @@ public class AuthorizationServerConfig {
         // with an instant ProviderNotFoundException.
         var appleNativeGrantAuthenticationProvider = new AppleNativeGrantAuthenticationProvider(
                 appleNativeTokenVerifier, appleAuthorizationCodeClient, appleTokenService,
-                ssoIdentityService, ssoOidcUserService, userService, authorizationService, tokenGenerator);
+                ssoIdentityService, ssoOidcUserService, userService, authorizationService, tokenGenerator, authAudit);
         var signupTicketGrantAuthenticationProvider = new SignupTicketGrantAuthenticationProvider(
-                signupTicketService, userService, authorizationService, tokenGenerator);
+                signupTicketService, userService, authorizationService, tokenGenerator, authAudit);
 
         var as = new OAuth2AuthorizationServerConfigurer();
         AuthorizationServerSettings settings = AuthorizationServerSettings
@@ -116,19 +123,36 @@ public class AuthorizationServerConfig {
                     .authenticationProvider(appleNativeGrantAuthenticationProvider)
                     .accessTokenRequestConverter(new SignupTicketGrantAuthenticationConverter())
                     .authenticationProvider(signupTicketGrantAuthenticationProvider));
+            config.tokenRevocationEndpoint(revocation -> revocation.authenticationProviders(providers ->
+                    providers.replaceAll(provider -> new LogoutAuditProvider(provider, authAudit))));
         });
         var endpoints = as.getEndpointsMatcher();
+        var signInRedirect = new ProviderAwareAuthenticationEntryPoint(ssoProviderRegistry);
+        var browserPage = browserPageRequest();
 
-        return http
+        http
                 .securityMatcher(endpoints)
                 .authorizeHttpRequests(a -> a.anyRequest().authenticated())
                 .csrf(csrf -> csrf.ignoringRequestMatchers(endpoints))
                 .cors(AbstractHttpConfigurer::disable)
-                .exceptionHandling(ex -> ex.defaultAuthenticationEntryPointFor(
-                        new ProviderAwareAuthenticationEntryPoint(ssoProviderRegistry),
-                        new MediaTypeRequestMatcher(MediaType.TEXT_HTML)))
-                .oauth2ResourceServer(o -> o.jwt(Customizer.withDefaults()))
-                .build();
+                .exceptionHandling(ex -> ex.defaultAuthenticationEntryPointFor(signInRedirect, browserPage))
+                .oauth2ResourceServer(o -> o.jwt(Customizer.withDefaults()));
+        for (AuthorizationServerChainCustomizer customizer : chainCustomizers.orderedStream().toList()) {
+            customizer.customize(http);
+        }
+        return http.build();
+    }
+
+    /**
+     * A browser opening a page: it asks for HTML by name. A request without an Accept header, or with {@code *&#47;*},
+     * is a script or an API client; sent to the sign-in redirect it would create a session for whatever tenant it
+     * names, so it gets the plain 401 instead.
+     */
+    private static MediaTypeRequestMatcher browserPageRequest() {
+        MediaTypeRequestMatcher matcher = new MediaTypeRequestMatcher(MediaType.TEXT_HTML);
+        Set<MediaType> ignoredMediaTypes = Set.of(MediaType.ALL);
+        matcher.setIgnoredMediaTypes(ignoredMediaTypes);
+        return matcher;
     }
 
     @Bean
@@ -203,8 +227,7 @@ public class AuthorizationServerConfig {
                             .map(UserRole::name).toList());
                     OAuth2Authorization authorization = context.getAuthorization();
                     if (authorization != null) {
-                        claims.put(AuditConstants.SESSION_CLAIM, Objects.requireNonNullElse(
-                                authorization.getAttribute(AuditConstants.SESSION_ATTRIBUTE), authorization.getId()));
+                        claims.put(AuditConstants.SESSION_CLAIM, AuthAudit.sessionOf(authorization));
                     }
                 });
             }
@@ -245,12 +268,20 @@ public class AuthorizationServerConfig {
     }
 
     /**
-     * AuthenticationManager for programmatic authentication (e.g., in RegistrationController).
+     * AuthenticationManager for form login and programmatic authentication, behind the failed-login limits.
      * Uses our UserDetailsService and PasswordEncoder.
      */
     @Bean
     public AuthenticationManager authenticationManager(UserDetailsService userDetailsService,
-                                                       PasswordEncoder passwordEncoder) {
+                                                       PasswordEncoder passwordEncoder,
+                                                       LoginAttemptLimiter loginAttemptLimiter) {
+        return new ThrottlingAuthenticationManager(passwordAuthenticationManager(userDetailsService, passwordEncoder),
+                loginAttemptLimiter, passwordEncoder);
+    }
+
+    /** Not a bean: the plain manager without the failure limits, which the bean above wraps. */
+    AuthenticationManager passwordAuthenticationManager(UserDetailsService userDetailsService,
+                                                        PasswordEncoder passwordEncoder) {
         DaoAuthenticationProvider provider = new DaoAuthenticationProvider(userDetailsService);
         provider.setPasswordEncoder(passwordEncoder);
         return new ProviderManager(provider);

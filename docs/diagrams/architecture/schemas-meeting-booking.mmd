@@ -1,0 +1,10 @@
+flowchart LR
+    HubSpot["HubSpot meeting metadata"] --> Wire["Meeting wire contracts"]
+    Wire --> Resolver["Field control resolver"]
+    Resolver --> Normalizer["Normalized form fields"]
+    Normalizer --> Registry["FORM_FIELD_TYPES registry"]
+    Registry --> ClientSchema["Client validation schema"]
+    Registry --> ServerSchema["Server schema rebuild"]
+    ClientSchema --> Booking["Booking request"]
+    ServerSchema --> Booking
+    Booking --> Confirmation["Booking confirmation"]

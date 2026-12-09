@@ -1,0 +1,6 @@
+flowchart TD
+    Caller["Sequence Consumer"] --> Contract["SequenceRepository"]
+    Contract --> Implementation["SequenceRepositoryImpl"]
+    Implementation --> Template["TenantAwareMongoTemplate"]
+    Template --> MongoDB["MongoDB TenantSequence Document"]
+    Implementation -.-> Configuration["openframe.tenant-isolation.enabled = true"]

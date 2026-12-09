@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Caller
+    participant Context
+    participant Client
+    participant JetStream
+    Caller->>Context: request(subject, payload)
+    Context->>Context: Serialize payload as JSON
+    Context->>Client: Apply context timeout
+    Client->>JetStream: Publish prefixed API request
+    JetStream-->>Client: Reply message
+    Client-->>Context: Reply payload
+    Context->>Context: Deserialize Response<T>
+    Context-->>Caller: Typed result or RequestError

@@ -1,0 +1,19 @@
+sequenceDiagram
+    participant Spring as "Spring container"
+    participant Retriever as "Fleet MDM retriever"
+    participant Tools as "IntegratedToolService"
+    participant URLs as "ToolUrlService"
+    participant Fleet as "FleetMdmClient"
+    participant MDM as "Fleet MDM API"
+
+    Spring->>Retriever: Create conditional component
+    Retriever->>Retriever: Validate tenant configuration
+    Retriever->>Tools: Find fleetmdm-server integration
+    Tools-->>Retriever: IntegratedTool
+    Retriever->>URLs: Find API URL
+    URLs-->>Retriever: ToolUrl
+    Retriever->>Fleet: Construct client with URL, API key, tenant
+    Fleet->>MDM: Request enrollment secret
+    MDM-->>Fleet: Enrollment secret
+    Fleet-->>Retriever: Return enrollment secret
+    Retriever-->>Retriever: Log successful retrieval

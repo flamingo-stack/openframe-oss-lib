@@ -1,0 +1,17 @@
+flowchart LR
+    Host["Host Application"] --> Features["Feature Components"]
+    Host --> UI["UI Components"]
+    Host --> Chat["Chat Core"]
+    Host --> Navigation["Navigation Core"]
+    Host --> Providers["Contexts and Providers"]
+
+    Features --> UI
+    Features --> Types["Shared Types and Schemas"]
+    Chat --> Hooks["Chat Hooks"]
+    Chat --> Protocol["Chat Protocol"]
+    Chat --> UI
+    Navigation --> UI
+    Providers --> UI
+
+    Hooks --> Transport["Host Transport and APIs"]
+    Features --> HostServices["Host Services and Persistence"]

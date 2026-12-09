@@ -1,0 +1,59 @@
+classDiagram
+    class ProfileData {
+        +ProfileResponse profile
+        +FavoriteResponse[] favorites
+        +CommentResponse[] comments
+        +ActivityResponse[] activities
+    }
+    class ProfileResponse {
+        +string id
+        +string name
+        +string email
+        +string profilePicture
+        +string joinDate
+        +AuthProvider authProvider
+        +DepartmentRef department
+        +string employeeId
+    }
+    class AuthProvider {
+        +AuthProviderType type
+        +string[] providers
+    }
+    class VendorInfo {
+        +number id
+        +string title
+        +string slug
+        +boolean isOpenSource
+        +number openMSPRating
+        +number avgRating
+    }
+    class FavoriteResponse {
+        +number id
+        +string createdAt
+        +VendorInfo vendor
+    }
+    class CommentResponse {
+        +string id
+        +string content
+        +string title
+        +CommentType type
+        +CommentImportance importance
+        +VendorSummary vendor
+        +boolean canDelete
+    }
+    class ActivityResponse {
+        +number id
+        +string type
+        +string description
+        +string createdAt
+        +VendorActivitySummary vendor
+        +Record metadata
+    }
+    ProfileData --> ProfileResponse
+    ProfileData --> FavoriteResponse
+    ProfileData --> CommentResponse
+    ProfileData --> ActivityResponse
+    FavoriteResponse --> VendorInfo
+    CommentResponse --> VendorInfo
+    ActivityResponse --> VendorInfo
+    ProfileResponse --> AuthProvider

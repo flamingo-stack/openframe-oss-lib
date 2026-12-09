@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Input as "Untrusted input"
+    participant Guard as "isDataSyncSource"
+    participant Registry as "DATA_SYNC_SOURCES"
+    participant Contract as "DataSync"
+    participant UI as "Shared page consumer"
+    Input->>Guard: "Provide unknown source value"
+    Guard->>Registry: "Check own registry key"
+    Registry-->>Guard: "Accept or reject"
+    Guard-->>Contract: "Narrow accepted value to DataSyncSource"
+    Contract-->>UI: "Provide source and syncedAt"
+    UI->>Registry: "Resolve display name"
+    Registry-->>UI: "Return human-readable label"

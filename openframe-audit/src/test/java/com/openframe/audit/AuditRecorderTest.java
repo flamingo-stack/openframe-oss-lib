@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.slf4j.LoggerFactory;
@@ -44,6 +45,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -263,6 +266,31 @@ class AuditRecorderTest {
     }
 
     @Test
+    void declareParent_scopeClosed_tracksTheChildrenOfItsEventOnlyWhileOpen() {
+        recorder.declareParent(declaredContext("event-1")).close();
+
+        InOrder order = inOrder(writer);
+        order.verify(writer).trackChildrenOf("event-1");
+        order.verify(writer).stopTrackingChildrenOf("event-1");
+    }
+
+    @Test
+    void declareParent_scopeClosed_leavesNoParentBehind() {
+        recorder.declareParent(declaredContext("event-1")).close();
+
+        assertThat(recorder.parentEventId()).isNull();
+    }
+
+    @Test
+    void runAsSystemJob_workThrows_leavesNoSystemJobBehind() {
+        assertThatThrownBy(() -> recorder.runAsSystemJob("pr-12:tenant-12", () -> {
+            throw new IllegalStateException("Domain already taken");
+        })).isInstanceOf(IllegalStateException.class).hasMessage("Domain already taken");
+
+        assertThat(recorder.inSystemJob()).isFalse();
+    }
+
+    @Test
     void recordOnce_sameKeyTwice_recordsOnce() {
         AuditEntry denial = denial();
         when(writer.write(eq(List.of(denial)), any(), eq(true))).thenReturn(true);
@@ -382,6 +410,43 @@ class AuditRecorderTest {
 
         verify(writer).write(eq(List.of(inOneTenant)), any(), eq(true));
         verify(writer).write(eq(List.of(inAnotherTenant)), any(), eq(true));
+    }
+
+    @Test
+    void recordOnce_sameKeyAgainForAParentOfStoredEvents_recordsItAgain() {
+        AuditContext context = contextOf(AuditActor.system());
+        AuditEntry parent = denialOfAParent(true);
+
+        recorder.recordOnce(denial(), ENDPOINT, context, ONCE_WINDOW);
+        recorder.recordOnce(parent, ENDPOINT, context, ONCE_WINDOW);
+
+        verify(writer).write(List.of(parent), context, true);
+    }
+
+    @Test
+    void recordOnce_sameKeyAgainForAnEventWithNoStoredChildren_recordsOnce() {
+        AuditContext context = contextOf(AuditActor.system());
+        AuditEntry childless = denialOfAParent(false);
+
+        recorder.recordOnce(denial(), ENDPOINT, context, ONCE_WINDOW);
+        recorder.recordOnce(childless, ENDPOINT, context, ONCE_WINDOW);
+
+        verify(writer, never()).write(List.of(childless), context, true);
+    }
+
+    @Test
+    void recordOnce_parentOfStoredEventsNotStoredWithinTheWindow_repeatsStillCountAsRecorded() {
+        AuditContext context = contextOf(AuditActor.system());
+        AuditEntry first = denial();
+        AuditEntry parent = denialOfAParent(true);
+        when(writer.write(List.of(first), context, true)).thenReturn(true);
+        when(writer.write(List.of(parent), context, true)).thenReturn(false);
+        recorder.recordOnce(first, ENDPOINT, context, ONCE_WINDOW);
+        recorder.recordOnce(parent, ENDPOINT, context, ONCE_WINDOW);
+
+        boolean repeatRecorded = recorder.recordOnce(first, ENDPOINT, context, ONCE_WINDOW);
+
+        assertThat(repeatRecorded).isTrue();
     }
 
     @Test
@@ -635,6 +700,11 @@ class AuditRecorderTest {
 
     private static AuditEntry denial() {
         return AuditEntry.builder().action(AuditAction.AUTH_ACCESS_REFUSE).outcome(AuditOutcome.REFUSED).build();
+    }
+
+    private AuditEntry denialOfAParent(boolean childrenStored) {
+        when(writer.hasChildren("event-2")).thenReturn(childrenStored);
+        return denial().toBuilder().id("event-2").build();
     }
 
     private static AuditEntry failure() {

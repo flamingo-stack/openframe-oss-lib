@@ -1,6 +1,9 @@
 package com.openframe.audit;
 
+import tools.jackson.databind.ObjectMapper;
 import com.openframe.core.dto.HasUserErrors;
+import com.openframe.core.exception.AuthErrorCode;
+import com.openframe.core.exception.AuthFlowException;
 import com.openframe.core.exception.ForbiddenException;
 import com.openframe.core.exception.InternalException;
 import com.openframe.data.document.audit.AuditOutcome;
@@ -26,11 +29,13 @@ import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletionException;
 import java.util.stream.Stream;
 
+import static com.openframe.audit.AuditOutcomeResolver.UNEXPECTED_FAILURE_REASON;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
@@ -51,7 +56,7 @@ class AuditOutcomeResolverTest {
 
     @BeforeEach
     void setUp() {
-        resolver = new AuditOutcomeResolver(List.of(), exceptionHandlerStatuses);
+        resolver = new AuditOutcomeResolver(List.of(), exceptionHandlerStatuses, new ObjectMapper());
     }
 
     @Test
@@ -132,13 +137,13 @@ class AuditOutcomeResolverTest {
     }
 
     @Test
-    void ofFailure_handlerAnswersAServerErrorForAnExceptionWithItsOwnStatus_isFailureNamedByItsType() {
+    void ofFailure_handlerAnswersAServerErrorForAnExceptionWithItsOwnStatus_isFailureWithTheFixedReason() {
         ResponseStatusException failure = new ResponseStatusException(HttpStatus.CONFLICT, REFUSAL);
         handledAsThrown(failure);
         when(exceptionHandlerStatuses.statusOf(failure)).thenReturn(Optional.of(HttpStatus.INTERNAL_SERVER_ERROR));
 
         assertThat(resolver.ofFailure(failure))
-                .isEqualTo(new ActionOutcome(AuditOutcome.FAILURE, "ResponseStatusException"));
+                .isEqualTo(new ActionOutcome(AuditOutcome.FAILURE, UNEXPECTED_FAILURE_REASON));
     }
 
     @ParameterizedTest
@@ -156,8 +161,8 @@ class AuditOutcomeResolverTest {
         handledAsThrown(denied);
         when(failureStatus.statusOf(denied)).thenReturn(Optional.of(HttpStatus.INTERNAL_SERVER_ERROR));
 
-        assertThat(new AuditOutcomeResolver(List.of(failureStatus), exceptionHandlerStatuses).ofFailure(denied))
-                .isEqualTo(new ActionOutcome(AuditOutcome.FAILURE, "AccessDeniedException"));
+        assertThat(new AuditOutcomeResolver(List.of(failureStatus), exceptionHandlerStatuses, new ObjectMapper()).ofFailure(denied))
+                .isEqualTo(new ActionOutcome(AuditOutcome.FAILURE, UNEXPECTED_FAILURE_REASON));
     }
 
     @Test
@@ -168,16 +173,6 @@ class AuditOutcomeResolverTest {
 
         assertThat(resolver.ofFailure(failure))
                 .isEqualTo(new ActionOutcome(AuditOutcome.REFUSED, "Ticket is already closed"));
-    }
-
-    @Test
-    void ofFailure_nestedExceptionClass_isNamedWithItsOuterClass() {
-        HttpClientErrorException failure =
-                HttpClientErrorException.create(HttpStatus.NOT_FOUND, "Not Found", HttpHeaders.EMPTY, new byte[0], null);
-        noHandlerAnswers(failure);
-
-        assertThat(resolver.ofFailure(failure))
-                .isEqualTo(new ActionOutcome(AuditOutcome.FAILURE, "HttpClientErrorException.NotFound"));
     }
 
     @Test
@@ -219,16 +214,35 @@ class AuditOutcomeResolverTest {
                 .isEqualTo(new ActionOutcome(AuditOutcome.REFUSED, "Unknown or expired signup ticket."));
     }
 
+    @Test
+    void ofFailure_authFlowRefusalWhoseMessageNamesTheUser_isRefusedWithItsErrorCode() {
+        AuthFlowException failure = AuthFlowException.withDetail(AuthErrorCode.ACCOUNT_NOT_FOUND,
+                "No account found for jane@acme.com. Please sign up first.");
+        noHandlerAnswers(failure);
+
+        assertThat(resolver.ofFailure(failure))
+                .isEqualTo(new ActionOutcome(AuditOutcome.REFUSED, "ACCOUNT_NOT_FOUND"));
+    }
+
+    @Test
+    void ofFailure_refusalNamingItsAuditReason_isRefusedWithThatReasonNotItsMessage() {
+        AuditReasonException failure = new AuditReasonException("User is active in another tenant: jane@acme.com");
+        noHandlerAnswers(failure);
+
+        assertThat(resolver.ofFailure(failure))
+                .isEqualTo(new ActionOutcome(AuditOutcome.REFUSED, "CANNOT_JOIN"));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {OAuth2ErrorCodes.SERVER_ERROR, OAuth2ErrorCodes.TEMPORARILY_UNAVAILABLE,
             "invalid_token_response", "invalid_user_info_response"})
-    void ofFailure_oauthErrorOfAServerThatDidNotAnswer_isFailureNamedByItsType(String errorCode) {
+    void ofFailure_oauthErrorOfAServerThatDidNotAnswer_isFailureWithTheFixedReason(String errorCode) {
         OAuth2AuthenticationException failure = new OAuth2AuthenticationException(
                 new OAuth2Error(errorCode, "Failed to generate access token.", null));
         handledAsThrown(failure);
 
         assertThat(resolver.ofFailure(failure))
-                .isEqualTo(new ActionOutcome(AuditOutcome.FAILURE, "OAuth2AuthenticationException"));
+                .isEqualTo(new ActionOutcome(AuditOutcome.FAILURE, UNEXPECTED_FAILURE_REASON));
     }
 
     @ParameterizedTest
@@ -250,12 +264,12 @@ class AuditOutcomeResolverTest {
     }
 
     @Test
-    void ofFailure_signInThatCouldNotBeChecked_isFailureNamedByItsType() {
+    void ofFailure_signInThatCouldNotBeChecked_isFailureWithTheFixedReason() {
         InternalAuthenticationServiceException failure = new InternalAuthenticationServiceException("Mongo timed out");
         handledAsThrown(failure);
 
         assertThat(resolver.ofFailure(failure))
-                .isEqualTo(new ActionOutcome(AuditOutcome.FAILURE, "InternalAuthenticationServiceException"));
+                .isEqualTo(new ActionOutcome(AuditOutcome.FAILURE, UNEXPECTED_FAILURE_REASON));
     }
 
     @Test
@@ -268,20 +282,20 @@ class AuditOutcomeResolverTest {
     }
 
     @Test
-    void ofFailure_exceptionCarryingAServerErrorStatus_isFailureNamedByItsType() {
+    void ofFailure_exceptionCarryingAServerErrorStatus_isFailureWithTheFixedReason() {
         InternalException failure = new InternalException("Mongo timed out");
         noHandlerAnswers(failure);
 
         assertThat(resolver.ofFailure(failure))
-                .isEqualTo(new ActionOutcome(AuditOutcome.FAILURE, "InternalException"));
+                .isEqualTo(new ActionOutcome(AuditOutcome.FAILURE, UNEXPECTED_FAILURE_REASON));
     }
 
     @Test
-    void ofFailure_statusUnknown_isFailureNamedByItsType() {
+    void ofFailure_statusUnknown_isFailureWithTheFixedReason() {
         RuntimeException failure = new RuntimeException("Stripe is down");
         noHandlerAnswers(failure);
 
-        assertThat(resolver.ofFailure(failure)).isEqualTo(new ActionOutcome(AuditOutcome.FAILURE, "RuntimeException"));
+        assertThat(resolver.ofFailure(failure)).isEqualTo(new ActionOutcome(AuditOutcome.FAILURE, UNEXPECTED_FAILURE_REASON));
     }
 
     @Test
@@ -300,7 +314,7 @@ class AuditOutcomeResolverTest {
         handledAsThrown(failure);
         when(failureStatus.statusOf(failure)).thenReturn(Optional.of(HttpStatus.ACCEPTED));
 
-        assertThat(new AuditOutcomeResolver(List.of(failureStatus), exceptionHandlerStatuses).ofFailure(failure))
+        assertThat(new AuditOutcomeResolver(List.of(failureStatus), exceptionHandlerStatuses, new ObjectMapper()).ofFailure(failure))
                 .isEqualTo(new ActionOutcome(AuditOutcome.SUCCESS, "Directory sync pending"));
         verify(exceptionHandlerStatuses, never()).statusOf(any());
     }
@@ -312,8 +326,46 @@ class AuditOutcomeResolverTest {
         when(failureStatus.statusOf(failure)).thenReturn(Optional.empty());
         when(exceptionHandlerStatuses.statusOf(failure)).thenReturn(Optional.of(HttpStatus.CONFLICT));
 
-        assertThat(new AuditOutcomeResolver(List.of(failureStatus), exceptionHandlerStatuses).ofFailure(failure))
+        assertThat(new AuditOutcomeResolver(List.of(failureStatus), exceptionHandlerStatuses, new ObjectMapper()).ofFailure(failure))
                 .isEqualTo(new ActionOutcome(AuditOutcome.REFUSED, "This domain is already in use"));
+    }
+
+    @Test
+    void ofFailure_refusedCallWithAMessageInItsBody_isRefusedWithThatMessage() {
+        HttpClientErrorException failure = badRequest(
+                "{\"code\":\"TOKEN_SALE_REFUSED\",\"message\":\"Tokens are sold with a subscription\"}");
+        refusedByTheHandler(failure);
+
+        assertThat(resolver.ofFailure(failure))
+                .isEqualTo(new ActionOutcome(AuditOutcome.REFUSED, "Tokens are sold with a subscription"));
+    }
+
+    @Test
+    void ofFailure_refusedCallAnsweringAProblemDetail_isRefusedWithItsDetail() {
+        HttpClientErrorException failure = badRequest(
+                "{\"title\":\"Bad Request\",\"status\":400,\"detail\":\"Invalid request content.\"}");
+        refusedByTheHandler(failure);
+
+        assertThat(resolver.ofFailure(failure))
+                .isEqualTo(new ActionOutcome(AuditOutcome.REFUSED, "Invalid request content."));
+    }
+
+    @Test
+    void ofFailure_refusedCallWithAJsonBodyWithoutAMessage_isRefusedWithTheWholeError() {
+        HttpClientErrorException failure = badRequest("{\"code\":\"PLAN_LOCKED\"}");
+        refusedByTheHandler(failure);
+
+        assertThat(resolver.ofFailure(failure))
+                .isEqualTo(new ActionOutcome(AuditOutcome.REFUSED, failure.getMessage()));
+    }
+
+    @Test
+    void ofFailure_refusedCallWithABodyThatIsNotJson_isRefusedWithTheWholeError() {
+        HttpClientErrorException failure = badRequest("upstream refused the call");
+        refusedByTheHandler(failure);
+
+        assertThat(resolver.ofFailure(failure))
+                .isEqualTo(new ActionOutcome(AuditOutcome.REFUSED, failure.getMessage()));
     }
 
     private static Stream<RuntimeException> exceptionsOfTheSecurityLayer() {
@@ -323,6 +375,16 @@ class AuditOutcomeResolverTest {
     private static Stream<RuntimeException> exceptionsWithAClientErrorStatusOfTheirOwn() {
         return Stream.of(new ForbiddenException(REFUSAL), new IllegalArgumentException(REFUSAL),
                 new IllegalStateException(REFUSAL));
+    }
+
+    private static HttpClientErrorException badRequest(String body) {
+        return HttpClientErrorException.create(HttpStatus.BAD_REQUEST, "Bad Request", HttpHeaders.EMPTY,
+                body.getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8);
+    }
+
+    private void refusedByTheHandler(RuntimeException failure) {
+        handledAsThrown(failure);
+        when(exceptionHandlerStatuses.statusOf(failure)).thenReturn(Optional.of(HttpStatus.BAD_REQUEST));
     }
 
     private void handledAsThrown(RuntimeException failure) {

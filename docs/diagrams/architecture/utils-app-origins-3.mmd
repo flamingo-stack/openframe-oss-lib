@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant Consumer as "URL Policy Consumer"
+    participant Origins as "Utils App Origins"
+    participant Registry as "Adapter Registry"
+    participant Browser as "Browser Location"
+    Consumer->>Origins: readAppOrigins()
+    alt server rendering
+        Origins-->>Consumer: SERVER_APP_ORIGINS
+    else browser rendering
+        Origins->>Browser: Read location.href
+        Origins->>Registry: Read registered allowedOrigins
+        Registry-->>Origins: Approved origin list
+        Origins-->>Consumer: Stable AppOrigins snapshot
+    end
+    Registry-->>Origins: Adapter registration change
+    Origins-->>Consumer: subscription notification

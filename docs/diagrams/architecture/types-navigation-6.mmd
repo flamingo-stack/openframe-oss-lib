@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Resolver as Server Resolver
+    participant Model as SiteNav Model
+    participant Header as Site Header
+    participant Mobile as Mobile Sheet
+    participant Footer as Site Footer
+    Resolver->>Model: Build serializable menus and links
+    Model-->>Header: Render shared NavLink records
+    Model-->>Mobile: Render mobileMenus or menus
+    Model-->>Footer: Render footerColumns and brand data
+    Header-->>Model: Use match and external metadata
+    Mobile-->>Model: Use descriptions and menu grouping

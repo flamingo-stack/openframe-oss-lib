@@ -4,6 +4,7 @@ import type React from 'react';
 import { useState, useEffect } from 'react';
 import Link from '../embed-shims/next-link';
 import { getPlatformUrl } from '../platform-domains';
+import { BRAND_NAME } from '../utils/platform-identity';
 import { FlamingoMarkIcon } from './icons-v2-generated/logos/flamingo-mark-icon';
 
 interface MadeWithLoveProps {
@@ -79,7 +80,7 @@ export function MadeWithLove({ className = '', size = 'md', showOnMobile = true 
     textDecoration: isHovered ? 'underline' : 'none',
     color: '#ffffff',
     fontSize: '14px',
-    fontFamily: '"Azeret Mono", monospace',
+    fontFamily: 'var(--font-family-heading)',
     transition: 'text-decoration 0.2s ease',
     outline: 'none',
   };
@@ -116,7 +117,7 @@ export function MadeWithLove({ className = '', size = 'md', showOnMobile = true 
             color="#f357bb" // Direct hex instead of CSS variable for cross-framework compatibility
           />
         </div>
-        <span style={textStyle}>Flamingo</span>
+        <span style={textStyle}>{BRAND_NAME}</span>
       </Link>
     </div>
   );

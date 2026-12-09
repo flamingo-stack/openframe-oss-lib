@@ -1,0 +1,17 @@
+sequenceDiagram
+    participant Host as Host Feature
+    participant Strip as CardsStrip
+    participant Measure as Measurement Layer
+    participant Engine as Marquee Engine
+    participant Card as Media Card
+    Host->>Strip: Provide items or children
+    Strip->>Measure: Measure wrapper and track
+    Measure-->>Strip: Overflow and bleed insets
+    Strip->>Strip: Select one copy or two copies
+    Strip->>Card: Provide CardStripRenderCtx
+    Card-->>Strip: Register root when mount gating is used
+    Strip->>Engine: Start when eligible and visible
+    Engine->>Strip: Apply scroll position per frame
+    Strip->>Card: Re-resolve card under stationary pointer
+    Host->>Strip: Send chevron, wheel, or touch input
+    Strip->>Engine: Glide or suppress auto-scroll

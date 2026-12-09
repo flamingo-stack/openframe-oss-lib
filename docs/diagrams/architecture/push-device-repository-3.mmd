@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant Caller as Application service
+    participant Repo as PushDeviceRepository
+    participant Impl as CustomPushDeviceRepositoryImpl
+    participant Template as TenantAwareMongoTemplate
+    participant Mongo as MongoDB
+    Caller->>Repo: registerToken(userId, token, platform, appVersion)
+    Repo->>Impl: Invoke custom method
+    Impl->>Template: Remove token from other tenants
+    Template->>Mongo: Delete conflicting row
+    Impl->>Template: Upsert current registration
+    Template->>Mongo: Insert or update PushDevice
+    Mongo-->>Template: UpdateResult
+    Template-->>Impl: Insert or update outcome
+    Impl-->>Repo: Boolean creation status
+    Repo-->>Caller: Registration result

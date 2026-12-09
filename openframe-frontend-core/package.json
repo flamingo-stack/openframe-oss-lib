@@ -292,6 +292,18 @@
       "require": "./dist/utils/form-rescue.cjs",
       "default": "./dist/utils/form-rescue.js"
     },
+    "./utils/comment-limits": {
+      "types": "./dist/utils/comment-limits.d.ts",
+      "import": "./dist/utils/comment-limits.js",
+      "require": "./dist/utils/comment-limits.cjs",
+      "default": "./dist/utils/comment-limits.js"
+    },
+    "./utils/contact-fields": {
+      "types": "./dist/utils/contact-fields.d.ts",
+      "import": "./dist/utils/contact-fields.js",
+      "require": "./dist/utils/contact-fields.cjs",
+      "default": "./dist/utils/contact-fields.js"
+    },
     "./utils/page-topics": {
       "types": "./dist/utils/page-topics.d.ts",
       "import": "./dist/utils/page-topics.js",
@@ -627,5 +639,16 @@
     "*.{json,css,scss,yml,yaml,html}": [
       "prettier --write --ignore-unknown"
     ]
+  },
+  "overrides": {
+    "@joshwooding/vite-plugin-react-docgen-typescript": {
+      "glob": "^14.0.7"
+    },
+    "@svgr/cli": {
+      "glob": "^14.0.7"
+    },
+    "nodemon": {
+      "minimatch": "^11.0.10"
+    }
   }
 }

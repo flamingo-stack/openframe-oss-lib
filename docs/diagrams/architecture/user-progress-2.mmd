@@ -1,0 +1,7 @@
+flowchart TD
+    Request["Onboarding Progress Request"] --> Inputs["Read userId and tenantId"]
+    Inputs --> Lookup["findByUserIdAndTenantId(userId, tenantId)"]
+    Lookup --> Query["MongoDB equality query on both fields"]
+    Query --> Match{{"Matching document found?"}}
+    Match -->|"Yes"| Present["Return Optional containing progress"]
+    Match -->|"No"| Absent["Return Optional.empty()"]

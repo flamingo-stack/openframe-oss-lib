@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant App as "Application"
+    participant Stream as "Stream Handle"
+    participant Context as "JetStream Context"
+    participant Server as "JetStream Server"
+    App->>Stream: "info()"
+    Stream->>Context: "Request STREAM.INFO"
+    Context->>Server: "STREAM.INFO.<name>"
+    Server-->>Context: "Response<Info>"
+    Context-->>Stream: "Decoded Info"
+    Stream-->>App: "Refresh cache and return Info"
+    App->>Stream: "cached_info()"
+    Stream-->>App: "Return cached Info without request"

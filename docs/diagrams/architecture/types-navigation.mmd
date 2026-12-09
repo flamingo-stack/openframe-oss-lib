@@ -1,0 +1,13 @@
+flowchart LR
+    Resolver["Server Navigation Resolver"] --> SiteNav["SiteNav Model"]
+    SiteNav --> Header["Site Header"]
+    SiteNav --> MegaMenu["Mega Menus"]
+    SiteNav --> MobileNav["Mobile Navigation Sheet"]
+    SiteNav --> Footer["Site Footer"]
+    Host["Application Host"] --> SidebarConfig["NavigationSidebarConfig"]
+    SidebarConfig --> Sidebar["Navigation Sidebar"]
+    SidebarConfig --> MobileSidebar["Mobile Burger Menu"]
+    Sidebar --> Slots["Host Slots"]
+    Sidebar --> Match["Active-State Matching"]
+    Sidebar --> Responsive["Responsive Layout State"]
+    UnifiedUser["UnifiedSidebarUser"] --> Sidebar

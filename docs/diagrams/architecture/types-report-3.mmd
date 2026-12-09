@@ -1,0 +1,10 @@
+flowchart TD
+    Report["Margin Report"] --> Identity["Identity and Timestamp"]
+    Report --> Aggregate["Aggregate Cost Structure"]
+    Report --> RecommendationGroups["Recommendation Groups"]
+    RecommendationGroups --> Strategic["Strategic Recommendations"]
+    RecommendationGroups --> OpenFrame["OpenFrame Recommendations"]
+    Report --> ReplacementRows["Replacement Rows"]
+    Report --> Sharing["Optional Sharing Metadata"]
+    Sharing --> Token["Share Token"]
+    Sharing --> PublicFlag["Public Flag"]

@@ -1,0 +1,9 @@
+stateDiagram-v2
+    [*] --> Loading
+    Loading --> CategoriesReady: category request succeeds
+    Loading --> ErrorState: category request fails
+    CategoriesReady --> VendorLoading: vendor data pending
+    VendorLoading --> FullyReady: vendors and counts available
+    VendorLoading --> PartialReady: card can render without all related data
+    PartialReady --> FullyReady: related data arrives
+    ErrorState --> Loading: retry

@@ -1,0 +1,18 @@
+sequenceDiagram
+    participant User
+    participant Composer
+    participant Host as Host Data Renderer
+    participant Source as REST or GraphQL Source
+    participant Send as Message Send Path
+    User->>Composer: Opens the context picker
+    Composer->>Composer: Shows entity types and search field
+    User->>Composer: Selects an entity type
+    Composer->>Host: Calls renderItems with type and query
+    Host->>Source: Fetches matching records
+    Source-->>Host: Returns ChatContextItem records
+    Host-->>Composer: Renders result list
+    User->>Composer: Toggles one or more records
+    Composer->>Host: Updates selectedKeys and atLimit
+    User->>Composer: Submits message
+    Composer->>Send: Sends text and contextItems
+    Send-->>Composer: Renders selected context chips on the user bubble

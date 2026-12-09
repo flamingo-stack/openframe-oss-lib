@@ -1,0 +1,15 @@
+flowchart LR
+    Producer["OpenFrame service or delivery scheduler"] --> Registry["DeliverySpec registry"]
+    Registry --> Engine["Engine delivery route"]
+    Registry --> Legacy["Legacy delivery route"]
+    Engine --> Dispatcher["Delivery dispatcher"]
+    Dispatcher --> Publisher["NATS message publisher"]
+    Legacy --> Publisher
+    Publisher --> Core["Core NATS subjects"]
+    Publisher --> Streams["JetStream streams"]
+    Streams --> Listener["Durable push listener"]
+    Listener --> Handler["Message handler"]
+    Core --> Agent["OpenFrame agent"]
+    Streams --> Agent
+    Agent --> Results["Status and execution results"]
+    Results --> Streams

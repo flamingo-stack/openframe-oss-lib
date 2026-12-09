@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant User as User
+    participant Input as Chat Input
+    participant Host as Host Composer
+    participant Picker as Context Picker
+    User->>Input: Type an @ query
+    Input-->>Host: onMentionQueryChange(query)
+    Host->>Picker: Open picker with query
+    User->>Picker: Select an entity
+    Picker-->>Host: Entity and MentionMeta
+    Host->>Input: commitMention(type:id, meta)
+    Input-->>Host: onValueChange(updated draft)
+    User->>Input: Send message
+    Input-->>Host: onSend(message)

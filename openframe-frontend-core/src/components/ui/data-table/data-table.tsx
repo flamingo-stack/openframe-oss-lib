@@ -4,7 +4,6 @@ import type { Table } from '@tanstack/react-table';
 import {
   Children,
   createContext,
-  isValidElement,
   useCallback,
   useContext,
   useMemo,
@@ -40,7 +39,7 @@ import {
   type GridPrefsContextValue,
 } from './data-table-grid-prefs';
 import { createDataTableLoadMoreStore, DataTableLoadMoreContext } from './data-table-load-more';
-import { DataTableMeta } from './data-table-meta';
+import { isTableMetaElement } from './data-table-meta';
 import './types';
 
 // The context holds the table at its ERASED row type; each `useDataTableContext<T>`
@@ -90,8 +89,9 @@ export interface DataTableProps<T> {
   scrollEndInset?: string;
   /**
    * Grid layout only. Puts the settings gear in the header of the last column: a menu where the viewer hides, shows
-   * and reorders the data columns (and switches auto-refresh, when the page offers it). With `storageKey` the layout,
-   * resized widths included, is kept in the browser. `{}` is settings with nothing kept.
+   * and reorders the data columns (and switches auto-refresh, or resets the layout to the design, when the page offers
+   * it). With `storageKey` the layout, resized widths included, is kept in the browser. `{}` is settings with nothing
+   * kept.
    */
   settings?: DataTableSettings;
 }
@@ -252,11 +252,10 @@ function DataTableGridRoot({
   // `storageKey`.
   const settingsEnabled = settings !== undefined;
   const storageKey = settings?.storageKey;
-  const prefsContext = useMemo<GridPrefsContextValue>(
-    () => ({ store: createGridPrefsStore(storageKey), settingsEnabled }),
-    [storageKey, settingsEnabled],
-  );
-  const { store } = prefsContext;
+  // The store follows the key alone: a table that turns its settings on or off keeps the layout it holds
+  // (with no `storageKey`, the session's widths and order live only in this store).
+  const store = useMemo(() => createGridPrefsStore(storageKey), [storageKey]);
+  const prefsContext = useMemo<GridPrefsContextValue>(() => ({ store, settingsEnabled }), [store, settingsEnabled]);
   const prefs = useSyncExternalStore(store.subscribe, store.get, store.getServer);
 
   // The geometry: rebuilt when a column is resized, hidden or moved, set as variables so no row renders for a resize.
@@ -279,7 +278,7 @@ function DataTableGridRoot({
   }
 
   const parts = Children.toArray(children);
-  const isMeta = (child: ReactNode) => isValidElement(child) && child.type === DataTableMeta;
+  const isMeta = isTableMetaElement;
   const maxHeightValue = fill
     ? fillHeight === null
       ? FILL_HEIGHT_FALLBACK

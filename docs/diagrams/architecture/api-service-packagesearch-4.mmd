@@ -1,0 +1,9 @@
+flowchart TD
+    ApiLayer["API Service Layer"] --> PackageSearch["Api Service Packagesearch"]
+    PackageSearch --> ApiDtos["Packagesearch DTOs"]
+    PackageSearch --> DataDocuments["Package Catalog Documents"]
+    PackageSearch --> DataRepository["Package Catalog Repository"]
+    PackageSearch --> RestFactory["Package Search REST Client Factory"]
+    DataRepository --> MongoCatalog["Internal Package Catalog"]
+    RestFactory --> ChocoSource["Chocolatey OData Source"]
+    RestFactory --> WingetSource["Winget CDN Source"]

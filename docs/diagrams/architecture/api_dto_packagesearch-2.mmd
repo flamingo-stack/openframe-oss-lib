@@ -1,0 +1,9 @@
+flowchart TD
+    Request["Package Search Request"] --> Service["Package Search Service"]
+    Service --> Clients["Brew, Choco, and Winget Clients"]
+    Clients --> Hits["Package Search Hits"]
+    Hits --> Result["Package Search Result"]
+    Service --> Details["Package Details"]
+    Details --> Versions["Package Versions"]
+    Result --> ApiResponse["API Response"]
+    Details --> ApiResponse

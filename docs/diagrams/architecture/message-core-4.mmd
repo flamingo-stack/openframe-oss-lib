@@ -1,0 +1,10 @@
+flowchart TD
+    Reply["JetStream Ack Reply Subject"] --> Prefix{"Has $JS.ACK. Prefix?"}
+    Prefix -->|"No"| Error["Return Parse Error"]
+    Prefix -->|"Yes"| Tokens["Split Subject Tokens"]
+    Tokens --> Format{"Seven or At Least Nine Tokens?"}
+    Format -->|"No"| Error
+    Format -->|"Yes"| Fields["Parse Stream, Consumer, Sequences, Timestamp, Pending"]
+    Fields --> Valid{"All Values Valid?"}
+    Valid -->|"No"| Error
+    Valid -->|"Yes"| Info["Return Info"]

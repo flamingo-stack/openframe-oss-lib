@@ -1,0 +1,9 @@
+flowchart TD
+    Select["User selects a node"] --> Check["Check node type"]
+    Check -->|"folder"| Expand["Expand or navigate folder"]
+    Check -->|"file"| Fetch["Call getContent(client, path)"]
+    Fetch --> Result{{"Content found?"}}
+    Result -->|"Yes"| Normalize["Default missing document type to Markdown"]
+    Result -->|"No"| Missing["Show missing-document state"]
+    Normalize --> Choose["Select renderer"]
+    Choose --> Render["Render DocContent"]

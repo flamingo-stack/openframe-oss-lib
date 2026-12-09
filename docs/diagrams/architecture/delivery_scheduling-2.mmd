@@ -1,0 +1,8 @@
+flowchart LR
+    Regular["Regular Fixed Delay"] --> RegularLock["deliverySweep Lock"]
+    RegularLock --> Retry["Retry Pending"]
+    Retry --> Watchdog["Reap Acknowledged"]
+    Fast["Fast Fixed Delay"] --> FastLock["deliveryFastSweep Lock"]
+    FastLock --> FastRetry["Retry Pending Fast"]
+    RolloutSchedule["Regular Fixed Delay"] --> RolloutLock["deliveryRollout Lock"]
+    RolloutLock --> Advance["Advance Rollout"]

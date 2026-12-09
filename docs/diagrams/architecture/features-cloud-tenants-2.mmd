@@ -1,0 +1,6 @@
+flowchart TD
+    Input["TenantsTableView Props"] --> Decision{{"variant is multi-customer?"}}
+    Decision -->|"yes"| Multi["Multi-Customer Tenant Table"]
+    Decision -->|"no"| Single["Single-Customer Tenant Table"]
+    Multi --> MultiRows["MultiCustomerTenantRow[]"]
+    Single --> SingleRows["TenantRow[]"]

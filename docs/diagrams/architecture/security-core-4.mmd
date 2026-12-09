@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Client as "OAuth client"
+    participant Authorization as "Authorization server"
+    participant Token as "Token endpoint"
+
+    Client->>Client: Generate state and code verifier
+    Client->>Client: Derive S256 code challenge
+    Client->>Authorization: Send authorization request with state and challenge
+    Authorization-->>Client: Return authorization code and state
+    Client->>Client: Verify returned state
+    Client->>Token: Exchange code with original verifier
+    Token-->>Client: Return access and refresh tokens

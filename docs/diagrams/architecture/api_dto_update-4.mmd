@@ -1,0 +1,17 @@
+sequenceDiagram
+    participant Caller as API Client
+    participant Api as API Controller
+    participant Dto as Api Dto Update
+    participant Service as Update Service
+    participant Resolver as Target Resolver
+    participant Delivery as Delivery Layer
+    Caller->>Api: Submit update request
+    Api->>Dto: Bind request fields
+    Dto-->>Api: Typed DTO instance
+    Api->>Service: Pass validated request
+    Service->>Resolver: Resolve target scope and policy
+    Resolver-->>Service: Eligible targets
+    Service->>Delivery: Dispatch update operation
+    Delivery-->>Service: Delivery result
+    Service-->>Api: Operation response
+    Api-->>Caller: API response

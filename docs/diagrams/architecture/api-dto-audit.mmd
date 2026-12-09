@@ -1,0 +1,7 @@
+flowchart LR
+    Client["GraphQL Client"] --> Api["API Service"]
+    Api --> Filter["LogFilterInput"]
+    Api --> Sort["LogSortInput"]
+    Filter --> Query["Audit Log Query"]
+    Sort --> Query
+    Query --> Results["Ordered Audit Log Results"]

@@ -1,0 +1,9 @@
+flowchart TD
+    Request["Publish Request"] --> Transport["JetStream Transport"]
+    Transport --> Persistence["Stream Persistence"]
+    Persistence --> Metadata["Server Metadata"]
+    Metadata --> Decode["Serde Decode"]
+    Decode --> Ack["PublishAck"]
+    Ack --> Decision["Caller Decision"]
+    Decision --> Duplicate["Handle duplicate or accepted publish"]
+    Decision --> Observability["Record stream sequence and domain"]

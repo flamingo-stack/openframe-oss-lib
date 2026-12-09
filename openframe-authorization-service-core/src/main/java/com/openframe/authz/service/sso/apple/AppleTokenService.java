@@ -1,11 +1,14 @@
 package com.openframe.authz.service.sso.apple;
 
+import com.openframe.audit.AuditRecorder;
 import com.openframe.authz.config.oidc.AppleSSOProperties;
 import com.openframe.authz.service.auth.strategy.AppleClientSecretFactory;
 import com.openframe.authz.service.sso.SSOConfigService;
+import com.openframe.core.crypto.service.EncryptionContext;
 import com.openframe.core.crypto.service.EncryptionService;
 import com.openframe.data.document.auth.AppleUserToken;
 import com.openframe.data.document.sso.SSOConfig;
+import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.repository.auth.AppleUserTokenRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
@@ -15,10 +18,16 @@ import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestClient;
 
 import java.time.Instant;
+import java.util.Map;
 import java.util.Optional;
 
+import static com.openframe.audit.AuditOutcomeResolver.UNEXPECTED_FAILURE_REASON;
 import static com.openframe.authz.config.oidc.AppleSSOProperties.APPLE;
 import static com.openframe.authz.service.auth.strategy.AppleClientSecretFactory.APPLE_ISSUER;
+import static com.openframe.core.crypto.service.SecretPurpose.APPLE_REFRESH_TOKEN;
+import static com.openframe.data.document.audit.AuditAction.USER_APPLE_TOKEN_REVOKE;
+import static com.openframe.data.document.audit.AuditOutcome.FAILURE;
+import static com.openframe.data.document.audit.AuditOutcome.SUCCESS;
 import static org.springframework.util.StringUtils.hasText;
 
 /**
@@ -37,19 +46,22 @@ public class AppleTokenService {
     private final AppleClientSecretFactory clientSecretFactory;
     private final AppleSSOProperties appleProps;
     private final RestClient restClient;
+    private final AuditRecorder auditRecorder;
 
     public AppleTokenService(AppleUserTokenRepository tokenRepository,
                              EncryptionService encryptionService,
                              SSOConfigService ssoConfigService,
                              AppleClientSecretFactory clientSecretFactory,
                              AppleSSOProperties appleProps,
-                             RestClient.Builder restClientBuilder) {
+                             RestClient.Builder restClientBuilder,
+                             AuditRecorder auditRecorder) {
         this.tokenRepository = tokenRepository;
         this.encryptionService = encryptionService;
         this.ssoConfigService = ssoConfigService;
         this.clientSecretFactory = clientSecretFactory;
         this.appleProps = appleProps;
         this.restClient = restClientBuilder.build();
+        this.auditRecorder = auditRecorder;
     }
 
     /**
@@ -65,7 +77,9 @@ public class AppleTokenService {
             doc.setTenantId(tenantId);
             doc.setUserId(userId);
             doc.setClientId(clientId);
-            doc.setRefreshToken(encryptionService.encryptClientSecret(refreshToken));
+            EncryptionContext context = context(tenantId);
+            String encryptedRefreshToken = encryptionService.encrypt(refreshToken, context);
+            doc.setRefreshToken(encryptedRefreshToken);
             doc.setUpdatedAt(Instant.now());
             tokenRepository.save(doc);
         } catch (Exception e) {
@@ -85,6 +99,7 @@ public class AppleTokenService {
                 // No Apple key material — nothing we can do; drop the token rather than retry forever.
                 log.warn("event=apple-token-revocation-skipped user={} reason=no-apple-config", token.getUserId());
                 tokenRepository.delete(token);
+                recordRevocation(token, false);
                 return true;
             }
             String pem = ssoConfigService.getDecryptedClientSecret(cfg);
@@ -93,7 +108,11 @@ public class AppleTokenService {
             MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
             form.add("client_id", token.getClientId());
             form.add("client_secret", clientSecret);
-            form.add("token", encryptionService.decryptClientSecret(token.getRefreshToken()));
+            String tenantId = token.getTenantId();
+            EncryptionContext context = context(tenantId);
+            String storedRefreshToken = token.getRefreshToken();
+            String refreshToken = encryptionService.decrypt(storedRefreshToken, context);
+            form.add("token", refreshToken);
             form.add("token_type_hint", "refresh_token");
 
             restClient.post()
@@ -105,15 +124,39 @@ public class AppleTokenService {
 
             tokenRepository.delete(token);
             log.info("event=apple-token-revoked user={}", token.getUserId());
+            recordRevocation(token, true);
             return true;
         } catch (Exception e) {
             log.warn("event=apple-token-revocation-failed user={} msg={}", token.getUserId(), e.getMessage());
+            auditRecorder.recordUnresolvedFailure(revocationOf(token)
+                    .outcome(FAILURE)
+                    .reason(UNEXPECTED_FAILURE_REASON)
+                    .build(), token.getUserId());
             return false;
         }
     }
 
+    private void recordRevocation(AppleUserToken token, boolean revokedWithApple) {
+        auditRecorder.record(revocationOf(token)
+                .outcome(SUCCESS)
+                .details(Map.of("revokedWithApple", revokedWithApple))
+                .build());
+        auditRecorder.failureResolved(USER_APPLE_TOKEN_REVOKE, token.getUserId());
+    }
+
+    private static AuditEntry.AuditEntryBuilder revocationOf(AppleUserToken token) {
+        return AuditEntry.builder()
+                .action(USER_APPLE_TOKEN_REVOKE)
+                .targetId(token.getUserId())
+                .tenantId(token.getTenantId());
+    }
+
     public Optional<AppleUserToken> findByUserId(String userId) {
         return tokenRepository.findByUserId(userId);
+    }
+
+    private static EncryptionContext context(String tenantId) {
+        return EncryptionContext.forTenant(tenantId, APPLE_REFRESH_TOKEN);
     }
 
     private String revokeUrl() {

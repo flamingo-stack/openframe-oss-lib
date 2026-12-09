@@ -1,0 +1,9 @@
+flowchart LR
+    Source["Kafka source record"] --> Listener["JsonKafkaListener"]
+    Listener --> Selector["MessageType selection"]
+    Selector --> Integrated["Integrated tool deserializers"]
+    Selector --> Direct["Direct event deserializers"]
+    Integrated --> Normalized["DeserializedDebeziumMessage"]
+    Direct --> Normalized
+    Normalized --> Mapping["Unified event mapping"]
+    Normalized --> Handlers["Stream handlers and event sinks"]

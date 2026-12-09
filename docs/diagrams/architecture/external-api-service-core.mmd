@@ -1,0 +1,11 @@
+flowchart LR
+    Client["External API Client"] --> Auth["API Key Authentication"]
+    Auth --> Controllers["REST Controllers"]
+    Controllers --> Validation["Cursor, Sort, And Request Validation"]
+    Controllers --> Services["Shared Domain Services"]
+    Services --> Data["Mongo, Pinot, Redis, And Other Data Services"]
+    Controllers --> DTOs["External Response DTOs"]
+    DTOs --> Client
+    Controllers --> Proxy["Rest Proxy Service"]
+    Proxy --> Tool["Enabled Integrated Tool"]
+    Config["OpenAPI And HTTP Configuration"] --> Controllers

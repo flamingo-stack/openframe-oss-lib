@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant T as Transport
+    participant D as Dispatcher
+    participant B as Delta Batcher
+    participant R as Reducer
+    T->>D: text-delta A
+    D->>B: push delta A with key K
+    B-->>D: true
+    T->>D: text-delta B
+    D->>B: push delta B with key K
+    B-->>D: true
+    B->>R: applyOne coalesced A plus B with key K
+    T->>D: completion entry
+    D->>B: flush
+    B->>R: pending deltas are applied first
+    D->>R: apply completion entry synchronously

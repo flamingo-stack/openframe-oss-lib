@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant User
+    participant Carousel
+    participant State
+    participant Media
+    User->>Carousel: Selects arrow, dot, key, or swipe
+    Carousel->>State: Requests a new index
+    State->>State: Clamps against current media length
+    State-->>Carousel: Provides effective current index
+    Carousel->>Media: Renders selected item
+    Media-->>Carousel: Reports image load or failure when applicable
+    Carousel-->>User: Updates frame and active dot

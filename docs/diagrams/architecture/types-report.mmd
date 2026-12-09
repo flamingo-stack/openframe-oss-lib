@@ -1,0 +1,9 @@
+flowchart LR
+    Wizard["Margin Analysis Wizard"] --> Payload["CreateMarginReportPayload"]
+    Payload --> Generation["Report Generation Workflow"]
+    Generation --> Report["MarginReport"]
+    Report --> Cost["MarginReportCostStructure"]
+    Report --> Replacements["MarginReportReplacementEntry"]
+    Report --> Strategic["Strategic Recommendations"]
+    Report --> OpenFrame["OpenFrame Recommendations"]
+    Replacements --> Vendor["MarginReportVendor"]

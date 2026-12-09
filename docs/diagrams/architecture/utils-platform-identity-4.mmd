@@ -1,0 +1,10 @@
+sequenceDiagram
+    participant Consumer as "Consumer"
+    participant Identity as "Utils Platform Identity"
+    participant Brand as "Brand Maps"
+    participant Output as "Presentation Output"
+    Consumer->>Identity: "Provide platform key"
+    Identity->>Brand: "Resolve brand row"
+    Brand-->>Identity: "Return stems or Universal fallback"
+    Identity->>Output: "Derive requested token, class, variable, or hex value"
+    Output-->>Consumer: "Return platform-specific value"

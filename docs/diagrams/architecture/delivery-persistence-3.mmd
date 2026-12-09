@@ -1,0 +1,7 @@
+flowchart TD
+    Event["Worker event"] --> Predicate["Build identifier and generation predicate"]
+    Predicate --> Status["Require an allowed source status"]
+    Status --> Generation["Require dispatch timestamp or dispatch ID"]
+    Generation --> Update["MongoDB updateFirst"]
+    Update -->|"modified"| Applied["Return true"]
+    Update -->|"not modified"| Rejected["Return false for stale event"]

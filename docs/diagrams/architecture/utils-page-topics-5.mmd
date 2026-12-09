@@ -1,0 +1,8 @@
+sequenceDiagram
+    participant Page as Page surface
+    participant Resolver as Utils Page Topics
+    participant Store as Content store
+    Page->>Resolver: topicCandidates("/blog/my-post")
+    Resolver-->>Page: ["/blog/my-post", "/blog", "/"]
+    Page->>Store: Find records for candidates
+    Store-->>Page: Most specific available content

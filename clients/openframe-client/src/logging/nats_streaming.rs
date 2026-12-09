@@ -1,11 +1,14 @@
 use anyhow::{Context, Result};
 use async_nats::jetstream;
-use std::path::PathBuf;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tokio::sync::mpsc;
-use tokio::time::{interval, Duration};
+use tokio::time::{interval, timeout, Duration};
 use tracing::{debug, error, info};
 
+use crate::platform::directories::get_chat_logs_directory;
+use crate::platform::user_session::user_homes;
 use crate::platform::DirectoryManager;
 use crate::services::device_data_fetcher::DeviceDataFetcher;
 use crate::services::{
@@ -19,7 +22,13 @@ use super::log_source::{FileLogSource, LogSource, LogSourceKind, LogSourceRegist
 
 const BATCH_INTERVAL_SECS: u64 = 60;
 const MAX_LOGS_PER_BATCH: usize = 50;
+const MAX_BATCHES_PER_TICK: usize = 10;
+const PUBLISH_TIMEOUT_SECS: u64 = 30;
+/// Failed publishes in a row after which the logs client is replaced instead of retried forever.
+const MAX_PUBLISH_FAILURES: u32 = 3;
 const RECONNECT_DELAY_SECS: u64 = 5;
+/// About 3 minutes of retries; a dropped client stops instead of reconnecting forever, a live one is rebuilt.
+const MAX_RECONNECTS: usize = 36;
 const KEY_CHECK_INTERVAL_SECS: u64 = 10;
 const SOURCE_DISCOVERY_INTERVAL_SECS: u64 = 30;
 const NATS_SUBJECT: &str = "agents.logs";
@@ -49,7 +58,7 @@ impl LogStreamKey {
 
 pub struct NatsLogConnection {
     jetstream: Option<jetstream::Context>,
-    server_host: String,
+    url: String,
     tenant_domain: String,
     key: LogStreamKey,
     machine_id: String,
@@ -58,7 +67,7 @@ pub struct NatsLogConnection {
 
 impl NatsLogConnection {
     pub fn new(
-        server_host: String,
+        url: String,
         tenant_domain: String,
         key: LogStreamKey,
         machine_id: String,
@@ -66,7 +75,7 @@ impl NatsLogConnection {
     ) -> Self {
         Self {
             jetstream: None,
-            server_host,
+            url,
             tenant_domain,
             key,
             machine_id,
@@ -75,10 +84,11 @@ impl NatsLogConnection {
     }
 
     pub async fn connect(&mut self) -> Result<()> {
-        let url = format!("wss://{}/ws/nats-logs", self.server_host);
+        crate::services::nats_connection_manager::install_classical_tls_provider();
+
         info!(
             "NATS logs: connecting to {} (tenant={}, auth={})",
-            url,
+            self.url,
             self.tenant_domain,
             self.key.kind()
         );
@@ -91,6 +101,7 @@ impl NatsLogConnection {
             .custom_header(key_header, key_value)
             .custom_header(MACHINE_ID_HEADER, &self.machine_id)
             .retry_on_initial_connect()
+            .max_reconnects(MAX_RECONNECTS)
             .reconnect_delay_callback(|attempt| {
                 let delay = Duration::from_secs(RECONNECT_DELAY_SECS);
                 error!("NATS logs: reconnecting, attempt {}", attempt);
@@ -118,7 +129,7 @@ impl NatsLogConnection {
                     }
                 }
             })
-            .connect(&url)
+            .connect(&self.url)
             .await
             .context("Failed to connect to NATS logs endpoint")?;
 
@@ -135,11 +146,15 @@ impl NatsLogConnection {
 
         let json = serde_json::to_vec(payload).context("Failed to serialize log batch")?;
 
-        js.publish(NATS_SUBJECT, json.into())
-            .await
-            .context("Failed to publish log batch")?
-            .await
-            .context("Failed to receive publish acknowledgment")?;
+        timeout(Duration::from_secs(PUBLISH_TIMEOUT_SECS), async {
+            js.publish(NATS_SUBJECT, json.into())
+                .await
+                .context("Failed to publish log batch")?
+                .await
+                .context("Failed to receive publish acknowledgment")
+        })
+        .await
+        .context("Timed out publishing log batch")??;
 
         debug!(
             "Published {} logs to NATS (ack received)",
@@ -203,7 +218,7 @@ impl LogStreamingRunManager {
             let key = self.wait_for_key().await;
 
             let mut connection = NatsLogConnection::new(
-                self.server_host.clone(),
+                format!("wss://{}/ws/nats-logs", self.server_host),
                 self.tenant_domain.clone(),
                 key,
                 self.machine_id.clone(),
@@ -241,11 +256,11 @@ impl LogStreamingRunManager {
                 source_rx,
                 rotation_manager,
                 connection,
+                Duration::from_secs(BATCH_INTERVAL_SECS),
                 self.hostname,
                 self.tenant_domain,
                 self.initial_config_service,
                 self.agent_config_service,
-                self.log_file_path,
             )
             .await;
         });
@@ -291,26 +306,74 @@ fn spawn_source_discovery(
     directory_manager: DirectoryManager,
 ) {
     tokio::spawn(async move {
+        let mut meshcentral_found = false;
+        let mut chat_logs = HashSet::new();
         loop {
             tokio::time::sleep(Duration::from_secs(SOURCE_DISCOVERY_INTERVAL_SECS)).await;
 
-            match create_meshcentral_source(&installed_tools_service, &directory_manager).await {
-                Some(source) => {
-                    info!("Meshcentral log source discovered, registering");
-                    if tx.send(source).await.is_err() {
-                        return;
+            if !meshcentral_found {
+                match create_meshcentral_source(&installed_tools_service, &directory_manager).await
+                {
+                    Some(source) => {
+                        info!("Meshcentral log source discovered, registering");
+                        if tx.send(source).await.is_err() {
+                            return;
+                        }
+                        meshcentral_found = true;
                     }
-                    return;
+                    None => {
+                        debug!(
+                            "Meshcentral not installed yet, will retry in {}s",
+                            SOURCE_DISCOVERY_INTERVAL_SECS
+                        );
+                    }
                 }
-                None => {
-                    debug!(
-                        "Meshcentral not installed yet, will retry in {}s",
-                        SOURCE_DISCOVERY_INTERVAL_SECS
-                    );
+            }
+
+            let homes = user_homes();
+            for source in new_chat_sources(&mut chat_logs, &homes, directory_manager.secured_dir())
+            {
+                info!("openframe-chat log source discovered, registering");
+                if tx.send(source).await.is_err() {
+                    return;
                 }
             }
         }
     });
+}
+
+/// One source per home folder whose chat log exists and is not streamed yet; `known` holds the streamed paths.
+fn new_chat_sources(
+    known: &mut HashSet<PathBuf>,
+    homes: &[PathBuf],
+    secured_dir: &Path,
+) -> Vec<Box<dyn LogSource>> {
+    let mut sources: Vec<Box<dyn LogSource>> = Vec::new();
+    let chat_id = LogSourceKind::OpenframeChat.to_string();
+    for home in homes {
+        let log_path = get_chat_logs_directory(home).join(format!("{}.log", chat_id));
+        if known.contains(&log_path) || !log_path.is_file() {
+            continue;
+        }
+        let offset_path =
+            secured_dir.join(format!("chat_log_offset_{:016x}", path_hash(&log_path)));
+        known.insert(log_path.clone());
+        sources.push(Box::new(FileLogSource::new_at_end(
+            LogSourceKind::OpenframeChat,
+            log_path,
+            offset_path,
+        )));
+    }
+    sources
+}
+
+/// FNV-1a of the path: an offset file name that stays the same across client builds.
+fn path_hash(path: &Path) -> u64 {
+    path.to_string_lossy()
+        .bytes()
+        .fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
+            (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+        })
 }
 
 async fn create_meshcentral_source(
@@ -340,15 +403,16 @@ async fn log_streaming_loop(
     mut registry: LogSourceRegistry,
     mut source_rx: mpsc::Receiver<Box<dyn LogSource>>,
     rotation_manager: LogRotationManager,
-    connection: NatsLogConnection,
+    mut connection: NatsLogConnection,
+    batch_interval: Duration,
     hostname: String,
     tenant_domain: String,
     initial_config_service: InitialConfigurationService,
     agent_config_service: AgentConfigurationService,
-    main_log_path: PathBuf,
 ) {
-    let mut ticker = interval(Duration::from_secs(BATCH_INTERVAL_SECS));
+    let mut ticker = interval(batch_interval);
     let mut file_position: u64 = rotation_manager.load_offset();
+    let mut failures: u32 = 0;
 
     loop {
         ticker.tick().await;
@@ -358,36 +422,48 @@ async fn log_streaming_loop(
             registry.register(source);
         }
 
-        let logs = registry.read_all(MAX_LOGS_PER_BATCH);
+        for _ in 0..MAX_BATCHES_PER_TICK {
+            let logs = registry.read_all(MAX_LOGS_PER_BATCH);
 
-        if logs.is_empty() {
-            rotation_manager.rotate_if_ready(&mut file_position);
-            continue;
-        }
-
-        let machine_id = agent_config_service.get_machine_id().ok();
-        let organization_id = initial_config_service
-            .get_org_id()
-            .ok()
-            .filter(|id| !id.trim().is_empty());
-
-        let batch = LogBatchMessage {
-            machine_id,
-            hostname: hostname.clone(),
-            tenant_domain: tenant_domain.clone(),
-            organization_id,
-            logs,
-        };
-
-        if let Err(e) = connection.publish(&batch).await {
-            error!("Failed to publish log batch: {:#} - will retry", e);
-            registry.rollback_all();
-        } else {
-            registry.commit_all();
-            if let Ok(metadata) = std::fs::metadata(&main_log_path) {
-                file_position = metadata.len();
-                rotation_manager.save_offset(file_position);
+            if logs.is_empty() {
+                rotation_manager.rotate_if_ready(&mut file_position);
+                break;
             }
+
+            let machine_id = agent_config_service.get_machine_id().ok();
+            let organization_id = initial_config_service
+                .get_org_id()
+                .ok()
+                .filter(|id| !id.trim().is_empty());
+
+            let batch = LogBatchMessage {
+                machine_id,
+                hostname: hostname.clone(),
+                tenant_domain: tenant_domain.clone(),
+                organization_id,
+                logs,
+            };
+
+            if let Err(e) = connection.publish(&batch).await {
+                error!("Failed to publish log batch: {:#} - will retry", e);
+                registry.rollback_all();
+                failures += 1;
+                if failures >= MAX_PUBLISH_FAILURES {
+                    error!(
+                        "NATS logs: {} publishes failed in a row; replacing the client",
+                        failures
+                    );
+                    failures = 0;
+                    if let Err(e) = connection.connect().await {
+                        error!("NATS logs: failed to replace the client: {:#}", e);
+                    }
+                }
+                break;
+            }
+            failures = 0;
+            registry.commit_all();
+            file_position = rotation_manager.load_offset();
+            rotation_manager.rotate_if_ready(&mut file_position);
         }
     }
 }

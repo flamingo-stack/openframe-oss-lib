@@ -1,0 +1,12 @@
+flowchart TD
+    Input["Existing base query"] --> CursorCheck{{"Cursor present?"}}
+    CursorCheck -->|"No"| Limit["Apply page limit"]
+    CursorCheck -->|"Yes"| Parse["Parse cursor and resolve sort value"]
+    Parse --> Direction{{"Ascending?"}}
+    Direction -->|"Yes"| AfterAsc["Select values greater than cursor"]
+    Direction -->|"No"| AfterDesc["Select values less than cursor"]
+    AfterAsc --> Tie["Use _id as tie-breaker"]
+    AfterDesc --> Tie
+    Tie --> Limit
+    Limit --> Sort["Sort by requested field and _id"]
+    Sort --> Results["Read organization page"]

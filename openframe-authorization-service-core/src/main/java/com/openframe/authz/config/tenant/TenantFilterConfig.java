@@ -13,6 +13,14 @@ import org.springframework.web.filter.ForwardedHeaderFilter;
 @Configuration
 public class TenantFilterConfig {
 
+    /** Right inside {@link TenantContextFilter}, so it covers Spring Security's endpoints, the JWK set among them. */
+    @Bean
+    public FilterRegistrationBean<UnknownTenantFilter> unknownTenantFilter() {
+        var reg = new FilterRegistrationBean<>(new UnknownTenantFilter());
+        reg.setOrder(TenantContextFilter.ORDER + 1);
+        return reg;
+    }
+
     @Bean
     public FilterRegistrationBean<TenantForwardedPrefixFilter> tenantForwardedPrefixFilter() {
         var reg = new FilterRegistrationBean<>(new TenantForwardedPrefixFilter());

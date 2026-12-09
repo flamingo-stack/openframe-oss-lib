@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Transport
+    participant Batcher
+    participant Store
+    participant Reducer
+    participant UI
+
+    Transport->>Batcher: ChatStreamEntry
+    Batcher->>Store: Coalesced delta entry
+    Store->>Reducer: apply(entry)
+    Reducer->>Reducer: Sequence gate and chunk accumulation
+    Reducer-->>Store: State mutation notification
+    Store-->>UI: External-store notification
+    UI->>Store: getSnapshot(dialog, side)

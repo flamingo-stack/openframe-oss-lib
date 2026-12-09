@@ -1,0 +1,26 @@
+classDiagram
+    class AuditTargetProvider {
+        <<interface>>
+        +targets() List~AuditTarget~
+    }
+    class OssAuditTargets {
+        +targets() List~AuditTarget~
+        +ticketName(Ticket) String
+        -timeEntryName(TimeEntry) String
+    }
+    class ToolCredentialParts {
+        <<utility>>
+        +views(List~IntegratedTool~) List~AuditEntry~
+        +sent(ToolCredentials, Predicate~String~) List~String~
+    }
+    class AuditTarget
+    class AuditEntry
+    class IntegratedTool
+    class ToolCredentials
+
+    OssAuditTargets ..|> AuditTargetProvider
+    AuditTargetProvider ..> AuditTarget : supplies
+    OssAuditTargets ..> AuditTarget : configures
+    ToolCredentialParts ..> IntegratedTool : reads
+    ToolCredentialParts ..> ToolCredentials : inspects
+    ToolCredentialParts ..> AuditEntry : creates

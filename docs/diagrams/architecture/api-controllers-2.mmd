@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant Client as "API Client"
+    participant MVC as "Spring MVC"
+    participant Controller as "Api Controller"
+    participant Principal as "Auth Principal"
+    participant Service as "Application Service"
+    participant Audit as "Audit Interceptor"
+
+    Client->>MVC: Request with credentials and JSON body
+    MVC->>Principal: Resolve authenticated principal
+    MVC->>Controller: Bind route and validate request
+    Controller->>Service: Invoke command with caller identity
+    Service-->>Controller: Domain result or exception
+    Controller-->>MVC: DTO and HTTP status
+    MVC-->>Client: HTTP response
+    Controller->>Audit: Record annotated security-sensitive action

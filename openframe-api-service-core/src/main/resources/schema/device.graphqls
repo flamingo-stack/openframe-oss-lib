@@ -1,6 +1,11 @@
 extend type Query {
     deviceFilters(filter: DeviceFilterInput): DeviceFilters!
 
+    """Devices of the tenant. Sortable fields: _id, hostname, displayName, nickname, status, connectivity,
+    clientOutdated, lastSeen (default: _id DESC). first/after page forward, last/before page backward; when both
+    directions are sent, last/before wins. Only pageInfo.startCursor / endCursor are valid paging cursors.
+    Under the sorts lastSeen, status and connectivity a device whose value changes between two requests can
+    appear on two pages or on none."""
     devices(
         filter: DeviceFilterInput
         first: Int
@@ -99,9 +104,15 @@ type Machine implements Node @key(fields: "machineId") @shareable {
     installedAgents: [InstalledAgent]
     """Package managers as last reported by the device agent. Null until the first report."""
     packageManagers: MachinePackageManagers
+    """One entry per package manager the device agent reported, with what the platform knows about it. [] before the
+    first report."""
+    packageManagerDetails: [MachinePackageManager!]!
     """False when no enabled package manager can ever work on this device. Software Management then hides it
     from device pickers and skips it at dispatch; inventory and vulnerabilities still show it."""
     softwareManagementSupported: Boolean!
+    """Integrated agents this device's OS version is below the minimum of: they are not installed, updated or kept on
+    it. Empty when the OS version is unknown or every agent supports it."""
+    unsupportedTools: [UnsupportedTool!]!
     enrollment: DeviceEnrollment
     """SOURCES column: the directories that know this machine besides the agent; [] when none, and always in OSS."""
     directorySources: [DirectorySource!]!
@@ -140,6 +151,23 @@ type MachinePackageManagers {
     choco: PackageManagerState
 }
 
+type MachinePackageManager {
+    type: PackageManagerType!
+    """As reported by the agent: PRESENT also for a manager the platform does not run on this device."""
+    state: PackageManagerState!
+    """The platform runs this manager on this device: the device supports it and the manager is enabled. False
+    until the agent reports whether it is supported."""
+    managed: Boolean!
+    """The platform is installing the manager: from the install order until the first agent report after the
+    install ended. False once the install failed."""
+    installing: Boolean!
+    """The manager's own version. Null when not installed or not reported."""
+    version: String
+    """When the version last changed on the device. Null when the manager was there before the platform first saw
+    its version."""
+    versionChangedAt: Instant
+}
+
 
 enum DeviceStatus {
     PENDING,
@@ -152,7 +180,8 @@ enum DeviceStatus {
     OFFLINE,
     PENDING_DELETION,
     DELETED,
-    ARCHIVED
+    ARCHIVED,
+    WIPED
 }
 
 """Online right now or not; the devices sort field "connectivity" (DESC = online first) uses the same value."""
@@ -229,4 +258,11 @@ type InstalledAgent implements Node {
 extend type Mutation {
 
     updateDeviceNickname(machineId: String!, nickname: String): Machine!
+}
+
+"""An integrated agent that does not run on the device's OS version."""
+type UnsupportedTool {
+    toolType: ToolType!
+    minOsVersion: String!
+    osVersion: String!
 }

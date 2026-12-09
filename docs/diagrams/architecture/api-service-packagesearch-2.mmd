@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Fetcher as Package Search Data Fetcher
+    participant Client as Package Manager Client
+    participant Source as Catalog Or Remote Source
+    participant Mapper as DTO Mapper
+
+    Fetcher->>Client: search(query, afterCursor, limit)
+    Client->>Source: Request page using manager-specific pagination
+    Source-->>Client: Catalog entries or feed entries
+    Client->>Mapper: Convert entries to search items and hits
+    Mapper-->>Client: PackageSearchResult
+    Client-->>Fetcher: Result with cursors and hasMore

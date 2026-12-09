@@ -1,0 +1,87 @@
+use std::sync::Mutex;
+
+use anyhow::Result;
+use tempfile::tempdir;
+
+use super::*;
+
+struct FakePublisher {
+    max_payload: Option<usize>,
+    published: Mutex<Vec<(String, usize)>>,
+}
+
+impl ResultPublisher for FakePublisher {
+    async fn publish_raw(&self, subject: &str, bytes: &[u8]) -> Result<()> {
+        self.published
+            .lock()
+            .unwrap()
+            .push((subject.to_string(), bytes.len()));
+        Ok(())
+    }
+
+    async fn publish_acked(&self, subject: &str, bytes: &[u8]) -> Result<()> {
+        self.publish_raw(subject, bytes).await
+    }
+
+    async fn max_payload(&self) -> Option<usize> {
+        self.max_payload
+    }
+}
+
+#[tokio::test]
+async fn an_entry_over_the_limit_is_dropped_and_the_rest_still_go_out() {
+    let dir = tempdir().unwrap();
+    let store = ResultStore::open_or_degrade(dir.path().join("outbox.redb"));
+    let limit = payload_limit(None);
+    store
+        .enqueue(
+            "big".to_string(),
+            "machine.m.script-execution.result".to_string(),
+            vec![b'x'; limit + 1],
+        )
+        .await
+        .unwrap();
+    store
+        .enqueue(
+            "ok".to_string(),
+            "machine.m.script-execution.result".to_string(),
+            vec![b'x'; 10],
+        )
+        .await
+        .unwrap();
+    let publisher = FakePublisher {
+        max_payload: None,
+        published: Mutex::new(Vec::new()),
+    };
+
+    flush_pass(&store, &publisher, Duration::from_secs(5)).await;
+
+    assert!(store.pending_keys().await.unwrap().is_empty());
+    assert_eq!(
+        *publisher.published.lock().unwrap(),
+        vec![("machine.m.script-execution.result".to_string(), 10)]
+    );
+}
+
+#[tokio::test]
+async fn an_entry_over_a_small_server_limit_but_under_the_frame_limit_is_kept() {
+    let dir = tempdir().unwrap();
+    let store = ResultStore::open_or_degrade(dir.path().join("outbox.redb"));
+    store
+        .enqueue(
+            "mid".to_string(),
+            "machine.m.script-execution.result".to_string(),
+            vec![b'x'; 600 * 1024],
+        )
+        .await
+        .unwrap();
+    let publisher = FakePublisher {
+        max_payload: Some(512 * 1024),
+        published: Mutex::new(Vec::new()),
+    };
+
+    flush_pass(&store, &publisher, Duration::from_secs(5)).await;
+
+    assert_eq!(store.pending_keys().await.unwrap().len(), 1);
+    assert!(publisher.published.lock().unwrap().is_empty());
+}

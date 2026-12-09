@@ -12,9 +12,12 @@ import com.openframe.delivery.spec.DeliverySpec;
 import com.openframe.delivery.spec.DeliverySpecRegistry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 @Slf4j
@@ -26,6 +29,7 @@ public class DeliveryTracker {
     private final DeliveryProperties properties;
     private final DeliveryCloser closer;
     private final DeliverySpecRegistry deliverySpecRegistry;
+    private final ApplicationEventPublisher eventPublisher;
 
     // ref = the delivery block the agent copied back from the command; the row is looked up by that exact dispatch
     public void acknowledge(DeliveryRef ref, String machineId) {
@@ -60,6 +64,7 @@ public class DeliveryTracker {
         boolean done = repository.markDone(id, dispatchId, DeliveryStatus.COMPLETABLE, now, expiresAt);
         if (done) {
             log.info("Delivery DONE: type={} targetId={} machineId={} dispatchId={}", type, targetId, machineId, dispatchId);
+            eventPublisher.publishEvent(new DeliveryDoneEvent(type, targetId, machineId));
         } else {
             log.debug("Delivery completion ignored, no row for this dispatch: id={} dispatchId={}", id, dispatchId);
         }
@@ -79,6 +84,17 @@ public class DeliveryTracker {
     // never went through the engine
     public Optional<MachineDelivery> find(DeliveryType type, String targetId, String machineId) {
         return currentRow(type, targetId, machineId);
+    }
+
+    // a machine whose request never went through the engine has no row in the answer; no machine = no read
+    public List<MachineDelivery> findAll(DeliveryType type, String targetId, Collection<String> machineIds) {
+        if (machineIds.isEmpty()) {
+            return List.of();
+        }
+        List<String> ids = machineIds.stream()
+                .map(machineId -> DeliveryId.of(type, targetId, machineId))
+                .toList();
+        return repository.findAllById(ids);
     }
 
     // the caller withdrew the request: an open row stops being re-published; the machine is told by the caller

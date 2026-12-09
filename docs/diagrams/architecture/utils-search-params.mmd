@@ -1,0 +1,9 @@
+flowchart LR
+    URL["Browser URL"] --> Reader["parseSchemaParams"]
+    Schema["ParamSchema"] --> Reader
+    Reader --> Typed["Typed parameter object"]
+    Values["Application values"] --> Serializer["serializeSchemaParams"]
+    Schema --> Serializer
+    Serializer --> Query["Query string"]
+    Query --> Path["withQuery"]
+    Path --> URL

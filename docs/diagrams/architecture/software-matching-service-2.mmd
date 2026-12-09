@@ -1,0 +1,8 @@
+flowchart TD
+    Action["Software action"] --> Decision{{"Supported action?"}}
+    Decision -->|"INSTALL"| Install["Select manager-specific install script"]
+    Decision -->|"UPDATE"| Update["Select manager-specific update script"]
+    Decision -->|"ADOPT"| Reject["Raise BadRequestException"]
+    Install --> Arguments["Build validated package arguments"]
+    Update --> Arguments
+    Arguments --> Result["Return script code and arguments"]

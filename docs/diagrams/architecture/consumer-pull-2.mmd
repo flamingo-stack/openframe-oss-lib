@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant App as Application
+    participant Builder as Pull Builder
+    participant Client as NATS Client
+    participant Server as JetStream Server
+    participant Inbox as Reply Inbox
+
+    App->>Builder: Configure batch, bytes, expiry, and heartbeat
+    Builder->>Client: Subscribe to a new inbox
+    Builder->>Client: Publish request with reply inbox
+    Client->>Server: CONSUMER.MSG.NEXT request
+    Server-->>Inbox: Message or status response
+    Inbox-->>Client: Reply received
+    Client-->>App: Stream item or typed error
+    App->>Server: Acknowledge message when required

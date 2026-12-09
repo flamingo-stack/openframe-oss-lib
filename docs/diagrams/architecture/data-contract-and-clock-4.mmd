@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant User
+    participant UI as "Time-tracker UI"
+    participant Host
+    participant Backend
+    User->>UI: Select ticket or customer
+    UI->>Host: onSelectedTicketChange or onSelectedCustomerChange
+    Host->>Backend: Search or validate selection
+    Backend-->>Host: Authoritative options or state
+    Host-->>UI: Updated TimeTrackerData
+    User->>UI: Start, pause, resume, cancel, or submit
+    UI->>Host: Lifecycle callback
+    Host->>Backend: Apply session transition
+    Backend-->>Host: Updated timing state
+    Host-->>UI: New status and timestamps

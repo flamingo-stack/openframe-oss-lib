@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Consumer as "Card Consumer"
+    participant Builder as "URL Builder"
+    participant Params as "URLSearchParams"
+    participant Route as "Placeholder Route"
+    Consumer->>Builder: Provide endpoints, title, and options
+    Builder->>Builder: Resolve route base
+    Builder->>Params: Load existing query parameters
+    Builder->>Params: Set title and optional site
+    Builder->>Params: Set dimensions when finite
+    Params-->>Builder: Serialize encoded query string
+    Builder-->>Consumer: Return placeholder URL
+    Consumer->>Route: Request image URL

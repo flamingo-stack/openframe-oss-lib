@@ -1,0 +1,13 @@
+flowchart TD
+    StreamHandle["Stream Handle"] --> Create["Create Or Get Consumer"]
+    Create --> ConsumerConfig["Pull Or Push Consumer Configuration"]
+    ConsumerConfig --> ServerCreate["CONSUMER.CREATE"]
+    StreamHandle --> Inspect["Consumer Info And Listing"]
+    Inspect --> ServerInfo["CONSUMER.INFO Or CONSUMER.LIST"]
+    StreamHandle --> Manage["Update Pause Resume Reset Or Unpin"]
+    Manage --> ServerManage["Consumer Management API"]
+    StreamHandle --> Remove["Delete Consumer"]
+    Remove --> ServerDelete["CONSUMER.DELETE"]
+    ServerCreate --> ConsumerHandle["Typed Consumer Handle"]
+    ServerInfo --> ConsumerHandle
+    ServerManage --> ConsumerHandle

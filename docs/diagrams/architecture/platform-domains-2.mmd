@@ -1,0 +1,10 @@
+flowchart LR
+    Entry["Registry entry"] --> Resolved["Resolved production host"]
+    Entry --> Default["Default host"]
+    Entry --> Site["Optional site host"]
+    Entry --> Alias["Alias hosts"]
+    Resolved --> Reverse["First-wins reverse index"]
+    Default --> Reverse
+    Site --> Reverse
+    Alias --> Reverse
+    Pseudo["Pseudo entry"] -.->|"excluded"| Reverse

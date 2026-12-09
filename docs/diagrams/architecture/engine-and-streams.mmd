@@ -1,0 +1,9 @@
+flowchart LR
+    Host["Chat Host"] --> Engine["useChatEngine"]
+    Engine --> Transport["ChatTransport"]
+    Engine --> History["ChatHistoryBackend"]
+    Engine --> Store["ChatThreadStore"]
+    Transport --> Tail["Live Tail or Stream"]
+    History --> Records["Dialog and Message Records"]
+    Store --> State["UnifiedChatState"]
+    State --> UI["Chat UI"]

@@ -1,0 +1,15 @@
+flowchart LR
+    Client["API Client"] --> Rest["REST Controllers"]
+    Client --> GraphQL["GraphQL Datafetchers"]
+    Rest --> DTO["API DTOs"]
+    GraphQL --> DTO
+    GraphQL --> Loaders["GraphQL Dataloaders"]
+    Rest --> Services["Application Services"]
+    GraphQL --> Services
+    Loaders --> Services
+    Services --> Support["API Support and Tenant Context"]
+    Services --> Config["API Configuration"]
+    Services --> Data["Repositories and Shared Data Modules"]
+    Services --> External["External APIs and Agent Integrations"]
+    Services --> Processors["Lifecycle Processors"]
+    Processors --> Audit["Audit and Post-Operation Handling"]

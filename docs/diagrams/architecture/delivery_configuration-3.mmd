@@ -1,0 +1,10 @@
+flowchart TD
+    Request["Resolve Delivery Type"] --> Lookup["Look Up Type Override"]
+    Lookup --> Missing{{"Override Present?"}}
+    Missing -->|"No"| Defaults["Return Default Policy"]
+    Missing -->|"Yes"| Scalar["Merge Non-Null Scalar Fields"]
+    Scalar --> Backoff{{"Backoff Override Present?"}}
+    Backoff -->|"No"| BaseBackoff["Keep Default Backoff"]
+    Backoff -->|"Yes"| MergeBackoff["Merge Non-Null Backoff Fields"]
+    BaseBackoff --> Result["Return Effective Policy"]
+    MergeBackoff --> Result

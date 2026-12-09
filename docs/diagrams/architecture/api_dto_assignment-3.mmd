@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Service as Assignment service
+    participant Model as AssignmentTargetType
+    participant Dto as AssignedItemCount
+    participant Mapper as API mapper
+    participant Consumer as API consumer
+    Service->>Model: Select target category
+    Service->>Service: Aggregate assigned items
+    Service->>Dto: Build targetType and count
+    Dto-->>Mapper: Provide DTO fields
+    Mapper-->>Consumer: Serialize assignment count

@@ -14,14 +14,18 @@ pub enum Feature {
     DeliveryClientUninstall,
     DeliveryClientUpdate,
     PackageAutoUpdate,
+    OsUpdateReport,
+    ScriptFailureReason,
 }
 
 impl Feature {
-    pub const ALL: [Feature; 4] = [
+    pub const ALL: [Feature; 6] = [
         Feature::DeliveryToolInstallation,
         Feature::DeliveryClientUninstall,
         Feature::DeliveryClientUpdate,
         Feature::PackageAutoUpdate,
+        Feature::OsUpdateReport,
+        Feature::ScriptFailureReason,
     ];
 
     pub fn name(self) -> &'static str {
@@ -30,6 +34,8 @@ impl Feature {
             Feature::DeliveryClientUninstall => "delivery-client-uninstall",
             Feature::DeliveryClientUpdate => "delivery-client-update",
             Feature::PackageAutoUpdate => "package-auto-update",
+            Feature::OsUpdateReport => "os-update-report",
+            Feature::ScriptFailureReason => "script-failure-reason",
         }
     }
 
@@ -38,7 +44,9 @@ impl Feature {
             Feature::DeliveryToolInstallation
             | Feature::DeliveryClientUninstall
             | Feature::DeliveryClientUpdate
-            | Feature::PackageAutoUpdate => false,
+            | Feature::PackageAutoUpdate
+            | Feature::ScriptFailureReason => false,
+            Feature::OsUpdateReport => true,
         }
     }
 }
@@ -102,6 +110,13 @@ impl FeatureFlags {
 
     pub fn is_enabled(&self, feature: Feature) -> bool {
         self.enabled.contains(&feature)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn only(features: &[Feature]) -> Self {
+        Self {
+            enabled: features.iter().copied().collect(),
+        }
     }
 }
 

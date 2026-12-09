@@ -1,0 +1,19 @@
+sequenceDiagram
+    participant User
+    participant Host
+    participant Action as "Enrichment Action"
+    participant Editor as "Transcript Editor"
+    participant Player as "Video Player"
+    participant Runtime as "Chat Runtime"
+
+    User->>Host: Select or upload video
+    Host->>Action: Provide canEnrich and required fields
+    User->>Action: Start transcription
+    Action-->>Host: Loading, success, or error state
+    Host->>Editor: Pass transcript, summary, and subtitles
+    User->>Editor: Edit controlled fields
+    Editor-->>Host: Change callbacks
+    Host->>Player: Render file or YouTube source
+    Player->>Runtime: Resolve caption and asset endpoints
+    User->>Player: Hover, play, mute, or open theater
+    Player-->>Host: Playback state and failure events

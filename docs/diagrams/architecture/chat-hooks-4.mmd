@@ -1,0 +1,7 @@
+flowchart LR
+    Pick["File Picked"] --> Sniff["Magic Byte Validation"]
+    Sniff --> Uploading["Mint URL and Upload Bytes"]
+    Uploading --> Ready["Ready Attachment"]
+    Sniff --> Error["Error"]
+    Uploading --> Error
+    Uploading --> Removed["Removed or Aborted"]

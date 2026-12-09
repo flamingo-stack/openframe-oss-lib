@@ -1,0 +1,49 @@
+classDiagram
+    class EmployeeDirectoryRow {
+        +string id
+        +string | null full_name
+        +string | null email
+        +string | null avatar_url
+        +string | null job_title
+        +string | null department_id
+        +DepartmentRef | null department
+    }
+
+    class Employee {
+        +string id
+        +string full_name
+        +string | null department_id
+        +DepartmentRef | null department
+        +string avatar_url
+        +string role
+        +string job_title
+        +string about
+        +string location_country
+    }
+
+    class EmployeeResponse {
+        +boolean success
+        +Employee[] data
+    }
+
+    class EmployeeProfileData {
+        +string full_name
+        +string | null department_id
+        +DepartmentRef | null department
+        +string avatar_url
+        +string role
+        +string job_title
+    }
+
+    class DepartmentRef {
+        +string id
+        +string name
+        +string slug
+        +number display_order
+        +string | null color
+    }
+
+    EmployeeDirectoryRow --> DepartmentRef : embeds optional reference
+    Employee --> DepartmentRef : embeds required nullable reference
+    EmployeeProfileData --> DepartmentRef : embeds required nullable reference
+    EmployeeResponse o-- Employee : contains

@@ -1,0 +1,23 @@
+sequenceDiagram
+    participant Consumer as Image or MCP Consumer
+    participant Utility as Utils Named Icon
+    participant Resolver as Icon Reference Registry
+    participant Loader as Dynamic Icon Loader
+    participant Renderer as Image Renderer
+
+    Consumer->>Utility: Resolve name or convert EntityIconValue
+    Utility->>Resolver: iconRefFor(name)
+    Resolver-->>Utility: Generated, Lucide, or empty reference
+    alt Generated icon
+        Utility->>Loader: Load generated component
+        Loader-->>Utility: Component
+        Utility-->>Consumer: LoadedNamedIcon with prepared colors
+    else Lucide icon
+        Utility->>Loader: Load Lucide component
+        Loader-->>Utility: Forward-ref component
+        Utility-->>Consumer: Plain SVG-tree wrapper
+    else MCP image metadata
+        Utility-->>Consumer: Themed StandardIcon records
+    end
+    Consumer->>Renderer: Render loaded icon when needed
+    Renderer-->>Consumer: Host SVG or image output

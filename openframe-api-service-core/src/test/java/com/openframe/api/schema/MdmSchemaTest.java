@@ -1,5 +1,6 @@
 package com.openframe.api.schema;
 
+import graphql.language.BooleanValue;
 import graphql.language.StringValue;
 import graphql.schema.Coercing;
 import graphql.schema.GraphQLEnumType;
@@ -8,6 +9,7 @@ import graphql.schema.GraphQLFieldDefinition;
 import graphql.schema.GraphQLInputObjectType;
 import graphql.schema.GraphQLList;
 import graphql.schema.GraphQLNonNull;
+import graphql.schema.GraphQLObjectType;
 import graphql.schema.GraphQLScalarType;
 import graphql.schema.GraphQLSchema;
 import graphql.schema.GraphQLType;
@@ -47,6 +49,13 @@ class MdmSchemaTest {
                 machineId: String!
                 osType: OsType!
             }
+            type DeviceFilterOption {
+                value: String!
+                label: String!
+                count: Int!
+            }
+            type DeviceFilters { filteredCount: Int! }
+            input DeviceFilterInput { osTypes: [String!] }
             type MutationError {
                 field: [String!]
                 message: String!
@@ -167,6 +176,276 @@ class MdmSchemaTest {
         // verifications
         assertThat(query.getType()).isInstanceOf(GraphQLNonNull.class);
         assertThat(type).isInstanceOf(GraphQLList.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"APPLE", "ANDROID", "WINDOWS"})
+    void mdmPlatform_coversWindows(String value) {
+        // setup
+        GraphQLEnumType platform = schema.getTypeAs("MdmPlatform");
+
+        // execution
+        GraphQLEnumValueDefinition definition = platform.getValue(value);
+
+        // verifications
+        assertThat(definition).isNotNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"MANAGED", "UNENROLLED", "PENDING", "LEAVING", "REMOVED", "NOT_SUPPORTED", "OTHER_MDM",
+            "WIPED"})
+    void mdmEnrollmentState_coversWindowsStates(String value) {
+        // setup
+        GraphQLEnumType state = schema.getTypeAs("MdmEnrollmentState");
+
+        // execution
+        GraphQLEnumValueDefinition definition = state.getValue(value);
+
+        // verifications
+        assertThat(definition).isNotNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"NOT_IN_SCOPE"})
+    void mdmEnrollmentState_hasNoOrganizationSwitch(String value) {
+        // setup
+        GraphQLEnumType state = schema.getTypeAs("MdmEnrollmentState");
+
+        // execution
+        GraphQLEnumValueDefinition definition = state.getValue(value);
+
+        // verifications
+        assertThat(definition).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ENROLLED", "PENDING", "LEAVING", "REMOVED", "NOT_SUPPORTED", "OTHER_MDM", "LOCK_PENDING",
+            "LOCKED", "WIPE_PENDING", "WIPED"})
+    void mdmStatus_coversTheMdmColumn(String value) {
+        // setup
+        GraphQLEnumType status = schema.getTypeAs("MdmStatus");
+
+        // execution
+        GraphQLEnumValueDefinition definition = status.getValue(value);
+
+        // verifications
+        assertThat(definition).isNotNull();
+    }
+
+    @Test
+    void deviceMdm_windowsPartsNullableActionsNonNull() {
+        // setup
+        GraphQLObjectType deviceMdm = schema.getObjectType("DeviceMdm");
+
+        // execution
+        String actions = GraphQLTypeUtil.simplePrint(deviceMdm.getFieldDefinition("actions").getType());
+        GraphQLType status = deviceMdm.getFieldDefinition("status").getType();
+        GraphQLType diskEncryption = deviceMdm.getFieldDefinition("diskEncryption").getType();
+        GraphQLType lock = deviceMdm.getFieldDefinition("lock").getType();
+        GraphQLType wipe = deviceMdm.getFieldDefinition("wipe").getType();
+
+        // verifications
+        assertThat(actions).isEqualTo("[MdmDeviceActionAvailability!]!");
+        assertThat(deviceMdm.getFieldDefinition("availableActions")).isNull();
+        assertThat(status).isNotInstanceOf(GraphQLNonNull.class);
+        assertThat(diskEncryption).isNotInstanceOf(GraphQLNonNull.class);
+        assertThat(lock).isNotInstanceOf(GraphQLNonNull.class);
+        assertThat(wipe).isNotInstanceOf(GraphQLNonNull.class);
+    }
+
+    @Test
+    void mdmDeviceActionAvailability_carriesTheReasonAnActionCannotRun() {
+        // setup
+        GraphQLObjectType availability = schema.getObjectType("MdmDeviceActionAvailability");
+
+        // execution
+        String available = GraphQLTypeUtil.simplePrint(availability.getFieldDefinition("available").getType());
+        String reason = GraphQLTypeUtil.simplePrint(availability.getFieldDefinition("unavailableReason").getType());
+
+        // verifications
+        assertThat(available).isEqualTo("Boolean!");
+        assertThat(reason).isEqualTo("MdmActionUnavailableReason");
+    }
+
+    @Test
+    void diskEncryption_neverCarriesTheRecoveryKey() {
+        // setup
+        GraphQLObjectType diskEncryption = schema.getObjectType("DiskEncryption");
+
+        // execution
+        GraphQLFieldDefinition key = diskEncryption.getFieldDefinition("key");
+        GraphQLFieldDefinition stored = diskEncryption.getFieldDefinition("recoveryKeyStored");
+
+        // verifications
+        assertThat(key).isNull();
+        assertThat(GraphQLTypeUtil.simplePrint(stored.getType())).isEqualTo("Boolean!");
+    }
+
+    @Test
+    void revealRecoveryKey_isAMutationPerDevice() {
+        // setup
+        GraphQLFieldDefinition mutation = schema.getMutationType().getFieldDefinition("revealRecoveryKey");
+
+        // execution
+        String type = GraphQLTypeUtil.simplePrint(mutation.getType());
+
+        // verifications
+        assertThat(type).isEqualTo("RecoveryKey!");
+        assertThat(GraphQLTypeUtil.simplePrint(mutation.getArgument("machineId").getType())).isEqualTo("String!");
+        assertThat(schema.getQueryType().getFieldDefinition("revealRecoveryKey")).isNull();
+    }
+
+    @Test
+    void wipeWindowsDeviceInput_requiresConfirmation() {
+        // setup
+        GraphQLInputObjectType input = schema.getTypeAs("WipeWindowsDeviceInput");
+
+        // execution
+        GraphQLType confirmation = input.getField("confirmation").getType();
+
+        // verifications
+        assertThat(GraphQLTypeUtil.simplePrint(confirmation)).isEqualTo("String!");
+    }
+
+    @Test
+    void lock_hasNoUnlockCommand() {
+        // setup
+        GraphQLEnumType lockState = schema.getTypeAs("DeviceLockState");
+        GraphQLEnumType eventType = schema.getTypeAs("MdmDeviceEventType");
+
+        // execution
+        GraphQLFieldDefinition unlock = schema.getMutationType().getFieldDefinition("unlockWindowsDevice");
+
+        // verifications
+        assertThat(unlock).isNull();
+        assertThat(lockState.getValue("UNLOCK_PENDING")).isNull();
+        assertThat(eventType.getValue("UNLOCK_SENT")).isNull();
+        assertThat(eventType.getValue("LOCK_FAILED")).isNotNull();
+    }
+
+    @Test
+    void lockWindowsDeviceInput_messageOptional() {
+        // setup
+        GraphQLInputObjectType input = schema.getTypeAs("LockWindowsDeviceInput");
+
+        // execution
+        GraphQLType message = input.getField("message").getType();
+
+        // verifications
+        assertThat(message).isNotInstanceOf(GraphQLNonNull.class);
+        assertThat(input.getField("machineId").getType()).isInstanceOf(GraphQLNonNull.class);
+    }
+
+    @Test
+    void deviceFilters_extendedWithMdmAndEncryption() {
+        // setup
+        GraphQLObjectType filters = schema.getObjectType("DeviceFilters");
+        GraphQLInputObjectType input = schema.getTypeAs("DeviceFilterInput");
+
+        // execution
+        String mdmOptions = GraphQLTypeUtil.simplePrint(filters.getFieldDefinition("mdmStatuses").getType());
+        String encOptions = GraphQLTypeUtil.simplePrint(filters.getFieldDefinition("diskEncryptionStates").getType());
+        String mdmInput = GraphQLTypeUtil.simplePrint(input.getField("mdmStatuses").getType());
+        String encInput = GraphQLTypeUtil.simplePrint(input.getField("diskEncryptionStates").getType());
+
+        // verifications
+        assertThat(mdmOptions).isEqualTo("[DeviceFilterOption!]!");
+        assertThat(encOptions).isEqualTo("[DeviceFilterOption!]!");
+        assertThat(mdmInput).isEqualTo("[MdmStatus!]");
+        assertThat(encInput).isEqualTo("[DiskEncryptionState!]");
+    }
+
+    @Test
+    void windowsDiskEncryption_setByOrganizationsWithoutAnEnrollmentSwitch() {
+        // setup
+        GraphQLFieldDefinition query = schema.getQueryType().getFieldDefinition("windowsDiskEncryption");
+        GraphQLFieldDefinition update = schema.getMutationType().getFieldDefinition("updateWindowsDiskEncryption");
+        GraphQLInputObjectType input = schema.getTypeAs("UpdateWindowsDiskEncryptionInput");
+
+        // execution
+        String type = GraphQLTypeUtil.simplePrint(query.getType());
+        String updated = GraphQLTypeUtil.simplePrint(update.getType());
+        String organizationIds = GraphQLTypeUtil.simplePrint(input.getField("organizationIds").getType());
+
+        // verifications
+        assertThat(type).isEqualTo("WindowsDiskEncryption!");
+        assertThat(updated).isEqualTo(type);
+        assertThat(organizationIds).isEqualTo("[String!]!");
+        assertThat(schema.getQueryType().getFieldDefinition("windowsMdmSettings")).isNull();
+        assertThat(schema.getMutationType().getFieldDefinition("updateWindowsMdmSettings")).isNull();
+    }
+
+    @Test
+    void mdmProfileIncidentRule_optionalOnCreateAndUpdate() {
+        // setup
+        GraphQLInputObjectType create = schema.getTypeAs("CreateMdmProfileInput");
+        GraphQLInputObjectType update = schema.getTypeAs("UpdateMdmProfileInput");
+        GraphQLObjectType profile = schema.getObjectType("MdmProfile");
+
+        // execution
+        String onCreate = GraphQLTypeUtil.simplePrint(create.getField("incidentRule").getType());
+        String onUpdate = GraphQLTypeUtil.simplePrint(update.getField("incidentRule").getType());
+        String onProfile = GraphQLTypeUtil.simplePrint(profile.getFieldDefinition("incidentRule").getType());
+
+        // verifications
+        assertThat(onCreate).isEqualTo("MdmProfileIncidentRuleInput");
+        assertThat(onUpdate).isEqualTo("MdmProfileIncidentRuleInput");
+        assertThat(onProfile).isEqualTo("MdmProfileIncidentRule!");
+    }
+
+    @Test
+    void updateMdmProfileIncidentDefaults_leavesExistingProfilesUnlessAsked() {
+        // setup
+        GraphQLFieldDefinition mutation = schema.getMutationType().getFieldDefinition("updateMdmProfileIncidentDefaults");
+
+        // execution
+        Object applyToExisting = mutation.getArgument("applyToExisting").getArgumentDefaultValue().getValue();
+        String type = GraphQLTypeUtil.simplePrint(mutation.getType());
+
+        // verifications
+        assertThat(type).isEqualTo("MdmProfileIncidentRule!");
+        assertThat(applyToExisting).isInstanceOf(BooleanValue.class);
+        assertThat(((BooleanValue) applyToExisting).isValue()).isFalse();
+    }
+
+    @Test
+    void retryMdmProfile_sendsTheProfileAgainToOnePc() {
+        // setup
+        GraphQLFieldDefinition mutation = schema.getMutationType().getFieldDefinition("retryMdmProfile");
+
+        // execution
+        String type = GraphQLTypeUtil.simplePrint(mutation.getType());
+
+        // verifications
+        assertThat(type).isEqualTo("MdmProfileDeviceStatus!");
+        assertThat(GraphQLTypeUtil.simplePrint(mutation.getArgument("profileId").getType())).isEqualTo("ID!");
+        assertThat(GraphQLTypeUtil.simplePrint(mutation.getArgument("machineId").getType())).isEqualTo("String!");
+    }
+
+    @Test
+    void mdmProfileDevices_pagedPerProfile() {
+        // setup
+        GraphQLFieldDefinition query = schema.getQueryType().getFieldDefinition("mdmProfileDevices");
+
+        // execution
+        String type = GraphQLTypeUtil.simplePrint(query.getType());
+
+        // verifications
+        assertThat(type).isEqualTo("MdmProfileDeviceConnection!");
+        assertThat(GraphQLTypeUtil.simplePrint(query.getArgument("profileId").getType())).isEqualTo("ID!");
+    }
+
+    @Test
+    void mdmDeviceEvents_pagedPerDevice() {
+        // setup
+        GraphQLFieldDefinition query = schema.getQueryType().getFieldDefinition("mdmDeviceEvents");
+
+        // execution
+        String type = GraphQLTypeUtil.simplePrint(query.getType());
+
+        // verifications
+        assertThat(type).isEqualTo("MdmDeviceEventConnection!");
+        assertThat(query.getArgument("machineId").getType()).isInstanceOf(GraphQLNonNull.class);
     }
 
     private static GraphQLScalarType passThroughScalar(String name) {

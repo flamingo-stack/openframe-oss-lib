@@ -1,0 +1,9 @@
+flowchart LR
+    Form["Public form"] --> Browser["Browser rescue hook"]
+    Browser --> Filter["Shared filtering and progress rules"]
+    Filter --> DraftEndpoint["Host draft endpoint"]
+    DraftEndpoint --> Parser["parseFormDraftSaveRequest"]
+    Parser --> Storage["Host draft storage"]
+    Storage --> Resume["Resume response"]
+    Browser --> Analytics["PostHog event adapter"]
+    Analytics --> Metrics["Identifiers, names, and percentages only"]

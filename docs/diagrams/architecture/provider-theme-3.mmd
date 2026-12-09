@@ -1,0 +1,9 @@
+flowchart LR
+    Root["DynamicThemeProvider"] --> Hook["useDynamicTheming"]
+    Hook --> State["ThemeConfig and dark-mode state"]
+    State --> Context["DynamicThemeContext"]
+    Context --> Consumer["useDynamicTheme"]
+    Consumer --> Update["updateTheme"]
+    Consumer --> Toggle["toggleDark"]
+    Update --> Hook
+    Toggle --> Hook

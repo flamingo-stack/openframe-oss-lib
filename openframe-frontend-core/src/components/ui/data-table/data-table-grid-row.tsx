@@ -16,6 +16,7 @@ import {
   type GridColumn,
   type GridLayout,
 } from './data-table-grid';
+import { DataTableRowExpander } from './data-table-row-tree';
 import { cancelAfterReactHandlers, isRowLinkControlClick } from './row-link-click';
 /**
  * The selection cell. Its checkbox skips its toggle on a click that arrives already cancelled, so the cell cancels the
@@ -41,6 +42,8 @@ export interface DataTableGridRowProps<T> {
    * the selection changes, so without this prop a selection cell would not repaint.
    */
   selected?: boolean;
+  /** The row is open (`rowTree`), passed by the body for the same reason as `selected`: the chevron repaints. */
+  expanded?: boolean;
   /**
    * Content drawn below the cells, as wide as the visible table: it wraps at the scroll viewport's width and stays in
    * view while the cells scroll sideways (`GRID_SUB_ROW_CLASS`).
@@ -59,14 +62,25 @@ function DataTableGridRowSwitch<T>(props: DataTableGridRowProps<T>) {
   return <DataTableGridRowImpl {...props} row={props.row} />;
 }
 
-/** A grid row while it is read: the row's own boxes, a `text-h4` bar in every data cell. */
+/**
+ * A grid row while it is read: the row's own boxes, a `text-h4` bar in every data cell, and under it a `text-h6` bar
+ * in a column whose cells have a second line (`meta.gridSecondLine`), so it loads in the shape it loads into.
+ */
 function DataTableGridRowSkeleton({ layout, ...props }: { layout: GridLayout; [key: `data-${string}`]: unknown }) {
   return (
     // Decoration: the table's own status line says it is loading.
     <div aria-hidden="true" {...loadingItemProps(props)} className={GRID_ROW_CLASS}>
       {layout.columns.map(column => (
         <div key={column.id} className={gridCellClass(column, 'body')} style={gridCellStyle(column)}>
-          {column.kind === 'data' && <TextLineSkeleton type="h4" className="w-3/4" />}
+          {column.kind === 'data' &&
+            (column.secondLine ? (
+              <span className="flex min-w-0 flex-1 flex-col justify-center">
+                <TextLineSkeleton type="h4" className="w-3/4" />
+                <TextLineSkeleton type="h6" className="w-1/2" />
+              </span>
+            ) : (
+              <TextLineSkeleton type="h4" className="w-3/4" />
+            ))}
         </div>
       ))}
     </div>
@@ -79,6 +93,7 @@ function DataTableGridRowImpl<T>({
   onClick,
   href,
   selected: _selected,
+  expanded: _expanded,
   subRow,
   drawsCells: _drawsCells,
   ...props
@@ -118,8 +133,10 @@ function DataTableGridRowImpl<T>({
   }, []);
 
   const cellsById = new Map<string, Cell<T, unknown>>(row.getVisibleCells().map(cell => [cell.column.id, cell]));
+  // The first data column leads with the row's chevron when the table's rows open (`rowTree`).
+  const firstDataId = layout.columns.find(column => column.kind === 'data')?.id;
   const cells = layout.columns.map(column => (
-    <GridCell key={column.id} column={column} cell={cellsById.get(column.id)} />
+    <GridCell key={column.id} column={column} cell={cellsById.get(column.id)} leading={column.id === firstDataId} />
   ));
 
   const rowClassName = cn(GRID_ROW_CLASS, 'group/gridrow text-inherit no-underline');
@@ -183,7 +200,15 @@ function DataTableGridRowImpl<T>({
 
 export const DataTableGridRow = memo(DataTableGridRowSwitch) as typeof DataTableGridRowSwitch;
 
-function GridCell<T>({ column, cell }: { column: GridColumn; cell: Cell<T, unknown> | undefined }) {
+function GridCell<T>({
+  column,
+  cell,
+  leading,
+}: {
+  column: GridColumn;
+  cell: Cell<T, unknown> | undefined;
+  leading?: boolean;
+}) {
   const className = gridCellClass(column, 'body');
   const style = gridCellStyle(column);
   if (!cell || column.kind === 'filler') return <div className={className} style={style} />;
@@ -216,6 +241,7 @@ function GridCell<T>({ column, cell }: { column: GridColumn; cell: Cell<T, unkno
   }
   return (
     <div className={cn(className, columnDef.meta?.cellClassName)} style={style} data-grid-col={column.id}>
+      {leading && <DataTableRowExpander table={cell.getContext().table} row={cell.row} />}
       <CellContent>{content}</CellContent>
     </div>
   );

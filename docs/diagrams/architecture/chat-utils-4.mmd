@@ -1,0 +1,12 @@
+stateDiagram-v2
+    [*] --> Picked
+    Picked --> Refused: "Client checks fail"
+    Picked --> Uploading: "Accepted and queued"
+    Uploading --> Uploading: "Progress update"
+    Uploading --> Scanning: "Server scan starts"
+    Uploading --> Ready: "Server accepts"
+    Scanning --> Ready: "Server accepts"
+    Scanning --> Refused: "Blocked or failed"
+    Uploading --> Refused: "Upload or completion fails"
+    Ready --> [*]: "Included in message"
+    Refused --> [*]: "Excluded or restored"

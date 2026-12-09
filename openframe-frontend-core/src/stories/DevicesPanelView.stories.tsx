@@ -21,7 +21,7 @@ const meta: Meta<typeof DevicesPanelView<DeviceRow>> = {
     devices: DEVICES_FIXTURE.devices,
     deviceFilters: DEVICES_FIXTURE.deviceFilters,
     totalCount: DEVICES_FIXTURE.totalCount,
-    actions: buildDevicePanelActions({ archiveHref: '#', onAddDevice: () => {} }),
+    actions: buildDevicePanelActions({ trashHref: '#', onAddDevice: () => {} }),
     className: 'px-[var(--spacing-system-l)] pb-[var(--spacing-system-l)]',
   },
   decorators: [
@@ -95,3 +95,45 @@ export const TableGridLayoutWithDirectory: Story = { args: { tableLayout: 'grid'
 
 /** The grid layout while the request has not answered. */
 export const TableGridLayoutLoading: Story = { args: { tableLayout: 'grid', loading: true, devices: [] } };
+
+/**
+ * The lifecycle display's statuses (Figma 5108:198472): a managed and a pending device on an outdated agent (the
+ * warning mark after the name), a pending deletion one on an outdated agent (no mark: nothing to reinstall there) and
+ * a pending one never seen ("—" in LAST SEEN). The mark and the PENDING tag explain themselves on hover, focus or tap.
+ */
+const LIFECYCLE_DEVICES: DeviceRow[] = DEVICES_FIXTURE.devices.map((device, index) => {
+  if (index === 0) return { ...device, clientOutdated: true };
+  if (index === 1) return { ...device, status: 'PENDING', clientOutdated: true };
+  if (index === 2) return { ...device, status: 'PENDING_DELETION', clientOutdated: true };
+  if (index === 3) return { ...device, status: 'PENDING', last_seen: undefined, lastSeen: undefined };
+  return device;
+});
+
+/** The lifecycle statuses in the grid layout: tag after the name unless managed, then the outdated mark. */
+export const LifecycleStatuses: Story = {
+  args: { tableLayout: 'grid', devices: LIFECYCLE_DEVICES },
+};
+
+/** The lifecycle statuses on the grid view's cards: "Managed · Last seen", or the tag, then the outdated mark. */
+export const LifecycleStatusesCards: Story = { args: { viewMode: 'grid', devices: LIFECYCLE_DEVICES } };
+
+/**
+ * The Windows MDM marks after the name (Figma 5582:182531, 5994:231820): a locked device (red lock), a lock sent (orange
+ * lock), a wiped device (grey eraser), a wipe sent (orange eraser), and a locked one on an outdated agent (both marks).
+ * A lock explains itself on hover, focus or tap. Not in the product page's fixture until Windows MDM ships.
+ */
+const MDM_MARKED = [
+  { mdmStatus: 'LOCKED' },
+  { mdmStatus: 'LOCK_PENDING' },
+  { mdmStatus: 'WIPED' },
+  { mdmStatus: 'WIPE_PENDING' },
+  { mdmStatus: 'LOCKED', clientOutdated: true },
+] as const;
+const WINDOWS_IDS = DEVICES_FIXTURE.devices.filter(device => device.osType === 'WINDOWS').map(device => device.id);
+const MDM_DEVICES: DeviceRow[] = DEVICES_FIXTURE.devices.map(device => {
+  const marked = MDM_MARKED[WINDOWS_IDS.indexOf(device.id)];
+  return marked ? { ...device, ...marked } : device;
+});
+
+/** The MDM marks in the grid layout. */
+export const MdmMarks: Story = { args: { tableLayout: 'grid', devices: MDM_DEVICES } };

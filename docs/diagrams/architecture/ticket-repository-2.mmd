@@ -1,0 +1,12 @@
+flowchart TD
+    Request["Ticket Query Request"] --> Tenant["Apply Tenant Criteria"]
+    Tenant --> Owner{{"Owner Scope Present?"}}
+    Owner -->|"No"| Filters["Apply Query Filters"]
+    Owner -->|"Yes"| Machine["Match Owner Machine"]
+    Machine --> Organization["Match Organization or Null Snapshot"]
+    Organization --> Cutoff["Use Latest Creation-Time Cutoff"]
+    Cutoff --> Filters
+    Filters --> Search{{"Search Text Present?"}}
+    Search -->|"No"| Results["Execute Query"]
+    Search -->|"Yes"| Alternatives["Match Ticket Fields or Number"]
+    Alternatives --> Results

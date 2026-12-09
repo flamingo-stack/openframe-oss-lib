@@ -54,7 +54,8 @@ import type {
   UnifiedUsageBreakdown,
 } from '../types/unified-chat-state.types';
 import { buildDiscussPrompt } from '../utils/discuss-ref-prompt';
-import { isCompactingTail } from '../utils/extract-incomplete-message-state';
+import { extractIncompleteTailState, isCompactingTail } from '../utils/extract-incomplete-message-state';
+import { refetchedFirstPageThread } from '../utils/history-merge';
 import { processHistoricalMessages } from '../utils/process-historical-messages';
 import { formatSingularLookupInvocation, sanitizeTitleForChat } from '../utils/slash-dispatch-utils';
 import {
@@ -145,6 +146,12 @@ export interface UseChatEngineConfig {
   sendSupersedesPending?: boolean;
   /** What a failed send leaves in the thread: a sentence, or null for nothing (a dropped connection). Default its message. */
   sendFailureText?: (error: unknown) => string | null;
+  /**
+   * The server refused the message before storing it (`isOpenFrameSendRefusal`): the send leaves nothing in the thread,
+   * its bubble and placeholder taken back, and the host says why beside the composer. Any other failure, one the message
+   * may have outlived, keeps its row with `sendFailureText`. Default none.
+   */
+  sendRefused?: (error: unknown) => boolean;
   /** A card's answer failed and its optimistic flip was put back. */
   onActionError?: (action: ChatEngineAction, error: unknown) => void;
   /** Log what each chunk became. Read on every chunk. */
@@ -313,6 +320,29 @@ function withAvatarUrl(message: ChatMessage, avatarUrlOf: (stored: string) => st
 /** How long a send waits for the tail to subscribe to its dialog (`awaitsSubscription`). */
 const SUBSCRIPTION_WAIT_MS = 30_000;
 
+/** How long an intent dialog this chat just created waits before its history is read again, when the first read said
+ *  the server does not have it yet. */
+const FRESH_DIALOG_REREAD_MS = 1_000;
+
+/** How long a send made while its dialog's first history page is still being read waits for it (`awaitFirstPage`). */
+const FIRST_PAGE_WAIT_MS = SUBSCRIPTION_WAIT_MS;
+
+/**
+ * How long a replaying tail's catch-up after a gap may hold the backlog window open (`onCatchUpStart`): it closes when
+ * the tail says it has delivered what it held (`onResync`), and at the latest after this, so a catch-up that never
+ * reports cannot keep the echo purge off.
+ */
+const CATCH_UP_WINDOW_MS = 10_000;
+
+/** A send that could not go out because the dialog never became readable or subscribed. */
+const CONNECT_FAILURE = 'The chat could not connect. Please try again.';
+
+/** How a held send's wait for its dialog's first history page ended. */
+type FirstPageOutcome = 'ready' | 'unread' | 'stopped';
+
+/** How a send's wait for the tail to subscribe to its dialog ended. */
+type SubscriptionOutcome = 'subscribed' | 'unsubscribed' | 'stopped';
+
 /** What a dialog the list has not named yet is called. */
 const NEW_DIALOG_TITLE = 'New Chat';
 
@@ -333,6 +363,10 @@ const DEFAULT_DISPLAY_APPROVAL_TYPES: readonly string[] = ['CLIENT'];
 function maxStreamSeq(messages: readonly ChatMessage[]): number | null {
   let max: number | null = null;
   for (const message of messages) {
+    // A ticket's files are published after the reply's MESSAGE_START but stored before the reply: resuming after their
+    // seq would skip that start while the reply is still being written. The replay brings them again, and the reducer
+    // knows the row.
+    if (message.metadata?.openframeTicketFiles) continue;
     const seq = message.metadata?.streamSeq;
     if (typeof seq === 'number' && (max === null || seq > max)) max = seq;
   }
@@ -374,6 +408,7 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
     transformChunk,
     sendSupersedesPending = false,
     sendFailureText = errorText,
+    sendRefused,
     onActionError,
     debug,
     rememberDialog,
@@ -394,9 +429,25 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
 
   // The transport and the history as a host passes them, often a new object each render: every command reads them
   // here, so the state's commands keep their identity (the message memo compares `actions` by reference).
-  const portsRef = useRef({ transport, history, sendFailureText, onActionError, transformChunk, rememberDialog });
+  const portsRef = useRef({
+    transport,
+    history,
+    sendFailureText,
+    sendRefused,
+    onActionError,
+    transformChunk,
+    rememberDialog,
+  });
   useEffect(() => {
-    portsRef.current = { transport, history, sendFailureText, onActionError, transformChunk, rememberDialog };
+    portsRef.current = {
+      transport,
+      history,
+      sendFailureText,
+      sendRefused,
+      onActionError,
+      transformChunk,
+      rememberDialog,
+    };
   });
 
   // ─── Active dialog ────────────────────────────────────────────────────────
@@ -659,6 +710,8 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
   // Every page fact is TAGGED with its dialog, so a switch resets them by no longer matching: nothing is written from
   // the switch's effect, and a page of the dialog left can never be read as the new one's.
   const [cursorEntry, setCursorEntry] = useState<{ dialogId: string; cursor: string | null } | null>(null);
+  // The same entry, for a first page read again to tell whether the cursor past the thread's older pages is this dialog's.
+  const cursorEntryRef = useRef<{ dialogId: string; cursor: string | null } | null>(null);
   const messagesNextCursor = cursorEntry && cursorEntry.dialogId === dialogId ? cursorEntry.cursor : null;
   /** The dialog whose first page has been read (or failed): until then its history is loading. */
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
@@ -673,6 +726,12 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
     (active && !!dialogId && fetchDialogMessages !== undefined && loadedFor !== dialogId) || pagesLoading > 0;
   /** The highest sequence the history held, per dialog: where a replaying tail starts. */
   const [historySeq, setHistorySeq] = useState<{ dialogId: string; seq: number | null } | null>(null);
+  // The same, for a send deciding whether the tail could miss it (`awaitPublishable`): it reads it after an await.
+  const historySeqRef = useRef<{ dialogId: string; seq: number | null } | null>(null);
+  const recordHistorySeq = useCallback((next: { dialogId: string; seq: number | null }) => {
+    historySeqRef.current = next;
+    setHistorySeq(next);
+  }, []);
   // With no history to read, a replaying tail starts at the stream's start.
   const fromSeq = !fetchDialogMessages
     ? null
@@ -682,6 +741,12 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
 
   const { fetchDialog } = history;
   const openRecord = recordEntry && recordEntry.dialogId === dialogId ? recordEntry : null;
+  // The dialog whose agent is known to be working on a turn of its own: its record says an answer is being written, its
+  // history ends with an unfinished turn, or the tail started a turn and has not ended it. Stop stops it on the server
+  // even while it cancels unsent sends.
+  const serverTurnForRef = useRef<string | null>(null);
+  // When the tail last delivered: a record that says the backend is idle is believed only if nothing came after it was asked.
+  const lastEventAtRef = useRef(0);
   /** How many times the open record was asked for again (the refresh timer): each one reads it once more. */
   const [recordReads, setRecordReads] = useState(0);
   // The host's model changed (its settings): the open dialog's budget is the new model's, which only its record says
@@ -702,10 +767,17 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
     let current = true;
     const key = keyOfDialogRef.current(dialogId);
     const replacesUsage = usageReread?.dialogId === dialogId && usageReread.read === recordReads;
+    const askedAt = Date.now();
     fetchDialog(dialogId)
       .then(record => {
         if (!current) return;
         setRecordEntry({ dialogId, record, error: record ? null : 'This conversation could not be found.' });
+        // Whether an answer is being written, believed only when the tail delivered nothing after the record was asked:
+        // a turn's start and end on the tail are newer than a record read before them.
+        if (record?.streamState && currentDialogIdRef.current === dialogId && lastEventAtRef.current < askedAt) {
+          if (record.streamState === 'STREAMING') serverTurnForRef.current = dialogId;
+          else if (serverTurnForRef.current === dialogId) serverTurnForRef.current = null;
+        }
         // A title the list does not have yet (generated since the list was read).
         if (record) patchDialog(dialogId, { title: record.dialog.title });
         // The dialog's usage until the stream says more.
@@ -763,21 +835,58 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
     fetchChunks: liveTail?.fetchChunks,
   });
 
-  // Monotonic guard: a slow page for a dialog the user has left must not land on the one they switched to.
+  // Monotonic guards: a slow page for a dialog the user has left must not land on the one they switched to. Every read
+  // supersedes an older page still in flight; a first page is superseded only by a later first page (or the switch), so an
+  // older page read meanwhile cannot cancel a reload: the reload keeps what that page adds (`refetchedFirstPageThread`).
   const historyLoadSeqRef = useRef(0);
+  const firstPageSeqRef = useRef(0);
 
-  /** One page, or `null` when a newer load superseded it, or `'failed'`. Writes nothing: `applyHistoryPage` does. */
+  // Intent dialogs this chat created whose first history page has not landed yet. The server may not serve a dialog it
+  // created a moment ago: a `missing` first page is read once more, and such a dialog is never left for being missing.
+  const freshIntentDialogsRef = useRef(new Set<string>());
+
+  // A send into a dialog whose first history page has not landed shows at once but publishes only after it: the page
+  // then cannot hold the send (it was read before the send left), so it goes before it instead of replacing it. The
+  // dialog whose first page has landed (or that has none to read), the dialogs holding such sends, and the sends' waits.
+  const firstPageForRef = useRef<string | null>(null);
+  const heldSendsRef = useRef(new Set<string>());
+  const firstPageWaitersRef = useRef(new Map<string, Array<(outcome: FirstPageOutcome) => void>>());
+  const settleFirstPageWaiters = useCallback((id: string, outcome: FirstPageOutcome) => {
+    const waiters = firstPageWaitersRef.current.get(id);
+    if (!waiters) return;
+    firstPageWaitersRef.current.delete(id);
+    for (const settle of waiters) settle(outcome);
+  }, []);
+
+  // Sends of each dialog still waiting to be published (`awaitPublishable`): a later send queues behind them, and Stop
+  // cancels them (`cancelUnsentSends`).
+  const unsentSendsRef = useRef(new Map<string, number>());
+  const holdUnsent = useCallback((id: string) => {
+    unsentSendsRef.current.set(id, (unsentSendsRef.current.get(id) ?? 0) + 1);
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      const left = (unsentSendsRef.current.get(id) ?? 1) - 1;
+      if (left > 0) unsentSendsRef.current.set(id, left);
+      else unsentSendsRef.current.delete(id);
+    };
+  }, []);
+
+  /** One page, or `null` when a later load superseded it, or `'failed'`. Writes nothing: `applyHistoryPage` does. */
   const readHistoryPage = useCallback(
     async (id: string, cursor?: string): Promise<FetchDialogMessagesResult | 'failed' | null> => {
       if (!fetchDialogMessages) return null;
       historyLoadSeqRef.current += 1;
-      const seq = historyLoadSeqRef.current;
+      const guard = cursor === undefined ? firstPageSeqRef : historyLoadSeqRef;
+      if (cursor === undefined) firstPageSeqRef.current += 1;
+      const seq = guard.current;
       try {
         const result = await fetchDialogMessages({ dialogId: id, cursor, limit: messagesPageSize });
-        return seq === historyLoadSeqRef.current ? result : null;
+        return seq === guard.current ? result : null;
       } catch (err) {
         console.error('[useChatEngine] fetchDialogMessages failed:', err);
-        return seq === historyLoadSeqRef.current ? 'failed' : null;
+        return seq === guard.current ? 'failed' : null;
       }
     },
     [fetchDialogMessages, messagesPageSize],
@@ -788,11 +897,14 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
   const applyHistoryPage = useCallback(
     (id: string, cursor: string | undefined, page: FetchDialogMessagesResult | 'failed' | null): void => {
       if (page === null) return;
+      // An older page read from a cursor a first page has since replaced (a reload that replaced the thread) reaches
+      // rows above ones the thread no longer shows: prepended, it would leave a hole with its own cursor past it.
+      if (cursor !== undefined && cursorEntryRef.current?.cursor !== cursor) return;
       const key = keyOfDialogRef.current(id);
       if (cursor === undefined) setLoadedFor(id);
       if (page === 'failed') {
         if (cursor === undefined) {
-          setHistorySeq({ dialogId: id, seq: null });
+          recordHistorySeq({ dialogId: id, seq: null });
           setHistoryFailedFor(id);
         } else {
           setOlderFailedFor(id);
@@ -804,7 +916,11 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
       if (cursor === undefined && page.missing) {
         // Deleted, or no longer the caller's (claimed by an account this browser is signed out of): kept open, every
         // later send would go into a dialog the server refuses to record. Unless the viewer has already written in it.
-        if (store.snapshotOf(key).messages.length === 0 && currentDialogIdRef.current === id) {
+        if (
+          store.snapshotOf(key).messages.length === 0 &&
+          currentDialogIdRef.current === id &&
+          !freshIntentDialogsRef.current.has(id)
+        ) {
           leaveDialogRef.current(id);
         }
         return;
@@ -818,29 +934,57 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
           chatTypeFilter,
           approvalStatuses: store.snapshotOf(key).state.approvalStatuses,
         }).messages;
+      let keepsCursor = false;
       if (cursor === undefined) {
         const historyMaxSeq = maxStreamSeq(processed);
+        const tailReplaysFlag = !(
+          tailReplays &&
+          (historyMaxSeq === null || replayCompletedForDialogRef.current === id)
+        );
+        const replayingBacklogFlag =
+          tailReplays && historyMaxSeq !== null && replayCompletedForDialogRef.current !== id;
+        const incompleteTail = extractIncompleteTailState(processed);
+        // Only ever noted here: the record may know of an answer this page cannot show, and the turn's end comes on the tail.
+        if (incompleteTail?.agentBusy) serverTurnForRef.current = id;
         if (isStream && store.snapshotOf(key).messages.length > 0) {
           // A send that went out before the history landed: nothing typed is lost, the history goes before it.
           store.mutate(key, r => r.prependMessages(processed));
+        } else if (heldSendsRef.current.has(id) && store.snapshotOf(key).messages.length > 0) {
+          // Sends typed while this page was read: their publish is held until now (`awaitFirstPage`), so the page cannot
+          // hold them. It goes before them, with what a hydration would say of the tail and of an unfinished last turn
+          // (no adoption: the send owns the open turn).
+          store.mutate(key, r => {
+            r.prependMessages(processed);
+            r.setTailReplaysHistory(tailReplaysFlag);
+            r.setReplayingBacklog(replayingBacklogFlag);
+            if (incompleteTail) r.initializeWithState(null, incompleteTail);
+          });
         } else {
           // The first page: THE hydration door. Adoption is armed only while a back-fill is still buffering, the replay
           // that would consume it. A replaying tail with no seq to resume after opens on new messages only, so it can
-          // never deliver again a prompt this history holds.
-          store.hydrate(key, processed, {
+          // never deliver again a prompt this history holds. Read again over the thread that shows it (a reload, a
+          // resync), it keeps the older pages loaded above it, and the cursor that reaches past them.
+          const kept =
+            cursorEntryRef.current?.dialogId === id
+              ? refetchedFirstPageThread(store.snapshotOf(key).messages, processed)
+              : null;
+          keepsCursor = kept !== null;
+          store.hydrate(key, kept ?? processed, {
             expectingReplay: backfills && isBufferingActive(),
-            tailReplaysHistory: !(
-              tailReplays &&
-              (historyMaxSeq === null || replayCompletedForDialogRef.current === id)
-            ),
+            tailReplaysHistory: tailReplaysFlag,
+            // The tail resumes after this seq and first delivers what it held then: turns older than any send from here.
+            replayingBacklog: replayingBacklogFlag,
           });
         }
-        setHistorySeq({ dialogId: id, seq: historyMaxSeq });
+        recordHistorySeq({ dialogId: id, seq: historyMaxSeq });
       } else {
         store.mutate(key, r => r.prependMessages(processed));
       }
       if (page.tokenUsage !== undefined) store.mutate(key, r => r.setDialogTokenUsage(page.tokenUsage ?? null));
-      setCursorEntry({ dialogId: id, cursor: page.nextCursor });
+      if (!keepsCursor) {
+        cursorEntryRef.current = { dialogId: id, cursor: page.nextCursor };
+        setCursorEntry(cursorEntryRef.current);
+      }
     },
     [
       store,
@@ -852,13 +996,38 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
       backfills,
       tailReplays,
       isStream,
+      recordHistorySeq,
     ],
   );
 
   const loadDialogHistory = useCallback(
-    (id: string, cursor?: string): Promise<void> =>
-      readHistoryPage(id, cursor).then(page => applyHistoryPage(id, cursor, page)),
-    [readHistoryPage, applyHistoryPage],
+    async (id: string, cursor?: string): Promise<void> => {
+      const fresh = cursor === undefined && freshIntentDialogsRef.current.has(id);
+      let page = await readHistoryPage(id, cursor);
+      if (fresh && page !== null && page !== 'failed' && page.missing) {
+        await new Promise(resolve => setTimeout(resolve, FRESH_DIALOG_REREAD_MS));
+        if (currentDialogIdRef.current !== id) {
+          freshIntentDialogsRef.current.delete(id);
+          settleFirstPageWaiters(id, 'unread');
+          return;
+        }
+        page = await readHistoryPage(id, cursor);
+      }
+      applyHistoryPage(id, cursor, page);
+      if (fresh && page !== null) freshIntentDialogsRef.current.delete(id);
+      // The FINAL first page (after a fresh intent dialog's re-read) releases the sends held for it: a read that failed
+      // leaves nothing to replace them, a missing dialog cannot take them.
+      if (cursor === undefined && page !== null) {
+        heldSendsRef.current.delete(id);
+        if (page === 'failed' || !page.missing) {
+          firstPageForRef.current = id;
+          settleFirstPageWaiters(id, 'ready');
+        } else {
+          settleFirstPageWaiters(id, 'unread');
+        }
+      }
+    },
+    [readHistoryPage, applyHistoryPage, settleFirstPageWaiters],
   );
 
   // Dialogs this chat just created: their thread already holds the send that created them, and they have no history to
@@ -875,10 +1044,18 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
       requestedForRef.current = null;
       // Invalidates an in-flight page of the previous dialog, the clear path too.
       historyLoadSeqRef.current += 1;
+      firstPageSeqRef.current += 1;
+      // Sends held for a dialog that is no longer open will not see its page: they fail where they were typed.
+      for (const id of [...firstPageWaitersRef.current.keys()])
+        if (id !== dialogId) settleFirstPageWaiters(id, 'unread');
+      heldSendsRef.current.clear();
+      if (firstPageForRef.current !== dialogId) firstPageForRef.current = null;
+      if (serverTurnForRef.current !== dialogId) serverTurnForRef.current = null;
       if (dialogId && createdDialogsRef.current.delete(dialogId)) {
+        firstPageForRef.current = dialogId;
         requestedForRef.current = dialogId;
         setLoadedFor(dialogId);
-        setHistorySeq({ dialogId, seq: 0 });
+        recordHistorySeq({ dialogId, seq: 0 });
         return;
       }
       // A clean slate for the (re)entered dialog; the statuses survive, topped up with the global map (the reducer's
@@ -889,9 +1066,25 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
     if (!active || !dialogId || requestedForRef.current === dialogId) return;
     requestedForRef.current = dialogId;
     void loadDialogHistory(dialogId);
-  }, [active, dialogId, dialogKey, store, globalApprovalStatuses, loadDialogHistory]);
+  }, [
+    active,
+    dialogId,
+    dialogKey,
+    store,
+    globalApprovalStatuses,
+    loadDialogHistory,
+    settleFirstPageWaiters,
+    recordHistorySeq,
+  ]);
+  useEffect(
+    () => () => {
+      for (const id of [...firstPageWaitersRef.current.keys()]) settleFirstPageWaiters(id, 'unread');
+    },
+    [settleFirstPageWaiters],
+  );
 
-  /** The open dialog's history read again (a reopened ticket): its first page through the hydration door. */
+  /** The open dialog's history read again (a reopened ticket): its first page through the hydration door, below the older
+   *  pages the thread loaded. */
   const reloadHistory = useCallback(() => {
     const id = currentDialogIdRef.current;
     if (id) void loadDialogHistory(id);
@@ -952,35 +1145,38 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
 
   // The dialog the tail is subscribed to, and the sends waiting for it (`awaitsSubscription`).
   const subscribedForRef = useRef<string | null>(null);
-  const subscriptionWaitersRef = useRef(new Map<string, Array<(subscribed: boolean) => void>>());
-  const settleSubscriptionWaiters = useCallback((id: string, subscribed: boolean) => {
+  const subscriptionWaitersRef = useRef(new Map<string, Array<(outcome: SubscriptionOutcome) => void>>());
+  const settleSubscriptionWaiters = useCallback((id: string, outcome: SubscriptionOutcome) => {
     const waiters = subscriptionWaitersRef.current.get(id);
     if (!waiters) return;
     subscriptionWaitersRef.current.delete(id);
-    for (const settle of waiters) settle(subscribed);
+    for (const settle of waiters) settle(outcome);
   }, []);
   useEffect(() => {
     subscribedForRef.current = null;
     // A send waiting on a dialog that is no longer open will not be subscribed for.
     for (const id of [...subscriptionWaitersRef.current.keys()])
-      if (id !== dialogId) settleSubscriptionWaiters(id, false);
+      if (id !== dialogId) settleSubscriptionWaiters(id, 'unsubscribed');
   }, [dialogId, settleSubscriptionWaiters]);
   useEffect(
     () => () => {
-      for (const id of [...subscriptionWaitersRef.current.keys()]) settleSubscriptionWaiters(id, false);
+      for (const id of [...subscriptionWaitersRef.current.keys()]) settleSubscriptionWaiters(id, 'unsubscribed');
     },
     [settleSubscriptionWaiters],
   );
-  /** Resolves true once the tail is subscribed to the dialog, false when it is not within the wait or the dialog left. */
+  /**
+   * Resolves 'subscribed' once the tail is subscribed to the dialog, 'unsubscribed' when it is not within the wait or the
+   * dialog left, 'stopped' when the user stopped the send first (`cancelUnsentSends`).
+   */
   const awaitSubscription = useCallback(
-    (id: string): Promise<boolean> => {
-      if (subscribedForRef.current === id) return Promise.resolve(true);
-      return new Promise<boolean>(resolve => {
-        const timer = setTimeout(() => settleSubscriptionWaiters(id, false), SUBSCRIPTION_WAIT_MS);
+    (id: string): Promise<SubscriptionOutcome> => {
+      if (subscribedForRef.current === id) return Promise.resolve('subscribed');
+      return new Promise<SubscriptionOutcome>(resolve => {
+        const timer = setTimeout(() => settleSubscriptionWaiters(id, 'unsubscribed'), SUBSCRIPTION_WAIT_MS);
         const waiters = subscriptionWaitersRef.current.get(id) ?? [];
-        waiters.push(subscribed => {
+        waiters.push(outcome => {
           clearTimeout(timer);
-          resolve(subscribed);
+          resolve(outcome);
         });
         subscriptionWaitersRef.current.set(id, waiters);
       });
@@ -988,8 +1184,23 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
     [settleSubscriptionWaiters],
   );
 
-  // When the tail last delivered: a record that says the backend is idle is believed only if nothing came after it was asked.
-  const lastEventAtRef = useRef(0);
+  // A catch-up's backlog window (`onCatchUpStart`) and its cap.
+  const catchUpTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const closeCatchUpWindow = useCallback(
+    (id: string) => {
+      if (catchUpTimerRef.current) clearTimeout(catchUpTimerRef.current);
+      catchUpTimerRef.current = null;
+      store.mutate(keyOfDialogRef.current(id), reducer => reducer.setReplayingBacklog(false));
+    },
+    [store],
+  );
+  useEffect(
+    () => () => {
+      if (catchUpTimerRef.current) clearTimeout(catchUpTimerRef.current);
+    },
+    [],
+  );
+
   const tailPort = liveTail ?? NO_TAIL_PORT;
   tailPort.useLiveTail({
     enabled: active && dialogId != null,
@@ -1001,21 +1212,38 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
       // Through the back-fill buffer, so its dedupe sees the live tail too; a replaying tail goes straight in.
       if (backfills) catchupProcessChunk(payload as ChunkData, messageType);
       else processChunk(payload);
-      setConnectedForDialog(currentDialogIdRef.current ?? null);
+      const at = currentDialogIdRef.current ?? null;
+      const type = (payload as { type?: unknown } | null)?.type;
+      if (at && type === 'MESSAGE_START') serverTurnForRef.current = at;
+      else if (type === 'MESSAGE_END' && serverTurnForRef.current === at) serverTurnForRef.current = null;
+      setConnectedForDialog(at);
     },
     onConnect: handleConnect,
     onResync: () => {
-      if (dialogId) void loadDialogHistory(dialogId);
+      if (!dialogId) return;
+      closeCatchUpWindow(dialogId);
+      void loadDialogHistory(dialogId);
+    },
+    onCatchUpStart: () => {
+      if (!tailReplays || !dialogId || currentDialogIdRef.current !== dialogId) return;
+      // A tail back from a gap replays turns that began before a send made since: the same backlog window a first
+      // subscribe opens at hydration, so their boundaries neither purge a live echo entry nor take a send's placeholder.
+      store.mutate(keyOfDialog(dialogId), reducer => reducer.setReplayingBacklog(true));
+      if (catchUpTimerRef.current) clearTimeout(catchUpTimerRef.current);
+      catchUpTimerRef.current = setTimeout(() => closeCatchUpWindow(dialogId), CATCH_UP_WINDOW_MS);
     },
     onReplayComplete: () => {
       if (!tailReplays || !dialogId || currentDialogIdRef.current !== dialogId) return;
       replayCompletedForDialogRef.current = dialogId;
-      store.mutate(keyOfDialog(dialogId), reducer => reducer.setTailReplaysHistory(false));
+      store.mutate(keyOfDialog(dialogId), reducer => {
+        reducer.setTailReplaysHistory(false);
+        reducer.setReplayingBacklog(false);
+      });
     },
     onSubscribed: () => {
       if (!dialogId) return;
       subscribedForRef.current = dialogId;
-      settleSubscriptionWaiters(dialogId, true);
+      settleSubscriptionWaiters(dialogId, 'subscribed');
     },
   });
 
@@ -1033,6 +1261,7 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
     // history is this turn (a read of it would put the same turn in twice once the server has stored it).
     onMinted: (newId, key, hidden) => {
       createdDialogsRef.current.add(newId);
+      firstPageForRef.current = newId;
       setMintedAlias({ dialogId: newId, key });
       setInternalDialogId(newId);
       currentDialogIdRef.current = newId;
@@ -1080,6 +1309,8 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
       const { createDialog } = portsRef.current.history;
       if (!createDialog) return null;
       setIsCreatingDialog(true);
+      // A first message of files alone is a send too, though its text is empty.
+      const sends = !!create.prompt || (create.sendOptions?.openframeAttachments?.length ?? 0) > 0;
       try {
         const { dialogId: newId } = await createDialog({
           ...(create.title ? { title: create.title } : {}),
@@ -1089,10 +1320,18 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
         });
         // The list shows the new conversation at once, under its name; the next refresh replaces it with the real entry.
         upsertDialogTop({ id: newId, title: create.title || NEW_DIALOG_TITLE, timestamp: new Date() });
-        createdDialogsRef.current.add(newId);
+        // An intent dialog's greeting is the server's, written as the dialog is created: it is read from history like
+        // any opened dialog. A dialog this chat starts with a send skips that read, an intent one included: its thread
+        // already holds the send, which entering through the history would clear before the server has it.
+        if (create.intent && !sends) freshIntentDialogsRef.current.add(newId);
+        else {
+          createdDialogsRef.current.add(newId);
+          // No history to read: a send into it goes out at once.
+          firstPageForRef.current = newId;
+        }
         openDialog(newId);
         currentDialogIdRef.current = newId;
-        if (create.prompt && newDialogGreeting) {
+        if (sends && newDialogGreeting) {
           store.upsertMessage(keyOfDialogRef.current(newId), {
             id: `welcome-${newId}`,
             role: 'assistant',
@@ -1111,18 +1350,128 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
     [store, openDialog, upsertDialogTop, newDialogGreeting, assistantName, assistantType],
   );
 
-  /** Publish into a dialog: once its tail is subscribed when the transport needs that, and a failure left as a row. */
+  /**
+   * Resolves once the dialog's final first history page has landed ('ready'), when it never will (missing, the dialog
+   * left, the wait over: 'unread'), or when the user stopped the send first ('stopped').
+   */
+  const awaitFirstPage = useCallback(
+    (id: string): Promise<FirstPageOutcome> => {
+      if (firstPageForRef.current === id) return Promise.resolve('ready');
+      return new Promise<FirstPageOutcome>(resolve => {
+        const timer = setTimeout(() => settleFirstPageWaiters(id, 'unread'), FIRST_PAGE_WAIT_MS);
+        const waiters = firstPageWaitersRef.current.get(id) ?? [];
+        waiters.push(outcome => {
+          clearTimeout(timer);
+          resolve(outcome);
+        });
+        firstPageWaitersRef.current.set(id, waiters);
+      });
+    },
+    [settleFirstPageWaiters],
+  );
+
+  /** Sending over a pending approval interrupts it, and over a pending escalation offer supersedes it. */
+  const supersedePending = useCallback(
+    (key: string) => {
+      if (!sendSupersedesPending) return;
+      // Each card resolves as the bubble appears (the backend answers the approval rejected a moment later).
+      const { messages: thread } = store.snapshotOf(key);
+      const pendingId = findLatestPendingId(thread, pendingApprovalIdOf);
+      const pendingOfferId = findLatestPendingId(thread, pendingOfferIdOf);
+      store.mutate(key, r => {
+        if (pendingId) r.projectApprovalResolution(pendingId, 'rejected');
+        if (pendingOfferId) r.projectApprovalResolution(pendingOfferId, 'cancelled');
+      });
+    },
+    [store, sendSupersedesPending],
+  );
+
+  /**
+   * What a send waits for before it is published: its dialog's first history page while that is still being read, then
+   * the tail when a publish before it subscribes could lose its answer or overtake an earlier send. 'stopped': the user
+   * stopped it first (`cancelUnsentSends`). Throws when the dialog never became readable or subscribed.
+   */
+  const awaitPublishable = useCallback(
+    async (
+      id: string,
+      key: string,
+      tail: { replays: boolean; awaitsSubscription: boolean; answered: boolean },
+      queued: boolean,
+    ): Promise<'go' | 'stopped'> => {
+      const held = portsRef.current.history.fetchDialogMessages !== undefined && firstPageForRef.current !== id;
+      if (held) {
+        // The page cannot hold a send that leaves after it was read: it goes before the send instead of replacing it.
+        heldSendsRef.current.add(id);
+        const outcome = await awaitFirstPage(id);
+        if (outcome === 'stopped') return 'stopped';
+        if (outcome === 'unread') throw new Error(CONNECT_FAILURE);
+      }
+      // A replaying tail opens after the page; a send waits for it when it was held for that page (its echo and answer
+      // come on it), when the tail opens on new messages only and an answer is due (no seq to resume after: the start of
+      // an answer published before it subscribes is lost), or when an earlier send of the dialog is still waiting (this
+      // one goes after it). A tail that resumes after a seq delivers a publish made before it subscribed, and a direct
+      // message has no answer to lose (its host reads the history while the tail is down), so those go out at once.
+      const seq = historySeqRef.current;
+      const opensOnNewOnly = tail.answered && seq?.dialogId === id && seq.seq === null;
+      if (tail.awaitsSubscription || (tail.replays && (held || queued || opensOnNewOnly))) {
+        const subscribed = await awaitSubscription(id);
+        if (subscribed === 'stopped') return 'stopped';
+        if (subscribed === 'unsubscribed') throw new Error(CONNECT_FAILURE);
+      }
+      if (held) supersedePending(key);
+      return 'go';
+    },
+    [awaitFirstPage, awaitSubscription, supersedePending],
+  );
+
+  /**
+   * Publish into a dialog: once it can take the send (`awaitPublishable`), and a failure left as a row. A refusal of the
+   * message itself (`sendRefused`) takes back its rows instead: `userRowId` is its bubble.
+   */
   const publishInto = useCallback(
-    async (key: string, targetDialogId: string | null, text: string, sendOptions: UnifiedSendMessageOptions) => {
-      const { transport: port, sendFailureText: failureText } = portsRef.current;
+    async (
+      key: string,
+      targetDialogId: string | null,
+      text: string,
+      sendOptions: UnifiedSendMessageOptions,
+      userRowId: string | undefined,
+    ) => {
+      const { transport: port, sendFailureText: failureText, sendRefused: refused } = portsRef.current;
       try {
         if (port.kind === 'stream') throw new Error('A stream transport sends its own turns.');
-        if (port.awaitsSubscription && targetDialogId && !(await awaitSubscription(targetDialogId))) {
-          throw new Error('The chat could not connect. Please try again.');
+        if (targetDialogId) {
+          const queued = (unsentSendsRef.current.get(targetDialogId) ?? 0) > 0;
+          const release = holdUnsent(targetDialogId);
+          let waited: 'go' | 'stopped';
+          try {
+            waited = await awaitPublishable(
+              targetDialogId,
+              key,
+              {
+                replays: port.replays === true,
+                awaitsSubscription: port.awaitsSubscription === true,
+                answered: directMode !== true,
+              },
+              queued,
+            );
+          } finally {
+            release();
+          }
+          if (waited === 'stopped') {
+            // Stopped before it went out: nothing reaches the server, and its echo entry is spent.
+            store.mutate(key, r => r.consumeOwnEcho(text));
+            return false;
+          }
         }
-        const sent = await port.publish(text, { ...sendOptions, dialogId: targetDialogId });
+        const { onSendFailed: _onSendFailed, ...publishOptions } = sendOptions;
+        const sent = await port.publish(text, { ...publishOptions, dialogId: targetDialogId });
         return sent !== false;
       } catch (err) {
+        sendOptions.onSendFailed?.(err);
+        if (refused?.(err)) {
+          store.mutate(key, r => r.retractOptimisticSend(userRowId, text));
+          return false;
+        }
         const failure = failureText(err);
         store.mutate(key, r => {
           r.setPhase('idle');
@@ -1132,7 +1481,7 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
         return false;
       }
     },
-    [store, awaitSubscription],
+    [store, holdUnsent, awaitPublishable, directMode],
   );
 
   const sendMessage = useCallback(
@@ -1140,40 +1489,34 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
       if (isStream) return sendTurn(text, sendOptions);
       const hidden = sendOptions?.hidden ?? false;
       const send = { ...sendOptions, hidden };
+      // The bubble draws the files the message carries; the host's publish sends their ids.
+      const optimistic = { hidden, openframeAttachments: sendOptions?.openframeAttachments };
       // A send with no dialog open creates one first, when the backend can: the message goes into it.
       if (!dialogId && !isControlled && portsRef.current.history.createDialog) {
         const newId = await createAndOpenDialog({ prompt: text, sendOptions: send });
         if (!newId) return false;
         const newKey = keyOfDialogRef.current(newId);
-        store.pushOptimisticSend(newKey, text, { hidden });
-        return publishInto(newKey, newId, text, send);
+        const userRowId = store.pushOptimisticSend(newKey, text, optimistic);
+        return publishInto(newKey, newId, text, send, userRowId);
       }
-      if (sendSupersedesPending) {
-        // Sending over a pending approval interrupts it (the backend answers it rejected a moment later), and over a
-        // pending escalation offer supersedes it: each card resolves as the bubble appears.
-        const { messages: thread } = store.snapshotOf(dialogKey);
-        const pendingId = findLatestPendingId(thread, pendingApprovalIdOf);
-        const pendingOfferId = findLatestPendingId(thread, pendingOfferIdOf);
-        store.mutate(dialogKey, r => {
-          if (pendingId) r.projectApprovalResolution(pendingId, 'rejected');
-          if (pendingOfferId) r.projectApprovalResolution(pendingOfferId, 'cancelled');
-        });
-      }
+      // A send held for the first page resolves the cards that page brings when it goes out (`publishInto`).
+      supersedePending(dialogKey);
       // The bubble, its placeholder, the echo it expects and the phase: all the reducer's.
-      store.pushOptimisticSend(dialogKey, text, { hidden });
-      return publishInto(dialogKey, dialogId, text, send);
+      const userRowId = store.pushOptimisticSend(dialogKey, text, optimistic);
+      return publishInto(dialogKey, dialogId, text, send, userRowId);
     },
-    [
-      store,
-      dialogKey,
-      dialogId,
-      isControlled,
-      createAndOpenDialog,
-      publishInto,
-      sendSupersedesPending,
-      isStream,
-      sendTurn,
-    ],
+    [store, dialogKey, dialogId, isControlled, createAndOpenDialog, publishInto, supersedePending, isStream, sendTurn],
+  );
+
+  /** Cancels the dialog's sends still waiting to be published (`awaitPublishable`); whether there were any. */
+  const cancelUnsentSends = useCallback(
+    (id: string): boolean => {
+      const had = (unsentSendsRef.current.get(id) ?? 0) > 0 || firstPageWaitersRef.current.has(id);
+      settleFirstPageWaiters(id, 'stopped');
+      settleSubscriptionWaiters(id, 'stopped');
+      return had;
+    },
+    [settleFirstPageWaiters, settleSubscriptionWaiters],
   );
 
   const stopMessage = useCallback(() => {
@@ -1182,6 +1525,10 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
       return;
     }
     store.mutate(dialogKey, r => r.setPhase('idle'));
+    if (dialogId && cancelUnsentSends(dialogId) && serverTurnForRef.current !== dialogId) {
+      // Only sends that had not gone out yet: they never will, and there is no turn on the server to stop.
+      return;
+    }
     const port = portsRef.current.transport;
     const stop = port.kind === 'stream' ? undefined : port.stop;
     if (stop && dialogId) {
@@ -1189,7 +1536,7 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
         console.error('[useChatEngine] stop failed:', err);
       });
     }
-  }, [store, dialogKey, dialogId, isStream, stopTurn]);
+  }, [store, dialogKey, dialogId, isStream, stopTurn, cancelUnsentSends]);
 
   const clearMessages = useCallback(() => {
     if (isStream) {
@@ -1232,8 +1579,8 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
       }
       if (prompt) {
         const newKey = keyOfDialogRef.current(newId);
-        store.pushOptimisticSend(newKey, prompt);
-        await publishInto(newKey, newId, prompt, { hidden: false });
+        const userRowId = store.pushOptimisticSend(newKey, prompt);
+        await publishInto(newKey, newId, prompt, { hidden: false }, userRowId);
       }
       return newId;
     },

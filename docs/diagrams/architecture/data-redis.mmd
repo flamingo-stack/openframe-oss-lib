@@ -1,0 +1,18 @@
+flowchart TD
+    Application["OpenFrame Service"] --> Boot["Spring Boot Redis Auto-Configuration"]
+    Boot --> SyncFactory["RedisConnectionFactory"]
+    Boot --> ReactiveFactory["ReactiveRedisConnectionFactory"]
+    SyncFactory --> RedisConfig["RedisConfig"]
+    ReactiveFactory --> RedisConfig
+    RedisConfig --> SyncTemplate["RedisTemplate<String, String>"]
+    RedisConfig --> ReactiveTemplate["Reactive Redis Templates"]
+    RedisConfig --> RepositoryScan["Redis Repository Scanning"]
+    SyncFactory --> CacheConfig["CacheConfig"]
+    KeyConfig["OpenframeRedisKeyConfiguration"] --> KeyBuilder["OpenframeRedisKeyBuilder"]
+    KeyBuilder --> CacheConfig
+    CacheConfig --> CacheManager["RedisCacheManager"]
+    LettuceConfig["LettuceClientConfig"] --> Boot
+    CacheManager --> Redis[("Redis or Valkey")]
+    SyncTemplate --> Redis
+    ReactiveTemplate --> Redis
+    RepositoryScan --> Redis

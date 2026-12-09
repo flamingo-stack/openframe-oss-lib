@@ -1,0 +1,8 @@
+flowchart TD
+    Input["External OS value"] --> Normalize["Compare against aliases"]
+    Normalize --> Match{"Alias matches?"}
+    Match -->|"Yes"| Definition["Select OSTypeDefinition"]
+    Match -->|"No"| Unknown["Handle unknown value in caller"]
+    Definition --> Canonical["Use id and value"]
+    Definition --> Platform["Use platformId for platform logic"]
+    Definition --> Presentation["Use label and icon for UI"]

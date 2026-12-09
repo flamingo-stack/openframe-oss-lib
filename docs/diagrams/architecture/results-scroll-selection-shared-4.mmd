@@ -1,0 +1,11 @@
+flowchart TD
+    Query["User Query"] --> Debounce["300 ms Debounce"]
+    Debounce --> Minimum{{"At Least 2 Characters?"}}
+    Minimum -->|"No"| Empty["Clear Results"]
+    Minimum -->|"Yes"| Fetch["Fetch Search Envelope"]
+    Fetch --> Validate{{"Successful Data Array?"}}
+    Validate -->|"No"| Empty
+    Validate -->|"Yes"| Map["Validate and Map Rows"]
+    Map --> Dropdown["Render Search Dropdown"]
+    Dropdown --> Select["Select Result"]
+    Select --> Action["Resolve Navigation or Ask AI Action"]

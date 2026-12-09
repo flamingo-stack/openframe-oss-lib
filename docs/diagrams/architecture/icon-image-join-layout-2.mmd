@@ -1,0 +1,13 @@
+flowchart LR
+    Start["Entity icon input"] --> Loading{{"Loading scope?"}}
+    Loading -->|"yes"| Skeleton["Sized skeleton"]
+    Loading -->|"no"| Uploaded{{"Uploaded URL?"}}
+    Uploaded -->|"yes"| UploadedImage["Contain-fit image"]
+    Uploaded -->|"no"| Identity["Resolve agent identity"]
+    Identity --> IdentityImage{{"Identity picture?"}}
+    IdentityImage -->|"yes"| AgentImage["Cropped agent picture"]
+    IdentityImage -->|"no"| Glyph["Resolve library glyph"]
+    UploadedImage --> Done["Rendered icon"]
+    Skeleton --> Done
+    AgentImage --> Done
+    Glyph --> Done

@@ -323,7 +323,14 @@ describe('createMingoDecoder: the table', () => {
             {
               label: 'Fix',
               prompts: [
-                { label: 'Patching', prompt: 'Patch my fleet', icon: { url: 'https://hub.example/dark.png' } },
+                {
+                  label: 'Patching',
+                  prompt: 'Patch my fleet',
+                  icon: {
+                    url: 'https://hub.example/dark.png',
+                    themeUrls: { light: 'https://hub.example/light.png', dark: 'https://hub.example/dark.png' },
+                  },
+                },
                 { label: 'Reboot' },
               ],
             },
@@ -337,6 +344,21 @@ describe('createMingoDecoder: the table', () => {
       expect(partsOf(decodeAll(answer(quickActions), answer(quickActions)))).toMatchObject(drawn);
       const decoder = createMingoDecoder();
       expect(partsOf(decoder.decode(answer(quickActions), { row: {} }).chunks)).toMatchObject(drawn);
+    });
+
+    it("keeps each theme's image on a chip, the dark one as its url; an image with no theme is the url alone", () => {
+      const iconOf = (icons: unknown) => {
+        const result = JSON.stringify({ text: 'Pick.', groups: [{ label: 'Fix', prompts: [{ label: 'A', icons }] }] });
+        const suggestions = partsOf(decodeAll(answer(result))).find(part => part.type === 'data-suggestions') as
+          { data: { groups: Array<{ prompts: Array<{ icon?: unknown }> }> } } | undefined;
+        return suggestions?.data.groups[0]?.prompts[0]?.icon;
+      };
+      expect(iconOf([{ src: 'https://hub.example/light.png', theme: 'light' }])).toEqual({
+        url: 'https://hub.example/light.png',
+        themeUrls: { light: 'https://hub.example/light.png' },
+      });
+      expect(iconOf([{ src: 'https://hub.example/upload.png' }])).toEqual({ url: 'https://hub.example/upload.png' });
+      expect(iconOf([{ src: '' }])).toBeUndefined();
     });
 
     it('keeps an answer it has no part for visible', () => {
@@ -775,5 +797,18 @@ describe('docSearchFieldsOf', () => {
 
   it('a row that names no record has no source id', () => {
     expect(docSearchFieldsOf({ title: 'Folder' })).toEqual({ sourceId: null, title: 'Folder', url: null });
+  });
+});
+
+describe('createMingoDecoder: the stream publish time', () => {
+  it("carries the transport's publish time on the entry, beside its seq", () => {
+    const decoder = createMingoDecoder();
+    const entry = decoder.decode({ type: 'MESSAGE_REQUEST', text: 'hi', streamSeq: 3, streamPublishedAt: 1_700_000 });
+    expect(entry).toMatchObject({ seq: 3, at: 1_700_000 });
+  });
+
+  it('leaves it off when the transport does not say', () => {
+    const entry = createMingoDecoder().decode({ type: 'MESSAGE_REQUEST', text: 'hi', streamSeq: 4 });
+    expect(entry).not.toHaveProperty('at');
   });
 });

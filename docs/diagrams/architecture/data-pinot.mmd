@@ -1,0 +1,13 @@
+flowchart LR
+    App["Spring Application"] --> Config["PinotConfig"]
+    Config --> Broker["Pinot Broker Connection"]
+    Config --> Controller["Pinot Controller Connection"]
+    Warmup["PinotBrokerWarmup"] --> Broker
+    DeviceRepo["PinotClientDeviceRepository"] --> Base["AbstractPinotRepository"]
+    LogRepo["PinotClientLogRepository"] --> Base
+    Base --> Broker
+    Broker --> Devices["Pinot Devices Table"]
+    Broker --> Logs["Pinot Logs Table"]
+    DeviceRepo --> DeviceApi["Device Facet And Count Consumers"]
+    LogRepo --> LogApi["Log Search Consumers"]
+    Controller --> Initializer["Pinot Table Configuration"]

@@ -1,0 +1,8 @@
+flowchart TD
+    Input["Read State Rows"] --> Empty{{"Rows empty?"}}
+    Empty -->|"Yes"| NoOp["Return without database call"]
+    Empty -->|"No"| Bulk["Unordered MongoDB bulk insert"]
+    Bulk --> Result{{"Bulk exception?"}}
+    Result -->|"No"| Done["Return successfully"]
+    Result -->|"All errors are duplicate key"| Ignore["Log debug message and return"]
+    Result -->|"Any other error"| Throw["Rethrow exception"]

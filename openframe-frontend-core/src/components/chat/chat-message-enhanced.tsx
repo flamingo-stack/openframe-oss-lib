@@ -9,11 +9,13 @@ import {
   type ChatToolPart,
   approvalBatchIdOf,
   approvalStatusOf,
+  emailEnvelopeOf,
   isSourcePart,
   isToolPart,
   textOfParts,
 } from '../../chat-protocol/chat-message';
 import { parseCitationHref, textWithCitationChips } from '../../chat-protocol/citations';
+import { openFrameTicketFilesText } from '../../chat-protocol/openframe-ticket-files';
 import { normalizeRecordUri, parseRecordHref, recordHref, recordLinksInParts } from '../../chat-protocol/record-link';
 import {
   CHAT_INTERRUPTED_AFTER_RUN_NOTICE,
@@ -29,6 +31,7 @@ import { AgentMark } from '../agent-mark';
 import type { MdRenderProps } from '../ui/markdown/base-components';
 import { SimpleMarkdownRenderer } from '../ui/markdown/simple-markdown-renderer';
 import { SquareAvatar } from '../ui/square-avatar';
+import { StatusBadge } from '../ui/status-badge';
 import { ApprovalBatchMessage } from './approval-batch-message';
 import { AskDisplay } from './ask-display';
 import { ChatAppearanceContext, useChatAppearance } from './chat-appearance-context';
@@ -47,11 +50,13 @@ import {
 import type { ChatRef } from './chat-ref.types';
 import { CitationChip } from './citation-chip';
 import { ContextCompactionDisplay } from './context-compaction-display';
+import { EmailMessageCard } from './email-message-card';
 import { BlockCard, type BlockCardProps } from './entity-cards/block-card';
 import { chatCardLabel, RecordChip } from './entity-cards/dispatch';
 import { ErrorMessageDisplay } from './error-message-display';
 import { EscalationOfferMessage } from './escalation-offer-message';
 import { MessageCitationsProvider, useMessageCitations } from './message-citations';
+import { OpenFrameMessageAttachments } from './openframe-message-attachments';
 import { MessageRecordLinkProvider } from './record-actions';
 import { SuggestionsDisplay } from './suggestions-display';
 import { SystemEventMessage } from './system-event-message';
@@ -192,6 +197,10 @@ const ChatMessageEnhanced = forwardRef<HTMLDivElement, ChatMessageEnhancedProps>
       progress,
       interrupted = false,
       NavLinkAnchor,
+      openframeAttachments,
+      onOpenAttachment,
+      resolveAttachmentPreview,
+      openframeTicketFiles,
       ...props
     },
     ref,
@@ -436,6 +445,10 @@ const ChatMessageEnhanced = forwardRef<HTMLDivElement, ChatMessageEnhancedProps>
       (last, part, index) => (part.type === 'text' && part.text.trim() !== '' ? index : last),
       -1,
     );
+    // An email (email-to-ticket) draws as one card: its envelope over the whole body, at the first text part.
+    const email = useMemo(() => emailEnvelopeOf({ parts }), [parts]);
+    const firstTextIndex = bodyParts.findIndex(part => part.type === 'text');
+    const emailBody = email ? bodyParts.flatMap(part => (part.type === 'text' ? [part.text] : [])).join('\n\n') : '';
     // Under an approval that ran the words after it were cut, and "ask again" would run it twice.
     const approvalRan = holdsApprovalThatRan(bodyParts);
     // A stream cut before any text says so too: the notice is all that row has. Text of its own may say it already (a
@@ -449,6 +462,30 @@ const ChatMessageEnhanced = forwardRef<HTMLDivElement, ChatMessageEnhancedProps>
         : approvalRan
           ? CHAT_INTERRUPTED_AFTER_RUN_NOTICE
           : CHAT_INTERRUPTED_NOTICE;
+
+    // A ticket receipt ("2 files added to ticket #1003") is one centred chip, the same in both appearances: no face,
+    // no name line, no time.
+    if (openframeTicketFiles) {
+      return (
+        <div
+          ref={ref}
+          className={cn(
+            'relative flex justify-center',
+            CHAT_MESSAGE_ROW_PADDING_CLASS[isV2 ? CHAT_APPEARANCE.V2 : CHAT_APPEARANCE.CLASSIC],
+            className,
+          )}
+          data-testid="openframe-ticket-files-receipt"
+          {...props}
+        >
+          <StatusBadge
+            variant="card"
+            colorScheme="default"
+            staticText
+            text={openFrameTicketFilesText(openframeTicketFiles)}
+          />
+        </div>
+      );
+    }
 
     // v2 draws a system line (e.g. a technician joining) as an in-thread
     // receipt card rather than as an author row with no body.
@@ -528,6 +565,11 @@ const ChatMessageEnhanced = forwardRef<HTMLDivElement, ChatMessageEnhancedProps>
                     const partIsStreaming = index === bodyParts.length - 1 && !!isTyping;
                     switch (part.type) {
                       case 'text': {
+                        // An email draws as one card, its envelope over its whole body, whatever the body holds.
+                        if (email) {
+                          if (index !== firstTextIndex) return null;
+                          return <EmailMessageCard key={index} email={email} body={emailBody} self={isUser} />;
+                        }
                         // Whitespace between two cards draws nothing, not an empty block with its gap.
                         if (part.text.trim() === '') return null;
                         // The layout of Claude and ChatGPT: what the USER said is a
@@ -557,6 +599,9 @@ const ChatMessageEnhanced = forwardRef<HTMLDivElement, ChatMessageEnhancedProps>
                           </div>
                         );
                       }
+                      case 'data-email':
+                        // Drawn with the body, in the text part's place.
+                        return null;
                       case 'file':
                         // In the bubble of the text beside it. A message of attachments alone has a bubble of its own.
                         if (lastTextIndex !== -1 || part !== files[0]) return null;
@@ -657,6 +702,17 @@ const ChatMessageEnhanced = forwardRef<HTMLDivElement, ChatMessageEnhancedProps>
                 </div>
               )}
 
+              {/* OpenFrame files (Figma `chat/user-message`): under the bubble, before the time. Hub file parts are
+              drawn inside the bubble above and never here. */}
+              {openframeAttachments && openframeAttachments.length > 0 && (
+                <OpenFrameMessageAttachments
+                  attachments={openframeAttachments}
+                  align={isUser ? 'end' : 'start'}
+                  onOpenAttachment={onOpenAttachment}
+                  resolveAttachmentPreview={resolveAttachmentPreview}
+                />
+              )}
+
               {timestamp && !showName && (
                 <span className={cn('text-ods-text-secondary text-h6', isUser && 'justify-self-end')}>
                   {formatMessageTimestamp(timestamp)}
@@ -715,7 +771,11 @@ const MemoizedChatMessageEnhanced = memo(ChatMessageEnhanced, (prevProps, nextPr
     prevProps.displayApprovalTypes === nextProps.displayApprovalTypes &&
     prevProps.progress === nextProps.progress &&
     prevProps.interrupted === nextProps.interrupted &&
-    prevProps.NavLinkAnchor === nextProps.NavLinkAnchor
+    prevProps.NavLinkAnchor === nextProps.NavLinkAnchor &&
+    prevProps.openframeAttachments === nextProps.openframeAttachments &&
+    prevProps.onOpenAttachment === nextProps.onOpenAttachment &&
+    prevProps.resolveAttachmentPreview === nextProps.resolveAttachmentPreview &&
+    prevProps.openframeTicketFiles === nextProps.openframeTicketFiles
   );
 });
 

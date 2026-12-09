@@ -1,0 +1,14 @@
+flowchart TD
+    Start["Receive Untrusted Value"] --> Select["Select Target LogQL Context"]
+    Select --> StringPath["String Context"]
+    Select --> RegexPath["Regex Context"]
+    StringPath --> StringEscape["Escape Quotes, Backslashes, and Controls"]
+    StringEscape --> Wrap["Add Opening and Closing Quotes"]
+    RegexPath --> RegexEscape["Prefix Regex Metacharacters"]
+    RegexEscape --> RegexString{{"Placed Inside A LogQL String?"}}
+    RegexString -->|"Yes"| WrapPattern["Apply quote to Pattern"]
+    RegexString -->|"No"| RawPattern["Use Pattern In Regex Context"]
+    Wrap --> QueryFragment["Safe Query Fragment"]
+    WrapPattern --> QueryFragment
+    RawPattern --> QueryFragment
+    QueryFragment --> Assemble["Assemble Query With Trusted Syntax"]

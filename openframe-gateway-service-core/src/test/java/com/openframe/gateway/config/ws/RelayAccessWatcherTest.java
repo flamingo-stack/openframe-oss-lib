@@ -67,7 +67,7 @@ class RelayAccessWatcherTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = DeviceStatus.class, names = {"PENDING_DELETION", "DELETED", "ARCHIVED"})
+    @EnumSource(value = DeviceStatus.class, names = {"PENDING_DELETION", "DELETED", "ARCHIVED", "WIPED"})
     void watch_machineRemovedAtFirstCheck_sessionClosed(DeviceStatus status) {
         // setup
         Machine machine = machineWithStatus(status);

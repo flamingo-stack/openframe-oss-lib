@@ -1,0 +1,12 @@
+flowchart TD
+    Transport["HTTP or GraphQL Transport"] --> Binding["DTO Binding"]
+    Binding --> ClientShape["ForceClientUpdateRequest"]
+    Binding --> AgentShape["ForceToolAgentUpdateRequest"]
+    Binding --> AllShape["ForceToolAgentUpdateAllRequest"]
+    ClientShape --> Validation["Input and Scope Validation"]
+    AgentShape --> Validation
+    AllShape --> Validation
+    Validation --> UpdateLogic["Update Orchestration"]
+    UpdateLogic --> AgentChannel["Agent Update Channel"]
+    UpdateLogic --> MachineChannel["Machine Delivery Channel"]
+    UpdateLogic --> Result["Operation Result"]

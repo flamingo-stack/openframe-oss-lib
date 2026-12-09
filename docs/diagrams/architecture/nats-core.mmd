@@ -1,0 +1,16 @@
+flowchart LR
+    App["OpenFrame Rust Client"] --> API["async_nats Public API"]
+    API --> Commands["Client Commands"]
+    Commands --> Handler["Connection Handler"]
+    Handler --> Connector["Connector and Server Pool"]
+    Connector --> Transport["TCP, TLS, or WebSocket"]
+    Transport --> Server["NATS Server"]
+    Server --> Transport
+    Transport --> Parser["Protocol Parser"]
+    Parser --> Handler
+    Handler --> Subscriptions["Subscribers"]
+    Handler --> Requests["Request Multiplexer"]
+    Handler --> Events["Lifecycle Events"]
+    API --> Headers["Headers and Messages"]
+    API --> Services["NATS Service API"]
+    API -.-> JetStream["JetStream Feature"]

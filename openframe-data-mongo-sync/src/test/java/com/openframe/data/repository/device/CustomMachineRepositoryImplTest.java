@@ -6,6 +6,7 @@ import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.device.filter.MachineQueryFilter;
 import com.openframe.data.document.packagesearch.PackageManagerType;
 import com.openframe.data.mongo.TenantAwareMongoTemplate;
+import com.openframe.data.repository.cursor.CursorPosition;
 import org.bson.Document;
 import org.bson.types.ObjectId;
 import org.junit.jupiter.api.DisplayName;
@@ -251,9 +252,11 @@ class CustomMachineRepositoryImplTest {
         CustomMachineRepositoryImpl r = new CustomMachineRepositoryImpl(tpl, new ClientVersionThreshold("1.6.0"));
         Machine cursorDoc = new Machine();
         cursorDoc.setNickname(cursorNickname);
-        when(tpl.findById(any(ObjectId.class), eq(Machine.class))).thenReturn(cursorDoc);
+        ObjectId cursorId = new ObjectId();
+        cursorDoc.setId(cursorId.toHexString());
+        when(tpl.findOne(any(Query.class), eq(Machine.class))).thenReturn(cursorDoc);
         when(tpl.find(any(Query.class), eq(Machine.class))).thenReturn(List.of());
-        r.findMachinesWithCursor(TENANT_ID, null, null, new ObjectId().toHexString(), 10,
+        r.findMachinesWithCursor(TENANT_ID, null, null, new CursorPosition.RowId(cursorId.toHexString()), false, 10,
                 "nickname", asc ? "ASC" : "DESC");
         ArgumentCaptor<Query> qc = ArgumentCaptor.forClass(Query.class);
         verify(tpl).find(qc.capture(), eq(Machine.class));
@@ -349,5 +352,23 @@ class CustomMachineRepositoryImplTest {
         assertThat(nickHasOp(q, "$gt")).isTrue();
         assertThat(nickIsNull(q)).isFalse();
         assertThat(nickHasOp(q, "$ne")).isFalse();
+    }
+
+    @Test
+    void findMachineIdsByName_nameWithRegexSigns_isSearchedLiterallyInTheTenant() {
+        MongoTemplate mongoTemplate = mock(MongoTemplate.class);
+        CustomMachineRepositoryImpl repository =
+                new CustomMachineRepositoryImpl(mongoTemplate, new ClientVersionThreshold("1.6.0"));
+
+        repository.findMachineIdsByName(TENANT_ID, "pc (1).*");
+
+        ArgumentCaptor<Query> queryCaptor = ArgumentCaptor.forClass(Query.class);
+        verify(mongoTemplate).find(queryCaptor.capture(), eq(Machine.class));
+        Document query = queryCaptor.getValue().getQueryObject();
+        assertThat(query).containsEntry("tenantId", TENANT_ID);
+        assertThat(query.getList("$or", Document.class))
+                .flatExtracting(Document::values)
+                .extracting(Object::toString)
+                .containsExactly("\\Qpc (1).*\\E", "\\Qpc (1).*\\E", "\\Qpc (1).*\\E");
     }
 }

@@ -1,6 +1,7 @@
 'use client';
 
 import { flexRender, type Header } from '@tanstack/react-table';
+import { useIsomorphicLayoutEffect } from '../../../hooks/ui/use-isomorphic-layout-effect';
 import { cn } from '../../../utils/cn';
 import { Arrow01DownIcon, Arrow01UpIcon, SwitchVrIcon } from '../../icons-v2-generated';
 import { TextLineSkeleton } from '../../loading/unified-skeleton';
@@ -8,6 +9,7 @@ import { Checkbox } from '../checkbox';
 import { InfoHint } from '../info-hint';
 import { useLoadingScope } from '../loading-scope';
 import { useDataTableContext } from './data-table';
+import { DataTableBulkBar, type DataTableBulkActions } from './data-table-bulk-bar';
 import { DataTableColumnFilter } from './data-table-column-filter';
 import { DataTableDateFilterHeader } from './data-table-date-filter';
 import {
@@ -26,6 +28,7 @@ import { GRID_CHECKBOX_CLASS, GRID_CHECKBOX_INDICATOR_CLASS } from './data-table
 import { GridResizeHandle } from './data-table-grid-resize';
 import { GridSettingsHeaderCell } from './data-table-grid-settings';
 import type { DataTableSortState } from './data-table-header';
+import { DataTableExpandAllToggle } from './data-table-row-tree';
 
 type AnyHeader = Header<unknown, unknown>;
 
@@ -38,6 +41,8 @@ interface DataTableGridHeaderProps {
   onSortChange?: (columnId: string) => void;
   /** The table is loading: the header names no column (see `DataTableHeaderProps.loading`). */
   loading?: boolean;
+  /** The bulk selection's bar, drawn in this row while something is selected (see `DataTableHeaderProps.bulk`). */
+  bulk?: DataTableBulkActions;
 }
 
 /**
@@ -55,6 +60,7 @@ export function DataTableGridHeader({
   sort,
   onSortChange,
   loading: loadingProp,
+  bulk,
 }: DataTableGridHeaderProps) {
   const table = useDataTableContext();
   const scroll = useGridScroll();
@@ -63,9 +69,25 @@ export function DataTableGridHeader({
   const loading = inScope || loadingProp === true;
   const { headerViewportRef, onHeaderWheel, onHeaderScroll } = useGridScrollElements();
   const headerGroup = table.getHeaderGroups()[0];
+  const drawn = headerGroup != null;
+  // Tells the body a header is drawn: an empty body keeps the columns' width under it only (`controller.header`).
+  const { controller } = scroll;
+  useIsomorphicLayoutEffect(() => {
+    if (!drawn) return undefined;
+    controller.header.set(true);
+    return () => controller.header.set(false);
+  }, [controller, drawn]);
   if (!headerGroup) return null;
 
+  // While rows are selected the bar takes the header row's place after the select column, at the row's height.
+  const selectColumn = layout.columns.find(c => c.kind === 'select');
+  const bar =
+    bulk && bulk.count > 0 && !loading ? (
+      <DataTableBulkBar bulk={bulk} left={selectColumn ? selectColumn.size : 0} />
+    ) : null;
   const headers = new Map<string, AnyHeader>(headerGroup.headers.map(header => [header.column.id, header]));
+  // The first data column's header leads with Expand all / Collapse all when the table's rows open (`rowTree`).
+  const firstDataId = layout.columns.find(column => column.kind === 'data')?.id;
   const row = (
     <div className={GRID_ROW_CLASS}>
       {layout.columns.map(column => (
@@ -76,6 +98,7 @@ export function DataTableGridHeader({
           sort={sort}
           onSortChange={onSortChange}
           loading={loading}
+          leading={column.id === firstDataId}
         />
       ))}
     </div>
@@ -86,6 +109,7 @@ export function DataTableGridHeader({
       // Over everything that scrolls under it, the rows' sub-rows included (the layers: `GRID_SUB_ROW_CLASS`).
       <div data-grid-header className={cn('sticky top-0 z-[5] w-max min-w-full', className)}>
         {row}
+        {bar}
       </div>
     );
   }
@@ -107,6 +131,7 @@ export function DataTableGridHeader({
         </div>
         <GridGradient edge="left" offset={GRID_PIN_LEFT_VAR} />
         <GridGradient edge="right" offset={GRID_PIN_RIGHT_VAR} />
+        {bar}
       </div>
     </div>
   );
@@ -118,12 +143,13 @@ interface GridHeaderCellProps {
   sort: DataTableSortState | null;
   onSortChange?: (columnId: string) => void;
   loading: boolean;
+  leading?: boolean;
 }
 
 /** The header label: one line, never cut (the column's minimum width is its header's width). */
 const GRID_HEADER_LABEL_CLASS = 'whitespace-nowrap text-h5';
 
-function GridHeaderCell({ column, header, sort, onSortChange, loading }: GridHeaderCellProps) {
+function GridHeaderCell({ column, header, sort, onSortChange, loading, leading }: GridHeaderCellProps) {
   const table = useDataTableContext();
   const box = gridCellClass(column, 'header');
   const style = gridCellStyle(column);
@@ -186,6 +212,7 @@ function GridHeaderCell({ column, header, sort, onSortChange, loading }: GridHea
       data-grid-col={column.id}
       onClick={canSort ? () => onSortChange?.(column.id) : undefined}
     >
+      {leading && <DataTableExpandAllToggle table={table} />}
       {dateFilter ? (
         <>
           <DataTableDateFilterHeader filter={dateFilter} label={label} align={column.align} />
@@ -196,10 +223,15 @@ function GridHeaderCell({ column, header, sort, onSortChange, loading }: GridHea
           <DataTableColumnFilter
             variant="grid"
             column={header.column}
+            // The table's fresh handle (`useDataTable`): a filter stored under another key is read through it.
+            storedAs={filter.id ? { table, id: filter.id } : undefined}
+            title={filter.title}
             options={filter.options}
             extraSections={filter.sections}
             placement={filter.placement}
             pending={filter.pending}
+            // Its read-on-opening and search fields (`loadOnOpen`, `loading`, `onOpenChange`, `search`) go as they are.
+            panel={filter}
             label={label}
             align={column.align}
           />

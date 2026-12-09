@@ -5,6 +5,8 @@ import com.openframe.api.dto.CountedGenericConnection;
 import com.openframe.api.dto.CountedGenericQueryResult;
 import com.openframe.api.dto.GenericEdge;
 import com.openframe.api.dto.device.*;
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyAllAssignableDevicesCriteria;
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyAllAssignableDevicesInput;
 import com.openframe.api.dto.shared.CursorCodec;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.ConnectionArgs;
@@ -36,6 +38,9 @@ public class GraphQLDeviceMapper {
         if (input == null) {
             return DeviceFilterCriteria.builder().build();
         }
+        if (hasUnsupportedMdmFilters(input)) {
+            throw new IllegalArgumentException("Filtering devices by MDM or disk encryption state is not available yet");
+        }
 
         return DeviceFilterCriteria.builder()
                 .statuses(input.getStatuses())
@@ -51,11 +56,34 @@ public class GraphQLDeviceMapper {
                 .build();
     }
 
+    private static boolean hasUnsupportedMdmFilters(DeviceFilterInput input) {
+        return hasValues(input.getMdmStatuses()) || hasValues(input.getDiskEncryptionStates());
+    }
+
+    private static boolean hasValues(List<String> values) {
+        return values != null && !values.isEmpty();
+    }
+
     public DeviceFilterCriteria toDeviceFilterCriteria(DeviceFilterInput input,
                                                        Collection<PackageManagerType> manageableByPackageManagers) {
         DeviceFilterCriteria criteria = toDeviceFilterCriteria(input);
         criteria.setManageableByPackageManagers(manageableByPackageManagers);
         return criteria;
+    }
+
+    // Null = Add All Devices is not asked for.
+    public OsUpdatePolicyAllAssignableDevicesCriteria toOsUpdatePolicyAllAssignableDevicesCriteria(
+            OsUpdatePolicyAllAssignableDevicesInput osUpdatePolicyAllAssignableDevicesInput) {
+        if (osUpdatePolicyAllAssignableDevicesInput == null) {
+            return null;
+        }
+        DeviceFilterInput deviceFilterInput = osUpdatePolicyAllAssignableDevicesInput.getFilter();
+        DeviceFilterCriteria deviceFilterCriteria = toDeviceFilterCriteria(deviceFilterInput);
+        String search = osUpdatePolicyAllAssignableDevicesInput.getSearch();
+        return OsUpdatePolicyAllAssignableDevicesCriteria.builder()
+                .deviceFilterCriteria(deviceFilterCriteria)
+                .search(search)
+                .build();
     }
 
     public MachinePackageManagersResponse toPackageManagers(Map<PackageManagerType, PackageManagerState> states) {
@@ -141,8 +169,8 @@ public class GraphQLDeviceMapper {
         PageInfo pageInfo = PageInfo.builder()
                 .hasNextPage(base != null && base.isHasNextPage())
                 .hasPreviousPage(base != null && base.isHasPreviousPage())
-                .startCursor(edges.isEmpty() ? null : edges.get(0).getCursor())
-                .endCursor(edges.isEmpty() ? null : edges.get(edges.size() - 1).getCursor())
+                .startCursor(base == null ? null : base.getStartCursor())
+                .endCursor(base == null ? null : base.getEndCursor())
                 .build();
 
         return CountedGenericConnection.<AvailableDeviceEdge>builder()

@@ -1,0 +1,15 @@
+flowchart TD
+    Domains["Requested Allowed Domains"] --> Nulls["Remove Null and Blank Values"]
+    Nulls --> Normalize["Trim, Lowercase, and Deduplicate"]
+    Normalize --> PublicCheck["Validate Generic Public-Domain Rules"]
+    PublicCheck --> PolicyCheck["Apply Email Domain Policy"]
+    PolicyCheck --> ExistsCheck["Apply Domain Existence Policy"]
+    ExistsCheck --> ProvisionCheck{{"Auto-Provisioning Enabled?"}}
+    ProvisionCheck -->|"No"| Valid["Validated Request"]
+    ProvisionCheck -->|"Yes"| DomainCount{{"At Least One Domain?"}}
+    DomainCount -->|"No"| Reject["Reject Request"]
+    DomainCount -->|"Yes"| MicrosoftCheck{{"Microsoft Provider?"}}
+    MicrosoftCheck -->|"No"| Valid
+    MicrosoftCheck -->|"Yes"| TenantCheck{{"Microsoft Tenant ID Present?"}}
+    TenantCheck -->|"Yes"| Valid
+    TenantCheck -->|"No"| Reject

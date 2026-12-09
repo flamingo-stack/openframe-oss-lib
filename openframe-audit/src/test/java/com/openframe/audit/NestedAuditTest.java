@@ -175,15 +175,16 @@ class NestedAuditTest {
     }
 
     private void addsATag() {
-        runner.runWithoutCompare(TICKET_TAG_ADD, AuditTargetType.TICKET, "ticket-1", Map.of("tagId", "tag-1"),
-                () -> { });
+        AuditCall call = AuditCall.of(TICKET_TAG_ADD, AuditTargetType.TICKET, "ticket-1", Map.of("tagId", "tag-1"))
+                .withCompare(false);
+        runner.run(call, () -> null);
     }
 
     private void ticketStored() {
         Ticket ticket = new Ticket();
         ticket.setTitle("Printer offline");
         when(targetRepository.load(TICKET_TARGETS, "ticket-1"))
-                .thenReturn(Optional.of(new LoadedTarget(TICKETS, ticket)));
+                .thenReturn(Optional.of(new LoadedTarget(TICKETS, ticket, null)));
     }
 
     private void ticketsNotStored(String ticketId) {

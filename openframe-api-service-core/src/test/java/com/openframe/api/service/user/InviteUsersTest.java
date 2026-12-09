@@ -1,5 +1,7 @@
 package com.openframe.api.service.user;
 
+import com.openframe.audit.AuditRecorder;
+import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.api.dto.invitation.InvitationResponse;
 import com.openframe.api.dto.shared.MutationError;
 import com.openframe.api.mapper.InvitationMapper;
@@ -8,13 +10,18 @@ import com.openframe.api.service.processor.InvitationProcessor;
 import com.openframe.api.service.processor.UserProcessor;
 import com.openframe.api.service.user.InvitationService.InviteUsersResult;
 import com.openframe.core.email.EmailDomainPolicy;
+import com.openframe.core.util.InvitationAcceptToken;
 import com.openframe.data.document.user.Invitation;
 import com.openframe.data.document.user.InvitationStatus;
 import com.openframe.data.document.user.UserStatus;
+import com.openframe.data.repository.apikey.ApiKeyRepository;
 import com.openframe.data.repository.auth.SsoIdentityRepository;
 import com.openframe.data.repository.user.InvitationRepository;
 import com.openframe.data.repository.user.UserRepository;
 import com.openframe.notification.mail.service.EmailService;
+import com.openframe.data.model.audit.AuditEntry;
+import com.openframe.data.document.audit.AuditOutcome;
+import org.mockito.ArgumentCaptor;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -26,6 +33,10 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.doThrow;
+import static com.openframe.data.document.audit.AuditAction.INVITATION_CREATE;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -48,14 +59,16 @@ class InviteUsersTest {
     @Mock private InvitationRepository invitationRepository;
     @Mock private InvitationProcessor invitationProcessor;
     @Mock private EmailDomainPolicy emailDomainPolicy;
+    @Mock private AuditRecorder auditRecorder;
 
     private InvitationService invitationService() {
         InvitationMapper mapper = new InvitationMapper();
         ReflectionTestUtils.setField(mapper, "ttl", Duration.ofHours(24));
-        UserService userService = new UserService(userRepository, ssoIdentityRepository, new UserMapper(),
-                userProcessor, emailService);
+        UserService userService = new UserService(userRepository, ssoIdentityRepository, mock(ApiKeyRepository.class), new UserMapper(),
+                userProcessor, emailService, mock(AuditedMethodRunner.class, CALLS_REAL_METHODS), auditRecorder);
         return new InvitationService(invitationRepository, mapper, emailService, userService,
-                invitationProcessor, emailDomainPolicy);
+                invitationProcessor, emailDomainPolicy, mock(AuditedMethodRunner.class, CALLS_REAL_METHODS),
+                auditRecorder);
     }
 
     @Test
@@ -97,6 +110,25 @@ class InviteUsersTest {
     }
 
     @Test
+    @DisplayName("the email carries a token only its hash is stored for, never the id the tenant can read")
+    void emailCarriesTheAcceptToken() {
+        when(invitationRepository.save(any(Invitation.class))).thenAnswer(call -> call.getArgument(0));
+
+        InviteUsersResult result = invitationService().inviteUsers(List.of("a@acme.io", "b@acme.io"));
+
+        ArgumentCaptor<String> tokens = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Invitation> saved = ArgumentCaptor.forClass(Invitation.class);
+        verify(emailService, times(2)).sendInvitationEmail(anyString(), tokens.capture());
+        verify(invitationRepository, times(2)).save(saved.capture());
+        assertThat(tokens.getAllValues()).doesNotHaveDuplicates().allSatisfy(token -> assertThat(token).hasSize(43));
+        assertThat(tokens.getAllValues())
+                .doesNotContainAnyElementsOf(result.invitations().stream().map(InvitationResponse::getId).toList());
+        assertThat(saved.getAllValues()).extracting(Invitation::getAcceptTokenHash)
+                .containsExactly(InvitationAcceptToken.hash(tokens.getAllValues().get(0)),
+                        InvitationAcceptToken.hash(tokens.getAllValues().get(1)));
+    }
+
+    @Test
     @DisplayName("an address with an open invitation is refused, saying whether that invitation expired")
     void openInvitationIsRefused() {
         Instant now = Instant.now();
@@ -123,5 +155,38 @@ class InviteUsersTest {
         assertThat(result.errors()).hasSize(2);
         verify(emailDomainPolicy, never()).ensureEmailAllowed(anyString());
         verify(invitationRepository, never()).save(any());
+    }
+
+    @Test
+    void inviteUsers_mistypedEmail_recordsNoEvent() {
+        invitationService().inviteUsers(List.of("not-an-email"));
+
+        verify(auditRecorder, never()).record(any(AuditEntry.class));
+    }
+
+    @Test
+    void inviteUsers_emailAlreadyInvited_recordsTheRefusalWithTheLowercaseEmailAndItsReason() {
+        when(invitationRepository.findAllByEmailAndStatus("live@acme.io", InvitationStatus.PENDING))
+                .thenReturn(List.of(Invitation.builder().email("live@acme.io")
+                        .expiresAt(Instant.now().plusSeconds(3600)).build()));
+
+        invitationService().inviteUsers(List.of("Live@acme.io"));
+
+        ArgumentCaptor<AuditEntry> entry = ArgumentCaptor.forClass(AuditEntry.class);
+        verify(auditRecorder).record(entry.capture());
+        assertThat(entry.getValue())
+                .extracting(AuditEntry::getAction, AuditEntry::getOutcome, AuditEntry::getReason,
+                        AuditEntry::getTargetName)
+                .containsExactly(INVITATION_CREATE, AuditOutcome.REFUSED, "Already invited", "live@acme.io");
+    }
+
+    @Test
+    void inviteUsers_emailRefusedWhileSending_isNotRecordedASecondTime() {
+        doThrow(new IllegalArgumentException("Email domain blocked.io is not allowed"))
+                .when(emailDomainPolicy).ensureEmailAllowed("x@blocked.io");
+
+        invitationService().inviteUsers(List.of("x@blocked.io"));
+
+        verify(auditRecorder, never()).record(any());
     }
 }

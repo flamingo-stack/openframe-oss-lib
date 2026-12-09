@@ -53,6 +53,12 @@ export interface DeviceRow extends DeviceNameSource {
    * threshold is the server's: never derive this from a version string here.
    */
   clientOutdated?: boolean;
+  /**
+   * The device's MDM status (`Machine.mdm.status`), as the server derives it from enrollment, lock and wipe. A lock
+   * or a wipe, sent or done (`DEVICE_MDM_MARK_STATUS`), draws a mark after the name in the lifecycle display; any
+   * other value, or none, draws nothing.
+   */
+  mdmStatus?: string | null;
 }
 
 export interface DeviceFilterValue {
@@ -88,7 +94,8 @@ export interface DeviceFilters {
   directorySources?: DeviceFilterValue[];
   /**
    * The outdated-client facet: the `"true"` and `"false"` options. Present only where the host asks
-   * for it; the Status funnel then offers OUTDATED with the `"true"` count.
+   * for it; the funnel then offers the Agent version group, Outdated with the `"true"` count and Up to date with the
+   * `"false"` one.
    */
   clientOutdated?: DeviceFilterValue[];
 }
@@ -104,6 +111,6 @@ export interface DeviceFilterInput {
   tagValues?: string[];
   userLinks?: string[];
   directorySources?: string[];
-  /** `true`: outdated clients only. Absent: no narrowing. */
+  /** `true`: outdated clients only. `false`: supported or unknown versions only. Absent: no narrowing. */
   clientOutdated?: boolean;
 }

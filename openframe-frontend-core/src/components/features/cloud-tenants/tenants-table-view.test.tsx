@@ -1,8 +1,7 @@
 import { act, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { ColumnDef, useDataTable } from '../../ui/data-table';
-import { GRID_ACTION_COLUMN_SIZE } from '../../ui/data-table/data-table-grid-columns';
-import { GRID_MIN_WIDTH } from '../../ui/data-table/data-table-grid-resize';
+import { GRID_ACTION_COLUMN_SIZE, GRID_MIN_WIDTH } from '../../ui/data-table/data-table-grid-columns';
 import { LoadingScope } from '../../ui/loading-scope';
 import type { MultiCustomerTenantRow, TenantRow } from './tenant-row';
 import { type TenantsTableFilters, TenantsTableView } from './tenants-table-view';
@@ -81,9 +80,9 @@ describe('TenantsTableView, single-customer (the default)', () => {
     expect(
       seen.columns.map(column => [column.id, column.meta?.width, column.meta?.hideAt, column.meta?.filter]),
     ).toEqual([
-      ['tenant', 'flex-1 min-w-0', undefined, undefined],
+      ['tenant', 'flex-1 min-w-[5rem]', undefined, undefined],
       ['customer', 'w-[220px] content-lg:w-[340px]', 'md', undefined],
-      ['access', 'w-[200px] content-lg:w-[216px]', undefined, undefined],
+      ['access', 'min-w-0 content-md:w-[200px] content-lg:w-[216px]', undefined, undefined],
       ['open', 'w-12 shrink-0 flex-none', 'md', undefined],
     ]);
   });
@@ -161,10 +160,10 @@ describe('TenantsTableView in the grid layout', () => {
     expect(
       seen.columns.map(column => [column.id, column.meta?.width, column.meta?.hideAt, column.meta?.align]),
     ).toEqual([
-      ['tenant', 'flex-1 min-w-0', undefined, undefined],
+      ['tenant', 'flex-1 min-w-[5rem]', undefined, undefined],
       ['customer', 'w-[220px] content-lg:w-[280px]', 'md', undefined],
       ['licenses', 'w-[150px]', 'lg', undefined],
-      ['access', 'flex-none content-md:w-[200px] content-lg:w-[216px]', undefined, undefined],
+      ['access', 'min-w-0 content-md:flex-none content-md:w-[200px] content-lg:w-[216px]', undefined, undefined],
       ['open', 'w-12 shrink-0 flex-none', undefined, 'right'],
     ]);
   });

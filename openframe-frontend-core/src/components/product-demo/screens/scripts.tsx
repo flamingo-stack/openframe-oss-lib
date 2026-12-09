@@ -17,18 +17,32 @@ import type { ProductScreenViewProps } from '../types';
 
 /**
  * The picture has nowhere to open a run and no row menu, and the Result
- * column would repeat the output opened under its row.
+ * column would repeat the output opened under its row. Every run is on behalf
+ * of the person the code pane names as its approver, so "Executed by" says
+ * nothing a row needs, and without it the time, the status and the device fit
+ * the grid beside the code (760px of the pane's 816).
  */
-const WIDE_HIDDEN_COLUMNS = ['result', 'open'];
+const WIDE_HIDDEN_COLUMNS = ['result', 'open', 'initiatorId'];
 
 /**
  * A card's width hides the device column (the product's page drops it below
  * `lg`), and the device is what the narrow picture is about: here it takes
  * the room, with the status beside it.
+ *
+ * On a phone's card (a 200-230px row) the product's 120px status column left
+ * the device 4px of name: `flex-1` alone has a zero basis, so it only gets
+ * what the fixed column leaves. Below a 640px window the status column is its
+ * tag's own width and the device keeps a floor (the icon and the start of the
+ * name); below that floor the tag gives way, its label ending in "…". From
+ * 640px the cards are wide enough for the product's 120px column, so a
+ * tablet's card is as it was. The step is the window's (`sm:`), not the
+ * frame's: the frame is a content area, and `content-sm:` would read a
+ * tablet's ~580px card and change it too. The card's width follows the
+ * window on the product page's carousel (most of the page's width).
  */
 const COMPACT_COLUMNS: readonly ScriptsTableColumnLayout[] = [
-  { ...EXECUTION_COLUMNS.machineId, width: 'flex-1 min-w-0', hideAt: undefined },
-  EXECUTION_COLUMNS.status,
+  { ...EXECUTION_COLUMNS.machineId, width: 'flex-1 min-w-[4.5rem]', hideAt: undefined },
+  { ...EXECUTION_COLUMNS.status, width: 'min-w-0 sm:w-[120px]' },
 ];
 const COMPACT_ROWS = 4;
 
@@ -173,7 +187,8 @@ export default function ScriptsScreen({ compact = false }: ProductScreenViewProp
     row.id === fixture.openExecutionId ? <ScriptExecutionResult result={row.result} empty="—" /> : null;
 
   return (
-    // The frame's tighter padding and no header row: the output opened under a run needs the height.
+    // The frame's tighter padding and no header row: the output opened under a run needs the height. The runs are the
+    // product's grid; the narrow rendering above keeps the card rows, since the grid would be cut past a phone card's edge.
     <div className="flex h-full gap-[var(--spacing-system-m)] overflow-hidden bg-ods-bg p-[var(--spacing-system-m)]">
       <div className="w-[39%] shrink-0">
         <ScriptCodePicture script={fixture.script} />
@@ -184,7 +199,7 @@ export default function ScriptsScreen({ compact = false }: ProductScreenViewProp
           hideColumns={WIDE_HIDDEN_COLUMNS}
           renderSubRow={renderOutput}
           showHeader={false}
-          compact
+          layout="grid"
         />
       </div>
     </div>

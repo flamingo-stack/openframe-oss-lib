@@ -1,0 +1,17 @@
+sequenceDiagram
+    participant Producer as "Producer"
+    participant Delivery as "Delivery orchestration"
+    participant Store as "Delivery store"
+    participant Sink as "Delivery sink"
+    participant Agent as "OpenFrame client"
+    participant Sweep as "Sweep scheduler"
+
+    Producer->>Delivery: Provide DeliverySeed
+    Delivery->>Delivery: Resolve type policy
+    Delivery->>Store: Create or sequence delivery
+    Delivery->>Sink: Publish dispatch
+    Sink->>Agent: Deliver target work
+    Agent-->>Store: Acknowledgement or result
+    Sweep->>Store: Find pending or stalled work
+    Sweep->>Delivery: Retry or watchdog eligible work
+    Delivery->>Sink: Republish dispatch when allowed

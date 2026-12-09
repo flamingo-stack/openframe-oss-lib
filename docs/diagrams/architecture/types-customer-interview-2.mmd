@@ -1,0 +1,10 @@
+flowchart TD
+    Interview["CustomerInterview"] --> Transcript["Transcript status and transcript output"]
+    Interview --> Summary["Summary status and summary output"]
+    Interview --> Clips["Clips status and clip output"]
+    Transcript --> Assembly["AssemblyAI transcript identifier"]
+    Clips --> Twelve["Twelve Labs video identifier"]
+    Transcript --> Words["TranscriptWord array"]
+    Transcript --> Speakers["Speaker and SpeakerMapping data"]
+    Clips --> Teasers["VideoTeaser assets"]
+    Clips --> Highlight["Highlight video and subtitles"]

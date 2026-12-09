@@ -1,0 +1,5 @@
+flowchart LR
+    assignments["Item assignment documents"] --> match["Tenant and item match"]
+    match --> group["Group by target type"]
+    group --> count["Count each group"]
+    count --> map["Map to AssignmentTargetType counts"]

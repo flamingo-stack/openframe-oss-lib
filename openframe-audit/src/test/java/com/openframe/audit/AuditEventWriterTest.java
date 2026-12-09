@@ -69,6 +69,9 @@ class AuditEventWriterTest {
             AuditTarget.of(AuditTargetType.TICKET, Ticket.class, Ticket::getTitle)
                     .withOrganizationId(Ticket::getOrganizationId)
                     .withDeviceId(Ticket::getDeviceId);
+    private static final AuditTarget<Machine> DEVICE_TARGET =
+            AuditTarget.of(AuditTargetType.DEVICE, Machine.class, Machine::deviceName)
+                    .withOrganizationId(Machine::getOrganizationId);
 
     @Mock private AuditEventRepository auditEventRepository;
     @Mock private UserRepository userRepository;
@@ -101,7 +104,7 @@ class AuditEventWriterTest {
     void write_severalEntries_readsTheActorsNameOnce() {
         AuditEvent first = AuditEvent.builder().id("event-1").build();
         AuditEvent second = AuditEvent.builder().id("event-2").build();
-        when(auditEventMapper.toEvent(any(), any(), any(), any(), any(), any())).thenReturn(first, second);
+        when(auditEventMapper.toEvent(any(), any(), any(), any(), any(), any(), any())).thenReturn(first, second);
         when(userRepository.findById("staff-1")).thenReturn(Optional.of(user("John", null)));
 
         writer.write(List.of(entry(AuditAction.TICKET_ARCHIVE), entry(AuditAction.TICKET_ARCHIVE)),
@@ -115,7 +118,7 @@ class AuditEventWriterTest {
     void write_insertFails_logsEveryEventAsJsonAndReturnsFalse() {
         AuditEvent first = AuditEvent.builder().id("event-1").action("ticket.archive").build();
         AuditEvent second = AuditEvent.builder().id("event-2").build();
-        when(auditEventMapper.toEvent(any(), any(), any(), any(), any(), any())).thenReturn(first, second);
+        when(auditEventMapper.toEvent(any(), any(), any(), any(), any(), any(), any())).thenReturn(first, second);
         when(auditEventRepository.insert(List.of(first, second)))
                 .thenThrow(new DataAccessResourceFailureException("mongo down"));
 
@@ -259,7 +262,97 @@ class AuditEventWriterTest {
                 .build()), JOB_CONTEXT, true);
 
         assertThat(mappedEntry().getTargetName()).isEqualTo("Printer offline");
-        verifyNoInteractions(targetRepository);
+        verify(targetRepository, never()).load(List.of(TICKET_TARGET), "ticket-1");
+    }
+
+    @Test
+    void write_deviceWithoutCustomer_takesTheCustomerOfTheDevice() {
+        mapsToAnEvent();
+        AuditTarget<Machine> deviceTarget = AuditTarget.of(AuditTargetType.DEVICE, Machine.class, Machine::deviceName)
+                .withOrganizationId(Machine::getOrganizationId);
+        Machine device = new Machine();
+        device.setOrganizationId("org-9");
+        when(targetRepository.load(List.of(deviceTarget), MACHINE_ID))
+                .thenReturn(Optional.of(new LoadedTarget(deviceTarget, device, null)));
+
+        writer(targetsOf(deviceTarget)).write(List.of(entry(AuditAction.SCRIPT_RUN).toBuilder()
+                .targetId("script-1")
+                .deviceId(MACHINE_ID)
+                .build()), JOB_CONTEXT, false);
+
+        assertThat(mappedEntry().getOrganizationId()).isEqualTo("org-9");
+    }
+
+    @Test
+    void write_targetGivesADeviceButNoCustomer_takesTheCustomerOfThatDevice() {
+        mapsToAnEvent();
+        Optional<LoadedTarget> ticketWithoutCustomer = storedTicket();
+        ((Ticket) ticketWithoutCustomer.orElseThrow().document()).setOrganizationId(null);
+        Machine device = new Machine();
+        device.setOrganizationId("org-9");
+        when(targetRepository.load(List.of(TICKET_TARGET), "ticket-1")).thenReturn(ticketWithoutCustomer);
+        when(targetRepository.load(List.of(DEVICE_TARGET), "device-7"))
+                .thenReturn(Optional.of(new LoadedTarget(DEVICE_TARGET, device, null)));
+
+        writer(new AuditTargetRegistry(List.of(() -> List.of(TICKET_TARGET, DEVICE_TARGET))))
+                .write(List.of(ticketArchive()), JOB_CONTEXT, true);
+
+        assertThat(mappedEntry())
+                .extracting(AuditEntry::getDeviceId, AuditEntry::getOrganizationId)
+                .containsExactly("device-7", "org-9");
+    }
+
+    @Test
+    void write_deviceWithItsCustomerGiven_keepsTheGivenCustomer() {
+        mapsToAnEvent();
+        Machine device = machine();
+        device.setOrganizationId("org-9");
+        when(targetRepository.load(List.of(DEVICE_TARGET), MACHINE_ID))
+                .thenReturn(Optional.of(new LoadedTarget(DEVICE_TARGET, device, null)));
+
+        writer(targetsOf(DEVICE_TARGET)).write(
+                List.of(scriptRunOnTheDevice().toBuilder().organizationId("org-1").build()), JOB_CONTEXT, false);
+
+        assertThat(mappedEntry().getOrganizationId()).isEqualTo("org-1");
+    }
+
+    @Test
+    void write_deviceIsTheTarget_readsTheDeviceOnceForItsName() {
+        AuditEvent event = mapsToAnEvent();
+        when(targetRepository.load(List.of(DEVICE_TARGET), MACHINE_ID))
+                .thenReturn(Optional.of(new LoadedTarget(DEVICE_TARGET, machine(), null)));
+
+        writer(targetsOf(DEVICE_TARGET)).write(List.of(entry(AuditAction.DEVICE_REGISTER).toBuilder()
+                .targetId(MACHINE_ID)
+                .deviceId(MACHINE_ID)
+                .build()), JOB_CONTEXT, false);
+
+        assertThat(event.getDeviceName()).isEqualTo("LAPTOP-7F3A");
+        verify(targetRepository).load(List.of(DEVICE_TARGET), MACHINE_ID);
+    }
+
+    @Test
+    void write_deviceNotFound_storesTheEventWithoutACustomer() {
+        mapsToAnEvent();
+        when(targetRepository.load(List.of(DEVICE_TARGET), MACHINE_ID)).thenReturn(Optional.empty());
+
+        writer(targetsOf(DEVICE_TARGET)).write(List.of(scriptRunOnTheDevice()), JOB_CONTEXT, false);
+
+        assertThat(mappedEntry()).extracting(AuditEntry::getDeviceId, AuditEntry::getOrganizationId)
+                .containsExactly(MACHINE_ID, null);
+    }
+
+    @Test
+    void write_deviceReadFails_storesTheEventWithoutACustomer() {
+        mapsToAnEvent();
+        when(targetRepository.load(List.of(DEVICE_TARGET), MACHINE_ID))
+                .thenThrow(new DataAccessResourceFailureException("mongo down"));
+
+        boolean stored = writer(targetsOf(DEVICE_TARGET)).write(List.of(scriptRunOnTheDevice()), JOB_CONTEXT, false);
+
+        assertThat(stored).isTrue();
+        assertThat(mappedEntry()).extracting(AuditEntry::getDeviceId, AuditEntry::getOrganizationId)
+                .containsExactly(MACHINE_ID, null);
     }
 
     @Test
@@ -295,7 +388,7 @@ class AuditEventWriterTest {
         config.setProvider("google");
         when(tenantResolver.isolatedTenantId()).thenReturn(SERVED_TENANT_ID);
         when(targetRepository.load(List.of(ssoTarget), SERVED_TENANT_ID))
-                .thenReturn(Optional.of(new LoadedTarget(ssoTarget, config)));
+                .thenReturn(Optional.of(new LoadedTarget(ssoTarget, config, null)));
 
         writer(targetsOf(ssoTarget)).write(List.of(entry(AuditAction.SSO_CONFIG_TOGGLE)), JOB_CONTEXT, true);
 
@@ -310,7 +403,7 @@ class AuditEventWriterTest {
         Invitation invitation = new Invitation();
         invitation.setEmail("new@acme.com");
         when(targetRepository.load(List.of(invitations), "abc"))
-                .thenReturn(Optional.of(new LoadedTarget(invitations, invitation)));
+                .thenReturn(Optional.of(new LoadedTarget(invitations, invitation, null)));
 
         writer(targetsOf(invitations)).write(
                 List.of(entry(AuditAction.INVITATION_REVOKE).toBuilder().targetId("abc").build()), JOB_CONTEXT, true);
@@ -386,53 +479,75 @@ class AuditEventWriterTest {
     }
 
     @Test
-    void hadChildren_eventStoredUnderATrackedAction_isTrue() {
+    void stopTrackingChildrenOf_eventStoredUnderATrackedAction_isTrue() {
         mapsTo(AuditEvent.builder().id("event-2").parentEventId("event-1").build());
         writer.trackChildrenOf("event-1");
 
         writer.write(List.of(entry(AuditAction.TICKET_ARCHIVE)), JOB_CONTEXT, true);
 
-        assertThat(writer.hadChildren("event-1")).isTrue();
+        assertThat(writer.stopTrackingChildrenOf("event-1")).isTrue();
     }
 
     @Test
-    void hadChildren_eventUnderATrackedActionNotStored_isFalse() {
+    void stopTrackingChildrenOf_eventUnderATrackedActionNotStored_isFalse() {
         AuditEvent event = mapsTo(AuditEvent.builder().id("event-2").parentEventId("event-1").build());
         when(auditEventRepository.insert(List.of(event))).thenThrow(new DataAccessResourceFailureException("mongo down"));
         writer.trackChildrenOf("event-1");
 
         writer.write(List.of(entry(AuditAction.TICKET_ARCHIVE)), JOB_CONTEXT, true);
 
-        assertThat(writer.hadChildren("event-1")).isFalse();
+        assertThat(writer.stopTrackingChildrenOf("event-1")).isFalse();
     }
 
     @Test
-    void hadChildren_noEventStoredUnderTheTrackedAction_isFalse() {
+    void stopTrackingChildrenOf_noEventStoredUnderTheTrackedAction_isFalse() {
         mapsTo(AuditEvent.builder().id("event-2").build());
         writer.trackChildrenOf("event-1");
 
         writer.write(List.of(entry(AuditAction.TICKET_ARCHIVE)), JOB_CONTEXT, true);
 
-        assertThat(writer.hadChildren("event-1")).isFalse();
+        assertThat(writer.stopTrackingChildrenOf("event-1")).isFalse();
     }
 
     @Test
-    void hadChildren_eventStoredUnderAnActionThatIsNotTracked_isFalse() {
+    void stopTrackingChildrenOf_eventStoredUnderAnActionThatIsNotTracked_isFalse() {
         mapsTo(AuditEvent.builder().id("event-2").parentEventId("event-1").build());
 
         writer.write(List.of(entry(AuditAction.TICKET_ARCHIVE)), JOB_CONTEXT, true);
 
-        assertThat(writer.hadChildren("event-1")).isFalse();
+        assertThat(writer.stopTrackingChildrenOf("event-1")).isFalse();
     }
 
     @Test
-    void hadChildren_askedASecondTime_isFalse() {
+    void stopTrackingChildrenOf_askedASecondTime_isFalse() {
         mapsTo(AuditEvent.builder().id("event-2").parentEventId("event-1").build());
         writer.trackChildrenOf("event-1");
         writer.write(List.of(entry(AuditAction.TICKET_ARCHIVE)), JOB_CONTEXT, true);
-        writer.hadChildren("event-1");
+        writer.stopTrackingChildrenOf("event-1");
 
-        assertThat(writer.hadChildren("event-1")).isFalse();
+        assertThat(writer.stopTrackingChildrenOf("event-1")).isFalse();
+    }
+
+    @Test
+    void hasChildren_eventStoredUnderTheTrackedAction_isTrue() {
+        mapsTo(AuditEvent.builder().id("event-2").parentEventId("event-1").build());
+        writer.trackChildrenOf("event-1");
+
+        writer.write(List.of(entry(AuditAction.TICKET_ARCHIVE)), JOB_CONTEXT, true);
+
+        assertThat(writer.hasChildren("event-1")).isTrue();
+    }
+
+    @Test
+    void hasChildren_noEventStoredUnderTheTrackedAction_isFalse() {
+        writer.trackChildrenOf("event-1");
+
+        assertThat(writer.hasChildren("event-1")).isFalse();
+    }
+
+    @Test
+    void hasChildren_actionNotTracked_isFalse() {
+        assertThat(writer.hasChildren("event-1")).isFalse();
     }
 
     @Test
@@ -473,12 +588,12 @@ class AuditEventWriterTest {
     }
 
     private AuditEvent mapsTo(AuditEvent event) {
-        when(auditEventMapper.toEvent(any(), any(), any(), any(), any(), any())).thenReturn(event);
+        when(auditEventMapper.toEvent(any(), any(), any(), any(), any(), any(), any())).thenReturn(event);
         return event;
     }
 
     private AuditEntry mappedEntry() {
-        verify(auditEventMapper).toEvent(entryCaptor.capture(), any(), any(), any(), any(), any());
+        verify(auditEventMapper).toEvent(entryCaptor.capture(), any(), any(), any(), any(), any(), any());
         return entryCaptor.getValue();
     }
 
@@ -510,12 +625,16 @@ class AuditEventWriterTest {
         return entry(AuditAction.TICKET_ARCHIVE).toBuilder().targetId("ticket-1").build();
     }
 
+    private static AuditEntry scriptRunOnTheDevice() {
+        return entry(AuditAction.SCRIPT_RUN).toBuilder().targetId("script-1").deviceId(MACHINE_ID).build();
+    }
+
     private static Optional<LoadedTarget> storedTicket() {
         Ticket ticket = new Ticket();
         ticket.setTitle("Printer offline");
         ticket.setOrganizationId("org-7");
         ticket.setDeviceId("device-7");
-        return Optional.of(new LoadedTarget(TICKET_TARGET, ticket));
+        return Optional.of(new LoadedTarget(TICKET_TARGET, ticket, null));
     }
 
     private static User user(String firstName, String lastName) {

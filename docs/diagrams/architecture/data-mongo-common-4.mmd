@@ -1,0 +1,8 @@
+flowchart LR
+    Event["Domain Event"] --> Notification["Notification Document"]
+    Notification --> ReadState["Recipient Read State"]
+    Preferences["Notification Settings"] --> Policy["Notification Settings Policy"]
+    Policy --> Delivery["In-App, NATS, Or Push Delivery"]
+    ReadState --> Archive["Unread, Read, Or Archive Queries"]
+    Retention["30-Day TTL"] --> Notification
+    Retention --> ReadState

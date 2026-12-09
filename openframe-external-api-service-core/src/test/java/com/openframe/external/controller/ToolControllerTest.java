@@ -1,5 +1,6 @@
 package com.openframe.external.controller;
 
+import com.openframe.audit.AuditRecorder;
 import com.openframe.api.dto.shared.SortDirection;
 import com.openframe.api.dto.shared.SortInput;
 import com.openframe.api.dto.tool.ToolFilterCriteria;
@@ -26,6 +27,9 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.List;
 
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
+import static org.mockito.Mockito.mock;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -34,6 +38,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -54,17 +59,18 @@ class ToolControllerTest {
 
     @BeforeEach
     void setUp() {
-        mockMvc = ExternalApiMockMvc.standalone(new ToolController(toolService, new ToolMapper()));
+        mockMvc = ExternalApiMockMvc.standalone(new ToolController(toolService, new ToolMapper(), mock(AuditRecorder.class)));
     }
 
     @Test
-    void toolsAreReturnedWithUrlsAndCredentials() throws Exception {
+    void toolsAreReturnedWithUrlsButNoCredentials() throws Exception {
         ToolApiKey apiKey = new ToolApiKey();
         apiKey.setKey("s3cr3t");
         apiKey.setType(APIKeyType.HEADER);
         apiKey.setKeyName("X-Auth-Token");
         ToolCredentials credentials = new ToolCredentials();
         credentials.setUsername("admin");
+        credentials.setPassword("pa55");
         credentials.setApiKey(apiKey);
         IntegratedTool tool = IntegratedTool.builder()
                 .id("tool-1")
@@ -102,9 +108,9 @@ class ToolControllerTest {
                 .andExpect(jsonPath("$.tools[0].category").value("Monitoring"))
                 .andExpect(jsonPath("$.tools[0].platformCategory").value("Integrated"))
                 .andExpect(jsonPath("$.tools[0].enabled").value(true))
-                .andExpect(jsonPath("$.tools[0].credentials.username").value("admin"))
-                .andExpect(jsonPath("$.tools[0].credentials.apiKey.type").value("HEADER"))
-                .andExpect(jsonPath("$.tools[0].credentials.apiKey.keyName").value("X-Auth-Token"))
+                .andExpect(jsonPath("$.tools[0].credentials").doesNotExist())
+                .andExpect(content().string(not(containsString("pa55"))))
+                .andExpect(content().string(not(containsString("s3cr3t"))))
                 .andExpect(jsonPath("$.tools[0].layer").value("Application"))
                 .andExpect(jsonPath("$.tools[0].layerOrder").value(3))
                 .andExpect(jsonPath("$.tools[0].healthCheckInterval").value(30))

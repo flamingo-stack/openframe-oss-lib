@@ -1,0 +1,12 @@
+flowchart LR
+    Input["Program Row And Kind"] --> Resolve["Resolve ProgramInstant"]
+    Resolve --> Dispatch{{"Program kind"}}
+    Dispatch -->|"podcast"| Podcast["Duration if aired and positive"]
+    Dispatch -->|"event"| Event["Location and audience"]
+    Dispatch -->|"webinar"| Webinar["Webinar timing metadata"]
+    Dispatch -->|"other"| None["No type metadata"]
+    Podcast --> Join["Format date and join non-empty parts"]
+    Event --> Join
+    Webinar --> Join
+    None --> Join
+    Join --> Line["Return meta line"]

@@ -18,6 +18,7 @@ enum NotificationSettingGroup {
     APPROVAL_TICKET
     APPROVAL_MINGO
     INSIGHTS
+    EMAIL_TO_TICKET
 }
 
 type NotificationTypeSetting {

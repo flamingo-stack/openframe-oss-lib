@@ -13,6 +13,7 @@
  */
 
 import type { ChatApprovalStatus } from '../components/chat/types/chat.types';
+import type { OpenFrameMessageAttachment } from './attachment-profiles';
 import {
   APPROVAL_CANCELLED,
   parseCitations,
@@ -30,6 +31,7 @@ import {
   type ChatTicketEscalatedPart,
   type ChatTicketEventPart,
   type ChatToolMetadata,
+  type OpenFrameTicketFilesReceipt,
 } from './chat-message';
 import type { ChatProgressStage } from './progress';
 import { CHAT_PROGRESS_STAGES } from './progress';
@@ -61,6 +63,10 @@ export interface ChatParticipantChunk {
     displayName?: string;
     userId?: string;
     contextItems?: Array<{ type: string; id: string; label: string }>;
+    /** The files the message carries (OpenFrame chat attachments), drawn under its bubble. */
+    attachments?: OpenFrameMessageAttachment[];
+    /** A system notice that is a ticket receipt (`TICKET_FILES_ADDED`): its row draws as the receipt chip. */
+    ticketFiles?: OpenFrameTicketFilesReceipt;
   };
 }
 
@@ -177,6 +183,12 @@ export type UiChunk =
  */
 export interface ChatStreamEntry {
   seq?: number;
+  /**
+   * When the stream's server stored the event (epoch ms), from the transport's envelope (JetStream's publish time).
+   * The server's clock, like a persisted row's `createdAt`: a replay of a stored row was published as that row was
+   * written, a fresh event later. Absent on a transport that does not say.
+   */
+  at?: number;
   chunks: UiChunk[];
 }
 

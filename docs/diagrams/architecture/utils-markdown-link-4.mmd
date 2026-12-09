@@ -1,0 +1,12 @@
+flowchart LR
+    Source["Editor Text"] --> Selection["User Selection"]
+    Selection --> Detect["findMarkdownLinkAt"]
+    Detect --> Match["MarkdownLinkMatch"]
+    Match --> Edit["Edit Link Fields"]
+    Edit --> Normalize["authoredRelTokens"]
+    Normalize --> Format["formatMarkdownLink"]
+    Format --> Escaped["Escaped Replacement"]
+    Escaped --> Source
+    Source --> Render["Renderer Reads Link"]
+    Render --> RenderRel["renderedLinkRel"]
+    RenderRel --> Anchor["Final rel Policy"]

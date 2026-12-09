@@ -94,14 +94,28 @@ declare module '@tanstack/react-table' {
      * If present, the column filters: the header cell survives on tablet and,
      * when there is something to choose from, renders the funnel + dropdown.
      *
-     * An EMPTY `options` list draws no funnel at all — a control that cannot be
-     * opened is worse than no control, and every table in the design shows the
-     * bare label there. Set `pending` for the other empty case, "the options are
+     * With nothing to choose from — `options` and every group of `sections`
+     * empty — no funnel is drawn at all: a control that cannot be opened is
+     * worse than no control, and every table in the design shows the bare
+     * label there. An empty `options` beside a group that has some leaves only
+     * its own group out. Set `pending` for the other empty case, "the options are
      * still loading": that one keeps the funnel, so it does not appear out of
      * nowhere the moment the query answers.
      */
     filter?: {
       options: DataTableFilterOption[];
+      /**
+       * The key the filter is stored under in the table's column filters, when it is not the column's own id: a column
+       * that carries another column's filter (the devices DEVICE column's `status` filter, once STATUS is gone). The
+       * host's `columnFilters` then see only this key, from a value and from a functional updater alike, and the
+       * column's own id is never written. Default: the column's id.
+       */
+      id?: string;
+      /**
+       * The dropdown's title and the funnel's accessible name ("Filter by Status"), when they are not the header's
+       * label: what the filter picks rather than what the column shows. Default: the header's label.
+       */
+      title?: string;
       /**
        * More groups in the same dropdown, under their own titles (the devices STATUS funnel's "Connectivity").
        * They share the column's filter value: a picked option of a section is stored as `<section id>:<value>`
@@ -111,6 +125,27 @@ declare module '@tanstack/react-table' {
       placement?: 'bottom-start' | 'bottom-end' | 'bottom';
       /** Options are in flight — draw the funnel, inert, instead of hiding it. */
       pending?: boolean;
+      /**
+       * The options are read when the dropdown opens, not with the table: the funnel is drawn and opens even while
+       * `options` and every section are empty (`pending` is then not needed). The host reads them from `onOpenChange`
+       * and sets `loading` meanwhile; with none to offer, the open dropdown says "No options". A filter sheet built
+       * from the columns (`FilterModal`) takes the same three fields on its groups and asks every such group at once.
+       */
+      loadOnOpen?: boolean;
+      /** With `loadOnOpen`: the options are in flight. The open dropdown draws loading rows in their place. */
+      loading?: boolean;
+      /**
+       * The column's filter dropdown opened (`true`) or closed (`false`), in the grid header and the card header
+       * alike: once per change, whatever closed it, and before the opened dropdown is painted, so a `loading` set from
+       * it is the dropdown's first frame.
+       */
+      onOpenChange?: (open: boolean) => void;
+      /**
+       * A search field above the column's own options, with this placeholder. An option shows while every word of the
+       * query begins a word of its label, case ignored ("edi" and "tic ed" find "Ticket edited", "dited" does not); a
+       * ticked option always shows. The query is dropped when the dropdown closes.
+       */
+      search?: { placeholder: string };
     };
     /**
      * The column sorts and filters by date. GRID layout only: the header draws its label and a calendar, and opens
@@ -151,10 +186,22 @@ declare module '@tanstack/react-table' {
      */
     gridCell?: (context: CellContext<TData, TValue>) => ReactNode;
     /**
+     * The column's grid cells have a second line (`DataTable.Cell`'s `secondary`): its loading rows draw a second,
+     * shorter bar under the first, so the column is the same shape loading and loaded.
+     */
+    gridSecondLine?: boolean;
+    /**
      * What a non-data column is in the grid layout: the selection column (always first, pinned left) or a row-action
      * column (always last, pinned right). Set by `selectionColumn()` / `actionColumn()`, not by hand.
      */
     gridKind?: 'select' | 'action';
+    /**
+     * GRID layout: the column starts hidden. Until the viewer changes the table's layout it is not drawn, and the
+     * settings menu lists it unticked, to be shown from there; the viewer's choice is then kept with the layout. The
+     * menu's "Reset to default" (`settings.resetToDefault`) hides it again. A column with `enableHiding: false` ignores
+     * it. Cards ignore it.
+     */
+    defaultHidden?: boolean;
     /**
      * The column's name where columns are listed by name (the grid table's settings menu), in sentence case:
      * "Device", "Last login". Without it the list shows the header text, or the column id when the header is a node.

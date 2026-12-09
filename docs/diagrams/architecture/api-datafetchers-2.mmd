@@ -1,0 +1,21 @@
+sequenceDiagram
+    participant Client as "GraphQL Client"
+    participant Fetcher as "Datafetcher"
+    participant Codec as "Relay ID Codec"
+    participant Service as "Domain Service"
+    participant Loader as "DataLoader"
+    participant Store as "Data Store"
+
+    Client->>Fetcher: Query or mutation with inputs
+    Fetcher->>Fetcher: Validate arguments and build criteria
+    Fetcher->>Codec: Decode typed global IDs
+    Codec-->>Fetcher: Raw persistence IDs
+    Fetcher->>Service: Invoke application operation
+    Service->>Store: Read or write domain data
+    Store-->>Service: Domain result
+    Service-->>Fetcher: Domain result
+    Fetcher->>Loader: Resolve selected nested fields
+    Loader->>Store: Batch related keys
+    Store-->>Loader: Related objects
+    Loader-->>Fetcher: Related objects
+    Fetcher-->>Client: GraphQL result and connection metadata

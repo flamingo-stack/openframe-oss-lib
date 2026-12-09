@@ -1,0 +1,10 @@
+sequenceDiagram
+    participant Member as "Potential Member"
+    participant Client as "Frontend Client"
+    participant Service as "Access Code Service"
+    Member->>Client: Enter email and access code
+    Client->>Service: Submit AccessCodeValidation
+    Service-->>Client: Return AccessCodeValidationResponse
+    Client->>Service: Request code consumption
+    Service-->>Client: Return AccessCodeConsumptionResponse
+    Service->>Service: Update code and membership state

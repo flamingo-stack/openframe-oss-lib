@@ -165,7 +165,9 @@ describe('TrustCenterPage', () => {
         <TrustCenterPage shell={false} />
       </LoadingScope>,
     );
-    expect(screen.getByRole('heading', { level: 1, hidden: true, name: TRUST_CENTER_TITLE })).toBeInTheDocument();
+    // The given title is drawn, in the title's box but no heading: the loaded page beside it holds the page's one h1.
+    expect(screen.getByText(TRUST_CENTER_TITLE)).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 1, hidden: true })).toBeNull();
   });
 
   it('is ONE page: every section is an anchored h2, in reading order — AI & data use after Subprocessors, Contact before FAQ', () => {

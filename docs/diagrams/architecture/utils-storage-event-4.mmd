@@ -1,0 +1,7 @@
+flowchart TD
+    Contract["LocalStorageUpdateDetail"] --> Decoder["readLocalStorageUpdateDetail"]
+    Decoder --> OnboardingState["useOnboardingState"]
+    Decoder --> LocalStorage["useLocalStorage"]
+    SaveState["saveOnboardingState"] --> Contract
+    SaveState --> EventName["localStorageUpdate"]
+    EventName --> Decoder

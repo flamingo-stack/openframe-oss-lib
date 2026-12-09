@@ -1,0 +1,11 @@
+flowchart TD
+    Start["Render MSPDisplay"] --> Proxy["Resolve proxied logo URL"]
+    Proxy --> Scope{{"Loading scope active?"}}
+    Scope -->|"Yes"| MspSkeleton["Render avatar and name skeleton"]
+    Scope -->|"No"| MspContent["Render avatar and MSP name"]
+    MspContent --> Source{{"Usable logo source?"}}
+    Source -->|"Yes"| Logo["Use proxied logo"]
+    Source -->|"No"| Fallback["Use name fallback"]
+    MspSkeleton --> Finish["Return identity row"]
+    Logo --> Finish
+    Fallback --> Finish

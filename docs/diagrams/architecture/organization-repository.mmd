@@ -1,0 +1,10 @@
+flowchart LR
+    Caller["Service or API caller"] --> Contract["CustomOrganizationRepository"]
+    Contract --> Impl["CustomOrganizationRepositoryImpl"]
+    Impl --> Query["MongoDB Query"]
+    Query --> Mongo["Organization documents"]
+    Aggregate["Organization aggregate"] --> Spec["OrganizationAggregateSpec"]
+    Spec --> Event["OrganizationEvent"]
+    Spec --> Projection["OrganizationOnTicketsProjection"]
+    Projection --> TicketView["TicketOrganizationView"]
+    TicketView --> TicketDocs["Ticket documents"]

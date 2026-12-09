@@ -1,0 +1,6 @@
+flowchart LR
+    Markdown["Markdown node"] --> HTML["Rendered HAST element"]
+    HTML --> Decision{{"Prose content?"}}
+    Decision -->|"pre or img"| Remove["Remove subtree"]
+    Decision -->|"other element"| Keep["Keep text-bearing structure"]
+    Keep --> Extract["Extract readable text"]

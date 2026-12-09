@@ -9,6 +9,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DialogItem, HistoricalMessage, SlashCommandSummary } from '../../types';
 import type { DialogTokenUsage, FetchDialogsParams } from '../../types/unified-chat-state.types';
+import { createChatThreadStore } from '../chat-thread-store';
 import type {
   ChatDialogRecord,
   ChatHistoryBackend,
@@ -205,6 +206,108 @@ describe('useChatEngine: what a host asked for by hand', () => {
     await waitFor(() => expect(fetchDialogMessages).toHaveBeenCalledTimes(1));
     act(() => result.current.reloadHistory?.());
     await waitFor(() => expect(fetchDialogMessages).toHaveBeenCalledTimes(2));
+  });
+
+  describe('reloadHistory over older pages the thread loaded', () => {
+    const row = (id: string, minute: number): HistoricalMessage => ({
+      id,
+      createdAt: `2026-11-04T10:${String(minute).padStart(2, '0')}:00Z`,
+      owner: { type: minute % 2 === 1 ? 'CLIENT' : 'ASSISTANT' },
+      parts: [{ type: 'TEXT', text: id }],
+    });
+    const page = (minutes: number[], nextCursor: string | null): FetchDialogMessagesResult => ({
+      messages: minutes.map(minute => row(`m${minute}`, minute)),
+      nextCursor,
+    });
+    const ids = (result: { current: { messages: { id: string }[] } }) => result.current.messages.map(m => m.id);
+
+    /** The first page answers from `firstPages` in turn, an older page with m1 and m2, the last there is. */
+    function setupPages(...firstPages: Array<FetchDialogMessagesResult | Promise<FetchDialogMessagesResult>>) {
+      const fetchDialogMessages = vi.fn(({ cursor }: { cursor?: string }) =>
+        cursor ? Promise.resolve(page([1, 2], null)) : Promise.resolve(firstPages.shift() ?? page([], null)),
+      );
+      return setup({ dialogId: 'd1', history: { fetchDialogMessages } });
+    }
+
+    it('keeps them above the page, and the cursor past them', async () => {
+      const { result } = setupPages(page([3, 4, 5], 'c1'), page([4, 5, 6], 'c2'));
+      await waitFor(() => expect(ids(result)).toEqual(['m3', 'm4', 'm5']));
+      await act(async () => {
+        await result.current.loadMoreMessages();
+      });
+      expect(ids(result)).toEqual(['m1', 'm2', 'm3', 'm4', 'm5']);
+
+      act(() => result.current.reloadHistory?.());
+      await waitFor(() => expect(ids(result)).toEqual(['m1', 'm2', 'm3', 'm4', 'm5', 'm6']));
+      expect(result.current.hasMoreMessages).toBe(false);
+    });
+
+    it('an older page read while the first page is read again does not cancel it', async () => {
+      let answer: (page: FetchDialogMessagesResult) => void = () => {};
+      const reread = new Promise<FetchDialogMessagesResult>(resolve => {
+        answer = resolve;
+      });
+      const { result } = setupPages(page([3, 4, 5], 'c1'), reread);
+      await waitFor(() => expect(ids(result)).toEqual(['m3', 'm4', 'm5']));
+
+      act(() => result.current.reloadHistory?.());
+      await act(async () => {
+        await result.current.loadMoreMessages();
+      });
+      expect(ids(result)).toEqual(['m1', 'm2', 'm3', 'm4', 'm5']);
+      await act(async () => {
+        answer(page([4, 5, 6], 'c2'));
+        await reread;
+      });
+      await waitFor(() => expect(ids(result)).toEqual(['m1', 'm2', 'm3', 'm4', 'm5', 'm6']));
+    });
+
+    it('drops an older page read from the cursor a reload replaced', async () => {
+      let answerReread: (page: FetchDialogMessagesResult) => void = () => {};
+      let answerOlder: (page: FetchDialogMessagesResult) => void = () => {};
+      const reread = new Promise<FetchDialogMessagesResult>(resolve => {
+        answerReread = resolve;
+      });
+      const older = new Promise<FetchDialogMessagesResult>(resolve => {
+        answerOlder = resolve;
+      });
+      const firstPages = [Promise.resolve(page([3, 4, 5], 'c1')), reread];
+      const fetchDialogMessages = vi.fn(({ cursor }: { cursor?: string }) =>
+        cursor ? older : (firstPages.shift() ?? Promise.resolve(page([], null))),
+      );
+      const { result } = setup({ dialogId: 'd1', history: { fetchDialogMessages } });
+      await waitFor(() => expect(ids(result)).toEqual(['m3', 'm4', 'm5']));
+
+      act(() => result.current.reloadHistory?.());
+      let loadingOlder = Promise.resolve();
+      act(() => {
+        loadingOlder = result.current.loadMoreMessages();
+      });
+      await act(async () => {
+        answerReread(page([7, 8, 9], 'c3'));
+        await reread;
+      });
+      await waitFor(() => expect(ids(result)).toEqual(['m7', 'm8', 'm9']));
+      await act(async () => {
+        answerOlder(page([1, 2], null));
+        await loadingOlder;
+      });
+
+      expect(ids(result)).toEqual(['m7', 'm8', 'm9']);
+      expect(result.current.hasMoreMessages).toBe(true);
+    });
+
+    it("replaces the thread, cursor and all, when it does not show the page's first rows", async () => {
+      const { result } = setupPages(page([3, 4, 5], 'c1'), page([7, 8, 9], 'c3'));
+      await waitFor(() => expect(ids(result)).toEqual(['m3', 'm4', 'm5']));
+      await act(async () => {
+        await result.current.loadMoreMessages();
+      });
+
+      act(() => result.current.reloadHistory?.());
+      await waitFor(() => expect(ids(result)).toEqual(['m7', 'm8', 'm9']));
+      expect(result.current.hasMoreMessages).toBe(true);
+    });
   });
 
   it("the viewer's own direct message closes the turn its send opened", async () => {
@@ -579,5 +682,47 @@ describe('useChatEngine: a reload while a reply streams', () => {
     expect(after[0].role).toBe('assistant');
     expect(JSON.stringify(after[0].parts)).toContain('Backups matter');
     expect(result.current.messages.filter(m => m.role === 'user').map(m => m.id)).toEqual(['u2']);
+  });
+});
+
+describe('useChatEngine: a send before the tail subscribed after a stopped prompt (CU-17tkuw691j4)', () => {
+  it("draws the repeat once: the stopped turn's replayed end does not spend the send's echo", async () => {
+    const history: HistoricalMessage[] = [
+      {
+        id: 'u1',
+        createdAt: '2026-11-04T10:00:00Z',
+        owner: { type: 'ADMIN' },
+        lastChunkStreamSeq: 8,
+        parts: [{ type: 'TEXT', text: 'Stopped' }],
+      },
+    ];
+    // Mingo's own store: the operator IS the admin, so its echo is consumable.
+    const store = createChatThreadStore<string>({ options: () => ({ ownEchoIncludesAdmin: true }) });
+    const { result, tail } = setup({
+      dialogId: 'd1',
+      store,
+      history: { fetchDialogMessages: () => Promise.resolve({ messages: history, nextCursor: null }) },
+    });
+    await waitFor(() => expect(tail.current?.fromSeq).toBe(8));
+    // The send goes out before the tail has delivered anything: its echo lands in the backlog, after the stopped turn.
+    await act(async () => {
+      await result.current.sendMessage('Stopped');
+    });
+    act(() => {
+      tail.current?.onEvent({ type: 'MESSAGE_START', streamSeq: 9 }, 'message');
+      tail.current?.onEvent({ type: 'MESSAGE_END', streamSeq: 10 }, 'message');
+      tail.current?.onEvent({ type: 'MESSAGE_REQUEST', text: 'Stopped', ownerType: 'ADMIN', streamSeq: 11 }, 'message');
+      tail.current?.onReplayComplete?.();
+      tail.current?.onEvent({ type: 'MESSAGE_START', streamSeq: 12 }, 'message');
+      tail.current?.onEvent({ type: 'TEXT', text: 'Red pencil', streamSeq: 13 }, 'message');
+      tail.current?.onEvent({ type: 'MESSAGE_END', streamSeq: 14 }, 'message');
+    });
+    await waitFor(() => expect(result.current.streamingPhase).toBe('idle'));
+    const { messages } = result.current;
+    expect(messages.filter(m => m.role === 'user')).toHaveLength(2);
+    const last = messages[messages.length - 1];
+    expect(last.role).toBe('assistant');
+    expect(JSON.stringify(last.parts)).toContain('Red pencil');
+    expect(messages[messages.length - 2].role).toBe('user');
   });
 });

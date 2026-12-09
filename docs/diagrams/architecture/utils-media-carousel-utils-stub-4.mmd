@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Producer as Media Producer
+    participant Contract as MediaItem Contract
+    participant Consumer as Carousel Consumer
+    Producer->>Contract: Provide typed item
+    Consumer->>Contract: Request media type
+    Contract-->>Consumer: Return declared type
+    Consumer->>Contract: Request media source
+    Contract-->>Consumer: Return source
+    Consumer->>Contract: Request optional poster
+    Contract-->>Consumer: Return poster or undefined
+    Consumer->>Consumer: Select rendering behavior

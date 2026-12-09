@@ -1,0 +1,17 @@
+flowchart LR
+    App["OpenFrame Service"] --> Loaders["Application NodeLoader implementations"]
+    Loaders --> Registry["NodeLoaderRegistry"]
+    Relay["RelayAutoConfiguration"] --> Codec["RelayIdCodec"]
+    Relay --> Policy["RelayIdEncodingPolicy"]
+    Policy --> Wiring["RelayNodeIdWiring"]
+    Codec --> Finder["RelayNodeFinder"]
+    Registry --> Finder
+    Registry --> EntityFinder["NodeEntityFinder"]
+    Finder --> Detector["EntityStubDetector"]
+    EntityFinder --> Authz["EntityCallerAuthorizer"]
+    Authz --> Federation["NodeFederationResolver"]
+    TypeResolver["NodeTypeResolver"] --> InterfaceWiring["NodeInterfaceWiring"]
+    Registry --> TypeResolver
+    Wiring --> GraphQL["DGS GraphQL schema"]
+    InterfaceWiring --> GraphQL
+    Federation --> GraphQL

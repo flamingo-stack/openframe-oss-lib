@@ -1,6 +1,7 @@
 package com.openframe.audit;
 
 import com.openframe.core.dto.HasUserErrors;
+import com.openframe.core.exception.AuthFlowException;
 import com.openframe.core.exception.BaseException;
 import com.openframe.data.document.audit.AuditOutcome;
 import com.openframe.graphql.relay.InvalidRelayIdException;
@@ -16,12 +17,18 @@ import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
 import org.springframework.stereotype.Component;
 import org.springframework.util.ClassUtils;
+import org.springframework.util.StringUtils;
 import org.springframework.web.ErrorResponse;
+import org.springframework.web.client.RestClientResponseException;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import static com.openframe.data.document.audit.AuditOutcome.FAILURE;
 import static com.openframe.data.document.audit.AuditOutcome.REFUSED;
@@ -31,11 +38,15 @@ import static com.openframe.data.document.audit.AuditOutcome.SUCCESS;
 @RequiredArgsConstructor
 public class AuditOutcomeResolver {
 
+    public static final String UNEXPECTED_FAILURE_REASON = "Something went wrong";
     private static final Set<String> OAUTH_SERVER_FAULTS = Set.of(OAuth2ErrorCodes.SERVER_ERROR,
             OAuth2ErrorCodes.TEMPORARILY_UNAVAILABLE, "invalid_token_response", "invalid_user_info_response");
+    private static final String MESSAGE_FIELD = "message";
+    private static final String DETAIL_FIELD = "detail";
 
     private final List<AuditFailureStatus> failureStatuses;
     private final ExceptionHandlerStatuses exceptionHandlerStatuses;
+    private final ObjectMapper objectMapper;
 
     public ActionOutcome ofResult(Object result) {
         if (result instanceof HasUserErrors payload) {
@@ -56,18 +67,36 @@ public class AuditOutcomeResolver {
         HttpStatusCode status = statusOf(handled);
         AuditOutcome outcome = AuditOutcome.ofStatus(status == null ? null : status.value());
         String type = ClassUtils.getShortName(handled.getClass());
-        String reason = outcome == FAILURE ? type : Objects.requireNonNullElse(refusalReasonOf(handled), type);
+        String reason = outcome == FAILURE
+                ? UNEXPECTED_FAILURE_REASON
+                : Objects.requireNonNullElse(refusalReasonOf(handled), type);
         return new ActionOutcome(outcome, reason);
     }
 
-    private static String refusalReasonOf(Throwable failure) {
+    private String refusalReasonOf(Throwable failure) {
         return switch (failure) {
             case DataAccessException _ -> null;
+            case HasAuditReason e -> e.auditReason();
+            case AuthFlowException e -> e.getCode().name();
             case ErrorResponse e -> e.getBody().getDetail();
+            case RestClientResponseException e -> messageOfBody(e);
             case OAuth2AuthenticationException e ->
                     Objects.requireNonNullElse(e.getMessage(), e.getError().getErrorCode());
             default -> failure.getMessage();
         };
+    }
+
+    private String messageOfBody(RestClientResponseException response) {
+        try {
+            JsonNode body = objectMapper.readTree(response.getResponseBodyAsString());
+            return Stream.of(MESSAGE_FIELD, DETAIL_FIELD)
+                    .map(field -> body.path(field).asString())
+                    .filter(StringUtils::hasText)
+                    .findFirst()
+                    .orElseGet(response::getMessage);
+        } catch (JacksonException unreadable) {
+            return response.getMessage();
+        }
     }
 
     private HttpStatusCode statusOf(Throwable failure) {

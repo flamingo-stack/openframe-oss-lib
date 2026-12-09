@@ -1,0 +1,10 @@
+flowchart LR
+    ListView["Searchable or filterable list"] --> Props["ListEmptyState props"]
+    Props --> Decision{{"isFiltered?"}}
+    Decision -->|"yes"| FilteredConfig["Search EmptyState configuration"]
+    Decision -->|"no"| EmptyConfig["Generic EmptyState configuration"]
+    FilteredConfig --> EmptyState["Shared EmptyState component"]
+    EmptyConfig --> EmptyState
+    EmptyState --> UserAction["User action"]
+    UserAction --> Clear["onClearFilters"]
+    UserAction --> EmptyAction["onCtaClick or ctaHref"]

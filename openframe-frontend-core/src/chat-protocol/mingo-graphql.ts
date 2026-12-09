@@ -6,24 +6,81 @@
  * It selects `Message.parts`, every field the decoder reads, and nothing for a backend older than that schema: a
  * GraphQL error is an error.
  *
- * Four nullable fields are ALIASED. GraphQL's SameResponseShape rule compares response keys across the whole selection,
+ * Five fields are ALIASED. GraphQL's SameResponseShape rule compares response keys across the whole selection,
  * non-overlapping types included, so `text` (`String!` on `TextData`) cannot share its key with the nullable
  * `EscalationOfferData.text`, `TicketEscalatedData.text` or `AskData.text`, nor `reason` with the enum
- * `TicketEscalatedData.reason`. `historicalMessageOfNode` puts each back under the name the decoder reads.
+ * `TicketEscalatedData.reason`, nor `TicketEscalatedData.ticketId` (`String`) with `TicketFilesAddedData.ticketId`
+ * (`ID!`). `historicalMessageOfNode` puts each back under the name the decoder reads.
  */
 
 import type { HistoricalMessage } from '../components/chat/types/message.types';
+import {
+  isOpenFrameAttachmentErrorCode,
+  type OpenFrameAttachmentErrorCode,
+  type OpenFrameMessageAttachment,
+} from './attachment-profiles';
+import { MINGO_MESSAGE_ATTACHMENTS_SELECTION } from './openframe-message-attachments';
 
 /** Response key → the field it is selected for, per persisted part type. */
 const ALIASED_FIELDS: Record<string, { alias: string; field: string }> = {
   ESCALATION_OFFER: { alias: 'offerText', field: 'text' },
   TICKET_ESCALATED: { alias: 'escalatedText', field: 'text' },
+  TICKET_FILES_ADDED: { alias: 'filesTicketId', field: 'ticketId' },
   TICKET_EVENT: { alias: 'ticketEventReason', field: 'reason' },
   ASK: { alias: 'askIntro', field: 'text' },
 };
 
-/** One page of a dialog's messages, newest first. */
-export const MINGO_MESSAGES_QUERY = `
+/**
+ * An email's sender and envelope (email-to-ticket). Only a backend with email-to-ticket on has the types, and a document
+ * that names a type its schema lacks is refused whole, so they are asked for only on request.
+ */
+const EMAIL_OWNER_SELECTION = `
+            ... on EmailOwner {
+              address
+              name
+            }`;
+const EMAIL_PART_SELECTION = `
+            ... on EmailData {
+              direction
+              from {
+                address
+                name
+              }
+              to {
+                address
+                name
+              }
+              cc {
+                address
+                name
+              }
+              subject
+              quotedText
+              deliveryState
+              deliveryFailureReason
+              automatic
+            }`;
+
+/** The files a chat's ticket took (`TICKET_FILES_ADDED`): a type only a backend with chat attachments has. */
+const TICKET_FILES_PART_SELECTION = `
+            ... on TicketFilesAddedData {
+              ${ALIASED_FIELDS.TICKET_FILES_ADDED.alias}: ticketId
+              ticketNumber
+              attachedFileCount
+            }`;
+
+export interface MingoMessagesQueryOptions {
+  /** Email messages draw as emails: their sender and envelope. Only for a backend with email-to-ticket on. */
+  email?: boolean;
+  /**
+   * Each message's files (`Message.attachments`) and the files a ticket took from the chat (`TicketFilesAddedData`).
+   * Only for a backend with chat attachments.
+   */
+  attachments?: boolean;
+}
+
+/** The document, with the optional selections in their places (empty strings without them). */
+const messagesQuery = (emailOwner: string, emailPart: string, attachments: string, ticketFilesPart: string) => `
   query GetDialogMessages($dialogId: ID!, $chatType: ChatType, $cursor: String, $limit: Int, $sortField: String, $sortDirection: SortDirection) {
     messages(
       dialogId: $dialogId
@@ -40,7 +97,7 @@ export const MINGO_MESSAGES_QUERY = `
           chatType
           dialogMode
           createdAt
-          lastChunkStreamSeq
+          lastChunkStreamSeq${attachments}
           owner {
             type
             ... on AdminOwner {
@@ -59,7 +116,7 @@ export const MINGO_MESSAGES_QUERY = `
               modelName
               providerName
               contextWindow
-            }
+            }${emailOwner}
           }
           parts {
             type
@@ -188,7 +245,7 @@ export const MINGO_MESSAGES_QUERY = `
             ... on ErrorData {
               error
               details
-            }
+            }${emailPart}${ticketFilesPart}
           }
         }
       }
@@ -201,6 +258,19 @@ export const MINGO_MESSAGES_QUERY = `
     }
   }
 `;
+
+/** One page of a dialog's messages, newest first. */
+export function mingoMessagesQuery({ email = false, attachments = false }: MingoMessagesQueryOptions = {}): string {
+  return messagesQuery(
+    email ? EMAIL_OWNER_SELECTION : '',
+    email ? EMAIL_PART_SELECTION : '',
+    attachments ? MINGO_MESSAGE_ATTACHMENTS_SELECTION : '',
+    attachments ? TICKET_FILES_PART_SELECTION : '',
+  );
+}
+
+/** One page of a dialog's messages, newest first: what every chat without email reads. */
+export const MINGO_MESSAGES_QUERY = mingoMessagesQuery();
 
 /** The chat a message belongs to: an end user's (the Fae client, a ticket's client side) or the operator's Mingo. */
 export type MingoChatType = 'CLIENT_CHAT' | 'ADMIN_AI_CHAT';
@@ -332,12 +402,19 @@ export function mingoDialogsQuery({
 `;
 }
 
+export interface MingoDialogQueryOptions {
+  /** The files the dialog holds (`attachmentCount`). Only for a backend with chat attachments. */
+  attachments?: boolean;
+}
+
 /**
  * The open dialog's own record: what the list may not hold (an archived dialog, one reached by link). Its
  * `unreadMessageCount` is the viewer's unread replies as of this read: a host that shows them reads the record again
- * when a reply ended out of sight.
+ * when a reply ended out of sight. `attachmentCount`, on request: the files sent in the whole dialog, however little of
+ * its history is loaded.
  */
-export const MINGO_DIALOG_QUERY = `
+export function mingoDialogQuery({ attachments = false }: MingoDialogQueryOptions = {}): string {
+  return `
   query GetDialog($id: ID!) {
     dialog(id: $id) {
       id
@@ -345,7 +422,7 @@ export const MINGO_DIALOG_QUERY = `
       title
       status
       streamState
-      unreadMessageCount${DIALOG_OWNER_SELECTION}
+      unreadMessageCount${attachments ? '\n      attachmentCount' : ''}${DIALOG_OWNER_SELECTION}
       createdAt
       statusUpdatedAt
       lastActivityAt
@@ -367,6 +444,10 @@ export const MINGO_DIALOG_QUERY = `
     }
   }
 `;
+}
+
+/** The open dialog's record, as every chat without chat attachments reads it. */
+export const MINGO_DIALOG_QUERY = mingoDialogQuery();
 
 /**
  * The open dialog's token usage split (the cache read and written, the input read fresh) and its compaction ratio. Its
@@ -407,6 +488,20 @@ export const MINGO_SEND_MESSAGE_MUTATION = `
   mutation SendMessage($input: SendMessageInput!) {
     sendMessage(input: $input) {
       userErrors { field message code }
+    }
+  }
+`;
+
+/**
+ * `sendMessage` for a message with files: a refusal names the file it is about (`userErrors.attachmentId`). A backend
+ * without the field refuses the whole mutation, so a message without files keeps {@link MINGO_SEND_MESSAGE_MUTATION}.
+ * How many of the files a client chat's ticket took is the thread's own row (`TICKET_FILES_ADDED`), live and in the
+ * history, not this answer.
+ */
+export const MINGO_SEND_MESSAGE_WITH_FILES_MUTATION = `
+  mutation SendMessageWithFiles($input: SendMessageInput!) {
+    sendMessage(input: $input) {
+      userErrors { field message code attachmentId }
     }
   }
 `;
@@ -468,6 +563,11 @@ export interface MingoSendMessageInput {
   currentList?: object;
   /** The page open when the message was sent: its kind and the name the user sees. */
   currentPage?: object;
+  /**
+   * The ready chat files the message carries, by their server ids (at most 10). With files `content` may be empty.
+   * Only for a backend with chat attachments: leave it out otherwise, so a send without files is the same request.
+   */
+  attachmentIds?: string[];
 }
 
 export interface MingoStopDialogGenerationInput {
@@ -541,6 +641,8 @@ export interface MingoDialogNode {
    * else). Absent when the document did not select it.
    */
   unreadMessageCount?: number | null;
+  /** The files sent in the whole dialog. Absent when the document did not select it ({@link mingoDialogQuery}). */
+  attachmentCount?: number | null;
   createdAt: string;
   statusUpdatedAt?: string | null;
   lastActivityAt?: string | null;
@@ -573,13 +675,92 @@ export interface MingoDialogsConnection {
   pageInfo: MingoMessagesConnection['pageInfo'];
 }
 
-/** A mutation's own refusals. */
-export interface MingoUserErrors {
-  userErrors?: Array<{ field?: string[] | null; message: string; code?: string | null }> | null;
+/** One refusal of a mutation. `attachmentId`: the chat file it is about, where the mutation selects it. */
+export interface MingoUserErrorEntry {
+  field?: string[] | null;
+  message: string;
+  code?: string | null;
+  attachmentId?: string | null;
 }
 
-/** A mutation that refused says why: its first user error's message. */
+/** A mutation's own refusals. */
+export interface MingoUserErrors {
+  userErrors?: MingoUserErrorEntry[] | null;
+}
+
+/** A mutation's user errors: at least one, the first the one a refusal is read by. */
+export type MingoUserErrorList = readonly [MingoUserErrorEntry, ...MingoUserErrorEntry[]];
+
+/**
+ * A mutation's refusal, thrown with its first user error's message, plus that error's machine-readable code and file
+ * when the server gave them. `errors`: every user error (a send can refuse several files at once).
+ */
+export class MingoUserError extends Error {
+  readonly code?: string;
+  readonly attachmentId?: string;
+  readonly errors: MingoUserErrorList;
+
+  constructor(errors: MingoUserErrorList) {
+    super(errors[0].message);
+    const [{ code, attachmentId }] = errors;
+    this.name = 'MingoUserError';
+    if (code) this.code = code;
+    if (attachmentId) this.attachmentId = attachmentId;
+    this.errors = errors;
+  }
+}
+
+/** A mutation that refused says why: its user errors, as a {@link MingoUserError}. */
 export function throwOnUserErrors(payload: MingoUserErrors | null | undefined): void {
-  const first = payload?.userErrors?.[0];
-  if (first) throw new Error(first.message);
+  const [first, ...rest] = payload?.userErrors ?? [];
+  if (first) throw new MingoUserError([first, ...rest]);
+}
+
+/**
+ * The codes of the checks `sendMessage` runs on a message's files before it stores the message. A refusal with another
+ * code can come after the message was stored (the answer that failed to start), so it does not say the message is gone.
+ */
+const SEND_ADMISSION_CODES: ReadonlySet<string> = new Set([
+  'CONTEXT_LIMIT',
+  'CHAT_LIMIT',
+  'MESSAGE_LIMIT',
+  'NOT_READY',
+  'NOT_FOUND',
+  'INVALID_ATTACHMENT',
+  'TYPE_NOT_ALLOWED',
+  'TOO_LARGE',
+  'UNREADABLE',
+  'TEXT_TOO_LONG',
+  'UPLOAD_FAILED',
+]);
+
+/**
+ * The server refused the message before storing it: every refusal is one of its checks of the message's files. The
+ * message does not exist, so a chat draws no row for it (`UseChatEngineConfig.sendRefused`).
+ */
+export function isOpenFrameSendRefusal(error: unknown): boolean {
+  return error instanceof MingoUserError && error.errors.every(({ code }) => !!code && SEND_ADMISSION_CODES.has(code));
+}
+
+/**
+ * The files of the failed send (`sent`, by server id) its refusals name (`userErrors.attachmentId`), each under the
+ * code its tile shows (a code the tile does not name, `INVALID_ATTACHMENT` and `NOT_READY` among them, reads as
+ * `UPLOAD_FAILED`), for the tray to put them back refused (`useOpenFrameAttachmentUploads().restore`). Left out: a
+ * refusal naming a file this send did not carry, which no tile could show, and `UPLOAD_FAILED`, the server's passing
+ * failure to read a file it holds, which comes back ready so the next send tries it again. Empty for any other failure;
+ * a host that finds it empty for a send refusal (`isOpenFrameSendRefusal`) says the server's reason under the tray.
+ */
+export function openFrameSendRefusalsOf(
+  error: unknown,
+  sent: readonly Pick<OpenFrameMessageAttachment, 'id'>[],
+): ReadonlyMap<string, OpenFrameAttachmentErrorCode> {
+  if (!(error instanceof MingoUserError)) return new Map();
+  const ids = new Set(sent.map(({ id }) => id));
+  return new Map(
+    error.errors.flatMap(({ attachmentId, code }) =>
+      attachmentId && ids.has(attachmentId) && code !== 'UPLOAD_FAILED'
+        ? [[attachmentId, isOpenFrameAttachmentErrorCode(code) ? code : 'UPLOAD_FAILED'] as const]
+        : [],
+    ),
+  );
 }

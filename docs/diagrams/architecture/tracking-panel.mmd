@@ -1,0 +1,7 @@
+flowchart LR
+    Host["Time Tracker Host"] -->|"TimeTrackerPanelProps"| Panel["Tracking Panel"]
+    Panel -->|"Start, pause, resume, cancel, submit"| Host
+    Panel -->|"Search and selection callbacks"| Host
+    Panel --> Clock["Tracker Clock Hook"]
+    Panel --> Controls["Autocomplete, Button, SplitButton, Textarea"]
+    Panel --> Visuals["Status Tag and Recent Entry Rows"]

@@ -1,11 +1,14 @@
 package com.openframe.gateway.security;
 
+import com.openframe.gateway.security.revocation.RevokedKeyRegistry;
+import com.openframe.gateway.security.revocation.RevokedKeyValidator;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.LoadingCache;
 import com.openframe.gateway.security.tenant.IssuerUrlProvider;
 import com.openframe.security.jwt.JwtConfig;
 import io.netty.channel.ChannelOption;
+import io.netty.channel.unix.Errors;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -13,17 +16,29 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.http.client.reactive.ReactorClientHttpConnector;
 import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.security.authentication.ReactiveAuthenticationManager;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.core.*;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusReactiveJwtDecoder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.security.oauth2.server.resource.authentication.JwtIssuerReactiveAuthenticationManagerResolver;
 import org.springframework.security.oauth2.server.resource.authentication.JwtReactiveAuthenticationManager;
 import org.springframework.security.oauth2.server.resource.authentication.ReactiveJwtAuthenticationConverter;
+import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 import reactor.netty.http.client.HttpClient;
+import reactor.netty.http.client.PrematureCloseException;
+import reactor.netty.resources.ConnectionProvider;
+import reactor.util.retry.Retry;
 
+import javax.net.ssl.SSLException;
+import java.net.ConnectException;
+import java.net.NoRouteToHostException;
+import java.net.SocketException;
+import java.net.UnknownHostException;
+import java.nio.channels.ClosedChannelException;
 import java.time.Duration;
 
 import static org.springframework.security.oauth2.core.OAuth2TokenValidatorResult.success;
@@ -64,11 +79,20 @@ public class JwtAuthConfig {
     @Value("${openframe.security.jwt.discovery.failure-ttl:30s}")
     private Duration discoveryFailureTtl;
 
+    /** How long a discovery/JWKS connection may sit idle in the pool; must stay well under the load balancer's keep-alive timeout. */
+    @Value("${openframe.security.jwt.discovery.max-idle-time:60s}")
+    private Duration discoveryMaxIdleTime;
+
+    /** How long a discovery/JWKS connection is reused at most, idle or not. */
+    @Value("${openframe.security.jwt.discovery.max-life-time:5m}")
+    private Duration discoveryMaxLifeTime;
+
     @Bean
     public LoadingCache<String, ReactiveAuthenticationManager> issuerManagersCache(
             ReactiveJwtAuthenticationConverter converter,
             JwtConfig jwtConfig,
-            IssuerUrlProvider issuerUrlProvider) {
+            IssuerUrlProvider issuerUrlProvider,
+            RevokedKeyRegistry revokedKeyRegistry) {
 
         WebClient discoveryClient = discoveryWebClient();
 
@@ -93,7 +117,8 @@ public class JwtAuthConfig {
 
                     var defaultValidator = JwtValidators.createDefault();
                     var strictIssuerValidator = createStrictIssuerValidator(issuerUrlProvider);
-                    dec.setJwtValidator(new DelegatingOAuth2TokenValidator<>(defaultValidator, strictIssuerValidator));
+                    dec.setJwtValidator(new DelegatingOAuth2TokenValidator<>(defaultValidator, strictIssuerValidator,
+                            new RevokedKeyValidator(revokedKeyRegistry)));
 
                     var jwtManager = new JwtReactiveAuthenticationManager(dec);
                     jwtManager.setJwtAuthenticationConverter(converter);
@@ -101,13 +126,64 @@ public class JwtAuthConfig {
                 });
     }
 
-    private WebClient discoveryWebClient() {
-        HttpClient httpClient = HttpClient.create()
+    /**
+     * The client for issuer discovery and JWKS fetches.
+     * <p>
+     * Issuer URLs are public, so these requests leave the cluster through the external load balancer,
+     * which closes a keep-alive connection after it has been idle for a while (610 s by default). The
+     * default reactor-netty pool keeps idle connections forever, so the next fetch on such a connection
+     * was reset by the peer after the request had been sent, and one reset locked the issuer out for
+     * {@link #discoveryFailureTtl}. Hence its own pool that drops connections well before the load
+     * balancer does, and one retry on a reset connection (discovery and JWKS are idempotent GETs).
+     */
+    WebClient discoveryWebClient() {
+        ConnectionProvider pool = ConnectionProvider.builder("jwt-discovery")
+                .maxIdleTime(discoveryMaxIdleTime)
+                .maxLifeTime(discoveryMaxLifeTime)
+                .evictInBackground(discoveryMaxIdleTime)
+                .build();
+        HttpClient httpClient = HttpClient.create(pool)
                 .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, (int) discoveryConnectTimeout.toMillis())
                 .responseTimeout(discoveryResponseTimeout);
         return WebClient.builder()
                 .clientConnector(new ReactorClientHttpConnector(httpClient))
+                .filter(retryOnceOnBrokenConnection())
                 .build();
+    }
+
+    /**
+     * Retries a request once when its connection broke under it: reset by the peer or closed before
+     * the response. A connect failure or a timeout is not retried, so a dead issuer still fails within
+     * the configured timeouts. When the retry breaks too, the original failure propagates unchanged, so
+     * the decoder maps it as before.
+     */
+    static ExchangeFilterFunction retryOnceOnBrokenConnection() {
+        return (request, next) -> Mono.defer(() -> next.exchange(request))
+                .retryWhen(Retry.max(1)
+                        .filter(JwtAuthConfig::isBrokenConnection)
+                        .doBeforeRetry(signal -> log.info("Retrying {} {} on a broken connection: {}",
+                                request.method(), request.url(), signal.failure().toString()))
+                        .onRetryExhaustedThrow((spec, signal) -> signal.failure()));
+    }
+
+    /**
+     * True when the failure chain shows an established connection that broke: reset by the peer
+     * (a native or JDK socket error), or closed before the response. A failure to get a usable
+     * connection at all (refused, no route, unknown host, TLS handshake) does not count, nor does any
+     * other I/O error: retrying those only delays marking the issuer unreachable.
+     */
+    static boolean isBrokenConnection(Throwable failure) {
+        for (Throwable t = failure; t != null; t = t.getCause()) {
+            if (t instanceof ConnectException || t instanceof NoRouteToHostException
+                    || t instanceof UnknownHostException || t instanceof SSLException) {
+                return false;
+            }
+            if (t instanceof PrematureCloseException || t instanceof ClosedChannelException
+                    || t instanceof Errors.NativeIoException || t instanceof SocketException) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private OAuth2TokenValidator<Jwt> createStrictIssuerValidator(IssuerUrlProvider issuerUrlProvider) {
@@ -126,7 +202,8 @@ public class JwtAuthConfig {
     public JwtIssuerReactiveAuthenticationManagerResolver jwtIssuerAuthenticationManagerResolver(
             LoadingCache<String, ReactiveAuthenticationManager> issuerManagersCache,
             JwtConfig jwtConfig,
-            IssuerUrlProvider issuerUrlProvider) {
+            IssuerUrlProvider issuerUrlProvider,
+            TokenRevocationChecker tokenRevocationChecker) {
 
         Cache<String, Boolean> unreachableIssuers = Caffeine.newBuilder()
                 .maximumSize(maximumSize)
@@ -150,7 +227,20 @@ public class JwtAuthConfig {
                         log.warn("JWT issuer {} unreachable, rejecting its tokens for {}: {}",
                                 issuer, discoveryFailureTtl, e.getMessage());
                         unreachableIssuers.put(issuer, Boolean.TRUE);
-                    }));
+                    })
+                    .flatMap(authenticated -> rejectRevoked(authenticated, tokenRevocationChecker)));
         });
+    }
+
+    /**
+     * A valid signature does not mean the token still counts: its user or device may have been
+     * revoked after it was issued (see {@link TokenRevocationChecker}).
+     */
+    private static Mono<Authentication> rejectRevoked(Authentication authenticated,
+                                                      TokenRevocationChecker tokenRevocationChecker) {
+        if (authenticated instanceof JwtAuthenticationToken token) {
+            return tokenRevocationChecker.verify(token.getToken()).thenReturn(authenticated);
+        }
+        return Mono.just(authenticated);
     }
 }

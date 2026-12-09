@@ -1,0 +1,15 @@
+stateDiagram-v2
+    [*] --> LoadingProfile
+    LoadingProfile --> ProfileReady: profile loaded
+    LoadingProfile --> ProfileFailed: profile request failed
+    ProfileReady --> LoadingFavorites: favorites requested
+    ProfileReady --> LoadingComments: comments requested
+    ProfileReady --> LoadingActivities: activities requested
+    LoadingFavorites --> FavoritesReady: favorites loaded
+    LoadingComments --> CommentsReady: comments loaded
+    LoadingActivities --> ActivitiesReady: activities loaded
+    CommentsReady --> LoadingComments: load more requested
+    ProfileFailed --> [*]
+    FavoritesReady --> [*]
+    CommentsReady --> [*]
+    ActivitiesReady --> [*]

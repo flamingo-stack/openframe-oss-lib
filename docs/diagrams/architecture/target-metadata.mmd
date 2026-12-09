@@ -1,0 +1,9 @@
+flowchart TD
+    AuditAspect["Audit interception"] --> AuditTargetLookup["Audit target lookup"]
+    AuditTargetLookup --> TargetProvider["AuditTargetProvider"]
+    TargetProvider --> OssTargets["OssAuditTargets"]
+    OssTargets --> TargetMetadata["Target metadata policies"]
+    TargetMetadata --> AuditEntry["Audit entry construction"]
+    ToolViews["Credential view operation"] --> CredentialParts["ToolCredentialParts"]
+    CredentialParts --> AuditEntry
+    AuditEntry --> AuditStorage["Audit subsystem"]

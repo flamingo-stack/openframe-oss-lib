@@ -1,0 +1,9 @@
+flowchart LR
+    Surface["Embedded Surface"] --> Fetch["Utils Embed Authed Fetch"]
+    Host["Host Auth Provider"] --> Registry["Adapter Registry"]
+    Registry --> Fetch
+    Fetch --> Proxy["Proxy Auth Storage"]
+    Fetch --> Origins["Application Origin Utilities"]
+    Fetch --> Browser["Browser Fetch API"]
+    Browser --> Gateway["Gateway Or API"]
+    Fetch --> Assets["Authenticated Asset Loading"]

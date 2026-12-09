@@ -8,6 +8,8 @@ import {
   type Table,
   type TableOptions,
 } from '@tanstack/react-table';
+import { useMemo, useRef } from 'react';
+import { rowTreeChildRefs, rowTreeOption, rowTreeTableOptions, type DataTableRowTree } from './data-table-row-tree';
 // Ensure ColumnMeta augmentation is loaded whenever useDataTable is used.
 import './types';
 
@@ -32,6 +34,11 @@ export interface UseDataTableOptions<T> extends Omit<TableOptions<T>, 'getCoreRo
    * Default `false` — server filters, TanStack only stores filter state.
    */
   clientSideFiltering?: boolean;
+  /**
+   * Rows that open to show their children, loaded by the host when a row is opened (`DataTableRowTree`): the grid
+   * draws each row's chevron, the children indented under it and Expand all / Collapse all in the first column.
+   */
+  rowTree?: DataTableRowTree<T>;
 }
 
 /**
@@ -96,6 +103,7 @@ export function useDataTable<T>({
   manualFiltering,
   getSortedRowModel: getSortedRowModelOverride,
   getFilteredRowModel: getFilteredRowModelOverride,
+  rowTree,
   ...rest
 }: UseDataTableOptions<T>): Table<T> {
   // Opted out of the React Compiler on purpose — see the handle published at the
@@ -103,8 +111,32 @@ export function useDataTable<T>({
   // runs on every render regardless.
   'use no memo';
 
+  // The tree's expansion as TanStack state, stable while the opened set is (`state.*` is compared by reference).
+  const expanded = rowTree?.expanded;
+  const expandedState = useMemo(() => Object.fromEntries([...(expanded ?? [])].map(id => [id, true])), [expanded]);
+  const tableRef = useRef<Table<T> | null>(null);
+  const tree = rowTree ? rowTreeTableOptions(rowTree, expandedState, () => tableRef.current) : null;
+  // Children that arrive for an opened row rebuild the rows: `data` is what TanStack's row model is keyed on, so it is
+  // handed a new array exactly when one of the tree's child lists changed.
+  const childRefs = rowTreeChildRefs(rowTree, rest.data);
+  const lastChildRefs = useRef<{ refs: ReadonlyArray<unknown>; data: T[] } | null>(null);
+  let data = rest.data;
+  if (rowTree) {
+    const prev = lastChildRefs.current;
+    const same = prev && prev.refs.length === childRefs.length && prev.refs.every((r, i) => r === childRefs[i]);
+    data =
+      same && prev.data.length === rest.data.length && prev.data.every((r, i) => r === rest.data[i])
+        ? prev.data
+        : [...rest.data];
+    lastChildRefs.current = { refs: childRefs, data };
+  }
+
   const table = useReactTable<T>({
     ...rest,
+    ...(tree ?? {}),
+    ...rowTreeOption(rowTree),
+    data,
+    state: tree ? { ...rest.state, expanded: expandedState } : rest.state,
     getCoreRowModel: coreRowModelFactory as TableOptions<T>['getCoreRowModel'],
     getSortedRowModel: clientSideSorting
       ? (getSortedRowModelOverride ?? (sortedRowModelFactory as TableOptions<T>['getSortedRowModel']))
@@ -115,6 +147,8 @@ export function useDataTable<T>({
     manualSorting: manualSorting ?? !clientSideSorting,
     manualFiltering: manualFiltering ?? !clientSideFiltering,
   });
+
+  tableRef.current = table;
 
   // A fresh handle per render, and the reason this hook doesn't just return
   // `useReactTable`'s value.

@@ -1,0 +1,7 @@
+flowchart LR
+    Client["OpenFrame NATS Client"] --> AsyncNats["async_nats Library"]
+    AsyncNats --> BucketStatus["Kv Bucket Status"]
+    BucketStatus --> StreamInfo["JetStream Stream Info"]
+    StreamInfo --> StreamState["Stream State"]
+    StreamInfo --> StreamConfig["Stream Configuration"]
+    BucketStatus --> BucketName["Bucket Name"]

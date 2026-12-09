@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant First as First Embed
+    participant Second as Second Embed
+    participant Cache as SocialEmbedCache
+    participant Proxy as Proxy Endpoint
+
+    First->>Cache: fetchWithHierarchy(url)
+    Cache->>Proxy: GET encoded URL
+    Second->>Cache: fetchWithHierarchy(same URL)
+    Cache-->>Second: Share tracked promise
+    Proxy-->>Cache: Valid JSON payload
+    Cache-->>First: Validated data
+    Cache-->>Second: Revalidated data
+    Cache->>Cache: Remove in-flight entry

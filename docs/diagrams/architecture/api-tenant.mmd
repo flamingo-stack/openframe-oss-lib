@@ -1,0 +1,7 @@
+flowchart LR
+    Client["HTTP Client"] --> Gateway["Shared Gateway"]
+    Gateway -->|"X-Tenant-Domain"| Api["API Service"]
+    Api --> Provider["GatewayTenantDomainProvider"]
+    Provider --> Contract["RequestTenantDomainProvider"]
+    Contract --> TenantService["Tenant Domain Service"]
+    TenantService --> TenantRecord["Tenant Record"]

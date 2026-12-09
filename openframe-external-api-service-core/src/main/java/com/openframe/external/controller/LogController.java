@@ -2,6 +2,7 @@ package com.openframe.external.controller;
 
 import com.openframe.api.service.LogDetailsService;
 import com.openframe.api.service.LogService;
+import com.openframe.audit.Audited;
 import com.openframe.core.dto.ErrorResponse;
 import com.openframe.external.web.ApiCaller;
 import com.openframe.external.dto.audit.LogsResponse;
@@ -31,6 +32,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 
+import static com.openframe.data.document.audit.AuditAction.LOG_EVENT_VIEW;
 import static org.springframework.http.HttpStatus.*;
 
 @RestController
@@ -143,6 +145,9 @@ public class LogController {
     })
     @GetMapping("/details")
     @ResponseStatus(OK)
+    @Audited(action = LOG_EVENT_VIEW, targetId = "#toolEventId",
+            organizationId = "#result?.customerId", deviceId = "#result?.deviceId",
+            details = {"ingestDay=#ingestDay", "toolType=#toolType", "eventType=#eventType"})
     public LogDetailsResponse getLogDetails(
             @Parameter(description = "Ingest day of the log entry", required = true)
             @RequestParam String ingestDay,

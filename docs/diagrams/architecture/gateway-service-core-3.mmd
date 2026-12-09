@@ -1,12 +1,15 @@
-flowchart TD
-    Start["External API Request"] --> CheckPath["Path starts with /external-api/"]
-    CheckPath --> HasKey{"API Key Present?"}
-    HasKey -->|"No"| Unauthorized["Return 401"]
-    HasKey -->|"Yes"| Validate["Validate API Key"]
-    Validate --> Valid{"Valid?"}
-    Valid -->|"No"| Unauthorized
-    Valid -->|"Yes"| RateCheck["Check Rate Limits"]
-    RateCheck --> Allowed{"Allowed?"}
-    Allowed -->|"No"| TooMany["Return 429"]
-    Allowed -->|"Yes"| AddHeaders["Add User Context Headers"]
-    AddHeaders --> Forward["Forward to External API"]
+sequenceDiagram
+    participant Client
+    participant Gateway
+    participant Repository
+    participant Resolver
+    participant Tool
+
+    Client->>Gateway: WebSocket upgrade to /ws/tools/{toolId}/...
+    Gateway->>Repository: Find enabled tool by tenant and key
+    Repository-->>Gateway: Integrated tool configuration
+    Gateway->>Resolver: Resolve WebSocket upstream
+    Resolver-->>Gateway: Proxy URI
+    Gateway->>Gateway: Remove client Mesh auth and add tool credentials
+    Gateway->>Tool: Forward WebSocket upgrade
+    Tool-->>Client: Proxied WebSocket session
