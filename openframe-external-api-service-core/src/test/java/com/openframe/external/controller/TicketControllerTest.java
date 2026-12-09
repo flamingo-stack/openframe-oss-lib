@@ -31,6 +31,7 @@ import com.openframe.core.exception.UnauthorizedException;
 import com.openframe.data.document.tag.Tag;
 import com.openframe.data.document.ticket.Ticket;
 import com.openframe.data.document.ticket.TicketNote;
+import com.openframe.data.document.ticket.TicketCreationSource;
 import com.openframe.data.document.ticket.TicketStatusDefinition;
 import com.openframe.data.document.ticket.TicketStatusKind;
 import com.openframe.external.dto.ticket.TicketResponse;
@@ -425,6 +426,7 @@ class TicketControllerTest {
                 .organizationId("org-1")
                 .assigneeId("user-2")
                 .tagIds(List.of("tag-1", "tag-2"))
+                .creationSource(TicketCreationSource.API)
                 .build(), input.getValue());
     }
 
@@ -440,7 +442,8 @@ class TicketControllerTest {
 
         ArgumentCaptor<CreateTicketInput> input = ArgumentCaptor.forClass(CreateTicketInput.class);
         verify(ticketService).createTicket(same(principal), input.capture());
-        assertEquals(CreateTicketInput.builder().title("T".repeat(255)).build(), input.getValue());
+        assertEquals(CreateTicketInput.builder().title("T".repeat(255)).creationSource(TicketCreationSource.API).build(),
+                input.getValue());
     }
 
     @Test

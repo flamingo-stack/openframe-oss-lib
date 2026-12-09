@@ -48,6 +48,16 @@ class OpenApiConfigTest {
         assertTrue(info.getVersion().matches("\\d+\\.\\d+\\.\\d+"), "not a semantic version: " + info.getVersion());
     }
 
+    @Test
+    void versionAndChangelogAnnounceTheTicketConversation() {
+        Info info = config.openAPI().getInfo();
+
+        assertEquals("1.4.0", info.getVersion());
+        assertTrue(info.getDescription().contains("**1.4.0**"), "changelog has no 1.4.0 entry");
+        assertTrue(info.getDescription().contains("/api/v1/tickets/{id}/conversation"),
+                "changelog does not name the conversation endpoint");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"Devices", "Customers", "Tickets", "Knowledge Base", "Logs", "Tools"})
     void descriptionListsEveryResource(String resource) {
