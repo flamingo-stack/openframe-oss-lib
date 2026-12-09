@@ -63,8 +63,8 @@ public class HubspotApiEmailService implements EmailService {
     }
 
     @Override
-    public void sendInvitationEmail(String toEmail, String invitationId) {
-        String link = linkTemplate.replace("{id}", invitationId);
+    public void sendInvitationEmail(String toEmail, String acceptToken) {
+        String link = linkTemplate.replace("{id}", acceptToken);
         sendWithTemplate(invitationEmailId, toEmail, "You’re invited to join Flamingo Workspace", link, "Invitation");
     }
 

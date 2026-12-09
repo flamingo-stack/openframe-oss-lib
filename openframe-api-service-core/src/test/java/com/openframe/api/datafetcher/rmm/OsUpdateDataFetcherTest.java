@@ -27,12 +27,17 @@ import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateFilter;
 import graphql.execution.DataFetcherResult;
 import org.dataloader.DataLoader;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.core.authority.AuthorityUtils;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
 import java.util.List;
 import java.util.Optional;
@@ -52,6 +57,7 @@ class OsUpdateDataFetcherTest {
 
     private static final String OS_UPDATE_ID = "6aff19c07ce86a3f0386ff82";
     private static final String MACHINE_ID = "machine-1";
+    private static final String ACTING_USER_ID = "user-1";
     private static final String AFTER = "after-cursor";
     private static final String NOT_FOUND = "OS update not found: " + OS_UPDATE_ID;
 
@@ -71,6 +77,17 @@ class OsUpdateDataFetcherTest {
     void setUp() {
         pagination = CursorPaginationCriteria.builder().limit(5).cursor("raw-cursor").build();
         osUpdate = OsUpdateResponse.builder().id(OS_UPDATE_ID).build();
+        Jwt jwt = Jwt.withTokenValue("token")
+                .header("alg", "none")
+                .claim("sub", ACTING_USER_ID)
+                .build();
+        JwtAuthenticationToken authentication = new JwtAuthenticationToken(jwt, AuthorityUtils.NO_AUTHORITIES);
+        SecurityContextHolder.getContext().setAuthentication(authentication);
+    }
+
+    @AfterEach
+    void signOut() {
+        SecurityContextHolder.clearContext();
     }
 
     @Test
@@ -138,6 +155,30 @@ class OsUpdateDataFetcherTest {
 
         // verifications
         assertThat(found).isNull();
+    }
+
+    @Test
+    void skipOsUpdate_signedInUser_updateTheServiceSkipsForThatUser() {
+        // setup
+        when(osUpdateService.skipOsUpdate(OS_UPDATE_ID, ACTING_USER_ID)).thenReturn(osUpdate);
+
+        // execution
+        OsUpdateResponse skipped = dataFetcher.skipOsUpdate(OS_UPDATE_ID);
+
+        // verifications
+        assertThat(skipped).isSameAs(osUpdate);
+    }
+
+    @Test
+    void unskipOsUpdate_skippedUpdate_updateTheServiceUnskips() {
+        // setup
+        when(osUpdateService.unskipOsUpdate(OS_UPDATE_ID)).thenReturn(osUpdate);
+
+        // execution
+        OsUpdateResponse unskipped = dataFetcher.unskipOsUpdate(OS_UPDATE_ID);
+
+        // verifications
+        assertThat(unskipped).isSameAs(osUpdate);
     }
 
     @Test

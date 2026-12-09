@@ -31,6 +31,7 @@
         <spring-cloud.version>2025.1.3</spring-cloud.version>
         <pinot.version>1.5.1</pinot.version>
         <nats.version>0.6.2+3.5</nats.version>
+        <jnats.version>2.21.5</jnats.version>
         <jjwt.version>0.11.5</jjwt.version>
         <jsonwebtoken.version>0.11.5</jsonwebtoken.version>
         <netflix.dgs.version>12.1.0</netflix.dgs.version>
@@ -358,6 +359,12 @@
                 <groupId>io.nats</groupId>
                 <artifactId>nats-spring-cloud-stream-binder</artifactId>
                 <version>${nats.version}</version>
+            </dependency>
+            <!-- Above the version nats-spring-cloud-stream-binder brings: Options.Builder.tokenSupplier -->
+            <dependency>
+                <groupId>io.nats</groupId>
+                <artifactId>jnats</artifactId>
+                <version>${jnats.version}</version>
             </dependency>
             <dependency>
                 <groupId>io.jsonwebtoken</groupId>
