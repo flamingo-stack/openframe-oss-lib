@@ -2,6 +2,7 @@ package com.openframe.data.repository.rmm.osupdate;
 
 import com.openframe.data.document.rmm.osupdate.OsUpdateInstallRequestDevice;
 import com.openframe.data.document.rmm.osupdate.OsUpdateInstallRequestDeviceStatus;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.mongodb.repository.MongoRepository;
 import org.springframework.stereotype.Repository;
 
@@ -11,12 +12,15 @@ import java.util.List;
 @Repository
 public interface OsUpdateInstallRequestDeviceRepository extends MongoRepository<OsUpdateInstallRequestDevice, String> {
 
-    List<OsUpdateInstallRequestDevice> findByTenantIdAndStatus(String tenantId,
-                                                               OsUpdateInstallRequestDeviceStatus status);
+    List<OsUpdateInstallRequestDevice> findByStatusOrderByIdAsc(OsUpdateInstallRequestDeviceStatus status,
+                                                                Limit limit);
 
-    List<OsUpdateInstallRequestDevice> findByTenantIdAndStatusAndCreatedAtAfter(
-            String tenantId, OsUpdateInstallRequestDeviceStatus status, Instant createdAt);
+    List<OsUpdateInstallRequestDevice> findByStatusAndIdGreaterThanOrderByIdAsc(
+            OsUpdateInstallRequestDeviceStatus status, String afterId, Limit limit);
 
-    List<OsUpdateInstallRequestDevice> findByTenantIdAndStatusAndMachineIdAndCreatedAtAfter(
-            String tenantId, OsUpdateInstallRequestDeviceStatus status, String machineId, Instant createdAt);
+    List<OsUpdateInstallRequestDevice> findByStatusAndCreatedAtAfter(OsUpdateInstallRequestDeviceStatus status,
+                                                                     Instant createdAt);
+
+    List<OsUpdateInstallRequestDevice> findByStatusAndMachineIdAndCreatedAtAfter(
+            OsUpdateInstallRequestDeviceStatus status, String machineId, Instant createdAt);
 }

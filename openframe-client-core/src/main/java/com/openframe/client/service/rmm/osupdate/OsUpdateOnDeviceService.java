@@ -19,12 +19,12 @@ import com.openframe.data.document.rmm.osupdate.OsUpdateOperation;
 import com.openframe.data.nats.rmm.model.OsUpdateInstallResultMessage;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateInstallRequestDeviceRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceRepository;
-import com.openframe.data.service.TenantIdProvider;
 import com.openframe.delivery.config.DeliveryProperties;
 import com.openframe.delivery.config.DeliveryProperties.Policy;
 import com.openframe.delivery.track.DeliveryTracker;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.Limit;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 
@@ -54,10 +54,12 @@ public class OsUpdateOnDeviceService {
     private static final Set<OsUpdateInstallResult> SUCCEEDED_RESULTS =
             EnumSet.of(OsUpdateInstallResult.SUCCEEDED, OsUpdateInstallResult.SUCCEEDED_WITH_ERRORS);
 
+    private static final int PAGE_SIZE = 500;
+    private static final Limit PAGE_LIMIT = Limit.of(PAGE_SIZE);
+
     private final OsUpdateOnDeviceRepository osUpdateOnDeviceRepository;
     private final OsUpdateInstallRequestDeviceRepository osUpdateInstallRequestDeviceRepository;
     private final DeviceOsUpdateHistoryService deviceOsUpdateHistoryService;
-    private final TenantIdProvider tenantIdProvider;
     private final DeliveryTracker deliveryTracker;
     private final DeliveryProperties deliveryProperties;
 
@@ -71,14 +73,12 @@ public class OsUpdateOnDeviceService {
             OsUpdateOnDeviceRepository osUpdateOnDeviceRepository,
             OsUpdateInstallRequestDeviceRepository osUpdateInstallRequestDeviceRepository,
             DeviceOsUpdateHistoryService deviceOsUpdateHistoryService,
-            TenantIdProvider tenantIdProvider,
             DeliveryTracker deliveryTracker,
             DeliveryProperties deliveryProperties,
             @Value("${openframe.rmm.os-update.install.answer-timeout:PT3H}") Duration installAnswerTimeout) {
         this.osUpdateOnDeviceRepository = osUpdateOnDeviceRepository;
         this.osUpdateInstallRequestDeviceRepository = osUpdateInstallRequestDeviceRepository;
         this.deviceOsUpdateHistoryService = deviceOsUpdateHistoryService;
-        this.tenantIdProvider = tenantIdProvider;
         this.deliveryTracker = deliveryTracker;
         this.deliveryProperties = deliveryProperties;
         this.installAnswerTimeout = installAnswerTimeout;
@@ -137,35 +137,36 @@ public class OsUpdateOnDeviceService {
     }
 
     // Returns the number of install commands that stopped being SENT, each by what became of its delivery.
+    // WARNING: every run walks all SENT commands page by page: a command still on its way does not hold back the
+    // ones after it.
     public int closeSentInstallCommands() {
-        String tenantId = tenantIdProvider.getTenantId();
-        List<OsUpdateInstallRequestDevice> sentCommands = osUpdateInstallRequestDeviceRepository
-                .findByTenantIdAndStatus(tenantId, OsUpdateInstallRequestDeviceStatus.SENT);
-        Map<String, List<OsUpdateInstallRequestDevice>> sentCommandsByRequestId = sentCommands.stream()
-                .collect(Collectors.groupingBy(OsUpdateInstallRequestDevice::getRequestId));
-        int closedCount = 0;
-        for (List<OsUpdateInstallRequestDevice> sentCommandsOfRequest : sentCommandsByRequestId.values()) {
-            closedCount += closeSentCommandsOfRequest(sentCommandsOfRequest);
+        OsUpdateInstallRequestDeviceStatus sent = OsUpdateInstallRequestDeviceStatus.SENT;
+        List<OsUpdateInstallRequestDevice> page =
+                osUpdateInstallRequestDeviceRepository.findByStatusOrderByIdAsc(sent, PAGE_LIMIT);
+        int closedCount = closeSentCommandsOfPage(page);
+        while (page.size() == PAGE_SIZE) {
+            String afterId = page.getLast().getId();
+            page = osUpdateInstallRequestDeviceRepository
+                    .findByStatusAndIdGreaterThanOrderByIdAsc(sent, afterId, PAGE_LIMIT);
+            closedCount += closeSentCommandsOfPage(page);
         }
         return closedCount;
     }
 
     // Returns the number of updates on devices that stopped waiting for the device's answer.
     public int closeUnansweredInstalls() {
-        String tenantId = tenantIdProvider.getTenantId();
+        OsUpdateOnDeviceStatus installing = OsUpdateOnDeviceStatus.INSTALLING;
         Instant oldestWaited = Instant.now().minus(installAnswerTimeout);
-        List<OsUpdateOnDevice> unansweredOsUpdateOnDevices = osUpdateOnDeviceRepository
-                .findByTenantIdAndStatusAndInstallingSinceBefore(tenantId, OsUpdateOnDeviceStatus.INSTALLING, oldestWaited);
-        for (OsUpdateOnDevice osUpdateOnDevice : unansweredOsUpdateOnDevices) {
-            OsUpdateOnDeviceStatus statusBeforeInstall = osUpdateOnDevice.getLastInstallFailedAt() == null
-                    ? OsUpdateOnDeviceStatus.NOT_INSTALLED
-                    : OsUpdateOnDeviceStatus.FAILED;
-            osUpdateOnDevice.setStatus(statusBeforeInstall);
-            osUpdateOnDevice.setInstallRequestId(null);
-            osUpdateOnDevice.setInstallingSince(null);
+        List<OsUpdateOnDevice> page = osUpdateOnDeviceRepository
+                .findByStatusAndInstallingSinceBeforeOrderByIdAsc(installing, oldestWaited, PAGE_LIMIT);
+        int closedCount = closeUnansweredInstallsOfPage(page);
+        while (page.size() == PAGE_SIZE) {
+            String afterId = page.getLast().getId();
+            page = osUpdateOnDeviceRepository.findByStatusAndInstallingSinceBeforeAndIdGreaterThanOrderByIdAsc(
+                    installing, oldestWaited, afterId, PAGE_LIMIT);
+            closedCount += closeUnansweredInstallsOfPage(page);
         }
-        osUpdateOnDeviceRepository.saveAll(unansweredOsUpdateOnDevices);
-        return unansweredOsUpdateOnDevices.size();
+        return closedCount;
     }
 
     // osUpdateInstallResultMessage: with an identifier and an outcome.
@@ -175,10 +176,9 @@ public class OsUpdateOnDeviceService {
     // backend's on purpose: the cron's guard compares it with the delivery's finishedAt.
     public void applyInstallResult(String machineId, OsUpdateInstallResultMessage osUpdateInstallResultMessage,
                                    Instant receivedAt) {
-        String tenantId = tenantIdProvider.getTenantId();
         String identifier = osUpdateInstallResultMessage.getIdentifier();
-        Optional<OsUpdateOnDevice> storedOsUpdateOnDevice = osUpdateOnDeviceRepository
-                .findByTenantIdAndMachineIdAndIdentifier(tenantId, machineId, identifier);
+        Optional<OsUpdateOnDevice> storedOsUpdateOnDevice =
+                osUpdateOnDeviceRepository.findByMachineIdAndIdentifier(machineId, identifier);
         storedOsUpdateOnDevice.ifPresentOrElse(
                 osUpdateOnDevice -> saveInstallResult(osUpdateOnDevice, osUpdateInstallResultMessage, receivedAt),
                 () -> log.debug("OS update install result: no row machineId={} identifier={}", machineId, identifier));
@@ -221,6 +221,28 @@ public class OsUpdateOnDeviceService {
         osUpdateOnDevice.setStatus(OsUpdateOnDeviceStatus.FAILED);
         osUpdateOnDevice.setLastInstallFailedAt(failedAt);
         osUpdateOnDevice.setLastInstallErrorCode(errorCode);
+    }
+
+    private int closeSentCommandsOfPage(List<OsUpdateInstallRequestDevice> sentCommands) {
+        Map<String, List<OsUpdateInstallRequestDevice>> sentCommandsByRequestId = sentCommands.stream()
+                .collect(Collectors.groupingBy(OsUpdateInstallRequestDevice::getRequestId));
+        int closedCount = 0;
+        for (List<OsUpdateInstallRequestDevice> sentCommandsOfRequest : sentCommandsByRequestId.values()) {
+            closedCount += closeSentCommandsOfRequestSafely(sentCommandsOfRequest);
+        }
+        return closedCount;
+    }
+
+    // WARNING: a request whose deliveries cannot be read is skipped, not the run: the other requests still close.
+    private int closeSentCommandsOfRequestSafely(List<OsUpdateInstallRequestDevice> sentCommandsOfRequest) {
+        try {
+            return closeSentCommandsOfRequest(sentCommandsOfRequest);
+        } catch (Exception e) {
+            OsUpdateInstallRequestDevice anySentCommand = sentCommandsOfRequest.getFirst();
+            String requestId = anySentCommand.getRequestId();
+            log.error("Could not close the OS update install commands of requestId={}", requestId, e);
+            return 0;
+        }
     }
 
     // WARNING: only for the SENT commands of one request, at least one: their deliveries are read in one go.
@@ -337,16 +359,51 @@ public class OsUpdateOnDeviceService {
     // The updates the command names that still wait on its device and have no outcome since installingSince.
     private List<OsUpdateOnDevice> findInstallable(OsUpdateInstallRequestDevice osUpdateInstallRequestDevice,
                                                    Instant installingSince) {
-        String tenantId = osUpdateInstallRequestDevice.getTenantId();
         String machineId = osUpdateInstallRequestDevice.getMachineId();
         List<String> identifiers = osUpdateInstallRequestDevice.getIdentifiers();
         Set<String> namedIdentifiers = Set.copyOf(identifiers);
-        List<OsUpdateOnDevice> installableOsUpdateOnDevices = osUpdateOnDeviceRepository
-                .findByTenantIdAndMachineIdAndStatusIn(tenantId, machineId, INSTALLABLE_STATUSES);
+        List<OsUpdateOnDevice> installableOsUpdateOnDevices =
+                osUpdateOnDeviceRepository.findByMachineIdAndStatusIn(machineId, INSTALLABLE_STATUSES);
         return installableOsUpdateOnDevices.stream()
                 .filter(osUpdateOnDevice -> namedIdentifiers.contains(osUpdateOnDevice.getIdentifier()))
                 .filter(osUpdateOnDevice -> !isFailedSince(osUpdateOnDevice, installingSince))
                 .toList();
+    }
+
+    private int closeUnansweredInstallsOfPage(List<OsUpdateOnDevice> unansweredOsUpdateOnDevices) {
+        int closedCount = 0;
+        for (OsUpdateOnDevice osUpdateOnDevice : unansweredOsUpdateOnDevices) {
+            boolean closed = closeUnansweredInstall(osUpdateOnDevice);
+            if (closed) {
+                closedCount++;
+            }
+        }
+        return closedCount;
+    }
+
+    // WARNING: a write lost to a report or a result of the device is not tried again: that write has the newer state.
+    private boolean closeUnansweredInstall(OsUpdateOnDevice osUpdateOnDevice) {
+        String machineId = osUpdateOnDevice.getMachineId();
+        String identifier = osUpdateOnDevice.getIdentifier();
+        boolean everFailed = osUpdateOnDevice.getLastInstallFailedAt() != null;
+        OsUpdateOnDeviceStatus statusBeforeInstall = everFailed
+                ? OsUpdateOnDeviceStatus.FAILED
+                : OsUpdateOnDeviceStatus.NOT_INSTALLED;
+        osUpdateOnDevice.setStatus(statusBeforeInstall);
+        osUpdateOnDevice.setInstallRequestId(null);
+        osUpdateOnDevice.setInstallingSince(null);
+        try {
+            osUpdateOnDeviceRepository.save(osUpdateOnDevice);
+            return true;
+        } catch (OptimisticLockingFailureException lostWrite) {
+            log.debug("OS update install left to the device's newer write machineId={} identifier={}",
+                    machineId, identifier);
+            return false;
+        } catch (Exception e) {
+            log.error("Could not close the unanswered OS update install machineId={} identifier={}",
+                    machineId, identifier, e);
+            return false;
+        }
     }
 
     // WARNING: a failure the device reported after it got the command is already the outcome of that command. Marked

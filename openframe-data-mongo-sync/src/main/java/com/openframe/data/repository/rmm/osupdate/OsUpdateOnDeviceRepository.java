@@ -3,6 +3,7 @@ package com.openframe.data.repository.rmm.osupdate;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOnDevice;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOnDeviceStatus;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.mongodb.repository.Aggregation;
 import org.springframework.data.mongodb.repository.MongoRepository;
 import org.springframework.stereotype.Repository;
@@ -18,23 +19,23 @@ public interface OsUpdateOnDeviceRepository
 
     List<OsUpdateOnDevice> findByTenantIdAndMachineId(String tenantId, String machineId);
 
-    Optional<OsUpdateOnDevice> findByTenantIdAndMachineIdAndIdentifier(String tenantId, String machineId,
-                                                                       String identifier);
+    Optional<OsUpdateOnDevice> findByMachineIdAndIdentifier(String machineId, String identifier);
 
     // The updates still pending on the device first, the latest reported first, then the ones only installed,
     // the latest installed first: a null sorts last in a descending order.
     List<OsUpdateOnDevice> findByTenantIdAndMachineIdOrderByPendingSinceDescInstalledAtDescIdentifierAsc(
             String tenantId, String machineId);
 
-    List<OsUpdateOnDevice> findByTenantIdAndMachineIdAndStatusIn(String tenantId, String machineId,
-                                                                 Collection<OsUpdateOnDeviceStatus> statuses);
+    List<OsUpdateOnDevice> findByMachineIdAndStatusIn(String machineId, Collection<OsUpdateOnDeviceStatus> statuses);
 
-    List<OsUpdateOnDevice> findByTenantIdAndPlatformAndIdentifierAndStatusIn(
-            String tenantId, OsPlatform platform, String identifier, Collection<OsUpdateOnDeviceStatus> statuses);
+    List<OsUpdateOnDevice> findByPlatformAndIdentifierAndStatusIn(OsPlatform platform, String identifier,
+                                                                  Collection<OsUpdateOnDeviceStatus> statuses);
 
-    List<OsUpdateOnDevice> findByTenantIdAndStatusAndInstallingSinceBefore(String tenantId,
-                                                                           OsUpdateOnDeviceStatus status,
-                                                                           Instant installingSince);
+    List<OsUpdateOnDevice> findByStatusAndInstallingSinceBeforeOrderByIdAsc(OsUpdateOnDeviceStatus status,
+                                                                            Instant installingSince, Limit limit);
+
+    List<OsUpdateOnDevice> findByStatusAndInstallingSinceBeforeAndIdGreaterThanOrderByIdAsc(
+            OsUpdateOnDeviceStatus status, Instant installingSince, String afterId, Limit limit);
 
     long deleteByTenantIdAndMachineId(String tenantId, String machineId);
 
