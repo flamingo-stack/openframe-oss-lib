@@ -25,6 +25,15 @@ public class TenantKey implements TenantScoped {
     private String publicPem;
     private String privateEncrypted;
     private boolean active;
+    // Signing key rotation (CU-86afmtvhg): a pending key is published in JWKS before it signs; a key retired by
+    // rotation stays published until retiredAt + grace. A key inactive without retiredAt was revoked.
+    private boolean pending;
+    private Instant activatesAt;
+    private Instant retiredAt;
+    private Instant rotationStartedAt;
+    // Cloud KMS key version that holds the private key; null for a local key (privateEncrypted)
+    private String kmsKeyVersion;
+    private Instant kmsDisabledAt;
     @CreatedDate
     private Instant createdAt;
     @LastModifiedDate

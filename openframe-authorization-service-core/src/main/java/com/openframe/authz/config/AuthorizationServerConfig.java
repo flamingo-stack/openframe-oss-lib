@@ -1,10 +1,10 @@
 package com.openframe.authz.config;
 
-import com.nimbusds.jose.jwk.JWKSet;
-import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.source.JWKSource;
 import com.nimbusds.jose.proc.SecurityContext;
-import com.openframe.authz.keys.TenantKeyService;
+import com.openframe.authz.config.tenant.TenantContext;
+import com.openframe.authz.keys.signing.TenantJwtEncoder;
+import com.openframe.authz.keys.signing.TenantSigningKeys;
 import com.openframe.authz.security.AuthAudit;
 import com.openframe.authz.security.LogoutAuditProvider;
 import com.openframe.authz.security.ProviderAwareAuthenticationEntryPoint;
@@ -47,7 +47,6 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
-import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.core.OAuth2Token;
 import org.springframework.security.oauth2.server.authorization.OAuth2Authorization;
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService;
@@ -155,18 +154,16 @@ public class AuthorizationServerConfig {
         return matcher;
     }
 
+    /** Public keys only: signing goes through {@link TenantJwtEncoder}. */
     @Bean
-    public JWKSource<SecurityContext> jwkSource(TenantKeyService tenantKeyService) {
+    public JWKSource<SecurityContext> jwkSource(TenantSigningKeys tenantSigningKeys) {
         return (jwkSelector, securityContext) -> {
             String tenantId = getTenantId();
             if (tenantId == null || tenantId.isBlank()) {
                 log.error("JWKS request without resolved tenant id");
                 throw new IllegalStateException("Tenant id not resolved for JWK request");
             }
-            RSAKey tenantKey = tenantKeyService.getOrCreateActiveKey(tenantId);
-            String kid = tenantKey.getKeyID();
-            log.debug("Serving JWKS for tenantId='{}' with kid='{}'", tenantId, kid);
-            return jwkSelector.select(new JWKSet(tenantKey));
+            return jwkSelector.select(tenantSigningKeys.publishedKeys(tenantId));
         };
     }
 
@@ -190,8 +187,8 @@ public class AuthorizationServerConfig {
     }
 
     @Bean
-    public JwtEncoder jwtEncoder(JWKSource<SecurityContext> jwkSource) {
-        return new NimbusJwtEncoder(jwkSource);
+    public JwtEncoder jwtEncoder(TenantSigningKeys tenantSigningKeys) {
+        return new TenantJwtEncoder(tenantSigningKeys, TenantContext::getTenantId);
     }
 
     /**
