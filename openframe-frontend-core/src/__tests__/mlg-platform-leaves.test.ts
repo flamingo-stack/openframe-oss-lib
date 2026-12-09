@@ -11,6 +11,9 @@ import {
   ODS_STEM_CLASSES,
   ODS_STEM_TOKENS,
   PLATFORM_BRAND,
+  PLATFORM_BRAND_OF,
+  getDefaultColorForPlatform,
+  getPlatformBrand,
   PLATFORM_SURFACE,
   PLATFORM_THEME,
   getPlatformAccentColor,
@@ -46,7 +49,7 @@ import {
 
 const CSS = readFileSync(join(__dirname, '../styles/ods-colors.css'), 'utf8');
 const SPACING_CSS = readFileSync(join(__dirname, '../styles/ods-responsive-tokens.css'), 'utf8');
-const PLATFORMS = Object.keys(PLATFORM_BRAND) as PlatformName[];
+const PLATFORMS = Object.keys(PLATFORM_BRAND) as (keyof typeof PLATFORM_BRAND)[];
 
 describe('platform identity', () => {
   it('carries mlg end to end', () => {
@@ -96,6 +99,15 @@ describe('platform identity', () => {
       const link = `var(--ods-${ODS_STEM_TOKENS[PLATFORM_BRAND[platform].secondaryStem]})`;
       expect(block).toContain(`--color-accent-primary: ${accent};`);
       expect(block).toContain(`--color-link: ${link};`);
+    }
+  });
+
+  it('a platform that wears another brand reads every table through it, and shares its CSS block', () => {
+    for (const [platform, wears] of Object.entries(PLATFORM_BRAND_OF)) {
+      expect(getPlatformBrand(platform)).toBe(getPlatformBrand(wears));
+      expect(getDefaultColorForPlatform(platform)).toBe(getDefaultColorForPlatform(wears));
+      expect(platformColors[platform as PlatformName]).toBe(platformColors[wears]);
+      expect(CSS).toMatch(new RegExp(`\\[data-app-type='${wears}'\\],\\s*\\[data-app-type='${platform}'\\] \\{`));
     }
   });
 

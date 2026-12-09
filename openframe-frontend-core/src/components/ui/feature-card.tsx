@@ -56,6 +56,8 @@ export interface FeatureCardGridProps {
   titleClassName?: string;
   /** Added to every item's subtitle (and its placeholder). */
   subtitleClassName?: string;
+  /** The type step of every item's title: \`h2\` (default) or \`h3\`, a step under a section heading above the grid. */
+  titleType?: 'h2' | 'h3';
   /** The subtitle's colour. Defaults to the platform accent. */
   accentClassName?: string;
   /**
@@ -84,6 +86,8 @@ export interface FeatureCardGridSkeletonShape {
 /** Items a loading grid draws when it is told neither a count nor its columns: one row of the grid's default three
  *  columns (`FeatureCardGridView`'s `columns`). */
 const FEATURE_CARD_GRID_SKELETON_ITEMS = 3;
+
+const FEATURE_CARD_TITLE_TYPE = { h2: 'text-h2', h3: 'text-h3' } as const;
 
 const GRID_COLUMNS = {
   1: 'grid-cols-1',
@@ -124,6 +128,7 @@ function FeatureCardGridView({
   loading = false,
   titleClassName = '',
   subtitleClassName = '',
+  titleType = 'h2',
   accentClassName = 'text-ods-accent',
   loadingKeepsEyebrow = false,
 }: Omit<FeatureCardGridProps, 'skeleton'> & {
@@ -131,6 +136,7 @@ function FeatureCardGridView({
   loadingKeepsEyebrow?: boolean;
 }) {
   const gridCols = GRID_COLUMNS[columns];
+  const titleText = FEATURE_CARD_TITLE_TYPE[titleType];
   const itemsPerRow = columns;
   const rows = Math.ceil(items.length / itemsPerRow);
 
@@ -264,7 +270,7 @@ function FeatureCardGridView({
                               )}
                             </span>
                           )}
-                          <h3 className={`text-ods-text-primary text-h2 ${titleClassName}`}>
+                          <h3 className={`text-ods-text-primary ${titleText} ${titleClassName}`}>
                             {loading ? <TextLineSkeleton type="inherit" as="span" className="w-1/2" /> : item.title}
                           </h3>
                           {item.subtitle && (
@@ -290,7 +296,7 @@ function FeatureCardGridView({
                             )}
                           </span>
                         )}
-                        <h3 className={`whitespace-pre-line text-ods-text-primary text-h2 ${titleClassName}`}>
+                        <h3 className={`whitespace-pre-line text-ods-text-primary ${titleText} ${titleClassName}`}>
                           {loading ? <TextLineSkeleton type="inherit" as="span" className="w-1/2" /> : item.title}
                         </h3>
                         {item.subtitle && (
@@ -300,7 +306,7 @@ function FeatureCardGridView({
                         )}
                       </div>
                     ) : (
-                      <h3 className="whitespace-pre-line text-ods-text-primary text-h2">
+                      <h3 className={`whitespace-pre-line text-ods-text-primary ${titleText}`}>
                         {loading ? <TextLineSkeleton type="inherit" as="span" className="w-1/2" /> : item.title}
                       </h3>
                     )}

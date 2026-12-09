@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * `<SecurityStoryEvidenceCard>`: one post or official entry behind an OpenSec story, the content card every list of
+ * `<SecurityStoryEvidenceCard>`: one post or official entry behind a security story, the content card every list of
  * them draws (the story page's "What people are saying", a homepage's posts). The author's picture (`avatarUrl`: the X
  * author's avatar, else the publisher's site icon), name, role, handle and date, the X mark for a post; the text with
  * its links clickable and shortened to their host and path; and, given `story`, the story it is behind as a link.
@@ -11,8 +11,13 @@
 import { type CSSProperties, Fragment } from 'react';
 
 import Link from '../../../embed-shims/next-link';
-import { SECURITY_STORY_POST_ROLE_LABELS, type SecurityStoryEvidence } from '../../../types/security-story';
+import {
+  INLINE_LINK_CLASS,
+  SECURITY_STORY_POST_ROLE_LABELS,
+  type SecurityStoryEvidence,
+} from '../../../types/security-story';
 import { cn } from '../../../utils/cn';
+import { normalizeDomain } from '../../../utils/generic-domain-utils';
 import {
   CONTENT_CARD_FRAME_CLASS,
   CONTENT_CARD_SKELETON_FRAME_CLASS,
@@ -22,13 +27,12 @@ import { TextLineSkeleton } from '../../loading/unified-skeleton';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { SquareAvatar } from '../../ui/square-avatar';
 import { Tag } from '../../ui/tag';
-import { storyDate } from './security-story-display';
+import { SECURITY_STORY_SECONDARY_CLASS, storyDate } from './security-story-display';
 
 const FRAME_CLASS = 'flex h-full flex-col gap-[var(--spacing-system-sf)] p-[var(--spacing-system-mf)]';
 const HEAD_CLASS = 'flex items-center gap-[var(--spacing-system-sf)]';
 const TEXT_CLASS = 'min-w-0 whitespace-pre-line break-words text-ods-text-primary text-h6';
-const MUTED_CLASS = 'truncate text-ods-text-secondary text-h6';
-const TEXT_LINK_CLASS = 'text-ods-accent underline underline-offset-2 hover:text-ods-accent-hover';
+const MUTED_CLASS = cn(SECURITY_STORY_SECONDARY_CLASS, 'truncate');
 const STORY_CLASS =
   'mt-auto flex flex-col gap-[var(--spacing-system-xxs)] border-t border-ods-border pt-[var(--spacing-system-sf)]';
 /** A link in a post's text shows at most this many characters of its host and path. */
@@ -36,24 +40,26 @@ const LINK_TEXT_MAX = 32;
 /** The text lines the card's skeleton draws (a typical post). */
 const SKELETON_TEXT_LINES = 3;
 
-/** A web address without its scheme and `www.`: how a reader names a site. */
+/** A web address as a reader names its site: the lib's one domain rule (`normalizeDomain`). */
 export function evidenceHost(url: string): string {
+  return normalizeDomain(url) || url;
+}
+
+/** A web address's path and query ("/a/b?c"), empty when it has none or cannot be read. */
+function pathOf(url: string): string {
   try {
-    return new URL(url).hostname.replace(/^www\./, '');
+    const parsed = new URL(url);
+    return `${parsed.pathname === '/' ? '' : parsed.pathname}${parsed.search}`;
   } catch {
-    return url;
+    return '';
   }
 }
 
 /** A link as a post's text shows it: its host and path, cut to `LINK_TEXT_MAX` characters. */
 function shortLink(url: string): string {
-  try {
-    const u = new URL(url);
-    const shown = `${u.hostname.replace(/^www\./, '')}${u.pathname === '/' ? '' : u.pathname}`;
-    return shown.length > LINK_TEXT_MAX ? `${shown.slice(0, LINK_TEXT_MAX - 1)}…` : shown;
-  } catch {
-    return url;
-  }
+  const host = normalizeDomain(url);
+  const shown = host ? `${host}${pathOf(url)}` : url;
+  return shown.length > LINK_TEXT_MAX ? `${shown.slice(0, LINK_TEXT_MAX - 1)}…` : shown;
 }
 
 const URL_PATTERN = /(https?:\/\/[^\s]+)/g;
@@ -65,7 +71,7 @@ function PostText({ text }: { text: string }) {
     <>
       {parts.map((part, i) =>
         i % 2 === 1 ? (
-          <Link key={i} href={part} target="_blank" rel="noopener noreferrer" className={TEXT_LINK_CLASS}>
+          <Link key={i} href={part} target="_blank" rel="noopener noreferrer" className={INLINE_LINK_CLASS}>
             {shortLink(part)}
           </Link>
         ) : (
@@ -129,7 +135,16 @@ export function SecurityStoryEvidenceCard({
     <div id={id} tabIndex={id ? -1 : undefined} data-loading-item className={cn(CONTENT_CARD_FRAME_CLASS, className)}>
       <div className={FRAME_CLASS}>
         <Link href={item.url} target="_blank" rel="noopener noreferrer" className={cn(HEAD_CLASS, 'hover:underline')}>
-          <SquareAvatar variant="round" size="md" src={item.avatarUrl ?? undefined} fallback={who} alt="" />
+          <SquareAvatar
+            variant="round"
+            size="md"
+            src={item.avatarUrl ?? undefined}
+            fallback={who}
+            alt=""
+            // A publisher's site icon is a logo: it fits whole on the avatar's ground, never sliced to a blank ring.
+            fit={item.kind === 'post' ? undefined : 'contain'}
+            padded={item.kind !== 'post'}
+          />
           <span className="flex min-w-0 flex-1 flex-col">
             <span className="flex min-w-0 items-center gap-[var(--spacing-system-xsf)]">
               <b className="truncate text-ods-text-primary text-h6">{who}</b>
@@ -137,12 +152,10 @@ export function SecurityStoryEvidenceCard({
             </span>
             {meta && <span className={MUTED_CLASS}>{meta}</span>}
           </span>
-          <span className="flex shrink-0 items-center gap-[var(--spacing-system-xxs)] text-ods-text-secondary text-h6">
-            {!story && (
-              <span className="rounded bg-ods-bg px-[var(--spacing-system-xs)] text-ods-text-primary">
-                {item.position}
-              </span>
-            )}
+          <span
+            className={cn(SECURITY_STORY_SECONDARY_CLASS, 'flex shrink-0 items-center gap-[var(--spacing-system-xxs)]')}
+          >
+            {!story && <span className="whitespace-nowrap">Source {item.position}</span>}
             {item.kind === 'post' && <XLogoIcon size={16} color="var(--color-text-primary)" aria-label="On X" />}
           </span>
         </Link>
@@ -160,7 +173,7 @@ export function SecurityStoryEvidenceCard({
         )}
         {story && (
           <Link href={story.url} className={cn(STORY_CLASS, 'group/story')}>
-            <span className="text-ods-text-secondary text-h6">From the story</span>
+            <span className={SECURITY_STORY_SECONDARY_CLASS}>From the story</span>
             <span className="line-clamp-2 text-ods-text-primary text-h6 group-hover/story:underline">
               {story.title}
             </span>

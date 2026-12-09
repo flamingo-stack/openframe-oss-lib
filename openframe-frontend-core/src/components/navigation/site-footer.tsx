@@ -144,14 +144,17 @@ export function SiteFooter({
   year = new Date().getFullYear(),
 }: SiteFooterProps) {
   const band = nav.closingBand;
-  const bandPrimary =
-    typeof nav.primaryCta === 'object' ? (
-      <Button variant="accent" href={nav.primaryCta.href}>
-        {nav.primaryCta.label}
-      </Button>
-    ) : nav.primaryCta === 'none' ? null : (
-      (cta ?? null)
-    );
+  const bandPrimary = band?.primary ? (
+    <Button variant="accent" href={band.primary.href} openInNewTab={band.primary.external}>
+      {navLinkLabel(band.primary)}
+    </Button>
+  ) : typeof nav.primaryCta === 'object' ? (
+    <Button variant="accent" href={nav.primaryCta.href}>
+      {nav.primaryCta.label}
+    </Button>
+  ) : nav.primaryCta === 'none' ? null : (
+    (cta ?? null)
+  );
 
   const columns = nav.footerColumns;
   const accordion = columns.length > ACCORDION_OVER;
@@ -231,8 +234,8 @@ export function SiteFooter({
       </div>
 
       {/* The legal line is text, not navigation: the secondary text colour (the muted
-          one is 3.4:1 on the footer at this size), with its links in the accent so
-          they still read as links (prototype `.nf-legal`). */}
+          one is 3.4:1 on the footer at this size), with its links in the primary text
+          colour so they still read as links. The accent stays for the page's actions. */}
       <div
         className={cn(
           'flex flex-col gap-[var(--spacing-system-xxs)] border-t border-ods-border pb-[var(--spacing-system-xlf)] pt-[var(--spacing-system-lf)] text-ods-text-secondary text-h6 md:flex-row md:items-center md:justify-between md:gap-[var(--spacing-system-lf)]',
@@ -249,7 +252,7 @@ export function SiteFooter({
               link={link}
               variant="label"
               renderLink={renderLink}
-              className="text-ods-accent hover:text-ods-accent hover:underline"
+              className="text-ods-text-primary underline-offset-4 hover:underline"
             />
           ))}
         </span>

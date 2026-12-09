@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * `<FixWithMingoDialog>`: "Fix with OpenFrame Mingo" for one story. Says what Mingo will do (the story's prompt and its
+ * `<FixWithMingoDialog>`: `FIX_WITH_MINGO_LABEL` for one story. Says what Mingo will do (the story's prompt and its
  * steps, marking the ones that wait for the reader's OK), the price line the HOST states (the lib types no number),
  * and opens the OpenFrame desktop app at the story's prompt (`securityStoryFixLink`). When the app does not open
  * within a moment, it offers the free trial and an email of the steps to the IT person. A reader whose IT provider
@@ -11,7 +11,14 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { useMdUp } from '../../../hooks/ui/use-media-query';
-import { securityStoryFixLink, type SecurityStory } from '../../../types/security-story';
+import {
+  EMAIL_STEPS_LABEL,
+  FIX_WITH_MINGO_LABEL,
+  securityStoryFixLink,
+  TRY_OPENFRAME_FREE_LABEL,
+  type SecurityStory,
+} from '../../../types/security-story';
+import { ContentCardFrame } from '../../chat/entity-cards/content-card-frame';
 import { Button } from '../../ui/button';
 import { ModalV2, ModalV2Content, ModalV2Header, ModalV2Title } from '../../ui/modal-v2';
 import { providerMailto, selfCheckMailto, stepsMailto, storyTryFreeUrl } from './security-story-links';
@@ -28,9 +35,18 @@ export interface FixWithMingoDialogProps {
   priceLine?: string | null;
   /** Where "try OpenFrame free" goes; the story's campaign tags are added. */
   downloadUrl: string;
+  /** The host's source tag (the site the reader came from), carried by the app link and the try-free link. */
+  sourceTag: string;
 }
 
-export function FixWithMingoDialog({ open, onClose, story, priceLine, downloadUrl }: FixWithMingoDialogProps) {
+export function FixWithMingoDialog({
+  open,
+  onClose,
+  story,
+  priceLine,
+  downloadUrl,
+  sourceTag,
+}: FixWithMingoDialogProps) {
   const desktop = useMdUp() !== false;
   const [opening, setOpening] = useState(false);
   const [askFallback, setAskFallback] = useState(false);
@@ -51,7 +67,7 @@ export function FixWithMingoDialog({ open, onClose, story, priceLine, downloadUr
   };
 
   const script = story.script;
-  const tryFree = storyTryFreeUrl(downloadUrl, story.slug);
+  const tryFree = storyTryFreeUrl(downloadUrl, story.slug, sourceTag);
   const onOpenApp = () => {
     setOpening(true);
     if (timer.current) clearTimeout(timer.current);
@@ -61,7 +77,7 @@ export function FixWithMingoDialog({ open, onClose, story, priceLine, downloadUr
   return (
     <ModalV2 isOpen={open} onClose={close} size="medium">
       <ModalV2Header>
-        <ModalV2Title>Fix with OpenFrame Mingo</ModalV2Title>
+        <ModalV2Title>{FIX_WITH_MINGO_LABEL}</ModalV2Title>
       </ModalV2Header>
       <ModalV2Content className="flex flex-col gap-[var(--spacing-system-mf)] pt-[var(--spacing-system-mf)]">
         <p className="text-ods-text-secondary text-h4">
@@ -71,21 +87,21 @@ export function FixWithMingoDialog({ open, onClose, story, priceLine, downloadUr
         {script && (
           <div className="flex flex-col gap-[var(--spacing-system-xsf)]">
             <p className="text-ods-text-primary text-h6">What Mingo will do</p>
-            <div className="rounded-md border border-ods-border bg-ods-bg p-[var(--spacing-system-sf)]">
+            <ContentCardFrame as="div" className="p-[var(--spacing-system-sf)]">
               <SecurityStoryScriptSteps script={script} />
-            </div>
+            </ContentCardFrame>
           </div>
         )}
         <div className="flex flex-wrap gap-[var(--spacing-system-xsf)]">
           {desktop && script ? (
-            <Button href={securityStoryFixLink(script.name)} onClick={onOpenApp}>
+            <Button href={securityStoryFixLink(script.name, sourceTag)} onClick={onOpenApp}>
               Open OpenFrame
             </Button>
           ) : (
             <Button href={selfCheckMailto(story)}>Send this check to my computer</Button>
           )}
           <Button variant="outline" href={tryFree} openInNewTab>
-            I don&apos;t have OpenFrame: try it free
+            {TRY_OPENFRAME_FREE_LABEL}
           </Button>
         </div>
         <div className="flex flex-wrap gap-[var(--spacing-system-xsf)]">
@@ -102,14 +118,12 @@ export function FixWithMingoDialog({ open, onClose, story, priceLine, downloadUr
         {askFallback && (
           <div className="flex flex-col gap-[var(--spacing-system-xsf)] border-t border-ods-border pt-[var(--spacing-system-sf)]">
             <p className="text-ods-text-primary text-h4">
-              Get OpenFrame free and come back to this story, or send the steps to the person who looks after your IT.
+              Get OpenFrame free with the button above and come back to this story, or send the steps to the person who
+              looks after your IT.
             </p>
             <div className="flex flex-wrap gap-[var(--spacing-system-xsf)]">
-              <Button variant="outline" size="small" href={tryFree} openInNewTab>
-                Try OpenFrame free
-              </Button>
               <Button variant="outline" size="small" href={stepsMailto(story)}>
-                Email the steps to my IT person
+                {EMAIL_STEPS_LABEL}
               </Button>
             </div>
           </div>

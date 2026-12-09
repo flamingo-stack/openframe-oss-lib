@@ -1,19 +1,22 @@
 /**
- * The addresses an OpenSec story page builds: the "try OpenFrame" link with its campaign tags, and the emails a reader
+ * The addresses a security story page builds: the "try OpenFrame" link with its campaign tags, and the emails a reader
  * sends (the steps to their IT person, the question to their IT provider, the check to their own computer). Pure, so
  * the page, the Fix dialog and the tests read one copy.
  */
 
-import type { SecurityStory, SecurityStoryMessage } from '../../../types/security-story';
+import { FIX_WITH_MINGO_LABEL, type SecurityStory, type SecurityStoryMessage } from '../../../types/security-story';
 
 /** A ready-to-send message's `{link}` slot, filled with the story's own address. */
 export function fillStoryLink(body: string, storyUrl: string): string {
   return body.split('{link}').join(storyUrl);
 }
 
-/** Where "try OpenFrame free" goes for this story: the host's download page, tagged with the story's slug. */
-export function storyTryFreeUrl(downloadUrl: string, slug: string): string {
-  const tags = `utm_source=opensec&utm_medium=story&utm_campaign=${encodeURIComponent(slug)}`;
+/**
+ * Where "try OpenFrame free" goes for this story: the host's download page, tagged with the host's source tag (the site
+ * the reader came from) and the story's slug.
+ */
+export function storyTryFreeUrl(downloadUrl: string, slug: string, sourceTag: string): string {
+  const tags = `utm_source=${encodeURIComponent(sourceTag)}&utm_medium=story&utm_campaign=${encodeURIComponent(slug)}`;
   return `${downloadUrl}${downloadUrl.includes('?') ? '&' : '?'}${tags}`;
 }
 
@@ -54,6 +57,6 @@ export function selfCheckMailto(story: Pick<SecurityStory, 'title' | 'url'>): st
   return mailto(
     '',
     `Check on my work computer: ${story.title}`,
-    `Open this on your work computer and use Fix with OpenFrame Mingo:\n${story.url}\n`,
+    `Open this on your work computer and use ${FIX_WITH_MINGO_LABEL}:\n${story.url}\n`,
   );
 }

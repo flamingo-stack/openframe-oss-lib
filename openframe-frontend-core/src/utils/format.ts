@@ -190,11 +190,12 @@ export function nameInitials(
 ): string {
   const { maxLetters = 2, pick: mode = 'all' } = options;
   const source = typeof name === 'string' ? name.trim() : '';
-  const words = source.length > 0 ? source.split(/\s+/).filter(Boolean) : [];
+  // A word's initial is its first letter or digit ("(ELK)" gives "E"); a word with neither gives none.
+  const words = source.length > 0 ? source.split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w)) : [];
   const chosen =
     mode === 'first-last' && words.length > 1 ? [words[0], words[words.length - 1]] : words.slice(0, maxLetters);
   const letters = chosen
-    .map(w => w[0])
+    .map(w => w.match(/[\p{L}\p{N}]/u)?.[0])
     .filter(Boolean)
     .slice(0, maxLetters)
     .join('');

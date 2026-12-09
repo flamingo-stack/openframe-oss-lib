@@ -1,7 +1,8 @@
 'use client';
 
 /**
- * `<SecurityStoriesListPage>`: OpenSec's full Latest page, the page chrome (`PageShell` + `PageLayout`) around the
+ * `<SecurityStoriesListPage>`: the full Latest page of security stories, the page chrome (`PageShell` + `PageLayout`
+ * for the back row) around the page's heading (`SectionHeading`, whose intro wraps on every width) and the
  * self-contained `<SecurityStoriesView>`. Hosts configure the api route, the detail `basePath` and an optional SSR
  * first page; story → detail navigation flows through `runtime.composeContentUrl`.
  */
@@ -10,6 +11,7 @@ import type { ReactNode } from 'react';
 import { useRouter } from '../../embed-shims/next-navigation';
 import type { SecurityStoryListResponse } from '../../types/security-story';
 import { PageShell } from '../layout/article-detail-layout';
+import { SectionHeading } from '../layout/page-heading';
 import { PageLayout } from '../layout/page-layout';
 import { SecurityStoriesView } from '../shared/security-story';
 
@@ -47,18 +49,17 @@ export function SecurityStoriesListPage({
   const router = useRouter();
   const page = (
     <PageLayout
-      title={title}
-      subtitle={subtitle}
-      titleSize="h1"
-      titleWrap
       backButton={
         backButton
           ? { label: backButton.label ?? 'Back', onClick: () => router.push(backButton.href ?? '/') }
           : undefined
       }
     >
-      <SecurityStoriesView endpoint={storiesEndpoint} basePath={basePath} initialData={initialData} />
-      {belowContent}
+      <div className="flex flex-col gap-[var(--spacing-system-l)]">
+        <SectionHeading level="page" title={title} intro={subtitle} />
+        <SecurityStoriesView endpoint={storiesEndpoint} basePath={basePath} initialData={initialData} />
+        {belowContent}
+      </div>
     </PageLayout>
   );
   return shell ? <PageShell>{page}</PageShell> : <div className="page-shell-content">{page}</div>;

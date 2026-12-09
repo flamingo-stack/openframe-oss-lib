@@ -1,7 +1,7 @@
 /**
- * OpenSec security stories (design doc #107): the public shape every surface reads. The OpenSec site, the hub's
+ * Security stories (design doc #107): the public shape every surface reads. A host's site, its
  * `GET /api/stories` and `GET /api/stories/{slug}`, RSS, MCP and any host that embeds the story pages read this one
- * type; the backoffice writes it. Nothing here is OpenSec-specific wording: copy lives in `SECURITY_STORY_COPY`.
+ * type; the backoffice writes it. Nothing here names a site: what only a host knows comes as props.
  */
 
 /** How soon to act. Three levels only (writing rule 5). */
@@ -40,6 +40,51 @@ export const SECURITY_STORY_URGENCY_MEANINGS: Record<SecurityStoryUrgency, strin
   watch: 'Worth knowing. No action yet.',
 };
 /** An urgency in a URL (`?urgency=act-today`), as RSS, the API and the list page spell it. */
+/**
+ * How each urgency is coloured, as a `StatusBadge` colour scheme: a filled red only for what needs action today (the
+ * loudest signal on any story surface), soft orange for this week, neutral for keep an eye on. THE table: the site's badges
+ * and the desk's read it.
+ */
+export const SECURITY_STORY_URGENCY_BADGE: Record<SecurityStoryUrgency, 'red' | 'orangeSoft' | 'default'> = {
+  act_today: 'red',
+  // Orange, never the warning yellow: yellow is the one call to action's (Sign up free).
+  this_week: 'orangeSoft',
+  watch: 'default',
+};
+/**
+ * THE inline link of a story's text (a named piece of software, an official source, "How to connect"): the text's own
+ * colour, underlined, the accent on hover. Story surfaces and the host pages around them read this one class. Here, in
+ * the server-safe types module, so a server page reads the class itself (the components barrel is a client module).
+ */
+export const INLINE_LINK_CLASS = 'text-ods-text-primary underline underline-offset-4 hover:text-ods-accent';
+/** THE focus ring of a story surface's link that is not a button (a card, a row, a logo link): the accent ring. */
+export const FOCUS_RING_CLASS = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ods-accent';
+/** The same link in a quiet line (a source, a study, a highlight's reference): secondary text, primary on hover. */
+export const QUIET_LINK_CLASS =
+  'text-ods-text-secondary underline underline-offset-4 text-h6 hover:text-ods-text-primary';
+/**
+ * The words every short form of a story uses (its card, the weekly recap page and the recap email): the kickers of its
+ * lines and its one link. ONE copy, so the card, the page and the email never word them differently.
+ */
+export const SECURITY_STORY_LINE_LABELS = {
+  forYou: 'For you if',
+  atRisk: 'Puts at risk',
+  /** A cost figure on a card: a typical figure from a named study, never this story's price. */
+  typicalCost: 'Typical incident cost',
+  fix: 'The fix',
+  readStory: 'Read the story',
+} as const;
+/** The label of the one action every story surface offers. */
+export const FIX_WITH_MINGO_LABEL = 'Fix with OpenFrame Mingo';
+/** The label of the email of a story's steps, wherever it is offered (the story's rail, the Fix dialog). */
+export const EMAIL_STEPS_LABEL = 'Email these steps to my IT person';
+/** The label of the free trial, wherever a story offers it. */
+export const TRY_OPENFRAME_FREE_LABEL = 'Try OpenFrame free';
+/**
+ * What Mingo is, said beside every Fix button (the reader has never heard of it). The host's price line follows it
+ * (`FixWithMingoNote`).
+ */
+export const MINGO_LINE = "Mingo is OpenFrame's assistant. It checks first and changes nothing without your OK.";
 export const SECURITY_STORY_URGENCY_URL_VALUES: Record<SecurityStoryUrgency, string> = {
   act_today: 'act-today',
   this_week: 'this-week',
@@ -49,6 +94,16 @@ export function securityStoryUrgencyFromUrl(value: string | null | undefined): S
   if (!value) return null;
   const hit = SECURITY_STORY_URGENCIES.find(u => SECURITY_STORY_URGENCY_URL_VALUES[u] === value || u === value);
   return hit ?? null;
+}
+/** The list's query parameter that holds an urgency (`?urgency=act-today`). */
+export const SECURITY_STORY_URGENCY_PARAM = 'urgency';
+/** THE address of a story list at one urgency (a badge's link, a feed's filter): `<basePath>?urgency=<url value>`. */
+export function securityStoryUrgencyHref(basePath: string, urgency: SecurityStoryUrgency): string {
+  return `${basePath}?${SECURITY_STORY_URGENCY_PARAM}=${SECURITY_STORY_URGENCY_URL_VALUES[urgency]}`;
+}
+/** How many stories the urgency counts hold together (the list's "All", the filter's threshold). */
+export function urgencyTotal(counts: Partial<Record<SecurityStoryUrgency, number>>): number {
+  return SECURITY_STORY_URGENCIES.reduce((sum, u) => sum + (counts[u] ?? 0), 0);
 }
 export const SECURITY_STORY_TREND_LABELS: Record<SecurityStoryTrend, string> = {
   rising: 'Rising',
@@ -215,12 +270,14 @@ export interface SecurityStorySummary {
   kind: SecurityStoryKind;
   fixLine: string | null;
   highlights: SecurityStoryHighlight[];
-  /** "For you": who is affected, in one line. */
+  /** "For you": who is affected, in one short line a business owner recognises themselves in. */
   forYou: string | null;
   firstReportedAt: string | null;
   publishedAt: string | null;
   checkedAt: string | null;
   softwareNames: string[];
+  /** The directory's logo of the software the story is about; null when the directory does not list it. */
+  softwareLogo: { name: string; url: string } | null;
   cveIds: string[];
   /** Who is talking about it: the evidence's distinct authors, at most four. */
   voices: { name: string; handle: string | null }[];
@@ -229,6 +286,10 @@ export interface SecurityStorySummary {
   /** Stop: no longer updated (archived) or withdrawn because it was wrong. */
   noLongerUpdated: boolean;
   withdrawn: boolean;
+  /** What the story puts at risk, in one line (the featured card's side). */
+  atRisk?: string | null;
+  /** The typical incident cost the story cites, with its study (the featured card's side): never this story's price. */
+  typicalCost?: SecurityStoryFigure | null;
 }
 
 /** A story in full. */
@@ -259,10 +320,15 @@ export interface SecurityStory extends SecurityStorySummary {
 export interface SecurityStoryListResponse {
   data: SecurityStorySummary[];
   count: number;
+  /** How many published stories each urgency holds (the list's filter pills); left out by a host that counts none. */
+  urgencyCounts?: Partial<Record<SecurityStoryUrgency, number>>;
 }
 
-/** Fix with OpenFrame Mingo opens the desktop app with this link; it carries only the prompt name and the source tag. */
-export function securityStoryFixLink(scriptName: string, source = 'opensec'): string {
+/**
+ * Fix with OpenFrame Mingo opens the desktop app with this link; it carries only the prompt name and the source tag the
+ * HOST names (the site the reader came from).
+ */
+export function securityStoryFixLink(scriptName: string, source: string): string {
   return `openframe-console://mingo/script?name=${encodeURIComponent(scriptName)}&source=${encodeURIComponent(source)}`;
 }
 

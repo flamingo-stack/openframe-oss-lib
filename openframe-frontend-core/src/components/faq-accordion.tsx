@@ -23,13 +23,16 @@ interface FaqAccordionProps {
   skeletonCount?: number;
 }
 
-/** The accordion's layout, read by the accordion and by its skeleton, so the skeleton is the accordion's size. */
-const ACCORDION_FRAME_CLASS =
+/**
+ * The accordion's layout, read by the accordion and by its skeleton, so the skeleton is the accordion's size; exported
+ * with the row header and the question type, so any other accordion (a story's Details) draws the same frame and rows.
+ */
+export const FAQ_ACCORDION_FRAME_CLASS =
   'divide-y divide-ods-border overflow-hidden rounded-md border border-ods-border bg-transparent';
 /** A question's row (its anchor offset under the sticky nav), read by the accordion's rows and by its loading rows. */
 const ROW_FRAME_CLASS = 'scroll-mt-24 transition-colors';
-const ROW_HEADER_CLASS = 'flex w-full items-center gap-6 px-6 py-4 text-left content-md:gap-10';
-const QUESTION_CLASS = 'min-w-0 flex-1 break-words';
+export const FAQ_ROW_HEADER_CLASS = 'flex w-full items-center gap-6 px-6 py-4 text-left content-md:gap-10';
+export const FAQ_QUESTION_CLASS = 'min-w-0 flex-1 break-words text-ods-text-primary text-h4';
 const CHEVRON_CLASS = 'shrink-0 text-ods-text-primary';
 /**
  * Rows the accordion's skeleton draws when not told how many: a typical count for a list of questions whose host
@@ -58,7 +61,7 @@ export function FaqAccordion({ items, defaultOpenIds = [], loading: loadingProp,
   };
 
   return (
-    <div className={ACCORDION_FRAME_CLASS}>
+    <div className={FAQ_ACCORDION_FRAME_CLASS}>
       {items.map(item => {
         const isOpen = openSet.has(item.id);
 
@@ -88,11 +91,11 @@ export function FaqAccordion({ items, defaultOpenIds = [], loading: loadingProp,
               }}
               aria-expanded={isOpen}
               className={cn(
-                ROW_HEADER_CLASS,
+                FAQ_ROW_HEADER_CLASS,
                 'cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ods-focus',
               )}
             >
-              <h3 className={QUESTION_CLASS}>{item.question}</h3>
+              <h3 className={FAQ_QUESTION_CLASS}>{item.question}</h3>
               <Chevron02DownIcon
                 aria-hidden="true"
                 size={24}
@@ -137,12 +140,12 @@ function FaqAccordionSkeleton({
   className?: string;
 }) {
   return (
-    <div className={cn(ACCORDION_FRAME_CLASS, className)} aria-hidden>
+    <div className={cn(FAQ_ACCORDION_FRAME_CLASS, className)} aria-hidden>
       <LoadingItems count={count}>
         {i => (
           <div className={ROW_FRAME_CLASS} data-loading-item>
-            <div className={ROW_HEADER_CLASS}>
-              <h3 className={QUESTION_CLASS}>
+            <div className={FAQ_ROW_HEADER_CLASS}>
+              <h3 className={FAQ_QUESTION_CLASS}>
                 {/* A typical question's lines: `wrapsOnPhone` on a phone, one from `content-md`. */}
                 {wrapsOnPhone(i) ? (
                   <>

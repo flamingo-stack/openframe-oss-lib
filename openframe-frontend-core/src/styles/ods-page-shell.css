@@ -27,3 +27,23 @@
     padding-bottom: var(--page-shell-pb-md, 2.5rem);
   }
 }
+
+/* The page shell's side gutter alone, for a block that sits between pages and the footer (a page's FAQ) and must line
+ * up with the page above it: the same variables and defaults, no vertical padding. */
+.page-shell-gutter {
+  padding-left: var(--page-shell-px, 1.5rem);
+  padding-right: var(--page-shell-px, 1.5rem);
+}
+
+@media (min-width: 768px) {
+  .page-shell-gutter {
+    padding-left: var(--page-shell-px-md, 5rem);
+    padding-right: var(--page-shell-px-md, 5rem);
+  }
+}
+
+/* A host whose pages sit on its header's and footer's gutter (one left edge site-wide): set on the content area. */
+.page-shell-on-chrome-gutter {
+  --page-shell-px: var(--spacing-system-lf);
+  --page-shell-px-md: var(--spacing-system-lf);
+}
