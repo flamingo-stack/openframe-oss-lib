@@ -4,6 +4,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use rustls::{server::Acceptor, NamedGroup};
 use tempfile::TempDir;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -134,6 +135,23 @@ pub(crate) fn connection_manager(
         deactivation,
         MachineIdService::new(directories),
     )
+}
+
+/// Key exchange groups, in order, of the ClientHello the next connection to `listener` sends.
+pub(crate) async fn offered_key_exchange_groups(
+    listener: &tokio::net::TcpListener,
+) -> Vec<NamedGroup> {
+    let (mut stream, _) = listener.accept().await.unwrap();
+    let mut acceptor = Acceptor::default();
+    loop {
+        let mut chunk = [0; 4096];
+        let read = stream.read(&mut chunk).await.unwrap();
+        assert!(read > 0, "the agent closed before sending a ClientHello");
+        acceptor.read_tls(&mut &chunk[..read]).unwrap();
+        if let Some(accepted) = acceptor.accept().map_err(|(error, _)| error).unwrap() {
+            return accepted.client_hello().named_groups().unwrap().to_vec();
+        }
+    }
 }
 
 pub(crate) async fn wait_until(condition: impl Fn() -> bool) {

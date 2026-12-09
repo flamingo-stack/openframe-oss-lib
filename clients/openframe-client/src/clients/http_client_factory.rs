@@ -25,3 +25,7 @@ pub fn build_agent_http_client(
         .pool_max_idle_per_host(0)
         .build()?)
 }
+
+#[cfg(test)]
+#[path = "http_client_factory_tests.rs"]
+mod tests;

@@ -17,6 +17,9 @@ use tracing::{error, info, warn};
 /// Reconnect delay while suspended (gone or 403), instead of the 5s storm; reverts to 5s on recovery.
 const SUSPENDED_RECONNECT_DELAY: Duration = Duration::from_secs(5 * 60);
 
+/// Above the 10s Windows may spend on a certificate revocation lookup in each TLS handshake.
+const REAUTHENTICATION_TIMEOUT: Duration = Duration::from_secs(30);
+
 const PROBE_INTERVAL: Duration = Duration::from_secs(15);
 const MAX_PROBE_GAP: Duration = Duration::from_secs(45);
 const MIN_STALL_WINDOW: Duration = Duration::from_secs(90);
@@ -299,23 +302,27 @@ impl NatsConnectionManager {
             "Auth URL callback triggered - performing reauthentication"
         );
 
-        match timeout(Duration::from_secs(10), auth_service.reauthenticate()).await {
+        match timeout(REAUTHENTICATION_TIMEOUT, auth_service.reauthenticate()).await {
             Ok(Ok(_)) => {
                 info!("Reauthentication successful in auth_url_callback");
                 Ok(connection_url)
             }
             Ok(Err(e)) => {
-                error!("Reauthentication failed in auth_url_callback: {}", e);
+                error!("Reauthentication failed in auth_url_callback: {:#}", e);
                 Err(async_nats::AuthError::new(format!(
                     "Reauthentication failed: {}",
                     e
                 )))
             }
             Err(_) => {
-                error!("Reauthentication timed out in auth_url_callback after 10s");
-                Err(async_nats::AuthError::new(
-                    "Reauthentication timed out after 10s".to_string(),
-                ))
+                error!(
+                    "Reauthentication timed out in auth_url_callback after {:?}",
+                    REAUTHENTICATION_TIMEOUT
+                );
+                Err(async_nats::AuthError::new(format!(
+                    "Reauthentication timed out after {:?}",
+                    REAUTHENTICATION_TIMEOUT
+                )))
             }
         }
     }
