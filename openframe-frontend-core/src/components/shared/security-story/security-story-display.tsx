@@ -29,16 +29,16 @@ import { formatDateShort } from '../../../utils/date-formatters';
 import { CONTENT_CARD_FRAME_CLASS } from '../../chat/entity-cards/content-card-frame';
 import { TextLineSkeleton } from '../../loading/unified-skeleton';
 import { useLoadingScope } from '../../ui/loading-scope';
-import { SquareAvatar } from '../../ui/square-avatar';
 import { StatusBadge } from '../../ui/status-badge';
 import { Tag } from '../../ui/tag';
+import { VendorIcon } from '../../vendor-icon';
 
 /** A story's secondary line (a date, a source, a hint): ONE class for the card, the page and its sections. */
 export const SECURITY_STORY_SECONDARY_CLASS = 'text-ods-text-secondary text-h6';
 
 /**
- * THE software logo, wherever a story or OpenSec names a piece of software: the directory's logo fitted on its tile,
- * a wide wordmark falling back to the name's letter tile (`wordmarkFallback`), the name's letter when it has none.
+ * THE software logo, wherever a story or OpenSec names a piece of software: the directory's logo drawn the way every
+ * vendor's is (`VendorIcon`), the name's letter only when the directory has no logo.
  */
 export function SecurityStorySoftwareLogo({
   name,
@@ -51,10 +51,7 @@ export function SecurityStorySoftwareLogo({
   size?: AvatarSize;
   loading?: boolean;
 }) {
-  if (loading) return <SquareAvatar loading size={size} />;
-  return (
-    <SquareAvatar src={url ?? undefined} alt="" fallback={name} size={size} fit="contain" padded wordmarkFallback />
-  );
+  return <VendorIcon vendor={{ title: name, logo: url ?? null }} size={size} loading={loading} />;
 }
 
 /** A rising story is the one trend worth a colour. */
