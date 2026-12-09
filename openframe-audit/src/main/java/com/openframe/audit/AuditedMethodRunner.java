@@ -148,7 +148,9 @@ public class AuditedMethodRunner {
                 ? targetIdBeforeCall
                 : tryGet("target id", auditCall, () -> auditCall.targetIdFromResult().apply(result));
         Map<String, Object> details = detailsOf(auditCall, result);
-        String readKey = succeeded && auditCall.action().getKind() == AuditKind.SENSITIVE_READ && targetId != null
+        boolean repeatableRead = auditCall.action().getKind() == AuditKind.SENSITIVE_READ
+                && (targetId != null || auditCall.onceWithoutTarget());
+        String readKey = succeeded && repeatableRead
                 ? tryGet("read key", auditCall, () -> sensitiveReadKeyOf(auditCall, context, targetId, details)) : null;
         if (readKey != null && !hasChildren && recorder.isReadRecorded(readKey)) {
             return result;
