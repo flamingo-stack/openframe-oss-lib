@@ -393,6 +393,8 @@ export interface SecurityStoryFixDisruption {
 }
 
 /** The heading over it, on the page and in the PDF; the short label is the level's. */
+/** The disruption section's anchor on the story page: the cost grid's disruption tile links to it. */
+export const SECURITY_STORY_DISRUPTION_SECTION_ID = 'story-disruption';
 export const SECURITY_STORY_DISRUPTION_TITLE = 'What fixing it may disrupt';
 export const SECURITY_STORY_DISRUPTION_LABEL = 'Disruption';
 export const SECURITY_STORY_DISRUPTION_LEVEL_LABELS: Record<SecurityStoryDisruptionLevel, string> = {

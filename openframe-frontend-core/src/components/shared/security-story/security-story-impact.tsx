@@ -2,13 +2,22 @@
 
 import { useState } from 'react';
 
+import Link from '../../../embed-shims/next-link';
 import {
   SECURITY_STORY_AT_RISK_LABEL,
+  SECURITY_STORY_DISRUPTION_LABEL,
+  SECURITY_STORY_DISRUPTION_LEVEL_LABELS,
+  SECURITY_STORY_DISRUPTION_LEVELS,
+  SECURITY_STORY_DISRUPTION_SECTION_ID,
+  SECURITY_STORY_DISRUPTION_TITLE,
+  SECURITY_STORY_FIX_RESTART_LABELS,
   SECURITY_STORY_IMPACT_LABELS,
   securityStoryMoneyFigure,
   type SecurityStory,
+  type SecurityStoryFixDisruption,
 } from '../../../types/security-story';
-import { ContentCardFrame } from '../../chat/entity-cards/content-card-frame';
+import { cn } from '../../../utils/cn';
+import { CONTENT_CARD_FRAME_CLASS, ContentCardFrame } from '../../chat/entity-cards/content-card-frame';
 import { TextLineSkeleton } from '../../loading/unified-skeleton';
 import { FilterPill } from '../../ui/filter-pill';
 import { useLoadingScope } from '../../ui/loading-scope';
@@ -21,7 +30,80 @@ const IMPACT_TILE_LABELS = [
   SECURITY_STORY_IMPACT_LABELS.time,
   SECURITY_STORY_IMPACT_LABELS.law,
 ] as const;
-const IMPACT_GRID_CLASS = 'grid grid-cols-1 gap-[var(--spacing-system-mf)] content-md:grid-cols-3';
+/**
+ * The tiles: three a row on a tablet, and on a wide screen every tile in one row (`grid-flow-col`), so the grid is one
+ * row high whether the story has three tiles or four (a law tile and the disruption tile both).
+ */
+const IMPACT_GRID_CLASS =
+  'grid grid-cols-1 gap-[var(--spacing-system-mf)] content-md:grid-cols-3 content-lg:grid-flow-col content-lg:auto-cols-fr content-lg:grid-cols-none';
+const DISRUPTION_TILE_CLASS = cn(
+  CONTENT_CARD_FRAME_CLASS,
+  'flex flex-col gap-[var(--spacing-system-xxs)] p-[var(--spacing-system-mf)]',
+);
+
+/** The tile's caption: the cost of FIXING, so it never reads as what the attack disrupts. */
+const FIX_COST_CAPTION = 'Cost of fixing it';
+/** How many of the meter's blocks each level fills. */
+const DISRUPTION_METER_FILLED = { low: 1, medium: 2, high: 3 } as const;
+
+/**
+ * The fix's own disruption as one more tile of the cost grid, beside money and time (the full table stays in its own
+ * section, which the tile's foot links to). It says plainly that it is the cost of applying the fix, never the
+ * attack's: the caption, the level as the headline with "disruption while you fix it" under it, and a meter of three
+ * blocks in the time tile's own colours, the restart as its words. One line each, so it is no taller than its row.
+ */
+function DisruptionTile({
+  disruption,
+  loading,
+}: {
+  disruption?: SecurityStoryFixDisruption | null;
+  loading?: boolean;
+}) {
+  return (
+    <div className={DISRUPTION_TILE_CLASS}>
+      <span className="text-ods-text-secondary text-h5">{FIX_COST_CAPTION}</span>
+      {loading || !disruption ? (
+        <>
+          <TextLineSkeleton type="h1" className="w-1/2" />
+          <TextLineSkeleton type="h4" lines={2} className="w-full" />
+        </>
+      ) : (
+        <>
+          <b className="text-ods-text-primary text-h1">{SECURITY_STORY_DISRUPTION_LEVEL_LABELS[disruption.level]}</b>
+          <span className="text-ods-text-secondary text-h4">
+            {SECURITY_STORY_DISRUPTION_LABEL.toLowerCase()} while you apply the fix
+          </span>
+          <div className="flex flex-col gap-[var(--spacing-system-xxs)]">
+            <div
+              role="img"
+              aria-label={`${SECURITY_STORY_DISRUPTION_LEVEL_LABELS[disruption.level]} of low, medium, high`}
+              className="flex gap-[var(--spacing-system-xxs)]"
+            >
+              {SECURITY_STORY_DISRUPTION_LEVELS.map((level, i) => (
+                <span
+                  key={level}
+                  className={cn(
+                    'h-3 flex-1 rounded-sm',
+                    i < DISRUPTION_METER_FILLED[disruption.level] ? 'bg-ods-accent' : 'bg-ods-border',
+                  )}
+                />
+              ))}
+            </div>
+            <span className="text-ods-text-secondary text-h6">
+              {SECURITY_STORY_FIX_RESTART_LABELS[disruption.restart]}
+            </span>
+          </div>
+          <Link
+            href={`#${SECURITY_STORY_DISRUPTION_SECTION_ID}`}
+            className="mt-auto pt-[var(--spacing-system-xxs)] text-ods-text-secondary underline underline-offset-4 text-h6"
+          >
+            {SECURITY_STORY_DISRUPTION_TITLE}
+          </Link>
+        </>
+      )}
+    </div>
+  );
+}
 const AT_RISK_FRAME_CLASS = 'flex flex-col gap-[var(--spacing-system-xxs)] p-[var(--spacing-system-mf)]';
 
 /**
@@ -30,7 +112,14 @@ const AT_RISK_FRAME_CLASS = 'flex flex-col gap-[var(--spacing-system-xxs)] p-[va
  * study), the note, and the honesty line. When the story states no money figure of its
  * own, the reader picks their revenue (the lib's filter pills, the one selected-pill style) and the money tile follows.
  */
-export function StoryImpact({ impact }: { impact: SecurityStory['impact'] }) {
+export function StoryImpact({
+  impact,
+  disruption,
+}: {
+  impact: SecurityStory['impact'];
+  /** The fix's disruption: a tile of its own after the cost figures, when the story has one. */
+  disruption?: SecurityStoryFixDisruption | null;
+}) {
   const [bandKey, setBandKey] = useState<string | null>(null);
   if (useLoadingScope()) {
     return (
@@ -40,9 +129,11 @@ export function StoryImpact({ impact }: { impact: SecurityStory['impact'] }) {
           <TextLineSkeleton type="h3" className="w-3/4" />
         </ContentCardFrame>
         <div className={IMPACT_GRID_CLASS}>
-          {IMPACT_TILE_LABELS.map(label => (
+          {/* Money, time and disruption: what most stories carry (a law tile is the exception). */}
+          {[IMPACT_TILE_LABELS[0], IMPACT_TILE_LABELS[1]].map(label => (
             <SecurityStoryFigureTile key={label} caption={label} loading />
           ))}
+          <DisruptionTile loading />
         </div>
         <TextLineSkeleton type="h6" className="w-full" />
       </div>
@@ -81,11 +172,12 @@ export function StoryImpact({ impact }: { impact: SecurityStory['impact'] }) {
           ))}
         </div>
       )}
-      {tiles.length > 0 && (
+      {(tiles.length > 0 || disruption) && (
         <div className={IMPACT_GRID_CLASS}>
           {tiles.map(tile => (
             <SecurityStoryFigureTile key={tile.label} caption={tile.label} figure={tile.figure} />
           ))}
+          {disruption && <DisruptionTile disruption={disruption} />}
         </div>
       )}
       {impact.note && (

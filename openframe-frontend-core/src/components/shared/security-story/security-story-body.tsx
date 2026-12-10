@@ -5,6 +5,7 @@ import { Fragment, type ReactNode, useRef } from 'react';
 import {
   securityStoryBeforeYouRunSummary,
   securityStoryMingoCommand,
+  SECURITY_STORY_DISRUPTION_SECTION_ID,
   SECURITY_STORY_DISRUPTION_TITLE,
   SECURITY_STORY_SECTION_TITLES,
   type SecurityStory,
@@ -70,7 +71,7 @@ export function SecurityStoryBody({
       </StoryPart>
 
       <StoryPart title={SECURITY_STORY_SECTION_TITLES.cost}>
-        <StoryImpact impact={story.impact} />
+        <StoryImpact impact={story.impact} disruption={story.fixDisruption} />
       </StoryPart>
 
       <StoryPart id="story-steps" title={SECURITY_STORY_SECTION_TITLES.steps}>
@@ -79,7 +80,7 @@ export function SecurityStoryBody({
 
       {/* The downside of the fix, read before anyone applies it: what restarts, stops or cannot be undone. */}
       {(loading || story.fixDisruption) && (
-        <StoryPart title={SECURITY_STORY_DISRUPTION_TITLE}>
+        <StoryPart id={SECURITY_STORY_DISRUPTION_SECTION_ID} title={SECURITY_STORY_DISRUPTION_TITLE}>
           <StoryFixDisruption disruption={story.fixDisruption} />
         </StoryPart>
       )}
