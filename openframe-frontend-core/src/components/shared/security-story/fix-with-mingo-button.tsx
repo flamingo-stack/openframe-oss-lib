@@ -14,7 +14,8 @@ import { Button } from '../../ui/button';
 import { FixWithMingoDialog } from './fix-with-mingo-dialog';
 
 export interface FixWithMingoButtonProps {
-  story: Pick<SecurityStory, 'slug' | 'title' | 'url' | 'script' | 'steps' | 'messages'>;
+  story: Pick<SecurityStory, 'slug' | 'title' | 'url' | 'script' | 'steps' | 'messages'> &
+    Partial<Pick<SecurityStory, 'fixDisruption'>>;
   /** The host's price line ("Free for 30 days, then …"); the lib types no number. */
   priceLine?: string | null;
   /** Where "try OpenFrame free" goes; the story's campaign tags are added. */

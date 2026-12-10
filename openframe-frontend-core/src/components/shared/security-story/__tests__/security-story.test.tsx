@@ -54,11 +54,12 @@ describe('SecurityStoryDetailPage', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(STORY.title);
     expect(screen.getByText(/Install Microsoft's July 2025 SharePoint update/)).toBeInTheDocument();
     const headings = screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent);
-    expect(headings.slice(0, 6)).toEqual([
+    expect(headings.slice(0, 7)).toEqual([
       'Who this affects.',
       'What happened.',
       'What it could cost a company like yours.',
       'What to do.',
+      'What fixing it may disrupt.',
       'Or let Mingo do it.',
       'What people are saying.',
     ]);
@@ -79,6 +80,17 @@ describe('SecurityStoryDetailPage', () => {
     expect(screen.getByText('Take the server off the internet')).toBeInTheDocument();
     expect(
       within(screen.getByRole('navigation', { name: 'breadcrumb' })).getByText('SharePoint Server'),
+    ).toBeInTheDocument();
+  });
+
+  it('says what the fix may disrupt, every row answered, and repeats it before the Mingo run', () => {
+    render(<SecurityStoryDetailPage initialData={STORY} {...HOST} />);
+    expect(screen.getByText('Disruption: Medium')).toBeInTheDocument();
+    expect(screen.getByText('Restarts the computer or server')).toBeInTheDocument();
+    expect(screen.getByText('About 10 minutes per server')).toBeInTheDocument();
+    expect(screen.getByText('Can be undone')).toBeInTheDocument();
+    expect(
+      screen.getByText('Before you run: medium disruption, restarts the computer or server, can be undone.'),
     ).toBeInTheDocument();
   });
 

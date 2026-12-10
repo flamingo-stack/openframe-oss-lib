@@ -83,6 +83,15 @@ export const STORY: SecurityStory = {
       },
     ],
   },
+  fixDisruption: {
+    level: 'medium',
+    restart: 'computer',
+    downtime: 'About 10 minutes per server',
+    mayStopWorking: 'Nothing expected',
+    undo: 'yes',
+    bestTime: 'Out of working hours',
+    refs: [1],
+  },
   script: {
     name: 'sharepoint-toolshell-check',
     prompt: 'Check every Windows server for SharePoint.',

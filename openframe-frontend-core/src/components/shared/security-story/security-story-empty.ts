@@ -39,6 +39,7 @@ export const EMPTY_SECURITY_STORY: SecurityStory = {
   messages: [],
   impact: { money: null, time: null, data: null, law: null, note: null, revenueBands: [] },
   script: null,
+  fixDisruption: null,
   software: [],
   helps: [],
   evidence: [],

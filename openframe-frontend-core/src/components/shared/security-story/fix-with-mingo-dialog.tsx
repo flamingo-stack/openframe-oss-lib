@@ -16,6 +16,7 @@ import {
   FIX_WITH_MINGO_INTRO,
   FIX_WITH_MINGO_LABEL,
   NOTHING_CHANGES_WITHOUT_OK,
+  securityStoryBeforeYouRunSummary,
   securityStoryFixLink,
   TRY_OPENFRAME_FREE_LABEL,
   type SecurityStory,
@@ -32,7 +33,8 @@ export const FIX_APP_OPEN_WAIT_MS = 2500;
 export interface FixWithMingoDialogProps {
   open: boolean;
   onClose: () => void;
-  story: Pick<SecurityStory, 'slug' | 'title' | 'url' | 'script' | 'steps' | 'messages'>;
+  story: Pick<SecurityStory, 'slug' | 'title' | 'url' | 'script' | 'steps' | 'messages'> &
+    Partial<Pick<SecurityStory, 'fixDisruption'>>;
   /** The host's price line ("Free for 30 days, then …"); left out when the host states none. */
   priceLine?: string | null;
   /** Where "try OpenFrame free" goes; the story's campaign tags are added. */
@@ -91,6 +93,9 @@ export function FixWithMingoDialog({
             <ContentCardFrame as="div" className="p-[var(--spacing-system-sf)]">
               <SecurityStoryScriptSteps script={script} />
             </ContentCardFrame>
+            {story.fixDisruption && (
+              <p className="text-ods-text-secondary text-h6">{securityStoryBeforeYouRunSummary(story.fixDisruption)}</p>
+            )}
           </div>
         )}
         <div className="flex flex-wrap gap-[var(--spacing-system-xsf)]">

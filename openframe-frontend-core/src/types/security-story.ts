@@ -307,6 +307,8 @@ export interface SecurityStory extends SecurityStorySummary {
   messages: SecurityStoryMessage[];
   impact: SecurityStoryImpact;
   script: SecurityStoryScript | null;
+  /** What fixing it may disrupt; null only on a story the writer has not answered it for yet. */
+  fixDisruption: SecurityStoryFixDisruption | null;
   software: SecurityStorySoftware[];
   helps: SecurityStoryHelp[];
   evidence: SecurityStoryEvidence[];
@@ -360,6 +362,106 @@ export const SECURITY_STORY_AT_RISK_LABEL = 'What this puts at risk';
 
 /** The label over a story's fix wherever it is named (the story's action rail, the weekly recap email). */
 export const SECURITY_STORY_FIX_LABEL = 'The fix';
+
+/**
+ * What fixing it may disrupt: the downside of applying the fix, said for an owner before anyone runs it (patch tools'
+ * "reboot required", Microsoft's "Known issues" and "Removal information", CSAF's `restart_required`, ITIL's change risk,
+ * maintenance window and backout plan). Always answered: from the story's sources when they say it, else the writer's
+ * judgment of how this kind of fix usually behaves (`refs` names the sources a value rests on).
+ */
+export const SECURITY_STORY_DISRUPTION_LEVELS = ['low', 'medium', 'high'] as const;
+export type SecurityStoryDisruptionLevel = (typeof SECURITY_STORY_DISRUPTION_LEVELS)[number];
+/** What restarts when the fix goes in (CSAF's `restart_required`: none, service, machine). */
+export const SECURITY_STORY_FIX_RESTARTS = ['none', 'app', 'computer'] as const;
+export type SecurityStoryFixRestart = (typeof SECURITY_STORY_FIX_RESTARTS)[number];
+/** Whether the fix can be taken back out (a rollback or an uninstall). */
+export const SECURITY_STORY_FIX_UNDOS = ['yes', 'no'] as const;
+export type SecurityStoryFixUndo = (typeof SECURITY_STORY_FIX_UNDOS)[number];
+
+export interface SecurityStoryFixDisruption {
+  level: SecurityStoryDisruptionLevel;
+  restart: SecurityStoryFixRestart;
+  /** How long things are down while it is fixed, in plain words. */
+  downtime: string;
+  /** What may stop working or change after the fix (its known issues), in plain words. */
+  mayStopWorking: string;
+  undo: SecurityStoryFixUndo;
+  /** When to do it ("Out of working hours", "Now, even in working hours"). */
+  bestTime: string;
+  /** The evidence positions (1-based) the values rest on; empty when they are the writer's judgment alone. */
+  refs: number[];
+}
+
+/** The heading over it, on the page and in the PDF; the short label is the level's. */
+export const SECURITY_STORY_DISRUPTION_TITLE = 'What fixing it may disrupt';
+export const SECURITY_STORY_DISRUPTION_LABEL = 'Disruption';
+export const SECURITY_STORY_DISRUPTION_LEVEL_LABELS: Record<SecurityStoryDisruptionLevel, string> = {
+  low: 'Low',
+  medium: 'Medium',
+  high: 'High',
+};
+export const SECURITY_STORY_DISRUPTION_LEVEL_MEANINGS: Record<SecurityStoryDisruptionLevel, string> = {
+  low: 'Little or no interruption; people keep working.',
+  medium: 'A restart or a short break; plan when to do it.',
+  high: 'Systems go down, something important may stop working, or it cannot be undone.',
+};
+/** A level as a `StatusBadge` colour scheme: neutral for low, orange for medium, red for high. */
+export const SECURITY_STORY_DISRUPTION_BADGE: Record<SecurityStoryDisruptionLevel, 'error' | 'orangeSoft' | 'default'> =
+  {
+    low: 'default',
+    // Orange, never the warning yellow: yellow is the one call to action's (Sign up free).
+    medium: 'orangeSoft',
+    high: 'error',
+  };
+export const SECURITY_STORY_FIX_RESTART_LABELS: Record<SecurityStoryFixRestart, string> = {
+  none: 'No restart',
+  app: 'Restarts the app only',
+  computer: 'Restarts the computer or server',
+};
+export const SECURITY_STORY_FIX_UNDO_LABELS: Record<SecurityStoryFixUndo, string> = {
+  yes: 'Can be undone',
+  no: 'Cannot be undone',
+};
+/** The labelled facts of a fix's disruption, in the order every surface lists them (page, PDF, chat). */
+export function securityStoryDisruptionFacts(d: SecurityStoryFixDisruption): { label: string; value: string }[] {
+  return [
+    { label: 'Restart', value: SECURITY_STORY_FIX_RESTART_LABELS[d.restart] },
+    { label: 'Downtime', value: d.downtime },
+    { label: 'May stop working', value: d.mayStopWorking },
+    { label: 'Undo', value: SECURITY_STORY_FIX_UNDO_LABELS[d.undo] },
+    { label: 'Best time', value: d.bestTime },
+  ];
+}
+/** A sentence's text inside another sentence: its first letter lower case, a name ("Windows") kept. */
+function lowerFirst(text: string): string {
+  const t = text.trim().replace(/[.]+$/, '');
+  return /^[A-Z][a-z]/.test(t) && !/^[A-Z][a-z]+[A-Z]/.test(t) ? t[0].toLowerCase() + t.slice(1) : t;
+}
+
+/**
+ * The one line an operator reads before a Mingo run (under the run, the Fix dialog, the story's MCP text): "Before you
+ * run (disruption: medium): restarts the computer or server; downtime: about 10 minutes; may stop working: nothing
+ * expected; can be undone; best time: out of working hours."
+ */
+/**
+ * The line a person reads under a Mingo run or in the Fix dialog: the level, the restart and whether it can be undone,
+ * the three facts that decide whether to run it now (the page's table holds the rest).
+ */
+export function securityStoryBeforeYouRunSummary(d: SecurityStoryFixDisruption): string {
+  return `Before you run: ${SECURITY_STORY_DISRUPTION_LEVEL_LABELS[d.level].toLowerCase()} ${SECURITY_STORY_DISRUPTION_LABEL.toLowerCase()}, ${SECURITY_STORY_FIX_RESTART_LABELS[d.restart].toLowerCase()}, ${SECURITY_STORY_FIX_UNDO_LABELS[d.undo].toLowerCase()}.`;
+}
+
+/** Every fact in one sentence, for a reader with no table beside it (the chat's record, the second check). */
+export function securityStoryBeforeYouRun(d: SecurityStoryFixDisruption): string {
+  const parts = [
+    SECURITY_STORY_FIX_RESTART_LABELS[d.restart].toLowerCase(),
+    `downtime: ${lowerFirst(d.downtime)}`,
+    `may stop working: ${lowerFirst(d.mayStopWorking)}`,
+    SECURITY_STORY_FIX_UNDO_LABELS[d.undo].toLowerCase(),
+    `best time: ${lowerFirst(d.bestTime)}`,
+  ];
+  return `Before you run (${SECURITY_STORY_DISRUPTION_LABEL.toLowerCase()}: ${SECURITY_STORY_DISRUPTION_LEVEL_LABELS[d.level].toLowerCase()}): ${parts.join('; ')}.`;
+}
 
 /** The labels of who a story touches, on the page and in its PDF. */
 export const SECURITY_STORY_AFFECTS_LABELS = { affected: 'Affected', notAffected: 'Not affected' } as const;

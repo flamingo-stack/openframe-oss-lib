@@ -3,7 +3,9 @@
 import { Fragment, type ReactNode, useRef } from 'react';
 
 import {
+  securityStoryBeforeYouRunSummary,
   securityStoryMingoCommand,
+  SECURITY_STORY_DISRUPTION_TITLE,
   SECURITY_STORY_SECTION_TITLES,
   type SecurityStory,
 } from '../../../types/security-story';
@@ -12,6 +14,7 @@ import { SecurityStoryActionRail } from './security-story-action-rail';
 import { StoryAffects } from './security-story-affects';
 import { SecurityStoryEvidenceStrip } from './security-story-evidence-strip';
 import { SECURITY_STORY_SECONDARY_CLASS } from './security-story-figures';
+import { StoryFixDisruption } from './security-story-fix-disruption';
 import { SecurityStoryHeader } from './security-story-header';
 import { StoryHelps } from './security-story-helps';
 import { SECURITY_STORY_SOURCES_ID, StoryHighlights } from './security-story-highlights';
@@ -74,6 +77,13 @@ export function SecurityStoryBody({
         <StorySteps steps={story.steps} />
       </StoryPart>
 
+      {/* The downside of the fix, read before anyone applies it: what restarts, stops or cannot be undone. */}
+      {(loading || story.fixDisruption) && (
+        <StoryPart title={SECURITY_STORY_DISRUPTION_TITLE}>
+          <StoryFixDisruption disruption={story.fixDisruption} />
+        </StoryPart>
+      )}
+
       {/* Mingo running the same fix, step by step: the shared scripted run, playing while it is on screen. */}
       {(loading || story.script) && (
         <StoryPart title="Or let Mingo do it">
@@ -83,6 +93,9 @@ export function SecurityStoryBody({
             mcp={host.mcpUrl ? { storyId: story.id, url: host.mcpUrl, setupHref: host.mcpSetupHref } : undefined}
             loading={loading}
           />
+          {story.script && story.fixDisruption && (
+            <p className="text-ods-text-primary text-h6">{securityStoryBeforeYouRunSummary(story.fixDisruption)}</p>
+          )}
           {story.script && (
             <p className={SECURITY_STORY_SECONDARY_CLASS}>
               Nothing changes until you approve the steps that wait for your OK. The same prompt runs as{' '}
