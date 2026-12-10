@@ -109,6 +109,25 @@ export interface ChatRecordCardsPart {
   data: { records: string[] };
 }
 
+/** A saved rule (Mingo Memory) an answer followed, as `Message.appliedMingoRules` answers it. */
+export interface ChatAppliedRule {
+  id: string;
+  revisionId: string;
+  text: string;
+  scope: { kind: string; organizationIds?: string[]; organizationName?: string | null };
+}
+
+/**
+ * The saved rules an answer followed, under the text that cited them. The live stream names the answer's message only
+ * (`APPLIED_RULES`), the history carries the rules too; without them the host reads them by `messageId`
+ * (`ChatHostExtensions.appliedRules`). Its `id` is the message id, so a second chunk for one answer replaces the first.
+ */
+export interface ChatAppliedRulesPart {
+  type: 'data-applied-rules';
+  id: string;
+  data: { messageId: string; rules?: ChatAppliedRule[] };
+}
+
 export interface ChatAskPart {
   type: 'data-ask';
   id?: string;
@@ -201,7 +220,8 @@ export type ChatDataPart =
   | ChatTicketEventPart
   | ChatErrorPart
   | ChatContextCompactionPart
-  | ChatSuggestionsPart;
+  | ChatSuggestionsPart
+  | ChatAppliedRulesPart;
 
 /** What a tool part's row needs beside the standard's fields. A JSON object (the standard's `toolMetadata`). */
 export type ChatToolMetadata = {
@@ -213,6 +233,10 @@ export type ChatToolMetadata = {
   resolvedByName?: string | null;
   /** The batch a row with no approval of its own belongs to. */
   batchId?: string;
+  /** The standing approvals the server allows for this call (`PendingToolCall.allowedApprovalRuleScopes`). */
+  allowedApprovalRuleScopes?: Array<'SESSION' | 'ALWAYS'>;
+  /** The customer an "always" approval of this call is kept for. */
+  approvalRuleCustomerId?: string;
   /** The server said this row began. A batch's row with no approval of its own has no state that says it runs. */
   started?: boolean;
   /** Nothing said how this approved row ended: its stream was cut or stopped. The hub finishes a write it started, so it may have run. */

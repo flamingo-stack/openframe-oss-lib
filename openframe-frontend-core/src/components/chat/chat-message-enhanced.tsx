@@ -32,6 +32,7 @@ import type { MdRenderProps } from '../ui/markdown/base-components';
 import { SimpleMarkdownRenderer } from '../ui/markdown/simple-markdown-renderer';
 import { SquareAvatar } from '../ui/square-avatar';
 import { StatusBadge } from '../ui/status-badge';
+import { AppliedRulesNote } from './applied-rules-note';
 import { ApprovalBatchMessage } from './approval-batch-message';
 import { AskDisplay } from './ask-display';
 import { ChatAppearanceContext, useChatAppearance } from './chat-appearance-context';
@@ -66,7 +67,7 @@ import { TicketEventMessage } from './ticket-event-message';
 import { ToolExecutionDisplay } from './tool-execution-display';
 import type { ChatMessageEnhancedProps } from './types';
 import { CHAT_APPEARANCE } from './types/chat.types';
-import type { ChatMessageActions } from './types/message.types';
+import type { ChatApprovalOptions, ChatMessageActions } from './types/message.types';
 import { chatFilePartMarkdown } from './utils/chat-attachment-markdown';
 import { sourceRowInputOf, sourceTitleOf } from './utils/cited-sources';
 import {
@@ -146,9 +147,18 @@ function bound(handler: ((id: string) => unknown) | undefined, fallbackId: strin
     : undefined;
 }
 
-/** The handlers of a card that resolves, or none: a thread with no way to act draws it read-only. */
+/** The handlers of a card that resolves, or none: a thread with no way to act draws it read-only. Approve carries what
+ *  the card picked beside it (a standing approval, the host editors' inputs). */
 function approvalHandlers(actions: ChatMessageActions | undefined, id: string) {
-  return { onApprove: bound(actions?.approve, id), onReject: bound(actions?.reject, id) };
+  const approve = actions?.approve;
+  return {
+    onApprove: approve
+      ? // A plain approve is the one-argument call it always was.
+        (requestId?: string, options?: ChatApprovalOptions) =>
+          options ? approve(requestId ?? id, options) : approve(requestId ?? id)
+      : undefined,
+    onReject: bound(actions?.reject, id),
+  };
 }
 
 /** What a user attached, inside their bubble: the same two forms a bubble has always shown. */
@@ -620,6 +630,8 @@ const ChatMessageEnhanced = forwardRef<HTMLDivElement, ChatMessageEnhancedProps>
                       }
                       case 'data-suggestions':
                         return <SuggestionsDisplay key={index} data={part.data} onPick={actions?.pickSuggestion} />;
+                      case 'data-applied-rules':
+                        return <AppliedRulesNote key={index} messageId={part.data.messageId} rules={part.data.rules} />;
                       case 'dynamic-tool': {
                         // ONE approval card: a run of parts with one `batchId`, or a single gated part as a batch of one.
                         const batched = approvalBatchIdOf(part) !== undefined;

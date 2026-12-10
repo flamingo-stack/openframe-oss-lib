@@ -253,6 +253,7 @@ export function createMingoDecoder(options: { now?: () => string } = {}): MingoD
         ...(explanation ? { toolExplanation: explanation } : {}),
         ...policyReviewField(call.policyReview),
         ...(requiresApproval ? {} : { batchId: requestId }),
+        ...ruleScopeFields(call),
       };
       const title = nonEmpty(call.toolTitle);
       out.push({
@@ -275,6 +276,20 @@ export function createMingoDecoder(options: { now?: () => string } = {}): MingoD
         });
       }
     }
+  }
+
+  /** The standing approvals a call allows (`allowedApprovalRuleScopes`), and the customer an "always" is kept for. */
+  function ruleScopeFields(call: Record<string, unknown>): Partial<ChatToolMetadata> {
+    const scopes = Array.isArray(call.allowedApprovalRuleScopes)
+      ? call.allowedApprovalRuleScopes.filter(
+          (scope): scope is 'SESSION' | 'ALWAYS' => scope === 'SESSION' || scope === 'ALWAYS',
+        )
+      : [];
+    const customerId = nonEmpty(call.approvalRuleCustomerId);
+    return {
+      ...(scopes.length > 0 ? { allowedApprovalRuleScopes: scopes } : {}),
+      ...(customerId ? { approvalRuleCustomerId: customerId } : {}),
+    };
   }
 
   function escalationStatus(state: unknown): 'pending' | 'approved' | 'rejected' | 'cancelled' | null {
@@ -371,6 +386,14 @@ export function createMingoDecoder(options: { now?: () => string } = {}): MingoD
         closeOpen(out);
         const records = normalizeRecordUris(raw.records);
         if (records.length > 0) out.push({ type: 'data-record-cards', data: { records } });
+        break;
+      }
+
+      // The rules the answer followed, by its message id: the host reads the rules themselves. Text stays open: the
+      // chunk follows the text row it is about, and more of the answer may come after it.
+      case MESSAGE_TYPE.APPLIED_RULES: {
+        const messageId = nonEmpty(raw.messageId);
+        if (messageId) out.push({ type: 'data-applied-rules', id: messageId, data: { messageId } });
         break;
       }
 

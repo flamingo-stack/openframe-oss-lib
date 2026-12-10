@@ -29,6 +29,7 @@ import type { NatsBeforeReconnect } from '../../../nats/shared-connection';
 import { useJetStreamDialogSubscription } from '../hooks/use-jetstream-dialog-subscription';
 import { useNatsDialogSubscription } from '../hooks/use-nats-dialog-subscription';
 import type { DialogItem, FetchChunksFunction, HistoricalMessage, NatsMessageType } from '../types';
+import type { ChatApprovalOptions } from '../types/message.types';
 import type {
   DialogTokenUsage,
   FetchDialogsParams,
@@ -88,8 +89,11 @@ export interface ChatLiveTailTransport {
   fetchChunks?: FetchChunksFunction;
   /** Cancel the running answer on the backend. Without it, Stop only unlocks the composer. */
   stop?: (dialogId: string) => Promise<void>;
-  /** Answer an approval card, by the id the backend knows it by. Without them, a card's buttons are disabled. */
-  approve?: (requestId: string) => Promise<void>;
+  /**
+   * Answer an approval card, by the id the backend knows it by. Without them, a card's buttons are disabled. `options`
+   * carries a standing approval ("for this chat", "always") and the calls' own inputs, when the card had them.
+   */
+  approve?: (requestId: string, options?: ChatApprovalOptions) => Promise<void>;
   reject?: (requestId: string, reason?: string) => Promise<void>;
   /** Answer an escalation offer (it resolves through the ticket's mutations, not the approval endpoint). */
   approveEscalation?: (offerId: string) => void | Promise<void>;

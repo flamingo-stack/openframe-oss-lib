@@ -1,16 +1,17 @@
 'use client';
 
-import { forwardRef, useState } from 'react';
-import type { HTMLAttributes } from 'react';
+import { forwardRef, useCallback, useState, type Dispatch, type HTMLAttributes, type SetStateAction } from 'react';
 import { cn } from '../../utils/cn';
 import { AlertCircleIcon, CheckCircleIcon, DotsLoaderIcon, XmarkCircleIcon } from '../icons-v2-generated';
 import { MediaSkeleton, TextLineSkeleton } from '../loading/unified-skeleton';
 import type { ToolType } from '../platform';
 import { ToolIcon } from '../tool-icon';
 import { Button } from '../ui/button';
+import { DropdownButton } from '../ui/dropdown-button';
 import { useLoadingScope } from '../ui/loading-scope';
 import { StatusLine } from '../ui/status-line';
 import { CHAT_BLOCK_CLASS, CHAT_BLOCK_FRAME_CLASS } from './chat-block-frame';
+import { type ApprovalInputState, useChatHostExtensions } from './chat-host-extensions';
 import { ExpandChevron } from './expand-chevron';
 import { useCollapsible } from './hooks/use-collapsible';
 import { PolicyEscalationAlert, PolicyReviewRows, hasPolicyReviewRows, isPolicyEscalated } from './policy-review';
@@ -23,6 +24,7 @@ import type {
   ChatApprovalPartStatus,
   PendingToolCallData,
 } from './types';
+import type { ChatApprovalOptions, ChatApprovalRuleScope } from './types/message.types';
 import { COMMAND_BODY_ARG_KEYS, getCommandText } from './utils/tool-call-helpers';
 
 /**
@@ -36,7 +38,8 @@ export interface ApprovalBatchMessageProps extends HTMLAttributes<HTMLDivElement
   status?: ChatApprovalPartStatus;
   /** A row's answer was sent and the server has not said how it went: the buttons stay, inert, so the click moves nothing. */
   answerPending?: boolean;
-  onApprove?: (requestId?: string) => void | boolean | Promise<void | boolean>;
+  /** `options`: a standing approval picked from Approve's menu, and the inputs of the host's editors (`ChatHostExtensions`). */
+  onApprove?: (requestId?: string, options?: ChatApprovalOptions) => void | boolean | Promise<void | boolean>;
   onReject?: (requestId?: string) => void | boolean | Promise<void | boolean>;
   /**
    * Cap the tool-call list height so it scrolls internally while the footer
@@ -81,6 +84,50 @@ export interface ApprovalBatchMessageProps extends HTMLAttributes<HTMLDivElement
 }
 
 const COMMAND_BODY_KEYS = new Set<string>(COMMAND_BODY_ARG_KEYS);
+
+/**
+ * One call's host editor. Its `onChange` keeps its identity for the call's life, so an editor may report from an effect
+ * that depends on it; a report that changes nothing changes no state.
+ */
+function ApprovalInputSlot({
+  approvalRequestId,
+  call,
+  disabled,
+  setInputs,
+}: {
+  approvalRequestId: string;
+  call: PendingToolCallData;
+  disabled: boolean;
+  setInputs: Dispatch<SetStateAction<Record<string, ApprovalInputState>>>;
+}) {
+  const { approvalInput } = useChatHostExtensions();
+  const id = call.toolExecutionRequestId;
+  const onChange = useCallback(
+    (state: ApprovalInputState) =>
+      setInputs(current => {
+        const known = current[id];
+        if (known && known.ready === state.ready && Object.is(known.input, state.input)) return current;
+        return { ...current, [id]: state };
+      }),
+    [id, setInputs],
+  );
+  if (!approvalInput) return null;
+  return <div className="w-full">{approvalInput.render({ approvalRequestId, call, disabled, onChange })}</div>;
+}
+
+const RULE_SCOPE_ORDER: readonly ChatApprovalRuleScope[] = ['SESSION', 'ALWAYS'];
+
+/** The standing approvals every gated call of the batch allows: one answer covers them all. */
+function batchRuleScopes(calls: readonly PendingToolCallData[]): ChatApprovalRuleScope[] {
+  const gated = calls.filter(call => call.requiresApproval);
+  if (gated.length === 0) return [];
+  return RULE_SCOPE_ORDER.filter(scope => gated.every(call => call.allowedApprovalRuleScopes?.includes(scope)));
+}
+
+function defaultRuleScopeLabel(scope: ChatApprovalRuleScope, call: PendingToolCallData): string {
+  if (scope === 'SESSION') return 'Approve for this chat';
+  return call.approvalRuleCustomerId ? 'Always approve for this customer' : 'Always approve';
+}
 
 export interface ApprovalStatusTagProps {
   status?: ChatApprovalPartStatus;
@@ -415,6 +462,9 @@ const ApprovalBatchMessage = forwardRef<HTMLDivElement, ApprovalBatchMessageProp
   ) => {
     const [expandedId, setExpandedId] = useState<string | null>(null);
     const [isProcessing, setIsProcessing] = useState(false);
+    const extensions = useChatHostExtensions();
+    // The host's editors' reports, by call. A call with an editor that has not reported holds Approve.
+    const [inputs, setInputs] = useState<Record<string, ApprovalInputState>>({});
     const isClient = variant === 'client';
     // ONE switch: in a loading scope, or with no batch yet, the block is its own loading form (the null check sits in
     // the condition itself, so `data` is narrowed below it).
@@ -439,10 +489,27 @@ const ApprovalBatchMessage = forwardRef<HTMLDivElement, ApprovalBatchMessageProp
     // An approval Mingo escalated is approved in the warning colour (Figma 1374-105483), the admin view only.
     const escalated = !isClient && data.toolCalls.some(c => isPolicyEscalated(c.policyReview));
 
-    const handleApprove = async () => {
+    const editedCalls = isClient
+      ? []
+      : data.toolCalls.filter(call => call.requiresApproval && extensions.approvalInput?.handles(call));
+    const inputsReady = editedCalls.every(call => inputs[call.toolExecutionRequestId]?.ready === true);
+    const ruleScopes = isClient ? [] : batchRuleScopes(data.toolCalls);
+    const scopeCall = data.toolCalls.find(call => call.requiresApproval) ?? data.toolCalls[0];
+
+    const handleApprove = async (ruleScope?: ChatApprovalRuleScope) => {
+      const toolCallInputs = editedCalls.flatMap(call => {
+        const state = inputs[call.toolExecutionRequestId];
+        return state?.input === undefined
+          ? []
+          : [{ toolExecutionRequestId: call.toolExecutionRequestId, input: state.input }];
+      });
+      const options: ChatApprovalOptions = {
+        ...(ruleScope ? { ruleScope } : {}),
+        ...(toolCallInputs.length > 0 ? { toolCallInputs } : {}),
+      };
       setIsProcessing(true);
       try {
-        await onApprove?.(data.approvalRequestId);
+        await onApprove?.(data.approvalRequestId, Object.keys(options).length > 0 ? options : undefined);
       } finally {
         setIsProcessing(false);
       }
@@ -457,21 +524,40 @@ const ApprovalBatchMessage = forwardRef<HTMLDivElement, ApprovalBatchMessageProp
       }
     };
 
+    const approveDisabled = isProcessing || answerPending || !onApprove || !inputsReady;
     const actionButtons = (
       <>
-        <Button
-          size="small-legacy"
-          variant={escalated ? 'warning' : 'accent'}
-          onClick={handleApprove}
-          disabled={isProcessing || answerPending || !onApprove}
-          className={cn(
-            !escalated && 'bg-ods-accent text-ods-bg hover:bg-ods-accent/90',
-            'text-h5',
-            'h-8 px-[var(--spacing-system-xsf)]',
-          )}
-        >
-          Approve
-        </Button>
+        {ruleScopes.length > 0 && scopeCall ? (
+          // Approve once, or from Approve's menu for the rest of this chat / always (what the backend allows).
+          <DropdownButton
+            label="Approve"
+            action={{ onClick: () => void handleApprove() }}
+            menuAriaLabel="More ways to approve"
+            items={ruleScopes.map(scope => ({
+              id: scope,
+              label: (extensions.approvalRuleScopeLabel ?? defaultRuleScopeLabel)(scope, scopeCall),
+              onClick: () => void handleApprove(scope),
+            }))}
+            variant={escalated ? 'warning' : 'accent'}
+            size="small-legacy"
+            disabled={approveDisabled}
+            align="start"
+          />
+        ) : (
+          <Button
+            size="small-legacy"
+            variant={escalated ? 'warning' : 'accent'}
+            onClick={() => void handleApprove()}
+            disabled={approveDisabled}
+            className={cn(
+              !escalated && 'bg-ods-accent text-ods-bg hover:bg-ods-accent/90',
+              'text-h5',
+              'h-8 px-[var(--spacing-system-xsf)]',
+            )}
+          >
+            Approve
+          </Button>
+        )}
         <Button
           size="small-legacy"
           variant="outline"
@@ -559,6 +645,18 @@ const ApprovalBatchMessage = forwardRef<HTMLDivElement, ApprovalBatchMessageProp
               </ul>
             )}
 
+            {showFooterActions &&
+              keepsButtons &&
+              extensions.approvalInput &&
+              editedCalls.map(call => (
+                <ApprovalInputSlot
+                  key={call.toolExecutionRequestId}
+                  approvalRequestId={data.approvalRequestId}
+                  call={call}
+                  disabled={isProcessing || answerPending || !onApprove}
+                  setInputs={setInputs}
+                />
+              ))}
             {showFooterActions && (
               <ApprovalFootStatus status={status} resolvedByName={resolvedByName} notices={notices} />
             )}

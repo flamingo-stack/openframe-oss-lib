@@ -38,6 +38,8 @@ export const MESSAGE_TYPE = {
   DIRECT_MESSAGE: 'DIRECT_MESSAGE',
   SYSTEM: 'SYSTEM',
   DIALOG_CLOSED: 'DIALOG_CLOSED',
+  /** The saved rules (Mingo Memory) an answer followed, by the answer's message id; read with `Message.appliedMingoRules`. */
+  APPLIED_RULES: 'APPLIED_RULES',
   /** An email's envelope (email-to-ticket): the second part of an email message, after the TEXT part of its body. */
   EMAIL: 'EMAIL',
 } as const;
@@ -215,6 +217,30 @@ export interface PendingToolCallData {
   toolCallArguments?: Record<string, unknown> | null;
   /** Why the policy gave this call its approval level; absent while the semantic guardrail is off. */
   policyReview?: PolicyReviewData;
+  /**
+   * The standing approvals the backend lets this call be approved with ("for this chat", "always"), beside a plain
+   * approve. Absent or empty: approve once only.
+   */
+  allowedApprovalRuleScopes?: ChatApprovalRuleScope[];
+  /** The customer an "always" approval of this call would be kept for. */
+  approvalRuleCustomerId?: string;
+}
+
+/** A standing approval: for the rest of this chat, or always (for the call's customer). */
+export type ChatApprovalRuleScope = 'SESSION' | 'ALWAYS';
+
+/** One call's own answer sent with an approval (which facts to forget, a rule's wording), as the backend reads it. */
+export interface ChatApprovalToolCallInput {
+  toolExecutionRequestId: string;
+  input: unknown;
+}
+
+/** What an approval carries beside its id. Every field is optional: an approve with none is the plain approve. */
+export interface ChatApprovalOptions {
+  /** Approve this and the same call from now on: for this chat, or always. */
+  ruleScope?: ChatApprovalRuleScope;
+  /** The calls' own inputs, from the editors the host draws in the card (`ChatHostExtensions.approvalInput`). */
+  toolCallInputs?: ChatApprovalToolCallInput[];
 }
 
 /**
@@ -247,7 +273,10 @@ export interface ApprovalBatchData {
 
 /** What a card's button calls. MAY resolve a boolean success flag: `false` means the confirm FAILED (expired proposal,
  *  network error). `void` is treated as success. */
-export type ApprovalResolutionHandler = (requestId?: string) => void | boolean | Promise<void | boolean>;
+export type ApprovalResolutionHandler = (
+  requestId?: string,
+  options?: ChatApprovalOptions,
+) => void | boolean | Promise<void | boolean>;
 
 /** One reading the assistant offers in an ask card. `label` is BOTH the row's headline and the exact text sent back when
  *  the row is picked: the backend's guide classifier resolves the user's next message against the labels it offered, so
@@ -264,7 +293,7 @@ export type AskOptionData = {
  */
 export interface ChatMessageActions {
   /** Approve a pending approval, by its `approval.id` or its batch's id. Resolves `false` when it failed. */
-  approve?: (id: string) => void | boolean | Promise<void | boolean>;
+  approve?: (id: string, options?: ChatApprovalOptions) => void | boolean | Promise<void | boolean>;
   /** Reject a pending approval, by its `approval.id` or its batch's id. */
   reject?: (id: string, reason?: string) => void | boolean | Promise<void | boolean>;
   approveEscalation?: (id: string) => void | Promise<void>;
@@ -531,4 +560,7 @@ export interface HistoricalMessage {
   /** The files the message carries (`Message.attachments`, asked for only with attachments on). Unvalidated wire data:
    *  `openFrameMessageAttachmentsOf` reads it. */
   attachments?: unknown;
+  /** The saved rules the message followed (`Message.appliedMingoRules`, asked for only with applied rules on).
+   *  Unvalidated wire data: `appliedRulesOf` reads it. */
+  appliedMingoRules?: unknown;
 }

@@ -184,6 +184,12 @@ function batchRowOf(part: ChatToolPart): PendingToolCallData {
     ...(explanation !== undefined ? { toolExplanation: explanation } : {}),
     ...(part.toolMetadata?.integratedToolType !== undefined ? { toolType: part.toolMetadata.integratedToolType } : {}),
     ...(part.toolMetadata?.policyReview !== undefined ? { policyReview: part.toolMetadata.policyReview } : {}),
+    ...(part.toolMetadata?.allowedApprovalRuleScopes?.length
+      ? { allowedApprovalRuleScopes: part.toolMetadata.allowedApprovalRuleScopes }
+      : {}),
+    ...(part.toolMetadata?.approvalRuleCustomerId !== undefined
+      ? { approvalRuleCustomerId: part.toolMetadata.approvalRuleCustomerId }
+      : {}),
   };
 }
 

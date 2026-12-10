@@ -14,6 +14,7 @@
  */
 
 import type { HistoricalMessage } from '../components/chat/types/message.types';
+import { MINGO_APPLIED_RULES_SELECTION } from './applied-rules';
 import {
   isOpenFrameAttachmentErrorCode,
   type OpenFrameAttachmentErrorCode,
@@ -77,10 +78,18 @@ export interface MingoMessagesQueryOptions {
    * Only for a backend with chat attachments.
    */
   attachments?: boolean;
+  /** The saved rules each answer followed (`Message.appliedMingoRules`). Only for a backend with Mingo Memory. */
+  appliedRules?: boolean;
 }
 
 /** The document, with the optional selections in their places (empty strings without them). */
-const messagesQuery = (emailOwner: string, emailPart: string, attachments: string, ticketFilesPart: string) => `
+const messagesQuery = (
+  emailOwner: string,
+  emailPart: string,
+  attachments: string,
+  ticketFilesPart: string,
+  appliedRules: string,
+) => `
   query GetDialogMessages($dialogId: ID!, $chatType: ChatType, $cursor: String, $limit: Int, $sortField: String, $sortDirection: SortDirection) {
     messages(
       dialogId: $dialogId
@@ -97,7 +106,7 @@ const messagesQuery = (emailOwner: string, emailPart: string, attachments: strin
           chatType
           dialogMode
           createdAt
-          lastChunkStreamSeq${attachments}
+          lastChunkStreamSeq${attachments}${appliedRules}
           owner {
             type
             ... on AdminOwner {
@@ -260,12 +269,17 @@ const messagesQuery = (emailOwner: string, emailPart: string, attachments: strin
 `;
 
 /** One page of a dialog's messages, newest first. */
-export function mingoMessagesQuery({ email = false, attachments = false }: MingoMessagesQueryOptions = {}): string {
+export function mingoMessagesQuery({
+  email = false,
+  attachments = false,
+  appliedRules = false,
+}: MingoMessagesQueryOptions = {}): string {
   return messagesQuery(
     email ? EMAIL_OWNER_SELECTION : '',
     email ? EMAIL_PART_SELECTION : '',
     attachments ? MINGO_MESSAGE_ATTACHMENTS_SELECTION : '',
     attachments ? TICKET_FILES_PART_SELECTION : '',
+    appliedRules ? MINGO_APPLIED_RULES_SELECTION : '',
   );
 }
 
@@ -578,6 +592,10 @@ export interface MingoStopDialogGenerationInput {
 export interface MingoResolveApprovalRequestInput {
   id: string;
   approve: boolean;
+  /** The calls' own inputs (which facts to forget, a rule's wording). Only for a backend with Mingo Memory. */
+  toolCallInputs?: Array<{ toolExecutionRequestId: string; input: unknown }>;
+  /** Approve the same call from now on: for this chat, or always. Only for a backend with Mingo Memory. */
+  ruleScope?: 'SESSION' | 'ALWAYS';
 }
 
 export interface MingoUpdateDialogModeInput {
