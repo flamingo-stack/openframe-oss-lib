@@ -2,7 +2,6 @@ package com.openframe.api.service.mdm;
 
 import com.openframe.core.exception.NotFoundException;
 import com.openframe.data.document.device.DeviceStatus;
-import com.openframe.data.document.organization.Organization;
 import com.openframe.data.document.rmm.script.OsType;
 import com.openframe.data.document.tool.ConnectionStatus;
 import com.openframe.data.document.tool.ToolConnection;
@@ -10,6 +9,7 @@ import com.openframe.data.document.tool.ToolType;
 import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.device.model.MachineOrganizationView;
 import com.openframe.data.repository.organization.OrganizationRepository;
+import com.openframe.data.repository.organization.OrganizationRepository.OrganizationId;
 import com.openframe.data.repository.tool.ToolConnectionRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -30,21 +30,28 @@ public class WindowsProfileTargetResolver {
     private final ToolConnectionRepository connections;
 
     public void requireCustomers(String tenantId, List<String> organizationIds) {
-        if (!existingCustomers(tenantId, organizationIds).containsAll(organizationIds)) {
+        if (!existingCustomerIds(tenantId, organizationIds).containsAll(organizationIds)) {
             throw new NotFoundException("A selected customer was not found");
         }
     }
 
     public List<Long> hostIds(String tenantId, List<String> organizationIds) {
-        return targets(tenantId, organizationIds).values().stream().distinct().sorted().toList();
+        return sortedHostIds(targets(tenantId, organizationIds));
+    }
+
+    public List<Long> requireCustomersAndFindHostIds(String tenantId, List<String> organizationIds) {
+        requireCustomers(tenantId, organizationIds);
+        return sortedHostIds(connectedFleetTargets(tenantId, windowsMachines(tenantId, organizationIds)));
     }
 
     public Map<String, Long> targets(String tenantId, List<String> organizationIds) {
-        return connectedFleetTargets(tenantId, windowsMachines(tenantId, organizationIds));
+        List<String> customers = existingCustomerIds(tenantId, organizationIds);
+        return connectedFleetTargets(tenantId, windowsMachines(tenantId, customers));
     }
 
     public Map<String, List<Long>> hostIdsByCustomer(String tenantId, List<String> organizationIds) {
-        List<MachineOrganizationView> devices = windowsMachines(tenantId, organizationIds);
+        List<String> customers = existingCustomerIds(tenantId, organizationIds);
+        List<MachineOrganizationView> devices = windowsMachines(tenantId, customers);
         Map<String, Long> targets = connectedFleetTargets(tenantId, devices);
         return devices.stream()
                 .filter(device -> targets.containsKey(device.getMachineId()))
@@ -54,12 +61,11 @@ public class WindowsProfileTargetResolver {
     }
 
     private List<MachineOrganizationView> windowsMachines(String tenantId, List<String> organizationIds) {
-        List<String> customers = existingCustomers(tenantId, organizationIds);
-        if (customers.isEmpty()) {
+        if (organizationIds.isEmpty()) {
             return List.of();
         }
         return machines.findByTenantIdAndOrganizationIdInAndOsTypeAndStatusIn(
-                tenantId, customers, OsType.WINDOWS, DeviceStatus.CONNECTED);
+                tenantId, organizationIds, OsType.WINDOWS, DeviceStatus.CONNECTED);
     }
 
     private Map<String, Long> connectedFleetTargets(String tenantId, List<MachineOrganizationView> devices) {
@@ -84,9 +90,13 @@ public class WindowsProfileTargetResolver {
         return id;
     }
 
-    private List<String> existingCustomers(String tenantId, List<String> organizationIds) {
-        return organizations.findOnPrimaryByTenantIdAndOrganizationIdIn(tenantId, organizationIds)
-                .stream().map(Organization::getOrganizationId).toList();
+    private List<String> existingCustomerIds(String tenantId, List<String> organizationIds) {
+        return organizations.findOrganizationIdsOnPrimaryByTenantIdAndOrganizationIdIn(tenantId, organizationIds)
+                .stream().map(OrganizationId::organizationId).toList();
+    }
+
+    private static List<Long> sortedHostIds(Map<String, Long> targets) {
+        return targets.values().stream().distinct().sorted().toList();
     }
 
     private static long fleetId(ToolConnection connection) {

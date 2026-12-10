@@ -124,8 +124,7 @@ public class WindowsMdmProfileService {
         String title = name(command.name());
         payloadValidator.validate(command.payload());
         String tenant = tenants.getTenantId();
-        targets.requireCustomers(tenant, organizations);
-        List<Long> hosts = targets.hostIds(tenant, organizations);
+        List<Long> hosts = targets.requireCustomersAndFindHostIds(tenant, organizations);
         MdmProfileIncidentRule rule = validateRule(Optional.ofNullable(command.incidentRule()).orElseGet(this::defaults));
         WindowsMdmProfile profile = reserve(command, new CreateState(title, organizations, tenant, rule));
         return createInFleet(profile, hosts);

@@ -14,6 +14,7 @@ import com.openframe.data.document.tool.ToolType;
 import com.openframe.data.integration.BaseMongoIntegrationTest;
 import com.openframe.data.repository.organization.CustomOrganizationRepositoryImpl;
 import com.openframe.data.repository.organization.OrganizationRepository;
+import com.openframe.data.repository.organization.OrganizationRepository.OrganizationId;
 import com.openframe.data.repository.tool.ToolConnectionRepository;
 import org.bson.BsonDocument;
 import org.junit.jupiter.api.AfterAll;
@@ -41,6 +42,9 @@ class ToolConnectionRepositoryIT extends BaseMongoIntegrationTest {
 
     private static final String DATABASE = "tool_connection_" + UUID.randomUUID();
     private static final String READ_PREFERENCE = "$readPreference";
+    private static final String PROJECTION = "projection";
+    private static final String CUSTOMER = "customer";
+    private static final String FOREIGN_CUSTOMER = "foreign-customer";
 
     private static MongoClient client;
     private static MongoTemplate template;
@@ -83,10 +87,9 @@ class ToolConnectionRepositoryIT extends BaseMongoIntegrationTest {
     void fleetProfileReads_overrideSecondaryPreferenceForCurrentAssignmentsAndStatusDelivery() {
         String tenant = UUID.randomUUID().toString();
         save(tenant, "m-1", ToolType.FLEET_MDM, ConnectionStatus.CONNECTED);
-        Organization customer = new Organization();
-        customer.setTenantId(tenant);
-        customer.setOrganizationId("customer");
-        template.insert(customer);
+        template.insert(Organization.builder().tenantId(tenant).organizationId(CUSTOMER).build());
+        template.insert(Organization.builder().tenantId(UUID.randomUUID().toString())
+                .organizationId(FOREIGN_CUSTOMER).build());
 
         FindCommands commands = new FindCommands();
         MongoClientSettings settings = MongoClientSettings.builder()
@@ -100,6 +103,7 @@ class ToolConnectionRepositoryIT extends BaseMongoIntegrationTest {
         assertThat(commands.readPreferences.getFirst()).isEqualTo("secondaryPreferred");
         // A direct connection to a replica-set primary sends primaryPreferred on the wire for logical primary reads.
         assertThat(commands.readPreferences.subList(1, 4)).allMatch(mode -> List.of("primary", "primaryPreferred").contains(mode));
+        assertThat(commands.projections.getLast()).isEqualTo(BsonDocument.parse("{organizationId: 1, _id: 0}"));
     }
 
     private static void verifyProfileReads(MongoTemplate observed, String tenant) {
@@ -113,7 +117,8 @@ class ToolConnectionRepositoryIT extends BaseMongoIntegrationTest {
                 tenant, ToolType.FLEET_MDM, "42")).isPresent();
         assertThat(connections.findOnPrimaryByTenantIdAndMachineIdInAndToolTypeAndStatus(
                 tenant, List.of("m-1"), ToolType.FLEET_MDM, ConnectionStatus.CONNECTED)).hasSize(1);
-        assertThat(organizations.findOnPrimaryByTenantIdAndOrganizationIdIn(tenant, List.of("customer"))).hasSize(1);
+        assertThat(organizations.findOrganizationIdsOnPrimaryByTenantIdAndOrganizationIdIn(
+                tenant, List.of(CUSTOMER, FOREIGN_CUSTOMER))).containsExactly(new OrganizationId(CUSTOMER));
     }
 
     private ToolConnection save(String tenantId, String machineId, ToolType toolType, ConnectionStatus status) {
@@ -129,12 +134,14 @@ class ToolConnectionRepositoryIT extends BaseMongoIntegrationTest {
     private static class FindCommands implements CommandListener {
 
         private final List<String> readPreferences = new ArrayList<>();
+        private final List<BsonDocument> projections = new ArrayList<>();
 
         @Override
         public void commandStarted(CommandStartedEvent event) {
             if ("find".equals(event.getCommandName())) {
                 BsonDocument preference = event.getCommand().getDocument(READ_PREFERENCE, new BsonDocument());
                 readPreferences.add(preference.isEmpty() ? "primary" : preference.getString("mode").getValue());
+                projections.add(event.getCommand().getDocument(PROJECTION, new BsonDocument()));
             }
         }
     }

@@ -3,11 +3,22 @@ package com.openframe.api.service.mdm;
 import com.openframe.api.service.rmm.fleet.FleetMdmClientProvider;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.core.exception.ConflictException;
+import com.openframe.core.exception.NotFoundException;
+import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.mdm.MdmProfileIncidentRule;
 import com.openframe.data.document.device.mdm.MdmProfileSeverity;
 import com.openframe.data.document.device.mdm.WindowsMdmProfile;
 import com.openframe.data.document.device.mdm.WindowsMdmProfile.PendingAssignment;
+import com.openframe.data.document.rmm.script.OsType;
+import com.openframe.data.document.tool.ConnectionStatus;
+import com.openframe.data.document.tool.ToolConnection;
+import com.openframe.data.document.tool.ToolType;
+import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.device.mdm.WindowsMdmProfileStore;
+import com.openframe.data.repository.device.model.MachineOrganizationView;
+import com.openframe.data.repository.organization.OrganizationRepository;
+import com.openframe.data.repository.organization.OrganizationRepository.OrganizationId;
+import com.openframe.data.repository.tool.ToolConnectionRepository;
 import com.openframe.sdk.fleetmdm.FleetMdmClient;
 import com.openframe.sdk.fleetmdm.exception.FleetMdmApiException;
 import org.junit.jupiter.api.Test;
@@ -57,9 +68,7 @@ class WindowsMdmProfileServiceTest {
     private final WindowsProfileTargetResolver targets = mock(WindowsProfileTargetResolver.class);
     private final FleetMdmClientProvider provider = mock(FleetMdmClientProvider.class);
     private final FleetMdmClient fleet = mock(FleetMdmClient.class);
-    private final WindowsMdmProfileService service = new WindowsMdmProfileService(
-            store, targets, provider, () -> TENANT, new WindowsProfilePayloadValidator(),
-            mock(WindowsProfileTicketRuleValidator.class), new WindowsMdmProfileReservationMapperImpl());
+    private final WindowsMdmProfileService service = serviceWithTargets(targets);
 
     @Test
     void selectionIsRequiredBeforeFleetOrStorageCalls() {
@@ -88,27 +97,64 @@ class WindowsMdmProfileServiceTest {
     }
 
     @Test
-    void sendsOnlySelectedTargetsAndPreservesOriginalPayload() {
+    void createsWithOneCustomerLookupAndPreservesOriginalPayload() {
+        // setup
+        String machineId = "machine-19";
+        long hostId = 19L;
+        var organizations = mock(OrganizationRepository.class);
+        var machines = mock(MachineRepository.class);
+        var connections = mock(ToolConnectionRepository.class);
+        var createService = serviceWithTargets(new WindowsProfileTargetResolver(organizations, machines, connections));
+        var device = mock(MachineOrganizationView.class);
+        when(device.getMachineId()).thenReturn(machineId);
+        var connection = new ToolConnection();
+        connection.setMachineId(machineId);
+        connection.setAgentToolId(Long.toString(hostId));
+        when(organizations.findOrganizationIdsOnPrimaryByTenantIdAndOrganizationIdIn(TENANT, List.of(CUSTOMER)))
+                .thenReturn(List.of(new OrganizationId(CUSTOMER)));
+        when(machines.findByTenantIdAndOrganizationIdInAndOsTypeAndStatusIn(
+                TENANT, List.of(CUSTOMER), OsType.WINDOWS, DeviceStatus.CONNECTED)).thenReturn(List.of(device));
+        when(connections.findOnPrimaryByTenantIdAndMachineIdInAndToolTypeAndStatus(
+                TENANT, List.of(machineId), ToolType.FLEET_MDM, ConnectionStatus.CONNECTED))
+                .thenReturn(List.of(connection));
         when(store.findTenantFailurePolicy(TENANT)).thenReturn(Optional.empty());
-        when(targets.hostIds(eq(TENANT), eq(List.of(CUSTOMER)))).thenReturn(List.of(19L));
         when(provider.client()).thenReturn(fleet);
         when(fleet.createWindowsProfile(anyString(), eq(PROFILE_NAME), eq(XML), anyList())).thenAnswer(call ->
                 new FleetMdmClient.WindowsProfile(call.getArgument(0), PROFILE_NAME, null));
         when(store.activate(eq(TENANT), anyString(), anyString())).thenReturn(true);
         var command = new WindowsMdmProfileService.Create(PROFILE_NAME, XML, List.of(CUSTOMER), null, TECHNICIAN);
 
-        WindowsMdmProfile result = service.create(command);
+        // execution
+        WindowsMdmProfile result = createService.create(command);
 
+        // verifications
         assertThat(result.getPayload()).isEqualTo(XML);
         assertThat(result.getAutomaticTicketEnabledAt()).isNull();
         assertThat(result.getOrganizationIds()).containsExactly(CUSTOMER);
-        verify(fleet).createWindowsProfile(result.getId(), PROFILE_NAME, XML, List.of(19L));
+        verify(organizations).findOrganizationIdsOnPrimaryByTenantIdAndOrganizationIdIn(TENANT, List.of(CUSTOMER));
+        verify(fleet).createWindowsProfile(result.getId(), PROFILE_NAME, XML, List.of(hostId));
+    }
+
+    @Test
+    void rejectsUnknownCustomerBeforeLookingUpDevicesOrCreatingProfile() {
+        // setup
+        var organizations = mock(OrganizationRepository.class);
+        var machines = mock(MachineRepository.class);
+        var connections = mock(ToolConnectionRepository.class);
+        var createService = serviceWithTargets(new WindowsProfileTargetResolver(organizations, machines, connections));
+        when(organizations.findOrganizationIdsOnPrimaryByTenantIdAndOrganizationIdIn(TENANT, EDITED_CUSTOMERS))
+                .thenReturn(List.of(new OrganizationId(CUSTOMER)));
+        var command = new WindowsMdmProfileService.Create(PROFILE_NAME, XML, EDITED_CUSTOMERS, null, TECHNICIAN);
+
+        // execution and verifications
+        assertThatThrownBy(() -> createService.create(command)).isInstanceOf(NotFoundException.class);
+        verifyNoInteractions(machines, connections, store, provider);
     }
 
     @Test
     void fleetRefusalDiscardsTheReservedProfile() {
         when(store.findTenantFailurePolicy(TENANT)).thenReturn(Optional.empty());
-        when(targets.hostIds(eq(TENANT), eq(List.of(CUSTOMER)))).thenReturn(List.of());
+        when(targets.requireCustomersAndFindHostIds(TENANT, List.of(CUSTOMER))).thenReturn(List.of());
         when(provider.client()).thenReturn(fleet);
         when(fleet.createWindowsProfile(anyString(), any(), any(), anyList()))
                 .thenThrow(new FleetMdmApiException("Unsupported setting", UNPROCESSABLE_CONTENT.value(), "", "Unsupported setting"));
@@ -353,6 +399,12 @@ class WindowsMdmProfileServiceTest {
         // verifications
         failure.isInstanceOf(ConflictException.class).hasMessageContaining("Request a new approval");
         verifyNoInteractions(store, provider, fleet);
+    }
+
+    private WindowsMdmProfileService serviceWithTargets(WindowsProfileTargetResolver resolver) {
+        return new WindowsMdmProfileService(store, resolver, provider, () -> TENANT,
+                new WindowsProfilePayloadValidator(), mock(WindowsProfileTicketRuleValidator.class),
+                new WindowsMdmProfileReservationMapperImpl());
     }
 
     private WindowsMdmProfile prepareAssignmentUpdate() {

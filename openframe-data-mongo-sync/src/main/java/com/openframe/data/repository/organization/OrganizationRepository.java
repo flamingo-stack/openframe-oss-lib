@@ -2,6 +2,7 @@ package com.openframe.data.repository.organization;
 
 import com.openframe.data.document.organization.Organization;
 import org.springframework.data.mongodb.repository.MongoRepository;
+import org.springframework.data.mongodb.repository.Query;
 import org.springframework.data.mongodb.repository.ReadPreference;
 import org.springframework.stereotype.Repository;
 
@@ -27,7 +28,9 @@ public interface OrganizationRepository extends MongoRepository<Organization, St
     List<Organization> findByTenantIdInAndOrganizationIdIn(Collection<String> tenantIds, Collection<String> organizationIds);
 
     @ReadPreference("primary")
-    List<Organization> findOnPrimaryByTenantIdAndOrganizationIdIn(String tenantId, Collection<String> organizationIds);
+    @Query(fields = "{ 'organizationId': 1, '_id': 0 }")
+    List<OrganizationId> findOrganizationIdsOnPrimaryByTenantIdAndOrganizationIdIn(String tenantId,
+                                                                                    Collection<String> organizationIds);
 
     /**
      * Find organization by name
@@ -56,5 +59,9 @@ public interface OrganizationRepository extends MongoRepository<Organization, St
      * @return list of organizations
      */
     List<Organization> findByOrganizationIdIn(Set<String> organizationIds);
+
+    /** Carries the customer identifier used to check profile assignments. */
+    record OrganizationId(String organizationId) {
+    }
 }
 
