@@ -39,12 +39,20 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import com.openframe.api.dto.rmm.osupdate.DeviceOsReportResponse;
+import com.openframe.api.dto.rmm.osupdate.DeviceOsStateResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateOnDeviceWithHostnameResponse;
+import com.openframe.core.exception.NotFoundException;
+import com.openframe.data.document.device.Machine;
+import java.time.LocalDate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.spy;
 
 @ExtendWith(MockitoExtension.class)
 class OsUpdateOnDeviceServiceTest {
@@ -400,5 +408,70 @@ class OsUpdateOnDeviceServiceTest {
                 .pendingSince(pendingSince)
                 .installedAt(installedAt)
                 .build();
+    }
+
+    @Test
+    void listDevicesWithHostnames_pageOfDevices_eachWithTheHostnameOfItsMachineAndNoneForAGoneOne() {
+        // setup
+        CursorPaginationCriteria pagination = CursorPaginationCriteria.builder().limit(2).build();
+        PageInfo pageInfo = PageInfo.builder().hasNextPage(false).build();
+        OsUpdateOnDeviceResponse knownDevice = OsUpdateOnDeviceResponse.builder().machineId(MACHINE_ID).build();
+        OsUpdateOnDeviceResponse goneDevice = OsUpdateOnDeviceResponse.builder().machineId("machine-gone").build();
+        GenericQueryResult<OsUpdateOnDeviceResponse> page = GenericQueryResult.<OsUpdateOnDeviceResponse>builder()
+                .items(List.of(knownDevice, goneDevice))
+                .pageInfo(pageInfo)
+                .build();
+        Machine machine = new Machine();
+        machine.setMachineId(MACHINE_ID);
+        machine.setHostname("DESKTOP-01");
+        OsUpdateOnDeviceService spiedOsUpdateOnDeviceService = spy(osUpdateOnDeviceService);
+        doReturn(page).when(spiedOsUpdateOnDeviceService)
+                .listDevices(OS_UPDATE_ID, FAILED_OF_ONE_ORGANIZATION, null, pagination);
+        when(deviceService.findByMachineIds(List.of(MACHINE_ID, "machine-gone"))).thenReturn(List.of(machine));
+
+        // execution
+        GenericQueryResult<OsUpdateOnDeviceWithHostnameResponse> result = spiedOsUpdateOnDeviceService
+                .listDevicesWithHostnames(OS_UPDATE_ID, FAILED_OF_ONE_ORGANIZATION, null, pagination);
+
+        // verifications
+        assertThat(result.getPageInfo()).isSameAs(pageInfo);
+        assertThat(result.getItems()).extracting(OsUpdateOnDeviceWithHostnameResponse::getOsUpdateOnDevice)
+                .containsExactly(knownDevice, goneDevice);
+        assertThat(result.getItems()).extracting(OsUpdateOnDeviceWithHostnameResponse::getHostname)
+                .containsExactly("DESKTOP-01", null);
+    }
+
+    @Test
+    void getDeviceOsReport_deviceThatReported_itsStateEndOfSupportAndUpdatesInOneAnswer() {
+        // setup
+        DeviceOsStateResponse osState = DeviceOsStateResponse.builder().osVersion("24H2").build();
+        LocalDate endOfSupportAt = LocalDate.parse("2027-10-12");
+        DeviceOsUpdateResponse deviceUpdate = DeviceOsUpdateResponse.builder().identifier(IDENTIFIER).build();
+        OsUpdateOnDeviceService spiedOsUpdateOnDeviceService = spy(osUpdateOnDeviceService);
+        when(deviceOsStateService.getOsState(MACHINE_ID)).thenReturn(osState);
+        when(deviceOsStateService.findEndOfSupportAt(osState)).thenReturn(endOfSupportAt);
+        when(deviceOsStateService.findSupportEnded(osState)).thenReturn(false);
+        doReturn(List.of(deviceUpdate)).when(spiedOsUpdateOnDeviceService).listDeviceUpdates(MACHINE_ID);
+
+        // execution
+        DeviceOsReportResponse report = spiedOsUpdateOnDeviceService.getDeviceOsReport(MACHINE_ID);
+
+        // verifications
+        assertThat(report.getOsState()).isSameAs(osState);
+        assertThat(report.getEndOfSupportAt()).isEqualTo(endOfSupportAt);
+        assertThat(report.getSupportEnded()).isFalse();
+        assertThat(report.getUpdates()).containsExactly(deviceUpdate);
+    }
+
+    @Test
+    void getDeviceOsReport_deviceThatNeverReported_notFoundAndNoUpdatesRead() {
+        // setup
+        when(deviceOsStateService.getOsState(MACHINE_ID)).thenThrow(new NotFoundException("no report"));
+
+        // execution
+        assertThrows(NotFoundException.class, () -> osUpdateOnDeviceService.getDeviceOsReport(MACHINE_ID));
+
+        // verifications
+        verifyNoInteractions(osUpdateOnDeviceRepository);
     }
 }

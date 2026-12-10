@@ -7,6 +7,7 @@ import com.openframe.data.document.delivery.DeliveryOfflineBehavior;
 import com.openframe.data.document.delivery.DeliveryType;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
+import com.openframe.data.document.rmm.osupdate.OsRebootPending;
 import com.openframe.data.nats.delivery.OsUpdateRestartDeliverySeed;
 import com.openframe.data.nats.delivery.OsUpdateScanDeliverySeed;
 import com.openframe.data.nats.delivery.route.DeliveryRouter;
@@ -17,6 +18,8 @@ import com.openframe.data.service.TenantIdProvider;
 import com.openframe.delivery.spec.DeliverySeed;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
@@ -178,7 +181,7 @@ class OsUpdateDeviceCommandServiceTest {
     @Test
     void restartDevice_onlineWindowsDevice_restartCommandOfANewRequestSentToIt() {
         // setup
-        givenOsState(OsPlatform.WINDOWS);
+        givenOsState(OsPlatform.WINDOWS, OsRebootPending.YES);
         when(deviceService.countOnlineDevices(MACHINE_IDS)).thenReturn(1);
         when(deliveryRouter.dispatch(any())).thenReturn(true);
 
@@ -202,7 +205,7 @@ class OsUpdateDeviceCommandServiceTest {
     @Test
     void restartDevice_offlineDevice_badRequestAndNothingSent() {
         // setup
-        givenOsState(OsPlatform.WINDOWS);
+        givenOsState(OsPlatform.WINDOWS, OsRebootPending.YES);
         when(deviceService.countOnlineDevices(MACHINE_IDS)).thenReturn(0);
 
         // execution
@@ -217,7 +220,7 @@ class OsUpdateDeviceCommandServiceTest {
     @Test
     void restartDevice_macDevice_badRequestBeforeTheOnlineCheck() {
         // setup
-        givenOsState(OsPlatform.MACOS);
+        givenOsState(OsPlatform.MACOS, OsRebootPending.YES);
 
         // execution
         assertThrows(BadRequestException.class, () -> osUpdateDeviceCommandService.restartDevice(MACHINE_ID));
@@ -230,7 +233,7 @@ class OsUpdateDeviceCommandServiceTest {
     @Test
     void restartDevice_agentDoesNotKnowTheCommand_conflict() {
         // setup
-        givenOsState(OsPlatform.WINDOWS);
+        givenOsState(OsPlatform.WINDOWS, OsRebootPending.YES);
         when(deviceService.countOnlineDevices(MACHINE_IDS)).thenReturn(1);
         when(deliveryRouter.dispatch(any())).thenReturn(false);
 
@@ -242,10 +245,62 @@ class OsUpdateDeviceCommandServiceTest {
         assertThat(exception.getMessage()).isEqualTo(DeviceCommandSender.UNREACHABLE);
     }
 
+    @ParameterizedTest
+    @EnumSource(value = OsRebootPending.class, names = {"NO", "UNKNOWN"})
+    void restartDevice_windowsWaitsForNoRestart_badRequestAndNothingSent(OsRebootPending rebootPending) {
+        // setup
+        givenOsState(OsPlatform.WINDOWS, rebootPending);
+
+        // execution
+        BadRequestException exception = assertThrows(BadRequestException.class,
+                () -> osUpdateDeviceCommandService.restartDevice(MACHINE_ID));
+
+        // verifications
+        assertThat(exception.getMessage()).isEqualTo("Windows waits for no restart on the device: " + MACHINE_ID);
+        verify(deviceService, never()).countOnlineDevices(any());
+        verifyNoInteractions(deliveryRouter);
+    }
+
+    @Test
+    void verifyRestartPending_windowsWaitsForARestart_passesWithoutSending() {
+        // setup
+        givenOsState(OsPlatform.WINDOWS, OsRebootPending.YES);
+
+        // execution
+        osUpdateDeviceCommandService.verifyRestartPending(MACHINE_ID);
+
+        // verifications
+        verify(deviceService).verifyDispatchable(MACHINE_ID);
+        verifyNoInteractions(deliveryRouter);
+    }
+
+    @Test
+    void verifyRestartPending_deviceWithoutAnOsReport_badRequest() {
+        // setup
+        when(deviceOsStateRepository.findByTenantIdAndMachineId(TENANT_ID, MACHINE_ID)).thenReturn(Optional.empty());
+
+        // execution
+        BadRequestException exception = assertThrows(BadRequestException.class,
+                () -> osUpdateDeviceCommandService.verifyRestartPending(MACHINE_ID));
+
+        // verifications
+        assertThat(exception.getMessage()).isEqualTo("The device sent no Windows OS report: " + MACHINE_ID);
+    }
+
     private void givenOsState(OsPlatform platform) {
         DeviceOsState deviceOsState = DeviceOsState.builder()
                 .machineId(MACHINE_ID)
                 .platform(platform)
+                .build();
+        when(deviceOsStateRepository.findByTenantIdAndMachineId(TENANT_ID, MACHINE_ID))
+                .thenReturn(Optional.of(deviceOsState));
+    }
+
+    private void givenOsState(OsPlatform platform, OsRebootPending rebootPending) {
+        DeviceOsState deviceOsState = DeviceOsState.builder()
+                .machineId(MACHINE_ID)
+                .platform(platform)
+                .rebootPending(rebootPending)
                 .build();
         when(deviceOsStateRepository.findByTenantIdAndMachineId(TENANT_ID, MACHINE_ID))
                 .thenReturn(Optional.of(deviceOsState));

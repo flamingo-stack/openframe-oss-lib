@@ -7,6 +7,7 @@ import com.openframe.core.exception.ConflictException;
 import com.openframe.data.document.delivery.DeliveryOfflineBehavior;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
+import com.openframe.data.document.rmm.osupdate.OsRebootPending;
 import com.openframe.data.nats.delivery.OsUpdateRestartDeliverySeed;
 import com.openframe.data.nats.delivery.OsUpdateScanDeliverySeed;
 import com.openframe.data.nats.delivery.route.DeliveryRouter;
@@ -41,7 +42,7 @@ public class OsUpdateDeviceCommandService {
 
     @Audited(action = OS_UPDATE_SCAN, targetId = "#machineId")
     public boolean scanOsUpdates(String machineId) {
-        verifyWindowsDevice(machineId);
+        findWindowsDeviceOsState(machineId);
         String requestId = UUID.randomUUID().toString();
         OsUpdateScanDeliverySeed osUpdateScanDeliverySeed = new OsUpdateScanDeliverySeed(machineId, requestId);
         send(osUpdateScanDeliverySeed);
@@ -51,7 +52,7 @@ public class OsUpdateDeviceCommandService {
 
     @Audited(action = OS_UPDATE_RESTART, targetId = "#machineId")
     public boolean restartDevice(String machineId) {
-        verifyWindowsDevice(machineId);
+        verifyRestartPending(machineId);
         List<String> machineIds = List.of(machineId);
         if (deviceService.countOnlineDevices(machineIds) == 0) {
             throw new BadRequestException("The device is offline: " + machineId);
@@ -69,17 +70,21 @@ public class OsUpdateDeviceCommandService {
         return true;
     }
 
-    private void verifyWindowsDevice(String machineId) {
+    // Restart Now only finishes the updates Windows waits on: a device that waits for no restart is refused.
+    public void verifyRestartPending(String machineId) {
+        DeviceOsState deviceOsState = findWindowsDeviceOsState(machineId);
+        if (deviceOsState.getRebootPending() != OsRebootPending.YES) {
+            throw new BadRequestException("Windows waits for no restart on the device: " + machineId);
+        }
+    }
+
+    private DeviceOsState findWindowsDeviceOsState(String machineId) {
         deviceService.verifyDispatchable(machineId);
         String tenantId = tenantIdProvider.getTenantId();
         Optional<DeviceOsState> deviceOsState = deviceOsStateRepository.findByTenantIdAndMachineId(tenantId, machineId);
-        boolean windows = deviceOsState
-                .map(DeviceOsState::getPlatform)
-                .filter(OsPlatform.WINDOWS::equals)
-                .isPresent();
-        if (!windows) {
-            throw new BadRequestException("The device sent no Windows OS report: " + machineId);
-        }
+        return deviceOsState
+                .filter(windowsDeviceOsState -> windowsDeviceOsState.getPlatform() == OsPlatform.WINDOWS)
+                .orElseThrow(() -> new BadRequestException("The device sent no Windows OS report: " + machineId));
     }
 
     private void send(DeliverySeed deliverySeed) {

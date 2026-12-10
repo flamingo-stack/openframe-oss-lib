@@ -1,9 +1,12 @@
 package com.openframe.api.service.rmm.osupdate;
 
 import com.openframe.api.dto.GenericQueryResult;
+import com.openframe.api.dto.rmm.osupdate.DeviceOsReportResponse;
+import com.openframe.api.dto.rmm.osupdate.DeviceOsStateResponse;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceFilters;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateOnDeviceResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateOnDeviceWithHostnameResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateResponse;
 import com.openframe.api.dto.shared.CursorCodec;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
@@ -12,6 +15,7 @@ import com.openframe.api.dto.shared.SortInput;
 import com.openframe.api.mapper.OsUpdateResponseMapper;
 import com.openframe.api.service.device.DeviceService;
 import com.openframe.api.service.shared.CursorPageAssembler;
+import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
@@ -28,6 +32,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -71,6 +76,23 @@ public class OsUpdateOnDeviceService {
                 OsUpdateOnDeviceResponse::getCursor);
     }
 
+    // The page of listDevices with the hostname of each device.
+    public GenericQueryResult<OsUpdateOnDeviceWithHostnameResponse> listDevicesWithHostnames(
+            String osUpdateId, OsUpdateDeviceFilter osUpdateDeviceFilter, SortInput sortInput,
+            CursorPaginationCriteria pagination) {
+        GenericQueryResult<OsUpdateOnDeviceResponse> osUpdateOnDevices =
+                listDevices(osUpdateId, osUpdateDeviceFilter, sortInput, pagination);
+        Map<String, String> hostnameByMachineId = findHostnamesByMachineId(osUpdateOnDevices.getItems());
+        List<OsUpdateOnDeviceWithHostnameResponse> osUpdateOnDevicesWithHostnames = osUpdateOnDevices.getItems()
+                .stream()
+                .map(osUpdateOnDevice -> toWithHostname(osUpdateOnDevice, hostnameByMachineId))
+                .toList();
+        return GenericQueryResult.<OsUpdateOnDeviceWithHostnameResponse>builder()
+                .items(osUpdateOnDevicesWithHostnames)
+                .pageInfo(osUpdateOnDevices.getPageInfo())
+                .build();
+    }
+
     // The options of the status filter count the devices of the filter without its statuses, so the dropdown
     // keeps every status it can switch to.
     public OsUpdateDeviceFilters getDeviceFilters(String osUpdateId, OsUpdateDeviceFilter osUpdateDeviceFilter) {
@@ -84,6 +106,20 @@ public class OsUpdateOnDeviceService {
         long notManageableDeviceCount = deviceOsStateService.countNotManageableDevices(platform, organizationIds);
         return osUpdateResponseMapper.toOsUpdateDeviceFilters(
                 statusCounts, osUpdateDeviceFilter, notManageableDeviceCount);
+    }
+
+    // Throws NotFoundException when the device never sent an OS report.
+    public DeviceOsReportResponse getDeviceOsReport(String machineId) {
+        DeviceOsStateResponse deviceOsStateResponse = deviceOsStateService.getOsState(machineId);
+        LocalDate endOfSupportAt = deviceOsStateService.findEndOfSupportAt(deviceOsStateResponse);
+        Boolean supportEnded = deviceOsStateService.findSupportEnded(deviceOsStateResponse);
+        List<DeviceOsUpdateResponse> deviceOsUpdateResponses = listDeviceUpdates(machineId);
+        return DeviceOsReportResponse.builder()
+                .osState(deviceOsStateResponse)
+                .endOfSupportAt(endOfSupportAt)
+                .supportEnded(supportEnded)
+                .updates(deviceOsUpdateResponses)
+                .build();
     }
 
     // The updates of one device with their status on it: the ones still pending first, then the installed ones.
@@ -173,5 +209,27 @@ public class OsUpdateOnDeviceService {
         Instant lastScanAt = deviceOsState == null ? null : deviceOsState.getLastScanAt();
         String rawCursor = osUpdateOnDeviceRepository.encodeCursor(osUpdateOnDevice, osUpdateSort);
         return osUpdateResponseMapper.toDeviceResponse(osUpdateOnDevice, lastScanAt, CursorCodec.encode(rawCursor));
+    }
+
+    private Map<String, String> findHostnamesByMachineId(List<OsUpdateOnDeviceResponse> osUpdateOnDeviceResponses) {
+        if (osUpdateOnDeviceResponses.isEmpty()) {
+            return Map.of();
+        }
+        List<String> machineIds = osUpdateOnDeviceResponses.stream()
+                .map(OsUpdateOnDeviceResponse::getMachineId)
+                .toList();
+        List<Machine> machines = deviceService.findByMachineIds(machineIds);
+        return machines.stream()
+                .filter(machine -> machine.getHostname() != null)
+                .collect(Collectors.toMap(Machine::getMachineId, Machine::getHostname, (first, second) -> first));
+    }
+
+    private static OsUpdateOnDeviceWithHostnameResponse toWithHostname(
+            OsUpdateOnDeviceResponse osUpdateOnDeviceResponse, Map<String, String> hostnameByMachineId) {
+        String hostname = hostnameByMachineId.get(osUpdateOnDeviceResponse.getMachineId());
+        return OsUpdateOnDeviceWithHostnameResponse.builder()
+                .osUpdateOnDevice(osUpdateOnDeviceResponse)
+                .hostname(hostname)
+                .build();
     }
 }
