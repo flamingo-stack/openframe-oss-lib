@@ -2,6 +2,8 @@ package com.openframe.data.service.machine;
 
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.DeviceType;
+import com.openframe.data.document.device.DeviceWipe;
+import com.openframe.data.document.device.DeviceWipeState;
 import com.openframe.data.document.device.DirectorySource;
 import com.openframe.data.document.device.DirectoryUserLink;
 import com.openframe.data.document.device.Machine;
@@ -70,6 +72,19 @@ public final class MachineFields {
             field("directoryUserIds", Machine::setDirectoryUserIds);
     public static final MachineField<String> DIRECTORY_USER_NAME =
             field("directoryUserName", Machine::setDirectoryUserName);
+
+    // Windows wipe: the nested fields are written only while the machine holds a wipe
+    public static final MachineField<DeviceWipe> WIPE = field("wipe", Machine::setWipe);
+    public static final MachineField<String> WIPE_REQUEST_ID =
+            field("wipe.requestId", (machine, requestId) -> machine.getWipe().setRequestId(requestId));
+    public static final MachineField<DeviceWipeState> WIPE_STATE =
+            field("wipe.state", (machine, state) -> machine.getWipe().setState(state));
+    public static final MachineField<Instant> WIPE_REQUESTED_AT =
+            field("wipe.requestedAt", (machine, requestedAt) -> machine.getWipe().setRequestedAt(requestedAt));
+    public static final MachineField<Instant> WIPE_WIPED_AT =
+            field("wipe.wipedAt", (machine, wipedAt) -> machine.getWipe().setWipedAt(wipedAt));
+    public static final MachineField<String> WIPE_ERROR =
+            field("wipe.error", (machine, error) -> machine.getWipe().setError(error));
 
     public static final MachineField<Instant> UPDATED_AT = field("updatedAt", Machine::setUpdatedAt);
 

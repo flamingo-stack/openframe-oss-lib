@@ -148,7 +148,9 @@ public class AuditedMethodRunner {
                 ? targetIdBeforeCall
                 : tryGet("target id", auditCall, () -> auditCall.targetIdFromResult().apply(result));
         Map<String, Object> details = detailsOf(auditCall, result);
-        String readKey = succeeded && auditCall.action().getKind() == AuditKind.SENSITIVE_READ && targetId != null
+        boolean repeatableRead = auditCall.action().getKind() == AuditKind.SENSITIVE_READ
+                && (targetId != null || auditCall.oncePerHourWithoutTarget());
+        String readKey = succeeded && repeatableRead
                 ? tryGet("read key", auditCall, () -> sensitiveReadKeyOf(auditCall, context, targetId, details)) : null;
         if (readKey != null && !hasChildren && recorder.isReadRecorded(readKey)) {
             return result;
@@ -302,7 +304,7 @@ public class AuditedMethodRunner {
 
     private static String sensitiveReadKeyOf(AuditCall auditCall, AuditContext context, String targetId,
                                              Map<String, Object> details) {
-        String storedDetails = details == null ? "" : new Document(new TreeMap<>(details)).toJson();
+        String storedDetails = targetId == null || details == null ? "" : new Document(new TreeMap<>(details)).toJson();
         String actor = context == null ? "" : context.actor().identity();
         return String.join(":", READ_RECORDED, auditCall.action().getName(), String.valueOf(auditCall.targetType()),
                 targetId, actor, storedDetails);

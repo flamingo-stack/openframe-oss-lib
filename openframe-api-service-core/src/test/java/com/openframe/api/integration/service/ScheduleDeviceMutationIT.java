@@ -341,7 +341,7 @@ class ScheduleDeviceMutationIT {
                 osPendingUpdateRepository(),
                 osUpdateHistoryRepository(),
                 osUpdateOnDeviceRepository());
-        DeviceWipeRecorder recorder = new DeviceWipeRecorder(machines, cleanup);
+        DeviceWipeRecorder recorder = new DeviceWipeRecorder(new MachineWriter(mongoTemplate, absent(), absent()), cleanup);
 
         // execution
         assertThatThrownBy(() -> recorder.recordWiped(TENANT, deviceId, wipedAt)).hasMessage("simulated projection failure");
