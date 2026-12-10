@@ -5,18 +5,20 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
+import static com.openframe.gateway.config.ws.nats.session.NatsDeliveryProtocol.HEADER_MESSAGE_PREFIX;
+import static com.openframe.gateway.config.ws.nats.session.NatsDeliveryProtocol.HEADER_MESSAGE_TOKENS;
+import static com.openframe.gateway.config.ws.nats.session.NatsDeliveryProtocol.INVALID_DELIVERY_LENGTH;
+import static com.openframe.gateway.config.ws.nats.session.NatsDeliveryProtocol.INVALID_DELIVERY_LINE;
+import static com.openframe.gateway.config.ws.nats.session.NatsDeliveryProtocol.MAX_CONTROL_LINE_BYTES;
+import static com.openframe.gateway.config.ws.nats.session.NatsDeliveryProtocol.MESSAGE_PREFIX;
+import static com.openframe.gateway.config.ws.nats.session.NatsDeliveryProtocol.MESSAGE_TOKENS;
+import static com.openframe.gateway.config.ws.nats.session.NatsDeliveryProtocol.OPTIONAL_REPLY_TOKENS;
+import static com.openframe.gateway.config.ws.nats.session.NatsDeliveryProtocol.TRAILER_BYTES;
 import static java.nio.charset.StandardCharsets.US_ASCII;
 
 /** Assembles bounded NATS server commands across WebSocket frames. */
 final class NatsDeliveryFrames {
 
-    private static final int MAX_CONTROL_LINE_BYTES = 32 * 1024;
-    private static final String MESSAGE_PREFIX = "MSG ";
-    private static final String HEADER_MESSAGE_PREFIX = "HMSG ";
-    private static final int MESSAGE_TOKENS = 4;
-    private static final int HEADER_MESSAGE_TOKENS = 5;
-    private static final int OPTIONAL_REPLY_TOKENS = 1;
-    private static final int TRAILER_BYTES = 2;
     private static final byte[] EMPTY = new byte[0];
     private static final byte[] SEPARATOR = {'\r', '\n'};
 
@@ -94,12 +96,14 @@ final class NatsDeliveryFrames {
         String[] parts = syntax.split(" ");
         int minimumParts = headers ? HEADER_MESSAGE_TOKENS : MESSAGE_TOKENS;
         if (parts.length < minimumParts || parts.length > minimumParts + OPTIONAL_REPLY_TOKENS) {
-            throw new IllegalArgumentException("Invalid NATS delivery line");
+            throw new IllegalArgumentException(INVALID_DELIVERY_LINE);
         }
         int bodyBytes = Integer.parseInt(parts[parts.length - 1]);
         int headerBytes = headers ? Integer.parseInt(parts[parts.length - 2]) : 0;
-        if (bodyBytes < 0 || bodyBytes > maxPayloadBytes || headerBytes < 0 || headerBytes > bodyBytes) {
-            throw new IllegalArgumentException("Invalid NATS delivery length");
+        boolean hasValidBodyLength = bodyBytes >= 0 && bodyBytes <= maxPayloadBytes;
+        boolean hasValidHeaderLength = headerBytes >= 0 && headerBytes <= bodyBytes;
+        if (!hasValidBodyLength || !hasValidHeaderLength) {
+            throw new IllegalArgumentException(INVALID_DELIVERY_LENGTH);
         }
         return new DeliveryLine(line, syntax.lastIndexOf(' ') + 1, parts[1], headerBytes, bodyBytes);
     }

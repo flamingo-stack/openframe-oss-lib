@@ -3,16 +3,17 @@ package com.openframe.gateway.config.ws.nats.session;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
-/** Optionally transforms the payload of a delivery, scoped to the receiving WebSocket session. */
+/**
+ * Optionally transforms a delivery for the receiving WebSocket session.
+ * An empty binding keeps the original session. An empty transformation forwards the original delivery.
+ */
 public interface NatsDeliveryTransformer {
 
-    /** Binds a transformer to this request. Return empty to use an unmodified NATS session. */
     Mono<PayloadTransformer> bind(ServerWebExchange exchange);
 
     @FunctionalInterface
     interface PayloadTransformer {
 
-        /** Return empty to forward the original delivery unchanged. */
         Mono<byte[]> transform(String subject, byte[] payload);
     }
 }

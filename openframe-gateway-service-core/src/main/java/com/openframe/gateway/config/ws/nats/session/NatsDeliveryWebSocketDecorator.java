@@ -2,6 +2,7 @@ package com.openframe.gateway.config.ws.nats.session;
 
 import com.openframe.gateway.config.ws.nats.NatsSubjectFilterProperties;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.cloud.gateway.route.Route;
 import org.springframework.stereotype.Component;
@@ -15,6 +16,7 @@ import static org.springframework.cloud.gateway.support.ServerWebExchangeUtils.G
 /** Installs a receiving-session NATS payload transformer on matched routes that supply one. */
 @Component
 @RequiredArgsConstructor
+@Slf4j
 public class NatsDeliveryWebSocketDecorator {
 
     private final ObjectProvider<NatsDeliveryTransformer> transformers;
@@ -30,7 +32,9 @@ public class NatsDeliveryWebSocketDecorator {
                 .timeout(properties.getValidationTimeout())
                 .<WebSocketSession>map(transformer -> new NatsDeliveryWebSocketSessionDecorator(
                         session, transformer, properties.getMaxPayloadBytes(), properties.getValidationTimeout()))
-                .onErrorResume(error -> Mono.empty())
+                .doOnError(error -> log.warn("NATS delivery enrichment unavailable on route {} ({})",
+                        route.getId(), error.getClass().getSimpleName()))
+                .onErrorComplete()
                 .defaultIfEmpty(session);
     }
 }

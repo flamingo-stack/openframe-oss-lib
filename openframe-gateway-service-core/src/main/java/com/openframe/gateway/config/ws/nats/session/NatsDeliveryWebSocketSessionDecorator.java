@@ -1,5 +1,6 @@
 package com.openframe.gateway.config.ws.nats.session;
 
+import lombok.extern.slf4j.Slf4j;
 import org.reactivestreams.Publisher;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.core.io.buffer.DataBufferFactory;
@@ -19,6 +20,7 @@ import static org.springframework.web.reactive.socket.WebSocketMessage.Type.BINA
 import static org.springframework.web.reactive.socket.WebSocketMessage.Type.TEXT;
 
 /** Enriches outgoing NATS deliveries in order after the gateway authenticates the WebSocket. */
+@Slf4j
 final class NatsDeliveryWebSocketSessionDecorator implements WebSocketSession {
 
     private final WebSocketSession delegate;
@@ -66,7 +68,9 @@ final class NatsDeliveryWebSocketSessionDecorator implements WebSocketSession {
         return Mono.defer(() -> transformer.transform(frame.subject(), frame.payload()))
                 .timeout(deliveryTimeout)
                 .map(payload -> frame.replacePayload(payload, maxPayloadBytes))
-                .onErrorResume(error -> Mono.empty())
+                .doOnError(error -> log.debug("NATS delivery enrichment failed, forwarding original frame ({})",
+                        error.getClass().getSimpleName()))
+                .onErrorComplete()
                 .switchIfEmpty(Mono.fromSupplier(frame::wireBytes));
     }
 
