@@ -1,12 +1,15 @@
 use super::*;
 use crate::clients::AuthClient;
-use crate::models::DownloadConfiguration;
+use crate::models::{
+    DeliveryRef, DeliveryResult, DeliveryResultMessage, DownloadConfiguration,
+    CLIENT_UPDATE_DELIVERY_TYPE,
+};
 use crate::platform::DmgExtractor;
 use crate::services::installed_agent_message_publisher::InstalledAgentMessagePublisher;
 use crate::services::local_tls_config_provider::LocalTlsConfigProvider;
 use crate::services::nats_connection_manager::NatsConnectionManager;
 use crate::services::nats_message_publisher::NatsMessagePublisher;
-use crate::services::result_store::ResultStore;
+use crate::services::result_store::{LedgerState, ResultStore};
 use crate::services::shared_token_service::SharedTokenService;
 use crate::services::update_cleanup_service::UpdateCleanupService;
 use crate::services::{
@@ -23,6 +26,7 @@ const OTHER: &str = "9.9.9";
 struct Fixture {
     _dir: TempDir,
     service: OpenFrameClientUpdateService,
+    store: Arc<ResultStore>,
     tool_ops: ToolOps,
     tool_run_manager: ToolRunManager,
     #[cfg(unix)]
@@ -63,6 +67,9 @@ fn fixture() -> Fixture {
     let update_state = UpdateStateService::new(directories.clone()).unwrap();
     let client_info = OpenFrameClientInfoService::new(directories.clone()).unwrap();
     let last_known_good = LastKnownGoodService::new(directories.clone()).unwrap();
+    let store = Arc::new(ResultStore::open_or_degrade(
+        directories.secured_dir().join("scheduled_outbox.redb"),
+    ));
     let update_handler = UpdateHandlerService::new(
         update_state.clone(),
         client_info.clone(),
@@ -70,9 +77,7 @@ fn fixture() -> Fixture {
         last_known_good.clone(),
         InstalledAgentMessagePublisher::new(NatsMessagePublisher::new(nats)),
         config,
-        Arc::new(ResultStore::open_or_degrade(
-            directories.secured_dir().join("scheduled_outbox.redb"),
-        )),
+        store.clone(),
     );
     let package_upgrades = InProgress::default();
     let service = OpenFrameClientUpdateService::new(
@@ -88,6 +93,7 @@ fn fixture() -> Fixture {
     Fixture {
         _dir: dir,
         service,
+        store,
         tool_ops,
         tool_run_manager,
         #[cfg(unix)]
@@ -266,5 +272,73 @@ mod staged_version_check {
             f.service.client_info_service.get().await.unwrap().status,
             ClientUpdateStatus::Failed
         );
+    }
+}
+
+#[cfg(windows)]
+fn failed_with_exit_code_1() -> std::process::ExitStatus {
+    use std::os::windows::process::ExitStatusExt;
+    std::process::ExitStatus::from_raw(1)
+}
+
+#[cfg(unix)]
+fn failed_with_exit_code_1() -> std::process::ExitStatus {
+    use std::os::unix::process::ExitStatusExt;
+    std::process::ExitStatus::from_raw(1 << 8)
+}
+
+#[tokio::test]
+async fn an_updater_that_exits_before_stopping_the_service_reports_its_output_to_the_backend() {
+    let denied = "Access to the path 'C:\\Program Files\\OpenFrame\\update\\openframe-updater-1.ps1' is denied.";
+    for (output, expected) in [
+        (denied, format!("before stopping the service: {denied}")),
+        ("", "before stopping the service".to_string()),
+    ] {
+        let f = fixture();
+        let delivery = DeliveryRef {
+            delivery_type: CLIENT_UPDATE_DELIVERY_TYPE.to_string(),
+            target_id: "machine".to_string(),
+            dispatch_id: "d-1".to_string(),
+            sequence: Some(1),
+        };
+        f.store
+            .delivery_accept("subject".to_string(), delivery, LedgerState::InFlight)
+            .await
+            .unwrap();
+        f.store
+            .delivery_await_restart("d-1".to_string())
+            .await
+            .unwrap();
+        let mut launched = UpdateState::new(OTHER.to_string());
+        launched.set_phase(UpdatePhase::UpdaterLaunched);
+        f.service
+            .update_state_service
+            .save(&launched)
+            .await
+            .unwrap();
+
+        f.service
+            .handle_updater_early_exit(
+                EarlyExit {
+                    status: failed_with_exit_code_1(),
+                    output: output.to_string(),
+                },
+                &f._dir.path().join("staged-openframe-client"),
+                OTHER,
+            )
+            .await;
+
+        let keys = f.store.pending_keys().await.unwrap();
+        assert_eq!(keys.len(), 1, "one queued delivery result: {keys:?}");
+        let payload = f
+            .store
+            .load_payload(keys[0].0.clone())
+            .await
+            .unwrap()
+            .unwrap();
+        let result: DeliveryResultMessage = serde_json::from_slice(&payload).unwrap();
+        assert_eq!(result.result, DeliveryResult::Failed);
+        let error = result.error.unwrap();
+        assert!(error.ends_with(&expected), "{error}");
     }
 }
