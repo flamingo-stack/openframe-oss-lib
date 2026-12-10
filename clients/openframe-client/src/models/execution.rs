@@ -201,6 +201,8 @@ pub fn requires_stream_ack(subject: &str) -> bool {
         || subject.ends_with(super::PACKAGE_UPDATE_STATUS_KIND)
         || subject.ends_with(super::PACKAGE_ADOPT_STATUS_KIND)
         || subject.ends_with(INSTALLED_AGENT_KIND)
+        || subject.ends_with(super::HOSTNAME_KIND)
+        || subject.ends_with(super::OS_INFO_KIND)
 }
 
 pub struct ExecutionRequest<'a> {

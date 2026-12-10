@@ -12,7 +12,11 @@ use crate::platform::directories::DirectoryManager;
 use crate::services::backend_call_retry::RetryTiming;
 use crate::services::local_tls_config_provider::LocalTlsConfigProvider;
 use crate::services::nats_connection_manager::NatsConnectionManager;
+use crate::services::nats_message_publisher::NatsMessagePublisher;
+use crate::services::result_outbox_run_manager::ResultOutboxRunManager;
+use crate::services::result_store::ResultStore;
 use crate::services::shared_token_service::SharedTokenService;
+use crate::services::status_outbox::StatusOutbox;
 use crate::services::{
     AgentAuthService, AgentConfigurationService, DeactivationService, InitialConfigurationService,
     MachineIdService,
@@ -232,4 +236,33 @@ pub(crate) async fn mock_server_with_body(statuses: &[u16], body: impl AsRef<[u8
         }
     });
     MockServer { url, requests }
+}
+
+/// The durable status outbox as `lib.rs` wires it, with its flusher running; the store shows what is still pending,
+/// the notifier starts a flush pass.
+pub(crate) fn status_outbox(
+    publisher: NatsMessagePublisher,
+    directories: &DirectoryManager,
+) -> (StatusOutbox, Arc<ResultStore>, Arc<tokio::sync::Notify>) {
+    let store = Arc::new(ResultStore::open_or_degrade(
+        directories.secured_dir().join("scheduled_outbox.redb"),
+    ));
+    let flush = Arc::new(tokio::sync::Notify::new());
+    ResultOutboxRunManager::new(store.clone(), Arc::new(publisher.clone()), flush.clone()).start();
+    (
+        StatusOutbox::new(publisher, store.clone(), flush.clone()),
+        store,
+        flush,
+    )
+}
+
+/// Waits until every queued status event was delivered.
+pub(crate) async fn until_outbox_drained(store: &ResultStore) {
+    tokio::time::timeout(Duration::from_secs(20), async {
+        while store.len().await.unwrap() > 0 {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("the status outbox never drained");
 }

@@ -12,9 +12,10 @@ use tokio::time::{timeout, Duration};
 
 use super::*;
 use crate::services::nats_message_publisher::NatsMessagePublisher;
-use crate::services::result_outbox_run_manager::ResultOutboxRunManager;
 use crate::services::result_store::ResultStore;
-use crate::test_support::{connection_manager, directories, registered_agent, NatsServer};
+use crate::test_support::{
+    connection_manager, directories, registered_agent, status_outbox, NatsServer,
+};
 
 const BOUND: Duration = Duration::from_secs(20);
 
@@ -114,18 +115,9 @@ async fn device_on(url: String) -> Device {
     let manager = connection_manager(url.clone(), &dm, &config);
     let client = async_nats::connect(url).await.unwrap();
     manager.use_client_for_tests(client.clone());
-    let nats = NatsMessagePublisher::new(manager);
-    let store = Arc::new(ResultStore::open_or_degrade(
-        dm.secured_dir().join("scheduled_outbox.redb"),
-    ));
-    let flush = Arc::new(Notify::new());
-    ResultOutboxRunManager::new(store.clone(), Arc::new(nats.clone()), flush.clone()).start();
+    let (outbox, store, flush) = status_outbox(NatsMessagePublisher::new(manager), &dm);
     Device {
-        publisher: InstalledAgentMessagePublisher::new(StatusOutbox::new(
-            nats,
-            store.clone(),
-            flush.clone(),
-        )),
+        publisher: InstalledAgentMessagePublisher::new(outbox),
         client,
         store,
         flush,

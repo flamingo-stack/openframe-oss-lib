@@ -323,7 +323,7 @@ impl UpdateHandlerService {
                     )
                     .await
                 {
-                    Ok(()) => info!("Queued running client version {} for the backend", version),
+                    Ok(()) => info!("Reported running client version {}", version),
                     Err(e) => warn!(
                         "Failed to report running client version {}: {:#}",
                         version, e

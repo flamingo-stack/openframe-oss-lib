@@ -738,13 +738,18 @@ impl Client {
         let machine_heartbeat_run_manager =
             MachineHeartbeatRunManager::new(machine_heartbeat_publisher);
 
-        let hostname_report_publisher = HostnameReportPublisher::new(
+        let status_outbox = StatusOutbox::new(
             nats_message_publisher.clone(),
+            result_store.clone(),
+            flush_notify.clone(),
+        );
+        let hostname_report_publisher = HostnameReportPublisher::new(
+            status_outbox.clone(),
             config_service.clone(),
             device_data_fetcher.clone(),
         );
         let os_info_report_publisher =
-            OsInfoReportPublisher::new(nats_message_publisher.clone(), config_service.clone());
+            OsInfoReportPublisher::new(status_outbox, config_service.clone());
 
         let machine_timezone_run_manager = MachineTimezoneRunManager::new(
             MachineTimezonePublisher::new(nats_message_publisher.clone(), config_service.clone()),
@@ -859,6 +864,7 @@ impl Client {
         self.nats_connection_manager.connect().await?;
 
         self.nats_connection_manager.start_connection_watchdog();
+        self.result_outbox_run_manager.start();
 
         self.update_handler_service.publish_running_version().await;
         self.tool_agent_update_service
@@ -944,12 +950,10 @@ impl Client {
 
         self.remote_access_message_listener.start().await?;
 
-        // Recover interrupted scheduled scripts, then start the outbox flusher,
-        // both strictly before any execution listener can accept new batches
+        // Recover interrupted scheduled scripts strictly before any execution listener can accept new batches
         if let Err(e) = self.result_store.recover(&self.feature_flags).await {
             error!("Failed to recover scheduled result outbox: {:#}", e);
         }
-        self.result_outbox_run_manager.start();
 
         info!("Starting command execution listener...");
         self.command_execution_listener.start().await?;
