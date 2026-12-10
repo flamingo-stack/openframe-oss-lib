@@ -9,6 +9,8 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+// WARNING: the agent restarts only while Windows still needs it: a command held for its moment may arrive after
+// the user restarted.
 @Data
 @Builder
 @NoArgsConstructor
@@ -19,4 +21,7 @@ public class OsUpdateRestartMessage implements DeliveryPayload {
 
     private DeliveryRef delivery;
     private String requestId;
+    private OsUpdateRestartMode mode;
+    // With FORCE. Null = the restart starts at once.
+    private Integer countdownSeconds;
 }
