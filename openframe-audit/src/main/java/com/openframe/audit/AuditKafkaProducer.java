@@ -38,7 +38,7 @@ public class AuditKafkaProducer implements AuditEventProducer, SmartInitializing
             auditKafkaTemplate.partitionsFor(topic);
         } catch (RuntimeException e) {
             String reason = NestedExceptionUtils.getMostSpecificCause(e).getMessage();
-            log.warn("Audit producer not connected to Kafka at start, the first event connects it: {}", reason);
+            log.info("Audit producer still connecting to Kafka after start: {}", reason);
         }
     }
 
