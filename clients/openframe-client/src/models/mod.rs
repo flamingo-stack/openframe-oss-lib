@@ -36,7 +36,7 @@ pub use execution::{
     ExecutionMessage, ExecutionRequest, FailureReason, PrivilegeLevel, PrivilegePolicy, RmmResult,
     RoutedScriptMessage, ScriptEnvVar, ScriptMessage, ScriptRoute, ScriptScheduleExecutionItem,
     ScriptScheduleExecutionMessage, ScriptShell, ScriptSpec, SoftwareRoute, SoftwareScriptMessage,
-    EXECUTION_ACK_KIND,
+    EXECUTION_ACK_KIND, INSTALLED_AGENT_KIND,
 };
 
 pub use agent_configuration::AgentConfiguration;

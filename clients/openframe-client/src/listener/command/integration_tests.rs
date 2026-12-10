@@ -38,6 +38,7 @@ use crate::services::package_manager::package_update::{
 use crate::services::package_manager::{is_supported, ManagerId};
 use crate::services::result_outbox_run_manager::ResultOutboxRunManager;
 use crate::services::result_store::{LedgerState, ResultStore};
+use crate::services::status_outbox::StatusOutbox;
 use crate::services::tool_agent_update_service::ToolAgentUpdateService;
 use crate::services::tool_run_manager::ToolRunManager;
 use crate::services::update_cleanup_service::UpdateCleanupService;
@@ -311,6 +312,14 @@ impl Agent {
         .expect("the outbox never drained");
     }
 
+    fn installed_agent_publisher(&self) -> InstalledAgentMessagePublisher {
+        InstalledAgentMessagePublisher::new(StatusOutbox::new(
+            self.publisher.clone(),
+            self.store.clone(),
+            self.flush.clone(),
+        ))
+    }
+
     fn client_update_service(&self) -> OpenFrameClientUpdateService {
         let update_state = UpdateStateService::new(self.directories.clone()).unwrap();
         let client_info = OpenFrameClientInfoService::new(self.directories.clone()).unwrap();
@@ -320,7 +329,7 @@ impl Agent {
             client_info.clone(),
             UpdateCleanupService::for_binary(self.dir.path().join("openframe-client")),
             last_known_good.clone(),
-            InstalledAgentMessagePublisher::new(self.publisher.clone()),
+            self.installed_agent_publisher(),
             self.config.clone(),
             self.store.clone(),
         );
@@ -349,7 +358,7 @@ impl Agent {
             self.tool_run_manager.clone(),
             self.directories.clone(),
             self.config.clone(),
-            InstalledAgentMessagePublisher::new(self.publisher.clone()),
+            self.installed_agent_publisher(),
             ToolCommandParamsResolver::new(self.directories.clone(), initial, self.config.clone()),
         )
     }
@@ -384,7 +393,7 @@ impl Agent {
                 self.tool_ops.clone(),
             ),
             self.config.clone(),
-            InstalledAgentMessagePublisher::new(self.publisher.clone()),
+            self.installed_agent_publisher(),
             connections,
         )
     }

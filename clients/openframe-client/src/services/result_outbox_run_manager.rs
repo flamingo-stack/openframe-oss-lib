@@ -104,7 +104,7 @@ async fn flush_pass<P: ResultPublisher>(
         };
         match outcome {
             Ok(Ok(())) => {
-                if let Err(e) = store.remove(key).await {
+                if let Err(e) = store.remove_delivered(key, bytes).await {
                     warn!(error = %e, "Delivered result but failed to remove from outbox");
                 }
             }

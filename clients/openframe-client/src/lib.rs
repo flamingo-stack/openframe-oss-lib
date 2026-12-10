@@ -95,6 +95,7 @@ use crate::services::remote_access_mode_service::RemoteAccessModeService;
 use crate::services::result_outbox_run_manager::ResultOutboxRunManager;
 use crate::services::result_store::ResultStore;
 use crate::services::shared_token_service::SharedTokenService;
+use crate::services::status_outbox::StatusOutbox;
 use crate::services::token_refresh_run_manager::TokenRefreshRunManager;
 use crate::services::tool_agent_update_service::ToolAgentUpdateService;
 use crate::services::tool_connection_message_publisher::ToolConnectionMessagePublisher;
@@ -389,9 +390,20 @@ impl Client {
         // Initialize NATS message publisher
         let nats_message_publisher = NatsMessagePublisher::new(nats_connection_manager.clone());
 
+        let result_store = Arc::new(ResultStore::open_or_degrade(
+            directory_manager
+                .secured_dir()
+                .join("scheduled_outbox.redb"),
+        ));
+        let flush_notify = Arc::new(tokio::sync::Notify::new());
+
         // Initialize installed agent message publisher
         let installed_agent_message_publisher =
-            InstalledAgentMessagePublisher::new(nats_message_publisher.clone());
+            InstalledAgentMessagePublisher::new(StatusOutbox::new(
+                nats_message_publisher.clone(),
+                result_store.clone(),
+                flush_notify.clone(),
+            ));
 
         // Initialize tool connection message publisher
         let tool_connection_message_publisher =
@@ -486,13 +498,6 @@ impl Client {
 
         let last_known_good_service = LastKnownGoodService::new(directory_manager.clone())
             .context("Failed to initialize last-known-good service")?;
-
-        let result_store = Arc::new(ResultStore::open_or_degrade(
-            directory_manager
-                .secured_dir()
-                .join("scheduled_outbox.redb"),
-        ));
-        let flush_notify = Arc::new(tokio::sync::Notify::new());
 
         // Initialize update handler service (boot-time and in-process failure handling)
         let update_handler_service = UpdateHandlerService::new(
