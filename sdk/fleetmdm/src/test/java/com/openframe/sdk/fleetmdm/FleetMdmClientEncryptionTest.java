@@ -30,64 +30,13 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
-class FleetMdmClientLockAndEncryptionTest {
+class FleetMdmClientEncryptionTest {
 
     private static final String BASE_URL = "https://fleet.example.com";
     private static final String KEY = "123456-234567-345678-456789-567890-678901-789012-890123";
 
     @Mock private HttpClient httpClient;
     @Mock private HttpResponse<String> httpResponse;
-
-    @Test
-    void lockHost_postsTheMessageToHostLockEndpoint() throws Exception {
-        // setup
-        stubStatus(200);
-
-        // execution
-        client().lockHost(42L, "Call +1 555 0142");
-
-        // verifications
-        HttpRequest request = sentRequest();
-        assertThat(request.method()).isEqualTo("POST");
-        assertThat(request.uri()).hasToString(BASE_URL + "/api/v1/fleet/hosts/42/lock");
-        assertThat(bodyOf(request)).isEqualTo("{\"message\":\"Call +1 555 0142\"}");
-    }
-
-    @Test
-    void lockHost_withoutMessage_postsAnEmptyObject() throws Exception {
-        // setup
-        stubStatus(200);
-
-        // execution
-        client().lockHost(42L, null);
-
-        // verifications
-        assertThat(bodyOf(sentRequest())).isEqualTo("{}");
-    }
-
-    @Test
-    void lockHost_foreignOrMissingHost_throwsNotFound() throws Exception {
-        // setup
-        stubResponse(404, "{\"message\":\"Resource Not Found\"}");
-
-        // execution / verifications
-        assertThatThrownBy(() -> client().lockHost(42L, null)).isInstanceOf(FleetMdmNotFoundException.class);
-    }
-
-    @Test
-    void lockHost_refusedByFleet_keepsTheReason() throws Exception {
-        // setup
-        String reason = "Lock needs BitLocker. Fleet has no recovery key it can read for this PC, so a locked PC couldn't"
-                + " be started again.";
-        stubResponse(422, "{\"message\":\"Validation Failed\",\"errors\":[{\"name\":\"host_id\",\"reason\":\"" + reason + "\"}]}");
-
-        // execution / verifications
-        assertThatThrownBy(() -> client().lockHost(42L, null))
-                .isInstanceOfSatisfying(FleetMdmApiException.class, e -> {
-                    assertThat(e.getStatusCode()).isEqualTo(422);
-                    assertThat(e.getReason()).isEqualTo(reason);
-                });
-    }
 
     @Test
     void getHostEncryptionKey_readsTheKeyAndWhenItWasStored() throws Exception {

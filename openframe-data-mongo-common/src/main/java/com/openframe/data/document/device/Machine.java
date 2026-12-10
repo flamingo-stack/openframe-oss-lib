@@ -88,7 +88,6 @@ public class Machine implements TenantScoped {
     private Instant stuckNotifiedAt; // When DEVICE_STUCK event was sent (null = not yet notified)
     private Instant pendingSince;    // When the device last entered PENDING: first registration or latest reinstall
     private String enrollmentId;
-    private DeviceLock lock;
     private DeviceWipe wipe;
 
     @Version

@@ -75,7 +75,6 @@ public class FleetMdmClient {
     private static final String INCLUDE_MANAGED_QUERY = "?include_openframe_managed=1";
     private static final String CONFIG_URL = "/api/latest/fleet/config";
     private static final String DISK_ENCRYPTION_HOSTS_URL = "/api/v1/fleet/disk_encryption/hosts";
-    private static final String LOCK_MESSAGE_FIELD = "message";
     private static final String HOST_IDS_FIELD = "host_ids";
     private static final String APPLIED_HOSTS_FIELD = "hosts";
     private static final String ENCRYPTION_KEY_FIELD = "encryption_key";
@@ -220,19 +219,6 @@ public class FleetMdmClient {
             checkResponse(response, action);
             return null;
         });
-    }
-
-    public void lockHost(long hostId, String message) {
-        String action = "lock Fleet host " + hostId;
-        Map<String, String> payload = message == null ? Map.of() : Map.of(LOCK_MESSAGE_FIELD, message);
-        String body = MAPPER.writeValueAsString(payload);
-        String path = HOSTS_URL + "/" + hostId + "/lock";
-        HttpResponse<String> response = call(action, () -> sendRequest(path, "POST", body));
-        if (response.statusCode() == HTTP_NOT_FOUND) {
-            String answer = response.body();
-            throw new FleetMdmNotFoundException("Fleet host not found: " + hostId, answer);
-        }
-        checkResponse(response, action);
     }
 
     public HostEncryptionKey getHostEncryptionKey(long hostId) {
