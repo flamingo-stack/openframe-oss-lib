@@ -1,8 +1,9 @@
 import { useState } from 'react';
+import type { DataTableSortState } from './data-table-header';
 
 interface DataTableSortStatusProps {
   /** The table's sort (the header's `sort` prop). */
-  sort: { id: string; desc: boolean } | null;
+  sort: DataTableSortState | null;
   /** The sorted column's label; `null` with no sort, or when the sorted column has no header drawn. */
   label: string | null;
 }
@@ -31,7 +32,7 @@ export function DataTableSortStatus({ sort, label }: DataTableSortStatusProps) {
   );
 }
 
-function sortMessage(sort: DataTableSortStatusProps['sort'], label: string | null): string {
+function sortMessage(sort: DataTableSortState | null, label: string | null): string {
   if (!sort) return 'Sort cleared';
   const direction = sort.desc ? 'descending' : 'ascending';
   return label ? `Sorted by ${label}, ${direction}` : `Sorted ${direction}`;
