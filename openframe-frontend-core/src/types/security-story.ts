@@ -5,6 +5,7 @@
  */
 
 import { recordHref } from '../chat-protocol/record-link';
+import { BRAND_NAME } from '../utils/platform-identity';
 
 /** How soon to act. Three levels only (writing rule 5). */
 export const SECURITY_STORY_URGENCIES = ['act_today', 'this_week', 'watch'] as const;
@@ -75,7 +76,7 @@ export const TRY_OPENFRAME_FREE_LABEL = 'Try OpenFrame free';
  */
 export const MINGO_LINE = "Mingo is OpenFrame's assistant. It checks first and changes nothing without your OK.";
 /** What OpenFrame and Mingo are, the first words of the Fix dialog (the host's price line follows it). */
-export const FIX_WITH_MINGO_INTRO = "OpenFrame is Flamingo's IT app; Mingo is its assistant.";
+export const FIX_WITH_MINGO_INTRO = `OpenFrame is ${BRAND_NAME}'s IT app; Mingo is its assistant.`;
 /** The promise that closes the Fix dialog's intro. */
 export const NOTHING_CHANGES_WITHOUT_OK = 'Nothing changes without your OK.';
 export const SECURITY_STORY_URGENCY_URL_VALUES: Record<SecurityStoryUrgency, string> = {
