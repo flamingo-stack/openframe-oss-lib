@@ -1,6 +1,5 @@
 package com.openframe.data.config;
 
-import com.openframe.data.document.audit.AuditEvent;
 import com.openframe.data.document.rmm.osupdate.DeviceOsUpdateHistoryEntry;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOnDevice;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOnDeviceStatus;
@@ -37,8 +36,6 @@ public class MongoIndexConfig implements SmartLifecycle {
      * {@link #SCRIPTS_NAME_UNIQUE_INDEX}: uniqueness ignores soft-deleted rows.
      */
     private static final String SCRIPT_SCHEDULES_NAME_UNIQUE_INDEX = "script_schedules_tenant_name_notDeleted_unique";
-
-    private static final Duration AUDIT_EVENTS_RETENTION = Duration.ofDays(7);
 
     @Autowired
     private MongoTemplate mongoTemplate;
@@ -104,11 +101,6 @@ public class MongoIndexConfig implements SmartLifecycle {
         mongoTemplate.indexOps("application_events")
             .ensureIndex(new Index().on("type", Sort.Direction.ASC)
                                   .on("metadata.tags", Sort.Direction.ASC));
-
-        mongoTemplate.indexOps(AuditEvent.class)
-            .createIndex(new Index().on("occurredAt", Sort.Direction.ASC)
-                                    .expire(AUDIT_EVENTS_RETENTION)
-                                    .named("audit_events_ttl"));
 
         ensureTtlIndex(DeviceOsUpdateHistoryEntry.class, "device_os_update_history_ttl", "installedAt", DeviceOsUpdateHistoryEntry.RETENTION);
         // WARNING: only installed rows expire: a row still pending keeps its install time while the device waits
