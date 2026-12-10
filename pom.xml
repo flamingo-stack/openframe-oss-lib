@@ -50,6 +50,7 @@
         <guava.version>33.7.2-jre</guava.version>
         <libthrift.version>0.25.0</libthrift.version>
         <async-http-client.version>3.0.14</async-http-client.version>
+        <google-auth-library.version>1.23.0</google-auth-library.version>
         <lz4-java.version>1.8.1</lz4-java.version>
         <kafka-lz4-java.version>1.12.0</kafka-lz4-java.version>
         <snappy-java.version>1.1.10.9</snappy-java.version>
@@ -338,6 +339,15 @@
                 <groupId>org.asynchttpclient</groupId>
                 <artifactId>async-http-client</artifactId>
                 <version>${async-http-client.version}</version>
+            </dependency>
+            <!-- Same version google-cloud-storage (openframe-data-mongo-sync) already resolves; mints the Pinot broker ID token.
+                 The BOM keeps oauth2-http and credentials on one version. -->
+            <dependency>
+                <groupId>com.google.auth</groupId>
+                <artifactId>google-auth-library-bom</artifactId>
+                <version>${google-auth-library.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
             </dependency>
             <dependency>
                 <groupId>org.lz4</groupId>

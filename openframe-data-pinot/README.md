@@ -20,6 +20,20 @@ pinot:
     url: http://localhost:9000
 ```
 
+### Broker authentication (optional)
+
+```yaml
+pinot:
+  broker:
+    auth:
+      audience: pinot-dev
+```
+
+When `pinot.broker.auth.audience` is set, every broker request carries `Authorization: Bearer <token>`, a Google ID token
+for the pod's Workload Identity service account with that audience. The token comes from the metadata server and is cached
+and refreshed by `google-auth-library`. The service fetches a token once at startup and fails to start if none can be had within 15 seconds,
+so a wrong setup shows at deploy. When the setting is unset, no header is sent and the connection is built as before.
+
 ## Key Components
 
 ### Auto-Configuration
