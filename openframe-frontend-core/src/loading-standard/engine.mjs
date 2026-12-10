@@ -2547,9 +2547,16 @@ function analyzeFile(project, path, active, rel, page, boundaries = {}) {
     return (
       children.length === 1 &&
       (ts.isJsxElement(children[0]) || ts.isJsxSelfClosingElement(children[0])) &&
-      PRIMITIVE.test(model.resolveName(openingOf(children[0]).tagName)) &&
+      skeletonBar(openingOf(children[0])) &&
       !/^(?:li|tr)$/.test(opening.tagName.getText())
     );
+  }
+
+  /** A skeleton primitive, or the bare surface (`TextLineSkeleton`'s bars: an element with `SKELETON_SURFACE_CLASS`). */
+  function skeletonBar(opening) {
+    if (PRIMITIVE.test(model.resolveName(opening.tagName))) return true;
+    const cls = attributeExpression(attribute(opening, 'className'));
+    return !!cls && /\bSKELETON_SURFACE_CLASS\b/.test(cls.getText());
   }
 
   /** Loading items hidden per breakpoint (their class, through a constant too), or returned as nothing past the Nth. */

@@ -1,5 +1,8 @@
 package com.openframe.sdk.fleetmdm.exception;
 
+import lombok.Getter;
+
+@Getter
 public class FleetMdmApiException extends FleetMdmException {
 
     private final int statusCode;
@@ -15,18 +18,6 @@ public class FleetMdmApiException extends FleetMdmException {
         this.statusCode = statusCode;
         this.responseBody = responseBody;
         this.reason = reason;
-    }
-
-    public int getStatusCode() {
-        return statusCode;
-    }
-
-    public String getResponseBody() {
-        return responseBody;
-    }
-
-    public String getReason() {
-        return reason;
     }
 
     public String toString() {

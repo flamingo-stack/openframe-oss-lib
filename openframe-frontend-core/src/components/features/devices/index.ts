@@ -28,6 +28,13 @@ export { DeviceLifecycleTag, type DeviceLifecycleTagProps, deviceLifecycleTagPro
 export { type DeviceStatusDisplay, DeviceStatusDisplayProvider, useDeviceStatusDisplay } from './device-status-display';
 export { DeviceOutdatedIcon, type DeviceOutdatedIconProps } from './device-outdated-icon';
 export {
+  DEVICE_MDM_MARK_STATUS,
+  DeviceMdmIcon,
+  type DeviceMdmIconProps,
+  type DeviceMdmMarkStatus,
+  showsDeviceMdmMark,
+} from './device-mdm-icon';
+export {
   type DeviceCardStatus,
   type DeviceConnectivityConfig,
   type DeviceLifecycleConfig,

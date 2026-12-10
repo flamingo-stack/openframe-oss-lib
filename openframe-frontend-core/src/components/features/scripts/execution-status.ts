@@ -73,6 +73,32 @@ export const SCRIPT_EXECUTION_FAILURE_REASON_LABELS = {
 } as const satisfies Record<ScriptExecutionFailureReason, string>;
 
 /**
+ * What each failure reason means for the person reading it, and what to do next: what an execution's page says about
+ * a failed run. The agent's own message is the page's Result, so these say what the reason means, not the detail.
+ */
+export const SCRIPT_EXECUTION_FAILURE_REASON_HINTS = {
+  NO_ACK:
+    'The device did not pick up the run, most often because it was offline. Run the script again once the device is online.',
+  NO_AGENT_RESULT:
+    'The device took the run but sent no result back in time. Check that the device is online, then run the script again.',
+  AGENT_TIMED_OUT:
+    'The script ran past its timeout and was stopped. Raise the timeout, or check what the script waits for.',
+  NO_USER_SESSION:
+    "The script runs in a user's session, and no one was logged in on the device. Run it again when someone is logged in.",
+  COULD_NOT_LAUNCH: "The device could not start the script. The agent's message is in the Result.",
+  INTERRUPTED:
+    'The agent restarted while the script ran, so its outcome is unknown. Check the device before running the script again.',
+  SYSTEM_SCRIPT_ERROR: "One of OpenFrame's own scripts failed on the device. Its output is in the Result.",
+  UNKNOWN: "The device reported a reason OpenFrame does not recognize. The agent's message is in the Result.",
+} as const satisfies Record<ScriptExecutionFailureReason, string>;
+
+/** What a failure reason means and what to do next, or undefined for no reason or one the table does not know. */
+export function scriptExecutionFailureHint(reason: string | null | undefined): string | undefined {
+  if (!reason || !Object.prototype.hasOwnProperty.call(SCRIPT_EXECUTION_FAILURE_REASON_HINTS, reason)) return undefined;
+  return SCRIPT_EXECUTION_FAILURE_REASON_HINTS[reason as ScriptExecutionFailureReason];
+}
+
+/**
  * What a failed execution's reason reads as, or undefined when it has none. A reason the table does not know reads
  * as its raw value, as an unknown status does.
  */

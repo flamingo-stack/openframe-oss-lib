@@ -24,7 +24,7 @@ import java.time.Instant;
 @CompoundIndex(
         name = "tenant_organization",
         def = "{'tenantId': 1, 'organizationId': 1}")
-@CompoundIndex(name = "tenant_policy", def = "{'tenantId': 1, 'osUpdatePolicyId': 1}")
+@CompoundIndex(name = "tenant_policy_id", def = "{'tenantId': 1, 'osUpdatePolicyId': 1, '_id': 1}")
 public class DeviceOsState implements TenantScoped {
 
     @Id
@@ -64,6 +64,9 @@ public class DeviceOsState implements TenantScoped {
     private OsRebootPending rebootPending;
 
     private Instant rebootPendingSince;
+
+    // Null = the user is not asked to restart.
+    private OsUpdateRestartPrompt restartPrompt;
 
     private OsUpdateManageability manageability;
 
