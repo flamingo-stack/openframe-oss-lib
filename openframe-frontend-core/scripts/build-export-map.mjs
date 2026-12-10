@@ -147,6 +147,8 @@ function main() {
   copyFileSync(join(ROOT, 'scripts', 'route-paths.cjs'), join(OUT_DIR, 'route-paths.cjs'));
   copyFileSync(join(ROOT, 'scripts', 'route-paths.d.ts'), join(OUT_DIR, 'route-paths.d.ts'));
   copyFileSync(join(ROOT, 'scripts', 'next-styles.cjs'), join(OUT_DIR, 'next-styles.cjs'));
+  copyFileSync(join(ROOT, 'scripts', 'next-styles-postcss.cjs'), join(OUT_DIR, 'next-styles-postcss.cjs'));
+  copyFileSync(join(ROOT, 'scripts', 'next-styles-postcss.d.ts'), join(OUT_DIR, 'next-styles-postcss.d.ts'));
   copyFileSync(join(ROOT, 'scripts', 'next-styles.d.ts'), join(OUT_DIR, 'next-styles.d.ts'));
   copyFileSync(join(ROOT, 'scripts', 'route-styles.cjs'), join(OUT_DIR, 'route-styles.cjs'));
   copyFileSync(join(ROOT, 'scripts', 'route-styles-markers.cjs'), join(OUT_DIR, 'route-styles-markers.cjs'));
