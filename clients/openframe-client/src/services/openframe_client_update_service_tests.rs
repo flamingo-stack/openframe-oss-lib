@@ -198,7 +198,7 @@ async fn only_an_update_to_another_version_waits_for_busy_tools_and_parks_them()
 #[tokio::test]
 async fn an_update_waits_for_a_windows_update_install_and_is_marked_pending_first() {
     let f = fixture();
-    let install = f.os_update_installs.begin(Duration::MAX);
+    let install = f.os_update_installs.begin(None);
 
     let err = f.service.reserve(&update(OTHER)).err().unwrap();
 
@@ -219,7 +219,7 @@ async fn an_update_waits_while_windows_is_about_to_restart() {
     let err = f.service.reserve(&update(OTHER)).err().unwrap();
 
     assert!(format!("{err:#}").contains("Windows restart in progress"));
-    f.windows_restart.withdraw();
+    f.windows_restart.set(None);
     assert!(f.service.reserve(&update(OTHER)).is_ok());
 }
 
