@@ -135,6 +135,10 @@ pub struct WindowsInventory {
     pub defender: Reading<Option<DefenderFacts>>,
     pub bitlocker: Reading<Option<BitLockerFacts>>,
     pub write_filter: Reading<Option<WriteFilterFacts>>,
+    /// Since `HISTORY_WINDOW` ago, as the install history.
+    pub failures: Failures,
+    /// Windows' own rating of the device, 1 to 10; `None` when it keeps none.
+    pub reliability_index: Reading<Option<f64>>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -365,7 +369,8 @@ pub struct InstallHistory {
 }
 
 /// What went wrong on the device since a moment, as the Windows event logs keep it.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Failures {
     pub blue_screens: Reading<Vec<DateTime<Utc>>>,
     pub unexpected_shutdowns: Reading<Vec<DateTime<Utc>>>,
@@ -382,27 +387,32 @@ const SAME_CRASH: TimeDelta = TimeDelta::minutes(10);
 
 /// Blue screens and unexpected shutdowns, oldest first, from Kernel-Power 41 (the boot after any
 /// unclean stop, with its BugcheckCode when read) and WER 1001 (a blue screen that left a dump),
-/// both oldest first. A 41 with a non-zero code is a blue screen, a 1001 is one only when no 41
-/// is near it, so one crash counts once; any other 41 is an unexpected shutdown.
+/// both oldest first. A 41 with a non-zero code is a blue screen, and so is a 1001 with no such 41
+/// near it, so one crash counts once; a 41 with neither is an unexpected shutdown.
 pub fn split_crashes(
     power_losses: &[(DateTime<Utc>, Option<u32>)],
     bugcheck_reports: &[DateTime<Utc>],
 ) -> (Vec<DateTime<Utc>>, Vec<DateTime<Utc>>) {
-    let mut blue_screens: Vec<DateTime<Utc>> = power_losses
-        .iter()
-        .filter(|(_, code)| code.is_some_and(|code| code != 0))
-        .map(|(at, _)| *at)
-        .collect();
-    blue_screens.extend(bugcheck_reports.iter().copied().filter(|report| {
-        !power_losses
+    let near = |at: &DateTime<Utc>, others: &[DateTime<Utc>]| {
+        others
             .iter()
-            .any(|(at, _)| (*at - *report).abs() <= SAME_CRASH)
-    }));
-    blue_screens.sort();
-    let shutdowns = power_losses
+            .any(|other| (*at - *other).abs() <= SAME_CRASH)
+    };
+    let (coded, uncoded): (Vec<_>, Vec<_>) = power_losses
         .iter()
-        .filter(|(_, code)| !code.is_some_and(|code| code != 0))
-        .map(|(at, _)| *at)
+        .partition(|(_, code)| code.is_some_and(|code| code != 0));
+    let mut blue_screens: Vec<DateTime<Utc>> = coded.into_iter().map(|(at, _)| at).collect();
+    let reported: Vec<DateTime<Utc>> = bugcheck_reports
+        .iter()
+        .copied()
+        .filter(|report| !near(report, &blue_screens))
+        .collect();
+    blue_screens.extend(reported);
+    blue_screens.sort();
+    let shutdowns = uncoded
+        .into_iter()
+        .map(|(at, _)| at)
+        .filter(|at| !near(at, bugcheck_reports))
         .collect();
     (blue_screens, shutdowns)
 }

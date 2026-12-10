@@ -12,6 +12,23 @@ use crate::platform::os_updates::windows::{
 };
 use crate::utils::in_progress::InProgressGuard;
 
+/// Whether Windows waits for a restart, on a device the agent manages.
+pub(super) fn restart_needed(session: &mut dyn UpdateSession) -> Result<bool, UpdateError> {
+    let gate = session.gate();
+    if let Manageability::NotManageable { reasons } = gate.manageability {
+        return Err(if reasons == [NotManageableReason::Unreadable] {
+            UpdateError::Unreadable
+        } else {
+            UpdateError::NotManageable(reasons)
+        });
+    }
+    match gate.reboot_pending {
+        RebootPending::No => Ok(false),
+        RebootPending::Yes => Ok(true),
+        RebootPending::Unknown => Err(UpdateError::Unreadable),
+    }
+}
+
 /// Installs `ids` one batch at a time until each has a result or Windows wants a restart.
 /// `begin` marks the install as running and says whether it may start now. No batch starts
 /// past `deadline`: the caller has been told the limit passed.
@@ -22,18 +39,8 @@ pub(super) fn install(
     begin: &dyn Fn() -> Option<InProgressGuard>,
     deadline: Instant,
 ) -> Result<InstallReport, UpdateError> {
-    let gate = session.gate();
-    if let Manageability::NotManageable { reasons } = gate.manageability {
-        return Err(if reasons == [NotManageableReason::Unreadable] {
-            UpdateError::Unreadable
-        } else {
-            UpdateError::NotManageable(reasons)
-        });
-    }
-    match gate.reboot_pending {
-        RebootPending::No => {}
-        RebootPending::Yes => return Err(UpdateError::RestartPending),
-        RebootPending::Unknown => return Err(UpdateError::Unreadable),
+    if restart_needed(session)? {
+        return Err(UpdateError::RestartPending);
     }
 
     let mut outcomes = HashMap::new();

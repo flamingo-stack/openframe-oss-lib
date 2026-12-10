@@ -126,6 +126,12 @@ pub enum RestartError {
     /// A server, or a device the agent cannot tell is not one: its services run with nobody
     /// signed in, so it restarts only when someone asks for it explicitly.
     Server,
+    /// Windows waits for no restart: the user restarted it already.
+    NotNeeded,
+    /// Someone else manages the device's updates.
+    NotManageable,
+    /// The device could not be read; ask again later.
+    Unreadable,
     Windows(RestartFailure),
 }
 
@@ -141,23 +147,34 @@ pub struct OsUpdateActivity {
 #[derive(Clone, Default)]
 pub struct WindowsInstalls {
     running: InProgress,
-    held_until: Arc<std::sync::Mutex<Option<Instant>>>,
+    hold: Arc<std::sync::Mutex<Hold>>,
+}
+
+#[derive(Default)]
+struct Hold {
+    until: Option<Instant>,
+    /// That it passed is already logged.
+    warned: bool,
 }
 
 impl WindowsInstalls {
-    /// `hold` too long for the clock holds until the install ends.
-    pub fn begin(&self, hold: Duration) -> InProgressGuard {
-        *self
-            .held_until
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner) = Instant::now().checked_add(hold);
+    /// `held_until` is one for all the batches of an install; `None` holds until it ends.
+    pub fn begin(&self, held_until: Option<Instant>) -> InProgressGuard {
+        *self.lock() = Hold {
+            until: held_until,
+            warned: false,
+        };
         self.running.begin()
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Hold> {
+        self.hold.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub fn view(&self) -> WindowsInstallsView {
         WindowsInstallsView {
             running: self.running.view(),
-            held_until: self.held_until.clone(),
+            hold: self.hold.clone(),
         }
     }
 }
@@ -165,7 +182,7 @@ impl WindowsInstalls {
 #[derive(Clone)]
 pub struct WindowsInstallsView {
     running: InProgressView,
-    held_until: Arc<std::sync::Mutex<Option<Instant>>>,
+    hold: Arc<std::sync::Mutex<Hold>>,
 }
 
 impl WindowsInstallsView {
@@ -174,17 +191,15 @@ impl WindowsInstallsView {
         if !self.running.is_active() {
             return false;
         }
-        match *self
-            .held_until
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-        {
-            Some(until) if Instant::now() >= until => {
-                warn!("A Windows install has not answered within its limit; the agent goes on without it");
-                false
-            }
-            _ => true,
+        let mut hold = self.hold.lock().unwrap_or_else(PoisonError::into_inner);
+        let holds = hold.until.is_none_or(|until| Instant::now() < until);
+        if !holds && !hold.warned {
+            hold.warned = true;
+            warn!(
+                "A Windows install has not answered within its limit; the agent goes on without it"
+            );
         }
+        holds
     }
 }
 
@@ -231,12 +246,12 @@ impl OsUpdater {
         let ids = unique(ids);
         let installs = self.activity.installs.clone();
         let signals = self.signals.clone();
-        let hold = self.limits.install_hold;
+        let held_until = Instant::now().checked_add(self.limits.install_hold);
         let limit = Instant::now() + self.limits.install;
         let deadline = start_before.map_or(limit, |bound| bound.min(limit));
         self.run("install", self.limits.install, move |session| {
             let begin = || {
-                let installing = installs.begin(hold);
+                let installing = installs.begin(held_until);
                 (!signals.pending()).then_some(installing)
             };
             steps::install(session, &ids, accept_eula, &begin, deadline)
@@ -244,7 +259,8 @@ impl OsUpdater {
         .await
     }
 
-    /// Asks Windows Update, so it holds after a restart too. Reads only; it may run at any time.
+    /// Asks Windows Update, so it holds after a restart too. Reads only; nothing else in
+    /// the agent waits for it, but it waits for no other step: `Busy` while one runs.
     pub async fn states(
         &self,
         ids: Vec<UpdateId>,
@@ -257,7 +273,7 @@ impl OsUpdater {
     }
 
     /// Asks Windows to restart after `grace`, unless the agent is busy with work a restart cuts
-    /// off. Until it comes, installs, package updates and the self-update hold back.
+    /// off. In the hour before it, installs, package updates and the self-update hold back.
     pub async fn restart(&self, grace: Duration) -> Result<RestartAnswer, RestartError> {
         let grace = grace.min(MAX_RESTART_GRACE);
         let Ok(_turn) = self.turn.clone().try_lock_owned() else {
@@ -267,19 +283,23 @@ impl OsUpdater {
         if windows_restart.is_pending() {
             return Ok(RestartAnswer::AlreadyUnderway);
         }
+        let earlier = windows_restart.expected();
         windows_restart.expect(grace);
         if self.busy.busy() {
-            windows_restart.withdraw();
+            windows_restart.set(earlier);
             return Err(RestartError::Busy);
         }
         match self.machine.restart(grace) {
             Ok(RestartAnswer::ShutdownScheduled) => {
-                windows_restart.withdraw();
-                Ok(RestartAnswer::ShutdownScheduled)
+                windows_restart.set(earlier);
+                Ok(match earlier {
+                    Some(_) => RestartAnswer::AlreadyUnderway,
+                    None => RestartAnswer::ShutdownScheduled,
+                })
             }
             Ok(answer) => Ok(answer),
             Err(failure) => {
-                windows_restart.withdraw();
+                windows_restart.set(earlier);
                 Err(RestartError::Windows(failure))
             }
         }
@@ -297,12 +317,40 @@ impl OsUpdater {
             return Err(RestartError::Server);
         }
         self.nobody_signed_in()?;
+        self.restart_needed().await?;
         tokio::time::sleep(grace.min(MAX_RESTART_GRACE)).await;
         if self.signals.windows_restart.is_pending() {
             return Ok(RestartAnswer::AlreadyUnderway);
         }
         self.nobody_signed_in()?;
         self.restart(Duration::ZERO).await
+    }
+
+    /// `restart`, only while Windows waits for one.
+    pub async fn restart_if_needed(&self, grace: Duration) -> Result<RestartAnswer, RestartError> {
+        if self.signals.windows_restart.is_pending() {
+            return Ok(RestartAnswer::AlreadyUnderway);
+        }
+        self.restart_needed().await?;
+        self.restart(grace).await
+    }
+
+    async fn restart_needed(&self) -> Result<(), RestartError> {
+        let needed = self
+            .run("restart-check", self.limits.states, |session| {
+                steps::restart_needed(session)
+            })
+            .await;
+        match needed {
+            Ok(true) => Ok(()),
+            Ok(false) => Err(RestartError::NotNeeded),
+            Err(UpdateError::Busy) => Err(RestartError::Busy),
+            Err(UpdateError::NotManageable(_)) => Err(RestartError::NotManageable),
+            Err(error) => {
+                warn!(?error, "Cannot tell whether Windows waits for a restart");
+                Err(RestartError::Unreadable)
+            }
+        }
     }
 
     fn nobody_signed_in(&self) -> Result<(), RestartError> {
@@ -353,7 +401,34 @@ fn unique(mut ids: Vec<UpdateId>) -> Vec<UpdateId> {
 }
 
 #[cfg(test)]
-mod fake;
+pub(crate) mod fake;
+
+#[cfg(test)]
+pub(crate) fn updater_over(machine: Arc<dyn Machine>, upgrades: InProgressView) -> OsUpdater {
+    use crate::services::agent_work::WindowsRestart;
+    use crate::services::execution_service::ExecutionService;
+    use crate::services::tool_ops::ToolOps;
+    use crate::services::tool_run_manager::ClientUpdatePendingFlag;
+    use crate::utils::latch::Latch;
+
+    let client_update = ClientUpdatePendingFlag::default();
+    OsUpdater::new(
+        machine,
+        OsUpdateActivity::default(),
+        RestartSignals {
+            client_update: client_update.view(),
+            agent_restart: Latch::default().view(),
+            windows_restart: WindowsRestart::default(),
+            uninstall: Latch::default().view(),
+        },
+        AgentWork {
+            busy_tools: ToolOps::default().busy_tools(),
+            running_scripts: ExecutionService::new().running_scripts(),
+            client_update: client_update.view(),
+            package_upgrades: upgrades,
+        },
+    )
+}
 
 #[cfg(test)]
 #[path = "mod_tests.rs"]

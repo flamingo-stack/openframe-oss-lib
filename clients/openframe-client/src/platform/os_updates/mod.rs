@@ -1,7 +1,27 @@
 pub mod windows;
 
 use chrono::{DateTime, Utc};
-use windows::{Failures, InstallHistory, Manageability, Reading, WindowsInventory};
+#[cfg(target_os = "windows")]
+use tracing::warn;
+use windows::{Failures, InstallHistory, Manageability, Reading, Source, WindowsInventory};
+
+/// `Source::Online` asks Microsoft for updates first, where the device is manageable. Blocking.
+#[cfg(target_os = "windows")]
+pub fn read_from(source: Source) -> Option<(WindowsInventory, Manageability)> {
+    let known = read()?;
+    if source == Source::Cache || known.1 != Manageability::Manageable {
+        return Some(known);
+    }
+    if let Err(error) = windows::search_online() {
+        warn!(?error, "Windows did not finish looking for updates");
+    }
+    read()
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn read_from(_source: Source) -> Option<(WindowsInventory, Manageability)> {
+    None
+}
 
 #[cfg(target_os = "windows")]
 pub fn read() -> Option<(WindowsInventory, Manageability)> {

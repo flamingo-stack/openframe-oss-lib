@@ -1,7 +1,9 @@
 use super::auto_update::AU_POLICY;
 use super::machine;
-use super::model::{ManagementSignals, RebootPending, RebootSignals, WindowsInventory};
-use super::{cim, wua};
+use super::model::{
+    ManagementSignals, RebootPending, RebootSignals, WindowsInventory, HISTORY_WINDOW,
+};
+use super::{cim, event_log, wua};
 
 const WU_POLICY: &str = r"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate";
 const WU_UX_SETTINGS: &str = r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings";
@@ -66,6 +68,8 @@ pub fn read_inventory() -> WindowsInventory {
         defender: machine::defender(),
         bitlocker: cim::bitlocker(),
         write_filter,
+        failures: event_log::read_failures(chrono::Utc::now() - HISTORY_WINDOW),
+        reliability_index: cim::reliability_index(),
         read_at: chrono::Utc::now(),
         read_duration_ms: started.elapsed().as_millis() as u64,
     }

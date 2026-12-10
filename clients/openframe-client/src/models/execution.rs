@@ -199,6 +199,7 @@ pub fn requires_stream_ack(subject: &str) -> bool {
         || subject.ends_with(super::DELIVERY_RESULT_KIND)
         || subject.ends_with(super::PACKAGE_UPDATE_STATUS_KIND)
         || subject.ends_with(super::PACKAGE_ADOPT_STATUS_KIND)
+        || subject.ends_with(super::OS_UPDATE_INSTALL_RESULT_KIND)
 }
 
 pub struct ExecutionRequest<'a> {

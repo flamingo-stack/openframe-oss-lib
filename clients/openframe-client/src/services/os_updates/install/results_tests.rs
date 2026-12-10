@@ -29,7 +29,8 @@ fn command(identifiers: &[&str]) -> InstallCommand {
         identifiers: identifiers.iter().map(|text| text.to_string()).collect(),
         accepted_at: ACCEPTED as u64,
         start_before: None,
-        restart_asked: false,
+        may_restart: false,
+        started: false,
     }
 }
 
@@ -136,14 +137,6 @@ fn skips_and_bad_identifiers_fail_with_a_reason() {
             Some("NOT_OFFERED"),
         ),
         (
-            InstallOutcome::Skipped(Skip::RestartFirst),
-            Some("RESTART_FIRST"),
-        ),
-        (
-            InstallOutcome::Skipped(Skip::NotAttempted),
-            Some("NOT_ATTEMPTED"),
-        ),
-        (
             InstallOutcome::Skipped(Skip::Excluded(Exclusion::LicenseNotAccepted)),
             Some("EXCLUDED_LICENSE_NOT_ACCEPTED"),
         ),
@@ -211,7 +204,7 @@ fn a_batch_the_window_stopped_is_not_started_and_says_why() {
 }
 
 #[test]
-fn a_device_that_cannot_install_now_waits_its_bound_and_then_is_not_started() {
+fn a_device_that_cannot_install_is_refused_or_tried_again() {
     let refused = |command: &InstallCommand, error, now| {
         conclude(
             command,
@@ -241,22 +234,69 @@ fn a_device_that_cannot_install_now_waits_its_bound_and_then_is_not_started() {
         refused(&command(&[LCU]), UpdateError::RestartPending, clock(1)),
         Next::RestartFirst
     );
-    assert_eq!(
-        refused(&windowed(&[LCU]), UpdateError::Busy, clock(149)),
-        Next::RetryLater
-    );
-    assert_eq!(
-        codes(refused(&windowed(&[LCU]), UpdateError::Busy, clock(150))),
-        [(OsUpdateInstallOutcome::NotStarted, "WINDOW_PASSED".into())]
-    );
-    assert_eq!(
-        codes(refused(
+    for error in [
+        UpdateError::Busy,
+        UpdateError::WindowsBusy,
+        UpdateError::Unreadable,
+        UpdateError::StillRunning,
+        UpdateError::Internal,
+    ] {
+        assert_eq!(
+            refused(&windowed(&[LCU]), error, clock(150)),
+            Next::RetryLater,
+            "what the command ends with is asked from Windows first"
+        );
+    }
+}
+
+#[test]
+fn an_update_windows_was_never_asked_to_install_is_not_started() {
+    for (skip, reason) in [
+        (Skip::RestartFirst, "RESTART_FIRST"),
+        (Skip::NotAttempted, "NOT_ATTEMPTED"),
+    ] {
+        let next = conclude(
             &command(&[LCU]),
-            UpdateError::WindowsBusy,
-            clock(180)
-        )),
-        [(OsUpdateInstallOutcome::NotStarted, "ANSWER_TIMEOUT".into())]
-    );
+            Answer {
+                installed: Ok(report(&[(LCU, InstallOutcome::Skipped(skip))], false)),
+                states: Some(Vec::new()),
+            },
+            clock(1),
+        );
+        assert_eq!(
+            published(next),
+            [(
+                LCU.into(),
+                OsUpdateInstallOutcome::NotStarted,
+                Some(reason.into())
+            )]
+        );
+    }
+}
+
+#[test]
+fn an_install_windows_could_not_explain_is_what_its_state_says() {
+    for (state, outcome) in [
+        (UpdateState::Installed, OsUpdateInstallOutcome::Installed),
+        (
+            UpdateState::AwaitingRestart,
+            OsUpdateInstallOutcome::RestartPending,
+        ),
+        (UpdateState::Offered, OsUpdateInstallOutcome::Failed),
+    ] {
+        let next = conclude(
+            &command(&[LCU]),
+            Answer {
+                installed: Ok(report(
+                    &[(LCU, InstallOutcome::Unknown { hresult: -1 })],
+                    true,
+                )),
+                states: Some(vec![(id(LCU), state)]),
+            },
+            clock(1),
+        );
+        assert_eq!(published(next)[0].1, outcome);
+    }
 }
 
 #[test]
@@ -311,14 +351,14 @@ fn a_drift_over_an_hour_either_way_starts_nothing_even_inside_the_window() {
 }
 
 #[test]
-fn the_start_bound_is_the_window_or_the_answer_timeout_whichever_is_first() {
+fn the_start_bound_is_the_window_or_without_one_the_answer_timeout() {
     assert_eq!(start_bound(&windowed(&[LCU])), at(150));
     assert_eq!(start_bound(&command(&[LCU])), at(180));
     let long_window = InstallCommand {
         start_before: Some(at(600)),
         ..command(&[LCU])
     };
-    assert_eq!(start_bound(&long_window), at(180));
+    assert_eq!(start_bound(&long_window), at(600));
 }
 
 #[test]

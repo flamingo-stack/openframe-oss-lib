@@ -37,4 +37,4 @@ pub use model::*;
 pub(super) use read::read_inventory;
 pub use session::*;
 #[cfg(target_os = "windows")]
-pub(super) use wua::read_history;
+pub(super) use wua::{read_history, search_online};

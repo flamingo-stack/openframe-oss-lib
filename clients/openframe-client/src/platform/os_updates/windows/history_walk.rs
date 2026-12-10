@@ -6,13 +6,16 @@ use super::model::{is_os_install, HistoryEntry, HistoryWindow, DEFENDER_DEFINITI
 pub(super) const HISTORY_PAGE: i32 = 100;
 /// The most entries the report keeps, besides the newest OS install before its window.
 pub(super) const HISTORY_KEEP_LIMIT: usize = 200;
+/// How many rows past the window are read for an OS install before it: a device that never had
+/// one must not read its whole history every hour.
+const PAST_WINDOW_LIMIT: u32 = 500;
 /// What a blank history row answers when asked for its operation (Server 2016):
 /// `WU_E_UNEXPECTED`.
 const WU_E_UNEXPECTED: i32 = 0x8024_FFFF_u32 as i32;
 
 /// One history row, as far as the reader cares.
 pub(super) enum Row {
-    Definition,
+    Definition(Option<DateTime<Utc>>),
     /// A blank row Windows counts but cannot read: no date, title or update.
     Unreadable,
     Entry(HistoryEntry),
@@ -72,6 +75,7 @@ pub(super) struct HistoryKeep {
     window: HistoryWindow,
     os_install_kept: bool,
     passed_oldest: bool,
+    past_window: u32,
     cut: bool,
 }
 
@@ -89,6 +93,7 @@ impl HistoryKeep {
             },
             os_install_kept: false,
             passed_oldest: false,
+            past_window: 0,
             cut: false,
         }
     }
@@ -96,36 +101,35 @@ impl HistoryKeep {
     /// `false` once nothing more is needed.
     pub(super) fn take(&mut self, row: Row) -> bool {
         self.window.scanned += 1;
-        let entry = match row {
-            Row::Definition => {
-                self.window.dropped_definition_updates += 1;
-                return true;
-            }
-            Row::Unreadable => {
-                self.window.unreadable_entries += 1;
-                return true;
-            }
-            Row::Entry(entry) => entry,
+        let date = match &row {
+            Row::Definition(date) => *date,
+            Row::Unreadable => None,
+            Row::Entry(entry) => entry.date,
         };
-        let inside = entry.date.is_none_or(|date| date >= self.oldest);
+        let inside = date.is_none_or(|date| date >= self.oldest);
         self.passed_oldest |= !inside;
+        self.past_window += u32::from(self.passed_oldest);
+        match row {
+            Row::Definition(_) => self.window.dropped_definition_updates += 1,
+            Row::Unreadable => self.window.unreadable_entries += 1,
+            Row::Entry(entry) => self.keep(entry, inside),
+        }
+        let found = self.os_install_kept && (self.passed_oldest || self.cut);
+        !found && self.past_window < PAST_WINDOW_LIMIT
+    }
+
+    fn keep(&mut self, entry: HistoryEntry, inside: bool) {
         if self.window.entries.iter().any(|kept| same(kept, &entry)) {
-            return true;
+            return;
         }
-        let os_install = is_os_install(&entry);
-        if inside {
-            if self.window.entries.len() < HISTORY_KEEP_LIMIT {
-                self.os_install_kept |= os_install;
-                self.window.entries.push(entry);
-                return true;
-            }
-            self.cut = true;
-        }
-        if os_install && !self.os_install_kept {
-            self.os_install_kept = true;
+        // The report drops an install without a date, so it does not end the search for one.
+        let os_install = is_os_install(&entry) && entry.date.is_some();
+        let room = self.window.entries.len() < HISTORY_KEEP_LIMIT;
+        self.cut |= inside && !room;
+        if (inside && room) || (os_install && !self.os_install_kept) {
+            self.os_install_kept |= os_install;
             self.window.entries.push(entry);
         }
-        !(self.os_install_kept && (self.passed_oldest || self.cut))
     }
 
     /// `reached_first`: the walk read down to the first entry.

@@ -5,6 +5,7 @@ fn message(request_id: &str) -> OsUpdateInstallMessage {
         request_id: request_id.into(),
         identifiers: vec!["u:1".into()],
         start_before: None,
+        restart_deadline_seconds: None,
     }
 }
 
@@ -33,11 +34,12 @@ fn an_accepted_command_survives_a_restart_until_it_finishes() {
             identifiers: vec!["u:1".into()],
             accepted_at: 10,
             start_before: None,
-            restart_asked: false,
+            may_restart: false,
+            started: false,
         }
     );
 
-    reloaded.finish("r-1").unwrap();
+    reloaded.finish("r-1", None).unwrap();
     assert_eq!(InstallQueue::load(path).next().unwrap().request_id, "r-2");
 }
 
@@ -51,7 +53,7 @@ fn a_repeat_attaches_while_pending_and_is_not_run_again_once_finished() {
         queue.accept("m", message("r-1"), 11).unwrap(),
         Accepted::AlreadyPending
     );
-    queue.finish("r-1").unwrap();
+    queue.finish("r-1", None).unwrap();
     assert_eq!(
         queue.accept("m", message("r-1"), 12).unwrap(),
         Accepted::AlreadyFinished
@@ -66,7 +68,7 @@ fn only_the_latest_finished_requests_are_remembered() {
     for index in 0..=FINISHED_MEMORY {
         let request_id = format!("r-{index}");
         queue.accept("m", message(&request_id), 1).unwrap();
-        queue.finish(&request_id).unwrap();
+        queue.finish(&request_id, None).unwrap();
     }
 
     assert_eq!(queue.accept("m", message("r-0"), 2).unwrap(), Accepted::New);
@@ -88,13 +90,36 @@ fn a_command_that_cannot_be_written_is_not_accepted() {
 }
 
 #[test]
-fn a_restart_asked_for_a_command_is_remembered_across_a_restart() {
+fn a_start_and_the_restarts_are_remembered_across_a_restart() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("q.json");
     let queue = InstallQueue::load(path.clone());
-    queue.accept("m", message("r-1"), 1).unwrap();
+    let at = |secs| DateTime::from_timestamp(secs, 0);
+    for request_id in ["r-1", "r-2"] {
+        queue.accept("m", message(request_id), 1).unwrap();
+    }
 
-    queue.mark_restart_asked("r-1").unwrap();
+    queue.mark_started("r-2").unwrap();
+    queue.finish("r-1", at(500)).unwrap();
 
-    assert!(InstallQueue::load(path).next().unwrap().restart_asked);
+    let reloaded = InstallQueue::load(path);
+    assert!(reloaded.next().unwrap().started);
+    assert_eq!(reloaded.restarts().owed_until, at(500));
+    reloaded.finish("r-2", None).unwrap();
+    assert_eq!(reloaded.restarts().owed_until, at(500), "still owed");
+}
+
+#[test]
+fn a_file_that_cannot_be_read_is_not_written_over() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("q.json");
+    // Reading a directory fails with something other than "not found".
+    std::fs::create_dir(&path).unwrap();
+    let queue = InstallQueue::load(path.clone());
+
+    assert!(queue.accept("m", message("r-1"), 1).is_err());
+    assert!(queue.next().is_none());
+
+    std::fs::remove_dir(&path).unwrap();
+    assert_eq!(queue.accept("m", message("r-1"), 1).unwrap(), Accepted::New);
 }

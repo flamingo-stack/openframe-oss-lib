@@ -9,6 +9,7 @@ fn the_command_reads_as_the_backend_sends_it() {
         "requestId": "r-1",
         "identifiers": ["2071c0f7-f5d7-42b2-a704-1dd0f4ff4582:200"],
         "startBefore": "2026-12-10T01:00:00Z",
+        "restartDeadlineSeconds": 604800,
         "issuedAt": "2026-12-09T22:30:00.123Z",
     }))
     .unwrap();
@@ -25,7 +26,11 @@ fn the_command_reads_as_the_backend_sends_it() {
 
     let now: OsUpdateInstallMessage =
         serde_json::from_value(json!({"requestId": "r-2", "identifiers": []})).unwrap();
-    assert_eq!(now.start_before, None);
+    assert_eq!(message.restart_deadline_seconds, Some(604_800));
+    assert_eq!(
+        (now.start_before, now.restart_deadline_seconds),
+        (None, None)
+    );
 }
 
 #[test]
@@ -57,5 +62,9 @@ fn a_result_goes_out_in_the_backends_shape() {
     assert_eq!(
         os_update_install_result_subject("m-1"),
         "machine.m-1.os-update.install-result"
+    );
+    assert!(
+        crate::models::execution::requires_stream_ack(&os_update_install_result_subject("m-1")),
+        "the outbox keeps it until the stream has it"
     );
 }

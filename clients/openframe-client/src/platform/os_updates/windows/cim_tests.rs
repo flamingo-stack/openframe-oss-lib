@@ -99,3 +99,14 @@ fn a_missing_class_is_an_error_and_not_an_absence() {
         .replace("Win32_EncryptableVolume", "Win32_NoSuchClass");
     message_of(run::<Option<BitLockerFacts>>("test", &script, BOUND));
 }
+
+#[test]
+fn a_fractional_index_is_read_whatever_the_decimal_separator() {
+    let index: Option<f64> = run(
+        "test",
+        "[cultureinfo]::CurrentCulture = 'de-DE'; ConvertTo-Json -Compress -InputObject ([double]4.5)",
+        BOUND,
+    )
+    .unwrap();
+    assert_eq!(index, Some(4.5));
+}

@@ -3,6 +3,7 @@ use std::sync::mpsc::{channel, Sender};
 use super::fake::{offered, FakeMachine, FakeSession, World, LCU, NET};
 use super::*;
 use crate::platform::os_updates::windows::fixtures::unreadable;
+use crate::platform::os_updates::windows::{Manageability, RebootPending};
 use crate::services::agent_work::WindowsRestart;
 use crate::services::execution_service::ExecutionService;
 use crate::services::tool_ops::ToolOps;
@@ -17,6 +18,7 @@ struct Agent {
     client_update: ClientUpdatePendingFlag,
     agent_restart: Latch,
     windows_restart: WindowsRestart,
+    uninstall: Latch,
     tool_ops: ToolOps,
     scripts: ExecutionService,
     package_upgrades: InProgress,
@@ -28,6 +30,7 @@ fn agent(machine: FakeMachine) -> Agent {
     let client_update = ClientUpdatePendingFlag::default();
     let agent_restart = Latch::default();
     let windows_restart = WindowsRestart::default();
+    let uninstall = Latch::default();
     let tool_ops = ToolOps::default();
     let scripts = ExecutionService::new();
     let package_upgrades = InProgress::default();
@@ -38,7 +41,7 @@ fn agent(machine: FakeMachine) -> Agent {
             client_update: client_update.view(),
             agent_restart: agent_restart.view(),
             windows_restart: windows_restart.clone(),
-            uninstall: Latch::default().view(),
+            uninstall: uninstall.view(),
         },
         AgentWork {
             busy_tools: tool_ops.busy_tools(),
@@ -54,6 +57,7 @@ fn agent(machine: FakeMachine) -> Agent {
         client_update,
         agent_restart,
         windows_restart,
+        uninstall,
         tool_ops,
         scripts,
         package_upgrades,
@@ -71,6 +75,13 @@ fn with_offered_lcu() -> FakeMachine {
 }
 
 /// The session opens only once the returned sender says so.
+/// Windows waits for a restart.
+fn waiting_for_a_restart() -> FakeMachine {
+    let machine = with_offered_lcu();
+    machine.session.world().gate.reboot_pending = RebootPending::Yes;
+    machine
+}
+
 fn held(machine: FakeMachine) -> (FakeMachine, Sender<()>) {
     let (release, hold) = channel();
     *machine.hold.lock().unwrap() = Some(hold);
@@ -205,12 +216,15 @@ async fn nothing_starts_while_the_agent_is_about_to_restart_or_be_replaced() {
     restarting.agent_restart.set();
     let replaced = agent(with_offered_lcu());
     replaced.client_update.mark();
+    let uninstalled = agent(with_offered_lcu());
+    uninstalled.uninstall.set();
 
-    for agent in [&restarting, &replaced] {
+    for agent in [&restarting, &replaced, &uninstalled] {
         assert!(matches!(
             agent.updater.install(vec![id(LCU)], false, None).await,
             Err(UpdateError::Busy)
         ));
+        assert!(agent.machine.session.world().searches.is_empty());
         assert!(
             agent.updater.states(vec![id(LCU)]).await.is_ok(),
             "states only read"
@@ -438,6 +452,35 @@ async fn a_hung_install_holds_the_agent_until_its_hold_ends_and_blocks_new_steps
 }
 
 #[tokio::test]
+async fn the_agents_own_restart_far_ahead_is_not_taken_for_someone_elses() {
+    let agent = agent(FakeMachine {
+        restart_answer: Some(Ok(RestartAnswer::ShutdownScheduled)),
+        ..with_offered_lcu()
+    });
+    agent
+        .windows_restart
+        .expect(Duration::from_secs(4 * 60 * 60));
+
+    assert_eq!(
+        agent.updater.restart(Duration::from_secs(60)).await,
+        Ok(RestartAnswer::AlreadyUnderway)
+    );
+    assert!(!agent.windows_restart.is_pending(), "still hours away");
+}
+
+#[tokio::test]
+async fn a_later_batch_does_not_lengthen_the_hold() {
+    let installs = WindowsInstalls::default();
+    let held_until = Some(std::time::Instant::now() + Duration::from_millis(50));
+
+    drop(installs.begin(held_until));
+    tokio::time::sleep(Duration::from_millis(60)).await;
+    let _second = installs.begin(held_until);
+
+    assert!(!installs.view().is_active());
+}
+
+#[tokio::test]
 async fn a_shutdown_someone_scheduled_is_not_counted_as_the_agents_restart() {
     let agent = agent(FakeMachine {
         restart_answer: Some(Ok(RestartAnswer::ShutdownScheduled)),
@@ -483,7 +526,7 @@ async fn a_restart_windows_fails_passes_its_code_on_and_may_be_asked_again() {
     assert_eq!(agent.machine.restart.lock().unwrap().len(), 2);
 }
 
-#[tokio::test(start_paused = true)]
+#[tokio::test]
 async fn an_unattended_restart_happens_only_while_nobody_is_signed_in() {
     let cases = [
         (
@@ -506,12 +549,12 @@ async fn an_unattended_restart_happens_only_while_nobody_is_signed_in() {
     for (presence, expected, case) in cases {
         let agent = agent(FakeMachine {
             presence: std::sync::Mutex::new(vec![presence]),
-            ..with_offered_lcu()
+            ..waiting_for_a_restart()
         });
 
         let answer = agent
             .updater
-            .restart_unattended(Duration::from_secs(30))
+            .restart_unattended(Duration::from_millis(30))
             .await;
 
         assert_eq!(answer, expected, "{case}");
@@ -538,7 +581,7 @@ async fn a_server_or_a_device_of_unknown_kind_is_never_restarted_unattended() {
     ] {
         let agent = agent(FakeMachine {
             server: Some(server),
-            ..with_offered_lcu()
+            ..waiting_for_a_restart()
         });
 
         assert_eq!(
@@ -550,16 +593,16 @@ async fn a_server_or_a_device_of_unknown_kind_is_never_restarted_unattended() {
     }
 }
 
-#[tokio::test(start_paused = true)]
+#[tokio::test]
 async fn a_sign_in_during_the_grace_keeps_the_session() {
     let agent = agent(FakeMachine {
         presence: std::sync::Mutex::new(vec![Ok(Presence::Nobody), Ok(Presence::Active)]),
-        ..with_offered_lcu()
+        ..waiting_for_a_restart()
     });
 
     let answer = agent
         .updater
-        .restart_unattended(Duration::from_secs(300))
+        .restart_unattended(Duration::from_millis(30))
         .await;
 
     assert_eq!(answer, Err(RestartError::UserSignedIn));
@@ -571,13 +614,51 @@ async fn a_sign_in_during_the_grace_keeps_the_session() {
 async fn an_unattended_restart_already_underway_is_not_asked_again_even_with_someone_at_work() {
     let agent = agent(FakeMachine {
         presence: std::sync::Mutex::new(vec![Ok(Presence::Active)]),
-        ..with_offered_lcu()
+        ..waiting_for_a_restart()
     });
     agent.windows_restart.expect(Duration::from_secs(60));
 
     assert_eq!(
         agent.updater.restart_unattended(Duration::ZERO).await,
         Ok(RestartAnswer::AlreadyUnderway)
+    );
+    assert!(agent.machine.restart.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn windows_that_waits_for_no_restart_is_not_restarted() {
+    let cases = [
+        (RebootPending::No, RestartError::NotNeeded),
+        (RebootPending::Unknown, RestartError::Unreadable),
+    ];
+    for (reboot_pending, refused) in cases {
+        let machine = with_offered_lcu();
+        machine.session.world().gate.reboot_pending = reboot_pending;
+        let agent = agent(machine);
+
+        assert_eq!(
+            agent.updater.restart_if_needed(Duration::ZERO).await,
+            Err(refused)
+        );
+        assert_eq!(
+            agent.updater.restart_unattended(Duration::ZERO).await,
+            Err(refused)
+        );
+        assert!(agent.machine.restart.lock().unwrap().is_empty());
+    }
+}
+
+#[tokio::test]
+async fn a_device_someone_else_manages_is_not_restarted() {
+    let machine = waiting_for_a_restart();
+    machine.session.world().gate.manageability = Manageability::NotManageable {
+        reasons: vec![NotManageableReason::Mdm],
+    };
+    let agent = agent(machine);
+
+    assert_eq!(
+        agent.updater.restart_if_needed(Duration::ZERO).await,
+        Err(RestartError::NotManageable)
     );
     assert!(agent.machine.restart.lock().unwrap().is_empty());
 }

@@ -31,7 +31,7 @@ pub struct ExecutionListener<M> {
     config_service: AgentConfigurationService,
     result_store: Arc<ResultStore>,
     flush_notify: Arc<Notify>,
-    message_handled: Vec<Arc<Notify>>,
+    message_handled: Option<Arc<Notify>>,
     _marker: PhantomData<fn() -> M>,
 }
 
@@ -71,14 +71,13 @@ impl<M: ExecutionMessage + 'static> ExecutionListener<M> {
             config_service,
             result_store,
             flush_notify,
-            message_handled: Vec::new(),
+            message_handled: None,
             _marker: PhantomData,
         }
     }
 
-    /// Each handled message wakes every `notify` given here.
     pub fn on_message_handled(mut self, notify: Arc<Notify>) -> Self {
-        self.message_handled.push(notify);
+        self.message_handled = Some(notify);
         self
     }
 
@@ -192,7 +191,7 @@ impl<M: ExecutionMessage + 'static> ExecutionListener<M> {
             }
         }
 
-        for notify in &self.message_handled {
+        if let Some(notify) = &self.message_handled {
             notify.notify_one();
         }
 

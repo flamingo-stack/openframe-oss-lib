@@ -50,7 +50,24 @@ pub struct UpdateState {
     pub last_scan_at: Option<DateTime<Utc>>,
     pub updates: UpdateSet,
     pub last_os_install: Option<LastOsInstall>,
+    pub stability: Stability,
     pub windows: WindowsDetails,
+}
+
+/// What the backend rates the stability of an update from. A list is oldest first; `None`: it
+/// could not be read.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Stability {
+    /// Windows' own rating of the device, 1 to 10.
+    pub windows_index: Option<f64>,
+    /// From when the blue screens and the unexpected shutdowns are all here.
+    pub since: Option<DateTime<Utc>>,
+    pub blue_screens: Option<Vec<DateTime<Utc>>>,
+    pub unexpected_shutdowns: Option<Vec<DateTime<Utc>>>,
+    /// From when the app crashes are all here.
+    pub app_crashes_since: Option<DateTime<Utc>>,
+    pub app_crashes: Option<Vec<DateTime<Utc>>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

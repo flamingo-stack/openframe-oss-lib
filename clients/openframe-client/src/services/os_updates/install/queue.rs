@@ -23,17 +23,39 @@ pub struct InstallCommand {
     pub accepted_at: u64,
     #[serde(default)]
     pub start_before: Option<DateTime<Utc>>,
-    /// Windows was asked to restart for it once already; it is not asked again.
+    /// The policy lets the agent restart the device for it.
     #[serde(default)]
-    pub restart_asked: bool,
+    pub may_restart: bool,
+    /// Windows may have been asked to install it: what happened is read from Windows.
+    #[serde(default)]
+    pub started: bool,
 }
 
-#[derive(Debug, Default, Serialize, Deserialize)]
-struct Commands {
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+struct Saved {
     #[serde(default)]
     pending: Vec<InstallCommand>,
     #[serde(default)]
     finished: Vec<String>,
+    #[serde(default)]
+    restarts: Restarts,
+}
+
+/// The device's unattended restarts, not any one command's: a Windows that never stops asking
+/// for a restart must not be restarted by every command.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Restarts {
+    /// An installed update waits for a restart; the agent may make it until then.
+    #[serde(default)]
+    pub owed_until: Option<DateTime<Utc>>,
+    #[serde(default)]
+    pub last: Option<DateTime<Utc>>,
+}
+
+struct State {
+    saved: Saved,
+    /// The file is there and could not be read: writing now would lose its commands.
+    unread: bool,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -49,28 +71,30 @@ pub enum Accepted {
 /// in between loses none.
 pub struct InstallQueue {
     path: PathBuf,
-    state: Mutex<Commands>,
+    state: Mutex<State>,
     changed: Notify,
 }
 
 impl InstallQueue {
     pub fn load(path: PathBuf) -> Self {
-        let state = match read_json_or_quarantine::<Commands>(&path) {
-            Ok(file) => file.parsed().unwrap_or_default(),
-            Err(e) => {
-                warn!(path = %path.display(), "Failed to read OS update install commands, starting empty: {:#}", e);
-                Commands::default()
-            }
-        };
-        info!(
-            pending = state.pending.len(),
-            "OS update install commands loaded"
-        );
-        Self {
+        let queue = Self {
             path,
-            state: Mutex::new(state),
+            state: Mutex::new(State {
+                saved: Saved::default(),
+                unread: true,
+            }),
             changed: Notify::new(),
+        };
+        match queue.state() {
+            Ok(state) => info!(
+                pending = state.saved.pending.len(),
+                "OS update install commands loaded"
+            ),
+            Err(e) => {
+                warn!("Failed to read OS update install commands, trying again later: {e:#}")
+            }
         }
+        queue
     }
 
     /// Writes the command down; the delivery is answered only after this returns `Ok`.
@@ -80,29 +104,29 @@ impl InstallQueue {
         message: OsUpdateInstallMessage,
         now: u64,
     ) -> Result<Accepted> {
-        let mut state = self.state();
+        let mut state = self.state()?;
         if state
+            .saved
             .pending
             .iter()
             .any(|command| command.request_id == message.request_id)
         {
             return Ok(Accepted::AlreadyPending);
         }
-        if state.finished.contains(&message.request_id) {
+        if state.saved.finished.contains(&message.request_id) {
             return Ok(Accepted::AlreadyFinished);
         }
-        state.pending.push(InstallCommand {
-            machine_id: machine_id.to_string(),
-            request_id: message.request_id,
-            identifiers: message.identifiers,
-            accepted_at: now,
-            start_before: message.start_before,
-            restart_asked: false,
-        });
-        if let Err(e) = self.save(&state) {
-            state.pending.pop();
-            return Err(e);
-        }
+        self.change(&mut state, |saved| {
+            saved.pending.push(InstallCommand {
+                machine_id: machine_id.to_string(),
+                request_id: message.request_id,
+                identifiers: message.identifiers,
+                accepted_at: now,
+                start_before: message.start_before,
+                may_restart: message.restart_deadline_seconds.is_some(),
+                started: false,
+            });
+        })?;
         drop(state);
         self.changed.notify_one();
         Ok(Accepted::New)
@@ -110,32 +134,41 @@ impl InstallQueue {
 
     /// The oldest command still owed.
     pub fn next(&self) -> Option<InstallCommand> {
-        self.state().pending.first().cloned()
+        self.state().ok()?.saved.pending.first().cloned()
     }
 
-    /// Its results are in the outbox: the command is done.
-    pub fn finish(&self, request_id: &str) -> Result<()> {
-        let mut state = self.state();
-        state
-            .pending
-            .retain(|command| command.request_id != request_id);
-        state.finished.retain(|finished| finished != request_id);
-        state.finished.push(request_id.to_string());
-        let over = state.finished.len().saturating_sub(FINISHED_MEMORY);
-        state.finished.drain(..over);
-        self.save(&state)
-    }
-
-    /// Written before Windows is asked to restart, so a restart that does not clear Windows'
-    /// wait is asked for only once.
-    pub fn mark_restart_asked(&self, request_id: &str) -> Result<()> {
-        let mut state = self.state();
-        for command in &mut state.pending {
-            if command.request_id == request_id {
-                command.restart_asked = true;
+    /// Written before Windows is asked to install.
+    pub fn mark_started(&self, request_id: &str) -> Result<()> {
+        self.change(&mut *self.state()?, |saved| {
+            for command in &mut saved.pending {
+                command.started |= command.request_id == request_id;
             }
-        }
-        self.save(&state)
+        })
+    }
+
+    /// Its results are in the outbox: the command is done. `restart_until`: an update of it waits
+    /// for a restart the agent may make until then.
+    pub fn finish(&self, request_id: &str, restart_until: Option<DateTime<Utc>>) -> Result<()> {
+        self.change(&mut *self.state()?, |saved| {
+            saved
+                .pending
+                .retain(|command| command.request_id != request_id);
+            saved.finished.retain(|finished| finished != request_id);
+            saved.finished.push(request_id.to_string());
+            let over = saved.finished.len().saturating_sub(FINISHED_MEMORY);
+            saved.finished.drain(..over);
+            saved.restarts.owed_until = restart_until.or(saved.restarts.owed_until);
+        })
+    }
+
+    pub fn restarts(&self) -> Restarts {
+        self.state()
+            .map(|state| state.saved.restarts)
+            .unwrap_or_default()
+    }
+
+    pub fn set_restarts(&self, restarts: Restarts) -> Result<()> {
+        self.change(&mut *self.state()?, |saved| saved.restarts = restarts)
     }
 
     /// Returns once a command was accepted since the last call.
@@ -143,13 +176,26 @@ impl InstallQueue {
         self.changed.notified().await;
     }
 
-    fn save(&self, state: &Commands) -> Result<()> {
-        let bytes = serde_json::to_vec_pretty(state)?;
-        atomic_write(&self.path, bytes).with_context(|| format!("writing {}", self.path.display()))
+    /// Saved before it counts, so a write that fails changes nothing.
+    fn change(&self, state: &mut State, change: impl FnOnce(&mut Saved)) -> Result<()> {
+        let mut next = state.saved.clone();
+        change(&mut next);
+        atomic_write(&self.path, serde_json::to_vec_pretty(&next)?)
+            .with_context(|| format!("writing {}", self.path.display()))?;
+        state.saved = next;
+        Ok(())
     }
 
-    fn state(&self) -> MutexGuard<'_, Commands> {
-        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    fn state(&self) -> Result<MutexGuard<'_, State>> {
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        if state.unread {
+            state.saved = read_json_or_quarantine::<Saved>(&self.path)
+                .with_context(|| format!("reading {}", self.path.display()))?
+                .parsed()
+                .unwrap_or_default();
+            state.unread = false;
+        }
+        Ok(state)
     }
 }
 

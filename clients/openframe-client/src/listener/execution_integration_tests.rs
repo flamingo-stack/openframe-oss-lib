@@ -129,8 +129,6 @@ struct Agent {
     seen: Vec<(String, Value)>,
     store: Arc<ResultStore>,
     flush: Arc<Notify>,
-    /// What a handled bootstrap script wakes: the package and the OS updates report runs.
-    bootstrap_handled: [Arc<Notify>; 2],
 }
 
 impl Agent {
@@ -215,7 +213,6 @@ impl Agent {
             seen: Vec::new(),
             store,
             flush,
-            bootstrap_handled: [Arc::new(Notify::new()), Arc::new(Notify::new())],
         })
     }
 
@@ -238,20 +235,7 @@ impl Agent {
         }
         listen!(CommandMessage);
         listen!(ScriptMessage);
-        let [package_report, os_updates_report] = self.bootstrap_handled.clone();
-        ExecutionListener::<BootstrapScriptMessage>::new(
-            self.manager.clone(),
-            self.publisher.clone(),
-            execution.clone(),
-            self.config.clone(),
-            self.store.clone(),
-            self.flush.clone(),
-        )
-        .on_message_handled(package_report)
-        .on_message_handled(os_updates_report)
-        .start()
-        .await
-        .unwrap();
+        listen!(BootstrapScriptMessage);
         listen!(SoftwareScriptMessage);
         listen!(ScriptScheduleExecutionMessage);
 
@@ -397,18 +381,6 @@ fn assert_wire_shape(result: &Value, allow_reason: bool) {
 
 fn result_subject(kind: &str) -> String {
     format!("machine.{MACHINE}.{kind}.result")
-}
-
-#[tokio::test]
-async fn a_handled_bootstrap_script_wakes_every_report_run() {
-    let Some(agent) = Agent::start().await else {
-        return;
-    };
-    for handled in &agent.bootstrap_handled {
-        timeout(BOUND, handled.notified())
-            .await
-            .expect("every report run is woken");
-    }
 }
 
 #[tokio::test]

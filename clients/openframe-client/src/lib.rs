@@ -46,8 +46,9 @@ use crate::config::update_config::{
 };
 use crate::listener::command::{
     ClientUninstallHandler, ClientUpdateHandler, CommandContext, CommandListener,
-    FeatureFlagsHandler, OsUpdateInstallHandler, PackageAdoptHandler, PackageUpdateHandler,
-    RestartGate, ToolInstallationHandler, ToolUninstallHandler, ToolUpdateHandler,
+    FeatureFlagsHandler, OsUpdateInstallHandler, OsUpdateRestartHandler, OsUpdateScanHandler,
+    PackageAdoptHandler, PackageUpdateHandler, RestartGate, ToolInstallationHandler,
+    ToolUninstallHandler, ToolUpdateHandler,
 };
 use crate::listener::execution_listener::ExecutionListener;
 use crate::listener::remote_access_message_listener::RemoteAccessMessageListener;
@@ -185,6 +186,7 @@ struct PackageUpdate {
 
 struct OsUpdateInstall {
     listener: CommandListener<OsUpdateInstallHandler>,
+    restart_listener: CommandListener<OsUpdateRestartHandler>,
     worker: InstallWorker,
 }
 
@@ -222,6 +224,7 @@ pub struct Client {
     machine_heartbeat_run_manager: MachineHeartbeatRunManager,
     package_manager_report_run_manager: PackageManagerReportRunManager,
     os_updates_report_run_manager: Option<OsUpdatesReportRunManager>,
+    os_update_scan_listener: Option<CommandListener<OsUpdateScanHandler>>,
     os_update_activity: OsUpdateActivity,
     uninstall_wanted: Latch,
     hostname_report_publisher: HostnameReportPublisher,
@@ -653,6 +656,7 @@ impl Client {
             );
             PackageUpdate { listener, manager }
         });
+        let agent_restart_gate = restart_gate.clone();
         let os_update_install = os_update_install_enabled.then(|| {
             let queue = Arc::new(InstallQueue::load(
                 directory_manager
@@ -683,10 +687,18 @@ impl Client {
                     ),
                     command_context.clone(),
                 ),
+                restart_listener: CommandListener::new(
+                    OsUpdateRestartHandler::new(updater.clone()),
+                    command_context.clone(),
+                ),
                 worker: InstallWorker::new(
                     queue,
                     updater,
                     token_refresh_run_manager.server_clock(),
+                    Arc::new(move || {
+                        let restart = agent_restart_gate.clone();
+                        tokio::spawn(async move { restart.drain_and_request().await });
+                    }),
                     nats_message_publisher.clone(),
                     result_store.clone(),
                     flush_notify.clone(),
@@ -736,7 +748,7 @@ impl Client {
                 deactivation_service.clone(),
                 os_update_activity.installs.view(),
             ),
-            command_context,
+            command_context.clone(),
         );
 
         let command_execution_listener = ExecutionListener::<CommandMessage>::new(
@@ -762,26 +774,30 @@ impl Client {
                 package_auto_update_enabled,
             ));
         let os_updates_report_run_manager = os_update_report_enabled.then(|| {
-            OsUpdatesReportRunManager::new(OsUpdatesReportPublisher::new(
-                nats_message_publisher.clone(),
-                config_service.clone(),
-            ))
+            OsUpdatesReportRunManager::new(
+                OsUpdatesReportPublisher::new(
+                    nats_message_publisher.clone(),
+                    config_service.clone(),
+                ),
+                os_update_install_enabled,
+            )
+        });
+        let os_update_scan_listener = os_updates_report_run_manager.as_ref().map(|report| {
+            CommandListener::new(
+                OsUpdateScanHandler::new(report.wake_handle()),
+                command_context.clone(),
+            )
         });
 
-        let mut script_bootstrap_execution_listener =
-            ExecutionListener::<BootstrapScriptMessage>::new(
-                nats_connection_manager.clone(),
-                nats_message_publisher.clone(),
-                execution_service.clone(),
-                config_service.clone(),
-                result_store.clone(),
-                flush_notify.clone(),
-            )
-            .on_message_handled(package_manager_report_run_manager.wake_handle());
-        if let Some(os_updates_report) = &os_updates_report_run_manager {
-            script_bootstrap_execution_listener = script_bootstrap_execution_listener
-                .on_message_handled(os_updates_report.wake_handle());
-        }
+        let script_bootstrap_execution_listener = ExecutionListener::<BootstrapScriptMessage>::new(
+            nats_connection_manager.clone(),
+            nats_message_publisher.clone(),
+            execution_service.clone(),
+            config_service.clone(),
+            result_store.clone(),
+            flush_notify.clone(),
+        )
+        .on_message_handled(package_manager_report_run_manager.wake_handle());
         let software_execution_listener = ExecutionListener::<SoftwareScriptMessage>::new(
             nats_connection_manager.clone(),
             nats_message_publisher.clone(),
@@ -849,6 +865,7 @@ impl Client {
             machine_heartbeat_run_manager,
             package_manager_report_run_manager,
             os_updates_report_run_manager,
+            os_update_scan_listener,
             os_update_activity,
             uninstall_wanted,
             hostname_report_publisher,
@@ -956,8 +973,12 @@ impl Client {
         if let Some(package_update) = &self.package_update {
             package_update.listener.start().await?;
         }
+        if let Some(os_update_scan) = &self.os_update_scan_listener {
+            os_update_scan.start().await?;
+        }
         if let Some(os_update_install) = &self.os_update_install {
             os_update_install.listener.start().await?;
+            os_update_install.restart_listener.start().await?;
         }
         self.package_adopt.listener.start().await?;
         let restart_gate = self.restart_gate.clone();
@@ -1054,6 +1075,8 @@ impl Client {
         self.package_manager_report_run_manager.start();
         if let Some(os_updates_report) = &self.os_updates_report_run_manager {
             os_updates_report.start();
+        } else {
+            tokio::task::spawn_blocking(services::os_updates::auto_update::give_back);
         }
         if let Some(package_update) = &self.package_update {
             package_update.manager.start();

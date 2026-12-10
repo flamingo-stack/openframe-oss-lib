@@ -71,7 +71,7 @@ impl StatusReporter {
                     Ok(bytes) => {
                         outbox
                             .publish(OUTBOX_KIND, subject, &event.event_id, bytes)
-                            .await
+                            .await;
                     }
                     Err(e) => error!("Cannot serialize a package update status event: {:#}", e),
                 }

@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
 use windows::core::{ComInterface, Error, Result as ComResult, BSTR};
-use windows::Win32::Foundation::{DECIMAL, RPC_E_CHANGED_MODE, VARIANT_FALSE};
+use windows::Win32::Foundation::{DECIMAL, RPC_E_CHANGED_MODE, VARIANT_FALSE, VARIANT_TRUE};
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_ALL, COINIT_MULTITHREADED,
 };
@@ -35,6 +35,8 @@ const READER_POLL: Duration = Duration::from_millis(250);
 static READER: LazyLock<InProgress> = LazyLock::new(InProgress::default);
 /// History reads for update stability: kept apart, so they never make an inventory read fail.
 static HISTORY_READER: LazyLock<InProgress> = LazyLock::new(InProgress::default);
+/// Online searches: kept apart too.
+static SEARCHER: LazyLock<InProgress> = LazyLock::new(InProgress::default);
 
 pub(super) struct WuaReadings {
     pub(super) applicable: Reading<ApplicableSet>,
@@ -106,6 +108,34 @@ pub fn read_history(since: DateTime<Utc>) -> Reading<InstallHistory> {
             let _apartment = ComApartment::enter()?;
             let searcher = unsafe { searcher() }.map_err(ReadError::com("CreateUpdateSearcher"))?;
             unsafe { history_since(&searcher, since) }.map_err(ReadError::com("QueryHistory"))
+        },
+        Err,
+    )
+}
+
+/// Asks Microsoft which updates apply, so that the next read knows them.
+pub fn search_online() -> Reading<()> {
+    on_reader_thread(
+        &SEARCHER,
+        "wua-search",
+        || {
+            let _apartment = ComApartment::enter()?;
+            let found = unsafe {
+                searcher().and_then(|searcher| {
+                    searcher.SetOnline(VARIANT_TRUE)?;
+                    applicable(&searcher)
+                })
+            }
+            .map_err(ReadError::com("Search"))?;
+            if found.search_succeeded {
+                Ok(())
+            } else {
+                Err(ReadError {
+                    step: "Search",
+                    hresult: None,
+                    message: "the search did not succeed".to_string(),
+                })
+            }
         },
         Err,
     )
@@ -314,7 +344,7 @@ unsafe fn history_row(entry: &IUpdateHistoryEntry) -> ComResult<Row> {
         .map(|operation| operation.0)
         .map_err(|error| error.code().0);
     let operation = match row_kind(&title, code) {
-        Ok(Kind::Definition) => return Ok(Row::Definition),
+        Ok(Kind::Definition) => return Ok(Row::Definition(entry.Date().ok().and_then(ole_date))),
         Ok(Kind::Unreadable) => return Ok(Row::Unreadable),
         Ok(Kind::Operation(operation)) => operation,
         Err(_) => return operation.map(|_| Row::Unreadable),

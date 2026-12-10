@@ -4,14 +4,17 @@ use std::sync::Arc;
 use anyhow::{anyhow, Result};
 use tokio::sync::Notify;
 use tokio::time::{sleep, timeout, Duration};
-use tracing::{error, info, warn};
+use tracing::{debug, error, info, warn};
 
+use super::auto_update;
 use super::defender::definitions_stale;
 use super::read;
 use super::report::report;
 use super::report_publisher::OsUpdatesReportPublisher;
 use crate::platform::os_updates;
-use crate::platform::os_updates::windows::{Manageability, NotManageableReason, WindowsInventory};
+use crate::platform::os_updates::windows::{
+    Manageability, NotManageableReason, Source, WindowsInventory,
+};
 use crate::utils::failure_log_backoff::FailureLogBackoff;
 use crate::utils::in_progress::InProgress;
 
@@ -34,18 +37,21 @@ struct ReportTiming {
 
 pub struct OsUpdatesReportRunManager {
     publisher: OsUpdatesReportPublisher,
+    install_enabled: bool,
     wake: Arc<Notify>,
 }
 
 impl OsUpdatesReportRunManager {
-    pub fn new(publisher: OsUpdatesReportPublisher) -> Self {
+    pub fn new(publisher: OsUpdatesReportPublisher, install_enabled: bool) -> Self {
         Self {
             publisher,
+            install_enabled,
             wake: Arc::new(Notify::new()),
         }
     }
 
-    /// Scan now: the next report is read and published at once, after a read that runs.
+    /// Scan now: Windows looks for updates and the report is published at once, after a read
+    /// that runs.
     pub fn wake_handle(&self) -> Arc<Notify> {
         self.wake.clone()
     }
@@ -53,9 +59,15 @@ impl OsUpdatesReportRunManager {
     pub fn start(&self) {
         info!("Starting OS updates report run manager");
 
+        let install_enabled = self.install_enabled;
+        let source = move |from| {
+            let read = os_updates::read_from(from)?;
+            auto_update::settle(install_enabled, &read.1);
+            Some(read)
+        };
         tokio::spawn(run(
             self.publisher.clone(),
-            os_updates::read,
+            source,
             os_updates::refresh_defender_definitions,
             self.wake.clone(),
             TIMING,
@@ -65,7 +77,7 @@ impl OsUpdatesReportRunManager {
 
 async fn run<Refresh: Future<Output = Result<()>> + Send>(
     publisher: OsUpdatesReportPublisher,
-    source: impl Fn() -> Option<OsUpdates> + Clone + Send + 'static,
+    source: impl Fn(Source) -> Option<OsUpdates> + Clone + Send + 'static,
     refresh_defender_definitions: impl Fn() -> Refresh + Send + 'static,
     wake: Arc<Notify>,
     timing: ReportTiming,
@@ -78,15 +90,19 @@ async fn run<Refresh: Future<Output = Result<()>> + Send>(
     let mut delay = timing.first;
 
     loop {
-        tokio::select! {
-            _ = sleep(delay) => {}
-            _ = wake.notified() => info!("OS updates are read now on request"),
-        }
+        let from = tokio::select! {
+            _ = sleep(delay) => Source::Cache,
+            _ = wake.notified() => {
+                info!("OS updates are read now on request");
+                Source::Online
+            }
+        };
+        let source = source.clone();
 
         let (inventory, manageability) = match read(
             &reads,
             "os-updates-report",
-            source.clone(),
+            move || source(from),
             timing.read_limit,
         )
         .await
@@ -106,6 +122,16 @@ async fn run<Refresh: Future<Output = Result<()>> + Send>(
         if logged_manageability.as_ref() != Some(&manageability) {
             log_manageability(&inventory, &manageability);
             logged_manageability = Some(manageability.clone());
+        }
+
+        if let Ok(history) = &inventory.history {
+            if !history.complete || history.unreadable_entries > 0 {
+                debug!(
+                    complete = history.complete,
+                    unreadable = history.unreadable_entries,
+                    "The Windows Update history was not read whole"
+                );
+            }
         }
 
         match publish(&publisher, &inventory, &manageability).await {

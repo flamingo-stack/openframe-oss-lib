@@ -2,6 +2,8 @@ mod core_nats;
 mod delivery;
 mod handlers;
 mod os_update_install;
+mod os_update_restart;
+mod os_update_scan;
 mod package_adopt;
 mod package_update;
 mod restart;
@@ -31,6 +33,8 @@ pub use handlers::{
     ToolUninstallHandler, ToolUpdateHandler,
 };
 pub use os_update_install::OsUpdateInstallHandler;
+pub use os_update_restart::OsUpdateRestartHandler;
+pub use os_update_scan::OsUpdateScanHandler;
 pub use package_adopt::PackageAdoptHandler;
 pub use package_update::PackageUpdateHandler;
 pub use restart::RestartGate;

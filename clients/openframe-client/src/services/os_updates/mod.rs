@@ -1,3 +1,4 @@
+pub mod auto_update;
 pub mod defender;
 pub mod install;
 pub mod message;

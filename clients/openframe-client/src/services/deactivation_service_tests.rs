@@ -187,7 +187,7 @@ async fn the_self_uninstall_stops_new_installs_waits_for_the_running_one_then_la
     let service = DeactivationService::new(&dm);
     let installs = WindowsInstalls::default();
     let uninstall_wanted = Latch::default();
-    let install = installs.begin(Duration::MAX);
+    let install = installs.begin(None);
     service.start(
         tool_run_manager(&dm),
         installs.view(),

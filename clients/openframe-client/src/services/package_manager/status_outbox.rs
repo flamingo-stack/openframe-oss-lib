@@ -30,13 +30,14 @@ impl StatusOutbox {
         }
     }
 
+    /// `false`: the event is neither kept nor sent.
     pub(crate) async fn publish(
         &self,
         kind: &str,
         subject: String,
         event_id: &str,
         bytes: Vec<u8>,
-    ) {
+    ) -> bool {
         if self.store.enabled() {
             let at = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
@@ -47,13 +48,16 @@ impl StatusOutbox {
                 .enqueue(outbox_key(kind, at, event_id), subject, bytes)
                 .await
             {
-                Ok(()) => self.flush.notify_one(),
+                Ok(()) => {
+                    self.flush.notify_one();
+                    return true;
+                }
                 Err(e) => error!(
                     event_id,
                     kind, "Failed to persist a status event, it is lost: {:#}", e
                 ),
             }
-            return;
+            return false;
         }
         let published = timeout(
             Duration::from_secs(FLUSH_PUBLISH_TIMEOUT_SECS),
@@ -61,12 +65,13 @@ impl StatusOutbox {
         )
         .await
         .unwrap_or_else(|_| Err(anyhow::anyhow!("publish timed out")));
-        if let Err(e) = published {
+        if let Err(e) = &published {
             warn!(
                 event_id,
                 kind, "Failed to publish a status event without a durable store: {:#}", e
             );
         }
+        published.is_ok()
     }
 }
 

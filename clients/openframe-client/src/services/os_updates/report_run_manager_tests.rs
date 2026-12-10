@@ -33,12 +33,12 @@ fn readable() -> Option<OsUpdates> {
 fn recorded(
     source: impl Fn(u32) -> Option<OsUpdates> + Clone + Send + 'static,
 ) -> (
-    impl Fn() -> Option<OsUpdates> + Clone + Send + 'static,
+    impl Fn(Source) -> Option<OsUpdates> + Clone + Send + 'static,
     UnboundedReceiver<Instant>,
 ) {
     let (reads, received) = unbounded_channel();
     let count = Arc::new(AtomicU32::new(0));
-    let recording = move || {
+    let recording = move |_| {
         let _ = reads.send(Instant::now());
         source(count.fetch_add(1, Ordering::SeqCst))
     };
@@ -146,7 +146,7 @@ async fn an_os_without_a_reader_ends_the_run() {
         BOUND,
         run(
             publisher,
-            || None,
+            |_| None,
             untouched_defender,
             Arc::new(Notify::new()),
             ReportTiming {
@@ -399,7 +399,7 @@ async fn stale_defender_definitions_are_refreshed_and_a_failed_refresh_keeps_the
 
     let running = tokio::spawn(run(
         publisher,
-        || Some((stale(), Manageability::Manageable)),
+        |_| Some((stale(), Manageability::Manageable)),
         move || {
             let _ = refreshed.send(());
             async { Err(anyhow!("no network")) }
@@ -458,5 +458,34 @@ async fn scan_now_reads_and_publishes_at_once_and_a_wake_during_a_read_reads_onc
         timeout(QUIET, reads.recv()).await.is_err(),
         "wakes during a read make one more read, not one each"
     );
+    running.abort();
+}
+
+#[tokio::test]
+async fn only_scan_now_asks_microsoft() {
+    let (_dir, publisher) = disconnected().await;
+    let (asked, mut sources) = unbounded_channel();
+    let wake = Arc::new(Notify::new());
+
+    let running = tokio::spawn(run(
+        publisher,
+        move |from| {
+            let _ = asked.send(from);
+            readable()
+        },
+        untouched_defender,
+        wake.clone(),
+        ReportTiming {
+            first: Duration::ZERO,
+            interval: NEVER,
+            retry: NEVER,
+            read_limit: BOUND,
+        },
+    ));
+
+    let first = timeout(BOUND, sources.recv()).await.unwrap();
+    wake.notify_one();
+    let woken = timeout(BOUND, sources.recv()).await.unwrap();
+    assert_eq!((first, woken), (Some(Source::Cache), Some(Source::Online)));
     running.abort();
 }

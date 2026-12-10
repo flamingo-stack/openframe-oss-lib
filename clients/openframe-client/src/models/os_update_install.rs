@@ -13,9 +13,13 @@ pub struct OsUpdateInstallMessage {
     #[serde(default)]
     pub identifiers: Vec<String>,
     /// No batch starts at or after it: the end of the maintenance window the backend sent the
-    /// command for, less a batch's margin. Absent: install now.
+    /// command for. Absent: install now.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub start_before: Option<DateTime<Utc>>,
+    /// The policy's restart deadline, as yet only whether there is one: without it the device
+    /// restarts when its user does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restart_deadline_seconds: Option<i64>,
 }
 
 /// One per update of a command, not one per command.

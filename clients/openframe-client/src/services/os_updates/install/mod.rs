@@ -4,7 +4,7 @@ mod results;
 use std::sync::Arc;
 use std::time::Instant;
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, TimeDelta, Utc};
 use tokio::sync::Notify;
 use tokio::time::{sleep, Duration};
 use tracing::{error, info};
@@ -13,13 +13,18 @@ use crate::models::{
     os_update_install_result_subject, OsUpdateInstallOutcome, OsUpdateInstallResultMessage,
 };
 use crate::services::nats_message_publisher::NatsMessagePublisher;
-use crate::services::os_updates::update::{InstallReport, OsUpdater, RestartAnswer};
+use crate::services::os_updates::update::{
+    InstallReport, OsUpdater, RestartAnswer, RestartError, UpdateError,
+};
 use crate::services::package_manager::status_outbox::StatusOutbox;
 use crate::services::result_store::ResultStore;
-use crate::utils::server_clock::ServerClock;
-use results::{conclude, every_update, parsed, start_bound, start_refused, Answer, Next};
+use crate::utils::server_clock::{ClockReading, ServerClock};
+use results::{
+    clock_wrong, conclude, every_update, parsed, settled, start_bound, start_refused, Answer, Next,
+    ANSWER_WINDOW,
+};
 
-pub use queue::{Accepted, InstallCommand, InstallQueue};
+pub use queue::{Accepted, InstallCommand, InstallQueue, Restarts};
 
 /// How long a command the device was too busy for waits before it is tried again.
 const RETRY: Duration = Duration::from_secs(5 * 60);
@@ -27,16 +32,47 @@ const RETRY: Duration = Duration::from_secs(5 * 60);
 const CLOCK_WAIT: Duration = Duration::from_secs(10);
 /// Nobody is signed in when the agent restarts; the grace only lets the results leave first.
 const RESTART_GRACE: Duration = Duration::from_secs(60);
+/// A Windows that still asks for a restart this soon after one is not restarted again for it.
+const STUCK_RESTART: TimeDelta = TimeDelta::hours(24);
 const OUTBOX_KIND: &str = "os-update-install-result";
 
 /// Installs the accepted commands one at a time, in the order they came, and sends one result per
-/// update through the durable outbox. Inside a command's window it restarts Windows when an
-/// update waits for it and nobody is signed in.
+/// update through the durable outbox. Where the policy lets it, it restarts Windows
+/// inside the command's window when an update waits for it and nobody is signed in.
+#[derive(Clone)]
 pub struct InstallWorker {
     queue: Arc<InstallQueue>,
     updater: Arc<OsUpdater>,
     clock: ServerClock,
-    outbox: StatusOutbox,
+    results: Sink,
+    /// Frees the updater from a Windows Update call that never returned.
+    restart_agent: Arc<dyn Fn() + Send + Sync>,
+    restart_grace: Duration,
+}
+
+#[derive(Clone)]
+enum Sink {
+    Outbox(Arc<StatusOutbox>),
+    #[cfg(test)]
+    Memory(Arc<std::sync::Mutex<tests::Published>>),
+}
+
+/// What the worker does after a step.
+#[derive(Debug, PartialEq, Eq)]
+enum Then {
+    Next,
+    /// Until this passes or a command comes.
+    Wait(Duration),
+    WaitForCommand,
+}
+
+enum Restart {
+    Started,
+    NotNow,
+    /// Windows waits for none any more.
+    NotNeeded,
+    /// This device is restarted only by hand.
+    Never,
 }
 
 impl InstallWorker {
@@ -44,6 +80,7 @@ impl InstallWorker {
         queue: Arc<InstallQueue>,
         updater: Arc<OsUpdater>,
         clock: ServerClock,
+        restart_agent: Arc<dyn Fn() + Send + Sync>,
         publisher: NatsMessagePublisher,
         store: Arc<ResultStore>,
         flush: Arc<Notify>,
@@ -52,155 +89,256 @@ impl InstallWorker {
             queue,
             updater,
             clock,
-            outbox: StatusOutbox::new(publisher, store, flush),
+            results: Sink::Outbox(Arc::new(StatusOutbox::new(publisher, store, flush))),
+            restart_agent,
+            restart_grace: RESTART_GRACE,
         }
     }
 
     pub fn start(&self) {
         info!("Starting the OS update install worker");
-        tokio::spawn(run(
-            self.queue.clone(),
-            self.updater.clone(),
-            self.clock.clone(),
-            self.outbox.clone(),
-        ));
+        let worker = self.clone();
+        tokio::spawn(async move {
+            loop {
+                match worker.step().await {
+                    Then::Next => {}
+                    Then::Wait(delay) => tokio::select! {
+                        _ = sleep(delay) => {}
+                        _ = worker.queue.changed() => {}
+                    },
+                    Then::WaitForCommand => worker.queue.changed().await,
+                }
+            }
+        });
     }
-}
 
-async fn run(
-    queue: Arc<InstallQueue>,
-    updater: Arc<OsUpdater>,
-    clock: ServerClock,
-    outbox: StatusOutbox,
-) {
-    loop {
-        let Some(command) = queue.next() else {
-            queue.changed().await;
-            continue;
+    async fn step(&self) -> Then {
+        let command = self.queue.next();
+        if command.is_none() && self.queue.restarts().owed_until.is_none() {
+            return Then::WaitForCommand;
+        }
+        let Some(clock) = self.clock.read() else {
+            return Then::Wait(CLOCK_WAIT);
         };
-        let Some(reading) = clock.read() else {
-            sleep(CLOCK_WAIT).await;
-            continue;
+        let Some(command) = command else {
+            return self.owed_restart(clock).await;
         };
-        let reread = || clock.read().unwrap_or(reading);
-        if let Some(reason) = start_refused(&command, reading) {
-            info!(
-                request_id = %command.request_id,
-                reason,
-                drift_s = reading.drift.num_seconds(),
-                "OS update install command not started"
-            );
-            let results = every_update(&command, OsUpdateInstallOutcome::NotStarted, reason);
-            finish(&queue, &outbox, &command, results).await;
-            continue;
+        if let Some(reason) = start_refused(&command, clock) {
+            return self.not_started(&command, reason, clock).await;
+        }
+        if let Err(e) = self.queue.mark_started(&command.request_id) {
+            error!(request_id = %command.request_id, "Cannot write down that the OS update install starts: {e:#}");
+            return Then::Wait(RETRY);
         }
         info!(request_id = %command.request_id, updates = command.identifiers.len(), "Installing OS updates");
-        let answer = install(&updater, &command, reading.now).await;
-        match conclude(&command, answer, reread()) {
-            Next::Publish(results) => {
-                let awaits_restart = results
-                    .iter()
-                    .any(|result| result.outcome == OsUpdateInstallOutcome::RestartPending);
-                finish(&queue, &outbox, &command, results).await;
-                if awaits_restart && start_refused(&command, reread()).is_none() {
-                    restart(&updater).await;
-                }
-            }
+        let answer = self.install(&command, clock.now).await;
+        if matches!(answer.installed, Err(UpdateError::StillRunning)) {
+            error!(request_id = %command.request_id, "Windows Update has not answered the install within its limit; the agent restarts to be free of it");
+            (self.restart_agent)();
+        }
+        let clock = self.clock.read().unwrap_or(clock);
+        match conclude(&command, answer, clock) {
+            Next::Publish(results) => self.finish(&command, results).await,
             Next::RetryLater => {
                 info!(request_id = %command.request_id, "OS updates cannot be installed now, trying again later");
-                sleep(RETRY).await;
+                Then::Wait(RETRY)
             }
-            Next::RestartFirst => {
-                let may_restart = !command.restart_asked
-                    && start_refused(&command, reread()).is_none()
-                    && queue.mark_restart_asked(&command.request_id).is_ok();
-                if may_restart && restart(&updater).await {
-                    sleep(RETRY).await;
-                } else {
-                    let results = every_update(
-                        &command,
-                        OsUpdateInstallOutcome::NotStarted,
-                        "RESTART_FIRST",
-                    );
-                    finish(&queue, &outbox, &command, results).await;
-                }
-            }
+            Next::RestartFirst => self.restart_first(&command, clock).await,
         }
     }
-}
 
-async fn install(updater: &OsUpdater, command: &InstallCommand, now: DateTime<Utc>) -> Answer {
-    let ids = parsed(command);
-    if ids.is_empty() {
-        return Answer {
-            installed: Ok(InstallReport {
-                results: Vec::new(),
-                restart_required: false,
-            }),
-            states: Some(Vec::new()),
+    async fn install(&self, command: &InstallCommand, now: DateTime<Utc>) -> Answer {
+        let ids = parsed(command);
+        if ids.is_empty() {
+            return Answer {
+                installed: Ok(InstallReport {
+                    results: Vec::new(),
+                    restart_required: false,
+                }),
+                states: Some(Vec::new()),
+            };
+        }
+        let left = (start_bound(command) - now).to_std().unwrap_or_default();
+        let start_before = Instant::now() + left;
+        let installed = self
+            .updater
+            .install(ids.clone(), false, Some(start_before))
+            .await;
+        let states = match &installed {
+            Ok(_) => self.updater.states(ids).await.ok(),
+            Err(_) => None,
         };
+        Answer { installed, states }
     }
-    let left = (start_bound(command) - now).to_std().unwrap_or_default();
-    let start_before = Instant::now() + left;
-    let installed = updater
-        .install(ids.clone(), false, Some(start_before))
-        .await;
-    let states = match &installed {
-        Ok(_) => updater.states(ids).await.ok(),
-        Err(_) => None,
-    };
-    Answer { installed, states }
-}
 
-/// Restarts Windows only while nobody is signed in; `true` when Windows took the restart.
-async fn restart(updater: &OsUpdater) -> bool {
-    match updater.restart_unattended(RESTART_GRACE).await {
-        Ok(answer) => {
-            info!(?answer, "Windows restarts for the OS updates");
-            matches!(
-                answer,
-                RestartAnswer::Started | RestartAnswer::AlreadyUnderway
-            )
-        }
-        Err(refused) => {
-            info!(?refused, "Windows is not restarted for the OS updates");
-            false
-        }
-    }
-}
-
-/// Sends the results and marks the command done.
-async fn finish(
-    queue: &InstallQueue,
-    outbox: &StatusOutbox,
-    command: &InstallCommand,
-    results: Vec<OsUpdateInstallResultMessage>,
-) {
-    for result in results {
+    /// Answers a command that may not go on. What Windows already did of it is asked from Windows.
+    async fn not_started(
+        &self,
+        command: &InstallCommand,
+        reason: &str,
+        clock: ClockReading,
+    ) -> Then {
         info!(
-            request_id = %result.request_id,
-            identifier = %result.identifier,
-            outcome = ?result.outcome,
-            error_code = ?result.error_code,
-            "OS update install result"
+            request_id = %command.request_id,
+            reason,
+            drift_s = clock.drift.num_seconds(),
+            "OS updates are not installed"
         );
-        match serde_json::to_vec(&result) {
-            Ok(bytes) => {
-                let event_id = format!("{}:{}", result.request_id, result.identifier);
-                outbox
-                    .publish(
-                        OUTBOX_KIND,
-                        os_update_install_result_subject(&command.machine_id),
-                        &event_id,
-                        bytes,
-                    )
-                    .await
+        let ids = parsed(command);
+        if command.started && !ids.is_empty() {
+            match self.updater.states(ids).await {
+                Ok(states) => {
+                    let results = settled(command, &states, reason);
+                    return self.finish(command, results).await;
+                }
+                Err(e) if clock.now < start_bound(command) + ANSWER_WINDOW => {
+                    info!(request_id = %command.request_id, error = ?e, "Windows cannot say what it installed, asking again later");
+                    return Then::Wait(RETRY);
+                }
+                Err(_) => {}
             }
-            Err(e) => error!("Cannot serialize an OS update install result: {:#}", e),
+        }
+        let results = every_update(command, OsUpdateInstallOutcome::NotStarted, reason);
+        self.finish(command, results).await
+    }
+
+    /// Windows waits for a restart before it installs anything.
+    async fn restart_first(&self, command: &InstallCommand, clock: ClockReading) -> Then {
+        let stuck = self
+            .queue
+            .restarts()
+            .last
+            .is_some_and(|last| clock.now - last < STUCK_RESTART);
+        if !stuck && self.may_restart(restart_until(command), clock) {
+            match self.restart(clock).await {
+                Restart::Started | Restart::NotNow | Restart::NotNeeded => {
+                    return Then::Wait(RETRY)
+                }
+                Restart::Never => {}
+            }
+        }
+        self.not_started(command, "RESTART_FIRST", clock).await
+    }
+
+    /// An installed update waits for a restart: made as soon as nobody is signed in.
+    async fn owed_restart(&self, clock: ClockReading) -> Then {
+        let restarts = self.queue.restarts();
+        if clock_wrong(clock) {
+            return Then::Wait(RETRY);
+        }
+        if self.may_restart(restarts.owed_until, clock) {
+            match self.restart(clock).await {
+                Restart::Started | Restart::NotNow => return Then::Wait(RETRY),
+                Restart::NotNeeded | Restart::Never => {}
+            }
+        }
+        let none_owed = Restarts {
+            owed_until: None,
+            ..restarts
+        };
+        match self.queue.set_restarts(none_owed) {
+            Ok(()) => Then::Next,
+            Err(e) => {
+                error!("Cannot write down that no restart is owed: {e:#}");
+                Then::Wait(RETRY)
+            }
         }
     }
-    if let Err(e) = queue.finish(&command.request_id) {
-        error!(request_id = %command.request_id, "Cannot mark the OS update install command done; it runs again: {:#}", e);
-        sleep(RETRY).await;
+
+    /// Only while the policy and the window let it, grace included.
+    fn may_restart(&self, until: Option<DateTime<Utc>>, clock: ClockReading) -> bool {
+        !clock_wrong(clock) && until.is_some_and(|until| clock.now + self.restart_grace < until)
+    }
+
+    /// Restarts Windows only while nobody is signed in. Written down first: the restart may come
+    /// before anything else can be written.
+    async fn restart(&self, clock: ClockReading) -> Restart {
+        let before = self.queue.restarts();
+        let asked = Restarts {
+            owed_until: None,
+            last: Some(clock.now),
+        };
+        if let Err(e) = self.queue.set_restarts(asked) {
+            error!("Cannot write down the restart for the OS updates: {e:#}");
+            return Restart::NotNow;
+        }
+        let restart = match self.updater.restart_unattended(self.restart_grace).await {
+            Ok(RestartAnswer::Started | RestartAnswer::AlreadyUnderway) => {
+                info!("Windows restarts for the OS updates");
+                return Restart::Started;
+            }
+            Err(RestartError::Server | RestartError::NotManageable) => Restart::Never,
+            Err(RestartError::NotNeeded) => Restart::NotNeeded,
+            refused => {
+                info!(?refused, "Windows is not restarted for the OS updates now");
+                Restart::NotNow
+            }
+        };
+        if let Err(e) = self.queue.set_restarts(before) {
+            error!("Cannot write down that Windows was not restarted: {e:#}");
+        }
+        restart
+    }
+
+    /// Sends the results and marks the command done; one that cannot be kept for sending leaves
+    /// the command to answer again.
+    async fn finish(
+        &self,
+        command: &InstallCommand,
+        results: Vec<OsUpdateInstallResultMessage>,
+    ) -> Then {
+        for result in &results {
+            info!(
+                request_id = %result.request_id,
+                identifier = %result.identifier,
+                outcome = ?result.outcome,
+                error_code = ?result.error_code,
+                "OS update install result"
+            );
+            if !self.results.publish(&command.machine_id, result).await {
+                return Then::Wait(RETRY);
+            }
+        }
+        let awaits_restart = results
+            .iter()
+            .any(|result| result.outcome == OsUpdateInstallOutcome::RestartPending);
+        let owed = restart_until(command).filter(|_| awaits_restart);
+        match self.queue.finish(&command.request_id, owed) {
+            Ok(()) => Then::Next,
+            Err(e) => {
+                error!(request_id = %command.request_id, "Cannot mark the OS update install command done; it runs again: {e:#}");
+                Then::Wait(RETRY)
+            }
+        }
     }
 }
+
+/// Until when the agent may restart the device for the command; `None`: its user does.
+fn restart_until(command: &InstallCommand) -> Option<DateTime<Utc>> {
+    command.may_restart.then(|| start_bound(command))
+}
+
+impl Sink {
+    /// `false`: the result is not kept anywhere and has to be sent again.
+    async fn publish(&self, machine_id: &str, result: &OsUpdateInstallResultMessage) -> bool {
+        match self {
+            Sink::Outbox(outbox) => match serde_json::to_vec(result) {
+                Ok(bytes) => {
+                    let event_id = format!("{}:{}", result.request_id, result.identifier);
+                    let subject = os_update_install_result_subject(machine_id);
+                    outbox.publish(OUTBOX_KIND, subject, &event_id, bytes).await
+                }
+                Err(e) => {
+                    error!("Cannot serialize an OS update install result: {e:#}");
+                    true
+                }
+            },
+            #[cfg(test)]
+            Sink::Memory(published) => published.lock().unwrap().take(result),
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "worker_tests.rs"]
+mod tests;

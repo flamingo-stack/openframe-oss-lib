@@ -14,6 +14,7 @@ fn command() -> OsUpdateInstallMessage {
         request_id: "r-1".into(),
         identifiers: vec!["u:1".into()],
         start_before: None,
+        restart_deadline_seconds: None,
     }
 }
 
