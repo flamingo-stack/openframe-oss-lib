@@ -30,7 +30,7 @@ import static org.springframework.util.CollectionUtils.isEmpty;
 import static org.springframework.util.StringUtils.hasText;
 
 @Repository
-@ConditionalOnProperty(name = "pinot.tables.audit-events.name")
+@ConditionalOnProperty(name = {"pinot.broker.url", "pinot.tables.audit-events.name"})
 public class PinotClientAuditEventRepository extends AbstractPinotRepository implements PinotAuditEventRepository {
 
     private static final String ID = "id";
