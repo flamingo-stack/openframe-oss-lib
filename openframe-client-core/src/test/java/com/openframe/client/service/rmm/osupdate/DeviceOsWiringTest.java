@@ -3,6 +3,7 @@ package com.openframe.client.service.rmm.osupdate;
 import com.openframe.client.metrics.DeviceOsReportMetrics;
 import com.openframe.client.listener.rmm.MachineOsUpdatesListener;
 import com.openframe.client.listener.rmm.OsUpdateInstallResultListener;
+import com.openframe.client.listener.rmm.OsUpdateRestartStatusListener;
 import com.openframe.client.scheduler.OsUpdateInstallScheduler;
 import com.openframe.client.service.NatsTopicMachineIdExtractor;
 import com.openframe.client.service.rmm.osupdate.parser.DeviceOsReportParser;
@@ -41,11 +42,13 @@ class DeviceOsWiringTest {
             .withBean(OsUpdateService.class, () -> mock(OsUpdateService.class))
             .withBean(DeviceOsPendingUpdateService.class, () -> mock(DeviceOsPendingUpdateService.class))
             .withBean(OsUpdateOnDeviceService.class, () -> mock(OsUpdateOnDeviceService.class))
+            .withBean(OsUpdateRestartPromptService.class, () -> mock(OsUpdateRestartPromptService.class))
             .withBean(DeviceOsUpdateHistoryService.class, () -> mock(DeviceOsUpdateHistoryService.class))
             .withBean(DeviceOsUpdateHistoryLogService.class, () -> mock(DeviceOsUpdateHistoryLogService.class))
             .withBean(DeviceOsReportMetrics.class, () -> mock(DeviceOsReportMetrics.class))
             .withUserConfiguration(MachineOsUpdatesListener.class, DeviceOsReportFacade.class,
-                    OsUpdateInstallScheduler.class, OsUpdateInstallResultListener.class);
+                    OsUpdateInstallScheduler.class, OsUpdateInstallResultListener.class,
+                    OsUpdateRestartStatusListener.class);
 
     private final ApplicationContextRunner installRunner = new ApplicationContextRunner()
             .withInitializer(context ->
@@ -96,6 +99,20 @@ class DeviceOsWiringTest {
         runner.withPropertyValues(FLAG + "=true").run(context -> assertThat(context)
                 .hasNotFailed()
                 .hasSingleBean(OsUpdateInstallScheduler.class));
+    }
+
+    @Test
+    void osUpdateFlagAbsent_restartStatusListenerDoesNotRun() {
+        runner.run(context -> assertThat(context)
+                .hasNotFailed()
+                .doesNotHaveBean(OsUpdateRestartStatusListener.class));
+    }
+
+    @Test
+    void osUpdateFlagOn_restartStatusListenerRuns() {
+        runner.withPropertyValues(FLAG + "=true").run(context -> assertThat(context)
+                .hasNotFailed()
+                .hasSingleBean(OsUpdateRestartStatusListener.class));
     }
 
     @Test

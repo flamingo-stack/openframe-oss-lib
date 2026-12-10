@@ -3,11 +3,12 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 const require = createRequire(import.meta.url);
 const routeStyles = require('../../scripts/route-styles.cjs') as {
   UTILITIES_MARK: string;
+  BASE_MARK: string;
   PLACEHOLDER: string;
   COMPLETE_PLACEHOLDER: string;
   crawlRoutes: (
@@ -21,6 +22,7 @@ const routeStyles = require('../../scripts/route-styles.cjs') as {
     input: string;
     config: string;
   }) => Promise<(content: string | null) => Promise<string>>;
+  styleBuildId: (options: { root: string; input: string; config: string; full: string }) => Promise<string>;
   writeRouteStyles: (options: {
     root: string;
     input: string;
@@ -670,5 +672,205 @@ describe('route-styles: sampling the routes rendered per request', () => {
 
   it('asks nothing when every route was sampled', async () => {
     expect(await routeStyles.crawlRoutes('/nonexistent', [])).toEqual([]);
+  });
+});
+
+const basePlugin = require('../../scripts/next-styles-postcss.cjs') as {
+  (): {
+    postcssPlugin: string;
+    Once: (root: { source?: { input?: { file?: string } }; removeAll: () => void }) => void;
+  };
+  PLUGIN_NAME: string;
+  isBuildInput: (file: string | undefined, input: string, root?: string) => boolean;
+};
+
+describe('next-styles/postcss: the root stylesheet under next-styles build', () => {
+  const run = (file: string, env: Record<string, string | undefined>) => {
+    const saved = { NEXT_STYLES: process.env.NEXT_STYLES, NEXT_STYLES_OPTIONS: process.env.NEXT_STYLES_OPTIONS };
+    Object.assign(process.env, env);
+    for (const [key, value] of Object.entries(env)) if (value === undefined) delete process.env[key];
+    let emptied = false;
+    try {
+      basePlugin().Once({ source: { input: { file } }, removeAll: () => (emptied = true) });
+    } finally {
+      for (const [key, value] of Object.entries(saved)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+    return emptied;
+  };
+  const routes = { NEXT_STYLES: 'routes', NEXT_STYLES_OPTIONS: JSON.stringify({ input: 'app/globals.css' }) };
+
+  it("empties the build's root stylesheet for Next, whatever prefix the bundler names it with", () => {
+    expect(run(join(process.cwd(), 'app', 'globals.css'), routes)).toBe(true);
+    expect(run('[project]/app/globals.css', routes)).toBe(true);
+  });
+
+  it('leaves every other stylesheet, and every other build, alone', () => {
+    expect(run(join(process.cwd(), 'app', 'full.css'), routes)).toBe(false);
+    expect(
+      run(join(process.cwd(), 'app', 'globals.css'), { NEXT_STYLES: undefined, NEXT_STYLES_OPTIONS: undefined }),
+    ).toBe(false);
+    expect(run(join(process.cwd(), 'app', 'globals.css'), { NEXT_STYLES: 'routes', NEXT_STYLES_OPTIONS: '{' })).toBe(
+      false,
+    );
+  });
+});
+
+describe('route-styles: an app that hands its base to RouteStyles', () => {
+  let root: string;
+  let manifest: Awaited<ReturnType<typeof routeStyles.writeRouteStyles>> & { base?: string };
+
+  beforeAll(async () => {
+    root = finishedBuild();
+    mkdirSync(join(root, 'app', 'fonts'), { recursive: true });
+    writeFileSync(join(root, 'app', 'fonts', 'mono.woff2'), 'font-bytes');
+    writeFileSync(
+      join(root, 'app', 'base.css'),
+      "@font-face{font-family:Mono;src:url('./fonts/mono.woff2') format('woff2')}\n:root{--gap:4px}\n",
+    );
+    writeFileSync(
+      join(root, 'app', 'globals.css'),
+      `${routeStyles.BASE_MARK}\n@import './base.css';\n@tailwind base;\n${routeStyles.UTILITIES_MARK}\n@tailwind components;\n@tailwind utilities;\n.app-rule{color:red}\n`,
+    );
+    writeFileSync(
+      join(root, 'postcss.config.cjs'),
+      `module.exports = { plugins: { ${JSON.stringify(require.resolve('tailwindcss'))}: {}, ${JSON.stringify(require.resolve('../../scripts/next-styles-postcss.cjs'))}: {} } }`,
+    );
+    manifest = await routeStyles.writeRouteStyles({
+      root,
+      input: 'app/globals.css',
+      config: 'tailwind.config.cjs',
+      fullConfig: 'tailwind.config.cjs',
+    });
+  });
+
+  afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+  it('builds the base once, its fonts copied and addressed under the static folder', () => {
+    expect(manifest.base).toMatch(/^base-[0-9a-f]+\.css$/);
+    const base = readFileSync(join(root, '.next-styles', 'sheets', manifest.base as string), 'utf8');
+    expect(base).toContain('--gap');
+    expect(base).toContain('box-sizing');
+    expect(base).not.toContain('.app-rule');
+    const font = /url\(\/_next\/static\/next-styles\/assets\/([0-9a-f]+\.woff2)\)/.exec(base)?.[1];
+    expect(font).toBeDefined();
+    expect(readFileSync(join(root, '.next', 'static', 'next-styles', 'assets', font as string), 'utf8')).toBe(
+      'font-bytes',
+    );
+  });
+
+  it("writes the base into each page ahead of its route's rules, and keeps it out of the route sheets", () => {
+    const home = readFileSync(join(root, '.next', 'server', 'app', 'index.html'), 'utf8');
+    const style = /<style[^>]*>([\s\S]*?)<\/style>/.exec(home)?.[1] ?? '';
+    expect(style.indexOf('--gap')).toBeGreaterThanOrEqual(0);
+    expect(style.indexOf('--gap')).toBeLessThan(style.indexOf('.p-2'));
+    expect(style.split('--gap:').length - 1).toBe(1);
+    const route = readFileSync(join(root, '.next-styles', 'sheets', manifest.routes['/'].file), 'utf8');
+    expect(route).not.toContain('--gap');
+    expect(route).toContain('.app-rule');
+  });
+
+  it('opens the complete static sheet with the base, for a page the server did not draw', () => {
+    const full = readFileSync(
+      join(root, '.next', 'static', 'next-styles', manifest.fullUrl.split('/').pop() as string),
+      'utf8',
+    );
+    expect(full.indexOf('--gap')).toBeGreaterThanOrEqual(0);
+    expect(full.indexOf('--gap')).toBeLessThan(full.indexOf('.underline'));
+  });
+
+  it('names the build by its base too: a change to the base or a file it names moves the complete sheet', async () => {
+    const id = () =>
+      routeStyles.styleBuildId({ root, input: 'app/globals.css', config: 'tailwind.config.cjs', full: '.u{}' });
+    const before = await id();
+    expect(await id()).toBe(before);
+    writeFileSync(join(root, 'app', 'fonts', 'mono.woff2'), 'other-font-bytes');
+    const fontChanged = await id();
+    expect(fontChanged).not.toBe(before);
+    writeFileSync(
+      join(root, 'app', 'base.css'),
+      "@font-face{font-family:Mono;src:url('./fonts/mono.woff2') format('woff2')}\n:root{--gap:8px}\n",
+    );
+    expect(await id()).not.toBe(fontChanged);
+  });
+
+  it('names an app that keeps its base in Next by its utilities alone, as before', async () => {
+    const plain = finishedBuild();
+    try {
+      const id = () =>
+        routeStyles.styleBuildId({
+          root: plain,
+          input: 'app/globals.css',
+          config: 'tailwind.config.cjs',
+          full: '.u{}',
+        });
+      const before = await id();
+      // Its base, before the utilities mark: Next names the stylesheet that carries it.
+      writeFileSync(
+        join(plain, 'app', 'globals.css'),
+        `:root{--other:1px}\n@tailwind base;\n${routeStyles.UTILITIES_MARK}\n@tailwind components;\n@tailwind utilities;\n`,
+      );
+      expect(await id()).toBe(before);
+      expect(await id()).not.toBe(
+        await routeStyles.styleBuildId({
+          root: plain,
+          input: 'app/globals.css',
+          config: 'tailwind.config.cjs',
+          full: '.v{}',
+        }),
+      );
+    } finally {
+      rmSync(plain, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('RouteStyles: the base of an app that hands it over', () => {
+  let root: string;
+  let cwd: string;
+
+  beforeAll(() => {
+    cwd = process.cwd();
+    root = mkdtempSync(join(tmpdir(), 'route-styles-base-runtime-'));
+    mkdirSync(join(root, '.next-styles', 'sheets'), { recursive: true });
+    writeFileSync(
+      join(root, '.next-styles', 'manifest.json'),
+      JSON.stringify({
+        version: 1,
+        buildId: 'b3',
+        base: 'base.css',
+        full: 'full.css',
+        fullUrl: '/_next/static/next-styles/full.css',
+        routes: { '/': { file: 'home.css' } },
+      }),
+    );
+    for (const name of ['base', 'home', 'full'])
+      writeFileSync(join(root, '.next-styles', 'sheets', `${name}.css`), `.${name}{}`);
+    process.chdir(root);
+    process.env.NEXT_STYLES_BUILD = 'b3';
+  });
+
+  afterAll(() => {
+    process.chdir(cwd);
+    delete process.env.NEXT_STYLES_BUILD;
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it('writes the base ahead of the route rules and of the complete sheet', async () => {
+    // The server part reads its build when it loads: a fresh copy for this build.
+    vi.resetModules();
+    const { RouteStyles } = await import('../../scripts/route-styles-server.mjs');
+    RouteStyles({});
+    const resolve = (
+      globalThis as Record<
+        symbol,
+        Map<string, (path: string, complete: boolean) => { css: string; fullUrl: string | null }>
+      >
+    )[Symbol.for('flamingo.next-styles')].get('b3');
+    if (!resolve) throw new Error('RouteStyles registered no resolver');
+    expect(resolve('/', false).css).toBe('.base{}.home{}');
+    expect(resolve('/unknown', false).css).toBe('.base{}.full{}');
   });
 });

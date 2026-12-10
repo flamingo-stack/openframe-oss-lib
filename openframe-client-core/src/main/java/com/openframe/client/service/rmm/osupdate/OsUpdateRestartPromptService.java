@@ -1,0 +1,199 @@
+package com.openframe.client.service.rmm.osupdate;
+
+import com.openframe.data.document.delivery.DeliveryOfflineBehavior;
+import com.openframe.data.document.delivery.DeliveryType;
+import com.openframe.data.document.rmm.osupdate.DeviceOsState;
+import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
+import com.openframe.data.document.rmm.osupdate.OsUpdateRestartPrompt;
+import com.openframe.data.nats.delivery.OsUpdateRestartDeliverySeed;
+import com.openframe.data.nats.delivery.route.DeliveryRouter;
+import com.openframe.data.nats.rmm.model.OsUpdateRestartMode;
+import com.openframe.data.nats.rmm.model.OsUpdateRestartStatusMessage;
+import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
+import com.openframe.data.repository.rmm.osupdate.OsUpdatePolicyRepository;
+import com.openframe.data.service.TenantIdProvider;
+import com.openframe.delivery.dispatch.DeliveryDispatcher;
+import com.openframe.delivery.track.DeliveryTracker;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Optional;
+import java.util.UUID;
+
+// The restart prompt of a device: the user's answers are kept on its OS state, the next prompt is held for its
+// moment and, when the device's policy has a deadline, the restart without Later is held for the deadline.
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class OsUpdateRestartPromptService {
+
+    static final Duration ASK_AGAIN_AFTER = Duration.ofDays(1);
+    private static final String DEADLINE = "deadline";
+
+    private final DeviceOsStateRepository deviceOsStateRepository;
+    private final OsUpdatePolicyRepository osUpdatePolicyRepository;
+    private final DeliveryRouter deliveryRouter;
+    private final DeliveryDispatcher deliveryDispatcher;
+    private final DeliveryTracker deliveryTracker;
+    private final TenantIdProvider tenantIdProvider;
+
+    // osUpdateRestartStatusMessage: with a requestId and a state.
+    // WARNING: the commands are held before the prompt is saved: a write lost to a report of the device is thrown and
+    // the status delivered again holds them again, on the same rows.
+    public void applyRestartStatus(String machineId, OsUpdateRestartStatusMessage osUpdateRestartStatusMessage,
+                                   Instant receivedAt) {
+        String tenantId = tenantIdProvider.getTenantId();
+        deviceOsStateRepository.findByTenantIdAndMachineId(tenantId, machineId).ifPresentOrElse(
+                deviceOsState -> applyRestartStatus(deviceOsState, osUpdateRestartStatusMessage, receivedAt),
+                () -> log.warn("OS update restart status of a device with no OS report machineId={}", machineId));
+    }
+
+    // The prompt is over: Windows needs no restart any more. A prompt or a restart still held is withdrawn.
+    public void endPrompt(String machineId, OsUpdateRestartPrompt restartPrompt) {
+        String requestId = restartPrompt.getRequestId();
+        String deadlineRequestId = restartPrompt.getDeadlineRequestId();
+        deliveryTracker.cancel(DeliveryType.OS_UPDATE_RESTART, requestId, machineId, "the device restarted");
+        if (deadlineRequestId != null) {
+            deliveryTracker.cancel(DeliveryType.OS_UPDATE_RESTART, deadlineRequestId, machineId,
+                    "the device restarted");
+        }
+        log.info("OS update restart prompt ended requestId={} machineId={} postponeCount={}",
+                requestId, machineId, restartPrompt.getPostponeCount());
+    }
+
+    private void applyRestartStatus(DeviceOsState deviceOsState,
+                                    OsUpdateRestartStatusMessage osUpdateRestartStatusMessage, Instant receivedAt) {
+        OsUpdateRestartPrompt storedPrompt = deviceOsState.getRestartPrompt();
+        if (storedPrompt == null) {
+            openPrompt(deviceOsState, osUpdateRestartStatusMessage, receivedAt);
+            return;
+        }
+        if (!receivedAt.isAfter(storedPrompt.getLastStatusAt())) {
+            log.debug("OS update restart status not newer than the stored one machineId={}",
+                    deviceOsState.getMachineId());
+            return;
+        }
+        OsUpdateRestartStatusMessage.State state = osUpdateRestartStatusMessage.getState();
+        applyToPrompt(deviceOsState, storedPrompt, state, receivedAt);
+    }
+
+    // The first status of a prompt may be any state: an ASKED that arrived late or was lost still opens it. The
+    // restart is held for the deadline once: the deadline counts from the first ask and never moves.
+    private void openPrompt(DeviceOsState deviceOsState, OsUpdateRestartStatusMessage osUpdateRestartStatusMessage,
+                            Instant receivedAt) {
+        String requestId = osUpdateRestartStatusMessage.getRequestId();
+        OsUpdateRestartPrompt restartPrompt = startPrompt(deviceOsState, requestId, receivedAt);
+        holdDeadlineRestart(deviceOsState, restartPrompt);
+        OsUpdateRestartStatusMessage.State state = osUpdateRestartStatusMessage.getState();
+        applyToPrompt(deviceOsState, restartPrompt, state, receivedAt);
+    }
+
+    private void applyToPrompt(DeviceOsState deviceOsState, OsUpdateRestartPrompt restartPrompt,
+                               OsUpdateRestartStatusMessage.State state, Instant receivedAt) {
+        restartPrompt.setLastStatusAt(receivedAt);
+        switch (state) {
+            case ASKED -> restartPrompt.setAskAgainAt(null);
+            case POSTPONED -> postpone(deviceOsState, restartPrompt, receivedAt);
+        }
+        deviceOsState.setRestartPrompt(restartPrompt);
+        deviceOsStateRepository.save(deviceOsState);
+    }
+
+    private OsUpdateRestartPrompt startPrompt(DeviceOsState deviceOsState, String requestId, Instant receivedAt) {
+        Instant deadlineAt = findPolicy(deviceOsState)
+                .map(OsUpdatePolicy::getRestartDeadlineSeconds)
+                .map(receivedAt::plusSeconds)
+                .orElse(null);
+        return OsUpdateRestartPrompt.builder()
+                .requestId(requestId)
+                .firstAskedAt(receivedAt)
+                .deadlineAt(deadlineAt)
+                .build();
+    }
+
+    private void postpone(DeviceOsState deviceOsState, OsUpdateRestartPrompt restartPrompt, Instant postponedAt) {
+        Instant askAgainAt = toAskAgainAt(restartPrompt, postponedAt);
+        restartPrompt.setPostponeCount(restartPrompt.getPostponeCount() + 1);
+        restartPrompt.setLastPostponedAt(postponedAt);
+        restartPrompt.setAskAgainAt(askAgainAt);
+        holdNextPrompt(deviceOsState, restartPrompt);
+    }
+
+    // Null = the deadline comes first: the restart without Later is held for it already.
+    private static Instant toAskAgainAt(OsUpdateRestartPrompt restartPrompt, Instant postponedAt) {
+        Instant askAgainAt = postponedAt.plus(ASK_AGAIN_AFTER);
+        Instant deadlineAt = restartPrompt.getDeadlineAt();
+        boolean beforeDeadline = deadlineAt == null || askAgainAt.isBefore(deadlineAt);
+        return beforeDeadline ? askAgainAt : null;
+    }
+
+    // WARNING: the same row each time: a prompt held for later replaces the one shown, and the agent takes it as
+    // new by its newer sequence.
+    private void holdNextPrompt(DeviceOsState deviceOsState, OsUpdateRestartPrompt restartPrompt) {
+        String machineId = deviceOsState.getMachineId();
+        Instant askAgainAt = restartPrompt.getAskAgainAt();
+        if (askAgainAt == null || !isReachable(machineId)) {
+            return;
+        }
+        OsUpdateRestartDeliverySeed nextPrompt = OsUpdateRestartDeliverySeed.builder()
+                .machineId(machineId)
+                .requestId(restartPrompt.getRequestId())
+                .mode(OsUpdateRestartMode.ASK)
+                .offlineBehavior(DeliveryOfflineBehavior.RETRY_ON_RECONNECT)
+                .build();
+        deliveryDispatcher.schedule(nextPrompt, askAgainAt);
+        log.info("OS update restart prompt held for later requestId={} machineId={} askAgainAt={} policy={}",
+                restartPrompt.getRequestId(), machineId, askAgainAt, deviceOsState.getOsUpdatePolicyId());
+    }
+
+    // WARNING: the id is derived from the prompt's requestId, not random: a status delivered again after a lost save
+    // holds the restart on the same row instead of leaving a second one that nothing withdraws.
+    private void holdDeadlineRestart(DeviceOsState deviceOsState, OsUpdateRestartPrompt restartPrompt) {
+        String machineId = deviceOsState.getMachineId();
+        Instant deadlineAt = restartPrompt.getDeadlineAt();
+        if (deadlineAt == null || !isReachable(machineId)) {
+            return;
+        }
+        Integer countdownSeconds = findPolicy(deviceOsState)
+                .map(OsUpdatePolicy::getRestartCountdownSeconds)
+                .orElse(null);
+        String deadlineRequestId = toDeadlineRequestId(restartPrompt.getRequestId());
+        OsUpdateRestartDeliverySeed deadlineRestart = OsUpdateRestartDeliverySeed.builder()
+                .machineId(machineId)
+                .requestId(deadlineRequestId)
+                .mode(OsUpdateRestartMode.FORCE)
+                .countdownSeconds(countdownSeconds)
+                .offlineBehavior(DeliveryOfflineBehavior.RETRY_ON_RECONNECT)
+                .build();
+        deliveryDispatcher.schedule(deadlineRestart, deadlineAt);
+        restartPrompt.setDeadlineRequestId(deadlineRequestId);
+        log.info("OS update restart held for the deadline requestId={} deadlineRequestId={} machineId={} "
+                + "deadlineAt={}", restartPrompt.getRequestId(), deadlineRequestId, machineId, deadlineAt);
+    }
+
+    private static String toDeadlineRequestId(String requestId) {
+        byte[] name = (requestId + DEADLINE).getBytes(StandardCharsets.UTF_8);
+        return UUID.nameUUIDFromBytes(name).toString();
+    }
+
+    // WARNING: an agent below the version floor of the type never gets the command: nothing is held for it.
+    private boolean isReachable(String machineId) {
+        boolean reachable = deliveryRouter.reaches(DeliveryType.OS_UPDATE_RESTART, machineId);
+        if (!reachable) {
+            log.info("OS update restart not held: no delivery route reaches the device machineId={}", machineId);
+        }
+        return reachable;
+    }
+
+    private Optional<OsUpdatePolicy> findPolicy(DeviceOsState deviceOsState) {
+        String osUpdatePolicyId = deviceOsState.getOsUpdatePolicyId();
+        if (osUpdatePolicyId == null) {
+            return Optional.empty();
+        }
+        return osUpdatePolicyRepository.findByTenantIdAndId(deviceOsState.getTenantId(), osUpdatePolicyId);
+    }
+}
