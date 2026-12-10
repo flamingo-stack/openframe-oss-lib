@@ -1,13 +1,17 @@
 package com.openframe.api.dto.rmm.osupdate;
 
+import lombok.AllArgsConstructor;
 import lombok.Builder;
-import lombok.Value;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 
-@Value
+@Data
 @Builder
+@NoArgsConstructor
+@AllArgsConstructor
 public class OsUpdateOnDeviceWithHostnameResponse {
 
-    OsUpdateOnDeviceResponse osUpdateOnDevice;
+    private OsUpdateOnDeviceResponse osUpdateOnDevice;
     // null = the device is gone from the machines.
-    String hostname;
+    private String hostname;
 }

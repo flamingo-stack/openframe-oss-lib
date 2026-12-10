@@ -1,12 +1,16 @@
 package com.openframe.api.dto.rmm.osupdate;
 
+import lombok.AllArgsConstructor;
 import lombok.Builder;
-import lombok.Value;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 
-@Value
+@Data
 @Builder
+@NoArgsConstructor
+@AllArgsConstructor
 public class OsUpdateWithDeviceCountsResponse {
 
-    OsUpdateResponse osUpdate;
-    OsUpdateDeviceCounts deviceCounts;
+    private OsUpdateResponse osUpdate;
+    private OsUpdateDeviceCounts deviceCounts;
 }
