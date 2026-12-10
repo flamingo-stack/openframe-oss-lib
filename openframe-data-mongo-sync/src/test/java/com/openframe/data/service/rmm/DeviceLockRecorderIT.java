@@ -10,6 +10,7 @@ import com.openframe.data.integration.support.MachineIntegrationTestApplication;
 import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.service.machine.MachineWriteResult;
 import com.openframe.data.service.machine.MachineWriter;
+import com.openframe.data.service.mdm.DeviceLockRecorder;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;

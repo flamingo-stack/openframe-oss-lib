@@ -101,4 +101,8 @@ public class Machine implements TenantScoped {
     public String deviceName() {
         return Stream.of(nickname, displayName, hostname).filter(StringUtils::hasText).findFirst().orElse(null);
     }
+
+    public boolean isManagedWindows() {
+        return DeviceStatus.CONNECTED.contains(this.getStatus()) && this.getOsType() == OsType.WINDOWS;
+    }
 }

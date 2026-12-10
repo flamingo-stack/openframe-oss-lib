@@ -4,7 +4,7 @@ import com.openframe.audit.Audited;
 import com.openframe.data.document.device.DeviceLock;
 import com.openframe.data.document.device.DeviceLockState;
 import com.openframe.data.document.device.Machine;
-import com.openframe.data.service.rmm.DeviceLockRecorder;
+import com.openframe.data.service.mdm.DeviceLockRecorder;
 import jakarta.validation.constraints.NotBlank;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;

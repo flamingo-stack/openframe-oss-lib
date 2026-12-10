@@ -1,7 +1,7 @@
 package com.openframe.api.datafetcher;
 
 import com.openframe.api.datafetcher.mdm.DeviceLockDataFetcher;
-import com.openframe.api.dto.device.LockWindowsDeviceInput;
+import com.openframe.api.dto.device.mdm.LockWindowsDeviceInput;
 import com.openframe.api.service.device.DeviceLockService;
 import com.openframe.core.exception.UnauthorizedException;
 import com.openframe.data.document.device.Machine;

@@ -1,4 +1,4 @@
-package com.openframe.data.service.rmm;
+package com.openframe.data.service.mdm;
 
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.service.machine.MachineField;

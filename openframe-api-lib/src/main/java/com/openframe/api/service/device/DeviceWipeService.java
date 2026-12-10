@@ -5,7 +5,7 @@ import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.document.device.DeviceWipe;
 import com.openframe.data.document.device.DeviceWipeState;
 import com.openframe.data.document.device.Machine;
-import com.openframe.data.service.rmm.DeviceWipeRecorder;
+import com.openframe.data.service.mdm.DeviceWipeRecorder;
 import com.openframe.sdk.fleetmdm.model.WindowsWipeType;
 import jakarta.validation.constraints.NotBlank;
 import lombok.RequiredArgsConstructor;

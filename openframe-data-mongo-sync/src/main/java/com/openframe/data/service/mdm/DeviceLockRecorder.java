@@ -1,4 +1,4 @@
-package com.openframe.data.service.rmm;
+package com.openframe.data.service.mdm;
 
 import com.openframe.core.exception.ConflictException;
 import com.openframe.data.document.device.DeviceLock;
@@ -21,10 +21,10 @@ import static com.openframe.data.service.machine.MachineFields.LOCK_REQUESTED_AT
 import static com.openframe.data.service.machine.MachineFields.LOCK_REQUEST_ID;
 import static com.openframe.data.service.machine.MachineFields.LOCK_STATE;
 import static com.openframe.data.service.machine.MachineUpdate.machineUpdate;
-import static com.openframe.data.service.rmm.MdmRequestCriteria.CLOCK_DRIFT;
-import static com.openframe.data.service.rmm.MdmRequestCriteria.ofTenant;
-import static com.openframe.data.service.rmm.MdmRequestCriteria.requestable;
-import static com.openframe.data.service.rmm.MdmRequestCriteria.stillThisRequest;
+import static com.openframe.data.service.mdm.MdmRequestCriteria.CLOCK_DRIFT;
+import static com.openframe.data.service.mdm.MdmRequestCriteria.ofTenant;
+import static com.openframe.data.service.mdm.MdmRequestCriteria.requestable;
+import static com.openframe.data.service.mdm.MdmRequestCriteria.stillThisRequest;
 
 @Slf4j
 @Service
