@@ -135,6 +135,13 @@ describe.each<Layout>(['grid', 'cards'])('DataTable %s header: a sortable column
     expect(status()).toHaveTextContent('Sort cleared');
   });
 
+  it('announces a sort on a column with no header drawn without its id', () => {
+    const { rerender } = render(<Table layout={layout} />);
+    rerender(<Table layout={layout} sort={{ id: 'createdAt', desc: true }} />);
+    expect(status()).toHaveTextContent('Sorted descending');
+    expect(status()).not.toHaveTextContent('createdAt');
+  });
+
   it('keeps a hinted column in label, hint, arrows order, with the hint its own stop that does not sort', () => {
     const onSortChange = vi.fn();
     const { container } = render(<Table layout={layout} onSortChange={onSortChange} />);

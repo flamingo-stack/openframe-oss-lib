@@ -29,7 +29,9 @@ import { GridResizeHandle } from './data-table-grid-resize';
 import { GridSettingsHeaderCell } from './data-table-grid-settings';
 import type { DataTableSortState } from './data-table-header';
 import { DataTableExpandAllToggle } from './data-table-row-tree';
-import { DataTableSortButton, DataTableSortStatus, type DataTableSortDirection } from './data-table-sort';
+import { DataTableSortButton } from './data-table-sort-button';
+import { DataTableSortStatus } from './data-table-sort-status';
+import type { DataTableSortDirection } from './types';
 
 type AnyHeader = Header<unknown, unknown>;
 

@@ -13,8 +13,9 @@ import { useDataTableLayout } from './data-table-grid';
 import { DataTableGridHeader } from './data-table-grid-header';
 import { useGridStructure } from './data-table-grid-prefs';
 import { DataTableExpandAllToggle, rowTreeOf } from './data-table-row-tree';
-import { DataTableSortButton, DataTableSortStatus, type DataTableSortDirection } from './data-table-sort';
-import type { TailwindBreakpoint } from './types';
+import { DataTableSortButton } from './data-table-sort-button';
+import { DataTableSortStatus } from './data-table-sort-status';
+import type { DataTableSortDirection, TailwindBreakpoint } from './types';
 import { alignJustify, BREAKPOINT_ORDER, getHideAtVisibility } from './utils';
 
 /** Single-column sort descriptor consumed by the header. */
