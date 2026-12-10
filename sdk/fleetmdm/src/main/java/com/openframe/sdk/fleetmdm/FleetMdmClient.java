@@ -70,6 +70,8 @@ public class FleetMdmClient {
     private static final String VULNERABILITY_DETAIL_URL = "/api/latest/fleet/vulnerabilities/";
     private static final String INCLUDE_MANAGED_QUERY = "?include_openframe_managed=1";
     private static final String CONFIG_URL = "/api/latest/fleet/config";
+    private static final String LOCK_MESSAGE_FIELD = "message";
+    private static final int HTTP_NOT_FOUND = 404;
 
     static final String TENANT_ID_HEADER = "X-Tenant-Id";
 
@@ -206,6 +208,19 @@ public class FleetMdmClient {
             checkResponse(response, action);
             return null;
         });
+    }
+
+    public void lockHost(long hostId, String message) {
+        String action = "lock Fleet host " + hostId;
+        Map<String, String> payload = message == null ? Map.of() : Map.of(LOCK_MESSAGE_FIELD, message);
+        String body = MAPPER.writeValueAsString(payload);
+        String path = HOSTS_URL + "/" + hostId + "/lock";
+        HttpResponse<String> response = call(action, () -> sendRequest(path, "POST", body));
+        if (response.statusCode() == HTTP_NOT_FOUND) {
+            String answer = response.body();
+            throw new FleetMdmNotFoundException("Fleet host not found: " + hostId, answer);
+        }
+        checkResponse(response, action);
     }
 
     public void setWindowsMdmServerUrl(String windowsServerUrl) {
