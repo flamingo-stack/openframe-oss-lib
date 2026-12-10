@@ -8,6 +8,7 @@ import com.openframe.data.document.device.Machine;
 import com.openframe.data.integration.BaseMongoIntegrationTest;
 import com.openframe.data.integration.support.MachineIntegrationTestApplication;
 import com.openframe.data.repository.device.MachineRepository;
+import com.openframe.data.service.machine.MachineWriteResult;
 import com.openframe.data.service.machine.MachineWriter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -147,6 +148,23 @@ class DeviceWipeRecorderIT extends BaseMongoIntegrationTest {
         // execution / verifications
         assertThatThrownBy(() -> recorder.recordRequested("unknown", wipe, MINUTE_BEFORE))
                 .isInstanceOf(ConflictException.class);
+    }
+
+    @Test
+    void takeBack_refusedRequest_putsTheOneBeforeItBack() {
+        // setup
+        DeviceWipe previous = wipe("wipe-0", DeviceWipeState.FAILED);
+        Machine machine = stored(MACHINE_ID);
+        machine.setWipe(previous);
+        mongoTemplate.save(machine);
+        MachineWriteResult started = recorder.recordRequested(MACHINE_ID, wipe("wipe-1", DeviceWipeState.WIPE_PENDING), MINUTE_BEFORE);
+
+        // execution
+        recorder.takeBack(started);
+
+        // verifications
+        assertThat(stored(MACHINE_ID).getWipe()).isEqualTo(previous);
+        assertThat(stored(OTHER_MACHINE_ID).getWipe()).isNull();
     }
 
     @Test

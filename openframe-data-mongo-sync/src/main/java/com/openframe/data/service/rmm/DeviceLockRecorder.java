@@ -3,6 +3,7 @@ package com.openframe.data.service.rmm;
 import com.openframe.core.exception.ConflictException;
 import com.openframe.data.document.device.DeviceLock;
 import com.openframe.data.document.device.DeviceLockState;
+import com.openframe.data.document.device.Machine;
 import com.openframe.data.service.machine.MachineUpdate;
 import com.openframe.data.service.machine.MachineWriteResult;
 import com.openframe.data.service.machine.MachineWriter;
@@ -28,15 +29,25 @@ import static com.openframe.data.service.rmm.MdmRequestCriteria.stillThisRequest
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class DeviceLockRecorder {
+public class DeviceLockRecorder implements MdmRequestRecorder<DeviceLock> {
 
     private final MachineWriter machineWriter;
 
+    @Override
     public MachineWriteResult recordRequested(String machineId, DeviceLock lock, Instant stillInFlightSince) {
         Criteria lockable = requestable(LOCK_STATE, DeviceLockState.LOCK_PENDING, LOCK_REQUESTED_AT, stillInFlightSince);
         MachineUpdate update = machineUpdate().set(LOCK, lock);
         return machineWriter.update(machineId, lockable, update)
                 .orElseThrow(() -> new ConflictException("The device has changed or its lock was requested less than a minute ago"));
+    }
+
+    @Override
+    public void takeBack(MachineWriteResult started) {
+        Machine requested = started.after();
+        String machineId = requested.getMachineId();
+        String requestId = requested.getLock().getRequestId();
+        DeviceLock previousLock = started.before().getLock();
+        takeBack(machineId, requestId, previousLock);
     }
 
     public void takeBack(String machineId, String requestId, DeviceLock previousLock) {

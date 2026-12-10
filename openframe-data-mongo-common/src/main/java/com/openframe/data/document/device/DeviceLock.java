@@ -11,7 +11,7 @@ import java.time.Instant;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class DeviceLock {
+public class DeviceLock implements MdmRequest {
     private String requestId;
     private DeviceLockState state;
     private String message;

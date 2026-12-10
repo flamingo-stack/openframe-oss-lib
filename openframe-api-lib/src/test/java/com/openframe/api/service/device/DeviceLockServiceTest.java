@@ -15,6 +15,7 @@ import com.openframe.data.service.rmm.DeviceLockRecorder;
 import com.openframe.sdk.fleetmdm.FleetMdmClient;
 import com.openframe.sdk.fleetmdm.exception.FleetMdmApiException;
 import com.openframe.sdk.fleetmdm.exception.FleetMdmException;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -22,7 +23,6 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.InOrder;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -63,10 +63,17 @@ class DeviceLockServiceTest {
     @Captor private ArgumentCaptor<DeviceLock> written;
     @Captor private ArgumentCaptor<Instant> inFlightSince;
 
-    @InjectMocks
+    @Captor private ArgumentCaptor<MachineWriteResult> takenBack;
+
     private DeviceLockService service;
 
     private Machine stored;
+
+    @BeforeEach
+    void setUp() {
+        FleetDeviceRequests fleetDeviceRequests = new FleetDeviceRequests(deviceService, fleetHostIdResolver, fleetMdmClientProvider);
+        service = new DeviceLockService(fleetDeviceRequests, deviceLockRecorder);
+    }
 
     @Test
     void lockWindowsDevice_managedWindowsDevice_recordsThePendingLockThenAsksFleet() {
@@ -181,7 +188,10 @@ class DeviceLockServiceTest {
         // execution / verifications
         assertThatThrownBy(() -> service.lockWindowsDevice(MACHINE_ID, USER_ID)).isSameAs(refusal);
         verify(deviceLockRecorder).recordRequested(eq(MACHINE_ID), written.capture(), any(Instant.class));
-        verify(deviceLockRecorder).takeBack(MACHINE_ID, written.getValue().getRequestId(), previous);
+        verify(deviceLockRecorder).takeBack(takenBack.capture());
+        MachineWriteResult refused = takenBack.getValue();
+        assertThat(refused.after().getLock()).isEqualTo(written.getValue());
+        assertThat(refused.before().getLock()).isEqualTo(previous);
     }
 
     @Test
@@ -192,7 +202,7 @@ class DeviceLockServiceTest {
         FleetMdmApiException refusal = new FleetMdmApiException("lock refused", 422, "{}", "Lock needs BitLocker.");
         doThrow(refusal).when(fleet).lockHost(HOST_ID, MESSAGE);
         DataAccessResourceFailureException mongoDown = new DataAccessResourceFailureException("mongo down");
-        doThrow(mongoDown).when(deviceLockRecorder).takeBack(eq(MACHINE_ID), anyString(), isNull());
+        doThrow(mongoDown).when(deviceLockRecorder).takeBack(any(MachineWriteResult.class));
 
         // execution / verifications
         assertThatThrownBy(() -> service.lockWindowsDevice(MACHINE_ID, USER_ID))
@@ -210,7 +220,7 @@ class DeviceLockServiceTest {
 
         // execution / verifications
         assertThatThrownBy(() -> service.lockWindowsDevice(MACHINE_ID, USER_ID)).isSameAs(timeout);
-        verify(deviceLockRecorder, never()).takeBack(anyString(), anyString(), any());
+        verify(deviceLockRecorder, never()).takeBack(any());
     }
 
     @Test
@@ -223,7 +233,7 @@ class DeviceLockServiceTest {
 
         // execution / verifications
         assertThatThrownBy(() -> service.lockWindowsDevice(MACHINE_ID, USER_ID)).isSameAs(serverError);
-        verify(deviceLockRecorder, never()).takeBack(anyString(), anyString(), any());
+        verify(deviceLockRecorder, never()).takeBack(any());
     }
 
     private void givenDeviceOnHost(Machine machine) {

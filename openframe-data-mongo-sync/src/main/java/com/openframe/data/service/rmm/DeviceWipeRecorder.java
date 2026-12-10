@@ -3,6 +3,7 @@ package com.openframe.data.service.rmm;
 import com.openframe.core.exception.ConflictException;
 import com.openframe.data.document.device.DeviceWipe;
 import com.openframe.data.document.device.DeviceWipeState;
+import com.openframe.data.document.device.Machine;
 import com.openframe.data.service.machine.MachineUpdate;
 import com.openframe.data.service.machine.MachineWriteResult;
 import com.openframe.data.service.machine.MachineWriter;
@@ -28,16 +29,26 @@ import static com.openframe.data.service.rmm.MdmRequestCriteria.stillThisRequest
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class DeviceWipeRecorder {
+public class DeviceWipeRecorder implements MdmRequestRecorder<DeviceWipe> {
 
     private final MachineWriter machineWriter;
     private final DeletedMachineCleanup machineCleanup;
 
+    @Override
     public MachineWriteResult recordRequested(String machineId, DeviceWipe wipe, Instant stillInFlightSince) {
         Criteria wipeable = requestable(WIPE_STATE, DeviceWipeState.WIPE_PENDING, WIPE_REQUESTED_AT, stillInFlightSince);
         MachineUpdate update = machineUpdate().set(WIPE, wipe);
         return machineWriter.update(machineId, wipeable, update)
                 .orElseThrow(() -> new ConflictException("The device has changed or its wipe was requested less than a minute ago"));
+    }
+
+    @Override
+    public void takeBack(MachineWriteResult started) {
+        Machine requested = started.after();
+        String machineId = requested.getMachineId();
+        String requestId = requested.getWipe().getRequestId();
+        DeviceWipe previousWipe = started.before().getWipe();
+        takeBack(machineId, requestId, previousWipe);
     }
 
     public void takeBack(String machineId, String requestId, DeviceWipe previousWipe) {
