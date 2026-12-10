@@ -318,6 +318,69 @@ class DeviceLockRecorderIT extends BaseMongoIntegrationTest {
     }
 
     @Test
+    void recordLockFailed_pendingLock_marksItFailed() {
+        // setup
+        recorder.recordRequested(MACHINE_ID, lock("lock-1", DeviceLockState.LOCK_PENDING), MINUTE_BEFORE);
+        recorder.recordRequested(OTHER_MACHINE_ID, lock("lock-2", DeviceLockState.LOCK_PENDING), MINUTE_BEFORE);
+
+        // execution
+        boolean failed = recorder.recordLockFailed(TENANT_ID, MACHINE_ID, REQUESTED_AT.plusSeconds(40));
+
+        // verifications
+        assertThat(failed).isTrue();
+        DeviceLock stored = stored(MACHINE_ID).getLock();
+        assertThat(stored.getState()).isEqualTo(DeviceLockState.LOCK_FAILED);
+        assertThat(stored.getRequestId()).isEqualTo("lock-1");
+        assertThat(stored.getLockedAt()).isNull();
+        assertThat(stored(OTHER_MACHINE_ID).getLock().getState()).isEqualTo(DeviceLockState.LOCK_PENDING);
+    }
+
+    @Test
+    void recordLocked_afterAFailure_locksTheDevice() {
+        // setup
+        recorder.recordRequested(MACHINE_ID, lock("lock-1", DeviceLockState.LOCK_PENDING), MINUTE_BEFORE);
+        recorder.recordLockFailed(TENANT_ID, MACHINE_ID, REQUESTED_AT.plusSeconds(20));
+        Instant lockedAt = REQUESTED_AT.plusSeconds(40);
+
+        // execution
+        boolean locked = recorder.recordLocked(TENANT_ID, MACHINE_ID, lockedAt);
+
+        // verifications
+        assertThat(locked).isTrue();
+        DeviceLock stored = stored(MACHINE_ID).getLock();
+        assertThat(stored.getState()).isEqualTo(DeviceLockState.LOCKED);
+        assertThat(stored.getLockedAt()).isEqualTo(lockedAt);
+    }
+
+    @Test
+    void recordRequested_afterAFailedLock_storesTheNewLock() {
+        // setup
+        recorder.recordRequested(MACHINE_ID, lock("lock-1", DeviceLockState.LOCK_PENDING), MINUTE_BEFORE);
+        recorder.recordLockFailed(TENANT_ID, MACHINE_ID, REQUESTED_AT.plusSeconds(20));
+        DeviceLock retry = lock("lock-2", DeviceLockState.LOCK_PENDING);
+
+        // execution
+        recorder.recordRequested(MACHINE_ID, retry, MINUTE_BEFORE);
+
+        // verifications
+        assertThat(stored(MACHINE_ID).getLock()).isEqualTo(retry);
+    }
+
+    @Test
+    void recordUnlocked_failedLock_removesIt() {
+        // setup
+        recorder.recordRequested(MACHINE_ID, lock("lock-1", DeviceLockState.LOCK_PENDING), MINUTE_BEFORE);
+        recorder.recordLockFailed(TENANT_ID, MACHINE_ID, REQUESTED_AT.plusSeconds(20));
+
+        // execution
+        boolean cleared = recorder.recordUnlocked(TENANT_ID, MACHINE_ID, REQUESTED_AT.plusSeconds(600));
+
+        // verifications
+        assertThat(cleared).isTrue();
+        assertThat(stored(MACHINE_ID).getLock()).isNull();
+    }
+
+    @Test
     void recordUnlocked_stillPendingLock_removesIt() {
         // setup
         recorder.recordRequested(MACHINE_ID, lock("lock-1", DeviceLockState.LOCK_PENDING), MINUTE_BEFORE);

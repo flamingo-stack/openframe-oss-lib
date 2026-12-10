@@ -2,5 +2,6 @@ package com.openframe.data.document.device;
 
 public enum DeviceLockState {
     LOCK_PENDING,
-    LOCKED
+    LOCKED,
+    LOCK_FAILED
 }

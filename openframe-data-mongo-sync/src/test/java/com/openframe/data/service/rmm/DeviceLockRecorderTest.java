@@ -51,7 +51,7 @@ class DeviceLockRecorderTest {
     }
 
     @Test
-    void recordLockFailed_pendingLock_clearsIt() {
+    void recordLockFailed_pendingLock_marksItFailed() {
         // setup
         givenWritten();
 
