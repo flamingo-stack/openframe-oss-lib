@@ -59,16 +59,23 @@ const SOURCES_ROW_CLASS = 'mt-auto pt-[var(--spacing-system-xsf)]';
 /** A large card's key points: the story's first highlights, one line each, between the fix and the sources. */
 const LARGE_HIGHLIGHTS = 4;
 /** A large card's labelled lines (who it is for, the fix): two lines each. */
-const FOR_YOU_CLASS = 'line-clamp-2 text-ods-text-secondary text-h4';
+const FOR_YOU_CLASS = 'line-clamp-2 min-h-[2lh] text-ods-text-secondary text-h4';
 const HIGHLIGHTS_CLASS =
   'flex list-disc flex-col gap-[var(--spacing-system-xsf)] border-t border-ods-border pl-[var(--spacing-system-l)] pt-[var(--spacing-system-mf)] marker:text-ods-accent';
-const HIGHLIGHT_CLASS = 'line-clamp-2 text-ods-text-secondary text-h4';
-/** The title: the section heading's size, across the card, always whole (a headline is never cut). */
-const TITLE_CLASS = 'text-pretty text-ods-text-primary text-h2';
-const TITLE_LINES = { phone: 4, md: 2, lg: 2 } as const;
-/** The fix, in the body's secondary colour under the title: whole on a phone, two lines from the content's md step. */
-const FIX_CLASS = 'text-ods-text-secondary text-h4 content-md:line-clamp-2';
-const FIX_LINES = { phone: 3, md: 1, lg: 1 } as const;
+const HIGHLIGHT_CLASS = 'line-clamp-2 min-h-[2lh] text-ods-text-secondary text-h4';
+/**
+ * Every text block of a card holds a FIXED number of lines (`line-clamp` + `min-h` in lines), so a card is one height
+ * whatever its story says: a list is one height loading, loaded and under every filter. The title: the section
+ * heading's style, sized so a whole headline fits its lines (a headline is at most 90 characters): a list's card in
+ * three lines of h3, the lead card in four lines of h2. A longer one is clipped, whole in its tooltip.
+ */
+const TITLE: Record<SecurityStoryCardSize, { className: string; type: 'h2' | 'h3'; lines: number }> = {
+  default: { className: 'line-clamp-3 min-h-[3lh] text-pretty text-ods-text-primary text-h3', type: 'h3', lines: 3 },
+  large: { className: 'line-clamp-4 min-h-[4lh] text-pretty text-ods-text-primary text-h2', type: 'h2', lines: 4 },
+};
+/** The story's line, in the body's secondary colour under the title: two lines. */
+const FIX_CLASS = 'line-clamp-2 min-h-[2lh] text-ods-text-secondary text-h4';
+const FIX_LINES = { phone: 2, md: 2, lg: 2 } as const;
 /**
  * A card inside another frame (the recap email's): at every width it draws no frame of its own (never a card in a
  * card), so its text takes the outer frame's whole width; the list parts nested cards with hairlines.
@@ -144,26 +151,37 @@ function LoadedSecurityStoryCard({
       {cover && <SecurityStoryCover story={story} variant={cover} priority={coverPriority} className="shrink-0" />}
       <article className={cn(BODY_CLASS, SIZE_BODY_CLASS[size], nested && NESTED_BODY_CLASS)}>
         <SecurityStoryMetaRow story={story} compact />
-        <h3 className={TITLE_CLASS}>{story.title}</h3>
+        <h3 className={TITLE[size].className} title={story.title}>
+          {story.title}
+        </h3>
         {/* What it means: the story's own line (a fix line nearly always opens "Ask your IT provider"); the fix where none. */}
-        {(story.subtitle ?? story.fixLine) && <p className={FIX_CLASS}>{story.subtitle ?? story.fixLine}</p>}
-        {size === 'large' && story.forYou && (
+        <p className={FIX_CLASS}>{story.subtitle ?? story.fixLine}</p>
+        {/* A large card's lines are always drawn, empty when the story has no such line, so its height never changes. */}
+        {size === 'large' && (
           <p className={FOR_YOU_CLASS}>
-            <span className="text-ods-text-primary">For you if </span>
-            {story.forYou}
+            {story.forYou && (
+              <>
+                <span className="text-ods-text-primary">For you if </span>
+                {story.forYou}
+              </>
+            )}
           </p>
         )}
-        {size === 'large' && story.subtitle && story.fixLine && (
+        {size === 'large' && (
           <p className={FOR_YOU_CLASS}>
-            <span className="text-ods-text-primary">The fix: </span>
-            {story.fixLine}
+            {story.subtitle && story.fixLine && (
+              <>
+                <span className="text-ods-text-primary">The fix: </span>
+                {story.fixLine}
+              </>
+            )}
           </p>
         )}
-        {size === 'large' && story.highlights.length > 0 && (
+        {size === 'large' && (
           <ul className={HIGHLIGHTS_CLASS}>
-            {story.highlights.slice(0, LARGE_HIGHLIGHTS).map((h, i) => (
-              <li key={i} className={HIGHLIGHT_CLASS}>
-                {h.text}
+            {Array.from({ length: LARGE_HIGHLIGHTS }, (_, i) => story.highlights[i]).map((h, i) => (
+              <li key={i} className={cn(HIGHLIGHT_CLASS, !h && 'invisible')} aria-hidden={h ? undefined : true}>
+                {h?.text}
               </li>
             ))}
           </ul>
@@ -226,7 +244,7 @@ function SecurityStoryCardSkeleton({
       {cover && <SecurityStoryCover loading variant={cover} className="shrink-0" />}
       <div className={cn(BODY_CLASS, SIZE_BODY_CLASS[size], nested && NESTED_BODY_CLASS)}>
         <SecurityStoryMetaRow story={LOADING_META} loading compact />
-        <TextLinesByBreakpointSkeleton type="h2" lines={TITLE_LINES} />
+        <TextLineSkeleton type={TITLE[size].type} lines={TITLE[size].lines} className="w-full" />
         <TextLinesByBreakpointSkeleton type="h4" lines={FIX_LINES} />
         {size === 'large' && (
           <>
