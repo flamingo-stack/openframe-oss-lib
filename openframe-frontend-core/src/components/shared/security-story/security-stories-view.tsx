@@ -29,7 +29,7 @@ import { LoadError } from '../../ui/error-state';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { UnifiedPagination } from '../../unified-pagination';
 import { SecurityStoryGrid } from './security-story-card';
-import { SecurityStoryUrgencyCards } from './security-story-display';
+import { SecurityStoryUrgencyCards } from './security-story-urgency-cards';
 
 /** The filter shows once a reader has two stories to choose between. */
 const FILTER_MIN_STORIES = 2;
@@ -99,7 +99,12 @@ export function SecurityStoriesView({
       if (value === ALL) params.delete(URGENCY_PARAM_KEY);
       else params.set(URGENCY_PARAM_KEY, value);
     });
-  const goToPage = (page: number) => writeParams(params => params.set(PAGE_PARAM_KEY, String(page)));
+  // Page 1 is the list's own address (no `page`), as the pager's links spell it.
+  const goToPage = (page: number) =>
+    writeParams(params => {
+      if (page <= 1) params.delete(PAGE_PARAM_KEY);
+      else params.set(PAGE_PARAM_KEY, String(page));
+    });
   const resetFilters = () => chooseUrgency(ALL);
 
   return (
@@ -152,6 +157,8 @@ export function SecurityStoriesView({
             currentPage={currentPage}
             totalPages={stories.length > 0 ? totalPages : 0}
             onPageChange={goToPage}
+            // The view is the ONE writer of `?page=` (`goToPage`, through the router); the pager writes no URL itself.
+            syncUrl={false}
             reserveSpace
             className="flex w-full justify-center"
           />

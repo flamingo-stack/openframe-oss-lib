@@ -14,7 +14,6 @@
 
 import Link from '../../../embed-shims/next-link';
 import {
-  FOCUS_RING_CLASS,
   SECURITY_STORY_BASE_PATH,
   SECURITY_STORY_DOCUMENT_TYPE,
   SECURITY_STORY_FIX_LABEL,
@@ -27,9 +26,11 @@ import {
 } from '../../chat/entity-cards/content-card-frame';
 import { useContentCardLink } from '../../chat/entity-cards/use-content-card-link';
 import { TextLineSkeleton } from '../../loading/unified-skeleton';
+import { NAV_FOCUS_CLASS } from '../../navigation/site-nav-link';
 import { AvatarStack } from '../../ui/avatar-stack';
 import { useLoadingScope } from '../../ui/loading-scope';
-import { SecurityStoryCover, SecurityStoryMetaRow } from './security-story-display';
+import { SecurityStoryCover } from './security-story-cover';
+import { SecurityStoryMetaRow } from './security-story-meta-row';
 
 /** The meta row's loading form reads no field; it is handed an empty story. */
 const LOADING_META = {
@@ -162,7 +163,7 @@ function LoadedSecurityStoryCard({
 }) {
   const link = useContentCardLink({ type: SECURITY_STORY_DOCUMENT_TYPE, slug: story.slug, basePath, url: story.url });
   return (
-    <Link {...link} className={cn(CONTENT_CARD_FRAME_CLASS, 'flex flex-col', FOCUS_RING_CLASS, className)}>
+    <Link {...link} className={cn(CONTENT_CARD_FRAME_CLASS, 'flex flex-col', NAV_FOCUS_CLASS, className)}>
       {cover && <SecurityStoryCover story={story} variant={cover} priority={coverPriority} className="shrink-0" />}
       <article className={cn(BODY_CLASS, SIZE_BODY_CLASS[size], nested && NESTED_BODY_CLASS)}>
         <SecurityStoryMetaRow story={story} compact />

@@ -4,7 +4,8 @@
  * `<SecurityStoriesListPage>`: the full Latest page of security stories, the page chrome (`PageShell` + `PageLayout`
  * for the back row) around the page's heading (`SectionHeading`, whose intro wraps on every width) and the
  * self-contained `<SecurityStoriesView>`. Hosts configure the api route, the detail `basePath` and an optional SSR
- * first page; story → detail navigation flows through `runtime.composeContentUrl`.
+ * first page; story → detail navigation flows through `runtime.composeContentUrl`. A host with its own page chrome
+ * composes `<SecurityStoriesView>` directly.
  */
 
 import type { ReactNode } from 'react';
@@ -32,8 +33,6 @@ export interface SecurityStoriesListPageProps {
   subtitle?: string;
   /** Optional slot rendered below the list, inside the page chrome. */
   belowContent?: ReactNode;
-  /** Render the standalone `<PageShell>`. Default true. */
-  shell?: boolean;
 }
 
 export function SecurityStoriesListPage({
@@ -44,23 +43,23 @@ export function SecurityStoriesListPage({
   title = SECURITY_STORIES_LIST_TITLE,
   subtitle = SECURITY_STORIES_LIST_SUBTITLE,
   belowContent,
-  shell = true,
 }: SecurityStoriesListPageProps) {
   const router = useRouter();
-  const page = (
-    <PageLayout
-      backButton={
-        backButton
-          ? { label: backButton.label ?? 'Back', onClick: () => router.push(backButton.href ?? '/') }
-          : undefined
-      }
-    >
-      <div className="flex flex-col gap-[var(--spacing-system-l)]">
-        <SectionHeading level="page" title={title} intro={subtitle} />
-        <SecurityStoriesView endpoint={storiesEndpoint} basePath={basePath} initialData={initialData} />
-        {belowContent}
-      </div>
-    </PageLayout>
+  return (
+    <PageShell>
+      <PageLayout
+        backButton={
+          backButton
+            ? { label: backButton.label ?? 'Back', onClick: () => router.push(backButton.href ?? '/') }
+            : undefined
+        }
+      >
+        <div className="flex flex-col gap-[var(--spacing-system-l)]">
+          <SectionHeading level="page" title={title} intro={subtitle} />
+          <SecurityStoriesView endpoint={storiesEndpoint} basePath={basePath} initialData={initialData} />
+          {belowContent}
+        </div>
+      </PageLayout>
+    </PageShell>
   );
-  return shell ? <PageShell>{page}</PageShell> : <div className="page-shell-content">{page}</div>;
 }

@@ -9,7 +9,8 @@
 import type { SecurityStoryEvidence } from '../../../types/security-story';
 import { CardsStrip } from '../../features/cards-strip';
 import { useLoadingScope } from '../../ui/loading-scope';
-import { SecurityStoryEvidenceCard, type SecurityStoryEvidenceStory } from './security-story-evidence-card';
+import { SecurityStoryEvidenceCard } from './security-story-evidence-card';
+import type { SecurityStoryEvidenceStory } from './security-story-evidence-story-link';
 
 /** One source in the strip; `story` names the story it is behind when the strip spans several. */
 export interface SecurityStoryEvidenceStripItem {

@@ -20,126 +20,25 @@
  * While the story is read the page draws itself in a loading scope: every part is its own skeleton.
  */
 
-import { type ReactNode, type RefObject, Fragment, useRef } from 'react';
-import Link from '../../../embed-shims/next-link';
-import { useContentMdUp } from '../../../hooks/ui/use-content-breakpoint';
+import type { ReactNode } from 'react';
+
 import { useSelfFetch } from '../../../hooks/use-self-fetch';
-import { PHONE_FULL_WIDTH_CLASS } from '../../../styles/component-sizes';
-import {
-  EMAIL_STEPS_LABEL,
-  QUIET_LINK_CLASS,
-  SECURITY_STORY_KIND_LABELS,
-  securityStoryMingoCommand,
-  type SecurityStory,
-  SECURITY_STORY_AFFECTS_LABELS,
-  SECURITY_STORY_FIX_LABEL,
-  SECURITY_STORY_SECTION_TITLES,
-} from '../../../types/security-story';
-import { cn } from '../../../utils/cn';
-import { CONTENT_CARD_FRAME_CLASS, ContentCardFrame } from '../../chat/entity-cards/content-card-frame';
+import type { SecurityStory } from '../../../types/security-story';
 import { EmptyState } from '../../empty-state';
 import { ArticleDetailLayout } from '../../layout/article-detail-layout';
 import { LoadingFallback } from '../../loading/loading-fallback';
-import {
-  InteractiveSkeleton,
-  TextLineSkeleton,
-  TextLinesByBreakpointSkeleton,
-  UnifiedSkeleton,
-} from '../../loading/unified-skeleton';
-import { Alert, AlertDescription, AlertTitle } from '../../ui/alert';
-import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbSeparator } from '../../ui/breadcrumb';
-import { Button } from '../../ui/button';
-import { DownloadButton } from '../../ui/download-button';
 import { useLoadingScope } from '../../ui/loading-scope';
-import { StickyActionBar, useBetweenAnchors } from '../../ui/sticky-action-bar';
-import { FixWithMingoButton, FixWithMingoNote } from './fix-with-mingo-button';
+import { SecurityStoryBody } from './security-story-body';
+import { EMPTY_SECURITY_STORY } from './security-story-empty';
 import {
-  SECURITY_STORY_SECONDARY_CLASS,
-  SecurityStoryCover,
-  SecurityStoryMetaRow,
-  storyDate,
-} from './security-story-display';
-import { SecurityStoryEvidenceStrip } from './security-story-evidence-strip';
-import { stepsMailto } from './security-story-links';
-import { SecurityStoryMingoRun } from './security-story-mingo-run';
-import {
-  StoryHelps,
-  StoryHistory,
-  StoryImpact,
-  StoryItDetails,
-  StoryPart,
-  StoryParagraph,
-  StorySoftware,
-  StorySteps,
-} from './security-story-sections';
+  securityStoryBackHref,
+  type SecurityStoryBackButton,
+  type SecurityStoryHostFacts,
+} from './security-story-host-facts';
 
 const DEFAULT_ENDPOINT = '/api/stories';
-/** A story title's typical lines at `text-h1`. */
-const TITLE_LINES = { phone: 4, md: 3, lg: 2 } as const;
-/** The highlights the page's loading state draws: every story carries three. */
-const STORY_HIGHLIGHTS_SKELETON_COUNT = 3;
-/** Where a highlight's `[n]` refs lead: the story's sources strip. */
-const STORY_SOURCES_ID = 'story-sources';
 
-/** Who it affects, beside who it does not: two cells from the content's md step. */
-const AFFECTS_GRID_CLASS = 'grid grid-cols-1 gap-[var(--spacing-system-sf)] content-md:grid-cols-2';
-const AFFECTS_CELL_CLASS = cn(
-  CONTENT_CARD_FRAME_CLASS,
-  'flex flex-col gap-[var(--spacing-system-xsf)] p-[var(--spacing-system-mf)]',
-);
-
-/**
- * The story the page draws while it is read: every field empty, so each part draws its own skeleton.
- */
-const EMPTY_STORY: SecurityStory = {
-  id: '',
-  slug: '',
-  url: '',
-  title: '',
-  subtitle: null,
-  urgency: 'watch',
-  trend: null,
-  kind: 'weakness',
-  fixLine: null,
-  highlights: [],
-  forYou: null,
-  firstReportedAt: null,
-  publishedAt: null,
-  checkedAt: null,
-  softwareNames: [],
-  softwareLogo: null,
-  icon: null,
-  coverUrl: null,
-  cveIds: [],
-  voices: [],
-  sources: [],
-  postCount: 0,
-  linkCount: 0,
-  noLongerUpdated: false,
-  withdrawn: false,
-  whoAffected: null,
-  notAffected: null,
-  whatHappened: null,
-  whyHere: null,
-  questions: [],
-  verdicts: [],
-  steps: [],
-  messages: [],
-  impact: { money: null, time: null, data: null, law: null, note: null, revenueBands: [] },
-  script: null,
-  software: [],
-  helps: [],
-  evidence: [],
-  officialEvidence: null,
-  stats: { voices: 0, outlets: 0 },
-  itDetails: [],
-  changes: [],
-  correctionNote: null,
-  correctedAt: null,
-  checkedBy: null,
-};
-
-export interface SecurityStoryDetailPageProps {
+export interface SecurityStoryDetailPageProps extends SecurityStoryHostFacts {
   /** The story to fetch. Not needed when `initialData` is supplied. */
   slug?: string;
   /** The server's story (SSR, the desk's preview): skips the client fetch. */
@@ -147,27 +46,9 @@ export interface SecurityStoryDetailPageProps {
   /** Base GET endpoint for one story; the slug is appended. Default `/api/stories`. */
   endpoint?: string;
   /** The breadcrumb's way back to the list. Default `{ label: 'Latest', href: '/stories' }`; `false` hides the link. */
-  backButton?: { label?: string; href?: string } | false;
+  backButton?: SecurityStoryBackButton;
   /** Render the standalone `<ArticleDetailLayout>`. Default true. */
   shell?: boolean;
-  /** Where "try OpenFrame free" goes; the story's campaign tags are added. */
-  downloadUrl: string;
-  /** The host's source tag (the site the reader came from), on every Fix and try-free link. */
-  sourceTag: string;
-  /** The margin report's page; left out when the host has none. */
-  marginReportHref?: string;
-  /** The host's price line for the Fix button ("Free for 30 days, then …"); the lib types no number. */
-  priceLine?: string | null;
-  /** The host's disclosure under the Fix button (who makes the site, and what it sells). */
-  disclosure?: string;
-  /** Where else the Mingo prompt runs, the host's words ("and in your AI tool through our MCP server"). */
-  mcpLine?: string;
-  /** The host's MCP server address: the Mingo window then shows the MCP call that reads the playbook. */
-  mcpUrl?: string;
-  /** The host's page on adding its MCP server to an AI tool, linked under the MCP view. */
-  mcpSetupHref?: string;
-  /** The story as a PDF (the host's file route), offered as a quiet download beside the story's first line. */
-  pdfUrl?: string;
   /** Host slot below the page (related content, FAQ rail). */
   relatedContent?: ReactNode;
 }
@@ -207,373 +88,18 @@ export function SecurityStoryDetailPage({
         title="Story not found"
         description="This story does not exist, or it is not published yet."
         ctaText="All stories"
-        ctaHref={(backButton ? backButton.href : undefined) ?? '/stories'}
+        ctaHref={securityStoryBackHref(backButton)}
         ctaVariant="secondary"
       />,
     );
   }
-  const view = story ?? EMPTY_STORY;
   const page = (
-    <StoryBody
-      story={view}
+    <SecurityStoryBody
+      story={story ?? EMPTY_SECURITY_STORY}
       backButton={backButton}
       host={{ downloadUrl, sourceTag, marginReportHref, priceLine, disclosure, mcpLine, mcpUrl, mcpSetupHref, pdfUrl }}
       relatedContent={relatedContent}
     />
   );
   return renderShell(loading ? <LoadingFallback label="Loading the story">{page}</LoadingFallback> : page);
-}
-
-type HostFacts = Pick<
-  SecurityStoryDetailPageProps,
-  | 'downloadUrl'
-  | 'sourceTag'
-  | 'marginReportHref'
-  | 'priceLine'
-  | 'disclosure'
-  | 'mcpLine'
-  | 'mcpUrl'
-  | 'mcpSetupHref'
-  | 'pdfUrl'
->;
-
-function StoryBody({
-  story,
-  backButton,
-  host,
-  relatedContent,
-}: {
-  story: SecurityStory;
-  backButton: SecurityStoryDetailPageProps['backButton'];
-  host: HostFacts;
-  relatedContent?: ReactNode;
-}) {
-  const loading = useLoadingScope();
-  const checked = storyDate(story.checkedAt);
-  // The phone's bottom bar: between the meta row and the fix card.
-  const metaRef = useRef<HTMLDivElement>(null);
-  const railRef = useRef<HTMLDivElement>(null);
-  const barVisible = usePhoneBarVisible({ metaRef, railRef });
-  const backHref = (backButton ? backButton.href : undefined) ?? '/stories';
-  const backLabel = (backButton ? backButton.label : undefined) ?? 'Latest';
-  const sources = story.evidence.map(item => ({ item }));
-
-  return (
-    <article className={'flex w-full flex-col gap-[var(--spacing-system-xl)]'}>
-      <Breadcrumb>
-        <BreadcrumbList>
-          {backButton !== false && (
-            <>
-              <BreadcrumbItem>
-                <BreadcrumbLink asChild>
-                  <Link href={backHref}>{backLabel}</Link>
-                </BreadcrumbLink>
-              </BreadcrumbItem>
-              <BreadcrumbSeparator />
-            </>
-          )}
-          <BreadcrumbItem>
-            {loading ? <UnifiedSkeleton as="span" className="inline-block h-5 w-32" /> : <StorySubject story={story} />}
-          </BreadcrumbItem>
-        </BreadcrumbList>
-      </Breadcrumb>
-
-      <header className="flex min-w-0 flex-col gap-[var(--spacing-system-mf)]">
-        {story.withdrawn && (
-          <Alert variant="error" role="note" data-loading-optional>
-            <AlertTitle className="text-h4">Withdrawn.</AlertTitle>
-            <AlertDescription className="text-h4">
-              This story was wrong and has been withdrawn.{story.correctionNote ? ` ${story.correctionNote}` : ''}
-            </AlertDescription>
-          </Alert>
-        )}
-        {story.noLongerUpdated && !story.withdrawn && (
-          <Alert variant="warning" role="note" data-loading-optional>
-            <AlertTitle className="text-h4">No longer updated.</AlertTitle>
-            <AlertDescription className="text-h4">
-              What it says was right when it was last checked{checked ? ` on ${checked}` : ''}.
-            </AlertDescription>
-          </Alert>
-        )}
-        {/* The urgency, the dates and the sources lead, as on every card: the most decision-relevant fact first. */}
-        <div ref={metaRef} className="flex flex-wrap items-center justify-between gap-[var(--spacing-system-sf)]">
-          <SecurityStoryMetaRow story={story} loading={loading} />
-          {/* A utility, so a quiet link in the story's own first line (the hub's PDF rule), never a header action. */}
-          {host.pdfUrl && !loading && <DownloadButton href={host.pdfUrl} label="Download PDF" />}
-        </div>
-        {/* The title and the lead share one measure: the article's column. */}
-        {loading ? (
-          <TextLinesByBreakpointSkeleton type="h1" lines={TITLE_LINES} />
-        ) : (
-          <h1 className="text-ods-text-primary text-h1">{story.title}</h1>
-        )}
-        {loading ? (
-          <TextLineSkeleton type="h4" lines={2} className="w-full" />
-        ) : (
-          story.subtitle && <p className="text-ods-text-secondary text-h4">{story.subtitle}</p>
-        )}
-        <SecurityStoryCover story={loading ? null : story} loading={loading} />
-      </header>
-
-      {/* Who it touches, said plainly and always shown (no self-check: readers scan, and steps are never folded). */}
-      <StoryPart title={SECURITY_STORY_SECTION_TITLES.affects}>
-        <StoryAffects story={story} />
-      </StoryPart>
-
-      <StoryPart title={SECURITY_STORY_SECTION_TITLES.happened}>
-        <div className="flex flex-col gap-[var(--spacing-system-mf)]">
-          <StoryHighlights story={story} />
-          {(loading || story.highlights.length === 0) && <StoryParagraph text={story.whatHappened} lines={4} />}
-        </div>
-      </StoryPart>
-
-      <StoryPart title={SECURITY_STORY_SECTION_TITLES.cost}>
-        <StoryImpact impact={story.impact} />
-      </StoryPart>
-
-      <StoryPart id="story-steps" title={SECURITY_STORY_SECTION_TITLES.steps}>
-        <StorySteps steps={story.steps} />
-      </StoryPart>
-
-      {/* Mingo running the same fix, step by step: the shared scripted run, playing while it is on screen. */}
-      {(loading || story.script) && (
-        <StoryPart title="Or let Mingo do it">
-          <SecurityStoryMingoRun
-            slug={story.slug}
-            script={story.script}
-            mcp={host.mcpUrl ? { storyId: story.id, url: host.mcpUrl, setupHref: host.mcpSetupHref } : undefined}
-            loading={loading}
-          />
-          {story.script && (
-            <p className={SECURITY_STORY_SECONDARY_CLASS}>
-              Nothing changes until you approve the steps that wait for your OK. The same prompt runs as{' '}
-              {securityStoryMingoCommand(story.slug)} in Mingo{host.mcpLine ? `, ${host.mcpLine}` : ''}.
-            </p>
-          )}
-        </StoryPart>
-      )}
-
-      {/* The fix and its actions follow the steps they act on, in the article's one column. */}
-      <div ref={railRef}>
-        <ActionRail story={story} host={host} />
-      </div>
-
-      {/* The posts and reports it rests on: THE sources strip (a home's too). A highlight's [n] scrolls here. */}
-      {(loading || sources.length > 0) && (
-        <StoryPart title="What people are saying">
-          <SecurityStoryEvidenceStrip id={STORY_SOURCES_ID} items={sources} loading={loading} />
-        </StoryPart>
-      )}
-
-      {!loading && (story.software.length > 0 || story.helps.length > 0) && (
-        <StoryPart title="Software in this story">
-          <div className="flex flex-col gap-[var(--spacing-system-l)]" data-loading-optional>
-            {story.software.length > 0 && (
-              <StorySoftware software={story.software} marginReportHref={host.marginReportHref} />
-            )}
-            {story.helps.length > 0 && <StoryHelps helps={story.helps} />}
-          </div>
-        </StoryPart>
-      )}
-
-      {!loading && (story.itDetails.length > 0 || story.cveIds.length > 0) && (
-        <StoryPart title={SECURITY_STORY_SECTION_TITLES.itDetails}>
-          <div data-loading-optional>
-            <StoryItDetails story={story} />
-          </div>
-        </StoryPart>
-      )}
-
-      {!loading && (!!story.checkedBy || story.changes.length > 0) && (
-        <StoryPart title="How this story was made">
-          <div data-loading-optional>
-            <StoryHistory story={story} />
-          </div>
-        </StoryPart>
-      )}
-
-      {!loading && <PhoneActionBar story={story} visible={barVisible} />}
-
-      {/* Keyed for the same reason as the release page's slot (a server-built slot crossing the RSC boundary). */}
-      <Fragment key="related-content">{relatedContent}</Fragment>
-    </article>
-  );
-}
-
-/**
- * What the story is about, as the breadcrumb names it: the software it is about (linked to its directory page when the
- * directory has one), else the kind of story.
- */
-function StorySubject({ story }: { story: Pick<SecurityStory, 'software' | 'softwareNames' | 'kind'> }) {
-  const software = story.software[0];
-  if (software?.url) {
-    return (
-      <BreadcrumbLink asChild>
-        <Link href={software.url}>{software.name}</Link>
-      </BreadcrumbLink>
-    );
-  }
-  return <>{software?.name ?? story.softwareNames[0] ?? SECURITY_STORY_KIND_LABELS[story.kind]}</>;
-}
-
-/**
- * The fix card after "What to do": the fix in one sentence and its two actions, a pair of equal secondaries (the
- * brand's yellow is the site's one call to action, sign up), then what Mingo is and costs (`FixWithMingoNote`).
- */
-function ActionRail({ story, host }: { story: SecurityStory; host: HostFacts }) {
-  const loading = useLoadingScope();
-  return (
-    <ContentCardFrame
-      as="div"
-      aria-label="What to do now"
-      role="complementary"
-      className="flex flex-col gap-[var(--spacing-system-mf)] p-[var(--spacing-system-lf)]"
-    >
-      {loading ? (
-        <TextLineSkeleton type="h3" lines={2} className="w-full" />
-      ) : (
-        story.fixLine && (
-          <div className="flex flex-col gap-[var(--spacing-system-xxs)]">
-            <span className="text-ods-text-secondary text-h5">{SECURITY_STORY_FIX_LABEL}</span>
-            <p className="text-ods-text-primary text-h3">{story.fixLine}</p>
-          </div>
-        )
-      )}
-      <div className="flex flex-col gap-[var(--spacing-system-xsf)] content-md:flex-row">
-        {loading ? (
-          <>
-            <InteractiveSkeleton.Button className="w-full content-md:w-36" />
-            <InteractiveSkeleton.Button className="w-full content-md:w-36" />
-          </>
-        ) : (
-          <>
-            <EmailStepsButton story={story} />
-            <FixWithMingoButton
-              story={story}
-              priceLine={host.priceLine}
-              downloadUrl={host.downloadUrl}
-              sourceTag={host.sourceTag}
-              className={PHONE_FULL_WIDTH_CLASS}
-            />
-          </>
-        )}
-      </div>
-      <FixWithMingoNote priceLine={host.priceLine} disclosure={host.disclosure} />
-    </ContentCardFrame>
-  );
-}
-
-/** The email of a story's steps: a secondary, equal to the Fix button beside it (most readers hand the steps on). */
-function EmailStepsButton({ story, className }: { story: SecurityStory; className?: string }) {
-  return (
-    <Button variant="outline" href={stepsMailto(story)} className={cn(PHONE_FULL_WIDTH_CLASS, className)}>
-      {EMAIL_STEPS_LABEL}
-    </Button>
-  );
-}
-
-/** The site header's height: the meta row counts as passed once it is under it. */
-const SITE_HEADER_PX = 72;
-
-/**
- * Whether the phone's bottom bar shows: past the meta row and before the fix card (the action is never shown twice,
- * and the bar never covers the article's end).
- */
-function usePhoneBarVisible({
-  metaRef,
-  railRef,
-}: {
-  metaRef: RefObject<HTMLDivElement | null>;
-  railRef: RefObject<HTMLDivElement | null>;
-}): boolean {
-  // Between the meta row and the fix card: once the card is reached the bar is gone for good, so it never covers the
-  // article's end.
-  const beforeRail = useBetweenAnchors({ after: metaRef, before: railRef, topOffset: SITE_HEADER_PX });
-  const contentMdUp = useContentMdUp();
-  return contentMdUp === false && beforeRail;
-}
-
-/** The phone's bottom bar: the steps by email, a secondary like every story action. */
-function PhoneActionBar({ story, visible }: { story: SecurityStory; visible: boolean }) {
-  return (
-    // Hidden, it is also invisible: parked under the fold, it would still be drawn in a full-page capture.
-    <StickyActionBar visible={visible} className={cn('content-md:hidden', !visible && 'invisible')}>
-      <EmailStepsButton story={story} />
-    </StickyActionBar>
-  );
-}
-
-/**
- * Who this affects and who it does not, in plain words and always shown, with how to find out. A self-check was tried
- * and removed (decided 2026-12-09): readers scan, an answer that appears only after a click misses most of them, and
- * the fix steps are never folded behind one.
- */
-function StoryAffects({
-  story,
-}: {
-  story: Pick<SecurityStory, 'whoAffected' | 'notAffected' | 'forYou' | 'questions'>;
-}) {
-  if (useLoadingScope()) {
-    return (
-      <div className={AFFECTS_GRID_CLASS}>
-        {[0, 1].map(i => (
-          <div key={i} className={AFFECTS_CELL_CLASS}>
-            <TextLineSkeleton type="h5" className="w-24" />
-            <TextLineSkeleton type="h4" lines={2} className="w-full" />
-          </div>
-        ))}
-      </div>
-    );
-  }
-  const howToFind = story.questions.find(q => q.howToFind)?.howToFind ?? null;
-  return (
-    <div className="flex flex-col gap-[var(--spacing-system-sf)]">
-      <div className={AFFECTS_GRID_CLASS}>
-        <div className={AFFECTS_CELL_CLASS}>
-          <span className="text-ods-text-secondary text-h5">{SECURITY_STORY_AFFECTS_LABELS.affected}</span>
-          <p className="text-ods-text-primary text-h4">{story.whoAffected ?? story.forYou}</p>
-        </div>
-        <div className={AFFECTS_CELL_CLASS}>
-          <span className="text-ods-text-secondary text-h5">{SECURITY_STORY_AFFECTS_LABELS.notAffected}</span>
-          <p className="text-ods-text-primary text-h4">{story.notAffected || 'The sources do not say.'}</p>
-        </div>
-      </div>
-      {howToFind && <p className={SECURITY_STORY_SECONDARY_CLASS}>How to find out: {howToFind}</p>}
-    </div>
-  );
-}
-
-/** The highlights, each with numbered refs that lead to the sources strip. */
-function StoryHighlights({ story }: { story: Pick<SecurityStory, 'highlights'> }) {
-  if (useLoadingScope()) {
-    return (
-      <ul className="flex flex-col gap-[var(--spacing-system-xxs)] pl-[var(--spacing-system-mf)]">
-        {Array.from({ length: STORY_HIGHLIGHTS_SKELETON_COUNT }, (_, i) => (
-          <li key={i} data-loading-item>
-            <TextLineSkeleton type="h4" className="w-full" />
-          </li>
-        ))}
-      </ul>
-    );
-  }
-  if (story.highlights.length === 0) return null;
-  return (
-    <ul className="flex list-disc flex-col gap-[var(--spacing-system-xxs)] pl-[var(--spacing-system-mf)] text-ods-text-primary text-h4 marker:text-ods-text-muted">
-      {story.highlights.map(h => (
-        <li key={h.text} data-loading-item>
-          {h.text}
-          {h.refs.map(n => (
-            <Link
-              key={n}
-              href={`#${STORY_SOURCES_ID}`}
-              className={cn('ml-[var(--spacing-system-xxs)]', QUIET_LINK_CLASS)}
-              aria-label={`Source ${n}`}
-            >
-              [{n}]
-            </Link>
-          ))}
-        </li>
-      ))}
-    </ul>
-  );
 }

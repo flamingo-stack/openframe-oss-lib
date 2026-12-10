@@ -60,8 +60,6 @@ export const SECURITY_STORY_URGENCY_BADGE: Record<SecurityStoryUrgency, 'error' 
  * the server-safe types module, so a server page reads the class itself (the components barrel is a client module).
  */
 export const INLINE_LINK_CLASS = 'text-ods-text-primary underline underline-offset-4 hover:text-ods-accent';
-/** THE focus ring of a story surface's link that is not a button (a card, a row, a logo link): the accent ring. */
-export const FOCUS_RING_CLASS = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ods-accent';
 /** The same link in a quiet line (a source, a study, a highlight's reference): secondary text, primary on hover. */
 export const QUIET_LINK_CLASS =
   'text-ods-text-secondary underline underline-offset-4 text-h6 hover:text-ods-text-primary';
@@ -76,6 +74,10 @@ export const TRY_OPENFRAME_FREE_LABEL = 'Try OpenFrame free';
  * (`FixWithMingoNote`).
  */
 export const MINGO_LINE = "Mingo is OpenFrame's assistant. It checks first and changes nothing without your OK.";
+/** What OpenFrame and Mingo are, the first words of the Fix dialog (the host's price line follows it). */
+export const FIX_WITH_MINGO_INTRO = "OpenFrame is Flamingo's IT app; Mingo is its assistant.";
+/** The promise that closes the Fix dialog's intro. */
+export const NOTHING_CHANGES_WITHOUT_OK = 'Nothing changes without your OK.';
 export const SECURITY_STORY_URGENCY_URL_VALUES: Record<SecurityStoryUrgency, string> = {
   act_today: 'act-today',
   this_week: 'this-week',

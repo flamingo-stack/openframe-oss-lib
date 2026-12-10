@@ -13,7 +13,9 @@ import { useEffect, useRef, useState } from 'react';
 import { useMdUp } from '../../../hooks/ui/use-media-query';
 import {
   EMAIL_STEPS_LABEL,
+  FIX_WITH_MINGO_INTRO,
   FIX_WITH_MINGO_LABEL,
+  NOTHING_CHANGES_WITHOUT_OK,
   securityStoryFixLink,
   TRY_OPENFRAME_FREE_LABEL,
   type SecurityStory,
@@ -81,8 +83,7 @@ export function FixWithMingoDialog({
       </ModalV2Header>
       <ModalV2Content className="flex flex-col gap-[var(--spacing-system-mf)] pt-[var(--spacing-system-mf)]">
         <p className="text-ods-text-secondary text-h4">
-          OpenFrame is Flamingo&apos;s IT app; Mingo is its assistant. {priceLine ? `${priceLine} ` : ''}Nothing changes
-          without your OK.
+          {[FIX_WITH_MINGO_INTRO, priceLine, NOTHING_CHANGES_WITHOUT_OK].filter(Boolean).join(' ')}
         </p>
         {script && (
           <div className="flex flex-col gap-[var(--spacing-system-xsf)]">

@@ -3,19 +3,15 @@
 /**
  * `<FixWithMingoButton>`: THE Fix button of a story, wherever one is offered (a story page's rail, a home's lead story).
  * It owns its dialog (`FixWithMingoDialog`) and its open state, so a host passes the story and its own facts (the
- * price line, the download page, the source tag) and nothing else. A story with no Mingo prompt offers no button.
- *
- * `<FixWithMingoNote>`: THE line under every Fix button: what Mingo is (`MINGO_LINE`) and the host's price line, the
- * same words wherever the button is.
+ * price line, the download page, the source tag) and nothing else. A story with no Mingo prompt offers no button. The
+ * line under it is `<FixWithMingoNote>`.
  */
 
 import { useState } from 'react';
-import { FIX_WITH_MINGO_LABEL, MINGO_LINE, type SecurityStory } from '../../../types/security-story';
-import { cn } from '../../../utils/cn';
+import { FIX_WITH_MINGO_LABEL, type SecurityStory } from '../../../types/security-story';
 import { AgentAvatar } from '../../agent-mark';
 import { Button } from '../../ui/button';
 import { FixWithMingoDialog } from './fix-with-mingo-dialog';
-import { SECURITY_STORY_SECONDARY_CLASS } from './security-story-display';
 
 export interface FixWithMingoButtonProps {
   story: Pick<SecurityStory, 'slug' | 'title' | 'url' | 'script' | 'steps' | 'messages'>;
@@ -65,25 +61,5 @@ export function FixWithMingoButton({
         sourceTag={sourceTag}
       />
     </>
-  );
-}
-
-/**
- * What Mingo is and what it costs, under a Fix button: static copy, the host's price line, and the host's disclosure
- * (that every step works without it), so the reassurance sits beside the button it qualifies.
- */
-export function FixWithMingoNote({
-  priceLine,
-  disclosure,
-  className,
-}: {
-  priceLine?: string | null;
-  disclosure?: string | null;
-  className?: string;
-}) {
-  return (
-    <p className={cn(SECURITY_STORY_SECONDARY_CLASS, className)}>
-      {[MINGO_LINE, priceLine, disclosure].filter(Boolean).join(' ')}
-    </p>
   );
 }

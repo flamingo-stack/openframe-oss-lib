@@ -15,8 +15,6 @@ import { type CSSProperties, Fragment } from 'react';
 import Link from '../../../embed-shims/next-link';
 import {
   INLINE_LINK_CLASS,
-  SECURITY_STORY_BASE_PATH,
-  SECURITY_STORY_DOCUMENT_TYPE,
   SECURITY_STORY_POST_ROLE_LABELS,
   type SecurityStoryEvidence,
 } from '../../../types/security-story';
@@ -26,19 +24,21 @@ import {
   CONTENT_CARD_FRAME_CLASS,
   CONTENT_CARD_SKELETON_FRAME_CLASS,
 } from '../../chat/entity-cards/content-card-frame';
-import { useContentCardLink } from '../../chat/entity-cards/use-content-card-link';
 import { XLogoIcon } from '../../icons-v2-generated/brand-logos/x-logo-icon';
 import { TextLineSkeleton } from '../../loading/unified-skeleton';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { SquareAvatar } from '../../ui/square-avatar';
-import { SECURITY_STORY_SECONDARY_CLASS, storyDate } from './security-story-display';
+import {
+  EVIDENCE_CARD_FOOT_CLASS,
+  SecurityStoryEvidenceStoryLink,
+  type SecurityStoryEvidenceStory,
+} from './security-story-evidence-story-link';
+import { SECURITY_STORY_SECONDARY_CLASS, storyDate } from './security-story-figures';
 
 const FRAME_CLASS = 'flex h-full flex-col gap-[var(--spacing-system-sf)] p-[var(--spacing-system-mf)]';
 const HEAD_CLASS = 'flex items-center gap-[var(--spacing-system-sf)]';
 const TEXT_CLASS = 'min-w-0 whitespace-pre-line break-words text-ods-text-primary text-h6';
 const MUTED_CLASS = cn(SECURITY_STORY_SECONDARY_CLASS, 'truncate');
-const STORY_CLASS =
-  'mt-auto flex flex-col gap-[var(--spacing-system-xxs)] border-t border-ods-border pt-[var(--spacing-system-sf)]';
 /** A link in a post's text shows at most this many characters of its host and path. */
 const LINK_TEXT_MAX = 32;
 /** The text lines the card's skeleton draws (a typical post). */
@@ -66,7 +66,11 @@ function shortLink(url: string): string {
   return shown.length > LINK_TEXT_MAX ? `${shown.slice(0, LINK_TEXT_MAX - 1)}…` : shown;
 }
 
-const URL_PATTERN = /(https?:\/\/[^\s]+)/g;
+/**
+ * A web address in a post's text: it runs to the next space but never ends on sentence punctuation or a closing
+ * bracket or quote, so "see https://x.com/a." links to https://x.com/a (the full stop stays in the text).
+ */
+const URL_PATTERN = /(https?:\/\/[^\s]*[^\s.,;:!?'")\]}>])/g;
 
 /** A post's text with every web address a short, clickable link. */
 function PostText({ text }: { text: string }) {
@@ -83,28 +87,6 @@ function PostText({ text }: { text: string }) {
         ),
       )}
     </>
-  );
-}
-
-/** The story a card sits behind: linked through the host's content link rule, like every story card. */
-export interface SecurityStoryEvidenceStory {
-  title: string;
-  slug: string;
-  url: string;
-}
-
-/** The link to the story under a post: the same rule as the story card (`useContentCardLink`), so it stays on this site. */
-function StoryLink({ story }: { story: SecurityStoryEvidenceStory }) {
-  const link = useContentCardLink({
-    type: SECURITY_STORY_DOCUMENT_TYPE,
-    slug: story.slug,
-    basePath: SECURITY_STORY_BASE_PATH,
-    url: story.url,
-  });
-  return (
-    <Link {...link} className={cn(STORY_CLASS, 'group/story')}>
-      <span className="truncate text-ods-text-secondary text-h6 group-hover/story:underline">{story.title}</span>
-    </Link>
   );
 }
 
@@ -142,7 +124,7 @@ export function SecurityStoryEvidenceCard({
             </div>
           </div>
           <TextLineSkeleton type="h6" lines={textLines ?? SKELETON_TEXT_LINES} className="w-full" />
-          <div className={STORY_CLASS}>
+          <div className={EVIDENCE_CARD_FOOT_CLASS}>
             <TextLineSkeleton type="h6" className={story ? 'w-4/5' : 'w-1/4'} />
           </div>
         </div>
@@ -198,9 +180,9 @@ export function SecurityStoryEvidenceCard({
         )}
         {/* The card's foot: the story it is behind, or (on that story's page) its number among the sources. */}
         {story ? (
-          <StoryLink story={story} />
+          <SecurityStoryEvidenceStoryLink story={story} />
         ) : (
-          <div className={STORY_CLASS}>
+          <div className={EVIDENCE_CARD_FOOT_CLASS}>
             <span className="text-ods-text-secondary text-h6">Source {item.position}</span>
           </div>
         )}
