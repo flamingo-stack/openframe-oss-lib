@@ -10,10 +10,10 @@ import com.openframe.data.document.audit.AuditTargetType;
 import com.openframe.data.document.ticket.Ticket;
 import com.openframe.data.mapper.AuditEventMapperImpl;
 import com.openframe.data.repository.apikey.ApiKeyRepository;
-import com.openframe.data.repository.audit.AuditEventRepository;
 import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.user.UserRepository;
 import com.openframe.data.service.AuditClock;
+import com.openframe.data.service.AuditEventProducer;
 import com.openframe.data.service.AuditTenantResolver;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -22,13 +22,11 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.data.mongodb.core.convert.MappingMongoConverter;
 import org.springframework.data.mongodb.core.convert.MongoConverter;
 import org.springframework.data.mongodb.core.convert.MongoCustomConversions;
 import org.springframework.data.mongodb.core.convert.NoOpDbRefResolver;
 import org.springframework.data.mongodb.core.mapping.MongoMappingContext;
-import tools.jackson.databind.ObjectMapper;
 
 import java.time.Instant;
 import java.util.List;
@@ -40,7 +38,7 @@ import static com.openframe.data.document.audit.AuditAction.TICKET_TAG_ADD;
 import static com.openframe.data.document.audit.AuditAction.TICKET_UPDATE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -53,7 +51,7 @@ class NestedAuditTest {
     private static final List<AuditTarget<?>> TICKET_TARGETS = List.of(TICKETS);
     private static final ActionOutcome SUCCEEDED = new ActionOutcome(AuditOutcome.SUCCESS, null);
 
-    @Mock private AuditEventRepository auditEventRepository;
+    @Mock private AuditEventProducer producer;
     @Mock private UserRepository userRepository;
     @Mock private MachineRepository machineRepository;
     @Mock private ApiKeyRepository apiKeyRepository;
@@ -61,7 +59,7 @@ class NestedAuditTest {
     @Mock private AuditTenantResolver tenantResolver;
     @Mock private AuditOutcomeResolver outcomeResolver;
     @Mock private AuditClock auditClock;
-    @Captor private ArgumentCaptor<List<AuditEvent>> savedCaptor;
+    @Captor private ArgumentCaptor<AuditEvent> savedCaptor;
 
     private AuditRecorder recorder;
     private AuditedMethodRunner runner;
@@ -69,8 +67,8 @@ class NestedAuditTest {
     @BeforeEach
     void setUp() {
         AuditTargetRegistry targets = new AuditTargetRegistry(List.of(() -> TICKET_TARGETS));
-        AuditEventWriter writer = new AuditEventWriter(auditEventRepository, userRepository, machineRepository,
-                targetRepository, tenantResolver, targets, new AuditEventMapperImpl(), new ObjectMapper(), auditClock);
+        AuditEventWriter writer = new AuditEventWriter(producer, userRepository, machineRepository,
+                targetRepository, tenantResolver, targets, new AuditEventMapperImpl(), auditClock);
         recorder = new AuditRecorder(apiKeyRepository, tenantResolver, outcomeResolver, writer, auditClock, true);
         runner = new AuditedMethodRunner(targets, targetRepository, outcomeResolver, recorder, writer,
                 new AuditDocumentConverter(mongoConverter()), true);
@@ -116,6 +114,7 @@ class NestedAuditTest {
         ticketsNotStored("ticket-1");
         when(outcomeResolver.ofFailure(failure)).thenReturn(new ActionOutcome(AuditOutcome.FAILURE, "boom"));
         savesEvents();
+        when(producer.send(any())).thenReturn(true);
 
         assertThatThrownBy(() -> runner.run(TICKET_UPDATE, "ticket-1", () ->
                 runner.run(TICKET_TAG_ADD, "ticket-1", () -> {
@@ -153,6 +152,7 @@ class NestedAuditTest {
         ticketStored();
         succeedsWithoutAResult();
         savesEvents();
+        when(producer.send(any())).thenReturn(true);
 
         runner.run(TICKET_UPDATE, "ticket-1", this::addsATag);
 
@@ -166,8 +166,7 @@ class NestedAuditTest {
         ticketStored();
         succeedsWithoutAResult();
         savesEvents();
-        when(auditEventRepository.insert(anyList()))
-                .thenThrow(new DataAccessResourceFailureException("Mongo primary unavailable"));
+        when(producer.send(any())).thenReturn(false);
 
         runner.run(TICKET_UPDATE, "ticket-1", this::addsATag);
 
@@ -210,7 +209,7 @@ class NestedAuditTest {
     }
 
     private List<AuditEvent> savedEvents(int count) {
-        verify(auditEventRepository, times(count)).insert(savedCaptor.capture());
-        return savedCaptor.getAllValues().stream().map(List::getFirst).toList();
+        verify(producer, times(count)).send(savedCaptor.capture());
+        return savedCaptor.getAllValues();
     }
 }

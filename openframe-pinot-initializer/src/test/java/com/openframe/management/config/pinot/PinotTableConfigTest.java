@@ -21,6 +21,7 @@ class PinotTableConfigTest {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String COMPACTION = "UpsertCompactionTask";
+    private static final String DEVICES_FLUSH = "pinot.tables.devices.flush-threshold-time";
     private static final String DEVICES_PERCENT = "pinot.tables.devices.compaction.invalid-records-threshold-percent";
 
     @Test
@@ -45,6 +46,34 @@ class PinotTableConfigTest {
         assertReplicaConsensusWithoutCap(task);
         assertThat(table.path("upsertConfig").has("deleteRecordColumn")).isFalse();
         assertThat(table.path("upsertConfig").path("snapshot").asString()).isEqualTo("ENABLE");
+    }
+
+    // Devices take few rows a day: a 24h flush (inside the 72h topic retention) and an hourly merge of the closed
+    // segments keep the table to a few segments instead of hundreds of 2-row ones that every server start must load.
+    // The flush is a property, so an env opts in; the merge task itself is switched in PinotConfigInitializer.
+    @Test
+    void devicesFlushKeepsTodaysSixHoursWithoutTheProperty() throws IOException {
+        JsonNode table = read("table-config-devices.json", new MockEnvironment());
+
+        assertThat(flushTime(table)).isEqualTo("6h");
+    }
+
+    @Test
+    void devicesMergesSmallSegments() throws IOException {
+        JsonNode table = read("table-config-devices.json", new MockEnvironment().withProperty(DEVICES_FLUSH, "24h"));
+        JsonNode merge = table.path("task").path("taskTypeConfigsMap").path("UpsertCompactMergeTask");
+
+        assertThat(flushTime(table)).isEqualTo("24h");
+        assertThat(merge.path("schedule").asString()).isEqualTo("0 30 * * * ?");
+        assertThat(merge.path("bufferTimePeriod").asString()).isEqualTo("1d");
+        assertThat(merge.path("maxNumSegmentsPerTask").asString()).isEqualTo("50");
+        assertThat(merge.path("validDocIdsConsensusMode").asString()).isEqualTo("EQUAL");
+        assertThat(table.path("upsertConfig").path("snapshot").asString()).isEqualTo("ENABLE");
+        assertThat(table.path("upsertConfig").has("metadataTTL")).isFalse();
+    }
+
+    private static String flushTime(JsonNode table) {
+        return table.path("tableIndexConfig").path("streamConfigs").path("realtime.segment.flush.threshold.time").asString();
     }
 
     @Test

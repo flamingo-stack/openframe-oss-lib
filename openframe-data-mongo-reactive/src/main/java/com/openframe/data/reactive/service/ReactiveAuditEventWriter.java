@@ -4,20 +4,20 @@ import com.openframe.data.document.audit.AuditEvent;
 import com.openframe.data.mapper.AuditEventMapper;
 import com.openframe.data.model.audit.AuditActor;
 import com.openframe.data.model.audit.AuditEntry;
-import com.openframe.data.reactive.repository.audit.ReactiveAuditEventRepository;
 import com.openframe.data.reactive.repository.device.ReactiveMachineRepository;
 import com.openframe.data.reactive.repository.user.ReactiveUserRepository;
 import com.openframe.data.repository.redis.ReactiveAuditWindowRepository;
 import com.openframe.data.service.AuditClock;
+import com.openframe.data.service.AuditEventProducer;
 import com.openframe.data.service.AuditTenantResolver;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.ObjectMapper;
+import reactor.core.scheduler.Schedulers;
 
 import java.time.Duration;
 import java.util.List;
@@ -30,14 +30,13 @@ import static com.openframe.data.document.audit.AuditActorType.FAE;
 @RequiredArgsConstructor
 public class ReactiveAuditEventWriter {
 
-    private final ReactiveAuditEventRepository auditEventRepository;
+    private final ObjectProvider<AuditEventProducer> producer;
     private final ReactiveUserRepository userRepository;
     private final ReactiveMachineRepository machineRepository;
     private final ReactiveAuditWindowRepository auditWindowRepository;
     private final AuditEventMapper auditEventMapper;
     private final AuditTenantResolver tenantResolver;
     private final AuditClock auditClock;
-    private final ObjectMapper objectMapper;
     @Value("${openframe.audit.enabled}")
     private final boolean enabled;
 
@@ -87,7 +86,7 @@ public class ReactiveAuditEventWriter {
         return Mono.when(nameOf(actor).doOnNext(named -> setNameOnEvents(events, named, AuditEvent::setActorName)),
                         onBehalfOfNameOf(actor)
                                 .doOnNext(named -> setNameOnEvents(events, named, AuditEvent::setOnBehalfOfName)))
-                .then(Mono.defer(() -> insert(events)));
+                .then(Mono.defer(() -> send(events)));
     }
 
     private void setNameOnEvents(List<AuditEvent> events, NameWithTenant named,
@@ -114,7 +113,7 @@ public class ReactiveAuditEventWriter {
         }
         return switch (actor.type()) {
             case USER, STAFF -> userNameOf(actor.id());
-            case DEVICE -> deviceNameOf(actor.id());
+            case DEVICE, END_USER -> deviceNameOf(actor.id());
             default -> Mono.empty();
         };
     }
@@ -136,21 +135,9 @@ public class ReactiveAuditEventWriter {
                 .map(machine -> new NameWithTenant(machine.deviceName(), machine.getTenantId()));
     }
 
-    private Mono<Void> insert(List<AuditEvent> events) {
-        return auditEventRepository.insert(events)
-                .then()
-                .onErrorResume(DataAccessException.class, e -> {
-                    log.error("Audit events not stored: {}", events.stream().map(this::asJson).toList(), e);
-                    return Mono.empty();
-                });
-    }
-
-    private String asJson(AuditEvent event) {
-        try {
-            return objectMapper.writeValueAsString(event);
-        } catch (JacksonException e) {
-            return event.toString();
-        }
+    private Mono<Void> send(List<AuditEvent> events) {
+        return Mono.<Void>fromRunnable(() -> events.forEach(producer.getObject()::send))
+                .subscribeOn(Schedulers.boundedElastic());
     }
 
     private static Mono<Void> notRecorded(AuditEntry entry, Throwable e) {
