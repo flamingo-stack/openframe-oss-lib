@@ -154,6 +154,8 @@ export interface SecurityStoryDetailPageProps {
   mcpLine?: string;
   /** The host's MCP server address: the Mingo window then shows the MCP call that reads the playbook. */
   mcpUrl?: string;
+  /** The host's page on adding its MCP server to an AI tool, linked under the MCP view. */
+  mcpSetupHref?: string;
   /** Host slot below the page (related content, FAQ rail). */
   relatedContent?: ReactNode;
 }
@@ -171,6 +173,7 @@ export function SecurityStoryDetailPage({
   disclosure,
   mcpLine,
   mcpUrl,
+  mcpSetupHref,
   relatedContent,
 }: SecurityStoryDetailPageProps) {
   const renderShell = (node: ReactNode) =>
@@ -201,7 +204,7 @@ export function SecurityStoryDetailPage({
     <StoryBody
       story={view}
       backButton={backButton}
-      host={{ downloadUrl, sourceTag, marginReportHref, priceLine, disclosure, mcpLine, mcpUrl }}
+      host={{ downloadUrl, sourceTag, marginReportHref, priceLine, disclosure, mcpLine, mcpUrl, mcpSetupHref }}
       relatedContent={relatedContent}
     />
   );
@@ -210,7 +213,7 @@ export function SecurityStoryDetailPage({
 
 type HostFacts = Pick<
   SecurityStoryDetailPageProps,
-  'downloadUrl' | 'sourceTag' | 'marginReportHref' | 'priceLine' | 'disclosure' | 'mcpLine' | 'mcpUrl'
+  'downloadUrl' | 'sourceTag' | 'marginReportHref' | 'priceLine' | 'disclosure' | 'mcpLine' | 'mcpUrl' | 'mcpSetupHref'
 >;
 
 function StoryBody({
@@ -314,7 +317,7 @@ function StoryBody({
           <SecurityStoryMingoRun
             slug={story.slug}
             script={story.script}
-            mcp={host.mcpUrl ? { storyId: story.id, url: host.mcpUrl } : undefined}
+            mcp={host.mcpUrl ? { storyId: story.id, url: host.mcpUrl, setupHref: host.mcpSetupHref } : undefined}
             loading={loading}
           />
           {story.script && (

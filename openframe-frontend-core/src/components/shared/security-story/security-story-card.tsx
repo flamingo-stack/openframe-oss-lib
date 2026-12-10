@@ -53,10 +53,12 @@ const SIZE_BODY_CLASS: Record<SecurityStoryCardSize, string> = {
 export type SecurityStoryCardSize = 'default' | 'large';
 const SOURCES_ROW_CLASS = 'mt-auto pt-[var(--spacing-system-xsf)]';
 /** A large card's key points: the story's first highlights, one line each, between the fix and the sources. */
-const LARGE_HIGHLIGHTS = 3;
+const LARGE_HIGHLIGHTS = 4;
+/** A large card's labelled lines (who it is for, the fix): two lines each. */
+const FOR_YOU_CLASS = 'line-clamp-2 text-ods-text-secondary text-h4';
 const HIGHLIGHTS_CLASS =
   'flex list-disc flex-col gap-[var(--spacing-system-xsf)] border-t border-ods-border pl-[var(--spacing-system-l)] pt-[var(--spacing-system-mf)] marker:text-ods-accent';
-const HIGHLIGHT_CLASS = 'line-clamp-1 text-ods-text-secondary text-h4';
+const HIGHLIGHT_CLASS = 'line-clamp-2 text-ods-text-secondary text-h4';
 /** The title: the section heading's size, across the card, always whole (a headline is never cut). */
 const TITLE_CLASS = 'text-pretty text-ods-text-primary text-h2';
 const TITLE_LINES = { phone: 4, md: 2, lg: 2 } as const;
@@ -117,7 +119,20 @@ function LoadedSecurityStoryCard({
       <article className={cn(BODY_CLASS, SIZE_BODY_CLASS[size], nested && NESTED_BODY_CLASS)}>
         <SecurityStoryMetaRow story={story} compact />
         <h3 className={TITLE_CLASS}>{story.title}</h3>
-        {story.fixLine && <p className={FIX_CLASS}>{story.fixLine}</p>}
+        {/* What it means: the story's own line (a fix line nearly always opens "Ask your IT provider"); the fix where none. */}
+        {(story.subtitle ?? story.fixLine) && <p className={FIX_CLASS}>{story.subtitle ?? story.fixLine}</p>}
+        {size === 'large' && story.forYou && (
+          <p className={FOR_YOU_CLASS}>
+            <span className="text-ods-text-primary">For you if </span>
+            {story.forYou}
+          </p>
+        )}
+        {size === 'large' && story.subtitle && story.fixLine && (
+          <p className={FOR_YOU_CLASS}>
+            <span className="text-ods-text-primary">The fix: </span>
+            {story.fixLine}
+          </p>
+        )}
         {size === 'large' && story.highlights.length > 0 && (
           <ul className={HIGHLIGHTS_CLASS}>
             {story.highlights.slice(0, LARGE_HIGHLIGHTS).map((h, i) => (
@@ -185,9 +200,15 @@ function SecurityStoryCardSkeleton({
         <TextLinesByBreakpointSkeleton type="h2" lines={TITLE_LINES} />
         <TextLinesByBreakpointSkeleton type="h4" lines={FIX_LINES} />
         {size === 'large' && (
+          <>
+            <TextLineSkeleton type="h4" lines={2} className="w-full" />
+            <TextLineSkeleton type="h4" lines={2} className="w-full" />
+          </>
+        )}
+        {size === 'large' && (
           <div className={HIGHLIGHTS_CLASS}>
             {Array.from({ length: LARGE_HIGHLIGHTS }, (_, i) => (
-              <TextLineSkeleton key={i} type="h4" className="w-full" />
+              <TextLineSkeleton key={i} type="h4" lines={2} className="w-full" />
             ))}
           </div>
         )}

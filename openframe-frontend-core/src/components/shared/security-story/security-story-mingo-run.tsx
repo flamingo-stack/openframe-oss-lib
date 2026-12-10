@@ -11,10 +11,12 @@
  * the way an API product shows the request behind each action. Same window, same height, in both views.
  */
 import { useState } from 'react';
+import Link from '../../../embed-shims/next-link';
 import { useInView } from '../../../hooks/ui/use-in-view';
 import { useCopyToClipboard } from '../../../hooks/use-copy-to-clipboard';
 import { useScenarioPlayer } from '../../../hooks/use-scenario-player';
 import {
+  INLINE_LINK_CLASS,
   securityStoryMcpCall,
   securityStoryMingoCommand,
   type SecurityStoryScript,
@@ -64,13 +66,15 @@ export interface SecurityStoryMingoRunProps {
   /** The host drives the run (the home's stage). Omitted, it plays itself while on screen. */
   step?: number;
   /** The story's id and the host's MCP server address: the window offers its MCP view. Omitted, it shows the run only. */
-  mcp?: { storyId: string; url: string };
+  mcp?: {
+    storyId: string;
+    url: string;
+    /** How to add the MCP server to an AI tool (the host's page). */
+    setupHref?: string;
+  };
   loading?: boolean;
   className?: string;
 }
-
-/** The lines of JSON the MCP view shows before its "Show all" (the window's height, under its header). */
-const MCP_VISIBLE_LINES = 9;
 
 /** The window's one height, whatever step it is on and on every page (its skeleton too): the layout never moves. */
 const RUN_FRAME_CLASS = 'h-[360px]';
@@ -135,15 +139,22 @@ function McpView({
   const { copy } = useCopyToClipboard({ successDescription: 'The MCP call is on your clipboard' });
   const call = securityStoryMcpCall({ storyId: mcp.storyId, slug, script, mcpUrl: mcp.url });
   const text = `${call.request}\n\n${call.playbook}`;
+  // The whole call scrolls inside the window (its one height), with the way to add the server under it.
   return (
-    <div className="min-h-0 flex-1 overflow-hidden p-4">
-      <CommandBox
-        command={text}
-        commandClassName="whitespace-pre-wrap"
-        visibleLines={MCP_VISIBLE_LINES}
-        onCopy={() => void copy(text)}
-        copyAriaLabel="Copy the MCP call"
-      />
+    <div className="flex min-h-0 flex-1 flex-col gap-[var(--spacing-system-sf)] p-4">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        <CommandBox
+          command={text}
+          commandClassName="whitespace-pre-wrap"
+          onCopy={() => void copy(text)}
+          copyAriaLabel="Copy the MCP call"
+        />
+      </div>
+      {mcp.setupHref && (
+        <Link href={mcp.setupHref} className={cn('shrink-0 text-h6', INLINE_LINK_CLASS)}>
+          How to add the MCP server to your AI tool
+        </Link>
+      )}
     </div>
   );
 }

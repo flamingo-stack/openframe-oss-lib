@@ -16,13 +16,14 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('SecurityStoryCard', () => {
-  it('links to the story and shows its urgency in words, the date, the title, the fix and its sources', () => {
+  it('links to the story and shows its urgency in words, the date, the title, its line and its sources', () => {
     render(<SecurityStoryCard story={STORY} />);
     const link = screen.getByRole('link');
     expect(within(link).getByText(/Jul 20, 2025/)).toBeInTheDocument();
     expect(within(link).queryByText(/First reported/)).not.toBeInTheDocument();
     expect(within(link).getByRole('heading', { name: STORY.title })).toBeInTheDocument();
-    expect(within(link).getByText(STORY.fixLine as string)).toBeInTheDocument();
+    // The card's line is the story's subtitle; the fix is said on the story (and a large card).
+    expect(within(link).getByText((STORY.subtitle ?? STORY.fixLine) as string)).toBeInTheDocument();
     expect(within(link).getByText('Khoa Dinh, Microsoft Threat Intelligence and 1 more')).toBeInTheDocument();
     // The card is the link: no second control, and Mingo is not on a card.
     expect(within(link).queryByRole('button')).not.toBeInTheDocument();
