@@ -136,23 +136,34 @@ pub struct OsUpdateActivity {
 #[derive(Clone, Default)]
 pub struct WindowsInstalls {
     running: InProgress,
-    held_until: Arc<std::sync::Mutex<Option<Instant>>>,
+    hold: Arc<std::sync::Mutex<Hold>>,
+}
+
+#[derive(Default)]
+struct Hold {
+    until: Option<Instant>,
+    /// That it passed is already logged.
+    warned: bool,
 }
 
 impl WindowsInstalls {
-    /// `hold` too long for the clock holds until the install ends.
-    pub fn begin(&self, hold: Duration) -> InProgressGuard {
-        *self
-            .held_until
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner) = Instant::now().checked_add(hold);
+    /// `held_until` is one for all the batches of an install; `None` holds until it ends.
+    pub fn begin(&self, held_until: Option<Instant>) -> InProgressGuard {
+        *self.lock() = Hold {
+            until: held_until,
+            warned: false,
+        };
         self.running.begin()
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Hold> {
+        self.hold.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub fn view(&self) -> WindowsInstallsView {
         WindowsInstallsView {
             running: self.running.view(),
-            held_until: self.held_until.clone(),
+            hold: self.hold.clone(),
         }
     }
 }
@@ -160,7 +171,7 @@ impl WindowsInstalls {
 #[derive(Clone)]
 pub struct WindowsInstallsView {
     running: InProgressView,
-    held_until: Arc<std::sync::Mutex<Option<Instant>>>,
+    hold: Arc<std::sync::Mutex<Hold>>,
 }
 
 impl WindowsInstallsView {
@@ -169,17 +180,15 @@ impl WindowsInstallsView {
         if !self.running.is_active() {
             return false;
         }
-        match *self
-            .held_until
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-        {
-            Some(until) if Instant::now() >= until => {
-                warn!("A Windows install has not answered within its limit; the agent goes on without it");
-                false
-            }
-            _ => true,
+        let mut hold = self.hold.lock().unwrap_or_else(PoisonError::into_inner);
+        let holds = hold.until.is_none_or(|until| Instant::now() < until);
+        if !holds && !hold.warned {
+            hold.warned = true;
+            warn!(
+                "A Windows install has not answered within its limit; the agent goes on without it"
+            );
         }
+        holds
     }
 }
 
@@ -224,11 +233,11 @@ impl OsUpdater {
         let ids = unique(ids);
         let installs = self.activity.installs.clone();
         let signals = self.signals.clone();
-        let hold = self.limits.install_hold;
+        let held_until = Instant::now().checked_add(self.limits.install_hold);
         let deadline = Instant::now() + self.limits.install;
         self.run("install", self.limits.install, move |session| {
             let begin = || {
-                let installing = installs.begin(hold);
+                let installing = installs.begin(held_until);
                 (!signals.pending()).then_some(installing)
             };
             steps::install(session, &ids, accept_eula, &begin, deadline)
@@ -236,7 +245,8 @@ impl OsUpdater {
         .await
     }
 
-    /// Asks Windows Update, so it holds after a restart too. Reads only; it may run at any time.
+    /// Asks Windows Update, so it holds after a restart too. Reads only; nothing else in
+    /// the agent waits for it, but it waits for no other step: `Busy` while one runs.
     pub async fn states(
         &self,
         ids: Vec<UpdateId>,
@@ -249,7 +259,7 @@ impl OsUpdater {
     }
 
     /// Asks Windows to restart after `grace`, unless the agent is busy with work a restart cuts
-    /// off. Until it comes, installs, package updates and the self-update hold back.
+    /// off. In the hour before it, installs, package updates and the self-update hold back.
     pub async fn restart(&self, grace: Duration) -> Result<RestartAnswer, RestartError> {
         let grace = grace.min(MAX_RESTART_GRACE);
         let Ok(_turn) = self.turn.clone().try_lock_owned() else {
@@ -259,19 +269,23 @@ impl OsUpdater {
         if windows_restart.is_pending() {
             return Ok(RestartAnswer::AlreadyUnderway);
         }
+        let earlier = windows_restart.expected();
         windows_restart.expect(grace);
         if self.busy.busy() {
-            windows_restart.withdraw();
+            windows_restart.set(earlier);
             return Err(RestartError::Busy);
         }
         match self.machine.restart(grace) {
             Ok(RestartAnswer::ShutdownScheduled) => {
-                windows_restart.withdraw();
-                Ok(RestartAnswer::ShutdownScheduled)
+                windows_restart.set(earlier);
+                Ok(match earlier {
+                    Some(_) => RestartAnswer::AlreadyUnderway,
+                    None => RestartAnswer::ShutdownScheduled,
+                })
             }
             Ok(answer) => Ok(answer),
             Err(failure) => {
-                windows_restart.withdraw();
+                windows_restart.set(earlier);
                 Err(RestartError::Windows(failure))
             }
         }

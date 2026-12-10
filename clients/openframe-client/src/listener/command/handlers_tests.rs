@@ -98,7 +98,7 @@ fn a_remote_uninstall_is_left_to_the_backend_retry_while_windows_installs_update
         installs.view(),
     );
 
-    let install = installs.begin(std::time::Duration::MAX);
+    let install = installs.begin(None);
     assert!(matches!(
         handler.begin(&IgnoredAny),
         Begin::Busy(reason) if reason == OS_UPDATE_INSTALLING

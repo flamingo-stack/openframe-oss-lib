@@ -9,8 +9,8 @@ use crate::utils::latch::LatchView;
 
 /// How long past its grace a restart the agent asked Windows for still counts as coming.
 const WINDOWS_RESTART_MARGIN: Duration = Duration::from_secs(10 * 60);
-/// The longest grace a restart holds work back for: a restart someone cancelled, or one asked
-/// for days ahead, must not keep the self-update out that long.
+/// How long before a restart work holds back: one asked for days ahead must not keep the
+/// self-update out until then.
 const WINDOWS_RESTART_HOLD: Duration = Duration::from_secs(60 * 60);
 
 /// What must hold an install back: the agent or Windows is about to be replaced or restarted,
@@ -32,27 +32,33 @@ impl RestartSignals {
     }
 }
 
-/// A Windows restart the agent asked for. It counts until its grace (at most
-/// `WINDOWS_RESTART_HOLD`) and a margin have passed, so a restart someone cancelled stops
-/// holding work back.
+/// When a Windows restart the agent asked for comes. Work holds back from `WINDOWS_RESTART_HOLD`
+/// before it until a margin after it, so a restart someone cancelled stops holding work back.
 #[derive(Clone, Default)]
 pub struct WindowsRestart(Arc<Mutex<Option<Instant>>>);
 
 impl WindowsRestart {
     pub fn is_pending(&self) -> bool {
-        matches!(*self.until(), Some(until) if Instant::now() < until)
+        self.expected()
+            .is_some_and(|at| at.saturating_duration_since(Instant::now()) <= WINDOWS_RESTART_HOLD)
     }
 
+    /// When it comes, however far off; `None` once it came or should have.
+    pub(crate) fn expected(&self) -> Option<Instant> {
+        (*self.at())
+            .filter(|at| Instant::now().saturating_duration_since(*at) < WINDOWS_RESTART_MARGIN)
+    }
+
+    /// A `grace` too long for the clock holds nothing back.
     pub(crate) fn expect(&self, grace: Duration) {
-        *self.until() =
-            Some(Instant::now() + grace.min(WINDOWS_RESTART_HOLD) + WINDOWS_RESTART_MARGIN);
+        self.set(Instant::now().checked_add(grace));
     }
 
-    pub(crate) fn withdraw(&self) {
-        *self.until() = None;
+    pub(crate) fn set(&self, at: Option<Instant>) {
+        *self.at() = at;
     }
 
-    fn until(&self) -> std::sync::MutexGuard<'_, Option<Instant>> {
+    fn at(&self) -> std::sync::MutexGuard<'_, Option<Instant>> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }

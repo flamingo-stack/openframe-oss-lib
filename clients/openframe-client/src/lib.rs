@@ -717,20 +717,15 @@ impl Client {
             ))
         });
 
-        let mut script_bootstrap_execution_listener =
-            ExecutionListener::<BootstrapScriptMessage>::new(
-                nats_connection_manager.clone(),
-                nats_message_publisher.clone(),
-                execution_service.clone(),
-                config_service.clone(),
-                result_store.clone(),
-                flush_notify.clone(),
-            )
-            .on_message_handled(package_manager_report_run_manager.wake_handle());
-        if let Some(os_updates_report) = &os_updates_report_run_manager {
-            script_bootstrap_execution_listener = script_bootstrap_execution_listener
-                .on_message_handled(os_updates_report.wake_handle());
-        }
+        let script_bootstrap_execution_listener = ExecutionListener::<BootstrapScriptMessage>::new(
+            nats_connection_manager.clone(),
+            nats_message_publisher.clone(),
+            execution_service.clone(),
+            config_service.clone(),
+            result_store.clone(),
+            flush_notify.clone(),
+        )
+        .on_message_handled(package_manager_report_run_manager.wake_handle());
         let software_execution_listener = ExecutionListener::<SoftwareScriptMessage>::new(
             nats_connection_manager.clone(),
             nats_message_publisher.clone(),

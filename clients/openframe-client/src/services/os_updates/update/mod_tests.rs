@@ -17,6 +17,7 @@ struct Agent {
     client_update: ClientUpdatePendingFlag,
     agent_restart: Latch,
     windows_restart: WindowsRestart,
+    uninstall: Latch,
     tool_ops: ToolOps,
     scripts: ExecutionService,
     package_upgrades: InProgress,
@@ -28,6 +29,7 @@ fn agent(machine: FakeMachine) -> Agent {
     let client_update = ClientUpdatePendingFlag::default();
     let agent_restart = Latch::default();
     let windows_restart = WindowsRestart::default();
+    let uninstall = Latch::default();
     let tool_ops = ToolOps::default();
     let scripts = ExecutionService::new();
     let package_upgrades = InProgress::default();
@@ -38,7 +40,7 @@ fn agent(machine: FakeMachine) -> Agent {
             client_update: client_update.view(),
             agent_restart: agent_restart.view(),
             windows_restart: windows_restart.clone(),
-            uninstall: Latch::default().view(),
+            uninstall: uninstall.view(),
         },
         AgentWork {
             busy_tools: tool_ops.busy_tools(),
@@ -54,6 +56,7 @@ fn agent(machine: FakeMachine) -> Agent {
         client_update,
         agent_restart,
         windows_restart,
+        uninstall,
         tool_ops,
         scripts,
         package_upgrades,
@@ -188,12 +191,15 @@ async fn nothing_starts_while_the_agent_is_about_to_restart_or_be_replaced() {
     restarting.agent_restart.set();
     let replaced = agent(with_offered_lcu());
     replaced.client_update.mark();
+    let uninstalled = agent(with_offered_lcu());
+    uninstalled.uninstall.set();
 
-    for agent in [&restarting, &replaced] {
+    for agent in [&restarting, &replaced, &uninstalled] {
         assert!(matches!(
             agent.updater.install(vec![id(LCU)], false).await,
             Err(UpdateError::Busy)
         ));
+        assert!(agent.machine.session.world().searches.is_empty());
         assert!(
             agent.updater.states(vec![id(LCU)]).await.is_ok(),
             "states only read"
@@ -410,6 +416,35 @@ async fn a_hung_install_holds_the_agent_until_its_hold_ends_and_blocks_new_steps
     release.send(()).unwrap();
     agent.turn_free().await;
     assert!(agent.machine.restart.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn the_agents_own_restart_far_ahead_is_not_taken_for_someone_elses() {
+    let agent = agent(FakeMachine {
+        restart_answer: Some(Ok(RestartAnswer::ShutdownScheduled)),
+        ..with_offered_lcu()
+    });
+    agent
+        .windows_restart
+        .expect(Duration::from_secs(4 * 60 * 60));
+
+    assert_eq!(
+        agent.updater.restart(Duration::from_secs(60)).await,
+        Ok(RestartAnswer::AlreadyUnderway)
+    );
+    assert!(!agent.windows_restart.is_pending(), "still hours away");
+}
+
+#[tokio::test]
+async fn a_later_batch_does_not_lengthen_the_hold() {
+    let installs = WindowsInstalls::default();
+    let held_until = Some(std::time::Instant::now() + Duration::from_millis(50));
+
+    drop(installs.begin(held_until));
+    tokio::time::sleep(Duration::from_millis(60)).await;
+    let _second = installs.begin(held_until);
+
+    assert!(!installs.view().is_active());
 }
 
 #[tokio::test]
