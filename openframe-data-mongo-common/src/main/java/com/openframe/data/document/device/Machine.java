@@ -90,6 +90,8 @@ public class Machine implements TenantScoped {
     private String enrollmentId;
     private DeviceLock lock;
     private DeviceWipe wipe;
+    // Windows MDM enrollment as Fleet last reported it; null until the enrollment sync reads the PC
+    private DeviceMdmEnrollment mdmEnrollment;
 
     @Version
     private Long version;

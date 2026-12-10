@@ -1,0 +1,102 @@
+package com.openframe.client.service.mdm;
+
+import com.openframe.data.document.device.DeviceMdmEnrollment;
+import com.openframe.data.document.device.DeviceMdmEnrollmentState;
+import com.openframe.data.document.device.MdmNotSupportedReason;
+import com.openframe.sdk.fleetmdm.model.Host;
+import com.openframe.sdk.fleetmdm.model.HostMdm;
+import org.springframework.stereotype.Component;
+
+import java.time.Instant;
+import java.util.regex.Pattern;
+
+import static org.apache.commons.lang3.StringUtils.trimToNull;
+
+@Component
+public class FleetMdmEnrollmentMapper {
+
+    private static final Pattern WINDOWS_SERVER = Pattern.compile("\\bServer\\b");
+    private static final Pattern WINDOWS_HOME = Pattern.compile("\\bHome\\b");
+
+    public DeviceMdmEnrollment next(DeviceMdmEnrollment previous, Host host, Instant now) {
+        DeviceMdmEnrollment known = previous == null ? new DeviceMdmEnrollment() : previous;
+        String osVersion = host.getOsVersion();
+        MdmNotSupportedReason notSupported = notSupportedReason(osVersion);
+        if (notSupported != null) {
+            return notSupported(notSupported);
+        }
+        HostMdm mdm = host.getMdm() == null ? new HostMdm() : host.getMdm();
+        if (isManagedByThisFleet(mdm)) {
+            return managed(known, now);
+        }
+        if (mdm.isEnrolled()) {
+            return otherMdm(mdm.getName());
+        }
+        if (!mdm.isPending() && wasManaged(known)) {
+            return unenrolled(known, now);
+        }
+        return pending();
+    }
+
+    private static MdmNotSupportedReason notSupportedReason(String osVersion) {
+        if (osVersion == null) {
+            return null;
+        }
+        if (WINDOWS_SERVER.matcher(osVersion).find()) {
+            return MdmNotSupportedReason.WINDOWS_SERVER;
+        }
+        if (WINDOWS_HOME.matcher(osVersion).find()) {
+            return MdmNotSupportedReason.WINDOWS_HOME;
+        }
+        return null;
+    }
+
+    private static boolean isManagedByThisFleet(HostMdm mdm) {
+        return mdm.isEnrolled() && mdm.isConnectedToFleet();
+    }
+
+    private static boolean wasManaged(DeviceMdmEnrollment known) {
+        DeviceMdmEnrollmentState state = known.getState();
+        return state == DeviceMdmEnrollmentState.MANAGED || state == DeviceMdmEnrollmentState.UNENROLLED;
+    }
+
+    private static DeviceMdmEnrollment managed(DeviceMdmEnrollment known, Instant now) {
+        boolean alreadyManaged = known.getState() == DeviceMdmEnrollmentState.MANAGED;
+        Instant enrolledAt = alreadyManaged ? known.getEnrolledAt() : now;
+        return DeviceMdmEnrollment.builder()
+                .state(DeviceMdmEnrollmentState.MANAGED)
+                .enrolledAt(enrolledAt)
+                .build();
+    }
+
+    private static DeviceMdmEnrollment unenrolled(DeviceMdmEnrollment known, Instant now) {
+        boolean alreadyUnenrolled = known.getState() == DeviceMdmEnrollmentState.UNENROLLED;
+        Instant unenrolledAt = alreadyUnenrolled ? known.getUnenrolledAt() : now;
+        return DeviceMdmEnrollment.builder()
+                .state(DeviceMdmEnrollmentState.UNENROLLED)
+                .enrolledAt(known.getEnrolledAt())
+                .unenrolledAt(unenrolledAt)
+                .build();
+    }
+
+    private static DeviceMdmEnrollment otherMdm(String name) {
+        String otherMdmName = trimToNull(name);
+        return DeviceMdmEnrollment.builder()
+                .state(DeviceMdmEnrollmentState.OTHER_MDM)
+                .otherMdmName(otherMdmName)
+                .build();
+    }
+
+    private static DeviceMdmEnrollment notSupported(MdmNotSupportedReason reason) {
+        return DeviceMdmEnrollment.builder()
+                .state(DeviceMdmEnrollmentState.NOT_SUPPORTED)
+                .notSupportedReason(reason)
+                .build();
+    }
+
+    private static DeviceMdmEnrollment pending() {
+        return DeviceMdmEnrollment.builder()
+                .state(DeviceMdmEnrollmentState.PENDING)
+                .build();
+    }
+}

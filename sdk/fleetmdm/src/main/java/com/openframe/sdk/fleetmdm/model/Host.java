@@ -58,6 +58,8 @@ public class Host {
     @JsonProperty("scripts_enabled")
     private Boolean scriptsEnabled;
 
+    private HostMdm mdm;
+
     @JsonProperty("os_version")
     private String osVersion;
 
@@ -240,6 +242,9 @@ public class Host {
 
     public Boolean getScriptsEnabled() { return scriptsEnabled; }
     public void setScriptsEnabled(Boolean scriptsEnabled) { this.scriptsEnabled = scriptsEnabled; }
+
+    public HostMdm getMdm() { return mdm; }
+    public void setMdm(HostMdm mdm) { this.mdm = mdm; }
 
     public String getPlatformLike() { return platformLike; }
     public void setPlatformLike(String platformLike) { this.platformLike = platformLike; }
