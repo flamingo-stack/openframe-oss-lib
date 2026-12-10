@@ -24,6 +24,7 @@ import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceRepository;
 import com.openframe.data.service.TenantIdProvider;
 import com.openframe.delivery.config.DeliveryProperties;
 import com.openframe.delivery.config.DeliveryProperties.Policy;
+import com.openframe.delivery.dispatch.DeliveryHandOffFailedException;
 import com.openframe.delivery.spec.DeliverySeed;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -48,6 +49,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.AdditionalAnswers.returnsFirstArg;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -101,7 +103,7 @@ class OsUpdateInstallServiceTest {
     @Mock private TenantIdProvider tenantIdProvider;
 
     @Captor private ArgumentCaptor<List<OsUpdateInstallRequestDevice>> osUpdateInstallRequestDevicesCaptor;
-    @Captor private ArgumentCaptor<OsUpdateInstallDeliverySeed> osUpdateInstallDeliverySeedCaptor;
+    @Captor private ArgumentCaptor<List<OsUpdateInstallDeliverySeed>> osUpdateInstallDeliverySeedsCaptor;
     @Captor private ArgumentCaptor<Instant> sentAfterCaptor;
 
     @InjectMocks private OsUpdateInstallService osUpdateInstallService;
@@ -192,9 +194,10 @@ class OsUpdateInstallServiceTest {
         String requestId = response.getId();
         commandsThenDispatch.verify(osUpdateInstallRequestDeviceRepository)
                 .saveAll(osUpdateInstallRequestDevicesCaptor.capture());
-        commandsThenDispatch.verify(deliveryRouter, times(2))
-                .dispatch(osUpdateInstallDeliverySeedCaptor.capture());
-        assertThat(osUpdateInstallDeliverySeedCaptor.getAllValues())
+        commandsThenDispatch.verify(deliveryRouter)
+                .dispatchAll(osUpdateInstallDeliverySeedsCaptor.capture());
+        verify(deliveryRouter, never()).dispatch(any(DeliverySeed.class));
+        assertThat(osUpdateInstallDeliverySeedsCaptor.getValue())
                 .extracting(OsUpdateInstallDeliverySeed::getMachineId, OsUpdateInstallDeliverySeed::getRequestId,
                         OsUpdateInstallDeliverySeed::getIdentifiers)
                 .containsExactly(
@@ -457,11 +460,11 @@ class OsUpdateInstallServiceTest {
         OsUpdateInstallRequestResponse response = osUpdateInstallService.installOsUpdates(everyDeviceAndUpdate);
 
         // verifications
-        verify(deliveryRouter).dispatch(osUpdateInstallDeliverySeedCaptor.capture());
+        verify(deliveryRouter).dispatchAll(osUpdateInstallDeliverySeedsCaptor.capture());
         assertThat(response.getDeviceCount()).isEqualTo(1);
-        assertThat(osUpdateInstallDeliverySeedCaptor.getValue())
-                .returns(MACHINE_ID, OsUpdateInstallDeliverySeed::getMachineId)
-                .returns(identifiersOfTheMachine, OsUpdateInstallDeliverySeed::getIdentifiers);
+        assertThat(osUpdateInstallDeliverySeedsCaptor.getValue())
+                .extracting(OsUpdateInstallDeliverySeed::getMachineId, OsUpdateInstallDeliverySeed::getIdentifiers)
+                .containsExactly(tuple(MACHINE_ID, identifiersOfTheMachine));
     }
 
     @Test
@@ -480,7 +483,7 @@ class OsUpdateInstallServiceTest {
         // verifications
         assertThat(ex.getMessage()).isEqualTo(NOTHING_TO_INSTALL);
         verify(osUpdateInstallRequestDeviceRepository, never()).saveAll(anyList());
-        verify(deliveryRouter, never()).dispatch(any(DeliverySeed.class));
+        verify(deliveryRouter, never()).dispatchAll(anyCollection());
     }
 
     @Test
@@ -488,7 +491,8 @@ class OsUpdateInstallServiceTest {
         // setup
         stubUpdatesWaitingOnTwoDevices();
         when(osUpdateInstallRequestDeviceRepository.saveAll(anyList())).thenAnswer(returnsFirstArg());
-        when(deliveryRouter.dispatch(any(DeliverySeed.class))).thenReturn(true, false);
+        List<DeliverySeed> notCarriedSeeds = List.of(seedFor(OTHER_MACHINE_ID));
+        when(deliveryRouter.dispatchAll(anyCollection())).thenReturn(notCarriedSeeds);
 
         // execution
         OsUpdateInstallRequestResponse response =
@@ -509,12 +513,40 @@ class OsUpdateInstallServiceTest {
     }
 
     @Test
-    void installOsUpdates_sendBreaksOnTheSecondDevice_itsCommandNotDeliveredAndTheFailureRethrown() {
+    void installOsUpdates_handOffOfOneDeviceFails_onlyItsCommandNotDeliveredAndTheFailureRethrown() {
         // setup
-        IllegalStateException kafkaAway = new IllegalStateException("Kafka away");
+        List<String> notLeftMachineIds = List.of(OTHER_MACHINE_ID);
+        DeliveryHandOffFailedException kafkaAway =
+                new DeliveryHandOffFailedException(notLeftMachineIds, new IllegalStateException("Kafka away"));
         stubUpdatesWaitingOnTwoDevices();
         when(osUpdateInstallRequestDeviceRepository.saveAll(anyList())).thenAnswer(returnsFirstArg());
-        when(deliveryRouter.dispatch(any(DeliverySeed.class))).thenReturn(true).thenThrow(kafkaAway);
+        when(deliveryRouter.dispatchAll(anyCollection())).thenThrow(kafkaAway);
+
+        // execution
+        DeliveryHandOffFailedException thrown = assertThrows(DeliveryHandOffFailedException.class,
+                () -> osUpdateInstallService.installOsUpdates(everyDeviceAndUpdate));
+
+        // verifications
+        verify(osUpdateInstallRequestDeviceRepository, times(2)).saveAll(osUpdateInstallRequestDevicesCaptor.capture());
+        assertThat(thrown).isSameAs(kafkaAway);
+        assertThat(osUpdateInstallRequestDevicesCaptor.getAllValues()).satisfiesExactly(
+                commands -> assertThat(commands)
+                        .extracting(OsUpdateInstallRequestDevice::getMachineId, OsUpdateInstallRequestDevice::getStatus)
+                        .containsExactly(
+                                tuple(MACHINE_ID, OsUpdateInstallRequestDeviceStatus.SENT),
+                                tuple(OTHER_MACHINE_ID, OsUpdateInstallRequestDeviceStatus.NOT_DELIVERED)),
+                notLeftCommands -> assertThat(notLeftCommands)
+                        .extracting(OsUpdateInstallRequestDevice::getMachineId, OsUpdateInstallRequestDevice::getStatus)
+                        .containsExactly(tuple(OTHER_MACHINE_ID, OsUpdateInstallRequestDeviceStatus.NOT_DELIVERED)));
+    }
+
+    @Test
+    void installOsUpdates_dispatchBreaksAnotherWay_everyCommandNotDeliveredAndTheFailureRethrown() {
+        // setup
+        IllegalStateException dispatchBroke = new IllegalStateException("No spec registered");
+        stubUpdatesWaitingOnTwoDevices();
+        when(osUpdateInstallRequestDeviceRepository.saveAll(anyList())).thenAnswer(returnsFirstArg());
+        when(deliveryRouter.dispatchAll(anyCollection())).thenThrow(dispatchBroke);
 
         // execution
         IllegalStateException thrown = assertThrows(IllegalStateException.class,
@@ -522,18 +554,21 @@ class OsUpdateInstallServiceTest {
 
         // verifications
         verify(osUpdateInstallRequestDeviceRepository, times(2)).saveAll(osUpdateInstallRequestDevicesCaptor.capture());
-        assertThat(thrown).isSameAs(kafkaAway);
+        assertThat(thrown).isSameAs(dispatchBroke);
         assertThat(osUpdateInstallRequestDevicesCaptor.getAllValues().get(1))
                 .extracting(OsUpdateInstallRequestDevice::getMachineId, OsUpdateInstallRequestDevice::getStatus)
-                .containsExactly(tuple(OTHER_MACHINE_ID, OsUpdateInstallRequestDeviceStatus.NOT_DELIVERED));
+                .containsExactly(
+                        tuple(MACHINE_ID, OsUpdateInstallRequestDeviceStatus.NOT_DELIVERED),
+                        tuple(OTHER_MACHINE_ID, OsUpdateInstallRequestDeviceStatus.NOT_DELIVERED));
     }
 
     @Test
     void installOsUpdates_routeOfEveryDeviceGoneAtDispatch_throwsBadRequestAndCommandsNotDelivered() {
         // setup
         stubUpdatesWaitingOnTwoDevices();
+        List<DeliverySeed> notCarriedSeeds = List.of(seedFor(MACHINE_ID), seedFor(OTHER_MACHINE_ID));
         when(osUpdateInstallRequestDeviceRepository.saveAll(anyList())).thenAnswer(returnsFirstArg());
-        when(deliveryRouter.dispatch(any(DeliverySeed.class))).thenReturn(false);
+        when(deliveryRouter.dispatchAll(anyCollection())).thenReturn(notCarriedSeeds);
 
         // execution
         BadRequestException ex = assertThrows(BadRequestException.class,
@@ -645,7 +680,7 @@ class OsUpdateInstallServiceTest {
         // verifications
         assertThat(ex.getMessage()).isEqualTo(NOTHING_TO_INSTALL);
         verify(osUpdateInstallRequestDeviceRepository, never()).saveAll(anyList());
-        verify(deliveryRouter, never()).dispatch(any(DeliverySeed.class));
+        verify(deliveryRouter, never()).dispatchAll(anyCollection());
     }
 
     @Test
@@ -715,7 +750,7 @@ class OsUpdateInstallServiceTest {
         // verifications
         assertThat(ex.getMessage()).isEqualTo(NOTHING_TO_INSTALL);
         verify(osUpdateInstallRequestDeviceRepository, never()).saveAll(anyList());
-        verify(deliveryRouter, never()).dispatch(any(DeliverySeed.class));
+        verify(deliveryRouter, never()).dispatchAll(anyCollection());
     }
 
     @Test
@@ -896,7 +931,7 @@ class OsUpdateInstallServiceTest {
         // verifications
         assertThat(previewResponse.getUpdates()).containsExactly(previewOfB, previewOfA, previewOfC);
         verify(osUpdateInstallRequestDeviceRepository, never()).saveAll(anyList());
-        verify(deliveryRouter, never()).dispatch(any(DeliverySeed.class));
+        verify(deliveryRouter, never()).dispatchAll(anyCollection());
     }
 
     @Test
@@ -1052,8 +1087,15 @@ class OsUpdateInstallServiceTest {
     }
 
     private void stubEveryCommandStoredAndCarried() {
+        List<DeliverySeed> noSeed = List.of();
         when(osUpdateInstallRequestDeviceRepository.saveAll(anyList())).thenAnswer(returnsFirstArg());
-        when(deliveryRouter.dispatch(any(DeliverySeed.class))).thenReturn(true);
+        when(deliveryRouter.dispatchAll(anyCollection())).thenReturn(noSeed);
+    }
+
+    private static OsUpdateInstallDeliverySeed seedFor(String machineId) {
+        return OsUpdateInstallDeliverySeed.builder()
+                .machineId(machineId)
+                .build();
     }
 
     private void stubWaitingOnEveryDevice(List<OsUpdateIdentifiersOfMachine> waitingOnDevices,

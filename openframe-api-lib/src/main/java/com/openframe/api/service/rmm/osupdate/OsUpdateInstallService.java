@@ -24,6 +24,8 @@ import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceRepository;
 import com.openframe.data.service.TenantIdProvider;
 import com.openframe.delivery.config.DeliveryProperties;
 import com.openframe.delivery.config.DeliveryProperties.Policy;
+import com.openframe.delivery.dispatch.DeliveryHandOffFailedException;
+import com.openframe.delivery.spec.DeliverySeed;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -34,6 +36,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -131,8 +134,8 @@ public class OsUpdateInstallService {
         return osUpdateResponseMapper.toInstallPreviewUpdateResponse(identifier, osUpdateResponse, deviceCount);
     }
 
-    // WARNING: the command of every device is stored before anything is sent: a device may answer before the loop
-    // ends.
+    // WARNING: the command of every device is stored before anything is sent: a device may answer before the
+    // hand-off ends.
     private OsUpdateInstallRequestResponse send(OsUpdateInstallInput osUpdateInstallInput,
                                                 Set<OsUpdateOnDeviceStatus> statuses) {
         String machineId = osUpdateInstallInput.getMachineId();
@@ -174,37 +177,56 @@ public class OsUpdateInstallService {
 
     // The commands no delivery route carried: the route of the device was there when the devices were picked and
     // is gone now (its agent changed, or the command was switched off).
-    // WARNING: a send that breaks half-way (Kafka away) closes the commands that did not leave before it fails
-    // the request: left SENT they would keep their updates from being sent again for the whole reconnect window.
+    // WARNING: a hand-off that failed (Kafka away) closes the commands that did not leave before it fails the
+    // request: left SENT they would keep their updates from being sent again for the whole reconnect window. Any
+    // other failure does not tell what left: every command is closed, the delivery of one that did leave sets it
+    // ACCEPTED afterwards.
     private List<OsUpdateInstallRequestDevice> dispatchCommands(
             String requestId, List<OsUpdateInstallRequestDevice> osUpdateInstallRequestDevices) {
-        List<OsUpdateInstallRequestDevice> notCarriedDevices = new ArrayList<>();
-        int dispatchedCount = 0;
+        List<OsUpdateInstallDeliverySeed> osUpdateInstallDeliverySeeds = osUpdateInstallRequestDevices.stream()
+                .map(OsUpdateInstallService::toDeliverySeed)
+                .toList();
+        List<DeliverySeed> notCarriedSeeds;
         try {
-            for (OsUpdateInstallRequestDevice osUpdateInstallRequestDevice : osUpdateInstallRequestDevices) {
-                boolean carried = dispatchCommand(osUpdateInstallRequestDevice);
-                if (!carried) {
-                    notCarriedDevices.add(osUpdateInstallRequestDevice);
-                }
-                dispatchedCount++;
-            }
-        } catch (RuntimeException sendBroke) {
-            int deviceCount = osUpdateInstallRequestDevices.size();
-            List<OsUpdateInstallRequestDevice> notLeftDevices = new ArrayList<>(notCarriedDevices);
-            notLeftDevices.addAll(osUpdateInstallRequestDevices.subList(dispatchedCount, deviceCount));
+            notCarriedSeeds = deliveryRouter.dispatchAll(osUpdateInstallDeliverySeeds);
+        } catch (DeliveryHandOffFailedException handOffFailed) {
+            List<String> notLeftMachineIds = handOffFailed.getMachineIds();
+            List<OsUpdateInstallRequestDevice> notLeftDevices =
+                    findDevicesOfMachines(osUpdateInstallRequestDevices, notLeftMachineIds);
             closeNotCarried(requestId, notLeftDevices);
+            throw handOffFailed;
+        } catch (RuntimeException sendBroke) {
+            closeNotCarried(requestId, osUpdateInstallRequestDevices);
             throw sendBroke;
         }
-        return notCarriedDevices;
+        List<String> notCarriedMachineIds = notCarriedSeeds.stream()
+                .map(DeliverySeed::getMachineId)
+                .toList();
+        return findDevicesOfMachines(osUpdateInstallRequestDevices, notCarriedMachineIds);
     }
 
-    private boolean dispatchCommand(OsUpdateInstallRequestDevice osUpdateInstallRequestDevice) {
-        OsUpdateInstallDeliverySeed osUpdateInstallDeliverySeed = OsUpdateInstallDeliverySeed.builder()
+    private static OsUpdateInstallDeliverySeed toDeliverySeed(
+            OsUpdateInstallRequestDevice osUpdateInstallRequestDevice) {
+        return OsUpdateInstallDeliverySeed.builder()
                 .machineId(osUpdateInstallRequestDevice.getMachineId())
                 .requestId(osUpdateInstallRequestDevice.getRequestId())
                 .identifiers(osUpdateInstallRequestDevice.getIdentifiers())
                 .build();
-        return deliveryRouter.dispatch(osUpdateInstallDeliverySeed);
+    }
+
+    // WARNING: only among the commands of one request: one command per device.
+    private static List<OsUpdateInstallRequestDevice> findDevicesOfMachines(
+            List<OsUpdateInstallRequestDevice> osUpdateInstallRequestDevices, List<String> machineIds) {
+        Set<String> askedMachineIds = new HashSet<>(machineIds);
+        return osUpdateInstallRequestDevices.stream()
+                .filter(osUpdateInstallRequestDevice -> isOfMachines(osUpdateInstallRequestDevice, askedMachineIds))
+                .toList();
+    }
+
+    private static boolean isOfMachines(OsUpdateInstallRequestDevice osUpdateInstallRequestDevice,
+                                        Set<String> machineIds) {
+        String machineId = osUpdateInstallRequestDevice.getMachineId();
+        return machineIds.contains(machineId);
     }
 
     // WARNING: the engine has no row of a command that did not leave (no route carried it, or the send broke):
