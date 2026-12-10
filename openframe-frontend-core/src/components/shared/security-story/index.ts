@@ -21,6 +21,7 @@ export {
   SecurityStoryUrgencyKey,
   SecurityStoryUrgencyCards,
   SecurityStoryIcon,
+  SecurityStoryCover,
   type SecurityStoryUrgencyCardsProps,
   SecurityStorySoftwareLogo,
   type SecurityStoryFigureTileProps,

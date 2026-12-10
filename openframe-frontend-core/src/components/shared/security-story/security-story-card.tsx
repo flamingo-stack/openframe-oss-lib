@@ -34,6 +34,7 @@ import { SecurityStoryMetaRow } from './security-story-display';
 const LOADING_META = {
   softwareLogo: null,
   icon: null,
+  coverUrl: null,
   softwareNames: [] as string[],
   title: '',
   urgency: 'watch',

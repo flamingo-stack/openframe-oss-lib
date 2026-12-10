@@ -21,6 +21,7 @@ export const STORY: SecurityStory = {
   softwareNames: ['SharePoint Server'],
   softwareLogo: null,
   icon: null,
+  coverUrl: null,
   cveIds: ['CVE-2025-53770'],
   voices: [
     { name: 'Khoa Dinh', handle: '_l0gg' },

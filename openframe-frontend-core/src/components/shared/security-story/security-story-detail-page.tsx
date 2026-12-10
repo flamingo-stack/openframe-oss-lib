@@ -47,10 +47,16 @@ import {
 import { Alert, AlertDescription, AlertTitle } from '../../ui/alert';
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbSeparator } from '../../ui/breadcrumb';
 import { Button } from '../../ui/button';
+import { DownloadButton } from '../../ui/download-button';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { StickyActionBar, useBetweenAnchors } from '../../ui/sticky-action-bar';
 import { FixWithMingoButton, FixWithMingoNote } from './fix-with-mingo-button';
-import { SECURITY_STORY_SECONDARY_CLASS, SecurityStoryMetaRow, storyDate } from './security-story-display';
+import {
+  SECURITY_STORY_SECONDARY_CLASS,
+  SecurityStoryCover,
+  SecurityStoryMetaRow,
+  storyDate,
+} from './security-story-display';
 import { SecurityStoryEvidenceStrip } from './security-story-evidence-strip';
 import { stepsMailto } from './security-story-links';
 import { SecurityStoryMingoRun } from './security-story-mingo-run';
@@ -101,6 +107,7 @@ const EMPTY_STORY: SecurityStory = {
   softwareNames: [],
   softwareLogo: null,
   icon: null,
+  coverUrl: null,
   cveIds: [],
   voices: [],
   sources: [],
@@ -157,6 +164,8 @@ export interface SecurityStoryDetailPageProps {
   mcpUrl?: string;
   /** The host's page on adding its MCP server to an AI tool, linked under the MCP view. */
   mcpSetupHref?: string;
+  /** The story as a PDF (the host's file route), offered as a quiet download beside the story's first line. */
+  pdfUrl?: string;
   /** Host slot below the page (related content, FAQ rail). */
   relatedContent?: ReactNode;
 }
@@ -175,6 +184,7 @@ export function SecurityStoryDetailPage({
   mcpLine,
   mcpUrl,
   mcpSetupHref,
+  pdfUrl,
   relatedContent,
 }: SecurityStoryDetailPageProps) {
   const renderShell = (node: ReactNode) =>
@@ -205,7 +215,7 @@ export function SecurityStoryDetailPage({
     <StoryBody
       story={view}
       backButton={backButton}
-      host={{ downloadUrl, sourceTag, marginReportHref, priceLine, disclosure, mcpLine, mcpUrl, mcpSetupHref }}
+      host={{ downloadUrl, sourceTag, marginReportHref, priceLine, disclosure, mcpLine, mcpUrl, mcpSetupHref, pdfUrl }}
       relatedContent={relatedContent}
     />
   );
@@ -214,7 +224,15 @@ export function SecurityStoryDetailPage({
 
 type HostFacts = Pick<
   SecurityStoryDetailPageProps,
-  'downloadUrl' | 'sourceTag' | 'marginReportHref' | 'priceLine' | 'disclosure' | 'mcpLine' | 'mcpUrl' | 'mcpSetupHref'
+  | 'downloadUrl'
+  | 'sourceTag'
+  | 'marginReportHref'
+  | 'priceLine'
+  | 'disclosure'
+  | 'mcpLine'
+  | 'mcpUrl'
+  | 'mcpSetupHref'
+  | 'pdfUrl'
 >;
 
 function StoryBody({
@@ -276,8 +294,10 @@ function StoryBody({
           </Alert>
         )}
         {/* The urgency, the dates and the sources lead, as on every card: the most decision-relevant fact first. */}
-        <div ref={metaRef}>
+        <div ref={metaRef} className="flex flex-wrap items-center justify-between gap-[var(--spacing-system-sf)]">
           <SecurityStoryMetaRow story={story} loading={loading} />
+          {/* A utility, so a quiet link in the story's own first line (the hub's PDF rule), never a header action. */}
+          {host.pdfUrl && !loading && <DownloadButton href={host.pdfUrl} label="Download PDF" />}
         </div>
         {/* The title and the lead share one measure: the article's column. */}
         {loading ? (
@@ -290,6 +310,7 @@ function StoryBody({
         ) : (
           story.subtitle && <p className="text-ods-text-secondary text-h4">{story.subtitle}</p>
         )}
+        <SecurityStoryCover story={loading ? null : story} loading={loading} />
       </header>
 
       {/* Who it touches, said plainly and always shown (no self-check: readers scan, and steps are never folded). */}

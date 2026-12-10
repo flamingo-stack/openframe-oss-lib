@@ -9,8 +9,10 @@
 import { AlertTriangle, Clock, Eye } from 'lucide-react';
 import type { ReactNode } from 'react';
 
+import Image from '../../../embed-shims/next-image';
 import Link from '../../../embed-shims/next-link';
 import { AVATAR_SIZE, type AvatarSize } from '../../../styles/component-sizes';
+import { IMAGE_SLOT } from '../../../styles/image-sizes';
 import {
   SECURITY_STORY_URGENCIES,
   SECURITY_STORY_URGENCY_BADGE,
@@ -243,6 +245,50 @@ export function isFigureValue(value: string): boolean {
   return FIGURE_START.test(value.trim());
 }
 
+/** A figure that is a share of a whole: days of a year (12 months), or a percentage (10 blocks). Null for any other. */
+export function figureShare(value: string): { filled: number; cells: number; words: string } | null {
+  const v = value.trim();
+  const days = /^([\d,]+)\s*days?$/i.exec(v);
+  if (days) {
+    const n = Number(days[1].replace(/,/g, ''));
+    if (!Number.isFinite(n) || n <= 0) return null;
+    const months = Math.min(12, Math.max(1, Math.round(n / (365 / 12))));
+    return { filled: months, cells: 12, words: `About ${months} of the 12 months of a year` };
+  }
+  const pct = /^(\d+(?:\.\d+)?)\s*%$/.exec(v);
+  if (pct) {
+    const n = Math.min(100, Number(pct[1]));
+    const tenths = Math.round(n / 10);
+    return { filled: tenths, cells: 10, words: `${n}% of them` };
+  }
+  return null;
+}
+
+/**
+ * A figure's share as a row of blocks (the year's 12 months, or 10 tenths): the filled ones in the accent, the rest in
+ * the border tone, its words beside it for a screen reader and as a caption. Drawn only for a true share
+ * (`figureShare`): a sum of money has no whole to show and stays a headline number.
+ */
+function FigureShare({ value }: { value: string }) {
+  const share = figureShare(value);
+  if (!share) return null;
+  return (
+    <div className="flex flex-col gap-[var(--spacing-system-xxs)]">
+      <div role="img" aria-label={share.words} className="flex gap-[2px]">
+        {Array.from({ length: share.cells }, (_, i) => (
+          <span
+            key={i}
+            className={cn('h-3 flex-1 rounded-[4px]', i < share.filled ? 'bg-ods-accent' : 'bg-ods-border')}
+          />
+        ))}
+      </div>
+      <span aria-hidden className="text-ods-text-secondary text-h6">
+        {share.words}
+      </span>
+    </div>
+  );
+}
+
 export interface SecurityStoryFigureTileProps {
   /** The figure. Not needed while `loading`. */
   figure?: SecurityStoryFigure | null;
@@ -281,7 +327,7 @@ export function SecurityStoryFigureTile({
       {caption && <span className="text-ods-text-secondary text-h5">{caption}</span>}
       {loading || !figure ? (
         <>
-          <TextLineSkeleton type="h2" className="w-1/2" />
+          <TextLineSkeleton type="h1" className="w-1/2" />
           <TextLineSkeleton type="h4" lines={2} className="w-full" />
         </>
       ) : (
@@ -293,11 +339,13 @@ export function SecurityStoryFigureTile({
           <b
             className={cn(
               'text-ods-text-primary',
-              isFigureValue(figure.value) || size === 'tile' ? 'text-h2' : 'text-h3',
+              // A number is the tile's headline, at the page's largest step; a phrase stays a sub-heading.
+              isFigureValue(figure.value) ? 'text-h1' : size === 'tile' ? 'text-h2' : 'text-h3',
             )}
           >
             {figure.value}
           </b>
+          <FigureShare value={figure.value} />
           {/* What the figure counts, at reading size: the sentence that makes the number mean something. */}
           <span className="text-ods-text-secondary text-h4">{figure.label}</span>
           {/* The study sits at the tile's foot, so tiles of one row end on one line whatever their labels' length. */}
@@ -398,6 +446,52 @@ export function SecurityStoryUrgencyCards({
           </button>
         );
       })}
+    </div>
+  );
+}
+
+/**
+ * THE story cover: its AI illustration at 16:9, or (until one is drawn) the story's own line icon large on the same
+ * box, so the box is always there and the page never moves when the picture arrives. Its loading form is the box.
+ */
+export function SecurityStoryCover({
+  story,
+  loading: loadingProp,
+  className,
+}: {
+  story?: Pick<SecurityStorySummary, 'coverUrl' | 'icon' | 'title'> | null;
+  loading?: boolean;
+  className?: string;
+}) {
+  const loading = useLoadingScope() || !!loadingProp || !story;
+  const frame = cn(
+    'relative aspect-[16/9] w-full overflow-hidden rounded-2xl border border-ods-border bg-ods-card',
+    className,
+  );
+  if (loading) return <div className={cn(frame, 'animate-pulse bg-ods-skeleton')} aria-hidden />;
+  const paths = securityStoryIconPaths(story.icon);
+  return (
+    <div className={frame}>
+      {story.coverUrl ? (
+        <Image src={story.coverUrl} alt="" fill priority sizes={IMAGE_SLOT.hero} className="object-cover" />
+      ) : paths ? (
+        <div className="flex h-full w-full items-center justify-center text-ods-text-secondary">
+          <svg
+            viewBox="0 0 24 24"
+            className="h-1/3 w-1/3"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={1.5}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden
+          >
+            {paths.map((d, i) => (
+              <path key={i} d={d} />
+            ))}
+          </svg>
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -271,6 +271,8 @@ export interface SecurityStorySummary {
   softwareLogo: { name: string; url: string } | null;
   /** The story's own line icon, drawn by the AI (paths on a 24 by 24 grid, `SECURITY_STORY_ICON`); null when it has none. */
   icon: string[] | null;
+  /** The story's AI illustration (16:9), or null until it is drawn. */
+  coverUrl: string | null;
   cveIds: string[];
   /** Who is talking about it: the evidence's distinct authors, at most four. */
   voices: { name: string; handle: string | null }[];
