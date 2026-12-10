@@ -2,7 +2,7 @@
 
 import Image from '../../../embed-shims/next-image';
 import { useImageFallback } from '../../../hooks/use-image-fallback';
-import { fixedImageSlot, IMAGE_SLOT } from '../../../styles/image-sizes';
+import { IMAGE_SLOT } from '../../../styles/image-sizes';
 import { securityStoryIconPaths, type SecurityStorySummary } from '../../../types/security-story';
 import { cn } from '../../../utils/cn';
 import { UnifiedSkeleton } from '../../loading/unified-skeleton';
@@ -12,12 +12,10 @@ import { SecurityStoryIconDrawing } from './security-story-icon-drawing';
 /**
  * Where a cover is drawn:
  * - `page`: the story page's 21:9 band (a block in the flow, its largest paint);
- * - `column`: a large card's art column, beside the title (never behind it), as tall as a 4:3 box of the column;
- * - `thumb`: a small square at the end of a card's meta row, the row's own height (a narrow large card).
- * None of them ever sits under text, and on a card none adds height (the column sits beside the title's reserved lines,
- * the square inside the meta row's height).
+ * - `column`: a large card's art column, beside the title (never behind it), as tall as a 4:3 box of the column.
+ * Neither ever sits under text, and on a card the column adds no height (it sits beside the title's reserved lines).
  */
-export type SecurityStoryCoverVariant = 'page' | 'column' | 'thumb';
+export type SecurityStoryCoverVariant = 'page' | 'column';
 
 /**
  * How a cover meets the page: its illustration sits on the PAGE's own ground, never on a box of its own. The covers are
@@ -36,9 +34,8 @@ const DISSOLVE_CLASS = 'mix-blend-lighten [&_img]:[filter:contrast(1.75)]';
  */
 const ZOOM_CLASS = 'absolute left-1/2 top-1/2 aspect-video w-[140%] -translate-x-1/2 -translate-y-1/2';
 
-const CARD_BOX: Record<'column' | 'thumb', { box: string; sizes: string }> = {
+const CARD_BOX: Record<'column', { box: string; sizes: string }> = {
   column: { box: 'aspect-[4/3] w-full', sizes: IMAGE_SLOT.aside },
-  thumb: { box: 'size-8 shrink-0', sizes: fixedImageSlot('logo') },
 };
 
 /** The story page's band: 21:9, the whole illustration on the page's ground (its largest paint). */
@@ -98,7 +95,7 @@ export function SecurityStoryCover({
         </div>
       ) : paths ? (
         <div className="flex h-full w-full items-center justify-center text-ods-text-secondary">
-          <SecurityStoryIconDrawing paths={paths} className={variant === 'thumb' ? 'h-2/3 w-2/3' : 'h-1/3 w-1/3'} />
+          <SecurityStoryIconDrawing paths={paths} className="h-1/3 w-1/3" />
         </div>
       ) : null}
     </div>

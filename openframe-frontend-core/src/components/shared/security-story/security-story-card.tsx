@@ -140,8 +140,8 @@ export interface SecurityStoryCardProps {
   /** See `SecurityStoryCardSize`. */
   size?: SecurityStoryCardSize;
   /**
-   * Show the story's cover on a large card (the home stage's): beside the title, or a small square at the end of the
-   * meta row when the card is narrow (`CardHead`). A list card and a digest row carry none: their text is the card.
+   * Show the story's cover on a large card (the home stage's, a list's lead): beside the title when the card is wide
+   * enough (`CardHead`). A list card and a digest row carry none: their text is the card.
    */
   cover?: boolean;
   /** The cover is the page's largest paint: fetched first (see `SecurityStoryCover`). */
@@ -252,11 +252,10 @@ function LoadedSecurityStoryCard({
  * height. A large card at least 440px wide inside (a container query on the card's body: the card's own width, not the
  * window's, decides, since a grid's lead card is narrow on a laptop) draws it in a column beside the title (the title
  * takes the start column, its four reserved lines unchanged, the cover vertically centred on them); a narrower large
- * card draws it as a small square at the end of the meta row, inside the row's own height. Below
- * 440px the title's column would be too narrow for a 90-character headline in four lines of h2. Loading draws the same
- * boxes (`SecurityStoryCover`'s loading form), so the head is one height and one layout loading and loaded.
+ * card draws none (below 440px the title's column would be too narrow for a 90-character headline in four lines of h2,
+ * and a square in the meta row made a long urgency badge wrap to a second row). Loading draws the same boxes
+ * (`SecurityStoryCover`'s loading form), so the head is one height and one layout loading and loaded.
  */
-const HEAD_ROW_CLASS = 'flex items-center justify-between gap-[var(--spacing-system-sf)]';
 const HEAD_COLUMNS_CLASS =
   'grid items-center gap-[var(--spacing-system-mf)] @[440px]:grid-cols-[minmax(0,1fr)_minmax(0,25%)]';
 
@@ -285,10 +284,7 @@ function CardHead({
   const story = typeof cover === 'object' ? cover : null;
   return (
     <>
-      <div className={HEAD_ROW_CLASS}>
-        {metaRow}
-        <SecurityStoryCover story={story} loading={loading} variant="thumb" className="@[440px]:hidden" />
-      </div>
+      {metaRow}
       <div className={HEAD_COLUMNS_CLASS}>
         {title}
         <SecurityStoryCover

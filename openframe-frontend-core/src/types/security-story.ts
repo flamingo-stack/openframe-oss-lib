@@ -349,11 +349,12 @@ export function securityStoryFixLink(slug: string, source: string): string {
 }
 
 /**
- * Stories a list page shows when the host states no `itemsPerPage`: the public API's own page size. Here, in the
- * server-safe types module, because a server page reads it too: exported from a client module, a server component
- * receives a client reference instead of the number.
+ * Stories a list page shows when the host states no `itemsPerPage`: eight, which fills the wide grid exactly (the lead
+ * card's two rows beside four cards, then a row of three), so a full page leaves no hole and the pager sits right under
+ * it. Here, in the server-safe types module, because a server page reads it too: exported
+ * from a client module, a server component receives a client reference instead of the number.
  */
-export const SECURITY_STORIES_PAGE_SIZE = 20;
+export const SECURITY_STORIES_PAGE_SIZE = 8;
 /** The label over what a story puts at risk (the impact box's first line), on the page and in its PDF. */
 export const SECURITY_STORY_AT_RISK_LABEL = 'What this puts at risk';
 
