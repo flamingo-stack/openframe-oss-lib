@@ -6,9 +6,16 @@
  * in the lightbox; any other file goes to the host (`onOpenAttachment`), which signs it and opens it. The lib never
  * builds a file's address: thumbnails are the host's, drawn by the boxed `Image` so the host's auth reaches them. An
  * image with no picture of its own gets one from the host (`resolveAttachmentPreview`), or is drawn as a file.
+ *
+ * A message whose ONLY picture states its size (`width`, `height`) draws it at its own shape instead of a square, the
+ * way chat apps show a single picture: as wide as the column but never wider than the picture, at most
+ * `SINGLE_IMAGE_MAX_HEIGHT` tall, never enlarged. Only an extreme panorama is cropped, and only down to a height of
+ * `SINGLE_IMAGE_MIN_SIDE` (or its own height, if smaller), so a wide banner reads as a strip, not a square cut from its
+ * middle. Its box is set from the size before the picture loads, so nothing moves. Several pictures, or one whose size
+ * is unknown, keep the grid of squares.
  */
 
-import { useMemo, useState } from 'react';
+import { type CSSProperties, useMemo, useState } from 'react';
 import {
   type OpenFrameMessageAttachment,
   OPENFRAME_MINGO_ATTACHMENT_PROFILE,
@@ -66,6 +73,42 @@ function sentCaption(attachment: OpenFrameMessageAttachment): string {
   return openFrameFileExtension(attachment.name).toUpperCase() || 'File';
 }
 
+/** The square thumbnail's side (the grid's, and a picture of unknown size). */
+const SQUARE_THUMB_PX = 112;
+/** The tallest a single picture is drawn: a long screenshot stays in the thread. */
+export const SINGLE_IMAGE_MAX_HEIGHT = 320;
+/** The thinnest a single picture is drawn (unless it is thinner itself): a panorama is cropped to this, never a hairline. */
+export const SINGLE_IMAGE_MIN_SIDE = 80;
+
+/** A picture's size in pixels, when the host states it. */
+interface PictureSize {
+  width: number;
+  height: number;
+}
+
+const isPositive = (value: number | undefined): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && value > 0;
+
+/** The size an attachment states, or none. */
+function sizeOf(attachment: OpenFrameMessageAttachment): PictureSize | undefined {
+  return isPositive(attachment.width) && isPositive(attachment.height)
+    ? { width: attachment.width, height: attachment.height }
+    : undefined;
+}
+
+/**
+ * A single picture's box: its own shape, as wide as the column, its own width and the height cap allow (`min()`, so
+ * the width shrinks with the column), never under the panorama floor. The picture fills it (`object-cover`), which
+ * crops only when the floor applies.
+ */
+export function singlePictureBoxStyle({ width, height }: PictureSize): CSSProperties {
+  return {
+    aspectRatio: `${width} / ${height}`,
+    width: `min(100%, ${width}px, ${(SINGLE_IMAGE_MAX_HEIGHT * width) / height}px)`,
+    minHeight: `${Math.min(height, SINGLE_IMAGE_MIN_SIDE)}px`,
+  };
+}
+
 interface SentImageProps {
   name: string;
   /** Absent while the host resolves it. */
@@ -73,13 +116,20 @@ interface SentImageProps {
   onOpen: () => void;
   /** The picture is the one the host resolved: a load failure asks the host again (once) instead of drawing it. */
   onPictureFailed?: (url: string) => void;
+  /** Set for a message's only picture whose size is known: drawn at its own shape, not a square. */
+  size?: PictureSize;
 }
 
-/** One thumbnail of the image grid; a box of its size while its picture is on its way. */
-function SentImage({ name, picture, onOpen, onPictureFailed }: SentImageProps) {
+const THUMB_FRAME_CLASS = 'overflow-hidden rounded-[6px]';
+
+/** One picture: a square thumbnail of the grid, or the message's single picture at its own shape (`size`). */
+function SentImage({ name, picture, onOpen, onPictureFailed, size }: SentImageProps) {
   const fallback = useImageFallback(picture);
   const src = onPictureFailed ? fallback.src : picture;
-  if (!src) return <UnifiedSkeleton className="h-28 w-28 rounded-[6px]" />;
+  const boxClass = size ? 'max-w-full' : 'h-28 w-28';
+  const boxStyle = size ? singlePictureBoxStyle(size) : undefined;
+  // A box of the picture's own size while it is on its way.
+  if (!src) return <UnifiedSkeleton className={cn(boxClass, THUMB_FRAME_CLASS)} style={boxStyle} />;
   return (
     // The thumbnail is the card: the button adds the click, the keyboard and the focus ring, no box.
     <Button
@@ -87,13 +137,18 @@ function SentImage({ name, picture, onOpen, onPictureFailed }: SentImageProps) {
       type="button"
       aria-label={`Open ${name}`}
       onClick={onOpen}
-      className="h-28 w-28 overflow-hidden rounded-[6px] border border-ods-border transition-colors hover:border-ods-border-hover"
+      className={cn(
+        boxClass,
+        THUMB_FRAME_CLASS,
+        'border border-ods-border transition-colors hover:border-ods-border-hover',
+      )}
+      style={boxStyle}
     >
       <Image
         src={src}
         alt={name}
-        width={112}
-        height={112}
+        width={size?.width ?? SQUARE_THUMB_PX}
+        height={size?.height ?? SQUARE_THUMB_PX}
         unoptimized
         className="h-full w-full object-cover"
         onError={
@@ -165,6 +220,8 @@ export function OpenFrameMessageAttachments({
     };
   }, [attachments, previews]);
   const lightboxImages = lightbox ? lightbox.ids.map(id => lightboxSlotOf(byId.get(id))) : [];
+  // The message's only picture, when its size is known, is drawn at its own shape.
+  const single = images.length === 1 ? sizeOf(images[0].attachment) : undefined;
 
   // Both run in the user's event, before the lightbox renders: a link that may have lapsed is asked for again first.
   const openLightbox = (id: string) => {
@@ -184,7 +241,12 @@ export function OpenFrameMessageAttachments({
   );
 
   return (
-    <div data-testid="openframe-message-attachments" className={cn('grid gap-[var(--spacing-system-xsf)]', className)}>
+    // One column no wider than the message (`grid-cols-1` is `minmax(0, 1fr)`): a single picture's `min(100%, …)`
+    // then narrows with it instead of the column growing to the picture.
+    <div
+      data-testid="openframe-message-attachments"
+      className={cn('grid grid-cols-1 gap-[var(--spacing-system-xsf)]', className)}
+    >
       {files.length > 0 && (
         <ul aria-label="Attached files" className={cn('m-0 list-none p-0', rowClass)}>
           {files.map(file => (
@@ -204,8 +266,13 @@ export function OpenFrameMessageAttachments({
       {images.length > 0 && (
         <ul aria-label="Attached images" className={cn('m-0 list-none p-0', rowClass)}>
           {images.map(image => (
-            <li key={image.attachment.id}>
+            // A single picture's item spans the column, so its box's `min(100%, …)` is measured against the column.
+            <li
+              key={image.attachment.id}
+              className={single ? cn('flex w-full', align === 'end' ? 'justify-end' : 'justify-start') : undefined}
+            >
               <SentImage
+                size={single}
                 name={image.attachment.name}
                 picture={image.picture}
                 onOpen={() => openLightbox(image.attachment.id)}
