@@ -1,6 +1,8 @@
 package com.openframe.api.service.mdm;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.openframe.api.dto.shared.CursorPage;
+import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.core.exception.NotFoundException;
 import com.openframe.data.document.device.Machine;
@@ -9,6 +11,9 @@ import com.openframe.data.document.device.mdm.WindowsMdmProfile;
 import com.openframe.data.document.device.mdm.WindowsProfileStatus;
 import com.openframe.data.document.rmm.script.OsType;
 import com.openframe.data.repository.device.MachineRepository;
+import com.openframe.data.repository.device.mdm.WindowsProfileStatusReadRepository.CountedProfile;
+import com.openframe.data.repository.device.mdm.WindowsProfileStatusReadRepository.ProfilePage;
+import com.openframe.data.repository.device.mdm.WindowsProfileStatusReadRepository.ProfilePageQuery;
 import com.openframe.data.repository.device.mdm.WindowsProfileStatusReadRepository;
 import com.openframe.data.repository.device.mdm.WindowsProfileStatusReadRepository.Row;
 import com.openframe.data.service.TenantIdProvider;
@@ -19,12 +24,14 @@ import org.springframework.stereotype.Service;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import static com.openframe.data.document.device.mdm.WindowsProfileStatus.FAILED;
 import static com.openframe.data.document.device.mdm.WindowsProfileStatus.PENDING;
 import static com.openframe.data.document.device.mdm.WindowsProfileStatus.VERIFIED;
 import static com.openframe.data.document.device.mdm.WindowsProfileStatus.VERIFYING;
+import static org.apache.commons.lang3.StringUtils.stripToEmpty;
 import static org.springframework.util.CollectionUtils.isEmpty;
 import static org.springframework.util.StringUtils.hasText;
 
@@ -61,9 +68,19 @@ public class WindowsMdmProfileReader {
             log.debug("No profile in list belongs to tenantId={}", tenant);
             return List.of();
         }
-        List<String> ids = visible.stream().map(WindowsMdmProfile::getId).toList();
-        var counts = statuses.counts(tenant, ids);
+        Map<String, Map<WindowsProfileStatus, Integer>> counts = statuses.counts(
+                tenant, visible.stream().map(WindowsMdmProfile::getId).toList());
         return visible.stream().map(profile -> mapper.toProfile(profile, counts.getOrDefault(profile.getId(), Map.of()))).toList();
+    }
+
+    public ProfileResults readProfilePage(String search, List<String> organizationIds, List<WindowsProfileStatus> filter,
+                                          CursorPaginationCriteria pagination) {
+        CursorPaginationCriteria normalized = pagination.normalize();
+        ProfilePage result = statuses.pageProfiles(tenants.getTenantId(), new ProfilePageQuery(stripToEmpty(search).toLowerCase(Locale.ROOT),
+                organizationIds, filter, normalized.getCursor(), normalized.getLimit() + 1, normalized.isBackward()));
+        CursorPage<CountedProfile> page = CursorPage.assemble(result.profiles(), normalized);
+        List<ProfileListRow> items = page.items().stream().map(this::toProfileListRow).toList();
+        return new ProfileResults(new CursorPage<>(items, page.hasNextPage(), page.hasPreviousPage()), result.filteredCount());
     }
 
     public List<DeviceState> devicesPage(String profileId, List<WindowsProfileStatus> filter, String after, int size) {
@@ -106,6 +123,10 @@ public class WindowsMdmProfileReader {
         return new DeviceState(profileId, machine, PENDING, null, Instant.now());
     }
 
+    private ProfileListRow toProfileListRow(CountedProfile row) {
+        return new ProfileListRow(mapper.toProfile(row.profile(), row.counts()), row.profile().getNameKey());
+    }
+
     private static String cursorForStatusGroup(String cursor, String prefix) {
         return cursor != null && cursor.startsWith(prefix) ? cursor.substring(prefix.length()) : null;
     }
@@ -126,6 +147,12 @@ public class WindowsMdmProfileReader {
             throw new BadRequestException("Invalid MDM profile device cursor");
         }
     }
+
+    /** A profile and its stable key in the ordered list. */
+    public record ProfileListRow(Profile profile, String nameKey) {}
+
+    /** The visible profile page and the number of profiles matching the list filters. */
+    public record ProfileResults(CursorPage<ProfileListRow> page, int filteredCount) {}
 
     /** Shows a profile's file, customer assignment, and status totals. */
     public record Profile(String id, String name, String payload, List<String> organizationIds, String createdBy,

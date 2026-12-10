@@ -12,6 +12,8 @@ import com.openframe.api.dto.shared.MutationDeletePayload;
 import com.openframe.api.service.mdm.WindowsDeviceMdmReader;
 import com.openframe.api.service.mdm.WindowsMdmProfileDashboardService;
 import com.openframe.api.service.mdm.WindowsMdmProfileDashboardService.CreateInput;
+import com.openframe.api.service.mdm.WindowsMdmProfileDashboardService.ProfileConnection;
+import com.openframe.api.service.mdm.WindowsMdmProfileDashboardService.ProfileFilterInput;
 import com.openframe.api.service.mdm.WindowsMdmProfileDashboardService.RuleInput;
 import com.openframe.api.service.mdm.WindowsMdmProfileDashboardService.UpdateInput;
 import com.openframe.api.service.mdm.WindowsMdmProfileReader.DeviceState;
@@ -38,6 +40,14 @@ public class WindowsMdmProfileDataFetcher {
     @DgsQuery
     public List<Profile> mdmProfiles(@InputArgument String platform, @AuthenticationPrincipal AuthPrincipal principal) {
         return profileDashboard.listWindowsProfilesForPlatform(platform, principal);
+    }
+
+    @DgsQuery
+    public ProfileConnection mdmProfilesConnection(
+            @InputArgument String platform, @InputArgument String search, @InputArgument ProfileFilterInput filter,
+            @InputArgument Integer first, @InputArgument String after, @InputArgument Integer last,
+            @InputArgument String before, @AuthenticationPrincipal AuthPrincipal principal) {
+        return profileDashboard.getWindowsProfilePage(platform, search, filter, first, after, last, before, principal);
     }
 
     @DgsQuery

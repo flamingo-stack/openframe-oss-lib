@@ -10,6 +10,8 @@ import com.openframe.data.document.tool.ConnectionStatus;
 import com.openframe.data.document.tool.ToolConnection;
 import com.openframe.data.document.tool.ToolType;
 import com.openframe.data.integration.BaseMongoIntegrationTest;
+import com.openframe.data.repository.device.mdm.WindowsProfileStatusReadRepository.ProfilePage;
+import com.openframe.data.repository.device.mdm.WindowsProfileStatusReadRepository.ProfilePageQuery;
 import com.openframe.data.repository.device.mdm.WindowsProfileStatusReadRepository.PendingFleetLink;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Tag;
@@ -26,7 +28,9 @@ import org.springframework.data.mongodb.core.MongoTemplate;
 import java.util.List;
 import java.util.UUID;
 
+import static java.util.Locale.ROOT;
 import static com.openframe.data.document.device.mdm.WindowsProfileStatus.FAILED;
+import static com.openframe.data.document.device.mdm.WindowsProfileStatus.PENDING;
 import static com.openframe.data.document.device.mdm.WindowsProfileStatus.VERIFIED;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.parallel.ExecutionMode.CONCURRENT;
@@ -110,10 +114,53 @@ class WindowsProfileStatusReadIT extends BaseMongoIntegrationTest {
         assertThat(statuses.findStatusesReadyToLink(anotherTenant, 1)).isEmpty();
     }
 
+    @Test
+    void profileList_filtersBeforePagingByCustomersAndAnyProfileDeviceStatus() {
+        String tenant = UUID.randomUUID().toString();
+        String foreignTenant = UUID.randomUUID().toString();
+        String otherCustomer = "other-customer";
+        String excluded = profile(tenant, "A [USB]", List.of(SELECTED));
+        String first = profile(tenant, "B [USB]", List.of(SELECTED, otherCustomer));
+        String second = profile(tenant, "C [USB]", List.of(SELECTED));
+        String wrongCustomer = profile(tenant, "D [USB]", List.of(otherCustomer));
+        String wrongName = profile(tenant, "E USB", List.of(SELECTED));
+        String foreign = profile(foreignTenant, "F [USB]", List.of(SELECTED));
+        device(tenant, excluded, "stale-customer", OUTSIDE, 1, FAILED);
+        device(tenant, first, "first", otherCustomer, 2, FAILED);
+        device(tenant, second, "second", SELECTED, 3, VERIFIED);
+        device(tenant, wrongCustomer, "wrong-customer", otherCustomer, 4, FAILED);
+        device(tenant, wrongName, "wrong-name", SELECTED, 5, FAILED);
+        device(foreignTenant, foreign, "foreign", SELECTED, 6, FAILED);
+
+        List<WindowsProfileStatus> matching = List.of(FAILED, VERIFIED);
+        ProfilePage start = statuses.pageProfiles(tenant,
+                new ProfilePageQuery("[usb]", List.of(SELECTED), matching, null, 1, false));
+        ProfilePage next = statuses.pageProfiles(tenant,
+                new ProfilePageQuery("[usb]", List.of(SELECTED), matching, "b [usb]", 1, false));
+        ProfilePage previous = statuses.pageProfiles(tenant,
+                new ProfilePageQuery("[usb]", List.of(SELECTED), matching, "c [usb]", 1, true));
+
+        assertThat(start.filteredCount()).isEqualTo(2);
+        assertThat(next.filteredCount()).isEqualTo(2);
+        assertThat(start.profiles()).singleElement().satisfies(row -> {
+            assertThat(row.profile().getId()).isEqualTo(first);
+            assertThat(row.counts()).containsOnlyKeys(FAILED).containsEntry(FAILED, 1);
+        });
+        assertThat(next.profiles()).extracting(row -> row.profile().getId()).containsExactly(second);
+        assertThat(previous.profiles()).extracting(row -> row.profile().getId()).containsExactly(first);
+        assertThat(statuses.pageProfiles(tenant,
+                new ProfilePageQuery("[usb]", List.of(SELECTED), List.of(PENDING), null, 1, false)).filteredCount()).isZero();
+    }
+
     private String profile(String tenant) {
+        return profile(tenant, "Windows policy", List.of(SELECTED));
+    }
+
+    private String profile(String tenant, String name, List<String> customers) {
         String uuid = "w" + UUID.randomUUID();
-        mongo.insert(WindowsMdmProfile.builder().id(uuid).tenantId(tenant).nameKey(uuid).name("Windows policy")
-                .organizationIds(List.of(SELECTED)).state(WindowsMdmProfile.State.ACTIVE).build());
+        mongo.insert(WindowsMdmProfile.builder().id(uuid).tenantId(tenant)
+                .nameKey(name.toLowerCase(ROOT)).name(name)
+                .organizationIds(customers).state(WindowsMdmProfile.State.ACTIVE).build());
         return uuid;
     }
 

@@ -24,9 +24,17 @@ import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
+import static com.openframe.data.document.device.mdm.WindowsMdmProfile.State.ACTIVE;
 import static org.apache.commons.lang3.StringUtils.EMPTY;
 import static org.springframework.data.domain.Sort.Direction.ASC;
+import static org.springframework.data.domain.Sort.Direction.DESC;
+import static org.springframework.data.mongodb.core.aggregation.Aggregation.DEFAULT_CONTEXT;
+import static org.springframework.data.mongodb.core.aggregation.Aggregation.count;
+import static org.springframework.data.mongodb.core.aggregation.Aggregation.facet;
+import static org.springframework.data.mongodb.core.aggregation.Aggregation.group;
+import static org.springframework.data.mongodb.core.aggregation.Aggregation.project;
 import static org.springframework.data.mongodb.core.aggregation.Aggregation.limit;
 import static org.springframework.data.mongodb.core.aggregation.Aggregation.match;
 import static org.springframework.data.mongodb.core.aggregation.Aggregation.newAggregation;
@@ -34,8 +42,10 @@ import static org.springframework.data.mongodb.core.aggregation.Aggregation.sort
 import static org.springframework.data.mongodb.core.aggregation.Aggregation.stage;
 import static org.springframework.data.mongodb.core.aggregation.Aggregation.unwind;
 import static org.springframework.data.mongodb.core.query.Criteria.where;
+import static org.springframework.util.CollectionUtils.isEmpty;
+import static org.springframework.util.StringUtils.hasText;
 
-/** Reads profile results only for the current Fleet connection of each PC. */
+/** Reads current Fleet profile results for device views and the workspace profile list. */
 @Repository
 @RequiredArgsConstructor
 public class WindowsProfileStatusReadRepository {
@@ -57,12 +67,25 @@ public class WindowsProfileStatusReadRepository {
     private static final String FLEET_LOOKUP_ID = "fleetId";
     private static final String CONNECTED_AT = "connectedAt";
     private static final String STATUS_ID = "statusId";
+    private static final String COUNT = "count";
+    private static final String STATE = "state";
+    private static final String NAME_KEY = "nameKey";
+    private static final String PROFILE_COUNTS = "profileCounts";
+    private static final String PAGE = "page";
+    private static final String TOTAL = "total";
     private static final List<String> VISIBLE_STATUSES = names(List.of(WindowsProfileStatus.values()));
     private static final List<String> CONNECTED = DeviceStatus.CONNECTED.stream().map(Enum::name).toList();
     private static final AggregationOptions READ_ON_PRIMARY = AggregationOptions.builder()
             .readPreference(ReadPreference.primary()).build();
 
     private final MongoTemplate mongo;
+
+    public ProfilePage pageProfiles(String tenantId, ProfilePageQuery page) {
+        List<AggregationOperation> stages = profilePageStages(tenantId, page);
+        List<Document> result = mongo.aggregate(newAggregation(stages).withOptions(READ_ON_PRIMARY),
+                mongo.getCollectionName(WindowsMdmProfile.class), Document.class).getMappedResults();
+        return new ProfilePage(readPageProfiles(result), readFilteredCount(result));
+    }
 
     public List<Row> page(String tenant, String profileId, Collection<WindowsProfileStatus> statuses,
                           String afterMachineId, int size) {
@@ -94,7 +117,7 @@ public class WindowsProfileStatusReadRepository {
         stages.add(match(rows));
         stages.addAll(assignedMachine(tenant));
         stages.add(stage(new Document("$group", new Document(ID, new Document(PROFILE_ID, field(PROFILE_ID))
-                .append(STATUS, field(STATUS))).append("count", new Document("$sum", 1)))));
+                .append(STATUS, field(STATUS))).append(COUNT, new Document("$sum", 1)))));
         return groupCounts(aggregate(stages, Document.class));
     }
 
@@ -117,6 +140,16 @@ public class WindowsProfileStatusReadRepository {
                 unwind(CONNECTION), match(hasConnectedHost), limit(size), pendingLinkProjection()), PendingFleetLink.class);
     }
 
+    private AggregationOperation lookupProfileStatusCounts(String tenant) {
+        List<AggregationOperation> stages = List.of(
+                match(visibleRows(tenant, VISIBLE_STATUSES)), currentConnection(tenant), unwind(CONNECTION),
+                machineLookup(tenant, "$$" + ORGANIZATIONS), unwind(MACHINE), group(STATUS).count().as(COUNT),
+                project(COUNT).and(ID).as(STATUS).andExclude(ID));
+        return lookup(WindowsProfileDeviceStatus.class, ID, PROFILE_ID, PROFILE_COUNTS,
+                new Document(ORGANIZATIONS, field(ORGANIZATIONS)),
+                stages.stream().map(operation -> operation.toDocument(DEFAULT_CONTEXT)).toList());
+    }
+
     private <T> List<T> aggregate(List<AggregationOperation> stages, Class<T> projection) {
         String collection = mongo.getCollectionName(WindowsProfileDeviceStatus.class);
         return mongo.aggregate(newAggregation(stages).withOptions(READ_ON_PRIMARY), collection, projection)
@@ -126,6 +159,74 @@ public class WindowsProfileStatusReadRepository {
     private List<AggregationOperation> assignedMachine(String tenant) {
         return List.of(currentConnection(tenant), unwind(CONNECTION), profileLookup(tenant, null), unwind(PROFILE),
                 machineLookup(tenant), unwind(MACHINE));
+    }
+
+    private List<AggregationOperation> profilePageStages(String tenant, ProfilePageQuery page) {
+        List<AggregationOperation> stages = new ArrayList<>();
+        stages.add(match(activeProfileFilters(tenant, page)));
+        AggregationOperation statusCounts = lookupProfileStatusCounts(tenant);
+        boolean filterByStatus = !isEmpty(page.statuses());
+        if (filterByStatus) {
+            stages.add(statusCounts);
+            stages.add(match(where(PROFILE_COUNTS + "." + STATUS).in(page.statuses().stream().map(Enum::name).toList())));
+        }
+        stages.add(project(ID, NAME_KEY, ORGANIZATIONS, PROFILE_COUNTS));
+        stages.add(facet(profileWindow(page, filterByStatus, statusCounts)).as(PAGE).and(count().as(COUNT)).as(TOTAL));
+        stages.add(unwind(PAGE, true));
+        stages.add(lookup(WindowsMdmProfile.class, PAGE + "." + ID, ID, PROFILE, new Document(),
+                List.of(new Document("$match", where(TENANT).is(tenant).and(STATE).is(ACTIVE).getCriteriaObject()))));
+        return stages;
+    }
+
+    private static AggregationOperation[] profileWindow(ProfilePageQuery page, boolean filterByStatus,
+                                                        AggregationOperation statusCounts) {
+        List<AggregationOperation> window = new ArrayList<>();
+        if (hasText(page.cursor())) {
+            window.add(match(nameBoundary(page)));
+        }
+        window.add(sort(page.backward() ? DESC : ASC, NAME_KEY));
+        window.add(limit(page.limit()));
+        if (!filterByStatus) {
+            window.add(statusCounts);
+        }
+        window.add(project(ID, PROFILE_COUNTS));
+        return window.toArray(AggregationOperation[]::new);
+    }
+
+    private static Criteria activeProfileFilters(String tenantId, ProfilePageQuery page) {
+        Criteria filters = where(TENANT).is(tenantId).and(STATE).is(ACTIVE);
+        if (hasText(page.search())) {
+            filters.and(NAME_KEY).regex(Pattern.quote(page.search()));
+        }
+        if (!isEmpty(page.organizationIds())) {
+            filters.and(ORGANIZATIONS).in(page.organizationIds());
+        }
+        return filters;
+    }
+
+    private static Criteria nameBoundary(ProfilePageQuery page) {
+        return page.backward() ? where(NAME_KEY).lt(page.cursor()) : where(NAME_KEY).gt(page.cursor());
+    }
+
+    private List<CountedProfile> readPageProfiles(List<Document> rows) {
+        return rows.stream().filter(row -> !row.getList(PROFILE, Document.class).isEmpty())
+                .map(this::readCountedProfile).toList();
+    }
+
+    private CountedProfile readCountedProfile(Document row) {
+        WindowsMdmProfile profile = mongo.getConverter().read(
+                WindowsMdmProfile.class, row.getList(PROFILE, Document.class).getFirst());
+        Map<WindowsProfileStatus, Integer> counts = new EnumMap<>(WindowsProfileStatus.class);
+        row.get(PAGE, Document.class).getList(PROFILE_COUNTS, Document.class).stream()
+                .map(entry -> mongo.getConverter().read(ProfileStatusCount.class, entry))
+                .forEach(entry -> counts.put(entry.status(), entry.count()));
+        return new CountedProfile(profile, counts);
+    }
+
+    private static int readFilteredCount(List<Document> result) {
+        return result.stream().findFirst()
+                .flatMap(row -> row.getList(TOTAL, Document.class).stream().findFirst())
+                .map(row -> Math.toIntExact(((Number) row.get(COUNT)).longValue())).orElse(0);
     }
 
     private AggregationOperation currentConnection(String tenant) {
@@ -166,10 +267,14 @@ public class WindowsProfileStatusReadRepository {
     }
 
     private AggregationOperation machineLookup(String tenant) {
+        return machineLookup(tenant, field(PROFILE + "." + ORGANIZATIONS));
+    }
+
+    private AggregationOperation machineLookup(String tenant, String customers) {
         Document connected = new Document(TENANT, tenant).append(STATUS, new Document("$in", CONNECTED));
         Document selected = new Document("$expr", new Document("$in", List.of(field(ORGANIZATION), "$$customers")));
         return lookup(Machine.class, MACHINE_ID, MACHINE_ID, MACHINE,
-                new Document("customers", field(PROFILE + "." + ORGANIZATIONS)),
+                new Document("customers", customers),
                 List.of(new Document("$match", connected), new Document("$match", selected), new Document("$limit", 1)));
     }
 
@@ -200,7 +305,7 @@ public class WindowsProfileStatusReadRepository {
     private static void addCount(Map<String, Map<WindowsProfileStatus, Integer>> totals, Document total) {
         Document id = total.get(ID, Document.class);
         var counts = totals.computeIfAbsent(id.getString(PROFILE_ID), ignored -> new EnumMap<>(WindowsProfileStatus.class));
-        counts.put(WindowsProfileStatus.valueOf(id.getString(STATUS)), total.getInteger("count"));
+        counts.put(WindowsProfileStatus.valueOf(id.getString(STATUS)), total.getInteger(COUNT));
     }
 
     private static List<String> names(Collection<WindowsProfileStatus> statuses) {
@@ -217,4 +322,15 @@ public class WindowsProfileStatusReadRepository {
 
     /** Identifies an ordered Fleet status and its now-connected PC in the same workspace. */
     public record PendingFleetLink(String statusId, String machineId, long fleetHostId) {}
+
+    /** Filters and a name boundary for the tenant's active profiles. */
+    public record ProfilePageQuery(String search, List<String> organizationIds, List<WindowsProfileStatus> statuses,
+                                   String cursor, int limit, boolean backward) {}
+
+    /** A profile and the counters used to include it in the page. */
+    public record CountedProfile(WindowsMdmProfile profile, Map<WindowsProfileStatus, Integer> counts) {}
+
+    /** The requested window and the matching profile count across all pages. */
+    public record ProfilePage(List<CountedProfile> profiles, int filteredCount) {}
+    private record ProfileStatusCount(WindowsProfileStatus status, int count) {}
 }

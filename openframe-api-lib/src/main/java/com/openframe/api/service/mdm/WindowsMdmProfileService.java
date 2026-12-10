@@ -67,6 +67,10 @@ public class WindowsMdmProfileService {
         return store.active(tenants.getTenantId());
     }
 
+    public List<String> listAssignedOrganizationIds() {
+        return store.activeProfileOrganizationIds(tenants.getTenantId());
+    }
+
     public WindowsMdmProfile get(String profileId) {
         return store.active(tenants.getTenantId(), profileId)
                 .orElseThrow(() -> new NotFoundException("Windows MDM profile was not found"));

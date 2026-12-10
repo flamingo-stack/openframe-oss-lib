@@ -50,6 +50,9 @@ class WindowsMdmProfilePaginationTest {
     @Test
     void rejectsProfileOperationsBeforeReadingWhenTheFlagIsOff() {
         when(availability.isEnabled()).thenReturn(false);
+        assertThatThrownBy(() -> dashboard.getWindowsProfilePage(
+                "WINDOWS", null, null, null, null, null, null, TECHNICIAN))
+                .hasMessage("Windows MDM profiles are disabled");
         assertThatThrownBy(() -> dashboard.getWindowsProfileDevicePage(PROFILE, List.of(), 2, null, TECHNICIAN))
                 .hasMessage("Windows MDM profiles are disabled");
         verifyNoMoreInteractions(statuses);

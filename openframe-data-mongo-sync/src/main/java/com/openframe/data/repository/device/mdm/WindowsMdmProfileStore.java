@@ -66,6 +66,11 @@ public class WindowsMdmProfileStore {
                 .with(Sort.by("nameKey", "_id")), WindowsMdmProfile.class);
     }
 
+    public List<String> activeProfileOrganizationIds(String tenantId) {
+        return mongo.findDistinct(primary(where(TENANT).is(tenantId).and(STATE).is(ACTIVE)),
+                ORGANIZATIONS, WindowsMdmProfile.class, String.class);
+    }
+
     public List<WindowsMdmProfile> forReconciliation(String tenantId) {
         return mongo.find(primary(where(TENANT).is(tenantId)), WindowsMdmProfile.class);
     }

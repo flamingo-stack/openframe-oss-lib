@@ -1,10 +1,17 @@
 package com.openframe.api.service.mdm;
 
+import com.openframe.api.dto.GenericEdge;
+import com.openframe.api.dto.shared.ConnectionArgs;
 import com.openframe.api.dto.shared.CursorCodec;
+import com.openframe.api.dto.shared.CursorPage;
+import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.MutationDeleteInput;
 import com.openframe.api.dto.shared.MutationDeletePayload;
+import com.openframe.api.dto.shared.PageInfo;
 import com.openframe.api.service.mdm.WindowsMdmProfileReader.DeviceState;
 import com.openframe.api.service.mdm.WindowsMdmProfileReader.Profile;
+import com.openframe.api.service.mdm.WindowsMdmProfileReader.ProfileListRow;
+import com.openframe.api.service.mdm.WindowsMdmProfileReader.ProfileResults;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.core.exception.NotFoundException;
 import com.openframe.core.exception.UnauthorizedException;
@@ -60,11 +67,24 @@ public class WindowsMdmProfileDashboardService {
 
     public List<Profile> listWindowsProfilesForPlatform(String platform, AuthPrincipal principal) {
         requireProfileAccess(principal);
-        if (platform != null && !OsType.WINDOWS.name().equals(platform)) {
+        if (!supportsPlatform(platform)) {
             log.debug("No Windows MDM profiles are applicable to platform={}", platform);
             return List.of();
         }
         return reader.views(profiles.list());
+    }
+
+    public ProfileConnection getWindowsProfilePage(
+            String platform, String search, ProfileFilterInput filter, Integer first, String after,
+            Integer last, String before, AuthPrincipal principal) {
+        requireProfileAccess(principal);
+        if (!supportsPlatform(platform)) {
+            return toProfileConnection(new ProfileResults(new CursorPage<>(List.of(), false, false), 0), List.of());
+        }
+        ProfileFilterInput filters = filter == null ? new ProfileFilterInput(List.of(), List.of()) : filter;
+        ConnectionArgs page = ConnectionArgs.builder().first(first).after(after).last(last).before(before).build();
+        return toProfileConnection(reader.readProfilePage(search, ids.decodeAll(filters.organizationIds(), ORGANIZATION),
+                filters.statuses(), CursorPaginationCriteria.fromConnectionArgs(page)), profiles.listAssignedOrganizationIds());
     }
 
     public Profile findWindowsProfileById(String id, AuthPrincipal principal) {
@@ -177,6 +197,26 @@ public class WindowsMdmProfileDashboardService {
         return actor;
     }
 
+    private static boolean supportsPlatform(String platform) {
+        return platform == null || OsType.WINDOWS.name().equals(platform);
+    }
+
+    private static ProfileConnection toProfileConnection(ProfileResults results, List<String> organizationIds) {
+        CursorPage<ProfileListRow> page = results.page();
+        List<GenericEdge<Profile>> edges = page.items().stream()
+                .map(item -> new GenericEdge<>(item.profile(), CursorCodec.encode(item.nameKey()))).toList();
+        return new ProfileConnection(edges, profilePageInfo(page, edges), results.filteredCount(), organizationIds);
+    }
+
+    private static PageInfo profilePageInfo(CursorPage<ProfileListRow> page, List<GenericEdge<Profile>> edges) {
+        PageInfo.PageInfoBuilder info = PageInfo.builder()
+                .hasNextPage(page.hasNextPage()).hasPreviousPage(page.hasPreviousPage());
+        if (!edges.isEmpty()) {
+            return info.startCursor(edges.getFirst().getCursor()).endCursor(edges.getLast().getCursor()).build();
+        }
+        return info.build();
+    }
+
     private static String decodeDevicePageCursor(String after) {
         String cursor = CursorCodec.decode(after);
         if (after != null && cursor == null) {
@@ -209,6 +249,13 @@ public class WindowsMdmProfileDashboardService {
             throw new BadRequestException("Select the customers that should receive this profile");
         }
     }
+
+    /** A profile list page and the customer options available regardless of its filters. */
+    public record ProfileConnection(List<GenericEdge<Profile>> edges, PageInfo pageInfo, int filteredCount,
+                                    List<String> organizationIds) {}
+
+    /** The customer assignments and device states used to find matching profiles. */
+    public record ProfileFilterInput(List<String> organizationIds, List<WindowsProfileStatus> statuses) {}
 
     /** The profile file and selected customers submitted by a technician. */
     public record CreateInput(String name, String platform, String payload, String scope, List<String> organizationIds,
