@@ -17,28 +17,11 @@ import { SecurityStoryIconDrawing } from './security-story-icon-drawing';
  */
 export type SecurityStoryCoverVariant = 'page' | 'column';
 
-/**
- * How a cover meets the page: its illustration sits on the PAGE's own ground, never on a box of its own. The covers are
- * drawn on a dark charcoal ground (#333 to #3c3c3f, textured by the model and by lossy resizing), so any flat fill
- * behind a contained cover, however exactly sampled, shows the picture's edge as a rectangle of grain, and any side
- * fade shows as a glow. Instead the picture's ground is taken OUT: `contrast` pushes every dark ground (up to about
- * #464646) below the page ground, and `mix-blend-mode: lighten` against the page colour (`bg-ods-bg`, painted under
- * it) keeps only what is lighter than the page, the drawing. Nothing is sampled, so the first paint is already right.
- */
-const DISSOLVE_CLASS = 'mix-blend-lighten [&_img]:[filter:contrast(1.75)]';
-
-/**
- * On a card the drawing is ZOOMED past the cover's empty margins: the picture is laid 140% as wide as its box, centred,
- * so its plain ground (invisible after the dissolve) runs off the box and the drawing itself (the covers keep it inside
- * the middle 60% or so) fills the box, whole. Only ground is ever clipped.
- */
-const ZOOM_CLASS = 'absolute left-1/2 top-1/2 aspect-video w-[140%] -translate-x-1/2 -translate-y-1/2';
-
 const CARD_BOX: Record<'column', { box: string; sizes: string }> = {
   column: { box: 'aspect-[4/3] w-full', sizes: IMAGE_SLOT.aside },
 };
 
-/** The story page's band: 21:9, the whole illustration on the page's ground (its largest paint). */
+/** The story page's band: 21:9, the whole illustration (its largest paint). */
 const PAGE_FRAME_CLASS = 'aspect-[21/9]';
 
 interface SecurityStoryCoverProps {
@@ -55,9 +38,11 @@ interface SecurityStoryCoverProps {
 }
 
 /**
- * THE story cover: its AI illustration, whole, dissolved into the page's ground (`DISSOLVE_CLASS`), or (until one is
- * drawn) the story's own line icon in its place. Its box is fixed before a byte arrives (`CARD_BOX`, the page band's
- * ratio), and its loading form is that box, so nothing moves when the picture arrives.
+ * THE story cover: its AI illustration, whole (`object-contain`), or (until one is drawn) the story's own line icon in
+ * its place. A cover is a transparent PNG (the drafts run takes the drawing's background out before storing it), so it
+ * is drawn plainly, with no box or fill of its own, and sits on whatever the page's ground is, on any theme. Its box is
+ * fixed before a byte arrives (`CARD_BOX`, the page band's ratio), and its loading form is that box, so nothing moves
+ * when the picture arrives.
  */
 export function SecurityStoryCover({
   story,
@@ -79,20 +64,18 @@ export function SecurityStoryCover({
     return <UnifiedSkeleton variant="rectangular" className={cn(frame, onCard ? 'rounded-md' : 'rounded-2xl')} />;
   const paths = securityStoryIconPaths(story.icon);
   return (
-    <div aria-hidden={onCard || undefined} className={cn(frame, 'bg-ods-bg')}>
+    <div aria-hidden={onCard || undefined} className={frame}>
       {cover.src ? (
-        <div className={cn(onCard ? ZOOM_CLASS : 'absolute inset-0', DISSOLVE_CLASS)}>
-          {/* Decorative: the headline says what the story is, so a reader hears it once. */}
-          <Image
-            src={cover.src}
-            onError={cover.onError}
-            alt=""
-            fill
-            priority={priority ?? variant === 'page'}
-            sizes={onCard ? CARD_BOX[variant].sizes : IMAGE_SLOT.hero}
-            className="object-contain"
-          />
-        </div>
+        // Decorative: the headline says what the story is, so a reader hears it once.
+        <Image
+          src={cover.src}
+          onError={cover.onError}
+          alt=""
+          fill
+          priority={priority ?? variant === 'page'}
+          sizes={onCard ? CARD_BOX[variant].sizes : IMAGE_SLOT.hero}
+          className="object-contain"
+        />
       ) : paths ? (
         <div className="flex h-full w-full items-center justify-center text-ods-text-secondary">
           <SecurityStoryIconDrawing paths={paths} className="h-1/3 w-1/3" />
