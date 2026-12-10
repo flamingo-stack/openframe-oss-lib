@@ -13,7 +13,13 @@ import type { ReactNode } from 'react';
 import { useState } from 'react';
 
 import Link from '../../../embed-shims/next-link';
-import { INLINE_LINK_CLASS, SECURITY_STORY_AT_RISK_LABEL, type SecurityStory } from '../../../types/security-story';
+import {
+  INLINE_LINK_CLASS,
+  SECURITY_STORY_AT_RISK_LABEL,
+  SECURITY_STORY_IMPACT_LABELS,
+  securityStoryMoneyFigure,
+  type SecurityStory,
+} from '../../../types/security-story';
 import { cn } from '../../../utils/cn';
 import { ContentCardFrame } from '../../chat/entity-cards/content-card-frame';
 import { SectionHeading } from '../../layout/page-heading';
@@ -62,7 +68,11 @@ export function StoryParagraph({ text, lines = 3 }: { text: string | null; lines
 }
 
 /** The figure tiles every story's cost grid draws, in order. */
-const IMPACT_TILE_LABELS = ['Money', 'Time', 'Customers and law'] as const;
+const IMPACT_TILE_LABELS = [
+  SECURITY_STORY_IMPACT_LABELS.money,
+  SECURITY_STORY_IMPACT_LABELS.time,
+  SECURITY_STORY_IMPACT_LABELS.law,
+] as const;
 const IMPACT_GRID_CLASS = 'grid grid-cols-1 gap-[var(--spacing-system-mf)] content-md:grid-cols-3';
 
 /**
@@ -92,8 +102,7 @@ export function StoryImpact({ impact }: { impact: SecurityStory['impact'] }) {
       </div>
     );
   }
-  const band = impact.revenueBands.find(b => b.key === bandKey) ?? impact.revenueBands[0] ?? null;
-  const money = impact.money ?? band?.figure ?? null;
+  const money = securityStoryMoneyFigure(impact, bandKey);
   const tiles = [
     { label: IMPACT_TILE_LABELS[0], figure: money },
     { label: IMPACT_TILE_LABELS[1], figure: impact.time },
@@ -123,7 +132,7 @@ export function StoryImpact({ impact }: { impact: SecurityStory['impact'] }) {
               key={b.key}
               size="small"
               label={b.label}
-              selected={band?.key === b.key}
+              selected={(bandKey ?? impact.revenueBands[0]?.key) === b.key}
               onClick={() => setBandKey(b.key)}
             />
           ))}

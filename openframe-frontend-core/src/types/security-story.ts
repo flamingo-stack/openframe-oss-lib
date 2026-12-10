@@ -346,6 +346,31 @@ export const SECURITY_STORY_AT_RISK_LABEL = 'What this puts at risk';
 /** The label over a story's fix wherever it is named (the story's action rail, the weekly recap email). */
 export const SECURITY_STORY_FIX_LABEL = 'The fix';
 
+/** A story's sections, by the heading the page and its PDF both print. */
+export const SECURITY_STORY_SECTION_TITLES = {
+  affects: 'Who this affects',
+  happened: 'What happened',
+  cost: 'What it could cost a company like yours',
+  steps: 'What to do',
+  itDetails: 'For your IT person',
+  sources: 'Sources',
+} as const;
+
+/** The cost box's figure tiles, in order, on the page and in its PDF. */
+export const SECURITY_STORY_IMPACT_LABELS = { money: 'Money', time: 'Time', law: 'Customers and law' } as const;
+
+/**
+ * THE money figure of a story's cost box: the story's own figure, else the chosen revenue band's average (the first
+ * band when none is chosen, as in the PDF), else none. The page and the PDF both read it here.
+ */
+export function securityStoryMoneyFigure(
+  impact: SecurityStoryImpact,
+  bandKey?: string | null,
+): SecurityStoryFigure | null {
+  const band = impact.revenueBands.find(b => b.key === bandKey) ?? impact.revenueBands[0] ?? null;
+  return impact.money ?? band?.figure ?? null;
+}
+
 /** The document type a story is, in every registry (cards, routes, chat). */
 export const SECURITY_STORY_DOCUMENT_TYPE = 'security_advisory';
 /** Where a story's page lives when the host wires no content link rule (`composeContentUrl`). */

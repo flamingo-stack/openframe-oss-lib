@@ -11,6 +11,7 @@ import type { ReactNode } from 'react';
 
 import Image from '../../../embed-shims/next-image';
 import Link from '../../../embed-shims/next-link';
+import { useImageFallback } from '../../../hooks/use-image-fallback';
 import { AVATAR_SIZE, type AvatarSize } from '../../../styles/component-sizes';
 import { IMAGE_SLOT } from '../../../styles/image-sizes';
 import {
@@ -28,7 +29,7 @@ import {
 import { cn } from '../../../utils/cn';
 import { formatDateShort } from '../../../utils/date-formatters';
 import { CONTENT_CARD_FRAME_CLASS } from '../../chat/entity-cards/content-card-frame';
-import { TextLineSkeleton } from '../../loading/unified-skeleton';
+import { TextLineSkeleton, UnifiedSkeleton } from '../../loading/unified-skeleton';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { StatusBadge } from '../../ui/status-badge';
 import { VendorIcon } from '../../vendor-icon';
@@ -60,6 +61,27 @@ export function SecurityStorySoftwareLogo({
 }
 
 /** THE story icon: its line paths on the avatar's tile, in the theme's text colour. */
+/** THE drawing of a story's icon paths: line art on the icon grid, in the text colour around it, sized by the caller. */
+function SecurityStoryIconDrawing({ paths, className }: { paths: readonly string[]; className: string }) {
+  const box = SECURITY_STORY_ICON.viewBox;
+  return (
+    <svg
+      viewBox={`0 0 ${box} ${box}`}
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      {paths.map((d, i) => (
+        <path key={i} d={d} />
+      ))}
+    </svg>
+  );
+}
+
 export function SecurityStoryIcon({
   paths,
   size = 'sm',
@@ -69,7 +91,6 @@ export function SecurityStoryIcon({
   size?: AvatarSize;
   label?: string;
 }) {
-  const box = SECURITY_STORY_ICON.viewBox;
   return (
     <span
       role={label ? 'img' : undefined}
@@ -80,19 +101,7 @@ export function SecurityStoryIcon({
         AVATAR_SIZE[size],
       )}
     >
-      <svg
-        viewBox={`0 0 ${box} ${box}`}
-        className="h-3/5 w-3/5"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={2}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        {paths.map((d, i) => (
-          <path key={i} d={d} />
-        ))}
-      </svg>
+      <SecurityStoryIconDrawing paths={paths} className="h-3/5 w-3/5" />
     </span>
   );
 }
@@ -246,18 +255,23 @@ export function isFigureValue(value: string): boolean {
 }
 
 /** A figure that is a share of a whole: days of a year (12 months), or a percentage (10 blocks). Null for any other. */
+/** A day count under this is drawn as its number alone (it would round to a month). */
+const SHARE_MIN_DAYS = 15;
+
 export function figureShare(value: string): { filled: number; cells: number; words: string } | null {
   const v = value.trim();
   const days = /^([\d,]+)\s*days?$/i.exec(v);
   if (days) {
     const n = Number(days[1].replace(/,/g, ''));
-    if (!Number.isFinite(n) || n <= 0) return null;
-    const months = Math.min(12, Math.max(1, Math.round(n / (365 / 12))));
+    // Under half a month, or more than a year, a month strip would say something the number does not.
+    if (!Number.isFinite(n) || n < SHARE_MIN_DAYS || n > 365) return null;
+    const months = Math.round(n / (365 / 12));
     return { filled: months, cells: 12, words: `About ${months} of the 12 months of a year` };
   }
   const pct = /^(\d+(?:\.\d+)?)\s*%$/.exec(v);
   if (pct) {
-    const n = Math.min(100, Number(pct[1]));
+    const n = Number(pct[1]);
+    if (n > 100) return null;
     const tenths = Math.round(n / 10);
     return { filled: tenths, cells: 10, words: `${n}% of them` };
   }
@@ -274,12 +288,9 @@ function FigureShare({ value }: { value: string }) {
   if (!share) return null;
   return (
     <div className="flex flex-col gap-[var(--spacing-system-xxs)]">
-      <div role="img" aria-label={share.words} className="flex gap-[2px]">
+      <div role="img" aria-label={share.words} className="flex gap-[var(--spacing-system-xxs)]">
         {Array.from({ length: share.cells }, (_, i) => (
-          <span
-            key={i}
-            className={cn('h-3 flex-1 rounded-[4px]', i < share.filled ? 'bg-ods-accent' : 'bg-ods-border')}
-          />
+          <span key={i} className={cn('h-3 flex-1 rounded-sm', i < share.filled ? 'bg-ods-accent' : 'bg-ods-border')} />
         ))}
       </div>
       <span aria-hidden className="text-ods-text-secondary text-h6">
@@ -481,17 +492,20 @@ export function SecurityStoryCover({
   className?: string;
 }) {
   const loading = useLoadingScope() || !!loadingProp || !story;
+  // A cover that fails to load gives way to the story's icon on the same box (the shared fallback chain).
+  const cover = useImageFallback(story?.coverUrl);
   const look = COVER_VARIANTS[variant];
   // The box has its ratio before a byte arrives, so the picture never moves the text under it.
   const frame = cn('relative w-full overflow-hidden bg-ods-card', look.frame, className);
-  if (loading) return <div className={cn(frame, 'animate-pulse bg-ods-skeleton')} aria-hidden />;
+  if (loading) return <UnifiedSkeleton variant="rectangular" className={frame} />;
   const paths = securityStoryIconPaths(story.icon);
   return (
     <div className={frame}>
-      {story.coverUrl ? (
+      {cover.src ? (
         // Decorative: the headline beside it says what the story is, so a reader hears it once.
         <Image
-          src={story.coverUrl}
+          src={cover.src}
+          onError={cover.onError}
           alt=""
           fill
           priority={priority ?? variant === 'page'}
@@ -500,20 +514,7 @@ export function SecurityStoryCover({
         />
       ) : paths ? (
         <div className="flex h-full w-full items-center justify-center text-ods-text-secondary">
-          <svg
-            viewBox="0 0 24 24"
-            className="h-1/3 w-1/3"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={1.5}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden
-          >
-            {paths.map((d, i) => (
-              <path key={i} d={d} />
-            ))}
-          </svg>
+          <SecurityStoryIconDrawing paths={paths} className="h-1/3 w-1/3" />
         </div>
       ) : null}
     </div>

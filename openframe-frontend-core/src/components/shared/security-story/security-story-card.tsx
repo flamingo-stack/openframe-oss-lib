@@ -17,6 +17,7 @@ import {
   FOCUS_RING_CLASS,
   SECURITY_STORY_BASE_PATH,
   SECURITY_STORY_DOCUMENT_TYPE,
+  SECURITY_STORY_FIX_LABEL,
   type SecurityStorySummary,
 } from '../../../types/security-story';
 import { cn } from '../../../utils/cn';
@@ -25,7 +26,7 @@ import {
   CONTENT_CARD_SKELETON_FRAME_CLASS,
 } from '../../chat/entity-cards/content-card-frame';
 import { useContentCardLink } from '../../chat/entity-cards/use-content-card-link';
-import { TextLineSkeleton, TextLinesByBreakpointSkeleton } from '../../loading/unified-skeleton';
+import { TextLineSkeleton } from '../../loading/unified-skeleton';
 import { AvatarStack } from '../../ui/avatar-stack';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { SecurityStoryCover, SecurityStoryMetaRow } from './security-story-display';
@@ -59,23 +60,37 @@ const SOURCES_ROW_CLASS = 'mt-auto pt-[var(--spacing-system-xsf)]';
 /** A large card's key points: the story's first highlights, one line each, between the fix and the sources. */
 const LARGE_HIGHLIGHTS = 4;
 /** A large card's labelled lines (who it is for, the fix): two lines each. */
-const FOR_YOU_CLASS = 'line-clamp-2 min-h-[2lh] text-ods-text-secondary text-h4';
+/**
+ * A text block of a FIXED number of lines (`line-clamp` + `min-h` in lines): the class and the skeleton's line count are
+ * read from one number, so a card is one height whatever its story says.
+ */
+const LINES_CLASS: Record<2 | 3 | 4, string> = {
+  2: 'line-clamp-2 min-h-[2lh]',
+  3: 'line-clamp-3 min-h-[3lh]',
+  4: 'line-clamp-4 min-h-[4lh]',
+};
+/** Every secondary line of a card (the story's line, a large card's labelled lines and key points): two lines of h4. */
+const SECONDARY_LINES = 2;
+const SECONDARY_CLASS = cn(LINES_CLASS[SECONDARY_LINES], 'text-ods-text-secondary text-h4');
+const FOR_YOU_CLASS = SECONDARY_CLASS;
 const HIGHLIGHTS_CLASS =
   'flex list-disc flex-col gap-[var(--spacing-system-xsf)] border-t border-ods-border pl-[var(--spacing-system-l)] pt-[var(--spacing-system-mf)] marker:text-ods-accent';
-const HIGHLIGHT_CLASS = 'line-clamp-2 min-h-[2lh] text-ods-text-secondary text-h4';
+const HIGHLIGHT_CLASS = SECONDARY_CLASS;
 /**
  * Every text block of a card holds a FIXED number of lines (`line-clamp` + `min-h` in lines), so a card is one height
  * whatever its story says: a list is one height loading, loaded and under every filter. The title: the section
  * heading's style, sized so a whole headline fits its lines (a headline is at most 90 characters): a list's card in
  * three lines of h3, the lead card in four lines of h2. A longer one is clipped, whole in its tooltip.
  */
-const TITLE: Record<SecurityStoryCardSize, { className: string; type: 'h2' | 'h3'; lines: number }> = {
-  default: { className: 'line-clamp-3 min-h-[3lh] text-pretty text-ods-text-primary text-h3', type: 'h3', lines: 3 },
-  large: { className: 'line-clamp-4 min-h-[4lh] text-pretty text-ods-text-primary text-h2', type: 'h2', lines: 4 },
+const TITLE: Record<SecurityStoryCardSize, { type: 'h2' | 'h3'; lines: 3 | 4 }> = {
+  default: { type: 'h3', lines: 3 },
+  large: { type: 'h2', lines: 4 },
 };
+const TITLE_TYPE_CLASS = { h2: 'text-h2', h3: 'text-h3' } as const;
+const titleClass = (size: SecurityStoryCardSize) =>
+  cn(LINES_CLASS[TITLE[size].lines], 'text-pretty text-ods-text-primary', TITLE_TYPE_CLASS[TITLE[size].type]);
 /** The story's line, in the body's secondary colour under the title: two lines. */
-const FIX_CLASS = 'line-clamp-2 min-h-[2lh] text-ods-text-secondary text-h4';
-const FIX_LINES = { phone: 2, md: 2, lg: 2 } as const;
+const FIX_CLASS = SECONDARY_CLASS;
 /**
  * A card inside another frame (the recap email's): at every width it draws no frame of its own (never a card in a
  * card), so its text takes the outer frame's whole width; the list parts nested cards with hairlines.
@@ -151,7 +166,7 @@ function LoadedSecurityStoryCard({
       {cover && <SecurityStoryCover story={story} variant={cover} priority={coverPriority} className="shrink-0" />}
       <article className={cn(BODY_CLASS, SIZE_BODY_CLASS[size], nested && NESTED_BODY_CLASS)}>
         <SecurityStoryMetaRow story={story} compact />
-        <h3 className={TITLE[size].className} title={story.title}>
+        <h3 className={titleClass(size)} title={story.title}>
           {story.title}
         </h3>
         {/* What it means: the story's own line (a fix line nearly always opens "Ask your IT provider"); the fix where none. */}
@@ -171,7 +186,7 @@ function LoadedSecurityStoryCard({
           <p className={FOR_YOU_CLASS}>
             {story.subtitle && story.fixLine && (
               <>
-                <span className="text-ods-text-primary">The fix: </span>
+                <span className="text-ods-text-primary">{SECURITY_STORY_FIX_LABEL}: </span>
                 {story.fixLine}
               </>
             )}
@@ -245,17 +260,17 @@ function SecurityStoryCardSkeleton({
       <div className={cn(BODY_CLASS, SIZE_BODY_CLASS[size], nested && NESTED_BODY_CLASS)}>
         <SecurityStoryMetaRow story={LOADING_META} loading compact />
         <TextLineSkeleton type={TITLE[size].type} lines={TITLE[size].lines} className="w-full" />
-        <TextLinesByBreakpointSkeleton type="h4" lines={FIX_LINES} />
+        <TextLineSkeleton type="h4" lines={SECONDARY_LINES} className="w-full" />
         {size === 'large' && (
           <>
-            <TextLineSkeleton type="h4" lines={2} className="w-full" />
-            <TextLineSkeleton type="h4" lines={2} className="w-full" />
+            <TextLineSkeleton type="h4" lines={SECONDARY_LINES} className="w-full" />
+            <TextLineSkeleton type="h4" lines={SECONDARY_LINES} className="w-full" />
           </>
         )}
         {size === 'large' && (
           <div className={HIGHLIGHTS_CLASS}>
             {Array.from({ length: LARGE_HIGHLIGHTS }, (_, i) => (
-              <TextLineSkeleton key={i} type="h4" lines={2} className="w-full" />
+              <TextLineSkeleton key={i} type="h4" lines={SECONDARY_LINES} className="w-full" />
             ))}
           </div>
         )}
@@ -327,6 +342,8 @@ export interface SecurityStoryGridProps {
    * invisible card boxes, so a list is one height loading, loaded and filtered, at every width.
    */
   reserveSlots?: number;
+  /** The lead card's cover is the page's largest paint (a list that opens the page): fetched first. Default off. */
+  priorityCover?: boolean;
   basePath?: string;
   className?: string;
 }
@@ -340,6 +357,7 @@ export function SecurityStoryGrid({
   loading: loadingProp,
   skeletonCount,
   reserveSlots = 0,
+  priorityCover = false,
   basePath,
   className,
 }: SecurityStoryGridProps) {
@@ -361,27 +379,21 @@ export function SecurityStoryGrid({
             loading={loading}
             size={i === 0 ? 'large' : 'default'}
             cover
-            coverPriority={i === 0}
+            coverPriority={priorityCover && i === 0}
             basePath={basePath}
             className="h-full w-full"
           />
         </li>
       ))}
       {/* Room kept for the cards a filtered page does not have: invisible, out of the reading order. */}
-      {Array.from({ length: fillers }, (_, i) => (
-        <li
-          key={`slot-${i}`}
-          aria-hidden="true"
-          className={cn('invisible flex', cells.length + i === 0 && STORY_GRID_LEAD_CLASS)}
-        >
-          <SecurityStoryCard
-            loading
-            cover
-            size={cells.length + i === 0 ? 'large' : 'default'}
-            className="h-full w-full"
-          />
-        </li>
-      ))}
+      {Array.from({ length: fillers }, (_, i) => {
+        const lead = cells.length + i === 0;
+        return (
+          <li key={`slot-${i}`} aria-hidden="true" className={cn('invisible flex', lead && STORY_GRID_LEAD_CLASS)}>
+            <SecurityStoryCard loading cover size={lead ? 'large' : 'default'} className="h-full w-full" />
+          </li>
+        );
+      })}
     </ul>
   );
 }

@@ -32,6 +32,7 @@ import {
   securityStoryMingoCommand,
   type SecurityStory,
   SECURITY_STORY_FIX_LABEL,
+  SECURITY_STORY_SECTION_TITLES,
 } from '../../../types/security-story';
 import { cn } from '../../../utils/cn';
 import { CONTENT_CARD_FRAME_CLASS, ContentCardFrame } from '../../chat/entity-cards/content-card-frame';
@@ -314,22 +315,22 @@ function StoryBody({
       </header>
 
       {/* Who it touches, said plainly and always shown (no self-check: readers scan, and steps are never folded). */}
-      <StoryPart title="Who this affects">
+      <StoryPart title={SECURITY_STORY_SECTION_TITLES.affects}>
         <StoryAffects story={story} />
       </StoryPart>
 
-      <StoryPart title="What happened">
+      <StoryPart title={SECURITY_STORY_SECTION_TITLES.happened}>
         <div className="flex flex-col gap-[var(--spacing-system-mf)]">
           <StoryHighlights story={story} />
           {(loading || story.highlights.length === 0) && <StoryParagraph text={story.whatHappened} lines={4} />}
         </div>
       </StoryPart>
 
-      <StoryPart title="What it could cost a company like yours">
+      <StoryPart title={SECURITY_STORY_SECTION_TITLES.cost}>
         <StoryImpact impact={story.impact} />
       </StoryPart>
 
-      <StoryPart id="story-steps" title="What to do">
+      <StoryPart id="story-steps" title={SECURITY_STORY_SECTION_TITLES.steps}>
         <StorySteps steps={story.steps} />
       </StoryPart>
 
@@ -375,7 +376,7 @@ function StoryBody({
       )}
 
       {!loading && (story.itDetails.length > 0 || story.cveIds.length > 0) && (
-        <StoryPart title="For your IT person">
+        <StoryPart title={SECURITY_STORY_SECTION_TITLES.itDetails}>
           <div data-loading-optional>
             <StoryItDetails story={story} />
           </div>
