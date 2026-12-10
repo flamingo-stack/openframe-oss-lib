@@ -2,7 +2,6 @@ package com.openframe.api.service;
 
 import com.openframe.audit.AuditCall;
 import com.openframe.audit.AuditedMethodRunner;
-import com.openframe.audit.AuditedWork;
 import com.openframe.data.document.assignment.AssignmentItemType;
 import com.openframe.data.document.assignment.AssignmentTargetType;
 import com.openframe.data.document.assignment.ItemAssignment;
@@ -20,6 +19,7 @@ import static com.openframe.data.document.audit.AuditAction.LINK_DELETE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -46,7 +46,7 @@ class AssignmentServiceUnassignAllTest {
         service.unassignAllByType("a1", ORGANIZATION);
 
         ArgumentCaptor<AuditCall> events = ArgumentCaptor.forClass(AuditCall.class);
-        verify(auditedMethodRunner, times(2)).run(events.capture(), any());
+        verify(auditedMethodRunner, times(2)).runWithoutResult(events.capture(), any());
         assertThat(events.getAllValues())
                 .extracting(AuditCall::action, event -> event.detailsFromResult().apply(null).get("targetIds"))
                 .containsExactly(tuple(LINK_DELETE, List.of("o1")), tuple(LINK_DELETE, List.of("o2")));
@@ -65,8 +65,10 @@ class AssignmentServiceUnassignAllTest {
 
     private void twoLinkedCustomers() {
         when(repository.findByItemIdAndTargetType("a1", ORGANIZATION)).thenReturn(List.of(link("o1"), link("o2")));
-        when(auditedMethodRunner.run(any(AuditCall.class), any()))
-                .thenAnswer(invocation -> invocation.<AuditedWork<?, ?>>getArgument(1).run());
+        doAnswer(invocation -> {
+            invocation.<Runnable>getArgument(1).run();
+            return null;
+        }).when(auditedMethodRunner).runWithoutResult(any(AuditCall.class), any());
     }
 
     private static ItemAssignment link(String targetId) {

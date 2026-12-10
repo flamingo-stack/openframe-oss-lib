@@ -85,7 +85,11 @@ public class AuditedMethodRunner {
 
     public void run(AuditAction action, AuditTargetType targetType, String targetId, Map<String, Object> details,
                     Runnable work) {
-        run(AuditCall.of(action, targetType, targetId, details), () -> {
+        runWithoutResult(AuditCall.of(action, targetType, targetId, details), work);
+    }
+
+    public void runWithoutResult(AuditCall auditCall, Runnable work) {
+        run(auditCall, () -> {
             work.run();
             return null;
         });

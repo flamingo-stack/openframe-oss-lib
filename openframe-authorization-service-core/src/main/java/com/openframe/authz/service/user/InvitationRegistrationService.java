@@ -62,10 +62,7 @@ public class InvitationRegistrationService {
         AuditCall refusalOnly = acceptAuditCall(invitation, providerEmail, false)
                 .withCompare(false)
                 .withStoreIf(_ -> false);
-        auditedMethodRunner.run(refusalOnly, () -> {
-            invitationValidator.ensureAcceptable(invitation);
-            return null;
-        });
+        auditedMethodRunner.runWithoutResult(refusalOnly, () -> invitationValidator.ensureAcceptable(invitation));
         return invitation;
     }
 
