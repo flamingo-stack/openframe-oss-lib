@@ -464,6 +464,29 @@ class AccessChangeEventDeserializerTest {
     }
 
     @Test
+    void deserialize_profilesJoined_typeLineAndDetailsCarried() {
+        // setup
+        ObjectNode joined = technicianChange("PROFILES_JOINED")
+                .put("foldedProfileId", "profile-2")
+                .put("foldedName", "Bob Patel")
+                .put("reasons", "SURNAME,PHONE");
+        CommonDebeziumMessage message = message(joined);
+
+        // execution
+        DeserializedDebeziumMessage result = deserializer.deserialize(message, MessageType.ACCESS_CHANGE_EVENT);
+
+        // verifications
+        JsonNode details = mapper.readTree(result.getDetails());
+        assertThat(result)
+                .returns("Joined Bob Patel into Rhea Patel", DeserializedDebeziumMessage::getMessage)
+                .returns(false, DeserializedDebeziumMessage::getSkipProcessing);
+        assertThat(result.getUnifiedEventType()).hasToString("IDENTITY_PROFILES_JOINED");
+        assertThat(details.path("foldedProfileId").asString()).isEqualTo("profile-2");
+        assertThat(details.path("foldedName").asString()).isEqualTo("Bob Patel");
+        assertThat(details.path("reasons").asString()).isEqualTo("SURNAME,PHONE");
+    }
+
+    @Test
     void deserialize_unlinkWithoutReason_lineEndsAccountGone() {
         // setup
         after.put("action", "DIRECTORY_ACCOUNT_UNLINKED").remove("evidence");
