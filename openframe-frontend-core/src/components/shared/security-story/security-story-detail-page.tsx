@@ -31,6 +31,7 @@ import {
   SECURITY_STORY_KIND_LABELS,
   securityStoryMingoCommand,
   type SecurityStory,
+  SECURITY_STORY_AFFECTS_LABELS,
   SECURITY_STORY_FIX_LABEL,
   SECURITY_STORY_SECTION_TITLES,
 } from '../../../types/security-story';
@@ -529,11 +530,11 @@ function StoryAffects({
     <div className="flex flex-col gap-[var(--spacing-system-sf)]">
       <div className={AFFECTS_GRID_CLASS}>
         <div className={AFFECTS_CELL_CLASS}>
-          <span className="text-ods-text-secondary text-h5">Affected</span>
+          <span className="text-ods-text-secondary text-h5">{SECURITY_STORY_AFFECTS_LABELS.affected}</span>
           <p className="text-ods-text-primary text-h4">{story.whoAffected ?? story.forYou}</p>
         </div>
         <div className={AFFECTS_CELL_CLASS}>
-          <span className="text-ods-text-secondary text-h5">Not affected</span>
+          <span className="text-ods-text-secondary text-h5">{SECURITY_STORY_AFFECTS_LABELS.notAffected}</span>
           <p className="text-ods-text-primary text-h4">{story.notAffected || 'The sources do not say.'}</p>
         </div>
       </div>

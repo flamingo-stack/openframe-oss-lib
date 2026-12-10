@@ -346,6 +346,9 @@ export const SECURITY_STORY_AT_RISK_LABEL = 'What this puts at risk';
 /** The label over a story's fix wherever it is named (the story's action rail, the weekly recap email). */
 export const SECURITY_STORY_FIX_LABEL = 'The fix';
 
+/** The labels of who a story touches, on the page and in its PDF. */
+export const SECURITY_STORY_AFFECTS_LABELS = { affected: 'Affected', notAffected: 'Not affected' } as const;
+
 /** A story's sections, by the heading the page and its PDF both print. */
 export const SECURITY_STORY_SECTION_TITLES = {
   affects: 'Who this affects',
