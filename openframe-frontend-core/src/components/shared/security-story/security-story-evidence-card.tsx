@@ -5,8 +5,9 @@
  * them draws (the story page's "What people are saying", a homepage's posts). Calm by design: the author's picture
  * (`avatarUrl`: the X author's avatar, else the publisher's site icon), name, and one quiet line (its role and date),
  * the X mark for a post; the text with its links clickable and shortened; and, given `story`, the story it is behind
- * on one line.
- * The head opens the post where it was published. `loading` (or a loading scope) draws the same box.
+ * on one line; on the story's own page, its source number there instead.
+ * The head opens the post where it was published; only its date underlines on hover (the post's permalink, as on
+ * Facebook). `loading` (or a loading scope) draws the same box.
  */
 
 import { type CSSProperties, Fragment } from 'react';
@@ -141,25 +142,22 @@ export function SecurityStoryEvidenceCard({
             </div>
           </div>
           <TextLineSkeleton type="h6" lines={textLines ?? SKELETON_TEXT_LINES} className="w-full" />
-          {story && (
-            <div className={STORY_CLASS}>
-              <TextLineSkeleton type="h6" className="w-4/5" />
-            </div>
-          )}
+          <div className={STORY_CLASS}>
+            <TextLineSkeleton type="h6" className={story ? 'w-4/5' : 'w-1/4'} />
+          </div>
         </div>
       </div>
     );
   }
   const who = item.authorName ?? item.publisher ?? evidenceHost(item.url);
   // One quiet line under the name: what kind of voice it is and when (the handle is on X, a tap away).
-  const meta = [item.role ? SECURITY_STORY_POST_ROLE_LABELS[item.role] : null, storyDate(item.publishedAt)]
-    .filter(Boolean)
-    .join(' · ');
+  const role = item.role ? SECURITY_STORY_POST_ROLE_LABELS[item.role] : null;
+  const date = storyDate(item.publishedAt);
   const clamp: CSSProperties | undefined = textLines ? { WebkitLineClamp: textLines } : undefined;
   return (
     <div id={id} tabIndex={id ? -1 : undefined} data-loading-item className={cn(CONTENT_CARD_FRAME_CLASS, className)}>
       <div className={FRAME_CLASS}>
-        <Link href={item.url} target="_blank" rel="noopener noreferrer" className={cn(HEAD_CLASS, 'hover:underline')}>
+        <Link href={item.url} target="_blank" rel="noopener noreferrer" className={cn(HEAD_CLASS, 'group/head')}>
           <SquareAvatar
             variant="round"
             size="md"
@@ -172,12 +170,17 @@ export function SecurityStoryEvidenceCard({
           />
           <span className="flex min-w-0 flex-1 flex-col">
             <b className="truncate text-ods-text-primary text-h6">{who}</b>
-            {meta && <span className={MUTED_CLASS}>{meta}</span>}
+            {(role || date) && (
+              <span className={MUTED_CLASS}>
+                {role}
+                {role && date && ' · '}
+                {date && <span className="group-hover/head:underline">{date}</span>}
+              </span>
+            )}
           </span>
           <span
             className={cn(SECURITY_STORY_SECONDARY_CLASS, 'flex shrink-0 items-center gap-[var(--spacing-system-xxs)]')}
           >
-            {!story && <span className="whitespace-nowrap">Source {item.position}</span>}
             {item.kind === 'post' && <XLogoIcon size={16} color="var(--color-text-primary)" aria-label="On X" />}
           </span>
         </Link>
@@ -193,7 +196,14 @@ export function SecurityStoryEvidenceCard({
             <PostText text={item.text} />
           </p>
         )}
-        {story && <StoryLink story={story} />}
+        {/* The card's foot: the story it is behind, or (on that story's page) its number among the sources. */}
+        {story ? (
+          <StoryLink story={story} />
+        ) : (
+          <div className={STORY_CLASS}>
+            <span className="text-ods-text-secondary text-h6">Source {item.position}</span>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -269,6 +269,8 @@ export interface SecurityStorySummary {
   softwareNames: string[];
   /** The directory's logo of the software the story is about; null when the directory does not list it. */
   softwareLogo: { name: string; url: string } | null;
+  /** The story's own line icon, drawn by the AI (paths on a 24 by 24 grid, `SECURITY_STORY_ICON`); null when it has none. */
+  icon: string[] | null;
   cveIds: string[];
   /** Who is talking about it: the evidence's distinct authors, at most four. */
   voices: { name: string; handle: string | null }[];
@@ -375,4 +377,32 @@ export function securityStoryMcpCall(args: {
     request: `// POST ${args.mcpUrl}\n${JSON.stringify(request, null, 2)}`,
     playbook: `// The story comes back with its Mingo playbook\n${JSON.stringify(playbook, null, 2)}`,
   };
+}
+
+/**
+ * A story's icon: a few line paths the AI draws on one 24 by 24 grid, kept only when every path is drawing commands and
+ * numbers (`isSecurityStoryIconPath`), drawn by the lib in the theme's colours (never an image a page cannot style).
+ */
+export const SECURITY_STORY_ICON = { viewBox: 24, maxPaths: 8, maxPathLength: 600 } as const;
+
+const ICON_PATH_PATTERN = /^[MmLlHhVvCcSsQqTtAaZz0-9.,\s-]+$/;
+
+/** A path the icon may draw: drawing commands and numbers only, starting with a move, within the length limit. */
+export function isSecurityStoryIconPath(d: string): boolean {
+  const path = d.trim();
+  return (
+    path.length > 1 &&
+    path.length <= SECURITY_STORY_ICON.maxPathLength &&
+    /^[Mm]/.test(path) &&
+    ICON_PATH_PATTERN.test(path)
+  );
+}
+
+/** A stored or written icon as the lib draws it: its valid paths, at most `maxPaths`, or null with none. */
+export function securityStoryIconPaths(paths: readonly string[] | null | undefined): string[] | null {
+  const kept = (paths ?? [])
+    .map(d => d.trim())
+    .filter(isSecurityStoryIconPath)
+    .slice(0, SECURITY_STORY_ICON.maxPaths);
+  return kept.length > 0 ? kept : null;
 }

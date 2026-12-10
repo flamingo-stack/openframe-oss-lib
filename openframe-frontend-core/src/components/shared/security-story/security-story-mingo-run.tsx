@@ -73,11 +73,16 @@ export interface SecurityStoryMingoRunProps {
     setupHref?: string;
   };
   loading?: boolean;
+  /** Fill the height the host gives it (the home's stage, beside a story card), never under the window's own height. */
+  fill?: boolean;
   className?: string;
 }
 
 /** The window's one height, whatever step it is on and on every page (its skeleton too): the layout never moves. */
 const RUN_FRAME_CLASS = 'h-[360px]';
+/** Filling its host: the host's height, and never under the window's own. */
+const FILL_FRAME_CLASS = 'h-full min-h-[360px]';
+const frameClass = (fill?: boolean) => (fill ? FILL_FRAME_CLASS : RUN_FRAME_CLASS);
 
 function MingoRunBody({
   slug,
@@ -195,12 +200,13 @@ export function SecurityStoryMingoRun({
   step,
   mcp,
   loading: loadingProp,
+  fill,
   className,
 }: SecurityStoryMingoRunProps) {
   const loading = useLoadingScope() || !!loadingProp;
   if (loading) {
     return (
-      <AppWindowFrame agent={MINGO} title="Mingo" className={cn(RUN_FRAME_CLASS, className)}>
+      <AppWindowFrame agent={MINGO} title="Mingo" className={cn(frameClass(fill), className)}>
         <div className="flex flex-col gap-[var(--spacing-system-sf)] p-4">
           <TextLineSkeleton type="h4" className="w-1/3" />
           <TextLineSkeleton type="h6" lines={2} className="w-full" />
@@ -211,7 +217,7 @@ export function SecurityStoryMingoRun({
   if (!script) return null;
   if (step === undefined) return <SelfPlayingRun slug={slug} script={script} mcp={mcp} className={className} />;
   return (
-    <AppWindowFrame agent={MINGO} title="Mingo" className={cn(RUN_FRAME_CLASS, className)}>
+    <AppWindowFrame agent={MINGO} title="Mingo" className={cn(frameClass(fill), className)}>
       <MingoRunBody slug={slug} script={script} step={step} mcp={mcp} />
     </AppWindowFrame>
   );

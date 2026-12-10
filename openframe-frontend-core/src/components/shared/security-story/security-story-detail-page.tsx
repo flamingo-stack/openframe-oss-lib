@@ -100,6 +100,7 @@ const EMPTY_STORY: SecurityStory = {
   checkedAt: null,
   softwareNames: [],
   softwareLogo: null,
+  icon: null,
   cveIds: [],
   voices: [],
   sources: [],

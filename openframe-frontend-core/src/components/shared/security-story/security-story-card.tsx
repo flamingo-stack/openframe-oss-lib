@@ -33,6 +33,9 @@ import { SecurityStoryMetaRow } from './security-story-display';
 /** The meta row's loading form reads no field; it is handed an empty story. */
 const LOADING_META = {
   softwareLogo: null,
+  icon: null,
+  softwareNames: [] as string[],
+  title: '',
   urgency: 'watch',
   firstReportedAt: null,
   checkedAt: null,

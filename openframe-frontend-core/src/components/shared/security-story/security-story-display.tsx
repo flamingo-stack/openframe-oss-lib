@@ -10,7 +10,7 @@ import { AlertTriangle, Clock, Eye } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import Link from '../../../embed-shims/next-link';
-import type { AvatarSize } from '../../../styles/component-sizes';
+import { AVATAR_SIZE, type AvatarSize } from '../../../styles/component-sizes';
 import {
   SECURITY_STORY_URGENCIES,
   SECURITY_STORY_URGENCY_BADGE,
@@ -20,6 +20,8 @@ import {
   type SecurityStoryFigure,
   type SecurityStorySummary,
   type SecurityStoryUrgency,
+  SECURITY_STORY_ICON,
+  securityStoryIconPaths,
 } from '../../../types/security-story';
 import { cn } from '../../../utils/cn';
 import { formatDateShort } from '../../../utils/date-formatters';
@@ -39,15 +41,58 @@ export const SECURITY_STORY_SECONDARY_CLASS = 'text-ods-text-secondary text-h6';
 export function SecurityStorySoftwareLogo({
   name,
   url,
+  icon,
   size = 'sm',
   loading,
 }: {
   name: string;
   url?: string | null;
+  /** The story's own icon (`SecurityStorySummary.icon`), drawn where the software has no logo. */
+  icon?: readonly string[] | null;
   size?: AvatarSize;
   loading?: boolean;
 }) {
+  const paths = securityStoryIconPaths(icon);
+  if (!url && paths && !loading) return <SecurityStoryIcon paths={paths} size={size} label={name} />;
   return <VendorIcon vendor={{ title: name, logo: url ?? null }} size={size} loading={loading} />;
+}
+
+/** THE story icon: its line paths on the avatar's tile, in the theme's text colour. */
+export function SecurityStoryIcon({
+  paths,
+  size = 'sm',
+  label,
+}: {
+  paths: readonly string[];
+  size?: AvatarSize;
+  label?: string;
+}) {
+  const box = SECURITY_STORY_ICON.viewBox;
+  return (
+    <span
+      role={label ? 'img' : undefined}
+      aria-label={label}
+      aria-hidden={label ? undefined : true}
+      className={cn(
+        'flex shrink-0 items-center justify-center rounded-md border border-ods-border bg-ods-bg text-ods-text-primary',
+        AVATAR_SIZE[size],
+      )}
+    >
+      <svg
+        viewBox={`0 0 ${box} ${box}`}
+        className="h-3/5 w-3/5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        {paths.map((d, i) => (
+          <path key={i} d={d} />
+        ))}
+      </svg>
+    </span>
+  );
 }
 
 /** Each urgency's sign, beside its word: the badge never relies on colour alone. */
@@ -129,7 +174,15 @@ export function SecurityStoryMetaRow({
 }: {
   story: Pick<
     SecurityStorySummary,
-    'softwareLogo' | 'urgency' | 'firstReportedAt' | 'checkedAt' | 'postCount' | 'linkCount'
+    | 'softwareLogo'
+    | 'icon'
+    | 'softwareNames'
+    | 'title'
+    | 'urgency'
+    | 'firstReportedAt'
+    | 'checkedAt'
+    | 'postCount'
+    | 'linkCount'
   >;
   loading?: boolean;
   /** A card's row: the date and the sources only. */
@@ -147,7 +200,13 @@ export function SecurityStoryMetaRow({
   const facts = securityStoryFacts(story, compact);
   return (
     <div className={META_ROW_CLASS}>
-      {story.softwareLogo && <SecurityStorySoftwareLogo name={story.softwareLogo.name} url={story.softwareLogo.url} />}
+      {(story.softwareLogo || story.icon) && (
+        <SecurityStorySoftwareLogo
+          name={story.softwareLogo?.name ?? story.softwareNames[0] ?? story.title}
+          url={story.softwareLogo?.url}
+          icon={story.icon}
+        />
+      )}
       <SecurityStoryUrgencyTag urgency={story.urgency} />
       {facts.length > 0 && (
         // Each fact keeps its words together, so a wrap never leaves "sources" alone on a line.
