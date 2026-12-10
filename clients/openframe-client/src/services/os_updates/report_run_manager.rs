@@ -3,7 +3,7 @@ use std::thread;
 use anyhow::{anyhow, bail, Context, Result};
 use tokio::sync::oneshot;
 use tokio::time::{sleep, timeout, Duration};
-use tracing::{error, info, warn};
+use tracing::{debug, error, info, warn};
 
 use super::report::report;
 use super::report_publisher::OsUpdatesReportPublisher;
@@ -76,6 +76,16 @@ async fn run(
         if logged_manageability.as_ref() != Some(&manageability) {
             log_manageability(&inventory, &manageability);
             logged_manageability = Some(manageability.clone());
+        }
+
+        if let Ok(history) = &inventory.history {
+            if !history.complete || history.unreadable_entries > 0 {
+                debug!(
+                    complete = history.complete,
+                    unreadable = history.unreadable_entries,
+                    "The Windows Update history was not read whole"
+                );
+            }
         }
 
         match publish(&publisher, &inventory, &manageability).await {
