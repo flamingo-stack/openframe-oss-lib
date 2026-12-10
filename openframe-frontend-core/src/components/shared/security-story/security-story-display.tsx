@@ -345,9 +345,9 @@ export function SecurityStoryFigureTile({
           >
             {figure.value}
           </b>
-          <FigureShare value={figure.value} />
           {/* What the figure counts, at reading size: the sentence that makes the number mean something. */}
           <span className="text-ods-text-secondary text-h4">{figure.label}</span>
+          <FigureShare value={figure.value} />
           {/* The study sits at the tile's foot, so tiles of one row end on one line whatever their labels' length. */}
           <span className={cn(size === 'tile' && 'mt-auto pt-[var(--spacing-system-xxs)]')}>
             <SecurityStoryStudyLink figure={figure} />
@@ -451,7 +451,7 @@ export function SecurityStoryUrgencyCards({
 }
 
 /**
- * THE story cover: its AI illustration at 16:9, or (until one is drawn) the story's own line icon large on the same
+ * THE story cover: its AI illustration in a 21:9 band (wide and low, so the story starts on the first screen), or (until one is drawn) the story's own line icon large on the same
  * box, so the box is always there and the page never moves when the picture arrives. Its loading form is the box.
  */
 export function SecurityStoryCover({
@@ -465,7 +465,7 @@ export function SecurityStoryCover({
 }) {
   const loading = useLoadingScope() || !!loadingProp || !story;
   const frame = cn(
-    'relative aspect-[16/9] w-full overflow-hidden rounded-2xl border border-ods-border bg-ods-card',
+    'relative aspect-[21/9] w-full overflow-hidden rounded-2xl border border-ods-border bg-ods-card',
     className,
   );
   if (loading) return <div className={cn(frame, 'animate-pulse bg-ods-skeleton')} aria-hidden />;
