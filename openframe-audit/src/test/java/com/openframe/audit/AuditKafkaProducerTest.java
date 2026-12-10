@@ -18,6 +18,7 @@ import org.springframework.kafka.support.SendResult;
 import java.util.concurrent.CompletableFuture;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -37,7 +38,39 @@ class AuditKafkaProducerTest {
 
     @BeforeEach
     void setUp() {
-        producer = new AuditKafkaProducer(auditKafkaTemplate, messageMapper, unsentRepository, TOPIC);
+        producer = new AuditKafkaProducer(auditKafkaTemplate, messageMapper, unsentRepository, TOPIC, true);
+    }
+
+    @Test
+    void afterSingletonsInstantiated_auditOn_asksKafkaAboutTheTopic() {
+        // execution
+        producer.afterSingletonsInstantiated();
+
+        // verifications
+        verify(auditKafkaTemplate).partitionsFor(TOPIC);
+    }
+
+    @Test
+    void afterSingletonsInstantiated_kafkaUnreachable_startsAnyway() {
+        // setup
+        when(auditKafkaTemplate.partitionsFor(TOPIC))
+                .thenThrow(new KafkaException("No metadata", new TimeoutException("Topic not present in metadata")));
+
+        // execution and verifications
+        assertThatCode(producer::afterSingletonsInstantiated).doesNotThrowAnyException();
+    }
+
+    @Test
+    void afterSingletonsInstantiated_auditOff_doesNotConnect() {
+        // setup
+        AuditKafkaProducer switchedOff =
+                new AuditKafkaProducer(auditKafkaTemplate, messageMapper, unsentRepository, TOPIC, false);
+
+        // execution
+        switchedOff.afterSingletonsInstantiated();
+
+        // verifications
+        verifyNoInteractions(auditKafkaTemplate);
     }
 
     @Test

@@ -7,6 +7,7 @@ import com.openframe.data.service.AuditEventProducer;
 import com.openframe.kafka.exception.KafkaSendFailure;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -16,7 +17,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class AuditKafkaProducer implements AuditEventProducer {
+public class AuditKafkaProducer implements AuditEventProducer, SmartInitializingSingleton {
 
     private static final JsonMapper JSON = new JsonMapper();
 
@@ -25,6 +26,21 @@ public class AuditKafkaProducer implements AuditEventProducer {
     private final UnsentAuditEventRepository unsentRepository;
     @Value("${openframe.audit.kafka.topic}")
     private final String topic;
+    @Value("${openframe.audit.enabled}")
+    private final boolean enabled;
+
+    @Override
+    public void afterSingletonsInstantiated() {
+        if (!enabled) {
+            return;
+        }
+        try {
+            auditKafkaTemplate.partitionsFor(topic);
+        } catch (RuntimeException e) {
+            String reason = NestedExceptionUtils.getMostSpecificCause(e).getMessage();
+            log.warn("Audit producer not connected to Kafka at start, the first event connects it: {}", reason);
+        }
+    }
 
     @Override
     public boolean send(AuditEvent event) {

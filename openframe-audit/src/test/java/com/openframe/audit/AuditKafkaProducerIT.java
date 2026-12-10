@@ -126,7 +126,7 @@ class AuditKafkaProducerIT {
         var template = kafka.auditKafkaTemplate(kafka.auditKafkaProducerFactory(bootstrapServers));
         AuditEventMessageMapperImpl messageMapper = new AuditEventMessageMapperImpl();
         messageMapper.documentConverter = new AuditDocumentConverter(mongoConverter());
-        return new AuditKafkaProducer(template, messageMapper, unsentRepository, topic);
+        return new AuditKafkaProducer(template, messageMapper, unsentRepository, topic, true);
     }
 
     private static String newTopic() throws Exception {
