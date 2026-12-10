@@ -1,16 +1,19 @@
-use chrono::{DateTime, TimeDelta, Utc};
+use chrono::{DateTime, SubsecRound, TimeDelta, Utc};
 
 use super::message::{
     HistoryEntry, LastOsInstall, ListConfidence, MachineOsUpdatesMessage, OsPlatform,
-    OsProductType, OsUpdateAuthorization, PatchState, ScanState, UpdateItem, UpdateSet,
+    OsProductType, OsUpdateAuthorization, PatchState, ScanState, Stability, UpdateItem, UpdateSet,
     UpdateState, WindowsDetails, WindowsUpdateDetails,
 };
 use crate::platform::os_updates::windows::{
-    self, Manageability, SystemFacts, UpdateId, UpdateType, WindowsInventory, HISTORY_WINDOW,
+    self, Manageability, Reading, SystemFacts, UpdateId, UpdateType, WindowsInventory,
+    HISTORY_WINDOW,
 };
 
 const FRESH_SCAN: TimeDelta = TimeDelta::hours(48);
 const AGING_SCAN: TimeDelta = TimeDelta::days(7);
+/// A program that crashes in a loop must not swell the report; past it the oldest are left out.
+const MAX_FAILURES: usize = 500;
 
 pub fn report(
     inventory: &WindowsInventory,
@@ -105,6 +108,7 @@ fn update_state(inventory: &WindowsInventory, system: &SystemFacts) -> UpdateSta
             items: applicable.map(|updates| updates.into_iter().map(update_item).collect()),
         },
         last_os_install: last_os_install(inventory),
+        stability: stability(inventory),
         windows: WindowsDetails {
             edition_id: system.edition_id.clone(),
             display_version: system.display_version.clone(),
@@ -118,6 +122,55 @@ fn update_state(inventory: &WindowsInventory, system: &SystemFacts) -> UpdateSta
             history: history(inventory),
         },
     }
+}
+
+fn stability(inventory: &WindowsInventory) -> Stability {
+    let failures = &inventory.failures;
+    let whole_from = inventory.read_at - HISTORY_WINDOW;
+    let (blue_screens, blue_screens_from) = newest(dates(&failures.blue_screens));
+    let (unexpected_shutdowns, shutdowns_from) = newest(dates(&failures.unexpected_shutdowns));
+    let (app_crashes, crashes_from) = newest(
+        failures
+            .app_crashes
+            .as_ref()
+            .ok()
+            .map(|crashes| crashes.iter().map(|(at, _)| *at).collect()),
+    );
+    // An empty log holds nothing from before the read.
+    let since = |log: &Reading<Option<DateTime<Utc>>>, kept_from: &[Option<DateTime<Utc>>]| {
+        let log_from = log.as_ref().ok()?.unwrap_or(inventory.read_at);
+        let latest = kept_from.iter().flatten().copied().fold(log_from, Ord::max);
+        Some(latest.max(whole_from).trunc_subsecs(0))
+    };
+    Stability {
+        windows_index: inventory.reliability_index.as_ref().ok().copied().flatten(),
+        since: since(&failures.system_since, &[blue_screens_from, shutdowns_from]),
+        blue_screens,
+        unexpected_shutdowns,
+        app_crashes_since: since(&failures.application_since, &[crashes_from]),
+        app_crashes,
+    }
+}
+
+fn dates(reading: &Reading<Vec<DateTime<Utc>>>) -> Option<Vec<DateTime<Utc>>> {
+    reading.as_ref().ok().cloned()
+}
+
+/// The newest `MAX_FAILURES` of `dates`, to the second, and the oldest kept when some were left
+/// out.
+fn newest(
+    dates: Option<Vec<DateTime<Utc>>>,
+) -> (Option<Vec<DateTime<Utc>>>, Option<DateTime<Utc>>) {
+    let Some(dates) = dates else {
+        return (None, None);
+    };
+    let left_out = dates.len().saturating_sub(MAX_FAILURES);
+    let kept: Vec<_> = dates[left_out..]
+        .iter()
+        .map(|at| at.trunc_subsecs(0))
+        .collect();
+    let from = kept.first().copied().filter(|_| left_out > 0);
+    (Some(kept), from)
 }
 
 fn scan_state(now: DateTime<Utc>, last_scan_at: Option<DateTime<Utc>>) -> ScanState {

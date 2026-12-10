@@ -34,6 +34,13 @@ const WRITE_FILTER_SCRIPT: &str = concat!(
     "ConvertTo-Json -Compress -InputObject @{ currentEnabled = [bool]$f.CurrentEnabled; ",
     "nextEnabled = [bool]$f.NextEnabled }",
 );
+const RELIABILITY_SCRIPT: &str = concat!(
+    "$ErrorActionPreference = 'Stop'; ",
+    "$m = Get-CimInstance -ClassName Win32_ReliabilityStabilityMetrics ",
+    "| Sort-Object TimeGenerated -Descending | Select-Object -First 1; ",
+    "if (-not $m) { 'null'; exit 0 }; ",
+    "ConvertTo-Json -Compress -InputObject ([double]$m.SystemStabilityIndex)",
+);
 
 pub(super) fn bitlocker() -> Reading<Option<BitLockerFacts>> {
     run("BitLocker", BITLOCKER_SCRIPT, TIMEOUT)
@@ -41,6 +48,11 @@ pub(super) fn bitlocker() -> Reading<Option<BitLockerFacts>> {
 
 pub(super) fn write_filter() -> Reading<WriteFilterFacts> {
     run("UWF_Filter", WRITE_FILTER_SCRIPT, TIMEOUT)
+}
+
+/// Windows keeps it on workstations; a server has it only when a policy turns it on.
+pub(super) fn reliability_index() -> Reading<Option<f64>> {
+    run("reliability index", RELIABILITY_SCRIPT, TIMEOUT)
 }
 
 fn run<T: DeserializeOwned>(step: &'static str, script: &str, limit: Duration) -> Reading<T> {

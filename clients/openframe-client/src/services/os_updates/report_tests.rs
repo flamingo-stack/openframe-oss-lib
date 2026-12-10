@@ -59,6 +59,9 @@ fn a_manageable_device_reports_the_whole_wire_shape() {
         realtime_monitoring_disabled: None,
     }));
     inventory.history.as_mut().unwrap().entries = vec![installed()];
+    inventory.failures.blue_screens = Ok(vec![at("2026-11-21T08:30:15.987Z")]);
+    inventory.failures.app_crashes = Ok(vec![(at("2026-11-22T10:00:00Z"), Some("app.exe".into()))]);
+    inventory.failures.application_since = Ok(Some(at("2026-11-01T00:00:00Z")));
 
     let message = report(&inventory, &Manageability::Manageable);
 
@@ -111,6 +114,14 @@ fn a_manageable_device_reports_the_whole_wire_shape() {
                 "identifier": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee:201",
                 "displayName": "2026-10 Cumulative Update (KB5066835)",
                 "installedAt": "2026-11-20T03:00:00Z"
+            },
+            "stability": {
+                "windowsIndex": 9.5,
+                "since": "2026-08-26T12:00:00Z",
+                "blueScreens": ["2026-11-21T08:30:15Z"],
+                "unexpectedShutdowns": [],
+                "appCrashesSince": "2026-11-01T00:00:00Z",
+                "appCrashes": ["2026-11-22T10:00:00Z"]
             },
             "windows": {
                 "editionId": "Professional",
@@ -618,4 +629,46 @@ fn server_roles_are_labels() {
 
     assert!(windows.domain_controller);
     assert!(windows.cluster_node);
+}
+
+#[test]
+fn what_could_not_be_read_of_the_failures_is_not_called_none() {
+    let mut inventory = manageable();
+    inventory.failures.blue_screens = unreadable();
+    inventory.failures.application_since = unreadable();
+    inventory.reliability_index = unreadable();
+
+    let stability = serde_json::to_value(state_of(&inventory).stability).unwrap();
+
+    assert_eq!(stability["blueScreens"], Value::Null);
+    assert_eq!(stability["unexpectedShutdowns"], json!([]));
+    assert_eq!(stability["appCrashesSince"], Value::Null);
+    assert_eq!(stability["windowsIndex"], Value::Null);
+}
+
+#[test]
+fn an_empty_log_covers_nothing_before_the_read() {
+    let mut inventory = manageable();
+    inventory.failures.system_since = Ok(None);
+
+    let stability = state_of(&inventory).stability;
+
+    assert_eq!(stability.since, Some(inventory.read_at));
+}
+
+#[test]
+fn a_crash_loop_is_cut_to_its_newest_and_says_from_when_it_is_whole() {
+    let mut inventory = manageable();
+    let first = at("2026-11-20T00:00:00Z");
+    inventory.failures.app_crashes = Ok((0..600)
+        .map(|minute| (first + TimeDelta::minutes(minute), None))
+        .collect());
+
+    let stability = state_of(&inventory).stability;
+
+    let crashes = stability.app_crashes.unwrap();
+    assert_eq!(crashes.len(), 500);
+    assert_eq!(crashes[0], first + TimeDelta::minutes(100));
+    assert_eq!(stability.app_crashes_since, Some(crashes[0]));
+    assert_eq!(stability.since, Some(inventory.read_at - HISTORY_WINDOW));
 }
