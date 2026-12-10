@@ -14,11 +14,10 @@ import { SecurityStoryIconDrawing } from './security-story-icon-drawing';
  * - `page`: the story page's 21:9 band (a block in the flow, its largest paint);
  * - `column`: a large card's art column, beside the title (never behind it), as tall as a 4:3 box of the column;
  * - `thumb`: a small square at the end of a card's meta row, the row's own height (a narrow large card).
- * - `corner`: a list card's picture at its bottom right, beside the sources row, in the room the card's text leaves.
  * None of them ever sits under text, and on a card none adds height (the column sits beside the title's reserved lines,
  * the square inside the meta row's height).
  */
-export type SecurityStoryCoverVariant = 'page' | 'column' | 'thumb' | 'corner';
+export type SecurityStoryCoverVariant = 'page' | 'column' | 'thumb';
 
 /**
  * How a cover meets the page: its illustration sits on the PAGE's own ground, never on a box of its own. The covers are
@@ -37,10 +36,9 @@ const DISSOLVE_CLASS = 'mix-blend-lighten [&_img]:[filter:contrast(1.75)]';
  */
 const ZOOM_CLASS = 'absolute left-1/2 top-1/2 aspect-video w-[140%] -translate-x-1/2 -translate-y-1/2';
 
-const CARD_BOX: Record<'column' | 'thumb' | 'corner', { box: string; sizes: string }> = {
+const CARD_BOX: Record<'column' | 'thumb', { box: string; sizes: string }> = {
   column: { box: 'aspect-[4/3] w-full', sizes: IMAGE_SLOT.aside },
   thumb: { box: 'size-8 shrink-0', sizes: fixedImageSlot('logo') },
-  corner: { box: 'h-16 w-24 shrink-0', sizes: fixedImageSlot('mark') },
 };
 
 /** The story page's band: 21:9, the whole illustration on the page's ground (its largest paint). */

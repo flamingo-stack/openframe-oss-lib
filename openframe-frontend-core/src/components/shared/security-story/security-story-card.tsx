@@ -140,8 +140,8 @@ export interface SecurityStoryCardProps {
   /** See `SecurityStoryCardSize`. */
   size?: SecurityStoryCardSize;
   /**
-   * Show the story's cover (a grid's cards; never a digest row): beside the title on a large card, as a small square at
-   * the end of the meta row otherwise (`CardHead`). It never sits under text and adds no height.
+   * Show the story's cover on a large card (the home stage's): beside the title, or a small square at the end of the
+   * meta row when the card is narrow (`CardHead`). A list card and a digest row carry none: their text is the card.
    */
   cover?: boolean;
   /** The cover is the page's largest paint: fetched first (see `SecurityStoryCover`). */
@@ -238,9 +238,9 @@ function LoadedSecurityStoryCard({
           </div>
         )}
         {size !== 'digest' && (
-          <SourcesFoot cover={size === 'default' && cover ? story : null}>
+          <div className={SOURCES_ROW_CLASS}>
             <SourcesRow story={story} />
-          </SourcesFoot>
+          </div>
         )}
       </article>
     </Link>
@@ -251,8 +251,8 @@ function LoadedSecurityStoryCard({
  * The card's head: the meta row and the title, with the story's cover placed where it never meets text and adds no
  * height. A large card at least 440px wide inside (a container query on the card's body: the card's own width, not the
  * window's, decides, since a grid's lead card is narrow on a laptop) draws it in a column beside the title (the title
- * takes the start column, its four reserved lines unchanged, the cover vertically centred on them); every other card,
- * and a narrower large card, draws it as a small square at the end of the meta row, inside the row's own height. Below
+ * takes the start column, its four reserved lines unchanged, the cover vertically centred on them); a narrower large
+ * card draws it as a small square at the end of the meta row, inside the row's own height. Below
  * 440px the title's column would be too narrow for a 90-character headline in four lines of h2. Loading draws the same
  * boxes (`SecurityStoryCover`'s loading form), so the head is one height and one layout loading and loaded.
  */
@@ -274,7 +274,7 @@ function CardHead({
   loading?: boolean;
   children: [ReactNode, ReactNode];
 }) {
-  // Only a large card draws its picture in its head; a list card draws it at its bottom right (`SourcesFoot`).
+  // Only a large card draws its picture; a list card carries none (its text is the card).
   if (!cover || size !== 'large')
     return (
       <>
@@ -347,28 +347,6 @@ function DigestSkeletonLines() {
 const SOURCES_FACES = 4;
 
 /**
- * The card's foot: the sources, and on a list card with a cover its picture at the bottom right, in the room the card's
- * text leaves above the sources (the picture's box is fixed, so the card is one height loading and loaded).
- */
-function SourcesFoot({
-  cover,
-  loading = false,
-  children,
-}: {
-  cover: SecurityStorySummary | boolean | null | undefined;
-  loading?: boolean;
-  children: ReactNode;
-}) {
-  if (!cover) return <div className={SOURCES_ROW_CLASS}>{children}</div>;
-  return (
-    <div className={cn(SOURCES_ROW_CLASS, 'flex items-end justify-between gap-[var(--spacing-system-sf)]')}>
-      <div className="min-w-0">{children}</div>
-      <SecurityStoryCover story={typeof cover === 'object' ? cover : null} loading={loading} variant="corner" />
-    </div>
-  );
-}
-
-/**
  * Where the story was reported: the sources' pictures (the shared avatar stack: an author's X avatar, a publisher's
  * site icon) and the first two names. Every published story has a source, so the row is always drawn.
  */
@@ -436,9 +414,9 @@ function SecurityStoryCardSkeleton({
           </div>
         )}
         {size !== 'digest' && (
-          <SourcesFoot cover={size === 'default' && cover} loading>
+          <div className={SOURCES_ROW_CLASS}>
             <SourcesRow loading />
-          </SourcesFoot>
+          </div>
         )}
       </div>
     </div>
