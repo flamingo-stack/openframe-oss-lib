@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.time.Instant;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -17,6 +18,9 @@ class OsUpdateInstallDeliverySpecTest {
     private static final String MACHINE_ID = "m-1";
     private static final String REQUEST_ID = "req-1";
     private static final String CUMULATIVE_UPDATE = "a1b2c3d4-0000-4444-8888-99aabbccddee:201";
+    private static final long RESTART_DEADLINE_SECONDS = 604_800L;
+    private static final int RESTART_COUNTDOWN_SECONDS = 300;
+    private static final Instant START_BEFORE = Instant.parse("2026-12-10T01:00:00Z");
     private static final String DEFENDER_UPDATE = "ffeeddcc-1111-2222-3333-445566778899:198";
 
     private final OsUpdateInstallDeliverySpec spec = new OsUpdateInstallDeliverySpec();
@@ -85,5 +89,62 @@ class OsUpdateInstallDeliverySpecTest {
         assertThat(json.get("delivery").get("type").asString()).isEqualTo("OS_UPDATE_INSTALL");
         assertThat(json.get("delivery").get("targetId").asString()).isEqualTo(REQUEST_ID);
         assertThat(json.get("delivery").get("dispatchId").asString()).isEqualTo("disp-1");
+    }
+
+    @Test
+    void request_seedWithRestartRulesAndAStartBefore_commandCarriesThem() {
+        // setup
+        OsUpdateInstallDeliverySeed seed = OsUpdateInstallDeliverySeed.builder()
+                .machineId(MACHINE_ID)
+                .requestId(REQUEST_ID)
+                .identifiers(List.of(CUMULATIVE_UPDATE))
+                .restartDeadlineSeconds(RESTART_DEADLINE_SECONDS)
+                .restartCountdownSeconds(RESTART_COUNTDOWN_SECONDS)
+                .startBefore(START_BEFORE)
+                .build();
+
+        // execution
+        DeliveryRequest<OsUpdateInstallMessage> request = spec.request(seed);
+
+        // verifications
+        OsUpdateInstallMessage payload = request.getPayload();
+        assertThat(payload.getRestartDeadlineSeconds()).isEqualTo(RESTART_DEADLINE_SECONDS);
+        assertThat(payload.getRestartCountdownSeconds()).isEqualTo(RESTART_COUNTDOWN_SECONDS);
+        assertThat(payload.getStartBefore()).isEqualTo(START_BEFORE);
+    }
+
+    @Test
+    void message_withRestartRulesAndAStartBefore_onTheWireAsTheAgentReadsThem() {
+        // setup
+        OsUpdateInstallMessage message = OsUpdateInstallMessage.builder()
+                .requestId(REQUEST_ID)
+                .identifiers(List.of(CUMULATIVE_UPDATE))
+                .restartDeadlineSeconds(RESTART_DEADLINE_SECONDS)
+                .restartCountdownSeconds(RESTART_COUNTDOWN_SECONDS)
+                .startBefore(START_BEFORE)
+                .build();
+
+        // execution
+        JsonNode json = mapper.readTree(mapper.writeValueAsString(message));
+
+        // verifications
+        assertThat(json.get("restartDeadlineSeconds").asLong()).isEqualTo(RESTART_DEADLINE_SECONDS);
+        assertThat(json.get("restartCountdownSeconds").asInt()).isEqualTo(RESTART_COUNTDOWN_SECONDS);
+        assertThat(json.get("startBefore").asString()).isEqualTo("2026-12-10T01:00:00Z");
+    }
+
+    @Test
+    void message_technicianInstallOfADeviceInNoPolicy_noRestartRulesAndNoStartBeforeOnTheWire() {
+        // setup
+        OsUpdateInstallMessage message = OsUpdateInstallMessage.builder()
+                .requestId(REQUEST_ID)
+                .identifiers(List.of(CUMULATIVE_UPDATE))
+                .build();
+
+        // execution
+        JsonNode json = mapper.readTree(mapper.writeValueAsString(message));
+
+        // verifications
+        assertThat(json.propertyNames()).containsExactlyInAnyOrder("requestId", "identifiers");
     }
 }
