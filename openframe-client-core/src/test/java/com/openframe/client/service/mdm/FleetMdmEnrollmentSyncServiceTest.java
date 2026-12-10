@@ -71,9 +71,10 @@ class FleetMdmEnrollmentSyncServiceTest {
         when(recorder.record(eq(TENANT_ID), eq("m-1"), eq(null), any())).thenReturn(true);
 
         // execution
-        service.sync();
+        int changed = service.sync();
 
         // verifications
+        assertThat(changed).isEqualTo(1);
         ArgumentCaptor<DeviceMdmEnrollment> recorded = ArgumentCaptor.forClass(DeviceMdmEnrollment.class);
         verify(recorder).record(eq(TENANT_ID), eq("m-1"), eq(null), recorded.capture());
         assertThat(recorded.getValue().getState()).isEqualTo(DeviceMdmEnrollmentState.MANAGED);
@@ -90,9 +91,10 @@ class FleetMdmEnrollmentSyncServiceTest {
         stubMachines(windowsMachine("m-1", managed));
 
         // execution
-        service.sync();
+        int changed = service.sync();
 
         // verifications
+        assertThat(changed).isZero();
         verify(recorder, never()).record(anyString(), anyString(), any(), any());
     }
 
@@ -137,10 +139,27 @@ class FleetMdmEnrollmentSyncServiceTest {
         stubMachines(mac);
 
         // execution
-        service.sync();
+        int changed = service.sync();
 
         // verifications
+        assertThat(changed).isZero();
         verify(recorder, never()).record(anyString(), anyString(), any(), any());
+    }
+
+    @Test
+    void sync_writeRefusedBecauseTheStateMovedOn_isNotCountedAsChanged() {
+        // setup
+        when(fleet.searchHosts(any(HostSearchRequest.class))).thenReturn(List.of(managedHost(7L), managedHost(8L)));
+        stubConnections(connection("m-1", "7"), connection("m-2", "8"));
+        stubMachines(windowsMachine("m-1", null), windowsMachine("m-2", null));
+        when(recorder.record(eq(TENANT_ID), eq("m-1"), eq(null), any())).thenReturn(true);
+        when(recorder.record(eq(TENANT_ID), eq("m-2"), eq(null), any())).thenReturn(false);
+
+        // execution
+        int changed = service.sync();
+
+        // verifications
+        assertThat(changed).isEqualTo(1);
     }
 
     @Test

@@ -173,6 +173,23 @@ class DeviceMdmServiceTest {
     }
 
     @Test
+    void mdmOf_wipedWhileALockIsStillRecorded_isWipedNotLocked() {
+        // setup
+        Machine machine = windows(enrollment(DeviceMdmEnrollmentState.MANAGED));
+        machine.setLock(DeviceLock.builder().state(DeviceLockState.LOCKED).build());
+        machine.setWipe(DeviceWipe.builder().state(DeviceWipeState.WIPED).build());
+
+        // execution
+        DeviceMdmResponse mdm = service.mdmOf(machine);
+
+        // verifications
+        assertThat(mdm.getStatus()).isEqualTo(MdmStatus.WIPED);
+        assertThat(mdm.getState()).isEqualTo(MdmEnrollmentState.WIPED);
+        assertThat(mdm.getActions()).extracting(MdmDeviceActionAvailability::getUnavailableReason)
+                .containsOnly(MdmActionUnavailableReason.WIPED);
+    }
+
+    @Test
     void mdmOf_failedWipe_fallsBackToTheEnrollment() {
         // setup
         Machine machine = windows(enrollment(DeviceMdmEnrollmentState.MANAGED));

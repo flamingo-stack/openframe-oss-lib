@@ -68,6 +68,9 @@ public class DeviceMdmService {
     }
 
     private static MdmStatus statusOf(MdmEnrollmentState state, DeviceLock lock, DeviceWipe wipe) {
+        if (state == MdmEnrollmentState.WIPED) {
+            return MdmStatus.WIPED;
+        }
         if (isWipePending(wipe)) {
             return MdmStatus.WIPE_PENDING;
         }

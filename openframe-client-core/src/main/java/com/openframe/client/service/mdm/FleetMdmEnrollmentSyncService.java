@@ -41,7 +41,7 @@ public class FleetMdmEnrollmentSyncService {
     private final FleetMdmEnrollmentMapper fleetMdmEnrollmentMapper;
     private final TenantIdProvider tenantIdProvider;
 
-    public void sync() {
+    public int sync() {
         String tenantId = tenantIdProvider.getTenantId();
         FleetMdmClient fleet = fleetMdmClients.client();
         Instant now = Instant.now();
@@ -58,6 +58,7 @@ public class FleetMdmEnrollmentSyncService {
             page++;
         } while (hosts.size() == HOSTS_PER_PAGE);
         log.info("Fleet MDM enrollment sync: {} Fleet hosts read, {} machines changed", hostsRead, changed);
+        return changed;
     }
 
     private int syncHosts(String tenantId, List<Host> hosts, Instant now) {
