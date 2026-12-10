@@ -29,9 +29,6 @@ public class OsUpdateRestartNotice {
     // Null = no notice is held for later: none was postponed, or the deadline comes first.
     private Instant askAgainAt;
 
-    // Null = the restart has not started.
-    private Instant restartingAt;
-
     // The moment of the latest status applied: a status not newer than it is a duplicate or arrived late.
     private Instant lastStatusAt;
 }

@@ -308,13 +308,11 @@ type OsUpdateRestartNotice {
     firstAskedAt: Instant!
     """When the device restarts without Later. Null = no deadline: the device restarts when its user does."""
     deadlineAt: Instant
-    """How many times the user chose Later."""
+    """How many times the user chose Later or closed the notice without an answer."""
     postponeCount: Int!
     lastPostponedAt: Instant
     """When the user is asked again. Null = nothing is held: not postponed, or the deadline comes first."""
     askAgainAt: Instant
-    """When the restart started. Null = it has not."""
-    restartingAt: Instant
 }
 
 type DeviceOsState {

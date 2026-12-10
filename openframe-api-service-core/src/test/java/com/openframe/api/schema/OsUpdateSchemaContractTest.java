@@ -421,7 +421,6 @@ class OsUpdateSchemaContractTest {
         expected.put("postponeCount", "Int!");
         expected.put("lastPostponedAt", "Instant");
         expected.put("askAgainAt", "Instant");
-        expected.put("restartingAt", "Instant");
 
         // execution
         Map<String, String> restartNotice = fields("OsUpdateRestartNotice");

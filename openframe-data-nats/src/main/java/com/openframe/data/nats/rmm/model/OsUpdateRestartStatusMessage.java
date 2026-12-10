@@ -22,9 +22,7 @@ public class OsUpdateRestartStatusMessage {
     public enum State {
         // The notice is shown.
         ASKED,
-        // The user chose Later.
-        POSTPONED,
-        // The restart starts: the user chose Restart now, or a countdown ended.
-        RESTARTING
+        // The user chose Later, or closed the notice without an answer.
+        POSTPONED
     }
 }

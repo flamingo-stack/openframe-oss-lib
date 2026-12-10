@@ -215,39 +215,6 @@ class OsUpdateRestartNoticeServiceTest {
     }
 
     @Test
-    void applyRestartStatus_restartStarts_momentKeptAndNothingHeld() {
-        // setup
-        OsUpdateRestartNotice storedNotice = storedNotice(DEADLINE_AT);
-        storedNotice.setAskAgainAt(POSTPONED_AT.plus(Duration.ofDays(1)));
-        deviceOsState.setRestartNotice(storedNotice);
-        givenStoredState();
-
-        // execution
-        service.applyRestartStatus(MACHINE_ID, status(OsUpdateRestartStatusMessage.State.RESTARTING), POSTPONED_AT);
-
-        // verifications
-        OsUpdateRestartNotice restartNotice = deviceOsState.getRestartNotice();
-        assertThat(restartNotice.getRestartingAt()).isEqualTo(POSTPONED_AT);
-        assertThat(restartNotice.getAskAgainAt()).isNull();
-        verify(deviceOsStateRepository).save(deviceOsState);
-        verifyNoInteractions(deliveryDispatcher);
-    }
-
-    @Test
-    void applyRestartStatus_restartNowWithoutANotice_noNoticeStarted() {
-        // setup
-        givenStoredState();
-
-        // execution
-        service.applyRestartStatus(MACHINE_ID, status(OsUpdateRestartStatusMessage.State.RESTARTING), POSTPONED_AT);
-
-        // verifications
-        assertThat(deviceOsState.getRestartNotice()).isNull();
-        verify(deviceOsStateRepository, never()).save(any());
-        verifyNoInteractions(deliveryDispatcher, osUpdatePolicyRepository);
-    }
-
-    @Test
     void applyRestartStatus_statusNotNewerThanTheStoredOne_ignoredAsADuplicate() {
         // setup
         OsUpdateRestartNotice storedNotice = storedNotice(null);

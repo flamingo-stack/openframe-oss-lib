@@ -51,11 +51,6 @@ public class OsUpdateRestartNoticeService {
         DeviceOsState deviceOsState = storedState.get();
         OsUpdateRestartNotice storedNotice = deviceOsState.getRestartNotice();
         OsUpdateRestartStatusMessage.State state = osUpdateRestartStatusMessage.getState();
-        if (storedNotice == null && state == OsUpdateRestartStatusMessage.State.RESTARTING) {
-            log.info("OS update restart without a notice machineId={} requestId={}",
-                    machineId, osUpdateRestartStatusMessage.getRequestId());
-            return;
-        }
         if (storedNotice != null && !receivedAt.isAfter(storedNotice.getLastStatusAt())) {
             log.debug("OS update restart status not newer than the stored one machineId={}", machineId);
             return;
@@ -107,10 +102,6 @@ public class OsUpdateRestartNoticeService {
             restartNotice.setPostponeCount(restartNotice.getPostponeCount() + 1);
             restartNotice.setLastPostponedAt(receivedAt);
             restartNotice.setAskAgainAt(toAskAgainAt(restartNotice, receivedAt));
-        }
-        if (state == OsUpdateRestartStatusMessage.State.RESTARTING) {
-            restartNotice.setRestartingAt(receivedAt);
-            restartNotice.setAskAgainAt(null);
         }
     }
 
