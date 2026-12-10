@@ -52,6 +52,11 @@ const SIZE_BODY_CLASS: Record<SecurityStoryCardSize, string> = {
 };
 export type SecurityStoryCardSize = 'default' | 'large';
 const SOURCES_ROW_CLASS = 'mt-auto pt-[var(--spacing-system-xsf)]';
+/** A large card's key points: the story's first highlights, one line each, between the fix and the sources. */
+const LARGE_HIGHLIGHTS = 3;
+const HIGHLIGHTS_CLASS =
+  'flex list-disc flex-col gap-[var(--spacing-system-xsf)] border-t border-ods-border pl-[var(--spacing-system-l)] pt-[var(--spacing-system-mf)] marker:text-ods-accent';
+const HIGHLIGHT_CLASS = 'line-clamp-1 text-ods-text-secondary text-h4';
 /** The title: the section heading's size, across the card, always whole (a headline is never cut). */
 const TITLE_CLASS = 'text-pretty text-ods-text-primary text-h2';
 const TITLE_LINES = { phone: 4, md: 2, lg: 2 } as const;
@@ -113,6 +118,15 @@ function LoadedSecurityStoryCard({
         <SecurityStoryMetaRow story={story} compact />
         <h3 className={TITLE_CLASS}>{story.title}</h3>
         {story.fixLine && <p className={FIX_CLASS}>{story.fixLine}</p>}
+        {size === 'large' && story.highlights.length > 0 && (
+          <ul className={HIGHLIGHTS_CLASS}>
+            {story.highlights.slice(0, LARGE_HIGHLIGHTS).map((h, i) => (
+              <li key={i} className={HIGHLIGHT_CLASS}>
+                {h.text}
+              </li>
+            ))}
+          </ul>
+        )}
         <div className={SOURCES_ROW_CLASS}>
           <SourcesRow story={story} />
         </div>
@@ -170,6 +184,13 @@ function SecurityStoryCardSkeleton({
         <SecurityStoryMetaRow story={LOADING_META} loading compact />
         <TextLinesByBreakpointSkeleton type="h2" lines={TITLE_LINES} />
         <TextLinesByBreakpointSkeleton type="h4" lines={FIX_LINES} />
+        {size === 'large' && (
+          <div className={HIGHLIGHTS_CLASS}>
+            {Array.from({ length: LARGE_HIGHLIGHTS }, (_, i) => (
+              <TextLineSkeleton key={i} type="h4" className="w-full" />
+            ))}
+          </div>
+        )}
         <div className={SOURCES_ROW_CLASS}>
           <SourcesRow loading />
         </div>

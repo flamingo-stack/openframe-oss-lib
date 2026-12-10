@@ -4,6 +4,8 @@
  * type; the backoffice writes it. Nothing here names a site: what only a host knows comes as props.
  */
 
+import { recordHref } from '../chat-protocol/record-link';
+
 /** How soon to act. Three levels only (writing rule 5). */
 export const SECURITY_STORY_URGENCIES = ['act_today', 'this_week', 'watch'] as const;
 export type SecurityStoryUrgency = (typeof SECURITY_STORY_URGENCIES)[number];
@@ -342,3 +344,35 @@ export const SECURITY_STORY_FIX_LABEL = 'The fix';
 export const SECURITY_STORY_DOCUMENT_TYPE = 'security_advisory';
 /** Where a story's page lives when the host wires no content link rule (`composeContentUrl`). */
 export const SECURITY_STORY_BASE_PATH = '/stories';
+
+/**
+ * A story's Mingo playbook as an agent reads it over MCP, the way an API product shows the call behind each action:
+ * the JSON-RPC request (`tools/call` `retrieve_docs` for the story's record) and the playbook it returns (the command,
+ * the prompt and each step, with the one that waits for the person's OK). Every value is the story's own; the host names
+ * its MCP server's address.
+ */
+export function securityStoryMcpCall(args: {
+  storyId: string;
+  slug: string;
+  script: SecurityStoryScript;
+  mcpUrl: string;
+}): {
+  request: string;
+  playbook: string;
+} {
+  const request = {
+    jsonrpc: '2.0',
+    id: 1,
+    method: 'tools/call',
+    params: { name: 'retrieve_docs', arguments: { sourceId: recordHref(SECURITY_STORY_DOCUMENT_TYPE, args.storyId) } },
+  };
+  const playbook = {
+    command: securityStoryMingoCommand(args.slug),
+    prompt: args.script.prompt,
+    steps: args.script.steps.map(s => ({ text: s.text, waitsForOk: s.waitsForOk })),
+  };
+  return {
+    request: `// POST ${args.mcpUrl}\n${JSON.stringify(request, null, 2)}`,
+    playbook: `// The story comes back with its Mingo playbook\n${JSON.stringify(playbook, null, 2)}`,
+  };
+}

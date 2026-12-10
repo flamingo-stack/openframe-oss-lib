@@ -149,7 +149,8 @@ export function SiteFooter({
       <Button variant="accent" href={nav.primaryCta.href}>
         {nav.primaryCta.label}
       </Button>
-    ) : nav.primaryCta === 'none' ? null : (
+    ) : (
+      // The host's button: the trial's, or the site's own when its main call to action is not the trial (`'none'`).
       (cta ?? null)
     );
 

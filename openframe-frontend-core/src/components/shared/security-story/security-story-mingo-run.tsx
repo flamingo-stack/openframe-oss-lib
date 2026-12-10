@@ -5,14 +5,27 @@
  * (`AgentAvatar`, the identity icon from avatar management), the story's command (`/opensec <slug>`), and its steps playing
  * one by one on the shared incident feed: each step working, then done; a step that waits for your OK stops on its
  * approval. The home's story stage drives it (`step`); the story page lets it play itself while it is on screen.
+ *
+ * Given the story's id and the host's MCP address (`mcp`), the window's header carries a Run / MCP switch: MCP shows the
+ * call an agent makes to read this playbook (`securityStoryMcpCall`), and the playbook it returns, with a copy button,
+ * the way an API product shows the request behind each action. Same window, same height, in both views.
  */
+import { useState } from 'react';
 import { useInView } from '../../../hooks/ui/use-in-view';
+import { useCopyToClipboard } from '../../../hooks/use-copy-to-clipboard';
 import { useScenarioPlayer } from '../../../hooks/use-scenario-player';
-import { securityStoryMingoCommand, type SecurityStoryScript } from '../../../types/security-story';
+import {
+  securityStoryMcpCall,
+  securityStoryMingoCommand,
+  type SecurityStoryScript,
+} from '../../../types/security-story';
 import { cn } from '../../../utils/cn';
 import { AgentAvatar } from '../../agent-mark';
+import { CommandBox } from '../../features/command-box';
+import { CodeIcon } from '../../icons-v2-generated/coding/code-icon';
 import { TextLineSkeleton } from '../../loading/unified-skeleton';
 import { AppWindowFrame } from '../../ui/app-window-frame';
+import { Button } from '../../ui/button';
 import { IncidentFeed, type IncidentFeedItem, type IncidentStatus } from '../../ui/incident-feed';
 import { useLoadingScope } from '../../ui/loading-scope';
 
@@ -50,29 +63,88 @@ export interface SecurityStoryMingoRunProps {
   script: SecurityStoryScript | null;
   /** The host drives the run (the home's stage). Omitted, it plays itself while on screen. */
   step?: number;
+  /** The story's id and the host's MCP server address: the window offers its MCP view. Omitted, it shows the run only. */
+  mcp?: { storyId: string; url: string };
   loading?: boolean;
   className?: string;
 }
 
+/** The lines of JSON the MCP view shows before its "Show all" (the window's height, under its header). */
+const MCP_VISIBLE_LINES = 9;
+
 /** The window's one height, whatever step it is on and on every page (its skeleton too): the layout never moves. */
 const RUN_FRAME_CLASS = 'h-[360px]';
 
-function MingoRunBody({ slug, script, step }: { slug: string; script: SecurityStoryScript; step: number }) {
+function MingoRunBody({
+  slug,
+  script,
+  step,
+  mcp,
+}: {
+  slug: string;
+  script: SecurityStoryScript;
+  step: number;
+  mcp?: SecurityStoryMingoRunProps['mcp'];
+}) {
+  const [view, setView] = useState<'run' | 'mcp'>('run');
   return (
     <>
       <div className="flex shrink-0 items-center gap-[var(--spacing-system-sf)] border-b border-ods-border px-4 py-3">
         <AgentAvatar agent={MINGO} size={24} />
         <span className="text-ods-text-primary text-h4">Mingo</span>
-        <span className="truncate text-ods-text-secondary text-code">{securityStoryMingoCommand(slug)}</span>
+        <span className="min-w-0 flex-1 truncate text-ods-text-secondary text-code">
+          {securityStoryMingoCommand(slug)}
+        </span>
+        {mcp && (
+          <Button
+            variant="transparent"
+            size="small"
+            leftIcon={<CodeIcon size={16} />}
+            aria-pressed={view === 'mcp'}
+            onClick={() => setView(view === 'mcp' ? 'run' : 'mcp')}
+          >
+            {view === 'mcp' ? 'Run' : 'MCP'}
+          </Button>
+        )}
       </div>
-      {/* One fixed window everywhere: the newest step at the bottom, earlier ones fade out at the top (Mingo's own feed). */}
-      <IncidentFeed
-        items={feedItems(script, step)}
-        statusLabels={STATUS_LABELS}
-        emptyLabel="Reading the story"
-        anchor="bottom"
-      />
+      {mcp && view === 'mcp' ? (
+        <McpView slug={slug} script={script} mcp={mcp} />
+      ) : (
+        // One fixed window everywhere: the newest step at the bottom, earlier ones fade out at the top (Mingo's own feed).
+        <IncidentFeed
+          items={feedItems(script, step)}
+          statusLabels={STATUS_LABELS}
+          emptyLabel="Reading the story"
+          anchor="bottom"
+        />
+      )}
     </>
+  );
+}
+
+/** The call an agent makes to read the playbook over MCP, and what comes back, as one copyable block. */
+function McpView({
+  slug,
+  script,
+  mcp,
+}: {
+  slug: string;
+  script: SecurityStoryScript;
+  mcp: NonNullable<SecurityStoryMingoRunProps['mcp']>;
+}) {
+  const { copy } = useCopyToClipboard({ successDescription: 'The MCP call is on your clipboard' });
+  const call = securityStoryMcpCall({ storyId: mcp.storyId, slug, script, mcpUrl: mcp.url });
+  const text = `${call.request}\n\n${call.playbook}`;
+  return (
+    <div className="min-h-0 flex-1 overflow-hidden p-4">
+      <CommandBox
+        command={text}
+        commandClassName="whitespace-pre-wrap"
+        visibleLines={MCP_VISIBLE_LINES}
+        onCopy={() => void copy(text)}
+        copyAriaLabel="Copy the MCP call"
+      />
+    </div>
   );
 }
 
@@ -80,10 +152,12 @@ function MingoRunBody({ slug, script, step }: { slug: string; script: SecuritySt
 function SelfPlayingRun({
   slug,
   script,
+  mcp,
   className,
 }: {
   slug: string;
   script: SecurityStoryScript;
+  mcp?: SecurityStoryMingoRunProps['mcp'];
   className?: string;
 }) {
   const { ref, inView } = useInView<HTMLDivElement>({ threshold: 0.3 });
@@ -98,7 +172,7 @@ function SelfPlayingRun({
   return (
     <div ref={ref} {...live.holdProps} className={className}>
       <AppWindowFrame agent={MINGO} title="Mingo" className={RUN_FRAME_CLASS}>
-        <MingoRunBody slug={slug} script={script} step={live.step} />
+        <MingoRunBody slug={slug} script={script} step={live.step} mcp={mcp} />
       </AppWindowFrame>
     </div>
   );
@@ -108,6 +182,7 @@ export function SecurityStoryMingoRun({
   slug,
   script,
   step,
+  mcp,
   loading: loadingProp,
   className,
 }: SecurityStoryMingoRunProps) {
@@ -123,10 +198,10 @@ export function SecurityStoryMingoRun({
     );
   }
   if (!script) return null;
-  if (step === undefined) return <SelfPlayingRun slug={slug} script={script} className={className} />;
+  if (step === undefined) return <SelfPlayingRun slug={slug} script={script} mcp={mcp} className={className} />;
   return (
     <AppWindowFrame agent={MINGO} title="Mingo" className={cn(RUN_FRAME_CLASS, className)}>
-      <MingoRunBody slug={slug} script={script} step={step} />
+      <MingoRunBody slug={slug} script={script} step={step} mcp={mcp} />
     </AppWindowFrame>
   );
 }

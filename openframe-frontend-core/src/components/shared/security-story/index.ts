@@ -24,6 +24,12 @@ export {
 export { SecurityStoryScriptSteps } from './security-story-script';
 export { fillStoryLink, storyTryFreeUrl, stepsMailto, providerMailto, selfCheckMailto } from './security-story-links';
 export {
+  SecurityStoryEvidenceCard,
+  evidenceHost,
+  type SecurityStoryEvidenceCardProps,
+  type SecurityStoryEvidenceStory,
+} from './security-story-evidence-card';
+export {
   EMAIL_STEPS_LABEL,
   FIX_WITH_MINGO_LABEL,
   INLINE_LINK_CLASS,
@@ -42,5 +48,4 @@ export {
   SecurityStoryEvidenceStrip,
   type SecurityStoryEvidenceStripItem,
   type SecurityStoryEvidenceStripProps,
-  type SecurityStoryEvidenceStory,
 } from './security-story-evidence-strip';

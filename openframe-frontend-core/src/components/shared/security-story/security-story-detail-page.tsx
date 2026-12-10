@@ -152,6 +152,8 @@ export interface SecurityStoryDetailPageProps {
   disclosure?: string;
   /** Where else the Mingo prompt runs, the host's words ("and in your AI tool through our MCP server"). */
   mcpLine?: string;
+  /** The host's MCP server address: the Mingo window then shows the MCP call that reads the playbook. */
+  mcpUrl?: string;
   /** Host slot below the page (related content, FAQ rail). */
   relatedContent?: ReactNode;
 }
@@ -168,6 +170,7 @@ export function SecurityStoryDetailPage({
   priceLine,
   disclosure,
   mcpLine,
+  mcpUrl,
   relatedContent,
 }: SecurityStoryDetailPageProps) {
   const renderShell = (node: ReactNode) =>
@@ -198,7 +201,7 @@ export function SecurityStoryDetailPage({
     <StoryBody
       story={view}
       backButton={backButton}
-      host={{ downloadUrl, sourceTag, marginReportHref, priceLine, disclosure, mcpLine }}
+      host={{ downloadUrl, sourceTag, marginReportHref, priceLine, disclosure, mcpLine, mcpUrl }}
       relatedContent={relatedContent}
     />
   );
@@ -207,7 +210,7 @@ export function SecurityStoryDetailPage({
 
 type HostFacts = Pick<
   SecurityStoryDetailPageProps,
-  'downloadUrl' | 'sourceTag' | 'marginReportHref' | 'priceLine' | 'disclosure' | 'mcpLine'
+  'downloadUrl' | 'sourceTag' | 'marginReportHref' | 'priceLine' | 'disclosure' | 'mcpLine' | 'mcpUrl'
 >;
 
 function StoryBody({
@@ -308,7 +311,12 @@ function StoryBody({
       {/* Mingo running the same fix, step by step: the shared scripted run, playing while it is on screen. */}
       {(loading || story.script) && (
         <StoryPart title="Or let Mingo do it">
-          <SecurityStoryMingoRun slug={story.slug} script={story.script} loading={loading} />
+          <SecurityStoryMingoRun
+            slug={story.slug}
+            script={story.script}
+            mcp={host.mcpUrl ? { storyId: story.id, url: host.mcpUrl } : undefined}
+            loading={loading}
+          />
           {story.script && (
             <p className={SECURITY_STORY_SECONDARY_CLASS}>
               Nothing changes until you approve the steps that wait for your OK. The same prompt runs as{' '}
