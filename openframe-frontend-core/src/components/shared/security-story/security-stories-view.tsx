@@ -5,9 +5,8 @@
  * api route (`endpoint`, default `/api/stories`) and, through `runtime.composeContentUrl` / `basePath`, where a story's
  * page is. The view reads `?urgency=` (spelled by `SECURITY_STORY_URGENCY_URL_VALUES`) and `?page=` from the URL,
  * asks the server for that page (`?urgency=&page=&pageSize=`: the server filters, counts and pages), and draws the
- * filter pills (small, with each urgency's count; an urgency that holds no story is left out, and the row itself only
- * once there are two stories to choose between; its hint says what each urgency means), the cards
- * (`SecurityStoryCardList`, one card shape) across the full width, the pager when there is more than one page, and its empty, error and loading states.
+ * urgency cards as its filter (`SecurityStoryUrgencyCards`: what each label means and how many stories it holds; shown
+ * once there are two stories to choose between), the story grid (`SecurityStoryGrid`, the home page's), the pager when there is more than one page, and its empty, error and loading states.
  *
  * SSR: pass `initialData` to hydrate the first page without a client round trip.
  */
@@ -15,8 +14,6 @@
 import { useRouter, useSearchParams, usePathname } from '../../../embed-shims';
 import { useSelfFetch } from '../../../hooks/use-self-fetch';
 import {
-  SECURITY_STORY_URGENCIES,
-  SECURITY_STORY_URGENCY_LABELS,
   SECURITY_STORY_URGENCY_PARAM,
   SECURITY_STORY_URGENCY_URL_VALUES,
   SECURITY_STORIES_PAGE_SIZE,
@@ -29,11 +26,10 @@ import { pageCount, positiveInt } from '../../../utils/search-params';
 import { ListEmptyState } from '../../list-empty-state';
 import { LoadingRegion } from '../../loading/loading-region';
 import { LoadError } from '../../ui/error-state';
-import { FilterPillRow } from '../../ui/filter-pill-row';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { UnifiedPagination } from '../../unified-pagination';
-import { SecurityStoryCardList } from './security-story-card';
-import { SecurityStoryUrgencyKey } from './security-story-display';
+import { SecurityStoryGrid } from './security-story-card';
+import { SecurityStoryUrgencyCards } from './security-story-display';
 
 /** The filter shows once a reader has two stories to choose between. */
 const FILTER_MIN_STORIES = 2;
@@ -43,27 +39,6 @@ const URGENCY_PARAM_KEY = SECURITY_STORY_URGENCY_PARAM;
 const PAGE_PARAM_KEY = 'page';
 /** The filter's "every urgency" value (never written to the URL). */
 const ALL = 'all';
-
-/** What each urgency means, in the filter's hint: THE urgency key. */
-const URGENCY_HINT = <SecurityStoryUrgencyKey />;
-
-/**
- * The filter's options: All, then each urgency with its count when the server states them (`urgencyCounts`). An
- * urgency that holds no story is left out, unless it is the one chosen.
- */
-function filterOptions(counts: SecurityStoryListResponse['urgencyCounts'], selected: string) {
-  const all = counts ? urgencyTotal(counts) : undefined;
-  return [
-    { value: ALL, label: 'All', count: all },
-    ...SECURITY_STORY_URGENCIES.filter(
-      u => !counts || (counts[u] ?? 0) > 0 || SECURITY_STORY_URGENCY_URL_VALUES[u] === selected,
-    ).map(u => ({
-      value: SECURITY_STORY_URGENCY_URL_VALUES[u],
-      label: SECURITY_STORY_URGENCY_LABELS[u],
-      count: counts ? (counts[u] ?? 0) : undefined,
-    })),
-  ];
-}
 
 export interface SecurityStoriesViewProps {
   /** GET endpoint for the story list. Default `/api/stories`. */
@@ -129,14 +104,12 @@ export function SecurityStoriesView({
 
   return (
     <div className={cn('flex w-full min-w-0 flex-col gap-[var(--spacing-system-lf)]', className)}>
+      {/* The filter is THE urgency cards (what each label means, with its count): the chosen one again shows all. */}
       {showFilter && (
-        <FilterPillRow
-          bare
-          label="How urgent"
-          labelHint={URGENCY_HINT}
-          selectedValue={urgencyValue}
-          onValueChange={chooseUrgency}
-          options={filterOptions(data?.urgencyCounts, urgencyValue)}
+        <SecurityStoryUrgencyCards
+          counts={data?.urgencyCounts}
+          selected={urgency}
+          onSelect={u => chooseUrgency(u ? SECURITY_STORY_URGENCY_URL_VALUES[u] : ALL)}
         />
       )}
 
@@ -160,12 +133,7 @@ export function SecurityStoriesView({
         <>
           {/* ALWAYS a full page of slots: the list is one height loading and loaded. */}
           <LoadingRegion label="Loading the stories" announce={isLoading}>
-            <SecurityStoryCardList
-              stories={stories}
-              loading={isLoading}
-              skeletonRows={itemsPerPage}
-              basePath={basePath}
-            />
+            <SecurityStoryGrid stories={stories} loading={isLoading} skeletonCount={itemsPerPage} basePath={basePath} />
           </LoadingRegion>
           <UnifiedPagination
             loading={isLoading}

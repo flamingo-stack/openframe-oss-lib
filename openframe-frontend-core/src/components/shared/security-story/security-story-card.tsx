@@ -266,3 +266,54 @@ export function SecurityStoryCardList({
     </ul>
   );
 }
+
+/** THE story grid: one large card over two rows, the rest at the default size, every row at least one card's height. */
+const STORY_GRID_CLASS =
+  'grid grid-cols-1 gap-[var(--spacing-system-mf)] content-md:grid-cols-2 content-lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)] content-lg:auto-rows-[minmax(340px,auto)]';
+/** The first story's cell: both rows on a wide screen, the whole first row on a tablet. */
+const STORY_GRID_LEAD_CLASS = 'content-md:col-span-2 content-lg:col-span-1 content-lg:row-span-2';
+
+export interface SecurityStoryGridProps {
+  stories?: SecurityStorySummary[];
+  loading?: boolean;
+  /** The cells drawn while loading (the page size, or a section's limit). */
+  skeletonCount: number;
+  basePath?: string;
+  className?: string;
+}
+
+/**
+ * THE grid of story cards (a home page's latest stories, the full list): the first story large over two rows, the
+ * others beside and under it. One height loading and loaded: while loading it draws `skeletonCount` cards' own skeletons.
+ */
+export function SecurityStoryGrid({
+  stories = [],
+  loading: loadingProp,
+  skeletonCount,
+  basePath,
+  className,
+}: SecurityStoryGridProps) {
+  const loading = useLoadingScope() || !!loadingProp;
+  const cells: (SecurityStorySummary | undefined)[] = loading
+    ? Array.from({ length: skeletonCount }, () => undefined)
+    : stories;
+  return (
+    <ul className={cn(STORY_GRID_CLASS, className)}>
+      {cells.map((story, i) => (
+        <li
+          key={story?.slug ?? `story-${i}`}
+          data-loading-item
+          className={cn('flex', i === 0 && STORY_GRID_LEAD_CLASS)}
+        >
+          <SecurityStoryCard
+            story={story}
+            loading={loading}
+            size={i === 0 ? 'large' : 'default'}
+            basePath={basePath}
+            className="h-full w-full"
+          />
+        </li>
+      ))}
+    </ul>
+  );
+}

@@ -3,6 +3,8 @@
 export {
   SecurityStoryCard,
   SecurityStoryCardList,
+  SecurityStoryGrid,
+  type SecurityStoryGridProps,
   type SecurityStoryCardProps,
   type SecurityStoryCardSize,
   type SecurityStoryCardListProps,
@@ -17,6 +19,9 @@ export {
   SecurityStoryStudyLink,
   securityStorySourcesLine,
   SecurityStoryUrgencyKey,
+  SecurityStoryUrgencyCards,
+  SecurityStoryIcon,
+  type SecurityStoryUrgencyCardsProps,
   SecurityStorySoftwareLogo,
   type SecurityStoryFigureTileProps,
   type SecurityStoryUrgencyKeyProps,
