@@ -1,7 +1,7 @@
 package com.openframe.data.nats.rmm.model;
 
 public enum OsUpdateRestartMode {
-    // The notice with Restart now and Later.
+    // The prompt with Restart now and Later.
     ASK,
     // The countdown alone, then the restart: no Later.
     FORCE

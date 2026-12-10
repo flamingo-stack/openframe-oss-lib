@@ -17,7 +17,7 @@ public class OsUpdateRestartDeliverySeed implements DeliverySeed {
     private final OsUpdateRestartMode mode;
     // Null = the restart starts at once.
     private final Integer countdownSeconds;
-    // The restart at the deadline: a row of its own, so the next notice does not replace it.
+    // The restart at the deadline: a row of its own, so the next prompt does not replace it.
     private final boolean deadline;
 
     public static String deadlineTargetId(String requestId) {

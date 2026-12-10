@@ -1,7 +1,7 @@
 package com.openframe.client.listener.rmm;
 
 import com.openframe.client.service.NatsTopicMachineIdExtractor;
-import com.openframe.client.service.rmm.osupdate.OsUpdateRestartNoticeService;
+import com.openframe.client.service.rmm.osupdate.OsUpdateRestartPromptService;
 import com.openframe.data.nats.rmm.model.OsUpdateRestartStatusMessage;
 import io.nats.client.Connection;
 import io.nats.client.Message;
@@ -49,7 +49,7 @@ class OsUpdateRestartStatusListenerTest {
             "{\"requestId\":\"request-1\",\"state\":\"ASKED\",\"at\":\"yesterday\"}";
 
     @Mock private Connection natsConnection;
-    @Mock private OsUpdateRestartNoticeService osUpdateRestartNoticeService;
+    @Mock private OsUpdateRestartPromptService osUpdateRestartPromptService;
     @Mock private Message message;
     @Mock private NatsJetStreamMetaData metaData;
     @Captor private ArgumentCaptor<OsUpdateRestartStatusMessage> osUpdateRestartStatusMessageCaptor;
@@ -61,7 +61,7 @@ class OsUpdateRestartStatusListenerTest {
         ObjectMapper objectMapper = new JsonMapper();
         NatsTopicMachineIdExtractor natsTopicMachineIdExtractor = new NatsTopicMachineIdExtractor();
         listener = new OsUpdateRestartStatusListener(
-                natsConnection, objectMapper, natsTopicMachineIdExtractor, osUpdateRestartNoticeService);
+                natsConnection, objectMapper, natsTopicMachineIdExtractor, osUpdateRestartPromptService);
     }
 
     @Test
@@ -98,7 +98,7 @@ class OsUpdateRestartStatusListenerTest {
         listener.handleMessage(message);
 
         // verifications
-        verify(osUpdateRestartNoticeService).applyRestartStatus(
+        verify(osUpdateRestartPromptService).applyRestartStatus(
                 eq(MACHINE_ID), osUpdateRestartStatusMessageCaptor.capture(), eq(STORED_BY_NATS));
         assertThat(osUpdateRestartStatusMessageCaptor.getValue())
                 .extracting(OsUpdateRestartStatusMessage::getRequestId, OsUpdateRestartStatusMessage::getState)
@@ -116,7 +116,7 @@ class OsUpdateRestartStatusListenerTest {
         listener.handleMessage(message);
 
         // verifications
-        verify(osUpdateRestartNoticeService).applyRestartStatus(
+        verify(osUpdateRestartPromptService).applyRestartStatus(
                 eq(MACHINE_ID), osUpdateRestartStatusMessageCaptor.capture(), eq(STORED_BY_NATS));
         assertThat(osUpdateRestartStatusMessageCaptor.getValue().getState())
                 .isEqualTo(OsUpdateRestartStatusMessage.State.ASKED);
@@ -133,7 +133,7 @@ class OsUpdateRestartStatusListenerTest {
         listener.handleMessage(message);
 
         // verifications
-        verifyNoInteractions(osUpdateRestartNoticeService);
+        verifyNoInteractions(osUpdateRestartPromptService);
         verify(message).ack();
     }
 
@@ -153,7 +153,7 @@ class OsUpdateRestartStatusListenerTest {
         listener.handleMessage(message);
 
         // verifications
-        verifyNoInteractions(osUpdateRestartNoticeService);
+        verifyNoInteractions(osUpdateRestartPromptService);
         verify(message).ack();
     }
 
@@ -166,7 +166,7 @@ class OsUpdateRestartStatusListenerTest {
         listener.handleMessage(message);
 
         // verifications
-        verifyNoInteractions(osUpdateRestartNoticeService);
+        verifyNoInteractions(osUpdateRestartPromptService);
         verify(message).ack();
     }
 
@@ -176,14 +176,14 @@ class OsUpdateRestartStatusListenerTest {
         // setup
         stubMessage(SUBJECT, POSTPONED_STATUS);
         stubStoredByNats();
-        doThrow(failure).when(osUpdateRestartNoticeService).applyRestartStatus(
+        doThrow(failure).when(osUpdateRestartPromptService).applyRestartStatus(
                 eq(MACHINE_ID), any(OsUpdateRestartStatusMessage.class), eq(STORED_BY_NATS));
 
         // execution
         listener.handleMessage(message);
 
         // verifications
-        verify(osUpdateRestartNoticeService).applyRestartStatus(
+        verify(osUpdateRestartPromptService).applyRestartStatus(
                 eq(MACHINE_ID), any(OsUpdateRestartStatusMessage.class), eq(STORED_BY_NATS));
         verify(message, never()).ack();
     }

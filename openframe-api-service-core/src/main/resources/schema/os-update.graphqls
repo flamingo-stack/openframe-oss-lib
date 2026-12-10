@@ -303,12 +303,12 @@ type OsUpdateOnDevice {
     machine: Machine
 }
 
-"""The restart the user of a device is asked for, from the first notice until the device reports no restart pending."""
-type OsUpdateRestartNotice {
+"""The restart the user of a device is asked for, from the first prompt until the device reports no restart pending."""
+type OsUpdateRestartPrompt {
     firstAskedAt: Instant!
     """When the device restarts without Later. Null = no deadline: the device restarts when its user does."""
     deadlineAt: Instant
-    """How many times the user chose Later or closed the notice without an answer."""
+    """How many times the user chose Later or closed the prompt without an answer."""
     postponeCount: Int!
     lastPostponedAt: Instant
     """When the user is asked again. Null = nothing is held: not postponed, or the deadline comes first."""
@@ -337,7 +337,7 @@ type DeviceOsState {
     """When the device first reported the reboot that is still pending."""
     rebootPendingSince: Instant
     """The restart its user is asked for. Null = the user is not asked."""
-    restartNotice: OsUpdateRestartNotice
+    restartPrompt: OsUpdateRestartPrompt
 
     manageability: OsUpdateManageability
     """Null = the agent has not determined it."""

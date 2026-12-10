@@ -11,10 +11,10 @@ import org.springframework.stereotype.Component;
 
 import static java.lang.String.format;
 
-// The agent restarts Windows to finish the installed updates: Restart Now, the notice asked again and the restart at
+// The agent restarts Windows to finish the installed updates: Restart Now, the prompt asked again and the restart at
 // the deadline.
 // WARNING: Restart Now is never held for an offline device: a restart that arrives hours later would surprise its
-// user. The notice and the restart at the deadline wait for the device.
+// user. The prompt and the restart at the deadline wait for the device.
 @Component
 @ConditionalOnProperty("spring.cloud.stream.enabled")
 public class OsUpdateRestartDeliverySpec implements DeliverySpec<OsUpdateRestartDeliverySeed, OsUpdateRestartMessage> {

@@ -8,7 +8,7 @@ import com.openframe.data.document.rmm.osupdate.OsRebootPending;
 import com.openframe.data.document.rmm.osupdate.OsUpdateAuthorization;
 import com.openframe.data.document.rmm.osupdate.OsUpdateListConfidence;
 import com.openframe.data.document.rmm.osupdate.OsUpdateManageability;
-import com.openframe.data.document.rmm.osupdate.OsUpdateRestartNotice;
+import com.openframe.data.document.rmm.osupdate.OsUpdateRestartPrompt;
 import com.openframe.data.document.rmm.osupdate.OsUpdateScanState;
 import lombok.Builder;
 import lombok.Data;
@@ -30,7 +30,7 @@ public class DeviceOsStateResponse {
     private OsPatchState patchState;
     private OsRebootPending rebootPending;
     private Instant rebootPendingSince;
-    private OsUpdateRestartNotice restartNotice;
+    private OsUpdateRestartPrompt restartPrompt;
     private OsUpdateManageability manageability;
     private OsUpdateAuthorization osUpdateAuthorization;
     private LastOsInstall lastOsInstall;

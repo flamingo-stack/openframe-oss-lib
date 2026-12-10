@@ -7,7 +7,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-// What the user of a device did with the restart notice.
+// What the user of a device did with the restart prompt.
 @Data
 @Builder
 @NoArgsConstructor
@@ -18,7 +18,7 @@ public class OsUpdateRestartStatusMessage {
     public static final String STREAM = "OS_UPDATE_RESTART_STATUS";
     public static final String SUBJECT_FILTER = "machine.*.os-update.restart-status";
 
-    // The install command after which the notice was first shown, or the restart command the notice came from.
+    // The install command after which the prompt was first shown, or the restart command the prompt came from.
     private String requestId;
 
     // Null = absent, or a value the backend does not know yet.
@@ -26,9 +26,9 @@ public class OsUpdateRestartStatusMessage {
     private State state;
 
     public enum State {
-        // The notice is shown.
+        // The prompt is shown.
         ASKED,
-        // The user chose Later, or closed the notice without an answer.
+        // The user chose Later, or closed the prompt without an answer.
         POSTPONED
     }
 }

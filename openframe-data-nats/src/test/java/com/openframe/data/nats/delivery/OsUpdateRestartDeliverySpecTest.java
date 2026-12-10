@@ -65,7 +65,7 @@ class OsUpdateRestartDeliverySpecTest {
     }
 
     @Test
-    void request_noticeAskedAgain_waitsForAnOfflineDeviceOnTheRowOfTheRequest() {
+    void request_promptAskedAgain_waitsForAnOfflineDeviceOnTheRowOfTheRequest() {
         // setup
         OsUpdateRestartDeliverySeed seed = OsUpdateRestartDeliverySeed.builder()
                 .machineId(MACHINE_ID)

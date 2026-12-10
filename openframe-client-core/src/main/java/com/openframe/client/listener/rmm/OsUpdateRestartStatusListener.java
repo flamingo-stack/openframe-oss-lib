@@ -2,7 +2,7 @@ package com.openframe.client.listener.rmm;
 
 import com.openframe.client.exception.MalformedOsUpdateRestartStatusException;
 import com.openframe.client.service.NatsTopicMachineIdExtractor;
-import com.openframe.client.service.rmm.osupdate.OsUpdateRestartNoticeService;
+import com.openframe.client.service.rmm.osupdate.OsUpdateRestartPromptService;
 import com.openframe.data.nats.listener.AbstractJetStreamPushListener;
 import com.openframe.data.nats.rmm.model.OsUpdateRestartStatusMessage;
 import io.nats.client.Connection;
@@ -24,18 +24,18 @@ public class OsUpdateRestartStatusListener extends AbstractJetStreamPushListener
 
     private final ObjectMapper objectMapper;
     private final NatsTopicMachineIdExtractor natsTopicMachineIdExtractor;
-    private final OsUpdateRestartNoticeService osUpdateRestartNoticeService;
+    private final OsUpdateRestartPromptService osUpdateRestartPromptService;
 
     public OsUpdateRestartStatusListener(
             Connection natsConnection,
             ObjectMapper objectMapper,
             NatsTopicMachineIdExtractor natsTopicMachineIdExtractor,
-            OsUpdateRestartNoticeService osUpdateRestartNoticeService
+            OsUpdateRestartPromptService osUpdateRestartPromptService
     ) {
         super(natsConnection);
         this.objectMapper = objectMapper;
         this.natsTopicMachineIdExtractor = natsTopicMachineIdExtractor;
-        this.osUpdateRestartNoticeService = osUpdateRestartNoticeService;
+        this.osUpdateRestartPromptService = osUpdateRestartPromptService;
     }
 
     @Override
@@ -82,7 +82,7 @@ public class OsUpdateRestartStatusListener extends AbstractJetStreamPushListener
         OsUpdateRestartStatusMessage osUpdateRestartStatusMessage = readStatus(message);
         Instant receivedAt = message.metaData().timestamp().toInstant();
         log.debug("Processing OS update restart status: machineId={} receivedAt={}", machineId, receivedAt);
-        osUpdateRestartNoticeService.applyRestartStatus(machineId, osUpdateRestartStatusMessage, receivedAt);
+        osUpdateRestartPromptService.applyRestartStatus(machineId, osUpdateRestartStatusMessage, receivedAt);
     }
 
     private String extractMachineId(Message message) {

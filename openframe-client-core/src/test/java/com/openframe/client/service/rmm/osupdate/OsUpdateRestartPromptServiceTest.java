@@ -3,7 +3,7 @@ package com.openframe.client.service.rmm.osupdate;
 import com.openframe.data.document.delivery.DeliveryType;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
-import com.openframe.data.document.rmm.osupdate.OsUpdateRestartNotice;
+import com.openframe.data.document.rmm.osupdate.OsUpdateRestartPrompt;
 import com.openframe.data.nats.delivery.OsUpdateRestartDeliverySeed;
 import com.openframe.data.nats.delivery.route.DeliveryRouter;
 import com.openframe.data.nats.rmm.model.OsUpdateRestartMode;
@@ -41,7 +41,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
-class OsUpdateRestartNoticeServiceTest {
+class OsUpdateRestartPromptServiceTest {
 
     private static final String TENANT_ID = "tenant-1";
     private static final String MACHINE_ID = "machine-1";
@@ -63,7 +63,7 @@ class OsUpdateRestartNoticeServiceTest {
     @Captor private ArgumentCaptor<DeliverySeed> deliverySeedCaptor;
     @Captor private ArgumentCaptor<Instant> heldUntilCaptor;
 
-    @InjectMocks private OsUpdateRestartNoticeService service;
+    @InjectMocks private OsUpdateRestartPromptService service;
 
     private DeviceOsState deviceOsState;
 
@@ -90,7 +90,7 @@ class OsUpdateRestartNoticeServiceTest {
     }
 
     @Test
-    void applyRestartStatus_firstNoticeOfADeviceInAPolicyWithADeadline_noticeStartedAndRestartHeldForTheDeadline() {
+    void applyRestartStatus_firstPromptOfADeviceInAPolicyWithADeadline_promptStartedAndRestartHeldForTheDeadline() {
         // setup
         givenStoredState();
         givenPolicy(THREE_DAYS, COUNTDOWN_SECONDS);
@@ -101,13 +101,13 @@ class OsUpdateRestartNoticeServiceTest {
 
         // verifications
         verify(deviceOsStateRepository).save(deviceOsState);
-        OsUpdateRestartNotice restartNotice = deviceOsState.getRestartNotice();
-        assertThat(restartNotice.getRequestId()).isEqualTo(REQUEST_ID);
-        assertThat(restartNotice.getFirstAskedAt()).isEqualTo(FIRST_ASKED_AT);
-        assertThat(restartNotice.getDeadlineAt()).isEqualTo(DEADLINE_AT);
-        assertThat(restartNotice.getPostponeCount()).isZero();
-        assertThat(restartNotice.getAskAgainAt()).isNull();
-        assertThat(restartNotice.getLastStatusAt()).isEqualTo(FIRST_ASKED_AT);
+        OsUpdateRestartPrompt restartPrompt = deviceOsState.getRestartPrompt();
+        assertThat(restartPrompt.getRequestId()).isEqualTo(REQUEST_ID);
+        assertThat(restartPrompt.getFirstAskedAt()).isEqualTo(FIRST_ASKED_AT);
+        assertThat(restartPrompt.getDeadlineAt()).isEqualTo(DEADLINE_AT);
+        assertThat(restartPrompt.getPostponeCount()).isZero();
+        assertThat(restartPrompt.getAskAgainAt()).isNull();
+        assertThat(restartPrompt.getLastStatusAt()).isEqualTo(FIRST_ASKED_AT);
         verify(deliveryDispatcher).schedule(deliverySeedCaptor.capture(), heldUntilCaptor.capture());
         OsUpdateRestartDeliverySeed seed = (OsUpdateRestartDeliverySeed) deliverySeedCaptor.getValue();
         assertThat(seed.getMachineId()).isEqualTo(MACHINE_ID);
@@ -119,7 +119,7 @@ class OsUpdateRestartNoticeServiceTest {
     }
 
     @Test
-    void applyRestartStatus_firstNoticeOfADeviceInNoPolicy_noticeWithoutADeadlineAndNothingHeld() {
+    void applyRestartStatus_firstPromptOfADeviceInNoPolicy_promptWithoutADeadlineAndNothingHeld() {
         // setup
         givenStoredState();
 
@@ -128,12 +128,12 @@ class OsUpdateRestartNoticeServiceTest {
 
         // verifications
         verify(deviceOsStateRepository).save(deviceOsState);
-        assertThat(deviceOsState.getRestartNotice().getDeadlineAt()).isNull();
+        assertThat(deviceOsState.getRestartPrompt().getDeadlineAt()).isNull();
         verifyNoInteractions(osUpdatePolicyRepository, deliveryDispatcher);
     }
 
     @Test
-    void applyRestartStatus_firstNoticeInAPolicyWithoutADeadline_noticeWithoutADeadlineAndNothingHeld() {
+    void applyRestartStatus_firstPromptInAPolicyWithoutADeadline_promptWithoutADeadlineAndNothingHeld() {
         // setup
         givenStoredState();
         givenPolicy(null, null);
@@ -142,14 +142,14 @@ class OsUpdateRestartNoticeServiceTest {
         service.applyRestartStatus(MACHINE_ID, status(OsUpdateRestartStatusMessage.State.ASKED), FIRST_ASKED_AT);
 
         // verifications
-        assertThat(deviceOsState.getRestartNotice().getDeadlineAt()).isNull();
+        assertThat(deviceOsState.getRestartPrompt().getDeadlineAt()).isNull();
         verifyNoInteractions(deliveryDispatcher);
     }
 
     @Test
-    void applyRestartStatus_postponedWithoutADeadline_countedAndTheNextNoticeHeldForADay() {
+    void applyRestartStatus_postponedWithoutADeadline_countedAndTheNextPromptHeldForADay() {
         // setup
-        deviceOsState.setRestartNotice(storedNotice(null));
+        deviceOsState.setRestartPrompt(storedPrompt(null));
         givenStoredState();
         when(deliveryRouter.reaches(DeliveryType.OS_UPDATE_RESTART, MACHINE_ID)).thenReturn(true);
         Instant askAgainAt = POSTPONED_AT.plus(Duration.ofDays(1));
@@ -158,11 +158,11 @@ class OsUpdateRestartNoticeServiceTest {
         service.applyRestartStatus(MACHINE_ID, status(OsUpdateRestartStatusMessage.State.POSTPONED), POSTPONED_AT);
 
         // verifications
-        OsUpdateRestartNotice restartNotice = deviceOsState.getRestartNotice();
-        assertThat(restartNotice.getPostponeCount()).isEqualTo(1);
-        assertThat(restartNotice.getLastPostponedAt()).isEqualTo(POSTPONED_AT);
-        assertThat(restartNotice.getAskAgainAt()).isEqualTo(askAgainAt);
-        assertThat(restartNotice.getFirstAskedAt()).isEqualTo(FIRST_ASKED_AT);
+        OsUpdateRestartPrompt restartPrompt = deviceOsState.getRestartPrompt();
+        assertThat(restartPrompt.getPostponeCount()).isEqualTo(1);
+        assertThat(restartPrompt.getLastPostponedAt()).isEqualTo(POSTPONED_AT);
+        assertThat(restartPrompt.getAskAgainAt()).isEqualTo(askAgainAt);
+        assertThat(restartPrompt.getFirstAskedAt()).isEqualTo(FIRST_ASKED_AT);
         verify(deviceOsStateRepository).save(deviceOsState);
         verify(deliveryDispatcher).schedule(deliverySeedCaptor.capture(), heldUntilCaptor.capture());
         OsUpdateRestartDeliverySeed seed = (OsUpdateRestartDeliverySeed) deliverySeedCaptor.getValue();
@@ -174,30 +174,30 @@ class OsUpdateRestartNoticeServiceTest {
     }
 
     @Test
-    void applyRestartStatus_postponedWhenTheDeadlineComesBeforeTheNextNotice_countedAndNothingHeld() {
+    void applyRestartStatus_postponedWhenTheDeadlineComesBeforeTheNextPrompt_countedAndNothingHeld() {
         // setup
-        deviceOsState.setRestartNotice(storedNotice(POSTPONED_AT.plusSeconds(TWELVE_HOURS)));
+        deviceOsState.setRestartPrompt(storedPrompt(POSTPONED_AT.plusSeconds(TWELVE_HOURS)));
         givenStoredState();
 
         // execution
         service.applyRestartStatus(MACHINE_ID, status(OsUpdateRestartStatusMessage.State.POSTPONED), POSTPONED_AT);
 
         // verifications
-        OsUpdateRestartNotice restartNotice = deviceOsState.getRestartNotice();
-        assertThat(restartNotice.getPostponeCount()).isEqualTo(1);
-        assertThat(restartNotice.getAskAgainAt()).isNull();
+        OsUpdateRestartPrompt restartPrompt = deviceOsState.getRestartPrompt();
+        assertThat(restartPrompt.getPostponeCount()).isEqualTo(1);
+        assertThat(restartPrompt.getAskAgainAt()).isNull();
         verify(deviceOsStateRepository).save(deviceOsState);
         verifyNoInteractions(deliveryDispatcher);
     }
 
     @Test
-    void applyRestartStatus_noticeHeldForLaterShown_askAgainClearedAndNothingHeldAgain() {
+    void applyRestartStatus_promptHeldForLaterShown_askAgainClearedAndNothingHeldAgain() {
         // setup
-        OsUpdateRestartNotice storedNotice = storedNotice(null);
-        storedNotice.setPostponeCount(1);
-        storedNotice.setAskAgainAt(POSTPONED_AT.plus(Duration.ofDays(1)));
-        storedNotice.setLastStatusAt(POSTPONED_AT);
-        deviceOsState.setRestartNotice(storedNotice);
+        OsUpdateRestartPrompt storedPrompt = storedPrompt(null);
+        storedPrompt.setPostponeCount(1);
+        storedPrompt.setAskAgainAt(POSTPONED_AT.plus(Duration.ofDays(1)));
+        storedPrompt.setLastStatusAt(POSTPONED_AT);
+        deviceOsState.setRestartPrompt(storedPrompt);
         givenStoredState();
         Instant shownAgainAt = POSTPONED_AT.plus(Duration.ofDays(1));
 
@@ -205,11 +205,11 @@ class OsUpdateRestartNoticeServiceTest {
         service.applyRestartStatus(MACHINE_ID, status(OsUpdateRestartStatusMessage.State.ASKED), shownAgainAt);
 
         // verifications
-        OsUpdateRestartNotice restartNotice = deviceOsState.getRestartNotice();
-        assertThat(restartNotice.getAskAgainAt()).isNull();
-        assertThat(restartNotice.getPostponeCount()).isEqualTo(1);
-        assertThat(restartNotice.getFirstAskedAt()).isEqualTo(FIRST_ASKED_AT);
-        assertThat(restartNotice.getLastStatusAt()).isEqualTo(shownAgainAt);
+        OsUpdateRestartPrompt restartPrompt = deviceOsState.getRestartPrompt();
+        assertThat(restartPrompt.getAskAgainAt()).isNull();
+        assertThat(restartPrompt.getPostponeCount()).isEqualTo(1);
+        assertThat(restartPrompt.getFirstAskedAt()).isEqualTo(FIRST_ASKED_AT);
+        assertThat(restartPrompt.getLastStatusAt()).isEqualTo(shownAgainAt);
         verify(deviceOsStateRepository).save(deviceOsState);
         verifyNoInteractions(deliveryDispatcher);
     }
@@ -217,23 +217,23 @@ class OsUpdateRestartNoticeServiceTest {
     @Test
     void applyRestartStatus_statusNotNewerThanTheStoredOne_ignoredAsADuplicate() {
         // setup
-        OsUpdateRestartNotice storedNotice = storedNotice(null);
-        storedNotice.setPostponeCount(1);
-        storedNotice.setLastStatusAt(POSTPONED_AT);
-        deviceOsState.setRestartNotice(storedNotice);
+        OsUpdateRestartPrompt storedPrompt = storedPrompt(null);
+        storedPrompt.setPostponeCount(1);
+        storedPrompt.setLastStatusAt(POSTPONED_AT);
+        deviceOsState.setRestartPrompt(storedPrompt);
         givenStoredState();
 
         // execution
         service.applyRestartStatus(MACHINE_ID, status(OsUpdateRestartStatusMessage.State.POSTPONED), POSTPONED_AT);
 
         // verifications
-        assertThat(deviceOsState.getRestartNotice().getPostponeCount()).isEqualTo(1);
+        assertThat(deviceOsState.getRestartPrompt().getPostponeCount()).isEqualTo(1);
         verify(deviceOsStateRepository, never()).save(any());
         verifyNoInteractions(deliveryDispatcher);
     }
 
     @Test
-    void applyRestartStatus_firstStatusIsALater_noticeStartedCountedAndBothCommandsHeld() {
+    void applyRestartStatus_firstStatusIsALater_promptStartedCountedAndBothCommandsHeld() {
         // setup
         givenStoredState();
         givenPolicy(THREE_DAYS, COUNTDOWN_SECONDS);
@@ -243,9 +243,9 @@ class OsUpdateRestartNoticeServiceTest {
         service.applyRestartStatus(MACHINE_ID, status(OsUpdateRestartStatusMessage.State.POSTPONED), FIRST_ASKED_AT);
 
         // verifications
-        OsUpdateRestartNotice restartNotice = deviceOsState.getRestartNotice();
-        assertThat(restartNotice.getFirstAskedAt()).isEqualTo(FIRST_ASKED_AT);
-        assertThat(restartNotice.getPostponeCount()).isEqualTo(1);
+        OsUpdateRestartPrompt restartPrompt = deviceOsState.getRestartPrompt();
+        assertThat(restartPrompt.getFirstAskedAt()).isEqualTo(FIRST_ASKED_AT);
+        assertThat(restartPrompt.getPostponeCount()).isEqualTo(1);
         verify(deliveryDispatcher, times(2)).schedule(deliverySeedCaptor.capture(), heldUntilCaptor.capture());
         List<OsUpdateRestartMode> modes = deliverySeedCaptor.getAllValues().stream()
                 .map(seed -> ((OsUpdateRestartDeliverySeed) seed).getMode())
@@ -256,7 +256,7 @@ class OsUpdateRestartNoticeServiceTest {
     }
 
     @Test
-    void applyRestartStatus_noRouteReachesTheDevice_noticeSavedAndNothingHeld() {
+    void applyRestartStatus_noRouteReachesTheDevice_promptSavedAndNothingHeld() {
         // setup
         givenStoredState();
         givenPolicy(THREE_DAYS, COUNTDOWN_SECONDS);
@@ -267,7 +267,7 @@ class OsUpdateRestartNoticeServiceTest {
 
         // verifications
         verify(deviceOsStateRepository).save(deviceOsState);
-        assertThat(deviceOsState.getRestartNotice().getPostponeCount()).isEqualTo(1);
+        assertThat(deviceOsState.getRestartPrompt().getPostponeCount()).isEqualTo(1);
         verifyNoInteractions(deliveryDispatcher);
     }
 
@@ -291,12 +291,12 @@ class OsUpdateRestartNoticeServiceTest {
     }
 
     @Test
-    void endNotice_restartDone_heldNoticeAndHeldRestartWithdrawn() {
+    void endPrompt_restartDone_heldPromptAndHeldRestartWithdrawn() {
         // setup
-        OsUpdateRestartNotice restartNotice = storedNotice(DEADLINE_AT);
+        OsUpdateRestartPrompt restartPrompt = storedPrompt(DEADLINE_AT);
 
         // execution
-        service.endNotice(MACHINE_ID, restartNotice);
+        service.endPrompt(MACHINE_ID, restartPrompt);
 
         // verifications
         verify(deliveryTracker).cancel(DeliveryType.OS_UPDATE_RESTART, REQUEST_ID, MACHINE_ID, "the device restarted");
@@ -322,8 +322,8 @@ class OsUpdateRestartNoticeServiceTest {
                 .thenReturn(Optional.of(osUpdatePolicy));
     }
 
-    private static OsUpdateRestartNotice storedNotice(Instant deadlineAt) {
-        return OsUpdateRestartNotice.builder()
+    private static OsUpdateRestartPrompt storedPrompt(Instant deadlineAt) {
+        return OsUpdateRestartPrompt.builder()
                 .requestId(REQUEST_ID)
                 .firstAskedAt(FIRST_ASKED_AT)
                 .deadlineAt(deadlineAt)

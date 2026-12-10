@@ -7,14 +7,14 @@ import lombok.NoArgsConstructor;
 
 import java.time.Instant;
 
-// The restart the user of a device is asked for, from the first notice until Windows needs no restart.
+// The restart the user of a device is asked for, from the first prompt until Windows needs no restart.
 @Data
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class OsUpdateRestartNotice {
+public class OsUpdateRestartPrompt {
 
-    // The command the first notice came from: the notices asked again and the restart at the deadline carry it.
+    // The command the first prompt came from: the prompts asked again and the restart at the deadline carry it.
     private String requestId;
 
     private Instant firstAskedAt;
@@ -26,7 +26,7 @@ public class OsUpdateRestartNotice {
 
     private Instant lastPostponedAt;
 
-    // Null = no notice is held for later: none was postponed, or the deadline comes first.
+    // Null = no prompt is held for later: none was postponed, or the deadline comes first.
     private Instant askAgainAt;
 
     // The moment of the latest status applied: a status not newer than it is a duplicate or arrived late.
