@@ -5,7 +5,7 @@ use tokio::time::{timeout, Duration};
 use super::*;
 
 const BOUND: Duration = Duration::from_secs(120);
-const SERVICE: &str = "OpenFrameUpdaterTestNoSuchService";
+const SERVICE: &str = "OpenFrameUpdaterTestNoSuchService\u{416}";
 
 fn params(dir: &Path) -> UpdaterParams {
     for sub in ["update", "bin", "secured", "logs"] {
@@ -65,7 +65,7 @@ async fn a_failure_before_the_service_stops_comes_back_with_the_scripts_reason()
         state["last_error"]
             .as_str()
             .unwrap()
-            .contains(&format!("Service not found: {SERVICE}")),
+            .contains("Service not found: OpenFrameUpdaterTestNoSuchService"),
         "{state}"
     );
 }

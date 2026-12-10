@@ -11,6 +11,11 @@ pub fn get_powershell_path() -> String {
     )
 }
 
+/// `-Command` argument that runs the script PowerShell reads from stdin.
+#[cfg(windows)]
+pub(crate) const RUN_SCRIPT_FROM_STDIN: &str =
+    "& ([scriptblock]::Create([Console]::In.ReadToEnd()))";
+
 /// Absolute path of a System32 executable under %WINDIR%, or `bare` when it is missing.
 #[cfg(windows)]
 pub fn resolve_system32_exe(system32_rel: &str, bare: &str) -> String {

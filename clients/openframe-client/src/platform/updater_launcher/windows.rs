@@ -2,13 +2,15 @@ use anyhow::{Context, Result};
 use std::path::PathBuf;
 use std::process::Stdio;
 use tokio::io::AsyncWriteExt;
-use tokio::process::{Child, ChildStdin, Command};
+use tokio::process::{Child, Command};
 use tracing::{info, warn};
 
 use super::{EarlyExit, LaunchedUpdater, UpdaterParams};
 use crate::config::update_config::BOOT_MARKER_WAIT_SECS;
-use crate::platform::get_powershell_path;
 use crate::platform::update_scripts::UPDATE_SCRIPT_WINDOWS;
+use crate::platform::{get_powershell_path, RUN_SCRIPT_FROM_STDIN};
+
+const EARLY_EXIT_OUTPUT_CHARS: usize = 1000;
 
 /// Launch PowerShell updater script on Windows with the already-extracted binary
 /// Uses CREATE_NO_WINDOW flag to run detached from console
@@ -45,9 +47,24 @@ pub async fn launch_updater(params: UpdaterParams) -> Result<LaunchedUpdater> {
         child.id().unwrap_or_default()
     );
 
-    let script_input = child.stdin.take().expect("stdin is piped");
+    let mut script_input = child.stdin.take().expect("stdin is piped");
+    let passed = async {
+        script_input
+            .write_all(UPDATE_SCRIPT_WINDOWS.as_bytes())
+            .await?;
+        script_input.flush().await
+    }
+    .await;
+    drop(script_input);
+    if let Err(e) = passed {
+        if let Err(kill) = child.kill().await {
+            warn!("Failed to stop the PowerShell updater: {:#}", kill);
+        }
+        return Err(e).context("Failed to pass the updater script to PowerShell");
+    }
+
     // No deadline: a cold PowerShell start can take longer than any fixed watch window.
-    let exit_watch = tokio::spawn(watch_exit(child, script_input, output_path));
+    let exit_watch = tokio::spawn(watch_exit(child, output_path));
 
     Ok(LaunchedUpdater {
         exit_watch: Some(exit_watch),
@@ -73,7 +90,9 @@ fn script_invocation(params: &UpdaterParams) -> String {
         ),
         ("BootMarkerWaitSecs", BOOT_MARKER_WAIT_SECS.to_string()),
     ];
-    let mut invocation = String::from("& ([scriptblock]::Create([Console]::In.ReadToEnd()))");
+    let mut invocation = format!(
+        "[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false; {RUN_SCRIPT_FROM_STDIN}"
+    );
     for (name, value) in arguments {
         invocation.push_str(&format!(" -{} '{}'", name, value.replace('\'', "''")));
     }
@@ -84,19 +103,7 @@ fn script_invocation(params: &UpdaterParams) -> String {
 }
 
 /// Resolves only if the updater exits while this process is still alive, i.e. before it stopped the service.
-async fn watch_exit(
-    mut child: Child,
-    mut script_input: ChildStdin,
-    output_path: PathBuf,
-) -> Option<EarlyExit> {
-    if let Err(e) = script_input
-        .write_all(UPDATE_SCRIPT_WINDOWS.as_bytes())
-        .await
-    {
-        warn!("Failed to pass the updater script to PowerShell: {:#}", e);
-    }
-    drop(script_input);
-
+async fn watch_exit(mut child: Child, output_path: PathBuf) -> Option<EarlyExit> {
     let status = match child.wait().await {
         Ok(status) => status,
         Err(e) => {
@@ -111,9 +118,14 @@ async fn watch_exit(
         status,
         tail.trim()
     );
+    let output = tail.split_whitespace().collect::<Vec<_>>().join(" ");
+    let skip = output
+        .chars()
+        .count()
+        .saturating_sub(EARLY_EXIT_OUTPUT_CHARS);
     Some(EarlyExit {
         status,
-        output: tail.split_whitespace().collect::<Vec<_>>().join(" "),
+        output: output.chars().skip(skip).collect(),
     })
 }
 

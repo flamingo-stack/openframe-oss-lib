@@ -3,16 +3,14 @@ use std::path::{Path, PathBuf};
 use tracing::{info, warn};
 
 use super::directories::get_update_staging_directory;
-#[cfg(windows)]
-use super::get_powershell_path;
+use super::{get_powershell_path, RUN_SCRIPT_FROM_STDIN};
 
 /// Generate a PowerShell script to cleanup the OpenFrame binary after process exit
 ///
 /// This script will:
 /// 1. Wait for the current process to exit
 /// 2. Force delete the binary file
-/// 3. Delete itself
-/// 4. Remove empty install directories (bin and the update staging dir, then OpenFrame)
+/// 3. Remove empty install directories (bin and the update staging dir, then OpenFrame)
 pub fn generate_binary_cleanup_script(
     install_path: &Path,
     current_pid: u32,
@@ -88,7 +86,6 @@ if ($waited -ge $maxWaitSeconds) {{
 try {{
     $process = Get-Process -Id $ProcessId -ErrorAction SilentlyContinue
     if ($null -ne $process) {{
-        Remove-Item -LiteralPath $PSCommandPath -Force
         exit 1
     }}
 }} catch {{
@@ -127,10 +124,6 @@ if (Test-Path $BinaryPath) {{
     }}
 }}
 
-# This script lives in the staging dir, so delete it before the emptiness checks;
-# PowerShell has already read the whole file
-Remove-Item -LiteralPath $PSCommandPath -Force
-
 $binRemoved = Remove-EmptyDir $BinDir
 $stagingRemoved = Remove-EmptyDir $StagingDir
 if (($BinDir -ne "") -and $binRemoved -and $stagingRemoved) {{
@@ -146,100 +139,64 @@ exit 0
     )
 }
 
-/// Create and execute the binary cleanup script
+/// Start the binary cleanup script in the background
 ///
-/// This will create a temporary PowerShell script and execute it in the background.
-/// The script will wait for the current process to exit and then clean up the binary.
+/// PowerShell reads the script from stdin and runs it detached; it waits for the
+/// current process to exit and then cleans up the binary.
 pub fn execute_binary_cleanup_script(install_path: &Path, bin_dir: Option<&PathBuf>) -> Result<()> {
-    use std::fs;
     use std::io::Write;
-    use std::process::Command;
+    use std::os::windows::process::CommandExt;
+    use std::process::{Command, Stdio};
 
-    // Get current process ID
+    const CREATE_NO_WINDOW: u32 = 0x08000000;
+    const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x01000000;
+    const ERROR_ACCESS_DENIED: i32 = 5;
+
     let current_pid = std::process::id();
+    info!("Starting binary cleanup script for PID: {}", current_pid);
 
-    info!("Creating binary cleanup script for PID: {}", current_pid);
+    let script_content = generate_binary_cleanup_script(
+        install_path,
+        current_pid,
+        bin_dir,
+        &get_update_staging_directory(),
+    );
 
-    // Same dir as the updater script, for the same reason: tools that block SystemTemp scripts
-    let staging_dir = get_update_staging_directory();
-    fs::create_dir_all(&staging_dir).context("Failed to create update staging directory")?;
-    let script_name = format!("openframe_binary_cleanup_{}.ps1", uuid::Uuid::new_v4());
-    let script_path = staging_dir.join(&script_name);
+    let ps_path = get_powershell_path();
+    info!("Using PowerShell: {}", ps_path);
 
-    info!("Cleanup script path: {}", script_path.display());
-
-    // Generate script content
-    let script_content =
-        generate_binary_cleanup_script(install_path, current_pid, bin_dir, &staging_dir);
-
-    // Write script to file
-    let mut file =
-        fs::File::create(&script_path).context("Failed to create binary cleanup script file")?;
-
-    file.write_all(script_content.as_bytes())
-        .context("Failed to write binary cleanup script content")?;
-
-    info!("Starting binary cleanup script in background...");
-
-    // Execute PowerShell script in the background (detached, no window, no output)
-    use std::process::Stdio;
-
-    #[cfg(target_os = "windows")]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x08000000;
-        const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x01000000;
-        const ERROR_ACCESS_DENIED: i32 = 5;
-
-        let ps_path = get_powershell_path();
-        info!("Using PowerShell: {}", ps_path);
-
-        let spawn = |flags: u32| {
-            Command::new(&ps_path)
-                .args([
-                    "-NoProfile",
-                    "-WindowStyle",
-                    "Hidden",
-                    "-ExecutionPolicy",
-                    "Bypass",
-                    "-File",
-                    &script_path.to_string_lossy(),
-                ])
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .creation_flags(flags)
-                .spawn()
-        };
-
-        match spawn(CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB) {
-            Err(e) if e.raw_os_error() == Some(ERROR_ACCESS_DENIED) => {
-                warn!("Job object does not allow breakaway, starting cleanup script inside it");
-                spawn(CREATE_NO_WINDOW)
-            }
-            result => result,
-        }
-        .context("Failed to spawn binary cleanup script")?;
-    }
-
-    #[cfg(not(target_os = "windows"))]
-    {
-        Command::new("powershell.exe")
-            .args(&[
+    let spawn = |flags: u32| {
+        Command::new(&ps_path)
+            .args([
                 "-NoProfile",
                 "-WindowStyle",
                 "Hidden",
                 "-ExecutionPolicy",
                 "Bypass",
-                "-File",
-                &script_path.to_string_lossy(),
+                "-Command",
+                RUN_SCRIPT_FROM_STDIN,
             ])
-            .stdin(Stdio::null())
+            .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
+            .creation_flags(flags)
             .spawn()
-            .context("Failed to spawn binary cleanup script")?;
+    };
+
+    let mut child = match spawn(CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB) {
+        Err(e) if e.raw_os_error() == Some(ERROR_ACCESS_DENIED) => {
+            warn!("Job object does not allow breakaway, starting cleanup script inside it");
+            spawn(CREATE_NO_WINDOW)
+        }
+        result => result,
     }
+    .context("Failed to spawn binary cleanup script")?;
+
+    let mut script_input = child.stdin.take().expect("stdin is piped");
+    script_input
+        .write_all(script_content.as_bytes())
+        .context("Failed to pass the binary cleanup script to PowerShell")?;
+    drop(script_input);
 
     info!("Binary cleanup script started successfully");
     Ok(())
