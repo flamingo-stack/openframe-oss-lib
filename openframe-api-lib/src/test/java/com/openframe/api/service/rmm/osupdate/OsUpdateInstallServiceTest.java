@@ -18,9 +18,13 @@ import com.openframe.data.document.rmm.osupdate.OsUpdateOnDeviceStatus;
 import com.openframe.data.document.rmm.osupdate.OsUpdateType;
 import com.openframe.data.nats.delivery.OsUpdateInstallDeliverySeed;
 import com.openframe.data.nats.delivery.route.DeliveryRouter;
+import com.openframe.data.nats.osupdate.OsUpdateInstallDispatchService;
+import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateIdentifiersOfMachine;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateInstallRequestDeviceRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceRepository;
+import com.openframe.data.repository.rmm.osupdate.OsUpdatePolicyRepository;
+import com.openframe.data.repository.rmm.osupdate.OsUpdateRepository;
 import com.openframe.data.service.TenantIdProvider;
 import com.openframe.delivery.config.DeliveryProperties;
 import com.openframe.delivery.config.DeliveryProperties.Policy;
@@ -32,9 +36,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.InOrder;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
-import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Instant;
@@ -94,19 +96,22 @@ class OsUpdateInstallServiceTest {
     private static final long RECONNECT_WINDOW_SECONDS = 86_400L;
 
     @Mock private OsUpdateService osUpdateService;
+    @Mock private OsUpdateRepository osUpdateRepository;
     @Mock private OsUpdateOnDeviceRepository osUpdateOnDeviceRepository;
     @Mock private OsUpdateInstallRequestDeviceRepository osUpdateInstallRequestDeviceRepository;
+    @Mock private DeviceOsStateRepository deviceOsStateRepository;
+    @Mock private OsUpdatePolicyRepository osUpdatePolicyRepository;
     @Mock private DeviceService deviceService;
     @Mock private DeliveryRouter deliveryRouter;
     @Mock private DeliveryProperties deliveryProperties;
-    @Spy private OsUpdateResponseMapper osUpdateResponseMapper = new OsUpdateResponseMapper();
+    private final OsUpdateResponseMapper osUpdateResponseMapper = new OsUpdateResponseMapper();
     @Mock private TenantIdProvider tenantIdProvider;
 
     @Captor private ArgumentCaptor<List<OsUpdateInstallRequestDevice>> osUpdateInstallRequestDevicesCaptor;
     @Captor private ArgumentCaptor<List<OsUpdateInstallDeliverySeed>> osUpdateInstallDeliverySeedsCaptor;
     @Captor private ArgumentCaptor<Instant> sentAfterCaptor;
 
-    @InjectMocks private OsUpdateInstallService osUpdateInstallService;
+    private OsUpdateInstallService osUpdateInstallService;
 
     private OsUpdateInstallInput everyDeviceAndUpdate;
     private OsUpdateInstallInput everyUpdateOfTheMachine;
@@ -119,6 +124,11 @@ class OsUpdateInstallServiceTest {
 
     @BeforeEach
     void setUp() {
+        OsUpdateInstallDispatchService osUpdateInstallDispatchService = new OsUpdateInstallDispatchService(
+                osUpdateRepository, osUpdateInstallRequestDeviceRepository, deviceOsStateRepository,
+                osUpdatePolicyRepository, deliveryRouter, deliveryProperties, tenantIdProvider);
+        osUpdateInstallService = new OsUpdateInstallService(osUpdateService, osUpdateOnDeviceRepository, deviceService,
+                osUpdateInstallDispatchService, osUpdateResponseMapper, tenantIdProvider);
         everyDeviceAndUpdate = new OsUpdateInstallInput();
         everyUpdateOfTheMachine = OsUpdateInstallInput.builder().machineId(MACHINE_ID).build();
         oneUpdateOnEveryDevice = OsUpdateInstallInput.builder().osUpdateId(OS_UPDATE_ID).build();
@@ -214,8 +224,7 @@ class OsUpdateInstallServiceTest {
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
         when(osUpdateOnDeviceRepository.findIdentifiersByMachineInStatuses(FAILED_STATUS_NAMES, TENANT_ID))
                 .thenReturn(List.of(failedOnTheMachine));
-        when(osUpdateService.findOsUpdatesByIdentifier(OsPlatform.WINDOWS, identifiers))
-                .thenReturn(Map.of(IDENTIFIER_A, updateA));
+        stubUpdatesOfTheTenant(OsPlatform.WINDOWS, identifiers, Map.of(IDENTIFIER_A, updateA));
         when(deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, ONE_MACHINE)).thenReturn(ONE_MACHINE);
         stubEveryCommandStoredAndCarried();
 
@@ -239,8 +248,7 @@ class OsUpdateInstallServiceTest {
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
         when(osUpdateOnDeviceRepository.findByMachineIdAndStatusIn(MACHINE_ID, WAITING_STATUSES))
                 .thenReturn(List.of(updateAOnTheMachine, updateBOnTheMachine));
-        when(osUpdateService.findOsUpdatesByIdentifier(OsPlatform.WINDOWS, identifiers))
-                .thenReturn(Map.of(IDENTIFIER_A, updateA, IDENTIFIER_B, updateB));
+        stubUpdatesOfTheTenant(OsPlatform.WINDOWS, identifiers, Map.of(IDENTIFIER_A, updateA, IDENTIFIER_B, updateB));
         when(deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, ONE_MACHINE)).thenReturn(ONE_MACHINE);
         stubEveryCommandStoredAndCarried();
 
@@ -283,8 +291,7 @@ class OsUpdateInstallServiceTest {
         when(osUpdateOnDeviceRepository.findByPlatformAndIdentifierAndStatusIn(
                 OsPlatform.WINDOWS, DRIVER_IDENTIFIER, WAITING_STATUSES))
                 .thenReturn(List.of(waitingOnTheMachine, failedOnTheOtherMachine));
-        when(osUpdateService.findOsUpdatesByIdentifier(OsPlatform.WINDOWS, identifiers))
-                .thenReturn(Map.of(DRIVER_IDENTIFIER, driver));
+        stubUpdatesOfTheTenant(OsPlatform.WINDOWS, identifiers, Map.of(DRIVER_IDENTIFIER, driver));
         when(deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, BOTH_MACHINES)).thenReturn(BOTH_MACHINES);
         stubEveryCommandStoredAndCarried();
 
@@ -312,8 +319,7 @@ class OsUpdateInstallServiceTest {
         when(osUpdateOnDeviceRepository.findByPlatformAndIdentifierAndStatusIn(
                 OsPlatform.WINDOWS, IDENTIFIER_A, WAITING_STATUSES))
                 .thenReturn(List.of(waitingOnTheMachine, waitingOnTheOtherMachine));
-        when(osUpdateService.findOsUpdatesByIdentifier(OsPlatform.WINDOWS, identifiers))
-                .thenReturn(Map.of(IDENTIFIER_A, updateA));
+        stubUpdatesOfTheTenant(OsPlatform.WINDOWS, identifiers, Map.of(IDENTIFIER_A, updateA));
         when(deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, ONE_MACHINE)).thenReturn(ONE_MACHINE);
         stubEveryCommandStoredAndCarried();
 
@@ -426,10 +432,8 @@ class OsUpdateInstallServiceTest {
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
         when(osUpdateOnDeviceRepository.findIdentifiersByMachineInStatuses(WAITING_STATUS_NAMES, TENANT_ID))
                 .thenReturn(List.of(skippedOnWindows, waitingOnMac));
-        when(osUpdateService.findOsUpdatesByIdentifier(OsPlatform.WINDOWS, identifiers))
-                .thenReturn(Map.of(IDENTIFIER_A, skippedUpdateA));
-        when(osUpdateService.findOsUpdatesByIdentifier(OsPlatform.MACOS, identifiers))
-                .thenReturn(Map.of(IDENTIFIER_A, macUpdateA));
+        stubUpdatesOfTheTenant(OsPlatform.WINDOWS, identifiers, Map.of(IDENTIFIER_A, skippedUpdateA));
+        stubUpdatesOfTheTenant(OsPlatform.MACOS, identifiers, Map.of(IDENTIFIER_A, macUpdateA));
         when(deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, macMachine)).thenReturn(macMachine);
         stubEveryCommandStoredAndCarried();
 
@@ -595,8 +599,7 @@ class OsUpdateInstallServiceTest {
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
         when(osUpdateOnDeviceRepository.findIdentifiersByMachineInStatusesInOrganizations(
                 WAITING_STATUS_NAMES, ORGANIZATION_IDS, TENANT_ID)).thenReturn(List.of(waitingOnTheMachine));
-        when(osUpdateService.findOsUpdatesByIdentifier(OsPlatform.WINDOWS, identifiers))
-                .thenReturn(Map.of(IDENTIFIER_A, updateA));
+        stubUpdatesOfTheTenant(OsPlatform.WINDOWS, identifiers, Map.of(IDENTIFIER_A, updateA));
         when(deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, ONE_MACHINE)).thenReturn(ONE_MACHINE);
         stubEveryCommandStoredAndCarried();
 
@@ -646,8 +649,7 @@ class OsUpdateInstallServiceTest {
         when(osUpdateOnDeviceRepository.findByPlatformAndIdentifierAndStatusIn(
                 OsPlatform.WINDOWS, IDENTIFIER_A, WAITING_STATUSES))
                 .thenReturn(List.of(waitingInTheOrganization, waitingInAnotherOrganization));
-        when(osUpdateService.findOsUpdatesByIdentifier(OsPlatform.WINDOWS, identifiers))
-                .thenReturn(Map.of(IDENTIFIER_A, updateA));
+        stubUpdatesOfTheTenant(OsPlatform.WINDOWS, identifiers, Map.of(IDENTIFIER_A, updateA));
         when(deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, ONE_MACHINE)).thenReturn(ONE_MACHINE);
         stubEveryCommandStoredAndCarried();
 
@@ -808,8 +810,7 @@ class OsUpdateInstallServiceTest {
         when(osUpdateOnDeviceRepository.findByPlatformAndIdentifierAndStatusIn(
                 OsPlatform.WINDOWS, IDENTIFIER_A, WAITING_STATUSES))
                 .thenReturn(List.of(waitingOnTheMachine, waitingOnTheOtherMachine));
-        when(osUpdateService.findOsUpdatesByIdentifier(OsPlatform.WINDOWS, identifiers))
-                .thenReturn(Map.of(IDENTIFIER_A, updateA));
+        stubUpdatesOfTheTenant(OsPlatform.WINDOWS, identifiers, Map.of(IDENTIFIER_A, updateA));
         stubCommandsOnTheirWayInTheTenant(commandOnItsWay);
         when(deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, THE_OTHER_MACHINE))
                 .thenReturn(THE_OTHER_MACHINE);
@@ -838,8 +839,7 @@ class OsUpdateInstallServiceTest {
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
         when(osUpdateOnDeviceRepository.findByMachineIdAndStatusIn(MACHINE_ID, WAITING_STATUSES))
                 .thenReturn(List.of(updateAOnTheMachine, updateBOnTheMachine));
-        when(osUpdateService.findOsUpdatesByIdentifier(OsPlatform.WINDOWS, identifiers))
-                .thenReturn(Map.of(IDENTIFIER_A, updateA, IDENTIFIER_B, updateB));
+        stubUpdatesOfTheTenant(OsPlatform.WINDOWS, identifiers, Map.of(IDENTIFIER_A, updateA, IDENTIFIER_B, updateB));
         stubCommandsOnTheirWayToTheMachine(commandOnItsWay);
         when(deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, ONE_MACHINE)).thenReturn(ONE_MACHINE);
         stubEveryCommandStoredAndCarried();
@@ -862,8 +862,7 @@ class OsUpdateInstallServiceTest {
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
         when(osUpdateOnDeviceRepository.findByMachineIdAndStatusIn(MACHINE_ID, WAITING_STATUSES))
                 .thenReturn(List.of(updateAOnTheMachine));
-        when(osUpdateService.findOsUpdatesByIdentifier(OsPlatform.WINDOWS, identifiers))
-                .thenReturn(Map.of(IDENTIFIER_A, updateA));
+        stubUpdatesOfTheTenant(OsPlatform.WINDOWS, identifiers, Map.of(IDENTIFIER_A, updateA));
         when(deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, ONE_MACHINE)).thenReturn(ONE_MACHINE);
         stubEveryCommandStoredAndCarried();
         Instant earliestSentAfter = Instant.now().minusSeconds(RECONNECT_WINDOW_SECONDS);
@@ -890,8 +889,7 @@ class OsUpdateInstallServiceTest {
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
         when(osUpdateOnDeviceRepository.findIdentifiersByMachineInStatuses(FAILED_STATUS_NAMES, TENANT_ID))
                 .thenReturn(List.of(failedOnTheMachine));
-        when(osUpdateService.findOsUpdatesByIdentifier(OsPlatform.WINDOWS, identifiers))
-                .thenReturn(Map.of(IDENTIFIER_A, updateA, IDENTIFIER_B, updateB));
+        stubUpdatesOfTheTenant(OsPlatform.WINDOWS, identifiers, Map.of(IDENTIFIER_A, updateA, IDENTIFIER_B, updateB));
         stubCommandsOnTheirWayInTheTenant(commandOnItsWay);
         when(deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, ONE_MACHINE)).thenReturn(ONE_MACHINE);
         stubEveryCommandStoredAndCarried();
@@ -970,8 +968,7 @@ class OsUpdateInstallServiceTest {
         OsUpdateInstallPreviewUpdateResponse previewOfA = previewUpdate(IDENTIFIER_A, responseA, 1);
         when(osUpdateOnDeviceRepository.findByMachineIdAndStatusIn(MACHINE_ID, FAILED_STATUSES))
                 .thenReturn(List.of(failedOnTheMachine));
-        when(osUpdateService.findOsUpdatesByIdentifier(OsPlatform.WINDOWS, identifiers))
-                .thenReturn(Map.of(IDENTIFIER_A, updateA));
+        stubUpdatesOfTheTenant(OsPlatform.WINDOWS, identifiers, Map.of(IDENTIFIER_A, updateA));
         when(deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, ONE_MACHINE)).thenReturn(ONE_MACHINE);
         when(osUpdateService.findOsUpdateResponsesByIdentifier(OsPlatform.WINDOWS, identifiers))
                 .thenReturn(Map.of(IDENTIFIER_A, responseA));
@@ -1007,8 +1004,7 @@ class OsUpdateInstallServiceTest {
         when(osUpdateOnDeviceRepository.findByPlatformAndIdentifierAndStatusIn(
                 OsPlatform.WINDOWS, IDENTIFIER_A, WAITING_STATUSES))
                 .thenReturn(List.of(waitingInTheOrganization, waitingInAnotherOrganization));
-        when(osUpdateService.findOsUpdatesByIdentifier(OsPlatform.WINDOWS, identifiers))
-                .thenReturn(Map.of(IDENTIFIER_A, updateA));
+        stubUpdatesOfTheTenant(OsPlatform.WINDOWS, identifiers, Map.of(IDENTIFIER_A, updateA));
         when(deliveryRouter.reachable(DeliveryType.OS_UPDATE_INSTALL, ONE_MACHINE)).thenReturn(ONE_MACHINE);
         when(osUpdateService.findOsUpdateResponsesByIdentifier(OsPlatform.WINDOWS, identifiers))
                 .thenReturn(Map.of(IDENTIFIER_A, responseA));
@@ -1107,8 +1103,16 @@ class OsUpdateInstallServiceTest {
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
         when(osUpdateOnDeviceRepository.findIdentifiersByMachineInStatuses(WAITING_STATUS_NAMES, TENANT_ID))
                 .thenReturn(waitingOnDevices);
-        when(osUpdateService.findOsUpdatesByIdentifier(OsPlatform.WINDOWS, identifiers))
-                .thenReturn(osUpdateByIdentifier);
+        stubUpdatesOfTheTenant(OsPlatform.WINDOWS, identifiers, osUpdateByIdentifier);
+    }
+
+    // WARNING: the tenant is stubbed leniently: the request may not read it anywhere else.
+    private void stubUpdatesOfTheTenant(OsPlatform platform, Set<String> identifiers,
+                                        Map<String, OsUpdate> osUpdateByIdentifier) {
+        List<OsUpdate> osUpdates = List.copyOf(osUpdateByIdentifier.values());
+        lenient().when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        when(osUpdateRepository.findByTenantIdAndPlatformAndIdentifierIn(TENANT_ID, platform, identifiers))
+                .thenReturn(osUpdates);
     }
 
     private void stubCommandsOnTheirWayInTheTenant(OsUpdateInstallRequestDevice... commandsOnTheirWay) {
