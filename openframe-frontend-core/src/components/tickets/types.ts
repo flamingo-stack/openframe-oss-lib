@@ -316,14 +316,15 @@ export const TOAST_COPY = {
   /** Failure toast descriptions for an answer that is not the support
    *  backend's own: an error from in front of it (load balancer, WAF,
    *  gateway) or a request that got no answer at all. The title stays
-   *  "Could not <action>". Worded so it never claims the request failed: a
+   *  "Could not <action>". Open and reply never claim the request failed: a
    *  gateway timeout can arrive after the ticket was created, and a blind
-   *  retry would duplicate it. */
+   *  retry would duplicate it. A status change is safe to retry. Copy agreed
+   *  by the PM on CU-17tkuw6e7ex. */
   unconfirmed: {
-    open: "We couldn't confirm your ticket was received. Check your tickets before sending it again. If it keeps failing, reword the subject or message.",
+    open: 'It may have gone through. Check your tickets before retrying. If it fails again, remove code or commands from the text.',
     reply:
-      "We couldn't confirm your message was sent. Check the conversation before sending it again. If it keeps failing, reword it.",
-    status: "We couldn't update the ticket. Try again in a few minutes.",
+      'It may have gone through. Check the conversation before retrying. If it fails again, remove code or commands from the text.',
+    status: 'Support is unreachable right now. Try again in a moment.',
   },
   // Other failure variants are constructed dynamically from MappedTicketActionError.
 } as const;
