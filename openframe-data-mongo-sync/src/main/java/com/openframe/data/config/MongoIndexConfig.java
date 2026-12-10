@@ -95,6 +95,12 @@ public class MongoIndexConfig implements SmartLifecycle {
                                     .sparse()
                                     .named("oauth2_authorizations_retired_refresh_token"));
 
+        // Every invitation accept is this lookup. Sparse: invitations sent before the token have no hash.
+        mongoTemplate.indexOps("invitations")
+            .ensureIndex(new Index().on("acceptTokenHash", Sort.Direction.ASC)
+                                    .sparse()
+                                    .named("invitations_accept_token_hash"));
+
         mongoTemplate.indexOps("application_events")
             .ensureIndex(new Index().on("userId", Sort.Direction.ASC)
                                   .on("timestamp", Sort.Direction.DESC));

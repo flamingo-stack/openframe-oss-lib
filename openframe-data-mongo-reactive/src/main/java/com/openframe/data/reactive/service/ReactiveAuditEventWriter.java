@@ -114,7 +114,7 @@ public class ReactiveAuditEventWriter {
         }
         return switch (actor.type()) {
             case USER, STAFF -> userNameOf(actor.id());
-            case DEVICE -> deviceNameOf(actor.id());
+            case DEVICE, END_USER -> deviceNameOf(actor.id());
             default -> Mono.empty();
         };
     }

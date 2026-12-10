@@ -29,6 +29,7 @@ import com.openframe.data.document.user.UserRole;
 import com.openframe.data.document.user.UserStatus;
 import com.openframe.data.model.audit.AuditActor;
 import com.openframe.data.model.audit.AuditEntry;
+import com.openframe.data.repository.apikey.ApiKeyRepository;
 import com.openframe.data.repository.auth.SsoIdentityRepository;
 import com.openframe.data.repository.user.UserListFilter;
 import com.openframe.data.repository.user.UserPageCursor;
@@ -42,6 +43,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -67,6 +69,7 @@ public class UserService {
 
     private final UserRepository userRepository;
     private final SsoIdentityRepository ssoIdentityRepository;
+    private final ApiKeyRepository apiKeyRepository;
     private final UserMapper userMapper;
     private final UserProcessor userProcessor;
     private final EmailService emailService;
@@ -246,6 +249,13 @@ public class UserService {
 
     private void completeDeletion(User user, String emailToNotify) {
         User savedUser = userRepository.save(user);
+
+        // A deleted user's API keys must stop working, and stay off if the account is restored.
+        long disabledKeys = apiKeyRepository.disableAllByTenantIdAndUserId(
+                savedUser.getTenantId(), savedUser.getId(), Instant.now());
+        if (disabledKeys > 0) {
+            log.info("Disabled {} API key(s) of deleted user {}", disabledKeys, savedUser.getId());
+        }
 
         // A deleted user's federated identity links must not keep resolving future SSO logins
         // to this account. Best-effort — the deletion itself is already committed.

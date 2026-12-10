@@ -10,7 +10,11 @@ import java.util.stream.Collectors;
 @Getter
 @RequiredArgsConstructor
 public enum AuditTargetType {
+    AI_AGENT_CONFIG("AI assistant settings"),
+    AI_CLIENT_VIEW("Fae appearance"),
     AI_CONFIG("AI settings"),
+    AI_MODEL_CONFIG("AI model settings"),
+    AI_ORGANIZATION_CLIENT_CONFIG("Customer Fae settings"),
     AI_TOOL("AI action"),
     ANNOUNCEMENT("Announcement"),
     API_KEY("API key"),

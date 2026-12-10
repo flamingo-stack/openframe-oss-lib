@@ -270,6 +270,9 @@ export default defineConfig([
       // role-less cell boxes (a floor, a width, whether a cell gives way) and the box around the access tag, which
       // jsdom does not lay out and no `screen` query reaches, so the test walks from the tenant's name and the tag.
       'src/components/features/cloud-tenants/tenants-table-phone-row.test.tsx',
+      // The same contract for the Scripts card's run rows on a phone: the device floor and the status column's width
+      // are classes on the row's role-less cell boxes, and the tag's ellipsis on the box around its label.
+      'src/__tests__/product-demo-scripts-phone-row.test.tsx',
     ],
     rules: {
       'testing-library/no-node-access': 'off',
