@@ -250,9 +250,9 @@ class OsUpdateRestartNoticeServiceTest {
         List<OsUpdateRestartMode> modes = deliverySeedCaptor.getAllValues().stream()
                 .map(seed -> ((OsUpdateRestartDeliverySeed) seed).getMode())
                 .toList();
-        assertThat(modes).containsExactly(OsUpdateRestartMode.ASK, OsUpdateRestartMode.FORCE);
+        assertThat(modes).containsExactly(OsUpdateRestartMode.FORCE, OsUpdateRestartMode.ASK);
         assertThat(heldUntilCaptor.getAllValues())
-                .containsExactly(FIRST_ASKED_AT.plus(Duration.ofDays(1)), DEADLINE_AT);
+                .containsExactly(DEADLINE_AT, FIRST_ASKED_AT.plus(Duration.ofDays(1)));
     }
 
     @Test
@@ -332,9 +332,9 @@ class OsUpdateRestartNoticeServiceTest {
     }
 
     private static OsUpdateRestartStatusMessage status(OsUpdateRestartStatusMessage.State state) {
-        OsUpdateRestartStatusMessage osUpdateRestartStatusMessage = new OsUpdateRestartStatusMessage();
-        osUpdateRestartStatusMessage.setRequestId(REQUEST_ID);
-        osUpdateRestartStatusMessage.setState(state);
-        return osUpdateRestartStatusMessage;
+        return OsUpdateRestartStatusMessage.builder()
+                .requestId(REQUEST_ID)
+                .state(state)
+                .build();
     }
 }

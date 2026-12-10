@@ -43,31 +43,9 @@ public class OsUpdateRestartNoticeService {
     public void applyRestartStatus(String machineId, OsUpdateRestartStatusMessage osUpdateRestartStatusMessage,
                                    Instant receivedAt) {
         String tenantId = tenantIdProvider.getTenantId();
-        Optional<DeviceOsState> storedState = deviceOsStateRepository.findByTenantIdAndMachineId(tenantId, machineId);
-        if (storedState.isEmpty()) {
-            log.warn("OS update restart status of a device with no OS report machineId={}", machineId);
-            return;
-        }
-        DeviceOsState deviceOsState = storedState.get();
-        OsUpdateRestartNotice storedNotice = deviceOsState.getRestartNotice();
-        OsUpdateRestartStatusMessage.State state = osUpdateRestartStatusMessage.getState();
-        if (storedNotice != null && !receivedAt.isAfter(storedNotice.getLastStatusAt())) {
-            log.debug("OS update restart status not newer than the stored one machineId={}", machineId);
-            return;
-        }
-        OsUpdateRestartNotice restartNotice = storedNotice != null
-                ? storedNotice
-                : startNotice(deviceOsState, osUpdateRestartStatusMessage.getRequestId(), receivedAt);
-        restartNotice.setLastStatusAt(receivedAt);
-        applyState(restartNotice, state, receivedAt);
-        if (state == OsUpdateRestartStatusMessage.State.POSTPONED) {
-            scheduleNextNotice(machineId, restartNotice, deviceOsState);
-        }
-        if (storedNotice == null) {
-            scheduleDeadlineRestart(machineId, restartNotice, deviceOsState);
-        }
-        deviceOsState.setRestartNotice(restartNotice);
-        deviceOsStateRepository.save(deviceOsState);
+        deviceOsStateRepository.findByTenantIdAndMachineId(tenantId, machineId).ifPresentOrElse(
+                deviceOsState -> applyRestartStatus(deviceOsState, osUpdateRestartStatusMessage, receivedAt),
+                () -> log.warn("OS update restart status of a device with no OS report machineId={}", machineId));
     }
 
     // The notice is over: Windows needs no restart any more. A notice or a restart still held is withdrawn.
@@ -80,7 +58,44 @@ public class OsUpdateRestartNoticeService {
                 requestId, machineId, restartNotice.getPostponeCount());
     }
 
-    // The first status of a notice may be any state: an ASKED that arrived late or was lost still starts it.
+    private void applyRestartStatus(DeviceOsState deviceOsState,
+                                    OsUpdateRestartStatusMessage osUpdateRestartStatusMessage, Instant receivedAt) {
+        OsUpdateRestartNotice storedNotice = deviceOsState.getRestartNotice();
+        if (storedNotice == null) {
+            openNotice(deviceOsState, osUpdateRestartStatusMessage, receivedAt);
+            return;
+        }
+        if (!receivedAt.isAfter(storedNotice.getLastStatusAt())) {
+            log.debug("OS update restart status not newer than the stored one machineId={}",
+                    deviceOsState.getMachineId());
+            return;
+        }
+        OsUpdateRestartStatusMessage.State state = osUpdateRestartStatusMessage.getState();
+        applyToNotice(deviceOsState, storedNotice, state, receivedAt);
+    }
+
+    // The first status of a notice may be any state: an ASKED that arrived late or was lost still opens it. The
+    // restart is held for the deadline once: the deadline counts from the first ask and never moves.
+    private void openNotice(DeviceOsState deviceOsState, OsUpdateRestartStatusMessage osUpdateRestartStatusMessage,
+                            Instant receivedAt) {
+        String requestId = osUpdateRestartStatusMessage.getRequestId();
+        OsUpdateRestartNotice restartNotice = startNotice(deviceOsState, requestId, receivedAt);
+        holdDeadlineRestart(deviceOsState, restartNotice);
+        OsUpdateRestartStatusMessage.State state = osUpdateRestartStatusMessage.getState();
+        applyToNotice(deviceOsState, restartNotice, state, receivedAt);
+    }
+
+    private void applyToNotice(DeviceOsState deviceOsState, OsUpdateRestartNotice restartNotice,
+                               OsUpdateRestartStatusMessage.State state, Instant receivedAt) {
+        restartNotice.setLastStatusAt(receivedAt);
+        switch (state) {
+            case ASKED -> restartNotice.setAskAgainAt(null);
+            case POSTPONED -> postpone(deviceOsState, restartNotice, receivedAt);
+        }
+        deviceOsState.setRestartNotice(restartNotice);
+        deviceOsStateRepository.save(deviceOsState);
+    }
+
     private OsUpdateRestartNotice startNotice(DeviceOsState deviceOsState, String requestId, Instant receivedAt) {
         Instant deadlineAt = findPolicy(deviceOsState)
                 .map(OsUpdatePolicy::getRestartDeadlineSeconds)
@@ -93,16 +108,12 @@ public class OsUpdateRestartNoticeService {
                 .build();
     }
 
-    private static void applyState(OsUpdateRestartNotice restartNotice, OsUpdateRestartStatusMessage.State state,
-                                   Instant receivedAt) {
-        if (state == OsUpdateRestartStatusMessage.State.ASKED) {
-            restartNotice.setAskAgainAt(null);
-        }
-        if (state == OsUpdateRestartStatusMessage.State.POSTPONED) {
-            restartNotice.setPostponeCount(restartNotice.getPostponeCount() + 1);
-            restartNotice.setLastPostponedAt(receivedAt);
-            restartNotice.setAskAgainAt(toAskAgainAt(restartNotice, receivedAt));
-        }
+    private void postpone(DeviceOsState deviceOsState, OsUpdateRestartNotice restartNotice, Instant postponedAt) {
+        Instant askAgainAt = toAskAgainAt(restartNotice, postponedAt);
+        restartNotice.setPostponeCount(restartNotice.getPostponeCount() + 1);
+        restartNotice.setLastPostponedAt(postponedAt);
+        restartNotice.setAskAgainAt(askAgainAt);
+        holdNextNotice(deviceOsState, restartNotice);
     }
 
     // Null = the deadline comes first: the restart without Later is held for it already.
@@ -115,8 +126,8 @@ public class OsUpdateRestartNoticeService {
 
     // WARNING: the same row each time: a notice held for later replaces the one shown, and the agent takes it as
     // new by its newer sequence.
-    private void scheduleNextNotice(String machineId, OsUpdateRestartNotice restartNotice,
-                                    DeviceOsState deviceOsState) {
+    private void holdNextNotice(DeviceOsState deviceOsState, OsUpdateRestartNotice restartNotice) {
+        String machineId = deviceOsState.getMachineId();
         Instant askAgainAt = restartNotice.getAskAgainAt();
         if (askAgainAt == null || !isReachable(machineId)) {
             return;
@@ -131,8 +142,8 @@ public class OsUpdateRestartNoticeService {
                 restartNotice.getRequestId(), machineId, askAgainAt, deviceOsState.getOsUpdatePolicyId());
     }
 
-    private void scheduleDeadlineRestart(String machineId, OsUpdateRestartNotice restartNotice,
-                                         DeviceOsState deviceOsState) {
+    private void holdDeadlineRestart(DeviceOsState deviceOsState, OsUpdateRestartNotice restartNotice) {
+        String machineId = deviceOsState.getMachineId();
         Instant deadlineAt = restartNotice.getDeadlineAt();
         if (deadlineAt == null || !isReachable(machineId)) {
             return;
