@@ -396,6 +396,7 @@ class OsUpdateSchemaContractTest {
         expected.put("patchState", "OsPatchState");
         expected.put("rebootPending", "OsRebootPending");
         expected.put("rebootPendingSince", "Instant");
+        expected.put("restartNotice", "OsUpdateRestartNotice");
         expected.put("manageability", "OsUpdateManageability");
         expected.put("osUpdateAuthorization", "OsUpdateAuthorization");
         expected.put("lastOsInstall", "LastOsInstall");
@@ -409,6 +410,24 @@ class OsUpdateSchemaContractTest {
 
         // verifications
         assertThat(osState).containsExactlyInAnyOrderEntriesOf(expected);
+    }
+
+    @Test
+    void restartNotice_exactlyItsFields() {
+        // setup
+        Map<String, String> expected = new LinkedHashMap<>();
+        expected.put("firstAskedAt", "Instant!");
+        expected.put("deadlineAt", "Instant");
+        expected.put("postponeCount", "Int!");
+        expected.put("lastPostponedAt", "Instant");
+        expected.put("askAgainAt", "Instant");
+        expected.put("restartingAt", "Instant");
+
+        // execution
+        Map<String, String> restartNotice = fields("OsUpdateRestartNotice");
+
+        // verifications
+        assertThat(restartNotice).containsExactlyInAnyOrderEntriesOf(expected);
     }
 
     @Test

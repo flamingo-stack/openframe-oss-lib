@@ -10,6 +10,7 @@ import com.openframe.data.nats.delivery.OsUpdateRestartDeliverySeed;
 import com.openframe.data.nats.delivery.OsUpdateScanDeliverySeed;
 import com.openframe.data.nats.delivery.route.DeliveryRouter;
 import com.openframe.data.nats.delivery.route.DeviceCommandSender;
+import com.openframe.data.nats.rmm.model.OsUpdateRestartMode;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import com.openframe.data.service.TenantIdProvider;
 import com.openframe.delivery.spec.DeliverySeed;
@@ -192,6 +193,9 @@ class OsUpdateDeviceCommandServiceTest {
         assertThat(seed.getMachineId()).isEqualTo(MACHINE_ID);
         assertThat(seed.getRequestId()).isNotBlank();
         assertThat(seed.getTargetId()).isEqualTo(seed.getRequestId());
+        assertThat(seed.getMode()).isEqualTo(OsUpdateRestartMode.FORCE);
+        assertThat(seed.getCountdownSeconds()).isNull();
+        assertThat(seed.isDeadline()).isFalse();
     }
 
     @Test

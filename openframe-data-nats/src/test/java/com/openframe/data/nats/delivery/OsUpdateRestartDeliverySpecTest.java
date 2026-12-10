@@ -3,6 +3,7 @@ package com.openframe.data.nats.delivery;
 import com.openframe.data.document.delivery.DeliveryOfflineBehavior;
 import com.openframe.data.document.delivery.DeliveryType;
 import com.openframe.data.nats.rmm.model.OsUpdateRestartMessage;
+import com.openframe.data.nats.rmm.model.OsUpdateRestartMode;
 import com.openframe.delivery.spec.DeliveryRef;
 import com.openframe.delivery.spec.DeliveryRequest;
 import org.junit.jupiter.api.Test;
@@ -37,9 +38,13 @@ class OsUpdateRestartDeliverySpecTest {
     }
 
     @Test
-    void request_seed_oneCommandOfTheRequestSkippedForAnOfflineDevice() {
+    void request_restartNow_oneCommandOfTheRequestSkippedForAnOfflineDevice() {
         // setup
-        OsUpdateRestartDeliverySeed seed = new OsUpdateRestartDeliverySeed(MACHINE_ID, REQUEST_ID);
+        OsUpdateRestartDeliverySeed seed = OsUpdateRestartDeliverySeed.builder()
+                .machineId(MACHINE_ID)
+                .requestId(REQUEST_ID)
+                .mode(OsUpdateRestartMode.FORCE)
+                .build();
 
         // execution
         DeliveryRequest<OsUpdateRestartMessage> request = spec.request(seed);
@@ -54,23 +59,74 @@ class OsUpdateRestartDeliverySpecTest {
         assertThat(request.getReconnectWindowSeconds()).isNull();
         OsUpdateRestartMessage payload = request.getPayload();
         assertThat(payload.getRequestId()).isEqualTo(REQUEST_ID);
+        assertThat(payload.getMode()).isEqualTo(OsUpdateRestartMode.FORCE);
+        assertThat(payload.getCountdownSeconds()).isNull();
         assertThat(payload.getDelivery()).isNull();
     }
 
     @Test
-    void message_onTheWire_requestIdAndTheDeliveryBlockTheAgentCopiesBack() {
+    void request_noticeAskedAgain_waitsForAnOfflineDeviceOnTheRowOfTheRequest() {
+        // setup
+        OsUpdateRestartDeliverySeed seed = OsUpdateRestartDeliverySeed.builder()
+                .machineId(MACHINE_ID)
+                .requestId(REQUEST_ID)
+                .mode(OsUpdateRestartMode.ASK)
+                .build();
+
+        // execution
+        DeliveryRequest<OsUpdateRestartMessage> request = spec.request(seed);
+
+        // verifications
+        assertThat(request.getTargetId()).isEqualTo(REQUEST_ID);
+        assertThat(request.getOfflineBehavior()).isEqualTo(DeliveryOfflineBehavior.RETRY_ON_RECONNECT);
+        OsUpdateRestartMessage payload = request.getPayload();
+        assertThat(payload.getRequestId()).isEqualTo(REQUEST_ID);
+        assertThat(payload.getMode()).isEqualTo(OsUpdateRestartMode.ASK);
+        assertThat(payload.getCountdownSeconds()).isNull();
+    }
+
+    @Test
+    void request_restartAtTheDeadline_waitsForAnOfflineDeviceOnARowOfItsOwn() {
+        // setup
+        OsUpdateRestartDeliverySeed seed = OsUpdateRestartDeliverySeed.builder()
+                .machineId(MACHINE_ID)
+                .requestId(REQUEST_ID)
+                .mode(OsUpdateRestartMode.FORCE)
+                .countdownSeconds(300)
+                .deadline(true)
+                .build();
+
+        // execution
+        DeliveryRequest<OsUpdateRestartMessage> request = spec.request(seed);
+
+        // verifications
+        assertThat(request.getTargetId()).isEqualTo("req-1:deadline");
+        assertThat(request.getOfflineBehavior()).isEqualTo(DeliveryOfflineBehavior.RETRY_ON_RECONNECT);
+        OsUpdateRestartMessage payload = request.getPayload();
+        assertThat(payload.getRequestId()).isEqualTo(REQUEST_ID);
+        assertThat(payload.getMode()).isEqualTo(OsUpdateRestartMode.FORCE);
+        assertThat(payload.getCountdownSeconds()).isEqualTo(300);
+    }
+
+    @Test
+    void message_onTheWire_requestIdModeCountdownAndTheDeliveryBlockTheAgentCopiesBack() {
         // setup
         OsUpdateRestartMessage message = OsUpdateRestartMessage.builder()
                 .delivery(new DeliveryRef(DeliveryType.OS_UPDATE_RESTART, REQUEST_ID, "disp-1"))
                 .requestId(REQUEST_ID)
+                .mode(OsUpdateRestartMode.FORCE)
+                .countdownSeconds(300)
                 .build();
 
         // execution
         JsonNode json = mapper.readTree(mapper.writeValueAsString(message));
 
         // verifications
-        assertThat(json.propertyNames()).containsExactlyInAnyOrder("delivery", "requestId");
+        assertThat(json.propertyNames())
+                .containsExactlyInAnyOrder("delivery", "requestId", "mode", "countdownSeconds");
         assertThat(json.get("requestId").asString()).isEqualTo(REQUEST_ID);
+        assertThat(json.get("mode").asString()).isEqualTo("FORCE");
+        assertThat(json.get("countdownSeconds").asInt()).isEqualTo(300);
         assertThat(json.get("delivery").get("type").asString()).isEqualTo("OS_UPDATE_RESTART");
         assertThat(json.get("delivery").get("targetId").asString()).isEqualTo(REQUEST_ID);
         assertThat(json.get("delivery").get("dispatchId").asString()).isEqualTo("disp-1");

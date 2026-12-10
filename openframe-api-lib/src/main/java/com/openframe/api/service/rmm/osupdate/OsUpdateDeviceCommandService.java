@@ -10,6 +10,7 @@ import com.openframe.data.nats.delivery.OsUpdateRestartDeliverySeed;
 import com.openframe.data.nats.delivery.OsUpdateScanDeliverySeed;
 import com.openframe.data.nats.delivery.route.DeliveryRouter;
 import com.openframe.data.nats.delivery.route.DeviceCommandSender;
+import com.openframe.data.nats.rmm.model.OsUpdateRestartMode;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import com.openframe.data.service.TenantIdProvider;
 import com.openframe.delivery.spec.DeliverySeed;
@@ -55,8 +56,11 @@ public class OsUpdateDeviceCommandService {
             throw new BadRequestException("The device is offline: " + machineId);
         }
         String requestId = UUID.randomUUID().toString();
-        OsUpdateRestartDeliverySeed osUpdateRestartDeliverySeed =
-                new OsUpdateRestartDeliverySeed(machineId, requestId);
+        OsUpdateRestartDeliverySeed osUpdateRestartDeliverySeed = OsUpdateRestartDeliverySeed.builder()
+                .machineId(machineId)
+                .requestId(requestId)
+                .mode(OsUpdateRestartMode.FORCE)
+                .build();
         send(osUpdateRestartDeliverySeed);
         log.info("Sent OS update restart requestId={} machineId={}", requestId, machineId);
         return true;

@@ -65,6 +65,9 @@ public class DeviceOsState implements TenantScoped {
 
     private Instant rebootPendingSince;
 
+    // Null = the user is not asked to restart.
+    private OsUpdateRestartNotice restartNotice;
+
     private OsUpdateManageability manageability;
 
     private OsUpdateAuthorization osUpdateAuthorization;

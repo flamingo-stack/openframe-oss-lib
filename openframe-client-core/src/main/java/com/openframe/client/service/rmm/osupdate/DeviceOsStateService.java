@@ -3,6 +3,7 @@ package com.openframe.client.service.rmm.osupdate;
 import com.openframe.client.metrics.DeviceOsReportMetrics;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsRebootPending;
+import com.openframe.data.document.rmm.osupdate.OsUpdateRestartNotice;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -16,6 +17,7 @@ public class DeviceOsStateService {
     private final DeviceOsStateRepository deviceOsStateRepository;
     private final DeviceOsReportMetrics deviceOsReportMetrics;
     private final OsUpdatePolicyAutoAddService osUpdatePolicyAutoAddService;
+    private final OsUpdateRestartNoticeService osUpdateRestartNoticeService;
 
     // false = a newer report of this device is already stored, so nothing of this one may be applied.
     public boolean saveIfNotOlder(DeviceOsState reportedState) {
@@ -45,14 +47,21 @@ public class DeviceOsStateService {
 
     // The version is the stored one: when another report replaced the state meanwhile, the save fails and the
     // report is delivered again instead of overwriting it.
-    // WARNING: the policy is the stored one as well: the report of the agent knows nothing of policies.
+    // WARNING: the policy and the restart notice are the stored ones as well: the report of the agent knows nothing
+    // of them. The notice ends once the device reports no restart pending.
     private void replaceStoredState(DeviceOsState storedState, DeviceOsState reportedState) {
         Instant rebootPendingSince = resolveRebootPendingSince(reportedState, storedState.getRebootPendingSince());
+        OsUpdateRestartNotice restartNotice = storedState.getRestartNotice();
+        boolean noticeEnds = restartNotice != null && reportedState.getRebootPending() == OsRebootPending.NO;
         reportedState.setId(storedState.getId());
         reportedState.setVersion(storedState.getVersion());
         reportedState.setOsUpdatePolicyId(storedState.getOsUpdatePolicyId());
         reportedState.setRebootPendingSince(rebootPendingSince);
+        reportedState.setRestartNotice(noticeEnds ? null : restartNotice);
         deviceOsStateRepository.save(reportedState);
+        if (noticeEnds) {
+            osUpdateRestartNoticeService.endNotice(reportedState.getMachineId(), restartNotice);
+        }
         deviceOsReportMetrics.recordReportInterval(
                 reportedState.getPlatform(), storedState.getReceivedAt(), reportedState.getReceivedAt());
     }
