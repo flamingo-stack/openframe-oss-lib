@@ -15,11 +15,15 @@ import org.springframework.util.Assert;
 @EnableConfigurationProperties(PinotProperties.class)
 public class PinotConfig {
 
+    private static final String CONTROLLER_URL_REQUIRED = "pinot.controller.url must be configured";
+
     @Bean
     @ConditionalOnProperty(name = "pinot.controller.enabled", havingValue = "true", matchIfMissing = true)
     public Connection pinotControllerConnection(PinotProperties pinotProperties) {
-        String controllerUrl = pinotProperties.getController().getUrl();
-        Assert.hasText(controllerUrl, "pinot.controller.url must be configured");
+        PinotProperties.Endpoint controller = pinotProperties.getController();
+        Assert.notNull(controller, CONTROLLER_URL_REQUIRED);
+        String controllerUrl = controller.getUrl();
+        Assert.hasText(controllerUrl, CONTROLLER_URL_REQUIRED);
         return ConnectionFactory.fromHostList(controllerUrl);
     }
 }

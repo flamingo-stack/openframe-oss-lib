@@ -105,6 +105,8 @@ class PinotConfigurationTest {
                     .doesNotHaveBean("pinotControllerConnection")
                     .doesNotHaveBean(PinotDeviceRepository.class)
                     .doesNotHaveBean(PinotLogRepository.class);
+            PinotProperties properties = context.getBean(PinotProperties.class);
+            assertThat(properties.getController()).isNull();
         });
     }
 
