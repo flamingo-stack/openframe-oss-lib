@@ -2,7 +2,7 @@ package com.openframe.api.service.device;
 
 import com.openframe.api.dto.mdm.RecoveryKey;
 import com.openframe.api.exception.DeviceNotFoundException;
-import com.openframe.api.service.rmm.fleet.FleetHostIds;
+import com.openframe.api.service.rmm.fleet.FleetHostIdResolver;
 import com.openframe.api.service.rmm.fleet.FleetMdmClientProvider;
 import com.openframe.audit.Audited;
 import com.openframe.core.exception.BadRequestException;
@@ -38,7 +38,7 @@ public class RecoveryKeyService {
     private static final int GROUP = 6;
 
     private final DeviceService deviceService;
-    private final FleetHostIds fleetHostIds;
+    private final FleetHostIdResolver fleetHostIdResolver;
     private final FleetMdmClientProvider fleetMdmClientProvider;
 
     @Audited(action = DEVICE_RECOVERY_KEY_VIEW, targetId = "#machineId")
@@ -48,8 +48,7 @@ public class RecoveryKeyService {
         if (machine.getOsType() != OsType.WINDOWS) {
             throw new BadRequestException("Only a Windows device has a BitLocker recovery key in OpenFrame");
         }
-        long hostId = fleetHostIds.findFleetHostId(machineId)
-                .orElseThrow(() -> new BadRequestException("The device is not connected to Fleet"));
+        long hostId = fleetHostIdResolver.resolve(machineId);
         HostEncryptionKey stored = readKey(hostId);
         log.info("BitLocker recovery key revealed for machineId={}, Fleet host {}", machineId, hostId);
         String storedKey = stored.key();

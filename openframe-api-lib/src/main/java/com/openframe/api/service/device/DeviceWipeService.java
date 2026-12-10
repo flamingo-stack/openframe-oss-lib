@@ -1,7 +1,7 @@
 package com.openframe.api.service.device;
 
 import com.openframe.api.exception.DeviceNotFoundException;
-import com.openframe.api.service.rmm.fleet.FleetHostIds;
+import com.openframe.api.service.rmm.fleet.FleetHostIdResolver;
 import com.openframe.api.service.rmm.fleet.FleetMdmClientProvider;
 import com.openframe.audit.Audited;
 import com.openframe.core.exception.BadRequestException;
@@ -9,7 +9,8 @@ import com.openframe.core.exception.ConflictException;
 import com.openframe.data.document.device.DeviceWipe;
 import com.openframe.data.document.device.DeviceWipeState;
 import com.openframe.data.document.device.Machine;
-import com.openframe.data.repository.device.MdmMachineRepository;
+import com.openframe.data.service.machine.MachineWriteResult;
+import com.openframe.data.service.rmm.DeviceWipeRecorder;
 import com.openframe.sdk.fleetmdm.FleetMdmClient;
 import com.openframe.sdk.fleetmdm.exception.FleetMdmApiException;
 import com.openframe.sdk.fleetmdm.model.WindowsWipeType;
@@ -39,9 +40,9 @@ public class DeviceWipeService {
     private static final Duration FLEET_ANSWER_WINDOW = Duration.ofMinutes(1);
 
     private final DeviceService deviceService;
-    private final FleetHostIds fleetHostIds;
+    private final FleetHostIdResolver fleetHostIdResolver;
     private final FleetMdmClientProvider fleetMdmClientProvider;
-    private final MdmMachineRepository mdmMachineRepository;
+    private final DeviceWipeRecorder deviceWipeRecorder;
 
     // TODO(CU-17tkuw6a582): mdm.wipe and WIPE in mdm.actions, once Machine.mdm is served
     @Audited(action = DEVICE_WIPE, targetId = "#machineId", storeIfUnchanged = true)
@@ -54,15 +55,13 @@ public class DeviceWipeService {
         if (!isNameOf(machine, confirmation.strip())) {
             throw new BadRequestException("The confirmation does not match the device's name");
         }
-        long hostId = fleetHostIds.findFleetHostId(machineId)
-                .orElseThrow(() -> new BadRequestException("The device is not connected to Fleet"));
+        long hostId = fleetHostIdResolver.resolve(machineId);
         FleetMdmClient fleet = fleetMdmClientProvider.client();
 
         DeviceWipe wipe = pendingWipe(requestedBy);
-        Machine wiping = startWipe(machineId, wipe);
-        DeviceWipe previousWipe = wiping.getWipe();
-        wiping.setWipe(wipe);
-        wiping.setUpdatedAt(wipe.getRequestedAt());
+        MachineWriteResult started = startWipe(machineId, wipe);
+        Machine wiping = started.after();
+        DeviceWipe previousWipe = started.before().getWipe();
         requestWipe(fleet, hostId, wiping, previousWipe);
         log.info("Wipe requested for machineId={}, Fleet host {}", machineId, hostId);
         return wiping;
@@ -80,9 +79,9 @@ public class DeviceWipeService {
     }
 
     // Written before Fleet is asked: an online device can answer before the call returns
-    private Machine startWipe(String machineId, DeviceWipe wipe) {
+    private MachineWriteResult startWipe(String machineId, DeviceWipe wipe) {
         Instant stillInFlightSince = wipe.getRequestedAt().minus(FLEET_ANSWER_WINDOW);
-        return mdmMachineRepository.startWipe(machineId, wipe, stillInFlightSince)
+        return deviceWipeRecorder.recordRequested(machineId, wipe, stillInFlightSince)
                 .orElseThrow(() -> new ConflictException("The device has changed or its wipe was requested less than a minute ago"));
     }
 
@@ -101,7 +100,7 @@ public class DeviceWipeService {
         String machineId = wiping.getMachineId();
         String requestId = wiping.getWipe().getRequestId();
         try {
-            mdmMachineRepository.takeBackWipe(machineId, requestId, previousWipe);
+            deviceWipeRecorder.takeBack(machineId, requestId, previousWipe);
         } catch (RuntimeException takeBackFailure) {
             log.error("Failed to take back the refused wipe of machineId={}", machineId, takeBackFailure);
             refusal.addSuppressed(takeBackFailure);

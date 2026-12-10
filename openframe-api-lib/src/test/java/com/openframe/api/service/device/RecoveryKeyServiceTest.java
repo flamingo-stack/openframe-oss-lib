@@ -2,7 +2,7 @@ package com.openframe.api.service.device;
 
 import com.openframe.api.dto.mdm.RecoveryKey;
 import com.openframe.api.exception.DeviceNotFoundException;
-import com.openframe.api.service.rmm.fleet.FleetHostIds;
+import com.openframe.api.service.rmm.fleet.FleetHostIdResolver;
 import com.openframe.api.service.rmm.fleet.FleetMdmClientProvider;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.core.exception.NotFoundException;
@@ -39,7 +39,7 @@ class RecoveryKeyServiceTest {
     private static final Instant STORED_AT = Instant.parse("2026-10-14T10:20:00Z");
 
     @Mock private DeviceService deviceService;
-    @Mock private FleetHostIds fleetHostIds;
+    @Mock private FleetHostIdResolver fleetHostIdResolver;
     @Mock private FleetMdmClientProvider fleetMdmClientProvider;
     @Mock private FleetMdmClient fleet;
 
@@ -153,7 +153,7 @@ class RecoveryKeyServiceTest {
     void revealRecoveryKey_deviceWithoutFleetHost_refusedWithoutCallingFleet() {
         // setup
         when(deviceService.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(windowsMachine(DeviceStatus.MANAGED)));
-        when(fleetHostIds.findFleetHostId(MACHINE_ID)).thenReturn(Optional.empty());
+        when(fleetHostIdResolver.resolve(MACHINE_ID)).thenThrow(new BadRequestException("The device is not connected to Fleet"));
 
         // execution / verifications
         assertThatThrownBy(() -> service.revealRecoveryKey(MACHINE_ID)).isInstanceOf(BadRequestException.class);
@@ -162,7 +162,7 @@ class RecoveryKeyServiceTest {
 
     private void givenDeviceOnHost(Machine machine) {
         when(deviceService.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(machine));
-        when(fleetHostIds.findFleetHostId(MACHINE_ID)).thenReturn(Optional.of(HOST_ID));
+        when(fleetHostIdResolver.resolve(MACHINE_ID)).thenReturn(HOST_ID);
     }
 
     private void givenFleetKey(String key) {

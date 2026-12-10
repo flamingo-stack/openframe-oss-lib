@@ -1,7 +1,7 @@
 package com.openframe.api.service.device;
 
 import com.openframe.api.exception.DeviceNotFoundException;
-import com.openframe.api.service.rmm.fleet.FleetHostIds;
+import com.openframe.api.service.rmm.fleet.FleetHostIdResolver;
 import com.openframe.api.service.rmm.fleet.FleetMdmClientProvider;
 import com.openframe.audit.Audited;
 import com.openframe.core.exception.BadRequestException;
@@ -9,13 +9,13 @@ import com.openframe.core.exception.ConflictException;
 import com.openframe.data.document.device.DeviceLock;
 import com.openframe.data.document.device.DeviceLockState;
 import com.openframe.data.document.device.Machine;
-import com.openframe.data.repository.device.MdmMachineRepository;
+import com.openframe.data.service.machine.MachineWriteResult;
+import com.openframe.data.service.rmm.DeviceLockRecorder;
 import com.openframe.sdk.fleetmdm.FleetMdmClient;
 import com.openframe.sdk.fleetmdm.exception.FleetMdmApiException;
 import jakarta.validation.constraints.NotBlank;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 import org.springframework.validation.annotation.Validated;
 
@@ -43,9 +43,9 @@ public class DeviceLockService {
     private static final Duration FLEET_ANSWER_WINDOW = Duration.ofMinutes(1);
 
     private final DeviceService deviceService;
-    private final FleetHostIds fleetHostIds;
+    private final FleetHostIdResolver fleetHostIdResolver;
     private final FleetMdmClientProvider fleetMdmClientProvider;
-    private final MdmMachineRepository mdmMachineRepository;
+    private final DeviceLockRecorder deviceLockRecorder;
 
     @Audited(action = DEVICE_LOCK, targetId = "#machineId", storeIfUnchanged = true)
     public Machine lockWindowsDevice(@NotBlank String machineId, String message, @NotBlank String requestedBy) {
@@ -55,15 +55,13 @@ public class DeviceLockService {
             throw new BadRequestException("Only a managed Windows device can be locked");
         }
         String recoveryScreenMessage = recoveryScreenMessage(message);
-        long hostId = fleetHostIds.findFleetHostId(machineId)
-                .orElseThrow(() -> new BadRequestException("The device is not connected to Fleet"));
+        long hostId = fleetHostIdResolver.resolve(machineId);
         FleetMdmClient fleet = fleetMdmClientProvider.client();
 
         DeviceLock lock = pendingLock(recoveryScreenMessage, requestedBy);
-        Machine locking = startLock(machineId, lock);
-        DeviceLock previousLock = locking.getLock();
-        locking.setLock(lock);
-        locking.setUpdatedAt(lock.getRequestedAt());
+        MachineWriteResult started = startLock(machineId, lock);
+        Machine locking = started.after();
+        DeviceLock previousLock = started.before().getLock();
         requestLock(fleet, hostId, locking, previousLock);
         log.info("Lock requested for machineId={}, Fleet host {}", machineId, hostId);
         return locking;
@@ -94,9 +92,9 @@ public class DeviceLockService {
                 .build();
     }
 
-    private Machine startLock(String machineId, DeviceLock lock) {
+    private MachineWriteResult startLock(String machineId, DeviceLock lock) {
         Instant stillInFlightSince = lock.getRequestedAt().minus(FLEET_ANSWER_WINDOW);
-        return mdmMachineRepository.startLock(machineId, lock, stillInFlightSince)
+        return deviceLockRecorder.recordRequested(machineId, lock, stillInFlightSince)
                 .orElseThrow(() -> new ConflictException("The device has changed or its lock was requested less than a minute ago"));
     }
 
@@ -118,8 +116,8 @@ public class DeviceLockService {
         DeviceLock lock = locking.getLock();
         String requestId = lock.getRequestId();
         try {
-            mdmMachineRepository.takeBackLock(machineId, requestId, previousLock);
-        } catch (DataAccessException takeBackFailure) {
+            deviceLockRecorder.takeBack(machineId, requestId, previousLock);
+        } catch (RuntimeException takeBackFailure) {
             log.error("Failed to take back the refused lock of machineId={}", machineId, takeBackFailure);
             refusal.addSuppressed(takeBackFailure);
         }

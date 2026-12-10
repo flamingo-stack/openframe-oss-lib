@@ -1,7 +1,7 @@
 package com.openframe.api.service.mdm;
 
 import com.openframe.api.dto.mdm.WindowsDiskEncryption;
-import com.openframe.api.service.rmm.fleet.FleetHostIds;
+import com.openframe.api.service.rmm.fleet.FleetHostIdResolver;
 import com.openframe.api.service.rmm.fleet.FleetMdmClientProvider;
 import com.openframe.audit.Audited;
 import com.openframe.core.exception.BadRequestException;
@@ -52,7 +52,7 @@ public class WindowsDiskEncryptionService {
     private final WindowsDiskEncryptionSettingsRepository settingsRepository;
     private final OrganizationRepository organizationRepository;
     private final MachineRepository machineRepository;
-    private final FleetHostIds fleetHostIds;
+    private final FleetHostIdResolver fleetHostIdResolver;
     private final FleetMdmClientProvider fleetMdmClientProvider;
     private final TenantIdProvider tenantIdProvider;
 
@@ -161,7 +161,7 @@ public class WindowsDiskEncryptionService {
                 .stream()
                 .map(MachineOrganizationView::getMachineId)
                 .toList();
-        return fleetHostIds.findFleetHostIdsByMachineId(machineIds).values().stream().sorted().toList();
+        return fleetHostIdResolver.resolveAll(machineIds).values().stream().sorted().toList();
     }
 
     private static long sendToFleet(List<Long> hostIds, ToLongFunction<List<Long>> call) {

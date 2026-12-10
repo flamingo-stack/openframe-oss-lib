@@ -7,8 +7,10 @@ import com.openframe.data.nats.delivery.ClientUpdateDeliverySeed;
 import com.openframe.data.nats.delivery.ScriptScheduleDeliverySeed;
 import com.openframe.data.nats.rmm.model.ScriptScheduleExecutionMessage;
 import com.openframe.data.service.machine.AgentVersionService;
+import com.openframe.delivery.dispatch.DeliveryHandOffFailedException;
 import com.openframe.delivery.metrics.DeliveryMetrics;
 import com.openframe.delivery.spec.DeliveryAudience;
+import com.openframe.delivery.spec.DeliverySeed;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -26,11 +28,15 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // the routes as they stand: the legacy one carries the script batch alone, the engine every type with a spec
@@ -38,6 +44,10 @@ import static org.mockito.Mockito.when;
 class DeliveryRouterTest {
 
     private static final String MACHINE_ID = "mach-42";
+    private static final String NEW_MACHINE_ID = "mach-new";
+    private static final String OTHER_NEW_MACHINE_ID = "mach-new-2";
+    private static final String OLD_MACHINE_ID = "mach-old";
+    private static final String UNKNOWN_MACHINE_ID = "mach-unknown";
 
     @Mock private ObjectProvider<DeliveryRoute> routes;
     @Mock private AgentVersionService agentVersions;
@@ -177,6 +187,171 @@ class DeliveryRouterTest {
     }
 
     @Test
+    void dispatchAll_seedsOfTwoRoutes_versionsReadOnceAndEachRouteTakesItsSeedsInOneHandOffInOrder() {
+        // setup
+        ScriptScheduleDeliverySeed forNew = scriptBatchFor(NEW_MACHINE_ID);
+        ScriptScheduleDeliverySeed forOld = scriptBatchFor(OLD_MACHINE_ID);
+        ScriptScheduleDeliverySeed forOtherNew = scriptBatchFor(OTHER_NEW_MACHINE_ID);
+        ScriptScheduleDeliverySeed forUnknown = scriptBatchFor(UNKNOWN_MACHINE_ID);
+        Set<String> machineIds = Set.of(NEW_MACHINE_ID, OLD_MACHINE_ID, OTHER_NEW_MACHINE_ID, UNKNOWN_MACHINE_ID);
+        when(agentVersions.findAll(machineIds)).thenReturn(
+                Map.of(NEW_MACHINE_ID, "1.6.0", OLD_MACHINE_ID, "1.5.0", OTHER_NEW_MACHINE_ID, "1.6.0"));
+        when(engine.canReach(DeliveryType.SCRIPT_SCHEDULE, "1.6.0")).thenReturn(true);
+        when(engine.canReach(DeliveryType.SCRIPT_SCHEDULE, "1.5.0")).thenReturn(false);
+        when(engine.canReach(DeliveryType.SCRIPT_SCHEDULE, "")).thenReturn(false);
+        when(legacy.canReach(DeliveryType.SCRIPT_SCHEDULE, "1.5.0")).thenReturn(true);
+        when(legacy.canReach(DeliveryType.SCRIPT_SCHEDULE, "")).thenReturn(true);
+
+        // execution
+        List<DeliverySeed> unreachable = router.dispatchAll(List.of(forNew, forOld, forOtherNew, forUnknown));
+
+        // verifications
+        assertThat(unreachable).isEmpty();
+        verify(agentVersions).findAll(machineIds);
+        verify(agentVersions, never()).find(any());
+        verify(engine).sendAll(List.of(forNew, forOtherNew));
+        verify(legacy).sendAll(List.of(forOld, forUnknown));
+        verify(engine, never()).send(any());
+        verify(legacy, never()).send(any());
+        verify(metrics, never()).recordUnreachable(any(), any());
+    }
+
+    @Test
+    void dispatchAll_seedsNoRouteReaches_returnedAndCountedAndTheOthersSent() {
+        // setup
+        ClientUninstallDeliverySeed forNew = new ClientUninstallDeliverySeed(NEW_MACHINE_ID);
+        ClientUninstallDeliverySeed forOld = new ClientUninstallDeliverySeed(OLD_MACHINE_ID);
+        ClientUninstallDeliverySeed forUnknown = new ClientUninstallDeliverySeed(UNKNOWN_MACHINE_ID);
+        Set<String> machineIds = Set.of(NEW_MACHINE_ID, OLD_MACHINE_ID, UNKNOWN_MACHINE_ID);
+        when(agentVersions.findAll(machineIds)).thenReturn(Map.of(NEW_MACHINE_ID, "1.6.0", OLD_MACHINE_ID, "1.5.0"));
+        when(engine.canReach(DeliveryType.CLIENT_UNINSTALL, "1.6.0")).thenReturn(true);
+        when(engine.canReach(DeliveryType.CLIENT_UNINSTALL, "1.5.0")).thenReturn(false);
+        when(engine.canReach(DeliveryType.CLIENT_UNINSTALL, "")).thenReturn(false);
+
+        // execution
+        List<DeliverySeed> unreachable = router.dispatchAll(List.of(forOld, forNew, forUnknown));
+
+        // verifications
+        assertThat(unreachable).containsExactly(forOld, forUnknown);
+        verify(engine).sendAll(List.of(forNew));
+        verify(legacy, never()).sendAll(anyCollection());
+        verify(metrics, times(2)).recordUnreachable(DeliveryType.CLIENT_UNINSTALL, DeliveryAudience.MACHINE);
+    }
+
+    @Test
+    void dispatchAll_noSeedARouteReaches_allReturnedAndNothingSent() {
+        // setup
+        ClientUninstallDeliverySeed forOld = new ClientUninstallDeliverySeed(OLD_MACHINE_ID);
+        Set<String> machineIds = Set.of(OLD_MACHINE_ID);
+        when(agentVersions.findAll(machineIds)).thenReturn(Map.of(OLD_MACHINE_ID, "1.5.0"));
+        when(engine.canReach(DeliveryType.CLIENT_UNINSTALL, "1.5.0")).thenReturn(false);
+
+        // execution
+        List<DeliverySeed> unreachable = router.dispatchAll(List.of(forOld));
+
+        // verifications
+        assertThat(unreachable).containsExactly(forOld);
+        verify(engine, never()).sendAll(anyCollection());
+        verify(legacy, never()).sendAll(anyCollection());
+        verify(metrics).recordUnreachable(DeliveryType.CLIENT_UNINSTALL, DeliveryAudience.MACHINE);
+    }
+
+    @Test
+    void dispatchAll_aSeedForEveryMachine_refusedBeforeAnythingIsReadOrSent() {
+        // execution + verifications
+        assertThatThrownBy(() -> router.dispatchAll(List.of(uninstall, everyMachine)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("CLIENT_UPDATE");
+        verifyNoInteractions(agentVersions, metrics);
+        verify(engine, never()).sendAll(anyCollection());
+        verify(engine, never()).sendToEveryMachine(any());
+    }
+
+    @Test
+    void dispatchAll_handOffOfOneRouteFails_theOtherRouteStillSendsAndTheFailedAndUnreachableMachinesNamed() {
+        // setup
+        ScriptScheduleDeliverySeed forNew = scriptBatchFor(NEW_MACHINE_ID);
+        ScriptScheduleDeliverySeed forOtherNew = scriptBatchFor(OTHER_NEW_MACHINE_ID);
+        ScriptScheduleDeliverySeed forOld = scriptBatchFor(OLD_MACHINE_ID);
+        ClientUninstallDeliverySeed forUnknown = new ClientUninstallDeliverySeed(UNKNOWN_MACHINE_ID);
+        Set<String> machineIds = Set.of(NEW_MACHINE_ID, OTHER_NEW_MACHINE_ID, OLD_MACHINE_ID, UNKNOWN_MACHINE_ID);
+        IllegalStateException kafkaDown = new IllegalStateException("kafka down");
+        DeliveryHandOffFailedException engineFailed =
+                new DeliveryHandOffFailedException(List.of(OTHER_NEW_MACHINE_ID), kafkaDown);
+        when(agentVersions.findAll(machineIds)).thenReturn(
+                Map.of(NEW_MACHINE_ID, "1.6.0", OTHER_NEW_MACHINE_ID, "1.6.0", OLD_MACHINE_ID, "1.5.0"));
+        when(engine.canReach(DeliveryType.SCRIPT_SCHEDULE, "1.6.0")).thenReturn(true);
+        when(engine.canReach(DeliveryType.SCRIPT_SCHEDULE, "1.5.0")).thenReturn(false);
+        when(engine.canReach(DeliveryType.CLIENT_UNINSTALL, "")).thenReturn(false);
+        when(legacy.canReach(DeliveryType.SCRIPT_SCHEDULE, "1.5.0")).thenReturn(true);
+        doThrow(engineFailed).when(engine).sendAll(anyCollection());
+
+        // execution + verifications
+        assertThatThrownBy(() -> router.dispatchAll(List.of(forNew, forOtherNew, forOld, forUnknown)))
+                .isInstanceOfSatisfying(DeliveryHandOffFailedException.class, handOffFailed ->
+                        assertThat(handOffFailed.getMachineIds())
+                                .containsExactly(OTHER_NEW_MACHINE_ID, UNKNOWN_MACHINE_ID))
+                .hasCause(engineFailed);
+        verify(engine).sendAll(List.of(forNew, forOtherNew));
+        verify(legacy).sendAll(List.of(forOld));
+        verify(metrics).recordUnreachable(DeliveryType.CLIENT_UNINSTALL, DeliveryAudience.MACHINE);
+    }
+
+    @Test
+    void dispatchAll_handOffsOfBothRoutesFail_theMachinesOfBothNamedAndTheFirstFailureIsTheCause() {
+        // setup
+        ScriptScheduleDeliverySeed forNew = scriptBatchFor(NEW_MACHINE_ID);
+        ScriptScheduleDeliverySeed forOld = scriptBatchFor(OLD_MACHINE_ID);
+        Set<String> machineIds = Set.of(NEW_MACHINE_ID, OLD_MACHINE_ID);
+        DeliveryHandOffFailedException engineFailed =
+                new DeliveryHandOffFailedException(List.of(NEW_MACHINE_ID), new IllegalStateException("kafka down"));
+        DeliveryHandOffFailedException legacyFailed =
+                new DeliveryHandOffFailedException(List.of(OLD_MACHINE_ID), new IllegalStateException("nats down"));
+        when(agentVersions.findAll(machineIds)).thenReturn(Map.of(NEW_MACHINE_ID, "1.6.0", OLD_MACHINE_ID, "1.5.0"));
+        when(engine.canReach(DeliveryType.SCRIPT_SCHEDULE, "1.6.0")).thenReturn(true);
+        when(engine.canReach(DeliveryType.SCRIPT_SCHEDULE, "1.5.0")).thenReturn(false);
+        when(legacy.canReach(DeliveryType.SCRIPT_SCHEDULE, "1.5.0")).thenReturn(true);
+        doThrow(engineFailed).when(engine).sendAll(anyCollection());
+        doThrow(legacyFailed).when(legacy).sendAll(anyCollection());
+
+        // execution + verifications
+        assertThatThrownBy(() -> router.dispatchAll(List.of(forNew, forOld)))
+                .isInstanceOfSatisfying(DeliveryHandOffFailedException.class, handOffFailed ->
+                        assertThat(handOffFailed.getMachineIds()).containsExactly(NEW_MACHINE_ID, OLD_MACHINE_ID))
+                .hasCause(engineFailed);
+    }
+
+    @Test
+    void dispatchAll_aRouteFailsAnotherWay_passedOnAsIsAndTheRoutesAfterItNotAsked() {
+        // setup
+        ScriptScheduleDeliverySeed forNew = scriptBatchFor(NEW_MACHINE_ID);
+        ScriptScheduleDeliverySeed forOld = scriptBatchFor(OLD_MACHINE_ID);
+        Set<String> machineIds = Set.of(NEW_MACHINE_ID, OLD_MACHINE_ID);
+        IllegalStateException noSink = new IllegalStateException("no sink");
+        when(agentVersions.findAll(machineIds)).thenReturn(Map.of(NEW_MACHINE_ID, "1.6.0", OLD_MACHINE_ID, "1.5.0"));
+        when(engine.canReach(DeliveryType.SCRIPT_SCHEDULE, "1.6.0")).thenReturn(true);
+        when(engine.canReach(DeliveryType.SCRIPT_SCHEDULE, "1.5.0")).thenReturn(false);
+        when(legacy.canReach(DeliveryType.SCRIPT_SCHEDULE, "1.5.0")).thenReturn(true);
+        doThrow(noSink).when(engine).sendAll(anyCollection());
+
+        // execution + verifications
+        assertThatThrownBy(() -> router.dispatchAll(List.of(forNew, forOld))).isSameAs(noSink);
+        verify(legacy, never()).sendAll(anyCollection());
+    }
+
+    @Test
+    void dispatchAll_noSeed_nothingReadOrSent() {
+        // execution
+        List<DeliverySeed> unreachable = router.dispatchAll(List.of());
+
+        // verifications
+        assertThat(unreachable).isEmpty();
+        verifyNoInteractions(agentVersions, metrics);
+        verify(engine, never()).sendAll(anyCollection());
+        verify(legacy, never()).sendAll(anyCollection());
+    }
+
+    @Test
     void boot_twoRoutesOfOneGenerationOnOneType_refused() {
         // setup
         DeliveryRoute twin = mock(DeliveryRoute.class);
@@ -291,5 +466,10 @@ class DeliveryRouterTest {
 
         // verifications
         assertThat(reaches).isFalse();
+    }
+
+    private static ScriptScheduleDeliverySeed scriptBatchFor(String machineId) {
+        ScriptScheduleExecutionMessage batch = ScriptScheduleExecutionMessage.builder().executionId("exec-1").build();
+        return ScriptScheduleDeliverySeed.skippingOffline(machineId, batch);
     }
 }

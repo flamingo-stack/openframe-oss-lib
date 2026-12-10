@@ -3,6 +3,7 @@ package com.openframe.data.nats.delivery.route;
 import com.openframe.data.document.delivery.DeliveryType;
 import com.openframe.delivery.spec.DeliverySeed;
 
+import java.util.Collection;
 import java.util.Set;
 
 // one way to carry a command of the types it covers to the agent. A machine takes the route of the highest
@@ -23,6 +24,8 @@ public interface DeliveryRoute {
     boolean holdsForOfflineMachine(DeliveryType type);
 
     void send(DeliverySeed seed);
+
+    void sendAll(Collection<? extends DeliverySeed> seeds);
 
     void sendToEveryMachine(DeliverySeed seed);
 }
