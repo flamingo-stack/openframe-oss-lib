@@ -1,17 +1,19 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { type ReactNode, useEffect, useId, useRef } from 'react';
 import { useNotificationPermission } from '../../../hooks/ui';
 import { cn } from '../../../utils/cn';
-import { ClockHistoryIcon, ArrowRightUpIcon } from '../../icons-v2-generated';
+import { ClockHistoryIcon, ArrowRightUpIcon, Settings01Icon } from '../../icons-v2-generated';
 import { BellOffIcon } from '../../icons-v2-generated/interface/bell-off-icon';
 import { LoadingRegion } from '../../loading/loading-region';
 import { UnifiedSkeleton } from '../../loading/unified-skeleton';
 import { useAppLayoutDrawerContainer } from '../../navigation/app-layout-context';
 import { AppLayoutDrawer, AppLayoutDrawerContent } from '../../navigation/app-layout-drawer';
+import { Popover, PopoverContent, PopoverTrigger } from '../../popover';
 import { Button, SplitButton } from '../../ui/button';
 import { Drawer, DrawerContent, DrawerTitle } from '../../ui/drawer';
 import { Switch } from '../../ui/switch';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../ui/tooltip';
 import { NotificationTile } from './notification-tile';
 import { useOptionalNotifications } from './notifications-context';
 import type { Notification, RenderNotificationTile } from './types';
@@ -76,18 +78,25 @@ export function NotificationDrawer({
           hideClose={!showClose}
           className="truncate"
           actions={
-            <Button
-              variant="link"
-              size="compact"
-              noPaddingX
-              type="button"
-              data-tone="neutral"
-              disabled={unreadCount === 0}
-              onClick={markAllRead}
-              className="self-center"
-            >
-              Mark All Complete
-            </Button>
+            <div className="flex shrink-0 items-center gap-[var(--spacing-system-xs)] self-center">
+              <Button
+                variant="link"
+                size="compact"
+                noPaddingX
+                type="button"
+                data-tone="neutral"
+                disabled={unreadCount === 0}
+                onClick={markAllRead}
+              >
+                Mark All Complete
+              </Button>
+              <NotificationSettingsPopover>
+                <ShowNotificationsToggleRow checked={showPopups} onChange={setShowPopups} />
+                {desktopPopupsConfigured && (
+                  <DesktopNotificationsToggleRow checked={showDesktopPopups} onChange={setShowDesktopPopups} />
+                )}
+              </NotificationSettingsPopover>
+            </div>
           }
         >
           New Notifications
@@ -107,12 +116,6 @@ export function NotificationDrawer({
       />
 
       <div className="flex flex-col gap-[var(--spacing-system-xs)] px-[var(--spacing-system-m)] pb-[var(--spacing-system-m)]">
-        <div className="overflow-hidden rounded-md border border-ods-border bg-ods-card">
-          <ShowNotificationsToggleRow checked={showPopups} onChange={setShowPopups} />
-          {desktopPopupsConfigured && (
-            <DesktopNotificationsToggleRow checked={showDesktopPopups} onChange={setShowDesktopPopups} />
-          )}
-        </div>
         <NotificationsHistoryButton
           onClick={
             onHistoryClick
@@ -260,18 +263,59 @@ function EmptyState() {
   );
 }
 
+/**
+ * The pop-up settings, behind the header's settings button. They are set once and rarely touched again, so they do
+ * not take the list's height on every open; a popover over the drawer, not a block in its flow, so opening them moves
+ * nothing. Closed on every open of the drawer: its content unmounts on close.
+ */
+function NotificationSettingsPopover({ children }: { children: ReactNode }) {
+  return (
+    <TooltipProvider delayDuration={300}>
+      <Tooltip>
+        <Popover>
+          <PopoverTrigger asChild>
+            <TooltipTrigger asChild>
+              <Button variant="bare" size="icon-sm" type="button" aria-label="Notification settings">
+                <Settings01Icon />
+              </Button>
+            </TooltipTrigger>
+          </PopoverTrigger>
+          <PopoverContent
+            aria-label="Notification settings"
+            align="end"
+            className="w-80 max-w-[var(--radix-popover-content-available-width)] overflow-hidden rounded-md border-ods-border bg-ods-card p-0 text-ods-text-primary"
+          >
+            {children}
+          </PopoverContent>
+        </Popover>
+        <TooltipContent side="bottom">Notification settings</TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
+}
+
 interface ToggleRowProps {
   checked: boolean;
   onChange: (value: boolean) => void;
 }
 
 function ShowNotificationsToggleRow({ checked, onChange }: ToggleRowProps) {
+  const id = useId();
   return (
     <div className="flex items-center gap-[var(--spacing-system-s)] border-b border-ods-border p-[var(--spacing-system-sf)] last:border-b-0">
-      <Switch checked={checked} onCheckedChange={onChange} aria-label="Show pop-up notifications" />
+      <Switch
+        checked={checked}
+        onCheckedChange={onChange}
+        aria-labelledby={`${id}-title`}
+        aria-describedby={`${id}-hint`}
+      />
       <div className="min-w-0 flex-1">
-        <p className="text-ods-text-primary text-h4">Show Notifications</p>
-        <p className="text-ods-text-secondary text-h6">Show pop-up messages for new alerts</p>
+        <p id={`${id}-title`} className="text-ods-text-primary text-h4">
+          Show Notifications
+        </p>
+        <p id={`${id}-hint`} className="text-ods-text-secondary text-h6">
+          Show pop-up messages for new alerts
+        </p>
       </div>
     </div>
   );
@@ -280,6 +324,7 @@ function ShowNotificationsToggleRow({ checked, onChange }: ToggleRowProps) {
 /** Switching on prompts for browser permission and commits only when granted; denied renders disabled (can't re-prompt programmatically); unsupported (SSR, iOS Safari) hides the row. */
 function DesktopNotificationsToggleRow({ checked, onChange }: ToggleRowProps) {
   const { supported, permission, request } = useNotificationPermission();
+  const id = useId();
   if (!supported) return null;
 
   const blocked = permission === 'denied';
@@ -298,13 +343,14 @@ function DesktopNotificationsToggleRow({ checked, onChange }: ToggleRowProps) {
         checked={checked && permission === 'granted'}
         disabled={blocked}
         onCheckedChange={handleChange}
-        aria-label="Show desktop notifications"
+        aria-labelledby={`${id}-title`}
+        aria-describedby={`${id}-hint`}
       />
       <div className="min-w-0 flex-1">
-        <p className={cn('text-h4', blocked ? 'text-ods-text-secondary' : 'text-ods-text-primary')}>
+        <p id={`${id}-title`} className={cn('text-h4', blocked ? 'text-ods-text-secondary' : 'text-ods-text-primary')}>
           Desktop Notifications
         </p>
-        <p className="text-ods-text-secondary text-h6">
+        <p id={`${id}-hint`} className="text-ods-text-secondary text-h6">
           {blocked ? 'Enable notifications in your browser settings' : 'Notify when this tab is in the background'}
         </p>
       </div>
