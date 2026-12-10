@@ -47,24 +47,12 @@ class FleetMdmClientLockTest {
     }
 
     @Test
-    void lockHost_withoutMessage_postsAnEmptyObject() throws Exception {
-        // setup
-        stubStatus(200);
-
-        // execution
-        client().lockHost(42L, null);
-
-        // verifications
-        assertThat(bodyOf(sentRequest())).isEqualTo("{}");
-    }
-
-    @Test
     void lockHost_foreignOrMissingHost_throwsNotFound() throws Exception {
         // setup
         stubResponse(404, "{\"message\":\"Resource Not Found\"}");
 
         // execution / verifications
-        assertThatThrownBy(() -> client().lockHost(42L, null)).isInstanceOf(FleetMdmNotFoundException.class);
+        assertThatThrownBy(() -> client().lockHost(42L, "Call +1 555 0142")).isInstanceOf(FleetMdmNotFoundException.class);
     }
 
     @Test
@@ -75,7 +63,7 @@ class FleetMdmClientLockTest {
         stubResponse(422, "{\"message\":\"Validation Failed\",\"errors\":[{\"name\":\"host_id\",\"reason\":\"" + reason + "\"}]}");
 
         // execution / verifications
-        assertThatThrownBy(() -> client().lockHost(42L, null))
+        assertThatThrownBy(() -> client().lockHost(42L, "Call +1 555 0142"))
                 .isInstanceOfSatisfying(FleetMdmApiException.class, e -> {
                     assertThat(e.getStatusCode()).isEqualTo(422);
                     assertThat(e.getReason()).isEqualTo(reason);

@@ -5,7 +5,6 @@ import com.openframe.api.service.rmm.fleet.FleetHostIdResolver;
 import com.openframe.api.service.rmm.fleet.FleetMdmClientProvider;
 import com.openframe.audit.Audited;
 import com.openframe.core.exception.BadRequestException;
-import com.openframe.core.exception.ConflictException;
 import com.openframe.data.document.device.DeviceLock;
 import com.openframe.data.document.device.DeviceLockState;
 import com.openframe.data.document.device.Machine;
@@ -26,19 +25,15 @@ import java.util.UUID;
 import static com.openframe.api.service.device.FleetDeviceActions.isManagedWindows;
 import static com.openframe.api.service.device.FleetDeviceActions.isRefusal;
 import static com.openframe.data.document.audit.AuditAction.DEVICE_LOCK;
-import static org.apache.commons.lang3.StringUtils.isBlank;
 
-/**
- * Locks a managed Windows PC through Fleet. The lock state lives on {@code Machine.lock}: this service starts it as
- * {@code LOCK_PENDING} and takes it back when Fleet refuses; Fleet's results finish it through {@code DeviceLockRecorder}.
- */
 @Slf4j
 @Service
 @Validated
 @RequiredArgsConstructor
 public class DeviceLockService {
 
-    static final int MAX_MESSAGE_LENGTH = 240;
+    static final String DEFAULT_LOCK_SCREEN_MESSAGE =
+            "This device was locked by your IT provider. Contact them for the BitLocker recovery key to unlock it.";
 
     private static final Duration FLEET_ANSWER_WINDOW = Duration.ofMinutes(1);
 
@@ -48,38 +43,22 @@ public class DeviceLockService {
     private final DeviceLockRecorder deviceLockRecorder;
 
     @Audited(action = DEVICE_LOCK, targetId = "#machineId", storeIfUnchanged = true)
-    public Machine lockWindowsDevice(@NotBlank String machineId, String message, @NotBlank String requestedBy) {
+    public Machine lockWindowsDevice(@NotBlank String machineId, @NotBlank String requestedBy) {
         Machine machine = deviceService.findByMachineId(machineId)
                 .orElseThrow(() -> new DeviceNotFoundException("Device not found: " + machineId));
         if (!isManagedWindows(machine)) {
             throw new BadRequestException("Only a managed Windows device can be locked");
         }
-        String recoveryScreenMessage = recoveryScreenMessage(message);
         long hostId = fleetHostIdResolver.resolve(machineId);
         FleetMdmClient fleet = fleetMdmClientProvider.client();
 
-        DeviceLock lock = pendingLock(recoveryScreenMessage, requestedBy);
+        DeviceLock lock = pendingLock(DEFAULT_LOCK_SCREEN_MESSAGE, requestedBy);
         MachineWriteResult started = startLock(machineId, lock);
         Machine locking = started.after();
         DeviceLock previousLock = started.before().getLock();
         requestLock(fleet, hostId, locking, previousLock);
         log.info("Lock requested for machineId={}, Fleet host {}", machineId, hostId);
         return locking;
-    }
-
-    private static String recoveryScreenMessage(String message) {
-        if (isBlank(message)) {
-            return null;
-        }
-        String text = message.replace("\r\n", "\n").strip();
-        int textEnd = text.length();
-        if (text.codePointCount(0, textEnd) > MAX_MESSAGE_LENGTH) {
-            throw new BadRequestException("The message can have up to " + MAX_MESSAGE_LENGTH + " characters");
-        }
-        if (text.chars().anyMatch(c -> c != '\n' && Character.isISOControl(c))) {
-            throw new BadRequestException("The message can't have control characters other than line breaks");
-        }
-        return text;
     }
 
     private static DeviceLock pendingLock(String message, String requestedBy) {
@@ -94,8 +73,7 @@ public class DeviceLockService {
 
     private MachineWriteResult startLock(String machineId, DeviceLock lock) {
         Instant stillInFlightSince = lock.getRequestedAt().minus(FLEET_ANSWER_WINDOW);
-        return deviceLockRecorder.recordRequested(machineId, lock, stillInFlightSince)
-                .orElseThrow(() -> new ConflictException("The device has changed or its lock was requested less than a minute ago"));
+        return deviceLockRecorder.recordRequested(machineId, lock, stillInFlightSince);
     }
 
     private void requestLock(FleetMdmClient fleet, long hostId, Machine locking, DeviceLock previousLock) {

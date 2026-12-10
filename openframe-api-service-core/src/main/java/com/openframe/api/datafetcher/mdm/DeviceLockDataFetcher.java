@@ -26,7 +26,6 @@ public class DeviceLockDataFetcher {
                                      @AuthenticationPrincipal AuthPrincipal principal) {
         String requestedBy = requireHumanUserId(principal);
         String machineId = input.getMachineId();
-        String message = input.getMessage();
-        return deviceLockService.lockWindowsDevice(machineId, message, requestedBy);
+        return deviceLockService.lockWindowsDevice(machineId, requestedBy);
     }
 }

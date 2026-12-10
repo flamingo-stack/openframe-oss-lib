@@ -198,7 +198,7 @@ class DeviceWipeServiceTest {
         // setup
         givenDeviceOnHost(windowsMachine(DeviceStatus.MANAGED));
         when(fleetMdmClientProvider.client()).thenReturn(fleet);
-        when(deviceWipeRecorder.recordRequested(eq(MACHINE_ID), any(DeviceWipe.class), any(Instant.class))).thenReturn(Optional.empty());
+        when(deviceWipeRecorder.recordRequested(eq(MACHINE_ID), any(DeviceWipe.class), any(Instant.class))).thenThrow(new ConflictException("in flight"));
 
         // execution / verifications
         assertThatThrownBy(() -> service.wipeWindowsDevice(MACHINE_ID, HOSTNAME, USER_ID))
@@ -298,7 +298,7 @@ class DeviceWipeServiceTest {
     private void givenFleet() {
         when(fleetMdmClientProvider.client()).thenReturn(fleet);
         when(deviceWipeRecorder.recordRequested(eq(MACHINE_ID), any(DeviceWipe.class), any(Instant.class)))
-                .thenAnswer(invocation -> Optional.of(started(invocation.getArgument(1))));
+                .thenAnswer(invocation -> started(invocation.getArgument(1)));
     }
 
     private MachineWriteResult started(DeviceWipe wipe) {

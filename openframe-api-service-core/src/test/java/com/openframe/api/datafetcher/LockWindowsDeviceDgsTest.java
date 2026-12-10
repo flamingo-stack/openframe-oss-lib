@@ -41,8 +41,8 @@ class LockWindowsDeviceDgsTest {
     private static final String USER_ID = "user-1";
 
     private static final String LOCK = """
-            mutation($machineId: String!, $message: String) {
-                lockWindowsDevice(input: { machineId: $machineId, message: $message }) { machineId }
+            mutation($machineId: String!) {
+                lockWindowsDevice(input: { machineId: $machineId }) { machineId }
             }""";
 
     @Autowired
@@ -57,17 +57,16 @@ class LockWindowsDeviceDgsTest {
     }
 
     @Test
-    void lockWindowsDevice_technician_passesTheMessageWithItsLineBreakAndReturnsTheDevice() {
+    void lockWindowsDevice_technician_locksAndReturnsTheDevice() {
         // setup
         signIn("ADMIN");
         Machine machine = new Machine();
         machine.setMachineId(MACHINE_ID);
-        String message = "Northwind Logistics\nCall +1 555 0142";
-        when(deviceLockService.lockWindowsDevice(MACHINE_ID, message, USER_ID)).thenReturn(machine);
+        when(deviceLockService.lockWindowsDevice(MACHINE_ID, USER_ID)).thenReturn(machine);
 
         // execution
         String locked = queryExecutor.executeAndExtractJsonPath(LOCK, "data.lockWindowsDevice.machineId",
-                Map.of("machineId", MACHINE_ID, "message", message));
+                Map.of("machineId", MACHINE_ID));
 
         // verifications
         assertThat(locked).isEqualTo(MACHINE_ID);

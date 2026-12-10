@@ -13,5 +13,4 @@ import lombok.NoArgsConstructor;
 public class LockWindowsDeviceInput {
     @NotBlank
     private String machineId;
-    private String message;
 }

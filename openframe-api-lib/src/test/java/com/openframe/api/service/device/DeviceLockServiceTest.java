@@ -19,7 +19,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.InOrder;
@@ -53,7 +52,7 @@ class DeviceLockServiceTest {
     private static final String MACHINE_ID = "machine-1";
     private static final long HOST_ID = 42L;
     private static final String USER_ID = "user-1";
-    private static final String MESSAGE = "This laptop belongs to Northwind Logistics. Call +1 555 0142.";
+    private static final String MESSAGE = DeviceLockService.DEFAULT_LOCK_SCREEN_MESSAGE;
 
     @Mock private DeviceService deviceService;
     @Mock private FleetHostIdResolver fleetHostIdResolver;
@@ -76,7 +75,7 @@ class DeviceLockServiceTest {
         givenFleet();
 
         // execution
-        Machine result = service.lockWindowsDevice(MACHINE_ID, MESSAGE, USER_ID);
+        Machine result = service.lockWindowsDevice(MACHINE_ID, USER_ID);
 
         // verifications
         InOrder order = inOrder(deviceLockRecorder, fleet);
@@ -95,134 +94,12 @@ class DeviceLockServiceTest {
     }
 
     @Test
-    void lockWindowsDevice_messageWithSurroundingSpaces_sendsItStripped() {
-        // setup
-        givenDeviceOnHost(windowsMachine(DeviceStatus.MANAGED));
-        givenFleet();
-
-        // execution
-        service.lockWindowsDevice(MACHINE_ID, "  " + MESSAGE + " ", USER_ID);
-
-        // verifications
-        verify(fleet).lockHost(HOST_ID, MESSAGE);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"", "   "})
-    void lockWindowsDevice_blankMessage_locksWithoutOne(String message) {
-        // setup
-        givenDeviceOnHost(windowsMachine(DeviceStatus.MANAGED));
-        givenFleet();
-
-        // execution
-        Machine result = service.lockWindowsDevice(MACHINE_ID, message, USER_ID);
-
-        // verifications
-        verify(fleet).lockHost(eq(HOST_ID), isNull());
-        assertThat(result.getLock().getMessage()).isNull();
-    }
-
-    @Test
-    void lockWindowsDevice_messageOfTheLongestLength_accepted() {
-        // setup
-        String longest = "x".repeat(DeviceLockService.MAX_MESSAGE_LENGTH);
-        givenDeviceOnHost(windowsMachine(DeviceStatus.MANAGED));
-        givenFleet();
-
-        // execution
-        service.lockWindowsDevice(MACHINE_ID, longest, USER_ID);
-
-        // verifications
-        verify(fleet).lockHost(HOST_ID, longest);
-    }
-
-    @Test
-    void lockWindowsDevice_messageTooLong_refusedWithoutWritingOrCallingFleet() {
-        // setup
-        when(deviceService.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(windowsMachine(DeviceStatus.MANAGED)));
-        String tooLong = "x".repeat(DeviceLockService.MAX_MESSAGE_LENGTH + 1);
-
-        // execution / verifications
-        assertThatThrownBy(() -> service.lockWindowsDevice(MACHINE_ID, tooLong, USER_ID))
-                .isInstanceOf(BadRequestException.class);
-        verifyNoInteractions(deviceLockRecorder, fleetMdmClientProvider);
-    }
-
-    @Test
-    void lockWindowsDevice_messageOnTwoLines_keepsTheLineBreak() {
-        // setup
-        String twoLines = "This laptop belongs to Northwind Logistics.\nIf you found it, please call +1 555 0142.";
-        givenDeviceOnHost(windowsMachine(DeviceStatus.MANAGED));
-        givenFleet();
-
-        // execution
-        Machine result = service.lockWindowsDevice(MACHINE_ID, twoLines, USER_ID);
-
-        // verifications
-        verify(fleet).lockHost(HOST_ID, twoLines);
-        assertThat(result.getLock().getMessage()).isEqualTo(twoLines);
-    }
-
-    @Test
-    void lockWindowsDevice_windowsLineBreak_sentAsOne() {
-        // setup
-        givenDeviceOnHost(windowsMachine(DeviceStatus.MANAGED));
-        givenFleet();
-
-        // execution
-        service.lockWindowsDevice(MACHINE_ID, "Northwind Logistics\r\nCall +1 555 0142\r\n", USER_ID);
-
-        // verifications
-        verify(fleet).lockHost(HOST_ID, "Northwind Logistics\nCall +1 555 0142");
-    }
-
-    @Test
-    void lockWindowsDevice_longestMessageWithLineBreaks_eachCountedAsOne() {
-        // setup
-        String longest = "x\r\n".repeat(DeviceLockService.MAX_MESSAGE_LENGTH / 2 - 1) + "xy";
-        givenDeviceOnHost(windowsMachine(DeviceStatus.MANAGED));
-        givenFleet();
-
-        // execution
-        service.lockWindowsDevice(MACHINE_ID, longest, USER_ID);
-
-        // verifications
-        verify(fleet).lockHost(HOST_ID, longest.replace("\r\n", "\n"));
-    }
-
-    @Test
-    void lockWindowsDevice_messageWithCharactersOutsideTheBasicPlane_countedAsCharacters() {
-        // setup
-        String emoji = "\uD83D\uDD12".repeat(DeviceLockService.MAX_MESSAGE_LENGTH);
-        givenDeviceOnHost(windowsMachine(DeviceStatus.MANAGED));
-        givenFleet();
-
-        // execution
-        service.lockWindowsDevice(MACHINE_ID, emoji, USER_ID);
-
-        // verifications
-        verify(fleet).lockHost(HOST_ID, emoji);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"Call us\tnow", "bell\u0007", "Call us\rnow"})
-    void lockWindowsDevice_messageWithControlCharacters_refusedWithoutWritingOrCallingFleet(String message) {
-        // setup
-        when(deviceService.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(windowsMachine(DeviceStatus.MANAGED)));
-
-        // execution / verifications
-        assertThatThrownBy(() -> service.lockWindowsDevice(MACHINE_ID, message, USER_ID))
-                .isInstanceOf(BadRequestException.class);
-        verifyNoInteractions(deviceLockRecorder, fleetMdmClientProvider);
-    }
-
-    @Test
     void lockWindowsDevice_unknownDevice_throwsNotFound() {
         // setup
         when(deviceService.findByMachineId(MACHINE_ID)).thenReturn(Optional.empty());
 
         // execution / verifications
-        assertThatThrownBy(() -> service.lockWindowsDevice(MACHINE_ID, MESSAGE, USER_ID))
+        assertThatThrownBy(() -> service.lockWindowsDevice(MACHINE_ID, USER_ID))
                 .isInstanceOf(DeviceNotFoundException.class);
         verifyNoInteractions(deviceLockRecorder, fleetMdmClientProvider);
     }
@@ -235,7 +112,7 @@ class DeviceLockServiceTest {
         when(deviceService.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(mac));
 
         // execution / verifications
-        assertThatThrownBy(() -> service.lockWindowsDevice(MACHINE_ID, MESSAGE, USER_ID))
+        assertThatThrownBy(() -> service.lockWindowsDevice(MACHINE_ID, USER_ID))
                 .isInstanceOf(BadRequestException.class);
         verifyNoInteractions(deviceLockRecorder, fleetMdmClientProvider);
     }
@@ -247,7 +124,7 @@ class DeviceLockServiceTest {
         when(deviceService.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(windowsMachine(status)));
 
         // execution / verifications
-        assertThatThrownBy(() -> service.lockWindowsDevice(MACHINE_ID, MESSAGE, USER_ID))
+        assertThatThrownBy(() -> service.lockWindowsDevice(MACHINE_ID, USER_ID))
                 .isInstanceOf(BadRequestException.class);
         verifyNoInteractions(deviceLockRecorder, fleetMdmClientProvider);
     }
@@ -259,7 +136,7 @@ class DeviceLockServiceTest {
         when(fleetHostIdResolver.resolve(MACHINE_ID)).thenThrow(new BadRequestException("The device is not connected to Fleet"));
 
         // execution / verifications
-        assertThatThrownBy(() -> service.lockWindowsDevice(MACHINE_ID, MESSAGE, USER_ID))
+        assertThatThrownBy(() -> service.lockWindowsDevice(MACHINE_ID, USER_ID))
                 .isInstanceOf(BadRequestException.class);
         verifyNoInteractions(deviceLockRecorder, fleetMdmClientProvider);
     }
@@ -271,7 +148,7 @@ class DeviceLockServiceTest {
         when(fleetMdmClientProvider.client()).thenThrow(new IllegalStateException("Fleet MDM tool not configured"));
 
         // execution / verifications
-        assertThatThrownBy(() -> service.lockWindowsDevice(MACHINE_ID, MESSAGE, USER_ID))
+        assertThatThrownBy(() -> service.lockWindowsDevice(MACHINE_ID, USER_ID))
                 .isInstanceOf(IllegalStateException.class);
         verifyNoInteractions(deviceLockRecorder);
     }
@@ -282,10 +159,10 @@ class DeviceLockServiceTest {
         givenDeviceOnHost(windowsMachine(DeviceStatus.MANAGED));
         when(fleetMdmClientProvider.client()).thenReturn(fleet);
         when(deviceLockRecorder.recordRequested(eq(MACHINE_ID), any(DeviceLock.class), any(Instant.class)))
-                .thenReturn(Optional.empty());
+                .thenThrow(new ConflictException("in flight"));
 
         // execution / verifications
-        assertThatThrownBy(() -> service.lockWindowsDevice(MACHINE_ID, MESSAGE, USER_ID))
+        assertThatThrownBy(() -> service.lockWindowsDevice(MACHINE_ID, USER_ID))
                 .isInstanceOf(ConflictException.class);
         verifyNoInteractions(fleet);
     }
@@ -302,7 +179,7 @@ class DeviceLockServiceTest {
         doThrow(refusal).when(fleet).lockHost(HOST_ID, MESSAGE);
 
         // execution / verifications
-        assertThatThrownBy(() -> service.lockWindowsDevice(MACHINE_ID, MESSAGE, USER_ID)).isSameAs(refusal);
+        assertThatThrownBy(() -> service.lockWindowsDevice(MACHINE_ID, USER_ID)).isSameAs(refusal);
         verify(deviceLockRecorder).recordRequested(eq(MACHINE_ID), written.capture(), any(Instant.class));
         verify(deviceLockRecorder).takeBack(MACHINE_ID, written.getValue().getRequestId(), previous);
     }
@@ -318,7 +195,7 @@ class DeviceLockServiceTest {
         doThrow(mongoDown).when(deviceLockRecorder).takeBack(eq(MACHINE_ID), anyString(), isNull());
 
         // execution / verifications
-        assertThatThrownBy(() -> service.lockWindowsDevice(MACHINE_ID, MESSAGE, USER_ID))
+        assertThatThrownBy(() -> service.lockWindowsDevice(MACHINE_ID, USER_ID))
                 .isSameAs(refusal)
                 .hasSuppressedException(mongoDown);
     }
@@ -332,7 +209,7 @@ class DeviceLockServiceTest {
         doThrow(timeout).when(fleet).lockHost(HOST_ID, MESSAGE);
 
         // execution / verifications
-        assertThatThrownBy(() -> service.lockWindowsDevice(MACHINE_ID, MESSAGE, USER_ID)).isSameAs(timeout);
+        assertThatThrownBy(() -> service.lockWindowsDevice(MACHINE_ID, USER_ID)).isSameAs(timeout);
         verify(deviceLockRecorder, never()).takeBack(anyString(), anyString(), any());
     }
 
@@ -345,7 +222,7 @@ class DeviceLockServiceTest {
         doThrow(serverError).when(fleet).lockHost(HOST_ID, MESSAGE);
 
         // execution / verifications
-        assertThatThrownBy(() -> service.lockWindowsDevice(MACHINE_ID, MESSAGE, USER_ID)).isSameAs(serverError);
+        assertThatThrownBy(() -> service.lockWindowsDevice(MACHINE_ID, USER_ID)).isSameAs(serverError);
         verify(deviceLockRecorder, never()).takeBack(anyString(), anyString(), any());
     }
 
@@ -358,7 +235,7 @@ class DeviceLockServiceTest {
     private void givenFleet() {
         when(fleetMdmClientProvider.client()).thenReturn(fleet);
         when(deviceLockRecorder.recordRequested(eq(MACHINE_ID), any(DeviceLock.class), any(Instant.class)))
-                .thenAnswer(invocation -> Optional.of(started(invocation.getArgument(1))));
+                .thenAnswer(invocation -> started(invocation.getArgument(1)));
     }
 
     private MachineWriteResult started(DeviceLock lock) {

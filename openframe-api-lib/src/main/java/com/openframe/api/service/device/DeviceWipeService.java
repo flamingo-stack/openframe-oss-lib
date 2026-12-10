@@ -5,7 +5,6 @@ import com.openframe.api.service.rmm.fleet.FleetHostIdResolver;
 import com.openframe.api.service.rmm.fleet.FleetMdmClientProvider;
 import com.openframe.audit.Audited;
 import com.openframe.core.exception.BadRequestException;
-import com.openframe.core.exception.ConflictException;
 import com.openframe.data.document.device.DeviceWipe;
 import com.openframe.data.document.device.DeviceWipeState;
 import com.openframe.data.document.device.Machine;
@@ -81,8 +80,7 @@ public class DeviceWipeService {
     // Written before Fleet is asked: an online device can answer before the call returns
     private MachineWriteResult startWipe(String machineId, DeviceWipe wipe) {
         Instant stillInFlightSince = wipe.getRequestedAt().minus(FLEET_ANSWER_WINDOW);
-        return deviceWipeRecorder.recordRequested(machineId, wipe, stillInFlightSince)
-                .orElseThrow(() -> new ConflictException("The device has changed or its wipe was requested less than a minute ago"));
+        return deviceWipeRecorder.recordRequested(machineId, wipe, stillInFlightSince);
     }
 
     private void requestWipe(FleetMdmClient fleet, long hostId, Machine wiping, DeviceWipe previousWipe) {

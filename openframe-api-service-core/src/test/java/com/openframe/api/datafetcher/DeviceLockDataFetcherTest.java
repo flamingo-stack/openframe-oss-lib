@@ -22,7 +22,6 @@ import static org.mockito.Mockito.when;
 class DeviceLockDataFetcherTest {
 
     private static final String MACHINE_ID = "machine-1";
-    private static final String MESSAGE = "Call +1 555 0142";
     private static final String USER_ID = "user-1";
 
     @Mock private DeviceLockService deviceLockService;
@@ -31,14 +30,14 @@ class DeviceLockDataFetcherTest {
     private DeviceLockDataFetcher dataFetcher;
 
     @Test
-    void lockWindowsDevice_passesMachineMessageAndUserAndReturnsTheDevice() {
+    void lockWindowsDevice_passesMachineAndUserAndReturnsTheDevice() {
         // setup
         Machine machine = new Machine();
         AuthPrincipal technician = AuthPrincipal.builder().id(USER_ID).actorType(ActorType.ADMIN).build();
-        when(deviceLockService.lockWindowsDevice(MACHINE_ID, MESSAGE, USER_ID)).thenReturn(machine);
+        when(deviceLockService.lockWindowsDevice(MACHINE_ID, USER_ID)).thenReturn(machine);
 
         // execution
-        Machine result = dataFetcher.lockWindowsDevice(new LockWindowsDeviceInput(MACHINE_ID, MESSAGE), technician);
+        Machine result = dataFetcher.lockWindowsDevice(new LockWindowsDeviceInput(MACHINE_ID), technician);
 
         // verifications
         assertThat(result).isSameAs(machine);
@@ -50,7 +49,7 @@ class DeviceLockDataFetcherTest {
         AuthPrincipal agent = AuthPrincipal.builder().id("machine-2").actorType(ActorType.AGENT).build();
 
         // execution / verifications
-        assertThatThrownBy(() -> dataFetcher.lockWindowsDevice(new LockWindowsDeviceInput(MACHINE_ID, MESSAGE), agent))
+        assertThatThrownBy(() -> dataFetcher.lockWindowsDevice(new LockWindowsDeviceInput(MACHINE_ID), agent))
                 .isInstanceOf(UnauthorizedException.class);
         verifyNoInteractions(deviceLockService);
     }
@@ -58,7 +57,7 @@ class DeviceLockDataFetcherTest {
     @Test
     void lockWindowsDevice_noPrincipal_rejected() {
         // execution / verifications
-        assertThatThrownBy(() -> dataFetcher.lockWindowsDevice(new LockWindowsDeviceInput(MACHINE_ID, null), null))
+        assertThatThrownBy(() -> dataFetcher.lockWindowsDevice(new LockWindowsDeviceInput(MACHINE_ID), null))
                 .isInstanceOf(UnauthorizedException.class);
         verifyNoInteractions(deviceLockService);
     }

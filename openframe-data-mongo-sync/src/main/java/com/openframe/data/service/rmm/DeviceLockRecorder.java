@@ -1,8 +1,8 @@
 package com.openframe.data.service.rmm;
 
+import com.openframe.core.exception.ConflictException;
 import com.openframe.data.document.device.DeviceLock;
 import com.openframe.data.document.device.DeviceLockState;
-import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.service.machine.MachineUpdate;
 import com.openframe.data.service.machine.MachineWriteResult;
 import com.openframe.data.service.machine.MachineWriter;
@@ -11,44 +11,38 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.stereotype.Service;
 
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
 
 import static com.openframe.data.service.machine.MachineFields.LOCK;
 import static com.openframe.data.service.machine.MachineFields.LOCK_LOCKED_AT;
 import static com.openframe.data.service.machine.MachineFields.LOCK_REQUESTED_AT;
 import static com.openframe.data.service.machine.MachineFields.LOCK_REQUEST_ID;
 import static com.openframe.data.service.machine.MachineFields.LOCK_STATE;
-import static com.openframe.data.service.machine.MachineFields.STATUS;
 import static com.openframe.data.service.machine.MachineUpdate.machineUpdate;
+import static com.openframe.data.service.rmm.MdmRequestCriteria.CLOCK_DRIFT;
+import static com.openframe.data.service.rmm.MdmRequestCriteria.ofTenant;
+import static com.openframe.data.service.rmm.MdmRequestCriteria.requestable;
+import static com.openframe.data.service.rmm.MdmRequestCriteria.stillThisRequest;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class DeviceLockRecorder {
 
-    private static final Duration CLOCK_DRIFT = Duration.ofSeconds(5);
-    private static final String TENANT_ID_FIELD = "tenantId";
-
     private final MachineWriter machineWriter;
 
-    public Optional<MachineWriteResult> recordRequested(String machineId, DeviceLock lock, Instant stillInFlightSince) {
-        Criteria connected = Criteria.where(STATUS.path()).in(DeviceStatus.CONNECTED);
-        Criteria notPending = Criteria.where(LOCK_STATE.path()).ne(DeviceLockState.LOCK_PENDING);
-        Criteria noLongerInFlight = Criteria.where(LOCK_REQUESTED_AT.path()).lt(stillInFlightSince);
-        Criteria noRequestInFlight = new Criteria().orOperator(notPending, noLongerInFlight);
-        Criteria lockable = new Criteria().andOperator(connected, noRequestInFlight);
+    public MachineWriteResult recordRequested(String machineId, DeviceLock lock, Instant stillInFlightSince) {
+        Criteria lockable = requestable(LOCK_STATE, DeviceLockState.LOCK_PENDING, LOCK_REQUESTED_AT, stillInFlightSince);
         MachineUpdate update = machineUpdate().set(LOCK, lock);
-        return machineWriter.update(machineId, lockable, update);
+        return machineWriter.update(machineId, lockable, update)
+                .orElseThrow(() -> new ConflictException("The device has changed or its lock was requested less than a minute ago"));
     }
 
     public void takeBack(String machineId, String requestId, DeviceLock previousLock) {
-        Criteria stillThisRequest = Criteria.where(LOCK_REQUEST_ID.path()).is(requestId)
-                .and(LOCK_STATE.path()).is(DeviceLockState.LOCK_PENDING);
+        Criteria pending = stillThisRequest(LOCK_REQUEST_ID, requestId, LOCK_STATE, DeviceLockState.LOCK_PENDING);
         MachineUpdate update = machineUpdate().set(LOCK, previousLock);
-        machineWriter.update(machineId, stillThisRequest, update);
+        machineWriter.update(machineId, pending, update);
     }
 
     public boolean recordLocked(String tenantId, String machineId, Instant lockedAt) {
@@ -90,10 +84,5 @@ public class DeviceLockRecorder {
                 .and(LOCK_STATE.path()).in(List.of(states));
         MachineUpdate update = machineUpdate().set(LOCK, null);
         return machineWriter.update(machineId, ofTenant(tenantId, lock), update).isPresent();
-    }
-
-    private static Criteria ofTenant(String tenantId, Criteria lock) {
-        Criteria tenant = Criteria.where(TENANT_ID_FIELD).is(tenantId);
-        return new Criteria().andOperator(tenant, lock);
     }
 }

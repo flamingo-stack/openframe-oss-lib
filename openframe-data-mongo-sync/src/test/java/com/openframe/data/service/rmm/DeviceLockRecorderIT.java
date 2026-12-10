@@ -1,5 +1,6 @@
 package com.openframe.data.service.rmm;
 
+import com.openframe.core.exception.ConflictException;
 import com.openframe.data.document.device.DeviceLock;
 import com.openframe.data.document.device.DeviceLockState;
 import com.openframe.data.document.device.DeviceStatus;
@@ -7,7 +8,6 @@ import com.openframe.data.document.device.Machine;
 import com.openframe.data.integration.BaseMongoIntegrationTest;
 import com.openframe.data.integration.support.MachineIntegrationTestApplication;
 import com.openframe.data.repository.device.MachineRepository;
-import com.openframe.data.service.machine.MachineWriteResult;
 import com.openframe.data.service.machine.MachineWriter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -23,9 +23,9 @@ import org.springframework.data.mongodb.core.query.Query;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest(classes = MachineIntegrationTestApplication.class)
 @Tag("integration")
@@ -65,11 +65,11 @@ class DeviceLockRecorderIT extends BaseMongoIntegrationTest {
         DeviceLock lock = lock("lock-1", DeviceLockState.LOCK_PENDING);
 
         // execution
-        Optional<Machine> before = recorder.recordRequested(MACHINE_ID, lock, MINUTE_BEFORE).map(MachineWriteResult::before);
+        Machine before = recorder.recordRequested(MACHINE_ID, lock, MINUTE_BEFORE).before();
 
         // verifications
-        assertThat(before).map(Machine::getMachineId).contains(MACHINE_ID);
-        assertThat(before).map(Machine::getLock).isEmpty();
+        assertThat(before.getMachineId()).isEqualTo(MACHINE_ID);
+        assertThat(before.getLock()).isNull();
         Machine started = stored(MACHINE_ID);
         assertThat(started.getLock()).isEqualTo(lock);
         assertThat(started.getVersion()).isGreaterThan(machine.getVersion());
@@ -78,17 +78,15 @@ class DeviceLockRecorderIT extends BaseMongoIntegrationTest {
     }
 
     @Test
-    void recordRequested_pendingRequestStillInFlight_leavesItAndReturnsNothing() {
+    void recordRequested_pendingRequestStillInFlight_leavesItAndConflicts() {
         // setup
         DeviceLock first = lock("lock-1", DeviceLockState.LOCK_PENDING);
         recorder.recordRequested(MACHINE_ID, first, MINUTE_BEFORE);
 
-        // execution
-        Optional<Machine> before = recorder.recordRequested(MACHINE_ID, lock("lock-2", DeviceLockState.LOCK_PENDING),
-                REQUESTED_AT).map(MachineWriteResult::before);
-
-        // verifications
-        assertThat(before).isEmpty();
+        // execution / verifications
+        assertThatThrownBy(() -> recorder.recordRequested(MACHINE_ID, lock("lock-2", DeviceLockState.LOCK_PENDING),
+                REQUESTED_AT))
+                .isInstanceOf(ConflictException.class);
         assertThat(stored(MACHINE_ID).getLock()).isEqualTo(first);
     }
 
@@ -100,10 +98,10 @@ class DeviceLockRecorderIT extends BaseMongoIntegrationTest {
         DeviceLock second = lock("lock-2", DeviceLockState.LOCK_PENDING);
 
         // execution
-        Optional<Machine> before = recorder.recordRequested(MACHINE_ID, second, REQUESTED_AT.plusMillis(1)).map(MachineWriteResult::before);
+        Machine before = recorder.recordRequested(MACHINE_ID, second, REQUESTED_AT.plusMillis(1)).before();
 
         // verifications
-        assertThat(before).map(Machine::getLock).contains(first);
+        assertThat(before.getLock()).isEqualTo(first);
         assertThat(stored(MACHINE_ID).getLock()).isEqualTo(second);
     }
 
@@ -117,27 +115,25 @@ class DeviceLockRecorderIT extends BaseMongoIntegrationTest {
         DeviceLock next = lock("lock-2", DeviceLockState.LOCK_PENDING);
 
         // execution
-        Optional<Machine> before = recorder.recordRequested(MACHINE_ID, next, MINUTE_BEFORE).map(MachineWriteResult::before);
+        Machine before = recorder.recordRequested(MACHINE_ID, next, MINUTE_BEFORE).before();
 
         // verifications
-        assertThat(before).map(Machine::getLock).contains(locked);
+        assertThat(before.getLock()).isEqualTo(locked);
         assertThat(stored(MACHINE_ID).getLock()).isEqualTo(next);
     }
 
     @ParameterizedTest
     @EnumSource(value = DeviceStatus.class, names = {"PENDING", "PENDING_DELETION", "DELETED", "ARCHIVED", "WIPED"})
-    void recordRequested_machineNoLongerConnected_writesNothing(DeviceStatus status) {
+    void recordRequested_machineNoLongerConnected_writesNothingAndConflicts(DeviceStatus status) {
         // setup
         Machine machine = stored(MACHINE_ID);
         machine.setStatus(status);
         mongoTemplate.save(machine);
 
-        // execution
-        Optional<Machine> before = recorder.recordRequested(MACHINE_ID, lock("lock-1", DeviceLockState.LOCK_PENDING),
-                MINUTE_BEFORE).map(MachineWriteResult::before);
-
-        // verifications
-        assertThat(before).isEmpty();
+        // execution / verifications
+        assertThatThrownBy(() -> recorder.recordRequested(MACHINE_ID, lock("lock-1", DeviceLockState.LOCK_PENDING),
+                MINUTE_BEFORE))
+                .isInstanceOf(ConflictException.class);
         assertThat(stored(MACHINE_ID).getLock()).isNull();
     }
 

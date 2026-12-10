@@ -212,15 +212,16 @@ public class FleetMdmClient {
 
     public void lockHost(long hostId, String message) {
         String action = "lock Fleet host " + hostId;
-        Map<String, String> payload = message == null ? Map.of() : Map.of(LOCK_MESSAGE_FIELD, message);
-        String body = MAPPER.writeValueAsString(payload);
-        String path = HOSTS_URL + "/" + hostId + "/lock";
-        HttpResponse<String> response = call(action, () -> sendRequest(path, "POST", body));
-        if (response.statusCode() == HTTP_NOT_FOUND) {
-            String answer = response.body();
-            throw new FleetMdmNotFoundException("Fleet host not found: " + hostId, answer);
-        }
-        checkResponse(response, action);
+        call(action, () -> {
+            String body = MAPPER.writeValueAsString(Map.of(LOCK_MESSAGE_FIELD, message));
+            String path = HOSTS_URL + "/" + hostId + "/lock";
+            HttpResponse<String> response = sendRequest(path, "POST", body);
+            if (response.statusCode() == HTTP_NOT_FOUND) {
+                throw new FleetMdmNotFoundException("Fleet host not found: " + hostId, response.body());
+            }
+            checkResponse(response, action);
+            return null;
+        });
     }
 
     public void setWindowsMdmServerUrl(String windowsServerUrl) {

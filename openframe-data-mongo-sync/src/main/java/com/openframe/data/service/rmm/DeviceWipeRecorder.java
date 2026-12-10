@@ -1,6 +1,6 @@
 package com.openframe.data.service.rmm;
 
-import com.openframe.data.document.device.DeviceStatus;
+import com.openframe.core.exception.ConflictException;
 import com.openframe.data.document.device.DeviceWipe;
 import com.openframe.data.document.device.DeviceWipeState;
 import com.openframe.data.service.machine.MachineUpdate;
@@ -11,11 +11,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.stereotype.Service;
 
-import java.time.Duration;
 import java.time.Instant;
-import java.util.Optional;
 
-import static com.openframe.data.service.machine.MachineFields.STATUS;
 import static com.openframe.data.service.machine.MachineFields.WIPE;
 import static com.openframe.data.service.machine.MachineFields.WIPE_ERROR;
 import static com.openframe.data.service.machine.MachineFields.WIPE_REQUESTED_AT;
@@ -23,33 +20,30 @@ import static com.openframe.data.service.machine.MachineFields.WIPE_REQUEST_ID;
 import static com.openframe.data.service.machine.MachineFields.WIPE_STATE;
 import static com.openframe.data.service.machine.MachineFields.WIPE_WIPED_AT;
 import static com.openframe.data.service.machine.MachineUpdate.machineUpdate;
+import static com.openframe.data.service.rmm.MdmRequestCriteria.CLOCK_DRIFT;
+import static com.openframe.data.service.rmm.MdmRequestCriteria.ofTenant;
+import static com.openframe.data.service.rmm.MdmRequestCriteria.requestable;
+import static com.openframe.data.service.rmm.MdmRequestCriteria.stillThisRequest;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class DeviceWipeRecorder {
 
-    private static final Duration CLOCK_DRIFT = Duration.ofSeconds(5);
-    private static final String TENANT_ID_FIELD = "tenantId";
-
     private final MachineWriter machineWriter;
     private final DeletedMachineCleanup machineCleanup;
 
-    public Optional<MachineWriteResult> recordRequested(String machineId, DeviceWipe wipe, Instant stillInFlightSince) {
-        Criteria connected = Criteria.where(STATUS.path()).in(DeviceStatus.CONNECTED);
-        Criteria notPending = Criteria.where(WIPE_STATE.path()).ne(DeviceWipeState.WIPE_PENDING);
-        Criteria noLongerInFlight = Criteria.where(WIPE_REQUESTED_AT.path()).lt(stillInFlightSince);
-        Criteria noRequestInFlight = new Criteria().orOperator(notPending, noLongerInFlight);
-        Criteria wipeable = new Criteria().andOperator(connected, noRequestInFlight);
+    public MachineWriteResult recordRequested(String machineId, DeviceWipe wipe, Instant stillInFlightSince) {
+        Criteria wipeable = requestable(WIPE_STATE, DeviceWipeState.WIPE_PENDING, WIPE_REQUESTED_AT, stillInFlightSince);
         MachineUpdate update = machineUpdate().set(WIPE, wipe);
-        return machineWriter.update(machineId, wipeable, update);
+        return machineWriter.update(machineId, wipeable, update)
+                .orElseThrow(() -> new ConflictException("The device has changed or its wipe was requested less than a minute ago"));
     }
 
     public void takeBack(String machineId, String requestId, DeviceWipe previousWipe) {
-        Criteria stillThisRequest = Criteria.where(WIPE_REQUEST_ID.path()).is(requestId)
-                .and(WIPE_STATE.path()).is(DeviceWipeState.WIPE_PENDING);
+        Criteria pending = stillThisRequest(WIPE_REQUEST_ID, requestId, WIPE_STATE, DeviceWipeState.WIPE_PENDING);
         MachineUpdate update = machineUpdate().set(WIPE, previousWipe);
-        machineWriter.update(machineId, stillThisRequest, update);
+        machineWriter.update(machineId, pending, update);
     }
 
     public boolean recordWiped(String tenantId, String machineId, Instant wipedAt) {
@@ -83,10 +77,5 @@ public class DeviceWipeRecorder {
             log.info("Wipe of machineId={} tenantId={} failed: {}", machineId, tenantId, error);
         }
         return failed;
-    }
-
-    private static Criteria ofTenant(String tenantId, Criteria wipe) {
-        Criteria tenant = Criteria.where(TENANT_ID_FIELD).is(tenantId);
-        return new Criteria().andOperator(tenant, wipe);
     }
 }
