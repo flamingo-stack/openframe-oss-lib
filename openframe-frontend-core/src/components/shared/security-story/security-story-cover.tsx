@@ -1,57 +1,53 @@
 'use client';
 
 import Image from '../../../embed-shims/next-image';
-import { useImageEdgeColor } from '../../../hooks/ui/use-image-edge-color';
 import { useImageFallback } from '../../../hooks/use-image-fallback';
-import { IMAGE_SLOT } from '../../../styles/image-sizes';
+import { fixedImageSlot, IMAGE_SLOT } from '../../../styles/image-sizes';
 import { securityStoryIconPaths, type SecurityStorySummary } from '../../../types/security-story';
 import { cn } from '../../../utils/cn';
 import { UnifiedSkeleton } from '../../loading/unified-skeleton';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { SecurityStoryIconDrawing } from './security-story-icon-drawing';
 
-type SecurityStoryCoverVariant = 'page' | 'card' | 'lead';
 /**
- * Each place's box (its ratio fixed up front) and the widths the browser picks a file for. On a card the cover
- * SUPPORTS the headline and never leads it: every card of a grid, the lead card included, gets the same short 4:1
- * strip, so the title is the first thing read, most of the card is text, and the lead card stays about the height of
- * the two cards beside it (a 21:9 band made it the grid's tallest item, and the small cards beside it stretched
- * empty to match).
+ * Where a cover is drawn:
+ * - `page`: the story page's 21:9 band (a block in the flow, its largest paint);
+ * - `column`: a large card's art column, beside the title (never behind it), as tall as a 4:3 box of the column;
+ * - `thumb`: a small square at the end of a card's meta row, the row's own height.
+ * None of them ever sits under text, and on a card none adds height (the column sits beside the title's reserved lines,
+ * the square inside the meta row's height).
  */
-const COVER_VARIANTS: Record<SecurityStoryCoverVariant, { frame: string; sizes: string }> = {
-  page: { frame: 'aspect-[21/9] rounded-2xl border border-ods-border', sizes: IMAGE_SLOT.hero },
-  card: { frame: 'aspect-[4/1] border-b border-ods-border', sizes: IMAGE_SLOT.card },
-  lead: { frame: 'aspect-[4/1] border-b border-ods-border', sizes: IMAGE_SLOT.half },
+export type SecurityStoryCoverVariant = 'page' | 'column' | 'thumb';
+
+/**
+ * How a cover meets the page: its illustration sits on the PAGE's own ground, never on a box of its own. The covers are
+ * drawn on a dark charcoal ground (#333 to #3c3c3f, textured by the model and by lossy resizing), so any flat fill
+ * behind a contained cover, however exactly sampled, shows the picture's edge as a rectangle of grain, and any side
+ * fade shows as a glow. Instead the picture's ground is taken OUT: `contrast` pushes every dark ground (up to about
+ * #464646) below the page ground, and `mix-blend-mode: lighten` against the page colour (`bg-ods-bg`, painted under
+ * it) keeps only what is lighter than the page, the drawing. Nothing is sampled, so the first paint is already right.
+ */
+const DISSOLVE_CLASS = 'mix-blend-lighten [&_img]:[filter:contrast(1.75)]';
+
+/**
+ * On a card the drawing is ZOOMED past the cover's empty margins: the picture is laid 140% as wide as its box, centred,
+ * so its plain ground (invisible after the dissolve) runs off the box and the drawing itself (the covers keep it inside
+ * the middle 60% or so) fills the box, whole. Only ground is ever clipped.
+ */
+const ZOOM_CLASS = 'absolute left-1/2 top-1/2 aspect-video w-[140%] -translate-x-1/2 -translate-y-1/2';
+
+const CARD_BOX: Record<'column' | 'thumb', { box: string; sizes: string }> = {
+  column: { box: 'aspect-[4/3] w-full', sizes: IMAGE_SLOT.aside },
+  thumb: { box: 'size-8 shrink-0', sizes: fixedImageSlot('logo') },
 };
 
-/**
- * The box's ground is the illustration's OWN edge colour, sampled from the picture in the browser by the lib's
- * `useImageEdgeColor` (the hook every contain-fitted card cover uses: a 128-wide copy read on a canvas, the commonest
- * colour of its border band), so it matches each cover exactly with nothing stored. Tried and dropped: one ODS grey
- * (the covers' edges run from #333436 to #3c3c3f, so any one token showed as a different band beside half of them) and
- * a blurred copy of the picture behind it (its side bands show the illustration's content, not its ground). Until the
- * sample is read the ground is the ODS surface grey, the closest token to the covers' median edge. The picture's left
- * and right rims fade into it, so the last few pixels of grain never draw a seam.
- */
-const COVER_GROUND_FALLBACK = 'var(--color-bg-surface)';
-const COVER_PICTURE_CLASS =
-  'object-contain [mask-image:linear-gradient(to_right,transparent,black_4%,black_96%,transparent)]';
+/** The story page's band: 21:9, the whole illustration on the page's ground (its largest paint). */
+const PAGE_FRAME_CLASS = 'aspect-[21/9]';
 
-/**
- * THE story cover: its AI illustration, whole, in a fixed band (21:9 on the story page, 4:1 on a card) (wide and low, so the story starts on the first screen), or
- * (until one is drawn) the story's own line icon large on the same box, so the box is always there and the page never
- * moves when the picture arrives. Its loading form is the box.
- */
-export function SecurityStoryCover({
-  story,
-  loading: loadingProp,
-  variant = 'page',
-  priority,
-  className,
-}: {
+interface SecurityStoryCoverProps {
   story?: Pick<SecurityStorySummary, 'coverUrl' | 'icon' | 'title'> | null;
   loading?: boolean;
-  /** `page`: the story page's band. `card` and `lead`: the top of a story card (a list's strip, and its lead card's band). */
+  /** See `SecurityStoryCoverVariant`. Default `page`. */
   variant?: SecurityStoryCoverVariant;
   /**
    * Fetch it first (`fetchpriority=high`, never lazy): only the one cover that is the page's largest paint (the story
@@ -59,34 +55,50 @@ export function SecurityStoryCover({
    */
   priority?: boolean;
   className?: string;
-}) {
+}
+
+/**
+ * THE story cover: its AI illustration, whole, dissolved into the page's ground (`DISSOLVE_CLASS`), or (until one is
+ * drawn) the story's own line icon in its place. Its box is fixed before a byte arrives (`CARD_BOX`, the page band's
+ * ratio), and its loading form is that box, so nothing moves when the picture arrives.
+ */
+export function SecurityStoryCover({
+  story,
+  loading: loadingProp,
+  variant = 'page',
+  priority,
+  className,
+}: SecurityStoryCoverProps) {
   const loading = useLoadingScope() || !!loadingProp || !story;
-  // A cover that fails to load gives way to the story's icon on the same box (the shared fallback chain).
+  // A cover that fails to load gives way to the story's icon in the same place (the shared fallback chain).
   const cover = useImageFallback(story?.coverUrl);
-  const ground = useImageEdgeColor(loading ? null : cover.src, COVER_GROUND_FALLBACK);
-  const look = COVER_VARIANTS[variant];
-  // The box has its ratio before a byte arrives, so the picture never moves the text under it.
-  const frame = cn('relative w-full overflow-hidden', look.frame, className);
-  if (loading) return <UnifiedSkeleton variant="rectangular" className={frame} />;
+  const onCard = variant !== 'page';
+  const frame = cn(
+    'relative overflow-hidden',
+    onCard ? CARD_BOX[variant].box : cn('w-full', PAGE_FRAME_CLASS),
+    className,
+  );
+  if (loading)
+    return <UnifiedSkeleton variant="rectangular" className={cn(frame, onCard ? 'rounded-md' : 'rounded-2xl')} />;
   const paths = securityStoryIconPaths(story.icon);
-  // The whole illustration is shown (`object-contain`), never cropped to the box, on its own edge colour
-  // (`COVER_GROUND_FALLBACK` until sampled), so it reads as placed on its band, not letterboxed.
   return (
-    <div className={cn(frame, !cover.src && 'bg-ods-card')} style={cover.src ? { backgroundColor: ground } : undefined}>
+    <div aria-hidden={onCard || undefined} className={cn(frame, 'bg-ods-bg')}>
       {cover.src ? (
-        // Decorative: the headline beside it says what the story is, so a reader hears it once.
-        <Image
-          src={cover.src}
-          onError={cover.onError}
-          alt=""
-          fill
-          priority={priority ?? variant === 'page'}
-          sizes={look.sizes}
-          className={COVER_PICTURE_CLASS}
-        />
+        <div className={cn(onCard ? ZOOM_CLASS : 'absolute inset-0', DISSOLVE_CLASS)}>
+          {/* Decorative: the headline says what the story is, so a reader hears it once. */}
+          <Image
+            src={cover.src}
+            onError={cover.onError}
+            alt=""
+            fill
+            priority={priority ?? variant === 'page'}
+            sizes={onCard ? CARD_BOX[variant].sizes : IMAGE_SLOT.hero}
+            className="object-contain"
+          />
+        </div>
       ) : paths ? (
         <div className="flex h-full w-full items-center justify-center text-ods-text-secondary">
-          <SecurityStoryIconDrawing paths={paths} className="h-1/3 w-1/3" />
+          <SecurityStoryIconDrawing paths={paths} className={variant === 'thumb' ? 'h-2/3 w-2/3' : 'h-1/3 w-1/3'} />
         </div>
       ) : null}
     </div>

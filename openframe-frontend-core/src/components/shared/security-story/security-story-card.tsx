@@ -13,6 +13,7 @@
  * `loading` (or a page's loading scope) draws each card's own skeleton: the same frame, rows and line boxes.
  */
 
+import type { ReactNode } from 'react';
 import Link from '../../../embed-shims/next-link';
 import {
   SECURITY_STORY_BASE_PATH,
@@ -138,7 +139,10 @@ export interface SecurityStoryCardProps {
   basePath?: string;
   /** See `SecurityStoryCardSize`. */
   size?: SecurityStoryCardSize;
-  /** Show the story's cover across the card's top (a grid's cards; never a digest row). */
+  /**
+   * Show the story's cover (a grid's cards; never a digest row): beside the title on a large card, as a small square at
+   * the end of the meta row otherwise (`CardHead`). It never sits under text and adds no height.
+   */
   cover?: boolean;
   /** The cover is the page's largest paint: fetched first (see `SecurityStoryCover`). */
   coverPriority?: boolean;
@@ -155,15 +159,15 @@ export function SecurityStoryCard({
   className,
 }: SecurityStoryCardProps) {
   const frame = cn('overflow-hidden', className);
-  const coverVariant = cover && size !== 'digest' ? (size === 'large' ? 'lead' : 'card') : null;
+  const withCover = cover && size !== 'digest';
   if (useLoadingScope() || loading || !story)
-    return <SecurityStoryCardSkeleton size={size} cover={coverVariant} className={frame} />;
+    return <SecurityStoryCardSkeleton size={size} cover={withCover} className={frame} />;
   return (
     <LoadedSecurityStoryCard
       story={story}
       basePath={basePath}
       size={size}
-      cover={coverVariant}
+      cover={withCover}
       coverPriority={coverPriority}
       className={frame}
     />
@@ -181,19 +185,20 @@ function LoadedSecurityStoryCard({
   story: SecurityStorySummary;
   basePath: string;
   size: SecurityStoryCardSize;
-  cover: 'card' | 'lead' | null;
+  cover: boolean;
   coverPriority: boolean;
   className?: string;
 }) {
   const link = useContentCardLink({ type: SECURITY_STORY_DOCUMENT_TYPE, slug: story.slug, basePath, url: story.url });
   return (
     <Link {...link} className={cn(CONTENT_CARD_FRAME_CLASS, 'flex flex-col', NAV_FOCUS_CLASS, className)}>
-      {cover && <SecurityStoryCover story={story} variant={cover} priority={coverPriority} className="shrink-0" />}
-      <article className={cn(BODY_CLASS, SIZE_BODY_CLASS[size])}>
-        <SecurityStoryMetaRow story={story} compact />
-        <h3 className={size === 'digest' ? DIGEST_TITLE_CLASS : titleClass(size)} title={story.title}>
-          {story.title}
-        </h3>
+      <article className={cn('@container', BODY_CLASS, SIZE_BODY_CLASS[size])}>
+        <CardHead size={size} cover={cover && story} coverPriority={coverPriority}>
+          <SecurityStoryMetaRow story={story} compact />
+          <h3 className={size === 'digest' ? DIGEST_TITLE_CLASS : titleClass(size)} title={story.title}>
+            {story.title}
+          </h3>
+        </CardHead>
         {size === 'digest' ? (
           <DigestLines story={story} />
         ) : (
@@ -239,6 +244,71 @@ function LoadedSecurityStoryCard({
         )}
       </article>
     </Link>
+  );
+}
+
+/**
+ * The card's head: the meta row and the title, with the story's cover placed where it never meets text and adds no
+ * height. A large card at least 440px wide inside (a container query on the card's body: the card's own width, not the
+ * window's, decides, since a grid's lead card is narrow on a laptop) draws it in a column beside the title (the title
+ * takes the start column, its four reserved lines unchanged, the cover vertically centred on them); every other card,
+ * and a narrower large card, draws it as a small square at the end of the meta row, inside the row's own height. Below
+ * 440px the title's column would be too narrow for a 90-character headline in four lines of h2. Loading draws the same
+ * boxes (`SecurityStoryCover`'s loading form), so the head is one height and one layout loading and loaded.
+ */
+const HEAD_ROW_CLASS = 'flex items-center justify-between gap-[var(--spacing-system-sf)]';
+const HEAD_COLUMNS_CLASS =
+  'grid items-center gap-[var(--spacing-system-mf)] @[440px]:grid-cols-[minmax(0,1fr)_minmax(0,25%)]';
+
+function CardHead({
+  size,
+  cover,
+  coverPriority = false,
+  loading = false,
+  children: [metaRow, title],
+}: {
+  size: SecurityStoryCardSize;
+  /** The story whose cover is shown (`true` while loading), or nothing for a card without one. */
+  cover: SecurityStorySummary | boolean | null | undefined;
+  coverPriority?: boolean;
+  loading?: boolean;
+  children: [ReactNode, ReactNode];
+}) {
+  if (!cover)
+    return (
+      <>
+        {metaRow}
+        {title}
+      </>
+    );
+  const story = typeof cover === 'object' ? cover : null;
+  const large = size === 'large';
+  return (
+    <>
+      <div className={HEAD_ROW_CLASS}>
+        {metaRow}
+        <SecurityStoryCover
+          story={story}
+          loading={loading}
+          variant="thumb"
+          className={large ? '@[440px]:hidden' : undefined}
+        />
+      </div>
+      {large ? (
+        <div className={HEAD_COLUMNS_CLASS}>
+          {title}
+          <SecurityStoryCover
+            story={story}
+            loading={loading}
+            variant="column"
+            priority={coverPriority}
+            className="hidden @[440px]:block"
+          />
+        </div>
+      ) : (
+        title
+      )}
+    </>
   );
 }
 
@@ -315,29 +385,28 @@ function SourcesRow({
   );
 }
 
-/** The card while its story is read: the same frame, rows and line boxes. */
+/** The card while its story is read: the same frame, rows and line boxes (a cover adds no height, so none is drawn). */
 function SecurityStoryCardSkeleton({
   size,
   cover,
   className,
 }: {
   size: SecurityStoryCardSize;
-  cover: 'card' | 'lead' | null;
+  cover: boolean;
   className?: string;
 }) {
   return (
     <div className={cn(CONTENT_CARD_SKELETON_FRAME_CLASS, 'flex flex-col', className)} aria-hidden="true">
-      {cover && <SecurityStoryCover loading variant={cover} className="shrink-0" />}
-      <div className={cn(BODY_CLASS, SIZE_BODY_CLASS[size])}>
-        <SecurityStoryMetaRow story={LOADING_META} loading compact />
-        {size === 'digest' ? (
-          <DigestSkeletonLines />
-        ) : (
-          <>
+      <div className={cn('@container', BODY_CLASS, SIZE_BODY_CLASS[size])}>
+        <CardHead size={size} cover={cover} loading>
+          <SecurityStoryMetaRow story={LOADING_META} loading compact />
+          {size === 'digest' ? (
+            <DigestSkeletonLines />
+          ) : (
             <TextLineSkeleton type={TITLE[size].type} lines={TITLE[size].lines} className="w-full" />
-            <TextLineSkeleton type="h4" lines={DESCRIPTION_LINES[size]} className="w-full" />
-          </>
-        )}
+          )}
+        </CardHead>
+        {size !== 'digest' && <TextLineSkeleton type="h4" lines={DESCRIPTION_LINES[size]} className="w-full" />}
         {size === 'large' && (
           <>
             <TextLineSkeleton type="h4" lines={SECONDARY_LINES} className="w-full" />
