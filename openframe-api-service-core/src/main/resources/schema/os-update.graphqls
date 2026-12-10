@@ -255,9 +255,11 @@ type DeviceOsUpdate {
     """The last successful install of the update the device is known to have made. Null = none is known. An
     update that is pending again after an install keeps the date of that install."""
     installedAt: Instant
-    """FAILED only: when the device's latest install of the update failed."""
+    """FAILED only: when the device's latest install of the update failed. Null with DEVICE_CLOCK_WRONG = Windows
+    has no failed install of it."""
     lastInstallFailedAt: Instant
-    """FAILED only: the code the device gave for that install. Null = it gave none."""
+    """FAILED only: the code the device gave for that install. Null = it gave none. DEVICE_CLOCK_WRONG = the device
+    refused to install because its clock is wrong: the auto-update no longer sends it, Retry does."""
     lastInstallErrorCode: String
 }
 
@@ -267,7 +269,8 @@ enum OsUpdateOnDeviceStatus {
     """Pending on the device, and the device wrote down our command to install it and has not told the outcome.
     A device that is offline stays NOT_INSTALLED or FAILED until it gets the command."""
     INSTALLING
-    """Pending on the device, and its latest install of the update failed or was aborted."""
+    """Pending on the device, and its latest install of the update failed or was aborted, or the device refused to
+    install it because its clock is wrong."""
     FAILED
     """Pending on the device, and the device says a restart is required to finish its install."""
     RESTART_PENDING
@@ -293,9 +296,11 @@ type OsUpdateOnDevice {
     """The last successful install of the update the device is known to have made. Null = none is known. An
     update that is pending again after an install keeps the date of that install."""
     installedAt: Instant
-    """FAILED only: when the device's latest install of the update failed."""
+    """FAILED only: when the device's latest install of the update failed. Null with DEVICE_CLOCK_WRONG = Windows
+    has no failed install of it."""
     lastInstallFailedAt: Instant
-    """FAILED only: the code the device gave for that install. Null = it gave none."""
+    """FAILED only: the code the device gave for that install. Null = it gave none. DEVICE_CLOCK_WRONG = the device
+    refused to install because its clock is wrong: the auto-update no longer sends it, Retry does."""
     lastInstallErrorCode: String
     """When the device last looked for updates. Null = it never did or sent no OS report."""
     lastScanAt: Instant

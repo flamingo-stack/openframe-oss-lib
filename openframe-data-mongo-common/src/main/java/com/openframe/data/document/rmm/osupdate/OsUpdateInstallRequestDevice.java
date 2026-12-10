@@ -14,7 +14,7 @@ import org.springframework.data.mongodb.core.mapping.Document;
 import java.time.Instant;
 import java.util.List;
 
-// The install command of one device in one press of an install button.
+// The install command of one device in one press of an install button or one run of a policy's auto-update.
 // WARNING: status is how far the command got, not how the installs ended: the outcome of each update is on its
 // OsUpdateOnDevice.
 @Data
@@ -55,4 +55,8 @@ public class OsUpdateInstallRequestDevice implements TenantScoped {
     // WARNING: the command is removed 90 days after this moment.
     @Indexed(name = "os_update_install_request_devices_ttl", expireAfter = "90d")
     private Instant createdAt;
+
+    // The last moment the device may start installing: the end of its install window less a margin. Null = install
+    // now, a technician's install.
+    private Instant startBefore;
 }
