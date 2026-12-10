@@ -251,18 +251,42 @@ export function useTicketActions(options: UseTicketActionsOptions): UseTicketAct
     return next;
   }, []);
 
+  // `unconfirmedMessage` is the caller's toast description for an answer
+  // that is not the support backend's own (TOAST_COPY.unconfirmed).
   const executeTicketAction = useCallback(
-    async (toolName: ToolName, args: Record<string, unknown>): Promise<TicketActionResponse> => {
-      const res = await embedAuthedFetch(ticketActionEndpoint, {
-        method: 'POST',
-        body: JSON.stringify({ tool_name: toolName, args }),
-      });
-      // Server returns JSON for both success and failure — no SSE on this
-      // route. Parse once, branch on `res.ok`.
-      const body = (await res.json().catch(() => ({}))) as TicketActionResponse;
+    async (
+      toolName: ToolName,
+      args: Record<string, unknown>,
+      unconfirmedMessage: string,
+    ): Promise<TicketActionResponse> => {
+      let res: Response;
+      try {
+        res = await embedAuthedFetch(ticketActionEndpoint, {
+          method: 'POST',
+          body: JSON.stringify({ tool_name: toolName, args }),
+        });
+      } catch (err) {
+        // A request that gets no answer rejects with a TypeError ("Failed to
+        // fetch", Safari's "Load failed"). In the desktop/mobile shells the
+        // route is cross-origin, so a WAF or load-balancer refusal (no CORS
+        // headers) arrives this way. Errors a host throws on purpose (session
+        // gone, update required) are not TypeErrors and keep their message.
+        if (err instanceof TypeError) throw new TicketActionFailure('UNKNOWN', unconfirmedMessage);
+        throw err;
+      }
+      // The backend answers JSON for both success and failure — no SSE on
+      // this route. Parse once, branch on `res.ok`. Anything that is not a
+      // JSON object (an HTML error page, an empty body) reads as `{}`.
+      const parsed: unknown = await res.json().catch(() => null);
+      const body = (parsed !== null && typeof parsed === 'object' ? parsed : {}) as TicketActionResponse;
       if (!res.ok) {
         const code = resolveErrorCode(body.code, res.status);
-        const message = body.error || `${toolName} failed (${res.status})`;
+        // The backend's own errors carry a `code`, and their `error` text is
+        // written for the user. An answer without a code comes from in front
+        // of it (load balancer, WAF, gateway: an HTML page, an empty body, or
+        // JSON such as `{ error: "Service Unavailable" }`), so its text is no
+        // message for the user — and never the tool name or the status.
+        const message = body.code && typeof body.error === 'string' && body.error ? body.error : unconfirmedMessage;
         throw new TicketActionFailure(code, message, res);
       }
       return body;
@@ -389,11 +413,15 @@ export function useTicketActions(options: UseTicketActionsOptions): UseTicketAct
       prependOptimistic(placeholder);
       try {
         return await enqueue(async () => {
-          const result = await executeTicketAction('create_ticket', {
-            subject: input.subject.trim(),
-            content: input.content.trim(),
-            ...(input.attachments?.length ? { attachments: input.attachments } : {}),
-          });
+          const result = await executeTicketAction(
+            'create_ticket',
+            {
+              subject: input.subject.trim(),
+              content: input.content.trim(),
+              ...(input.attachments?.length ? { attachments: input.attachments } : {}),
+            },
+            TOAST_COPY.unconfirmed.open,
+          );
           if (result.mirror_synced === false) {
             toast(TOAST_COPY.open_mirror_pending);
             watchMirrorSync(placeholderId, result.ticket_id);
@@ -444,6 +472,7 @@ export function useTicketActions(options: UseTicketActionsOptions): UseTicketAct
       serverArgs: Omit<UpdateTicketArgs, 'ticket_id'>,
       successCopy: { title: string; description?: string },
       action: string,
+      unconfirmedMessage: string,
     ): Promise<boolean> => {
       // Mutex keyed on the LOCAL mirror id (stable across the React tree
       // + matches the cache row's `id` for optimistic removal). Server
@@ -452,10 +481,14 @@ export function useTicketActions(options: UseTicketActionsOptions): UseTicketAct
       setRowBusy(ticket.id, true);
       try {
         return await enqueue(async () => {
-          await executeTicketAction('update_ticket', {
-            ...serverArgs,
-            ticket_id: ticket.external_id,
-          });
+          await executeTicketAction(
+            'update_ticket',
+            {
+              ...serverArgs,
+              ticket_id: ticket.external_id,
+            },
+            unconfirmedMessage,
+          );
           toast(successCopy);
 
           // OPTIMISTIC in-place row update on the tickets cache.
@@ -549,6 +582,7 @@ export function useTicketActions(options: UseTicketActionsOptions): UseTicketAct
         },
         TOAST_COPY.comment_success,
         'send message',
+        TOAST_COPY.unconfirmed.reply,
       );
       // Banner-state coupling: SUCCESS clears any stale failure banner
       // for this ticket; FAILURE populates the banner ONLY for the
@@ -589,12 +623,20 @@ export function useTicketActions(options: UseTicketActionsOptions): UseTicketAct
         },
         TOAST_COPY.close_success,
         'close ticket',
+        TOAST_COPY.unconfirmed.status,
       ),
     [updateTicket],
   );
 
   const reopenTicket = useCallback(
-    (ticket: TicketRef) => updateTicket(ticket, { status: 'OPEN' }, TOAST_COPY.reopen_success, 'reopen ticket'),
+    (ticket: TicketRef) =>
+      updateTicket(
+        ticket,
+        { status: 'OPEN' },
+        TOAST_COPY.reopen_success,
+        'reopen ticket',
+        TOAST_COPY.unconfirmed.status,
+      ),
     [updateTicket],
   );
 
