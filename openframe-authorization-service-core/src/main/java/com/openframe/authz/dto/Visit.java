@@ -30,6 +30,7 @@ public class Visit {
     private String wbraid;
     private String rdtCid;
     private String liFatId;
+    private String code;
     /**
      * The page the browser came from ({@code https://www.google.com/}). The frontend reads it from the browser and
      * sends it. Google → organic search, chatgpt.com → AI search, another site → referral.

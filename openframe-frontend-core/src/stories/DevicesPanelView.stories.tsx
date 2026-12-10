@@ -116,3 +116,24 @@ export const LifecycleStatuses: Story = {
 
 /** The lifecycle statuses on the grid view's cards: "Managed · Last seen", or the tag, then the outdated mark. */
 export const LifecycleStatusesCards: Story = { args: { viewMode: 'grid', devices: LIFECYCLE_DEVICES } };
+
+/**
+ * The Windows MDM marks after the name (Figma 5582:182531, 5994:231820): a locked device (red lock), a lock sent (orange
+ * lock), a wiped device (grey eraser), a wipe sent (orange eraser), and a locked one on an outdated agent (both marks).
+ * A lock explains itself on hover, focus or tap. Not in the product page's fixture until Windows MDM ships.
+ */
+const MDM_MARKED = [
+  { mdmStatus: 'LOCKED' },
+  { mdmStatus: 'LOCK_PENDING' },
+  { mdmStatus: 'WIPED' },
+  { mdmStatus: 'WIPE_PENDING' },
+  { mdmStatus: 'LOCKED', clientOutdated: true },
+] as const;
+const WINDOWS_IDS = DEVICES_FIXTURE.devices.filter(device => device.osType === 'WINDOWS').map(device => device.id);
+const MDM_DEVICES: DeviceRow[] = DEVICES_FIXTURE.devices.map(device => {
+  const marked = MDM_MARKED[WINDOWS_IDS.indexOf(device.id)];
+  return marked ? { ...device, ...marked } : device;
+});
+
+/** The MDM marks in the grid layout. */
+export const MdmMarks: Story = { args: { tableLayout: 'grid', devices: MDM_DEVICES } };

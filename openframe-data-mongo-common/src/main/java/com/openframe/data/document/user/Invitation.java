@@ -29,6 +29,12 @@ public class Invitation implements TenantScoped {
     @Builder.Default
     private List<UserRole> roles = new ArrayList<>();
     private Instant expiresAt;
+
+    /**
+     * Hash of the token the invitation email carries ({@code InvitationAcceptToken}); the invitation is
+     * accepted with that token, not with its id. Null on invitations sent before the token existed.
+     */
+    private String acceptTokenHash;
     @Builder.Default
     private InvitationStatus status = InvitationStatus.PENDING;
     @CreatedDate
