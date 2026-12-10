@@ -11,7 +11,6 @@
  * the way an API product shows the request behind each action. Same window, same height, in both views.
  */
 import type { SecurityStoryScript } from '../../../types/security-story';
-import { TextLineSkeleton } from '../../loading/unified-skeleton';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { SecurityStoryMingoFrame } from './security-story-mingo-frame';
 import { SecurityStoryMingoRunBody } from './security-story-mingo-run-body';
@@ -45,10 +44,7 @@ export function SecurityStoryMingoRun({
   if (loading) {
     return (
       <SecurityStoryMingoFrame fill={fill} className={className}>
-        <div className="flex flex-col gap-[var(--spacing-system-sf)] p-[var(--spacing-system-mf)]">
-          <TextLineSkeleton type="h4" className="w-1/3" />
-          <TextLineSkeleton type="h6" lines={2} className="w-full" />
-        </div>
+        <SecurityStoryMingoRunBody loading />
       </SecurityStoryMingoFrame>
     );
   }

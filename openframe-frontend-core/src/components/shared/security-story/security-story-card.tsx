@@ -7,7 +7,8 @@
  * title (always whole), the fix (whole on a phone, two lines from the content's md step) and where it was reported (`SourcesRow`). Fix with OpenFrame Mingo is NOT on a card: it belongs on the story page, after the
  * reader's check.
  *
- * `<SecurityStoryCardList>` is THE list of story cards: every surface that lists stories mounts it.
+ * `<SecurityStoryCardList>` is THE list of story cards: every surface that lists stories mounts it. Its `digest` size
+ * is the email's row (the recap): the urgency, the headline, one line of what it means and one line of the fix.
  *
  * `loading` (or a page's loading scope) draws each card's own skeleton: the same frame, rows and line boxes.
  */
@@ -51,12 +52,18 @@ const LOADING_META = {
  * row (a carousel, the home's stage) end on one line whatever their titles' length.
  */
 const BODY_CLASS = 'flex h-full min-w-0 flex-col gap-[var(--spacing-system-sf)]';
-/** The card's sizes: one layout, two paddings (a list's card, and the home stage's large one). */
+/** The card's sizes: one layout, three paddings (a list's card, the home stage's large one, an email's row). */
 const SIZE_BODY_CLASS: Record<SecurityStoryCardSize, string> = {
   default: 'p-[var(--spacing-system-mf)]',
   large: 'p-[var(--spacing-system-lf)] gap-[var(--spacing-system-mf)]',
+  digest: 'p-[var(--spacing-system-mf)] gap-[var(--spacing-system-xsf)]',
 };
-export type SecurityStoryCardSize = 'default' | 'large';
+/**
+ * `default`: a list's card. `large`: the home stage's card, the same layout with more room and the story's key points.
+ * `digest`: an email digest's row (the recap): the meta row, the headline, ONE line of what it means and ONE line of
+ * the fix, no sources row and never a cover, so a week's stories read as a short list.
+ */
+export type SecurityStoryCardSize = 'default' | 'large' | 'digest';
 const SOURCES_ROW_CLASS = 'mt-auto pt-[var(--spacing-system-xsf)]';
 /** A large card's key points: the story's first highlights, one line each, between the fix and the sources. */
 const LARGE_HIGHLIGHTS = 4;
@@ -83,21 +90,24 @@ const HIGHLIGHT_CLASS = SECONDARY_CLASS;
  * heading's style, sized so a whole headline fits its lines (a headline is at most 90 characters): a list's card in
  * three lines of h3, the lead card in four lines of h2. A longer one is clipped, whole in its tooltip.
  */
-const TITLE: Record<SecurityStoryCardSize, { type: 'h2' | 'h3'; lines: 3 | 4 }> = {
+const TITLE: Record<Exclude<SecurityStoryCardSize, 'digest'>, { type: 'h2' | 'h3'; lines: 3 | 4 }> = {
   default: { type: 'h3', lines: 3 },
   large: { type: 'h2', lines: 4 },
 };
 const TITLE_TYPE_CLASS = { h2: 'text-h2', h3: 'text-h3' } as const;
-const titleClass = (size: SecurityStoryCardSize) =>
+const titleClass = (size: Exclude<SecurityStoryCardSize, 'digest'>) =>
   cn(LINES_CLASS[TITLE[size].lines], 'text-pretty text-ods-text-primary', TITLE_TYPE_CLASS[TITLE[size].type]);
 /** The story's line, in the body's secondary colour under the title: two lines. */
 const FIX_CLASS = SECONDARY_CLASS;
 /**
- * A card inside another frame (the recap email's): at every width it draws no frame of its own (never a card in a
- * card), so its text takes the outer frame's whole width; the list parts nested cards with hairlines.
+ * A digest row's text: the headline in three lines on a phone and two from the content's md step, and each of its two
+ * lines (what it means, the fix) in two lines on a phone and one from md, the whole text in its tooltip. Its skeleton
+ * draws the same counts per step (`DigestSkeletonLines`).
  */
-const NESTED_FRAME_CLASS = 'rounded-none border-0 bg-transparent';
-const NESTED_BODY_CLASS = 'px-0';
+const DIGEST_TITLE_CLASS =
+  'line-clamp-3 min-h-[3lh] content-md:line-clamp-2 content-md:min-h-[2lh] text-pretty text-ods-text-primary text-h3';
+const DIGEST_LINE_CLASS =
+  'line-clamp-2 min-h-[2lh] content-md:line-clamp-1 content-md:min-h-[1lh] text-ods-text-secondary text-h4';
 
 export interface SecurityStoryCardProps {
   /** The story. Not needed while `loading`. */
@@ -106,11 +116,9 @@ export interface SecurityStoryCardProps {
   loading?: boolean;
   /** Fallback detail-href prefix when the host wires no `composeContentUrl`. Default `/stories`. */
   basePath?: string;
-  /** The card sits inside another frame (the recap email): no frame of its own at any width. */
-  nested?: boolean;
-  /** `large`: the home stage's card, the same layout with more room. */
+  /** See `SecurityStoryCardSize`. */
   size?: SecurityStoryCardSize;
-  /** Show the story's cover across the card's top (a grid's cards; never a nested card). */
+  /** Show the story's cover across the card's top (a grid's cards; never a digest row). */
   cover?: boolean;
   /** The cover is the page's largest paint: fetched first (see `SecurityStoryCover`). */
   coverPriority?: boolean;
@@ -121,21 +129,19 @@ export function SecurityStoryCard({
   story,
   loading,
   basePath = SECURITY_STORY_BASE_PATH,
-  nested = false,
   size = 'default',
   cover = false,
   coverPriority = false,
   className,
 }: SecurityStoryCardProps) {
-  const frame = cn(nested && NESTED_FRAME_CLASS, 'overflow-hidden', className);
-  const coverVariant = cover && !nested ? (size === 'large' ? 'lead' : 'card') : null;
+  const frame = cn('overflow-hidden', className);
+  const coverVariant = cover && size !== 'digest' ? (size === 'large' ? 'lead' : 'card') : null;
   if (useLoadingScope() || loading || !story)
-    return <SecurityStoryCardSkeleton nested={nested} size={size} cover={coverVariant} className={frame} />;
+    return <SecurityStoryCardSkeleton size={size} cover={coverVariant} className={frame} />;
   return (
     <LoadedSecurityStoryCard
       story={story}
       basePath={basePath}
-      nested={nested}
       size={size}
       cover={coverVariant}
       coverPriority={coverPriority}
@@ -147,7 +153,6 @@ export function SecurityStoryCard({
 function LoadedSecurityStoryCard({
   story,
   basePath,
-  nested,
   size,
   cover,
   coverPriority,
@@ -155,7 +160,6 @@ function LoadedSecurityStoryCard({
 }: {
   story: SecurityStorySummary;
   basePath: string;
-  nested: boolean;
   size: SecurityStoryCardSize;
   cover: 'card' | 'lead' | null;
   coverPriority: boolean;
@@ -165,13 +169,17 @@ function LoadedSecurityStoryCard({
   return (
     <Link {...link} className={cn(CONTENT_CARD_FRAME_CLASS, 'flex flex-col', NAV_FOCUS_CLASS, className)}>
       {cover && <SecurityStoryCover story={story} variant={cover} priority={coverPriority} className="shrink-0" />}
-      <article className={cn(BODY_CLASS, SIZE_BODY_CLASS[size], nested && NESTED_BODY_CLASS)}>
+      <article className={cn(BODY_CLASS, SIZE_BODY_CLASS[size])}>
         <SecurityStoryMetaRow story={story} compact />
-        <h3 className={titleClass(size)} title={story.title}>
+        <h3 className={size === 'digest' ? DIGEST_TITLE_CLASS : titleClass(size)} title={story.title}>
           {story.title}
         </h3>
-        {/* What it means: the story's own line (a fix line nearly always opens "Ask your IT provider"); the fix where none. */}
-        <p className={FIX_CLASS}>{story.subtitle ?? story.fixLine}</p>
+        {size === 'digest' ? (
+          <DigestLines story={story} />
+        ) : (
+          // What it means: the story's own line (a fix line nearly always opens "Ask your IT provider"); the fix where none.
+          <p className={FIX_CLASS}>{story.subtitle ?? story.fixLine}</p>
+        )}
         {/* A large card's lines are always drawn, empty when the story has no such line, so its height never changes. */}
         {size === 'large' && (
           <p className={FOR_YOU_CLASS}>
@@ -202,11 +210,53 @@ function LoadedSecurityStoryCard({
             ))}
           </ul>
         )}
-        <div className={SOURCES_ROW_CLASS}>
-          <SourcesRow story={story} />
-        </div>
+        {size !== 'digest' && (
+          <div className={SOURCES_ROW_CLASS}>
+            <SourcesRow story={story} />
+          </div>
+        )}
       </article>
     </Link>
+  );
+}
+
+/**
+ * A digest row's two lines, each always drawn (empty when the story has no such line) so every row is one height: what
+ * it means (the story's own line, else its fix), then the fix, labelled.
+ */
+function DigestLines({ story }: { story: Pick<SecurityStorySummary, 'subtitle' | 'fixLine'> }) {
+  const line = story.subtitle ?? story.fixLine;
+  const fix = story.subtitle ? story.fixLine : null;
+  return (
+    <>
+      <p className={DIGEST_LINE_CLASS} title={line ?? undefined}>
+        {line}
+      </p>
+      <p className={DIGEST_LINE_CLASS} title={fix ?? undefined}>
+        {fix && (
+          <>
+            <span className="text-ods-text-primary">{SECURITY_STORY_FIX_LABEL}: </span>
+            {fix}
+          </>
+        )}
+      </p>
+    </>
+  );
+}
+
+/** A digest row's headline and two lines while loading: the loaded counts at each step (`DIGEST_*_CLASS`). */
+function DigestSkeletonLines() {
+  return (
+    <>
+      <TextLineSkeleton type="h3" lines={3} className="w-full content-md:hidden" />
+      <TextLineSkeleton type="h3" lines={2} className="hidden w-full content-md:block" />
+      {[0, 1].map(i => (
+        <div key={i}>
+          <TextLineSkeleton type="h4" lines={2} className="w-full content-md:hidden" />
+          <TextLineSkeleton type="h4" className="hidden w-full content-md:block" />
+        </div>
+      ))}
+    </>
   );
 }
 
@@ -245,12 +295,10 @@ function SourcesRow({
 
 /** The card while its story is read: the same frame, rows and line boxes. */
 function SecurityStoryCardSkeleton({
-  nested,
   size,
   cover,
   className,
 }: {
-  nested: boolean;
   size: SecurityStoryCardSize;
   cover: 'card' | 'lead' | null;
   className?: string;
@@ -258,10 +306,16 @@ function SecurityStoryCardSkeleton({
   return (
     <div className={cn(CONTENT_CARD_SKELETON_FRAME_CLASS, 'flex flex-col', className)} aria-hidden="true">
       {cover && <SecurityStoryCover loading variant={cover} className="shrink-0" />}
-      <div className={cn(BODY_CLASS, SIZE_BODY_CLASS[size], nested && NESTED_BODY_CLASS)}>
+      <div className={cn(BODY_CLASS, SIZE_BODY_CLASS[size])}>
         <SecurityStoryMetaRow story={LOADING_META} loading compact />
-        <TextLineSkeleton type={TITLE[size].type} lines={TITLE[size].lines} className="w-full" />
-        <TextLineSkeleton type="h4" lines={SECONDARY_LINES} className="w-full" />
+        {size === 'digest' ? (
+          <DigestSkeletonLines />
+        ) : (
+          <>
+            <TextLineSkeleton type={TITLE[size].type} lines={TITLE[size].lines} className="w-full" />
+            <TextLineSkeleton type="h4" lines={SECONDARY_LINES} className="w-full" />
+          </>
+        )}
         {size === 'large' && (
           <>
             <TextLineSkeleton type="h4" lines={SECONDARY_LINES} className="w-full" />
@@ -275,9 +329,11 @@ function SecurityStoryCardSkeleton({
             ))}
           </div>
         )}
-        <div className={SOURCES_ROW_CLASS}>
-          <SourcesRow loading />
-        </div>
+        {size !== 'digest' && (
+          <div className={SOURCES_ROW_CLASS}>
+            <SourcesRow loading />
+          </div>
+        )}
       </div>
     </div>
   );
@@ -292,8 +348,8 @@ export interface SecurityStoryCardListProps {
   skeletonRows: number;
   /** Fallback detail-href prefix when the host wires no `composeContentUrl`. Default `/stories`. */
   basePath?: string;
-  /** The cards sit inside another frame (the recap email): see `SecurityStoryCard`'s `nested`. */
-  nested?: boolean;
+  /** The cards' size: `digest` for an email's list of the week's stories (the recap). Default `default`. */
+  size?: SecurityStoryCardSize;
   className?: string;
 }
 
@@ -303,7 +359,7 @@ export function SecurityStoryCardList({
   loading: loadingProp,
   skeletonRows,
   basePath,
-  nested = false,
+  size = 'default',
   className,
 }: SecurityStoryCardListProps) {
   const loading = useLoadingScope() || !!loadingProp;
@@ -314,13 +370,13 @@ export function SecurityStoryCardList({
     <ul
       className={cn(
         'flex flex-col',
-        nested ? 'divide-y divide-ods-border' : 'gap-[var(--spacing-system-mf)]',
+        size === 'digest' ? 'gap-[var(--spacing-system-sf)]' : 'gap-[var(--spacing-system-mf)]',
         className,
       )}
     >
       {rows.map((story, i) => (
         <li key={story?.slug ?? i} data-loading-item>
-          <SecurityStoryCard story={story} loading={loading} basePath={basePath} nested={nested} />
+          <SecurityStoryCard story={story} loading={loading} basePath={basePath} size={size} />
         </li>
       ))}
     </ul>

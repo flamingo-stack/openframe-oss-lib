@@ -320,12 +320,15 @@ export interface SecurityStoryListResponse {
   urgencyCounts?: Partial<Record<SecurityStoryUrgency, number>>;
 }
 
+/** The command word of every story's Mingo command (`securityStoryMingoCommand`), drawn apart from the slug by a window. */
+export const SECURITY_STORY_MINGO_COMMAND = '/opensec';
+
 /**
  * THE Mingo command of a story: `/opensec <slug>` (design doc #104, 8.1). One command for every story, the story named by
  * its slug; the play stays on the story's row, and its own name is never a command.
  */
 export function securityStoryMingoCommand(slug: string): string {
-  return `/opensec ${slug}`;
+  return `${SECURITY_STORY_MINGO_COMMAND} ${slug}`;
 }
 
 /**

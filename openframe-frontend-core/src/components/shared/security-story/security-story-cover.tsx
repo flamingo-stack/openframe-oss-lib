@@ -10,11 +10,15 @@ import { useLoadingScope } from '../../ui/loading-scope';
 import { SecurityStoryIconDrawing } from './security-story-icon-drawing';
 
 type SecurityStoryCoverVariant = 'page' | 'card' | 'lead';
-/** Each place's box (its ratio fixed up front) and the widths the browser picks a file for. */
+/**
+ * Each place's box (its ratio fixed up front) and the widths the browser picks a file for. On a card the cover
+ * SUPPORTS the headline and never leads it: a list's card gets a short 4:1 strip, the lead card a 21:9 band (the
+ * story page's own ratio), so the title is still the first thing read and most of the card is text.
+ */
 const COVER_VARIANTS: Record<SecurityStoryCoverVariant, { frame: string; sizes: string }> = {
   page: { frame: 'aspect-[21/9] rounded-2xl border border-ods-border', sizes: IMAGE_SLOT.hero },
-  card: { frame: 'aspect-[2/1] border-b border-ods-border', sizes: IMAGE_SLOT.card },
-  lead: { frame: 'aspect-[16/9] border-b border-ods-border', sizes: IMAGE_SLOT.half },
+  card: { frame: 'aspect-[4/1] border-b border-ods-border', sizes: IMAGE_SLOT.card },
+  lead: { frame: 'aspect-[21/9] border-b border-ods-border', sizes: IMAGE_SLOT.half },
 };
 
 /**
@@ -31,7 +35,7 @@ export function SecurityStoryCover({
 }: {
   story?: Pick<SecurityStorySummary, 'coverUrl' | 'icon' | 'title'> | null;
   loading?: boolean;
-  /** `page`: the story page's band. `card` and `lead`: the top of a story card (a list's card, and its large lead card). */
+  /** `page`: the story page's band. `card` and `lead`: the top of a story card (a list's strip, and its lead card's band). */
   variant?: SecurityStoryCoverVariant;
   /**
    * Fetch it first (`fetchpriority=high`, never lazy): only the one cover that is the page's largest paint (the story
