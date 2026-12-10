@@ -13,7 +13,7 @@ import type { ReactNode } from 'react';
 import { useState } from 'react';
 
 import Link from '../../../embed-shims/next-link';
-import { INLINE_LINK_CLASS, type SecurityStory } from '../../../types/security-story';
+import { INLINE_LINK_CLASS, SECURITY_STORY_AT_RISK_LABEL, type SecurityStory } from '../../../types/security-story';
 import { cn } from '../../../utils/cn';
 import { ContentCardFrame } from '../../chat/entity-cards/content-card-frame';
 import { SectionHeading } from '../../layout/page-heading';
@@ -80,7 +80,7 @@ export function StoryImpact({ impact }: { impact: SecurityStory['impact'] }) {
           as="div"
           className="flex flex-col gap-[var(--spacing-system-xxs)] p-[var(--spacing-system-mf)]"
         >
-          <span className="text-ods-text-secondary text-h5">What this puts at risk</span>
+          <span className="text-ods-text-secondary text-h5">{SECURITY_STORY_AT_RISK_LABEL}</span>
           <TextLineSkeleton type="h3" className="w-3/4" />
         </ContentCardFrame>
         <div className={IMPACT_GRID_CLASS}>
@@ -107,7 +107,7 @@ export function StoryImpact({ impact }: { impact: SecurityStory['impact'] }) {
           as="div"
           className="flex flex-col gap-[var(--spacing-system-xxs)] p-[var(--spacing-system-mf)]"
         >
-          <span className="text-ods-text-secondary text-h5">What this puts at risk</span>
+          <span className="text-ods-text-secondary text-h5">{SECURITY_STORY_AT_RISK_LABEL}</span>
           <p className="text-ods-text-primary text-h3">{impact.data.value}</p>
         </ContentCardFrame>
       )}

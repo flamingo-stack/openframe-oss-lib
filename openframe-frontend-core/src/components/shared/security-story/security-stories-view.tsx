@@ -115,31 +115,43 @@ export function SecurityStoriesView({
 
       {error ? (
         <LoadError message="Failed to load the stories." onRetry={reload} />
-      ) : showEmpty ? (
-        <ListEmptyState
-          isFiltered={urgency !== null}
-          filtered={{
-            title: 'Nothing at this level',
-            description: 'No story at this level of urgency right now.',
-            clearText: 'Show every story',
-          }}
-          onClearFilters={resetFilters}
-          empty={{
-            title: 'No stories yet',
-            description: 'New stories are published here as soon as they are checked.',
-          }}
-        />
       ) : (
         <>
-          {/* ALWAYS a full page of slots: the list is one height loading and loaded. */}
-          <LoadingRegion label="Loading the stories" announce={isLoading}>
-            <SecurityStoryGrid stories={stories} loading={isLoading} skeletonCount={itemsPerPage} basePath={basePath} />
-          </LoadingRegion>
+          {/* ALWAYS a full page of room: the list is one height loading, loaded, filtered and empty. */}
+          <div className="relative">
+            <LoadingRegion label="Loading the stories" announce={isLoading}>
+              <SecurityStoryGrid
+                stories={stories}
+                loading={isLoading}
+                skeletonCount={itemsPerPage}
+                reserveSlots={itemsPerPage}
+                basePath={basePath}
+              />
+            </LoadingRegion>
+            {showEmpty && (
+              <div className="absolute inset-x-0 top-0">
+                <ListEmptyState
+                  isFiltered={urgency !== null}
+                  filtered={{
+                    title: 'Nothing at this level',
+                    description: 'No story at this level of urgency right now.',
+                    clearText: 'Show every story',
+                  }}
+                  onClearFilters={resetFilters}
+                  empty={{
+                    title: 'No stories yet',
+                    description: 'New stories are published here as soon as they are checked.',
+                  }}
+                />
+              </div>
+            )}
+          </div>
           <UnifiedPagination
             loading={isLoading}
             currentPage={currentPage}
             totalPages={stories.length > 0 ? totalPages : 0}
             onPageChange={goToPage}
+            reserveSpace
             className="flex w-full justify-center"
           />
         </>

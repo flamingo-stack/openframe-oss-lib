@@ -28,7 +28,7 @@ import { useContentCardLink } from '../../chat/entity-cards/use-content-card-lin
 import { TextLineSkeleton, TextLinesByBreakpointSkeleton } from '../../loading/unified-skeleton';
 import { AvatarStack } from '../../ui/avatar-stack';
 import { useLoadingScope } from '../../ui/loading-scope';
-import { SecurityStoryMetaRow } from './security-story-display';
+import { SecurityStoryCover, SecurityStoryMetaRow } from './security-story-display';
 
 /** The meta row's loading form reads no field; it is handed an empty story. */
 const LOADING_META = {
@@ -87,6 +87,10 @@ export interface SecurityStoryCardProps {
   nested?: boolean;
   /** `large`: the home stage's card, the same layout with more room. */
   size?: SecurityStoryCardSize;
+  /** Show the story's cover across the card's top (a grid's cards; never a nested card). */
+  cover?: boolean;
+  /** The cover is the page's largest paint: fetched first (see `SecurityStoryCover`). */
+  coverPriority?: boolean;
   className?: string;
 }
 
@@ -96,12 +100,25 @@ export function SecurityStoryCard({
   basePath = SECURITY_STORY_BASE_PATH,
   nested = false,
   size = 'default',
+  cover = false,
+  coverPriority = false,
   className,
 }: SecurityStoryCardProps) {
-  const frame = cn(nested && NESTED_FRAME_CLASS, className);
+  const frame = cn(nested && NESTED_FRAME_CLASS, 'overflow-hidden', className);
+  const coverVariant = cover && !nested ? (size === 'large' ? 'lead' : 'card') : null;
   if (useLoadingScope() || loading || !story)
-    return <SecurityStoryCardSkeleton nested={nested} size={size} className={frame} />;
-  return <LoadedSecurityStoryCard story={story} basePath={basePath} nested={nested} size={size} className={frame} />;
+    return <SecurityStoryCardSkeleton nested={nested} size={size} cover={coverVariant} className={frame} />;
+  return (
+    <LoadedSecurityStoryCard
+      story={story}
+      basePath={basePath}
+      nested={nested}
+      size={size}
+      cover={coverVariant}
+      coverPriority={coverPriority}
+      className={frame}
+    />
+  );
 }
 
 function LoadedSecurityStoryCard({
@@ -109,17 +126,22 @@ function LoadedSecurityStoryCard({
   basePath,
   nested,
   size,
+  cover,
+  coverPriority,
   className,
 }: {
   story: SecurityStorySummary;
   basePath: string;
   nested: boolean;
   size: SecurityStoryCardSize;
+  cover: 'card' | 'lead' | null;
+  coverPriority: boolean;
   className?: string;
 }) {
   const link = useContentCardLink({ type: SECURITY_STORY_DOCUMENT_TYPE, slug: story.slug, basePath, url: story.url });
   return (
-    <Link {...link} className={cn(CONTENT_CARD_FRAME_CLASS, 'block', FOCUS_RING_CLASS, className)}>
+    <Link {...link} className={cn(CONTENT_CARD_FRAME_CLASS, 'flex flex-col', FOCUS_RING_CLASS, className)}>
+      {cover && <SecurityStoryCover story={story} variant={cover} priority={coverPriority} className="shrink-0" />}
       <article className={cn(BODY_CLASS, SIZE_BODY_CLASS[size], nested && NESTED_BODY_CLASS)}>
         <SecurityStoryMetaRow story={story} compact />
         <h3 className={TITLE_CLASS}>{story.title}</h3>
@@ -191,14 +213,17 @@ function SourcesRow({
 function SecurityStoryCardSkeleton({
   nested,
   size,
+  cover,
   className,
 }: {
   nested: boolean;
   size: SecurityStoryCardSize;
+  cover: 'card' | 'lead' | null;
   className?: string;
 }) {
   return (
-    <div className={cn(CONTENT_CARD_SKELETON_FRAME_CLASS, 'block', className)} aria-hidden="true">
+    <div className={cn(CONTENT_CARD_SKELETON_FRAME_CLASS, 'flex flex-col', className)} aria-hidden="true">
+      {cover && <SecurityStoryCover loading variant={cover} className="shrink-0" />}
       <div className={cn(BODY_CLASS, SIZE_BODY_CLASS[size], nested && NESTED_BODY_CLASS)}>
         <SecurityStoryMetaRow story={LOADING_META} loading compact />
         <TextLinesByBreakpointSkeleton type="h2" lines={TITLE_LINES} />
@@ -279,6 +304,11 @@ export interface SecurityStoryGridProps {
   loading?: boolean;
   /** The cells drawn while loading (the page size, or a section's limit). */
   skeletonCount: number;
+  /**
+   * Keep the height of this many cards when fewer are shown (a filtered page): the missing cells are drawn as
+   * invisible card boxes, so a list is one height loading, loaded and filtered, at every width.
+   */
+  reserveSlots?: number;
   basePath?: string;
   className?: string;
 }
@@ -291,6 +321,7 @@ export function SecurityStoryGrid({
   stories = [],
   loading: loadingProp,
   skeletonCount,
+  reserveSlots = 0,
   basePath,
   className,
 }: SecurityStoryGridProps) {
@@ -298,6 +329,7 @@ export function SecurityStoryGrid({
   const cells: (SecurityStorySummary | undefined)[] = loading
     ? Array.from({ length: skeletonCount }, () => undefined)
     : stories;
+  const fillers = Math.max(0, reserveSlots - cells.length);
   return (
     <ul className={cn(STORY_GRID_CLASS, className)}>
       {cells.map((story, i) => (
@@ -310,7 +342,24 @@ export function SecurityStoryGrid({
             story={story}
             loading={loading}
             size={i === 0 ? 'large' : 'default'}
+            cover
+            coverPriority={i === 0}
             basePath={basePath}
+            className="h-full w-full"
+          />
+        </li>
+      ))}
+      {/* Room kept for the cards a filtered page does not have: invisible, out of the reading order. */}
+      {Array.from({ length: fillers }, (_, i) => (
+        <li
+          key={`slot-${i}`}
+          aria-hidden="true"
+          className={cn('invisible flex', cells.length + i === 0 && STORY_GRID_LEAD_CLASS)}
+        >
+          <SecurityStoryCard
+            loading
+            cover
+            size={cells.length + i === 0 ? 'large' : 'default'}
             className="h-full w-full"
           />
         </li>

@@ -340,6 +340,8 @@ export function securityStoryFixLink(slug: string, source: string): string {
  * receives a client reference instead of the number.
  */
 export const SECURITY_STORIES_PAGE_SIZE = 20;
+/** The label over what a story puts at risk (the impact box's first line), on the page and in its PDF. */
+export const SECURITY_STORY_AT_RISK_LABEL = 'What this puts at risk';
 
 /** The label over a story's fix wherever it is named (the story's action rail, the weekly recap email). */
 export const SECURITY_STORY_FIX_LABEL = 'The fix';
