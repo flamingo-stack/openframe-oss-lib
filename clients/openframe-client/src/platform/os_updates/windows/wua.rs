@@ -268,7 +268,7 @@ unsafe fn history_row(entry: &IUpdateHistoryEntry) -> ComResult<Row> {
         .map(|operation| operation.0)
         .map_err(|error| error.code().0);
     let operation = match row_kind(&title, code) {
-        Ok(Kind::Definition) => return Ok(Row::Definition),
+        Ok(Kind::Definition) => return Ok(Row::Definition(entry.Date().ok().and_then(ole_date))),
         Ok(Kind::Unreadable) => return Ok(Row::Unreadable),
         Ok(Kind::Operation(operation)) => operation,
         Err(_) => return operation.map(|_| Row::Unreadable),

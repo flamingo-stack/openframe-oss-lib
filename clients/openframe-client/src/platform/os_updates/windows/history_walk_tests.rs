@@ -175,7 +175,7 @@ fn a_row_without_a_date_counts_as_inside_and_does_not_stop_the_walk() {
 #[test]
 fn definitions_and_blank_rows_are_counted_not_kept_and_not_held_against_the_limit() {
     let mut rows: Vec<Row> = (0..HISTORY_KEEP_LIMIT + 50)
-        .map(|_| Row::Definition)
+        .map(|_| Row::Definition(Some(now())))
         .collect();
     rows.push(Row::Unreadable);
     rows.push(Row::Entry(entry("lcu", Some(DAY), true)));
@@ -225,4 +225,30 @@ fn a_walk_cut_by_the_scan_limit_inside_the_window_is_incomplete() {
     let (window, _) = keep(vec![Row::Entry(entry("lcu", Some(DAY), true))], false);
 
     assert!(!window.complete);
+}
+
+#[test]
+fn the_search_for_an_os_install_past_the_window_is_bounded() {
+    let old = now() - TimeDelta::hours(100 * DAY);
+    let mut rows = vec![Row::Entry(entry("driver", Some(DAY), false))];
+    rows.extend((0..1_000).map(|_| Row::Definition(Some(old))));
+
+    let (window, read) = keep(rows, false);
+
+    assert_eq!(read, 1 + PAST_WINDOW_LIMIT as usize);
+    assert!(window.complete);
+}
+
+#[test]
+fn an_os_install_without_a_date_does_not_end_the_search_for_one_with_it() {
+    let (window, _) = keep(
+        vec![
+            Row::Entry(entry("undated", None, true)),
+            Row::Entry(entry("old driver", Some(95 * DAY), false)),
+            Row::Entry(entry("lcu", Some(100 * DAY), true)),
+        ],
+        false,
+    );
+
+    assert_eq!(names(&window), ["undated", "lcu"]);
 }
