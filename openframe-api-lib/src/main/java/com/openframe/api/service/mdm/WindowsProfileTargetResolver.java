@@ -73,7 +73,7 @@ public class WindowsProfileTargetResolver {
         if (ids.isEmpty()) {
             return Map.of();
         }
-        return connections.findOnPrimaryByTenantIdAndMachineIdInAndToolTypeAndStatus(
+        return connections.findByTenantIdAndMachineIdInAndToolTypeAndStatus(
                         tenantId, ids, ToolType.FLEET_MDM, ConnectionStatus.CONNECTED)
                 .stream().filter(connection -> fleetId(connection) > 0)
                 .collect(Collectors.groupingBy(ToolConnection::getMachineId))

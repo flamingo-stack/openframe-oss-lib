@@ -42,6 +42,7 @@ class ToolConnectionRepositoryIT extends BaseMongoIntegrationTest {
 
     private static final String DATABASE = "tool_connection_" + UUID.randomUUID();
     private static final String READ_PREFERENCE = "$readPreference";
+    private static final String SECONDARY_PREFERRED = "secondaryPreferred";
     private static final String PROJECTION = "projection";
     private static final String CUSTOMER = "customer";
     private static final String FOREIGN_CUSTOMER = "foreign-customer";
@@ -84,7 +85,7 @@ class ToolConnectionRepositoryIT extends BaseMongoIntegrationTest {
     }
 
     @Test
-    void fleetProfileReads_overrideSecondaryPreferenceForCurrentAssignmentsAndStatusDelivery() {
+    void fleetProfileReads_useDefaultPreferenceForBulkConnections() {
         String tenant = UUID.randomUUID().toString();
         save(tenant, "m-1", ToolType.FLEET_MDM, ConnectionStatus.CONNECTED);
         template.insert(Organization.builder().tenantId(tenant).organizationId(CUSTOMER).build());
@@ -100,9 +101,11 @@ class ToolConnectionRepositoryIT extends BaseMongoIntegrationTest {
         }
 
         assertThat(commands.readPreferences).hasSize(4);
-        assertThat(commands.readPreferences.getFirst()).isEqualTo("secondaryPreferred");
+        assertThat(List.of(commands.readPreferences.getFirst(), commands.readPreferences.get(2)))
+                .containsOnly(SECONDARY_PREFERRED);
         // A direct connection to a replica-set primary sends primaryPreferred on the wire for logical primary reads.
-        assertThat(commands.readPreferences.subList(1, 4)).allMatch(mode -> List.of("primary", "primaryPreferred").contains(mode));
+        assertThat(List.of(commands.readPreferences.get(1), commands.readPreferences.getLast()))
+                .allMatch(mode -> List.of("primary", "primaryPreferred").contains(mode));
         assertThat(commands.projections.getLast()).isEqualTo(BsonDocument.parse("{organizationId: 1, _id: 0}"));
     }
 
@@ -115,7 +118,7 @@ class ToolConnectionRepositoryIT extends BaseMongoIntegrationTest {
                 tenant, ToolType.FLEET_MDM, "42")).isPresent();
         assertThat(connections.findFirstOnPrimaryByTenantIdAndToolTypeAndAgentToolIdOrderByConnectedAtDesc(
                 tenant, ToolType.FLEET_MDM, "42")).isPresent();
-        assertThat(connections.findOnPrimaryByTenantIdAndMachineIdInAndToolTypeAndStatus(
+        assertThat(connections.findByTenantIdAndMachineIdInAndToolTypeAndStatus(
                 tenant, List.of("m-1"), ToolType.FLEET_MDM, ConnectionStatus.CONNECTED)).hasSize(1);
         assertThat(organizations.findOrganizationIdsOnPrimaryByTenantIdAndOrganizationIdIn(
                 tenant, List.of(CUSTOMER, FOREIGN_CUSTOMER))).containsExactly(new OrganizationId(CUSTOMER));

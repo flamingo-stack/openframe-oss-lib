@@ -57,7 +57,7 @@ public class WindowsDeviceMdmReader {
     }
 
     private Optional<Host.Mdm> hostMdm(Machine machine) {
-        List<Long> hosts = connections.findOnPrimaryByTenantIdAndMachineIdInAndToolTypeAndStatus(
+        List<Long> hosts = connections.findByTenantIdAndMachineIdInAndToolTypeAndStatus(
                         machine.getTenantId(), List.of(machine.getMachineId()), ToolType.FLEET_MDM,
                         ConnectionStatus.CONNECTED).stream()
                 .map(connection -> toLong(connection.getAgentToolId(), 0)).filter(id -> id > 0).distinct().toList();

@@ -114,7 +114,7 @@ class WindowsMdmProfileServiceTest {
                 .thenReturn(List.of(new OrganizationId(CUSTOMER)));
         when(machines.findByTenantIdAndOrganizationIdInAndOsTypeAndStatusIn(
                 TENANT, List.of(CUSTOMER), OsType.WINDOWS, DeviceStatus.CONNECTED)).thenReturn(List.of(device));
-        when(connections.findOnPrimaryByTenantIdAndMachineIdInAndToolTypeAndStatus(
+        when(connections.findByTenantIdAndMachineIdInAndToolTypeAndStatus(
                 TENANT, List.of(machineId), ToolType.FLEET_MDM, ConnectionStatus.CONNECTED))
                 .thenReturn(List.of(connection));
         when(store.findTenantFailurePolicy(TENANT)).thenReturn(Optional.empty());

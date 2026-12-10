@@ -84,7 +84,7 @@ class WindowsDeviceMdmReaderTest {
         connection.setAgentToolId(Long.toString(HOST));
         when(tenants.getTenantId()).thenReturn(TENANT);
         when(profiles.deviceProfiles(machine)).thenReturn(List.of());
-        when(connections.findOnPrimaryByTenantIdAndMachineIdInAndToolTypeAndStatus(
+        when(connections.findByTenantIdAndMachineIdInAndToolTypeAndStatus(
                 TENANT, List.of(MACHINE), FLEET_MDM, CONNECTED))
                 .thenReturn(List.of(connection));
         when(fleet.client()).thenReturn(client);
