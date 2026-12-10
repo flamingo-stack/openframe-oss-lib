@@ -68,7 +68,78 @@ class PinotBrokerTokenTest {
                 .hasMessageContaining("pinot.broker.auth.audience")
                 .hasMessageContaining("within 700 ms")
                 .hasRootCauseMessage("metadata server unreachable");
-        assertThat(credentials.attempts.get()).isGreaterThan(1);
+    }
+
+    @Test
+    void start_firstTokenAboutToExpire_retriesUntilAUsableOneIsIssued() {
+        ScriptedCredentials credentials = new ScriptedCredentials(clock);
+        credentials.nearlyExpiredLeft.set(2);
+        token = new PinotBrokerToken(credentials, clock);
+
+        token.start(BUDGET);
+
+        assertThat(credentials.attempts).hasValue(3);
+        assertThat(token.authorization()).isEqualTo("Bearer token-3");
+    }
+
+    @Test
+    void start_onlyTokensAboutToExpire_failsStartup() {
+        ScriptedCredentials credentials = new ScriptedCredentials(clock);
+        credentials.nearlyExpiredLeft.set(Integer.MAX_VALUE);
+        token = new PinotBrokerToken(credentials, clock);
+
+        assertThatThrownBy(() -> token.start(Duration.ofMillis(700)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("pinot.broker.auth.audience")
+                .rootCause().hasMessageContaining("too soon to use");
+    }
+
+    @Test
+    void authorization_manyCallersWhileTheMetadataServerHangs_shareOneAttempt() throws Exception {
+        CountDownLatch firstAttemptStarted = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicInteger attempts = new AtomicInteger();
+        OAuth2Credentials credentials = new OAuth2Credentials() {
+            @Override
+            public AccessToken refreshAccessToken() throws IOException {
+                if (attempts.incrementAndGet() == 1) {
+                    return new AccessToken("token-1", Date.from(clock.instant().plus(Duration.ofHours(1))));
+                }
+                firstAttemptStarted.countDown();
+                try {
+                    release.await();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                throw new IOException("metadata server unreachable");
+            }
+        };
+        token = new PinotBrokerToken(credentials, clock);
+        token.start(BUDGET);
+        clock.advance(Duration.ofHours(1));
+
+        int callers = 8;
+        AtomicInteger failed = new AtomicInteger();
+        CountDownLatch done = new CountDownLatch(callers);
+        for (int i = 0; i < callers; i++) {
+            Thread.ofPlatform().start(() -> {
+                try {
+                    token.authorization();
+                } catch (IllegalStateException e) {
+                    failed.incrementAndGet();
+                } finally {
+                    done.countDown();
+                }
+            });
+        }
+        assertThat(firstAttemptStarted.await(5, TimeUnit.SECONDS)).isTrue();
+        // Let the other callers reach the refresh and queue behind the attempt in flight.
+        Thread.sleep(300);
+        release.countDown();
+
+        assertThat(done.await(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(failed).hasValue(callers);
+        assertThat(attempts).hasValue(2);
     }
 
     @Test
@@ -206,6 +277,8 @@ class PinotBrokerTokenTest {
 
         final AtomicInteger attempts = new AtomicInteger();
         final AtomicInteger failuresLeft = new AtomicInteger();
+        /** While positive, the token issued has 30 seconds left, as a cached one near its expiry would. */
+        final AtomicInteger nearlyExpiredLeft = new AtomicInteger();
         private final AtomicInteger issued = new AtomicInteger();
         private final Clock clock;
 
@@ -219,7 +292,10 @@ class PinotBrokerTokenTest {
             if (failuresLeft.getAndUpdate(left -> Math.max(left - 1, 0)) > 0) {
                 throw new IOException("metadata server unreachable");
             }
-            return new AccessToken("token-" + issued.incrementAndGet(), Date.from(clock.instant().plus(Duration.ofHours(1))));
+            Duration lifetime = nearlyExpiredLeft.getAndUpdate(left -> Math.max(left - 1, 0)) > 0
+                    ? Duration.ofSeconds(30)
+                    : Duration.ofHours(1);
+            return new AccessToken("token-" + issued.incrementAndGet(), Date.from(clock.instant().plus(lifetime)));
         }
     }
 

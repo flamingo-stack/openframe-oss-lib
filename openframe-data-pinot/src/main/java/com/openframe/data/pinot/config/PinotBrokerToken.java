@@ -35,7 +35,7 @@ final class PinotBrokerToken implements AutoCloseable {
 
     /** A token is not sent once it has less than this left. */
     static final Duration EXPIRY_MARGIN = Duration.ofSeconds(60);
-    /** Least time between refresh attempts made from the query path. */
+    /** Least time from the end of one refresh attempt made from the query path to the start of the next. */
     static final Duration ON_DEMAND_INTERVAL = Duration.ofSeconds(5);
 
     private static final Duration SHORTEST_STARTUP_ATTEMPT = Duration.ofMillis(100);
@@ -88,8 +88,14 @@ final class PinotBrokerToken implements AutoCloseable {
                 throw startupFailure(budget, failure);
             }
             try {
-                token = fetch(shorter(FETCH_TIMEOUT, remaining));
-                break;
+                Token fetched = fetch(shorter(FETCH_TIMEOUT, remaining));
+                if (usable(fetched)) {
+                    token = fetched;
+                    break;
+                }
+                // A cached token about to expire: starting with it would only move the failure to the first queries.
+                failure = new IOException("The metadata server returned a token that expires at "
+                        + fetched.expiresAt() + ", too soon to use");
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 throw startupFailure(budget, e);
@@ -106,8 +112,8 @@ final class PinotBrokerToken implements AutoCloseable {
     /**
      * The Authorization header value for one request. Throws rather than hand out a missing token or one about to expire.
      * Normally the background refresh keeps the token usable and this only reads it. If it is not usable (the timer ran
-     * late, or refreshes have been failing), one caller at a time tries a refresh here, at most once per
-     * {@link #ON_DEMAND_INTERVAL}.
+     * late, or refreshes have been failing), one caller tries a refresh here and the others wait for its outcome; the
+     * next such attempt starts no sooner than {@link #ON_DEMAND_INTERVAL} after that one ended.
      */
     String authorization() {
         if (!usable(token)) {
@@ -134,7 +140,7 @@ final class PinotBrokerToken implements AutoCloseable {
             Thread.currentThread().interrupt();
         } catch (Exception e) {
             lastFailure = e.toString();
-            log.warn("Pinot broker ID token refresh failed, next attempt in {} s: {}", RETRY_DELAY.toSeconds(), lastFailure);
+            log.warn("Pinot broker ID token refresh failed: {}", lastFailure);
         }
     }
 
@@ -143,14 +149,19 @@ final class PinotBrokerToken implements AutoCloseable {
         return candidate != null && clock.instant().plus(EXPIRY_MARGIN).isBefore(candidate.expiresAt());
     }
 
+    // Callers that arrive during an attempt wait for it (at most FETCH_TIMEOUT) and then share its outcome: the interval
+    // counts from the end of the attempt, so none of them starts another one behind it.
     private synchronized void refreshOnDemand() {
-        long now = System.nanoTime();
-        if (usable(token) || (onDemandAttempted && now - lastOnDemandAttemptNanos < ON_DEMAND_INTERVAL.toNanos())) {
+        if (usable(token)
+                || (onDemandAttempted && System.nanoTime() - lastOnDemandAttemptNanos < ON_DEMAND_INTERVAL.toNanos())) {
             return;
         }
-        onDemandAttempted = true;
-        lastOnDemandAttemptNanos = now;
-        refreshNow();
+        try {
+            refreshNow();
+        } finally {
+            onDemandAttempted = true;
+            lastOnDemandAttemptNanos = System.nanoTime();
+        }
     }
 
     /** How long to wait before the next refresh attempt. */

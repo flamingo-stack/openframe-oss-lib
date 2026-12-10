@@ -32,12 +32,13 @@ pinot:
 When `pinot.broker.auth.audience` is set, every broker request carries `Authorization: Bearer <token>`, a Google ID token
 for the pod's Workload Identity service account with that audience, fetched from the metadata server.
 
-- At startup the service fetches the first token, retrying for up to 15 seconds, and fails to start if none can be had,
-  so a wrong setup shows at deploy.
+- At startup the service fetches the first token, retrying for up to 15 seconds, and fails to start if no usable one
+  can be had, so a wrong setup shows at deploy.
 - A background thread replaces the token from 5 minutes before it expires, so queries normally read the cached token
   and do not wait for the metadata server. If a refresh fails, the current token stays in use.
-- A token is not sent in its last 60 seconds. If a query finds the token in that state, it tries one refresh itself
-  (at most one such attempt every 5 seconds, each bounded to 10 seconds) and fails if that gives no usable token.
+- A token is not sent in its last 60 seconds. If a query finds the token in that state, one query tries a refresh
+  itself (bounded to 10 seconds) while the others wait for its outcome; all of them fail if it gives no usable token.
+  The next such attempt starts no sooner than 5 seconds after that one ended.
 
 When the setting is unset, no header is sent and the connection is built as before.
 
