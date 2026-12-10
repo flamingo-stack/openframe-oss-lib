@@ -25,6 +25,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -81,8 +82,8 @@ class MdmSchemaTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"WINDOWS", "MAC_OS", "IOS", "IPADOS", "ANDROID"})
-    void osType_coversComputersAndPhones(String value) {
+    @ValueSource(strings = {"IOS", "IPADOS", "ANDROID"})
+    void osType_hasNoPhonesOrTablets(String value) {
         // setup
         GraphQLEnumType osType = schema.getTypeAs("OsType");
 
@@ -90,7 +91,7 @@ class MdmSchemaTest {
         GraphQLEnumValueDefinition definition = osType.getValue(value);
 
         // verifications
-        assertThat(definition).isNotNull();
+        assertThat(definition).isNull();
     }
 
     @Test
@@ -107,65 +108,6 @@ class MdmSchemaTest {
     }
 
     @Test
-    void availableCommands_nonNullListOfPredefinedCommands() {
-        // setup
-        GraphQLFieldDefinition field = schema.getObjectType("DeviceMdm").getFieldDefinition("availableCommands");
-
-        // execution
-        String type = GraphQLTypeUtil.simplePrint(field.getType());
-
-        // verifications
-        assertThat(type).isEqualTo("[MdmPredefinedCommand!]!");
-    }
-
-    @Test
-    void runMdmCommandInput_lockTextOptional() {
-        // setup
-        GraphQLInputObjectType input = schema.getTypeAs("RunMdmCommandInput");
-
-        // execution
-        GraphQLType machineId = input.getField("machineId").getType();
-        GraphQLType command = input.getField("command").getType();
-        GraphQLType message = input.getField("message").getType();
-        GraphQLType phoneNumber = input.getField("phoneNumber").getType();
-
-        // verifications
-        assertThat(machineId).isInstanceOf(GraphQLNonNull.class);
-        assertThat(command).isInstanceOf(GraphQLNonNull.class);
-        assertThat(message).isNotInstanceOf(GraphQLNonNull.class);
-        assertThat(phoneNumber).isNotInstanceOf(GraphQLNonNull.class);
-    }
-
-    @Test
-    void mdmCommands_pagedPerDevice() {
-        // setup
-        GraphQLFieldDefinition query = schema.getQueryType().getFieldDefinition("mdmCommands");
-
-        // execution
-        String type = GraphQLTypeUtil.simplePrint(query.getType());
-
-        // verifications
-        assertThat(type).isEqualTo("MdmCommandConnection!");
-        assertThat(query.getArgument("machineId").getType()).isInstanceOf(GraphQLNonNull.class);
-        assertThat(schema.getObjectType("MdmCommandConnection").getFieldDefinition("pageInfo")).isNotNull();
-    }
-
-    @Test
-    void revokeMdmEnrollmentLink_returnsTheLinkWithItsRevocationTime() {
-        // setup
-        GraphQLFieldDefinition mutation = schema.getMutationType().getFieldDefinition("revokeMdmEnrollmentLink");
-
-        // execution
-        String type = GraphQLTypeUtil.simplePrint(mutation.getType());
-        GraphQLType revokedAt = schema.getObjectType("MdmEnrollmentLink").getFieldDefinition("revokedAt").getType();
-
-        // verifications
-        assertThat(type).isEqualTo("MdmEnrollmentLink!");
-        assertThat(GraphQLTypeUtil.simplePrint(mutation.getArgument("id").getType())).isEqualTo("ID!");
-        assertThat(GraphQLTypeUtil.simplePrint(revokedAt)).isEqualTo("Instant");
-    }
-
-    @Test
     void mdmPlatforms_nonNullList() {
         // setup
         GraphQLFieldDefinition query = schema.getQueryType().getFieldDefinition("mdmPlatforms");
@@ -178,17 +120,49 @@ class MdmSchemaTest {
         assertThat(type).isInstanceOf(GraphQLList.class);
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"APPLE", "ANDROID", "WINDOWS"})
-    void mdmPlatform_coversWindows(String value) {
+    @Test
+    void mdmPlatform_windowsOnly() {
         // setup
         GraphQLEnumType platform = schema.getTypeAs("MdmPlatform");
 
         // execution
-        GraphQLEnumValueDefinition definition = platform.getValue(value);
+        List<String> values = platform.getValues().stream().map(GraphQLEnumValueDefinition::getName).toList();
 
         // verifications
-        assertThat(definition).isNotNull();
+        assertThat(values).containsExactly("WINDOWS");
+        assertThat(schema.getObjectType("MdmPlatformStatus").getFieldDefinition("expiresAt")).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"mdmEnrollmentLinks", "mdmCommands", "mdmCustomCommands"})
+    void query_hasNoPhoneAndTabletContracts(String field) {
+        // execution
+        GraphQLFieldDefinition definition = schema.getQueryType().getFieldDefinition(field);
+
+        // verifications
+        assertThat(definition).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"createMdmEnrollmentLink", "renewMdmEnrollmentLink", "revokeMdmEnrollmentLink",
+            "sendMdmEnrollmentLink", "runMdmCommand", "runMdmCustomCommand", "createMdmCustomCommand",
+            "updateMdmCustomCommand", "deleteMdmCustomCommand"})
+    void mutation_hasNoPhoneAndTabletContracts(String field) {
+        // execution
+        GraphQLFieldDefinition definition = schema.getMutationType().getFieldDefinition(field);
+
+        // verifications
+        assertThat(definition).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"method", "supervised", "enrollmentLinkId", "availableCommands"})
+    void deviceMdm_hasNoPhoneAndTabletFields(String field) {
+        // execution
+        GraphQLFieldDefinition definition = schema.getObjectType("DeviceMdm").getFieldDefinition(field);
+
+        // verifications
+        assertThat(definition).isNull();
     }
 
     @ParameterizedTest
