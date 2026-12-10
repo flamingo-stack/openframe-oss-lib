@@ -3,6 +3,7 @@ package com.openframe.data.integration.repository.rmm;
 import com.openframe.core.exception.InvalidCursorException;
 import com.openframe.data.document.rmm.script.OsType;
 import com.openframe.data.document.rmm.schedule.ScheduleScript;
+import com.openframe.data.document.rmm.schedule.ScheduleScriptMachineAssigned;
 import com.openframe.data.document.rmm.script.ScriptStatus;
 import com.openframe.data.document.rmm.filter.ScriptScheduleQueryFilter;
 import com.openframe.data.integration.BaseMongoIntegrationTest;
@@ -52,6 +53,7 @@ class ScheduleScriptRepositoryIT extends BaseMongoIntegrationTest {
         // Clear documents but keep indexes (dropCollection would drop them and
         // Spring Data's auto-index-creation only runs at startup).
         mongoTemplate.remove(new Query(), ScheduleScript.class);
+        mongoTemplate.remove(new Query(), ScheduleScriptMachineAssigned.class);
     }
 
     private ScheduleScript save(String tenantId, String name, ScriptStatus status,
@@ -340,11 +342,14 @@ class ScheduleScriptRepositoryIT extends BaseMongoIntegrationTest {
     }
 
     private void assignMachines(String tenantId, String scheduleId, List<String> machineIds) {
-        mongoTemplate.getCollection("script_schedules_machines_assigned").insertOne(
-                new org.bson.Document()
-                        .append("tenantId", tenantId)
-                        .append("scriptScheduleId", scheduleId)
-                        .append("machineIds", machineIds));
+        List<ScheduleScriptMachineAssigned> assignments = machineIds.stream()
+                .map(machineId -> ScheduleScriptMachineAssigned.builder()
+                        .tenantId(tenantId)
+                        .scriptScheduleId(scheduleId)
+                        .machineId(machineId)
+                        .build())
+                .toList();
+        mongoTemplate.insert(assignments, ScheduleScriptMachineAssigned.class);
     }
 
     @Test

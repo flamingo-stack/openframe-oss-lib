@@ -6,6 +6,8 @@ import java.time.Instant;
 
 public final class NotificationFixtures {
 
+    public static final String TENANT_ID = "notification-test-tenant";
+
     private NotificationFixtures() {
     }
 
@@ -15,6 +17,7 @@ public final class NotificationFixtures {
 
     public static Notification basic(String type) {
         return Notification.builder()
+                .tenantId(TENANT_ID)
                 .title(type)
                 .createdAt(Instant.now())
                 .type(type)
