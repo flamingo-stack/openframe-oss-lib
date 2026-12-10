@@ -238,9 +238,9 @@ function LoadedSecurityStoryCard({
           </div>
         )}
         {size !== 'digest' && (
-          <div className={SOURCES_ROW_CLASS}>
+          <SourcesFoot cover={size === 'default' && cover ? story : null}>
             <SourcesRow story={story} />
-          </div>
+          </SourcesFoot>
         )}
       </article>
     </Link>
@@ -274,7 +274,8 @@ function CardHead({
   loading?: boolean;
   children: [ReactNode, ReactNode];
 }) {
-  if (!cover)
+  // Only a large card draws its picture in its head; a list card draws it at its bottom right (`SourcesFoot`).
+  if (!cover || size !== 'large')
     return (
       <>
         {metaRow}
@@ -282,32 +283,22 @@ function CardHead({
       </>
     );
   const story = typeof cover === 'object' ? cover : null;
-  const large = size === 'large';
   return (
     <>
       <div className={HEAD_ROW_CLASS}>
         {metaRow}
+        <SecurityStoryCover story={story} loading={loading} variant="thumb" className="@[440px]:hidden" />
+      </div>
+      <div className={HEAD_COLUMNS_CLASS}>
+        {title}
         <SecurityStoryCover
           story={story}
           loading={loading}
-          variant="thumb"
-          className={large ? '@[440px]:hidden' : undefined}
+          variant="column"
+          priority={coverPriority}
+          className="hidden @[440px]:block"
         />
       </div>
-      {large ? (
-        <div className={HEAD_COLUMNS_CLASS}>
-          {title}
-          <SecurityStoryCover
-            story={story}
-            loading={loading}
-            variant="column"
-            priority={coverPriority}
-            className="hidden @[440px]:block"
-          />
-        </div>
-      ) : (
-        title
-      )}
     </>
   );
 }
@@ -354,6 +345,28 @@ function DigestSkeletonLines() {
 
 /** How many sources a card pictures before its "+N" circle. */
 const SOURCES_FACES = 4;
+
+/**
+ * The card's foot: the sources, and on a list card with a cover its picture at the bottom right, in the room the card's
+ * text leaves above the sources (the picture's box is fixed, so the card is one height loading and loaded).
+ */
+function SourcesFoot({
+  cover,
+  loading = false,
+  children,
+}: {
+  cover: SecurityStorySummary | boolean | null | undefined;
+  loading?: boolean;
+  children: ReactNode;
+}) {
+  if (!cover) return <div className={SOURCES_ROW_CLASS}>{children}</div>;
+  return (
+    <div className={cn(SOURCES_ROW_CLASS, 'flex items-end justify-between gap-[var(--spacing-system-sf)]')}>
+      <div className="min-w-0">{children}</div>
+      <SecurityStoryCover story={typeof cover === 'object' ? cover : null} loading={loading} variant="corner" />
+    </div>
+  );
+}
 
 /**
  * Where the story was reported: the sources' pictures (the shared avatar stack: an author's X avatar, a publisher's
@@ -423,9 +436,9 @@ function SecurityStoryCardSkeleton({
           </div>
         )}
         {size !== 'digest' && (
-          <div className={SOURCES_ROW_CLASS}>
+          <SourcesFoot cover={size === 'default' && cover} loading>
             <SourcesRow loading />
-          </div>
+          </SourcesFoot>
         )}
       </div>
     </div>
