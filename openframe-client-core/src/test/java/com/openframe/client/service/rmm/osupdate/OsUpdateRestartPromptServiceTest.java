@@ -1,5 +1,6 @@
 package com.openframe.client.service.rmm.osupdate;
 
+import com.openframe.data.document.delivery.DeliveryOfflineBehavior;
 import com.openframe.data.document.delivery.DeliveryType;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
@@ -25,10 +26,12 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.OptimisticLockingFailureException;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -38,6 +41,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -53,6 +57,8 @@ class OsUpdateRestartPromptServiceTest {
     private static final Instant FIRST_ASKED_AT = Instant.parse("2026-12-10T09:00:00Z");
     private static final Instant POSTPONED_AT = Instant.parse("2026-12-10T09:01:00Z");
     private static final Instant DEADLINE_AT = Instant.parse("2026-12-13T09:00:00Z");
+    private static final String DEADLINE_REQUEST_ID =
+            UUID.nameUUIDFromBytes("install-request-1deadline".getBytes(StandardCharsets.UTF_8)).toString();
 
     @Mock private DeviceOsStateRepository deviceOsStateRepository;
     @Mock private OsUpdatePolicyRepository osUpdatePolicyRepository;
@@ -108,13 +114,15 @@ class OsUpdateRestartPromptServiceTest {
         assertThat(restartPrompt.getPostponeCount()).isZero();
         assertThat(restartPrompt.getAskAgainAt()).isNull();
         assertThat(restartPrompt.getLastStatusAt()).isEqualTo(FIRST_ASKED_AT);
+        assertThat(restartPrompt.getDeadlineRequestId()).isEqualTo(DEADLINE_REQUEST_ID);
         verify(deliveryDispatcher).schedule(deliverySeedCaptor.capture(), heldUntilCaptor.capture());
         OsUpdateRestartDeliverySeed seed = (OsUpdateRestartDeliverySeed) deliverySeedCaptor.getValue();
         assertThat(seed.getMachineId()).isEqualTo(MACHINE_ID);
-        assertThat(seed.getRequestId()).isEqualTo(REQUEST_ID);
+        assertThat(seed.getRequestId()).isEqualTo(DEADLINE_REQUEST_ID);
+        assertThat(seed.getTargetId()).isEqualTo(DEADLINE_REQUEST_ID);
         assertThat(seed.getMode()).isEqualTo(OsUpdateRestartMode.FORCE);
         assertThat(seed.getCountdownSeconds()).isEqualTo(COUNTDOWN_SECONDS);
-        assertThat(seed.getTargetId()).isEqualTo(REQUEST_ID + ":deadline");
+        assertThat(seed.getOfflineBehavior()).isEqualTo(DeliveryOfflineBehavior.RETRY_ON_RECONNECT);
         assertThat(heldUntilCaptor.getValue()).isEqualTo(DEADLINE_AT);
     }
 
@@ -168,6 +176,7 @@ class OsUpdateRestartPromptServiceTest {
         OsUpdateRestartDeliverySeed seed = (OsUpdateRestartDeliverySeed) deliverySeedCaptor.getValue();
         assertThat(seed.getMode()).isEqualTo(OsUpdateRestartMode.ASK);
         assertThat(seed.getTargetId()).isEqualTo(REQUEST_ID);
+        assertThat(seed.getOfflineBehavior()).isEqualTo(DeliveryOfflineBehavior.RETRY_ON_RECONNECT);
         assertThat(seed.getCountdownSeconds()).isNull();
         assertThat(heldUntilCaptor.getValue()).isEqualTo(askAgainAt);
         verifyNoInteractions(osUpdatePolicyRepository);
@@ -268,6 +277,7 @@ class OsUpdateRestartPromptServiceTest {
         // verifications
         verify(deviceOsStateRepository).save(deviceOsState);
         assertThat(deviceOsState.getRestartPrompt().getPostponeCount()).isEqualTo(1);
+        assertThat(deviceOsState.getRestartPrompt().getDeadlineRequestId()).isNull();
         verifyNoInteractions(deliveryDispatcher);
     }
 
@@ -294,6 +304,7 @@ class OsUpdateRestartPromptServiceTest {
     void endPrompt_restartDone_heldPromptAndHeldRestartWithdrawn() {
         // setup
         OsUpdateRestartPrompt restartPrompt = storedPrompt(DEADLINE_AT);
+        restartPrompt.setDeadlineRequestId(DEADLINE_REQUEST_ID);
 
         // execution
         service.endPrompt(MACHINE_ID, restartPrompt);
@@ -301,7 +312,20 @@ class OsUpdateRestartPromptServiceTest {
         // verifications
         verify(deliveryTracker).cancel(DeliveryType.OS_UPDATE_RESTART, REQUEST_ID, MACHINE_ID, "the device restarted");
         verify(deliveryTracker).cancel(
-                DeliveryType.OS_UPDATE_RESTART, REQUEST_ID + ":deadline", MACHINE_ID, "the device restarted");
+                DeliveryType.OS_UPDATE_RESTART, DEADLINE_REQUEST_ID, MACHINE_ID, "the device restarted");
+    }
+
+    @Test
+    void endPrompt_noRestartHeldForADeadline_onlyTheHeldPromptWithdrawn() {
+        // setup
+        OsUpdateRestartPrompt restartPrompt = storedPrompt(null);
+
+        // execution
+        service.endPrompt(MACHINE_ID, restartPrompt);
+
+        // verifications
+        verify(deliveryTracker).cancel(DeliveryType.OS_UPDATE_RESTART, REQUEST_ID, MACHINE_ID, "the device restarted");
+        verifyNoMoreInteractions(deliveryTracker);
     }
 
     private void givenStoredState() {

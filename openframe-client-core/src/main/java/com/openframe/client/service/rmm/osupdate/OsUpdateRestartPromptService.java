@@ -1,5 +1,6 @@
 package com.openframe.client.service.rmm.osupdate;
 
+import com.openframe.data.document.delivery.DeliveryOfflineBehavior;
 import com.openframe.data.document.delivery.DeliveryType;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
@@ -17,9 +18,11 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.UUID;
 
 // The restart prompt of a device: the user's answers are kept on its OS state, the next prompt is held for its
 // moment and, when the device's policy has a deadline, the restart without Later is held for the deadline.
@@ -29,6 +32,7 @@ import java.util.Optional;
 public class OsUpdateRestartPromptService {
 
     static final Duration ASK_AGAIN_AFTER = Duration.ofDays(1);
+    private static final String DEADLINE = "deadline";
 
     private final DeviceOsStateRepository deviceOsStateRepository;
     private final OsUpdatePolicyRepository osUpdatePolicyRepository;
@@ -51,9 +55,12 @@ public class OsUpdateRestartPromptService {
     // The prompt is over: Windows needs no restart any more. A prompt or a restart still held is withdrawn.
     public void endPrompt(String machineId, OsUpdateRestartPrompt restartPrompt) {
         String requestId = restartPrompt.getRequestId();
-        String deadlineTargetId = OsUpdateRestartDeliverySeed.deadlineTargetId(requestId);
+        String deadlineRequestId = restartPrompt.getDeadlineRequestId();
         deliveryTracker.cancel(DeliveryType.OS_UPDATE_RESTART, requestId, machineId, "the device restarted");
-        deliveryTracker.cancel(DeliveryType.OS_UPDATE_RESTART, deadlineTargetId, machineId, "the device restarted");
+        if (deadlineRequestId != null) {
+            deliveryTracker.cancel(DeliveryType.OS_UPDATE_RESTART, deadlineRequestId, machineId,
+                    "the device restarted");
+        }
         log.info("OS update restart prompt ended requestId={} machineId={} postponeCount={}",
                 requestId, machineId, restartPrompt.getPostponeCount());
     }
@@ -136,12 +143,15 @@ public class OsUpdateRestartPromptService {
                 .machineId(machineId)
                 .requestId(restartPrompt.getRequestId())
                 .mode(OsUpdateRestartMode.ASK)
+                .offlineBehavior(DeliveryOfflineBehavior.RETRY_ON_RECONNECT)
                 .build();
         deliveryDispatcher.schedule(nextPrompt, askAgainAt);
         log.info("OS update restart prompt held for later requestId={} machineId={} askAgainAt={} policy={}",
                 restartPrompt.getRequestId(), machineId, askAgainAt, deviceOsState.getOsUpdatePolicyId());
     }
 
+    // WARNING: the id is derived from the prompt's requestId, not random: a status delivered again after a lost save
+    // holds the restart on the same row instead of leaving a second one that nothing withdraws.
     private void holdDeadlineRestart(DeviceOsState deviceOsState, OsUpdateRestartPrompt restartPrompt) {
         String machineId = deviceOsState.getMachineId();
         Instant deadlineAt = restartPrompt.getDeadlineAt();
@@ -151,16 +161,23 @@ public class OsUpdateRestartPromptService {
         Integer countdownSeconds = findPolicy(deviceOsState)
                 .map(OsUpdatePolicy::getRestartCountdownSeconds)
                 .orElse(null);
+        String deadlineRequestId = toDeadlineRequestId(restartPrompt.getRequestId());
         OsUpdateRestartDeliverySeed deadlineRestart = OsUpdateRestartDeliverySeed.builder()
                 .machineId(machineId)
-                .requestId(restartPrompt.getRequestId())
+                .requestId(deadlineRequestId)
                 .mode(OsUpdateRestartMode.FORCE)
                 .countdownSeconds(countdownSeconds)
-                .deadline(true)
+                .offlineBehavior(DeliveryOfflineBehavior.RETRY_ON_RECONNECT)
                 .build();
         deliveryDispatcher.schedule(deadlineRestart, deadlineAt);
-        log.info("OS update restart held for the deadline requestId={} machineId={} deadlineAt={}",
-                restartPrompt.getRequestId(), machineId, deadlineAt);
+        restartPrompt.setDeadlineRequestId(deadlineRequestId);
+        log.info("OS update restart held for the deadline requestId={} deadlineRequestId={} machineId={} "
+                + "deadlineAt={}", restartPrompt.getRequestId(), deadlineRequestId, machineId, deadlineAt);
+    }
+
+    private static String toDeadlineRequestId(String requestId) {
+        byte[] name = (requestId + DEADLINE).getBytes(StandardCharsets.UTF_8);
+        return UUID.nameUUIDFromBytes(name).toString();
     }
 
     // WARNING: an agent below the version floor of the type never gets the command: nothing is held for it.

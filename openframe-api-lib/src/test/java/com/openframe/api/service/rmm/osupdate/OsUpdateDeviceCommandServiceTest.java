@@ -3,6 +3,7 @@ package com.openframe.api.service.rmm.osupdate;
 import com.openframe.api.service.device.DeviceService;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.core.exception.ConflictException;
+import com.openframe.data.document.delivery.DeliveryOfflineBehavior;
 import com.openframe.data.document.delivery.DeliveryType;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
@@ -195,7 +196,7 @@ class OsUpdateDeviceCommandServiceTest {
         assertThat(seed.getTargetId()).isEqualTo(seed.getRequestId());
         assertThat(seed.getMode()).isEqualTo(OsUpdateRestartMode.FORCE);
         assertThat(seed.getCountdownSeconds()).isNull();
-        assertThat(seed.isDeadline()).isFalse();
+        assertThat(seed.getOfflineBehavior()).isEqualTo(DeliveryOfflineBehavior.SKIP);
     }
 
     @Test

@@ -4,6 +4,7 @@ import com.openframe.api.service.device.DeviceService;
 import com.openframe.audit.Audited;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.core.exception.ConflictException;
+import com.openframe.data.document.delivery.DeliveryOfflineBehavior;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.nats.delivery.OsUpdateRestartDeliverySeed;
@@ -56,10 +57,12 @@ public class OsUpdateDeviceCommandService {
             throw new BadRequestException("The device is offline: " + machineId);
         }
         String requestId = UUID.randomUUID().toString();
+        // WARNING: never held for an offline device: a restart that arrives hours later would surprise its user.
         OsUpdateRestartDeliverySeed osUpdateRestartDeliverySeed = OsUpdateRestartDeliverySeed.builder()
                 .machineId(machineId)
                 .requestId(requestId)
                 .mode(OsUpdateRestartMode.FORCE)
+                .offlineBehavior(DeliveryOfflineBehavior.SKIP)
                 .build();
         send(osUpdateRestartDeliverySeed);
         log.info("Sent OS update restart requestId={} machineId={}", requestId, machineId);

@@ -38,12 +38,13 @@ class OsUpdateRestartDeliverySpecTest {
     }
 
     @Test
-    void request_restartNow_oneCommandOfTheRequestSkippedForAnOfflineDevice() {
+    void request_restartAtOnceSkippedOffline_oneCommandOfTheRequestAsTheSenderAsked() {
         // setup
         OsUpdateRestartDeliverySeed seed = OsUpdateRestartDeliverySeed.builder()
                 .machineId(MACHINE_ID)
                 .requestId(REQUEST_ID)
                 .mode(OsUpdateRestartMode.FORCE)
+                .offlineBehavior(DeliveryOfflineBehavior.SKIP)
                 .build();
 
         // execution
@@ -65,12 +66,13 @@ class OsUpdateRestartDeliverySpecTest {
     }
 
     @Test
-    void request_promptAskedAgain_waitsForAnOfflineDeviceOnTheRowOfTheRequest() {
+    void request_promptAskedAgainWaitingOffline_onTheRowOfTheRequest() {
         // setup
         OsUpdateRestartDeliverySeed seed = OsUpdateRestartDeliverySeed.builder()
                 .machineId(MACHINE_ID)
                 .requestId(REQUEST_ID)
                 .mode(OsUpdateRestartMode.ASK)
+                .offlineBehavior(DeliveryOfflineBehavior.RETRY_ON_RECONNECT)
                 .build();
 
         // execution
@@ -86,21 +88,21 @@ class OsUpdateRestartDeliverySpecTest {
     }
 
     @Test
-    void request_restartAtTheDeadline_waitsForAnOfflineDeviceOnARowOfItsOwn() {
+    void request_restartAfterACountdownWaitingOffline_countdownOnTheWire() {
         // setup
         OsUpdateRestartDeliverySeed seed = OsUpdateRestartDeliverySeed.builder()
                 .machineId(MACHINE_ID)
                 .requestId(REQUEST_ID)
                 .mode(OsUpdateRestartMode.FORCE)
                 .countdownSeconds(300)
-                .deadline(true)
+                .offlineBehavior(DeliveryOfflineBehavior.RETRY_ON_RECONNECT)
                 .build();
 
         // execution
         DeliveryRequest<OsUpdateRestartMessage> request = spec.request(seed);
 
         // verifications
-        assertThat(request.getTargetId()).isEqualTo("req-1:deadline");
+        assertThat(request.getTargetId()).isEqualTo(REQUEST_ID);
         assertThat(request.getOfflineBehavior()).isEqualTo(DeliveryOfflineBehavior.RETRY_ON_RECONNECT);
         OsUpdateRestartMessage payload = request.getPayload();
         assertThat(payload.getRequestId()).isEqualTo(REQUEST_ID);

@@ -1,9 +1,7 @@
 package com.openframe.data.nats.delivery;
 
-import com.openframe.data.document.delivery.DeliveryOfflineBehavior;
 import com.openframe.data.document.delivery.DeliveryType;
 import com.openframe.data.nats.rmm.model.OsUpdateRestartMessage;
-import com.openframe.data.nats.rmm.model.OsUpdateRestartMode;
 import com.openframe.delivery.spec.DeliveryRequest;
 import com.openframe.delivery.spec.DeliverySpec;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -12,9 +10,7 @@ import org.springframework.stereotype.Component;
 import static java.lang.String.format;
 
 // The agent restarts Windows to finish the installed updates: Restart Now, the prompt asked again and the restart at
-// the deadline.
-// WARNING: Restart Now is never held for an offline device: a restart that arrives hours later would surprise its
-// user. The prompt and the restart at the deadline wait for the device.
+// the deadline. Whether a command waits for an offline device is the sender's.
 @Component
 @ConditionalOnProperty("spring.cloud.stream.enabled")
 public class OsUpdateRestartDeliverySpec implements DeliverySpec<OsUpdateRestartDeliverySeed, OsUpdateRestartMessage> {
@@ -38,25 +34,17 @@ public class OsUpdateRestartDeliverySpec implements DeliverySpec<OsUpdateRestart
                 .mode(seed.getMode())
                 .countdownSeconds(seed.getCountdownSeconds())
                 .build();
-        DeliveryOfflineBehavior offlineBehavior = isRestartNow(seed)
-                ? DeliveryOfflineBehavior.SKIP
-                : DeliveryOfflineBehavior.RETRY_ON_RECONNECT;
         return DeliveryRequest.<OsUpdateRestartMessage>builder()
                 .type(DeliveryType.OS_UPDATE_RESTART)
                 .targetId(seed.getTargetId())
                 .machineId(seed.getMachineId())
                 .payload(message)
-                .offlineBehavior(offlineBehavior)
+                .offlineBehavior(seed.getOfflineBehavior())
                 .build();
     }
 
     @Override
     public String subject(String machineId) {
         return format(SUBJECT_TEMPLATE, machineId);
-    }
-
-    private static boolean isRestartNow(OsUpdateRestartDeliverySeed seed) {
-        boolean force = seed.getMode() == OsUpdateRestartMode.FORCE;
-        return force && !seed.isDeadline();
     }
 }

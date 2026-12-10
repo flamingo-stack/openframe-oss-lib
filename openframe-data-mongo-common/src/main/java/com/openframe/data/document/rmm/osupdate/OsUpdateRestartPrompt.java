@@ -14,8 +14,11 @@ import java.time.Instant;
 @AllArgsConstructor
 public class OsUpdateRestartPrompt {
 
-    // The command the first prompt came from: the prompts asked again and the restart at the deadline carry it.
+    // The command the first prompt came from: the prompts asked again carry it.
     private String requestId;
+
+    // The restart at the deadline. Null = none is held: no deadline, or no delivery route reaches the device.
+    private String deadlineRequestId;
 
     private Instant firstAskedAt;
 
