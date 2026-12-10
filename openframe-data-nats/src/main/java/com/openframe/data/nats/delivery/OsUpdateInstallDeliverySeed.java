@@ -5,6 +5,7 @@ import com.openframe.delivery.spec.DeliverySeed;
 import lombok.Builder;
 import lombok.Getter;
 
+import java.time.Instant;
 import java.util.List;
 
 @Getter
@@ -14,6 +15,11 @@ public class OsUpdateInstallDeliverySeed implements DeliverySeed {
     private final String machineId;
     private final String requestId;
     private final List<String> identifiers;
+    // Null = the device restarts when its user does.
+    private final Long restartDeadlineSeconds;
+    private final Integer restartCountdownSeconds;
+    // Null = install now.
+    private final Instant startBefore;
 
     @Override
     public DeliveryType getType() {

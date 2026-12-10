@@ -28,6 +28,8 @@ public interface OsUpdateOnDeviceRepository
 
     List<OsUpdateOnDevice> findByMachineIdAndStatusIn(String machineId, Collection<OsUpdateOnDeviceStatus> statuses);
 
+    List<OsUpdateOnDevice> findByMachineIdInAndStatus(Collection<String> machineIds, OsUpdateOnDeviceStatus status);
+
     List<OsUpdateOnDevice> findByPlatformAndIdentifierAndStatusIn(OsPlatform platform, String identifier,
                                                                   Collection<OsUpdateOnDeviceStatus> statuses);
 
