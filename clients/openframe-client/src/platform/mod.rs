@@ -57,7 +57,7 @@ pub use permissions::{Capability, PermissionError, PermissionUtils, Permissions}
 #[cfg(target_os = "windows")]
 pub use powershell::get_powershell_path;
 #[cfg(target_os = "windows")]
-pub(crate) use powershell::RUN_SCRIPT_FROM_STDIN;
+pub(crate) use powershell::run_script_from_stdin;
 pub(crate) use tool_updater::clear_aside_binary;
 pub use tool_updater::{
     create_migrator, create_updater, needs_migration, run_migration, run_update, ToolUpdater,

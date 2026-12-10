@@ -11,10 +11,18 @@ pub fn get_powershell_path() -> String {
     )
 }
 
-/// `-Command` argument that runs the script PowerShell reads from stdin.
 #[cfg(windows)]
-pub(crate) const RUN_SCRIPT_FROM_STDIN: &str =
-    "& ([scriptblock]::Create([Console]::In.ReadToEnd()))";
+const RUN_SCRIPT_FROM_STDIN: &str = "& ([scriptblock]::Create([Console]::In.ReadToEnd()))";
+
+/// `-Command` argument that runs the script PowerShell reads from stdin with named parameters, each a single-quoted literal.
+#[cfg(windows)]
+pub(crate) fn run_script_from_stdin(arguments: &[(&str, String)]) -> String {
+    let mut command = RUN_SCRIPT_FROM_STDIN.to_string();
+    for (name, value) in arguments {
+        command.push_str(&format!(" -{} '{}'", name, value.replace('\'', "''")));
+    }
+    command
+}
 
 /// Absolute path of a System32 executable under %WINDIR%, or `bare` when it is missing.
 #[cfg(windows)]

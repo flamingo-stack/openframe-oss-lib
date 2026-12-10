@@ -8,7 +8,7 @@ use tracing::{info, warn};
 use super::{EarlyExit, LaunchedUpdater, UpdaterParams};
 use crate::config::update_config::BOOT_MARKER_WAIT_SECS;
 use crate::platform::update_scripts::UPDATE_SCRIPT_WINDOWS;
-use crate::platform::{get_powershell_path, RUN_SCRIPT_FROM_STDIN};
+use crate::platform::{get_powershell_path, run_script_from_stdin};
 
 const EARLY_EXIT_OUTPUT_CHARS: usize = 1000;
 
@@ -91,11 +91,9 @@ fn script_invocation(params: &UpdaterParams) -> String {
         ("BootMarkerWaitSecs", BOOT_MARKER_WAIT_SECS.to_string()),
     ];
     let mut invocation = format!(
-        "[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false; {RUN_SCRIPT_FROM_STDIN}"
+        "[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false; {}",
+        run_script_from_stdin(&arguments)
     );
-    for (name, value) in arguments {
-        invocation.push_str(&format!(" -{} '{}'", name, value.replace('\'', "''")));
-    }
     if params.rollback_only {
         invocation.push_str(" -RollbackOnly");
     }
