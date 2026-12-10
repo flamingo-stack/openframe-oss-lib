@@ -3,9 +3,20 @@ extend type Query {
     mdmPlatforms: [MdmPlatformStatus!]!
 
     """The built-in Disk encryption profile: which organizations' PCs in MDM must encrypt their system drive with
-    BitLocker, and how far they are. Its PCs will be machines filtered by diskEncryptionStates; that filter is not
-    available yet."""
+    BitLocker, and how far they are. Its PCs: windowsDiskEncryptionDevices."""
     windowsDiskEncryption: WindowsDiskEncryption!
+
+    """The PCs in MDM of the organizations that must encrypt, with each PC's BitLocker state, failed first."""
+    windowsDiskEncryptionDevices(
+        organizationIds: [String!]
+        states: [DiskEncryptionState!]
+        first: Int
+        after: String
+    ): DiskEncryptionDeviceConnection!
+
+    """The message a locked PC of the organization shows on the BitLocker recovery screen: its own or OpenFrame's fixed
+    default text."""
+    organizationLockScreenMessage(organizationId: String!): OrganizationLockScreenMessage!
 
     """Configuration profiles, sorted by name. The built-in Disk encryption profile is not one of
     them: windowsDiskEncryption."""
@@ -39,7 +50,8 @@ extend type Mutation {
     updateWindowsDiskEncryption(input: UpdateWindowsDiskEncryptionInput!): WindowsDiskEncryption!
 
     """BitLocker locks the system drive and the PC restarts to the BitLocker recovery screen, which
-    shows the message; it starts again only with the recovery key. Open apps close without asking and unsaved work is
+    shows the lock screen message of the PC's organization (organizationLockScreenMessage); it starts again only with
+    the recovery key. Open apps close without asking and unsaved work is
     lost; nothing is erased. Runs the next time the PC is online when it is offline. Needs BitLocker on the system
     drive and its recovery key in OpenFrame. There is no unlock command: revealRecoveryKey gives the key to read to
     the person at the PC. Only when LOCK is available in the device's mdm.actions."""
@@ -48,6 +60,10 @@ extend type Mutation {
     """Resets the PC to factory settings over MDM: every file, app and account is erased, the agent
     too. Cannot be cancelled or undone. Rejected unless confirmation matches the device's name."""
     wipeWindowsDevice(input: WipeWindowsDeviceInput!): Machine!
+
+    """Sets the organization's own lock screen message; null or empty goes back to OpenFrame's fixed default text. Up to 240 characters,
+    line breaks included (each counts as one); no other control characters. Locks sent from now on show it."""
+    setOrganizationLockScreenMessage(organizationId: String!, message: String): OrganizationLockScreenMessage!
 
     """Returns the BitLocker recovery key of the PC's system drive. Every call is recorded in the audit log and in
     mdmDeviceEvents with the caller's name. The key is not kept anywhere else in OpenFrame and is never part of
@@ -126,6 +142,8 @@ enum MdmEnrollmentState {
     OTHER_MDM
     """Wiped. It reset itself and will not check in again; delete it from the list when done."""
     WIPED
+    """The PC tried to enroll and Windows refused; enrollmentError says why, e.g. another MDM already manages it."""
+    ENROLLMENT_FAILED
 }
 
 enum MdmNotSupportedReason {
@@ -148,6 +166,8 @@ type DeviceMdm {
     """When and by whom removeDeviceFromMdm took the PC out."""
     removedAt: Instant
     removedBy: String
+    """The PC's reason when state is ENROLLMENT_FAILED."""
+    enrollmentError: String
     """Every action of the device menu, in menu order, each with whether it can run now and why not. Show the
     unavailable ones greyed out with their reason."""
     actions: [MdmDeviceActionAvailability!]!
@@ -176,6 +196,7 @@ enum MdmStatus {
     LOCKED
     WIPE_PENDING
     WIPED
+    ENROLLMENT_FAILED
 }
 
 type MdmDeviceActionAvailability {
@@ -311,10 +332,26 @@ enum DiskEncryptionState {
     NOT_MANAGED
 }
 
+enum BitLockerProtector {
+    TPM
+    TPM_PIN
+    TPM_STARTUP_KEY
+    TPM_PIN_STARTUP_KEY
+    STARTUP_KEY
+    PASSWORD
+    RECOVERY_PASSWORD
+}
+
 type DiskEncryption {
     state: DiskEncryptionState!
     """The PC's reason when state is FAILED, e.g. no TPM found."""
     error: String
+    """The system drive BitLocker protects, e.g. C:."""
+    drive: String
+    """The system drive's key protectors, e.g. TPM and RECOVERY_PASSWORD."""
+    protectors: [BitLockerProtector!]!
+    """The Key ID of the stored recovery key: the BitLocker recovery screen shows it so the right key is picked."""
+    keyProtectorId: String
     """True when OpenFrame holds a recovery key for the system drive: revealRecoveryKey returns it."""
     recoveryKeyStored: Boolean!
     """When the agent sent the current recovery key."""
@@ -322,6 +359,8 @@ type DiskEncryption {
     """The last revealRecoveryKey call: when and the technician's name."""
     recoveryKeyLastViewedAt: Instant
     recoveryKeyLastViewedBy: String
+    """The open Drive isn't encrypted incident of this PC; null when there is none."""
+    incidentId: ID
     updatedAt: Instant
 }
 
@@ -329,7 +368,43 @@ type RecoveryKey {
     machineId: String!
     """48 digits in eight groups of six, as the BitLocker recovery screen asks for them."""
     key: String!
+    """The Key ID the BitLocker recovery screen shows for this key."""
+    keyProtectorId: String
+    """The drive the key opens, e.g. C:."""
+    drive: String
     storedAt: Instant!
+}
+
+type DiskEncryptionDeviceStatus {
+    machine: Machine!
+    state: DiskEncryptionState!
+    """The PC's reason when state is FAILED, e.g. no TPM found."""
+    error: String
+    updatedAt: Instant
+    """The open Drive isn't encrypted incident of this PC; null when there is none."""
+    incidentId: ID
+}
+
+type DiskEncryptionDeviceConnection {
+    edges: [DiskEncryptionDeviceEdge!]!
+    pageInfo: PageInfo!
+    """PCs that match the filters, across all pages."""
+    filteredCount: Int!
+}
+
+type DiskEncryptionDeviceEdge {
+    node: DiskEncryptionDeviceStatus!
+    cursor: String!
+}
+
+type OrganizationLockScreenMessage {
+    organizationId: String!
+    """The organization's own message; null when it uses the default."""
+    message: String
+    """What its locked PCs show: message, or OpenFrame's fixed default text when message is null."""
+    effectiveMessage: String!
+    updatedBy: String
+    updatedAt: Instant
 }
 
 enum DeviceLockState {
@@ -342,7 +417,8 @@ enum DeviceLockState {
 
 type DeviceLock {
     state: DeviceLockState!
-    """Shown on the BitLocker recovery screen while the PC is locked."""
+    """Shown on the BitLocker recovery screen while the PC is locked: the organization's lock screen message when the
+    lock was sent."""
     message: String
     requestedBy: String!
     requestedAt: Instant!
@@ -366,13 +442,12 @@ type DeviceWipe {
     requestedAt: Instant!
     """When the PC accepted the wipe."""
     wipedAt: Instant
+    """When the PC refused the wipe; set when state is FAILED."""
+    failedAt: Instant
 }
 
 input LockWindowsDeviceInput {
     machineId: String!
-    """Optional, up to 240 characters, line breaks included (each counts as one): shown on the BitLocker recovery
-    screen while the PC is locked, e.g. whose laptop it is and whom to call. No other control characters."""
-    message: String
 }
 
 input WipeWindowsDeviceInput {
