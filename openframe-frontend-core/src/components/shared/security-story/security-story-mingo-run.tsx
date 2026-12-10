@@ -10,7 +10,7 @@
  * call an agent makes to read this playbook (`securityStoryMcpCall`), and the playbook it returns, with a copy button,
  * the way an API product shows the request behind each action. Same window, same height, in both views.
  */
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import Link from '../../../embed-shims/next-link';
 import { useInView } from '../../../hooks/ui/use-in-view';
 import { useCopyToClipboard } from '../../../hooks/use-copy-to-clipboard';
@@ -80,9 +80,22 @@ export interface SecurityStoryMingoRunProps {
 
 /** The window's one height, whatever step it is on and on every page (its skeleton too): the layout never moves. */
 const RUN_FRAME_CLASS = 'h-[360px]';
-/** Filling its host: the host's height, and never under the window's own. */
-const FILL_FRAME_CLASS = 'h-full min-h-[360px]';
+/**
+ * Filling its host: the window sits on the host's box (`FILL_HOST_CLASS`, never under the window's own height), so its
+ * content (the MCP call, a long run) scrolls inside it and never grows the row it shares with the story card.
+ */
+const FILL_HOST_CLASS = 'relative h-full min-h-[360px]';
+const FILL_FRAME_CLASS = 'absolute inset-0';
 const frameClass = (fill?: boolean) => (fill ? FILL_FRAME_CLASS : RUN_FRAME_CLASS);
+/** The window in its host: on its own, or on the host's box when it fills it. */
+function Framed({ fill, className, children }: { fill?: boolean; className?: string; children: ReactNode }) {
+  const frame = (
+    <AppWindowFrame agent={MINGO} title="Mingo" className={cn(frameClass(fill), !fill && className)}>
+      {children}
+    </AppWindowFrame>
+  );
+  return fill ? <div className={cn(FILL_HOST_CLASS, className)}>{frame}</div> : frame;
+}
 
 function MingoRunBody({
   slug,
@@ -206,19 +219,19 @@ export function SecurityStoryMingoRun({
   const loading = useLoadingScope() || !!loadingProp;
   if (loading) {
     return (
-      <AppWindowFrame agent={MINGO} title="Mingo" className={cn(frameClass(fill), className)}>
+      <Framed fill={fill} className={className}>
         <div className="flex flex-col gap-[var(--spacing-system-sf)] p-4">
           <TextLineSkeleton type="h4" className="w-1/3" />
           <TextLineSkeleton type="h6" lines={2} className="w-full" />
         </div>
-      </AppWindowFrame>
+      </Framed>
     );
   }
   if (!script) return null;
   if (step === undefined) return <SelfPlayingRun slug={slug} script={script} mcp={mcp} className={className} />;
   return (
-    <AppWindowFrame agent={MINGO} title="Mingo" className={cn(frameClass(fill), className)}>
+    <Framed fill={fill} className={className}>
       <MingoRunBody slug={slug} script={script} step={step} mcp={mcp} />
-    </AppWindowFrame>
+    </Framed>
   );
 }
