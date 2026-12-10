@@ -28,7 +28,7 @@ public class DeviceLockService {
 
     @Audited(action = DEVICE_LOCK, targetId = "#machineId", storeIfUnchanged = true)
     public Machine lockWindowsDevice(@NotBlank String machineId, @NotBlank String requestedBy) {
-        fleetDeviceRequests.managedWindowsDevice(machineId, "Only a managed Windows device can be locked");
+        fleetDeviceRequests.requireManagedWindowsDevice(machineId, "Only a managed Windows device can be locked");
         DeviceLock lock = pendingLock(requestedBy);
         return fleetDeviceRequests.send(machineId, lock, deviceLockRecorder,
                 (fleet, hostId) -> fleet.lockHost(hostId, DEFAULT_LOCK_SCREEN_MESSAGE));

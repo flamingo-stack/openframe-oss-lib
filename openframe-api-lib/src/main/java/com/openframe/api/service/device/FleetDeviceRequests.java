@@ -34,11 +34,10 @@ public class FleetDeviceRequests {
     private final FleetHostIdResolver fleetHostIdResolver;
     private final FleetMdmClientProvider fleetMdmClientProvider;
 
-    public Machine managedWindowsDevice(String machineId, String refusal) {
+    public Machine requireManagedWindowsDevice(String machineId, String refusal) {
         Machine machine = deviceService.findByMachineId(machineId)
                 .orElseThrow(() -> new DeviceNotFoundException("Device not found: " + machineId));
-        boolean connected = DeviceStatus.CONNECTED.contains(machine.getStatus());
-        if (!connected || machine.getOsType() != OsType.WINDOWS) {
+        if (!isManagedWindows(machine)) {
             throw new BadRequestException(refusal);
         }
         return machine;
@@ -71,6 +70,10 @@ public class FleetDeviceRequests {
             log.error("Failed to take back the refused request of machineId={}", requested.getMachineId(), takeBackFailure);
             refusal.addSuppressed(takeBackFailure);
         }
+    }
+
+    private static boolean isManagedWindows(Machine machine) {
+        return DeviceStatus.CONNECTED.contains(machine.getStatus()) && machine.getOsType() == OsType.WINDOWS;
     }
 
     private static boolean isRefusal(FleetMdmApiException failure) {

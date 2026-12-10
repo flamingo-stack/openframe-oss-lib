@@ -30,7 +30,7 @@ public class DeviceWipeService {
     // TODO(CU-17tkuw6a582): mdm.wipe and WIPE in mdm.actions, once Machine.mdm is served
     @Audited(action = DEVICE_WIPE, targetId = "#machineId", storeIfUnchanged = true)
     public Machine wipeWindowsDevice(@NotBlank String machineId, @NotBlank String confirmation, @NotBlank String requestedBy) {
-        Machine machine = fleetDeviceRequests.managedWindowsDevice(machineId, "Only a managed Windows device can be wiped");
+        Machine machine = fleetDeviceRequests.requireManagedWindowsDevice(machineId, "Only a managed Windows device can be wiped");
         String typedName = confirmation.strip();
         if (!isNameOf(machine, typedName)) {
             throw new BadRequestException("The confirmation does not match the device's name");
