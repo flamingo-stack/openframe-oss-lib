@@ -1,13 +1,10 @@
 package com.openframe.data.service.mdm;
 
-import com.openframe.core.exception.ConflictException;
 import com.openframe.data.document.device.DeviceLock;
 import com.openframe.data.document.device.DeviceLockState;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.service.machine.MachineUpdate;
-import com.openframe.data.service.machine.MachineWriteResult;
 import com.openframe.data.service.machine.MachineWriter;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.stereotype.Service;
@@ -21,44 +18,23 @@ import static com.openframe.data.service.machine.MachineFields.LOCK_REQUESTED_AT
 import static com.openframe.data.service.machine.MachineFields.LOCK_REQUEST_ID;
 import static com.openframe.data.service.machine.MachineFields.LOCK_STATE;
 import static com.openframe.data.service.machine.MachineUpdate.machineUpdate;
-import static com.openframe.data.service.mdm.MdmRequestCriteria.CLOCK_DRIFT;
-import static com.openframe.data.service.mdm.MdmRequestCriteria.ofTenant;
-import static com.openframe.data.service.mdm.MdmRequestCriteria.requestable;
-import static com.openframe.data.service.mdm.MdmRequestCriteria.stillThisRequest;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
-public class DeviceLockRecorder implements MdmRequestRecorder<DeviceLock> {
+public class DeviceLockRecorder extends MdmRequestRecorder<DeviceLock> {
 
-    private final MachineWriter machineWriter;
-
-    @Override
-    public MachineWriteResult recordRequested(String machineId, DeviceLock lock, Instant stillInFlightSince) {
-        Criteria lockable = requestable(LOCK_STATE, DeviceLockState.LOCK_PENDING, LOCK_REQUESTED_AT, stillInFlightSince);
-        MachineUpdate update = machineUpdate().set(LOCK, lock);
-        return machineWriter.update(machineId, lockable, update)
-                .orElseThrow(() -> new ConflictException("The device has changed or its lock was requested less than a minute ago"));
+    public DeviceLockRecorder(MachineWriter machineWriter) {
+        super(machineWriter, new MdmRequestFields<>("lock", LOCK, LOCK_REQUEST_ID, LOCK_REQUESTED_AT, LOCK_STATE,
+                DeviceLockState.LOCK_PENDING));
     }
 
     @Override
-    public void takeBack(MachineWriteResult started) {
-        Machine requested = started.after();
-        String machineId = requested.getMachineId();
-        String requestId = requested.getLock().getRequestId();
-        DeviceLock previousLock = started.before().getLock();
-        takeBack(machineId, requestId, previousLock);
-    }
-
-    public void takeBack(String machineId, String requestId, DeviceLock previousLock) {
-        Criteria pending = stillThisRequest(LOCK_REQUEST_ID, requestId, LOCK_STATE, DeviceLockState.LOCK_PENDING);
-        MachineUpdate update = machineUpdate().set(LOCK, previousLock);
-        machineWriter.update(machineId, pending, update);
+    protected DeviceLock requestOf(Machine machine) {
+        return machine.getLock();
     }
 
     public boolean recordLocked(String tenantId, String machineId, Instant lockedAt) {
-        Instant requestedUntil = lockedAt.plus(CLOCK_DRIFT);
-        Criteria pending = Criteria.where(LOCK_REQUESTED_AT.path()).lte(requestedUntil)
+        Criteria pending = requestedBy(lockedAt)
                 .and(LOCK_STATE.path()).is(DeviceLockState.LOCK_PENDING);
         Criteria alreadyCompleted = Criteria.where(LOCK_STATE.path()).is(DeviceLockState.LOCKED)
                 .and(LOCK_LOCKED_AT.path()).is(lockedAt);
@@ -66,7 +42,7 @@ public class DeviceLockRecorder implements MdmRequestRecorder<DeviceLock> {
         MachineUpdate update = machineUpdate()
                 .set(LOCK_STATE, DeviceLockState.LOCKED)
                 .set(LOCK_LOCKED_AT, lockedAt);
-        boolean locked = machineWriter.update(machineId, ofTenant(tenantId, completable), update).isPresent();
+        boolean locked = updateOfTenant(tenantId, machineId, completable, update);
         if (locked) {
             log.info("Locked machineId={} tenantId={}", machineId, tenantId);
         }
@@ -90,10 +66,9 @@ public class DeviceLockRecorder implements MdmRequestRecorder<DeviceLock> {
     }
 
     private boolean clearLock(String tenantId, String machineId, Instant at, DeviceLockState... states) {
-        Instant requestedUntil = at.plus(CLOCK_DRIFT);
-        Criteria lock = Criteria.where(LOCK_REQUESTED_AT.path()).lte(requestedUntil)
+        Criteria lock = requestedBy(at)
                 .and(LOCK_STATE.path()).in(List.of(states));
         MachineUpdate update = machineUpdate().set(LOCK, null);
-        return machineWriter.update(machineId, ofTenant(tenantId, lock), update).isPresent();
+        return updateOfTenant(tenantId, machineId, lock, update);
     }
 }
