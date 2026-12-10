@@ -86,7 +86,8 @@ describe('SecurityStoryDetailPage', () => {
   it('says what the fix may disrupt, every row answered, and repeats it before the Mingo run', () => {
     render(<SecurityStoryDetailPage initialData={STORY} {...HOST} />);
     expect(screen.getByText('Disruption: Medium')).toBeInTheDocument();
-    expect(screen.getByText('Restarts the computer or server')).toBeInTheDocument();
+    // Once in the cost grid's Cost of fixing it tile, once in the section's table.
+    expect(screen.getAllByText('Restarts the computer or server')).toHaveLength(2);
     expect(screen.getByText('About 10 minutes per server')).toBeInTheDocument();
     expect(screen.getByText('Can be undone')).toBeInTheDocument();
     expect(
