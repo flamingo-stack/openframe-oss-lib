@@ -65,9 +65,11 @@ const SIZE_BODY_CLASS: Record<SecurityStoryCardSize, string> = {
  */
 export type SecurityStoryCardSize = 'default' | 'large' | 'digest';
 const SOURCES_ROW_CLASS = 'mt-auto pt-[var(--spacing-system-xsf)]';
-/** A large card's key points: the story's first highlights, one line each, between the fix and the sources. */
-const LARGE_HIGHLIGHTS = 4;
-/** A large card's labelled lines (who it is for, the fix): two lines each. */
+/**
+ * A large card's key points: the story's highlights (every story carries three), two lines at most each, between the
+ * fix and the sources.
+ */
+const LARGE_HIGHLIGHTS = 3;
 /**
  * A text block of a FIXED number of lines (`line-clamp` + `min-h` in lines): the class and the skeleton's line count are
  * read from one number, so a card is one height whatever its story says.
@@ -77,13 +79,30 @@ const LINES_CLASS: Record<2 | 3 | 4, string> = {
   3: 'line-clamp-3 min-h-[3lh]',
   4: 'line-clamp-4 min-h-[4lh]',
 };
-/** Every secondary line of a card (the story's line, a large card's labelled lines and key points): two lines of h4. */
+/** Every secondary line of a large card (the story's line, its labelled lines and key points): two lines of h4. */
 const SECONDARY_LINES = 2;
 const SECONDARY_CLASS = cn(LINES_CLASS[SECONDARY_LINES], 'text-ods-text-secondary text-h4');
 const FOR_YOU_CLASS = SECONDARY_CLASS;
+/**
+ * The story's line on a list's card: four lines, so a card of the grid (whose row is as tall as the lead card's half)
+ * is filled with what the story means rather than empty room. The large card keeps two: it has its labelled lines and
+ * key points under it.
+ */
+const DESCRIPTION_LINES: Record<Exclude<SecurityStoryCardSize, 'digest'>, 2 | 4> = {
+  default: 4,
+  large: SECONDARY_LINES,
+};
+/** The key points' rule above them, and the list: real bullets (`list-disc`, the story page's own highlights' form). */
+const HIGHLIGHTS_FRAME_CLASS = 'border-t border-ods-border pt-[var(--spacing-system-mf)]';
+/**
+ * The list keeps the room of `LARGE_HIGHLIGHTS` points of `SECONDARY_LINES` lines (6 lines and 2 gaps, written as a
+ * literal: a class built at runtime emits no CSS), so the card is one height whatever its points say, while each point
+ * takes only its own lines and the gaps between points are even.
+ */
 const HIGHLIGHTS_CLASS =
-  'flex list-disc flex-col gap-[var(--spacing-system-xsf)] border-t border-ods-border pl-[var(--spacing-system-l)] pt-[var(--spacing-system-mf)] marker:text-ods-accent';
-const HIGHLIGHT_CLASS = SECONDARY_CLASS;
+  'flex min-h-[calc(6lh_+_2_*_var(--spacing-system-xsf))] list-disc flex-col gap-[var(--spacing-system-xsf)] pl-[var(--spacing-system-l)] text-ods-text-secondary text-h4 marker:text-ods-accent';
+/** A point's text: clamped inside the list item, so the item stays a `list-item` and keeps its bullet. */
+const HIGHLIGHT_TEXT_CLASS = 'line-clamp-2';
 /**
  * Every text block of a card holds a FIXED number of lines (`line-clamp` + `min-h` in lines), so a card is one height
  * whatever its story says: a list is one height loading, loaded and under every filter. The title: the section
@@ -97,8 +116,9 @@ const TITLE: Record<Exclude<SecurityStoryCardSize, 'digest'>, { type: 'h2' | 'h3
 const TITLE_TYPE_CLASS = { h2: 'text-h2', h3: 'text-h3' } as const;
 const titleClass = (size: Exclude<SecurityStoryCardSize, 'digest'>) =>
   cn(LINES_CLASS[TITLE[size].lines], 'text-pretty text-ods-text-primary', TITLE_TYPE_CLASS[TITLE[size].type]);
-/** The story's line, in the body's secondary colour under the title: two lines. */
-const FIX_CLASS = SECONDARY_CLASS;
+/** The story's line, in the body's secondary colour under the title (`DESCRIPTION_LINES`). */
+const fixClass = (size: Exclude<SecurityStoryCardSize, 'digest'>) =>
+  cn(LINES_CLASS[DESCRIPTION_LINES[size]], 'text-ods-text-secondary text-h4');
 /**
  * A digest row's text: the headline in three lines on a phone and two from the content's md step, and each of its two
  * lines (what it means, the fix) in two lines on a phone and one from md, the whole text in its tooltip. Its skeleton
@@ -178,7 +198,7 @@ function LoadedSecurityStoryCard({
           <DigestLines story={story} />
         ) : (
           // What it means: the story's own line (a fix line nearly always opens "Ask your IT provider"); the fix where none.
-          <p className={FIX_CLASS}>{story.subtitle ?? story.fixLine}</p>
+          <p className={fixClass(size)}>{story.subtitle ?? story.fixLine}</p>
         )}
         {/* A large card's lines are always drawn, empty when the story has no such line, so its height never changes. */}
         {size === 'large' && (
@@ -202,13 +222,15 @@ function LoadedSecurityStoryCard({
           </p>
         )}
         {size === 'large' && (
-          <ul className={HIGHLIGHTS_CLASS}>
-            {Array.from({ length: LARGE_HIGHLIGHTS }, (_, i) => story.highlights[i]).map((h, i) => (
-              <li key={i} className={cn(HIGHLIGHT_CLASS, !h && 'invisible')} aria-hidden={h ? undefined : true}>
-                {h?.text}
-              </li>
-            ))}
-          </ul>
+          <div className={HIGHLIGHTS_FRAME_CLASS}>
+            <ul className={HIGHLIGHTS_CLASS}>
+              {story.highlights.slice(0, LARGE_HIGHLIGHTS).map((h, i) => (
+                <li key={i}>
+                  <span className={HIGHLIGHT_TEXT_CLASS}>{h.text}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
         {size !== 'digest' && (
           <div className={SOURCES_ROW_CLASS}>
@@ -313,20 +335,22 @@ function SecurityStoryCardSkeleton({
         ) : (
           <>
             <TextLineSkeleton type={TITLE[size].type} lines={TITLE[size].lines} className="w-full" />
-            <TextLineSkeleton type="h4" lines={SECONDARY_LINES} className="w-full" />
+            <TextLineSkeleton type="h4" lines={DESCRIPTION_LINES[size]} className="w-full" />
           </>
         )}
         {size === 'large' && (
           <>
             <TextLineSkeleton type="h4" lines={SECONDARY_LINES} className="w-full" />
-            <TextLineSkeleton type="h4" lines={SECONDARY_LINES} className="w-full" />
+            <TextLineSkeleton type="h4" lines={DESCRIPTION_LINES[size]} className="w-full" />
           </>
         )}
         {size === 'large' && (
-          <div className={HIGHLIGHTS_CLASS}>
-            {Array.from({ length: LARGE_HIGHLIGHTS }, (_, i) => (
-              <TextLineSkeleton key={i} type="h4" lines={SECONDARY_LINES} className="w-full" />
-            ))}
+          <div className={HIGHLIGHTS_FRAME_CLASS}>
+            <div className={HIGHLIGHTS_CLASS}>
+              {Array.from({ length: LARGE_HIGHLIGHTS }, (_, i) => (
+                <TextLineSkeleton key={i} type="h4" lines={SECONDARY_LINES} className="w-full" />
+              ))}
+            </div>
           </div>
         )}
         {size !== 'digest' && (

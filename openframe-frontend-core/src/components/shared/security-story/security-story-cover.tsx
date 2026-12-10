@@ -1,6 +1,7 @@
 'use client';
 
 import Image from '../../../embed-shims/next-image';
+import { useImageEdgeColor } from '../../../hooks/ui/use-image-edge-color';
 import { useImageFallback } from '../../../hooks/use-image-fallback';
 import { IMAGE_SLOT } from '../../../styles/image-sizes';
 import { securityStoryIconPaths, type SecurityStorySummary } from '../../../types/security-story';
@@ -12,17 +13,32 @@ import { SecurityStoryIconDrawing } from './security-story-icon-drawing';
 type SecurityStoryCoverVariant = 'page' | 'card' | 'lead';
 /**
  * Each place's box (its ratio fixed up front) and the widths the browser picks a file for. On a card the cover
- * SUPPORTS the headline and never leads it: a list's card gets a short 4:1 strip, the lead card a 21:9 band (the
- * story page's own ratio), so the title is still the first thing read and most of the card is text.
+ * SUPPORTS the headline and never leads it: every card of a grid, the lead card included, gets the same short 4:1
+ * strip, so the title is the first thing read, most of the card is text, and the lead card stays about the height of
+ * the two cards beside it (a 21:9 band made it the grid's tallest item, and the small cards beside it stretched
+ * empty to match).
  */
 const COVER_VARIANTS: Record<SecurityStoryCoverVariant, { frame: string; sizes: string }> = {
   page: { frame: 'aspect-[21/9] rounded-2xl border border-ods-border', sizes: IMAGE_SLOT.hero },
   card: { frame: 'aspect-[4/1] border-b border-ods-border', sizes: IMAGE_SLOT.card },
-  lead: { frame: 'aspect-[21/9] border-b border-ods-border', sizes: IMAGE_SLOT.half },
+  lead: { frame: 'aspect-[4/1] border-b border-ods-border', sizes: IMAGE_SLOT.half },
 };
 
 /**
- * THE story cover: its AI illustration in a 21:9 band (wide and low, so the story starts on the first screen), or
+ * The box's ground is the illustration's OWN edge colour, sampled from the picture in the browser by the lib's
+ * `useImageEdgeColor` (the hook every contain-fitted card cover uses: a 128-wide copy read on a canvas, the commonest
+ * colour of its border band), so it matches each cover exactly with nothing stored. Tried and dropped: one ODS grey
+ * (the covers' edges run from #333436 to #3c3c3f, so any one token showed as a different band beside half of them) and
+ * a blurred copy of the picture behind it (its side bands show the illustration's content, not its ground). Until the
+ * sample is read the ground is the ODS surface grey, the closest token to the covers' median edge. The picture's left
+ * and right rims fade into it, so the last few pixels of grain never draw a seam.
+ */
+const COVER_GROUND_FALLBACK = 'var(--color-bg-surface)';
+const COVER_PICTURE_CLASS =
+  'object-contain [mask-image:linear-gradient(to_right,transparent,black_4%,black_96%,transparent)]';
+
+/**
+ * THE story cover: its AI illustration, whole, in a fixed band (21:9 on the story page, 4:1 on a card) (wide and low, so the story starts on the first screen), or
  * (until one is drawn) the story's own line icon large on the same box, so the box is always there and the page never
  * moves when the picture arrives. Its loading form is the box.
  */
@@ -47,13 +63,16 @@ export function SecurityStoryCover({
   const loading = useLoadingScope() || !!loadingProp || !story;
   // A cover that fails to load gives way to the story's icon on the same box (the shared fallback chain).
   const cover = useImageFallback(story?.coverUrl);
+  const ground = useImageEdgeColor(loading ? null : cover.src, COVER_GROUND_FALLBACK);
   const look = COVER_VARIANTS[variant];
   // The box has its ratio before a byte arrives, so the picture never moves the text under it.
-  const frame = cn('relative w-full overflow-hidden bg-ods-card', look.frame, className);
+  const frame = cn('relative w-full overflow-hidden', look.frame, className);
   if (loading) return <UnifiedSkeleton variant="rectangular" className={frame} />;
   const paths = securityStoryIconPaths(story.icon);
+  // The whole illustration is shown (`object-contain`), never cropped to the box, on its own edge colour
+  // (`COVER_GROUND_FALLBACK` until sampled), so it reads as placed on its band, not letterboxed.
   return (
-    <div className={frame}>
+    <div className={cn(frame, !cover.src && 'bg-ods-card')} style={cover.src ? { backgroundColor: ground } : undefined}>
       {cover.src ? (
         // Decorative: the headline beside it says what the story is, so a reader hears it once.
         <Image
@@ -63,7 +82,7 @@ export function SecurityStoryCover({
           fill
           priority={priority ?? variant === 'page'}
           sizes={look.sizes}
-          className="object-cover"
+          className={COVER_PICTURE_CLASS}
         />
       ) : paths ? (
         <div className="flex h-full w-full items-center justify-center text-ods-text-secondary">

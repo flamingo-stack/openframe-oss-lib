@@ -245,6 +245,13 @@ export interface SecurityStoryScript {
   example: string | null;
 }
 
+/** The editor who checked a story: their name, picture and author page (null when they have none). */
+export interface SecurityStoryEditor {
+  name: string;
+  avatarUrl: string | null;
+  href: string | null;
+}
+
 export interface SecurityStoryChange {
   date: string;
   note: string;
@@ -311,6 +318,8 @@ export interface SecurityStory extends SecurityStorySummary {
   correctedAt: string | null;
   /** Where the story is drafted from and who checked it, as the page states it. */
   checkedBy: string | null;
+  /** The editor who checked it; left out by a host that names none. */
+  checkedByEditor?: SecurityStoryEditor | null;
 }
 
 export interface SecurityStoryListResponse {
