@@ -1,6 +1,5 @@
 package com.openframe.data.pinot.config;
 
-import com.google.auth.Credentials;
 import com.google.auth.oauth2.AccessToken;
 import com.google.auth.oauth2.IdTokenCredentials;
 import com.google.auth.oauth2.OAuth2Credentials;
@@ -25,13 +24,12 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 
 class PinotConfigTest {
@@ -45,11 +43,12 @@ class PinotConfigTest {
     private final List<String> authorizationHeaders = Collections.synchronizedList(new ArrayList<>());
     // Connections with their own transport; each owns an HTTP client and its threads until closed.
     private final List<Connection> ownTransportConnections = new ArrayList<>();
+    private final PinotConfig config = new PinotConfig();
     private HttpServer broker;
     private String brokerUrl;
 
     @BeforeEach
-    void startBroker() throws IOException {
+    void startBroker() throws Exception {
         broker = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         broker.createContext("/query/sql", exchange -> {
             authorizationHeaders.add(exchange.getRequestHeaders().getFirst("Authorization"));
@@ -62,48 +61,41 @@ class PinotConfigTest {
         });
         broker.start();
         brokerUrl = "127.0.0.1:" + broker.getAddress().getPort();
+        setField(config, "brokerUrl", brokerUrl);
     }
 
     @AfterEach
     void stopBroker() {
         ownTransportConnections.forEach(Connection::close);
+        config.destroy();
         broker.stop(0);
     }
 
     @Test
-    void brokerConnection_withCredentials_sendsTheTokenAsBearer() {
-        Connection connection = authenticatedConnection(new CountingCredentials());
+    void brokerConnection_withAuthorization_sendsItOnEveryRequest() {
+        AtomicReference<String> authorization = new AtomicReference<>("Bearer token-1");
+        Connection connection = ownTransport(PinotConfig.brokerConnection(brokerUrl, authorization::get));
 
         ResultSetGroup result = connection.execute(QUERY);
+        authorization.set("Bearer token-2");
+        connection.execute(QUERY);
 
         assertThat(result.getResultSet(0).getLong(0, 0)).isEqualTo(7L);
-        assertThat(authorizationHeaders).containsExactly("Bearer token-1");
-    }
-
-    @Test
-    void brokerConnection_tokenStillValid_reusesIt() {
-        Connection connection = authenticatedConnection(new CountingCredentials());
-
-        connection.execute(QUERY);
-        connection.execute(QUERY);
-
-        assertThat(authorizationHeaders).containsExactly("Bearer token-1", "Bearer token-1");
-    }
-
-    @Test
-    void brokerConnection_afterRefresh_sendsTheNewToken() throws IOException {
-        CountingCredentials credentials = new CountingCredentials();
-        Connection connection = authenticatedConnection(credentials);
-
-        connection.execute(QUERY);
-        credentials.refresh();
-        connection.execute(QUERY);
-
         assertThat(authorizationHeaders).containsExactly("Bearer token-1", "Bearer token-2");
     }
 
     @Test
-    void brokerConnection_withoutCredentials_sendsNoAuthorizationHeader() {
+    void brokerConnection_authorizationUnavailable_failsTheQueryWithoutSendingIt() {
+        Connection connection = ownTransport(PinotConfig.brokerConnection(brokerUrl, () -> {
+            throw new IllegalStateException("token expired");
+        }));
+
+        assertThatThrownBy(() -> connection.execute(QUERY)).hasRootCauseMessage("token expired");
+        assertThat(authorizationHeaders).isEmpty();
+    }
+
+    @Test
+    void brokerConnection_withoutAuthorization_sendsNoAuthorizationHeader() {
         Connection connection = PinotConfig.brokerConnection(brokerUrl, null);
 
         connection.execute(QUERY);
@@ -114,8 +106,6 @@ class PinotConfigTest {
     @ParameterizedTest
     @ValueSource(strings = {"", "  "})
     void pinotBrokerConnection_audienceUnset_sendsNoAuthorizationHeader(String audience) throws Exception {
-        PinotConfig config = new PinotConfig();
-        setField(config, "brokerUrl", brokerUrl);
         setField(config, "brokerAuthAudience", audience);
 
         config.pinotBrokerConnection().execute(QUERY);
@@ -124,34 +114,58 @@ class PinotConfigTest {
     }
 
     @Test
-    void brokerIdTokenCredentials_buildsIdTokenCredentialsWithoutCallingOut() {
-        assertThat(PinotConfig.brokerIdTokenCredentials("pinot-dev")).isInstanceOf(IdTokenCredentials.class);
-    }
-
-    @Test
-    void pinotBrokerConnection_audienceWithStraySpaces_mintsForTheTrimmedAudience() throws Exception {
-        PinotConfig config = new PinotConfig();
-        setField(config, "brokerUrl", brokerUrl);
+    void pinotBrokerConnection_audienceSet_fetchesOneTokenAtStartupAndReusesIt() throws Exception {
+        CountingCredentials credentials = new CountingCredentials();
         setField(config, "brokerAuthAudience", " pinot-dev ");
 
+        Connection connection;
         try (MockedStatic<PinotConfig> pinotConfig = mockStatic(PinotConfig.class, CALLS_REAL_METHODS)) {
-            pinotConfig.when(() -> PinotConfig.brokerIdTokenCredentials("pinot-dev")).thenReturn(new CountingCredentials());
-
-            ownTransportConnections.add(config.pinotBrokerConnection());
+            // The stray spaces are gone: the stub answers only for the trimmed audience.
+            pinotConfig.when(() -> PinotConfig.brokerIdTokenCredentials("pinot-dev")).thenReturn(credentials);
+            connection = ownTransport(config.pinotBrokerConnection());
         }
+        assertThat(credentials.refreshes).hasValue(1);
 
-        ownTransportConnections.get(0).execute(QUERY);
-        assertThat(authorizationHeaders).containsExactly("Bearer token-1");
+        connection.execute(QUERY);
+        connection.execute(QUERY);
+
+        assertThat(authorizationHeaders).containsExactly("Bearer token-1", "Bearer token-1");
+        assertThat(credentials.refreshes).hasValue(1);
     }
 
     @Test
-    void pinotBrokerConnection_audienceSetButNoToken_failsAtStartup() throws Exception {
-        PinotConfig config = new PinotConfig();
-        setField(config, "brokerUrl", brokerUrl);
+    void pinotBrokerConnection_calledAgain_stopsTheEarlierTokenRefresh() throws Exception {
         setField(config, "brokerAuthAudience", "pinot-dev");
+        long refreshThreadsBefore = tokenRefreshThreads();
 
         try (MockedStatic<PinotConfig> pinotConfig = mockStatic(PinotConfig.class, CALLS_REAL_METHODS)) {
-            pinotConfig.when(() -> PinotConfig.brokerIdTokenCredentials("pinot-dev")).thenReturn(new FailingCredentials());
+            pinotConfig.when(() -> PinotConfig.brokerIdTokenCredentials("pinot-dev"))
+                    .thenAnswer(invocation -> new CountingCredentials());
+            ownTransport(config.pinotBrokerConnection());
+            ownTransport(config.pinotBrokerConnection());
+        }
+
+        // The stopped thread ends asynchronously.
+        long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+        while (tokenRefreshThreads() > refreshThreadsBefore + 1 && System.nanoTime() < deadline) {
+            Thread.sleep(20);
+        }
+        assertThat(tokenRefreshThreads()).isEqualTo(refreshThreadsBefore + 1);
+    }
+
+    @Test
+    void pinotBrokerConnection_audienceSetButNoToken_failsStartupAndSendsNothing() throws Exception {
+        setField(config, "brokerAuthAudience", "pinot-dev");
+        setField(config, "startupTokenTimeout", Duration.ofSeconds(1));
+        OAuth2Credentials failing = new OAuth2Credentials() {
+            @Override
+            public AccessToken refreshAccessToken() throws IOException {
+                throw new IOException("metadata server unreachable");
+            }
+        };
+
+        try (MockedStatic<PinotConfig> pinotConfig = mockStatic(PinotConfig.class, CALLS_REAL_METHODS)) {
+            pinotConfig.when(() -> PinotConfig.brokerIdTokenCredentials("pinot-dev")).thenReturn(failing);
 
             assertThatThrownBy(config::pinotBrokerConnection)
                     .isInstanceOf(IllegalStateException.class)
@@ -162,65 +176,29 @@ class PinotConfigTest {
     }
 
     @Test
-    void requireToken_tokenAvailable_fetchesItOnce() {
-        CountingCredentials credentials = new CountingCredentials();
-
-        PinotConfig.requireToken(credentials, Duration.ofSeconds(5));
-
-        assertThat(credentials.refreshes).hasValue(1);
+    void brokerIdTokenCredentials_buildsIdTokenCredentialsWithoutCallingOut() {
+        assertThat(PinotConfig.brokerIdTokenCredentials("pinot-dev")).isInstanceOf(IdTokenCredentials.class);
     }
 
     @Test
-    void requireToken_noAnswerInTime_failsWithTheTimeout() {
-        CountDownLatch release = new CountDownLatch(1);
-        OAuth2Credentials hanging = new OAuth2Credentials() {
-            @Override
-            public AccessToken refreshAccessToken() throws IOException {
-                try {
-                    release.await();
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                }
-                throw new IOException("released");
-            }
-        };
-
-        try {
-            assertThatThrownBy(() -> PinotConfig.requireToken(hanging, Duration.ofMillis(200)))
-                    .isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining("no answer within 200 ms");
-        } finally {
-            release.countDown();
-        }
-    }
-
-    @Test
-    void authHeaders_sizeAndIsEmpty_doNotTouchTheCredentials() {
-        CountingCredentials credentials = new CountingCredentials();
-        PinotBrokerAuthHeaders headers = new PinotBrokerAuthHeaders(credentials);
+    void authHeaders_sizeIsEmptyAndToString_doNotAskForTheToken() {
+        AtomicInteger asked = new AtomicInteger();
+        PinotBrokerAuthHeaders headers = new PinotBrokerAuthHeaders(() -> "Bearer token-" + asked.incrementAndGet());
 
         assertThat(headers.isEmpty()).isFalse();
         assertThat(headers.size()).isEqualTo(1);
-        assertThat(credentials.refreshes).hasValue(0);
+        assertThat(headers.toString()).doesNotContain("token-");
+        assertThat(asked).hasValue(0);
+        assertThat(headers).containsExactly(java.util.Map.entry("Authorization", "Bearer token-1"));
     }
 
-    @Test
-    void authHeaders_credentialsWithoutAuthorization_throwInsteadOfSendingNothing() {
-        Credentials noMetadata = mock(Credentials.class);
-
-        assertThatThrownBy(() -> new PinotBrokerAuthHeaders(noMetadata).forEach((name, value) -> { }))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("no Authorization header");
+    private static long tokenRefreshThreads() {
+        return Thread.getAllStackTraces().keySet().stream()
+                .filter(thread -> thread.getName().equals("pinot-broker-token-refresh"))
+                .count();
     }
 
-    @Test
-    void authHeaders_toString_doesNotPrintTheToken() {
-        assertThat(new PinotBrokerAuthHeaders(new CountingCredentials()).toString()).doesNotContain("token-");
-    }
-
-    // The connection without credentials is not tracked: it uses Pinot's shared default transport, which must stay open.
-    private Connection authenticatedConnection(OAuth2Credentials credentials) {
-        Connection connection = PinotConfig.brokerConnection(brokerUrl, credentials);
+    private Connection ownTransport(Connection connection) {
         ownTransportConnections.add(connection);
         return connection;
     }
@@ -232,21 +210,13 @@ class PinotConfigTest {
     }
 
     /** Hands out token-1, token-2, ... one per refresh, each valid for an hour. */
-    private static final class CountingCredentials extends OAuth2Credentials {
+    static final class CountingCredentials extends OAuth2Credentials {
 
-        private final AtomicInteger refreshes = new AtomicInteger();
-
-        @Override
-        public AccessToken refreshAccessToken() {
-            return new AccessToken("token-" + refreshes.incrementAndGet(), Date.from(Instant.now().plusSeconds(3600)));
-        }
-    }
-
-    private static final class FailingCredentials extends OAuth2Credentials {
+        final AtomicInteger refreshes = new AtomicInteger();
 
         @Override
         public AccessToken refreshAccessToken() throws IOException {
-            throw new IOException("metadata server unreachable");
+            return new AccessToken("token-" + refreshes.incrementAndGet(), Date.from(Instant.now().plusSeconds(3600)));
         }
     }
 }
