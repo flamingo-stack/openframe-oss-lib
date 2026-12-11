@@ -1,5 +1,6 @@
 package com.openframe.api.dto.ticket;
 
+import com.openframe.data.document.ticket.TicketCreationSource;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
@@ -30,6 +31,8 @@ public class CreateTicketInput {
     private String insightId;
     // Raw insight group id when the ticket is filed from a group; links the two on create.
     private String insightGroupId;
+    // Set by the caller that knows where the request came from (the external API); null keeps the default.
+    private TicketCreationSource creationSource;
     @Size(max = 20)
     private List<String> tagIds;
     //TODO Backward compatibility alias. Remove after FE alignment

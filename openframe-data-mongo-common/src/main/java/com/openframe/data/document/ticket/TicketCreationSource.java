@@ -8,5 +8,11 @@ public enum TicketCreationSource {
     FAE_FORM,
     FAE_DIALOG,
     ADMIN_DASHBOARD,
-    EMAIL
+    EMAIL,
+    API;
+
+    /** Created by a technician (dashboard or their integration), not by the end user. */
+    public boolean isTechnicianCreated() {
+        return this == ADMIN_DASHBOARD || this == API;
+    }
 }
