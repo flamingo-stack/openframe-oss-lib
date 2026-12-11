@@ -4,19 +4,15 @@ import com.netflix.graphql.dgs.DgsQueryExecutor;
 import com.netflix.graphql.dgs.springgraphql.autoconfig.DgsSpringGraphQLAutoConfiguration;
 import com.openframe.api.config.DgsAuthPrincipalArgumentResolver;
 import com.openframe.api.config.InstantScalarConfig;
-import com.openframe.api.datafetcher.mdm.RecoveryKeyDataFetcher;
 import com.openframe.api.datafetcher.mdm.WindowsDiskEncryptionDataFetcher;
 import com.openframe.api.dataloader.OrganizationDataLoader;
 import com.openframe.api.dto.mdm.DiskEncryptionOrganization;
-import com.openframe.api.dto.mdm.RecoveryKey;
 import com.openframe.api.dto.mdm.WindowsDiskEncryption;
 import com.openframe.api.exception.GraphQLExceptionHandler;
-import com.openframe.api.service.mdm.RecoveryKeyService;
 import com.openframe.api.service.mdm.WindowsDiskEncryptionService;
 import com.openframe.data.document.organization.Organization;
 import com.openframe.data.repository.organization.OrganizationRepository;
 import com.openframe.graphql.relay.RelayAutoConfiguration;
-import graphql.ExecutionResult;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -38,7 +34,6 @@ import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @SpringBootTest(
@@ -47,15 +42,11 @@ import static org.mockito.Mockito.when;
         properties = "dgs.graphql.schema-locations=classpath:test-schema/mdm-bridge.graphqls,classpath:schema/mdm.graphqls")
 class WindowsMdmMutationsDgsTest {
 
-    private static final String MACHINE_ID = "machine-1";
     private static final String USER_ID = "user-1";
-    private static final String KEY = "123456-234567-345678-456789-567890-678901-789012-890123";
 
     @Autowired
     private DgsQueryExecutor queryExecutor;
 
-    @MockitoBean
-    private RecoveryKeyService recoveryKeyService;
 
     @MockitoBean
     private WindowsDiskEncryptionService windowsDiskEncryptionService;
@@ -66,37 +57,6 @@ class WindowsMdmMutationsDgsTest {
     @AfterEach
     void clearPrincipal() {
         SecurityContextHolder.clearContext();
-    }
-
-    @Test
-    void revealRecoveryKey_technician_returnsTheKeyAndWhenItWasStored() {
-        // setup
-        signIn("ADMIN");
-        Instant storedAt = Instant.parse("2026-10-14T10:20:00Z");
-        when(recoveryKeyService.revealRecoveryKey(MACHINE_ID))
-                .thenReturn(RecoveryKey.builder().machineId(MACHINE_ID).key(KEY).storedAt(storedAt).build());
-
-        // execution
-        Map<String, Object> key = queryExecutor.executeAndExtractJsonPath(
-                "mutation($id: String!) { revealRecoveryKey(machineId: $id) { machineId key storedAt } }",
-                "data.revealRecoveryKey", Map.of("id", MACHINE_ID));
-
-        // verifications
-        assertThat(key).containsEntry("machineId", MACHINE_ID).containsEntry("key", KEY).containsKey("storedAt");
-    }
-
-    @Test
-    void revealRecoveryKey_agent_refusedBeforeTheService() {
-        // setup
-        signIn("AGENT");
-
-        // execution
-        ExecutionResult result = queryExecutor.execute(
-                "mutation { revealRecoveryKey(machineId: \"machine-1\") { key } }");
-
-        // verifications
-        assertThat(result.getErrors()).isNotEmpty();
-        verifyNoInteractions(recoveryKeyService);
     }
 
     @Test
@@ -157,7 +117,7 @@ class WindowsMdmMutationsDgsTest {
     @SpringBootConfiguration
     @ImportAutoConfiguration({GraphQlAutoConfiguration.class, DgsSpringGraphQLAutoConfiguration.class,
             RelayAutoConfiguration.class, ValidationAutoConfiguration.class})
-    @Import({RecoveryKeyDataFetcher.class, WindowsDiskEncryptionDataFetcher.class, OrganizationDataLoader.class,
+    @Import({WindowsDiskEncryptionDataFetcher.class, OrganizationDataLoader.class,
             DgsAuthPrincipalArgumentResolver.class, GraphQLExceptionHandler.class, InstantScalarConfig.class})
     static class WindowsMdmGraphQlApp {
     }

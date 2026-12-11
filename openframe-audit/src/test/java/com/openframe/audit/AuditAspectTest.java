@@ -133,20 +133,6 @@ class AuditAspectTest {
         assertThat(capturedCall().storeIf().test("archived ticket-1")).isTrue();
     }
 
-    @Test
-    void capture_everyReadNotNamed_letsTheRunnerCoalesceReads() {
-        proxied(TicketEndpoints.class).archive("ticket-1");
-
-        assertThat(capturedCall().recordsEveryRead()).isFalse();
-    }
-
-    @Test
-    void capture_everyRead_recordsEveryRead() {
-        proxied(TicketEndpoints.class).downloadAttachment("ticket-1");
-
-        assertThat(capturedCall().recordsEveryRead()).isTrue();
-    }
-
     private <T> T proxied(Class<T> type) {
         AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext();
         context.register(ProxyConfiguration.class, AuditAspect.class, TicketEndpoints.class,
@@ -208,11 +194,6 @@ class AuditAspectTest {
         @PreAuthorize("denyAll()")
         public String archiveAsAdmin(String id) {
             return "archived " + id;
-        }
-
-        @Audited(action = AuditAction.TICKET_ATTACHMENT_DOWNLOAD, targetId = "#id", everyRead = true)
-        public String downloadAttachment(String id) {
-            return "signed-url " + id;
         }
 
         @Audited(action = AuditAction.TICKET_CREATE, targetId = "#result.id")

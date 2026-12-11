@@ -131,7 +131,6 @@ public enum AuditAction {
     DEVICE_UNINSTALL_REQUEST("device.uninstall.request", "Device uninstall requested", CHANGE, DEVICE),
     DEVICE_UNINSTALL("device.uninstall", "Device uninstalled", CHANGE, DEVICE),
     DEVICE_WIPE("device.wipe", "Device wiped", CHANGE, DEVICE),
-    DEVICE_RECOVERY_KEY_VIEW("device.recovery_key.view", "Recovery key viewed", SENSITIVE_READ, DEVICE),
     DISK_ENCRYPTION_UPDATE("disk_encryption.update", "Disk encryption customers changed", CHANGE, TENANT),
     DEVICE_LOCK("device.lock", "Device lock requested", CHANGE, DEVICE),
     DEVICE_CLIENT_UPDATE("device.client.update", "OpenFrame client update sent", CHANGE, DEVICE),

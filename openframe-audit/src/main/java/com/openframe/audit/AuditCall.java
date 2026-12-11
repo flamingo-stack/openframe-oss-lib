@@ -29,8 +29,7 @@ public record AuditCall(AuditAction action,
                         Function<Object, String> deviceIdOf,
                         Function<Object, AuditActor> actorOf,
                         String repeatedRefusalKey,
-                        boolean oncePerHourWithoutTarget,
-                        boolean recordsEveryRead) {
+                        boolean oncePerHourWithoutTarget) {
 
     public static AuditCall of(AuditAction action, String targetId) {
         return of(action, targetId, Map.of());
@@ -43,6 +42,6 @@ public record AuditCall(AuditAction action,
     public static AuditCall of(AuditAction action, AuditTargetType targetType, String targetId,
                                Map<String, Object> details) {
         return new AuditCall(action, targetType, () -> targetId, _ -> null, false, _ -> details, null, true, _ -> false,
-                false, _ -> true, _ -> null, _ -> null, _ -> null, _ -> null, _ -> null, null, false, false);
+                false, _ -> true, _ -> null, _ -> null, _ -> null, _ -> null, _ -> null, null, false);
     }
 }

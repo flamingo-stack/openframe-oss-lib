@@ -695,22 +695,6 @@ class AuditedMethodRunnerTest {
     }
 
     @Test
-    void run_sameSensitiveReadTwiceThatRecordsEveryRead_recordsBoth() {
-        remembersRecordedReads();
-        ticketIdKnown();
-        runsTheWork();
-        succeeds("signed-url");
-        when(recorder.recordAudited(any(), any())).thenReturn(true);
-        AuditCall everyRead = AuditCall.of(AuditAction.TICKET_ATTACHMENT_DOWNLOAD, TICKET_ID).withRecordsEveryRead(true);
-
-        runner.run(everyRead, () -> "signed-url");
-        runner.run(everyRead, () -> "signed-url");
-
-        verify(recorder, times(2)).recordAudited(any(), any());
-        verify(recorder, never()).markReadRecorded(any());
-    }
-
-    @Test
     void run_sameSensitiveReadByAnotherActor_recordsBoth() {
         remembersRecordedReads();
         ticketIdKnown();
