@@ -65,7 +65,8 @@ public class OssAuditTargets implements AuditTargetProvider {
                         .withIdField("machineId")
                         .withOrganizationId(Machine::getOrganizationId)
                         .withDeviceId(Machine::getMachineId)
-                        .withIgnoredFields(Set.of("lastSeen", "telemetryStatus", "packageManagers", "securityState",
+                        .withIgnoredFields(Set.of("lastSeen", "telemetryStatus", "packageManagers", "packageManagerDetails",
+                                "securityState",
                                 "complianceState", "securityAlerts", "lastSecurityScan", "lastComplianceScan",
                                 "stuckNotifiedAt", "pendingSince", "hostFactsCheckedAt", "computerName", "directorySources",
                                 "directoryUserLink", "directoryUserIds", "directoryUserName",

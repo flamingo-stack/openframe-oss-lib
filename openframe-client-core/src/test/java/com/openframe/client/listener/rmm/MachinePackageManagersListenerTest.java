@@ -8,6 +8,7 @@ import com.openframe.data.document.packagesearch.PackageManagerState;
 import com.openframe.data.nats.rmm.model.MachinePackageManagersMessage;
 import io.nats.client.Connection;
 import io.nats.client.Message;
+import io.nats.client.impl.NatsJetStreamMetaData;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -19,6 +20,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Map;
 
 import static com.openframe.data.document.packagesearch.PackageManagerState.MISSING;
@@ -45,9 +48,16 @@ class MachinePackageManagersListenerTest {
             "{\"packageManagers\":{\"BREW\":\"UNSUPPORTED\",\"CHOCO\":\"UNSUPPORTED\",\"WINGET\":\"PRESENT\"},"
                     + "\"dependencies\":[{\"manager\":\"WINGET\",\"name\":\"WINGET_CLIENT_MODULE\",\"state\":\"MISSING\"}]}";
 
+    private static final String SNAPSHOT_WITH_DETAILS =
+            "{\"packageManagers\":{\"BREW\":\"UNSUPPORTED\",\"CHOCO\":\"UNSUPPORTED\",\"WINGET\":\"PRESENT\"},"
+                    + "\"details\":{\"BREW\":{\"supported\":false},"
+                    + "\"WINGET\":{\"supported\":true,\"version\":\"1.9.25200\",\"channel\":\"stable\"}}}";
+    private static final Instant REPORTED_AT = Instant.parse("2026-12-08T10:00:00Z");
+
     @Mock private Connection natsConnection;
     @Mock private MachinePackageManagersService packageManagersService;
     @Mock private Message message;
+    @Mock private NatsJetStreamMetaData metaData;
     @Captor private ArgumentCaptor<MachinePackageManagersMessage> reportCaptor;
 
     private MachinePackageManagersListener listener;
@@ -62,12 +72,13 @@ class MachinePackageManagersListenerTest {
     void handleMessage_fullSnapshot_appliedAndAcked() {
         // setup
         stubMessage(FULL_SNAPSHOT);
+        stubReportedAt();
 
         // execution
         listener.handleMessage(message);
 
         // verifications
-        verify(packageManagersService).apply(eq(MACHINE_ID), reportCaptor.capture());
+        verify(packageManagersService).apply(eq(MACHINE_ID), reportCaptor.capture(), eq(REPORTED_AT));
         assertThat(reportCaptor.getValue().getPackageManagers()).isEqualTo(FULL_SNAPSHOT_STATES);
         assertThat(reportCaptor.getValue().getDependencies()).isEmpty();
         verify(message).ack();
@@ -77,16 +88,54 @@ class MachinePackageManagersListenerTest {
     void handleMessage_snapshotWithDependency_dependencyPassedAlong() {
         // setup
         stubMessage(SNAPSHOT_WITH_DEPENDENCY);
+        stubReportedAt();
 
         // execution
         listener.handleMessage(message);
 
         // verifications
-        verify(packageManagersService).apply(eq(MACHINE_ID), reportCaptor.capture());
+        verify(packageManagersService).apply(eq(MACHINE_ID), reportCaptor.capture(), eq(REPORTED_AT));
         MachinePackageManagersMessage.Dependency dependency = reportCaptor.getValue().getDependencies().getFirst();
         assertThat(dependency.getName()).isEqualTo("WINGET_CLIENT_MODULE");
         assertThat(dependency.getState()).isEqualTo(MISSING);
         verify(message).ack();
+    }
+
+    @Test
+    void handleMessage_snapshotWithDetails_detailsPassedAlong() {
+        // setup
+        stubMessage(SNAPSHOT_WITH_DETAILS);
+        stubReportedAt();
+
+        // execution
+        listener.handleMessage(message);
+
+        // verifications
+        verify(packageManagersService).apply(eq(MACHINE_ID), reportCaptor.capture(), eq(REPORTED_AT));
+        assertThat(reportCaptor.getValue().getDetails())
+                .extractingByKey("WINGET")
+                .extracting(MachinePackageManagersMessage.Details::getSupported,
+                        MachinePackageManagersMessage.Details::getVersion)
+                .containsExactly(true, "1.9.25200");
+        assertThat(reportCaptor.getValue().getDetails())
+                .extractingByKey("BREW")
+                .extracting(MachinePackageManagersMessage.Details::getSupported,
+                        MachinePackageManagersMessage.Details::getVersion)
+                .containsExactly(false, null);
+    }
+
+    @Test
+    void handleMessage_snapshotWithoutDetails_detailsEmpty() {
+        // setup
+        stubMessage(FULL_SNAPSHOT);
+        stubReportedAt();
+
+        // execution
+        listener.handleMessage(message);
+
+        // verifications
+        verify(packageManagersService).apply(eq(MACHINE_ID), reportCaptor.capture(), eq(REPORTED_AT));
+        assertThat(reportCaptor.getValue().getDetails()).isEmpty();
     }
 
     @ParameterizedTest
@@ -99,7 +148,7 @@ class MachinePackageManagersListenerTest {
         listener.handleMessage(message);
 
         // verifications
-        verify(packageManagersService, never()).apply(anyString(), any());
+        verify(packageManagersService, never()).apply(anyString(), any(), any());
         verify(message).ack();
     }
 
@@ -113,7 +162,7 @@ class MachinePackageManagersListenerTest {
         listener.handleMessage(message);
 
         // verifications
-        verify(packageManagersService, never()).apply(anyString(), any());
+        verify(packageManagersService, never()).apply(anyString(), any(), any());
         verify(message).ack();
     }
 
@@ -121,13 +170,20 @@ class MachinePackageManagersListenerTest {
     void handleMessage_serviceFailure_leftUnackedForRedelivery() {
         // setup
         stubMessage(FULL_SNAPSHOT);
-        doThrow(new RuntimeException("mongo down")).when(packageManagersService).apply(eq(MACHINE_ID), any());
+        stubReportedAt();
+        doThrow(new RuntimeException("mongo down")).when(packageManagersService)
+                .apply(eq(MACHINE_ID), any(MachinePackageManagersMessage.class), eq(REPORTED_AT));
 
         // execution
         listener.handleMessage(message);
 
         // verifications
         verify(message, never()).ack();
+    }
+
+    private void stubReportedAt() {
+        when(message.metaData()).thenReturn(metaData);
+        when(metaData.timestamp()).thenReturn(REPORTED_AT.atZone(ZoneOffset.UTC));
     }
 
     private void stubMessage(String payload) {

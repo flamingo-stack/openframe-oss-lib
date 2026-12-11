@@ -49,7 +49,7 @@ import com.openframe.data.repository.tag.TagAssignmentRepository;
 import com.openframe.data.repository.tag.TagRepository;
 import com.openframe.data.service.machine.MachineWriter;
 import com.openframe.data.service.rmm.DeletedMachineCleanup;
-import com.openframe.data.service.rmm.DeviceWipeRecorder;
+import com.openframe.data.service.mdm.DeviceWipeRecorder;
 import com.openframe.data.service.rmm.ScheduleDeviceTargetResolver;
 import com.openframe.data.service.rmm.SoftwareScheduleTargetResolver;
 import com.openframe.data.service.rmm.software.DeviceSoftwareConnectivitySync;
@@ -341,7 +341,7 @@ class ScheduleDeviceMutationIT {
                 osPendingUpdateRepository(),
                 osUpdateHistoryRepository(),
                 osUpdateOnDeviceRepository());
-        DeviceWipeRecorder recorder = new DeviceWipeRecorder(machines, cleanup);
+        DeviceWipeRecorder recorder = new DeviceWipeRecorder(new MachineWriter(mongoTemplate, absent(), absent()), cleanup);
 
         // execution
         assertThatThrownBy(() -> recorder.recordWiped(TENANT, deviceId, wipedAt)).hasMessage("simulated projection failure");

@@ -41,6 +41,7 @@ export default defineConfig([
       // `./utils/humanity-signals` without pulling the full utils barrel.
       'utils/humanity-signals': 'src/utils/humanity-signals.ts',
       'utils/form-rescue': 'src/utils/form-rescue.ts',
+      'utils/comment-limits': 'src/utils/comment-limits.ts',
       // The contact and company field contract: pure, read by the hub's client and server code alike.
       'utils/contact-fields': 'src/utils/contact-fields.ts',
       'utils/page-topics': 'src/utils/page-topics.ts',

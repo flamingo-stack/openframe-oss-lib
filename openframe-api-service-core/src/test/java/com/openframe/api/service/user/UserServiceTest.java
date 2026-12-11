@@ -16,6 +16,7 @@ import com.openframe.data.document.user.User;
 import com.openframe.data.document.user.UserRole;
 import com.openframe.data.model.audit.AuditActor;
 import com.openframe.data.model.audit.AuditEntry;
+import com.openframe.data.repository.apikey.ApiKeyRepository;
 import com.openframe.data.repository.auth.SsoIdentityRepository;
 import com.openframe.data.repository.user.UserRepository;
 import com.openframe.graphql.relay.RelayIdCodec;
@@ -29,6 +30,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -46,6 +48,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.AdditionalAnswers.returnsFirstArg;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -58,6 +62,7 @@ class UserServiceTest {
 
     @Mock private UserRepository userRepository;
     @Mock private SsoIdentityRepository ssoIdentityRepository;
+    @Mock private ApiKeyRepository apiKeyRepository;
     @Mock private UserProcessor userProcessor;
     @Mock private EmailService emailService;
     @Mock private AuditedMethodRunner auditedMethodRunner;
@@ -90,6 +95,18 @@ class UserServiceTest {
     }
 
     @Test
+    void deleteUser_activeUser_disablesItsApiKeys() {
+        User user = user("u-2", ADMIN);
+        user.setTenantId("tenant-1");
+        when(userRepository.findById("u-2")).thenReturn(Optional.of(user));
+        when(userRepository.save(user)).thenReturn(user);
+
+        userService.deleteUser("u-2");
+
+        verify(apiKeyRepository).disableAllByTenantIdAndUserId(eq("tenant-1"), eq("u-2"), any(Instant.class));
+    }
+
+    @Test
     void deleteUser_userNoLongerActive_savesNothing() {
         User user = user("u-2", ADMIN);
         user.setStatus(DELETED);
@@ -98,6 +115,7 @@ class UserServiceTest {
         userService.deleteUser("u-2");
 
         verify(userRepository, never()).save(any());
+        verify(apiKeyRepository, never()).disableAllByTenantIdAndUserId(any(), anyString(), any());
     }
 
     @Test

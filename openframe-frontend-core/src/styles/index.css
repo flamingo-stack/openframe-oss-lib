@@ -1,3 +1,6 @@
+/* Per-route stylesheets (`next-styles build`) whose app hands its base to `RouteStyles` (`next-styles/postcss`): the
+   base starts here, and a page that carries this mark twice got it from Next as well. */
+/*! next-styles:base */
 /* Import the ODS design system files */
 @import './fonts.css';
 @import './ods-colors.css';

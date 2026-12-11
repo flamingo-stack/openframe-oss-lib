@@ -16,6 +16,7 @@ export * from './categories-cart';
 export * from './category-card';
 export * from './comment-card';
 export * from './comment-composer';
+export * from './comment-markdown';
 export * from './comment-thread';
 export * from './content-loading-container';
 export * from './empty-state';

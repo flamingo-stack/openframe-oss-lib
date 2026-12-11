@@ -8,17 +8,17 @@ import com.openframe.data.document.tool.ToolApiKey;
 import com.openframe.data.document.tool.ToolCredentials;
 import com.openframe.data.document.tool.ToolUrl;
 import com.openframe.data.document.tool.ToolUrlType;
-import com.openframe.external.dto.tool.ToolApiKeyResponse;
-import com.openframe.external.dto.tool.ToolCredentialsResponse;
 import com.openframe.external.dto.tool.ToolFilterResponse;
 import com.openframe.external.dto.tool.ToolResponse;
 import com.openframe.external.dto.tool.ToolUrlResponse;
 import com.openframe.external.dto.tool.ToolsResponse;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.util.Arrays;
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -102,35 +102,14 @@ class ToolMapperTest {
     }
 
     @Test
-    void credentialsMapUsernamePasswordAndApiKey() {
+    void credentialsAreNeverSerialized() {
         IntegratedTool tool = IntegratedTool.builder()
                 .credentials(credentials("admin", "pa55", apiKey("s3cr3t", APIKeyType.HEADER, "X-Auth-Token")))
                 .build();
 
-        ToolResponse response = mapper.toToolResponse(tool);
+        String json = JsonMapper.builder().build().writeValueAsString(mapper.toToolResponse(tool));
 
-        assertEquals(new ToolCredentialsResponse("admin", "pa55",
-                new ToolApiKeyResponse("s3cr3t", "HEADER", "X-Auth-Token")), response.getCredentials());
-    }
-
-    @Test
-    void credentialsWithoutApiKeyKeepNullApiKey() {
-        IntegratedTool tool = IntegratedTool.builder().credentials(credentials("admin", "pa55", null)).build();
-
-        ToolResponse response = mapper.toToolResponse(tool);
-
-        assertEquals(new ToolCredentialsResponse("admin", "pa55", null), response.getCredentials());
-    }
-
-    @Test
-    void apiKeyWithoutTypeKeepsNullType() {
-        IntegratedTool tool = IntegratedTool.builder()
-                .credentials(credentials(null, null, apiKey("s3cr3t", null, null)))
-                .build();
-
-        ToolResponse response = mapper.toToolResponse(tool);
-
-        assertEquals(new ToolApiKeyResponse("s3cr3t", null, null), response.getCredentials().apiKey());
+        assertThat(json).doesNotContain("credentials", "admin", "pa55", "s3cr3t", "X-Auth-Token");
     }
 
     @Test
@@ -139,7 +118,6 @@ class ToolMapperTest {
 
         assertNull(response.getId());
         assertNull(response.getToolUrls());
-        assertNull(response.getCredentials());
         assertNull(response.getAllowedEndpoints());
         assertFalse(response.getEnabled());
     }

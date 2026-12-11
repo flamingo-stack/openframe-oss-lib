@@ -4,6 +4,7 @@ import com.openframe.client.metrics.DeviceOsReportMetrics;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsRebootPending;
+import com.openframe.data.document.rmm.osupdate.OsUpdateRestartPrompt;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -46,6 +47,7 @@ class DeviceOsStateServiceTest {
     @Mock private DeviceOsStateRepository deviceOsStateRepository;
     @Mock private DeviceOsReportMetrics deviceOsReportMetrics;
     @Mock private OsUpdatePolicyAutoAddService osUpdatePolicyAutoAddService;
+    @Mock private OsUpdateRestartPromptService osUpdateRestartPromptService;
 
     @InjectMocks private DeviceOsStateService service;
 
@@ -323,6 +325,78 @@ class DeviceOsStateServiceTest {
         // verifications
         verify(deviceOsStateRepository).save(reportedState);
         assertThat(reportedState.getRebootPendingSince()).isNull();
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @EnumSource(value = OsRebootPending.class, names = {"YES", "UNKNOWN"})
+    void saveIfNotOlder_restartNotNoLongerPending_promptOfTheStoredStateKept(OsRebootPending rebootPending) {
+        // setup
+        OsUpdateRestartPrompt restartPrompt = OsUpdateRestartPrompt.builder().requestId("req-1").build();
+        reportedState.setRebootPending(rebootPending);
+        storedState.setRestartPrompt(restartPrompt);
+        when(deviceOsStateRepository.findByTenantIdAndMachineId(TENANT_ID, MACHINE_ID))
+                .thenReturn(Optional.of(storedState));
+
+        // execution
+        service.saveIfNotOlder(reportedState);
+
+        // verifications
+        verify(deviceOsStateRepository).save(reportedState);
+        assertThat(reportedState.getRestartPrompt()).isSameAs(restartPrompt);
+        verifyNoInteractions(osUpdateRestartPromptService);
+    }
+
+    @Test
+    void saveIfNotOlder_noRestartPendingAnyMore_promptEndedAfterTheStateIsSaved() {
+        // setup
+        OsUpdateRestartPrompt restartPrompt = OsUpdateRestartPrompt.builder().requestId("req-1").build();
+        reportedState.setRebootPending(OsRebootPending.NO);
+        storedState.setRestartPrompt(restartPrompt);
+        when(deviceOsStateRepository.findByTenantIdAndMachineId(TENANT_ID, MACHINE_ID))
+                .thenReturn(Optional.of(storedState));
+
+        // execution
+        service.saveIfNotOlder(reportedState);
+
+        // verifications
+        assertThat(reportedState.getRestartPrompt()).isNull();
+        InOrder inOrder = inOrder(deviceOsStateRepository, osUpdateRestartPromptService);
+        inOrder.verify(deviceOsStateRepository).save(reportedState);
+        inOrder.verify(osUpdateRestartPromptService).endPrompt(MACHINE_ID, restartPrompt);
+    }
+
+    @Test
+    void saveIfNotOlder_noRestartPendingAndNoPrompt_nothingEnded() {
+        // setup
+        reportedState.setRebootPending(OsRebootPending.NO);
+        when(deviceOsStateRepository.findByTenantIdAndMachineId(TENANT_ID, MACHINE_ID))
+                .thenReturn(Optional.of(storedState));
+
+        // execution
+        service.saveIfNotOlder(reportedState);
+
+        // verifications
+        verify(deviceOsStateRepository).save(reportedState);
+        assertThat(reportedState.getRestartPrompt()).isNull();
+        verifyNoInteractions(osUpdateRestartPromptService);
+    }
+
+    @Test
+    void saveIfNotOlder_noRestartPendingButTheStateWasReplacedMeanwhile_promptNotEnded() {
+        // setup
+        storedState.setRestartPrompt(OsUpdateRestartPrompt.builder().requestId("req-1").build());
+        reportedState.setRebootPending(OsRebootPending.NO);
+        when(deviceOsStateRepository.findByTenantIdAndMachineId(TENANT_ID, MACHINE_ID))
+                .thenReturn(Optional.of(storedState));
+        when(deviceOsStateRepository.save(reportedState))
+                .thenThrow(new OptimisticLockingFailureException("state was replaced meanwhile"));
+
+        // execution
+        assertThrows(OptimisticLockingFailureException.class, () -> service.saveIfNotOlder(reportedState));
+
+        // verifications
+        verifyNoInteractions(osUpdateRestartPromptService);
     }
 
     @Test

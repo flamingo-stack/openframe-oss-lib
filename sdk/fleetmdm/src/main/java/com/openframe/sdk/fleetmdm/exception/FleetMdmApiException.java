@@ -1,6 +1,12 @@
 package com.openframe.sdk.fleetmdm.exception;
 
+import lombok.Getter;
+
+@Getter
 public class FleetMdmApiException extends FleetMdmException {
+
+    private static final int CLIENT_ERROR_FROM = 400;
+    private static final int SERVER_ERROR_FROM = 500;
 
     private final int statusCode;
     private final String responseBody;
@@ -17,19 +23,13 @@ public class FleetMdmApiException extends FleetMdmException {
         this.reason = reason;
     }
 
-    public int getStatusCode() {
-        return statusCode;
-    }
-
-    public String getResponseBody() {
-        return responseBody;
-    }
-
-    public String getReason() {
-        return reason;
-    }
-
     public String toString() {
         return "FleetMdmApiException(statusCode=" + this.getStatusCode() + ", responseBody=" + this.getResponseBody() + ")";
+    }
+
+
+    public boolean isRefusal() {
+        int status = this.getStatusCode();
+        return status >= CLIENT_ERROR_FROM && status < SERVER_ERROR_FROM;
     }
 }

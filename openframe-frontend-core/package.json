@@ -49,6 +49,12 @@
       "require": "./dist/build/next-styles.cjs",
       "default": "./dist/build/next-styles.cjs"
     },
+    "./next-styles/postcss": {
+      "types": "./dist/build/next-styles-postcss.d.ts",
+      "import": "./dist/build/next-styles-postcss.cjs",
+      "require": "./dist/build/next-styles-postcss.cjs",
+      "default": "./dist/build/next-styles-postcss.cjs"
+    },
     "./route-styles": {
       "types": "./dist/build/route-styles.d.ts",
       "import": "./dist/build/route-styles-server.mjs",
@@ -291,6 +297,12 @@
       "import": "./dist/utils/form-rescue.js",
       "require": "./dist/utils/form-rescue.cjs",
       "default": "./dist/utils/form-rescue.js"
+    },
+    "./utils/comment-limits": {
+      "types": "./dist/utils/comment-limits.d.ts",
+      "import": "./dist/utils/comment-limits.js",
+      "require": "./dist/utils/comment-limits.cjs",
+      "default": "./dist/utils/comment-limits.js"
     },
     "./utils/contact-fields": {
       "types": "./dist/utils/contact-fields.d.ts",

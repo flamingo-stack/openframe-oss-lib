@@ -3,6 +3,9 @@ package com.openframe.api.mapper;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceCounts;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceFilters;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallPreviewResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallPreviewUpdateResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallRequestResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateOnDeviceResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateFilterOption;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateFilters;
@@ -42,7 +45,8 @@ public class OsUpdateResponseMapper {
     private static final String KB_ARTICLE_URL = "https://support.microsoft.com/help/";
     private static final Pattern KB_ARTICLE_ID = Pattern.compile("(?i)(?:KB)?(\\d+)");
     private static final Set<OsUpdateOnDeviceStatus> PENDING_STATUSES = EnumSet.of(
-            OsUpdateOnDeviceStatus.NOT_INSTALLED, OsUpdateOnDeviceStatus.FAILED, OsUpdateOnDeviceStatus.RESTART_PENDING);
+            OsUpdateOnDeviceStatus.NOT_INSTALLED, OsUpdateOnDeviceStatus.INSTALLING, OsUpdateOnDeviceStatus.FAILED,
+            OsUpdateOnDeviceStatus.RESTART_PENDING);
 
     public OsUpdateResponse toResponse(OsUpdate osUpdate, String cursor) {
         List<String> kbArticleIds = requireNonNullElse(osUpdate.getKbArticleIds(), List.of());
@@ -68,6 +72,7 @@ public class OsUpdateResponseMapper {
                 .exploited(osUpdate.getExploited())
                 .enrichedAt(osUpdate.getEnrichedAt())
                 .firstSeenAt(osUpdate.getFirstSeenAt())
+                .skippedAt(osUpdate.getSkippedAt())
                 .cursor(cursor)
                 .build();
     }
@@ -128,6 +133,37 @@ public class OsUpdateResponseMapper {
                 .installedAt(osUpdateOnDevice.getInstalledAt())
                 .lastInstallFailedAt(osUpdateOnDevice.getLastInstallFailedAt())
                 .lastInstallErrorCode(osUpdateOnDevice.getLastInstallErrorCode())
+                .build();
+    }
+
+    public OsUpdateInstallRequestResponse toInstallRequestResponse(String requestId, int deviceCount,
+                                                                   Instant createdAt) {
+        return OsUpdateInstallRequestResponse.builder()
+                .id(requestId)
+                .deviceCount(deviceCount)
+                .createdAt(createdAt)
+                .build();
+    }
+
+    // osUpdateResponse null = the updates of the tenant do not have it.
+    public OsUpdateInstallPreviewUpdateResponse toInstallPreviewUpdateResponse(String identifier,
+                                                                               OsUpdateResponse osUpdateResponse,
+                                                                               int deviceCount) {
+        return OsUpdateInstallPreviewUpdateResponse.builder()
+                .identifier(identifier)
+                .osUpdate(osUpdateResponse)
+                .deviceCount(deviceCount)
+                .build();
+    }
+
+    // The devices that are not online are offline: a device that never sent a heartbeat too.
+    public OsUpdateInstallPreviewResponse toInstallPreviewResponse(List<OsUpdateInstallPreviewUpdateResponse> updates,
+                                                                   int deviceCount, int onlineDeviceCount) {
+        return OsUpdateInstallPreviewResponse.builder()
+                .updates(updates)
+                .deviceCount(deviceCount)
+                .onlineDeviceCount(onlineDeviceCount)
+                .offlineDeviceCount(deviceCount - onlineDeviceCount)
                 .build();
     }
 

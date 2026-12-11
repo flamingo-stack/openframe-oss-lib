@@ -12,17 +12,15 @@ import com.openframe.data.document.user.User;
 import com.openframe.data.mapper.AuditEventMapper;
 import com.openframe.data.model.audit.AuditActor;
 import com.openframe.data.model.audit.AuditEntry;
-import com.openframe.data.repository.audit.AuditEventRepository;
 import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.user.UserRepository;
 import com.openframe.data.service.AuditClock;
+import com.openframe.data.service.AuditEventProducer;
 import com.openframe.data.service.AuditTenantResolver;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.ObjectMapper;
 
 import java.util.List;
 import java.util.Map;
@@ -39,14 +37,13 @@ import static org.apache.commons.lang3.ObjectUtils.firstNonNull;
 @RequiredArgsConstructor
 public class AuditEventWriter {
 
-    private final AuditEventRepository auditEventRepository;
+    private final AuditEventProducer producer;
     private final UserRepository userRepository;
     private final MachineRepository machineRepository;
     private final AuditTargetRepository targetRepository;
     private final AuditTenantResolver tenantResolver;
     private final AuditTargetRegistry targets;
     private final AuditEventMapper auditEventMapper;
-    private final ObjectMapper objectMapper;
     private final AuditClock auditClock;
     private final Map<String, Boolean> childSavedByRunningParent = new ConcurrentHashMap<>();
 
@@ -57,18 +54,18 @@ public class AuditEventWriter {
                 .map(this::withOrganizationOfDevice)
                 .map(entry -> eventOf(entry, context, names))
                 .toList();
-        try {
-            auditEventRepository.insert(events);
-            events.stream()
-                    .map(AuditEvent::getParentEventId)
-                    .filter(Objects::nonNull)
-                    .forEach(parentEventId -> childSavedByRunningParent.computeIfPresent(parentEventId,
-                            (_, _) -> Boolean.TRUE));
-            return true;
-        } catch (DataAccessException e) {
-            log.error("Audit events not stored: {}", events.stream().map(this::asJson).toList(), e);
+        boolean stored = true;
+        for (AuditEvent event : events) {
+            stored &= producer.send(event);
+        }
+        if (!stored) {
             return false;
         }
+        events.stream()
+                .map(AuditEvent::getParentEventId)
+                .filter(Objects::nonNull)
+                .forEach(parentEventId -> childSavedByRunningParent.replace(parentEventId, Boolean.TRUE));
+        return true;
     }
 
     void trackChildrenOf(String eventId) {
@@ -160,7 +157,7 @@ public class AuditEventWriter {
         }
         return switch (actor.type()) {
             case USER, STAFF -> userNameOf(actor.id());
-            case DEVICE -> deviceNameOf(actor.id());
+            case DEVICE, END_USER -> deviceNameOf(actor.id());
             default -> null;
         };
     }
@@ -194,7 +191,25 @@ public class AuditEventWriter {
         event.setActorName(names.actor());
         event.setOnBehalfOfName(names.onBehalfOf());
         event.setApproverName(names.approver());
+        event.setOrganizationName(customerOrDeviceName(entryToUse, AuditTargetType.ORGANIZATION, entryToUse.getOrganizationId()));
+        event.setDeviceName(customerOrDeviceName(entryToUse, AuditTargetType.DEVICE, entryToUse.getDeviceId()));
         return event;
+    }
+
+    private String customerOrDeviceName(AuditEntry entry, AuditTargetType type, String id) {
+        if (id == null) {
+            return null;
+        }
+        boolean targetIsThisCustomerOrDevice = entry.targetTypeOrDefault() == type && id.equals(entry.getTargetId());
+        if (targetIsThisCustomerOrDevice && entry.getTargetName() != null) {
+            return entry.getTargetName();
+        }
+        try {
+            return targetRepository.load(targets.find(type), id).map(LoadedTarget::name).orElse(null);
+        } catch (RuntimeException e) {
+            log.error("Audit {} {} not read, {} is stored without its name", type, id, entry.getAction().getName(), e);
+            return null;
+        }
     }
 
     private AuditEntry withoutFieldsOfAnotherTenant(AuditEntry entry, String tenantId) {
@@ -204,13 +219,5 @@ public class AuditEventWriter {
         log.warn("Audit target {} of {} belongs to another tenant, the event is stored without its name, customer, "
                 + "device and changes", entry.getTargetId(), entry.getAction().getName());
         return entry.toBuilder().targetName(null).organizationId(null).deviceId(null).changes(null).build();
-    }
-
-    private String asJson(AuditEvent event) {
-        try {
-            return objectMapper.writeValueAsString(event);
-        } catch (JacksonException e) {
-            return event.toString();
-        }
     }
 }

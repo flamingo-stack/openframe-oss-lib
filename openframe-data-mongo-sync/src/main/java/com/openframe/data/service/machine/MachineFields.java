@@ -1,10 +1,15 @@
 package com.openframe.data.service.machine;
 
+import com.openframe.data.document.device.DeviceLock;
+import com.openframe.data.document.device.DeviceLockState;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.DeviceType;
+import com.openframe.data.document.device.DeviceWipe;
+import com.openframe.data.document.device.DeviceWipeState;
 import com.openframe.data.document.device.DirectorySource;
 import com.openframe.data.document.device.DirectoryUserLink;
 import com.openframe.data.document.device.Machine;
+import com.openframe.data.document.device.MachinePackageManagerDetails;
 import com.openframe.data.document.device.TelemetryStatus;
 import com.openframe.data.document.packagesearch.PackageManagerState;
 import com.openframe.data.document.packagesearch.PackageManagerType;
@@ -47,6 +52,8 @@ public final class MachineFields {
     public static final MachineField<Instant> PENDING_SINCE = field("pendingSince", Machine::setPendingSince);
     public static final MachineField<Map<PackageManagerType, PackageManagerState>> PACKAGE_MANAGERS =
             field("packageManagers", Machine::setPackageManagers);
+    public static final MachineField<Map<PackageManagerType, MachinePackageManagerDetails>> PACKAGE_MANAGER_DETAILS =
+            field("packageManagerDetails", Machine::setPackageManagerDetails);
 
     // Hardware facts: copied from the registration request, then filled from the Fleet host where still blank
     public static final MachineField<String> SERIAL_NUMBER = field("serialNumber", Machine::setSerialNumber);
@@ -67,6 +74,30 @@ public final class MachineFields {
             field("directoryUserIds", Machine::setDirectoryUserIds);
     public static final MachineField<String> DIRECTORY_USER_NAME =
             field("directoryUserName", Machine::setDirectoryUserName);
+
+    // Windows lock: the nested fields are written only while the machine holds a lock
+    public static final MachineField<DeviceLock> LOCK = field("lock", Machine::setLock);
+    public static final MachineField<String> LOCK_REQUEST_ID =
+            field("lock.requestId", (machine, requestId) -> machine.getLock().setRequestId(requestId));
+    public static final MachineField<DeviceLockState> LOCK_STATE =
+            field("lock.state", (machine, state) -> machine.getLock().setState(state));
+    public static final MachineField<Instant> LOCK_REQUESTED_AT =
+            field("lock.requestedAt", (machine, requestedAt) -> machine.getLock().setRequestedAt(requestedAt));
+    public static final MachineField<Instant> LOCK_LOCKED_AT =
+            field("lock.lockedAt", (machine, lockedAt) -> machine.getLock().setLockedAt(lockedAt));
+
+    // Windows wipe: the nested fields are written only while the machine holds a wipe
+    public static final MachineField<DeviceWipe> WIPE = field("wipe", Machine::setWipe);
+    public static final MachineField<String> WIPE_REQUEST_ID =
+            field("wipe.requestId", (machine, requestId) -> machine.getWipe().setRequestId(requestId));
+    public static final MachineField<DeviceWipeState> WIPE_STATE =
+            field("wipe.state", (machine, state) -> machine.getWipe().setState(state));
+    public static final MachineField<Instant> WIPE_REQUESTED_AT =
+            field("wipe.requestedAt", (machine, requestedAt) -> machine.getWipe().setRequestedAt(requestedAt));
+    public static final MachineField<Instant> WIPE_WIPED_AT =
+            field("wipe.wipedAt", (machine, wipedAt) -> machine.getWipe().setWipedAt(wipedAt));
+    public static final MachineField<String> WIPE_ERROR =
+            field("wipe.error", (machine, error) -> machine.getWipe().setError(error));
 
     public static final MachineField<Instant> UPDATED_AT = field("updatedAt", Machine::setUpdatedAt);
 

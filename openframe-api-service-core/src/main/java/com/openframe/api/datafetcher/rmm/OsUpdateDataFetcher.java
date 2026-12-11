@@ -3,6 +3,7 @@ package com.openframe.api.datafetcher.rmm;
 import com.netflix.graphql.dgs.DgsComponent;
 import com.netflix.graphql.dgs.DgsData;
 import com.netflix.graphql.dgs.DgsDataFetchingEnvironment;
+import com.netflix.graphql.dgs.DgsMutation;
 import com.netflix.graphql.dgs.DgsQuery;
 import com.netflix.graphql.dgs.InputArgument;
 import com.openframe.api.dataloader.OsUpdateDeviceCountsKey;
@@ -25,10 +26,14 @@ import com.openframe.api.service.rmm.osupdate.OsUpdateService;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateDeviceFilter;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateFilter;
+import com.openframe.security.authentication.AuthPrincipal;
 import graphql.execution.DataFetcherResult;
 import lombok.RequiredArgsConstructor;
 import org.dataloader.DataLoader;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
 
 import java.util.Objects;
 import java.util.Optional;
@@ -73,6 +78,17 @@ public class OsUpdateDataFetcher {
     public OsUpdateResponse osUpdate(@InputArgument String id) {
         Optional<OsUpdateResponse> osUpdate = osUpdateService.findOsUpdate(id);
         return osUpdate.orElse(null);
+    }
+
+    @DgsMutation
+    public OsUpdateResponse skipOsUpdate(@InputArgument String id) {
+        String userId = getCurrentUserId();
+        return osUpdateService.skipOsUpdate(id, userId);
+    }
+
+    @DgsMutation
+    public OsUpdateResponse unskipOsUpdate(@InputArgument String id) {
+        return osUpdateService.unskipOsUpdate(id);
     }
 
     @DgsQuery
@@ -131,5 +147,11 @@ public class OsUpdateDataFetcher {
                 .osUpdateId(osUpdate.getId())
                 .osUpdateDeviceScope(osUpdateDeviceScope)
                 .build();
+    }
+
+    private String getCurrentUserId() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        Jwt jwt = (Jwt) authentication.getPrincipal();
+        return AuthPrincipal.fromJwt(jwt).getId();
     }
 }

@@ -408,6 +408,8 @@ export * from './humanity-signals';
 // so the host's draft endpoint re-applies the same filter the browser hook runs.
 // Also exported via the granular subpath `./utils/form-rescue`.
 export * from './form-rescue';
+// Also exported via the granular subpath `./utils/comment-limits` (server code reads the limits without the barrel).
+export * from './comment-limits';
 export * from './legal-documents';
 
 // Doc-source viewer utilities (path parsing, tree building, section extraction,

@@ -87,6 +87,9 @@ pub struct InstalledTool {
     pub assets: Vec<InstalledAsset>,
     #[serde(default)]
     pub state: ToolRecordState,
+    /// The message of an install that has not finished, replayed by ToolInstallRetryService; kept raw so a change to the message never makes the records unreadable
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pending_install: Option<serde_json::Value>,
 }
 
 #[cfg(test)]

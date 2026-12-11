@@ -13,7 +13,9 @@ import { useDataTableLayout } from './data-table-grid';
 import { DataTableGridHeader } from './data-table-grid-header';
 import { useGridStructure } from './data-table-grid-prefs';
 import { DataTableExpandAllToggle, rowTreeOf } from './data-table-row-tree';
-import type { TailwindBreakpoint } from './types';
+import { DataTableSortButton } from './data-table-sort-button';
+import { DataTableSortStatus } from './data-table-sort-status';
+import type { DataTableSortDirection, TailwindBreakpoint } from './types';
 import { alignJustify, BREAKPOINT_ORDER, getHideAtVisibility } from './utils';
 
 /** Single-column sort descriptor consumed by the header. */
@@ -122,6 +124,7 @@ function DataTableCardsHeader({
   const hasTabletVisibleCell = headerGroup.headers.some(
     header => !header.isPlaceholder && keepsCellOnTablet(header.column.columnDef.meta),
   );
+  const sortedHeader = sort ? headerGroup.headers.find(header => header.column.id === sort.id) : undefined;
 
   return (
     <div
@@ -154,6 +157,10 @@ function DataTableCardsHeader({
           </div>
         )}
       </div>
+      {/* Says a new sort out loud; mounted with the header, so the region is there before its first message. */}
+      {onSortChange && (
+        <DataTableSortStatus sort={sort} label={sortedHeader ? resolveHeaderLabel(sortedHeader) : null} />
+      )}
     </div>
   );
 }
@@ -276,7 +283,16 @@ function HeaderCell({ header, sort, onSortChange, leading }: HeaderCellProps) {
   // Sort is opt-in via `meta.sortable`. Direction is fully consumer-driven via
   // the `sort` prop; we do not consult TanStack's sort APIs here.
   const canSort = meta?.sortable === true;
-  const sortDir: false | 'asc' | 'desc' = sort?.id === column.id ? (sort.desc ? 'desc' : 'asc') : false;
+  const sortDir: DataTableSortDirection = sort?.id === column.id ? (sort.desc ? 'desc' : 'asc') : false;
+  // The label is the keyboard's way to sort: a button around it alone, so the hint (a button of its own) and the
+  // arrows keep their places. Its press reaches the click handler below, which sorts.
+  const label = canSort ? (
+    <DataTableSortButton sorted={sortDir} align={align}>
+      <HeaderLabel header={header} />
+    </DataTableSortButton>
+  ) : (
+    <HeaderLabel header={header} />
+  );
   // Built once: rendered bare, or beside the column's hint.
   const filterTrigger = filter ? (
     <DataTableColumnFilter
@@ -287,6 +303,8 @@ function HeaderCell({ header, sort, onSortChange, leading }: HeaderCellProps) {
       extraSections={filter.sections}
       placement={filter.placement}
       pending={filter.pending}
+      // Its read-on-opening and search fields (`loadOnOpen`, `loading`, `onOpenChange`, `search`) go as they are.
+      panel={filter}
       label={resolveHeaderLabel(header)}
       align={align}
     />
@@ -360,11 +378,11 @@ function HeaderCell({ header, sort, onSortChange, leading }: HeaderCellProps) {
             // hint-less header keeps its DOM. The sort icon stays outside it,
             // centred on the row.
             <span className="flex min-w-0 items-start gap-[var(--spacing-system-xxs)]">
-              <HeaderLabel header={header} />
+              {label}
               <InfoHint label={resolveHeaderLabel(header)}>{meta.hint}</InfoHint>
             </span>
           ) : (
-            <HeaderLabel header={header} />
+            label
           )}
           {canSort && <SortIcon sorted={sortDir} />}
         </div>

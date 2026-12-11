@@ -1,6 +1,8 @@
 package com.openframe.audit.targets;
 
-public record LoadedTarget(AuditTarget<?> target, Object document) {
+import java.util.function.Function;
+
+public record LoadedTarget(AuditTarget<?> target, Object document, LoadedTarget ticket) {
 
     public String tenantId() {
         return target.tenantIdOf(document);
@@ -11,10 +13,14 @@ public record LoadedTarget(AuditTarget<?> target, Object document) {
     }
 
     public String organizationId() {
-        return target.organizationIdOf(document);
+        return ownOrTicket(target.organizationIdOf(document), LoadedTarget::organizationId);
     }
 
     public String deviceId() {
-        return target.deviceIdOf(document);
+        return ownOrTicket(target.deviceIdOf(document), LoadedTarget::deviceId);
+    }
+
+    private String ownOrTicket(String own, Function<LoadedTarget, String> field) {
+        return own != null || ticket == null ? own : field.apply(ticket);
     }
 }

@@ -12,7 +12,7 @@ import { FileImageIcon } from '../../icons-v2-generated/documents';
 import { ChatMessageEnhanced } from '../chat-message-enhanced';
 import { ChatMessageList } from '../chat-message-list';
 import { OPENFRAME_ATTACHMENT_PREVIEW_TTL_MS } from '../hooks/use-openframe-attachment-previews';
-import { OpenFrameMessageAttachments } from '../openframe-message-attachments';
+import { OpenFrameMessageAttachments, singlePictureBoxStyle } from '../openframe-message-attachments';
 
 const attachments: OpenFrameMessageAttachment[] = [
   { id: 'f1', name: 'dns-trace.log', mediaType: 'text/plain', size: 24 * 1024 },
@@ -26,6 +26,57 @@ const attachments: OpenFrameMessageAttachment[] = [
   { id: 'i2', name: 'event-viewer.png', mediaType: 'image/png', thumbnailUrl: '/thumbs/i2' },
   { id: 'f2', name: 'speed-up-checklist.pdf', mediaType: 'application/pdf' },
 ];
+
+describe('OpenFrameMessageAttachments: one picture at its own shape', () => {
+  const banner: OpenFrameMessageAttachment = {
+    id: 'b1',
+    name: 'banner.png',
+    mediaType: 'image/png',
+    thumbnailUrl: '/thumbs/b1',
+    width: 713,
+    height: 45,
+  };
+  const boxOf = (name: string) => screen.getByRole('button', { name: `Open ${name}` });
+
+  it('draws the only picture of known size at its own shape, never wider than itself or taller than the cap', () => {
+    render(<OpenFrameMessageAttachments attachments={[banner]} />);
+    const box = boxOf('banner.png');
+    expect(box).not.toHaveClass('h-28');
+    expect(box.style.aspectRatio).toBe('713 / 45');
+    // The floor is its own height: a 45px banner is never enlarged to 80.
+    expect(box.style.minHeight).toBe('45px');
+  });
+
+  it('sizes the box by the column, its own width and the width the height cap allows', () => {
+    // jsdom drops a CSS `min()` width, so the rule is read where it is made.
+    expect(singlePictureBoxStyle({ width: 713, height: 45 }).width).toBe(`min(100%, 713px, ${(320 * 713) / 45}px)`);
+  });
+
+  it('caps a long screenshot at the height cap by narrowing it, and floors a panorama at the minimum side', () => {
+    render(
+      <OpenFrameMessageAttachments
+        attachments={[
+          { id: 't1', name: 'tall.png', mediaType: 'image/png', thumbnailUrl: '/t', width: 1080, height: 5000 },
+        ]}
+      />,
+    );
+    expect(singlePictureBoxStyle({ width: 1080, height: 5000 }).width).toBe(
+      `min(100%, 1080px, ${(320 * 1080) / 5000}px)`,
+    );
+    expect(boxOf('tall.png').style.minHeight).toBe('80px');
+  });
+
+  it('keeps the square grid for several pictures, and for a picture of unknown size', () => {
+    const { unmount } = render(
+      <OpenFrameMessageAttachments attachments={[banner, { ...banner, id: 'b2', name: 'second.png' }]} />,
+    );
+    expect(boxOf('banner.png')).toHaveClass('h-28', 'w-28');
+    expect(boxOf('banner.png').style.aspectRatio).toBe('');
+    unmount();
+    render(<OpenFrameMessageAttachments attachments={[{ ...banner, width: undefined, height: undefined }]} />);
+    expect(boxOf('banner.png')).toHaveClass('h-28', 'w-28');
+  });
+});
 
 describe('OpenFrameMessageAttachments', () => {
   it('draws the file tiles first, then the image grid, aligned to the message side', () => {

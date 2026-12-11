@@ -101,6 +101,8 @@ class DeviceServiceTest {
     private static final Instant LAST_SEEN = Instant.ofEpochMilli(1_700_000_000_000L);
     private static final long OUTDATED_VERSION_KEY = 1_000_005_000_009L;
     private static final List<String> ASSIGNED_MACHINE_IDS = List.of("m-1", "m-2");
+    private static final List<String> MACHINE_IDS = List.of("machine-1", "machine-2");
+    private static final List<String> NO_MACHINE_IDS = List.of();
 
     @Mock private MachineRepository machineRepository;
     @Mock private DeletedMachineCleanup deletedMachineCleanup;
@@ -1441,5 +1443,30 @@ class DeviceServiceTest {
 
         // verifications
         assertThat(machineIds).containsExactly("machine-1");
+    }
+
+    @Test
+    void countOnlineDevices_noMachineIds_zeroWithoutAskingTheRepository() {
+        // setup
+
+        // execution
+        int onlineDeviceCount = service().countOnlineDevices(NO_MACHINE_IDS);
+
+        // verifications
+        assertThat(onlineDeviceCount).isZero();
+        verify(machineRepository, never())
+                .countByMachineIdInAndTelemetryStatus(NO_MACHINE_IDS, TelemetryStatus.ONLINE);
+    }
+
+    @Test
+    void countOnlineDevices_machineIds_onlineDevicesOfTheTenantAmongThem() {
+        // setup
+        when(machineRepository.countByMachineIdInAndTelemetryStatus(MACHINE_IDS, TelemetryStatus.ONLINE)).thenReturn(1L);
+
+        // execution
+        int onlineDeviceCount = service().countOnlineDevices(MACHINE_IDS);
+
+        // verifications
+        assertThat(onlineDeviceCount).isEqualTo(1);
     }
 }
