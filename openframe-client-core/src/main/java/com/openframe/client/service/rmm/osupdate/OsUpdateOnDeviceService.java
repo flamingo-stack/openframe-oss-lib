@@ -1,5 +1,6 @@
 package com.openframe.client.service.rmm.osupdate;
 
+import com.openframe.client.service.rmm.osupdate.notification.OsUpdateInstallFailedSpec;
 import com.openframe.data.document.delivery.DeliveryFailure;
 import com.openframe.data.document.delivery.DeliveryStatus;
 import com.openframe.data.document.delivery.DeliveryType;
@@ -8,6 +9,7 @@ import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.rmm.osupdate.DeviceOsPendingUpdate;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.DeviceOsUpdateHistoryEntry;
+import com.openframe.data.document.rmm.osupdate.OsUpdate;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOnDevice;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOnDeviceStatus;
 import com.openframe.data.document.rmm.osupdate.OsUpdateInstallRequestDevice;
@@ -17,11 +19,15 @@ import com.openframe.data.document.rmm.osupdate.OsUpdateManageability;
 import com.openframe.data.document.rmm.osupdate.OsUpdateManageabilityState;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOperation;
 import com.openframe.data.nats.rmm.model.OsUpdateInstallResultMessage;
+import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateInstallRequestDeviceRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceRepository;
+import com.openframe.data.repository.rmm.osupdate.OsUpdateRepository;
 import com.openframe.delivery.config.DeliveryProperties;
 import com.openframe.delivery.config.DeliveryProperties.Policy;
 import com.openframe.delivery.track.DeliveryTracker;
+import com.openframe.notification.NotificationEmitter;
+import com.openframe.notification.NotificationRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Limit;
@@ -44,6 +50,8 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
+import static org.springframework.util.StringUtils.hasText;
+
 @Service
 @Slf4j
 public class OsUpdateOnDeviceService {
@@ -62,7 +70,9 @@ public class OsUpdateOnDeviceService {
     private final DeviceOsUpdateHistoryService deviceOsUpdateHistoryService;
     private final DeliveryTracker deliveryTracker;
     private final DeliveryProperties deliveryProperties;
-    private final OsUpdateInstallFailureNotifier osUpdateInstallFailureNotifier;
+    private final MachineRepository machineRepository;
+    private final OsUpdateRepository osUpdateRepository;
+    private final NotificationEmitter notificationEmitter;
 
     // WARNING: counted from the moment the device wrote the command down, not from the moment it was sent: a device
     // that is offline gets the command when it is back.
@@ -76,14 +86,18 @@ public class OsUpdateOnDeviceService {
             DeviceOsUpdateHistoryService deviceOsUpdateHistoryService,
             DeliveryTracker deliveryTracker,
             DeliveryProperties deliveryProperties,
-            OsUpdateInstallFailureNotifier osUpdateInstallFailureNotifier,
+            MachineRepository machineRepository,
+            OsUpdateRepository osUpdateRepository,
+            NotificationEmitter notificationEmitter,
             @Value("${openframe.rmm.os-update.install.answer-timeout:PT3H}") Duration installAnswerTimeout) {
         this.osUpdateOnDeviceRepository = osUpdateOnDeviceRepository;
         this.osUpdateInstallRequestDeviceRepository = osUpdateInstallRequestDeviceRepository;
         this.deviceOsUpdateHistoryService = deviceOsUpdateHistoryService;
         this.deliveryTracker = deliveryTracker;
         this.deliveryProperties = deliveryProperties;
-        this.osUpdateInstallFailureNotifier = osUpdateInstallFailureNotifier;
+        this.machineRepository = machineRepository;
+        this.osUpdateRepository = osUpdateRepository;
+        this.notificationEmitter = notificationEmitter;
         this.installAnswerTimeout = installAnswerTimeout;
     }
 
@@ -296,33 +310,43 @@ public class OsUpdateOnDeviceService {
         clearInstall(osUpdateOnDevice);
         osUpdateOnDeviceRepository.save(osUpdateOnDevice);
         if (outcome == OsUpdateInstallResultMessage.Outcome.FAILED) {
-            notifyFailureSafely(osUpdateOnDevice, osUpdateInstallResultMessage.getRequestId());
+            notifyFailed(osUpdateOnDevice, osUpdateInstallResultMessage.getRequestId());
         }
     }
 
-    // WARNING: the failure is already stored: a notification that breaks must not fail the result.
-    private void notifyFailureSafely(OsUpdateOnDevice osUpdateOnDevice, String requestId) {
+    private void notifyFailed(OsUpdateOnDevice osUpdateOnDevice, String requestId) {
         String machineId = osUpdateOnDevice.getMachineId();
+        String requestedBy = osUpdateInstallRequestDeviceRepository.findByRequestIdAndMachineId(requestId, machineId)
+                .map(OsUpdateInstallRequestDevice::getRequestedBy)
+                .orElse(null);
+        String deviceName = machineRepository.findByMachineId(machineId)
+                .map(OsUpdateOnDeviceService::nameOf)
+                .orElse(machineId);
         String identifier = osUpdateOnDevice.getIdentifier();
-        try {
-            String requestedBy = osUpdateInstallRequestDeviceRepository
-                    .findByRequestIdAndMachineId(requestId, machineId)
-                    .map(OsUpdateInstallRequestDevice::getRequestedBy)
-                    .orElse(null);
-            OsUpdateInstallFailure osUpdateInstallFailure = OsUpdateInstallFailure.builder()
-                    .machineId(machineId)
-                    .platform(osUpdateOnDevice.getPlatform())
-                    .identifier(identifier)
-                    .errorCode(osUpdateOnDevice.getLastInstallErrorCode())
-                    .failedAt(osUpdateOnDevice.getLastInstallFailedAt())
-                    .requestId(requestId)
-                    .requestedBy(requestedBy)
-                    .build();
-            osUpdateInstallFailureNotifier.notifyFailure(osUpdateInstallFailure);
-        } catch (RuntimeException notifyFailed) {
-            log.warn("OS update install failure not notified requestId={} machineId={} identifier={}",
-                    requestId, machineId, identifier, notifyFailed);
+        Optional<OsUpdate> osUpdate = osUpdateRepository.findByTenantIdAndPlatformAndIdentifierIn(
+                        osUpdateOnDevice.getTenantId(), osUpdateOnDevice.getPlatform(), Set.of(identifier))
+                .stream()
+                .findFirst();
+        String osUpdateId = osUpdate.map(OsUpdate::getId).orElse(null);
+        String osUpdateName = osUpdate.map(OsUpdateOnDeviceService::nameOf).orElse(identifier);
+        OsUpdateInstallFailedSpec.Seed seed = new OsUpdateInstallFailedSpec.Seed(machineId, deviceName, osUpdateId,
+                osUpdateName, osUpdateOnDevice.getLastInstallErrorCode(), osUpdateOnDevice.getLastInstallFailedAt(),
+                requestedBy);
+        notificationEmitter.notify(NotificationRequest.of(seed));
+    }
+
+    private static String nameOf(Machine machine) {
+        String nickname = machine.getNickname();
+        return hasText(nickname) ? nickname : machine.getHostname();
+    }
+
+    private static String nameOf(OsUpdate osUpdate) {
+        List<String> kbArticleIds = osUpdate.getKbArticleIds();
+        if (kbArticleIds != null && !kbArticleIds.isEmpty()) {
+            return "KB" + kbArticleIds.getFirst();
         }
+        String displayName = osUpdate.getDisplayName();
+        return hasText(displayName) ? displayName : osUpdate.getIdentifier();
     }
 
     private static void markInstalled(OsUpdateOnDevice osUpdateOnDevice, Instant installedAt) {
