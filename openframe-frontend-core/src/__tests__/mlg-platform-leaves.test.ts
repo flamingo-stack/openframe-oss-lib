@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it, expect } from 'vitest';
 import { PLATFORM_DOMAINS } from '../platform-domains';
-import type { PlatformName } from '../types/platform';
 import { clamp, pick, NO_CLIENT_CACHE } from '../utils/common';
 import { csvEscape, toCsv, CSV_CONTENT_TYPE } from '../utils/csv';
 import { nameInitials, personInitials, singleInitial } from '../utils/format';
@@ -46,7 +45,7 @@ import {
 
 const CSS = readFileSync(join(__dirname, '../styles/ods-colors.css'), 'utf8');
 const SPACING_CSS = readFileSync(join(__dirname, '../styles/ods-responsive-tokens.css'), 'utf8');
-const PLATFORMS = Object.keys(PLATFORM_BRAND) as PlatformName[];
+const PLATFORMS = Object.keys(PLATFORM_BRAND) as (keyof typeof PLATFORM_BRAND)[];
 
 describe('platform identity', () => {
   it('carries mlg end to end', () => {

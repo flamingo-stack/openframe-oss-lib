@@ -7,6 +7,7 @@ import { cn } from '../../utils/cn';
 import { Chevron02DownIcon } from '../icons-v2-generated/arrows/chevron-02-down-icon';
 import { SocialIconRow, siteNavSocialLinks } from '../social-icon-row';
 import { Button } from '../ui/button';
+import { P, Span } from '../ui/typography';
 import { NavItemRow } from './nav-item-row';
 import { defaultRenderSiteNavLink, NAV_FOCUS_CLASS, navLinkLabel, type SiteNavLinkRenderer } from './site-nav-link';
 
@@ -149,7 +150,8 @@ export function SiteFooter({
       <Button variant="accent" href={nav.primaryCta.href}>
         {nav.primaryCta.label}
       </Button>
-    ) : nav.primaryCta === 'none' ? null : (
+    ) : (
+      // The host's button: the trial's, or the site's own when its main call to action is not the trial (`'none'`).
       (cta ?? null)
     );
 
@@ -171,7 +173,9 @@ export function SiteFooter({
         <div className="flex flex-col gap-[var(--spacing-system-lf)] border-b border-ods-border py-[var(--spacing-system-xlf)] md:flex-row md:items-center md:justify-between md:gap-[var(--spacing-system-xlf)] md:py-14">
           <div className="flex min-w-0 flex-col gap-[var(--spacing-system-xsf)]">
             <h2 className="text-h2">{band.heading}</h2>
-            <p className="text-ods-text-secondary text-h4">{band.subheading}</p>
+            <P size="h4" tone="secondary">
+              {band.subheading}
+            </P>
           </div>
           <div className="flex shrink-0 flex-col gap-[var(--spacing-system-sf)] md:flex-row">
             {bandPrimary}
@@ -190,12 +194,14 @@ export function SiteFooter({
           <span className="flex items-center gap-[var(--spacing-system-xsf)]">
             {logo}
             {typeof name === 'string' ? (
-              <span className="whitespace-nowrap text-ods-text-primary text-wordmark">{name}</span>
+              <Span size="inherit" className="whitespace-nowrap text-wordmark">
+                {name}
+              </Span>
             ) : (
               name
             )}
           </span>
-          <p className="text-ods-text-secondary text-h6">{nav.brand.tagline}</p>
+          <P tone="secondary">{nav.brand.tagline}</P>
           {socialRow}
           {nav.brand.statusUrl &&
             renderLink({

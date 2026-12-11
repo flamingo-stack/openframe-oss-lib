@@ -1,8 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite';
 import { OnboardingCarousel, type OnboardingCarouselStep } from '../components/chat/onboarding-carousel';
-import { PoweredByFlamingo } from '../components/features/auth/auth-branding';
 import { ClockCheckIcon, MessagesIcon, UserCheckIcon } from '../components/icons-v2-generated';
 import { OpenframeLogoIcon } from '../components/icons-v2-generated/logos/openframe-logo-icon';
+import { ByFlamingo } from '../components/ui/by-flamingo';
 import { SquareAvatar } from '../components/ui/square-avatar';
 import { withFaeBrand } from './fae-brand-decorator';
 
@@ -49,7 +49,7 @@ function Screen() {
       <div className="-mx-[calc(2*var(--spacing-system-xlf))] flex min-h-0 flex-1 self-stretch">
         <OnboardingCarousel steps={STEPS} onComplete={() => undefined} />
       </div>
-      <PoweredByFlamingo />
+      <ByFlamingo lead="Powered by" size="footer" />
     </div>
   );
 }
