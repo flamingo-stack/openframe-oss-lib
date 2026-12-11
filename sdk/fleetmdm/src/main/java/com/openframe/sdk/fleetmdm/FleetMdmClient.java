@@ -300,7 +300,7 @@ public class FleetMdmClient {
         }
         String key = encryptionKey.path(KEY_FIELD).asString("");
         String updatedAt = encryptionKey.path(KEY_UPDATED_AT_FIELD).asString("");
-        if (key.isBlank() || updatedAt.isBlank()) {
+        if (hasNoReadableKey(key, updatedAt)) {
             throw new FleetMdmException("Fleet answered without the disk encryption key of host " + hostId);
         }
         Instant storedAt;
@@ -310,6 +310,10 @@ public class FleetMdmClient {
             throw new FleetMdmException("Fleet answered the disk encryption key of host " + hostId + " with an unreadable time");
         }
         return new HostEncryptionKey(key, storedAt);
+    }
+
+    private static boolean hasNoReadableKey(String key, String updatedAt) {
+        return key.isBlank() || updatedAt.isBlank();
     }
 
     public void setWindowsMdmServerUrl(String windowsServerUrl) {
