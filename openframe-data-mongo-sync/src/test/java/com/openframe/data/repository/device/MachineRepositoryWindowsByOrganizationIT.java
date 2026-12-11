@@ -5,7 +5,7 @@ import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.rmm.script.OsType;
 import com.openframe.data.integration.BaseMongoIntegrationTest;
 import com.openframe.data.integration.support.MachineIntegrationTestApplication;
-import com.openframe.data.repository.device.model.MachineOrganizationView;
+import com.openframe.data.repository.device.model.MachineIdView;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -19,7 +19,6 @@ import org.springframework.data.mongodb.core.query.Query;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.tuple;
 
 @SpringBootTest(classes = MachineIntegrationTestApplication.class)
 @Tag("integration")
@@ -53,15 +52,13 @@ class MachineRepositoryWindowsByOrganizationIT extends BaseMongoIntegrationTest 
         save("win-org-it-m-6", NORTHWIND, OsType.WINDOWS, DeviceStatus.PENDING);
 
         // execution
-        List<MachineOrganizationView> machines = repository.findByStatusInAndOsTypeAndOrganizationIdIn(
+        List<MachineIdView> machines = repository.findByStatusInAndOsTypeAndOrganizationIdIn(
                 DeviceStatus.CONNECTED, OsType.WINDOWS, List.of(NORTHWIND, HARBOR));
 
         // verifications
         assertThat(machines)
-                .extracting(MachineOrganizationView::getMachineId, MachineOrganizationView::getOrganizationId,
-                        MachineOrganizationView::getStatus)
-                .containsExactlyInAnyOrder(tuple("win-org-it-m-1", NORTHWIND, DeviceStatus.MANAGED),
-                        tuple("win-org-it-m-2", HARBOR, DeviceStatus.OFFLINE));
+                .extracting(MachineIdView::getMachineId)
+                .containsExactlyInAnyOrder("win-org-it-m-1", "win-org-it-m-2");
     }
 
     private void save(String machineId, String organizationId, OsType osType, DeviceStatus status) {

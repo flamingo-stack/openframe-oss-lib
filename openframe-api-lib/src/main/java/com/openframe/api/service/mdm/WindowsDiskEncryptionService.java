@@ -12,17 +12,16 @@ import com.openframe.data.document.mdm.WindowsDiskEncryptionSettings;
 import com.openframe.data.document.organization.Organization;
 import com.openframe.data.document.rmm.script.OsType;
 import com.openframe.data.repository.device.MachineRepository;
-import com.openframe.data.repository.device.model.MachineOrganizationView;
+import com.openframe.data.repository.device.model.MachineIdView;
 import com.openframe.data.repository.mdm.WindowsDiskEncryptionSettingsRepository;
 import com.openframe.data.repository.organization.OrganizationRepository;
 import com.openframe.data.service.TenantIdProvider;
 import com.openframe.sdk.fleetmdm.FleetMdmClient;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
-import lombok.AllArgsConstructor;
-import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.OptimisticLockingFailureException;
@@ -44,7 +43,6 @@ import java.util.function.ToLongFunction;
 import java.util.stream.Collectors;
 
 import static com.openframe.data.document.audit.AuditAction.DISK_ENCRYPTION_UPDATE;
-import static org.apache.commons.lang3.StringUtils.isBlank;
 
 @Slf4j
 @Service
@@ -69,7 +67,8 @@ public class WindowsDiskEncryptionService {
     public WindowsDiskEncryption getWindowsDiskEncryption() {
         WindowsDiskEncryptionSettings settings = settingsRepository.findFirstBy()
                 .orElseGet(WindowsDiskEncryptionSettings::new);
-        return view(settings);
+        List<String> organizationIds = notDeleted(settings.getOrganizationIds());
+        return view(settings, organizationIds);
     }
 
     public List<DiskEncryptionOrganization> getOrganizations(Collection<String> requiredOrganizationIds) {
@@ -88,20 +87,21 @@ public class WindowsDiskEncryptionService {
             details = "organizationIds=#organizationIds")
     public WindowsDiskEncryption updateWindowsDiskEncryption(@NotNull List<String> organizationIds,
                                                              @NotBlank String updatedBy) {
-        Set<String> required = knownOrganizationIds(organizationIds);
-        FleetMdmClient fleet = fleetMdmClientProvider.client();
+        refuseBlank(organizationIds);
         WindowsDiskEncryptionSettings settings = settingsRepository.findFirstBy().orElseGet(this::newSettings);
+        Set<String> required = requiredOrganizations(organizationIds, settings.getOrganizationIds());
+        FleetMdmClient fleet = fleetMdmClientProvider.client();
         refuseWhileSavedElsewhere(settings);
         OrganizationHosts hosts = organizationHosts(required);
-        List<Long> requiredHostIds = hosts.getConnected();
-        List<Long> releasedHostIds = noLongerRequired(settings, hosts.getAll());
-        List<Long> sentAfterSave = stillSentToFleet(settings, requiredHostIds, hosts.getAll());
+        List<Long> requiredHostIds = hosts.connected();
+        List<Long> releasedHostIds = noLongerRequired(settings, hosts.all());
+        List<Long> sentAfterSave = stillSentToFleet(settings, requiredHostIds, hosts.all());
         WindowsDiskEncryptionSettings claimed = claimForSaving(settings, requiredHostIds);
         FleetHostCounts applied = applyInFleet(fleet, claimed, requiredHostIds, releasedHostIds);
         WindowsDiskEncryptionSettings saved = storeSaved(claimed, required, sentAfterSave, updatedBy);
         log.info("Disk encryption required for {} organizations: Fleet applied it to {} hosts and lifted it on {}",
-                required.size(), applied.getRequired(), applied.getReleased());
-        return view(saved);
+                required.size(), applied.required(), applied.released());
+        return view(saved, saved.getOrganizationIds());
     }
 
     private static void refuseWhileSavedElsewhere(WindowsDiskEncryptionSettings settings) {
@@ -184,41 +184,81 @@ public class WindowsDiskEncryptionService {
         }
     }
 
-    private Set<String> knownOrganizationIds(List<String> organizationIds) {
-        if (organizationIds.stream().anyMatch(id -> isBlank(id))) {
+    private static void refuseBlank(List<String> organizationIds) {
+        if (organizationIds.stream().anyMatch(StringUtils::isBlank)) {
             throw new BadRequestException("An organization id is blank");
         }
-        Set<String> requested = new LinkedHashSet<>(organizationIds);
-        if (requested.isEmpty()) {
+    }
+
+    private Set<String> requiredOrganizations(List<String> requestedIds, List<String> savedIds) {
+        Set<String> requested = new LinkedHashSet<>(requestedIds);
+        Set<String> saved = new LinkedHashSet<>(savedIds);
+        Set<String> lookedUp = new LinkedHashSet<>(requested);
+        lookedUp.addAll(saved);
+        if (lookedUp.isEmpty()) {
             return requested;
         }
-        Set<String> known = organizationRepository.findByOrganizationIdIn(requested).stream()
-                .filter(organization -> !organization.isDeleted())
-                .map(Organization::getOrganizationId)
-                .collect(Collectors.toSet());
-        List<String> unknown = requested.stream().filter(id -> !known.contains(id)).toList();
-        if (!unknown.isEmpty()) {
-            throw new BadRequestException("Not an organization of the workspace: " + String.join(", ", unknown));
+        Map<String, Organization> organizations = organizationsById(lookedUp);
+        List<String> refused = requested.stream()
+                .filter(id -> !saved.contains(id) && !isActive(organizations.get(id)))
+                .toList();
+        if (!refused.isEmpty()) {
+            throw new BadRequestException("Not an active organization of the workspace: " + String.join(", ", refused));
         }
-        return requested;
+        Set<String> required = new LinkedHashSet<>();
+        requested.stream().filter(id -> isNotDeleted(organizations.get(id))).forEach(required::add);
+        saved.stream().filter(id -> isArchived(organizations.get(id))).forEach(required::add);
+        return required;
+    }
+
+    private List<String> notDeleted(List<String> organizationIds) {
+        if (organizationIds.isEmpty()) {
+            return List.of();
+        }
+        Map<String, Organization> organizations = organizationsById(new LinkedHashSet<>(organizationIds));
+        return organizationIds.stream().filter(id -> isNotDeleted(organizations.get(id))).toList();
+    }
+
+    private Map<String, Organization> organizationsById(Set<String> organizationIds) {
+        return organizationRepository.findByOrganizationIdIn(organizationIds).stream()
+                .collect(Collectors.toMap(Organization::getOrganizationId, organization -> organization,
+                        (first, second) -> first));
+    }
+
+    private static boolean isActive(Organization organization) {
+        return isNotDeleted(organization) && !organization.isArchived();
+    }
+
+    private static boolean isNotDeleted(Organization organization) {
+        return organization != null && !organization.isDeleted();
+    }
+
+    private static boolean isArchived(Organization organization) {
+        return organization != null && organization.isArchived();
     }
 
     private OrganizationHosts organizationHosts(Collection<String> organizationIds) {
         if (organizationIds.isEmpty()) {
             return new OrganizationHosts(List.of(), Set.of());
         }
-        List<MachineOrganizationView> machines = machineRepository
-                .findByStatusInAndOsTypeAndOrganizationIdIn(IN_ORGANIZATION, OsType.WINDOWS, organizationIds);
-        List<String> machineIds = machines.stream().map(MachineOrganizationView::getMachineId).toList();
+        List<String> machineIds = windowsMachineIds(IN_ORGANIZATION, organizationIds);
+        Set<String> connectedMachineIds = Set.copyOf(windowsMachineIds(DeviceStatus.CONNECTED, organizationIds));
         Map<String, Long> hostIds = fleetHostIdResolver.resolveAll(machineIds);
-        List<Long> connected = machines.stream()
-                .filter(machine -> DeviceStatus.CONNECTED.contains(machine.getStatus()))
-                .map(machine -> hostIds.get(machine.getMachineId()))
+        List<Long> connected = machineIds.stream()
+                .filter(connectedMachineIds::contains)
+                .map(hostIds::get)
                 .filter(Objects::nonNull)
                 .distinct()
                 .sorted()
                 .toList();
         return new OrganizationHosts(connected, Set.copyOf(hostIds.values()));
+    }
+
+    private List<String> windowsMachineIds(Collection<DeviceStatus> statuses, Collection<String> organizationIds) {
+        return machineRepository.findByStatusInAndOsTypeAndOrganizationIdIn(statuses, OsType.WINDOWS, organizationIds)
+                .stream()
+                .map(MachineIdView::getMachineId)
+                .toList();
     }
 
     private static long sendToFleet(List<Long> hostIds, ToLongFunction<List<Long>> call) {
@@ -229,26 +269,15 @@ public class WindowsDiskEncryptionService {
         return applied;
     }
 
-    private static WindowsDiskEncryption view(WindowsDiskEncryptionSettings settings) {
-        List<String> organizationIds = List.copyOf(settings.getOrganizationIds());
+    private static WindowsDiskEncryption view(WindowsDiskEncryptionSettings settings, List<String> organizationIds) {
         return WindowsDiskEncryption.builder()
-                .organizationIds(organizationIds)
+                .organizationIds(List.copyOf(organizationIds))
                 .updatedAt(settings.getUpdatedAt())
                 .updatedBy(settings.getUpdatedBy())
                 .build();
     }
 
-    @Getter
-    @AllArgsConstructor
-    private static class FleetHostCounts {
-        private final long required;
-        private final long released;
-    }
+    private record FleetHostCounts(long required, long released) {}
 
-    @Getter
-    @AllArgsConstructor
-    private static class OrganizationHosts {
-        private final List<Long> connected;
-        private final Set<Long> all;
-    }
+    private record OrganizationHosts(List<Long> connected, Set<Long> all) {}
 }
