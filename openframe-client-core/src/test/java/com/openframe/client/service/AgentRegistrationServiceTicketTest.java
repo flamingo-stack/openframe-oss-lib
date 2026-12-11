@@ -5,6 +5,7 @@ import com.openframe.audit.AuditRecorder;
 import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.audit.AuditedWork;
 import com.openframe.client.dto.agent.AgentRegistrationRequest;
+import com.openframe.client.dto.agent.AgentRegistrationResponse;
 import com.openframe.client.exception.AgentRegistrationSecretValidationException;
 import com.openframe.client.exception.InvalidClientSecretException;
 import com.openframe.client.service.agentregistration.AgentRegistrationClientFeatureFlagsService;
@@ -592,6 +593,38 @@ class AgentRegistrationServiceTicketTest {
         verifyNoInteractions(machineWriter);
         verify(registrationTicketService, never()).giveBack(TICKET);
         verify(registrationTicketService, never()).countEnrolment(TICKET);
+    }
+
+    @Test
+    void register_ticket_returnsTheCredentialsOfTheNewDevice() {
+        // setup
+        stubTicketAccepted();
+        stubMachineSaved();
+        when(agentSecretGenerator.generate()).thenReturn(CLIENT_SECRET);
+
+        // execution
+        AgentRegistrationResponse response = service.register(TICKET_VALUE, request);
+
+        // verifications
+        assertThat(response)
+                .extracting(AgentRegistrationResponse::getMachineId, AgentRegistrationResponse::getClientId,
+                        AgentRegistrationResponse::getClientSecret)
+                .containsExactly(MACHINE_ID, "agent_" + MACHINE_ID, CLIENT_SECRET);
+    }
+
+    @Test
+    void reinstall_ticket_returnsTheCredentialsOfTheDevice() {
+        // setup
+        stubReinstallWithTicket();
+
+        // execution
+        AgentRegistrationResponse response = service.reinstall(TICKET_VALUE, MACHINE_ID, CLIENT_SECRET, request);
+
+        // verifications
+        assertThat(response)
+                .extracting(AgentRegistrationResponse::getMachineId, AgentRegistrationResponse::getClientId,
+                        AgentRegistrationResponse::getClientSecret)
+                .containsExactly(MACHINE_ID, "agent_" + MACHINE_ID, CLIENT_SECRET);
     }
 
     private void stubTicketAccepted() {

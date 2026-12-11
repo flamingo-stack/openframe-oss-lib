@@ -7,12 +7,16 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.web.client.ResourceAccessException;
 
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.http.HttpTimeoutException;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -25,8 +29,10 @@ class InstallerFileClientTest {
     private static final String UUID_PATTERN = "[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}";
     private static final byte[] FILE = {77, 90, 1, 2, 3};
     private static final int SMALL_LIMIT = 5;
+    private static final Duration SHORT_READ_TIMEOUT = Duration.ofMillis(200);
 
     private final List<String> machineIds = new CopyOnWriteArrayList<>();
+    private final CountDownLatch testFinished = new CountDownLatch(1);
 
     private HttpServer server;
     private String baseUrl;
@@ -40,6 +46,7 @@ class InstallerFileClientTest {
 
     @AfterEach
     void tearDown() {
+        testFinished.countDown();
         server.stop(0);
     }
 
@@ -127,6 +134,35 @@ class InstallerFileClientTest {
 
         // verifications
         assertThat(ex.getMessage()).isEqualTo("Installer file is larger than 5 bytes");
+    }
+
+    @Test
+    void fetch_sourceDoesNotAnswerInTime_throwsATimeout() {
+        // setup
+        hang(FILE_PATH);
+        InstallerFileClient client = new InstallerFileClient(SMALL_LIMIT, SHORT_READ_TIMEOUT);
+        String url = baseUrl + FILE_PATH;
+
+        // execution
+        ResourceAccessException ex = assertThrows(ResourceAccessException.class, () -> client.fetch(url));
+
+        // verifications
+        assertThat(ex).hasRootCauseInstanceOf(HttpTimeoutException.class);
+    }
+
+    private void hang(String path) {
+        server.createContext(path, exchange -> {
+            awaitTestFinished();
+            exchange.close();
+        });
+    }
+
+    private void awaitTestFinished() {
+        try {
+            testFinished.await();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private void serve(String path, int status, byte[] body) {

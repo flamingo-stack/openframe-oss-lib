@@ -121,6 +121,34 @@ class RegistrationTicketServiceTest {
     }
 
     @Test
+    void findUsable_usedTicket_refusedBeforeItsOrganizationIsLookedUp() {
+        // setup
+        stored.setUsedAt(Instant.now().minus(1, ChronoUnit.MINUTES));
+        when(ticketRepository.findByTicketHash(Sha256.hex(TICKET))).thenReturn(Optional.of(stored));
+
+        // execution
+        Optional<RegistrationCredential.Ticket> usable = service.findUsable(TICKET);
+
+        // verifications
+        assertThat(usable).isEmpty();
+        verifyNoInteractions(organizationService);
+    }
+
+    @Test
+    void findUsable_expiredTicket_refusedBeforeItsOrganizationIsLookedUp() {
+        // setup
+        stored.setExpiresAt(Instant.now().minus(1, ChronoUnit.SECONDS));
+        when(ticketRepository.findByTicketHash(Sha256.hex(TICKET))).thenReturn(Optional.of(stored));
+
+        // execution
+        Optional<RegistrationCredential.Ticket> usable = service.findUsable(TICKET);
+
+        // verifications
+        assertThat(usable).isEmpty();
+        verifyNoInteractions(organizationService);
+    }
+
+    @Test
     void findUsable_organizationOfTheTicketIsGone_returnsEmpty() {
         // setup
         when(ticketRepository.findByTicketHash(Sha256.hex(TICKET))).thenReturn(Optional.of(stored));

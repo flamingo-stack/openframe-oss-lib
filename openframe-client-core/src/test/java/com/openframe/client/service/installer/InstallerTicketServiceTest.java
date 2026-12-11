@@ -285,6 +285,21 @@ class InstallerTicketServiceTest {
     }
 
     @Test
+    void issue_revokedCode_refusedBeforeItsOrganizationIsLookedUp() {
+        // setup
+        installCode.setRevokedAt(Instant.now().minus(1, ChronoUnit.HOURS));
+        when(installCodeRepository.findByCodeHash(Sha256.hex(CODE))).thenReturn(Optional.of(installCode));
+
+        // execution
+        InstallCodeNotFoundException ex = assertThrows(InstallCodeNotFoundException.class,
+                () -> service.issue(request, CLIENT_IP));
+
+        // verifications
+        assertThat(ex.getMessage()).isEqualTo(NOT_FOUND_MESSAGE);
+        verifyNoInteractions(organizationService);
+    }
+
+    @Test
     void issue_organizationOfTheCodeIsGone_throwsTheSameNotFound() {
         // setup
         when(installCodeRepository.findByCodeHash(Sha256.hex(CODE))).thenReturn(Optional.of(installCode));
