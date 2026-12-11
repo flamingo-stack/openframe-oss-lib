@@ -4,6 +4,8 @@ import com.openframe.data.document.audit.AuditAction;
 import com.openframe.data.document.audit.AuditChange;
 import com.openframe.data.document.audit.AuditTargetType;
 import com.openframe.data.model.audit.AuditActor;
+import lombok.AccessLevel;
+import lombok.Builder;
 import lombok.With;
 
 import java.util.Map;
@@ -11,6 +13,8 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
+/** Describes the target, details and recording rules for one audited operation. */
+@Builder(access = AccessLevel.PACKAGE, builderMethodName = "")
 @With
 public record AuditCall(AuditAction action,
                         AuditTargetType targetType,
@@ -41,7 +45,26 @@ public record AuditCall(AuditAction action,
 
     public static AuditCall of(AuditAction action, AuditTargetType targetType, String targetId,
                                Map<String, Object> details) {
-        return new AuditCall(action, targetType, () -> targetId, _ -> null, false, _ -> details, null, true, _ -> false,
-                false, _ -> true, _ -> null, _ -> null, _ -> null, _ -> null, _ -> null, null, false);
+        return builder(action, targetType)
+                .targetIdBeforeCall(() -> targetId)
+                .detailsFromResult(result -> details)
+                .build();
+    }
+
+    static AuditCallBuilder builder(AuditAction action, AuditTargetType targetType) {
+        return new AuditCallBuilder()
+                .action(action)
+                .targetType(targetType)
+                .targetIdBeforeCall(() -> null)
+                .targetIdFromResult(result -> null)
+                .detailsFromResult(result -> Map.of())
+                .compare(true)
+                .storeIfUnchanged(result -> false)
+                .storeIf(result -> true)
+                .tenantIdOf(result -> null)
+                .targetNameOf(result -> null)
+                .organizationIdOf(result -> null)
+                .deviceIdOf(result -> null)
+                .actorOf(result -> null);
     }
 }
