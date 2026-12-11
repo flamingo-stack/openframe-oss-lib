@@ -52,7 +52,7 @@ fn names(window: &HistoryWindow) -> Vec<&str> {
 
 #[test]
 fn a_row_is_a_definition_a_blank_row_an_operation_or_a_failure() {
-    let unexpected = 0x8024_FFFF_u32 as i32;
+    let unexpected = 0x8024_0FFF_u32 as i32;
     let cases = [
         (
             "Security Intelligence Update (KB2267602)",

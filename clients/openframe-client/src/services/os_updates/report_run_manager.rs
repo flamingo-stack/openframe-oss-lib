@@ -3,7 +3,7 @@ use std::thread;
 use anyhow::{anyhow, bail, Context, Result};
 use tokio::sync::oneshot;
 use tokio::time::{sleep, timeout, Duration};
-use tracing::{debug, error, info, warn};
+use tracing::{error, info, warn};
 
 use super::report::report;
 use super::report_publisher::OsUpdatesReportPublisher;
@@ -53,6 +53,7 @@ async fn run(
     let reads = InProgress::default();
     let mut backoff = FailureLogBackoff::new();
     let mut logged_manageability = None;
+    let mut logged_history = None;
     let mut unsettled = false;
     let mut delay = timing.first;
 
@@ -79,13 +80,15 @@ async fn run(
         }
 
         if let Ok(history) = &inventory.history {
-            if !history.complete || history.unreadable_entries > 0 {
-                debug!(
-                    complete = history.complete,
-                    unreadable = history.unreadable_entries,
-                    "The Windows Update history was not read whole"
+            let (complete, unreadable) = (history.complete, history.unreadable_entries);
+            let whole = complete && unreadable == 0;
+            if !whole && logged_history != Some((complete, unreadable)) {
+                info!(
+                    complete,
+                    unreadable, "The Windows Update history was not read whole"
                 );
             }
+            logged_history = Some((complete, unreadable));
         }
 
         match publish(&publisher, &inventory, &manageability).await {
