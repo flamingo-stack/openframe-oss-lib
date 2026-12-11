@@ -2,6 +2,8 @@ package com.openframe.data.service.machine;
 
 import com.openframe.data.document.device.DeviceLock;
 import com.openframe.data.document.device.DeviceLockState;
+import com.openframe.data.document.device.DeviceMdmEnrollment;
+import com.openframe.data.document.device.DeviceMdmEnrollmentState;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.DeviceType;
 import com.openframe.data.document.device.DeviceWipe;
@@ -98,6 +100,11 @@ public final class MachineFields {
             field("wipe.wipedAt", (machine, wipedAt) -> machine.getWipe().setWipedAt(wipedAt));
     public static final MachineField<String> WIPE_ERROR =
             field("wipe.error", (machine, error) -> machine.getWipe().setError(error));
+
+    public static final MachineField<DeviceMdmEnrollment> MDM_ENROLLMENT =
+            field("mdmEnrollment", Machine::setMdmEnrollment);
+    public static final MachineField<DeviceMdmEnrollmentState> MDM_ENROLLMENT_STATE =
+            field("mdmEnrollment.state", (machine, state) -> machine.getMdmEnrollment().setState(state));
 
     public static final MachineField<Instant> UPDATED_AT = field("updatedAt", Machine::setUpdatedAt);
 

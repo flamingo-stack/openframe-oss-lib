@@ -1,6 +1,8 @@
 package com.openframe.data.document.device;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -24,6 +26,45 @@ class MachineTest {
     @Test
     void deviceName_noNameAtAll_returnsNull() {
         assertThat(machine(null, null, null).deviceName()).isNull();
+    }
+
+    @Test
+    void mdmChecks_noLockAndNoWipe_areAllFalse() {
+        // setup
+        Machine machine = new Machine();
+
+        // execution / verifications
+        assertThat(machine.isLockPending()).isFalse();
+        assertThat(machine.isLocked()).isFalse();
+        assertThat(machine.isWipePending()).isFalse();
+        assertThat(machine.isWiped()).isFalse();
+        assertThat(machine.hasPendingMdmAction()).isFalse();
+    }
+
+    @ParameterizedTest
+    @EnumSource(DeviceLockState.class)
+    void lockChecks_followTheLockState(DeviceLockState state) {
+        // setup
+        Machine machine = new Machine();
+        machine.setLock(DeviceLock.builder().state(state).build());
+
+        // execution / verifications
+        assertThat(machine.isLockPending()).isEqualTo(state == DeviceLockState.LOCK_PENDING);
+        assertThat(machine.isLocked()).isEqualTo(state == DeviceLockState.LOCKED);
+        assertThat(machine.hasPendingMdmAction()).isEqualTo(state == DeviceLockState.LOCK_PENDING);
+    }
+
+    @ParameterizedTest
+    @EnumSource(DeviceWipeState.class)
+    void wipeChecks_followTheWipeState(DeviceWipeState state) {
+        // setup
+        Machine machine = new Machine();
+        machine.setWipe(DeviceWipe.builder().state(state).build());
+
+        // execution / verifications
+        assertThat(machine.isWipePending()).isEqualTo(state == DeviceWipeState.WIPE_PENDING);
+        assertThat(machine.isWiped()).isEqualTo(state == DeviceWipeState.WIPED);
+        assertThat(machine.hasPendingMdmAction()).isEqualTo(state == DeviceWipeState.WIPE_PENDING);
     }
 
     private static Machine machine(String nickname, String displayName, String hostname) {

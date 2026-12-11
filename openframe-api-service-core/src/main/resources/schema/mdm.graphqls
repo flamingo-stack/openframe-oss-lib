@@ -109,8 +109,8 @@ extend type Organization {
 }
 
 extend type Machine {
-    """MDM details for this device. A Windows PC confirmed to be unmanaged has state UNENROLLED.
-    Null when MDM details are unavailable, including when Windows enrollment cannot be determined."""
+    """Set for every Windows PC: its state says why one is not managed. Null for any other device, which the MDM
+    column shows as Not supported."""
     mdm: DeviceMdm
 }
 

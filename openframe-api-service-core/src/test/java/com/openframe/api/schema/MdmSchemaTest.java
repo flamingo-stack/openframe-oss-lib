@@ -1,6 +1,8 @@
 package com.openframe.api.schema;
 
-import com.openframe.api.service.mdm.WindowsDeviceMdmReader;
+import com.openframe.api.dto.device.mdm.DeviceMdmResponse;
+import com.openframe.api.dto.device.mdm.MdmEnrollmentState;
+import com.openframe.api.dto.device.mdm.MdmPlatform;
 import com.openframe.api.service.mdm.WindowsMdmProfileReader.Profile;
 import com.openframe.api.service.mdm.WindowsMdmProfileViewMapperImpl;
 import com.openframe.data.document.device.mdm.MdmProfileIncidentRule;
@@ -95,8 +97,11 @@ class MdmSchemaTest {
         RuntimeWiring wiring = RuntimeWiring.newRuntimeWiring()
                 .scalar(passThroughScalar("Instant"))
                 .type("Query", query -> query
-                        .dataFetcher("machine", environment -> Map.of("mdm",
-                                new WindowsDeviceMdmReader.View("UNENROLLED", null, List.of())))
+                        .dataFetcher("machine", environment -> Map.of("mdm", DeviceMdmResponse.builder()
+                                .state(MdmEnrollmentState.UNENROLLED)
+                                .platform(MdmPlatform.WINDOWS)
+                                .actions(List.of())
+                                .build()))
                         .dataFetcher("mdmProfileIncidentDefaults", environment ->
                                 new MdmProfileIncidentRule(true, MdmProfileSeverity.HIGH, true, null, null))
                         .dataFetcher("mdmProfile", environment -> profileWithSavedXml()))
