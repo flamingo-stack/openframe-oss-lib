@@ -29,6 +29,8 @@ pub(super) struct Answer {
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Next {
     Publish(Vec<OsUpdateInstallResultMessage>),
+    /// Nothing more of the command is installed.
+    Settle(OsUpdateInstallOutcome, &'static str),
     /// The device is busy or could not be read; the command waits.
     RetryLater,
     /// Windows waits for a restart before it installs anything.
@@ -76,11 +78,7 @@ pub(super) fn conclude(command: &InstallCommand, answer: Answer, clock: ClockRea
     let report = match answer.installed {
         Ok(report) => report,
         Err(UpdateError::NotManageable(_)) => {
-            return Next::Publish(every_update(
-                command,
-                OsUpdateInstallOutcome::Failed,
-                "NOT_MANAGEABLE",
-            ))
+            return Next::Settle(OsUpdateInstallOutcome::Failed, "NOT_MANAGEABLE")
         }
         Err(UpdateError::RestartPending) => return Next::RestartFirst,
         Err(
@@ -129,10 +127,11 @@ pub(super) fn conclude(command: &InstallCommand, answer: Answer, clock: ClockRea
     }))
 }
 
-/// What Windows did of a command that may not go on; the rest did not start, for `reason`.
+/// What Windows did of a command that may not go on; the rest ends with `outcome`, for `reason`.
 pub(super) fn settled(
     command: &InstallCommand,
     states: &[(UpdateId, UpdateState)],
+    outcome: OsUpdateInstallOutcome,
     reason: &str,
 ) -> Vec<OsUpdateInstallResultMessage> {
     per_update(command, |id| {
@@ -141,7 +140,7 @@ pub(super) fn settled(
             Some((_, UpdateState::AwaitingRestart)) => {
                 (OsUpdateInstallOutcome::RestartPending, None)
             }
-            _ => (OsUpdateInstallOutcome::NotStarted, Some(reason.to_string())),
+            _ => (outcome, Some(reason.to_string())),
         }
     })
 }

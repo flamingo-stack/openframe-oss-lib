@@ -12,13 +12,20 @@ enum Action {
     Leave,
 }
 
-/// Where the agent manages OS updates, Windows' own automatic updates are off. A device it does not
-/// manage is left as it is; an agent that does not install gives them back. Blocking.
-pub(super) fn settle(install_enabled: bool, manageability: &Manageability) {
+/// Where the agent manages OS updates, Windows' own automatic updates are off and a user's pause is
+/// lifted. A device it does not manage is left as it is; an agent that does not install gives the
+/// automatic updates back. `true`: what was read of the updates may no longer hold. Blocking.
+pub(super) fn settle(install_enabled: bool, manageability: &Manageability) -> bool {
     match action(install_enabled, manageability) {
-        Action::TakeOver => take_over(),
-        Action::GiveBack => give_back(),
-        Action::Leave => {}
+        Action::TakeOver => {
+            take_over();
+            lift_pause()
+        }
+        Action::GiveBack => {
+            give_back();
+            false
+        }
+        Action::Leave => false,
     }
 }
 
@@ -28,6 +35,21 @@ pub fn give_back() {
         Ok(true) => info!("Windows' own automatic updates are on again"),
         Ok(false) => {}
         Err(e) => warn!("Windows' own automatic updates could not be turned on again: {e}"),
+    }
+}
+
+fn lift_pause() -> bool {
+    match os_updates::lift_update_pause() {
+        Ok(lifted) => {
+            if lifted {
+                info!("Updates paused on this device are resumed");
+            }
+            lifted
+        }
+        Err(e) => {
+            warn!("Paused updates could not be resumed: {e}");
+            false
+        }
     }
 }
 

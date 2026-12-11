@@ -457,9 +457,11 @@ impl Client {
         let os_update_report_enabled = feature_flags_service
             .flags()
             .is_enabled(Feature::OsUpdateReport);
-        let os_update_install_enabled = feature_flags_service
-            .flags()
-            .is_enabled(Feature::OsUpdateInstall);
+        // All of OS patching but the inventory; what it does follows from what the inventory says.
+        let os_patching_enabled = os_update_report_enabled
+            && feature_flags_service
+                .flags()
+                .is_enabled(Feature::OsUpdateInstall);
 
         // Initialize tool run manager
         let tool_run_manager = ToolRunManager::new(
@@ -666,28 +668,34 @@ impl Client {
             PackageUpdate { listener, manager }
         });
         let agent_restart_gate = restart_gate.clone();
-        let os_update_install = os_update_install_enabled.then(|| {
+        let os_update_install = os_patching_enabled.then(|| {
             let queue = Arc::new(InstallQueue::load(
                 directory_manager
                     .secured_dir()
                     .join("os_update_installs.json"),
             ));
-            let updater = Arc::new(OsUpdater::new(
-                Arc::new(os_update_machine::System),
-                os_update_activity.clone(),
-                RestartSignals {
-                    client_update: tool_run_manager.client_update_pending(),
-                    agent_restart: agent_restart.view(),
-                    windows_restart: windows_restart.clone(),
-                    uninstall: uninstall_wanted.view(),
-                },
-                AgentWork {
-                    busy_tools: tool_ops.busy_tools(),
-                    running_scripts: execution_service.running_scripts(),
-                    client_update: tool_run_manager.client_update_pending(),
-                    package_upgrades: package_upgrades.view(),
-                },
-            ));
+            let updater = Arc::new(
+                OsUpdater::new(
+                    Arc::new(os_update_machine::System),
+                    os_update_activity.clone(),
+                    RestartSignals {
+                        client_update: tool_run_manager.client_update_pending(),
+                        agent_restart: agent_restart.view(),
+                        windows_restart: windows_restart.clone(),
+                        uninstall: uninstall_wanted.view(),
+                    },
+                    AgentWork {
+                        busy_tools: tool_ops.busy_tools(),
+                        running_scripts: execution_service.running_scripts(),
+                        client_update: tool_run_manager.client_update_pending(),
+                        package_upgrades: package_upgrades.view(),
+                    },
+                )
+                .on_hung(Arc::new(move || {
+                    let restart = agent_restart_gate.clone();
+                    tokio::spawn(async move { restart.drain_and_request().await });
+                })),
+            );
             OsUpdateInstall {
                 listener: CommandListener::new(
                     OsUpdateInstallHandler::new(
@@ -704,10 +712,6 @@ impl Client {
                     queue,
                     updater,
                     token_refresh_run_manager.server_clock(),
-                    Arc::new(move || {
-                        let restart = agent_restart_gate.clone();
-                        tokio::spawn(async move { restart.drain_and_request().await });
-                    }),
                     nats_message_publisher.clone(),
                     result_store.clone(),
                     flush_notify.clone(),
@@ -796,15 +800,18 @@ impl Client {
                     nats_message_publisher.clone(),
                     config_service.clone(),
                 ),
-                os_update_install_enabled,
+                os_patching_enabled,
             )
         });
-        let os_update_scan_listener = os_updates_report_run_manager.as_ref().map(|report| {
-            CommandListener::new(
-                OsUpdateScanHandler::new(report.wake_handle()),
-                command_context.clone(),
-            )
-        });
+        let os_update_scan_listener = os_updates_report_run_manager
+            .as_ref()
+            .filter(|_| os_patching_enabled)
+            .map(|report| {
+                CommandListener::new(
+                    OsUpdateScanHandler::new(report.wake_handle()),
+                    command_context.clone(),
+                )
+            });
 
         let script_bootstrap_execution_listener = ExecutionListener::<BootstrapScriptMessage>::new(
             nats_connection_manager.clone(),

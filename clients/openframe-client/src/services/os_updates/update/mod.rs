@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use tokio::sync::{oneshot, Mutex};
 use tokio::time::timeout;
-use tracing::warn;
+use tracing::{error, warn};
 
 pub use crate::platform::os_updates::windows::RestartAnswer;
 use crate::platform::os_updates::windows::{
@@ -16,6 +16,7 @@ use crate::platform::os_updates::windows::{
 };
 use crate::services::agent_work::{AgentWork, RestartSignals};
 use crate::utils::in_progress::{InProgress, InProgressGuard, InProgressView};
+use crate::utils::latch::Latch;
 
 const LIMITS: Limits = Limits {
     states: Duration::from_secs(10 * 60),
@@ -211,6 +212,9 @@ pub struct OsUpdater {
     signals: RestartSignals,
     busy: AgentWork,
     limits: Limits,
+    /// A step ran past its limit and may keep its turn for ever: only an agent restart frees it.
+    hung: Latch,
+    on_hung: Arc<dyn Fn() + Send + Sync>,
 }
 
 impl OsUpdater {
@@ -229,7 +233,19 @@ impl OsUpdater {
             signals,
             busy,
             limits: LIMITS,
+            hung: Latch::default(),
+            on_hung: Arc::new(|| {}),
         }
+    }
+
+    /// `on_hung` is called each time a step runs past its limit.
+    pub fn on_hung(mut self, on_hung: Arc<dyn Fn() + Send + Sync>) -> Self {
+        self.on_hung = on_hung;
+        self
+    }
+
+    pub fn hung(&self) -> bool {
+        self.hung.is_set()
     }
 
     /// Downloads what is missing, then installs. Restarts nothing. No batch starts past
@@ -280,9 +296,6 @@ impl OsUpdater {
             return Err(RestartError::Busy);
         };
         let windows_restart = &self.signals.windows_restart;
-        if windows_restart.is_pending() {
-            return Ok(RestartAnswer::AlreadyUnderway);
-        }
         let earlier = windows_restart.expected();
         windows_restart.expect(grace);
         if self.busy.busy() {
@@ -309,7 +322,12 @@ impl OsUpdater {
     /// disconnected session may
     /// hold open work. The agent waits `grace` itself and asks Windows only if still nobody is
     /// there, so a sign-in during the grace keeps the session.
-    pub async fn restart_unattended(&self, grace: Duration) -> Result<RestartAnswer, RestartError> {
+    /// `asking` is called right before Windows is asked, and may still refuse.
+    pub async fn restart_unattended(
+        &self,
+        grace: Duration,
+        asking: impl FnOnce() -> bool,
+    ) -> Result<RestartAnswer, RestartError> {
         if self.signals.windows_restart.is_pending() {
             return Ok(RestartAnswer::AlreadyUnderway);
         }
@@ -323,13 +341,16 @@ impl OsUpdater {
             return Ok(RestartAnswer::AlreadyUnderway);
         }
         self.nobody_signed_in()?;
+        if !asking() {
+            return Err(RestartError::Busy);
+        }
         self.restart(Duration::ZERO).await
     }
 
     /// `restart`, only while Windows waits for one.
     pub async fn restart_if_needed(&self, grace: Duration) -> Result<RestartAnswer, RestartError> {
-        if self.signals.windows_restart.is_pending() {
-            return Ok(RestartAnswer::AlreadyUnderway);
+        if self.busy.busy() {
+            return Err(RestartError::Busy);
         }
         self.restart_needed().await?;
         self.restart(grace).await
@@ -389,7 +410,12 @@ impl OsUpdater {
         match timeout(limit, receiver).await {
             Ok(Ok(result)) => result,
             Ok(Err(_)) => Err(UpdateError::Internal),
-            Err(_) => Err(UpdateError::StillRunning),
+            Err(_) => {
+                error!("Windows has not answered the {name} of OS updates within {limit:?}");
+                self.hung.set();
+                (self.on_hung)();
+                Err(UpdateError::StillRunning)
+            }
         }
     }
 }
@@ -409,7 +435,6 @@ pub(crate) fn updater_over(machine: Arc<dyn Machine>, upgrades: InProgressView) 
     use crate::services::execution_service::ExecutionService;
     use crate::services::tool_ops::ToolOps;
     use crate::services::tool_run_manager::ClientUpdatePendingFlag;
-    use crate::utils::latch::Latch;
 
     let client_update = ClientUpdatePendingFlag::default();
     OsUpdater::new(

@@ -50,8 +50,11 @@ impl OsUpdateRestartHandler {
             let answer = self.updater.restart_if_needed(countdown).await;
             info!(request_id = %command.request_id, ?answer, "OS update restart asked for");
             match answer {
-                Err(RestartError::Busy | RestartError::Unreadable) if Instant::now() < until => {
-                    sleep(self.busy.poll).await
+                Err(error @ (RestartError::Busy | RestartError::Unreadable)) => {
+                    sleep(self.busy.poll).await;
+                    if Instant::now() >= until {
+                        return Outcome::Failed(format!("not restarted: {error:?}"));
+                    }
                 }
                 Ok(RestartAnswer::Started | RestartAnswer::AlreadyUnderway)
                 | Err(RestartError::NotNeeded) => return Outcome::Done,

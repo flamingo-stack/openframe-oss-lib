@@ -132,6 +132,11 @@ impl InstallQueue {
         Ok(Accepted::New)
     }
 
+    /// The file is there and cannot be read now.
+    pub fn is_unread(&self) -> bool {
+        self.state().is_err()
+    }
+
     /// The oldest command still owed.
     pub fn next(&self) -> Option<InstallCommand> {
         self.state().ok()?.saved.pending.first().cloned()

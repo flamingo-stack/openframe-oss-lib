@@ -32,6 +32,17 @@ impl OsUpdatesReportPublisher {
         let limit = payload_limit(self.nats_publisher.max_payload().await);
         let mut bytes = serde_json::to_vec(&message)?;
         if bytes.len() > limit {
+            if let Some(state) = &mut message.state {
+                if state.stability.take().is_some() {
+                    warn!(
+                        bytes = bytes.len(),
+                        limit, "OS updates report is too large, sending it without the stability"
+                    );
+                    bytes = serde_json::to_vec(&message)?;
+                }
+            }
+        }
+        if bytes.len() > limit {
             warn!(
                 bytes = bytes.len(),
                 limit, "OS updates report is too large, sending it without the update list"

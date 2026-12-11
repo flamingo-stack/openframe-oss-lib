@@ -76,6 +76,10 @@ impl Session for WuaSession {
         }
     }
 
+    fn lift_pause(&mut self) -> std::io::Result<bool> {
+        super::pause::lift_pause()
+    }
+
     fn find(&mut self, ids: &[UpdateId], source: Source) -> Reading<Vec<Found>> {
         self.found.clear();
         if ids.is_empty() {

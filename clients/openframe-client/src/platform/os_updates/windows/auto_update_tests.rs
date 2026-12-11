@@ -185,3 +185,13 @@ fn nothing_to_give_back_without_a_policy() {
     assert!(!policies.give_back());
     assert!(!policies.taken_over());
 }
+
+#[test]
+fn a_take_over_cut_short_is_not_one() {
+    let policies = Policies::new();
+    policies.set(AU, &OUR_AU_VALUES[..1]);
+
+    assert!(!policies.taken_over());
+    policies.take_over();
+    assert!(policies.taken_over());
+}

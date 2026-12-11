@@ -1,5 +1,5 @@
 use std::sync::mpsc::{self, RecvTimeoutError};
-use std::sync::LazyLock;
+use std::sync::{LazyLock, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -19,9 +19,9 @@ use windows::Win32::System::Variant::{VARIANT, VT_DATE};
 
 use super::history_walk::{row_kind, walk_history, HistoryKeep, Kind, Row};
 use super::model::{
-    ApplicableSet, HistoryEntry, HistoryOperation, HistoryResult, HistoryWindow, InstallHistory,
-    ReadError, Reading, RebootBehavior, ScanDates, UpdateCategory, UpdateService, UpdateType,
-    WindowsUpdate, HISTORY_WINDOW,
+    ApplicableSet, HistoryEntry, HistoryOperation, HistoryResult, HistoryWindow, ReadError,
+    Reading, RebootBehavior, ScanDates, UpdateCategory, UpdateService, UpdateType, WindowsUpdate,
+    HISTORY_WINDOW,
 };
 use crate::utils::in_progress::InProgress;
 
@@ -29,13 +29,15 @@ const APPLICABLE_CRITERIA: &str = "IsInstalled=0 and IsHidden=0";
 const OLE_EPOCH_UNIX_MILLIS: i64 = -2_209_161_600_000;
 const HISTORY_SCAN_LIMIT: i32 = 5_000;
 const TIMEOUT: Duration = Duration::from_secs(120);
+/// Microsoft's servers answer a search in minutes on a slow device.
+const SEARCH_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 const READER_POLL: Duration = Duration::from_millis(250);
 
 /// Inventory reads: the hourly report and the install's gate.
 static READER: LazyLock<InProgress> = LazyLock::new(InProgress::default);
-/// History reads for update stability: kept apart, so they never make an inventory read fail.
-static HISTORY_READER: LazyLock<InProgress> = LazyLock::new(InProgress::default);
-/// Online searches: kept apart too.
+/// When `search_online` last succeeded: Windows counts only its own searches.
+static LAST_SEARCH: Mutex<Option<DateTime<Utc>>> = Mutex::new(None);
+/// Online searches: kept apart, so a slow one never makes an inventory read fail.
 static SEARCHER: LazyLock<InProgress> = LazyLock::new(InProgress::default);
 
 pub(super) struct WuaReadings {
@@ -63,7 +65,7 @@ impl ReadError {
         move |error| Self {
             step,
             hresult: Some(error.code().0),
-            message: error.message().to_string(),
+            message: std::io::Error::from_raw_os_error(error.code().0).to_string(),
         }
     }
 }
@@ -94,22 +96,9 @@ pub(super) fn read() -> WuaReadings {
     on_reader_thread(
         &READER,
         "wua-inventory",
+        TIMEOUT,
         read_in_apartment,
         WuaReadings::failed,
-    )
-}
-
-/// Every install, uninstall and failure since `since`, for update stability.
-pub fn read_history(since: DateTime<Utc>) -> Reading<InstallHistory> {
-    on_reader_thread(
-        &HISTORY_READER,
-        "wua-history",
-        move || {
-            let _apartment = ComApartment::enter()?;
-            let searcher = unsafe { searcher() }.map_err(ReadError::com("CreateUpdateSearcher"))?;
-            unsafe { history_since(&searcher, since) }.map_err(ReadError::com("QueryHistory"))
-        },
-        Err,
     )
 }
 
@@ -118,6 +107,7 @@ pub fn search_online() -> Reading<()> {
     on_reader_thread(
         &SEARCHER,
         "wua-search",
+        SEARCH_TIMEOUT,
         || {
             let _apartment = ComApartment::enter()?;
             let found = unsafe {
@@ -128,6 +118,7 @@ pub fn search_online() -> Reading<()> {
             }
             .map_err(ReadError::com("Search"))?;
             if found.search_succeeded {
+                *LAST_SEARCH.lock().unwrap_or_else(PoisonError::into_inner) = Some(Utc::now());
                 Ok(())
             } else {
                 Err(ReadError {
@@ -141,17 +132,18 @@ pub fn search_online() -> Reading<()> {
     )
 }
 
-/// One read per `guard` at a time, on its own thread, within `TIMEOUT`. A read already
-/// running (the hourly report, or an install's gate) is waited for, up to `TIMEOUT`.
+/// One read per `guard` at a time, on its own thread, within `limit`. A read already
+/// running (the hourly report, or an install's gate) is waited for, up to `limit`.
 fn on_reader_thread<T: Send + 'static>(
     guard: &'static InProgress,
     name: &str,
+    limit: Duration,
     work: impl FnOnce() -> T + Send + 'static,
     failed: impl Fn(ReadError) -> T,
 ) -> T {
     let waited_from = Instant::now();
     while guard.view().is_active() {
-        if waited_from.elapsed() >= TIMEOUT {
+        if waited_from.elapsed() >= limit {
             return failed(ReadError {
                 step: "WUA",
                 hresult: None,
@@ -170,9 +162,9 @@ fn on_reader_thread<T: Send + 'static>(
     if let Err(error) = spawned {
         return failed(ReadError::io("WUA thread", error));
     }
-    let message = match receiver.recv_timeout(TIMEOUT) {
+    let message = match receiver.recv_timeout(limit) {
         Ok(read) => return read,
-        Err(RecvTimeoutError::Timeout) => format!("no answer within {TIMEOUT:?}"),
+        Err(RecvTimeoutError::Timeout) => format!("no answer within {limit:?}"),
         Err(RecvTimeoutError::Disconnected) => "reader thread ended without readings".to_string(),
     };
     failed(ReadError {
@@ -201,7 +193,14 @@ fn read_in_apartment() -> WuaReadings {
         });
     WuaReadings {
         applicable,
-        last_scan: unsafe { last_scan() }.map_err(ReadError::com("AutomaticUpdates")),
+        last_scan: unsafe { last_scan() }
+            .map_err(ReadError::com("AutomaticUpdates"))
+            .map(|dates| ScanDates {
+                last_search_success_at: dates
+                    .last_search_success_at
+                    .max(*LAST_SEARCH.lock().unwrap_or_else(PoisonError::into_inner)),
+                ..dates
+            }),
         history,
         reboot_required: unsafe { reboot_required() }.map_err(ReadError::com("SystemInformation")),
         update_services: unsafe { update_services() }
@@ -293,36 +292,6 @@ unsafe fn history(searcher: &IUpdateSearcher, oldest: DateTime<Utc>) -> ComResul
         |entry| Ok(keep.take(history_row(&entry)?)),
     )?;
     Ok(keep.finish(reached_first))
-}
-
-/// Back to `since`, newest first, for update stability; Defender definitions and blank entries
-/// left out.
-unsafe fn history_since(
-    searcher: &IUpdateSearcher,
-    since: DateTime<Utc>,
-) -> ComResult<InstallHistory> {
-    let mut entries = Vec::new();
-    let mut passed_since = false;
-    let reached_first = walk_history(
-        searcher.GetTotalHistoryCount()?,
-        HISTORY_SCAN_LIMIT,
-        |start, count| history_page(searcher, start, count),
-        |entry| {
-            let Row::Entry(entry) = history_row(&entry)? else {
-                return Ok(true);
-            };
-            if entry.date.is_some_and(|date| date < since) {
-                passed_since = true;
-                return Ok(false);
-            }
-            entries.push(entry);
-            Ok(true)
-        },
-    )?;
-    Ok(InstallHistory {
-        entries,
-        reaches_back: passed_since || reached_first,
-    })
 }
 
 unsafe fn history_page(

@@ -8,7 +8,7 @@ use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver};
 use super::super::defender::tests::stale;
 use super::super::report_publisher::tests::Backend;
 use super::*;
-use crate::platform::os_updates::windows::fixtures::manageable;
+use crate::platform::os_updates::windows::fixtures::{manageable, stable};
 use crate::services::nats_message_publisher::NatsMessagePublisher;
 use crate::test_support::{connection_manager, directories, registered_agent};
 
@@ -62,6 +62,8 @@ fn the_cadence_is_the_agreed_one() {
     assert_eq!(TIMING.interval, Duration::from_secs(3600));
     assert_eq!(TIMING.retry, Duration::from_secs(900));
     assert_eq!(TIMING.read_limit, Duration::from_secs(300));
+    assert_eq!(TIMING.scan_limit, Duration::from_secs(1200));
+    assert_eq!(TIMING.stability_limit, Duration::from_secs(60));
 }
 
 #[tokio::test]
@@ -73,6 +75,7 @@ async fn the_first_read_waits_for_its_delay() {
     let running = tokio::spawn(run(
         publisher,
         source,
+        || None,
         untouched_defender,
         Arc::new(Notify::new()),
         ReportTiming {
@@ -80,6 +83,8 @@ async fn the_first_read_waits_for_its_delay() {
             interval: NEVER,
             retry: NEVER,
             read_limit: BOUND,
+            scan_limit: BOUND,
+            stability_limit: QUIET,
         },
     ));
 
@@ -95,6 +100,7 @@ async fn a_report_that_is_not_delivered_is_read_again_after_the_retry_delay() {
     let running = tokio::spawn(run(
         publisher,
         source,
+        || None,
         untouched_defender,
         Arc::new(Notify::new()),
         ReportTiming {
@@ -102,6 +108,8 @@ async fn a_report_that_is_not_delivered_is_read_again_after_the_retry_delay() {
             interval: NEVER,
             retry: QUIET,
             read_limit: BOUND,
+            scan_limit: BOUND,
+            stability_limit: QUIET,
         },
     ));
 
@@ -122,6 +130,7 @@ async fn a_reader_that_panics_is_tried_again() {
     let running = tokio::spawn(run(
         publisher,
         source,
+        || None,
         untouched_defender,
         Arc::new(Notify::new()),
         ReportTiming {
@@ -129,6 +138,8 @@ async fn a_reader_that_panics_is_tried_again() {
             interval: NEVER,
             retry: SOON,
             read_limit: BOUND,
+            scan_limit: BOUND,
+            stability_limit: QUIET,
         },
     ));
 
@@ -147,6 +158,7 @@ async fn an_os_without_a_reader_ends_the_run() {
         run(
             publisher,
             |_| None,
+            || None,
             untouched_defender,
             Arc::new(Notify::new()),
             ReportTiming {
@@ -154,6 +166,8 @@ async fn an_os_without_a_reader_ends_the_run() {
                 interval: SOON,
                 retry: SOON,
                 read_limit: BOUND,
+                scan_limit: BOUND,
+                stability_limit: QUIET,
             },
         ),
     )
@@ -203,6 +217,7 @@ async fn a_delivered_report_is_repeated_after_the_interval() {
     let running = tokio::spawn(run(
         backend.publisher.clone(),
         source,
+        || None,
         untouched_defender,
         Arc::new(Notify::new()),
         ReportTiming {
@@ -210,6 +225,8 @@ async fn a_delivered_report_is_repeated_after_the_interval() {
             interval: QUIET,
             retry: NEVER,
             read_limit: BOUND,
+            scan_limit: BOUND,
+            stability_limit: QUIET,
         },
     ));
 
@@ -231,6 +248,7 @@ async fn a_report_is_delivered_once_the_backend_has_its_stream() {
     let running = tokio::spawn(run(
         backend.publisher.clone(),
         source,
+        || None,
         untouched_defender,
         Arc::new(Notify::new()),
         ReportTiming {
@@ -238,6 +256,8 @@ async fn a_report_is_delivered_once_the_backend_has_its_stream() {
             interval: SOON,
             retry: SOON,
             read_limit: BOUND,
+            scan_limit: BOUND,
+            stability_limit: QUIET,
         },
     ));
     next(&mut reads).await;
@@ -296,6 +316,7 @@ async fn an_unreadable_device_is_read_again_after_the_retry_delay() {
     let running = tokio::spawn(run(
         backend.publisher.clone(),
         source,
+        || None,
         untouched_defender,
         Arc::new(Notify::new()),
         ReportTiming {
@@ -303,6 +324,8 @@ async fn an_unreadable_device_is_read_again_after_the_retry_delay() {
             interval: NEVER,
             retry: QUIET,
             read_limit: BOUND,
+            scan_limit: BOUND,
+            stability_limit: QUIET,
         },
     ));
 
@@ -342,6 +365,7 @@ async fn a_backend_that_never_takes_the_report_is_not_hammered() {
     let running = tokio::spawn(run(
         publisher,
         source,
+        || None,
         untouched_defender,
         Arc::new(Notify::new()),
         ReportTiming {
@@ -349,6 +373,8 @@ async fn a_backend_that_never_takes_the_report_is_not_hammered() {
             interval: NEVER,
             retry: SOON,
             read_limit: BOUND,
+            scan_limit: BOUND,
+            stability_limit: QUIET,
         },
     ));
 
@@ -376,6 +402,7 @@ async fn a_device_closed_for_a_lasting_reason_waits_the_interval() {
     let running = tokio::spawn(run(
         backend.publisher.clone(),
         source,
+        || None,
         untouched_defender,
         Arc::new(Notify::new()),
         ReportTiming {
@@ -383,6 +410,8 @@ async fn a_device_closed_for_a_lasting_reason_waits_the_interval() {
             interval: NEVER,
             retry: SOON,
             read_limit: BOUND,
+            scan_limit: BOUND,
+            stability_limit: QUIET,
         },
     ));
 
@@ -400,6 +429,7 @@ async fn stale_defender_definitions_are_refreshed_and_a_failed_refresh_keeps_the
     let running = tokio::spawn(run(
         publisher,
         |_| Some((stale(), Manageability::Manageable)),
+        || None,
         move || {
             let _ = refreshed.send(());
             async { Err(anyhow!("no network")) }
@@ -410,6 +440,8 @@ async fn stale_defender_definitions_are_refreshed_and_a_failed_refresh_keeps_the
             interval: SOON,
             retry: SOON,
             read_limit: BOUND,
+            scan_limit: BOUND,
+            stability_limit: QUIET,
         },
     ));
 
@@ -438,6 +470,7 @@ async fn scan_now_reads_and_publishes_at_once_and_a_wake_during_a_read_reads_onc
     let running = tokio::spawn(run(
         publisher,
         source,
+        || None,
         untouched_defender,
         wake.clone(),
         ReportTiming {
@@ -445,6 +478,8 @@ async fn scan_now_reads_and_publishes_at_once_and_a_wake_during_a_read_reads_onc
             interval: NEVER,
             retry: NEVER,
             read_limit: BOUND,
+            scan_limit: BOUND,
+            stability_limit: QUIET,
         },
     ));
 
@@ -473,6 +508,7 @@ async fn only_scan_now_asks_microsoft() {
             let _ = asked.send(from);
             readable()
         },
+        || None,
         untouched_defender,
         wake.clone(),
         ReportTiming {
@@ -480,6 +516,8 @@ async fn only_scan_now_asks_microsoft() {
             interval: NEVER,
             retry: NEVER,
             read_limit: BOUND,
+            scan_limit: BOUND,
+            stability_limit: QUIET,
         },
     ));
 
@@ -488,4 +526,161 @@ async fn only_scan_now_asks_microsoft() {
     let woken = timeout(BOUND, sources.recv()).await.unwrap();
     assert_eq!((first, woken), (Some(Source::Cache), Some(Source::Online)));
     running.abort();
+}
+
+#[tokio::test]
+async fn a_hung_stability_read_costs_the_report_nothing_but_the_stability() {
+    let Some(backend) = Backend::start().await else {
+        return;
+    };
+    backend.create_stream().await;
+    let (source, mut reads) = recorded(|_| readable());
+    let (release, held) = std::sync::mpsc::channel::<()>();
+    let held = Arc::new(std::sync::Mutex::new(held));
+
+    let running = tokio::spawn(run(
+        backend.publisher.clone(),
+        source,
+        move || {
+            let _ = held.lock().unwrap().recv_timeout(BOUND);
+            None
+        },
+        untouched_defender,
+        Arc::new(Notify::new()),
+        ReportTiming {
+            first: Duration::ZERO,
+            interval: SOON,
+            retry: NEVER,
+            read_limit: BOUND,
+            scan_limit: BOUND,
+            stability_limit: SOON,
+        },
+    ));
+
+    next(&mut reads).await;
+    next(&mut reads).await;
+    let stored = backend.stored(1).await;
+    assert_eq!(stored["manageability"]["state"], "MANAGEABLE");
+    assert!(stored.get("stability").is_none());
+    release.send(()).unwrap();
+    running.abort();
+}
+
+#[tokio::test]
+async fn the_stability_is_reported_for_a_manageable_device_only() {
+    let Some(backend) = Backend::start().await else {
+        return;
+    };
+    backend.create_stream().await;
+    let (source, mut reads) = recorded(|read| {
+        let gate = match read {
+            0 => Manageability::Manageable,
+            _ => Manageability::NotManageable {
+                reasons: vec![NotManageableReason::Wsus],
+            },
+        };
+        Some((manageable(), gate))
+    });
+    let asked = Arc::new(AtomicU32::new(0));
+    let count = asked.clone();
+
+    let running = tokio::spawn(run(
+        backend.publisher.clone(),
+        source,
+        move || {
+            count.fetch_add(1, Ordering::SeqCst);
+            Some(stable())
+        },
+        untouched_defender,
+        Arc::new(Notify::new()),
+        ReportTiming {
+            first: Duration::ZERO,
+            interval: SOON,
+            retry: NEVER,
+            read_limit: BOUND,
+            scan_limit: BOUND,
+            stability_limit: BOUND,
+        },
+    ));
+
+    for _ in 0..3 {
+        next(&mut reads).await;
+    }
+    assert_eq!(backend.stored(1).await["stability"]["windowsIndex"], 9.5);
+    assert_eq!(asked.load(Ordering::SeqCst), 1);
+    running.abort();
+}
+
+#[tokio::test]
+async fn a_scan_whose_read_failed_is_still_owed() {
+    let (_dir, publisher) = disconnected().await;
+    let (asked, mut sources) = unbounded_channel();
+    let wake = Arc::new(Notify::new());
+    wake.notify_one();
+    let first = AtomicU32::new(0);
+    let first = Arc::new(first);
+
+    let running = tokio::spawn(run(
+        publisher,
+        move |from| {
+            let _ = asked.send(from);
+            if first.fetch_add(1, Ordering::SeqCst) == 0 {
+                panic!("the reader broke");
+            }
+            readable()
+        },
+        || None,
+        untouched_defender,
+        wake,
+        ReportTiming {
+            first: NEVER,
+            interval: SOON,
+            retry: SOON,
+            read_limit: BOUND,
+            scan_limit: BOUND,
+            stability_limit: BOUND,
+        },
+    ));
+
+    let mut seen = Vec::new();
+    for _ in 0..3 {
+        seen.push(timeout(BOUND, sources.recv()).await.unwrap().unwrap());
+    }
+    assert_eq!(seen, [Source::Online, Source::Online, Source::Cache]);
+    running.abort();
+}
+
+#[test]
+fn every_read_settles_whose_updates_they_are() {
+    let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let settled_for = seen.clone();
+
+    let source = settled(
+        |from| (from == Source::Cache).then(|| (manageable(), Manageability::Manageable)),
+        move |manageability: &Manageability| {
+            settled_for.lock().unwrap().push(manageability.clone());
+            false
+        },
+    );
+
+    assert!(source(Source::Cache).is_some());
+    assert!(source(Source::Online).is_none());
+    assert_eq!(*seen.lock().unwrap(), [Manageability::Manageable]);
+}
+
+#[test]
+fn a_lifted_pause_is_read_behind() {
+    let reads = Arc::new(AtomicU32::new(0));
+    let count = reads.clone();
+
+    let source = settled(
+        move |_| {
+            count.fetch_add(1, Ordering::SeqCst);
+            readable()
+        },
+        |_: &Manageability| true,
+    );
+
+    assert!(source(Source::Cache).is_some());
+    assert_eq!(reads.load(Ordering::SeqCst), 2);
 }

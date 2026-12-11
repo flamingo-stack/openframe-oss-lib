@@ -2,7 +2,9 @@ use std::sync::Mutex;
 
 use super::*;
 use crate::models::OsUpdateInstallMessage;
-use crate::platform::os_updates::windows::{Presence, RebootPending};
+use crate::platform::os_updates::windows::{
+    Manageability, NotManageableReason, Presence, RebootPending,
+};
 use crate::services::agent_work::{AgentWork, RestartSignals, WindowsRestart};
 use crate::services::execution_service::ExecutionService;
 use crate::services::os_updates::update::fake::{
@@ -15,7 +17,7 @@ use crate::services::tool_run_manager::ClientUpdatePendingFlag;
 use crate::utils::boot_clock;
 use crate::utils::in_progress::InProgress;
 use crate::utils::latch::Latch;
-use OsUpdateInstallOutcome::{Installed, NotStarted, RestartPending};
+use OsUpdateInstallOutcome::{Installed, RestartPending};
 
 #[derive(Default)]
 pub(super) struct Published {
@@ -85,16 +87,17 @@ impl Device {
                 package_upgrades: InProgress::default().view(),
             },
         );
-        let clock = ServerClock::default();
-        clock.set(Utc::now(), boot_clock::now());
         let agent_restarts = Arc::new(Mutex::new(0));
         let restarts = agent_restarts.clone();
+        let updater = updater.on_hung(Arc::new(move || *restarts.lock().unwrap() += 1));
+        let clock = ServerClock::default();
+        clock.set(Utc::now(), boot_clock::now());
         let worker = InstallWorker {
             queue: Arc::new(InstallQueue::load(dir.path().join("q.json"))),
             updater: Arc::new(updater),
             clock,
             results: Sink::Memory(published.clone()),
-            restart_agent: Arc::new(move || *restarts.lock().unwrap() += 1),
+            unsent: Arc::default(),
             restart_grace: Duration::ZERO,
         };
         Self {
@@ -438,4 +441,123 @@ async fn a_device_its_user_restarted_is_not_restarted_again() {
     assert_eq!(device.step().await, Then::Next);
     assert_eq!(device.step().await, Then::WaitForCommand);
     assert_eq!(device.restarts(), 0);
+}
+
+#[tokio::test]
+async fn a_command_windows_may_have_started_is_marked_as_one() {
+    let mut busy = World {
+        updates: vec![offered(LCU)],
+        ..World::default()
+    };
+    busy.gate.reboot_pending = RebootPending::Unknown;
+    let device = Device::new(world(busy));
+    device.accept("r-1", &[LCU], in_an_hour());
+
+    device.step().await;
+
+    let device = device.again(offers(&[]));
+    assert!(device.worker.queue.next().unwrap().started);
+}
+
+#[tokio::test]
+async fn a_result_that_could_not_be_kept_is_sent_again_without_asking_windows() {
+    let device = Device::new(offers(&[LCU]));
+    device.accept("r-1", &[LCU], in_an_hour());
+    device.published.lock().unwrap().refused = 1;
+    assert_eq!(device.step().await, Then::Wait(RETRY));
+    let searches = device.machine.session.world().searches.len();
+
+    assert_eq!(device.step().await, Then::Next);
+
+    assert_eq!(device.results(), [(LCU.into(), Installed, None)]);
+    assert_eq!(device.machine.session.world().searches.len(), searches);
+}
+
+#[tokio::test]
+async fn an_update_installed_before_someone_else_took_the_device_is_not_called_failed() {
+    let mut managed = World {
+        updates: vec![with(offered(LCU), |f| f.is_installed = true), offered(NET)],
+        ..World::default()
+    };
+    managed.gate.manageability = Manageability::NotManageable {
+        reasons: vec![NotManageableReason::Mdm],
+    };
+    let device = Device::new(world(managed));
+    device.accept("r-1", &[LCU, NET], in_an_hour());
+    device.worker.queue.mark_started("r-1").unwrap();
+
+    device.step().await;
+
+    assert_eq!(
+        device.results(),
+        [
+            (LCU.into(), Installed, None),
+            (
+                NET.into(),
+                OsUpdateInstallOutcome::Failed,
+                Some("NOT_MANAGEABLE".into())
+            )
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_restart_owed_soon_after_another_is_not_made() {
+    let device = Device::new(world(lcu_then_restart()));
+    device
+        .worker
+        .queue
+        .set_restarts(Restarts {
+            owed_until: in_an_hour(),
+            last: Some(Utc::now() - TimeDelta::hours(23)),
+        })
+        .unwrap();
+
+    assert_eq!(device.step().await, Then::Next);
+    assert_eq!(device.step().await, Then::WaitForCommand);
+    assert_eq!(device.restarts(), 0);
+}
+
+#[tokio::test]
+async fn a_sign_in_during_the_grace_leaves_the_restart_owed() {
+    let mut device = Device::new(FakeMachine {
+        presence: Mutex::new(vec![Ok(Presence::Nobody), Ok(Presence::Active)]),
+        ..world(restart_first())
+    });
+    device.worker.restart_grace = Duration::from_millis(30);
+    let until = in_an_hour();
+    device
+        .worker
+        .queue
+        .set_restarts(Restarts {
+            owed_until: until,
+            last: None,
+        })
+        .unwrap();
+
+    assert_eq!(device.step().await, Then::Wait(RETRY));
+
+    assert_eq!(device.restarts(), 0);
+    let left = device.worker.queue.restarts();
+    assert_eq!((left.owed_until, left.last), (until, None));
+}
+
+#[tokio::test]
+async fn a_device_that_waits_for_a_restart_and_cannot_have_one_now_is_answered_at_once() {
+    let device = Device::new(FakeMachine {
+        presence: Mutex::new(vec![Ok(Presence::Active)]),
+        ..world(restart_first())
+    });
+    device.accept("r-1", &[LCU], in_an_hour());
+
+    assert_eq!(device.step().await, Then::Next);
+    assert_eq!(device.results(), [not_started(LCU, "RESTART_FIRST")]);
+
+    let reads = device.machine.session.world().gate_reads.len();
+    assert_eq!(device.step().await, Then::Wait(RETRY));
+    assert_eq!(
+        device.machine.session.world().gate_reads.len(),
+        reads,
+        "who is signed in is read first"
+    );
 }

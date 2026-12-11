@@ -123,3 +123,28 @@ fn a_file_that_cannot_be_read_is_not_written_over() {
     std::fs::remove_dir(&path).unwrap();
     assert_eq!(queue.accept("m", message("r-1"), 1).unwrap(), Accepted::New);
 }
+
+#[cfg(windows)]
+#[test]
+fn a_file_another_process_held_at_the_start_keeps_its_commands() {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("q.json");
+    InstallQueue::load(path.clone())
+        .accept("m", message("r-1"), 1)
+        .unwrap();
+    let held = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(&path)
+        .unwrap();
+    let queue = InstallQueue::load(path);
+    assert!(queue.is_unread());
+    assert!(queue.next().is_none());
+
+    drop(held);
+    queue.accept("m", message("r-2"), 1).unwrap();
+
+    assert_eq!(queue.next().unwrap().request_id, "r-1");
+}

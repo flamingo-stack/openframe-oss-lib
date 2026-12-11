@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::time::Instant;
 
-use tracing::warn;
+use tracing::{info, warn};
 
 use super::plan::{next_batch, screen, Candidate, Screened};
 use super::{InstallOutcome, InstallReport, InstallResult, Skip, UpdateError, UpdateState};
@@ -41,6 +41,11 @@ pub(super) fn install(
 ) -> Result<InstallReport, UpdateError> {
     if restart_needed(session)? {
         return Err(UpdateError::RestartPending);
+    }
+    match session.lift_pause() {
+        Ok(true) => info!("Updates paused on this device are resumed for the install"),
+        Ok(false) => {}
+        Err(error) => warn!("Paused updates could not be resumed: {error}"),
     }
 
     let mut outcomes = HashMap::new();

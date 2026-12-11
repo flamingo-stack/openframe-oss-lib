@@ -1,9 +1,8 @@
 pub mod windows;
 
-use chrono::{DateTime, Utc};
 #[cfg(target_os = "windows")]
 use tracing::warn;
-use windows::{Failures, InstallHistory, Manageability, Reading, Source, WindowsInventory};
+use windows::{Manageability, Source, StabilitySignals, WindowsInventory};
 
 /// `Source::Online` asks Microsoft for updates first, where the device is manageable. Blocking.
 #[cfg(target_os = "windows")]
@@ -35,24 +34,14 @@ pub fn read() -> Option<(WindowsInventory, Manageability)> {
     None
 }
 
-/// What update stability counts from: the installs since `history_since` and the failures
-/// since `failures_since`. Blocking. `None` off Windows.
+/// What the backend rates the stability of updates from. Blocking. `None` off Windows.
 #[cfg(target_os = "windows")]
-pub fn read_stability_inputs(
-    history_since: DateTime<Utc>,
-    failures_since: DateTime<Utc>,
-) -> Option<(Reading<InstallHistory>, Failures)> {
-    Some((
-        windows::read_history(history_since),
-        windows::read_failures(failures_since),
-    ))
+pub fn read_stability() -> Option<StabilitySignals> {
+    Some(windows::read_stability())
 }
 
 #[cfg(not(target_os = "windows"))]
-pub fn read_stability_inputs(
-    _history_since: DateTime<Utc>,
-    _failures_since: DateTime<Utc>,
-) -> Option<(Reading<InstallHistory>, Failures)> {
+pub fn read_stability() -> Option<StabilitySignals> {
     None
 }
 
@@ -62,6 +51,13 @@ pub fn read_stability_inputs(
 #[cfg(target_os = "windows")]
 pub fn take_over_auto_update() -> std::io::Result<()> {
     windows::take_over()
+}
+
+/// Ends the pause a user set in Settings; `Ok(false)` when there is none. The caller checks first
+/// that the device is manageable.
+#[cfg(target_os = "windows")]
+pub fn lift_update_pause() -> std::io::Result<bool> {
+    windows::lift_pause()
 }
 
 /// Gives Windows its own automatic updates back; `Ok(false)` when the agent had not taken them.
@@ -92,6 +88,11 @@ pub fn take_over_auto_update() -> std::io::Result<()> {
         std::io::ErrorKind::Unsupported,
         "Windows Update exists on Windows only",
     ))
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn lift_update_pause() -> std::io::Result<bool> {
+    Ok(false)
 }
 
 #[cfg(not(target_os = "windows"))]

@@ -774,3 +774,25 @@ fn no_batch_starts_once_the_install_limit_passed() {
     );
     assert_eq!(run.world().installs.len(), 1);
 }
+
+#[test]
+fn a_users_pause_does_not_hide_the_updates_from_an_install() {
+    let mut paused = world(vec![offered(LCU)]);
+    paused.paused = true;
+    let run = Run::new(paused);
+
+    assert_eq!(run.outcomes(&[LCU]), vec![InstallOutcome::Installed]);
+}
+
+#[test]
+fn a_pause_on_a_device_someone_else_manages_stays() {
+    let mut paused = world(vec![offered(LCU)]);
+    paused.paused = true;
+    paused.gate.manageability = Manageability::NotManageable {
+        reasons: vec![NotManageableReason::Mdm],
+    };
+    let run = Run::new(paused);
+
+    assert!(run.install(&[LCU], false).is_err());
+    assert!(run.world().paused);
+}

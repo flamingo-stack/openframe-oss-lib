@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use tracing::warn;
-use windows::core::{Error, PCWSTR};
+use windows::core::{w, Error, PCWSTR};
 use windows::Win32::Foundation::{
     BOOL, ERROR_ACCESS_DENIED, ERROR_NOT_READY, ERROR_SHUTDOWN_IN_PROGRESS,
     ERROR_SHUTDOWN_IS_SCHEDULED, ERROR_SUCCESS, WIN32_ERROR,
@@ -22,6 +22,10 @@ const REASON: SHUTDOWN_REASON = SHUTDOWN_REASON(
         | SHTDN_REASON_MINOR_SECURITYFIX.0,
 );
 
+/// What a signed-in user reads while the grace runs.
+const MESSAGE: PCWSTR =
+    w!("Your IT team is restarting this computer to finish installing updates. Save your work.");
+
 /// Asks Windows to restart after `grace`. A shutdown already scheduled, by anyone, is left as it
 /// is: pending updates finish on the next boot either way.
 pub fn restart(grace: Duration) -> Result<RestartAnswer, RestartFailure> {
@@ -39,7 +43,7 @@ fn initiate(grace: u32) -> Result<RestartAnswer, RestartFailure> {
     let code = unsafe {
         InitiateShutdownW(
             PCWSTR::null(),
-            PCWSTR::null(),
+            MESSAGE,
             grace,
             SHUTDOWN_RESTART | SHUTDOWN_FORCE_SELF | SHUTDOWN_FORCE_OTHERS,
             REASON,
@@ -52,7 +56,7 @@ fn initiate(grace: u32) -> Result<RestartAnswer, RestartFailure> {
     unsafe {
         InitiateSystemShutdownExW(
             PCWSTR::null(),
-            PCWSTR::null(),
+            MESSAGE,
             grace,
             BOOL::from(true),
             BOOL::from(true),

@@ -215,20 +215,14 @@ fn a_device_that_cannot_install_is_refused_or_tried_again() {
             now,
         )
     };
-    let codes = |next| {
-        published(next)
-            .into_iter()
-            .map(|(_, outcome, code)| (outcome, code.unwrap()))
-            .collect::<Vec<_>>()
-    };
 
     assert_eq!(
-        codes(refused(
+        refused(
             &command(&[LCU]),
             UpdateError::NotManageable(Vec::new()),
             clock(1)
-        )),
-        [(OsUpdateInstallOutcome::Failed, "NOT_MANAGEABLE".into())]
+        ),
+        Next::Settle(OsUpdateInstallOutcome::Failed, "NOT_MANAGEABLE")
     );
     assert_eq!(
         refused(&command(&[LCU]), UpdateError::RestartPending, clock(1)),

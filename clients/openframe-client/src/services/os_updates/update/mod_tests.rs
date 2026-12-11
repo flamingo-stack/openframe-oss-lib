@@ -1,6 +1,6 @@
 use std::sync::mpsc::{channel, Sender};
 
-use super::fake::{offered, FakeMachine, FakeSession, World, LCU, NET};
+use super::fake::{offered, with, FakeMachine, FakeSession, World, LCU, NET, SSU};
 use super::*;
 use crate::platform::os_updates::windows::fixtures::unreadable;
 use crate::platform::os_updates::windows::{Manageability, RebootPending};
@@ -9,7 +9,6 @@ use crate::services::execution_service::ExecutionService;
 use crate::services::tool_ops::ToolOps;
 use crate::services::tool_run_manager::ClientUpdatePendingFlag;
 use crate::test_support::wait_until;
-use crate::utils::latch::Latch;
 
 struct Agent {
     updater: Arc<OsUpdater>,
@@ -250,19 +249,12 @@ async fn an_agent_restart_asked_while_the_session_opens_stops_the_install_before
 }
 
 #[tokio::test]
-async fn a_restart_windows_accepted_stops_later_installs_and_is_asked_for_once() {
+async fn a_restart_windows_accepted_stops_later_installs() {
     let agent = agent(with_offered_lcu());
 
     let answer = agent.updater.restart(Duration::from_secs(300)).await;
-    let again = agent.updater.restart(Duration::from_secs(60)).await;
 
     assert_eq!(answer, Ok(RestartAnswer::Started));
-    assert_eq!(again, Ok(RestartAnswer::AlreadyUnderway));
-    assert_eq!(
-        *agent.machine.restart.lock().unwrap(),
-        vec![Duration::from_secs(300)],
-        "a repeated order must not cancel and restart our own countdown"
-    );
     assert!(
         agent.windows_restart.is_pending(),
         "package updates and the self-update hold back too"
@@ -276,6 +268,19 @@ async fn a_restart_windows_accepted_stops_later_installs_and_is_asked_for_once()
         vec![(id(LCU), UpdateState::Offered)],
         "states still answer: the restart may be cancelled"
     );
+}
+
+#[tokio::test]
+async fn a_restart_someone_cancelled_is_asked_for_again() {
+    let agent = agent(with_offered_lcu());
+    agent.windows_restart.expect(Duration::from_secs(60));
+
+    assert_eq!(
+        agent.updater.restart(Duration::from_secs(300)).await,
+        Ok(RestartAnswer::Started),
+        "Windows has none scheduled"
+    );
+    assert!(agent.windows_restart.is_pending());
 }
 
 #[tokio::test]
@@ -300,11 +305,7 @@ async fn an_install_waits_while_a_restart_someone_else_in_the_agent_asked_for_is
         agent.updater.install(vec![id(LCU)], false, None).await,
         Err(UpdateError::Busy)
     ));
-    assert_eq!(
-        agent.updater.restart(Duration::ZERO).await,
-        Ok(RestartAnswer::AlreadyUnderway)
-    );
-    assert!(agent.machine.restart.lock().unwrap().is_empty());
+    assert_eq!(agent.installs_seen(), 0);
 }
 
 #[tokio::test]
@@ -435,6 +436,7 @@ async fn a_hung_install_holds_the_agent_until_its_hold_ends_and_blocks_new_steps
     let answer = agent.updater.install(vec![id(LCU)], false, None).await;
 
     assert!(matches!(answer, Err(UpdateError::StillRunning)));
+    assert!(agent.updater.hung());
     assert!(
         agent.installs.view().is_active(),
         "the agent restart, self-update and uninstall wait within the hold"
@@ -470,14 +472,39 @@ async fn the_agents_own_restart_far_ahead_is_not_taken_for_someone_elses() {
 
 #[tokio::test]
 async fn a_later_batch_does_not_lengthen_the_hold() {
-    let installs = WindowsInstalls::default();
-    let held_until = Some(std::time::Instant::now() + Duration::from_millis(50));
+    let agent = agent(FakeMachine {
+        session: FakeSession(Arc::new(std::sync::Mutex::new(World {
+            updates: vec![
+                with(offered(SSU), |f| f.update.requires_exclusive_install = true),
+                offered(LCU),
+            ],
+            ..World::default()
+        }))),
+        ..FakeMachine::default()
+    });
+    let (first_ends, first) = channel();
+    let (second_ends, second) = channel();
+    agent.machine.session.world().install_hold = Some(first);
+    let updater = agent.updater.clone();
+    let install =
+        tokio::spawn(async move { updater.install(vec![id(SSU), id(LCU)], false, None).await });
 
-    drop(installs.begin(held_until));
-    tokio::time::sleep(Duration::from_millis(60)).await;
-    let _second = installs.begin(held_until);
+    let installs = agent.installs.view();
+    wait_until(|| installs.is_active()).await;
+    let held_until = agent.installs.lock().until;
+    wait_until(|| agent.machine.session.world().install_hold.is_none()).await;
+    agent.machine.session.world().install_hold = Some(second);
+    first_ends.send(()).unwrap();
+    wait_until(|| {
+        let world = agent.machine.session.world();
+        world.installs.len() == 1 && world.install_hold.is_none()
+    })
+    .await;
 
-    assert!(!installs.view().is_active());
+    assert!(held_until.is_some());
+    assert_eq!(agent.installs.lock().until, held_until);
+    second_ends.send(()).unwrap();
+    install.await.unwrap().unwrap();
 }
 
 #[tokio::test]
@@ -554,7 +581,7 @@ async fn an_unattended_restart_happens_only_while_nobody_is_signed_in() {
 
         let answer = agent
             .updater
-            .restart_unattended(Duration::from_millis(30))
+            .restart_unattended(Duration::from_millis(30), || true)
             .await;
 
         assert_eq!(answer, expected, "{case}");
@@ -585,7 +612,10 @@ async fn a_server_or_a_device_of_unknown_kind_is_never_restarted_unattended() {
         });
 
         assert_eq!(
-            agent.updater.restart_unattended(Duration::ZERO).await,
+            agent
+                .updater
+                .restart_unattended(Duration::ZERO, || true)
+                .await,
             Err(RestartError::Server),
             "{case}"
         );
@@ -602,7 +632,7 @@ async fn a_sign_in_during_the_grace_keeps_the_session() {
 
     let answer = agent
         .updater
-        .restart_unattended(Duration::from_millis(30))
+        .restart_unattended(Duration::from_millis(30), || true)
         .await;
 
     assert_eq!(answer, Err(RestartError::UserSignedIn));
@@ -619,7 +649,10 @@ async fn an_unattended_restart_already_underway_is_not_asked_again_even_with_som
     agent.windows_restart.expect(Duration::from_secs(60));
 
     assert_eq!(
-        agent.updater.restart_unattended(Duration::ZERO).await,
+        agent
+            .updater
+            .restart_unattended(Duration::ZERO, || true)
+            .await,
         Ok(RestartAnswer::AlreadyUnderway)
     );
     assert!(agent.machine.restart.lock().unwrap().is_empty());
@@ -641,7 +674,10 @@ async fn windows_that_waits_for_no_restart_is_not_restarted() {
             Err(refused)
         );
         assert_eq!(
-            agent.updater.restart_unattended(Duration::ZERO).await,
+            agent
+                .updater
+                .restart_unattended(Duration::ZERO, || true)
+                .await,
             Err(refused)
         );
         assert!(agent.machine.restart.lock().unwrap().is_empty());
@@ -661,4 +697,38 @@ async fn a_device_someone_else_manages_is_not_restarted() {
         Err(RestartError::NotManageable)
     );
     assert!(agent.machine.restart.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_restart_refused_at_the_last_moment_is_not_asked_for() {
+    let agent = agent(waiting_for_a_restart());
+
+    assert_eq!(
+        agent
+            .updater
+            .restart_unattended(Duration::ZERO, || false)
+            .await,
+        Err(RestartError::Busy)
+    );
+    assert!(agent.machine.restart.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn any_step_past_its_limit_asks_for_an_agent_restart() {
+    let (machine, release) = held(with_offered_lcu());
+    let mut agent = agent(machine);
+    let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let count = asked.clone();
+    let updater = Arc::get_mut(&mut agent.updater).unwrap();
+    updater.limits.states = Duration::from_millis(20);
+    updater.on_hung = Arc::new(move || {
+        count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    });
+
+    let answer = agent.updater.states(vec![id(LCU)]).await;
+
+    assert!(matches!(answer, Err(UpdateError::StillRunning)));
+    assert!(agent.updater.hung());
+    assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1);
+    release.send(()).unwrap();
 }

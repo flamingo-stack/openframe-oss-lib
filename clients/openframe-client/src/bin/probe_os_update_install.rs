@@ -9,7 +9,6 @@ use openframe::platform::os_updates::{
 use openframe::services::agent_work::{AgentWork, RestartSignals, WindowsRestart};
 use openframe::services::execution_service::ExecutionService;
 use openframe::services::os_updates::defender::definitions_stale;
-use openframe::services::os_updates::stability::{stability, HISTORY_LOOKBACK, TRACKED};
 use openframe::services::os_updates::update::{OsUpdateActivity, OsUpdater};
 use openframe::services::tool_ops::ToolOps;
 use openframe::services::tool_run_manager::ClientUpdatePendingFlag;
@@ -21,7 +20,6 @@ VM ONLY: installs Windows updates and restarts Windows. Never run it on a develo
 Run it elevated or as SYSTEM.
 
   probe_os_update_install gate          read-only: the gate the install checks first
-  probe_os_update_install stability     read-only: what went wrong after each update (30 days)
   probe_os_update_install auto-update state|take-over|give-back
                                         take-over runs only when the gate says manageable
   probe_os_update_install defender [refresh]
@@ -68,15 +66,6 @@ async fn main() -> anyhow::Result<()> {
                 .open_session()
                 .map_err(|error| anyhow::anyhow!("{error:?}"))?;
             println!("{:#?}", session.gate());
-        }
-        "stability" => {
-            let now = chrono::Utc::now();
-            let (history, failures) =
-                os_updates::read_stability_inputs(now - HISTORY_LOOKBACK, now - TRACKED)
-                    .context("Windows only")?;
-            let history = history.map_err(|error| anyhow::anyhow!("{error:?}"))?;
-            let counts = stability(&history, &failures, now);
-            println!("{}", serde_json::to_string_pretty(&counts)?);
         }
         "auto-update" => {
             let action = rest.first().map(String::as_str).context(USAGE)?;
@@ -136,7 +125,7 @@ async fn main() -> anyhow::Result<()> {
                 .context("grace-seconds is a whole number")?;
             let grace = Duration::from_secs(grace);
             let answer = if unattended {
-                updater.restart_unattended(grace).await
+                updater.restart_unattended(grace, || true).await
             } else {
                 updater.restart(grace).await
             };

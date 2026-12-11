@@ -96,7 +96,7 @@ fn a_read_waits_for_the_one_running_and_then_reads() {
     });
     let started = Instant::now();
 
-    let read = on_reader_thread(&GUARD, "wua-test", || "read", |_| "refused");
+    let read = on_reader_thread(&GUARD, "wua-test", TIMEOUT, || "read", |_| "refused");
 
     assert_eq!(read, "read");
     assert!(started.elapsed() >= Duration::from_millis(300));

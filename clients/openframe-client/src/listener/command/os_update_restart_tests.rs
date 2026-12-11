@@ -1,5 +1,7 @@
 use super::*;
-use crate::platform::os_updates::windows::{Presence, RebootPending};
+use crate::platform::os_updates::windows::{
+    Manageability, NotManageableReason, Presence, RebootPending, RestartFailure,
+};
 use crate::services::os_updates::update::fake::{FakeMachine, FakeSession, World};
 use crate::services::os_updates::update::updater_over;
 use crate::utils::in_progress::InProgress;
@@ -9,16 +11,20 @@ const FAST: BusyWait = BusyWait {
     poll: Duration::from_millis(20),
 };
 
-/// A server someone works on.
 fn machine(reboot_pending: RebootPending) -> Arc<FakeMachine> {
+    Arc::new(server(reboot_pending))
+}
+
+/// A server someone works on.
+fn server(reboot_pending: RebootPending) -> FakeMachine {
     let mut world = World::default();
     world.gate.reboot_pending = reboot_pending;
-    Arc::new(FakeMachine {
+    FakeMachine {
         session: FakeSession(Arc::new(std::sync::Mutex::new(world))),
         presence: std::sync::Mutex::new(vec![Ok(Presence::Active)]),
         server: Some(Ok(Some(true))),
         ..FakeMachine::default()
-    })
+    }
 }
 
 fn handler(machine: &Arc<FakeMachine>, upgrades: &InProgress) -> OsUpdateRestartHandler {
@@ -86,28 +92,86 @@ async fn a_restart_waits_for_work_it_would_cut_off_and_then_gives_up() {
     assert_eq!(restarts(&busy).len(), 1);
 }
 
-#[tokio::test]
-async fn a_prompt_this_agent_cannot_show_restarts_nothing() {
-    let machine = machine(RebootPending::Yes);
-    let delivery = DeliveryRef {
+fn delivery() -> DeliveryRef {
+    DeliveryRef {
         delivery_type: "OS_UPDATE_RESTART".into(),
         target_id: "r-1".into(),
         dispatch_id: "d-1".into(),
         sequence: None,
-    };
-    for mode in [OsUpdateRestartMode::Ask, OsUpdateRestartMode::Unknown] {
+    }
+}
+
+#[tokio::test]
+async fn only_the_forced_mode_restarts_the_device() {
+    for mode in [
+        OsUpdateRestartMode::Force,
+        OsUpdateRestartMode::Ask,
+        OsUpdateRestartMode::Unknown,
+    ] {
+        let machine = machine(RebootPending::Yes);
+        let forced = mode == OsUpdateRestartMode::Force && cfg!(target_os = "windows");
         let command = OsUpdateRestartMessage {
             mode,
             ..command(None)
         };
 
         let outcome = handler(&machine, &InProgress::default())
-            .run("m", &delivery, command, ())
+            .run("m", &delivery(), command, ())
             .await;
 
-        assert!(matches!(outcome, Outcome::NotSupported(_)));
+        assert_eq!(outcome == Outcome::Done, forced);
+        assert_eq!(restarts(&machine).len(), usize::from(forced));
     }
-    assert!(restarts(&machine).is_empty());
+}
+
+#[tokio::test]
+async fn a_restart_that_is_refused_fails_its_delivery() {
+    let managed_by_someone_else = server(RebootPending::Yes);
+    managed_by_someone_else.session.world().gate.manageability = Manageability::NotManageable {
+        reasons: vec![NotManageableReason::Mdm],
+    };
+    let shut_down_by_someone_else = FakeMachine {
+        restart_answer: Some(Ok(RestartAnswer::ShutdownScheduled)),
+        ..server(RebootPending::Yes)
+    };
+    let denied = FakeMachine {
+        restart_answer: Some(Err(RestartFailure::Denied)),
+        ..server(RebootPending::Yes)
+    };
+    for machine in [
+        managed_by_someone_else,
+        shut_down_by_someone_else,
+        denied,
+        server(RebootPending::Unknown),
+    ] {
+        let outcome = handler(&Arc::new(machine), &InProgress::default())
+            .restart(&command(None))
+            .await;
+
+        assert!(matches!(outcome, Outcome::Failed(_)));
+    }
+}
+
+#[tokio::test]
+async fn a_wait_that_ran_out_does_not_end_in_a_restart() {
+    let busy = machine(RebootPending::Yes);
+    let upgrades = InProgress::default();
+    let upgrade = upgrades.begin();
+    let mut restart = handler(&busy, &upgrades);
+    restart.busy = BusyWait {
+        limit: Duration::from_millis(50),
+        poll: Duration::from_millis(300),
+    };
+    let ends = tokio::spawn(async move {
+        sleep(Duration::from_millis(100)).await;
+        drop(upgrade);
+    });
+
+    let outcome = restart.restart(&command(None)).await;
+
+    ends.await.unwrap();
+    assert!(matches!(outcome, Outcome::Failed(_)));
+    assert!(restarts(&busy).is_empty());
 }
 
 #[test]

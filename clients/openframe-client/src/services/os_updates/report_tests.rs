@@ -1,6 +1,6 @@
 use super::*;
 use crate::platform::os_updates::windows::fixtures::{
-    at, category, installed, manageable, unreadable, update,
+    at, category, installed, manageable, stable, unreadable, update,
 };
 use crate::platform::os_updates::windows::{
     DefenderFacts, HistoryOperation, HistoryResult, NotManageableReason,
@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 const DRIVERS: &str = "ebfc1fc5-71a4-4f7b-9aca-3b9a503104a0";
 
 fn state_of(inventory: &WindowsInventory) -> UpdateState {
-    report(inventory, &Manageability::Manageable)
+    report(inventory, &Manageability::Manageable, None)
         .state
         .expect("a manageable device reports its state")
 }
@@ -59,11 +59,12 @@ fn a_manageable_device_reports_the_whole_wire_shape() {
         realtime_monitoring_disabled: None,
     }));
     inventory.history.as_mut().unwrap().entries = vec![installed()];
-    inventory.failures.blue_screens = Ok(vec![at("2026-11-21T08:30:15.987Z")]);
-    inventory.failures.app_crashes = Ok(vec![(at("2026-11-22T10:00:00Z"), Some("app.exe".into()))]);
-    inventory.failures.application_since = Ok(Some(at("2026-11-01T00:00:00Z")));
+    let mut stability = stable();
+    stability.failures.blue_screens = Ok(vec![at("2026-11-21T08:30:15.987Z")]);
+    stability.failures.app_crashes = Ok(vec![(at("2026-11-22T10:00:00Z"), Some("app.exe".into()))]);
+    stability.failures.application_since = Ok(Some(at("2026-11-01T00:00:00Z")));
 
-    let message = report(&inventory, &Manageability::Manageable);
+    let message = report(&inventory, &Manageability::Manageable, Some(&stability));
 
     assert_eq!(
         serde_json::to_value(&message).unwrap(),
@@ -170,7 +171,7 @@ fn a_device_that_is_not_manageable_reports_its_os_and_its_reasons_only() {
     };
 
     assert_eq!(
-        serde_json::to_value(report(&inventory, &gate)).unwrap(),
+        serde_json::to_value(report(&inventory, &gate, None)).unwrap(),
         json!({
             "reportedAt": "2026-11-24T12:00:00Z",
             "platform": "WINDOWS",
@@ -194,7 +195,7 @@ fn a_device_whose_system_is_unreadable_still_reports_why() {
     inventory.system = unreadable();
     let gate = windows::manageability(&inventory);
 
-    let message = serde_json::to_value(report(&inventory, &gate)).unwrap();
+    let message = serde_json::to_value(report(&inventory, &gate, None)).unwrap();
 
     assert_eq!(message["platform"], "WINDOWS");
     assert_eq!(message["manageability"]["reasons"], json!(["UNREADABLE"]));
@@ -262,7 +263,7 @@ fn the_version_is_the_family_and_the_release() {
         system.display_version = display_version.map(str::to_string);
         system.release_id = release_id.map(str::to_string);
 
-        let message = report(&inventory, &Manageability::Manageable);
+        let message = report(&inventory, &Manageability::Manageable, None);
 
         assert_eq!(
             message.os_version.as_deref(),
@@ -285,7 +286,7 @@ fn servers_domain_controllers_and_multi_session_are_servers() {
         inventory.system.as_mut().unwrap().product_type = product_type.into();
         let gate = windows::manageability(&inventory);
         assert_eq!(
-            report(&inventory, &gate).os_product_type,
+            report(&inventory, &gate, None).os_product_type,
             expected,
             "{product_type:?}"
         );
@@ -297,7 +298,7 @@ fn the_build_without_a_revision_is_itself() {
     let mut inventory = manageable();
     inventory.system.as_mut().unwrap().ubr = None;
 
-    let message = report(&inventory, &Manageability::Manageable);
+    let message = report(&inventory, &Manageability::Manageable, None);
 
     assert_eq!(message.os_build.as_deref(), Some("26100"));
 }
@@ -631,44 +632,51 @@ fn server_roles_are_labels() {
     assert!(windows.cluster_node);
 }
 
+fn rated(change: impl FnOnce(&mut StabilitySignals)) -> Stability {
+    let mut signals = stable();
+    change(&mut signals);
+    stability(&signals)
+}
+
 #[test]
 fn what_could_not_be_read_of_the_failures_is_not_called_none() {
-    let mut inventory = manageable();
-    inventory.failures.blue_screens = unreadable();
-    inventory.failures.application_since = unreadable();
-    inventory.reliability_index = unreadable();
+    let rated = rated(|signals| {
+        signals.failures.blue_screens = unreadable();
+        signals.failures.app_crashes = unreadable();
+        signals.failures.application_since = unreadable();
+        signals.reliability_index = unreadable();
+    });
 
-    let stability = serde_json::to_value(state_of(&inventory).stability).unwrap();
-
-    assert_eq!(stability["blueScreens"], Value::Null);
-    assert_eq!(stability["unexpectedShutdowns"], json!([]));
-    assert_eq!(stability["appCrashesSince"], Value::Null);
-    assert_eq!(stability["windowsIndex"], Value::Null);
+    let rated = serde_json::to_value(rated).unwrap();
+    assert_eq!(rated["blueScreens"], Value::Null);
+    assert_eq!(rated["unexpectedShutdowns"], json!([]));
+    assert_eq!(rated["appCrashes"], Value::Null);
+    assert_eq!(rated["appCrashesSince"], Value::Null);
+    assert_eq!(rated["windowsIndex"], Value::Null);
 }
 
 #[test]
 fn an_empty_log_covers_nothing_before_the_read() {
-    let mut inventory = manageable();
-    inventory.failures.system_since = Ok(None);
+    let rated = rated(|signals| signals.failures.system_since = Ok(None));
 
-    let stability = state_of(&inventory).stability;
-
-    assert_eq!(stability.since, Some(inventory.read_at));
+    assert_eq!(rated.since, Some(stable().read_at));
 }
 
 #[test]
-fn a_crash_loop_is_cut_to_its_newest_and_says_from_when_it_is_whole() {
-    let mut inventory = manageable();
+fn a_list_cut_to_its_newest_says_from_when_it_is_whole() {
     let first = at("2026-11-20T00:00:00Z");
-    inventory.failures.app_crashes = Ok((0..600)
-        .map(|minute| (first + TimeDelta::minutes(minute), None))
-        .collect());
+    let minutes = || (0..600).map(move |minute| first + TimeDelta::minutes(minute));
+    let whole = Some(stable().read_at - HISTORY_WINDOW);
+    let cut = Some(first + TimeDelta::minutes(100));
 
-    let stability = state_of(&inventory).stability;
+    let crashes = rated(|signals| {
+        signals.failures.app_crashes = Ok(minutes().map(|at| (at, None)).collect());
+    });
+    let screens = rated(|signals| signals.failures.blue_screens = Ok(minutes().collect()));
 
-    let crashes = stability.app_crashes.unwrap();
-    assert_eq!(crashes.len(), 500);
-    assert_eq!(crashes[0], first + TimeDelta::minutes(100));
-    assert_eq!(stability.app_crashes_since, Some(crashes[0]));
-    assert_eq!(stability.since, Some(inventory.read_at - HISTORY_WINDOW));
+    let kept = crashes.app_crashes.unwrap();
+    assert_eq!((kept.len(), kept.first().copied()), (500, cut));
+    assert_eq!((crashes.app_crashes_since, crashes.since), (cut, whole));
+    assert_eq!(screens.blue_screens.unwrap().len(), 500);
+    assert_eq!((screens.app_crashes_since, screens.since), (whole, cut));
 }

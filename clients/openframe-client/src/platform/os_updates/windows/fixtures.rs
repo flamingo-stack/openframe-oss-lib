@@ -34,13 +34,17 @@ pub(crate) fn values(entries: &[(&str, u64)]) -> Reading<Option<RegValues>> {
 }
 
 /// No failure in logs that reach back a year.
-pub(crate) fn no_failures() -> Failures {
-    Failures {
-        blue_screens: Ok(Vec::new()),
-        unexpected_shutdowns: Ok(Vec::new()),
-        app_crashes: Ok(Vec::new()),
-        system_since: Ok(Some(at("2025-11-24T12:00:00Z"))),
-        application_since: Ok(Some(at("2025-11-24T12:00:00Z"))),
+pub(crate) fn stable() -> StabilitySignals {
+    StabilitySignals {
+        read_at: at("2026-11-24T12:00:00Z"),
+        failures: Failures {
+            blue_screens: Ok(Vec::new()),
+            unexpected_shutdowns: Ok(Vec::new()),
+            app_crashes: Ok(Vec::new()),
+            system_since: Ok(Some(at("2025-11-24T12:00:00Z"))),
+            application_since: Ok(Some(at("2025-11-24T12:00:00Z"))),
+        },
+        reliability_index: Ok(Some(9.5)),
     }
 }
 
@@ -109,8 +113,6 @@ pub(crate) fn manageable() -> WindowsInventory {
         defender: Ok(None),
         bitlocker: Ok(None),
         write_filter: Ok(None),
-        failures: no_failures(),
-        reliability_index: Ok(Some(9.5)),
     }
 }
 

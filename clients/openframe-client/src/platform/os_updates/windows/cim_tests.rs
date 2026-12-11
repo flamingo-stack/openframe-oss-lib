@@ -101,12 +101,24 @@ fn a_missing_class_is_an_error_and_not_an_absence() {
 }
 
 #[test]
-fn a_fractional_index_is_read_whatever_the_decimal_separator() {
-    let index: Option<f64> = run(
-        "test",
-        "[cultureinfo]::CurrentCulture = 'de-DE'; ConvertTo-Json -Compress -InputObject ([double]4.5)",
-        BOUND,
-    )
-    .unwrap();
-    assert_eq!(index, Some(4.5));
+fn the_newest_index_is_read_whatever_the_decimal_separator() {
+    let metrics = |rows: &str| {
+        format!(
+            "[cultureinfo]::CurrentCulture = 'de-DE'; \
+             function Get-CimInstance {{ {rows} }}; {RELIABILITY_SCRIPT}"
+        )
+    };
+    let row = |day: u32, index: &str| {
+        format!(
+            "[pscustomobject]@{{ TimeGenerated = [datetime]'2026-12-{day:02}'; \
+             SystemStabilityIndex = {index} }}; "
+        )
+    };
+    let rows = row(8, "2.5") + &row(10, "4.5") + &row(9, "3.5");
+
+    let newest: Option<f64> = run("test", &metrics(&rows), BOUND).unwrap();
+    let none: Option<f64> = run("test", &metrics(""), BOUND).unwrap();
+
+    assert_eq!(newest, Some(4.5));
+    assert_eq!(none, None);
 }

@@ -1,7 +1,8 @@
 use super::auto_update::AU_POLICY;
 use super::machine;
 use super::model::{
-    ManagementSignals, RebootPending, RebootSignals, WindowsInventory, HISTORY_WINDOW,
+    ManagementSignals, RebootPending, RebootSignals, StabilitySignals, WindowsInventory,
+    HISTORY_WINDOW,
 };
 use super::{cim, event_log, wua};
 
@@ -25,6 +26,15 @@ const CBS_REBOOT_PENDING: &str =
     r"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending";
 const CBS_REBOOT_IN_PROGRESS: &str =
     r"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootInProgress";
+
+pub fn read_stability() -> StabilitySignals {
+    let read_at = chrono::Utc::now();
+    StabilitySignals {
+        read_at,
+        failures: event_log::read_failures(read_at - HISTORY_WINDOW),
+        reliability_index: cim::reliability_index(),
+    }
+}
 
 pub fn read_inventory() -> WindowsInventory {
     let started = std::time::Instant::now();
@@ -68,8 +78,6 @@ pub fn read_inventory() -> WindowsInventory {
         defender: machine::defender(),
         bitlocker: cim::bitlocker(),
         write_filter,
-        failures: event_log::read_failures(chrono::Utc::now() - HISTORY_WINDOW),
-        reliability_index: cim::reliability_index(),
         read_at: chrono::Utc::now(),
         read_duration_ms: started.elapsed().as_millis() as u64,
     }

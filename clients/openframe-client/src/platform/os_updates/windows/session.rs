@@ -75,6 +75,8 @@ pub struct Gate {
 /// One Windows Update session, used on the thread that opened it.
 pub trait UpdateSession {
     fn gate(&mut self) -> Gate;
+    /// Ends the pause a user set in Settings: it hides every update. `false` when there is none.
+    fn lift_pause(&mut self) -> std::io::Result<bool>;
     /// Remembers what it found, so the calls below act on exactly those updates.
     fn find(&mut self, ids: &[UpdateId], source: Source) -> Reading<Vec<Found>>;
     fn accept_eula(&mut self, id: &UpdateId) -> Reading<()>;
@@ -144,7 +146,7 @@ impl Machine for System {
         crate::platform::user_session::presence().map_err(|error| super::model::ReadError {
             step: "WTSQuerySessionInformationW",
             hresult: Some(error.code().0),
-            message: error.message().to_string(),
+            message: std::io::Error::from_raw_os_error(error.code().0).to_string(),
         })
     }
 

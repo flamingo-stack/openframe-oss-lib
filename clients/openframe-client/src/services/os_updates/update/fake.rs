@@ -60,6 +60,8 @@ pub(crate) struct World {
     pub(crate) gate: Gate,
     pub(crate) updates: Vec<Found>,
     pub(crate) online_fails: bool,
+    /// A user paused updates: none is found.
+    pub(crate) paused: bool,
     /// Revisions an online search no longer returns.
     pub(crate) online_missing: Vec<UpdateId>,
     /// What the last search returned; the other calls act only on those, as the real session.
@@ -92,6 +94,7 @@ impl Default for World {
             },
             updates: Vec::new(),
             online_fails: false,
+            paused: false,
             online_missing: Vec::new(),
             last_found: Vec::new(),
             download_fails: Vec::new(),
@@ -142,6 +145,10 @@ impl UpdateSession for FakeSession {
         world.gate.clone()
     }
 
+    fn lift_pause(&mut self) -> std::io::Result<bool> {
+        Ok(std::mem::take(&mut self.world().paused))
+    }
+
     fn find(&mut self, ids: &[UpdateId], source: Source) -> Reading<Vec<Found>> {
         let mut world = self.world();
         world.searches.push((ids.to_vec(), source));
@@ -156,7 +163,7 @@ impl UpdateSession for FakeSession {
         let found: Vec<Found> = world
             .updates
             .iter()
-            .filter(|found| ids.contains(&found.id))
+            .filter(|found| !world.paused && ids.contains(&found.id))
             .filter(|found| source == Source::Cache || !world.online_missing.contains(&found.id))
             .cloned()
             .collect();

@@ -32,3 +32,31 @@ fn an_update_status_keeps_the_key_older_agents_wrote() {
         "package-update-status:00000000000000000042:e-1"
     );
 }
+
+#[tokio::test]
+async fn an_event_that_is_neither_kept_nor_sent_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let directories = crate::test_support::directories(&dir);
+    let config = crate::test_support::registered_agent(&directories).await;
+    let manager =
+        crate::test_support::connection_manager("nats://127.0.0.1:9".into(), &directories, &config);
+    let outbox = |store| {
+        StatusOutbox::new(
+            NatsMessagePublisher::new(manager.clone()),
+            Arc::new(store),
+            Arc::new(Notify::new()),
+        )
+    };
+
+    let kept = outbox(ResultStore::open_or_degrade(dir.path().join("kept.redb")))
+        .publish("k", "s".into(), "e-1", Vec::new())
+        .await;
+    let refused = outbox(ResultStore::open_or_degrade(
+        dir.path().join("missing").join("x.redb"),
+    ))
+    .publish("k", "s".into(), "e-1", Vec::new())
+    .await;
+
+    assert!(kept);
+    assert!(!refused);
+}
