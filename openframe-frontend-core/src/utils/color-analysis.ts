@@ -17,11 +17,16 @@ export const DESIGN_PALETTE: ColorPalette[] = [
  * Convert hex color to RGB
  */
 export function hexToRgb(hex: string): [number, number, number] {
+  return parseHexColor(hex) ?? [0, 0, 0];
+}
+
+/** A hex colour's channels (`#fff` or `#ffffff`, the `#` optional), or null when it is not one. */
+export function parseHexColor(hex: string): [number, number, number] | null {
   // Expand shorthand (#fc0 -> #ffcc00) so legacy/hand-entered values classify
   // by their real color instead of falling through to black.
   const normalized = hex.replace(/^#?([a-f\d])([a-f\d])([a-f\d])$/i, (_, r, g, b) => `${r}${r}${g}${g}${b}${b}`);
   const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(normalized);
-  return result ? [parseInt(result[1], 16), parseInt(result[2], 16), parseInt(result[3], 16)] : [0, 0, 0];
+  return result ? [parseInt(result[1], 16), parseInt(result[2], 16), parseInt(result[3], 16)] : null;
 }
 
 /** WCAG 2's relative luminance of an sRGB colour (0..255 channels): THE one, for every contrast check. */

@@ -5,6 +5,7 @@
  */
 
 import type { SecurityStorySummary } from '../../../types/security-story';
+import { countOf } from '../../../utils/count-of';
 import { formatDateShort } from '../../../utils/date-formatters';
 
 /** A story's secondary line (a date, a source, a hint): ONE class for the card, the page and its sections. */
@@ -24,7 +25,7 @@ export function storyDate(value: string | null | undefined): string | null {
 export function securityStorySourcesLine(story: Pick<SecurityStorySummary, 'postCount' | 'linkCount'>): string | null {
   const sources = story.postCount + story.linkCount;
   if (sources === 0) return null;
-  return `${sources} ${sources === 1 ? 'source' : 'sources'}`;
+  return countOf(sources, 'source', 'sources');
 }
 
 /**

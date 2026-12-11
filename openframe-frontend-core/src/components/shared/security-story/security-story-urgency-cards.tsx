@@ -2,6 +2,7 @@
 
 import { SECURITY_STORY_URGENCIES, type SecurityStoryUrgency } from '../../../types/security-story';
 import { cn } from '../../../utils/cn';
+import { countOf } from '../../../utils/count-of';
 import { SECURITY_STORY_URGENCY_MEANINGS } from '../../../utils/security-story-copy';
 import { CONTENT_CARD_FRAME_CLASS } from '../../chat/entity-cards/content-card-frame';
 import { Button } from '../../ui/button';
@@ -37,9 +38,7 @@ export function SecurityStoryUrgencyCards({
             <span className="flex w-full items-center justify-between gap-[var(--spacing-system-sf)]">
               <SecurityStoryUrgencyTag urgency={urgency} staticText />
               {count !== undefined && (
-                <span className="text-ods-text-secondary text-h6">
-                  {count} {count === 1 ? 'story' : 'stories'}
-                </span>
+                <span className="text-ods-text-secondary text-h6">{countOf(count, 'story', 'stories')}</span>
               )}
             </span>
             <span className="text-left text-ods-text-primary text-h3">{SECURITY_STORY_URGENCY_MEANINGS[urgency]}</span>

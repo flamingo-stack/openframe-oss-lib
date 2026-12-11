@@ -126,6 +126,7 @@ export * from './generic-domain-utils';
 
 // Color analysis (canvas-based image color extraction)
 export * from './color-analysis';
+export * from './count-of';
 
 // Announcement dismissal store (cookie SSOT; server-safe name/match helpers)
 export * from './announcement-storage';

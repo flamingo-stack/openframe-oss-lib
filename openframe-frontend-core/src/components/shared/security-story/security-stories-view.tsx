@@ -21,6 +21,7 @@ import {
   SECURITY_STORY_URGENCY_PARAM,
   SECURITY_STORY_URGENCY_URL_VALUES,
   securityStoryUrgencyFromUrl,
+  SECURITY_STORY_BASE_PATH,
 } from '../../../utils/security-story-url';
 import { ListEmptyState } from '../../list-empty-state';
 import { LoadingRegion } from '../../loading/loading-region';
@@ -54,7 +55,7 @@ export function SecurityStoriesView({
   endpoint = DEFAULT_ENDPOINT,
   initialData,
   itemsPerPage = SECURITY_STORIES_PAGE_SIZE,
-  basePath = '/stories',
+  basePath = SECURITY_STORY_BASE_PATH,
   className,
 }: SecurityStoriesViewProps = {}) {
   const searchParams = useSearchParams();
