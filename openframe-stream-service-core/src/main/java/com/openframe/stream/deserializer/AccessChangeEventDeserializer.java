@@ -44,10 +44,11 @@ public class AccessChangeEventDeserializer implements KafkaMessageDeserializer {
     private static final String FIELD_CHANGED_FIELDS = "fields";
     private static final String FIELD_REASON = "reason";
     private static final String FIELD_OTHER_PROFILE_NAME = "otherProfileName";
+    private static final String FIELD_FOLDED_NAME = "foldedName";
     private static final List<String> DETAIL_FIELDS = List.of(FIELD_ACTOR_TYPE, "actorUserId", "targetPersonId",
             FIELD_SYSTEM, FIELD_EVIDENCE, FIELD_REASON, "connectionId", "externalKey", "signInName",
             FIELD_CHANGED_FIELDS, "customersAdded", "customersRemoved", "otherProfileId", FIELD_OTHER_PROFILE_NAME,
-            "reasons");
+            "reasons", "foldedProfileId", FIELD_FOLDED_NAME);
 
     private static final String PROFILE_CREATED = "PROFILE_CREATED";
     private static final String ACCOUNT_LINKED = "DIRECTORY_ACCOUNT_LINKED";
@@ -58,6 +59,7 @@ public class AccessChangeEventDeserializer implements KafkaMessageDeserializer {
     private static final String ACCOUNT_MARKED_AS_PERSON = "ACCOUNT_MARKED_AS_PERSON";
     private static final String PROFILE_MARKED_NOT_A_PERSON = "PROFILE_MARKED_NOT_A_PERSON";
     private static final String POSSIBLE_DUPLICATE_DISMISSED = "POSSIBLE_DUPLICATE_DISMISSED";
+    private static final String PROFILES_JOINED = "PROFILES_JOINED";
     private static final String VERIFIED_EMAIL = "VERIFIED_EMAIL";
     private static final String TECHNICIAN_DECISION = "TECHNICIAN_DECISION";
     private static final String UNLINKED_BY_HAND = "HAND";
@@ -71,7 +73,8 @@ public class AccessChangeEventDeserializer implements KafkaMessageDeserializer {
             CONTACT_REMOVED, UnifiedEventType.IDENTITY_CONTACT_REMOVED,
             ACCOUNT_MARKED_AS_PERSON, UnifiedEventType.IDENTITY_ACCOUNT_MARKED_AS_PERSON,
             PROFILE_MARKED_NOT_A_PERSON, UnifiedEventType.IDENTITY_PROFILE_MARKED_NOT_A_PERSON,
-            POSSIBLE_DUPLICATE_DISMISSED, UnifiedEventType.IDENTITY_POSSIBLE_DUPLICATE_DISMISSED);
+            POSSIBLE_DUPLICATE_DISMISSED, UnifiedEventType.IDENTITY_POSSIBLE_DUPLICATE_DISMISSED,
+            PROFILES_JOINED, UnifiedEventType.IDENTITY_PROFILES_JOINED);
     private static final Map<String, String> SYSTEM_NAMES = Map.of(
             "MICROSOFT_365", "Microsoft 365",
             "GOOGLE_WORKSPACE", "Google Workspace");
@@ -84,6 +87,7 @@ public class AccessChangeEventDeserializer implements KafkaMessageDeserializer {
     private static final String MARKED_AS_PERSON_MESSAGE = "Marked %s account as a person: %s";
     private static final String MARKED_NOT_A_PERSON_MESSAGE = "Marked %s as not a person";
     private static final String DUPLICATE_DISMISSED_MESSAGE = "Marked %s and %s as not the same person";
+    private static final String PROFILES_JOINED_MESSAGE = "Joined %s into %s";
     private static final String CONTACT_ADDED_MESSAGE = "Added contact %s";
     private static final String CONTACT_MOVED_MESSAGE = "Added contact %s (moved from the customer record)";
     private static final String PROFILE_UPDATED_MESSAGE = "Updated profile of %s";
@@ -202,6 +206,7 @@ public class AccessChangeEventDeserializer implements KafkaMessageDeserializer {
             case IDENTITY_ACCOUNT_MARKED_AS_PERSON -> MARKED_AS_PERSON_MESSAGE.formatted(system, person);
             case IDENTITY_PROFILE_MARKED_NOT_A_PERSON -> MARKED_NOT_A_PERSON_MESSAGE.formatted(person);
             case IDENTITY_POSSIBLE_DUPLICATE_DISMISSED -> duplicateDismissedMessage(after, person);
+            case IDENTITY_PROFILES_JOINED -> profilesJoinedMessage(after, person);
             default -> UNKNOWN_ACTION_MESSAGE.formatted(action, person);
         };
     }
@@ -241,6 +246,11 @@ public class AccessChangeEventDeserializer implements KafkaMessageDeserializer {
     private static String unlinkedMessage(JsonNode after) {
         String reason = text(after, FIELD_REASON);
         return UNLINKED_BY_HAND.equals(reason) ? UNLINKED_BY_HAND_MESSAGE : UNLINKED_MESSAGE;
+    }
+
+    private static String profilesJoinedMessage(JsonNode after, String person) {
+        String foldedPerson = text(after, FIELD_FOLDED_NAME);
+        return PROFILES_JOINED_MESSAGE.formatted(foldedPerson, person);
     }
 
     private static String duplicateDismissedMessage(JsonNode after, String person) {
