@@ -36,6 +36,8 @@ import Image from '../../../embed-shims/next-image';
 import Link from '../../../embed-shims/next-link';
 import { IMAGE_FIXED_PX } from '../../../styles/image-sizes';
 import type { DesignDoc } from '../../../types/design-doc';
+import type { DisruptionLevel } from '../../../types/fix-disruption';
+import type { SecurityStoryUrgency } from '../../../types/security-story';
 import {
   TRUST_CENTER_DOCUMENT_TYPE,
   TRUST_CENTER_TAGLINE,
@@ -49,9 +51,11 @@ import {
 import { blockedMediaUrl, isAppMediaUrl } from '../../../utils/app-origins';
 import { formatDateShort } from '../../../utils/date-formatters';
 import { designDocStatusDisplay, formatCompletionLabel } from '../../../utils/design-doc-readiness';
+import { DISRUPTION_LABEL, DISRUPTION_LEVEL_LABELS } from '../../../utils/fix-disruption-copy';
 import { formatDateUTC as formatDate } from '../../../utils/format';
 import { programMetaFormatters, programMetaLine } from '../../../utils/program-instant';
 import { PROGRAM_META_RENDERERS } from '../../../utils/program-meta-renderers';
+import { SECURITY_STORY_URGENCY_LABELS } from '../../../utils/security-story-copy';
 import { defaultTableIdForDocumentType, getSourceLabel, SOURCE_ICON_NAMES } from '../../../utils/source-icons';
 import { AgentMark } from '../../agent-mark';
 import { EntityIcon } from '../../icon-display';
@@ -74,6 +78,7 @@ import { EyeIcon } from '../../icons-v2-generated/interface/eye-icon';
 import { CompassIcon } from '../../icons-v2-generated/map-and-travel/compass-icon';
 import { MapIcon } from '../../icons-v2-generated/map-and-travel/map-icon';
 import { ShieldCheckIcon } from '../../icons-v2-generated/security/shield-check-icon';
+import { ShieldExclamationIcon } from '../../icons-v2-generated/security/shield-exclamation-icon';
 import { Megaphone01Icon } from '../../icons-v2-generated/shopping/megaphone-01-icon';
 import { TagIcon } from '../../icons-v2-generated/shopping/tag-icon';
 import { CheckSquareIcon } from '../../icons-v2-generated/signs-and-symbols/check-square-icon';
@@ -89,6 +94,7 @@ import { FloatingTooltip } from '../../ui/floating-tooltip';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { ExternalMediaNotice } from '../../ui/markdown/external-media-notice';
 import { tagVariantForBadgeColor } from '../../ui/tag';
+import { Span } from '../../ui/typography';
 import { VendorIcon } from '../../vendor-icon';
 import { useChatPanel } from '../chat-panel-context';
 import type { ChatRef } from '../chat-ref.types';
@@ -767,12 +773,15 @@ function GenericFinancialChatCard({
 function ChatInlineVideoPill({ chatRef }: { chatRef: ChatRef }) {
   const title = chatRef.title || 'Video';
   return (
-    <span className="inline-flex items-center gap-1 rounded border border-ods-border bg-ods-card px-1.5 py-0.5 align-middle text-xs text-ods-text-primary">
-      <span aria-hidden="true" className="text-ods-text-secondary">
+    <Span
+      size="inherit"
+      className="inline-flex items-center gap-1 rounded border border-ods-border bg-ods-card px-1.5 py-0.5 align-middle text-xs"
+    >
+      <Span aria-hidden="true" size="inherit" tone="secondary">
         ▶
-      </span>
+      </Span>
       <span className="max-w-[220px] truncate">{title}</span>
-    </span>
+    </Span>
   );
 }
 
@@ -810,13 +819,15 @@ function ChatCardWithDiscuss({
           {footerAction}
         </span>
         {idDisplay ? (
-          <span
-            className="inline-flex shrink-0 items-center gap-1 text-ods-text-secondary opacity-60 transition-opacity text-code hover:text-ods-text-primary hover:opacity-100"
+          <Span
+            size="code"
+            tone="secondary"
+            className="inline-flex shrink-0 items-center gap-1 opacity-60 transition-opacity hover:text-ods-text-primary hover:opacity-100"
             title={`${sourceLabel} · ${chatRef.id}`}
           >
             <SourceIcon className="h-3 w-3 shrink-0" />
             <span className="max-w-[180px] truncate">{idDisplay}</span>
-          </span>
+          </Span>
         ) : null}
       </span>
     </span>
@@ -1165,6 +1176,42 @@ function OnboardingGuideChatCard({
       isNewTab={isNewTab}
       actions={actions}
       menuAriaLabel="Guide actions"
+    />
+  );
+}
+
+/** OpenSec security story → shield glyph, its urgency as the pill (red only for "Act today"), what fixing it may
+ *  disrupt and "For you" under the title. The row is the list API's `SecurityStorySummary`. */
+function SecurityStoryChatCard({
+  item,
+  chatRef,
+  isNewTab,
+  actions,
+}: {
+  item: ChatCardItem | undefined;
+  chatRef: ChatRef;
+  isNewTab: boolean;
+  actions: RecordMenuActions;
+}) {
+  const urgency = item?.urgency as SecurityStoryUrgency | undefined;
+  const label = urgency ? SECURITY_STORY_URGENCY_LABELS[urgency] : undefined;
+  const displayRef = fetchedItemDisplayRef(item, chatRef);
+  const level = item?.disruptionLevel as DisruptionLevel | null | undefined;
+  const forYou = (item?.forYou as string | null | undefined) ?? (item?.subtitle as string | null | undefined) ?? null;
+  // What fixing it may disrupt leads, in the words the story page says it ("Disruption: Medium").
+  const description = [level ? `${DISRUPTION_LABEL}: ${DISRUPTION_LEVEL_LABELS[level]}.` : null, forYou]
+    .filter(Boolean)
+    .join(' ');
+  return (
+    <EntityMingoCard
+      title={item?.title ?? ''}
+      description={description || undefined}
+      fallbackIcon={<ShieldExclamationIcon size={24} />}
+      status={label ? { label, variant: urgency === 'act_today' ? 'error' : 'grey' } : undefined}
+      chatRef={displayRef}
+      isNewTab={isNewTab}
+      actions={actions}
+      menuAriaLabel="Story actions"
     />
   );
 }
@@ -1831,6 +1878,15 @@ export const CHAT_CARD_REGISTRY: Record<string, ChatCardRegistryEntry> = {
         actions={opts.actions}
         ogPlaceholder={opts?.extras?.buildOgPlaceholderUrl?.(item?.title ?? '') ?? null}
       />
+    ),
+  },
+  security_advisory: {
+    label: 'Security story',
+    contentRefType: 'security_advisory',
+    bareInline: true,
+    skeleton: () => <MingoInfoCard loading title="" />,
+    render: (item, chatRef, opts) => (
+      <SecurityStoryChatCard item={item} chatRef={chatRef} isNewTab={opts.isNewTab} actions={opts.actions} />
     ),
   },
   marketing_campaign: {

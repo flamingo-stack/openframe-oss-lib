@@ -4,12 +4,16 @@ import { Filter } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useScrollSelectedIntoView } from '../../hooks/ui/use-scroll-selected-into-view';
 import { TextLineSkeleton } from '../loading/unified-skeleton';
+import { InfoHint } from './info-hint';
+import { Span } from './typography';
 
 /** The row's shell: one line holding the label, the options and the count. */
 const FILTER_ROW_CLASS = 'flex flex-nowrap items-center gap-3 rounded-lg border border-ods-border bg-ods-card p-4';
 /** The row's shell around custom content: the content lays itself out, wrapping when it needs to. */
 const FILTER_ROW_CUSTOM_CLASS = 'flex flex-wrap items-center gap-3 rounded-lg border border-ods-border bg-ods-card p-4';
 const FILTER_LABEL_CLASS = 'flex shrink-0 items-center gap-2';
+/** A bare row: the same line with no frame of its own (a page whose list is already framed card by card). */
+const FILTER_ROW_BARE_CLASS = 'flex flex-nowrap items-center gap-3';
 /** The options' line: scrolls sideways inside the row, faded where it continues (the fade is the scroll's hint). */
 const FILTER_OPTIONS_CLASS =
   'flex min-w-0 flex-1 flex-nowrap items-center gap-3 overflow-x-auto [scrollbar-width:thin] ' +
@@ -36,6 +40,8 @@ export function FilterPillRowFrame({
   inert,
   selectedValue,
   custom = false,
+  bare = false,
+  labelHint,
 }: {
   label: string;
   children: ReactNode;
@@ -45,17 +51,24 @@ export function FilterPillRowFrame({
   /** The selected option's value: the line scrolls it into view when it changes. */
   selectedValue?: string;
   custom?: boolean;
+  /** No frame of its own: the row sits on the page (never with `custom`). */
+  bare?: boolean;
+  /** What the options mean, an `InfoHint` beside the label. */
+  labelHint?: ReactNode;
 }) {
   const optionsRef = useScrollSelectedIntoView(selectedValue);
   return (
     <div
-      className={custom ? FILTER_ROW_CUSTOM_CLASS : FILTER_ROW_CLASS}
+      className={custom ? FILTER_ROW_CUSTOM_CLASS : bare ? FILTER_ROW_BARE_CLASS : FILTER_ROW_CLASS}
       aria-hidden={inert || undefined}
       inert={inert || undefined}
     >
       <div className={FILTER_LABEL_CLASS}>
         <Filter className="h-4 w-4 text-ods-accent" />
-        <span className="whitespace-nowrap text-ods-text-secondary text-h5">{label}</span>
+        <Span size="h5" tone="secondary" className="whitespace-nowrap">
+          {label}
+        </Span>
+        {labelHint && <InfoHint label={`What ${label.toLowerCase()} means`}>{labelHint}</InfoHint>}
       </div>
       {custom ? (
         children

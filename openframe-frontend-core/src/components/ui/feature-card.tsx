@@ -1,17 +1,19 @@
 'use client';
 
 import type React from 'react';
+import { cn } from '../../utils/cn';
 import { TextLineSkeleton, UnifiedSkeleton } from '../loading/unified-skeleton';
 import { Card } from './card';
 import { useLoadingScope } from './loading-scope';
 import { StatusBadge } from './status-badge';
+import { Span } from './typography';
 
 export interface FeatureCardItem {
   icon?: React.ComponentType<{ size?: number; color?: string; className?: string }>;
   iconColor?: string;
   title: string;
-  /** Small label above the title (a number such as "01", a category). */
-  eyebrow?: string;
+  /** Small label above the title (a number such as "01", a category, a badge). */
+  eyebrow?: React.ReactNode;
   /** One accent line under the title (a tagline). */
   subtitle?: string;
   /**
@@ -52,7 +54,10 @@ export interface FeatureCardGridProps {
    * for the count and a placeholder `content`).
    */
   loading?: boolean;
-  /** Added to every item's title (and its placeholder): e.g. a `min-h-[Nlh]` that keeps rows one height. */
+  /**
+   * Added to every item's title (and its placeholder): e.g. a `min-h-[Nlh]` that keeps rows one height, or `text-h3`
+   * for titles a step under a section heading above the grid (the title is `text-h2` otherwise; the class merges).
+   */
   titleClassName?: string;
   /** Added to every item's subtitle (and its placeholder). */
   subtitleClassName?: string;
@@ -256,15 +261,15 @@ function FeatureCardGridView({
                         <div className="shrink-0">{item.media}</div>
                         <div className="flex min-w-0 flex-1 flex-col gap-[var(--spacing-system-xsf)]">
                           {item.eyebrow && (
-                            <span className="text-ods-text-secondary text-h5">
+                            <Span size="h5" tone="secondary">
                               {loading && !loadingKeepsEyebrow ? (
                                 <TextLineSkeleton type="inherit" as="span" className="w-6" />
                               ) : (
                                 item.eyebrow
                               )}
-                            </span>
+                            </Span>
                           )}
-                          <h3 className={`text-ods-text-primary text-h2 ${titleClassName}`}>
+                          <h3 className={cn('text-ods-text-primary text-h2', titleClassName)}>
                             {loading ? <TextLineSkeleton type="inherit" as="span" className="w-1/2" /> : item.title}
                           </h3>
                           {item.subtitle && (
@@ -282,15 +287,15 @@ function FeatureCardGridView({
                     ) : item.eyebrow || item.subtitle ? (
                       <div className="flex flex-col gap-[var(--spacing-system-xsf)]">
                         {item.eyebrow && (
-                          <span className="text-ods-text-secondary text-h5">
+                          <Span size="h5" tone="secondary">
                             {loading && !loadingKeepsEyebrow ? (
                               <TextLineSkeleton type="inherit" as="span" className="w-6" />
                             ) : (
                               item.eyebrow
                             )}
-                          </span>
+                          </Span>
                         )}
-                        <h3 className={`whitespace-pre-line text-ods-text-primary text-h2 ${titleClassName}`}>
+                        <h3 className={cn('whitespace-pre-line text-ods-text-primary text-h2', titleClassName)}>
                           {loading ? <TextLineSkeleton type="inherit" as="span" className="w-1/2" /> : item.title}
                         </h3>
                         {item.subtitle && (
@@ -300,7 +305,7 @@ function FeatureCardGridView({
                         )}
                       </div>
                     ) : (
-                      <h3 className="whitespace-pre-line text-ods-text-primary text-h2">
+                      <h3 className={cn('whitespace-pre-line text-ods-text-primary text-h2', titleClassName)}>
                         {loading ? <TextLineSkeleton type="inherit" as="span" className="w-1/2" /> : item.title}
                       </h3>
                     )}

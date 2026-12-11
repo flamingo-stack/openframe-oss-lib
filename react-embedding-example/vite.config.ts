@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react'
 import { CONTENT_PREFIX } from './proxy/content-prefix.mjs'
 import { hubTarget, rewrite } from './proxy/inject.mjs'
 import { handleMingoRequest } from './proxy/agent.mjs'
+import { libEntriesImported } from './proxy/lib-entries.mjs'
 
 // The dev server + `vite preview` both proxy /content (and the documented bare-/api
 // exception) to the hub. CREDENTIAL-FREE: auth headers come from the client
@@ -51,21 +52,10 @@ export default defineConfig(({ mode }) => {
     // every restart — cold start costs ~3s; in steady state, lib edits flowing
     // through yalc:watch trigger HMR on raw imports and the optimizeDeps cache
     // doesn't need refreshing until the next restart.
-    optimizeDeps: {
-      include: [
-        '@flamingo-stack/openframe-frontend-core/components',
-        '@flamingo-stack/openframe-frontend-core/components/chat',
-        '@flamingo-stack/openframe-frontend-core/components/contact',
-        '@flamingo-stack/openframe-frontend-core/components/docs',
-        '@flamingo-stack/openframe-frontend-core/components/features',
-        '@flamingo-stack/openframe-frontend-core/components/onboarding-guides',
-        '@flamingo-stack/openframe-frontend-core/components/tickets',
-        '@flamingo-stack/openframe-frontend-core/components/ui',
-        '@flamingo-stack/openframe-frontend-core/contexts',
-        '@flamingo-stack/openframe-frontend-core/embed-shims',
-        '@flamingo-stack/openframe-frontend-core/utils',
-      ],
-    },
+    // EVERY lib entry the app imports, read from src: an entry left out is read from its raw files with its own copy
+    // of the lib's contexts, so a hook in it never sees the provider the app mounted (the story pages' Mingo mark drew
+    // nothing while `help-center-pages` was missing from a typed list).
+    optimizeDeps: { include: libEntriesImported(new URL('./src', import.meta.url)) },
     server: { proxy },
     preview: { proxy },
   }

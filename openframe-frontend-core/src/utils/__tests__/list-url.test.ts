@@ -55,6 +55,7 @@ const BASELINE: Record<string, string> = {
   how_i_work: '/api/how-i-work?ids=a,b&limit=2',
   ai_prompt: '/api/prompts?ids=a,b&limit=2',
   design_doc: '/api/design-docs?ids=a,b',
+  security_advisory: '/api/stories?ids=a,b&pageSize=2',
   product_feature: '/api/product-features?ids=a,b',
   market_proof: '/api/market-proofs?ids=a,b',
   market_segment: '/api/gtm-lab/segments?ids=a,b',
