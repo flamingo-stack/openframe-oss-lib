@@ -394,7 +394,7 @@ impl ToolInstallationService {
             }),
         };
         info!(
-            "Stopping any leftover holder for {} before download",
+            "Stopping any leftover holder for {} before install",
             tool_agent_id
         );
         if let Some(stop_installation) = &stop_installation {
@@ -403,13 +403,13 @@ impl ToolInstallationService {
                 .stop_for_installation(tool_agent_id, stop_installation, true)
                 .await
             {
-                warn!("Failed to stop leftover holder before download: {:#}", e);
+                warn!("Failed to stop leftover holder before install: {:#}", e);
             }
         }
         if !matches!(stop_installation, Some(Installation::Standard { .. })) {
             if let Err(e) = self.tool_kill_service.stop_tool(tool_agent_id).await {
                 warn!(
-                    "Failed to stop leftover processes by pattern before download: {:#}",
+                    "Failed to stop leftover processes by pattern before install: {:#}",
                     e
                 );
             }
@@ -459,7 +459,7 @@ impl ToolInstallationService {
                 })?;
         }
 
-        // Download and install the tool
+        // Install the tool from the archive downloaded above
         let executable_path = self
             .install_from_download_config(
                 archive,

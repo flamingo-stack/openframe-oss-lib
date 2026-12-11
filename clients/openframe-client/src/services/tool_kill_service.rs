@@ -46,23 +46,30 @@ impl ToolKillService {
 
     /// Collect (pid, image) of processes other than this one that run from any of the targets.
     fn collect_matching_processes(targets: &[PathBuf]) -> Vec<(Pid, String)> {
+        // On Windows a process working inside a tool folder holds it open, so folder targets also match by working
+        // directory; elsewhere the folder is removed anyway and the match would only kill bystanders
+        let folders: Vec<PathBuf> = if cfg!(windows) {
+            targets
+                .iter()
+                .filter(|t| t.is_absolute() && t.is_dir())
+                .map(|t| normalize(t))
+                .collect()
+        } else {
+            Vec::new()
+        };
         let targets: Vec<PathBuf> = targets
             .iter()
             .flat_map(|target| [normalize(target), normalize(&resolve_symlinks(target))])
             .collect();
-        // A process working inside a tool folder holds it open, so folder targets also match by working directory
-        let folders: Vec<&PathBuf> = targets
-            .iter()
-            .filter(|t| t.is_absolute() && t.is_dir())
-            .collect();
         let own_pid = Pid::from_u32(std::process::id());
         let mut sys = System::new();
-        sys.refresh_processes_specifics(
-            ProcessRefreshKind::new()
-                .with_cmd(UpdateKind::Always)
-                .with_exe(UpdateKind::Always)
-                .with_cwd(UpdateKind::Always),
-        );
+        let mut refresh = ProcessRefreshKind::new()
+            .with_cmd(UpdateKind::Always)
+            .with_exe(UpdateKind::Always);
+        if !folders.is_empty() {
+            refresh = refresh.with_cwd(UpdateKind::Always);
+        }
+        sys.refresh_processes_specifics(refresh);
         sys.processes()
             .iter()
             .filter(|(pid, _)| **pid != own_pid)

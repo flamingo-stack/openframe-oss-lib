@@ -150,6 +150,21 @@ async fn an_install_the_os_does_not_support_is_dropped_without_a_download() {
     assert!(f.release.requests().is_empty());
 }
 
+#[tokio::test]
+async fn a_saved_install_that_does_not_parse_is_dropped_without_a_download() {
+    let f = fixture(json!({})).await;
+    f.service
+        .installed_tools
+        .mark_installing(TOOL, Some(json!({"toolAgentId": 5})))
+        .await
+        .unwrap();
+    tokio::spawn(f.service.clone().retry_loop(PERIOD));
+
+    wait_until(|| !has_pending(&f.directories)).await;
+
+    assert!(f.release.requests().is_empty());
+}
+
 // Suspension only exists where self-uninstall is supported.
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 #[tokio::test]

@@ -197,7 +197,7 @@ async fn stopping_a_tool_folder_spares_processes_that_only_name_it() {
 }
 
 #[tokio::test]
-async fn stopping_a_tool_folder_stops_a_process_working_inside_it() {
+async fn stopping_a_tool_folder_stops_a_process_working_inside_it_on_windows_only() {
     let dir = tempfile::tempdir().unwrap();
     let tool_dir = dir.path().join(TOOL);
     std::fs::create_dir_all(tool_dir.join("logs")).unwrap();
@@ -215,9 +215,11 @@ async fn stopping_a_tool_folder_stops_a_process_working_inside_it() {
     holder.stop();
 
     stopped.expect("stop the processes working under the tool folder");
-    assert!(
+    // Only Windows refuses to remove a folder some process works in; elsewhere such a process is left alone
+    assert_eq!(
         holder_exited,
-        "a process whose working directory is inside the tool folder should be stopped"
+        cfg!(windows),
+        "a process whose working directory is inside the tool folder is stopped only on Windows"
     );
 }
 
