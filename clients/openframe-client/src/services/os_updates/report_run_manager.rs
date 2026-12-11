@@ -4,7 +4,7 @@ use std::sync::Arc;
 use anyhow::{anyhow, Result};
 use tokio::sync::Notify;
 use tokio::time::{sleep, timeout, Duration};
-use tracing::{debug, error, info, warn};
+use tracing::{error, info, warn};
 
 use super::defender::definitions_stale;
 use super::read;
@@ -74,6 +74,7 @@ async fn run<Refresh: Future<Output = Result<()>> + Send>(
     let mut backoff = FailureLogBackoff::new();
     let mut defender_backoff = FailureLogBackoff::new();
     let mut logged_manageability = None;
+    let mut logged_history = None;
     let mut unsettled = false;
     let mut delay = timing.first;
 
@@ -109,13 +110,15 @@ async fn run<Refresh: Future<Output = Result<()>> + Send>(
         }
 
         if let Ok(history) = &inventory.history {
-            if !history.complete || history.unreadable_entries > 0 {
-                debug!(
-                    complete = history.complete,
-                    unreadable = history.unreadable_entries,
-                    "The Windows Update history was not read whole"
+            let (complete, unreadable) = (history.complete, history.unreadable_entries);
+            let whole = complete && unreadable == 0;
+            if !whole && logged_history != Some((complete, unreadable)) {
+                info!(
+                    complete,
+                    unreadable, "The Windows Update history was not read whole"
                 );
             }
+            logged_history = Some((complete, unreadable));
         }
 
         match publish(&publisher, &inventory, &manageability).await {
