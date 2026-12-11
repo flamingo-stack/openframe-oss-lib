@@ -2,7 +2,9 @@
 
 import type { ReactNode } from 'react';
 import { cn } from '../../../utils/cn';
-import { OpenFrameWordmark, PoweredByFlamingo } from './auth-branding';
+import { ByFlamingo } from '../../ui/by-flamingo';
+import { P } from '../../ui/typography';
+import { OpenFrameWordmark } from './auth-branding';
 
 export interface CompactAuthShellProps {
   /** The card, e.g. `LoginForm`. */
@@ -36,10 +38,14 @@ export function CompactAuthShell({
     <div className={cn('of-auth-shell flex min-h-screen w-full flex-col bg-ods-bg', className)}>
       <div className="flex w-full flex-1 flex-col items-center gap-[var(--spacing-system-l)] p-[var(--spacing-system-l)]">
         <OpenFrameWordmark />
-        {tagline && <p className="text-center text-ods-text-primary text-h4">{tagline}</p>}
+        {tagline && (
+          <P size="h4" className="text-center">
+            {tagline}
+          </P>
+        )}
         <div className="w-full max-w-[600px]">{children}</div>
         <div className="mt-auto">
-          <PoweredByFlamingo compact />
+          <ByFlamingo lead="Powered by" size="footer" compact />
         </div>
       </div>
     </div>

@@ -34,7 +34,12 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { approvalRequestIdOf, type ChatMessage, type ChatMessageMetadata } from '../../../chat-protocol/chat-message';
+import {
+  approvalRequestIdOf,
+  type ChatEmailEnvelope,
+  type ChatMessage,
+  type ChatMessageMetadata,
+} from '../../../chat-protocol/chat-message';
 import { defaultTableIdForDocumentType } from '../../../utils/source-icons';
 import type { ChatRef } from '../chat-ref.types';
 import { useChunkCatchup } from '../hooks/use-chunk-catchup';
@@ -55,7 +60,7 @@ import type {
 } from '../types/unified-chat-state.types';
 import { buildDiscussPrompt } from '../utils/discuss-ref-prompt';
 import { extractIncompleteTailState, isCompactingTail } from '../utils/extract-incomplete-message-state';
-import { refetchedFirstPageThread } from '../utils/history-merge';
+import { refetchedFirstPageThread, rowsDrawnDuringRead } from '../utils/history-merge';
 import { processHistoricalMessages } from '../utils/process-historical-messages';
 import { formatSingularLookupInvocation, sanitizeTitleForChat } from '../utils/slash-dispatch-utils';
 import {
@@ -100,6 +105,11 @@ export interface UseChatEngineConfig {
    * chunks from the moment it is set, before a direct message on the wire says so.
    */
   directMode?: boolean;
+  /**
+   * The email a send goes out as, read when it is sent, while the host sends it by email (a reply by email on a ticket):
+   * its row draws as that email, "Sending…", until the history brings the stored one. `undefined`: a chat message.
+   */
+  emailOfSend?: () => ChatEmailEnvelope | undefined;
   /**
    * The model the newest answer in the dialog's history ran on is the badge's, before the host's baseline
    * (`modelProvider`, `modelLabel`): its label, by provider and model id. Without it the badge is the baseline until a
@@ -420,6 +430,7 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
     refresh,
     side,
     directMode,
+    emailOfSend,
     historyModelLabel,
   } = config;
   const { fetchDialogs, fetchDialogMessages, fetchArchivedDialogs } = history;
@@ -437,6 +448,7 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
     onActionError,
     transformChunk,
     rememberDialog,
+    emailOfSend,
   });
   useEffect(() => {
     portsRef.current = {
@@ -447,6 +459,7 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
       onActionError,
       transformChunk,
       rememberDialog,
+      emailOfSend,
     };
   });
 
@@ -841,6 +854,9 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
   // older page read meanwhile cannot cancel a reload: the reload keeps what that page adds (`refetchedFirstPageThread`).
   const historyLoadSeqRef = useRef(0);
   const firstPageSeqRef = useRef(0);
+  // The thread's rows when the first page that lands next started to be read: what the live tail drew after that, the
+  // page may lack (`rowsDrawnDuringRead`).
+  const idsAtFirstPageReadRef = useRef<ReadonlySet<string>>(new Set());
 
   // Intent dialogs this chat created whose first history page has not landed yet. The server may not serve a dialog it
   // created a moment ago: a `missing` first page is read once more, and such a dialog is never left for being missing.
@@ -880,7 +896,10 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
       if (!fetchDialogMessages) return null;
       historyLoadSeqRef.current += 1;
       const guard = cursor === undefined ? firstPageSeqRef : historyLoadSeqRef;
-      if (cursor === undefined) firstPageSeqRef.current += 1;
+      if (cursor === undefined) {
+        firstPageSeqRef.current += 1;
+        idsAtFirstPageReadRef.current = new Set(store.snapshotOf(keyOfDialogRef.current(id)).messages.map(m => m.id));
+      }
       const seq = guard.current;
       try {
         const result = await fetchDialogMessages({ dialogId: id, cursor, limit: messagesPageSize });
@@ -890,7 +909,7 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
         return seq === guard.current ? 'failed' : null;
       }
     },
-    [fetchDialogMessages, messagesPageSize],
+    [fetchDialogMessages, messagesPageSize, store],
   );
 
   // A dialog the backend says the caller cannot read, opened with nothing sent into it: it is left (`leaveDialogRef`).
@@ -964,13 +983,16 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
           // The first page: THE hydration door. Adoption is armed only while a back-fill is still buffering, the replay
           // that would consume it. A replaying tail with no seq to resume after opens on new messages only, so it can
           // never deliver again a prompt this history holds. Read again over the thread that shows it (a reload, a
-          // resync), it keeps the older pages loaded above it, and the cursor that reaches past them.
-          const kept =
-            cursorEntryRef.current?.dialogId === id
-              ? refetchedFirstPageThread(store.snapshotOf(key).messages, processed)
-              : null;
+          // resync), it keeps the older pages loaded above it, and the cursor that reaches past them, and the rows the
+          // live tail drew during the read below it: the tail does not deliver them again.
+          const rereads = cursorEntryRef.current?.dialogId === id;
+          const thread = store.snapshotOf(key).messages;
+          const kept = rereads ? refetchedFirstPageThread(thread, processed) : null;
+          const drawnDuringRead = rereads
+            ? rowsDrawnDuringRead(thread, idsAtFirstPageReadRef.current, processed, historyMaxSeq)
+            : [];
           keepsCursor = kept !== null;
-          store.hydrate(key, kept ?? processed, {
+          store.hydrate(key, [...(kept ?? processed), ...drawnDuringRead], {
             expectingReplay: backfills && isBufferingActive(),
             tailReplaysHistory: tailReplaysFlag,
             // The tail resumes after this seq and first delivers what it held then: turns older than any send from here.
@@ -1491,7 +1513,11 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
       const hidden = sendOptions?.hidden ?? false;
       const send = { ...sendOptions, hidden };
       // The bubble draws the files the message carries; the host's publish sends their ids.
-      const optimistic = { hidden, openframeAttachments: sendOptions?.openframeAttachments };
+      const optimistic = {
+        hidden,
+        openframeAttachments: sendOptions?.openframeAttachments,
+        email: portsRef.current.emailOfSend?.(),
+      };
       // A send with no dialog open creates one first, when the backend can: the message goes into it.
       if (!dialogId && !isControlled && portsRef.current.history.createDialog) {
         const newId = await createAndOpenDialog({ prompt: text, sendOptions: send });

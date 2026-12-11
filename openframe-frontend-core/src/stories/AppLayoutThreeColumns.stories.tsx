@@ -245,13 +245,22 @@ function ThreeColumns({ initialMode, squeezeFloor }: { initialMode: AppLayoutWor
       pageHeader={
         <AppColumnHeader
           title={page?.label ?? 'Page'}
-          layoutAction={mode === 'split' ? 'fullscreen' : chat ? 'restore-split' : undefined}
-          onLayoutAction={() => setMode(mode === 'split' ? 'page' : 'split')}
-          onClose={() => {
-            setPath(null);
-            setMode('chat');
+          buttons={{
+            layout:
+              mode === 'split' || chat
+                ? {
+                    action: mode === 'split' ? 'fullscreen' : 'restore-split',
+                    onClick: () => setMode(mode === 'split' ? 'page' : 'split'),
+                  }
+                : undefined,
+            close: {
+              onClick: () => {
+                setPath(null);
+                setMode('chat');
+              },
+              label: 'Close page',
+            },
           }}
-          closeLabel="Close page"
         />
       }
       workAreaMode={mode}
@@ -261,10 +270,18 @@ function ThreeColumns({ initialMode, squeezeFloor }: { initialMode: AppLayoutWor
         <div className="flex h-full flex-col">
           <AppColumnHeader
             title={chat?.title ?? 'Start Work'}
-            layoutAction={mode === 'split' ? 'fullscreen' : path && chat ? 'restore-split' : undefined}
-            onLayoutAction={() => setMode(mode === 'split' ? 'chat' : 'split')}
-            onClose={chat ? () => (path ? (setChat(null), setMode('page')) : setChat(null)) : undefined}
-            closeLabel="Close chat"
+            buttons={{
+              layout:
+                mode === 'split' || (path && chat)
+                  ? {
+                      action: mode === 'split' ? 'fullscreen' : 'restore-split',
+                      onClick: () => setMode(mode === 'split' ? 'chat' : 'split'),
+                    }
+                  : undefined,
+              close: chat
+                ? { onClick: () => (path ? (setChat(null), setMode('page')) : setChat(null)), label: 'Close chat' }
+                : undefined,
+            }}
           />
           <div className="flex flex-1 items-center justify-center text-ods-text-secondary text-h6">
             {chat ? `Thread of “${chat.title}”` : 'Good morning — what needs doing today?'}

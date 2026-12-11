@@ -4,6 +4,7 @@ import com.openframe.api.dto.rmm.osupdate.DeviceOsStateResponse;
 import com.openframe.api.mapper.DeviceOsResponseMapper;
 import com.openframe.api.service.device.DeviceService;
 import com.openframe.api.service.rmm.osupdate.release.WindowsRelease;
+import com.openframe.core.exception.NotFoundException;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdateManageability;
@@ -44,6 +45,14 @@ public class DeviceOsStateService {
         return deviceOsState
                 .map(deviceOsResponseMapper::toResponse)
                 .orElse(null);
+    }
+
+    public DeviceOsStateResponse getOsState(String machineId) {
+        DeviceOsStateResponse deviceOsStateResponse = findOsState(machineId);
+        if (deviceOsStateResponse == null) {
+            throw new NotFoundException("The device sent no OS report: " + machineId);
+        }
+        return deviceOsStateResponse;
     }
 
     // WARNING: read apart from the state, only when the field is asked for: the reference is another system and

@@ -21,12 +21,14 @@ import type { ComponentType } from 'react';
 import Link from '../../../embed-shims/next-link';
 import { useRouter } from '../../../embed-shims/next-navigation';
 import { cn } from '../../../utils/cn';
+import { mailtoHref } from '../../../utils/mailto';
 import { SharedPageFaq } from '../../faq/faq-section';
 import { LoadingRegion } from '../../loading/loading-region';
 import { PageShell, PageLayout } from '../../ui';
 import { DataSyncLine } from '../../ui/data-attribution';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { MarkdownEngine, RichMarkdownRenderer } from '../../ui/markdown';
+import { P } from '../../ui/typography';
 import { useLegalDocs, type LegalDocument } from './use-legal-docs';
 import { useLegalDocuments } from './use-legal-documents';
 
@@ -184,13 +186,15 @@ export function LegalDocumentPage({
               ) : error ? (
                 <div className="space-y-4 text-center">
                   <div className="rounded-lg border border-ods-error bg-ods-error-secondary p-6">
-                    <p className="mb-2 text-ods-error">{errorTitle}</p>
-                    <p className="text-ods-error text-h6">{error}</p>
+                    <P size="inherit" tone="error" className="mb-2">
+                      {errorTitle}
+                    </P>
+                    <P tone="error">{error}</P>
                   </div>
                   {contactEmail && (
                     <div className="text-ods-text-secondary">
                       <p>{errorContactPrompt}</p>
-                      <Link href={`mailto:${contactEmail}`} className="text-ods-accent hover:underline">
+                      <Link href={mailtoHref({ to: contactEmail })} className="text-ods-accent hover:underline">
                         {contactEmail}
                       </Link>
                     </div>
@@ -200,11 +204,13 @@ export function LegalDocumentPage({
                 <MarkdownRenderer content={data.content} sectionIds={data.sections || []} demoteMarkdownH1ToH2 />
               ) : (
                 <div className="py-16 text-center text-ods-text-secondary">
-                  <p className="text-h4">{emptyStateMessage}</p>
+                  <P size="h4" tone="inherit">
+                    {emptyStateMessage}
+                  </P>
                   {contactEmail && (
                     <p className="mt-2">
                       Please contact{' '}
-                      <Link href={`mailto:${contactEmail}`} className="text-ods-accent hover:underline">
+                      <Link href={mailtoHref({ to: contactEmail })} className="text-ods-accent hover:underline">
                         {contactEmail}
                       </Link>{' '}
                       for more information.

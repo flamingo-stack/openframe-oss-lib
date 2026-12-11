@@ -42,6 +42,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 
+import static com.openframe.data.integration.support.NotificationFixtures.TENANT_ID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @Slf4j
@@ -75,6 +76,7 @@ class NotificationLoadTestIT extends BaseMongoIntegrationTest {
     private static final String NOTIFS_COLL = "notifications";
     private static final String READS_COLL  = "notification_read_states";
 
+    private static final String FIELD_TENANT_ID       = "tenantId";
     private static final String FIELD_RECIPIENT_ID    = "recipientId";
     private static final String FIELD_RECIPIENT_TYPE  = "recipientType";
     private static final String FIELD_STATUS          = "status";
@@ -374,7 +376,7 @@ class NotificationLoadTestIT extends BaseMongoIntegrationTest {
         final int[] groups = {0};
         MeasurementStats stats = MeasurementStats.measure(WARMUP, SAMPLES, () ->
                 MeasurementStats.timeMillis(() -> {
-                    var counts = readStateRepository.unreadCountsByCategory(userId, RecipientType.USER, "test-tenant");
+                    var counts = readStateRepository.unreadCountsByCategory(userId, RecipientType.USER, TENANT_ID);
                     groups[0] = counts.size();
                     assertThat(counts).isNotEmpty();
                 }));
@@ -412,6 +414,7 @@ class NotificationLoadTestIT extends BaseMongoIntegrationTest {
     private static Document notificationDoc(ObjectId id, String title) {
         return new Document()
                 .append("_id", id)
+                .append(FIELD_TENANT_ID, TENANT_ID)
                 .append("severity", "INFO")
                 .append("title", title)
                 .append("createdAt", new Date())
@@ -423,6 +426,7 @@ class NotificationLoadTestIT extends BaseMongoIntegrationTest {
                                          String title) {
         return new Document()
                 .append("_id", new ObjectId())
+                .append(FIELD_TENANT_ID, TENANT_ID)
                 .append("recipientId", recipientId)
                 .append("recipientType", type.name())
                 .append("notificationId", notificationId)

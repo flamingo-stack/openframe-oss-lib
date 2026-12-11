@@ -8,9 +8,11 @@ import com.openframe.api.mapper.GraphQLNotificationMapper;
 import com.openframe.graphql.relay.RelayIdCodec;
 import com.openframe.api.service.NotificationService;
 import com.openframe.notification.service.NotificationBroadcaster;
+import com.openframe.notification.service.NotificationDocumentMapperImpl;
 import com.openframe.data.repository.notification.NotificationRepository;
 import com.openframe.data.repository.notification.impl.CustomNotificationReadStateRepositoryImpl;
 import com.openframe.data.repository.notification.impl.CustomNotificationRepositoryImpl;
+import com.openframe.notification.readstate.NotificationReadStateMapperImpl;
 import com.openframe.notification.readstate.NotificationReadStateService;
 import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
@@ -40,7 +42,9 @@ import org.springframework.security.config.annotation.method.configuration.Enabl
 @Import({
         CustomNotificationRepositoryImpl.class,
         CustomNotificationReadStateRepositoryImpl.class,
+        NotificationDocumentMapperImpl.class,
         NotificationBroadcaster.class,
+        NotificationReadStateMapperImpl.class,
         NotificationReadStateService.class,
         NotificationService.class,
         GraphQLNotificationMapper.class,

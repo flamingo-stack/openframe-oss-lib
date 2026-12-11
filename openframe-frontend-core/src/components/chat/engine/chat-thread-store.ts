@@ -28,7 +28,7 @@
  */
 
 import type { OpenFrameMessageAttachment } from '../../../chat-protocol/attachment-profiles';
-import type { ChatMessage } from '../../../chat-protocol/chat-message';
+import type { ChatEmailEnvelope, ChatMessage } from '../../../chat-protocol/chat-message';
 import { createMingoDecoder, type MingoDecoder } from '../../../chat-protocol/message-decoder';
 import type { ChatStreamEntry } from '../../../chat-protocol/ui-chunks';
 import {
@@ -129,6 +129,8 @@ export interface ChatOptimisticSend {
   hidden?: boolean;
   /** The OpenFrame files the message carries, drawn under the reducer's own bubble. */
   openframeAttachments?: readonly OpenFrameMessageAttachment[];
+  /** The email the message goes out as: the reducer's own bubble draws as that email, "Sending…". */
+  email?: ChatEmailEnvelope;
 }
 
 export interface ChatThreadStore<K extends string> {
@@ -485,6 +487,15 @@ export function createChatThreadStore<K extends string>(config: ChatThreadStoreC
     return mutate(key, reducer => {
       const { messages, streamingPhase } = reducer.state;
       const userRowId = reducer.pushOptimisticSend(text, send.hidden ?? false, send.openframeAttachments);
+      const { email } = send;
+      if (email && userRowId !== undefined && !send.message) {
+        const sending: ChatEmailEnvelope = { ...email, deliveryState: 'SENDING' };
+        reducer.setMessages(
+          reducer.state.messages.map(m =>
+            m.id === userRowId ? { ...m, parts: [...m.parts, { type: 'data-email', data: sending }] } : m,
+          ),
+        );
+      }
       if (!send.message) return userRowId;
       reducer.setMessages(send.hidden ? messages : [...messages, send.message]);
       reducer.setPhase(streamingPhase);

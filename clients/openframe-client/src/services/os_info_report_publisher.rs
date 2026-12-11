@@ -1,24 +1,21 @@
 use anyhow::Result;
 use tracing::{info, warn};
 
-use crate::models::OsInfoReportMessage;
+use crate::models::{OsInfoReportMessage, OS_INFO_KIND};
 use crate::platform::os_version;
 use crate::services::agent_configuration_service::AgentConfigurationService;
-use crate::services::nats_message_publisher::NatsMessagePublisher;
+use crate::services::status_outbox::StatusOutbox;
 
 #[derive(Clone)]
 pub struct OsInfoReportPublisher {
-    nats_publisher: NatsMessagePublisher,
+    outbox: StatusOutbox,
     config_service: AgentConfigurationService,
 }
 
 impl OsInfoReportPublisher {
-    pub fn new(
-        nats_publisher: NatsMessagePublisher,
-        config_service: AgentConfigurationService,
-    ) -> Self {
+    pub(crate) fn new(outbox: StatusOutbox, config_service: AgentConfigurationService) -> Self {
         Self {
-            nats_publisher,
+            outbox,
             config_service,
         }
     }
@@ -36,13 +33,19 @@ impl OsInfoReportPublisher {
             return Ok(());
         };
         let machine_id = self.config_service.get_machine_id()?;
-        let subject = format!("machine.{}.os-info", machine_id);
+        let subject = format!("machine.{}.{}", machine_id, OS_INFO_KIND);
         let message = OsInfoReportMessage {
             os_version: version,
             os_build: os.build.clone(),
         };
-        self.nats_publisher.publish(&subject, &message).await?;
-        info!(?message, "Reported OS info on {}", subject);
+        self.outbox
+            .publish_keyed(
+                OS_INFO_KIND.to_string(),
+                subject.clone(),
+                serde_json::to_vec(&message)?,
+            )
+            .await;
+        info!(?message, "Queued OS info for {}", subject);
         Ok(())
     }
 }

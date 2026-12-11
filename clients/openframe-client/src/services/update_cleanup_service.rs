@@ -10,17 +10,27 @@ use crate::platform::directories::get_update_staging_directory;
 #[derive(Clone)]
 pub struct UpdateCleanupService {
     exe_path: PathBuf,
+    sweep_dirs: Vec<PathBuf>,
 }
 
 impl UpdateCleanupService {
+    /// Sweeps the staging dir and the temp dir older clients used.
     pub fn new() -> Result<Self> {
         let exe_path = std::env::current_exe().context("Failed to get current executable path")?;
-        Ok(Self::for_binary(exe_path))
+        let mut sweep_dirs = vec![std::env::temp_dir()];
+        let staging_dir = get_update_staging_directory();
+        if staging_dir != sweep_dirs[0] {
+            sweep_dirs.push(staging_dir);
+        }
+        Ok(Self::for_binary(exe_path, sweep_dirs))
     }
 
-    /// For a binary other than the running one.
-    pub fn for_binary(exe_path: PathBuf) -> Self {
-        Self { exe_path }
+    /// For a binary other than the running one, sweeping `sweep_dirs` for update leftovers.
+    pub fn for_binary(exe_path: PathBuf, sweep_dirs: Vec<PathBuf>) -> Self {
+        Self {
+            exe_path,
+            sweep_dirs,
+        }
     }
 
     /// Routine sweep after an update: old backups next to the binary and temp
@@ -80,16 +90,12 @@ impl UpdateCleanupService {
         Ok(cleaned)
     }
 
-    /// Update leftovers older than `min_age` in the staging dir and in the
-    /// temp dir older clients used; anything younger may still be in use.
+    /// Update leftovers older than `min_age` in the sweep dirs; anything younger may still be in use.
     pub fn sweep_temp_leftovers(&self, min_age: Duration) -> usize {
-        let temp_dir = std::env::temp_dir();
-        let staging_dir = get_update_staging_directory();
-        let mut cleaned = Self::sweep_update_leftovers(&temp_dir, Some(min_age));
-        if staging_dir != temp_dir {
-            cleaned += Self::sweep_update_leftovers(&staging_dir, Some(min_age));
-        }
-        cleaned
+        self.sweep_dirs
+            .iter()
+            .map(|dir| Self::sweep_update_leftovers(dir, Some(min_age)))
+            .sum()
     }
 
     /// Leftovers of the script-based updater in `dir` (`openframe-update-*`

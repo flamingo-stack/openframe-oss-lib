@@ -6,96 +6,88 @@ import { resizedImageUrl } from '../../embed-shims/next-image';
 import { IMAGE_FIXED_WIDTHS } from '../../styles/image-sizes';
 
 /**
- * The sample is drawn this wide at most, so that is all of the picture that is downloaded. A width of the image-size
- * table's fixed ladder (128), so the sample is a cached file a thumbnail of the same picture already asked for.
+ * The sample is drawn this wide at most, so that is all of the picture that is downloaded: a width of the image-size
+ * table's fixed ladder (256), enough that the outer ring is a few true pixels of the picture's border rather than a
+ * blur of border and content.
  */
-const EDGE_SAMPLE_WIDTH = IMAGE_FIXED_WIDTHS[2];
+const EDGE_SAMPLE_WIDTH = IMAGE_FIXED_WIDTHS[3];
+
+/** How deep the border ring is, as a share of the sample's short side (at least one pixel). */
+const RING_DEPTH_SHARE = 0.02;
+/** A ring less opaque than this share is transparent padding: the picture has no ground of its own. */
+const MIN_OPAQUE_SHARE = 0.5;
+/** The coarse step pixels are grouped by to find the border's commonest colour. */
+const BUCKET_STEP = 16;
+/** A ring pixel this close (per channel) to the commonest colour is part of the ground. */
+const GROUND_TOLERANCE = 24;
+
+const median = (values: number[]): number => {
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)];
+};
 
 /**
- * Extract the dominant edge color from an image using color bucketing.
- * Samples pixels along left and right edges (the visible letterbox areas),
- * groups them into color buckets, and returns the most common bucket.
- * This avoids muddy averages when edges have mixed colors (e.g., sky + sand).
+ * The colour of a picture's GROUND: its outermost ring of pixels (the border band a contained picture meets its box
+ * at), never the band inside it. The ring's commonest colour (16-step buckets) picks the ground when the border is
+ * mixed (sky and sand); the answer is the per-channel MEDIAN of every ring pixel within 24 levels of it, so a bucket
+ * boundary, a vignette, a few pixels of art reaching the edge or a compression speck never moves it. `null` when the
+ * ring is mostly transparent: a logo on transparent padding has no ground, and its box keeps the caller's own.
+ *
+ * Pure (an RGBA buffer in, a colour out), so it is tested without a canvas. Measured on eight story covers: the
+ * full-resolution ring's median within one level on every channel.
  */
-function extractEdgeColor(img: HTMLImageElement): string {
-  const canvas = document.createElement('canvas');
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return '#000000';
-
-  const maxSize = EDGE_SAMPLE_WIDTH;
-  const scale = Math.min(maxSize / img.naturalWidth, maxSize / img.naturalHeight);
-  const w = Math.round(img.naturalWidth * scale);
-  const h = Math.round(img.naturalHeight * scale);
-  canvas.width = w;
-  canvas.height = h;
-
-  ctx.drawImage(img, 0, 0, w, h);
-
-  const data = ctx.getImageData(0, 0, w, h).data;
-
-  // Sample left edge, right edge, top edge, bottom edge (15% band)
-  const edgeW = Math.max(2, Math.round(w * 0.15));
-  const edgeH = Math.max(2, Math.round(h * 0.15));
-
-  // Color bucketing: quantize to 32-step buckets for grouping similar colors
-  const bucketSize = 32;
-  const buckets = new Map<string, { r: number; g: number; b: number; count: number }>();
-
+export function groundColorOf(data: ArrayLike<number>, w: number, h: number): string | null {
+  const depth = Math.max(1, Math.round(Math.min(w, h) * RING_DEPTH_SHARE));
+  const ring: Array<[number, number, number]> = [];
+  let total = 0;
   for (let y = 0; y < h; y++) {
+    const edgeRow = y < depth || y >= h - depth;
     for (let x = 0; x < w; x++) {
-      const isEdge = x < edgeW || x >= w - edgeW || y < edgeH || y >= h - edgeH;
-
-      if (!isEdge) continue;
-
+      if (!edgeRow && x >= depth && x < w - depth) continue;
+      total++;
       const i = (y * w + x) * 4;
-      const a = data[i + 3];
-      if (a < 128) continue;
-
-      const r = data[i];
-      const g = data[i + 1];
-      const b = data[i + 2];
-
-      // Quantize to bucket
-      const br = Math.floor(r / bucketSize) * bucketSize;
-      const bg = Math.floor(g / bucketSize) * bucketSize;
-      const bb = Math.floor(b / bucketSize) * bucketSize;
-      const key = `${br},${bg},${bb}`;
-
-      const existing = buckets.get(key);
-      if (existing) {
-        existing.r += r;
-        existing.g += g;
-        existing.b += b;
-        existing.count++;
-      } else {
-        buckets.set(key, { r, g, b, count: 1 });
-      }
+      if (data[i + 3] < 128) continue;
+      ring.push([data[i], data[i + 1], data[i + 2]]);
     }
   }
+  if (total === 0 || ring.length < total * MIN_OPAQUE_SHARE) return null;
 
-  if (buckets.size === 0) return '#000000';
-
-  // Find the most common color bucket
-  let bestBucket: { r: number; g: number; b: number; count: number } | null = null;
-  for (const bucket of buckets.values()) {
-    if (!bestBucket || bucket.count > bestBucket.count) {
-      bestBucket = bucket;
-    }
+  const buckets = new Map<string, { sum: [number, number, number]; count: number }>();
+  for (const [r, g, b] of ring) {
+    const key = `${Math.floor(r / BUCKET_STEP)},${Math.floor(g / BUCKET_STEP)},${Math.floor(b / BUCKET_STEP)}`;
+    const bucket = buckets.get(key) ?? { sum: [0, 0, 0] as [number, number, number], count: 0 };
+    bucket.sum[0] += r;
+    bucket.sum[1] += g;
+    bucket.sum[2] += b;
+    bucket.count++;
+    buckets.set(key, bucket);
   }
-
-  if (!bestBucket || bestBucket.count === 0) return '#000000';
-
-  // Return average color within the winning bucket
-  const r = Math.round(bestBucket.r / bestBucket.count);
-  const g = Math.round(bestBucket.g / bestBucket.count);
-  const b = Math.round(bestBucket.b / bestBucket.count);
-
+  let top = { sum: [0, 0, 0] as [number, number, number], count: 0 };
+  for (const bucket of buckets.values()) if (bucket.count > top.count) top = bucket;
+  const centre = top.sum.map(v => v / top.count);
+  const ground = ring.filter(px => px.every((v, c) => Math.abs(v - centre[c]) <= GROUND_TOLERANCE));
+  const [r, g, b] = [0, 1, 2].map(c => median(ground.map(px => px[c])));
   return `rgb(${r}, ${g}, ${b})`;
 }
 
+/** Draw the picture at the sample's size and read its ground (`groundColorOf`). */
+function extractEdgeColor(img: HTMLImageElement): string | null {
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return null;
+  const scale = Math.min(1, EDGE_SAMPLE_WIDTH / img.naturalWidth, EDGE_SAMPLE_WIDTH / img.naturalHeight);
+  const w = Math.max(1, Math.round(img.naturalWidth * scale));
+  const h = Math.max(1, Math.round(img.naturalHeight * scale));
+  canvas.width = w;
+  canvas.height = h;
+  ctx.drawImage(img, 0, 0, w, h);
+  return groundColorOf(ctx.getImageData(0, 0, w, h).data, w, h);
+}
+
 /**
- * Hook that extracts the dominant edge color from an image URL.
- * Returns a CSS color string for use as a background behind object-contain images.
+ * Hook that reads a picture's ground (`groundColorOf`: its outer border ring) from its URL.
+ * Returns a CSS color string for use as a background behind object-contain images, or the
+ * fallback when the picture has none (a transparent border) or cannot be read.
  *
  * Always sets crossOrigin='anonymous' — required for canvas pixel access.
  * Most CDNs (Supabase, Cloudflare, our image proxy) return CORS headers.
@@ -103,7 +95,7 @@ function extractEdgeColor(img: HTMLImageElement): string {
  *
  * @param imageUrl - URL of the image to analyze
  * @param fallback - Fallback color if extraction fails (default: '#000000')
- * @returns CSS color string (e.g., 'rgb(34, 28, 22)')
+ * @returns CSS color string (e.g., 'rgb(57, 57, 61)')
  */
 export function useImageEdgeColor(givenUrl: string | undefined | null, fallback = '#000000'): string {
   // In a loading scope the picture is not drawn, so its colour is not sampled.
@@ -130,7 +122,7 @@ export function useImageEdgeColor(givenUrl: string | undefined | null, fallback 
     img.onload = () => {
       if (cancelled) return;
       try {
-        setColor(extractEdgeColor(img));
+        setColor(extractEdgeColor(img) ?? fallback);
       } catch {
         setColor(fallback);
       }

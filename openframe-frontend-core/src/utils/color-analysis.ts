@@ -17,33 +17,37 @@ export const DESIGN_PALETTE: ColorPalette[] = [
  * Convert hex color to RGB
  */
 export function hexToRgb(hex: string): [number, number, number] {
+  return parseHexColor(hex) ?? [0, 0, 0];
+}
+
+/** A hex colour's channels (`#fff` or `#ffffff`, the `#` optional), or null when it is not one. */
+export function parseHexColor(hex: string): [number, number, number] | null {
   // Expand shorthand (#fc0 -> #ffcc00) so legacy/hand-entered values classify
   // by their real color instead of falling through to black.
   const normalized = hex.replace(/^#?([a-f\d])([a-f\d])([a-f\d])$/i, (_, r, g, b) => `${r}${r}${g}${g}${b}${b}`);
   const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(normalized);
-  return result ? [parseInt(result[1], 16), parseInt(result[2], 16), parseInt(result[3], 16)] : [0, 0, 0];
+  return result ? [parseInt(result[1], 16), parseInt(result[2], 16), parseInt(result[3], 16)] : null;
 }
 
-/**
- * Calculate relative luminance for contrast calculations
- */
-function getLuminance(rgb: [number, number, number]): number {
-  const [r, g, b] = rgb.map(channel => {
+/** WCAG 2's relative luminance of an sRGB colour (0..255 channels): THE one, for every contrast check. */
+export function relativeLuminance(r: number, g: number, b: number): number {
+  const lin = (channel: number) => {
     const c = channel / 255;
     return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
-  });
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+}
+
+/** WCAG 2's contrast ratio of two relative luminances, 1 to 21. */
+export function luminanceContrast(a: number, b: number): number {
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 }
 
 /**
  * Calculate contrast ratio between two colors
  */
 export function getContrastRatio(color1: [number, number, number], color2: [number, number, number]): number {
-  const lum1 = getLuminance(color1);
-  const lum2 = getLuminance(color2);
-  const brightest = Math.max(lum1, lum2);
-  const darkest = Math.min(lum1, lum2);
-  return (brightest + 0.05) / (darkest + 0.05);
+  return luminanceContrast(relativeLuminance(...color1), relativeLuminance(...color2));
 }
 
 /**

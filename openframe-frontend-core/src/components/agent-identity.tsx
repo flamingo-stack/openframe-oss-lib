@@ -111,6 +111,14 @@ export function useAgentIdentityIcon(slug: string | null | undefined): AgentIden
 }
 
 /**
+ * The name the identity of the agent with this slug holds ("Mingo AI"): THE way a component names an agent, never a
+ * name typed beside it. Undefined until the identities are read (draw the name's skeleton) or when none is known.
+ */
+export function useAgentIdentityName(slug: string | null | undefined): string | undefined {
+  return useAgentIdentityIcon(slug)?.agentName ?? undefined;
+}
+
+/**
  * Each agent identity's accent, as a lookup by slug: the hex colour its
  * identity stores, or undefined when it names none (the caller then draws the platform's
  * accent). THE way anything is drawn in an agent's colour: never a colour

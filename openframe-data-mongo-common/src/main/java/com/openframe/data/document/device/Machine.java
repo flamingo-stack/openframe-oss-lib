@@ -88,6 +88,7 @@ public class Machine implements TenantScoped {
     private Instant stuckNotifiedAt; // When DEVICE_STUCK event was sent (null = not yet notified)
     private Instant pendingSince;    // When the device last entered PENDING: first registration or latest reinstall
     private String enrollmentId;
+    private DeviceLock lock;
     private DeviceWipe wipe;
 
     @Version
@@ -99,5 +100,9 @@ public class Machine implements TenantScoped {
 
     public String deviceName() {
         return Stream.of(nickname, displayName, hostname).filter(StringUtils::hasText).findFirst().orElse(null);
+    }
+
+    public boolean isManagedWindows() {
+        return DeviceStatus.CONNECTED.contains(this.getStatus()) && this.getOsType() == OsType.WINDOWS;
     }
 }

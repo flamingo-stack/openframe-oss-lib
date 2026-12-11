@@ -118,7 +118,8 @@ public class CustomScriptScheduleRepositoryImpl implements CustomScriptScheduleR
     private static AggregationOperation deviceCountLookupStage() {
         Document lookup = new Document("$lookup", new Document()
                 .append("from", ASSIGNMENTS_COLLECTION)
-                .append("let", new Document("schedId", "$_id").append("tenId", "$" + FIELD_TENANT_ID))
+                .append("let", new Document("schedId", new Document("$toString", "$" + FIELD_ID))
+                        .append("tenId", "$" + FIELD_TENANT_ID))
                 .append("pipeline", List.of(new Document("$match", new Document("$expr", new Document("$and", List.of(
                         new Document("$eq", List.of("$" + FIELD_TENANT_ID, "$$tenId")),
                         new Document("$eq", List.of("$" + FIELD_SCRIPT_SCHEDULE_ID, "$$schedId"))))))))
