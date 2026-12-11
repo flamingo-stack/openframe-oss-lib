@@ -2,7 +2,8 @@ package com.openframe.authz.config;
 
 import com.nimbusds.jose.jwk.RSAKey;
 import com.openframe.authz.config.tenant.TenantContextFilter;
-import com.openframe.authz.keys.TenantKeyService;
+import com.nimbusds.jose.jwk.JWKSet;
+import com.openframe.authz.keys.signing.TenantSigningKeys;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -47,7 +48,7 @@ class AuthorizationServerChainCustomizerTest {
     @Autowired
     private WebApplicationContext context;
     @Autowired
-    private TenantKeyService tenantKeyService;
+    private TenantSigningKeys tenantSigningKeys;
 
     private MockMvc mvc;
 
@@ -58,7 +59,7 @@ class AuthorizationServerChainCustomizerTest {
         var pair = generator.generateKeyPair();
         RSAKey key = new RSAKey.Builder((RSAPublicKey) pair.getPublic())
                 .privateKey((RSAPrivateKey) pair.getPrivate()).keyID("kid-test").build();
-        when(tenantKeyService.getOrCreateActiveKey(anyString())).thenReturn(key);
+        when(tenantSigningKeys.publishedKeys(anyString())).thenReturn(new JWKSet(key.toPublicJWK()));
         mvc = MockMvcBuilders.webAppContextSetup(context)
                 .addFilters(new TenantContextFilter())
                 .apply(springSecurity()).build();

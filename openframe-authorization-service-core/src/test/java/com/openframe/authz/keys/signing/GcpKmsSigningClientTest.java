@@ -1,0 +1,112 @@
+package com.openframe.authz.keys.signing;
+
+import com.google.api.client.http.LowLevelHttpRequest;
+import com.google.api.client.http.LowLevelHttpResponse;
+import com.google.api.client.json.gson.GsonFactory;
+import com.google.api.client.testing.http.MockHttpTransport;
+import com.google.api.client.testing.http.MockLowLevelHttpRequest;
+import com.google.api.client.testing.http.MockLowLevelHttpResponse;
+import com.google.api.services.cloudkms.v1.CloudKMS;
+import org.junit.jupiter.api.Test;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.Deque;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class GcpKmsSigningClientTest {
+
+    private static final String KEY = "projects/p/locations/l/keyRings/signing/cryptoKeys/acme";
+    private static final String VERSION = KEY + "/cryptoKeyVersions/3";
+
+    private final List<String> calls = new ArrayList<>();
+    private final Deque<MockLowLevelHttpResponse> responses = new ArrayDeque<>();
+
+    private final MockHttpTransport transport = new MockHttpTransport() {
+        @Override
+        public LowLevelHttpRequest buildRequest(String method, String url) {
+            return new MockLowLevelHttpRequest(url) {
+                @Override
+                public LowLevelHttpResponse execute() throws IOException {
+                    String body = getContentAsString();
+                    calls.add(method + " " + url.replaceFirst("^https://[^/]+/v1/", "")
+                            + (body.isEmpty() ? "" : " " + body));
+                    return responses.removeFirst();
+                }
+            };
+        }
+    };
+
+    private final GcpKmsSigningClient client = new GcpKmsSigningClient(
+            new CloudKMS.Builder(transport, GsonFactory.getDefaultInstance(), null).setApplicationName("test").build());
+
+    @Test
+    void createVersionWaitsUntilTheVersionIsEnabled() {
+        respond("{\"name\":\"" + VERSION + "\",\"state\":\"PENDING_GENERATION\"}");
+        respond("{\"name\":\"" + VERSION + "\",\"state\":\"PENDING_GENERATION\"}");
+        respond("{\"name\":\"" + VERSION + "\",\"state\":\"ENABLED\"}");
+
+        String version = client.createVersion(KEY);
+
+        assertThat(version).isEqualTo(VERSION);
+        assertThat(calls).hasSize(3);
+        assertThat(calls.getFirst()).startsWith("POST " + KEY + "/cryptoKeyVersions");
+        assertThat(calls.subList(1, 3)).allMatch(call -> call.startsWith("GET " + VERSION));
+    }
+
+    @Test
+    void publicKeyPemReturnsThePemOfTheVersion() {
+        respond("{\"pem\":\"-----BEGIN PUBLIC KEY-----\\nabc\\n-----END PUBLIC KEY-----\\n\"}");
+
+        assertThat(client.publicKeyPem(VERSION)).startsWith("-----BEGIN PUBLIC KEY-----").contains("abc");
+        assertThat(calls).containsExactly("GET " + VERSION + "/publicKey");
+    }
+
+    @Test
+    void signSendsTheSha256DigestAndReturnsTheSignature() {
+        byte[] digest = new byte[32];
+        digest[0] = 7;
+        respond("{\"signature\":\"" + Base64.getEncoder().encodeToString(new byte[]{1, 2, 3}) + "\"}");
+
+        byte[] signature = client.sign(VERSION, digest);
+
+        assertThat(signature).containsExactly(1, 2, 3);
+        assertThat(calls).singleElement().satisfies(call -> {
+            assertThat(call).startsWith("POST " + VERSION + ":asymmetricSign");
+            assertThat(call).contains(Base64.getUrlEncoder().withoutPadding().encodeToString(digest).substring(0, 8));
+        });
+    }
+
+    @Test
+    void disableVersionPatchesOnlyTheState() {
+        respond("{}");
+
+        client.disableVersion(VERSION);
+
+        assertThat(calls).singleElement().satisfies(call -> {
+            assertThat(call).startsWith("PATCH " + VERSION + "?updateMask=state");
+            assertThat(call).contains("\"state\":\"DISABLED\"");
+        });
+    }
+
+    @Test
+    void aKmsErrorIsRaisedAsUncheckedIoNamingTheVersion() {
+        MockLowLevelHttpResponse error = new MockLowLevelHttpResponse().setStatusCode(503)
+                .setContentType("application/json").setContent("{\"error\":{\"code\":503,\"message\":\"down\"}}");
+        responses.add(error);
+
+        assertThatThrownBy(() -> client.sign(VERSION, new byte[32]))
+                .isInstanceOf(UncheckedIOException.class)
+                .hasMessageContaining(VERSION);
+    }
+
+    private void respond(String json) {
+        responses.add(new MockLowLevelHttpResponse().setContentType("application/json").setContent(json));
+    }
+}
