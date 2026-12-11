@@ -5,6 +5,8 @@
  */
 
 /** How soon to act. Three levels only (writing rule 5). */
+import type { DisruptionLevel, FixDisruption } from './fix-disruption';
+
 export const SECURITY_STORY_URGENCIES = ['act_today', 'this_week', 'watch'] as const;
 export type SecurityStoryUrgency = (typeof SECURITY_STORY_URGENCIES)[number];
 
@@ -182,10 +184,10 @@ export interface SecurityStorySummary {
   softwareNames: string[];
   /** The directory's logo of the software the story is about; null when the directory does not list it. */
   softwareLogo: { name: string; url: string } | null;
-  /** The story's own line icon, drawn by the AI (paths on a 24 by 24 grid, `SECURITY_STORY_ICON`); null when it has none. */
-  icon: string[] | null;
   /** The story's AI illustration (16:9), or null until it is drawn. */
   coverUrl: string | null;
+  /** How much fixing it may disrupt (its `FixDisruption`'s level), or null until it is known: a card's badge. */
+  disruptionLevel: DisruptionLevel | null;
   cveIds: string[];
   /** Who is talking about it: the evidence's distinct authors, at most four. */
   voices: { name: string; handle: string | null }[];
@@ -212,7 +214,7 @@ export interface SecurityStory extends SecurityStorySummary {
   impact: SecurityStoryImpact;
   script: SecurityStoryScript | null;
   /** What fixing it may disrupt; null only on a story the writer has not answered it for yet. */
-  fixDisruption: SecurityStoryFixDisruption | null;
+  fixDisruption: FixDisruption | null;
   software: SecurityStorySoftware[];
   helps: SecurityStoryHelp[];
   evidence: SecurityStoryEvidence[];
@@ -242,34 +244,5 @@ export interface SecurityStoryListResponse {
  * from a client module, a server component receives a client reference instead of the number.
  */
 export const SECURITY_STORIES_PAGE_SIZE = 8;
-/**
- * What fixing it may disrupt: the downside of applying the fix, said for an owner before anyone runs it (patch tools'
- * "reboot required", Microsoft's "Known issues" and "Removal information", CSAF's `restart_required`, ITIL's change risk,
- * maintenance window and backout plan). Always answered: from the story's sources when they say it, else the writer's
- * judgment of how this kind of fix usually behaves (`refs` names the sources a value rests on).
- */
-export const SECURITY_STORY_DISRUPTION_LEVELS = ['low', 'medium', 'high'] as const;
-export type SecurityStoryDisruptionLevel = (typeof SECURITY_STORY_DISRUPTION_LEVELS)[number];
-/** What restarts when the fix goes in (CSAF's `restart_required`: none, service, machine). */
-export const SECURITY_STORY_FIX_RESTARTS = ['none', 'app', 'computer'] as const;
-export type SecurityStoryFixRestart = (typeof SECURITY_STORY_FIX_RESTARTS)[number];
-/** Whether the fix can be taken back out (a rollback or an uninstall). */
-export const SECURITY_STORY_FIX_UNDOS = ['yes', 'no'] as const;
-export type SecurityStoryFixUndo = (typeof SECURITY_STORY_FIX_UNDOS)[number];
-
-export interface SecurityStoryFixDisruption {
-  level: SecurityStoryDisruptionLevel;
-  restart: SecurityStoryFixRestart;
-  /** How long things are down while it is fixed, in plain words. */
-  downtime: string;
-  /** What may stop working or change after the fix (its known issues), in plain words. */
-  mayStopWorking: string;
-  undo: SecurityStoryFixUndo;
-  /** When to do it ("Out of working hours", "Now, even in working hours"). */
-  bestTime: string;
-  /** The evidence positions (1-based) the values rest on; empty when they are the writer's judgment alone. */
-  refs: number[];
-}
-
 /** The document type a story is, in every registry (cards, routes, chat). */
 export const SECURITY_STORY_DOCUMENT_TYPE = 'security_advisory';

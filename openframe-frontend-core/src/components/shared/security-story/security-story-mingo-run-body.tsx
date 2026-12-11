@@ -1,10 +1,12 @@
 'use client';
 
 import type { SecurityStoryScript } from '../../../types/security-story';
-import { TextLineSkeleton, UnifiedSkeleton } from '../../loading/unified-skeleton';
+import { AgentAvatar } from '../../agent-mark';
+import { TextLineSkeleton } from '../../loading/unified-skeleton';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { FIRST_LINE_CLASS, HEADER_CLASS } from './security-story-mingo-run-classes';
 import { LoadedMingoRunBody } from './security-story-mingo-run-loaded';
+import { MINGO } from './security-story-mingo-script';
 import type { SecurityStoryMingoMcp } from './security-story-mingo-script';
 
 /**
@@ -25,7 +27,7 @@ function MingoRunBodySkeleton() {
     <>
       <div className={HEADER_CLASS} aria-hidden="true">
         <span className={FIRST_LINE_CLASS}>
-          <UnifiedSkeleton variant="circular" className="h-6 w-6" />
+          <AgentAvatar agent={MINGO} size={24} loading />
         </span>
         <div className="flex min-w-0 flex-1 flex-col">
           <span className={FIRST_LINE_CLASS}>

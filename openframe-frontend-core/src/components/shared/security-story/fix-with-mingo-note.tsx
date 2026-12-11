@@ -1,6 +1,5 @@
-import { cn } from '../../../utils/cn';
 import { MINGO_LINE } from '../../../utils/security-story-copy';
-import { SECURITY_STORY_SECONDARY_CLASS } from './security-story-figures';
+import { P } from '../../ui/typography';
 
 /**
  * `<FixWithMingoNote>`: THE line under every Fix button: what Mingo is (`MINGO_LINE`), the host's price line and the
@@ -17,8 +16,8 @@ export function FixWithMingoNote({
   className?: string;
 }) {
   return (
-    <p className={cn(SECURITY_STORY_SECONDARY_CLASS, className)}>
+    <P tone="secondary" className={className}>
       {[MINGO_LINE, priceLine, disclosure].filter(Boolean).join(' ')}
-    </p>
+    </P>
   );
 }

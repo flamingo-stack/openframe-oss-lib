@@ -25,17 +25,18 @@ import { XLogoIcon } from '../../icons-v2-generated/brand-logos/x-logo-icon';
 import { TextLineSkeleton } from '../../loading/unified-skeleton';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { SquareAvatar } from '../../ui/square-avatar';
+import { Span, typographyClass } from '../../ui/typography';
 import {
   EVIDENCE_CARD_FOOT_CLASS,
   SecurityStoryEvidenceStoryLink,
   type SecurityStoryEvidenceStory,
 } from './security-story-evidence-story-link';
-import { SECURITY_STORY_SECONDARY_CLASS, storyDate } from './security-story-figures';
+import { storyDate } from './security-story-figures';
 
 const FRAME_CLASS = 'flex h-full flex-col gap-[var(--spacing-system-sf)] p-[var(--spacing-system-mf)]';
 const HEAD_CLASS = 'flex items-center gap-[var(--spacing-system-sf)]';
 const TEXT_CLASS = 'min-w-0 whitespace-pre-line break-words text-ods-text-primary text-h6';
-const MUTED_CLASS = cn(SECURITY_STORY_SECONDARY_CLASS, 'truncate');
+const MUTED_CLASS = cn(typographyClass('h6', 'secondary'), 'truncate');
 /** A link in a post's text shows at most this many characters of its host and path. */
 const LINK_TEXT_MAX = 32;
 /** The text lines the card's skeleton draws (a typical post). */
@@ -157,13 +158,11 @@ export function SecurityStoryEvidenceCard({
               </span>
             )}
           </span>
-          <span
-            className={cn(SECURITY_STORY_SECONDARY_CLASS, 'flex shrink-0 items-center gap-[var(--spacing-system-xxs)]')}
-          >
+          <Span tone="secondary" className={'flex shrink-0 items-center gap-[var(--spacing-system-xxs)]'}>
             {item.kind === 'post' && (
               <XLogoIcon size={16} color="var(--color-text-primary)" role="img" aria-label="On X" />
             )}
-          </span>
+          </Span>
         </Link>
         {item.text && (
           <p
@@ -173,7 +172,11 @@ export function SecurityStoryEvidenceCard({
             )}
             style={clamp}
           >
-            {item.isSummary && <span className="text-ods-text-secondary">Summary of the post: </span>}
+            {item.isSummary && (
+              <Span size="inherit" tone="secondary">
+                Summary of the post:{' '}
+              </Span>
+            )}
             <PostText text={item.text} />
           </p>
         )}
@@ -182,7 +185,7 @@ export function SecurityStoryEvidenceCard({
           <SecurityStoryEvidenceStoryLink story={story} />
         ) : (
           <div className={EVIDENCE_CARD_FOOT_CLASS}>
-            <span className="text-ods-text-secondary text-h6">Source {item.position}</span>
+            <Span tone="secondary">Source {item.position}</Span>
           </div>
         )}
       </div>

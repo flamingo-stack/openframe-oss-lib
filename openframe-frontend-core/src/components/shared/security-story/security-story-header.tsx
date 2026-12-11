@@ -8,6 +8,7 @@ import { TextLineSkeleton, TextLinesByBreakpointSkeleton } from '../../loading/u
 import { Alert, AlertDescription, AlertTitle } from '../../ui/alert';
 import { DownloadButton } from '../../ui/download-button';
 import { useLoadingScope } from '../../ui/loading-scope';
+import { P } from '../../ui/typography';
 import { SecurityStoryCover } from './security-story-cover';
 import { storyDate } from './security-story-figures';
 import {
@@ -76,7 +77,11 @@ export function SecurityStoryHeader({
         {loading ? (
           <TextLineSkeleton type="h4" lines={2} className="w-full" />
         ) : (
-          story.subtitle && <p className="text-ods-text-secondary text-h4">{story.subtitle}</p>
+          story.subtitle && (
+            <P size="h4" tone="secondary">
+              {story.subtitle}
+            </P>
+          )
         )}
         <SecurityStoryCover story={loading ? null : story} loading={loading} />
       </header>

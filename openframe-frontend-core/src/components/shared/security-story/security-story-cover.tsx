@@ -5,10 +5,9 @@ import { useImageFallback } from '../../../hooks/use-image-fallback';
 import { IMAGE_SLOT } from '../../../styles/image-sizes';
 import type { SecurityStorySummary } from '../../../types/security-story';
 import { cn } from '../../../utils/cn';
-import { securityStoryIconPaths } from '../../../utils/security-story-copy';
 import { UnifiedSkeleton } from '../../loading/unified-skeleton';
 import { useLoadingScope } from '../../ui/loading-scope';
-import { SecurityStoryIconDrawing } from './security-story-icon-drawing';
+import { SECURITY_STORY_KIND_ICON } from './security-story-icon';
 
 /**
  * Where a cover is drawn:
@@ -26,7 +25,7 @@ const CARD_BOX: Record<'column', { box: string; sizes: string }> = {
 const PAGE_FRAME_CLASS = 'aspect-[21/9]';
 
 interface SecurityStoryCoverProps {
-  story?: Pick<SecurityStorySummary, 'coverUrl' | 'icon' | 'title'> | null;
+  story?: Pick<SecurityStorySummary, 'coverUrl' | 'kind' | 'title'> | null;
   loading?: boolean;
   /** See `SecurityStoryCoverVariant`. Default `page`. */
   variant?: SecurityStoryCoverVariant;
@@ -39,7 +38,7 @@ interface SecurityStoryCoverProps {
 }
 
 /**
- * THE story cover: its AI illustration, whole (`object-contain`), or (until one is drawn) the story's own line icon in
+ * THE story cover: its AI illustration, whole (`object-contain`), or (until one is drawn) its kind's library icon in
  * its place. A cover is a transparent PNG (the drafts run takes the drawing's background out before storing it), so it
  * is drawn plainly, with no box or fill of its own, and sits on whatever the page's ground is, on any theme. Its box is
  * fixed before a byte arrives (`CARD_BOX`, the page band's ratio), and its loading form is that box, so nothing moves
@@ -53,7 +52,7 @@ export function SecurityStoryCover({
   className,
 }: SecurityStoryCoverProps) {
   const loading = useLoadingScope() || !!loadingProp || !story;
-  // A cover that fails to load gives way to the story's icon in the same place (the shared fallback chain).
+  // A cover that fails to load gives way to the kind's icon in the same place (the shared fallback chain).
   const cover = useImageFallback(story?.coverUrl);
   const onCard = variant !== 'page';
   const frame = cn(
@@ -63,7 +62,7 @@ export function SecurityStoryCover({
   );
   if (loading)
     return <UnifiedSkeleton variant="rectangular" className={cn(frame, onCard ? 'rounded-md' : 'rounded-2xl')} />;
-  const paths = securityStoryIconPaths(story.icon);
+  const KindIcon = SECURITY_STORY_KIND_ICON[story.kind];
   return (
     <div aria-hidden={onCard || undefined} className={frame}>
       {cover.src ? (
@@ -77,11 +76,11 @@ export function SecurityStoryCover({
           sizes={onCard ? CARD_BOX[variant].sizes : IMAGE_SLOT.hero}
           className="object-contain"
         />
-      ) : paths ? (
+      ) : (
         <div className="flex h-full w-full items-center justify-center text-ods-text-secondary">
-          <SecurityStoryIconDrawing paths={paths} className="h-1/3 w-1/3" />
+          <KindIcon className="h-1/3 w-1/3" />
         </div>
-      ) : null}
+      )}
     </div>
   );
 }

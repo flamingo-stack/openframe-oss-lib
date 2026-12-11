@@ -6,6 +6,7 @@ import { SECURITY_STORY_FIX_LABEL } from '../../../utils/security-story-copy';
 import { ContentCardFrame } from '../../chat/entity-cards/content-card-frame';
 import { InteractiveSkeleton, TextLineSkeleton } from '../../loading/unified-skeleton';
 import { useLoadingScope } from '../../ui/loading-scope';
+import { P, Span } from '../../ui/typography';
 import { FixWithMingoButton } from './fix-with-mingo-button';
 import { FixWithMingoNote } from './fix-with-mingo-note';
 import { SecurityStoryEmailStepsButton } from './security-story-email-steps-button';
@@ -35,8 +36,10 @@ export function SecurityStoryActionRail({
       ) : (
         story.fixLine && (
           <div className="flex flex-col gap-[var(--spacing-system-xxs)]">
-            <span className="text-ods-text-secondary text-h5">{SECURITY_STORY_FIX_LABEL}</span>
-            <p className="text-ods-text-primary text-h3">{story.fixLine}</p>
+            <Span size="h5" tone="secondary">
+              {SECURITY_STORY_FIX_LABEL}
+            </Span>
+            <P size="h3">{story.fixLine}</P>
           </div>
         )
       )}

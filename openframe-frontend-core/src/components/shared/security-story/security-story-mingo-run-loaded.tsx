@@ -5,10 +5,13 @@ import { useState } from 'react';
 import type { SecurityStoryScript } from '../../../types/security-story';
 import { cn } from '../../../utils/cn';
 import { SECURITY_STORY_MINGO_COMMAND } from '../../../utils/security-story-url';
+import { useAgentIdentityName } from '../../agent-identity';
 import { AgentAvatar } from '../../agent-mark';
 import { CodeIcon } from '../../icons-v2-generated/coding/code-icon';
+import { TextLineSkeleton } from '../../loading/unified-skeleton';
 import { Button } from '../../ui/button';
 import { IncidentFeed } from '../../ui/incident-feed';
+import { Span } from '../../ui/typography';
 import { SecurityStoryMcpView } from './security-story-mcp-view';
 import { FIRST_LINE_CLASS, HEADER_CLASS, SLUG_CLASS } from './security-story-mingo-run-classes';
 import {
@@ -31,6 +34,8 @@ export function LoadedMingoRunBody({
   mcp?: SecurityStoryMingoMcp;
 }) {
   const [showMcp, setShowMcp] = useState(false);
+  // Mingo's name is its identity's, read from the server like its avatar; until it is read, its line's skeleton.
+  const mingoName = useAgentIdentityName(MINGO);
   return (
     <>
       {/*
@@ -44,7 +49,7 @@ export function LoadedMingoRunBody({
         </span>
         <div className="flex min-w-0 flex-1 flex-col">
           <span className={cn(FIRST_LINE_CLASS, 'gap-[var(--spacing-system-xsf)]')}>
-            <span className="text-ods-text-primary text-h4">Mingo</span>
+            {mingoName ? <Span size="h4">{mingoName}</Span> : <TextLineSkeleton type="h4" as="span" className="w-20" />}
             <code className="text-ods-text-secondary text-code">{SECURITY_STORY_MINGO_COMMAND}</code>
           </span>
           <code className={SLUG_CLASS} title={slug}>

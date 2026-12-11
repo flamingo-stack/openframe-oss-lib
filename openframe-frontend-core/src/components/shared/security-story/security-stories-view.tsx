@@ -5,7 +5,7 @@
  * api route (`endpoint`, default `/api/stories`) and, through `runtime.composeContentUrl` / `basePath`, where a story's
  * page is. The view reads `?urgency=` (spelled by `SECURITY_STORY_URGENCY_URL_VALUES`) and `?page=` from the URL,
  * asks the server for that page (`?urgency=&page=&pageSize=`: the server filters, counts and pages), and draws the
- * urgency cards as its filter (`SecurityStoryUrgencyCards`: what each label means and how many stories it holds; shown
+ * urgency cards as its filter (`UrgencyCards`: what each label means and how many stories it holds; shown
  * once there are two stories to choose between), the story grid (`SecurityStoryGrid`, the home page's), the pager when there is more than one page, and its empty, error and loading states.
  *
  * SSR: pass `initialData` to hydrate the first page without a client round trip.
@@ -27,8 +27,8 @@ import { ListEmptyState } from '../../list-empty-state';
 import { LoadingRegion } from '../../loading/loading-region';
 import { LoadError } from '../../ui/error-state';
 import { UnifiedPagination } from '../../unified-pagination';
+import { UrgencyCards } from '../urgency/urgency-cards';
 import { SecurityStoryGrid } from './security-story-grid';
-import { SecurityStoryUrgencyCards } from './security-story-urgency-cards';
 
 /** The filter shows once a reader has two stories to choose between. */
 const FILTER_MIN_STORIES = 2;
@@ -105,7 +105,7 @@ export function SecurityStoriesView({
     <div className={cn('flex w-full min-w-0 flex-col gap-[var(--spacing-system-lf)]', className)}>
       {/* The filter is THE urgency cards (what each label means, with its count): the chosen one again shows all. */}
       {showFilter && (
-        <SecurityStoryUrgencyCards
+        <UrgencyCards
           counts={data?.urgencyCounts}
           selected={urgency}
           onSelect={u => chooseUrgency(u ? SECURITY_STORY_URGENCY_URL_VALUES[u] : ALL)}

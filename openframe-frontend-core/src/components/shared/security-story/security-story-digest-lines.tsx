@@ -4,6 +4,7 @@ import type { SecurityStorySummary } from '../../../types/security-story';
 import { SECURITY_STORY_FIX_LABEL } from '../../../utils/security-story-copy';
 import { TextLineSkeleton } from '../../loading/unified-skeleton';
 import { useLoadingScope } from '../../ui/loading-scope';
+import { Span } from '../../ui/typography';
 
 /** Each line: two lines on a phone and one from the content's md step, the whole text in its tooltip. */
 /** The row's two lines (what it means, the fix), always drawn: the loading form draws as many. */
@@ -46,7 +47,7 @@ export function SecurityStoryDigestLines({
       <p className={DIGEST_LINE_CLASS} title={fix ?? undefined}>
         {fix && (
           <>
-            <span className="text-ods-text-primary">{SECURITY_STORY_FIX_LABEL}: </span>
+            <Span size="inherit">{SECURITY_STORY_FIX_LABEL}: </Span>
             {fix}
           </>
         )}

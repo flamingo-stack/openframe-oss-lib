@@ -12,18 +12,19 @@ import { useEffect, useRef, useState } from 'react';
 
 import { useMdUp } from '../../../hooks/ui/use-media-query';
 import type { SecurityStory } from '../../../types/security-story';
+import { beforeYouRunSummary } from '../../../utils/fix-disruption-copy';
 import {
   EMAIL_STEPS_LABEL,
   FIX_WITH_MINGO_INTRO,
   FIX_WITH_MINGO_LABEL,
   NOTHING_CHANGES_WITHOUT_OK,
-  securityStoryBeforeYouRunSummary,
   TRY_OPENFRAME_FREE_LABEL,
 } from '../../../utils/security-story-copy';
 import { securityStoryFixLink } from '../../../utils/security-story-url';
 import { ContentCardFrame } from '../../chat/entity-cards/content-card-frame';
 import { Button } from '../../ui/button';
 import { ModalV2, ModalV2Content, ModalV2Header, ModalV2Title } from '../../ui/modal-v2';
+import { P } from '../../ui/typography';
 import { providerMailto, selfCheckMailto, stepsMailto, storyTryFreeUrl } from './security-story-links';
 import { SecurityStoryScriptSteps } from './security-story-script';
 
@@ -84,18 +85,16 @@ export function FixWithMingoDialog({
         <ModalV2Title>{FIX_WITH_MINGO_LABEL}</ModalV2Title>
       </ModalV2Header>
       <ModalV2Content className="flex flex-col gap-[var(--spacing-system-mf)] pt-[var(--spacing-system-mf)]">
-        <p className="text-ods-text-secondary text-h4">
+        <P size="h4" tone="secondary">
           {[FIX_WITH_MINGO_INTRO, priceLine, NOTHING_CHANGES_WITHOUT_OK].filter(Boolean).join(' ')}
-        </p>
+        </P>
         {script && (
           <div className="flex flex-col gap-[var(--spacing-system-xsf)]">
-            <p className="text-ods-text-primary text-h6">What Mingo will do</p>
+            <P>What Mingo will do</P>
             <ContentCardFrame as="div" className="p-[var(--spacing-system-sf)]">
               <SecurityStoryScriptSteps script={script} />
             </ContentCardFrame>
-            {story.fixDisruption && (
-              <p className="text-ods-text-secondary text-h6">{securityStoryBeforeYouRunSummary(story.fixDisruption)}</p>
-            )}
+            {story.fixDisruption && <P tone="secondary">{beforeYouRunSummary(story.fixDisruption)}</P>}
           </div>
         )}
         <div className="flex flex-wrap gap-[var(--spacing-system-xsf)]">
@@ -118,15 +117,15 @@ export function FixWithMingoDialog({
             Cancel
           </Button>
         </div>
-        <p role="status" className="text-ods-text-muted text-h6">
+        <P role="status" tone="muted">
           {askFallback ? 'Did OpenFrame open? If not:' : opening ? 'Opening OpenFrame' : ''}
-        </p>
+        </P>
         {askFallback && (
           <div className="flex flex-col gap-[var(--spacing-system-xsf)] border-t border-ods-border pt-[var(--spacing-system-sf)]">
-            <p className="text-ods-text-primary text-h4">
+            <P size="h4">
               Get OpenFrame free with the button above and come back to this story, or send the steps to the person who
               looks after your IT.
-            </p>
+            </P>
             <div className="flex flex-wrap gap-[var(--spacing-system-xsf)]">
               <Button variant="outline" size="small" href={stepsMailto(story)}>
                 {EMAIL_STEPS_LABEL}

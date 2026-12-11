@@ -1,9 +1,12 @@
 import type { ReactNode } from 'react';
 
-import { SectionHeading } from '../../layout/page-heading';
+import { SectionHeading } from './page-heading';
 
-/** One section of the story's reading column: the lib's section heading over its body. */
-export function StoryPart({
+/**
+ * THE section of a reading page (a story, an article, a record's detail): the lib's `SectionHeading` over its content, an
+ * anchor `id` to link to, and `optional` for a section only some records have (the loading gate measures without it).
+ */
+export function PageSection({
   id,
   title,
   children,

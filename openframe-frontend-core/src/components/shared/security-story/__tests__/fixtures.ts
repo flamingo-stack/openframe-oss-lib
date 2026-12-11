@@ -20,8 +20,8 @@ export const STORY: SecurityStory = {
   checkedAt: '2026-12-08',
   softwareNames: ['SharePoint Server'],
   softwareLogo: null,
-  icon: null,
   coverUrl: null,
+  disruptionLevel: 'medium',
   cveIds: ['CVE-2025-53770'],
   voices: [
     { name: 'Khoa Dinh', handle: '_l0gg' },

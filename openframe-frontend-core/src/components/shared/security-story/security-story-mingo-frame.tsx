@@ -15,7 +15,7 @@ export function SecurityStoryMingoFrame({
   children: ReactNode;
 }) {
   const frame = (
-    <AppWindowFrame agent={MINGO} title="Mingo" className={cn(mingoRunFrameClass(fill), !fill && className)}>
+    <AppWindowFrame agent={MINGO} className={cn(mingoRunFrameClass(fill), !fill && className)}>
       {children}
     </AppWindowFrame>
   );

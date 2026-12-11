@@ -3,19 +3,20 @@
 import { Fragment, type ReactNode, useRef } from 'react';
 
 import type { SecurityStory } from '../../../types/security-story';
+import { beforeYouRunSummary } from '../../../utils/fix-disruption-copy';
 import {
-  securityStoryBeforeYouRunSummary,
   SECURITY_STORY_DISRUPTION_SECTION_ID,
   SECURITY_STORY_DISRUPTION_TITLE,
   SECURITY_STORY_SECTION_TITLES,
 } from '../../../utils/security-story-copy';
 import { securityStoryMingoCommand } from '../../../utils/security-story-url';
+import { PageSection } from '../../layout/page-section';
 import { useLoadingScope } from '../../ui/loading-scope';
+import { P } from '../../ui/typography';
+import { FixDisruptionPanel } from '../fix-disruption/fix-disruption-panel';
 import { SecurityStoryActionRail } from './security-story-action-rail';
 import { StoryAffects } from './security-story-affects';
 import { SecurityStoryEvidenceStrip } from './security-story-evidence-strip';
-import { SECURITY_STORY_SECONDARY_CLASS } from './security-story-figures';
-import { StoryFixDisruption } from './security-story-fix-disruption';
 import { SecurityStoryHeader } from './security-story-header';
 import { StoryHelps } from './security-story-helps';
 import { SECURITY_STORY_SOURCES_ID, StoryHighlights } from './security-story-highlights';
@@ -25,7 +26,6 @@ import { StoryImpact } from './security-story-impact';
 import { StoryItDetails } from './security-story-it-details';
 import { SecurityStoryMingoRun } from './security-story-mingo-run';
 import { StoryParagraph } from './security-story-paragraph';
-import { StoryPart } from './security-story-part';
 import { SecurityStoryPhoneActionBar } from './security-story-phone-action-bar';
 import { StorySoftware } from './security-story-software';
 import { StorySteps } from './security-story-steps';
@@ -59,35 +59,35 @@ export function SecurityStoryBody({
       <SecurityStoryHeader story={story} backButton={backButton} pdfUrl={host.pdfUrl} metaRef={metaRef} />
 
       {/* Who it touches, said plainly and always shown (no self-check: readers scan, and steps are never folded). */}
-      <StoryPart title={SECURITY_STORY_SECTION_TITLES.affects}>
+      <PageSection title={SECURITY_STORY_SECTION_TITLES.affects}>
         <StoryAffects story={story} />
-      </StoryPart>
+      </PageSection>
 
-      <StoryPart title={SECURITY_STORY_SECTION_TITLES.happened}>
+      <PageSection title={SECURITY_STORY_SECTION_TITLES.happened}>
         <div className="flex flex-col gap-[var(--spacing-system-mf)]">
           <StoryHighlights story={story} />
           {(loading || story.highlights.length === 0) && <StoryParagraph text={story.whatHappened} lines={4} />}
         </div>
-      </StoryPart>
+      </PageSection>
 
-      <StoryPart title={SECURITY_STORY_SECTION_TITLES.cost}>
+      <PageSection title={SECURITY_STORY_SECTION_TITLES.cost}>
         <StoryImpact impact={story.impact} disruption={story.fixDisruption} />
-      </StoryPart>
+      </PageSection>
 
-      <StoryPart id="story-steps" title={SECURITY_STORY_SECTION_TITLES.steps}>
+      <PageSection id="story-steps" title={SECURITY_STORY_SECTION_TITLES.steps}>
         <StorySteps steps={story.steps} />
-      </StoryPart>
+      </PageSection>
 
       {/* The downside of the fix, read before anyone applies it: what restarts, stops or cannot be undone. */}
       {(loading || story.fixDisruption) && (
-        <StoryPart id={SECURITY_STORY_DISRUPTION_SECTION_ID} title={SECURITY_STORY_DISRUPTION_TITLE}>
-          <StoryFixDisruption disruption={story.fixDisruption} />
-        </StoryPart>
+        <PageSection id={SECURITY_STORY_DISRUPTION_SECTION_ID} title={SECURITY_STORY_DISRUPTION_TITLE}>
+          <FixDisruptionPanel disruption={story.fixDisruption} />
+        </PageSection>
       )}
 
       {/* Mingo running the same fix, step by step: the shared scripted run, playing while it is on screen. */}
       {(loading || story.script) && (
-        <StoryPart title="Or let Mingo do it">
+        <PageSection title="Or let Mingo do it">
           <SecurityStoryMingoRun
             slug={story.slug}
             script={story.script}
@@ -95,17 +95,15 @@ export function SecurityStoryBody({
             loading={loading}
           />
           {story.script && story.fixDisruption && (
-            <p data-loading-optional className="text-ods-text-primary text-h6">
-              {securityStoryBeforeYouRunSummary(story.fixDisruption)}
-            </p>
+            <P data-loading-optional>{beforeYouRunSummary(story.fixDisruption)}</P>
           )}
           {story.script && (
-            <p data-loading-optional className={SECURITY_STORY_SECONDARY_CLASS}>
+            <P data-loading-optional tone="secondary">
               Nothing changes until you approve the steps that wait for your OK. The same prompt runs as{' '}
               {securityStoryMingoCommand(story.slug)} in Mingo{host.mcpLine ? `, ${host.mcpLine}` : ''}.
-            </p>
+            </P>
           )}
-        </StoryPart>
+        </PageSection>
       )}
 
       {/* The fix and its actions follow the steps they act on, in the article's one column. */}
@@ -115,36 +113,41 @@ export function SecurityStoryBody({
 
       {/* The posts and reports it rests on: THE sources strip (a home's too). A highlight's [n] scrolls here. */}
       {(loading || sources.length > 0) && (
-        <StoryPart title="What people are saying">
+        <PageSection title="What people are saying">
           <SecurityStoryEvidenceStrip id={SECURITY_STORY_SOURCES_ID} items={sources} loading={loading} />
-        </StoryPart>
+        </PageSection>
       )}
 
-      {!loading && (story.software.length > 0 || story.helps.length > 0) && (
-        <StoryPart title="Software in this story">
-          <div className="flex flex-col gap-[var(--spacing-system-l)]" data-loading-optional>
-            {story.software.length > 0 && (
-              <StorySoftware software={story.software} marginReportHref={host.marginReportHref} />
-            )}
-            {story.helps.length > 0 && <StoryHelps helps={story.helps} />}
+      {!loading && story.software.length > 0 && (
+        <PageSection title={SECURITY_STORY_SECTION_TITLES.software}>
+          <div data-loading-optional>
+            <StorySoftware software={story.software} marginReportHref={host.marginReportHref} />
           </div>
-        </StoryPart>
+        </PageSection>
+      )}
+
+      {!loading && story.helps.length > 0 && (
+        <PageSection title={SECURITY_STORY_SECTION_TITLES.helps}>
+          <div data-loading-optional>
+            <StoryHelps helps={story.helps} />
+          </div>
+        </PageSection>
       )}
 
       {!loading && (story.itDetails.length > 0 || story.cveIds.length > 0) && (
-        <StoryPart title={SECURITY_STORY_SECTION_TITLES.itDetails}>
+        <PageSection title={SECURITY_STORY_SECTION_TITLES.itDetails}>
           <div data-loading-optional>
             <StoryItDetails story={story} />
           </div>
-        </StoryPart>
+        </PageSection>
       )}
 
       {!loading && (!!story.checkedBy || story.changes.length > 0) && (
-        <StoryPart title="How this story was made">
+        <PageSection title="How this story was made">
           <div data-loading-optional>
             <StoryHistory story={story} />
           </div>
-        </StoryPart>
+        </PageSection>
       )}
 
       {!loading && <SecurityStoryPhoneActionBar story={story} visible={barVisible} />}

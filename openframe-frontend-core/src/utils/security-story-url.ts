@@ -10,6 +10,7 @@ import {
   type SecurityStoryScript,
   type SecurityStoryUrgency,
 } from '../types/security-story';
+import { openFrameAppLink } from './openframe-app-link';
 
 /** An urgency in a URL (`?urgency=act-today`), as RSS, the API and the list page spell it. */
 export const SECURITY_STORY_URGENCY_URL_VALUES: Record<SecurityStoryUrgency, string> = {
@@ -44,7 +45,7 @@ export function securityStoryMingoCommand(slug: string): string {
  * (`securityStoryMingoCommand`) and the source tag the HOST names (the site the reader came from).
  */
 export function securityStoryFixLink(slug: string, source: string): string {
-  return `openframe-console://mingo/script?name=${encodeURIComponent(securityStoryMingoCommand(slug))}&source=${encodeURIComponent(source)}`;
+  return openFrameAppLink('mingo/script', { name: securityStoryMingoCommand(slug), source });
 }
 
 /** Where a story's page lives when the host wires no content link rule (`composeContentUrl`). */

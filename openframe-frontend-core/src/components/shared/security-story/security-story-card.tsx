@@ -27,6 +27,7 @@ import { useContentCardLink } from '../../chat/entity-cards/use-content-card-lin
 import { TextLineSkeleton } from '../../loading/unified-skeleton';
 import { NAV_FOCUS_CLASS } from '../../navigation/site-nav-link';
 import { useLoadingScope } from '../../ui/loading-scope';
+import { Span } from '../../ui/typography';
 import { SecurityStoryCover } from './security-story-cover';
 import { SecurityStoryDigestLines } from './security-story-digest-lines';
 import { SecurityStoryMetaRow } from './security-story-meta-row';
@@ -35,7 +36,7 @@ import { SecurityStorySourcesRow } from './security-story-sources-row';
 /** The meta row's loading form reads no field; it is handed an empty story. */
 const LOADING_META = {
   softwareLogo: null,
-  icon: null,
+  kind: 'weakness',
   coverUrl: null,
   softwareNames: [] as string[],
   title: '',
@@ -206,7 +207,7 @@ function LoadedSecurityStoryCard({
           <p className={FOR_YOU_CLASS}>
             {story.forYou && (
               <>
-                <span className="text-ods-text-primary">For you if </span>
+                <Span size="inherit">For you if </Span>
                 {story.forYou}
               </>
             )}
@@ -216,7 +217,7 @@ function LoadedSecurityStoryCard({
           <p className={FOR_YOU_CLASS}>
             {story.subtitle && story.fixLine && (
               <>
-                <span className="text-ods-text-primary">{SECURITY_STORY_FIX_LABEL}: </span>
+                <Span size="inherit">{SECURITY_STORY_FIX_LABEL}: </Span>
                 {story.fixLine}
               </>
             )}

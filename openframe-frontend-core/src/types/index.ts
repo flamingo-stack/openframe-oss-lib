@@ -36,6 +36,7 @@ export * from './customer-interview';
 export * from './customer-interview-ai.types';
 export * from './luma';
 export * from './product-release';
+export * from './fix-disruption';
 export * from './security-story';
 export * from './delivery';
 export * from './design-doc';

@@ -13,10 +13,11 @@ const URGENCY_ICON: Record<SecurityStoryUrgency, ReactNode> = {
 };
 
 /**
- * The urgency, always as its word and its sign: one filled badge at the caption step (`text-h5`), coloured by
+ * THE urgency badge, everywhere an urgency is shown (a story's card and page, the desk's queue, the chat's card): always
+ * its word and its sign: one filled badge at the caption step (`text-h5`), coloured by
  * `SECURITY_STORY_URGENCY_BADGE` (the soft red for Act today).
  */
-export function SecurityStoryUrgencyTag({
+export function UrgencyBadge({
   urgency,
   loading,
   staticText,

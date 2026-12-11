@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it, expect } from 'vitest';
 import { PLATFORM_DOMAINS } from '../platform-domains';
-import type { PlatformName } from '../types/platform';
 import { clamp, pick, NO_CLIENT_CACHE } from '../utils/common';
 import { csvEscape, toCsv, CSV_CONTENT_TYPE } from '../utils/csv';
 import { nameInitials, personInitials, singleInitial } from '../utils/format';
@@ -11,9 +10,6 @@ import {
   ODS_STEM_CLASSES,
   ODS_STEM_TOKENS,
   PLATFORM_BRAND,
-  PLATFORM_BRAND_OF,
-  getDefaultColorForPlatform,
-  getPlatformBrand,
   PLATFORM_SURFACE,
   PLATFORM_THEME,
   getPlatformAccentColor,
@@ -99,15 +95,6 @@ describe('platform identity', () => {
       const link = `var(--ods-${ODS_STEM_TOKENS[PLATFORM_BRAND[platform].secondaryStem]})`;
       expect(block).toContain(`--color-accent-primary: ${accent};`);
       expect(block).toContain(`--color-link: ${link};`);
-    }
-  });
-
-  it('a platform that wears another brand reads every table through it, and shares its CSS block', () => {
-    for (const [platform, wears] of Object.entries(PLATFORM_BRAND_OF)) {
-      expect(getPlatformBrand(platform)).toBe(getPlatformBrand(wears));
-      expect(getDefaultColorForPlatform(platform)).toBe(getDefaultColorForPlatform(wears));
-      expect(platformColors[platform as PlatformName]).toBe(platformColors[wears]);
-      expect(CSS).toMatch(new RegExp(`\\[data-app-type='${wears}'\\],\\s*\\[data-app-type='${platform}'\\] \\{`));
     }
   });
 

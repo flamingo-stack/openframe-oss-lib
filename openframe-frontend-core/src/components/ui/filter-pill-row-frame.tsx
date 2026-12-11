@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { useScrollSelectedIntoView } from '../../hooks/ui/use-scroll-selected-into-view';
 import { TextLineSkeleton } from '../loading/unified-skeleton';
 import { InfoHint } from './info-hint';
+import { Span } from './typography';
 
 /** The row's shell: one line holding the label, the options and the count. */
 const FILTER_ROW_CLASS = 'flex flex-nowrap items-center gap-3 rounded-lg border border-ods-border bg-ods-card p-4';
@@ -64,7 +65,9 @@ export function FilterPillRowFrame({
     >
       <div className={FILTER_LABEL_CLASS}>
         <Filter className="h-4 w-4 text-ods-accent" />
-        <span className="whitespace-nowrap text-ods-text-secondary text-h5">{label}</span>
+        <Span size="h5" tone="secondary" className="whitespace-nowrap">
+          {label}
+        </Span>
         {labelHint && <InfoHint label={`What ${label.toLowerCase()} means`}>{labelHint}</InfoHint>}
       </div>
       {custom ? (

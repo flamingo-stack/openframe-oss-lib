@@ -1,17 +1,13 @@
 /**
- * The words and classes of a security story (design doc #107): its labels, the copy every surface says the same way, the
- * fix's disruption sentences and the icon grammar. Server-safe: a server page reads these too. The shape is
+ * The words and classes of a security story (design doc #107): its labels and the copy every surface says the same way
+ * (a fix's disruption is `fix-disruption-copy`). Server-safe: a server page reads these too. The shape is
  * `types/security-story`.
  */
 
 import {
   SECURITY_STORY_URGENCIES,
   type SecurityStoryAnswer,
-  type SecurityStoryDisruptionLevel,
   type SecurityStoryFigure,
-  type SecurityStoryFixDisruption,
-  type SecurityStoryFixRestart,
-  type SecurityStoryFixUndo,
   type SecurityStoryImpact,
   type SecurityStoryKind,
   type SecurityStoryMessageAudience,
@@ -112,84 +108,6 @@ export const SECURITY_STORY_FIX_LABEL = 'The fix';
 /** The disruption section's anchor on the story page: the cost grid's disruption tile links to it. */
 export const SECURITY_STORY_DISRUPTION_SECTION_ID = 'story-disruption';
 export const SECURITY_STORY_DISRUPTION_TITLE = 'What fixing it may disrupt';
-export const SECURITY_STORY_DISRUPTION_LABEL = 'Disruption';
-export const SECURITY_STORY_DISRUPTION_LEVEL_LABELS: Record<SecurityStoryDisruptionLevel, string> = {
-  low: 'Low',
-  medium: 'Medium',
-  high: 'High',
-};
-export const SECURITY_STORY_DISRUPTION_LEVEL_MEANINGS: Record<SecurityStoryDisruptionLevel, string> = {
-  low: 'Little or no interruption; people keep working.',
-  medium: 'A restart or a short break; plan when to do it.',
-  high: 'Systems go down, something important may stop working, or it cannot be undone.',
-};
-/** A level as a `StatusBadge` colour scheme: neutral for low, orange for medium, red for high. */
-export const SECURITY_STORY_DISRUPTION_BADGE: Record<SecurityStoryDisruptionLevel, 'error' | 'orangeSoft' | 'default'> =
-  {
-    low: 'default',
-    // Orange, never the warning yellow: yellow is the one call to action's (Sign up free).
-    medium: 'orangeSoft',
-    high: 'error',
-  };
-export const SECURITY_STORY_FIX_RESTART_LABELS: Record<SecurityStoryFixRestart, string> = {
-  none: 'No restart',
-  app: 'Restarts the app only',
-  computer: 'Restarts the computer or server',
-};
-export const SECURITY_STORY_FIX_UNDO_LABELS: Record<SecurityStoryFixUndo, string> = {
-  yes: 'Can be undone',
-  no: 'Cannot be undone',
-};
-/** The facts of a fix's disruption, labelled, in the order every surface lists them (page, PDF, chat, loading rows). */
-export const SECURITY_STORY_DISRUPTION_FACT_LABELS = [
-  'Restart',
-  'Downtime',
-  'May stop working',
-  'Undo',
-  'Best time',
-] as const;
-/** The labelled facts of a fix's disruption (`SECURITY_STORY_DISRUPTION_FACT_LABELS`, in that order). */
-export function securityStoryDisruptionFacts(d: SecurityStoryFixDisruption): { label: string; value: string }[] {
-  const values = [
-    SECURITY_STORY_FIX_RESTART_LABELS[d.restart],
-    d.downtime,
-    d.mayStopWorking,
-    SECURITY_STORY_FIX_UNDO_LABELS[d.undo],
-    d.bestTime,
-  ];
-  return SECURITY_STORY_DISRUPTION_FACT_LABELS.map((label, i) => ({ label, value: values[i] }));
-}
-/** A sentence's text inside another sentence: its first letter lower case, a name ("Windows") kept. */
-function lowerFirst(text: string): string {
-  const t = text.trim().replace(/[.]+$/, '');
-  return /^[A-Z][a-z]/.test(t) && !/^[A-Z][a-z]+[A-Z]/.test(t) ? t[0].toLowerCase() + t.slice(1) : t;
-}
-
-/**
- * The one line an operator reads before a Mingo run (under the run, the Fix dialog, the story's MCP text): "Before you
- * run (disruption: medium): restarts the computer or server; downtime: about 10 minutes; may stop working: nothing
- * expected; can be undone; best time: out of working hours."
- */
-/**
- * The line a person reads under a Mingo run or in the Fix dialog: the level, the restart and whether it can be undone,
- * the three facts that decide whether to run it now (the page's table holds the rest).
- */
-export function securityStoryBeforeYouRunSummary(d: SecurityStoryFixDisruption): string {
-  return `Before you run: ${SECURITY_STORY_DISRUPTION_LEVEL_LABELS[d.level].toLowerCase()} ${SECURITY_STORY_DISRUPTION_LABEL.toLowerCase()}, ${SECURITY_STORY_FIX_RESTART_LABELS[d.restart].toLowerCase()}, ${SECURITY_STORY_FIX_UNDO_LABELS[d.undo].toLowerCase()}.`;
-}
-
-/** Every fact in one sentence, for a reader with no table beside it (the chat's record, the second check). */
-export function securityStoryBeforeYouRun(d: SecurityStoryFixDisruption): string {
-  const parts = [
-    SECURITY_STORY_FIX_RESTART_LABELS[d.restart].toLowerCase(),
-    `downtime: ${lowerFirst(d.downtime)}`,
-    `may stop working: ${lowerFirst(d.mayStopWorking)}`,
-    SECURITY_STORY_FIX_UNDO_LABELS[d.undo].toLowerCase(),
-    `best time: ${lowerFirst(d.bestTime)}`,
-  ];
-  return `Before you run (${SECURITY_STORY_DISRUPTION_LABEL.toLowerCase()}: ${SECURITY_STORY_DISRUPTION_LEVEL_LABELS[d.level].toLowerCase()}): ${parts.join('; ')}.`;
-}
-
 /** The labels of who a story touches, on the page and in its PDF. */
 export const SECURITY_STORY_AFFECTS_LABELS = { affected: 'Affected', notAffected: 'Not affected' } as const;
 
@@ -199,6 +117,8 @@ export const SECURITY_STORY_SECTION_TITLES = {
   happened: 'What happened',
   cost: 'What it could cost a company like yours',
   steps: 'What to do',
+  software: 'The software with the problem',
+  helps: 'Free tools that help',
   itDetails: 'For your IT person',
   sources: 'Sources',
 } as const;
@@ -216,32 +136,4 @@ export function securityStoryMoneyFigure(
 ): SecurityStoryFigure | null {
   const band = impact.revenueBands.find(b => b.key === bandKey) ?? impact.revenueBands[0] ?? null;
   return impact.money ?? band?.figure ?? null;
-}
-
-/**
- * A story's icon: a few line paths the AI draws on one 24 by 24 grid, kept only when every path is drawing commands and
- * numbers (`isSecurityStoryIconPath`), drawn by the lib in the theme's colours (never an image a page cannot style).
- */
-export const SECURITY_STORY_ICON = { viewBox: 24, maxPaths: 8, maxPathLength: 600 } as const;
-
-const ICON_PATH_PATTERN = /^[MmLlHhVvCcSsQqTtAaZz0-9.,\s-]+$/;
-
-/** A path the icon may draw: drawing commands and numbers only, starting with a move, within the length limit. */
-export function isSecurityStoryIconPath(d: string): boolean {
-  const path = d.trim();
-  return (
-    path.length > 1 &&
-    path.length <= SECURITY_STORY_ICON.maxPathLength &&
-    /^[Mm]/.test(path) &&
-    ICON_PATH_PATTERN.test(path)
-  );
-}
-
-/** A stored or written icon as the lib draws it: its valid paths, at most `maxPaths`, or null with none. */
-export function securityStoryIconPaths(paths: readonly string[] | null | undefined): string[] | null {
-  const kept = (paths ?? [])
-    .map(d => d.trim())
-    .filter(isSecurityStoryIconPath)
-    .slice(0, SECURITY_STORY_ICON.maxPaths);
-  return kept.length > 0 ? kept : null;
 }

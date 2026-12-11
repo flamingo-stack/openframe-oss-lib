@@ -4,7 +4,7 @@ import type { SecurityStory } from '../../../types/security-story';
 import { TextLineSkeleton, TextLinesByBreakpointSkeleton } from '../../loading/unified-skeleton';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { StepNumber } from '../../ui/numbered-step';
-import { SECURITY_STORY_BODY_CLASS, SECURITY_STORY_SECONDARY_CLASS } from './security-story-figures';
+import { Span } from '../../ui/typography';
 
 /** A story's typical steps, drawn while it is read. */
 const STORY_STEPS_SKELETON_COUNT = 4;
@@ -27,8 +27,8 @@ export function StorySteps({ steps }: { steps: SecurityStory['steps'] }) {
           <div className="flex min-w-0 flex-1 flex-col gap-[var(--spacing-system-xxs)]">
             {step ? (
               <>
-                <span className={SECURITY_STORY_BODY_CLASS}>{step.action}</span>
-                <span className={SECURITY_STORY_SECONDARY_CLASS}>{step.who}</span>
+                <Span size="h4">{step.action}</Span>
+                <Span tone="secondary">{step.who}</Span>
               </>
             ) : (
               <>

@@ -559,8 +559,22 @@
   --ods-accent: var(--ods-open-yellow-base);
 }
 
-/* OpenSec wears OpenMSP's colours (`PLATFORM_BRAND_OF`): one block, both selectors. */
-[data-app-type='openmsp'],
+[data-app-type='openmsp'] {
+  --color-accent-primary: var(--ods-open-yellow-base);
+  --color-accent-hover: var(--ods-open-yellow-hover);
+  --color-accent-active: var(--ods-open-yellow-action);
+  --color-accent-secondary: var(--ods-open-yellow-secondary);
+  --color-accent-secondary-hover: var(--ods-open-yellow-secondary-hover);
+  --color-accent-secondary-active: var(--ods-open-yellow-secondary-action);
+  --color-accent-focus: var(--ods-open-yellow-base);
+  --color-focus-ring: var(--ods-open-yellow-base);
+  --color-focus-visible: var(--ods-open-yellow-base);
+  --color-link: var(--ods-open-yellow-base);
+  --color-link-hover: var(--ods-open-yellow-hover);
+  --ods-current: var(--ods-open-yellow-base);
+  --ods-accent: var(--ods-open-yellow-base);
+}
+
 [data-app-type='opensec'] {
   --color-accent-primary: var(--ods-open-yellow-base);
   --color-accent-hover: var(--ods-open-yellow-hover);

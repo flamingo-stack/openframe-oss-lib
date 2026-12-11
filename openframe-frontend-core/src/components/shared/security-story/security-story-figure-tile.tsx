@@ -4,6 +4,7 @@ import type { SecurityStoryFigure } from '../../../types/security-story';
 import { cn } from '../../../utils/cn';
 import { TextLineSkeleton } from '../../loading/unified-skeleton';
 import { useLoadingScope } from '../../ui/loading-scope';
+import { Span } from '../../ui/typography';
 import { figureShare, isFigureValue } from './security-story-figures';
 import { SecurityStoryImpactTile } from './security-story-impact-tile';
 import { SecurityStoryMeterBlocks } from './security-story-meter-blocks';
@@ -34,9 +35,9 @@ function FigureShare({ value }: { value: string }) {
       <div role="img" aria-label={share.words} className="flex gap-[var(--spacing-system-xxs)]">
         <SecurityStoryMeterBlocks cells={share.cells} filled={share.filled} />
       </div>
-      <span aria-hidden className="text-ods-text-secondary text-h6">
+      <Span aria-hidden tone="secondary">
         {share.words}
-      </span>
+      </Span>
     </div>
   );
 }
@@ -71,7 +72,11 @@ export function SecurityStoryFigureTile({
   }
   return (
     <div className={cn('flex flex-col gap-[var(--spacing-system-xxs)]', className)}>
-      {caption && <span className="text-ods-text-secondary text-h5">{caption}</span>}
+      {caption && (
+        <Span size="h5" tone="secondary">
+          {caption}
+        </Span>
+      )}
       {loading || !figure ? (
         <>
           <TextLineSkeleton type="h1" className="w-1/2" />
@@ -89,7 +94,9 @@ export function SecurityStoryFigureTile({
             {figure.value}
           </b>
           {/* What the figure counts, at reading size: the sentence that makes the number mean something. */}
-          <span className="text-ods-text-secondary text-h4">{figure.label}</span>
+          <Span size="h4" tone="secondary">
+            {figure.label}
+          </Span>
           <FigureShare value={figure.value} />
           <SecurityStoryStudyLink figure={figure} />
         </>

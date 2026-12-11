@@ -64,7 +64,7 @@ describe('SecurityStoryDetailPage', () => {
       'What people are saying.',
     ]);
     // No accordion: nothing on the page is folded.
-    expect(screen.queryByRole('button', { name: 'Related software' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'The software with the problem' })).not.toBeInTheDocument();
     // The action rail: the steps by email and Mingo, equal secondaries.
     const rail = within(screen.getByRole('complementary', { name: 'What to do now' }));
     expect(rail.getByRole('button', { name: 'Fix with OpenFrame Mingo' })).toBeInTheDocument();

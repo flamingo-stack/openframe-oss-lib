@@ -3,18 +3,13 @@
 import { useState } from 'react';
 
 import Link from '../../../embed-shims/next-link';
-import {
-  SECURITY_STORY_DISRUPTION_LEVELS,
-  type SecurityStory,
-  type SecurityStoryFixDisruption,
-} from '../../../types/security-story';
+import { DISRUPTION_LEVELS, type FixDisruption } from '../../../types/fix-disruption';
+import type { SecurityStory } from '../../../types/security-story';
+import { DISRUPTION_LABEL, DISRUPTION_LEVEL_LABELS, FIX_RESTART_LABELS } from '../../../utils/fix-disruption-copy';
 import {
   SECURITY_STORY_AT_RISK_LABEL,
-  SECURITY_STORY_DISRUPTION_LABEL,
-  SECURITY_STORY_DISRUPTION_LEVEL_LABELS,
   SECURITY_STORY_DISRUPTION_SECTION_ID,
   SECURITY_STORY_DISRUPTION_TITLE,
-  SECURITY_STORY_FIX_RESTART_LABELS,
   SECURITY_STORY_IMPACT_LABELS,
   securityStoryMoneyFigure,
 } from '../../../utils/security-story-copy';
@@ -22,8 +17,8 @@ import { ContentCardFrame } from '../../chat/entity-cards/content-card-frame';
 import { TextLineSkeleton } from '../../loading/unified-skeleton';
 import { FilterPill } from '../../ui/filter-pill';
 import { useLoadingScope } from '../../ui/loading-scope';
+import { P, Span } from '../../ui/typography';
 import { SecurityStoryFigureTile } from './security-story-figure-tile';
-import { SECURITY_STORY_SECONDARY_CLASS } from './security-story-figures';
 import { SecurityStoryImpactTile } from './security-story-impact-tile';
 
 /** The figure tiles every story's cost grid draws, in order. */
@@ -46,27 +41,21 @@ const FIX_COST_CAPTION = 'Cost of fixing it';
  * headline, "disruption while you apply the fix", a meter of the levels with the restart under it, and a link to the
  * full table in its own section. It is the cost of applying the fix, never the attack's.
  */
-function DisruptionTile({
-  disruption,
-  loading,
-}: {
-  disruption?: SecurityStoryFixDisruption | null;
-  loading?: boolean;
-}) {
+function DisruptionTile({ disruption, loading }: { disruption?: FixDisruption | null; loading?: boolean }) {
   const level = disruption?.level;
   return (
     <SecurityStoryImpactTile
       caption={FIX_COST_CAPTION}
-      headline={loading || !level ? undefined : SECURITY_STORY_DISRUPTION_LEVEL_LABELS[level]}
+      headline={loading || !level ? undefined : DISRUPTION_LEVEL_LABELS[level]}
       largeHeadline
-      label={`${SECURITY_STORY_DISRUPTION_LABEL.toLowerCase()} while you apply the fix`}
+      label={`${DISRUPTION_LABEL.toLowerCase()} while you apply the fix`}
       meter={
         disruption && level
           ? {
-              cells: SECURITY_STORY_DISRUPTION_LEVELS.length,
-              filled: SECURITY_STORY_DISRUPTION_LEVELS.indexOf(level) + 1,
-              label: `${SECURITY_STORY_DISRUPTION_LEVEL_LABELS[level]} of ${SECURITY_STORY_DISRUPTION_LEVELS.map(l => SECURITY_STORY_DISRUPTION_LEVEL_LABELS[l].toLowerCase()).join(', ')}`,
-              caption: SECURITY_STORY_FIX_RESTART_LABELS[disruption.restart],
+              cells: DISRUPTION_LEVELS.length,
+              filled: DISRUPTION_LEVELS.indexOf(level) + 1,
+              label: `${DISRUPTION_LEVEL_LABELS[level]} of ${DISRUPTION_LEVELS.map(l => DISRUPTION_LEVEL_LABELS[l].toLowerCase()).join(', ')}`,
+              caption: FIX_RESTART_LABELS[disruption.restart],
             }
           : null
       }
@@ -96,14 +85,16 @@ export function StoryImpact({
 }: {
   impact: SecurityStory['impact'];
   /** The fix's disruption: a tile of its own after the cost figures, when the story has one. */
-  disruption?: SecurityStoryFixDisruption | null;
+  disruption?: FixDisruption | null;
 }) {
   const [bandKey, setBandKey] = useState<string | null>(null);
   if (useLoadingScope()) {
     return (
       <div className="flex flex-col gap-[var(--spacing-system-mf)]">
         <ContentCardFrame as="div" className={AT_RISK_FRAME_CLASS}>
-          <span className="text-ods-text-secondary text-h5">{SECURITY_STORY_AT_RISK_LABEL}</span>
+          <Span size="h5" tone="secondary">
+            {SECURITY_STORY_AT_RISK_LABEL}
+          </Span>
           <TextLineSkeleton type="h3" className="w-3/4" />
         </ContentCardFrame>
         <div className={IMPACT_GRID_CLASS}>
@@ -128,8 +119,10 @@ export function StoryImpact({
       {/* The story's own fact first; the industry averages below it are context, never this attack's price. */}
       {impact.data && (
         <ContentCardFrame as="div" className={AT_RISK_FRAME_CLASS}>
-          <span className="text-ods-text-secondary text-h5">{SECURITY_STORY_AT_RISK_LABEL}</span>
-          <p className="text-ods-text-primary text-h3">{impact.data.value}</p>
+          <Span size="h5" tone="secondary">
+            {SECURITY_STORY_AT_RISK_LABEL}
+          </Span>
+          <P size="h3">{impact.data.value}</P>
         </ContentCardFrame>
       )}
       {!impact.money && impact.revenueBands.length > 1 && (
@@ -138,7 +131,7 @@ export function StoryImpact({
           role="group"
           aria-label="Your company's revenue"
         >
-          <span className={SECURITY_STORY_SECONDARY_CLASS}>Your company&apos;s revenue:</span>
+          <Span tone="secondary">Your company&apos;s revenue:</Span>
           {impact.revenueBands.map(b => (
             <FilterPill
               key={b.key}
@@ -165,9 +158,9 @@ export function StoryImpact({
           className="border-t border-ods-border pt-[var(--spacing-system-mf)]"
         />
       )}
-      <p className={SECURITY_STORY_SECONDARY_CLASS}>
+      <P tone="secondary">
         From insurance claims and industry studies, not a quote for your company. Big-company averages are left out.
-      </p>
+      </P>
     </div>
   );
 }

@@ -10,22 +10,23 @@ import { Lock } from 'lucide-react';
 
 import type { SecurityStoryScript } from '../../../types/security-story';
 import { StepNumber } from '../../ui/numbered-step';
+import { P, Span } from '../../ui/typography';
 
 export function SecurityStoryScriptSteps({ script }: { script: SecurityStoryScript }) {
   return (
     <div className="flex flex-col gap-[var(--spacing-system-sf)]">
-      <p className="text-ods-text-secondary text-h6">{script.asksFor}</p>
+      <P tone="secondary">{script.asksFor}</P>
       <ol className="flex flex-col gap-[var(--spacing-system-sf)]">
         {script.steps.map((step, i) => (
           <li key={`${i}-${step.text}`} className="flex items-start gap-[var(--spacing-system-xsf)]">
             <StepNumber number={i + 1} />
             <span className="flex min-w-0 flex-col gap-[var(--spacing-system-xxs)]">
-              <span className="text-ods-text-primary text-h6">{step.text}</span>
+              <Span>{step.text}</Span>
               {step.waitsForOk && (
-                <span className="flex items-center gap-[var(--spacing-system-xxs)] text-ods-text-secondary text-h6">
+                <Span tone="secondary" className="flex items-center gap-[var(--spacing-system-xxs)]">
                   <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   Waits for your OK
-                </span>
+                </Span>
               )}
             </span>
           </li>

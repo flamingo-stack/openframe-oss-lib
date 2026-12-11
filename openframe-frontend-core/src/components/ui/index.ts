@@ -89,6 +89,7 @@ export * from '../layout/back-button';
 export * from '../layout/list-page-layout';
 export * from '../layout/page-container';
 export * from '../layout/page-heading';
+export * from '../layout/page-section';
 export * from '../layout/page-layout';
 export * from '../layout/article-detail-layout';
 export { ToggleGroup, ToggleGroupItem } from '../toggle-group';
@@ -153,6 +154,7 @@ export * from './people-cell';
 export * from './deleted-user-avatar';
 export * from './square-avatar';
 export * from './by-flamingo';
+export * from './typography';
 // THE sizes of the library's components (avatars, icons, tiles, media, text rows).
 export * from '../../styles/component-sizes';
 export * from '../../styles/image-sizes';

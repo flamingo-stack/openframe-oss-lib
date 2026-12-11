@@ -1,5 +1,5 @@
 /**
- * The pure facts every security story surface prints the same way: the text classes of a story, the date, the sources
+ * The pure facts every security story surface prints the same way: the date, the sources
  * line, the facts line and how a figure's value is drawn. The card, the list, the detail page and its PDF read them
  * from here, so a story reads alike wherever it is shown. No component lives here.
  */
@@ -8,10 +8,6 @@ import type { SecurityStorySummary } from '../../../types/security-story';
 import { countOf } from '../../../utils/count-of';
 import { formatDateShort } from '../../../utils/date-formatters';
 
-/** A story's secondary line (a date, a source, a hint): ONE class for the card, the page and its sections. */
-export const SECURITY_STORY_SECONDARY_CLASS = 'text-ods-text-secondary text-h6';
-/** A story page's reading text. */
-export const SECURITY_STORY_BODY_CLASS = 'text-ods-text-primary text-h4';
 /** One row of a story page's list (a piece of software, a tool): hairlines between rows. */
 export const SECURITY_STORY_ROW_CLASS =
   'flex flex-col gap-[var(--spacing-system-xsf)] border-b border-ods-border py-[var(--spacing-system-mf)] last:border-b-0';

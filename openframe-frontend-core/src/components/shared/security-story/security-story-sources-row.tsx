@@ -4,6 +4,7 @@ import type { SecurityStorySummary } from '../../../types/security-story';
 import { TextLineSkeleton } from '../../loading/unified-skeleton';
 import { AvatarStack } from '../../ui/avatar-stack';
 import { useLoadingScope } from '../../ui/loading-scope';
+import { Span } from '../../ui/typography';
 
 /** How many sources a card pictures before its "+N" circle. */
 const SOURCES_FACES = 4;
@@ -30,10 +31,10 @@ export function SecurityStorySourcesRow({
       {loading ? (
         <TextLineSkeleton type="h6" className="w-40" />
       ) : (
-        <span className="min-w-0 truncate text-ods-text-secondary text-h6">
+        <Span tone="secondary" className="min-w-0 truncate">
           {named.join(', ')}
           {more > 0 ? ` and ${more} more` : ''}
-        </span>
+        </Span>
       )}
     </div>
   );

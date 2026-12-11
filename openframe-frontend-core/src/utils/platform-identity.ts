@@ -227,26 +227,13 @@ export interface PlatformBrand {
 }
 
 /**
- * A platform that wears another platform's brand instead of its own (OpenSec wears OpenMSP's). THE one rule every
- * brand table here is read through (`brandPlatformOf`); the CSS block lists both selectors.
- */
-export const PLATFORM_BRAND_OF = { opensec: 'openmsp' } as const satisfies Partial<Record<PlatformName, PlatformName>>;
-
-/** A platform with a brand of its own: every row of the brand tables. */
-export type OwnBrandPlatform = Exclude<PlatformName, keyof typeof PLATFORM_BRAND_OF>;
-
-/** The platform whose brand `platformName` wears: another's (`PLATFORM_BRAND_OF`), else its own. */
-export function brandPlatformOf(platformName: string): string {
-  return (PLATFORM_BRAND_OF as Partial<Record<string, PlatformName>>)[platformName] ?? platformName;
-}
-
-/**
  * THE accent/link table. Every row is verified against that platform's
  * `[data-app-type='…']` block in `ods-colors.css` by the hub's parity test.
  */
-export const PLATFORM_BRAND: Record<OwnBrandPlatform, PlatformBrand> = {
+export const PLATFORM_BRAND: Record<PlatformName, PlatformBrand> = {
   openframe: { accentStem: 'open-yellow', secondaryStem: 'flamingo-cyan' },
   openmsp: { accentStem: 'open-yellow', secondaryStem: 'open-yellow' },
+  opensec: { accentStem: 'open-yellow', secondaryStem: 'open-yellow' },
   flamingo: { accentStem: 'flamingo-pink', secondaryStem: 'flamingo-pink' },
   tmcg: { accentStem: 'flamingo-pink', secondaryStem: 'flamingo-pink' },
   'marketing-hub': { accentStem: 'flamingo-pink', secondaryStem: 'flamingo-pink' },
@@ -262,7 +249,7 @@ export const PLATFORM_BRAND: Record<OwnBrandPlatform, PlatformBrand> = {
 
 /** The brand row for a platform, falling back to `universal` for anything unknown. */
 export function getPlatformBrand(platformName: string): PlatformBrand {
-  return PLATFORM_BRAND[brandPlatformOf(platformName) as OwnBrandPlatform] ?? PLATFORM_BRAND.universal;
+  return PLATFORM_BRAND[platformName as PlatformName] ?? PLATFORM_BRAND.universal;
 }
 
 export function platformAccentToken(platformName: string): string {
@@ -313,10 +300,7 @@ export function getPlatformBrandClasses(platformName: string): {
 
 /** Platform background classes, DERIVED (was a hand-typed hex map). */
 export const platformColors: Record<PlatformName, string> = Object.fromEntries(
-  [...Object.keys(PLATFORM_BRAND), ...Object.keys(PLATFORM_BRAND_OF)].map(p => [
-    p,
-    getPlatformBrandClasses(p).accentBg,
-  ]),
+  Object.keys(PLATFORM_BRAND).map(p => [p, getPlatformBrandClasses(p).accentBg]),
 ) as Record<PlatformName, string>;
 
 export function getPlatformColor(platformName: string) {
@@ -331,8 +315,9 @@ export function getPlatformColor(platformName: string) {
  * (The hub has its OWN parity test, but it holds different copies: the asset
  * generator's map and the generated manifests.)
  */
-export const platformHexColors: Record<OwnBrandPlatform, string> = {
+export const platformHexColors: Record<PlatformName, string> = {
   openmsp: '#ffc008',
+  opensec: '#ffc008',
   openframe: '#ffc008',
   flamingo: '#f357bb',
   universal: '#888888',
@@ -348,5 +333,5 @@ export const platformHexColors: Record<OwnBrandPlatform, string> = {
 };
 
 export function getDefaultColorForPlatform(platformName: string): string {
-  return platformHexColors[brandPlatformOf(platformName) as OwnBrandPlatform] || platformHexColors.universal;
+  return platformHexColors[platformName as PlatformName] || platformHexColors.universal;
 }

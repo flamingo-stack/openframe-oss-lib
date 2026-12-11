@@ -6,7 +6,7 @@ import { SECURITY_STORY_AFFECTS_LABELS } from '../../../utils/security-story-cop
 import { CONTENT_CARD_FRAME_CLASS } from '../../chat/entity-cards/content-card-frame';
 import { TextLineSkeleton } from '../../loading/unified-skeleton';
 import { useLoadingScope } from '../../ui/loading-scope';
-import { SECURITY_STORY_SECONDARY_CLASS } from './security-story-figures';
+import { P, Span } from '../../ui/typography';
 
 /** Who it affects, beside who it does not: two cells from the content's md step. */
 const AFFECTS_GRID_CLASS = 'grid grid-cols-1 gap-[var(--spacing-system-sf)] content-md:grid-cols-2';
@@ -45,15 +45,19 @@ export function StoryAffects({
     <div className="flex flex-col gap-[var(--spacing-system-sf)]">
       <div className={AFFECTS_GRID_CLASS}>
         <div className={AFFECTS_CELL_CLASS}>
-          <span className="text-ods-text-secondary text-h5">{SECURITY_STORY_AFFECTS_LABELS.affected}</span>
-          <p className="text-ods-text-primary text-h4">{story.whoAffected ?? story.forYou}</p>
+          <Span size="h5" tone="secondary">
+            {SECURITY_STORY_AFFECTS_LABELS.affected}
+          </Span>
+          <P size="h4">{story.whoAffected ?? story.forYou}</P>
         </div>
         <div className={AFFECTS_CELL_CLASS}>
-          <span className="text-ods-text-secondary text-h5">{SECURITY_STORY_AFFECTS_LABELS.notAffected}</span>
-          <p className="text-ods-text-primary text-h4">{story.notAffected || 'The sources do not say.'}</p>
+          <Span size="h5" tone="secondary">
+            {SECURITY_STORY_AFFECTS_LABELS.notAffected}
+          </Span>
+          <P size="h4">{story.notAffected || 'The sources do not say.'}</P>
         </div>
       </div>
-      {howToFind && <p className={SECURITY_STORY_SECONDARY_CLASS}>How to find out: {howToFind}</p>}
+      {howToFind && <P tone="secondary">How to find out: {howToFind}</P>}
     </div>
   );
 }

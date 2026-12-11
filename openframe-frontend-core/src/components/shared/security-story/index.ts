@@ -8,12 +8,9 @@ export { SecurityStoryDetailPage, type SecurityStoryDetailPageProps } from './se
 export { FixWithMingoDialog, FIX_APP_OPEN_WAIT_MS, type FixWithMingoDialogProps } from './fix-with-mingo-dialog';
 export { FixWithMingoButton, type FixWithMingoButtonProps } from './fix-with-mingo-button';
 export { FixWithMingoNote } from './fix-with-mingo-note';
-export { SecurityStoryUrgencyTag } from './security-story-urgency-tag';
 export { SecurityStoryFigureTile, type SecurityStoryFigureTileProps } from './security-story-figure-tile';
 export { SecurityStoryStudyLink } from './security-story-study-link';
 export { securityStorySourcesLine } from './security-story-figures';
-export { SecurityStoryUrgencyKey, type SecurityStoryUrgencyKeyProps } from './security-story-urgency-key';
-export { SecurityStoryUrgencyCards, type SecurityStoryUrgencyCardsProps } from './security-story-urgency-cards';
 export { SecurityStoryIcon } from './security-story-icon';
 export { SecurityStoryCover } from './security-story-cover';
 export { SecurityStorySoftwareLogo } from './security-story-software-logo';
