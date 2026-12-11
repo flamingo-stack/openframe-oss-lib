@@ -164,6 +164,10 @@ export interface SecurityStorySummary {
   /** The story's page, absolute (the owning platform's address). */
   url: string;
   title: string;
+  /** The name researchers or the press gave the threat (NemesIIS), when a source gives one; absent or null when none does. */
+  threatName?: string | null;
+  /** A label of a few words that tells this story from the others: its tab and compact cards. Absent on older stories. */
+  shortTitle?: string | null;
   subtitle: string | null;
   urgency: SecurityStoryUrgency;
   trend: SecurityStoryTrend | null;
