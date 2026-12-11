@@ -78,7 +78,9 @@
             <artifactId>spring-aspects</artifactId>
         </dependency>
 
-        <!-- Google Cloud Storage for presigned URLs -->
+        <!-- Google Cloud Storage for presigned URLs.
+             The root pom pins google-auth-library (google-auth-library.version) to what this version resolves:
+             when bumping this, bump that to match. -->
         <dependency>
             <groupId>com.google.cloud</groupId>
             <artifactId>google-cloud-storage</artifactId>

@@ -18,14 +18,14 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
 /**
  * The Pinot broker's Google ID token, kept fresh off the query path.
  * One refresher thread makes every fetch and is the only writer of the token: at startup, on its timer ahead of
  * expiry, and when a query asks for a refresh. Queries only read. A query that finds no usable token asks the
- * refresher for one and fails at once; it never waits for the metadata server. A token in its last minute,
- * or past expiry, is never sent.
+ * refresher for one and fails at once; it never waits for the metadata server. An expired token is never sent.
  */
 @Slf4j
 final class PinotBrokerToken implements AutoCloseable {
@@ -36,19 +36,24 @@ final class PinotBrokerToken implements AutoCloseable {
     static final Duration RETRY_DELAY = Duration.ofSeconds(15);
     /** Deadline of one fetch, retries of the metadata client included; tighter than that client's own timeouts. */
     static final Duration FETCH_TIMEOUT = Duration.ofSeconds(10);
-    /** A token is not sent once it has less than this left: the broker's clock may be ahead, and the request takes time. */
-    static final Duration EXPIRY_MARGIN = Duration.ofSeconds(60);
+    /** Wait between timer attempts in a token's last minute and just after its expiry, so one reissued late is picked up at once. */
+    static final Duration FINAL_RETRY_DELAY = Duration.ofSeconds(2);
+    /** Longest wait between timer attempts, whatever expiry a token claims; also the pace for a token without one. */
+    static final Duration LONGEST_REFRESH_DELAY = Duration.ofHours(1);
     /** Least time from the end of one attempt to the start of one asked for by a query. */
     static final Duration ON_DEMAND_INTERVAL = Duration.ofSeconds(5);
 
+    private static final Duration CLOSE_WAIT = Duration.ofSeconds(5);
+    private static final Duration FINAL_STRETCH = Duration.ofMinutes(1);
+    private static final Duration POST_EXPIRY_STRETCH = Duration.ofSeconds(10);
     private static final Duration SHORTEST_STARTUP_ATTEMPT = Duration.ofMillis(100);
-    private static final Duration NO_EXPIRY_REFRESH = Duration.ofHours(1);
     private static final Duration FIRST_STARTUP_BACKOFF = Duration.ofMillis(200);
     private static final Duration MAX_STARTUP_BACKOFF = Duration.ofSeconds(2);
 
     // New credentials for every attempt: an attempt stuck where an interrupt cannot reach it must not be joined by the next.
     private final Supplier<OAuth2Credentials> credentialsFactory;
     private final Clock clock;
+    private final LongSupplier nanoTime;
     // The refresher. Single thread, so attempts never overlap and the token has one writer.
     private final ScheduledExecutorService refresher = Executors.newSingleThreadScheduledExecutor(
             Thread.ofPlatform().daemon().name("pinot-broker-token-refresh").factory());
@@ -60,18 +65,33 @@ final class PinotBrokerToken implements AutoCloseable {
     private volatile Token token;
     private volatile String lastFailure;
     // Touched by the refresher thread only.
-    private Instant lastAttemptEnd;
+    private boolean attempted;
+    private long lastAttemptEndNanos;
+    private Instant servedOnRequestFor;
 
     private record Token(String authorization, Instant expiresAt) {
     }
 
-    PinotBrokerToken(Supplier<OAuth2Credentials> credentialsFactory) {
-        this(credentialsFactory, Clock.systemUTC());
+    /** A fetch that ran into the deadline set here, as opposed to a failure the metadata client reported. */
+    private static final class FetchTimeoutException extends IOException {
+
+        FetchTimeoutException(String message) {
+            super(message);
+        }
     }
 
-    PinotBrokerToken(Supplier<OAuth2Credentials> credentialsFactory, Clock clock) {
+    PinotBrokerToken(Supplier<OAuth2Credentials> credentialsFactory) {
+        this(credentialsFactory, Clock.systemUTC(), System::nanoTime);
+    }
+
+    /**
+     * @param clock    wall clock, compared with token expiry
+     * @param nanoTime monotonic time, for intervals between attempts: a wall-clock step must not stretch or cut them
+     */
+    PinotBrokerToken(Supplier<OAuth2Credentials> credentialsFactory, Clock clock, LongSupplier nanoTime) {
         this.credentialsFactory = credentialsFactory;
         this.clock = clock;
+        this.nanoTime = nanoTime;
     }
 
     /**
@@ -79,25 +99,42 @@ final class PinotBrokerToken implements AutoCloseable {
      * The metadata server is often not reachable in the first seconds of a new pod, so one failure must not stop startup.
      */
     void start(Duration budget) {
-        Instant deadline = Instant.now().plus(budget);
+        // Monotonic time: a wall-clock step during pod start must not cut the budget short.
+        long deadline = System.nanoTime() + budget.toNanos();
         Duration backoff = FIRST_STARTUP_BACKOFF;
-        Exception failure = null;
+        Exception cause = null;
         while (true) {
-            if (failure != null) {
+            if (cause != null) {
                 sleep(backoff);
                 backoff = shorter(backoff.multipliedBy(2), MAX_STARTUP_BACKOFF);
+                // Interrupted while waiting: stop here, and keep what the metadata server said as the cause.
+                if (Thread.currentThread().isInterrupted()) {
+                    cause.addSuppressed(new InterruptedException("Interrupted between attempts"));
+                    throw startupFailure(budget, cause);
+                }
             }
-            Duration remaining = Duration.between(Instant.now(), deadline);
+            Duration remaining = Duration.ofNanos(deadline - System.nanoTime());
             // Too little time left for a real attempt: report the failure already seen, not a timeout of our own making.
-            if (failure != null && remaining.compareTo(SHORTEST_STARTUP_ATTEMPT) < 0) {
-                throw startupFailure(budget, failure);
+            if (cause != null && remaining.compareTo(SHORTEST_STARTUP_ATTEMPT) < 0) {
+                throw startupFailure(budget, cause);
             }
-            failure = onRefresher(shorter(FETCH_TIMEOUT, remaining));
+            Exception failure = onRefresher(shorter(FETCH_TIMEOUT, remaining));
             if (failure == null) {
                 break;
             }
-            if (failure instanceof InterruptedException || !Instant.now().plus(backoff).isBefore(deadline)) {
-                throw startupFailure(budget, failure);
+            // An attempt cut short, by an interrupt or by what was left of the budget, says less than an answer
+            // the metadata server gave earlier.
+            boolean cutShort = failure instanceof InterruptedException || failure instanceof FetchTimeoutException;
+            boolean earlierAnswer = cause != null
+                    && !(cause instanceof InterruptedException) && !(cause instanceof FetchTimeoutException);
+            if (cutShort && earlierAnswer) {
+                cause.addSuppressed(failure);
+            } else {
+                cause = failure;
+            }
+            boolean timeForAnother = Duration.ofNanos(deadline - System.nanoTime()).compareTo(backoff) > 0;
+            if (failure instanceof InterruptedException || !timeForAnother) {
+                throw startupFailure(budget, cause);
             }
         }
         scheduleNextRefresh();
@@ -105,7 +142,8 @@ final class PinotBrokerToken implements AutoCloseable {
 
     /**
      * The Authorization header value for one request. Never waits: with no usable token it asks the refresher
-     * for one and throws, so the request is not sent.
+     * for one and throws, so the request is not sent. The message says nothing of why the refresh failed: it travels
+     * with the query error to callers, and the refresher logs the reason.
      */
     String authorization() {
         Token current = token;
@@ -116,9 +154,8 @@ final class PinotBrokerToken implements AutoCloseable {
         if (current == null) {
             throw new IllegalStateException("The Pinot broker ID token has not been fetched yet");
         }
-        String failure = lastFailure;
-        throw new IllegalStateException("The Pinot broker ID token expires at " + current.expiresAt() + " and "
-                + (failure == null ? "no newer one has been issued" : "could not be refreshed: " + failure));
+        throw new IllegalStateException("The Pinot broker ID token expired at " + current.expiresAt()
+                + " and no valid one is available");
     }
 
     /** One refresh attempt on the refresher, waited for. Returns null when a usable token is held afterwards. */
@@ -126,27 +163,53 @@ final class PinotBrokerToken implements AutoCloseable {
         return onRefresher(FETCH_TIMEOUT);
     }
 
-    /** How long to wait before the next timer attempt. */
+    /** How long to wait before the next timer attempt; never more than {@link #LONGEST_REFRESH_DELAY}. */
     Duration nextRefreshDelay() {
         Token current = token;
-        if (current == null || lastFailure != null) {
+        if (current == null) {
             return RETRY_DELAY;
         }
-        if (current.expiresAt().equals(Instant.MAX)) {
-            return NO_EXPIRY_REFRESH;
+        Instant now = clock.instant();
+        if (!usable(current)) {
+            // Just past expiry the metadata server is about to issue the next token: keep looking closely for a
+            // moment. After that the plain retry pace, so an outage does not turn into a fetch storm.
+            boolean justExpired = now.isBefore(current.expiresAt().plus(POST_EXPIRY_STRETCH));
+            return justExpired ? FINAL_RETRY_DELAY : RETRY_DELAY;
         }
-        Duration untilMargin = Duration.between(clock.instant(), current.expiresAt()).minus(REFRESH_MARGIN);
-        return untilMargin.compareTo(RETRY_DELAY) > 0 ? untilMargin : RETRY_DELAY;
+        if (current.expiresAt().equals(Instant.MAX)) {
+            return lastFailure != null ? RETRY_DELAY : LONGEST_REFRESH_DELAY;
+        }
+        // While the token is valid no wait runs past its expiry: an attempt always lands at that moment.
+        Duration remaining = Duration.between(now, current.expiresAt());
+        if (lastFailure != null) {
+            return shorter(RETRY_DELAY, remaining);
+        }
+        if (remaining.compareTo(FINAL_STRETCH) < 0) {
+            return shorter(FINAL_RETRY_DELAY, remaining);
+        }
+        Duration untilMargin = remaining.minus(REFRESH_MARGIN);
+        if (untilMargin.compareTo(RETRY_DELAY) < 0) {
+            return RETRY_DELAY;
+        }
+        return shorter(untilMargin, LONGEST_REFRESH_DELAY);
     }
 
     @Override
     public void close() {
         refresher.shutdownNow();
         fetches.shutdownNow();
+        // Waited for, so that no refresher thread outlives its owner; it ends as soon as its fetch is interrupted.
+        try {
+            refresher.awaitTermination(CLOSE_WAIT.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
+    // Sent up to its expiry: the metadata server may hand back its cached token until then, so holding one back
+    // earlier would leave nothing to send. The broker allows for clock skew when it checks the expiry.
     private boolean usable(Token candidate) {
-        return candidate != null && clock.instant().plus(EXPIRY_MARGIN).isBefore(candidate.expiresAt());
+        return candidate != null && clock.instant().isBefore(candidate.expiresAt());
     }
 
     // Many queries may ask while one request is pending; they share it.
@@ -157,11 +220,7 @@ final class PinotBrokerToken implements AutoCloseable {
         try {
             refresher.execute(() -> {
                 try {
-                    boolean tooSoon = lastAttemptEnd != null
-                            && clock.instant().isBefore(lastAttemptEnd.plus(ON_DEMAND_INTERVAL));
-                    if (!usable(token) && !tooSoon) {
-                        attempt(FETCH_TIMEOUT);
-                    }
+                    refreshOnRequest();
                 } finally {
                     refreshRequested.set(false);
                 }
@@ -172,7 +231,31 @@ final class PinotBrokerToken implements AutoCloseable {
         }
     }
 
+    // Refresher thread only. The first request after a token expires is served at once, even right after a timer
+    // attempt: that attempt ran before the expiry and may have been handed the old token. Later ones keep the interval.
+    private void refreshOnRequest() {
+        Token current = token;
+        if (usable(current)) {
+            return;
+        }
+        boolean firstSinceExpiry = current != null && !current.expiresAt().equals(servedOnRequestFor);
+        boolean intervalPassed = !attempted || nanoTime.getAsLong() - lastAttemptEndNanos >= ON_DEMAND_INTERVAL.toNanos();
+        if (firstSinceExpiry || intervalPassed) {
+            if (current != null) {
+                servedOnRequestFor = current.expiresAt();
+            }
+            attempt(FETCH_TIMEOUT);
+        }
+    }
+
     private void scheduleNextRefresh() {
+        long delayMillis;
+        try {
+            delayMillis = nextRefreshDelay().toMillis();
+        } catch (RuntimeException e) {
+            // Whatever went wrong computing it, the loop goes on.
+            delayMillis = RETRY_DELAY.toMillis();
+        }
         try {
             refresher.schedule(() -> {
                 // The loop must outlive any one run: without the next schedule the token would expire for good.
@@ -184,18 +267,15 @@ final class PinotBrokerToken implements AutoCloseable {
                 } finally {
                     scheduleNextRefresh();
                 }
-            }, safeNextRefreshDelay().toMillis(), TimeUnit.MILLISECONDS);
+            }, delayMillis, TimeUnit.MILLISECONDS);
         } catch (RejectedExecutionException e) {
             // closed
         }
     }
 
-    private Duration safeNextRefreshDelay() {
-        try {
-            return nextRefreshDelay();
-        } catch (RuntimeException e) {
-            return RETRY_DELAY;
-        }
+    /** Whether the refresher has stopped. */
+    boolean isClosed() {
+        return refresher.isTerminated();
     }
 
     /** Runs one attempt on the refresher thread and waits for it. Returns its failure, or null. */
@@ -212,18 +292,25 @@ final class PinotBrokerToken implements AutoCloseable {
         }
     }
 
-    /** One fetch and, when it brings a later expiry, the token write. Refresher thread only. Returns the failure, or null. */
+    /** One fetch and, when it brings a valid token that outlasts the one held, the token write. Refresher thread only. Returns the failure, or null. */
     private Exception attempt(Duration fetchTimeout) {
         try {
             Token fetched = fetch(fetchTimeout);
             Token current = token;
+            if (!usable(fetched)) {
+                // A failed refresh even while the token held still works: said now, not when that one runs out.
+                lastFailure = "The metadata server returned a token that has already expired, at " + fetched.expiresAt();
+                log.warn("Pinot broker ID token refresh brought no usable token: {}", lastFailure);
+                return usable(current) ? null : new IOException(lastFailure);
+            }
             // The metadata server may hand back its cached token: never trade the one held for one that expires sooner.
-            if (current == null || fetched.expiresAt().isAfter(current.expiresAt())) {
+            // One held without an expiry gives nothing to compare, so the newest valid one wins.
+            if (current == null || current.expiresAt().equals(Instant.MAX)
+                    || fetched.expiresAt().isAfter(current.expiresAt())) {
                 token = fetched;
             }
             lastFailure = null;
-            return usable(token) ? null : new IOException("The metadata server returned a token that expires at "
-                    + fetched.expiresAt() + ", too soon to use");
+            return null;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return e;
@@ -232,7 +319,8 @@ final class PinotBrokerToken implements AutoCloseable {
             log.warn("Pinot broker ID token refresh failed: {}", lastFailure);
             return e;
         } finally {
-            lastAttemptEnd = clock.instant();
+            attempted = true;
+            lastAttemptEndNanos = nanoTime.getAsLong();
         }
     }
 
@@ -242,9 +330,9 @@ final class PinotBrokerToken implements AutoCloseable {
             try {
                 credentials.refresh();
             } catch (RuntimeException e) {
-                // The metadata client parses whatever body it gets; an error answer surfaces as a bare parse failure.
-                throw new IOException("The metadata server did not answer with an ID token; check the Workload Identity"
-                        + " binding of the pod's service account (" + e + ")", e);
+                // The metadata client parses whatever body it gets, so an error answer can surface as a bare parse failure.
+                throw new IOException("The ID token fetch failed with " + e + "; one possible cause is a missing"
+                        + " Workload Identity binding of the pod's service account", e);
             }
             AccessToken fetched = credentials.getAccessToken();
             if (fetched == null || fetched.getTokenValue() == null) {
@@ -256,7 +344,7 @@ final class PinotBrokerToken implements AutoCloseable {
         try {
             return fetch.get(Math.max(timeout.toMillis(), 1), TimeUnit.MILLISECONDS);
         } catch (TimeoutException e) {
-            throw new IOException("No answer from the metadata server within " + timeout.toMillis() + " ms");
+            throw new FetchTimeoutException("No answer from the metadata server within " + timeout.toMillis() + " ms");
         } catch (ExecutionException e) {
             throw e.getCause() instanceof Exception cause ? cause : e;
         } finally {

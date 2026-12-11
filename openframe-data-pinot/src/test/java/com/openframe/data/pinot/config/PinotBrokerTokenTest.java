@@ -26,7 +26,7 @@ class PinotBrokerTokenTest {
 
     private final MutableClock clock = new MutableClock();
     private final FakeMetadataServer metadataServer = new FakeMetadataServer(clock);
-    private PinotBrokerToken token = new PinotBrokerToken(metadataServer::credentials, clock);
+    private PinotBrokerToken token = new PinotBrokerToken(metadataServer::credentials, clock, clock::nanos);
 
     @AfterEach
     void close() {
@@ -65,8 +65,8 @@ class PinotBrokerTokenTest {
     }
 
     @Test
-    void start_firstTokenAboutToExpire_retriesUntilAUsableOneIsIssued() {
-        metadataServer.lifetimes(Duration.ofSeconds(30), Duration.ofSeconds(40));
+    void start_firstTokensAlreadyExpired_retriesUntilAValidOneIsIssued() {
+        metadataServer.lifetimes(Duration.ZERO, Duration.ofSeconds(-1));
 
         token.start(BUDGET);
 
@@ -75,13 +75,13 @@ class PinotBrokerTokenTest {
     }
 
     @Test
-    void start_onlyTokensAboutToExpire_failsStartup() {
-        metadataServer.defaultLifetime = Duration.ofSeconds(30);
+    void start_onlyExpiredTokens_failsStartup() {
+        metadataServer.defaultLifetime = Duration.ZERO;
 
         assertThatThrownBy(() -> token.start(Duration.ofMillis(700)))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("pinot.broker.auth.audience")
-                .rootCause().hasMessageContaining("too soon to use");
+                .rootCause().hasMessageContaining("already expired");
     }
 
     @Test
@@ -95,13 +95,46 @@ class PinotBrokerTokenTest {
     }
 
     @Test
+    void start_lastAttemptCutShortByTheBudget_reportsTheEarlierAnswerAsTheCause() {
+        metadataServer.failuresLeft.set(1);
+        metadataServer.hang();
+
+        assertThatThrownBy(() -> token.start(Duration.ofMillis(700)))
+                .isInstanceOf(IllegalStateException.class)
+                .cause().hasMessage("metadata server unreachable")
+                .satisfies(cause -> assertThat(cause.getSuppressed()).hasSize(1));
+    }
+
+    @Test
+    void start_interruptedBetweenAttempts_stopsAndReportsTheEarlierAnswerAsTheCause() throws Exception {
+        metadataServer.failuresLeft.set(Integer.MAX_VALUE);
+        java.util.concurrent.atomic.AtomicReference<Throwable> thrown = new java.util.concurrent.atomic.AtomicReference<>();
+        Thread starter = Thread.ofPlatform().start(() -> {
+            try {
+                token.start(Duration.ofSeconds(30));
+            } catch (Throwable t) {
+                thrown.set(t);
+            }
+        });
+        awaitFetches(1);
+
+        starter.interrupt();
+        starter.join(5_000);
+
+        assertThat(starter.isAlive()).isFalse();
+        assertThat(thrown.get())
+                .isInstanceOf(IllegalStateException.class)
+                .cause().hasMessage("metadata server unreachable");
+    }
+
+    @Test
     void start_metadataServerAnswersWithSomethingThatIsNotAToken_failsPointingAtWorkloadIdentity() {
         token = new PinotBrokerToken(() -> new OAuth2Credentials() {
             @Override
             public AccessToken refreshAccessToken() {
                 throw new IllegalArgumentException();
             }
-        }, clock);
+        }, clock, clock::nanos);
 
         assertThatThrownBy(() -> token.start(Duration.ofMillis(700)))
                 .isInstanceOf(IllegalStateException.class)
@@ -153,6 +186,111 @@ class PinotBrokerTokenTest {
     }
 
     @Test
+    void refreshNow_onlyAnExpiredToken_isReportedAsAFailure() {
+        token.start(BUDGET);
+        clock.advance(HOUR);
+        metadataServer.defaultLifetime = Duration.ZERO;
+
+        assertThat(token.refreshNow()).hasMessageContaining("already expired");
+
+        assertThatThrownBy(() -> token.authorization())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("no valid one is available");
+    }
+
+    @Test
+    void refreshNow_expiredTokenWhileTheOneHeldStillWorks_keepsItButCountsAsAFailedRefresh() {
+        token.start(BUDGET);
+        clock.advance(Duration.ofMinutes(10));
+        metadataServer.defaultLifetime = Duration.ofSeconds(-1);
+
+        assertThat(token.refreshNow()).isNull();
+
+        assertThat(token.authorization()).isEqualTo("Bearer token-1");
+        assertThat(token.nextRefreshDelay()).isEqualTo(PinotBrokerToken.RETRY_DELAY);
+    }
+
+    @Test
+    void refreshNow_heldTokenHasNoExpiry_takesTheNewOne() {
+        metadataServer.noExpiry = true;
+        token.start(BUDGET);
+
+        token.refreshNow();
+
+        assertThat(token.authorization()).isEqualTo("Bearer token-2");
+    }
+
+    @Test
+    void nextRefreshDelay_tokenLongExpiredAndRefreshFailing_keepsThePlainRetryPace() {
+        token.start(BUDGET);
+        metadataServer.failuresLeft.set(Integer.MAX_VALUE);
+        clock.advance(HOUR.plusSeconds(11));
+
+        token.refreshNow();
+
+        assertThat(token.nextRefreshDelay()).isEqualTo(PinotBrokerToken.RETRY_DELAY);
+    }
+
+    @Test
+    void nextRefreshDelay_tokenJustExpired_keepsPollingFast() {
+        token.start(BUDGET);
+        metadataServer.defaultLifetime = Duration.ZERO;
+        clock.advance(HOUR.plusSeconds(1));
+
+        token.refreshNow();
+
+        assertThat(token.nextRefreshDelay()).isEqualTo(PinotBrokerToken.FINAL_RETRY_DELAY);
+    }
+
+    @Test
+    void nextRefreshDelay_tokenAboutToExpire_landsAtTheExpiry() {
+        token.start(BUDGET);
+
+        clock.advance(HOUR.minusMillis(500));
+
+        assertThat(token.nextRefreshDelay()).isEqualTo(Duration.ofMillis(500));
+    }
+
+    @Test
+    void nextRefreshDelay_lastAttemptFailedCloseToExpiry_landsAtTheExpiry() {
+        token.start(BUDGET);
+        clock.advance(HOUR.minusSeconds(4));
+        metadataServer.failuresLeft.set(1);
+
+        token.refreshNow();
+
+        assertThat(token.nextRefreshDelay()).isEqualTo(Duration.ofSeconds(4));
+    }
+
+    @Test
+    void nextRefreshDelay_lastMinuteButLastAttemptFailed_keepsThePlainRetryPace() {
+        token.start(BUDGET);
+        clock.advance(HOUR.minusSeconds(30));
+        metadataServer.failuresLeft.set(1);
+
+        token.refreshNow();
+
+        assertThat(token.nextRefreshDelay()).isEqualTo(PinotBrokerToken.RETRY_DELAY);
+    }
+
+    @Test
+    void nextRefreshDelay_tokenClaimingAFarExpiry_isCapped() {
+        metadataServer.lifetimes(Duration.ofDays(365_000_000L));
+        token.start(BUDGET);
+
+        assertThat(token.nextRefreshDelay()).isEqualTo(PinotBrokerToken.LONGEST_REFRESH_DELAY);
+    }
+
+    @Test
+    void nextRefreshDelay_tokenInItsLastMinute_pollsFast() {
+        token.start(BUDGET);
+
+        clock.advance(HOUR.minusSeconds(30));
+
+        assertThat(token.nextRefreshDelay()).isEqualTo(PinotBrokerToken.FINAL_RETRY_DELAY);
+    }
+
+    @Test
     void authorization_noTokenYet_throwsWithoutWaiting() {
         metadataServer.hang();
 
@@ -162,19 +300,19 @@ class PinotBrokerTokenTest {
     }
 
     @Test
-    void authorization_tokenInItsLastMinute_isNotSent() {
+    void authorization_token_isSentUpToItsExpiryAndNotAfter() {
         token.start(BUDGET);
         metadataServer.failuresLeft.set(Integer.MAX_VALUE);
 
-        clock.advance(HOUR.minus(PinotBrokerToken.EXPIRY_MARGIN).minusSeconds(1));
+        clock.advance(HOUR.minusMillis(1));
         assertThat(token.authorization()).isEqualTo("Bearer token-1");
 
-        clock.advance(Duration.ofSeconds(2));
+        clock.advance(Duration.ofMillis(1));
         assertThatThrownBy(() -> token.authorization()).isInstanceOf(IllegalStateException.class);
     }
 
     @Test
-    void authorization_tokenExpiredAndRefreshFailing_throwsWithTheCauseAndWithoutTheToken() {
+    void authorization_tokenExpiredAndRefreshFailing_throwsWithoutTheFailureDetailOrTheToken() {
         token.start(BUDGET);
         metadataServer.failuresLeft.set(Integer.MAX_VALUE);
         token.refreshNow();
@@ -183,8 +321,8 @@ class PinotBrokerTokenTest {
 
         assertThatThrownBy(() -> token.authorization())
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("could not be refreshed")
-                .hasMessageContaining("metadata server unreachable")
+                .hasMessageContaining("no valid one is available")
+                .hasMessageNotContaining("metadata server unreachable")
                 .hasMessageNotContaining("token-1");
     }
 
@@ -195,9 +333,35 @@ class PinotBrokerTokenTest {
 
         assertThatThrownBy(() -> token.authorization())
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("no newer one has been issued");
+                .hasMessageContaining("no valid one is available");
 
         assertThat(awaitAuthorization()).isEqualTo("Bearer token-2");
+    }
+
+    @Test
+    void authorization_firstQueryAfterExpiry_getsARefreshEvenRightAfterATimerAttempt() throws Exception {
+        token.start(BUDGET);
+        clock.advance(HOUR.minusSeconds(1));
+        // The attempt just before expiry is handed the cached token, as the metadata server does until it reissues.
+        metadataServer.lifetimes(Duration.ofSeconds(1));
+        assertThat(token.refreshNow()).isNull();
+        clock.advance(Duration.ofSeconds(1));
+
+        assertThatThrownBy(() -> token.authorization()).isInstanceOf(IllegalStateException.class);
+
+        assertThat(awaitAuthorization()).isEqualTo("Bearer token-3");
+    }
+
+    @Test
+    void refreshNow_heldTokenHasNoExpiryAndTheNewOneIsExpired_keepsTheOneHeld() {
+        metadataServer.noExpiry = true;
+        token.start(BUDGET);
+        metadataServer.noExpiry = false;
+        metadataServer.defaultLifetime = Duration.ofSeconds(-1);
+
+        assertThat(token.refreshNow()).isNull();
+
+        assertThat(token.authorization()).isEqualTo("Bearer token-1");
     }
 
     @Test
@@ -300,6 +464,7 @@ class PinotBrokerTokenTest {
         final AtomicInteger failuresLeft = new AtomicInteger();
         final CountDownLatch interrupted = new CountDownLatch(1);
         volatile Duration defaultLifetime = HOUR;
+        volatile boolean noExpiry;
         private final java.util.Queue<Duration> queuedLifetimes = new java.util.concurrent.ConcurrentLinkedQueue<>();
         private final AtomicInteger issued = new AtomicInteger();
         private final CountDownLatch released = new CountDownLatch(1);
@@ -328,6 +493,9 @@ class PinotBrokerTokenTest {
                 @Override
                 public AccessToken refreshAccessToken() throws IOException {
                     fetches.incrementAndGet();
+                    if (failuresLeft.getAndUpdate(left -> Math.max(left - 1, 0)) > 0) {
+                        throw new IOException("metadata server unreachable");
+                    }
                     if (hanging) {
                         try {
                             released.await();
@@ -336,12 +504,9 @@ class PinotBrokerTokenTest {
                         }
                         throw new IOException("ended");
                     }
-                    if (failuresLeft.getAndUpdate(left -> Math.max(left - 1, 0)) > 0) {
-                        throw new IOException("metadata server unreachable");
-                    }
                     Duration lifetime = queuedLifetimes.poll();
-                    return new AccessToken("token-" + issued.incrementAndGet(),
-                            Date.from(clock.instant().plus(lifetime == null ? defaultLifetime : lifetime)));
+                    return new AccessToken("token-" + issued.incrementAndGet(), noExpiry ? null
+                            : Date.from(clock.instant().plus(lifetime == null ? defaultLifetime : lifetime)));
                 }
             };
         }
@@ -352,8 +517,15 @@ class PinotBrokerTokenTest {
         // Whole milliseconds, as a token expiry (a java.util.Date) has no finer grain.
         private volatile Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
 
+        private final Instant start = now;
+
         void advance(Duration duration) {
             now = now.plus(duration);
+        }
+
+        /** Monotonic time that moves with this clock. */
+        long nanos() {
+            return Duration.between(start, now).toNanos();
         }
 
         @Override

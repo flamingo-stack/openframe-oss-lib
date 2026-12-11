@@ -36,9 +36,12 @@ for the pod's Workload Identity service account with that audience, fetched from
   can be had, so a wrong setup shows at deploy.
 - One background thread makes every token fetch. It replaces the token from 5 minutes before it expires, so queries
   read the cached token and never wait for the metadata server. If a refresh fails, the current token stays in use.
-- A token is not sent in its last 60 seconds. A query that finds the token in that state fails at once and asks the
-  background thread for a refresh (it starts no sooner than 5 seconds after the previous attempt ended); the queries
-  after it use the new token.
+- In a token's last minute the background thread checks for a new one every 2 seconds, once more at the moment
+  it expires, and every 2 seconds for 10 seconds after that. One exception: after a check that failed, the next one
+  before expiry is 15 seconds later, or at the expiry if that comes first.
+- An expired token is never sent. A query that finds the token expired fails at once and asks the background thread
+  for a refresh; the queries after it use the new token. The first such request after an expiry is served at once,
+  later ones no sooner than 5 seconds after the previous attempt ended.
 
 When the setting is unset, no header is sent and the connection is built as before.
 

@@ -131,17 +131,18 @@ class PinotConfigTest {
     }
 
     @Test
-    void pinotBrokerConnection_calledAgain_returnsTheSameConnectionAndKeepsOneRefresher() throws Exception {
+    void pinotBrokerConnection_calledAgain_returnsTheSameConnectionAndKeepsItsToken() throws Exception {
         CountingMetadataServer metadataServer = new CountingMetadataServer();
         setField(config, "brokerAuthAudience", "pinot-dev");
         config.brokerCredentials = audience -> metadataServer.credentials();
-        long refreshersBefore = tokenRefreshThreads();
 
         Connection first = ownTransport(config.pinotBrokerConnection());
+        PinotBrokerToken token = config.brokerToken;
         Connection second = config.pinotBrokerConnection();
 
         assertThat(second).isSameAs(first);
-        assertThat(tokenRefreshThreads()).isEqualTo(refreshersBefore + 1);
+        assertThat(config.brokerToken).isSameAs(token);
+        assertThat(token.isClosed()).isFalse();
         assertThat(metadataServer.fetches).hasValue(1);
     }
 
@@ -149,17 +150,34 @@ class PinotConfigTest {
     void destroy_stopsTheTokenRefresher() throws Exception {
         setField(config, "brokerAuthAudience", "pinot-dev");
         config.brokerCredentials = audience -> new CountingMetadataServer().credentials();
-        long refreshersBefore = tokenRefreshThreads();
+        ownTransport(config.pinotBrokerConnection());
+        PinotBrokerToken token = config.brokerToken;
+
+        config.destroy();
+
+        assertThat(token.isClosed()).isTrue();
+    }
+
+    @Test
+    void pinotBrokerConnection_connectionCannotBeBuilt_stopsTheTokenItStarted() throws Exception {
+        setField(config, "brokerAuthAudience", "pinot-dev");
+        setField(config, "brokerUrl", null);
+        config.brokerCredentials = audience -> new CountingMetadataServer().credentials();
+
+        assertThatThrownBy(config::pinotBrokerConnection).isInstanceOf(RuntimeException.class);
+
+        assertThat(config.brokerToken.isClosed()).isTrue();
+    }
+
+    @Test
+    void pinotBrokerConnection_afterDestroy_throwsInsteadOfReturningAConnectionWithoutARefresher() throws Exception {
+        setField(config, "brokerAuthAudience", "pinot-dev");
+        config.brokerCredentials = audience -> new CountingMetadataServer().credentials();
         ownTransport(config.pinotBrokerConnection());
 
         config.destroy();
 
-        // The stopped thread ends asynchronously.
-        long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
-        while (tokenRefreshThreads() > refreshersBefore && System.nanoTime() < deadline) {
-            Thread.sleep(20);
-        }
-        assertThat(tokenRefreshThreads()).isEqualTo(refreshersBefore);
+        assertThatThrownBy(config::pinotBrokerConnection).isInstanceOf(IllegalStateException.class);
     }
 
     @Test
@@ -195,12 +213,6 @@ class PinotConfigTest {
         assertThat(headers.toString()).doesNotContain("token-");
         assertThat(asked).hasValue(0);
         assertThat(headers).containsExactly(java.util.Map.entry("Authorization", "Bearer token-1"));
-    }
-
-    private static long tokenRefreshThreads() {
-        return Thread.getAllStackTraces().keySet().stream()
-                .filter(thread -> thread.getName().equals("pinot-broker-token-refresh"))
-                .count();
     }
 
     private Connection ownTransport(Connection connection) {

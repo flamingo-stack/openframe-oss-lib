@@ -340,7 +340,8 @@
                 <artifactId>async-http-client</artifactId>
                 <version>${async-http-client.version}</version>
             </dependency>
-            <!-- Same version google-cloud-storage (openframe-data-mongo-sync) already resolves; mints the Pinot broker ID token.
+            <!-- Mints the Pinot broker ID token. Pinned to the version google-cloud-storage (openframe-data-mongo-sync)
+                 resolves, and this pin overrides what that library asks for: bump the two together.
                  The BOM keeps oauth2-http and credentials on one version. -->
             <dependency>
                 <groupId>com.google.auth</groupId>

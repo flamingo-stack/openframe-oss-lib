@@ -7,6 +7,7 @@ import com.google.auth.oauth2.OAuth2Credentials;
 import org.apache.pinot.client.Connection;
 import org.apache.pinot.client.ConnectionFactory;
 import org.apache.pinot.client.JsonAsyncHttpPinotClientTransportFactory;
+import org.apache.pinot.client.PinotClientTransport;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -38,13 +39,17 @@ public class PinotConfig implements DisposableBean {
     Duration startupTokenTimeout = STARTUP_TOKEN_TIMEOUT;
     Function<String, OAuth2Credentials> brokerCredentials = PinotConfig::brokerIdTokenCredentials;
 
-    private PinotBrokerToken brokerToken;
+    PinotBrokerToken brokerToken;
     private Connection builtBrokerConnection;
+    private boolean destroyed;
 
     // Spring calls this once. A direct second call gets the same connection: a new one would need a new token,
     // and stopping the earlier token's refresh would break the earlier connection.
     @Bean
     public synchronized Connection pinotBrokerConnection() {
+        if (destroyed) {
+            throw new IllegalStateException("The Pinot configuration has been destroyed");
+        }
         if (builtBrokerConnection != null) {
             return builtBrokerConnection;
         }
@@ -58,7 +63,13 @@ public class PinotConfig implements DisposableBean {
         // Fails startup when no token can be had, so a wrong setup shows at deploy and not as failing queries later.
         token.start(startupTokenTimeout);
         brokerToken = token;
-        builtBrokerConnection = brokerConnection(brokerUrl, token::authorization);
+        try {
+            builtBrokerConnection = brokerConnection(brokerUrl, token::authorization);
+        } catch (RuntimeException e) {
+            // No connection to use the token: stop its refresher, or a retry would leave it running.
+            token.close();
+            throw e;
+        }
         return builtBrokerConnection;
     }
 
@@ -69,6 +80,7 @@ public class PinotConfig implements DisposableBean {
 
     @Override
     public synchronized void destroy() {
+        destroyed = true;
         if (brokerToken != null) {
             brokerToken.close();
             brokerToken = null;
@@ -86,7 +98,18 @@ public class PinotConfig implements DisposableBean {
         JsonAsyncHttpPinotClientTransportFactory transportFactory = new JsonAsyncHttpPinotClientTransportFactory()
                 .withConnectionProperties(properties);
         transportFactory.setHeaders(new PinotBrokerAuthHeaders(authorization));
-        return ConnectionFactory.fromProperties(properties, transportFactory.buildTransport());
+        PinotClientTransport<?> transport = transportFactory.buildTransport();
+        try {
+            return ConnectionFactory.fromProperties(properties, transport);
+        } catch (RuntimeException e) {
+            // The transport owns an HTTP client and its threads; without a connection nobody else would close it.
+            try {
+                transport.close();
+            } catch (RuntimeException closeFailure) {
+                e.addSuppressed(closeFailure);
+            }
+            throw e;
+        }
     }
 
     // ID token of the pod's Workload Identity GSA from the metadata server; FORMAT_FULL adds the email claim the broker matches.
