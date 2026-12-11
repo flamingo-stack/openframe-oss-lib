@@ -44,6 +44,21 @@ unfenced and why: `openframe/docs/mysql-multitenancy-feature.md` in the fork ("D
 | `listHostSoftware` | `GET /api/v1/fleet/hosts/{id}/software` | fenced | `HostLite` (404 for a foreign host); `ListHostSoftware` keyed by the fenced host | Installer and VPP availability joins use the host's own team. |
 | `runQuery`, `runQueryAsync` | `POST /api/v1/fleet/hosts/{id}/query` | fenced | `HostLiteByID`; ad-hoc query re-homed to the pinned team by `NewQuery`; `HostIDsInTargets`, `CountHostsInTargets` | |
 | `wipeHost` | `POST /api/v1/fleet/hosts/{id}/wipe` | fenced | `Host`; lock/wipe reads keyed by the fenced host. Windows: `WipeHostViaWindowsMDM` queues the command by the host's UUID, not its id, and resolves it only to an enrollment of the pinned tenant | 422: no MDM or an action pending; 409: already wiped. A host UUID is not unique across tenants: on a Fleet image without that enrollment fence (fleetmdm #285), a Windows wipe can reach another tenant's device with the same UUID. |
+| `lockHost` | `POST /api/v1/fleet/hosts/{id}/lock` | fenced | `Host` (404 for a foreign host); `OpenframeHostMDMActionRefs`, `OpenframeLockWindowsHostViaScript` and `GetHostDiskEncryptionKey` keyed by the fenced host | Windows only: a BitLocker lock queued as a script (fork `openframe/docs/windows-lock.md`). 422: fleetd doesn't run scripts, an action is pending, the host is locked, or Fleet holds no recovery key it can read; 409: wiped. |
+
+### Windows MDM profiles
+
+| Method | Fleet endpoint | Status | Fence | Note |
+|---|---|---|---|---|
+| `createWindowsProfile` | `POST /api/v1/fleet/openframe/windows_profiles` | fenced | `OpenframeCreateWindowsProfile` resolves the pinned team; `insertOpenframeWindowsProfileHosts` selects host ids in that team | Profile and initial assignments share a transaction. |
+| `listWindowsProfiles` | `GET /api/v1/fleet/openframe/windows_profiles` | fenced | `OpenframeListWindowsProfiles` filters to the pinned team and OpenFrame-managed profiles | |
+| `getWindowsProfile` | `GET /api/v1/fleet/openframe/windows_profiles/{profileUuid}` | fenced | `OpenframeGetWindowsProfile` scopes the OpenFrame-managed profile to the pinned team | |
+| `replaceWindowsProfileHosts` | `PUT /api/v1/fleet/openframe/windows_profiles/{profileUuid}/hosts` | fenced | `OpenframeReplaceWindowsProfileHosts` locks the profile under the pin and only accepts hosts of that team | Replaces the complete recipient set. |
+| `deleteWindowsProfile` | `DELETE /api/v1/fleet/openframe/windows_profiles/{profileUuid}` | fenced | `OpenframeDeleteWindowsProfile` locks the profile under the pin and cancels outstanding delivery for that profile | |
+| `getWindowsProfileStatuses` | `GET /api/v1/fleet/openframe/windows_profiles/{profileUuid}/status` | fenced | `OpenframeListWindowsProfileStatus` scopes both profile and enrolled recipients to the pinned team | Reports pending for enrolled recipients before delivery. |
+| `countEnrolledWindowsProfileHosts` | `POST /api/v1/fleet/openframe/windows_profiles/enrolled_host_count` | fenced | `OpenframeCountEnrolledWindowsProfileHosts` counts only eligible hosts of the pinned team | Read-only count, with duplicate and foreign ids excluded. |
+| `listEnrolledWindowsProfileHostIds` | `POST /api/v1/fleet/openframe/windows_profiles/enrolled_host_count` | fenced | Requests eligible host IDs through the same pinned team and enrollment filters as the count | OpenFrame requests all candidate IDs in one call for the profile customer picker. |
+| `retryWindowsProfile` | `POST /api/v1/fleet/openframe/windows_profiles/{profileUuid}/hosts/{hostId}/resend` | fenced | `OpenframeResendWindowsProfile` locks the profile under the pin and updates only the assigned, enrolled recipient with failed status | |
 
 ### Queries and live queries
 

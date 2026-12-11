@@ -9,7 +9,7 @@ import { useHandColumnBack } from '../index';
  */
 describe('AppColumnHeader back', () => {
   it('draws the Back as the first cell: the close cell mirrored, flush with the start edge', () => {
-    render(<AppColumnHeader title="Devices" back={{ onClick: vi.fn() }} onClose={vi.fn()} />);
+    render(<AppColumnHeader title="Devices" back={{ onClick: vi.fn() }} buttons={{ close: { onClick: vi.fn() } }} />);
     const back = screen.getByRole('button', { name: 'Back' });
     expect(screen.getAllByRole('button')[0]).toBe(back);
     // As wide as the close cell, and full height (the `cell` button stretches).
@@ -38,7 +38,7 @@ describe('AppColumnHeader back', () => {
   });
 
   it('draws no Back without one (a section main page)', () => {
-    render(<AppColumnHeader title="Devices" back={null} onClose={vi.fn()} />);
+    render(<AppColumnHeader title="Devices" back={null} buttons={{ close: { onClick: vi.fn() } }} />);
     expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
   });
 

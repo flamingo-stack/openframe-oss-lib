@@ -63,12 +63,13 @@ export function LogsPageView({
             ref={toolbarRef}
             className="sticky top-0 z-20 -my-[var(--spacing-system-l)] flex items-center gap-[var(--spacing-system-m)] bg-ods-bg py-[var(--spacing-system-l)]"
           >
+            {/* `min-w-0`: the field shrinks to leave the filter button whole in a narrow frame (a carousel card at phone width), as the Devices toolbar's search does. */}
             <Input
               userValue
               placeholder="Search for Logs"
               value={search}
               onChange={e => onSearchChange(e.target.value)}
-              className="flex-1"
+              className="min-w-0 flex-1"
               startAdornment={<SearchIcon className="h-4 w-4 content-md:h-6 content-md:w-6" />}
             />
             <Button

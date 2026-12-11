@@ -92,6 +92,12 @@
  * drawn above the title, so a narrow column (where `content-md:` hid it) still has
  * a Back and a wide one never shows two. Outside a slot every caller is
  * byte-identical.
+ *
+ * SANCTIONED EXCEPTION (2026-12, explicit human sign-off — ClickUp CU-17tkuw6dnq7):
+ * header breadcrumbs. Inside an enabled `ColumnBackSlot` the title and whether it
+ * is loading are handed to the slot along with the `backButton`, so the column
+ * header draws the page's breadcrumbs (module / levels / this title) in place of a
+ * Back. Nothing drawn here changes. Outside a slot every caller is byte-identical.
  * ========================================================================== */
 
 import type React from 'react';
@@ -232,9 +238,9 @@ export function TitleBlock({
 }: TitleBlockProps) {
   // In a loading scope a read title / subtitle ('' there) is drawn as `loading` draws it.
   const scoped = useLoadingScope();
-  // In a column whose header draws the page's Back, the header has it.
-  const backInColumnHeader = useHandColumnBack(backButton);
   const titleLoading = !!loading || (scoped && title === '');
+  // In a column whose header draws the page's Back, the header has it, with the title for its breadcrumbs.
+  const backInColumnHeader = useHandColumnBack(backButton, { title, loading: titleLoading });
   const subtitleLoading = !!loading || (scoped && subtitle === '');
   const hasSubtitleRow =
     !!subtitle ||
