@@ -43,6 +43,9 @@ public class TicketResponse {
     @Schema(description = "How the ticket was created (FAE_FORM, FAE_DIALOG, ADMIN_DASHBOARD, EMAIL or API)")
     private TicketCreationSource creationSource;
 
+    @Schema(description = "PSA reference (null when not set)")
+    private TicketExternalRefDto externalRef;
+
     @Schema(description = "Who opened the ticket: an end user's device (CLIENT), an admin (ADMIN) or the sender of an inbound email (EMAIL)")
     private TicketOwnerResponse owner;
 

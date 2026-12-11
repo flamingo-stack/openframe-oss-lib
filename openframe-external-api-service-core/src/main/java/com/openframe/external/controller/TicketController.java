@@ -9,6 +9,7 @@ import com.openframe.api.dto.ticket.TransitionTicketInput;
 import com.openframe.api.dto.ticket.UpdateTicketInput;
 import com.openframe.api.service.ticket.*;
 import com.openframe.core.dto.ErrorResponse;
+import com.openframe.core.exception.ValidationException;
 import com.openframe.data.document.ticket.Ticket;
 import com.openframe.data.document.ticket.TicketCreationSource;
 import com.openframe.external.web.ApiCaller;
@@ -28,6 +29,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.validation.annotation.Validated;
@@ -36,6 +38,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 import static org.springframework.http.HttpStatus.*;
+import static org.springframework.util.StringUtils.hasText;
 
 /**
  * External REST API for tickets. Runs the shared ticket domain services (openframe-api-lib) on
@@ -85,15 +88,27 @@ public class TicketController {
             @RequestParam(required = false) String sortField,
             @Parameter(description = "Sort direction (ASC or DESC), default: DESC")
             @RequestParam(required = false, defaultValue = "DESC") String sortDirection,
+            @Parameter(description = "PSA system of the reference to look up; requires externalId")
+            @RequestParam(required = false) @Size(max = 50) String externalSystem,
+            @Parameter(description = "PSA ticket id of the reference to look up; requires externalSystem")
+            @RequestParam(required = false) @Size(max = 100) String externalId,
             @Parameter(hidden = true) ApiCaller caller) {
+        if (hasText(externalSystem) != hasText(externalId)) {
+            throw new ValidationException("externalSystem and externalId must be given together");
+        }
 
         log.debug("Getting tickets - userId: {}, apiKeyId: {}, limit: {}, cursor: {}, search: {}, sortField: {}, sortDirection: {}",
                 caller.userId(), caller.apiKeyId(), limit, cursor, search, sortField, sortDirection);
 
         AuthPrincipal principal = principalResolver.resolve(caller.userId());
+        TicketFilterInput filter = filter(statusIds, customerIds, assigneeIds, tagIds);
+        if (hasText(externalSystem)) {
+            filter.setExternalSystem(externalSystem);
+            filter.setExternalId(externalId);
+        }
         CountedGenericQueryResult<Ticket> result = ticketService.getTickets(
                 principal,
-                filter(statusIds, customerIds, assigneeIds, tagIds),
+                filter,
                 CursorPaginationCriteria.builder().cursor(ExternalCursors.requireTicketCursor(cursor)).limit(limit).build(),
                 search,
                 SortInput.from("customerName".equals(sortField) ? "organizationName" : sortField, sortDirection));
@@ -195,6 +210,7 @@ public class TicketController {
                 .assigneeId(request.assigneeId())
                 .tagIds(request.tagIds())
                 .creationSource(TicketCreationSource.API)
+                .externalRef(ticketMapper.toExternalRef(request.externalRef()))
                 .build();
         return ticketReadService.toResponse(principal, ticketService.createTicket(principal, input));
     }
@@ -253,6 +269,44 @@ public class TicketController {
                 .reason(request.reason())
                 .build();
         return ticketReadService.toResponse(principal, ticketLifecycleService.transition(principal, input));
+    }
+
+    @Operation(summary = "Set the ticket's PSA reference",
+            description = "Set or replace the reference to the ticket's counterpart in your PSA. " +
+                    "Find the ticket by it later with GET /api/v1/tickets?externalSystem=&externalId=.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "404", description = "Ticket not found",
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+            @ApiResponse(responseCode = "409", description = "The reference is already set on another ticket; the message names it",
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    })
+    @PutMapping("/{id}/external-ref")
+    @ResponseStatus(OK)
+    public TicketResponse setExternalRef(
+            @Parameter(description = "Ticket ID") @PathVariable String id,
+            @Valid @RequestBody TicketExternalRefDto request,
+            @Parameter(hidden = true) ApiCaller caller) {
+
+        log.info("Setting external ref of ticket {} - userId: {}, apiKeyId: {}", id, caller.userId(), caller.apiKeyId());
+        AuthPrincipal principal = principalResolver.resolve(caller.userId());
+        return ticketReadService.toResponse(principal,
+                ticketService.setExternalRef(principal, id, ticketMapper.toExternalRef(request)));
+    }
+
+    @Operation(summary = "Clear the ticket's PSA reference")
+    @ApiResponses({
+            @ApiResponse(responseCode = "404", description = "Ticket not found",
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    })
+    @DeleteMapping("/{id}/external-ref")
+    @ResponseStatus(OK)
+    public TicketResponse clearExternalRef(
+            @Parameter(description = "Ticket ID") @PathVariable String id,
+            @Parameter(hidden = true) ApiCaller caller) {
+
+        log.info("Clearing external ref of ticket {} - userId: {}, apiKeyId: {}", id, caller.userId(), caller.apiKeyId());
+        AuthPrincipal principal = principalResolver.resolve(caller.userId());
+        return ticketReadService.toResponse(principal, ticketService.clearExternalRef(principal, id));
     }
 
     @Operation(summary = "Assign a ticket", description = "Assign the ticket to a user (the assignee is notified)")
