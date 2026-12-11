@@ -510,6 +510,90 @@ class AgentRegistrationServiceTicketTest {
         verifyNoInteractions(registrationTicketService);
     }
 
+    @Test
+    void register_ticketUseFails_errorRethrownAndTicketNotGivenBack() {
+        // setup
+        when(agentRegistrationSecretValidator.validate(TICKET_VALUE)).thenReturn(TICKET);
+        when(registrationTicketService.use(TICKET)).thenThrow(new IllegalStateException("mongo is down"));
+
+        // execution
+        IllegalStateException ex = assertThrows(IllegalStateException.class, () -> service.register(TICKET_VALUE, request));
+
+        // verifications
+        assertThat(ex.getMessage()).isEqualTo("mongo is down");
+        verify(oauthClientRepository, never()).save(any(OAuthClient.class));
+        verify(machineRepository, never()).save(any(Machine.class));
+        verify(registrationTicketService, never()).giveBack(TICKET);
+        verify(registrationTicketService, never()).countEnrolment(TICKET);
+    }
+
+    @Test
+    void register_jvmErrorAfterTicketUse_ticketGivenBackAndErrorRethrown() {
+        // setup
+        stubTicketAccepted();
+        when(machineRepository.save(any(Machine.class))).thenThrow(new NoClassDefFoundError("missing class"));
+
+        // execution
+        NoClassDefFoundError ex = assertThrows(NoClassDefFoundError.class, () -> service.register(TICKET_VALUE, request));
+
+        // verifications
+        assertThat(ex.getMessage()).isEqualTo("missing class");
+        verify(registrationTicketService).giveBack(TICKET);
+        verify(registrationTicketService, never()).countEnrolment(TICKET);
+    }
+
+    @Test
+    void reinstall_ticketTakenByAnotherDevice_refusalRecordedForTheMachine() {
+        // setup
+        when(agentRegistrationSecretValidator.validate(TICKET_VALUE)).thenReturn(TICKET);
+        when(oauthClientRepository.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(client));
+        when(registrationTicketService.use(TICKET)).thenReturn(false);
+
+        // execution
+        assertThrows(AgentRegistrationSecretValidationException.class,
+                () -> service.reinstall(TICKET_VALUE, MACHINE_ID, CLIENT_SECRET, request));
+
+        // verifications
+        verify(auditRecorder).recordOnce(auditEntryCaptor.capture(), anyString());
+        assertThat(auditEntryCaptor.getValue())
+                .extracting(AuditEntry::getAction, AuditEntry::getOutcome, AuditEntry::getReason, AuditEntry::getTargetId)
+                .containsExactly(DEVICE_REGISTER_FAIL, AuditOutcome.REFUSED, "Invalid initial key", MACHINE_ID);
+    }
+
+    @Test
+    void reinstall_postProcessingFailsAfterTicketUse_ticketGivenBackAndErrorRethrown() {
+        // setup
+        stubReinstallWithTicket();
+        doThrow(new IllegalStateException("tool store is down")).when(toolConnectionService).disconnectAll(MACHINE_ID);
+
+        // execution
+        IllegalStateException ex = assertThrows(IllegalStateException.class,
+                () -> service.reinstall(TICKET_VALUE, MACHINE_ID, CLIENT_SECRET, request));
+
+        // verifications
+        assertThat(ex.getMessage()).isEqualTo("tool store is down");
+        verify(registrationTicketService).giveBack(TICKET);
+        verify(registrationTicketService, never()).countEnrolment(TICKET);
+    }
+
+    @Test
+    void reinstall_ticketUseFails_errorRethrownAndMachineNotUpdated() {
+        // setup
+        when(agentRegistrationSecretValidator.validate(TICKET_VALUE)).thenReturn(TICKET);
+        when(oauthClientRepository.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(client));
+        when(registrationTicketService.use(TICKET)).thenThrow(new IllegalStateException("mongo is down"));
+
+        // execution
+        IllegalStateException ex = assertThrows(IllegalStateException.class,
+                () -> service.reinstall(TICKET_VALUE, MACHINE_ID, CLIENT_SECRET, request));
+
+        // verifications
+        assertThat(ex.getMessage()).isEqualTo("mongo is down");
+        verifyNoInteractions(machineWriter);
+        verify(registrationTicketService, never()).giveBack(TICKET);
+        verify(registrationTicketService, never()).countEnrolment(TICKET);
+    }
+
     private void stubTicketAccepted() {
         when(agentRegistrationSecretValidator.validate(TICKET_VALUE)).thenReturn(TICKET);
         when(registrationTicketService.use(TICKET)).thenReturn(true);

@@ -142,6 +142,47 @@ class InstallerTicketControllerTest {
     }
 
     @Test
+    void issue_codeLongerThan64Characters_returns400AndIssuesNothing() throws Exception {
+        // setup
+        String body = "{\"code\": \"" + "a".repeat(65) + "\", \"installerVersion\": \"0.1.0\", \"platform\": \"windows\"}";
+
+        // execution
+        // verifications
+        mockMvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON).content(body).header("X-Client-Ip", EDGE_IP))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(ticketService);
+    }
+
+    @Test
+    void issue_installerVersionLongerThan64Characters_returns400AndIssuesNothing() throws Exception {
+        // setup
+        String body = "{\"code\": \"Zyxwvutsrqponmlkjihgfedcba987654\", \"installerVersion\": \"" + "1".repeat(65)
+                + "\", \"platform\": \"windows\"}";
+
+        // execution
+        // verifications
+        mockMvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON).content(body).header("X-Client-Ip", EDGE_IP))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(ticketService);
+    }
+
+    @Test
+    void issue_fieldsExactly64CharactersLong_accepted() throws Exception {
+        // setup
+        String code = "a".repeat(64);
+        String installerVersion = "1".repeat(64);
+        String body = "{\"code\": \"" + code + "\", \"installerVersion\": \"" + installerVersion
+                + "\", \"platform\": \"windows\"}";
+        InstallerTicketRequest longRequest = new InstallerTicketRequest(code, installerVersion, "windows");
+        when(ticketService.issue(longRequest, EDGE_IP)).thenThrow(new InstallCodeNotFoundException());
+
+        // execution
+        // verifications
+        mockMvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON).content(body).header("X-Client-Ip", EDGE_IP))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
     void issue_codeRejected_returns404WithTheInstallCodeErrorCode() throws Exception {
         // setup
         when(ticketService.issue(REQUEST, EDGE_IP)).thenThrow(new InstallCodeNotFoundException());

@@ -178,6 +178,21 @@ class InstallerTicketRateLimiterTest {
         assertThatCode(() -> rateLimiter.checkCode(CODE_ID)).doesNotThrowAnyException();
     }
 
+    @ParameterizedTest
+    @ValueSource(longs = {0, 1, 999})
+    void checkIp_windowShorterThanASecond_countedOverOneSecond(long windowMillis) {
+        // setup
+        properties.setWindow(Duration.ofMillis(windowMillis));
+        stubIpCount(31, "1");
+
+        // execution
+        InstallerRateLimitedException ex = assertThrows(InstallerRateLimitedException.class,
+                () -> rateLimiter.checkIp(CLIENT_IP));
+
+        // verifications
+        assertThat(ex.getMessage()).isEqualTo(MESSAGE);
+    }
+
     private void stubIpCount(long count, String windowSeconds) {
         when(keyBuilder.tenantKey(IP_RELATIVE_KEY)).thenReturn(IP_KEY);
         when(redisTemplate.execute(any(RedisScript.class), eq(List.of(IP_KEY)), eq(windowSeconds))).thenReturn(count);
