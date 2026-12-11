@@ -44,6 +44,8 @@ class TicketRepositoryOperationsFilterTest {
     private static final String HAS_PENDING_APPROVAL = "hasPendingApproval";
     private static final String CREATION_SOURCE = "creationSource";
     private static final String TYPE = "type";
+    private static final String EXTERNAL_SYSTEM = "externalRef.system";
+    private static final String EXTERNAL_ID = "externalRef.externalId";
     private static final String OWNER_MACHINE_ID = "owner.machineId";
     private static final String OWNER_ORGANIZATION_ID = "owner.organizationId";
     private static final String REQUESTER_ACCOUNT_ID = "requester.accountId";
@@ -564,6 +566,30 @@ class TicketRepositoryOperationsFilterTest {
         // verifications
         assertThat(query).doesNotContainKey(TYPE);
         assertThat(incidentQuery).containsKey(TYPE);
+    }
+
+    @Test
+    void buildTicketQuery_externalRef_matchesSystemAndId() {
+        // setup
+        TicketQueryFilter filter = TicketQueryFilter.builder().externalSystem("halo").externalId("48213").build();
+
+        // execution
+        Document query = repository.buildTicketQuery(filter, null, null, null).getQueryObject();
+
+        // verifications
+        assertThat(query).containsEntry(EXTERNAL_SYSTEM, "halo").containsEntry(EXTERNAL_ID, "48213");
+    }
+
+    @Test
+    void buildTicketQuery_noExternalRef_noNarrowing() {
+        // setup
+        TicketQueryFilter filter = TicketQueryFilter.builder().build();
+
+        // execution
+        Document query = repository.buildTicketQuery(filter, null, null, null).getQueryObject();
+
+        // verifications
+        assertThat(query).doesNotContainKeys(EXTERNAL_SYSTEM, EXTERNAL_ID);
     }
 
     private static Collection<Object> typesIn(Document query) {
