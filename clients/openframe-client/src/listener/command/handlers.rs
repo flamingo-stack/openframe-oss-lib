@@ -10,6 +10,7 @@ use crate::models::{
 };
 use crate::services::deactivation_service::DeactivationService;
 use crate::services::feature_flags_service::{FeatureFlagsService, FlagsApplied};
+use crate::services::installed_agent_message_publisher::InstalledAgentMessagePublisher;
 use crate::services::openframe_client_update_service::{
     OpenFrameClientUpdateService, UpdateGuard, UpdateLaunch,
 };
@@ -176,6 +177,7 @@ pub struct ToolUninstallHandler {
     service: ToolUninstallService,
     tool_run_manager: ToolRunManager,
     tool_ops: ToolOps,
+    installed_agent_publisher: InstalledAgentMessagePublisher,
 }
 
 impl ToolUninstallHandler {
@@ -183,11 +185,13 @@ impl ToolUninstallHandler {
         service: ToolUninstallService,
         tool_run_manager: ToolRunManager,
         tool_ops: ToolOps,
+        installed_agent_publisher: InstalledAgentMessagePublisher,
     ) -> Self {
         Self {
             service,
             tool_run_manager,
             tool_ops,
+            installed_agent_publisher,
         }
     }
 }
@@ -218,7 +222,12 @@ impl CommandHandler for ToolUninstallHandler {
         op: ToolOpGuard,
     ) -> Outcome {
         self.service
-            .uninstall_reserved(&command.tool_agent_id, op, &self.tool_run_manager)
+            .uninstall_reserved(
+                &command.tool_agent_id,
+                op,
+                &self.tool_run_manager,
+                &self.installed_agent_publisher,
+            )
             .await
             .into()
     }

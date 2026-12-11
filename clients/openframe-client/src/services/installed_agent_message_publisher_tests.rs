@@ -257,8 +257,40 @@ async fn reports_sent_before_the_stream_exists_end_with_the_newest_version_once_
     until_stored_last(&js, &device.store, "1.7.118").await;
 }
 
+#[tokio::test]
+async fn reports_of_two_tools_sent_before_the_stream_exists_both_arrive() {
+    let Some(server) = NatsServer::start() else {
+        return;
+    };
+    let js = jetstream::new(async_nats::connect(server.url()).await.unwrap());
+    let device = device_on(server.url()).await;
+
+    for (agent_type, version) in [("openframe-chat", "1.7.118"), ("fleetmdm-server", "4.1.0")] {
+        device
+            .publisher
+            .publish("machine".into(), agent_type.into(), version.into())
+            .await
+            .unwrap();
+    }
+    create_stream(&js).await;
+    device.flush.notify_one();
+
+    timeout(BOUND, async {
+        loop {
+            let mut versions = stored_versions(&js).await;
+            versions.sort();
+            if versions == ["1.7.118", "4.1.0"] && device.store.len().await.unwrap() == 0 {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    })
+    .await
+    .expect("the reports of both tools reach INSTALLED_AGENTS");
+}
+
 /// The publisher as `lib.rs` wires it when the result store could not open.
-async fn degraded_device_on(url: String) -> (InstalledAgentMessagePublisher, TempDir) {
+async fn degraded_outbox_on(url: String) -> (StatusOutbox, TempDir) {
     let dir = TempDir::new().unwrap();
     let dm = directories(&dir);
     let config = registered_agent(&dm).await;
@@ -273,7 +305,7 @@ async fn degraded_device_on(url: String) -> (InstalledAgentMessagePublisher, Tem
         store,
         Arc::new(Notify::new()),
     );
-    (InstalledAgentMessagePublisher::new(outbox), dir)
+    (outbox, dir)
 }
 
 #[tokio::test]
@@ -284,7 +316,8 @@ async fn without_a_durable_store_a_report_does_not_wait_for_its_ack() {
     let js = jetstream::new(async_nats::connect(server.url()).await.unwrap());
     create_stream(&js).await;
     let proxy = Proxy::start(&server).await;
-    let (publisher, _dir) = degraded_device_on(proxy.url.clone()).await;
+    let (outbox, _dir) = degraded_outbox_on(proxy.url.clone()).await;
+    let publisher = InstalledAgentMessagePublisher::new(outbox);
 
     proxy.swallow.store(true, Ordering::SeqCst);
     timeout(
@@ -303,7 +336,8 @@ async fn without_a_durable_store_a_report_still_reaches_the_stream() {
     };
     let js = jetstream::new(async_nats::connect(server.url()).await.unwrap());
     create_stream(&js).await;
-    let (publisher, _dir) = degraded_device_on(server.url()).await;
+    let (outbox, _dir) = degraded_outbox_on(server.url()).await;
+    let publisher = InstalledAgentMessagePublisher::new(outbox);
 
     publisher
         .publish("machine".into(), "openframe-chat".into(), "1.7.118".into())
@@ -317,4 +351,38 @@ async fn without_a_durable_store_a_report_still_reaches_the_stream() {
     })
     .await
     .expect("the report reaches INSTALLED_AGENTS");
+}
+
+#[tokio::test]
+async fn without_a_durable_store_a_status_event_waits_for_its_ack() {
+    let Some(server) = NatsServer::start() else {
+        return;
+    };
+    let proxy = Proxy::start(&server).await;
+    let (outbox, _dir) = degraded_outbox_on(proxy.url.clone()).await;
+
+    proxy.swallow.store(true, Ordering::SeqCst);
+    let publish = tokio::spawn(async move {
+        outbox
+            .publish(
+                "package-update-status",
+                "machine.machine.package-update.status".into(),
+                "e-1",
+                b"{}".to_vec(),
+            )
+            .await
+    });
+    timeout(BOUND, async {
+        while proxy.swallowed.load(Ordering::SeqCst) == 0 {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("the event is written into the connection");
+
+    assert!(
+        !publish.is_finished(),
+        "publish returned before the event was acked"
+    );
+    publish.abort();
 }

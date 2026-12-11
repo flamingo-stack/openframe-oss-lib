@@ -52,8 +52,8 @@ impl HostnameReportPublisher {
                 subject.clone(),
                 serde_json::to_vec(&message)?,
             )
-            .await?;
-        info!("Reported hostname '{}' on {}", hostname, subject);
+            .await;
+        info!("Queued hostname '{}' on {}", hostname, subject);
         Ok(())
     }
 }

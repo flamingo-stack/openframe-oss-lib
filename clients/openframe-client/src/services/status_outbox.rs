@@ -1,10 +1,10 @@
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use tokio::sync::Notify;
 use tokio::time::{timeout, Duration};
-use tracing::error;
+use tracing::{error, info, warn};
 
 use crate::config::update_config::FLUSH_PUBLISH_TIMEOUT_SECS;
 use crate::services::nats_message_publisher::NatsMessagePublisher;
@@ -42,46 +42,78 @@ impl StatusOutbox {
             .duration_since(UNIX_EPOCH)
             .map(|elapsed| elapsed.as_nanos())
             .unwrap_or_default();
-        if let Err(e) = self
-            .publish_keyed(outbox_key(kind, at, event_id), subject, bytes)
+        if self
+            .enqueue(outbox_key(kind, at, event_id), &subject, &bytes)
             .await
         {
-            error!(event_id, kind, "Status event not delivered: {:#}", e);
+            return;
+        }
+        if let Err(e) = send(&self.publisher, &subject, &bytes).await {
+            warn!(
+                event_id,
+                kind, "Failed to publish a status event without a durable store: {:#}", e
+            );
         }
     }
 
     /// One pending entry per key: an event under a key that is still queued replaces it.
-    pub(crate) async fn publish_keyed(
-        &self,
-        key: String,
-        subject: String,
-        bytes: Vec<u8>,
-    ) -> Result<()> {
-        if self.store.enabled() {
-            self.store
-                .enqueue(key, subject, bytes)
-                .await
-                .context("Failed to persist the event, it is lost")?;
-            self.flush.notify_one();
-            return Ok(());
+    pub(crate) async fn publish_keyed(&self, key: String, subject: String, bytes: Vec<u8>) {
+        if self.enqueue(key, &subject, &bytes).await {
+            return;
         }
         let publisher = self.publisher.clone();
         tokio::spawn(async move {
-            let published = timeout(
-                Duration::from_secs(FLUSH_PUBLISH_TIMEOUT_SECS),
-                publisher.publish_acked(&subject, &bytes),
-            )
-            .await
-            .unwrap_or_else(|_| Err(anyhow::anyhow!("publish timed out")));
-            if let Err(e) = published {
-                error!(
+            if let Err(e) = send(&publisher, &subject, &bytes).await {
+                warn!(
                     subject,
                     "Failed to publish without a durable store: {:#}", e
                 );
             }
         });
-        Ok(())
     }
+
+    pub(crate) async fn withdraw(&self, key: String) {
+        if !self.store.enabled() {
+            return;
+        }
+        if let Err(e) = self.store.remove(key.clone()).await {
+            warn!(key, "Failed to withdraw a queued event: {:#}", e);
+        }
+    }
+
+    async fn enqueue(&self, key: String, subject: &str, bytes: &[u8]) -> bool {
+        if !self.store.enabled() {
+            return false;
+        }
+        match self
+            .store
+            .enqueue(key.clone(), subject.to_string(), bytes.to_vec())
+            .await
+        {
+            Ok(()) => {
+                self.flush.notify_one();
+                true
+            }
+            Err(e) => {
+                error!(
+                    key,
+                    "Failed to persist an event, sending it without the store: {:#}", e
+                );
+                false
+            }
+        }
+    }
+}
+
+async fn send(publisher: &NatsMessagePublisher, subject: &str, bytes: &[u8]) -> Result<()> {
+    timeout(
+        Duration::from_secs(FLUSH_PUBLISH_TIMEOUT_SECS),
+        publisher.publish_acked(subject, bytes),
+    )
+    .await
+    .unwrap_or_else(|_| Err(anyhow::anyhow!("publish timed out")))?;
+    info!(subject, "Delivered without a durable store");
+    Ok(())
 }
 
 /// Time first: the outbox sends in key order, so the events of a request leave in the order they happened.

@@ -44,8 +44,8 @@ impl OsInfoReportPublisher {
                 subject.clone(),
                 serde_json::to_vec(&message)?,
             )
-            .await?;
-        info!(?message, "Reported OS info on {}", subject);
+            .await;
+        info!(?message, "Queued OS info for {}", subject);
         Ok(())
     }
 }

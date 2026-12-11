@@ -59,7 +59,7 @@ impl NatsMessagePublisher {
 
     pub async fn max_payload(&self) -> Option<usize> {
         let client = self.nats_connection_manager.get_client().await.ok()?;
-        Some(client.server_info().max_payload)
+        client.try_server_info().map(|info| info.max_payload)
     }
 }
 
@@ -84,3 +84,7 @@ impl crate::services::result_store::ResultPublisher for NatsMessagePublisher {
         NatsMessagePublisher::max_payload(self)
     }
 }
+
+#[cfg(test)]
+#[path = "nats_message_publisher_tests.rs"]
+mod tests;

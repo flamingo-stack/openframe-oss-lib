@@ -664,6 +664,7 @@ impl Client {
                 ),
                 tool_run_manager.clone(),
                 tool_ops.clone(),
+                installed_agent_message_publisher.clone(),
             ),
             command_context.clone(),
         );
@@ -871,6 +872,16 @@ impl Client {
             .publish_installed_versions()
             .await;
 
+        if let Err(e) = self
+            .nats_connection_manager
+            .get_client()
+            .await?
+            .flush()
+            .await
+        {
+            warn!("Failed to wait for the NATS connection: {:#}", e);
+        }
+
         // Handle any pending update from previous run (after NATS is connected)
         if let Err(e) = self.update_handler_service.handle_pending_update().await {
             error!("Failed to handle pending update: {:#}", e);
@@ -954,6 +965,7 @@ impl Client {
         if let Err(e) = self.result_store.recover(&self.feature_flags).await {
             error!("Failed to recover scheduled result outbox: {:#}", e);
         }
+        self.result_outbox_run_manager.wake();
 
         info!("Starting command execution listener...");
         self.command_execution_listener.start().await?;
