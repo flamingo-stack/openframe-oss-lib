@@ -649,6 +649,12 @@ const RAIL_COLLAPSED_STORAGE_KEY = 'mingo-chat-history-collapsed';
 /** One shared empty list, so "nothing staged" keeps a stable identity. */
 const NO_CONTEXT_ITEMS: ChatContextItem[] = [];
 
+/** A `prefillDraft` waiting for the new chat's composer. */
+interface StagedPrefillDraft extends Required<ChatPrefillDraft> {
+  /** The composer it was staged from (`composerKey`): moved to another chat before the new one, it drops the draft. */
+  stagedIn: number;
+}
+
 /** Exit-timer budget (ms) before the collapsed rail unmounts — must cover the
  *  longest leave (`RAIL_COLLAPSE_MS`) plus a little slack so the width/opacity
  *  transition always settles before the element is removed. */
@@ -2367,16 +2373,26 @@ function EmbeddableChatInner({
   // effect writes the chips + text once `chatInputRef` is attached, re-running
   // on each layout change until it is. `mentionKeysRef` is cleared by the
   // dialog-change effect above, so this one must stay declared after it.
-  const [pendingDraft, setPendingDraft] = useState<Required<ChatPrefillDraft> | null>(null);
-  const [seededDraft, setSeededDraft] = useState<Required<ChatPrefillDraft> | null>(null);
-  if (pendingDraft && seededDraft !== pendingDraft) {
+  // The draft is the NEW chat's: it waits until the composer is on it. A host
+  // that runs its engine apart from the panel (`ChatEngineProvider`) may hand
+  // over the switch to the new chat a render or more after the prefill; a draft
+  // put into the open chat's composer meanwhile was wiped by that switch (the
+  // composer remounts, the chips are dropped) and never written again. If the
+  // composer moves to another chat instead, the host went elsewhere: the draft
+  // is dropped rather than turning up in some later new chat.
+  const [pendingDraft, setPendingDraft] = useState<StagedPrefillDraft | null>(null);
+  const [seededDraft, setSeededDraft] = useState<StagedPrefillDraft | null>(null);
+  const draftWaiting = pendingDraft !== null && seededDraft !== pendingDraft;
+  if (draftWaiting && scopeDialogId === null) {
     setSeededDraft(pendingDraft);
     setContextItems(pendingDraft.mentions);
+  } else if (draftWaiting && composerKey !== pendingDraft.stagedIn) {
+    setPendingDraft(null);
   }
-  const appliedDraftRef = useRef<Required<ChatPrefillDraft> | null>(null);
+  const appliedDraftRef = useRef<StagedPrefillDraft | null>(null);
   useEffect(() => {
     const draft = pendingDraft;
-    if (!draft || appliedDraftRef.current === draft) return;
+    if (!draft || seededDraft !== draft || appliedDraftRef.current === draft) return;
     const input = chatInputRef.current;
     if (!input) return;
     appliedDraftRef.current = draft;
@@ -2392,7 +2408,16 @@ function EmbeddableChatInner({
     // The text starts on its own line — its first line is a heading, not a
     // continuation of the chip run.
     if (draft.text) input.setValue(`${input.getValue()}${draft.mentions.length > 0 ? '\n' : ''}${draft.text}`);
-  }, [pendingDraft, composeOpen, activeDialogId, activeMode, archiveOpen, mentionMarkerByType, resolveContextIcon]);
+  }, [
+    pendingDraft,
+    seededDraft,
+    composeOpen,
+    activeDialogId,
+    activeMode,
+    archiveOpen,
+    mentionMarkerByType,
+    resolveContextIcon,
+  ]);
 
   // Host-driven "Start New Chat" (see EmbeddableChatHandle). Same reset as the
   // rail button, plus the narrow layout's list→compose navigation that the
@@ -2413,7 +2438,7 @@ function EmbeddableChatInner({
         // `onValueChange('')` before that effect runs — a stale key equal to
         // one of the new mentions would strip the freshly seeded item.
         mentionKeysRef.current.clear();
-        setPendingDraft({ text, mentions: mentions.slice(0, contextMaxItems) });
+        setPendingDraft({ text, mentions: mentions.slice(0, contextMaxItems), stagedIn: composerKeyRef.current });
       },
       showWhatToAsk: () => whatToAskEntryRef.current(),
       openContextPicker: () => {
