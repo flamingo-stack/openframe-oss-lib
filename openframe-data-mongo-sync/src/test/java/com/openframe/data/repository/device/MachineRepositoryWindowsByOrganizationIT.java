@@ -43,7 +43,7 @@ class MachineRepositoryWindowsByOrganizationIT extends BaseMongoIntegrationTest 
     }
 
     @Test
-    void findByStatusInAndOsTypeAndOrganizationIdIn_returnsConnectedWindowsMachinesOfTheOrganizations() {
+    void findByStatusInAndOsTypeAndOrganizationIdIn_returnsWindowsMachinesOfTheOrganizationsInTheStatuses() {
         // setup
         save("win-org-it-m-1", NORTHWIND, OsType.WINDOWS, DeviceStatus.MANAGED);
         save("win-org-it-m-2", HARBOR, OsType.WINDOWS, DeviceStatus.OFFLINE);
@@ -58,8 +58,10 @@ class MachineRepositoryWindowsByOrganizationIT extends BaseMongoIntegrationTest 
 
         // verifications
         assertThat(machines)
-                .extracting(MachineOrganizationView::getMachineId, MachineOrganizationView::getOrganizationId)
-                .containsExactlyInAnyOrder(tuple("win-org-it-m-1", NORTHWIND), tuple("win-org-it-m-2", HARBOR));
+                .extracting(MachineOrganizationView::getMachineId, MachineOrganizationView::getOrganizationId,
+                        MachineOrganizationView::getStatus)
+                .containsExactlyInAnyOrder(tuple("win-org-it-m-1", NORTHWIND, DeviceStatus.MANAGED),
+                        tuple("win-org-it-m-2", HARBOR, DeviceStatus.OFFLINE));
     }
 
     private void save(String machineId, String organizationId, OsType osType, DeviceStatus status) {

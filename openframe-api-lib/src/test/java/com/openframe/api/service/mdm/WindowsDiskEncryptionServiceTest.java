@@ -409,6 +409,39 @@ class WindowsDiskEncryptionServiceTest {
     }
 
     @Test
+    void updateWindowsDiskEncryption_pcOfARequiredOrganizationNotConnectedNow_keepsItsRequirement() {
+        // setup
+        givenOrganizations(organization(NORTHWIND, "Northwind Logistics"));
+        when(settingsRepository.findFirstBy()).thenReturn(Optional.of(sentToFleet(settings(NORTHWIND), 9L, 7L)));
+        givenWindowsMachines(Set.of(NORTHWIND), List.of(
+                view("m-1", NORTHWIND, DeviceStatus.MANAGED),
+                view("m-2", NORTHWIND, DeviceStatus.MAINTENANCE),
+                view("m-3", NORTHWIND, DeviceStatus.PENDING)));
+        when(fleetHostIdResolver.resolveAll(List.of("m-1", "m-2", "m-3")))
+                .thenReturn(Map.of("m-1", 9L, "m-2", 7L, "m-3", 5L));
+        givenFleet();
+        when(fleet.requireHostDiskEncryption(List.of(9L))).thenReturn(1L);
+        givenSaveReturnsItsArgument();
+
+        // execution
+        service.updateWindowsDiskEncryption(List.of(NORTHWIND), USER_ID);
+
+        // verifications
+        verify(fleet).requireHostDiskEncryption(List.of(9L));
+        verify(fleet, never()).liftHostDiskEncryption(anyList());
+        assertThat(saves.get(1).hostIdsSentToFleet()).containsExactly(9L, 7L);
+    }
+
+    @Test
+    void inOrganization_everyStatusButTheFrozenOnes() {
+        // execution / verifications
+        assertThat(WindowsDiskEncryptionService.IN_ORGANIZATION)
+                .containsAll(DeviceStatus.CONNECTED)
+                .contains(DeviceStatus.PENDING, DeviceStatus.MAINTENANCE)
+                .doesNotContainAnyElementsOf(DeviceStatus.FROZEN);
+    }
+
+    @Test
     void updateWindowsDiskEncryption_hostStillRequired_isNotLifted() {
         // setup
         givenOrganizations(organization(NORTHWIND, "Northwind Logistics"));
@@ -514,10 +547,14 @@ class WindowsDiskEncryptionServiceTest {
     private void givenWindowsMachines(Set<String> organizationIds, Map<String, String> machineOrganizations) {
         List<MachineOrganizationView> views = machineOrganizations.entrySet().stream()
                 .sorted(Map.Entry.comparingByKey())
-                .map(entry -> view(entry.getKey(), entry.getValue()))
+                .map(entry -> view(entry.getKey(), entry.getValue(), DeviceStatus.MANAGED))
                 .toList();
+        givenWindowsMachines(organizationIds, views);
+    }
+
+    private void givenWindowsMachines(Set<String> organizationIds, List<MachineOrganizationView> views) {
         when(machineRepository.findByStatusInAndOsTypeAndOrganizationIdIn(
-                eq(DeviceStatus.CONNECTED), eq(OsType.WINDOWS),
+                eq(WindowsDiskEncryptionService.IN_ORGANIZATION), eq(OsType.WINDOWS),
                 argThat((Collection<String> ids) -> ids != null && Set.copyOf(ids).equals(organizationIds))))
                 .thenReturn(views);
     }
@@ -564,7 +601,7 @@ class WindowsDiskEncryptionServiceTest {
         return organization;
     }
 
-    private static MachineOrganizationView view(String machineId, String organizationId) {
+    private static MachineOrganizationView view(String machineId, String organizationId, DeviceStatus status) {
         return new MachineOrganizationView() {
             @Override
             public String getMachineId() {
@@ -574,6 +611,11 @@ class WindowsDiskEncryptionServiceTest {
             @Override
             public String getOrganizationId() {
                 return organizationId;
+            }
+
+            @Override
+            public DeviceStatus getStatus() {
+                return status;
             }
         };
     }
