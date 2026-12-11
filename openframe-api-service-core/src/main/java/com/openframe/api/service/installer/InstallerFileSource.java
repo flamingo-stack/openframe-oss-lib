@@ -39,11 +39,21 @@ public class InstallerFileSource {
     }
 
     public byte[] file(InstallerPlatform platform) {
-        return installerFiles.get(platform, this::fetch);
+        String tenantHost = requireTenantHost();
+        return installerFiles.get(platform, requested -> fetch(requested, tenantHost));
     }
 
-    private byte[] fetch(InstallerPlatform platform) {
-        String url = urlOf(platform);
+    private String requireTenantHost() {
+        String tenantDomain = tenantDomainService.getTenantDomain();
+        if (tenantDomain == null || !HOST_NAME.matcher(tenantDomain).matches()) {
+            log.error("Installer file not served, the tenant domain is not a host name");
+            throw new InstallerFileUnavailableException();
+        }
+        return tenantDomain;
+    }
+
+    private byte[] fetch(InstallerPlatform platform, String tenantHost) {
+        String url = urlOf(platform, tenantHost);
         byte[] content = fetchOrUnavailable(url, platform);
         if (!isInstallerFile(content, platform)) {
             log.error("Installer file source did not return a {} installer", platform.value());
@@ -61,14 +71,9 @@ public class InstallerFileSource {
         }
     }
 
-    private String urlOf(InstallerPlatform platform) {
-        String tenantDomain = tenantDomainService.getTenantDomain();
-        if (tenantDomain == null || !HOST_NAME.matcher(tenantDomain).matches()) {
-            log.error("Installer file not fetched, the tenant domain is not a host name");
-            throw new InstallerFileUnavailableException();
-        }
+    private String urlOf(InstallerPlatform platform, String tenantHost) {
         return installerFileProperties.getUrlTemplate()
-                .replace(TENANT_DOMAIN_PLACEHOLDER, tenantDomain)
+                .replace(TENANT_DOMAIN_PLACEHOLDER, tenantHost)
                 .replace(PLATFORM_PLACEHOLDER, platform.value());
     }
 
