@@ -50,7 +50,7 @@ use crate::services::{
     ToolConnectionProcessingManager, ToolConnectionService, ToolInstallationService,
     ToolKillService, ToolOps, ToolUninstallService, ToolUrlParamsResolver,
 };
-use crate::test_support::{connection_manager, NatsServer};
+use crate::test_support::{agent_bytes, connection_manager, release_archive, NatsServer};
 use crate::utils::in_progress::InProgress;
 use crate::utils::latch::Latch;
 use openframe_common::protocol::InstalledAgentMessage;
@@ -1767,6 +1767,125 @@ fn assert_not_supported(result: &DeliveryResultMessage) {
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 #[tokio::test]
+async fn a_reinstall_whose_download_fails_keeps_the_old_agent() {
+    const TOOL: &str = "it-download-fails-tool";
+    let Some((mut agent, _gate)) = Agent::start().await else {
+        return;
+    };
+    agent
+        .install_tool(installed_tool(
+            TOOL,
+            "1.0.0",
+            ToolRecordState::Installed,
+            Vec::new(),
+        ))
+        .await;
+    let binary = agent.directories.get_tool_executable_path(TOOL, None);
+    std::fs::write(&binary, b"old agent").unwrap();
+    let release = crate::test_support::mock_server(&[404]).await;
+    let config = json!({"os": std::env::consts::OS, "fileName": "agent.zip", "agentFileName": "agent", "link": format!("{}/agent.zip", release.url), "installationType": "STANDARD"});
+
+    let handler = ToolInstallationHandler::new(
+        agent.tool_installation_service(),
+        ToolOps::default(),
+        agent.tool_run_manager.client_update_pending(),
+    );
+    agent.launch_command(handler).await;
+    agent
+        .send_to(
+            ToolInstallationHandler::subject(MACHINE),
+            json!({
+                "delivery": {"type": "TOOL_INSTALLATION", "targetId": TOOL, "dispatchId": "i1", "sequence": 1},
+                "toolAgentId": TOOL,
+                "toolId": "it-download-fails-tool-server",
+                "toolType": "",
+                "version": "2.0.0",
+                "reinstall": true,
+                "downloadConfigurations": [config],
+                "runCommandArgs": [],
+            }),
+        )
+        .await;
+
+    agent.expect("i1", DeliveryResult::Acked).await;
+    agent.expect("i1", DeliveryResult::Failed).await;
+    assert_eq!(release.requests().len(), 1, "one download attempt");
+    assert_eq!(std::fs::read(&binary).unwrap(), b"old agent");
+    let recorded = InstalledToolsService::new(agent.directories.clone())
+        .unwrap()
+        .get_by_tool_agent_id(TOOL)
+        .await
+        .unwrap()
+        .expect("record kept");
+    assert_eq!(recorded.version, "1.0.0");
+    assert_eq!(recorded.state, ToolRecordState::Installed);
+    assert!(recorded.pending_install.is_none(), "nothing left to replay");
+}
+
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[tokio::test]
+async fn a_reinstall_that_fails_after_the_uninstall_keeps_its_install_for_a_retry() {
+    const TOOL: &str = "it-fails-midway-tool";
+    let Some((mut agent, _gate)) = Agent::start().await else {
+        return;
+    };
+    agent
+        .install_tool(installed_tool(
+            TOOL,
+            "1.0.0",
+            ToolRecordState::Installed,
+            Vec::new(),
+        ))
+        .await;
+    std::fs::write(
+        agent.directories.get_tool_executable_path(TOOL, None),
+        b"old agent",
+    )
+    .unwrap();
+    // The archive is valid but its agent cannot run, so the install command fails after the old agent is gone
+    let (file_name, archive) = release_archive(&[(agent_file_name(), &agent_bytes())]);
+    let release = crate::test_support::mock_server_with_body(&[200], archive).await;
+    let config = json!({"os": std::env::consts::OS, "fileName": file_name, "agentFileName": agent_file_name(), "link": format!("{}/{}", release.url, file_name), "installationType": "STANDARD"});
+
+    let handler = ToolInstallationHandler::new(
+        agent.tool_installation_service(),
+        ToolOps::default(),
+        agent.tool_run_manager.client_update_pending(),
+    );
+    agent.launch_command(handler).await;
+    agent
+        .send_to(
+            ToolInstallationHandler::subject(MACHINE),
+            json!({
+                "delivery": {"type": "TOOL_INSTALLATION", "targetId": TOOL, "dispatchId": "i1", "sequence": 1},
+                "toolAgentId": TOOL,
+                "toolId": "it-fails-midway-tool-server",
+                "toolType": "",
+                "version": "2.0.0",
+                "reinstall": true,
+                "downloadConfigurations": [config],
+                "runCommandArgs": [],
+                "installationCommandArgs": ["install"],
+            }),
+        )
+        .await;
+
+    agent.expect("i1", DeliveryResult::Acked).await;
+    agent.expect("i1", DeliveryResult::Failed).await;
+    let recorded = InstalledToolsService::new(agent.directories.clone())
+        .unwrap()
+        .get_by_tool_agent_id(TOOL)
+        .await
+        .unwrap()
+        .expect("record kept");
+    assert_eq!(recorded.state, ToolRecordState::Installing);
+    let pending = recorded.pending_install.expect("install saved for a retry");
+    assert_eq!(pending["toolAgentId"], TOOL);
+    assert_eq!(pending["version"], "2.0.0");
+}
+
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[tokio::test]
 async fn a_reinstall_below_the_minimum_os_is_done_not_supported_and_keeps_the_tool() {
     const TOOL: &str = "it-min-os-tool";
     let Some((mut agent, _gate)) = Agent::start().await else {
@@ -2113,57 +2232,6 @@ fn agent_file_name() -> &'static str {
         "agent.exe"
     } else {
         "agent"
-    }
-}
-
-/// Bytes that do not compress, so the archive stays above the minimum download size.
-fn agent_bytes() -> Vec<u8> {
-    let mut state = 0x2545_f491_u32;
-    (0..150 * 1024)
-        .map(|_| {
-            state ^= state << 13;
-            state ^= state >> 17;
-            state ^= state << 5;
-            state as u8
-        })
-        .collect()
-}
-
-/// A release archive in the format this OS extracts, holding `entries`.
-fn release_archive(entries: &[(&str, &[u8])]) -> (&'static str, Vec<u8>) {
-    #[cfg(windows)]
-    {
-        use std::io::Write;
-        let mut archive = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
-        for (entry, bytes) in entries {
-            archive
-                .start_file(
-                    *entry,
-                    zip::write::SimpleFileOptions::default()
-                        .compression_method(zip::CompressionMethod::Stored),
-                )
-                .unwrap();
-            archive.write_all(bytes).unwrap();
-        }
-        ("release.zip", archive.finish().unwrap().into_inner())
-    }
-    #[cfg(unix)]
-    {
-        let mut archive = tar::Builder::new(flate2::write::GzEncoder::new(
-            Vec::new(),
-            flate2::Compression::fast(),
-        ));
-        for (entry, bytes) in entries {
-            let mut header = tar::Header::new_gnu();
-            header.set_size(bytes.len() as u64);
-            header.set_mode(0o755);
-            header.set_cksum();
-            archive.append_data(&mut header, entry, *bytes).unwrap();
-        }
-        (
-            "release.tar.gz",
-            archive.into_inner().unwrap().finish().unwrap(),
-        )
     }
 }
 

@@ -266,3 +266,54 @@ pub(crate) async fn until_outbox_drained(store: &ResultStore) {
     .await
     .expect("the status outbox never drained");
 }
+
+/// Bytes that do not compress, so the archive stays above the minimum download size.
+pub(crate) fn agent_bytes() -> Vec<u8> {
+    let mut state = 0x2545_f491_u32;
+    (0..150 * 1024)
+        .map(|_| {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            state as u8
+        })
+        .collect()
+}
+
+/// A release archive in the format this OS extracts, holding `entries`.
+pub(crate) fn release_archive(entries: &[(&str, &[u8])]) -> (&'static str, Vec<u8>) {
+    #[cfg(windows)]
+    {
+        use std::io::Write;
+        let mut archive = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        for (entry, bytes) in entries {
+            archive
+                .start_file(
+                    *entry,
+                    zip::write::SimpleFileOptions::default()
+                        .compression_method(zip::CompressionMethod::Stored),
+                )
+                .unwrap();
+            archive.write_all(bytes).unwrap();
+        }
+        ("release.zip", archive.finish().unwrap().into_inner())
+    }
+    #[cfg(unix)]
+    {
+        let mut archive = tar::Builder::new(flate2::write::GzEncoder::new(
+            Vec::new(),
+            flate2::Compression::fast(),
+        ));
+        for (entry, bytes) in entries {
+            let mut header = tar::Header::new_gnu();
+            header.set_size(bytes.len() as u64);
+            header.set_mode(0o755);
+            header.set_cksum();
+            archive.append_data(&mut header, entry, *bytes).unwrap();
+        }
+        (
+            "release.tar.gz",
+            archive.into_inner().unwrap().finish().unwrap(),
+        )
+    }
+}
