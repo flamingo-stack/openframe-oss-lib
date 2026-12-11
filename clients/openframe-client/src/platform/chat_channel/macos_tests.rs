@@ -108,7 +108,7 @@ async fn a_caller_is_known_by_its_process_session_and_signature() {
 
     let nc_requirement = r#"identifier "com.apple.nc" and anchor apple"#;
     check_signature(caller.token, nc_requirement).unwrap();
-    assert!(check_signature(caller.token, CHAT_REQUIREMENT).is_err());
+    assert!(check_signature(caller.token, &chat_requirement()).is_err());
 }
 
 #[tokio::test]
@@ -135,5 +135,5 @@ async fn an_answer_ends_even_while_another_process_holds_the_socket() {
 
 #[test]
 fn the_chat_requirement_is_well_formed() {
-    CHAT_REQUIREMENT.parse::<SecRequirement>().unwrap();
+    chat_requirement().parse::<SecRequirement>().unwrap();
 }

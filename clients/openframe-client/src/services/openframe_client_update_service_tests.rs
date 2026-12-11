@@ -30,6 +30,13 @@ struct Fixture {
 }
 
 fn fixture() -> Fixture {
+    fixture_with(
+        GithubDownloadService::new(reqwest::Client::new(), DmgExtractor::new())
+            .without_signature_check(),
+    )
+}
+
+fn fixture_with(downloads: GithubDownloadService) -> Fixture {
     let dir = tempfile::tempdir().unwrap();
     let directories = directories(&dir);
     let config = AgentConfigurationService::new(directories.clone()).unwrap();
@@ -77,7 +84,7 @@ fn fixture() -> Fixture {
     let package_upgrades = InProgress::default();
     let service = OpenFrameClientUpdateService::new(
         client_info,
-        GithubDownloadService::new(reqwest::Client::new(), DmgExtractor::new()),
+        downloads,
         update_state,
         last_known_good,
         tool_run_manager.clone(),
@@ -266,5 +273,112 @@ mod staged_version_check {
             f.service.client_info_service.get().await.unwrap().status,
             ClientUpdateStatus::Failed
         );
+    }
+}
+
+#[cfg(any(target_os = "macos", windows))]
+mod signature_check {
+    use super::*;
+
+    /// A release archive holding unsigned bytes, as the platform's client release ships it.
+    fn unsigned_release(target_file_name: &str) -> (&'static str, Vec<u8>) {
+        let bytes = vec![0x5a; 200 * 1024];
+        #[cfg(windows)]
+        {
+            use std::io::Write;
+            let mut archive = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+            archive
+                .start_file(
+                    target_file_name,
+                    zip::write::SimpleFileOptions::default()
+                        .compression_method(zip::CompressionMethod::Stored),
+                )
+                .unwrap();
+            archive.write_all(&bytes).unwrap();
+            (
+                "openframe-client.zip",
+                archive.finish().unwrap().into_inner(),
+            )
+        }
+        #[cfg(unix)]
+        {
+            let mut header = tar::Header::new_gnu();
+            header.set_size(bytes.len() as u64);
+            header.set_mode(0o755);
+            header.set_cksum();
+            let mut archive = tar::Builder::new(flate2::write::GzEncoder::new(
+                Vec::new(),
+                flate2::Compression::none(),
+            ));
+            archive
+                .append_data(&mut header, target_file_name, bytes.as_slice())
+                .unwrap();
+            (
+                "openframe-client.tar.gz",
+                archive.into_inner().unwrap().finish().unwrap(),
+            )
+        }
+    }
+
+    fn staged_copies(target_file_name: &str) -> Vec<PathBuf> {
+        let Ok(entries) = std::fs::read_dir(get_update_staging_directory()) else {
+            return Vec::new();
+        };
+        entries
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|p| p.to_string_lossy().ends_with(target_file_name))
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn an_update_is_refused_only_where_the_running_client_passes_the_same_check() {
+        let dir = tempfile::tempdir().unwrap();
+        let update = dir.path().join("openframe-client");
+        std::fs::write(&update, vec![0x5a; 4096]).unwrap();
+        let running_client = std::env::current_exe().unwrap();
+        let downloads = || GithubDownloadService::new(reqwest::Client::new(), DmgExtractor::new());
+
+        fixture_with(downloads())
+            .service
+            .require_signed_update(&update, &running_client)
+            .await
+            .expect(
+                "the unsigned test binary cannot vouch for this host, so the update goes through",
+            );
+        let refused = fixture_with(downloads())
+            .service
+            .trusting_the_running_client()
+            .require_signed_update(&update, &running_client)
+            .await
+            .unwrap_err();
+        assert!(format!("{refused:#}").contains("failed the Flamingo signature check"));
+    }
+
+    #[tokio::test]
+    async fn an_unsigned_build_is_refused_before_it_runs_or_the_updater_starts() {
+        let mut f = fixture_with(GithubDownloadService::new(
+            reqwest::Client::new(),
+            DmgExtractor::new(),
+        ));
+        f.service = f.service.trusting_the_running_client();
+        let target_file_name = format!("openframe-client-{}", Uuid::new_v4());
+        let (file_name, archive) = unsigned_release(&target_file_name);
+        let server = mock_server_with_body(&[200], archive).await;
+        let mut message = update_from(
+            "1.5.107",
+            format!("{}/{file_name}", server.url),
+            &target_file_name,
+        );
+        message.download_configurations[0].file_name = file_name.to_string();
+
+        let guard = f.service.reserve(&message).unwrap();
+        let err = f.service.apply(message, guard).await.err().unwrap();
+
+        let reason = format!("{err:#}");
+        assert!(
+            reason.contains("failed the Flamingo signature check"),
+            "{reason}"
+        );
+        assert!(staged_copies(&target_file_name).is_empty());
     }
 }

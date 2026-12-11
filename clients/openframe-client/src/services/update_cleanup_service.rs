@@ -5,7 +5,7 @@ use std::time::Duration;
 use tracing::{info, warn};
 
 use crate::config::update_config::TEMP_LEFTOVER_MIN_AGE_SECS;
-use crate::platform::directories::get_update_staging_directory;
+use crate::platform::directories::{get_signature_check_directory, get_update_staging_directory};
 
 #[derive(Clone)]
 pub struct UpdateCleanupService {
@@ -88,6 +88,10 @@ impl UpdateCleanupService {
         let mut cleaned = Self::sweep_update_leftovers(&temp_dir, Some(min_age));
         if staging_dir != temp_dir {
             cleaned += Self::sweep_update_leftovers(&staging_dir, Some(min_age));
+        }
+        let signature_check_dir = get_signature_check_directory();
+        if signature_check_dir != temp_dir && signature_check_dir != staging_dir {
+            cleaned += Self::sweep_update_leftovers(&signature_check_dir, Some(min_age));
         }
         cleaned
     }
