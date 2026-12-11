@@ -11,7 +11,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.MockedStatic;
 
 import java.io.IOException;
 import java.lang.reflect.Field;
@@ -29,8 +28,6 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.CALLS_REAL_METHODS;
-import static org.mockito.Mockito.mockStatic;
 
 class PinotConfigTest {
 
@@ -115,63 +112,71 @@ class PinotConfigTest {
 
     @Test
     void pinotBrokerConnection_audienceSet_fetchesOneTokenAtStartupAndReusesIt() throws Exception {
-        CountingCredentials credentials = new CountingCredentials();
+        CountingMetadataServer metadataServer = new CountingMetadataServer();
+        List<String> audiences = new ArrayList<>();
         setField(config, "brokerAuthAudience", " pinot-dev ");
+        config.brokerCredentials = audience -> {
+            audiences.add(audience);
+            return metadataServer.credentials();
+        };
 
-        Connection connection;
-        try (MockedStatic<PinotConfig> pinotConfig = mockStatic(PinotConfig.class, CALLS_REAL_METHODS)) {
-            // The stray spaces are gone: the stub answers only for the trimmed audience.
-            pinotConfig.when(() -> PinotConfig.brokerIdTokenCredentials("pinot-dev")).thenReturn(credentials);
-            connection = ownTransport(config.pinotBrokerConnection());
-        }
-        assertThat(credentials.refreshes).hasValue(1);
-
+        Connection connection = ownTransport(config.pinotBrokerConnection());
         connection.execute(QUERY);
         connection.execute(QUERY);
 
         assertThat(authorizationHeaders).containsExactly("Bearer token-1", "Bearer token-1");
-        assertThat(credentials.refreshes).hasValue(1);
+        assertThat(metadataServer.fetches).hasValue(1);
+        // The stray spaces are gone.
+        assertThat(audiences).containsExactly("pinot-dev");
     }
 
     @Test
-    void pinotBrokerConnection_calledAgain_stopsTheEarlierTokenRefresh() throws Exception {
+    void pinotBrokerConnection_calledAgain_returnsTheSameConnectionAndKeepsOneRefresher() throws Exception {
+        CountingMetadataServer metadataServer = new CountingMetadataServer();
         setField(config, "brokerAuthAudience", "pinot-dev");
-        long refreshThreadsBefore = tokenRefreshThreads();
+        config.brokerCredentials = audience -> metadataServer.credentials();
+        long refreshersBefore = tokenRefreshThreads();
 
-        try (MockedStatic<PinotConfig> pinotConfig = mockStatic(PinotConfig.class, CALLS_REAL_METHODS)) {
-            pinotConfig.when(() -> PinotConfig.brokerIdTokenCredentials("pinot-dev"))
-                    .thenAnswer(invocation -> new CountingCredentials());
-            ownTransport(config.pinotBrokerConnection());
-            ownTransport(config.pinotBrokerConnection());
-        }
+        Connection first = ownTransport(config.pinotBrokerConnection());
+        Connection second = config.pinotBrokerConnection();
+
+        assertThat(second).isSameAs(first);
+        assertThat(tokenRefreshThreads()).isEqualTo(refreshersBefore + 1);
+        assertThat(metadataServer.fetches).hasValue(1);
+    }
+
+    @Test
+    void destroy_stopsTheTokenRefresher() throws Exception {
+        setField(config, "brokerAuthAudience", "pinot-dev");
+        config.brokerCredentials = audience -> new CountingMetadataServer().credentials();
+        long refreshersBefore = tokenRefreshThreads();
+        ownTransport(config.pinotBrokerConnection());
+
+        config.destroy();
 
         // The stopped thread ends asynchronously.
         long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
-        while (tokenRefreshThreads() > refreshThreadsBefore + 1 && System.nanoTime() < deadline) {
+        while (tokenRefreshThreads() > refreshersBefore && System.nanoTime() < deadline) {
             Thread.sleep(20);
         }
-        assertThat(tokenRefreshThreads()).isEqualTo(refreshThreadsBefore + 1);
+        assertThat(tokenRefreshThreads()).isEqualTo(refreshersBefore);
     }
 
     @Test
     void pinotBrokerConnection_audienceSetButNoToken_failsStartupAndSendsNothing() throws Exception {
         setField(config, "brokerAuthAudience", "pinot-dev");
-        setField(config, "startupTokenTimeout", Duration.ofSeconds(1));
-        OAuth2Credentials failing = new OAuth2Credentials() {
+        config.startupTokenTimeout = Duration.ofSeconds(1);
+        config.brokerCredentials = audience -> new OAuth2Credentials() {
             @Override
             public AccessToken refreshAccessToken() throws IOException {
                 throw new IOException("metadata server unreachable");
             }
         };
 
-        try (MockedStatic<PinotConfig> pinotConfig = mockStatic(PinotConfig.class, CALLS_REAL_METHODS)) {
-            pinotConfig.when(() -> PinotConfig.brokerIdTokenCredentials("pinot-dev")).thenReturn(failing);
-
-            assertThatThrownBy(config::pinotBrokerConnection)
-                    .isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining("pinot.broker.auth.audience")
-                    .hasRootCauseMessage("metadata server unreachable");
-        }
+        assertThatThrownBy(config::pinotBrokerConnection)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("pinot.broker.auth.audience")
+                .hasRootCauseMessage("metadata server unreachable");
         assertThat(authorizationHeaders).isEmpty();
     }
 
@@ -209,14 +214,18 @@ class PinotConfigTest {
         field.set(target, value);
     }
 
-    /** Hands out token-1, token-2, ... one per refresh, each valid for an hour. */
-    static final class CountingCredentials extends OAuth2Credentials {
+    /** Hands out token-1, token-2, ... one per fetch, each valid for an hour; new credentials for every fetch. */
+    private static final class CountingMetadataServer {
 
-        final AtomicInteger refreshes = new AtomicInteger();
+        final AtomicInteger fetches = new AtomicInteger();
 
-        @Override
-        public AccessToken refreshAccessToken() throws IOException {
-            return new AccessToken("token-" + refreshes.incrementAndGet(), Date.from(Instant.now().plusSeconds(3600)));
+        OAuth2Credentials credentials() {
+            return new OAuth2Credentials() {
+                @Override
+                public AccessToken refreshAccessToken() {
+                    return new AccessToken("token-" + fetches.incrementAndGet(), Date.from(Instant.now().plusSeconds(3600)));
+                }
+            };
         }
     }
 }

@@ -22,46 +22,40 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class PinotBrokerTokenTest {
 
     private static final Duration BUDGET = Duration.ofSeconds(5);
+    private static final Duration HOUR = Duration.ofHours(1);
 
     private final MutableClock clock = new MutableClock();
-    private PinotBrokerToken token;
+    private final FakeMetadataServer metadataServer = new FakeMetadataServer(clock);
+    private PinotBrokerToken token = new PinotBrokerToken(metadataServer::credentials, clock);
 
     @AfterEach
     void close() {
-        if (token != null) {
-            token.close();
-        }
+        metadataServer.release();
+        token.close();
     }
 
     @Test
     void start_tokenAvailable_cachesItForEveryRequest() {
-        ScriptedCredentials credentials = new ScriptedCredentials(clock);
-        token = new PinotBrokerToken(credentials, clock);
-
         token.start(BUDGET);
 
         assertThat(token.authorization()).isEqualTo("Bearer token-1");
         assertThat(token.authorization()).isEqualTo("Bearer token-1");
-        assertThat(credentials.attempts).hasValue(1);
+        assertThat(metadataServer.fetches).hasValue(1);
     }
 
     @Test
     void start_metadataServerNotReadyAtFirst_retriesUntilItAnswers() {
-        ScriptedCredentials credentials = new ScriptedCredentials(clock);
-        credentials.failuresLeft.set(2);
-        token = new PinotBrokerToken(credentials, clock);
+        metadataServer.failuresLeft.set(2);
 
         token.start(BUDGET);
 
-        assertThat(credentials.attempts).hasValue(3);
+        assertThat(metadataServer.fetches).hasValue(3);
         assertThat(token.authorization()).isEqualTo("Bearer token-1");
     }
 
     @Test
     void start_noTokenWithinTheBudget_failsNamingTheSettingAndTheCause() {
-        ScriptedCredentials credentials = new ScriptedCredentials(clock);
-        credentials.failuresLeft.set(Integer.MAX_VALUE);
-        token = new PinotBrokerToken(credentials, clock);
+        metadataServer.failuresLeft.set(Integer.MAX_VALUE);
 
         assertThatThrownBy(() -> token.start(Duration.ofMillis(700)))
                 .isInstanceOf(IllegalStateException.class)
@@ -72,21 +66,17 @@ class PinotBrokerTokenTest {
 
     @Test
     void start_firstTokenAboutToExpire_retriesUntilAUsableOneIsIssued() {
-        ScriptedCredentials credentials = new ScriptedCredentials(clock);
-        credentials.nearlyExpiredLeft.set(2);
-        token = new PinotBrokerToken(credentials, clock);
+        metadataServer.lifetimes(Duration.ofSeconds(30), Duration.ofSeconds(40));
 
         token.start(BUDGET);
 
-        assertThat(credentials.attempts).hasValue(3);
+        assertThat(metadataServer.fetches).hasValue(3);
         assertThat(token.authorization()).isEqualTo("Bearer token-3");
     }
 
     @Test
     void start_onlyTokensAboutToExpire_failsStartup() {
-        ScriptedCredentials credentials = new ScriptedCredentials(clock);
-        credentials.nearlyExpiredLeft.set(Integer.MAX_VALUE);
-        token = new PinotBrokerToken(credentials, clock);
+        metadataServer.defaultLifetime = Duration.ofSeconds(30);
 
         assertThatThrownBy(() -> token.start(Duration.ofMillis(700)))
                 .isInstanceOf(IllegalStateException.class)
@@ -95,28 +85,149 @@ class PinotBrokerTokenTest {
     }
 
     @Test
-    void authorization_manyCallersWhileTheMetadataServerHangs_shareOneAttempt() throws Exception {
-        CountDownLatch firstAttemptStarted = new CountDownLatch(1);
-        CountDownLatch release = new CountDownLatch(1);
-        AtomicInteger attempts = new AtomicInteger();
-        OAuth2Credentials credentials = new OAuth2Credentials() {
+    void start_metadataServerHangs_failsAtTheBudgetAndEndsTheFetch() throws Exception {
+        metadataServer.hang();
+
+        assertThatThrownBy(() -> token.start(Duration.ofMillis(300)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("within 300 ms");
+        assertThat(metadataServer.interrupted.await(5, TimeUnit.SECONDS)).isTrue();
+    }
+
+    @Test
+    void start_metadataServerAnswersWithSomethingThatIsNotAToken_failsPointingAtWorkloadIdentity() {
+        token = new PinotBrokerToken(() -> new OAuth2Credentials() {
             @Override
-            public AccessToken refreshAccessToken() throws IOException {
-                if (attempts.incrementAndGet() == 1) {
-                    return new AccessToken("token-1", Date.from(clock.instant().plus(Duration.ofHours(1))));
-                }
-                firstAttemptStarted.countDown();
-                try {
-                    release.await();
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                }
-                throw new IOException("metadata server unreachable");
+            public AccessToken refreshAccessToken() {
+                throw new IllegalArgumentException();
             }
-        };
-        token = new PinotBrokerToken(credentials, clock);
+        }, clock);
+
+        assertThatThrownBy(() -> token.start(Duration.ofMillis(700)))
+                .isInstanceOf(IllegalStateException.class)
+                .cause().hasMessageContaining("Workload Identity");
+    }
+
+    @Test
+    void everyAttempt_usesNewCredentials() {
+        metadataServer.failuresLeft.set(1);
         token.start(BUDGET);
-        clock.advance(Duration.ofHours(1));
+        clock.advance(Duration.ofMinutes(56));
+
+        token.refreshNow();
+
+        assertThat(metadataServer.fetches).hasValue(3);
+        assertThat(metadataServer.credentialsCreated).hasValue(3);
+    }
+
+    @Test
+    void refreshNow_newToken_replacesTheCachedOne() {
+        token.start(BUDGET);
+        // A newly issued token expires later than the one held.
+        clock.advance(Duration.ofMinutes(56));
+
+        assertThat(token.refreshNow()).isNull();
+
+        assertThat(token.authorization()).isEqualTo("Bearer token-2");
+    }
+
+    @Test
+    void refreshNow_fails_keepsTheCurrentTokenAndRetriesSoon() {
+        token.start(BUDGET);
+        metadataServer.failuresLeft.set(1);
+
+        assertThat(token.refreshNow()).hasMessage("metadata server unreachable");
+
+        assertThat(token.authorization()).isEqualTo("Bearer token-1");
+        assertThat(token.nextRefreshDelay()).isEqualTo(PinotBrokerToken.RETRY_DELAY);
+    }
+
+    @Test
+    void refreshNow_metadataServerReturnsAnOlderToken_keepsTheNewerOneHeld() {
+        token.start(BUDGET);
+        metadataServer.lifetimes(Duration.ofMinutes(30));
+
+        token.refreshNow();
+
+        assertThat(token.authorization()).isEqualTo("Bearer token-1");
+    }
+
+    @Test
+    void authorization_noTokenYet_throwsWithoutWaiting() {
+        metadataServer.hang();
+
+        assertThatThrownBy(() -> token.authorization())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("not been fetched");
+    }
+
+    @Test
+    void authorization_tokenInItsLastMinute_isNotSent() {
+        token.start(BUDGET);
+        metadataServer.failuresLeft.set(Integer.MAX_VALUE);
+
+        clock.advance(HOUR.minus(PinotBrokerToken.EXPIRY_MARGIN).minusSeconds(1));
+        assertThat(token.authorization()).isEqualTo("Bearer token-1");
+
+        clock.advance(Duration.ofSeconds(2));
+        assertThatThrownBy(() -> token.authorization()).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void authorization_tokenExpiredAndRefreshFailing_throwsWithTheCauseAndWithoutTheToken() {
+        token.start(BUDGET);
+        metadataServer.failuresLeft.set(Integer.MAX_VALUE);
+        token.refreshNow();
+
+        clock.advance(HOUR);
+
+        assertThatThrownBy(() -> token.authorization())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("could not be refreshed")
+                .hasMessageContaining("metadata server unreachable")
+                .hasMessageNotContaining("token-1");
+    }
+
+    @Test
+    void authorization_tokenExpiredButTimerLate_asksForARefreshThatTheNextQueriesUse() throws Exception {
+        token.start(BUDGET);
+        clock.advance(HOUR.multipliedBy(2));
+
+        assertThatThrownBy(() -> token.authorization())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("no newer one has been issued");
+
+        assertThat(awaitAuthorization()).isEqualTo("Bearer token-2");
+    }
+
+    @Test
+    void authorization_refreshFailing_asksAgainOnlyAfterTheInterval() throws Exception {
+        token.start(BUDGET);
+        metadataServer.failuresLeft.set(Integer.MAX_VALUE);
+        clock.advance(HOUR);
+
+        for (int i = 0; i < 5; i++) {
+            assertThatThrownBy(() -> token.authorization()).isInstanceOf(IllegalStateException.class);
+            awaitFetches(2);
+        }
+        assertThat(metadataServer.fetches).hasValue(2);
+
+        // Asked repeatedly, as queries would. The clock moves each round because the interval counts from the end of
+        // the previous attempt, which may land after the test thread has moved on.
+        long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+        while (metadataServer.fetches.get() < 3 && System.nanoTime() < deadline) {
+            clock.advance(PinotBrokerToken.ON_DEMAND_INTERVAL);
+            assertThatThrownBy(() -> token.authorization()).isInstanceOf(IllegalStateException.class);
+            Thread.sleep(10);
+        }
+        assertThat(metadataServer.fetches.get()).isGreaterThanOrEqualTo(3);
+    }
+
+    @Test
+    void authorization_manyCallersWhileTheMetadataServerHangs_allFailAtOnceOnOneAttempt() throws Exception {
+        token.start(BUDGET);
+        clock.advance(HOUR);
+        metadataServer.hang();
 
         int callers = 8;
         AtomicInteger failed = new AtomicInteger();
@@ -132,139 +243,23 @@ class PinotBrokerTokenTest {
                 }
             });
         }
-        assertThat(firstAttemptStarted.await(5, TimeUnit.SECONDS)).isTrue();
-        // Let the other callers reach the refresh and queue behind the attempt in flight.
-        Thread.sleep(300);
-        release.countDown();
 
-        assertThat(done.await(5, TimeUnit.SECONDS)).isTrue();
+        // The fetch is still hanging: nobody waited for it.
+        assertThat(done.await(2, TimeUnit.SECONDS)).isTrue();
         assertThat(failed).hasValue(callers);
-        assertThat(attempts).hasValue(2);
-    }
-
-    @Test
-    void start_metadataServerHangs_failsAtTheBudgetAndEndsTheFetch() throws Exception {
-        CountDownLatch interrupted = new CountDownLatch(1);
-        OAuth2Credentials hanging = new OAuth2Credentials() {
-            @Override
-            public AccessToken refreshAccessToken() throws IOException {
-                try {
-                    new CountDownLatch(1).await();
-                } catch (InterruptedException e) {
-                    interrupted.countDown();
-                }
-                throw new IOException("ended");
-            }
-        };
-        token = new PinotBrokerToken(hanging, clock);
-
-        assertThatThrownBy(() -> token.start(Duration.ofMillis(300)))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("within 300 ms");
-        assertThat(interrupted.await(5, TimeUnit.SECONDS)).isTrue();
-    }
-
-    @Test
-    void authorization_noTokenYetAndNoneToBeHad_throws() {
-        ScriptedCredentials credentials = new ScriptedCredentials(clock);
-        credentials.failuresLeft.set(Integer.MAX_VALUE);
-        token = new PinotBrokerToken(credentials, clock);
-
-        assertThatThrownBy(() -> token.authorization())
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("not been fetched");
-    }
-
-    @Test
-    void refreshNow_newToken_replacesTheCachedOne() {
-        token = new PinotBrokerToken(new ScriptedCredentials(clock), clock);
-        token.start(BUDGET);
-
-        token.refreshNow();
-
-        assertThat(token.authorization()).isEqualTo("Bearer token-2");
-    }
-
-    @Test
-    void refreshNow_fails_keepsTheCurrentTokenWhileItIsValid() {
-        ScriptedCredentials credentials = new ScriptedCredentials(clock);
-        token = new PinotBrokerToken(credentials, clock);
-        token.start(BUDGET);
-        credentials.failuresLeft.set(1);
-
-        token.refreshNow();
-
-        assertThat(token.authorization()).isEqualTo("Bearer token-1");
-        assertThat(token.nextRefreshDelay()).isEqualTo(PinotBrokerToken.RETRY_DELAY);
-    }
-
-    @Test
-    void authorization_tokenExpiredAndRefreshFailing_throwsInsteadOfSendingIt() {
-        ScriptedCredentials credentials = new ScriptedCredentials(clock);
-        token = new PinotBrokerToken(credentials, clock);
-        token.start(BUDGET);
-        credentials.failuresLeft.set(Integer.MAX_VALUE);
-
-        clock.advance(Duration.ofHours(1));
-
-        assertThatThrownBy(() -> token.authorization())
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("could not be refreshed")
-                .hasMessageContaining("metadata server unreachable")
-                .hasMessageNotContaining("token-1");
-    }
-
-    @Test
-    void authorization_tokenExpiredButTimerLate_refreshesOnTheSpot() {
-        ScriptedCredentials credentials = new ScriptedCredentials(clock);
-        token = new PinotBrokerToken(credentials, clock);
-        token.start(BUDGET);
-
-        clock.advance(Duration.ofHours(2));
-
-        assertThat(token.authorization()).isEqualTo("Bearer token-2");
-    }
-
-    @Test
-    void authorization_refreshFailingOnDemand_triesAtMostOncePerInterval() {
-        ScriptedCredentials credentials = new ScriptedCredentials(clock);
-        token = new PinotBrokerToken(credentials, clock);
-        token.start(BUDGET);
-        credentials.failuresLeft.set(Integer.MAX_VALUE);
-        clock.advance(Duration.ofHours(1));
-
-        assertThatThrownBy(() -> token.authorization()).isInstanceOf(IllegalStateException.class);
-        assertThatThrownBy(() -> token.authorization()).isInstanceOf(IllegalStateException.class);
-        assertThatThrownBy(() -> token.authorization()).isInstanceOf(IllegalStateException.class);
-
-        assertThat(credentials.attempts).hasValue(2);
-    }
-
-    @Test
-    void authorization_tokenInItsLastMinute_isNotSent() {
-        ScriptedCredentials credentials = new ScriptedCredentials(clock);
-        token = new PinotBrokerToken(credentials, clock);
-        token.start(BUDGET);
-        credentials.failuresLeft.set(Integer.MAX_VALUE);
-
-        clock.advance(Duration.ofHours(1).minus(PinotBrokerToken.EXPIRY_MARGIN).minusSeconds(1));
-        assertThat(token.authorization()).isEqualTo("Bearer token-1");
-
-        clock.advance(Duration.ofSeconds(2));
-        assertThatThrownBy(() -> token.authorization()).isInstanceOf(IllegalStateException.class);
+        awaitFetches(2);
+        assertThat(metadataServer.fetches).hasValue(2);
     }
 
     @Test
     void nextRefreshDelay_freshToken_waitsUntilTheMarginBeforeExpiry() {
-        token = new PinotBrokerToken(new ScriptedCredentials(clock), clock);
         token.start(BUDGET);
 
-        assertThat(token.nextRefreshDelay()).isEqualTo(Duration.ofHours(1).minus(PinotBrokerToken.REFRESH_MARGIN));
+        assertThat(token.nextRefreshDelay()).isEqualTo(HOUR.minus(PinotBrokerToken.REFRESH_MARGIN));
     }
 
     @Test
     void nextRefreshDelay_tokenAlreadyInsideTheMargin_retriesSoon() {
-        token = new PinotBrokerToken(new ScriptedCredentials(clock), clock);
         token.start(BUDGET);
 
         clock.advance(Duration.ofMinutes(58));
@@ -272,30 +267,83 @@ class PinotBrokerTokenTest {
         assertThat(token.nextRefreshDelay()).isEqualTo(PinotBrokerToken.RETRY_DELAY);
     }
 
-    /** token-1, token-2, ... each valid for an hour of the test clock; fails first while failuresLeft is positive. */
-    private static final class ScriptedCredentials extends OAuth2Credentials {
+    private String awaitAuthorization() throws InterruptedException {
+        long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+        while (true) {
+            try {
+                return token.authorization();
+            } catch (IllegalStateException e) {
+                if (System.nanoTime() > deadline) {
+                    throw e;
+                }
+                Thread.sleep(10);
+            }
+        }
+    }
 
-        final AtomicInteger attempts = new AtomicInteger();
+    private void awaitFetches(int expected) throws InterruptedException {
+        long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+        while (metadataServer.fetches.get() < expected && System.nanoTime() < deadline) {
+            Thread.sleep(10);
+        }
+        assertThat(metadataServer.fetches.get()).isGreaterThanOrEqualTo(expected);
+    }
+
+    /**
+     * Issues token-1, token-2, ... through new credentials for every attempt, as the token class asks for them.
+     * Each token is valid for an hour of the test clock unless lifetimes were queued; fails first while failuresLeft is positive.
+     */
+    private static final class FakeMetadataServer {
+
+        final AtomicInteger credentialsCreated = new AtomicInteger();
+        final AtomicInteger fetches = new AtomicInteger();
         final AtomicInteger failuresLeft = new AtomicInteger();
-        /** While positive, the token issued has 30 seconds left, as a cached one near its expiry would. */
-        final AtomicInteger nearlyExpiredLeft = new AtomicInteger();
+        final CountDownLatch interrupted = new CountDownLatch(1);
+        volatile Duration defaultLifetime = HOUR;
+        private final java.util.Queue<Duration> queuedLifetimes = new java.util.concurrent.ConcurrentLinkedQueue<>();
         private final AtomicInteger issued = new AtomicInteger();
+        private final CountDownLatch released = new CountDownLatch(1);
         private final Clock clock;
+        private volatile boolean hanging;
 
-        ScriptedCredentials(Clock clock) {
+        FakeMetadataServer(Clock clock) {
             this.clock = clock;
         }
 
-        @Override
-        public AccessToken refreshAccessToken() throws IOException {
-            attempts.incrementAndGet();
-            if (failuresLeft.getAndUpdate(left -> Math.max(left - 1, 0)) > 0) {
-                throw new IOException("metadata server unreachable");
-            }
-            Duration lifetime = nearlyExpiredLeft.getAndUpdate(left -> Math.max(left - 1, 0)) > 0
-                    ? Duration.ofSeconds(30)
-                    : Duration.ofHours(1);
-            return new AccessToken("token-" + issued.incrementAndGet(), Date.from(clock.instant().plus(lifetime)));
+        void lifetimes(Duration... next) {
+            queuedLifetimes.addAll(java.util.List.of(next));
+        }
+
+        void hang() {
+            hanging = true;
+        }
+
+        void release() {
+            released.countDown();
+        }
+
+        OAuth2Credentials credentials() {
+            credentialsCreated.incrementAndGet();
+            return new OAuth2Credentials() {
+                @Override
+                public AccessToken refreshAccessToken() throws IOException {
+                    fetches.incrementAndGet();
+                    if (hanging) {
+                        try {
+                            released.await();
+                        } catch (InterruptedException e) {
+                            interrupted.countDown();
+                        }
+                        throw new IOException("ended");
+                    }
+                    if (failuresLeft.getAndUpdate(left -> Math.max(left - 1, 0)) > 0) {
+                        throw new IOException("metadata server unreachable");
+                    }
+                    Duration lifetime = queuedLifetimes.poll();
+                    return new AccessToken("token-" + issued.incrementAndGet(),
+                            Date.from(clock.instant().plus(lifetime == null ? defaultLifetime : lifetime)));
+                }
+            };
         }
     }
 

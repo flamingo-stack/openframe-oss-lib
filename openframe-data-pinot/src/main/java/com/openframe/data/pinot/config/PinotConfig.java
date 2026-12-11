@@ -16,6 +16,7 @@ import org.springframework.util.StringUtils;
 import java.time.Duration;
 import java.util.List;
 import java.util.Properties;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 @Configuration
@@ -33,22 +34,32 @@ public class PinotConfig implements DisposableBean {
     @Value("${pinot.broker.auth.audience:}")
     private String brokerAuthAudience;
 
-    private Duration startupTokenTimeout = STARTUP_TOKEN_TIMEOUT;
-    private PinotBrokerToken brokerToken;
+    // Seams for tests.
+    Duration startupTokenTimeout = STARTUP_TOKEN_TIMEOUT;
+    Function<String, OAuth2Credentials> brokerCredentials = PinotConfig::brokerIdTokenCredentials;
 
+    private PinotBrokerToken brokerToken;
+    private Connection builtBrokerConnection;
+
+    // Spring calls this once. A direct second call gets the same connection: a new one would need a new token,
+    // and stopping the earlier token's refresh would break the earlier connection.
     @Bean
-    public Connection pinotBrokerConnection() {
+    public synchronized Connection pinotBrokerConnection() {
+        if (builtBrokerConnection != null) {
+            return builtBrokerConnection;
+        }
         if (!StringUtils.hasText(brokerAuthAudience)) {
-            return brokerConnection(brokerUrl, null);
+            builtBrokerConnection = brokerConnection(brokerUrl, null);
+            return builtBrokerConnection;
         }
         // Trimmed: a stray space would mint a token for an audience the broker does not accept.
-        PinotBrokerToken token = new PinotBrokerToken(brokerIdTokenCredentials(brokerAuthAudience.trim()));
+        String audience = brokerAuthAudience.trim();
+        PinotBrokerToken token = new PinotBrokerToken(() -> brokerCredentials.apply(audience));
         // Fails startup when no token can be had, so a wrong setup shows at deploy and not as failing queries later.
         token.start(startupTokenTimeout);
-        // Spring calls this once; a direct second call must not leave the earlier token's refresh thread running.
-        closeBrokerToken();
         brokerToken = token;
-        return brokerConnection(brokerUrl, token::authorization);
+        builtBrokerConnection = brokerConnection(brokerUrl, token::authorization);
+        return builtBrokerConnection;
     }
 
     @Bean
@@ -57,11 +68,7 @@ public class PinotConfig implements DisposableBean {
     }
 
     @Override
-    public void destroy() {
-        closeBrokerToken();
-    }
-
-    private void closeBrokerToken() {
+    public synchronized void destroy() {
         if (brokerToken != null) {
             brokerToken.close();
             brokerToken = null;

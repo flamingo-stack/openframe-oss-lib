@@ -17,25 +17,28 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Supplier;
 
 /**
  * The Pinot broker's Google ID token, kept fresh off the query path.
- * A background thread replaces the token ahead of expiry, so queries normally read the cached one and do not wait
- * for the metadata server. Every fetch has a deadline. A token in its last minute, or past expiry, is never sent.
+ * One refresher thread makes every fetch and is the only writer of the token: at startup, on its timer ahead of
+ * expiry, and when a query asks for a refresh. Queries only read. A query that finds no usable token asks the
+ * refresher for one and fails at once; it never waits for the metadata server. A token in its last minute,
+ * or past expiry, is never sent.
  */
 @Slf4j
 final class PinotBrokerToken implements AutoCloseable {
 
     /** Refreshing starts when the token has this much life left. */
     static final Duration REFRESH_MARGIN = Duration.ofMinutes(5);
-    /** Wait between attempts after a failed refresh, or one that returned a token already inside the margin. */
+    /** Wait between timer attempts after a failed refresh, or one that returned a token already inside the margin. */
     static final Duration RETRY_DELAY = Duration.ofSeconds(15);
-    /** Deadline of one fetch; the metadata client has none of its own. */
+    /** Deadline of one fetch, retries of the metadata client included; tighter than that client's own timeouts. */
     static final Duration FETCH_TIMEOUT = Duration.ofSeconds(10);
-
-    /** A token is not sent once it has less than this left. */
+    /** A token is not sent once it has less than this left: the broker's clock may be ahead, and the request takes time. */
     static final Duration EXPIRY_MARGIN = Duration.ofSeconds(60);
-    /** Least time from the end of one refresh attempt made from the query path to the start of the next. */
+    /** Least time from the end of one attempt to the start of one asked for by a query. */
     static final Duration ON_DEMAND_INTERVAL = Duration.ofSeconds(5);
 
     private static final Duration SHORTEST_STARTUP_ATTEMPT = Duration.ofMillis(100);
@@ -43,34 +46,36 @@ final class PinotBrokerToken implements AutoCloseable {
     private static final Duration FIRST_STARTUP_BACKOFF = Duration.ofMillis(200);
     private static final Duration MAX_STARTUP_BACKOFF = Duration.ofSeconds(2);
 
-    private final OAuth2Credentials credentials;
+    // New credentials for every attempt: an attempt stuck where an interrupt cannot reach it must not be joined by the next.
+    private final Supplier<OAuth2Credentials> credentialsFactory;
     private final Clock clock;
+    // The refresher. Single thread, so attempts never overlap and the token has one writer.
+    private final ScheduledExecutorService refresher = Executors.newSingleThreadScheduledExecutor(
+            Thread.ofPlatform().daemon().name("pinot-broker-token-refresh").factory());
     // Virtual threads: interrupting one blocked on a socket closes the socket, so a fetch past its deadline really ends.
     private final ExecutorService fetches = Executors.newThreadPerTaskExecutor(
             Thread.ofVirtual().name("pinot-broker-token-fetch-", 0).factory());
-    private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(
-            Thread.ofPlatform().daemon().name("pinot-broker-token-refresh").factory());
+    private final AtomicBoolean refreshRequested = new AtomicBoolean();
 
     private volatile Token token;
     private volatile String lastFailure;
-    // Guarded by this.
-    private boolean onDemandAttempted;
-    private long lastOnDemandAttemptNanos;
+    // Touched by the refresher thread only.
+    private Instant lastAttemptEnd;
 
     private record Token(String authorization, Instant expiresAt) {
     }
 
-    PinotBrokerToken(OAuth2Credentials credentials) {
-        this(credentials, Clock.systemUTC());
+    PinotBrokerToken(Supplier<OAuth2Credentials> credentialsFactory) {
+        this(credentialsFactory, Clock.systemUTC());
     }
 
-    PinotBrokerToken(OAuth2Credentials credentials, Clock clock) {
-        this.credentials = credentials;
+    PinotBrokerToken(Supplier<OAuth2Credentials> credentialsFactory, Clock clock) {
+        this.credentialsFactory = credentialsFactory;
         this.clock = clock;
     }
 
     /**
-     * Fetches the first token, retrying with a short backoff until the budget is spent, then keeps it fresh.
+     * Gets the first usable token, retrying with a short backoff until the budget is spent, then keeps it fresh.
      * The metadata server is often not reachable in the first seconds of a new pod, so one failure must not stop startup.
      */
     void start(Duration budget) {
@@ -87,22 +92,11 @@ final class PinotBrokerToken implements AutoCloseable {
             if (failure != null && remaining.compareTo(SHORTEST_STARTUP_ATTEMPT) < 0) {
                 throw startupFailure(budget, failure);
             }
-            try {
-                Token fetched = fetch(shorter(FETCH_TIMEOUT, remaining));
-                if (usable(fetched)) {
-                    token = fetched;
-                    break;
-                }
-                // A cached token about to expire: starting with it would only move the failure to the first queries.
-                failure = new IOException("The metadata server returned a token that expires at "
-                        + fetched.expiresAt() + ", too soon to use");
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                throw startupFailure(budget, e);
-            } catch (Exception e) {
-                failure = e;
+            failure = onRefresher(shorter(FETCH_TIMEOUT, remaining));
+            if (failure == null) {
+                break;
             }
-            if (!Instant.now().plus(backoff).isBefore(deadline)) {
+            if (failure instanceof InterruptedException || !Instant.now().plus(backoff).isBefore(deadline)) {
                 throw startupFailure(budget, failure);
             }
         }
@@ -110,61 +104,29 @@ final class PinotBrokerToken implements AutoCloseable {
     }
 
     /**
-     * The Authorization header value for one request. Throws rather than hand out a missing token or one about to expire.
-     * Normally the background refresh keeps the token usable and this only reads it. If it is not usable (the timer ran
-     * late, or refreshes have been failing), one caller tries a refresh here and the others wait for its outcome; the
-     * next such attempt starts no sooner than {@link #ON_DEMAND_INTERVAL} after that one ended.
+     * The Authorization header value for one request. Never waits: with no usable token it asks the refresher
+     * for one and throws, so the request is not sent.
      */
     String authorization() {
-        if (!usable(token)) {
-            refreshOnDemand();
-        }
         Token current = token;
+        if (usable(current)) {
+            return current.authorization();
+        }
+        requestRefresh();
         if (current == null) {
             throw new IllegalStateException("The Pinot broker ID token has not been fetched yet");
         }
-        if (!usable(current)) {
-            String failure = lastFailure;
-            throw new IllegalStateException("The Pinot broker ID token expires at " + current.expiresAt() + " and "
-                    + (failure == null ? "no newer one has been issued" : "could not be refreshed: " + failure));
-        }
-        return current.authorization();
+        String failure = lastFailure;
+        throw new IllegalStateException("The Pinot broker ID token expires at " + current.expiresAt() + " and "
+                + (failure == null ? "no newer one has been issued" : "could not be refreshed: " + failure));
     }
 
-    /** One refresh attempt. A failure keeps the current token, which stays in use while it is usable. */
-    void refreshNow() {
-        try {
-            token = fetch(FETCH_TIMEOUT);
-            lastFailure = null;
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        } catch (Exception e) {
-            lastFailure = e.toString();
-            log.warn("Pinot broker ID token refresh failed: {}", lastFailure);
-        }
+    /** One refresh attempt on the refresher, waited for. Returns null when a usable token is held afterwards. */
+    Exception refreshNow() {
+        return onRefresher(FETCH_TIMEOUT);
     }
 
-    // A token is not sent in its last EXPIRY_MARGIN: the broker's clock may be ahead, and the request takes time.
-    private boolean usable(Token candidate) {
-        return candidate != null && clock.instant().plus(EXPIRY_MARGIN).isBefore(candidate.expiresAt());
-    }
-
-    // Callers that arrive during an attempt wait for it (at most FETCH_TIMEOUT) and then share its outcome: the interval
-    // counts from the end of the attempt, so none of them starts another one behind it.
-    private synchronized void refreshOnDemand() {
-        if (usable(token)
-                || (onDemandAttempted && System.nanoTime() - lastOnDemandAttemptNanos < ON_DEMAND_INTERVAL.toNanos())) {
-            return;
-        }
-        try {
-            refreshNow();
-        } finally {
-            onDemandAttempted = true;
-            lastOnDemandAttemptNanos = System.nanoTime();
-        }
-    }
-
-    /** How long to wait before the next refresh attempt. */
+    /** How long to wait before the next timer attempt. */
     Duration nextRefreshDelay() {
         Token current = token;
         if (current == null || lastFailure != null) {
@@ -177,32 +139,45 @@ final class PinotBrokerToken implements AutoCloseable {
         return untilMargin.compareTo(RETRY_DELAY) > 0 ? untilMargin : RETRY_DELAY;
     }
 
-    private Duration safeNextRefreshDelay() {
-        try {
-            return nextRefreshDelay();
-        } catch (RuntimeException e) {
-            return RETRY_DELAY;
-        }
-    }
-
-    private IllegalStateException startupFailure(Duration budget, Exception cause) {
-        close();
-        return new IllegalStateException("pinot.broker.auth.audience is set, but no Google ID token could be"
-                + " obtained for the Pinot broker within " + budget.toMillis() + " ms", cause);
-    }
-
     @Override
     public void close() {
-        scheduler.shutdownNow();
+        refresher.shutdownNow();
         fetches.shutdownNow();
+    }
+
+    private boolean usable(Token candidate) {
+        return candidate != null && clock.instant().plus(EXPIRY_MARGIN).isBefore(candidate.expiresAt());
+    }
+
+    // Many queries may ask while one request is pending; they share it.
+    private void requestRefresh() {
+        if (!refreshRequested.compareAndSet(false, true)) {
+            return;
+        }
+        try {
+            refresher.execute(() -> {
+                try {
+                    boolean tooSoon = lastAttemptEnd != null
+                            && clock.instant().isBefore(lastAttemptEnd.plus(ON_DEMAND_INTERVAL));
+                    if (!usable(token) && !tooSoon) {
+                        attempt(FETCH_TIMEOUT);
+                    }
+                } finally {
+                    refreshRequested.set(false);
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            // closed
+            refreshRequested.set(false);
+        }
     }
 
     private void scheduleNextRefresh() {
         try {
-            scheduler.schedule(() -> {
+            refresher.schedule(() -> {
                 // The loop must outlive any one run: without the next schedule the token would expire for good.
                 try {
-                    refreshNow();
+                    attempt(FETCH_TIMEOUT);
                 } catch (Throwable t) {
                     lastFailure = t.toString();
                     log.error("Pinot broker ID token refresh run failed: {}", lastFailure);
@@ -215,9 +190,62 @@ final class PinotBrokerToken implements AutoCloseable {
         }
     }
 
+    private Duration safeNextRefreshDelay() {
+        try {
+            return nextRefreshDelay();
+        } catch (RuntimeException e) {
+            return RETRY_DELAY;
+        }
+    }
+
+    /** Runs one attempt on the refresher thread and waits for it. Returns its failure, or null. */
+    private Exception onRefresher(Duration fetchTimeout) {
+        try {
+            return refresher.submit(() -> attempt(fetchTimeout)).get();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return e;
+        } catch (ExecutionException e) {
+            return e.getCause() instanceof Exception cause ? cause : e;
+        } catch (RejectedExecutionException e) {
+            return e;
+        }
+    }
+
+    /** One fetch and, when it brings a later expiry, the token write. Refresher thread only. Returns the failure, or null. */
+    private Exception attempt(Duration fetchTimeout) {
+        try {
+            Token fetched = fetch(fetchTimeout);
+            Token current = token;
+            // The metadata server may hand back its cached token: never trade the one held for one that expires sooner.
+            if (current == null || fetched.expiresAt().isAfter(current.expiresAt())) {
+                token = fetched;
+            }
+            lastFailure = null;
+            return usable(token) ? null : new IOException("The metadata server returned a token that expires at "
+                    + fetched.expiresAt() + ", too soon to use");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return e;
+        } catch (Exception e) {
+            lastFailure = e.toString();
+            log.warn("Pinot broker ID token refresh failed: {}", lastFailure);
+            return e;
+        } finally {
+            lastAttemptEnd = clock.instant();
+        }
+    }
+
     private Token fetch(Duration timeout) throws Exception {
         Future<Token> fetch = fetches.submit(() -> {
-            credentials.refresh();
+            OAuth2Credentials credentials = credentialsFactory.get();
+            try {
+                credentials.refresh();
+            } catch (RuntimeException e) {
+                // The metadata client parses whatever body it gets; an error answer surfaces as a bare parse failure.
+                throw new IOException("The metadata server did not answer with an ID token; check the Workload Identity"
+                        + " binding of the pod's service account (" + e + ")", e);
+            }
             AccessToken fetched = credentials.getAccessToken();
             if (fetched == null || fetched.getTokenValue() == null) {
                 throw new IOException("The credentials returned no token");
@@ -235,6 +263,12 @@ final class PinotBrokerToken implements AutoCloseable {
             // No effect on a finished fetch; ends one that is still waiting.
             fetch.cancel(true);
         }
+    }
+
+    private IllegalStateException startupFailure(Duration budget, Exception cause) {
+        close();
+        return new IllegalStateException("pinot.broker.auth.audience is set, but no Google ID token could be"
+                + " obtained for the Pinot broker within " + budget.toMillis() + " ms", cause);
     }
 
     private static Duration shorter(Duration a, Duration b) {
