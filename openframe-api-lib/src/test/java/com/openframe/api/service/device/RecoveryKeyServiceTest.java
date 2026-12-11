@@ -2,6 +2,7 @@ package com.openframe.api.service.device;
 
 import com.openframe.api.dto.mdm.RecoveryKey;
 import com.openframe.api.exception.DeviceNotFoundException;
+import com.openframe.api.service.mdm.RecoveryKeyService;
 import com.openframe.api.service.rmm.fleet.FleetHostIdResolver;
 import com.openframe.api.service.rmm.fleet.FleetMdmClientProvider;
 import com.openframe.core.exception.BadRequestException;

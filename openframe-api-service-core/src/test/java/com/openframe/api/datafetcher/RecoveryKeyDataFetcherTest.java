@@ -2,7 +2,7 @@ package com.openframe.api.datafetcher;
 
 import com.openframe.api.datafetcher.mdm.RecoveryKeyDataFetcher;
 import com.openframe.api.dto.mdm.RecoveryKey;
-import com.openframe.api.service.device.RecoveryKeyService;
+import com.openframe.api.service.mdm.RecoveryKeyService;
 import com.openframe.core.exception.UnauthorizedException;
 import com.openframe.security.authentication.ActorType;
 import com.openframe.security.authentication.AuthPrincipal;
