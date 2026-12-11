@@ -13,7 +13,6 @@ export function StoryDetailRoute() {
     <SecurityStoryDetailPage
       slug={slug}
       endpoint={EP.stories}
-      backButton={{ label: 'Latest', href: '/stories' }}
       host={{ downloadUrl: DOWNLOAD_PATH, sourceTag: SOURCE_TAG }}
     />
   )

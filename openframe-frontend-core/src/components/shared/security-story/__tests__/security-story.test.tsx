@@ -78,9 +78,7 @@ describe('SecurityStoryDetailPage', () => {
     expect(screen.getByText('Not affected')).toBeInTheDocument();
     expect(screen.queryByRole('radio')).not.toBeInTheDocument();
     expect(screen.getByText('Take the server off the internet')).toBeInTheDocument();
-    expect(
-      within(screen.getByRole('navigation', { name: 'breadcrumb' })).getByText('SharePoint Server'),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /All stories/ })).toHaveAttribute('href', '/stories');
   });
 
   it('says what the fix may disrupt, every row answered, and repeats it before the Mingo run', () => {

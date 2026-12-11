@@ -13,7 +13,7 @@
  * the email of the steps and `FixWithMingoButton`, equal secondaries, and `FixWithMingoNote`), and everything else
  * folded under one "Details" list (THE shared FAQ accordion). The page is the article layout every detail page uses (`ArticleDetailLayout`, the blog post's). On a phone a bottom
  * bar (`PhoneActionBar`) carries the stage's one action while neither the check nor the fix card is on screen. The
- * breadcrumb names the software the story is about. A highlight's `[n]` opens the sources and scrolls to the one it
+ * common `BackButton` leads back to the list. A highlight's `[n]` opens the sources and scrolls to the one it
  * rests on. A withdrawn story says so first, an archived one that it is no longer updated (the lib's `Alert`). The
  * host's disclosure (every step works without OpenFrame) closes the fix card's note.
  *
@@ -32,6 +32,7 @@ import { SecurityStoryBody } from './security-story-body';
 import { EMPTY_SECURITY_STORY } from './security-story-empty';
 import {
   securityStoryBackHref,
+  securityStoryBackLabel,
   type SecurityStoryBackButton,
   type SecurityStoryHostFacts,
 } from './security-story-host-facts';
@@ -47,7 +48,7 @@ export interface SecurityStoryDetailPageProps {
   initialData?: SecurityStory | null;
   /** Base GET endpoint for one story; the slug is appended. Default `/api/stories`. */
   endpoint?: string;
-  /** The breadcrumb's way back to the list. Default `{ label: 'Latest', href: '/stories' }`; `false` hides the link. */
+  /** The page's way back to the list. Default `{ label: 'All stories', href: '/stories' }`; `false` hides it. */
   backButton?: SecurityStoryBackButton;
   /** Render the standalone `<ArticleDetailLayout>`. Default true. */
   shell?: boolean;
@@ -81,7 +82,7 @@ export function SecurityStoryDetailPage({
         type="generic"
         title="Story not found"
         description="This story does not exist, or it is not published yet."
-        ctaText="All stories"
+        ctaText={securityStoryBackLabel(backButton)}
         ctaHref={securityStoryBackHref(backButton)}
         ctaVariant="secondary"
       />,
