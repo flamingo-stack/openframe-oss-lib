@@ -85,3 +85,51 @@ async fn an_entry_over_a_small_server_limit_but_under_the_frame_limit_is_kept() 
     assert_eq!(store.pending_keys().await.unwrap().len(), 1);
     assert!(publisher.published.lock().unwrap().is_empty());
 }
+
+/// Queues a newer payload under the key being delivered while its publish is in flight.
+struct RequeueingPublisher {
+    store: Arc<ResultStore>,
+    key: String,
+}
+
+impl ResultPublisher for RequeueingPublisher {
+    async fn publish_raw(&self, subject: &str, _bytes: &[u8]) -> Result<()> {
+        self.store
+            .enqueue(self.key.clone(), subject.to_string(), b"newer".to_vec())
+            .await
+    }
+
+    async fn publish_acked(&self, subject: &str, bytes: &[u8]) -> Result<()> {
+        self.publish_raw(subject, bytes).await
+    }
+
+    async fn max_payload(&self) -> Option<usize> {
+        None
+    }
+}
+
+#[tokio::test]
+async fn a_payload_queued_under_the_same_key_during_delivery_stays_queued() {
+    let dir = tempdir().unwrap();
+    let store = Arc::new(ResultStore::open_or_degrade(dir.path().join("outbox.redb")));
+    let key = "installed-agent:openframe-chat".to_string();
+    store
+        .enqueue(
+            key.clone(),
+            "machine.m.installed-agent".to_string(),
+            b"older".to_vec(),
+        )
+        .await
+        .unwrap();
+    let publisher = RequeueingPublisher {
+        store: store.clone(),
+        key: key.clone(),
+    };
+
+    flush_pass(&store, &publisher, Duration::from_secs(5)).await;
+
+    assert_eq!(
+        store.load_payload(key).await.unwrap(),
+        Some(b"newer".to_vec())
+    );
+}
