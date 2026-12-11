@@ -128,17 +128,9 @@ impl ToolAgentUpdateService {
         }
         if needs_repair {
             installed_tool.state = ToolRecordState::Installing;
-            // The update message is newer than a saved install message, so the retry service must not replay the old one
-            installed_tool.pending_install = None;
-            if let Err(e) = self
-                .installed_tools_service
-                .mark_installing(tool_agent_id, None)
-                .await
-            {
-                warn!(
-                    "Failed to mark tool {} as installing before repair: {:#}",
-                    tool_agent_id, e
-                );
+            if binary_missing && !was_installing {
+                self.set_record_state(tool_agent_id, ToolRecordState::Installing)
+                    .await;
             }
         }
 

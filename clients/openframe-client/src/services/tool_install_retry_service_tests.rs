@@ -16,7 +16,10 @@ use crate::services::{
     ToolCommandParamsResolver, ToolConnectionMessagePublisher, ToolConnectionProcessingManager,
     ToolConnectionService, ToolKillService, ToolUrlParamsResolver,
 };
-use crate::test_support::{connection_manager, mock_server, wait_until, MockServer};
+use crate::test_support::{
+    agent_bytes, connection_manager, mock_server, mock_server_with_body, release_archive,
+    status_outbox, wait_until, MockServer,
+};
 
 const TOOL: &str = "retry-test-tool";
 const PERIOD: Duration = Duration::from_millis(50);
@@ -28,8 +31,13 @@ struct Fixture {
     release: MockServer,
 }
 
-/// A tool record left Installing with a saved install whose download answers 404; `config` overrides the download config.
+/// A tool record left Installing with a saved install whose download answers 404; `overrides` change the download config.
 async fn fixture(overrides: serde_json::Value) -> Fixture {
+    fixture_serving(overrides, mock_server(&[404]).await).await
+}
+
+/// Same as [`fixture`], with `release` answering the download.
+async fn fixture_serving(overrides: serde_json::Value, release: MockServer) -> Fixture {
     let dir = tempfile::tempdir().unwrap();
     let directories = DirectoryManager::with_custom_dirs(
         dir.path().join("logs"),
@@ -75,11 +83,10 @@ async fn fixture(overrides: serde_json::Value) -> Fixture {
             tool_ops.clone(),
         ),
         config,
-        InstalledAgentMessagePublisher::new(publisher),
+        InstalledAgentMessagePublisher::new(status_outbox(publisher, &directories).0),
         connections,
     );
 
-    let release = mock_server(&[404]).await;
     let mut download = json!({"os": std::env::consts::OS, "fileName": "agent.zip", "agentFileName": "agent", "link": format!("{}/agent.zip", release.url), "installationType": "STANDARD"});
     download
         .as_object_mut()
@@ -162,6 +169,88 @@ async fn a_saved_install_that_does_not_parse_is_dropped_without_a_download() {
 
     wait_until(|| !has_pending(&f.directories)).await;
 
+    assert!(f.release.requests().is_empty());
+}
+
+fn record(directories: &DirectoryManager) -> InstalledTool {
+    crate::utils::fs::read_json::<Vec<InstalledTool>>(
+        &directories.secured_dir().join("installed_tools.json"),
+    )
+    .unwrap()
+    .unwrap()
+    .into_iter()
+    .find(|t| t.tool_agent_id == TOOL)
+    .unwrap()
+}
+
+#[tokio::test]
+async fn a_replay_that_succeeds_leaves_the_tool_installed() {
+    let agent = if cfg!(windows) { "agent.exe" } else { "agent" };
+    let (file_name, archive) = release_archive(&[(agent, &agent_bytes())]);
+    let release = mock_server_with_body(&[200], archive).await;
+    let f = fixture_serving(
+        json!({"fileName": file_name, "agentFileName": agent}),
+        release,
+    )
+    .await;
+    // A repair rather than a reinstall, so the replay skips the uninstall and its waits
+    let mut message = record(&f.directories).pending_install.unwrap();
+    message["reinstall"] = json!(false);
+    f.service
+        .installed_tools
+        .mark_installing(TOOL, Some(message))
+        .await
+        .unwrap();
+    tokio::spawn(f.service.clone().retry_loop(PERIOD));
+
+    wait_until(|| record(&f.directories).state == ToolRecordState::Installed).await;
+
+    assert!(!has_pending(&f.directories));
+    assert_eq!(
+        std::fs::read(f.directories.get_tool_executable_path(TOOL, None)).unwrap(),
+        agent_bytes()
+    );
+}
+
+#[tokio::test]
+async fn a_tool_that_runs_is_marked_installed_without_a_replay() {
+    let f = fixture(json!({})).await;
+    // Outside the tool folder: tests run in parallel and the others' tool path must not match this process
+    let executable =
+        f._dir
+            .path()
+            .join("running")
+            .join(if cfg!(windows) { "tool.exe" } else { "tool" });
+    std::fs::create_dir_all(executable.parent().unwrap()).unwrap();
+    std::fs::copy(std::env::current_exe().unwrap(), &executable).unwrap();
+    let mut running = std::process::Command::new(&executable)
+        .args([
+            "--ignored",
+            "--exact",
+            "services::tool_kill_service::tests::sleeping_helper",
+        ])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let saved = record(&f.directories);
+    f.service
+        .installed_tools
+        .save(InstalledTool {
+            installation: crate::models::Installation::Standard {
+                executable_path: Some(executable.to_string_lossy().into_owned()),
+            },
+            ..saved
+        })
+        .await
+        .unwrap();
+    tokio::spawn(f.service.clone().retry_loop(PERIOD));
+
+    wait_until(|| record(&f.directories).state == ToolRecordState::Installed).await;
+    let _ = running.kill();
+    let _ = running.wait();
+
+    assert!(!has_pending(&f.directories));
     assert!(f.release.requests().is_empty());
 }
 

@@ -271,7 +271,8 @@ impl ToolRunManager {
         }
 
         for tool in &tools {
-            if tool.state != ToolRecordState::Installing {
+            // A record with a saved install is replayed by ToolInstallRetryService, which finishes the install
+            if tool.state != ToolRecordState::Installing || tool.pending_install.is_some() {
                 continue;
             }
             let path = self

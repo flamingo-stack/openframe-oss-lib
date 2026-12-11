@@ -173,35 +173,59 @@ impl ToolInstallationService {
             .with_context(|| format!("No download config for current OS: {}", tool_agent_id))?
             .with_version_override(&version_clone, &effective_version);
 
-        // Download the tool and its assets before any destructive step, so a network failure leaves the old agent in place
+        // Kept on the record until it is saved Installed, so ToolInstallRetryService replays an install that fails midway
+        let pending_install = match installed_tool {
+            Some(_) => Some(
+                serde_json::to_value(&tool_installation_message)
+                    .context("Failed to save the install message")?,
+            ),
+            None => None,
+        };
+        if let Some(installed_tool) = installed_tool.as_ref() {
+            let agent_path = self.directory_manager.get_tool_executable_path(
+                tool_agent_id,
+                installed_tool.installation.executable_path(),
+            );
+            let broken = installed_tool.state == ToolRecordState::Installing
+                || !self
+                    .directory_manager
+                    .tool_artifact_present(&agent_path, installed_tool.installation.is_gui_app())
+                    .await;
+            // A broken tool has no working agent to keep: save the install now so a failed download is retried too
+            if broken {
+                self.installed_tools_service
+                    .mark_installing(tool_agent_id, pending_install.clone())
+                    .await
+                    .context("Failed to save the install for a retry")?;
+            }
+        }
+
+        // Download the tool and its assets, and check the archive holds the tool, before any destructive step,
+        // so a network failure or a bad archive leaves the old agent in place
         let archive = self
             .github_download_service
             .download_archive(&resolved_config)
             .await
             .with_context(|| format!("Failed to download tool agent: {}", tool_agent_id))?;
+        self.github_download_service
+            .check_archive(&archive, &resolved_config)
+            .with_context(|| format!("Downloaded archive of {} is not usable", tool_agent_id))?;
         let prefetched_assets = self
             .prefetch_assets(&tool_installation_message, reinstall)
             .await?;
 
         if let Some(installed_tool) = installed_tool {
-            // Kept on the record until it is saved Installed, so ToolInstallRetryService replays an install that fails midway
-            let pending_install = serde_json::to_value(&tool_installation_message).ok();
             if reinstall {
                 info!(
                     "Reinstalling tool {} with version {}",
                     tool_agent_id, version_clone
                 );
 
-                if let Err(e) = self
-                    .installed_tools_service
+                // Nothing is removed yet: without a saved install a failure midway would never be retried
+                self.installed_tools_service
                     .mark_installing(tool_agent_id, pending_install.clone())
                     .await
-                {
-                    warn!(
-                        "Failed to mark tool {} as installing before reinstall, a failure midway will not be retried: {:#}",
-                        tool_agent_id, e
-                    );
-                }
+                    .context("Failed to mark the tool installing before reinstall")?;
 
                 // Stop the tool process if it's running
                 info!("Stopping existing tool process for {}", tool_agent_id);
@@ -301,16 +325,18 @@ impl ToolInstallationService {
                 // Match the tool folder path (not just agent.exe) so child processes like the
                 // orbit-spawned osqueryd are killed too; on Windows their locked binaries would
                 // otherwise block the directory removal below with "Access is denied".
-                self.tool_kill_service
+                // The tool is already uninstalled: aborting here would leave no agent, so install over what stays locked
+                if let Err(e) = self
+                    .tool_kill_service
                     .stop_tool_by_path(&tool_folder_path.to_string_lossy())
                     .await
-                    .with_context(|| {
-                        format!(
-                            "Aborting reinstall of {}: processes under {} could not be stopped; the tool is stopped and its directory kept, will retry",
-                            tool_agent_id,
-                            tool_folder_path.display()
-                        )
-                    })?;
+                {
+                    warn!(
+                        "Failed to stop processes under {}, installing over the folder: {:#}",
+                        tool_folder_path.display(),
+                        e
+                    );
+                }
 
                 info!(
                     "Removing existing tool directory: {}",
@@ -346,16 +372,11 @@ impl ToolInstallationService {
                     tool_agent_id
                 );
             } else {
-                if let Err(e) = self
-                    .installed_tools_service
+                // Nothing is removed yet: without a saved install a failure midway would never be retried
+                self.installed_tools_service
                     .mark_installing(tool_agent_id, pending_install.clone())
                     .await
-                {
-                    warn!(
-                        "Failed to mark tool {} as installing before repair, a failure midway will not be retried: {:#}",
-                        tool_agent_id, e
-                    );
-                }
+                    .context("Failed to mark the tool installing before repair")?;
             }
         }
 
@@ -506,10 +527,16 @@ impl ToolInstallationService {
                         );
                     }
                 }
-                File::create(&asset_path)
-                    .await?
-                    .write_all(&asset_bytes)
-                    .await?;
+                if is_executable {
+                    // A locked asset (e.g. osqueryd.exe) is moved aside instead of failing after the old tool is gone
+                    crate::platform::binary_writer::replace_executable(&asset_bytes, &asset_path)
+                        .await?;
+                } else {
+                    File::create(&asset_path)
+                        .await?
+                        .write_all(&asset_bytes)
+                        .await?;
+                }
 
                 // Set file permissions to executable only for executable assets
                 if is_executable {
