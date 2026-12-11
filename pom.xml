@@ -29,6 +29,9 @@
         <lombok-mapstruct-binding.version>0.2.0</lombok-mapstruct-binding.version>
         <spring-data-mongodb.version>4.2.0</spring-data-mongodb.version>
         <spring-cloud.version>2025.1.3</spring-cloud.version>
+        <!-- The broker token reaches each request only because the client's transport keeps the headers map it is given
+             and calls forEach on it per request. On a bump, PinotConfigTest's
+             brokerConnection_withAuthorization_sendsItOnEveryRequest must still pass: it fails if that changes. -->
         <pinot.version>1.5.1</pinot.version>
         <nats.version>0.6.2+3.5</nats.version>
         <jnats.version>2.21.5</jnats.version>
@@ -50,6 +53,7 @@
         <guava.version>33.7.2-jre</guava.version>
         <libthrift.version>0.25.0</libthrift.version>
         <async-http-client.version>3.0.14</async-http-client.version>
+        <google-auth-library.version>1.23.0</google-auth-library.version>
         <lz4-java.version>1.8.1</lz4-java.version>
         <kafka-lz4-java.version>1.12.0</kafka-lz4-java.version>
         <snappy-java.version>1.1.10.9</snappy-java.version>
@@ -338,6 +342,16 @@
                 <groupId>org.asynchttpclient</groupId>
                 <artifactId>async-http-client</artifactId>
                 <version>${async-http-client.version}</version>
+            </dependency>
+            <!-- Mints the Pinot broker ID token. Pinned to the version google-cloud-storage (openframe-data-mongo-sync)
+                 resolves, and this pin overrides what that library asks for: bump the two together.
+                 The BOM keeps oauth2-http and credentials on one version. -->
+            <dependency>
+                <groupId>com.google.auth</groupId>
+                <artifactId>google-auth-library-bom</artifactId>
+                <version>${google-auth-library.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
             </dependency>
             <dependency>
                 <groupId>org.lz4</groupId>
