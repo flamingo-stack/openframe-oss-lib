@@ -12,6 +12,7 @@ enum OsType {
     MAC_OS
 }
 type Organization { organizationId: String! }
+type User { id: ID! }
 type Machine {
     machineId: String!
     osType: OsType
