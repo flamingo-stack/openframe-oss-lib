@@ -5,7 +5,6 @@ import com.openframe.data.document.rmm.script.ScriptEnvVar;
 import com.openframe.client.support.TestEncryption;
 import com.openframe.core.crypto.service.EncryptionContext;
 import com.openframe.core.exception.EncryptionException;
-import com.openframe.data.config.PackageManagerProperties;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.packagesearch.PackageManagerType;
@@ -61,7 +60,7 @@ class PackageManagerBootstrapServiceTest {
     private ScriptBootstrapNatsPublisher scriptBootstrapNatsPublisher;
     private ArgumentCaptor<ScriptMessage> messageCaptor;
     private ArgumentCaptor<ScriptExecution> executionCaptor;
-    private PackageManagerProperties packageManagerProperties;
+    private ChocolateyFeedPin chocolateyFeedPin;
     private PackageManagerBootstrapService service;
 
     @BeforeEach
@@ -72,15 +71,13 @@ class PackageManagerBootstrapServiceTest {
         scriptBootstrapNatsPublisher = mock(ScriptBootstrapNatsPublisher.class);
         messageCaptor = ArgumentCaptor.forClass(ScriptMessage.class);
         executionCaptor = ArgumentCaptor.forClass(ScriptExecution.class);
-        packageManagerProperties = new PackageManagerProperties();
-        packageManagerProperties.setChocoEnabled(true);
-        packageManagerProperties.getChoco().setFeedUrl(CHOCO_FEED_URL);
-        packageManagerProperties.getChoco().setVersion(CHOCO_VERSION);
-        packageManagerProperties.getChoco().setSha256(CHOCO_SHA256);
+        chocolateyFeedPin = mock(ChocolateyFeedPin.class);
+        when(chocolateyFeedPin.isAvailable()).thenReturn(true);
+        when(chocolateyFeedPin.scriptArgs()).thenReturn(List.of(CHOCO_FEED_URL, CHOCO_VERSION, CHOCO_SHA256));
         service = new PackageManagerBootstrapService(
                 machineRepository, scriptRepository, scriptExecutionRepository,
                 scriptBootstrapNatsPublisher, TestEncryption.SERVICE, TestEncryption.tenant(),
-                packageManagerProperties);
+                chocolateyFeedPin);
         ReflectionTestUtils.setField(service, "cooldownSeconds", COOLDOWN_SECONDS);
     }
 
@@ -326,6 +323,54 @@ class PackageManagerBootstrapServiceTest {
         // verifications
         verify(scriptBootstrapNatsPublisher).publishBootstrapScript(eq(MACHINE_ID), messageCaptor.capture());
         assertThat(messageCaptor.getValue().getArgs()).containsExactly(CHOCO_FEED_URL, CHOCO_VERSION, CHOCO_SHA256);
+    }
+
+    @Test
+    void dispatchInstall_chocoWithoutVersionFromFeedCatalog_nothingPublishedNorSaved() {
+        // setup
+        givenMachine(DeviceStatus.ONLINE);
+        givenSeededScript(SystemScriptCode.INSTALL_CHOCOLATEY, PrivilegeLevel.ADMIN);
+        givenNoLastExecution();
+        when(chocolateyFeedPin.isAvailable()).thenReturn(false);
+
+        // execution
+        service.dispatchInstall(MACHINE_ID, PackageManagerType.CHOCO);
+
+        // verifications
+        verify(scriptBootstrapNatsPublisher, never()).publishBootstrapScript(anyString(), any());
+        verify(scriptExecutionRepository, never()).save(any());
+        verify(chocolateyFeedPin, never()).scriptArgs();
+    }
+
+    @Test
+    void resendChocolateyUpgrade_noVersionFromFeedCatalog_notDispatched() {
+        // setup
+        givenMachine(DeviceStatus.ONLINE);
+        givenSeededScript(SystemScriptCode.UPGRADE_CHOCOLATEY, PrivilegeLevel.ADMIN);
+        givenNoLastExecution();
+        when(chocolateyFeedPin.isAvailable()).thenReturn(false);
+
+        // execution
+        boolean dispatched = service.resendChocolateyUpgrade(MACHINE_ID);
+
+        // verifications
+        assertThat(dispatched).isFalse();
+        verify(scriptBootstrapNatsPublisher, never()).publishBootstrapScript(anyString(), any());
+    }
+
+    @Test
+    void dispatchInstall_winget_feedCatalogNotRead() {
+        // setup
+        givenMachine(DeviceStatus.ONLINE);
+        givenSeededScript(SystemScriptCode.INSTALL_WINGET, PrivilegeLevel.USER);
+        givenNoLastExecution();
+
+        // execution
+        service.dispatchInstall(MACHINE_ID, PackageManagerType.WINGET);
+
+        // verifications
+        verify(scriptBootstrapNatsPublisher).publishBootstrapScript(eq(MACHINE_ID), any());
+        verify(chocolateyFeedPin, never()).isAvailable();
     }
 
     @Test

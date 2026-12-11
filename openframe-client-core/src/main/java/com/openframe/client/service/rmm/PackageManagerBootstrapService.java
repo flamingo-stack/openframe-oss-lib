@@ -4,7 +4,6 @@ import java.util.List;
 import com.openframe.data.document.rmm.script.ScriptEnvVar;
 import com.openframe.core.crypto.service.EncryptionContext;
 import com.openframe.core.crypto.service.EncryptionService;
-import com.openframe.data.config.PackageManagerProperties;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.packagesearch.PackageManagerType;
@@ -50,7 +49,7 @@ public class PackageManagerBootstrapService {
     private final ScriptBootstrapNatsPublisher scriptBootstrapNatsPublisher;
     private final EncryptionService encryptionService;
     private final TenantIdProvider tenantIdProvider;
-    private final PackageManagerProperties packageManagerProperties;
+    private final ChocolateyFeedPin chocolateyFeedPin;
 
     @Value("${openframe.rmm.package-manager-bootstrap.cooldown-seconds}")
     private long cooldownSeconds;
@@ -99,6 +98,11 @@ public class PackageManagerBootstrapService {
         if (isSuppressed(tenantId, machineId, script.getId(), cooldown)) {
             return false;
         }
+        if (CHOCOLATEY_SCRIPTS.contains(bootstrapScript) && !chocolateyFeedPin.isAvailable()) {
+            log.warn("No Chocolatey version from the feed catalog, not dispatching {} to machineId={}",
+                    bootstrapScript, machineId);
+            return false;
+        }
 
         List<String> args = scriptArgs(bootstrapScript, script);
         dispatch(tenantId, machineId, packageManager, script, args);
@@ -107,8 +111,7 @@ public class PackageManagerBootstrapService {
 
     private List<String> scriptArgs(SystemScriptCode bootstrapScript, Script script) {
         if (CHOCOLATEY_SCRIPTS.contains(bootstrapScript)) {
-            PackageManagerProperties.Choco choco = packageManagerProperties.getChoco();
-            return List.of(choco.getFeedUrl(), choco.getVersion(), choco.getSha256());
+            return chocolateyFeedPin.scriptArgs();
         }
         return ScriptArgsTokenizer.tokenize(script.getDefaultArgs());
     }

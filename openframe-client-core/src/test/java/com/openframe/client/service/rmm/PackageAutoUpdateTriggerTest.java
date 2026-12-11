@@ -396,8 +396,6 @@ class PackageAutoUpdateTriggerTest {
         PackageManagerProperties properties = new PackageManagerProperties();
         properties.setChocoEnabled(true);
         properties.getChoco().setFeedUrl("https://feed.openframe.test/choco/index.json");
-        properties.getChoco().setVersion("2.7.5");
-        properties.getChoco().setSha256("f86f99a1");
         return properties;
     }
 

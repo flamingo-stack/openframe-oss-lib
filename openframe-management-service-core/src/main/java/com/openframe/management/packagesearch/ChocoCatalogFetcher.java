@@ -1,5 +1,6 @@
 package com.openframe.management.packagesearch;
 
+import com.openframe.core.choco.ChocoFeedCatalog;
 import com.openframe.core.jackson.Jackson2Compatibility;
 import com.openframe.core.rest.PackageSearchRestClientFactory;
 import com.openframe.data.config.PackageManagerProperties;
@@ -41,7 +42,8 @@ public class ChocoCatalogFetcher {
     private final PackageCatalogRepository catalogRepository;
 
     public List<PackageCatalogEntry> fetchAll() {
-        RestClient feed = PackageSearchRestClientFactory.create(feedDirectory(), TIMEOUT);
+        String feedDirectory = packageManagerProperties.getChoco().feedDirectory();
+        RestClient feed = PackageSearchRestClientFactory.create(feedDirectory, TIMEOUT);
         ChocoFeedCatalog catalog = fetch(feed, CATALOG_PATH, ChocoFeedCatalog.class);
         ChocoFeedSearch search = fetch(feed, SEARCH_PATH, ChocoFeedSearch.class);
         Map<String, PackageCatalogEntry> wingetEntriesById = wingetEntriesById(catalog);
@@ -61,12 +63,6 @@ public class ChocoCatalogFetcher {
                 .filter(ChocoCatalogFetcher::isCuratedApp)
                 .map(pkg -> toEntry(pkg, hitsById, wingetEntriesByLowerCaseId))
                 .toList();
-    }
-
-    private String feedDirectory() {
-        String feedUrl = packageManagerProperties.getChoco().getFeedUrl();
-        int indexFileStart = feedUrl.lastIndexOf('/');
-        return feedUrl.substring(0, indexFileStart);
     }
 
     private Map<String, PackageCatalogEntry> wingetEntriesById(ChocoFeedCatalog catalog) {

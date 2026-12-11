@@ -420,8 +420,6 @@ class SoftwareBundleOnlineDispatcherTest {
         PackageManagerProperties properties = new PackageManagerProperties();
         properties.setChocoEnabled(true);
         properties.getChoco().setFeedUrl(CHOCO_FEED_URL);
-        properties.getChoco().setVersion("2.7.5");
-        properties.getChoco().setSha256("f86f99a1");
         return properties;
     }
 

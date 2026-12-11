@@ -1,5 +1,6 @@
 package com.openframe.management.packagesearch;
 
+import com.openframe.core.choco.ChocoFeedCatalog;
 import com.openframe.data.document.packagesearch.PackageCatalogEntry;
 import com.openframe.data.document.packagesearch.PackageManagerType;
 import org.junit.jupiter.api.Test;
