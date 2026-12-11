@@ -1,4 +1,4 @@
-package com.openframe.api.dto.device;
+package com.openframe.api.dto.device.mdm;
 
 import jakarta.validation.constraints.NotBlank;
 import lombok.AllArgsConstructor;

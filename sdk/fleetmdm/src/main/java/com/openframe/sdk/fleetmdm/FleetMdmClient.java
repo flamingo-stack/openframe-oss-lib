@@ -81,6 +81,9 @@ public class FleetMdmClient {
     private static final String VULNERABILITY_DETAIL_URL = "/api/latest/fleet/vulnerabilities/";
     private static final String INCLUDE_MANAGED_QUERY = "?include_openframe_managed=1";
     private static final String CONFIG_URL = "/api/latest/fleet/config";
+    private static final String LOCK_MESSAGE_FIELD = "message";
+    private static final int HTTP_NOT_FOUND = 404;
+
     private static final String WINDOWS_PROFILES_URL = "/api/v1/fleet/openframe/windows_profiles";
     private static final String WINDOWS_PROFILE_ENROLLED_HOST_COUNT_URL = WINDOWS_PROFILES_URL + "/enrolled_host_count";
     private static final String WINDOWS_PROFILE_HOSTS_SUFFIX = "/hosts";
@@ -220,11 +223,22 @@ public class FleetMdmClient {
     }
 
     public void wipeHost(long hostId, WindowsWipeType wipeType) {
-        String action = "wipe Fleet host " + hostId;
+        Map<String, Object> payload = Map.of("windows", Map.of("wipe_type", wipeType.getValue()));
+        postToHost(hostId, "wipe", payload);
+    }
+
+    public void lockHost(long hostId, String message) {
+        Map<String, Object> payload = Map.of(LOCK_MESSAGE_FIELD, message);
+        postToHost(hostId, "lock", payload);
+    }
+
+    private void postToHost(long hostId, String command, Map<String, Object> payload) {
+        String action = command + " Fleet host " + hostId;
         call(action, () -> {
-            String body = MAPPER.writeValueAsString(Map.of("windows", Map.of("wipe_type", wipeType.getValue())));
-            HttpResponse<String> response = sendRequest(HOSTS_URL + "/" + hostId + "/wipe", HTTP_POST, body);
-            if (response.statusCode() == 404) {
+            String body = MAPPER.writeValueAsString(payload);
+            String path = HOSTS_URL + "/" + hostId + "/" + command;
+            HttpResponse<String> response = sendRequest(path, HTTP_POST, body);
+            if (response.statusCode() == HTTP_NOT_FOUND) {
                 throw new FleetMdmNotFoundException("Fleet host not found: " + hostId, response.body());
             }
             checkResponse(response, action);

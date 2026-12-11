@@ -14,7 +14,8 @@ export { HelpCenterList, type HelpCenterListProps } from './help-center-list';
 export { HelpCenterCard, type HelpCenterCardProps } from './help-center-card';
 export { HelpCenterCreateForm, type HelpCenterCreateFormProps } from './help-center-create-form';
 export { useTicketsList } from './hooks/use-tickets-list';
-export { useTicketActions, mapTicketActionError, type UseTicketActionsReturn } from './hooks/use-ticket-actions';
+export { mapTicketActionError } from './hooks/ticket-action-errors';
+export { useTicketActions, type UseTicketActionsReturn } from './hooks/use-ticket-actions';
 export { useTicketEngagements, type TicketEngagement, type TicketEngagementFile } from './hooks/use-ticket-engagements';
 export {
   TicketLiveProvider,

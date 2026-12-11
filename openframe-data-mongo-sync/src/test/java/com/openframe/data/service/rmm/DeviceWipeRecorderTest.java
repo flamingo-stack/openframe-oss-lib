@@ -4,6 +4,7 @@ import com.openframe.data.document.device.Machine;
 import com.openframe.data.service.machine.MachineUpdate;
 import com.openframe.data.service.machine.MachineWriteResult;
 import com.openframe.data.service.machine.MachineWriter;
+import com.openframe.data.service.mdm.DeviceWipeRecorder;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;

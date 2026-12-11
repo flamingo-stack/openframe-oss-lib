@@ -414,6 +414,18 @@ class MdmSchemaTest {
     }
 
     @Test
+    void deviceLockState_hasLockFailed() {
+        // setup
+        GraphQLEnumType lockState = schema.getTypeAs("DeviceLockState");
+
+        // execution
+        List<String> values = lockState.getValues().stream().map(GraphQLEnumValueDefinition::getName).toList();
+
+        // verifications
+        assertThat(values).containsExactly("LOCK_PENDING", "LOCKED", "LOCK_FAILED");
+    }
+
+    @Test
     void lockWindowsDeviceInput_takesNoMessage() {
         // setup
         GraphQLInputObjectType input = schema.getTypeAs("LockWindowsDeviceInput");
