@@ -22,8 +22,8 @@ export interface SecurityStoryImpactTileProps {
   caption: string;
   /** The headline: a number, or a short phrase. Not needed while loading. */
   headline?: string;
-  /** A number takes the page's largest step; a phrase the next one, on the same line box. */
-  headlineIsNumber?: boolean;
+  /** A number or a one-word level takes the page's largest step; a longer phrase the next one, on the same line box. */
+  largeHeadline?: boolean;
   /** What the headline counts. */
   label?: string;
   /** The meter, when the tile has one; the slot is kept either way, so every tile of a row has the same lines. */
@@ -55,7 +55,7 @@ function MeterBlocks({ cells, filled }: { cells: number; filled: number }) {
 export function SecurityStoryImpactTile({
   caption,
   headline,
-  headlineIsNumber,
+  largeHeadline,
   label,
   meter,
   foot,
@@ -79,7 +79,7 @@ export function SecurityStoryImpactTile({
         <>
           {/* The line box is the largest step's whatever the headline is, so a phrase sits where a number does. */}
           <b className={cn(ONE_LINE_CLASS, 'text-ods-text-primary text-h1')}>
-            <span className={headlineIsNumber ? undefined : 'text-h2'}>{headline}</span>
+            <span className={largeHeadline ? undefined : 'text-h2'}>{headline}</span>
           </b>
           <span className={LABEL_CLASS}>{label}</span>
           <div

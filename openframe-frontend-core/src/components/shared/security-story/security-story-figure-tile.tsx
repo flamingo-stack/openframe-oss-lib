@@ -61,7 +61,7 @@ export function SecurityStoryFigureTile({
       <SecurityStoryImpactTile
         caption={caption ?? ''}
         headline={loading ? undefined : figure?.value}
-        headlineIsNumber={figure ? isFigureValue(figure.value) : true}
+        largeHeadline={figure ? isFigureValue(figure.value) : true}
         label={figure?.label}
         meter={share ? { cells: share.cells, filled: share.filled, label: share.words, caption: share.words } : null}
         foot={figure ? <SecurityStoryStudyLink figure={figure} /> : null}
