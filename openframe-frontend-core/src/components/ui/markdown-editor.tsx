@@ -123,6 +123,10 @@ body .w-md-editor .w-md-editor-bar:hover::after { border-color: var(--color-text
    copy at the text box's corner, so the two keep the SAME padding, or the caret drifts off the letters. */
 body .w-md-editor-area, body .w-md-editor-input, body .w-md-editor-text { padding: 0 !important; }
 body .w-md-editor-text-pre, body .w-md-editor-text-input, body .w-md-editor-text-textarea { padding: 12px !important; }
+/* The highlighted copy sets the text box's height, and the textarea (absolute, overflow hidden) takes that height. The
+   vendor gives the copy's <code> its own 14px/18px font, so the copy was shorter than the 18px/24px text typed in the
+   textarea and the last lines were cut off (six lines showed five and a half). The copy reads the textarea's font. */
+body .w-md-editor-text-pre > code, body .w-md-editor-text-pre > code * { font: inherit !important; letter-spacing: inherit !important; }
 `;
 
 function MarkdownEditorStyles() {

@@ -36,7 +36,8 @@
 const { spawn } = require('node:child_process');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
-const { join, relative, resolve } = require('node:path');
+const { tmpdir } = require('node:os');
+const { dirname, extname, join, relative, resolve } = require('node:path');
 const { brotliCompressSync, constants } = require('node:zlib');
 
 const { fullSheetUrl } = require('./next-styles.cjs');
@@ -51,6 +52,13 @@ const {
 } = require('./route-styles-markers.cjs');
 /** The mark the package's stylesheet carries before `@tailwind components`: the utilities start there. */
 const UTILITIES_MARK = '/*! next-styles:utilities */';
+/**
+ * The mark the package's stylesheet opens with: the base starts there. A page whose HTML carries it twice got the base
+ * from Next as well as from `RouteStyles` (an app that opted in, `./next-styles-postcss.cjs`, whose root sheet Next
+ * still compiled).
+ */
+const BASE_MARK = '/*! next-styles:base */';
+const { PLUGIN_NAME: BASE_PLUGIN } = require('./next-styles-postcss.cjs');
 const DEFAULT_BUDGET = 15 * 1024;
 
 const kb = bytes => `${(bytes / 1024).toFixed(1)} KB`;
@@ -96,14 +104,62 @@ function readInput(file, root) {
   return resolveImports(file, root).replace(/^\s*@config\s+(['"])[^'"]+\1\s*;\s*$/gm, '');
 }
 
-/** The app's PostCSS plugins, its own Tailwind replaced by one built with `tailwindConfig` (an object). */
-async function postcssPlugins(root, tailwindConfig) {
+/** A PostCSS plugin's name, whether the config handed over the plugin or its factory. */
+const pluginName = plugin => plugin.postcssPlugin ?? plugin().postcssPlugin;
+
+/** The app's PostCSS plugins (`postcss.config.*`), as its production build loads them. */
+async function appPostcssPlugins(root) {
   const loadPostcssConfig = require(require.resolve('postcss-load-config', { paths: [root, __dirname] }));
+  return (await loadPostcssConfig({ env: 'production' }, root)).plugins;
+}
+
+/**
+ * Whether the app hands its base to `RouteStyles` (`./next-styles-postcss.cjs` in its PostCSS config): the route step
+ * then builds the base and writes it into every page once.
+ */
+async function appOwnsBase(root) {
+  return (await appPostcssPlugins(root)).some(plugin => pluginName(plugin) === BASE_PLUGIN);
+}
+
+/**
+ * The app's PostCSS plugins, its own Tailwind replaced by one built with `tailwindConfig` (an object), and the base
+ * plugin left out: the route step builds the whole sheet, the base included.
+ */
+async function postcssPlugins(root, tailwindConfig) {
   const tailwindcss = require(require.resolve('tailwindcss', { paths: [root, __dirname] }));
   const postcssImport = require(require.resolve('postcss-import', { paths: [root, require.resolve('tailwindcss')] }));
-  const { plugins } = await loadPostcssConfig({ env: 'production' }, root);
-  const own = plugins.filter(plugin => (plugin.postcssPlugin ?? plugin().postcssPlugin) !== 'tailwindcss');
+  const own = (await appPostcssPlugins(root)).filter(
+    plugin => !['tailwindcss', BASE_PLUGIN].includes(pluginName(plugin)),
+  );
   return [postcssImport(), tailwindcss(tailwindConfig), ...own];
+}
+
+/**
+ * A PostCSS plugin that copies every file a `url()` names relative to its own stylesheet (a font, an image) into
+ * `dir` under a name made of its content, and points the `url()` at `url/<name>`. A bundler does this for the sheet
+ * it compiles; the base the route step builds is written into the page as text, so it does it itself.
+ */
+function copyAssets({ dir, url }) {
+  return {
+    postcssPlugin: 'next-styles-assets',
+    Declaration(decl) {
+      const from = decl.source?.input?.file;
+      if (!from || !decl.value.includes('url(')) return;
+      const value = decl.value.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g, (whole, _quote, ref) => {
+        if (/^(?:data:|[a-z][a-z0-9+.-]*:|\/|#)/i.test(ref)) return whole;
+        const [path, suffix = ''] = ref.split(/(?=[?#])/);
+        const file = resolve(dirname(from), path);
+        if (!fs.existsSync(file)) return whole;
+        const bytes = fs.readFileSync(file);
+        const name = `${crypto.createHash('sha256').update(bytes).digest('hex').slice(0, 16)}${extname(file)}`;
+        fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(join(dir, name), bytes);
+        return `url(${url}/${name}${suffix})`;
+      });
+      // A copy with the new value: the visitor sees it again, and finds nothing left to move.
+      if (value !== decl.value) decl.replaceWith(decl.clone({ value }));
+    },
+  };
 }
 
 /** The minifier the Tailwind CLI's `--minify` runs, so a measured sheet is measured as the budget gate measures. */
@@ -113,10 +169,11 @@ function minifier(root) {
 }
 
 /**
- * A stylesheet builder for the app: `build(content)` is `input` built with `config` (its theme and plugins) and
- * `content` in place of its own, minified, cut at the utilities mark. `content` is `null` for the config's own.
+ * The app's stylesheet compiler: `compile(content, extra)` is `input` built with `config` (its theme and plugins) and
+ * `content` in place of its own (`null` for the config's own), `extra` PostCSS plugins run before the minifier,
+ * minified, whole; `at` is where its utilities start.
  */
-async function stylesheetBuilder({ root, input, config }) {
+async function stylesheetCompiler({ root, input, config }) {
   const postcss = require(require.resolve('postcss', { paths: [root, __dirname] }));
   const loadConfig = require(require.resolve('tailwindcss/loadConfig', { paths: [root, __dirname] }));
   const source = readInput(resolve(root, input), root);
@@ -125,18 +182,58 @@ async function stylesheetBuilder({ root, input, config }) {
   const appConfig = loaded[APP_TAILWIND_CONFIG] ?? loaded;
   const minify = minifier(root);
   const from = resolve(root, input);
-  return async content => {
+  return async (content, extra = []) => {
     const tailwindConfig =
       content === null ? appConfig : { ...appConfig, content: [{ raw: content, extension: 'html' }], safelist: [] };
-    const result = await postcss([...(await postcssPlugins(root, tailwindConfig)), minify]).process(source, { from });
-    const at = result.css.indexOf(UTILITIES_MARK);
+    const plugins = [...(await postcssPlugins(root, tailwindConfig)), ...extra, minify];
+    const { css } = await postcss(plugins).process(source, { from });
+    const at = css.indexOf(UTILITIES_MARK);
     if (at < 0) {
       throw new Error(
         `next-styles: ${input} has no "${UTILITIES_MARK}" mark: the design-system stylesheet it imports predates per-route sheets`,
       );
     }
-    return result.css.slice(at + UTILITIES_MARK.length);
+    return { css, at };
   };
+}
+
+/**
+ * A stylesheet builder for the app: `build(content)` is `input` built with `config` and `content` in place of its
+ * own, minified, cut at the utilities mark. `content` is `null` for the config's own.
+ */
+async function stylesheetBuilder({ root, input, config }) {
+  const compile = await stylesheetCompiler({ root, input, config });
+  return async content => {
+    const { css, at } = await compile(content);
+    return css.slice(at + UTILITIES_MARK.length);
+  };
+}
+
+/**
+ * The app's base: its stylesheet before the utilities mark (fonts, design tokens, preflight, the design system's own
+ * rules), the same for every route, with the files its `url()`s name copied into `assets.dir` and addressed under
+ * `assets.url` (`copyAssets`).
+ */
+async function buildBase({ root, input, config, assets }) {
+  const { css, at } = await (await stylesheetCompiler({ root, input, config }))(null, [copyAssets(assets)]);
+  return css.slice(0, at);
+}
+
+/**
+ * The name of a build's styles (`NEXT_STYLES_BUILD_ID`, the complete sheet's address): the content of the complete
+ * sheet. That sheet starts with the app's base when the app hands it to `RouteStyles` (`appOwnsBase`), so the base
+ * names the build too, the files its `url()`s copy included (their names are their content): a change to the base
+ * alone publishes a new address, never new bytes at the old one. An app that keeps its base in Next's own stylesheet
+ * is named by its utilities, as before: Next names that stylesheet by its content itself.
+ */
+async function styleBuildId({ root, input, config, full }) {
+  if (!(await appOwnsBase(root))) return hash(full);
+  const dir = fs.mkdtempSync(join(tmpdir(), 'next-styles-base-'));
+  try {
+    return hash((await buildBase({ root, input, config, assets: { dir, url: '' } })) + full);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 /** Every file under `dir` whose name ends with `suffix`. */
@@ -338,12 +435,31 @@ async function writeRouteStyles({ root, input, config, fullConfig, budget = DEFA
   const routeSheet = await stylesheetBuilder({ root, input, config });
   // The complete sheet `buildWithRouteStyles` built before the build, whose hash named it; built here otherwise.
   const builtFirst = join(stylesDir, COMPLETE_SOURCE);
-  const full = fs.existsSync(builtFirst)
+  const utilities = fs.existsSync(builtFirst)
     ? fs.readFileSync(builtFirst, 'utf8')
     : await (fullConfig === config ? routeSheet : await stylesheetBuilder({ root, input, config: fullConfig }))(null);
   const fullUrl = fullSheetUrl(info);
   // The file's own name: the address may carry a query (`?dpl=`, `fullSheetUrl`).
   const fullFile = fullUrl.split('?')[0].split('/').pop();
+  const { site } = buildDirs(root, info);
+  const staticDir = info.output === 'export' ? join(site, '_next', 'static') : join(site, 'static');
+
+  // An app that hands its base to `RouteStyles` (`./next-styles-postcss.cjs`): written once into every page, ahead of
+  // its route's rules, and at the start of the complete sheet for a page the server did not draw.
+  const ownsBase = await appOwnsBase(root);
+  const base = ownsBase
+    ? await buildBase({
+        root,
+        input,
+        config,
+        assets: {
+          dir: join(staticDir, 'next-styles', 'assets'),
+          url: `${(info.assetPrefix || info.basePath || '').replace(/\/$/, '')}/_next/static/next-styles/assets`,
+        },
+      })
+    : '';
+  const baseFile = ownsBase ? `base-${hash(base)}.css` : null;
+  const full = base + utilities;
 
   const routes = {};
   const sheets = new Map();
@@ -358,23 +474,38 @@ async function writeRouteStyles({ root, input, config, fullConfig, budget = DEFA
   // The server reads these (added to every server function by the adapter); the complete sheet is also a static file.
   fs.mkdirSync(join(stylesDir, 'sheets'), { recursive: true });
   for (const [file, css] of sheets) fs.writeFileSync(join(stylesDir, 'sheets', file), css);
-  fs.writeFileSync(join(stylesDir, 'sheets', fullFile), full);
-  const { site } = buildDirs(root, info);
-  const staticDir = info.output === 'export' ? join(site, '_next', 'static') : join(site, 'static');
+  fs.writeFileSync(join(stylesDir, 'sheets', fullFile), utilities);
+  if (baseFile) fs.writeFileSync(join(stylesDir, 'sheets', baseFile), base);
   fs.mkdirSync(join(staticDir, 'next-styles'), { recursive: true });
   fs.writeFileSync(join(staticDir, 'next-styles', fullFile), full);
   // The live build's complete sheet under one name every build writes: where a page from a build whose files are
   // gone loads its sheet from (`fallbackSheetUrl`).
   fs.writeFileSync(join(staticDir, 'next-styles', FULL_ALIAS), full);
-  const manifest = { version: 1, buildId: info.buildId, full: fullFile, fullUrl, routes };
+  const manifest = {
+    version: 1,
+    buildId: info.buildId,
+    ...(baseFile && { base: baseFile }),
+    full: fullFile,
+    fullUrl,
+    routes,
+  };
   fs.writeFileSync(join(stylesDir, MANIFEST), `${JSON.stringify(manifest, null, 2)}\n`);
 
+  const doubled = [];
   for (const page of pages) {
     const html = fs.readFileSync(page.file, 'utf8');
+    // Next's copy of the base is in the page already: the app's root sheet was not left to `RouteStyles`.
+    if (ownsBase && html.includes(BASE_MARK)) doubled.push(page.path);
     if (html.includes(PLACEHOLDER) || html.includes(COMPLETE_PLACEHOLDER)) {
-      const css = page.route ? sheets.get(routes[page.route].file) : full;
+      const css = page.route ? base + sheets.get(routes[page.route].file) : full;
       fs.writeFileSync(page.file, fillPlaceholder(html, { css, full }));
     }
+  }
+  if (doubled.length) {
+    console.error(
+      `[next-styles] ${doubled.length} page(s) carry the base twice (${doubled.slice(0, 3).join(', ')}): Next still compiled ` +
+        `the root stylesheet. Check that ${input} is the sheet the root layout imports and that the PostCSS plugin ran.`,
+    );
   }
 
   const missed = unsampled.filter(route => !routes[route]);
@@ -383,6 +514,8 @@ async function writeRouteStyles({ root, input, config, fullConfig, budget = DEFA
       `[next-styles] complete sheet for ${missed.length} route(s) that answered no page: ${missed.join(', ')}`,
     );
   const over = Object.keys(routes).filter(route => routes[route].brotli > budget);
+  if (baseFile)
+    console.log(`[next-styles] base ${kb(Buffer.byteLength(base))} raw, ${kb(brotli(base))} brotli (once per page)`);
   console.log(
     `[next-styles] complete sheet ${kb(Buffer.byteLength(full))} raw, ${kb(brotli(full))} brotli (after paint)`,
   );
@@ -449,7 +582,11 @@ async function buildWithRouteStyles({ root, nextArgs = [], ...options }) {
   const nextBin = require.resolve('next/dist/bin/next', { paths: [root] });
   await run(process.execPath, [nextBin, 'build', ...nextArgs], {
     root,
-    env: { NEXT_STYLES: 'routes', NEXT_STYLES_OPTIONS: JSON.stringify(options), NEXT_STYLES_BUILD_ID: hash(full) },
+    env: {
+      NEXT_STYLES: 'routes',
+      NEXT_STYLES_OPTIONS: JSON.stringify(options),
+      NEXT_STYLES_BUILD_ID: await styleBuildId({ root, input: options.input, config: options.config, full }),
+    },
   });
   if (!fs.existsSync(join(stylesDir, BUILD_INFO))) {
     throw new Error('next-styles: the build did not record its settings: wrap next.config with withRouteStyles');
@@ -469,11 +606,14 @@ module.exports = {
   MANIFEST,
   BUILD_INFO,
   UTILITIES_MARK,
+  BASE_MARK,
   PLACEHOLDER,
   COMPLETE_PLACEHOLDER,
   DEFAULT_BUDGET,
   renderedClasses,
   stylesheetBuilder,
+  buildBase,
+  styleBuildId,
   prerenderedPages,
   crawlRoutes,
   writeRouteStyles,
