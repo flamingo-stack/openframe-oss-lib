@@ -1,5 +1,7 @@
 package com.openframe.data.service.machine;
 
+import com.openframe.data.document.device.DeviceLock;
+import com.openframe.data.document.device.DeviceLockState;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.DeviceType;
 import com.openframe.data.document.device.DeviceWipe;
@@ -72,6 +74,17 @@ public final class MachineFields {
             field("directoryUserIds", Machine::setDirectoryUserIds);
     public static final MachineField<String> DIRECTORY_USER_NAME =
             field("directoryUserName", Machine::setDirectoryUserName);
+
+    // Windows lock: the nested fields are written only while the machine holds a lock
+    public static final MachineField<DeviceLock> LOCK = field("lock", Machine::setLock);
+    public static final MachineField<String> LOCK_REQUEST_ID =
+            field("lock.requestId", (machine, requestId) -> machine.getLock().setRequestId(requestId));
+    public static final MachineField<DeviceLockState> LOCK_STATE =
+            field("lock.state", (machine, state) -> machine.getLock().setState(state));
+    public static final MachineField<Instant> LOCK_REQUESTED_AT =
+            field("lock.requestedAt", (machine, requestedAt) -> machine.getLock().setRequestedAt(requestedAt));
+    public static final MachineField<Instant> LOCK_LOCKED_AT =
+            field("lock.lockedAt", (machine, lockedAt) -> machine.getLock().setLockedAt(lockedAt));
 
     // Windows wipe: the nested fields are written only while the machine holds a wipe
     public static final MachineField<DeviceWipe> WIPE = field("wipe", Machine::setWipe);
