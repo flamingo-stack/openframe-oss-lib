@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { mapTicketActionError, TicketActionFailure } from '../use-ticket-actions';
+import {
+  failureFromAnswer,
+  mapTicketActionError,
+  type TicketActionResponse,
+  TicketActionFailure,
+} from '../ticket-action-errors';
 
 describe('mapTicketActionError — non-TicketActionFailure inputs', () => {
   it('returns UNKNOWN with the raw error message for plain Error', () => {
@@ -81,5 +86,20 @@ describe('mapTicketActionError — TicketActionFailure code branches', () => {
     const r = mapTicketActionError(new TicketActionFailure('UNKNOWN', 'odd'));
     expect(r.code).toBe('UNKNOWN');
     expect(r.message).toBe('odd');
+  });
+});
+
+describe('failureFromAnswer — a coded answer without usable text', () => {
+  const answer = new Response(null, { status: 500 });
+
+  it('gets the unconfirmed copy when `error` is not a string', () => {
+    const body = { code: 'TICKET_ACTION_FAILED', error: { detail: 'x' } } as unknown as TicketActionResponse;
+    expect(failureFromAnswer(answer, body, 'fallback copy').message).toBe('fallback copy');
+  });
+
+  it('gets the unconfirmed copy when `error` is empty', () => {
+    expect(failureFromAnswer(answer, { code: 'TICKET_ACTION_FAILED', error: '' }, 'fallback copy').message).toBe(
+      'fallback copy',
+    );
   });
 });
