@@ -621,4 +621,24 @@ class OsUpdatePolicyValidatorTest {
                 .organizationIds(organizationIds)
                 .build();
     }
+
+    @Test
+    void verifyDevicesToRemove_devicesThePolicyDoesNotName_refusedNamingThem() {
+        // execution, verifications
+        assertThatThrownBy(() -> osUpdatePolicyValidator.verifyDevicesToRemove(
+                List.of("machine-1", "machine-8", "machine-9"), List.of("machine-1", "machine-2")))
+                .asInstanceOf(type(ValidationException.class))
+                .extracting(ValidationException::getFieldErrors)
+                .satisfies(fieldErrors -> assertThat(fieldErrors)
+                        .extracting(ValidationException.FieldError::field, ValidationException.FieldError::message)
+                        .containsExactly(tuple("removeMachineIds",
+                                "names devices the policy does not name: machine-8, machine-9")));
+    }
+
+    @Test
+    void verifyDevicesToRemove_devicesThePolicyNames_passes() {
+        // execution, verifications
+        assertThatCode(() -> osUpdatePolicyValidator.verifyDevicesToRemove(List.of("machine-2"),
+                List.of("machine-1", "machine-2"))).doesNotThrowAnyException();
+    }
 }
