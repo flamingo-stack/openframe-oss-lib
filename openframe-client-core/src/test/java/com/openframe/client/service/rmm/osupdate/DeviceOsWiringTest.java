@@ -65,7 +65,7 @@ class DeviceOsWiringTest {
             .withBean(TenantIdProvider.class, () -> mock(TenantIdProvider.class))
             .withBean(DeliveryTracker.class, () -> mock(DeliveryTracker.class))
             .withBean(DeliveryProperties.class, () -> mock(DeliveryProperties.class))
-            .withUserConfiguration(OsUpdateOnDeviceService.class);
+            .withUserConfiguration(OsUpdateOnDeviceService.class, NoOpOsUpdateInstallFailureNotifier.class);
 
     private final ApplicationContextRunner autoUpdateRunner = new ApplicationContextRunner()
             .withInitializer(context ->
@@ -152,6 +152,24 @@ class DeviceOsWiringTest {
         runner.withPropertyValues(FLAG + "=true").run(context -> assertThat(context)
                 .hasNotFailed()
                 .hasSingleBean(OsUpdateInstallResultListener.class));
+    }
+
+    @Test
+    void osUpdateOnDeviceService_noOtherFailureNotifier_theNoOpOneIsWired() {
+        installRunner.run(context -> assertThat(context)
+                .hasNotFailed()
+                .getBean(OsUpdateInstallFailureNotifier.class)
+                .isInstanceOf(NoOpOsUpdateInstallFailureNotifier.class));
+    }
+
+    @Test
+    void osUpdateOnDeviceService_anotherFailureNotifier_theNoOpOneStepsAside() {
+        OsUpdateInstallFailureNotifier otherNotifier = osUpdateInstallFailure -> { };
+        installRunner.withBean(OsUpdateInstallFailureNotifier.class, () -> otherNotifier)
+                .run(context -> assertThat(context)
+                        .hasNotFailed()
+                        .hasSingleBean(OsUpdateInstallFailureNotifier.class)
+                        .doesNotHaveBean(NoOpOsUpdateInstallFailureNotifier.class));
     }
 
     @Test
