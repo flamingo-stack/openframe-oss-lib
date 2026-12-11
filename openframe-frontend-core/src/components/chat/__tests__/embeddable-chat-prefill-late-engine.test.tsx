@@ -219,6 +219,16 @@ describe.each([
     expect(chip()).toBeInTheDocument();
     expect(editor()).toHaveTextContent('why is it slow?');
   });
+
+  it('does the same after the composer has already moved between chats', () => {
+    const handle = renderHost(Host);
+    act(() => hostOpensChat.current('d-2'));
+
+    act(() => handle.current?.prefillDraft(DRAFT));
+
+    expect(chip()).toBeInTheDocument();
+    expect(editor()).toHaveTextContent('why is it slow?');
+  });
 });
 
 describe('EmbeddableChat prefillDraft: a draft waiting for the new chat', () => {
