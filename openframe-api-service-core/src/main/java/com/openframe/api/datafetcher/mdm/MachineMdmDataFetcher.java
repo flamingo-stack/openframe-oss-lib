@@ -29,7 +29,7 @@ public class MachineMdmDataFetcher {
                                                    @AuthenticationPrincipal AuthPrincipal principal) {
         requireHumanUserId(principal);
         Machine machine = dfe.getSource();
-        if (!deviceMdmService.hasMdm(machine)) {
+        if (!deviceMdmService.isMdmPlatform(machine)) {
             return null;
         }
         DeviceMdmResponse mdm = deviceMdmService.mdmOf(machine);

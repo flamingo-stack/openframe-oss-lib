@@ -27,14 +27,11 @@ public class DeviceMdmService {
 
     private final DeviceMdmResponseMapper deviceMdmResponseMapper;
 
-    public boolean hasMdm(Machine machine) {
+    public boolean isMdmPlatform(Machine machine) {
         return machine.getOsType() == OsType.WINDOWS;
     }
 
     public DeviceMdmResponse mdmOf(Machine machine) {
-        if (!hasMdm(machine)) {
-            throw new IllegalArgumentException("MDM is served only for Windows devices: " + machine.getMachineId());
-        }
         DeviceMdmEnrollment enrollment = machine.getMdmEnrollment() == null
                 ? new DeviceMdmEnrollment()
                 : machine.getMdmEnrollment();
@@ -65,13 +62,8 @@ public class DeviceMdmService {
         if (enrollment == null || enrollment.getState() == null) {
             return MdmEnrollmentState.PENDING;
         }
-        return switch (enrollment.getState()) {
-            case MANAGED -> MdmEnrollmentState.MANAGED;
-            case PENDING -> MdmEnrollmentState.PENDING;
-            case UNENROLLED -> MdmEnrollmentState.UNENROLLED;
-            case NOT_SUPPORTED -> MdmEnrollmentState.NOT_SUPPORTED;
-            case OTHER_MDM -> MdmEnrollmentState.OTHER_MDM;
-        };
+        String storedState = enrollment.getState().name();
+        return MdmEnrollmentState.valueOf(storedState);
     }
 
     private MdmStatus statusOf(Machine machine, MdmEnrollmentState state) {

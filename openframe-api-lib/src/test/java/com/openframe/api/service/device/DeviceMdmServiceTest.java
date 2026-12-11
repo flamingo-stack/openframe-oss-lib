@@ -22,11 +22,11 @@ import com.openframe.data.document.rmm.script.OsType;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class DeviceMdmServiceTest {
 
@@ -37,31 +37,19 @@ class DeviceMdmServiceTest {
     private final DeviceMdmService service = new DeviceMdmService(new DeviceMdmResponseMapper());
 
     @Test
-    void hasMdm_windowsPc_isTrue() {
+    void isMdmPlatform_windowsPc_isTrue() {
         // execution / verifications
-        assertThat(service.hasMdm(windows(null))).isTrue();
+        assertThat(service.isMdmPlatform(windows(null))).isTrue();
     }
 
     @Test
-    void hasMdm_deviceThatIsNotWindows_isFalse() {
+    void isMdmPlatform_deviceThatIsNotWindows_isFalse() {
         // setup
         Machine mac = windows(null);
         mac.setOsType(OsType.MAC_OS);
 
         // execution / verifications
-        assertThat(service.hasMdm(mac)).isFalse();
-    }
-
-    @Test
-    void mdmOf_deviceThatIsNotWindows_isRefused() {
-        // setup
-        Machine mac = windows(enrollment(DeviceMdmEnrollmentState.MANAGED));
-        mac.setOsType(OsType.MAC_OS);
-
-        // execution / verifications
-        assertThatThrownBy(() -> service.mdmOf(mac))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("m-1");
+        assertThat(service.isMdmPlatform(mac)).isFalse();
     }
 
     @Test
@@ -249,6 +237,16 @@ class DeviceMdmServiceTest {
         assertThat(mdm.getStatus()).isEqualTo(MdmStatus.ENROLLED);
         assertThat(mdm.getWipe().getError()).isEqualTo("Refused by the PC");
         assertThat(mdm.getActions()).extracting(MdmDeviceActionAvailability::isAvailable).containsOnly(true);
+    }
+
+    @ParameterizedTest
+    @EnumSource(DeviceMdmEnrollmentState.class)
+    void mdmOf_everyStoredState_isServedUnderTheSameName(DeviceMdmEnrollmentState stored) {
+        // execution
+        DeviceMdmResponse mdm = service.mdmOf(windows(enrollment(stored)));
+
+        // verifications
+        assertThat(mdm.getState().name()).isEqualTo(stored.name());
     }
 
     private static Machine windows(DeviceMdmEnrollment enrollment) {
