@@ -156,10 +156,11 @@ public class WindowsMdmProfileDashboardService {
         return profiles.updateDefaults(mapper.toIncidentRule(input, ids), Boolean.TRUE.equals(applyToExisting));
     }
 
-    public List<DeviceProfile> findWindowsDeviceProfiles(Machine machine) {
+    public List<DeviceProfile> findWindowsDeviceProfiles(Machine machine, AuthPrincipal principal) {
         if (!availability.isEnabled() || machine.getOsType() != OsType.WINDOWS) {
             return List.of();
         }
+        requireCurrentTenantUserId(principal);
         return reader.deviceProfiles(machine);
     }
 

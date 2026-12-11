@@ -17,6 +17,7 @@ class FleetMdmEnrollmentMapperTest {
 
     private static final Instant NOW = Instant.parse("2026-12-10T12:00:00Z");
     private static final Instant EARLIER = Instant.parse("2026-12-01T08:00:00Z");
+    private static final Instant LEFT_AT = Instant.parse("2026-12-05T09:00:00Z");
 
     private final FleetMdmEnrollmentMapper mapper = new FleetMdmEnrollmentMapper();
 
@@ -113,6 +114,75 @@ class FleetMdmEnrollmentMapperTest {
 
         // verifications
         assertThat(next.getState()).isEqualTo(DeviceMdmEnrollmentState.PENDING);
+        assertThat(next.getEnrolledAt()).isEqualTo(EARLIER);
+        assertThat(next.getUnenrolledAt()).isNull();
+    }
+
+    @Test
+    void next_backInThisFleetAfterABriefPending_keepsWhenItFirstEnrolled() {
+        // setup
+        DeviceMdmEnrollment briefPending = enrollment(DeviceMdmEnrollmentState.PENDING, EARLIER, null);
+
+        // execution
+        DeviceMdmEnrollment next = mapper.next(briefPending, host("Windows 11 Pro", "On (manual)", "Fleet", true), NOW);
+
+        // verifications
+        assertThat(next.getState()).isEqualTo(DeviceMdmEnrollmentState.MANAGED);
+        assertThat(next.getEnrolledAt()).isEqualTo(EARLIER);
+    }
+
+    @Test
+    void next_backInThisFleetAfterLeavingAndAPending_isManagedSinceNow() {
+        // setup
+        DeviceMdmEnrollment pendingAfterLeaving = enrollment(DeviceMdmEnrollmentState.PENDING, EARLIER, LEFT_AT);
+
+        // execution
+        DeviceMdmEnrollment next = mapper.next(pendingAfterLeaving, host("Windows 11 Pro", "On (manual)", "Fleet", true), NOW);
+
+        // verifications
+        assertThat(next.getState()).isEqualTo(DeviceMdmEnrollmentState.MANAGED);
+        assertThat(next.getEnrolledAt()).isEqualTo(NOW);
+        assertThat(next.getUnenrolledAt()).isNull();
+    }
+
+    @Test
+    void next_offAfterABriefPending_isUnenrolledSinceNowAndKeepsWhenItEnrolled() {
+        // setup
+        DeviceMdmEnrollment briefPending = enrollment(DeviceMdmEnrollmentState.PENDING, EARLIER, null);
+
+        // execution
+        DeviceMdmEnrollment next = mapper.next(briefPending, host("Windows 11 Pro", "Off", null, false), NOW);
+
+        // verifications
+        assertThat(next.getState()).isEqualTo(DeviceMdmEnrollmentState.UNENROLLED);
+        assertThat(next.getEnrolledAt()).isEqualTo(EARLIER);
+        assertThat(next.getUnenrolledAt()).isEqualTo(NOW);
+    }
+
+    @Test
+    void next_anotherMdmTakesAManagedPc_keepsItsEnrollmentHistory() {
+        // setup
+        DeviceMdmEnrollment managed = enrollment(DeviceMdmEnrollmentState.MANAGED, EARLIER, null);
+
+        // execution
+        DeviceMdmEnrollment next = mapper.next(managed, host("Windows 11 Pro", "On (automatic)", "Microsoft Intune", false), NOW);
+
+        // verifications
+        assertThat(next.getState()).isEqualTo(DeviceMdmEnrollmentState.OTHER_MDM);
+        assertThat(next.getEnrolledAt()).isEqualTo(EARLIER);
+        assertThat(next.getUnenrolledAt()).isNull();
+    }
+
+    @Test
+    void next_backInThisFleetFromAnotherMdm_isManagedSinceNow() {
+        // setup
+        DeviceMdmEnrollment otherMdm = enrollment(DeviceMdmEnrollmentState.OTHER_MDM, EARLIER, null);
+
+        // execution
+        DeviceMdmEnrollment next = mapper.next(otherMdm, host("Windows 11 Pro", "On (manual)", "Fleet", true), NOW);
+
+        // verifications
+        assertThat(next.getEnrolledAt()).isEqualTo(NOW);
     }
 
     @Test

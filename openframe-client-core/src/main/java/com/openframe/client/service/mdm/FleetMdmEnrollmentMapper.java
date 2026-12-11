@@ -32,12 +32,12 @@ public class FleetMdmEnrollmentMapper {
             return managed(known, now);
         }
         if (isEnrolled(mdm)) {
-            return otherMdm(mdm.name());
+            return otherMdm(known, mdm.name());
         }
         if (!isPending(mdm) && wasManaged(known)) {
             return unenrolled(known, now);
         }
-        return pending();
+        return pending(known);
     }
 
     private static MdmNotSupportedReason notSupportedReason(String osVersion) {
@@ -67,12 +67,19 @@ public class FleetMdmEnrollmentMapper {
 
     private static boolean wasManaged(DeviceMdmEnrollment known) {
         DeviceMdmEnrollmentState state = known.getState();
-        return state == DeviceMdmEnrollmentState.MANAGED || state == DeviceMdmEnrollmentState.UNENROLLED;
+        return state == DeviceMdmEnrollmentState.MANAGED || state == DeviceMdmEnrollmentState.UNENROLLED
+                || known.getEnrolledAt() != null;
+    }
+
+    private static boolean isStillTheSameEnrollment(DeviceMdmEnrollment known) {
+        DeviceMdmEnrollmentState state = known.getState();
+        boolean managedOrBriefPending = state == DeviceMdmEnrollmentState.MANAGED
+                || state == DeviceMdmEnrollmentState.PENDING;
+        return managedOrBriefPending && known.getEnrolledAt() != null && known.getUnenrolledAt() == null;
     }
 
     private static DeviceMdmEnrollment managed(DeviceMdmEnrollment known, Instant now) {
-        boolean alreadyManaged = known.getState() == DeviceMdmEnrollmentState.MANAGED;
-        Instant enrolledAt = alreadyManaged ? known.getEnrolledAt() : now;
+        Instant enrolledAt = isStillTheSameEnrollment(known) ? known.getEnrolledAt() : now;
         return DeviceMdmEnrollment.builder()
                 .state(DeviceMdmEnrollmentState.MANAGED)
                 .enrolledAt(enrolledAt)
@@ -80,8 +87,7 @@ public class FleetMdmEnrollmentMapper {
     }
 
     private static DeviceMdmEnrollment unenrolled(DeviceMdmEnrollment known, Instant now) {
-        boolean alreadyUnenrolled = known.getState() == DeviceMdmEnrollmentState.UNENROLLED;
-        Instant unenrolledAt = alreadyUnenrolled ? known.getUnenrolledAt() : now;
+        Instant unenrolledAt = known.getUnenrolledAt() == null ? now : known.getUnenrolledAt();
         return DeviceMdmEnrollment.builder()
                 .state(DeviceMdmEnrollmentState.UNENROLLED)
                 .enrolledAt(known.getEnrolledAt())
@@ -89,11 +95,13 @@ public class FleetMdmEnrollmentMapper {
                 .build();
     }
 
-    private static DeviceMdmEnrollment otherMdm(String name) {
+    private static DeviceMdmEnrollment otherMdm(DeviceMdmEnrollment known, String name) {
         String otherMdmName = trimToNull(name);
         return DeviceMdmEnrollment.builder()
                 .state(DeviceMdmEnrollmentState.OTHER_MDM)
                 .otherMdmName(otherMdmName)
+                .enrolledAt(known.getEnrolledAt())
+                .unenrolledAt(known.getUnenrolledAt())
                 .build();
     }
 
@@ -104,9 +112,11 @@ public class FleetMdmEnrollmentMapper {
                 .build();
     }
 
-    private static DeviceMdmEnrollment pending() {
+    private static DeviceMdmEnrollment pending(DeviceMdmEnrollment known) {
         return DeviceMdmEnrollment.builder()
                 .state(DeviceMdmEnrollmentState.PENDING)
+                .enrolledAt(known.getEnrolledAt())
+                .unenrolledAt(known.getUnenrolledAt())
                 .build();
     }
 }

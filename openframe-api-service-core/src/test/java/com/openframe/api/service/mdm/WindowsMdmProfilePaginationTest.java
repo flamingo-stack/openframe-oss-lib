@@ -1,6 +1,8 @@
 package com.openframe.api.service.mdm;
 
 import com.openframe.api.dto.shared.CursorCodec;
+import com.openframe.api.service.mdm.WindowsMdmProfileReader.DeviceProfile;
+import com.openframe.core.exception.UnauthorizedException;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.device.mdm.WindowsMdmProfile;
 import com.openframe.data.document.device.mdm.WindowsProfileStatus;
@@ -13,6 +15,7 @@ import com.openframe.security.authentication.AuthPrincipal;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.time.Instant;
 import java.util.List;
 
 import static com.openframe.data.document.device.mdm.WindowsProfileStatus.FAILED;
@@ -63,7 +66,7 @@ class WindowsMdmProfilePaginationTest {
     void leavesOptionalDeviceAndCustomerFieldsEmptyWhenTheFlagIsOff() {
         when(availability.isEnabled()).thenReturn(false);
 
-        assertThat(dashboard.findWindowsDeviceProfiles(pc(OsType.WINDOWS))).isEmpty();
+        assertThat(dashboard.findWindowsDeviceProfiles(pc(OsType.WINDOWS), TECHNICIAN)).isEmpty();
         assertThat(dashboard.loadCustomerEnrolledWindowsDeviceCount(null, TECHNICIAN, ignored -> {
             throw new AssertionError("Enrollment counts must not load");
         })).isCompletedWithValue(null);
@@ -71,16 +74,36 @@ class WindowsMdmProfilePaginationTest {
 
     @Test
     void readsTheProfilesOfAWindowsPc() {
-        when(statuses.deviceRows(TENANT, "pc-1", "customer-1")).thenReturn(List.of());
+        Instant updatedAt = Instant.parse("2026-12-11T10:00:00Z");
+        when(statuses.deviceRows(TENANT, "pc-1", "customer-1")).thenReturn(List.of(
+                new Row("fleet-uuid", PROFILE, "Camera off", "pc-1", null, FAILED, "Refused", updatedAt)));
 
-        assertThat(dashboard.findWindowsDeviceProfiles(pc(OsType.WINDOWS))).isEmpty();
+        List<DeviceProfile> found = dashboard.findWindowsDeviceProfiles(pc(OsType.WINDOWS), TECHNICIAN);
 
-        verify(statuses).deviceRows(TENANT, "pc-1", "customer-1");
+        assertThat(found).containsExactly(new DeviceProfile(PROFILE, "pc-1", "Camera off", FAILED, "Refused", updatedAt));
+    }
+
+    @Test
+    void refusesTheProfilesOfAPcToAnAgent() {
+        AuthPrincipal agent = AuthPrincipal.builder().id("pc-1").tenantId(TENANT).actorType(ActorType.AGENT).build();
+
+        assertThatThrownBy(() -> dashboard.findWindowsDeviceProfiles(pc(OsType.WINDOWS), agent))
+                .isInstanceOf(UnauthorizedException.class);
+        verifyNoMoreInteractions(statuses);
+    }
+
+    @Test
+    void refusesTheProfilesOfAPcToAnotherTenantsUser() {
+        AuthPrincipal foreign = AuthPrincipal.builder().id("technician").tenantId("other").actorType(ActorType.ADMIN).build();
+
+        assertThatThrownBy(() -> dashboard.findWindowsDeviceProfiles(pc(OsType.WINDOWS), foreign))
+                .isInstanceOf(UnauthorizedException.class);
+        verifyNoMoreInteractions(statuses);
     }
 
     @Test
     void readsNoProfilesForAnotherOs() {
-        assertThat(dashboard.findWindowsDeviceProfiles(pc(OsType.MAC_OS))).isEmpty();
+        assertThat(dashboard.findWindowsDeviceProfiles(pc(OsType.MAC_OS), TECHNICIAN)).isEmpty();
 
         verifyNoMoreInteractions(statuses);
     }

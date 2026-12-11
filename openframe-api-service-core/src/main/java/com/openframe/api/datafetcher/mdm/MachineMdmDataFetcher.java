@@ -8,10 +8,14 @@ import com.openframe.api.service.device.DeviceMdmService;
 import com.openframe.api.service.mdm.WindowsMdmProfileDashboardService;
 import com.openframe.api.service.mdm.WindowsMdmProfileReader.DeviceProfile;
 import com.openframe.data.document.device.Machine;
+import com.openframe.security.authentication.AuthPrincipal;
 import graphql.execution.DataFetcherResult;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 
 import java.util.List;
+
+import static com.openframe.api.support.CurrentPrincipalSupport.requireHumanUserId;
 
 @DgsComponent
 @RequiredArgsConstructor
@@ -21,7 +25,9 @@ public class MachineMdmDataFetcher {
     private final WindowsMdmProfileDashboardService profileDashboard;
 
     @DgsData(parentType = "Machine", field = "mdm")
-    public DataFetcherResult<DeviceMdmResponse> mdm(DgsDataFetchingEnvironment dfe) {
+    public DataFetcherResult<DeviceMdmResponse> mdm(DgsDataFetchingEnvironment dfe,
+                                                   @AuthenticationPrincipal AuthPrincipal principal) {
+        requireHumanUserId(principal);
         Machine machine = dfe.getSource();
         if (!deviceMdmService.hasMdm(machine)) {
             return null;
@@ -34,8 +40,9 @@ public class MachineMdmDataFetcher {
     }
 
     @DgsData(parentType = "DeviceMdm", field = "profiles")
-    public List<DeviceProfile> profiles(DgsDataFetchingEnvironment dfe) {
+    public List<DeviceProfile> profiles(DgsDataFetchingEnvironment dfe,
+                                        @AuthenticationPrincipal AuthPrincipal principal) {
         Machine machine = dfe.getLocalContext();
-        return profileDashboard.findWindowsDeviceProfiles(machine);
+        return profileDashboard.findWindowsDeviceProfiles(machine, principal);
     }
 }
