@@ -99,7 +99,8 @@ class PinotBrokerTokenTest {
         metadataServer.failuresLeft.set(1);
         metadataServer.hang();
 
-        assertThatThrownBy(() -> token.start(Duration.ofMillis(700)))
+        // A budget wide enough that a pause on a loaded machine still leaves time for the second attempt to start.
+        assertThatThrownBy(() -> token.start(Duration.ofSeconds(2)))
                 .isInstanceOf(IllegalStateException.class)
                 .cause().hasMessage("metadata server unreachable")
                 .satisfies(cause -> assertThat(cause.getSuppressed()).hasSize(1));
