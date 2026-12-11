@@ -273,6 +273,9 @@ export default defineConfig([
       // The same contract for the Scripts card's run rows on a phone: the device floor and the status column's width
       // are classes on the row's role-less cell boxes, and the tag's ellipsis on the box around its label.
       'src/__tests__/product-demo-scripts-phone-row.test.tsx',
+      // The same contract for the Logs card's rows on a phone: Log ID's floor and the status column's width are classes
+      // on the row's role-less cell boxes, and the tag's ellipsis on the tag's own box around its label.
+      'src/__tests__/product-demo-logs-phone-row.test.tsx',
       // The Logs toolbar's search field shrinks beside the filter button in a narrow frame: the contract is `min-w-0`
       // on the field's role-less box (the `<label>` the Input's className lands on; the inner input has its own), which
       // jsdom does not lay out and no `screen` query reaches, so the test walks up from the input.
