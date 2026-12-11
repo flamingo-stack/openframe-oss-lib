@@ -1,5 +1,6 @@
 package com.openframe.sdk.fleetmdm;
 
+import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.DeserializationFeature;
@@ -70,8 +71,11 @@ public class FleetMdmClient {
     private static final String VULNERABILITY_DETAIL_URL = "/api/latest/fleet/vulnerabilities/";
     private static final String INCLUDE_MANAGED_QUERY = "?include_openframe_managed=1";
     private static final String CONFIG_URL = "/api/latest/fleet/config";
-    private static final String LOCK_MESSAGE_FIELD = "message";
+    private static final String DISK_ENCRYPTION_HOSTS_URL = "/api/v1/fleet/disk_encryption/hosts";
+    private static final String HOST_IDS_FIELD = "host_ids";
+    private static final String APPLIED_HOSTS_FIELD = "hosts";
     private static final int HTTP_NOT_FOUND = 404;
+    private static final String LOCK_MESSAGE_FIELD = "message";
 
     static final String TENANT_ID_HEADER = "X-Tenant-Id";
 
@@ -219,6 +223,40 @@ public class FleetMdmClient {
             checkResponse(response, action);
             return null;
         });
+    }
+
+    public long requireHostDiskEncryption(List<Long> hostIds) {
+        return setHostDiskEncryption(hostIds, "POST", "require disk encryption on Fleet hosts");
+    }
+
+    public long liftHostDiskEncryption(List<Long> hostIds) {
+        return setHostDiskEncryption(hostIds, "DELETE", "lift the disk encryption requirement on Fleet hosts");
+    }
+
+    private long setHostDiskEncryption(List<Long> hostIds, String method, String action) {
+        if (hostIds == null || hostIds.isEmpty()) {
+            throw new FleetMdmArgumentException("hostIds must not be empty");
+        }
+        Map<String, List<Long>> payload = Map.of(HOST_IDS_FIELD, hostIds);
+        String body = MAPPER.writeValueAsString(payload);
+        HttpResponse<String> response = call(action, () -> sendRequest(DISK_ENCRYPTION_HOSTS_URL, method, body));
+        checkResponse(response, action);
+        String answer = response.body();
+        return appliedHosts(answer);
+    }
+
+    private static long appliedHosts(String body) {
+        JsonNode applied;
+        try {
+            JsonNode root = MAPPER.readTree(body);
+            applied = root.path(APPLIED_HOSTS_FIELD);
+        } catch (JacksonException unreadable) {
+            throw new FleetMdmException("Fleet answered the disk encryption change with unreadable JSON");
+        }
+        if (!applied.canConvertToLong()) {
+            throw new FleetMdmException("Fleet did not say how many hosts it applied the change to");
+        }
+        return applied.asLong();
     }
 
     public void setWindowsMdmServerUrl(String windowsServerUrl) {

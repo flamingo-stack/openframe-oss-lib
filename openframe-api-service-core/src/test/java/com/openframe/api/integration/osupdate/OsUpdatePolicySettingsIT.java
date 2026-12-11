@@ -378,7 +378,7 @@ class OsUpdatePolicySettingsIT extends BaseMongoIntegrationTest {
     @Test
     void policyCreatedWithAllAssignableDevicesOfAnMdmState_refusedAsTheAssignableDevicesListRefusesThatFilter() {
         // setup
-        Map<String, Object> filter = Map.of("mdmStatuses", List.of("MANAGED"));
+        Map<String, Object> filter = Map.of("mdmStatuses", List.of("LOCKED"));
         Map<String, Object> allAssignableDevices = Map.of("filter", filter);
         Map<String, Object> input = input("Servers", FIRST_MACHINE_ID);
 

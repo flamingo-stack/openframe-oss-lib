@@ -6,7 +6,7 @@ import com.openframe.api.config.DgsAuthPrincipalArgumentResolver;
 import com.openframe.api.config.InstantScalarConfig;
 import com.openframe.api.datafetcher.mdm.DeviceLockDataFetcher;
 import com.openframe.api.exception.GraphQLExceptionHandler;
-import com.openframe.api.service.device.DeviceLockService;
+import com.openframe.api.service.mdm.DeviceLockService;
 import com.openframe.data.document.device.Machine;
 import com.openframe.graphql.relay.RelayAutoConfiguration;
 import graphql.ExecutionResult;

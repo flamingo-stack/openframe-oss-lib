@@ -112,4 +112,7 @@ public interface MachineRepository extends MongoRepository<Machine, String>, Cus
 
     List<MachineIdView> findByStatusInAndOsTypeInAndMachineIdIn(Collection<DeviceStatus> statuses,
                                                                 Collection<OsType> osTypes, Collection<String> machineIds);
+
+    List<MachineIdView> findByStatusInAndOsTypeAndOrganizationIdIn(Collection<DeviceStatus> statuses, OsType osType,
+                                                                  Collection<String> organizationIds);
 }

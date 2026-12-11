@@ -121,6 +121,21 @@ class MdmSchemaTest {
     }
 
     @Test
+    void mdmPlatforms_windowsStatusWithoutPushCertificateExpiry() {
+        // setup
+        GraphQLFieldDefinition query = schema.getQueryType().getFieldDefinition("mdmPlatforms");
+        GraphQLObjectType status = schema.getObjectType("MdmPlatformStatus");
+
+        // execution
+        String type = GraphQLTypeUtil.simplePrint(query.getType());
+        List<String> fields = status.getFieldDefinitions().stream().map(GraphQLFieldDefinition::getName).toList();
+
+        // verifications
+        assertThat(type).isEqualTo("[MdmPlatformStatus!]!");
+        assertThat(fields).containsExactlyInAnyOrder("platform", "connected", "enrolledDevices");
+    }
+
+    @Test
     void mdmPlatform_windowsOnly() {
         // setup
         GraphQLEnumType platform = schema.getTypeAs("MdmPlatform");

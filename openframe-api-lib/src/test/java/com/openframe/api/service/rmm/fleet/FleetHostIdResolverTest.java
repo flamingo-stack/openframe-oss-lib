@@ -10,10 +10,13 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -59,6 +62,28 @@ class FleetHostIdResolverTest {
         assertThatThrownBy(() -> fleetHostIdResolver.resolve("m-1"))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessage("The device is not connected to Fleet");
+    }
+
+    @Test
+    void resolveAll_keepsOnlyFleetHostIds() {
+        // setup
+        when(toolConnectionRepository.findByMachineIdIn(List.of("m-1", "m-2", "m-3"))).thenReturn(List.of(
+                connection("m-1", ToolType.FLEET_MDM, "7"),
+                connection("m-2", ToolType.MESHCENTRAL, "8"),
+                connection("m-3", ToolType.FLEET_MDM, "not-a-host-id")));
+
+        // execution
+        Map<String, Long> hostIds = fleetHostIdResolver.resolveAll(List.of("m-1", "m-2", "m-3"));
+
+        // verifications
+        assertThat(hostIds).containsExactly(Map.entry("m-1", 7L));
+    }
+
+    @Test
+    void resolveAll_noMachines_readsNothing() {
+        // execution / verifications
+        assertThat(fleetHostIdResolver.resolveAll(List.of())).isEmpty();
+        verifyNoInteractions(toolConnectionRepository);
     }
 
     private static ToolConnection connection(String machineId, ToolType toolType, String agentToolId) {

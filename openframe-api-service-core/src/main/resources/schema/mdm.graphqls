@@ -246,9 +246,9 @@ enum MdmScope {
 }
 
 type WindowsDiskEncryption {
-    """The organizations whose PCs in MDM must encrypt."""
+    """The organizations whose PCs in MDM must encrypt, archived ones included."""
     organizationIds: [String!]!
-    """Every organization of the workspace, whether it must encrypt or not, sorted by name."""
+    """Every active organization of the workspace, whether it must encrypt or not, sorted by name."""
     organizations: [DiskEncryptionOrganization!]!
     """PC counts of the organizations that must encrypt, by DiskEncryptionState. Null until OpenFrame reads the PCs'
     encryption states."""
@@ -272,7 +272,8 @@ type DiskEncryptionOrganization {
     encryptedDevices: Int
 }
 
-"""Rejected when an id is not an organization of the workspace."""
+"""Rejected when an id is not an active organization of the workspace, unless it already must encrypt. An archived
+organization that must encrypt keeps encrypting until it is active again and taken out; a deleted one is dropped."""
 input UpdateWindowsDiskEncryptionInput {
     organizationIds: [String!]!
 }
