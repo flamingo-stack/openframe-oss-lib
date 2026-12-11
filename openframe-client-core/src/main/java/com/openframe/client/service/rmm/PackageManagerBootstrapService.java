@@ -48,22 +48,23 @@ public class PackageManagerBootstrapService {
     @Value("${openframe.rmm.package-manager-bootstrap.cooldown-seconds}")
     private long cooldownSeconds;
 
-    public void dispatchInstall(String machineId, PackageManagerType packageManager) {
+    public BootstrapDispatch dispatchInstall(String machineId, PackageManagerType packageManager) {
         SystemScriptCode bootstrapScript = packageManager.bootstrapScript();
-        dispatchInstall(machineId, packageManager, bootstrapScript);
+        return dispatchInstall(machineId, packageManager, bootstrapScript);
     }
 
-    public void dispatchInstall(String machineId, PackageManagerType packageManager, SystemScriptCode bootstrapScript) {
+    public BootstrapDispatch dispatchInstall(String machineId, PackageManagerType packageManager,
+                                             SystemScriptCode bootstrapScript) {
         Optional<Machine> foundMachine = machineRepository.findByMachineId(machineId);
         if (foundMachine.isEmpty()) {
             log.warn("Package-manager report for unknown machine {}, ignoring", machineId);
-            return;
+            return BootstrapDispatch.notRunning();
         }
         Machine machine = foundMachine.get();
         DeviceStatus status = machine.getStatus();
         if (!DeviceStatus.CONNECTED.contains(status)) {
             log.debug("Ignoring package-manager report for machineId={} in status {}", machineId, status);
-            return;
+            return BootstrapDispatch.notRunning();
         }
 
         String tenantId = machine.getTenantId();
@@ -72,40 +73,44 @@ public class PackageManagerBootstrapService {
         if (foundScript.isEmpty()) {
             log.warn("Bootstrap script {} not seeded for tenant {}, ignoring report from machineId={}",
                     bootstrapScript, tenantId, machineId);
-            return;
+            return BootstrapDispatch.notRunning();
         }
         Script script = foundScript.get();
 
-        if (isSuppressed(tenantId, machineId, script.getId())) {
-            return;
-        }
-
-        dispatch(tenantId, machineId, packageManager, script);
-    }
-
-    private boolean isSuppressed(String tenantId, String machineId, String scriptId) {
         Optional<ScriptExecution> last = scriptExecutionRepository
                 .findFirstByTenantIdAndMachineIdAndScriptIdAndSourceOrderByDispatchedAtDesc(
-                        tenantId, machineId, scriptId, ExecutionSource.SYSTEM_BOOTSTRAP);
-        if (last.isEmpty()) {
-            return false;
+                        tenantId, machineId, script.getId(), ExecutionSource.SYSTEM_BOOTSTRAP);
+        if (last.isPresent()) {
+            ScriptExecution execution = last.get();
+            if (isInFlight(execution)) {
+                log.debug("Bootstrap already in flight for machineId={} scriptId={} executionId={} — skipping",
+                        machineId, script.getId(), execution.getExecutionId());
+                String inFlightExecutionId = execution.getExecutionId();
+                return BootstrapDispatch.running(inFlightExecutionId);
+            }
+            if (isWithinCooldown(execution)) {
+                log.debug("Bootstrap for machineId={} scriptId={} dispatched at {} is within the cooldown — skipping",
+                        machineId, script.getId(), execution.getDispatchedAt());
+                return BootstrapDispatch.notRunning();
+            }
         }
-        ScriptExecution execution = last.get();
-        if (execution.getStatus() == ExecutionStatus.QUEUED || execution.getStatus() == ExecutionStatus.RUNNING) {
-            log.debug("Bootstrap already in flight for machineId={} scriptId={} executionId={} — skipping",
-                    machineId, scriptId, execution.getExecutionId());
-            return true;
-        }
-        Instant dispatchedAt = execution.getDispatchedAt();
-        if (dispatchedAt != null && dispatchedAt.isAfter(Instant.now().minusSeconds(cooldownSeconds))) {
-            log.debug("Bootstrap for machineId={} scriptId={} dispatched at {} is within the cooldown — skipping",
-                    machineId, scriptId, dispatchedAt);
-            return true;
-        }
-        return false;
+
+        String executionId = dispatch(tenantId, machineId, packageManager, script);
+        return BootstrapDispatch.running(executionId);
     }
 
-    private void dispatch(String tenantId, String machineId, PackageManagerType packageManager, Script script) {
+    private static boolean isInFlight(ScriptExecution execution) {
+        ExecutionStatus status = execution.getStatus();
+        return status == ExecutionStatus.QUEUED || status == ExecutionStatus.RUNNING;
+    }
+
+    private boolean isWithinCooldown(ScriptExecution execution) {
+        Instant dispatchedAt = execution.getDispatchedAt();
+        Instant cooldownStart = Instant.now().minusSeconds(cooldownSeconds);
+        return dispatchedAt != null && dispatchedAt.isAfter(cooldownStart);
+    }
+
+    private String dispatch(String tenantId, String machineId, PackageManagerType packageManager, Script script) {
         String executionId = UUID.randomUUID().toString();
         Instant now = Instant.now();
 
@@ -140,6 +145,7 @@ public class PackageManagerBootstrapService {
 
         log.info("Dispatched {} bootstrap: machineId={} executionId={} scriptId={}",
                 packageManager, machineId, executionId, script.getId());
+        return executionId;
     }
 
     private String decrypt(String ciphertext) {

@@ -7,6 +7,7 @@ import com.openframe.client.service.delivery.LocalDeliverySink;
 import com.openframe.data.document.delivery.DeliveryType;
 import com.openframe.data.document.delivery.ProcessedCommand;
 import com.openframe.data.repository.delivery.ProcessedCommandRepository;
+import com.openframe.delivery.dispatch.DeliveryDispatchBatchMessage;
 import com.openframe.delivery.dispatch.DeliveryDispatchMessage;
 import com.openframe.delivery.metrics.DeliveryMetrics;
 import com.openframe.delivery.spec.DeliveryAudience;
@@ -19,10 +20,12 @@ import com.openframe.delivery.spec.DeliverySpecRegistry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
+import org.springframework.kafka.annotation.KafkaHandler;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
+import java.util.List;
 
 import static org.springframework.util.StringUtils.hasText;
 
@@ -31,6 +34,13 @@ import static org.springframework.util.StringUtils.hasText;
 @RequiredArgsConstructor
 // without a topic the hand-off is off and the service behaves as before: nothing to consume, no placeholder to resolve
 @ConditionalOnExpression("'${spring.oss-tenant.kafka.enabled:false}' == 'true' && '${openframe.delivery.dispatch-topic:}' != ''")
+// a bad message is logged and skipped; a Mongo failure propagates and the record is retried until the row is written
+@KafkaListener(
+        topics = "${openframe.delivery.dispatch-topic}",
+        // kafka-tenant is shared by every tenant of the environment: the group must carry the tenant id, or a pod
+        // restart in any tenant rebalances every client-service
+        groupId = "${openframe.delivery.dispatch-group}",
+        containerFactory = DeliveryDispatchListenerConfiguration.CONTAINER_FACTORY)
 public class DeliveryDispatchListener {
 
     static final String REJECTED_INCOMPLETE = "incomplete";
@@ -43,13 +53,7 @@ public class DeliveryDispatchListener {
     private final DeliveryMetrics metrics;
     private final ProcessedCommandRepository processedCommandRepository;
 
-    // a bad message is logged and skipped; a Mongo failure propagates and the record is retried until the row is written
-    @KafkaListener(
-            topics = "${openframe.delivery.dispatch-topic}",
-            // kafka-tenant is shared by every tenant of the environment: the group must carry the tenant id, or a pod
-            // restart in any tenant rebalances every client-service
-            groupId = "${openframe.delivery.dispatch-group}",
-            containerFactory = DeliveryDispatchListenerConfiguration.CONTAINER_FACTORY)
+    @KafkaHandler
     public void onDispatch(DeliveryDispatchMessage message) {
         metrics.recordDispatchReceived();
         if (!isComplete(message)) {
@@ -61,6 +65,19 @@ public class DeliveryDispatchListener {
         } catch (IllegalArgumentException | JacksonException malformed) {
             reject(REJECTED_MALFORMED, message, malformed);
         }
+    }
+
+    // WARNING: a record retried after a Mongo failure repeats the whole batch: the commands already recorded are
+    // skipped by their dispatchId, as a repeated single hand-off is.
+    @KafkaHandler
+    public void onDispatchBatch(DeliveryDispatchBatchMessage batchMessage) {
+        List<DeliveryDispatchMessage> messages = batchMessage.getMessages();
+        if (messages == null) {
+            metrics.recordDispatchRejected(REJECTED_INCOMPLETE);
+            log.error("Delivery hand-off batch rejected, {}: {}", REJECTED_INCOMPLETE, batchMessage);
+            return;
+        }
+        messages.forEach(this::onDispatch);
     }
 
     private void dispatchLocally(DeliveryDispatchMessage message) {

@@ -11,8 +11,10 @@
  * (`usePathname` in the server render of the client part), matched against the routes the build sampled; a path no
  * route matches gets the complete sheet. The rules reach the HTML only: the client part reads them from a resolver
  * this module puts in the process, never from a prop, so they are not written again into the page's data (the RSC
- * payload a client navigation reads). In `next dev`, and in a build not made by `next-styles build`, it renders
- * nothing and the app's stylesheet holds every rule as before.
+ * payload a client navigation reads). An app whose PostCSS config carries `<package>/next-styles/postcss` hands it its
+ * base too (fonts, tokens, preflight), written once ahead of the route's rules instead of three times by Next.
+ * In `next dev`, and in a build not made by `next-styles build`, it renders nothing and the app's stylesheet holds
+ * every rule as before.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -103,11 +105,14 @@ function createResolver() {
     if (!sheets.has(name)) sheets.set(name, readFileSync(join(dir, 'sheets', name), 'utf8'));
     return sheets.get(name);
   };
+  // The base (fonts, tokens, preflight) of an app that hands it to this component (`next-styles/postcss`): ahead of
+  // every page's rules, once. Empty for any other app, whose root stylesheet Next writes in.
+  const base = manifest.base ? sheet(manifest.base) : '';
   return (pathname, complete) => {
     const path = normalize(pathname);
     const match = wantsComplete(complete, path) ? undefined : patterns.find(pattern => pattern.regex.test(path));
-    if (!match) return { css: sheet(manifest.full), fullUrl: null };
-    return { css: sheet(manifest.routes[match.route].file), fullUrl: manifest.fullUrl };
+    if (!match) return { css: base + sheet(manifest.full), fullUrl: null };
+    return { css: base + sheet(manifest.routes[match.route].file), fullUrl: manifest.fullUrl };
   };
 }
 

@@ -11,6 +11,7 @@ import com.openframe.api.dto.shared.SortDirection;
 import com.openframe.api.dto.shared.SortInput;
 import com.openframe.api.exception.OsUpdateNotFoundException;
 import com.openframe.api.mapper.OsUpdateResponseMapper;
+import com.openframe.audit.Audited;
 import com.openframe.api.service.shared.CursorPageAssembler;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
@@ -27,6 +28,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -36,6 +38,8 @@ import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import static com.openframe.data.document.audit.AuditAction.OS_UPDATE_SKIP;
+import static com.openframe.data.document.audit.AuditAction.OS_UPDATE_UNSKIP;
 import static org.apache.commons.lang3.StringUtils.isBlank;
 import static org.springframework.util.CollectionUtils.isEmpty;
 
@@ -107,6 +111,28 @@ public class OsUpdateService {
         return osUpdateByIdentifier.values().stream()
                 .collect(Collectors.toMap(OsUpdate::getIdentifier,
                         osUpdate -> toResponse(osUpdate, defaultOsUpdateSort)));
+    }
+
+    @Audited(action = OS_UPDATE_SKIP, targetId = "#osUpdateId")
+    public OsUpdateResponse skipOsUpdate(String osUpdateId, String skippedBy) {
+        OsUpdate osUpdate = getOsUpdate(osUpdateId);
+        osUpdate.setSkippedAt(Instant.now());
+        osUpdate.setSkippedBy(skippedBy);
+        return saveAndRespond(osUpdate);
+    }
+
+    @Audited(action = OS_UPDATE_UNSKIP, targetId = "#osUpdateId")
+    public OsUpdateResponse unskipOsUpdate(String osUpdateId) {
+        OsUpdate osUpdate = getOsUpdate(osUpdateId);
+        osUpdate.setSkippedAt(null);
+        osUpdate.setSkippedBy(null);
+        return saveAndRespond(osUpdate);
+    }
+
+    private OsUpdateResponse saveAndRespond(OsUpdate osUpdate) {
+        OsUpdate savedOsUpdate = osUpdateRepository.save(osUpdate);
+        OsUpdateSort defaultOsUpdateSort = osUpdateRepository.getDefaultSort();
+        return toResponse(savedOsUpdate, defaultOsUpdateSort);
     }
 
     public OsUpdate getOsUpdate(String osUpdateId) {

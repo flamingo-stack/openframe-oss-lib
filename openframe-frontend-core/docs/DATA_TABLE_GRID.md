@@ -35,6 +35,12 @@ A data column with `enableHiding: false` stays in the table: its row in the gear
 layout that hides it is not applied to it. It can still be moved. Only the column's own flag counts (`gridCanHide`):
 the table-level TanStack option does not change the grid.
 
+A data column with `meta.defaultHidden` starts hidden: the gear menu lists it unticked, and once the viewer shows it the
+choice is kept with the layout (`shown` in the stored layout). `enableHiding: false` wins over it. With
+`settings.resetToDefault` the gear menu ends with "Reset to default" (a table without it has no such row): it removes
+the kept layout, so order, widths and visibility (hidden-by-default columns included) are the design's again; a column
+the reset hides loses its filter, as one hidden from its row does.
+
 ## Switching
 
 Through the web app's `LiveTable`:

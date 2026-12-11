@@ -192,6 +192,16 @@ fn the_os_update_report_is_on_until_the_backend_switches_it_off() {
 }
 
 #[test]
+fn script_failure_reasons_stay_off_until_the_backend_switches_them_on() {
+    let switched_on = resolve(&[("script-failure-reason", flag(true, "1.0.0"))], "1.7.13");
+    let on_for_newer = resolve(&[("script-failure-reason", flag(true, "2.0.0"))], "1.7.13");
+
+    assert!(!resolve(&[], "1.7.13").is_enabled(Feature::ScriptFailureReason));
+    assert!(switched_on.is_enabled(Feature::ScriptFailureReason));
+    assert!(!on_for_newer.is_enabled(Feature::ScriptFailureReason));
+}
+
+#[test]
 fn unknown_flags_do_not_touch_known_features() {
     let with_unknown = resolve(
         &[

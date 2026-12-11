@@ -2,6 +2,7 @@ import containerQueries from '@tailwindcss/container-queries';
 import type { Config } from 'tailwindcss';
 import tailwindcssAnimate from 'tailwindcss-animate';
 import plugin from 'tailwindcss/plugin';
+import { SKELETON_SURFACE_MARKER, SKELETON_SURFACE_UTILITIES } from './src/components/ui/skeleton-surface';
 import { LAYOUT_STEPS } from './src/styles/layout-steps';
 
 const odsTypographyPlugin = plugin(({ addUtilities }) => {
@@ -123,6 +124,22 @@ const odsContentAreaPlugin = plugin(({ addVariant }) => {
       `@media (min-width: ${viewport}px) { ${byViewport} }`,
     ]);
   }
+});
+
+/**
+ * The skeleton surface as one class (`SKELETON_SURFACE_CLASS`, `components/ui/skeleton-surface.ts`): the pulse and the
+ * skeleton token, still under reduced motion, and still inside another surface (it pulses with its parent). A
+ * component, so a utility in the same class list (`bg-transparent`, `animate-none`) still wins over it.
+ */
+const odsSkeletonPlugin = plugin(({ addComponents }) => {
+  const surface = `.${SKELETON_SURFACE_MARKER}`;
+  addComponents({
+    [surface]: {
+      [`@apply ${SKELETON_SURFACE_UTILITIES}`]: {},
+      '@media (prefers-reduced-motion: reduce)': { animation: 'none' },
+    },
+    [`${surface} ${surface}`]: { animation: 'none' },
+  });
 });
 
 /**
@@ -500,7 +517,7 @@ const config: Config = {
       },
     },
   },
-  plugins: [tailwindcssAnimate, odsTypographyPlugin, odsContentAreaPlugin, containerQueries],
+  plugins: [tailwindcssAnimate, odsTypographyPlugin, odsContentAreaPlugin, odsSkeletonPlugin, containerQueries],
 };
 
 export default config;

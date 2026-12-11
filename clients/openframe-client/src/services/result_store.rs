@@ -13,7 +13,7 @@ use crate::config::update_config::{
     GATEWAY_WS_FRAME_LIMIT_BYTES, NATS_PAYLOAD_FALLBACK_BYTES, NATS_PAYLOAD_HEADROOM_BYTES,
     OUTBOX_MAX_ENTRIES,
 };
-use crate::models::{FailureReason, RmmResult};
+use crate::models::{FailureReason, Feature, FeatureFlags, RmmResult};
 
 mod ledger;
 
@@ -247,7 +247,7 @@ impl ResultStore {
         Ok(())
     }
 
-    pub async fn recover(&self) -> Result<usize> {
+    pub async fn recover(&self, flags: &FeatureFlags) -> Result<usize> {
         if !self.enabled() {
             return Ok(0);
         }
@@ -281,7 +281,9 @@ impl ResultStore {
                 execution_time_ms: 0,
                 timed_out: false,
                 error: Some(error.to_string()),
-                failure_reason: Some(FailureReason::Interrupted),
+                failure_reason: flags
+                    .is_enabled(Feature::ScriptFailureReason)
+                    .then_some(FailureReason::Interrupted),
                 script_id: record.script_id.clone(),
                 schedule_id: record.schedule_id.clone(),
             };
@@ -329,6 +331,26 @@ impl ResultStore {
                 let mut payload = txn.open_table(OUTBOX_PAYLOAD)?;
                 meta.remove(key.as_str())?;
                 payload.remove(key.as_str())?;
+            }
+            txn.commit()?;
+            Ok(())
+        })
+        .await
+    }
+
+    /// Removes a delivered entry unless a newer payload was written under its key meanwhile.
+    pub async fn remove_delivered(&self, key: String, delivered: Vec<u8>) -> Result<()> {
+        self.with_db(move |db| {
+            let txn = db.begin_write()?;
+            {
+                let mut payload = txn.open_table(OUTBOX_PAYLOAD)?;
+                let unchanged = payload
+                    .get(key.as_str())?
+                    .is_some_and(|stored| stored.value() == delivered.as_slice());
+                if unchanged {
+                    payload.remove(key.as_str())?;
+                    txn.open_table(OUTBOX_META)?.remove(key.as_str())?;
+                }
             }
             txn.commit()?;
             Ok(())

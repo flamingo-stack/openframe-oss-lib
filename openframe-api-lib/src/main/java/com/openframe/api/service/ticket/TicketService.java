@@ -29,6 +29,7 @@ import com.openframe.data.document.assignment.AssignmentTargetType;
 import com.openframe.data.document.audit.AuditChange;
 import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.document.audit.AuditOutcome;
+import com.openframe.data.document.audit.AuditVia;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.organization.Organization;
 import com.openframe.data.document.organization.OrganizationStatus;
@@ -211,7 +212,7 @@ public class TicketService {
             details = {"statusId=#result == null ? #input.statusId : #result.statusId", "assigneeId=#input.assigneeId",
                     "deviceId=#result == null ? #input.deviceId : null",
                     "organizationId=#result == null ? #input.organizationId : null",
-                    "via=#principal.actorType.name() == 'AGENT' ? 'form' : null",
+                    "via=#principal.actorType.name() == 'AGENT' ? T(com.openframe.data.document.audit.AuditVia).FORM.value : null",
                     "tagIds=#input.tagIds", "organizationIds=#input.assignedOrganizationIds",
                     "deviceIds=#input.assignedDeviceIds", "ticketIds=#input.assignedTicketIds",
                     "articleIds=#input.assignedKnowledgeArticleIds", "insightIds={#input.insightId}",
@@ -262,7 +263,7 @@ public class TicketService {
      * (set later by the conversational layer) and status is ACTIVE because the AI handles it.
      */
     @Transactional
-    @Audited(action = TICKET_CREATE, targetId = "#result.id", details = {"via='dialog'", "statusId=#result.statusId"})
+    @Audited(action = TICKET_CREATE, targetId = "#result.id", details = {"via=T(com.openframe.data.document.audit.AuditVia).DIALOG.value", "statusId=#result.statusId"})
     public Ticket createTicketFromDialog(AuthPrincipal principal) {
         log.info("Creating ticket from dialog for {}", principal.getDisplayName());
 
@@ -308,7 +309,7 @@ public class TicketService {
      */
     @Transactional
     @Audited(action = TICKET_CREATE, targetId = "#result.id", targetName = "#title",
-            details = {"via='escalation'", "statusId=#result.statusId"})
+            details = {"via=T(com.openframe.data.document.audit.AuditVia).ESCALATION.value", "statusId=#result.statusId"})
     public Ticket createEscalationTicket(AuthPrincipal principal, String title, String description) {
         log.info("Creating escalation ticket from dialog for {}", principal.getDisplayName());
 
@@ -426,7 +427,7 @@ public class TicketService {
         }
 
         String adminId = principal.getId();
-        auditedMethodRunner.run(TICKET_ASSIGN, ticketId, Map.of("assigneeId", adminId, "via", "direct-mode"), () -> {
+        auditedMethodRunner.run(TICKET_ASSIGN, ticketId, Map.of("assigneeId", adminId, "via", AuditVia.DIRECT_MODE.getValue()), () -> {
             populateAssignee(ticket, adminId);
             ticketRepository.save(ticket);
         });
@@ -486,7 +487,6 @@ public class TicketService {
         log.info("Archiving resolved tickets by: {}, filter: {}", principal.getDisplayName(), filter);
 
         List<String> archivedIds = ticketLifecycleService.archiveResolvedTickets(principal, filter);
-        listeners.forEach(listener -> listener.onTicketsArchived(archivedIds, principal));
         log.info("Archived {} resolved tickets", archivedIds.size());
         return archivedIds.size();
     }

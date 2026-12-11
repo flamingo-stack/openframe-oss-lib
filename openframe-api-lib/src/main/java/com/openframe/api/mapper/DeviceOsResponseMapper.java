@@ -31,6 +31,7 @@ public class DeviceOsResponseMapper {
                 .patchState(deviceOsState.getPatchState())
                 .rebootPending(deviceOsState.getRebootPending())
                 .rebootPendingSince(deviceOsState.getRebootPendingSince())
+                .restartPrompt(deviceOsState.getRestartPrompt())
                 .manageability(deviceOsState.getManageability())
                 .osUpdateAuthorization(deviceOsState.getOsUpdateAuthorization())
                 .lastOsInstall(deviceOsState.getLastOsInstall())

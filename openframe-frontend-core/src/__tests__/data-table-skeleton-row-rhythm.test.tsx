@@ -78,7 +78,7 @@ type SlotKind = 'row' | 'skeleton' | 'pad';
 function slots(container: HTMLElement): { kind: SlotKind; classes: string[] }[] {
   // A placeholder bar (`UnifiedSkeleton`, the pulsing surface) is never a slot itself. A skeleton slot is the
   // row card hidden from assistive technology (its region announces the loading); a pad row is transparent.
-  return [...container.querySelectorAll<HTMLElement>('.rounded-md:not(.animate-pulse)')].map(element => {
+  return [...container.querySelectorAll<HTMLElement>('.rounded-md:not(.ods-skeleton)')].map(element => {
     const classes = element.className.split(/\s+/);
     const kind: SlotKind = classes.includes('border-transparent')
       ? 'pad'

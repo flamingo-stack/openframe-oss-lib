@@ -1,6 +1,7 @@
 package com.openframe.authz.service.validation;
 
 import com.openframe.authz.service.sso.SSOConfigService;
+import com.openframe.core.util.InvitationAcceptToken;
 import com.openframe.data.document.auth.AuthInvitation;
 import com.openframe.data.document.user.InvitationStatus;
 import com.openframe.data.repository.auth.AuthInvitationRepository;
@@ -16,6 +17,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class ValidatorsTest {
@@ -32,6 +36,36 @@ class ValidatorsTest {
         when(invitationRepository.findById("inv-1")).thenReturn(Optional.of(invitation(InvitationStatus.PENDING, null)));
 
         assertThat(invitationValidator.loadAndEnsureAcceptable("inv-1").getId()).isEqualTo("inv-1");
+    }
+
+    @Test
+    void shouldFindInvitationByTheTokenFromItsEmail() {
+        AuthInvitation invitation = invitation(InvitationStatus.PENDING, null);
+        invitation.setAcceptTokenHash(InvitationAcceptToken.hash("token-from-email"));
+        when(invitationRepository.findByAcceptTokenHash(invitation.getAcceptTokenHash()))
+                .thenReturn(Optional.of(invitation));
+
+        assertThat(invitationValidator.loadAndEnsureAcceptable("token-from-email").getId()).isEqualTo("inv-1");
+        verify(invitationRepository, never()).findById("token-from-email");
+    }
+
+    @Test
+    void shouldNotOpenInvitationWithTokenByItsId() {
+        AuthInvitation invitation = invitation(InvitationStatus.PENDING, null);
+        invitation.setAcceptTokenHash(InvitationAcceptToken.hash("token-from-email"));
+        when(invitationRepository.findById("inv-1")).thenReturn(Optional.of(invitation));
+
+        assertThatThrownBy(() -> invitationValidator.loadAndEnsureAcceptable("inv-1"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("Invitation not found");
+    }
+
+    @Test
+    void shouldRejectMissingReferenceWithoutLookup() {
+        assertThatThrownBy(() -> invitationValidator.load(null))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("Invitation not found");
+        assertThatThrownBy(() -> invitationValidator.load(" "))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("Invitation not found");
+        verifyNoInteractions(invitationRepository);
     }
 
     @Test

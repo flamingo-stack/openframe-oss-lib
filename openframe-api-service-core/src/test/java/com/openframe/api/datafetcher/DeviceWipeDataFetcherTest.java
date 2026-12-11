@@ -1,6 +1,7 @@
 package com.openframe.api.datafetcher;
 
-import com.openframe.api.dto.device.WipeWindowsDeviceInput;
+import com.openframe.api.datafetcher.mdm.DeviceWipeDataFetcher;
+import com.openframe.api.dto.device.mdm.WipeWindowsDeviceInput;
 import com.openframe.api.service.device.DeviceWipeService;
 import com.openframe.core.exception.UnauthorizedException;
 import com.openframe.data.document.device.Machine;

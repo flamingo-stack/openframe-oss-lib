@@ -15,11 +15,17 @@ const noop = () => {};
  */
 const FOLDED = { ON_HOLD: true, RESOLVED: true };
 
-/** The product's ticket board; the narrow rendering shows the lanes that carry the story. */
+/**
+ * The lane a carousel card (compact) shows: the card is as narrow as a phone, where a second lane would be cut by its
+ * edge, so it keeps the one that carries the story, what the agents are on, at the card's width.
+ */
+const COMPACT_LANE = 'ACTIVE';
+
+/** The product's ticket board; the narrow rendering shows the lane that carries the story. */
 export default function TicketsBoardScreen({ compact = false }: ProductScreenViewProps) {
   const cast = useProductDemoCast();
   const board = useMemo(() => buildTicketsBoardFixture(cast), [cast]);
-  const columns = compact ? board.filter(column => column.id !== 'ON_HOLD') : board;
+  const columns = compact ? board.filter(column => column.id === COMPACT_LANE) : board;
   return (
     <div className="h-full bg-ods-bg p-[var(--spacing-system-m)]">
       <Board columns={columns} onChange={noop} initialCollapsed={compact ? undefined : FOLDED} />

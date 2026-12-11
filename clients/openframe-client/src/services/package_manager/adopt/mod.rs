@@ -15,7 +15,6 @@ use tokio::time::{sleep, Duration, Instant};
 use tracing::{error, info, warn};
 
 use super::brew::BrewLock;
-use super::status_outbox::StatusOutbox;
 use crate::models::{
     delivery_result_subject, package_adopt_status_subject, AdoptFailReason, AdoptOutcome,
     AdoptState, DeliveryRef, DeliveryResultMessage, PackageAdoptMessage, PackageAdoptStatusMessage,
@@ -27,6 +26,7 @@ use crate::services::nats_message_publisher::NatsMessagePublisher;
 #[cfg(target_os = "macos")]
 use crate::services::package_manager::{is_supported, ManagerId};
 use crate::services::result_store::ResultStore;
+use crate::services::status_outbox::StatusOutbox;
 use crate::utils::in_progress::{InProgress, InProgressGuard};
 
 const OUTBOX_KIND: &str = "package-adopt-status";

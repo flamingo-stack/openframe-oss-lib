@@ -13,6 +13,7 @@ import org.springframework.web.util.WebUtils;
 
 import java.net.URLDecoder;
 
+import static com.openframe.core.constants.DownloadParams.CODE;
 import static com.openframe.core.constants.DownloadParams.COOKIE;
 import static com.openframe.core.constants.DownloadParams.DOWNLOAD_ID;
 import static com.openframe.core.constants.DownloadParams.FBC;
@@ -62,6 +63,7 @@ public final class DownloadCookieReader {
                             .wbraid(params.getFirst(WBRAID))
                             .rdtCid(params.getFirst(RDT_CID))
                             .liFatId(params.getFirst(LI_FAT_ID))
+                            .code(params.getFirst(CODE))
                             .referrer(params.getFirst(REFERRER))
                             .landingUrl(params.getFirst(LANDING_URL))
                             .landedAt(landedAt(params.getFirst(LANDED_AT)))

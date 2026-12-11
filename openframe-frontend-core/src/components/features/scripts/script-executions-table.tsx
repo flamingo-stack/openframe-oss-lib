@@ -27,8 +27,10 @@ export interface ScriptExecutionTableRow {
   executionId: string;
   /** When it was dispatched, already formatted. */
   timestamp: string;
-  /** `'QUEUED'`, `'RUNNING'`, `'SUCCESS'` or `'FAILED'`. */
+  /** `'QUEUED'`, `'RUNNING'`, `'SUCCESS'`, `'SCRIPT_ERROR'` or `'FAILED'`. */
   status: string;
+  /** Why OpenFrame could not run it (`'AGENT_TIMED_OUT'`, …): only with `'FAILED'`. */
+  failureReason?: string | null;
   machineName: string;
   /** The device's customer. */
   organization?: string | null;
@@ -107,7 +109,9 @@ export function ScriptExecutionsTable({
       [EXECUTION_COLUMNS.executionId.id]: row => (
         <ExecutionTimestampCell timestamp={row.timestamp} executionId={row.executionId} />
       ),
-      [EXECUTION_COLUMNS.status.id]: row => <ExecutionStatusCell status={row.status} />,
+      [EXECUTION_COLUMNS.status.id]: row => (
+        <ExecutionStatusCell status={row.status} failureReason={row.failureReason} />
+      ),
       [EXECUTION_COLUMNS.machineId.id]: row => (
         <ExecutionDeviceCell name={row.machineName} organization={row.organization} />
       ),
@@ -136,7 +140,9 @@ export function ScriptExecutionsTable({
       [EXECUTION_COLUMNS.executionId.id]: row => (
         <ExecutionTimestampGridCell timestamp={row.timestamp} executionId={row.executionId} />
       ),
-      [EXECUTION_COLUMNS.status.id]: row => <ExecutionStatusGridCell status={row.status} />,
+      [EXECUTION_COLUMNS.status.id]: row => (
+        <ExecutionStatusGridCell status={row.status} failureReason={row.failureReason} />
+      ),
       [EXECUTION_COLUMNS.machineId.id]: row => (
         <ExecutionDeviceGridCell name={row.machineName} organization={row.organization} />
       ),

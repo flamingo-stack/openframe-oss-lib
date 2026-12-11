@@ -22,7 +22,7 @@ import {
   laneOf,
   moveAim,
 } from './aim';
-import { BoardColumn } from './board-column';
+import { BoardColumn, SOLE_LANE_CLASS } from './board-column';
 import { BoardLiftContext, type DropAim, DropAimContext, isSameAim } from './drop-aim';
 import { cardById, DROP_LINE_ATTRIBUTE } from './lane-geometry';
 import { applyPendingMove, hasMoveSettled, LandingCardContext, type PendingMove } from './pending-move';
@@ -155,6 +155,7 @@ function BoardShell({ columns, laneEndInset, className }: BoardProps) {
                 joinLeft={joinLeft}
                 joinRight={joinRight}
                 endInset={laneEndInset}
+                className={columns.length === 1 ? SOLE_LANE_CLASS : undefined}
               />
             </Fragment>
           );
@@ -653,6 +654,7 @@ function DragBoard({
                       joinLeft={joinLeft}
                       joinRight={joinRight}
                       endInset={laneEndInset}
+                      className={view.length === 1 && !collapsed[column.id] ? SOLE_LANE_CLASS : undefined}
                     />
                   </Fragment>
                 );

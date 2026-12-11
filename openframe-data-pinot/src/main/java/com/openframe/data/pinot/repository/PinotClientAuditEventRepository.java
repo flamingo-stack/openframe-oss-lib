@@ -47,14 +47,16 @@ public class PinotClientAuditEventRepository extends AbstractPinotRepository imp
     private static final String PARENT_EVENT_ID = "parentEventId";
     private static final String ROOT_EVENT_ID = "rootEventId";
     private static final String ORGANIZATION_ID = "organizationId";
+    private static final String ORGANIZATION_NAME = "organizationName";
     private static final String DEVICE_ID = "deviceId";
+    private static final String DEVICE_NAME = "deviceName";
     private static final String TARGET_TYPE = "targetType";
     private static final String TARGET_ID = "targetId";
     private static final String TARGET_NAME = "targetName";
     private static final String[] LIST_COLUMNS = {ID, OCCURRED_AT, ACTION, OUTCOME, "reason", ACTOR_TYPE, ACTOR_ID,
             ACTOR_NAME, ACTOR_EMAIL, "onBehalfOfId", ON_BEHALF_OF_NAME, "approverId", APPROVER_NAME, "originTool",
-            "sourceIp", CORRELATION_ID, PARENT_EVENT_ID, ROOT_EVENT_ID, ORGANIZATION_ID, DEVICE_ID, TARGET_TYPE,
-            TARGET_ID, TARGET_NAME};
+            "sourceIp", CORRELATION_ID, PARENT_EVENT_ID, ROOT_EVENT_ID, ORGANIZATION_ID, ORGANIZATION_NAME, DEVICE_ID,
+            DEVICE_NAME, TARGET_TYPE, TARGET_ID, TARGET_NAME};
     private static final String[] DETAIL_COLUMNS = {"schemaVersion", "actorRoles", "userAgent", "sessionId",
             "tenantId", "details", "changes"};
     private static final List<String> SEARCHED_NAME_COLUMNS =
@@ -235,7 +237,9 @@ public class PinotClientAuditEventRepository extends AbstractPinotRepository imp
                     .rootEventId(text.apply(ROOT_EVENT_ID))
                     .tenantId(text.apply("tenantId"))
                     .organizationId(text.apply(ORGANIZATION_ID))
+                    .organizationName(text.apply(ORGANIZATION_NAME))
                     .deviceId(text.apply(DEVICE_ID))
+                    .deviceName(text.apply(DEVICE_NAME))
                     .targetType(text.apply(TARGET_TYPE))
                     .targetId(text.apply(TARGET_ID))
                     .targetName(text.apply(TARGET_NAME))

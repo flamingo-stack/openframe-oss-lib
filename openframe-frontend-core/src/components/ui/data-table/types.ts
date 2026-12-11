@@ -4,6 +4,9 @@ import type { DateFilterResult } from '../date-picker';
 
 export type TailwindBreakpoint = 'md' | 'lg' | 'xl' | '2xl';
 
+/** A header's sort as both layouts compute it: the column is not sorted, or sorted up or down. */
+export type DataTableSortDirection = false | 'asc' | 'desc';
+
 export interface DataTableFilterOption {
   id: string;
   label: string;
@@ -125,6 +128,27 @@ declare module '@tanstack/react-table' {
       placement?: 'bottom-start' | 'bottom-end' | 'bottom';
       /** Options are in flight — draw the funnel, inert, instead of hiding it. */
       pending?: boolean;
+      /**
+       * The options are read when the dropdown opens, not with the table: the funnel is drawn and opens even while
+       * `options` and every section are empty (`pending` is then not needed). The host reads them from `onOpenChange`
+       * and sets `loading` meanwhile; with none to offer, the open dropdown says "No options". A filter sheet built
+       * from the columns (`FilterModal`) takes the same three fields on its groups and asks every such group at once.
+       */
+      loadOnOpen?: boolean;
+      /** With `loadOnOpen`: the options are in flight. The open dropdown draws loading rows in their place. */
+      loading?: boolean;
+      /**
+       * The column's filter dropdown opened (`true`) or closed (`false`), in the grid header and the card header
+       * alike: once per change, whatever closed it, and before the opened dropdown is painted, so a `loading` set from
+       * it is the dropdown's first frame.
+       */
+      onOpenChange?: (open: boolean) => void;
+      /**
+       * A search field above the column's own options, with this placeholder. An option shows while every word of the
+       * query begins a word of its label, case ignored ("edi" and "tic ed" find "Ticket edited", "dited" does not); a
+       * ticked option always shows. The query is dropped when the dropdown closes.
+       */
+      search?: { placeholder: string };
     };
     /**
      * The column sorts and filters by date. GRID layout only: the header draws its label and a calendar, and opens
@@ -174,6 +198,13 @@ declare module '@tanstack/react-table' {
      * column (always last, pinned right). Set by `selectionColumn()` / `actionColumn()`, not by hand.
      */
     gridKind?: 'select' | 'action';
+    /**
+     * GRID layout: the column starts hidden. Until the viewer changes the table's layout it is not drawn, and the
+     * settings menu lists it unticked, to be shown from there; the viewer's choice is then kept with the layout. The
+     * menu's "Reset to default" (`settings.resetToDefault`) hides it again. A column with `enableHiding: false` ignores
+     * it. Cards ignore it.
+     */
+    defaultHidden?: boolean;
     /**
      * The column's name where columns are listed by name (the grid table's settings menu), in sentence case:
      * "Device", "Last login". Without it the list shows the header text, or the column id when the header is a node.
