@@ -6,6 +6,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -17,6 +18,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class MeshControlUpstreamAuthTest {
 
     private static final String CONTROL_PATH = "/ws/tools/meshcentral-server/control.ashx";
+    private static final String RELAY_PATH = "/ws/tools/meshcentral-server/meshrelay.ashx";
+    private static final String VIEWER_HEADER = "x-openframe-viewer";
     private static final String USERNAME = "operator@example.com";
     private static final String PASSWORD = "p@ss,wörd=1";
 
@@ -33,9 +36,12 @@ class MeshControlUpstreamAuthTest {
     @ValueSource(strings = {
             "/ws/tools/meshcentral-server/control.ashx",
             "/ws/tools/meshcentral-server/Control.ASHX",
-            "/ws/tools/meshcentral-server/control.ashx/"
+            "/ws/tools/meshcentral-server/control.ashx/",
+            "/ws/tools/meshcentral-server/meshrelay.ashx",
+            "/ws/tools/meshcentral-server/MeshRelay.ashx",
+            "/ws/tools/meshcentral-server/meshrelay.ashx/"
     })
-    void appliesTo_controlEndpointSpelling_true(String path) {
+    void appliesTo_signedEndpointSpelling_true(String path) {
         // setup
         MeshControlUpstreamAuth auth = new MeshControlUpstreamAuth(properties);
 
@@ -49,8 +55,13 @@ class MeshControlUpstreamAuthTest {
     @ParameterizedTest
     @NullSource
     @ValueSource(strings = {
-            "/ws/tools/meshcentral-server/meshrelay.ashx",
             "/ws/tools/meshcentral-server/agent.ashx",
+            "/ws/tools/meshcentral-server/localrelay.ashx",
+            "/ws/tools/meshcentral-server/webrelay.ashx",
+            "/ws/tools/meshcentral-server/meshrelay.ashx/extra",
+            "/ws/tools/meshcentral-server/tenant-1/meshrelay.ashx",
+            "/ws/tools/agent/meshcentral-server/meshrelay.ashx",
+            "/ws/tools/agent/meshcentral-server/tenant-1/meshrelay.ashx",
             "/ws/tools/meshcentral-server/control.ashx/extra",
             "/ws/tools/meshcentral-server/mycontrol.ashx",
             "/ws/tools/meshcentral-server/tenant-1/control.ashx",
@@ -88,6 +99,97 @@ class MeshControlUpstreamAuthTest {
 
         // verifications
         assertThat(applies).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {CONTROL_PATH, RELAY_PATH})
+    void signsIn_signedEndpointWithoutViewerHeader_true(String path) {
+        // setup
+        MeshControlUpstreamAuth auth = new MeshControlUpstreamAuth(properties);
+        MockServerHttpRequest request = MockServerHttpRequest.get(path + "?browser=1&p=2&nodeid=n&id=r").build();
+
+        // execution
+        boolean signsIn = auth.signsIn(request);
+
+        // verifications
+        assertThat(signsIn).isTrue();
+    }
+
+    @Test
+    void signsIn_relayWatchLeg_false() {
+        // setup
+        MeshControlUpstreamAuth auth = new MeshControlUpstreamAuth(properties);
+        MockServerHttpRequest request = MockServerHttpRequest.get(RELAY_PATH + "?browser=1&p=2&id=r.w.n")
+                .header(VIEWER_HEADER, "1")
+                .build();
+
+        // execution
+        boolean signsIn = auth.signsIn(request);
+
+        // verifications
+        assertThat(signsIn).isFalse();
+    }
+
+    @Test
+    void signsIn_controlEndpointWithViewerHeader_true() {
+        // setup
+        MeshControlUpstreamAuth auth = new MeshControlUpstreamAuth(properties);
+        MockServerHttpRequest request = MockServerHttpRequest.get(CONTROL_PATH)
+                .header(VIEWER_HEADER, "1")
+                .build();
+
+        // execution
+        boolean signsIn = auth.signsIn(request);
+
+        // verifications
+        assertThat(signsIn).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "", "true", "11"})
+    void signsIn_viewerHeaderNotMarkingAWatchLeg_true(String viewer) {
+        // setup
+        MeshControlUpstreamAuth auth = new MeshControlUpstreamAuth(properties);
+        MockServerHttpRequest request = MockServerHttpRequest.get(RELAY_PATH)
+                .header(VIEWER_HEADER, viewer)
+                .build();
+
+        // execution
+        boolean signsIn = auth.signsIn(request);
+
+        // verifications
+        assertThat(signsIn).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "/ws/tools/agent/meshcentral-server/meshrelay.ashx",
+            "/ws/tools/meshcentral-server/agent.ashx"
+    })
+    void signsIn_otherEndpoint_false(String path) {
+        // setup
+        MeshControlUpstreamAuth auth = new MeshControlUpstreamAuth(properties);
+        MockServerHttpRequest request = MockServerHttpRequest.get(path).build();
+
+        // execution
+        boolean signsIn = auth.signsIn(request);
+
+        // verifications
+        assertThat(signsIn).isFalse();
+    }
+
+    @Test
+    void signsIn_credentialsNotConfigured_false() {
+        // setup
+        properties.setCredentials(new MeshCentralRoutingProperties.Credentials());
+        MeshControlUpstreamAuth auth = new MeshControlUpstreamAuth(properties);
+        MockServerHttpRequest request = MockServerHttpRequest.get(RELAY_PATH).build();
+
+        // execution
+        boolean signsIn = auth.signsIn(request);
+
+        // verifications
+        assertThat(signsIn).isFalse();
     }
 
     @Test

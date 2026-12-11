@@ -58,14 +58,13 @@ public class ToolApiWebSocketProxyUrlFilter extends ToolWebSocketProxyUrlFilter 
     @Override
     protected ServerWebExchange mutateExchange(ServerWebExchange exchange, IntegratedTool tool) {
         Map<String, String> apiKeyHeaders = apiKeyHeadersResolver.resolve(tool);
-        String path = exchange.getRequest().getURI().getPath();
-        boolean meshControlAuth = meshControlUpstreamAuth.appliesTo(path);
+        boolean meshAuth = meshControlUpstreamAuth.signsIn(exchange.getRequest());
 
         return exchange.mutate()
                 .request(r -> r.headers(h -> {
                     h.remove(HttpHeaders.ORIGIN);
                     apiKeyHeaders.forEach(h::set);
-                    if (meshControlAuth) {
+                    if (meshAuth) {
                         h.set(MeshControlUpstreamAuth.MESH_AUTH_HEADER, meshControlUpstreamAuth.headerValue());
                     }
                 }))
