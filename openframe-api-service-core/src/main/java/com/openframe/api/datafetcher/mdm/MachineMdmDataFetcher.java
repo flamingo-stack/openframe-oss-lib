@@ -4,7 +4,7 @@ import com.netflix.graphql.dgs.DgsComponent;
 import com.netflix.graphql.dgs.DgsData;
 import com.netflix.graphql.dgs.DgsDataFetchingEnvironment;
 import com.openframe.api.dto.device.mdm.DeviceMdmResponse;
-import com.openframe.api.service.device.DeviceMdmService;
+import com.openframe.api.service.mdm.DeviceMdmService;
 import com.openframe.api.service.mdm.WindowsMdmProfileDashboardService;
 import com.openframe.api.service.mdm.WindowsMdmProfileReader.DeviceProfile;
 import com.openframe.data.document.device.Machine;

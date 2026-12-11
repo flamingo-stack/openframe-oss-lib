@@ -3,7 +3,7 @@ package com.openframe.api.datafetcher;
 import com.netflix.graphql.dgs.DgsDataFetchingEnvironment;
 import com.openframe.api.datafetcher.mdm.MachineMdmDataFetcher;
 import com.openframe.api.dto.device.mdm.DeviceMdmResponse;
-import com.openframe.api.service.device.DeviceMdmService;
+import com.openframe.api.service.mdm.DeviceMdmService;
 import com.openframe.api.service.mdm.WindowsMdmProfileDashboardService;
 import com.openframe.api.service.mdm.WindowsMdmProfileReader.DeviceProfile;
 import com.openframe.core.exception.UnauthorizedException;

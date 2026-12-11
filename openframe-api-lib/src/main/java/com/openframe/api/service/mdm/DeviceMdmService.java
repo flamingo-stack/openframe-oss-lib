@@ -1,4 +1,4 @@
-package com.openframe.api.service.device;
+package com.openframe.api.service.mdm;
 
 import com.openframe.api.dto.device.mdm.DeviceMdmResponse;
 import com.openframe.api.dto.device.mdm.DeviceMdmResponse.LockResponse;

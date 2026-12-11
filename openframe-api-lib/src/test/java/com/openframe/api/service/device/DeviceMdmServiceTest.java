@@ -10,6 +10,7 @@ import com.openframe.api.dto.device.mdm.MdmEnrollmentState;
 import com.openframe.api.dto.device.mdm.MdmPlatform;
 import com.openframe.api.dto.device.mdm.MdmStatus;
 import com.openframe.api.mapper.DeviceMdmResponseMapper;
+import com.openframe.api.service.mdm.DeviceMdmService;
 import com.openframe.data.document.device.DeviceLock;
 import com.openframe.data.document.device.DeviceLockState;
 import com.openframe.data.document.device.DeviceMdmEnrollment;
