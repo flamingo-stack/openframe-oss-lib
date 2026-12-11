@@ -7,6 +7,7 @@ import { useIsomorphicLayoutEffect } from '../../hooks/ui/use-isomorphic-layout-
 import { useMediaQuery } from '../../hooks/ui/use-media-query';
 import { cn } from '../../utils/cn';
 import { UnifiedSkeleton } from '../loading/unified-skeleton';
+import { ActionsMenuDropdown } from '../ui/actions-menu';
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -15,9 +16,10 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from '../ui/breadcrumb';
+import { Button } from '../ui/button';
 import { FloatingTooltip } from '../ui/floating-tooltip';
 import { useLoadingScope } from '../ui/loading-scope';
-import { type BreadcrumbFit, type CrumbFit, fitBreadcrumbs, type TextMeasurer } from './fit-breadcrumbs';
+import { type BreadcrumbFit, CRUMB_FOLDED, type CrumbFit, fitBreadcrumbs, type TextMeasurer } from './fit-breadcrumbs';
 
 /** A level above the current page: a link back to it. */
 export interface PageBreadcrumbParent {
@@ -95,6 +97,7 @@ function sameCrumb(a: CrumbFit | undefined, b: CrumbFit | undefined): boolean {
   if (!a || !b) return a === b;
   if (a.kind === 'clip') return b.kind === 'clip' && a.width === b.width;
   if (a.kind === 'text') return b.kind === 'text' && a.text === b.text;
+  if (a.kind === 'folded') return b.kind === 'folded';
   return b.kind === 'full';
 }
 
@@ -142,7 +145,7 @@ const unmeasured = (): TrailFit | null => null;
 
 /** The text a crumb draws for its fit, and whether that is less than its label. */
 function drawn(label: string, fit: CrumbFit | undefined) {
-  if (!fit || fit.kind === 'full') return { text: label, cut: false, maxWidth: undefined };
+  if (!fit || fit.kind === 'full' || fit.kind === 'folded') return { text: label, cut: false, maxWidth: undefined };
   if (fit.kind === 'text') return { text: fit.text, cut: true, maxWidth: undefined };
   return { text: label, cut: true, maxWidth: fit.width };
 }
@@ -150,12 +153,21 @@ function drawn(label: string, fit: CrumbFit | undefined) {
 const isPlainClick = (event: MouseEvent) =>
   event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
 
+/** A level's link click: the host's for a plain click, the browser's for a modifier one (a new tab). Drawn or folded alike. */
+function hostClick(onClick: PageBreadcrumbParent['onClick']) {
+  if (!onClick) return undefined;
+  return (event: MouseEvent<HTMLAnchorElement>) => {
+    if (!event.defaultPrevented && isPlainClick(event)) onClick(event);
+  };
+}
+
 /**
  * The page header's breadcrumbs (CU-17tkuw6dnq7, Figma open-design-system `nav/dashboard-header`): the levels above
  * the page as grey links, `/` between them, the page itself in the primary colour. When the trail does not fit its
  * row the crumbs shrink by the ladder in `fitBreadcrumbs` (the parents first, then the page, down to "Kn.."); the
  * first crumb never moves. A parent drawn shorter than its name shows the name in a tooltip (a pointer that can
- * hover) and keeps it as its accessible name.
+ * hover) and keeps it as its accessible name. A trail too deep even for the last step (CU-17tkuw6e71m) folds its
+ * middle parents into one "…" crumb: a button that opens a menu of links to them, by pointer, touch or keyboard.
  *
  * Until the row is measured (the server's HTML, the first render) every crumb is whole and the page's name
  * truncates, so hydration matches.
@@ -239,7 +251,14 @@ export function PageBreadcrumbs({ parents, current, currentLoading, className, m
         className="flex-nowrap gap-[var(--spacing-system-xsf)] whitespace-nowrap break-normal text-ods-text-panel-secondary text-shell-body content-md:gap-[var(--spacing-system-xsf)]"
       >
         {parents.map((parent, i) => {
-          const { text, cut, maxWidth } = drawn(parent.label, fit?.parents[i]);
+          const parentFit = fit?.parents[i];
+          if (parentFit?.kind === 'folded') {
+            // One "…" for a run of folded parents, where the run starts.
+            if (fit?.parents[i - 1]?.kind === 'folded') return null;
+            const run = parents.slice(i, i + foldedRunLength(fit?.parents ?? [], i));
+            return <FoldedCrumb key={`folded:${i}`} parents={run} />;
+          }
+          const { text, cut, maxWidth } = drawn(parent.label, parentFit);
           return (
             <ParentCrumb
               key={`${i}:${parent.href}`}
@@ -266,6 +285,47 @@ export function PageBreadcrumbs({ parents, current, currentLoading, className, m
         </BreadcrumbItem>
       </BreadcrumbList>
     </Breadcrumb>
+  );
+}
+
+/** How many parents from `start` on are folded, one after another. */
+function foldedRunLength(fits: readonly (CrumbFit | undefined)[], start: number): number {
+  let end = start;
+  while (fits[end]?.kind === 'folded') end++;
+  return end - start;
+}
+
+/** Step 6's "…": the folded parents behind one button, a menu of links to them (pointer, touch and keyboard alike). */
+function FoldedCrumb({ parents }: { parents: readonly PageBreadcrumbParent[] }) {
+  const items = parents.map((parent, i) => ({
+    id: `${i}:${parent.href}`,
+    label: parent.label,
+    href: parent.href,
+    onLinkClick: hostClick(parent.onClick),
+  }));
+  return (
+    <>
+      <BreadcrumbItem className="shrink-0">
+        <ActionsMenuDropdown
+          align="start"
+          variant="overlay"
+          groups={[{ items }]}
+          customTrigger={
+            // The trail's own type and grey, the primary on hover, as its links (`link`, tone neutral; `wrap`: no box).
+            <Button
+              type="button"
+              variant="link"
+              size="wrap"
+              data-tone="neutral"
+              aria-label={`Hidden levels: ${parents.map(parent => parent.label).join(', ')}`}
+            >
+              {CRUMB_FOLDED}
+            </Button>
+          }
+        />
+      </BreadcrumbItem>
+      <BreadcrumbSeparator className="shrink-0">{PAGE_BREADCRUMB_SEPARATOR}</BreadcrumbSeparator>
+    </>
   );
 }
 
@@ -296,9 +356,7 @@ function ParentCrumb({
                 className="block truncate"
                 style={maxWidth === undefined ? undefined : { maxWidth }}
                 aria-label={cut ? label : undefined}
-                onClick={event => {
-                  if (onClick && !event.defaultPrevented && isPlainClick(event)) onClick(event);
-                }}
+                onClick={hostClick(onClick)}
               >
                 {text}
               </Link>
