@@ -20,6 +20,7 @@ import org.springframework.data.mongodb.core.index.MongoPersistentEntityIndexRes
 
 import java.util.List;
 
+import static com.openframe.data.integration.support.NotificationFixtures.TENANT_ID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(classes = IntegrationTestApplication.class)
@@ -49,6 +50,7 @@ class CustomNotificationReadStateRepositoryIT extends BaseMongoIntegrationTest {
 
     private static NotificationReadState row(String recipientId, String notificationId) {
         return NotificationReadState.builder()
+                .tenantId(TENANT_ID)
                 .recipientId(recipientId)
                 .recipientType(U)
                 .notificationId(notificationId)

@@ -3,7 +3,6 @@ package com.openframe.notification.readstate;
 import com.openframe.data.document.notification.Notification;
 import com.openframe.data.document.notification.NotificationCategory;
 import com.openframe.data.document.notification.NotificationEntityType;
-import com.openframe.data.document.notification.NotificationSeverity;
 import com.openframe.data.document.notification.NotificationReadState;
 import com.openframe.data.document.notification.ReadStatus;
 import com.openframe.data.document.notification.RecipientType;
@@ -20,13 +19,13 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.validation.annotation.Validated;
 
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+/** Creates and updates each recipient's inbox state. */
 @Slf4j
 @Service
 @Validated
@@ -39,6 +38,7 @@ public class NotificationReadStateService {
     private final NotificationReadStateRepository repository;
     private final TenantIdProvider tenantIdProvider;
     private final List<NotificationReadEventListener> readEventListeners;
+    private final NotificationReadStateMapper mapper;
 
     public void createForAudience(@NotBlank String notificationId,
                                   @NotNull NotificationCategory category,
@@ -54,42 +54,31 @@ public class NotificationReadStateService {
                                   NotificationEntityRef entity,
                                   @NotNull RecipientType recipientType,
                                   @NotEmpty Collection<String> recipientIds) {
-        insertUnreadRows(notificationId, category, title, null, null, entity, recipientType, recipientIds);
+        repository.bulkInsertUnordered(recipientIds.stream()
+                .map(recipientId -> mapper.toUnreadRow(notificationId, category, title, entity, recipientType, recipientId))
+                .toList());
     }
 
     public void createForAudience(@NotNull Notification notification,
                                   NotificationEntityRef entity,
                                   @NotNull RecipientType recipientType,
                                   @NotEmpty Collection<String> recipientIds) {
-        String notificationId = notification.getId();
-        NotificationCategory category = notification.getCategory();
-        String title = notification.getTitle();
-        String type = notification.getType();
-        NotificationSeverity severity = notification.getSeverity();
-        insertUnreadRows(notificationId, category, title, type, severity, entity, recipientType, recipientIds);
+        repository.bulkInsertUnordered(unreadRows(notification, entity, recipientType, recipientIds));
     }
 
-    private void insertUnreadRows(String notificationId, NotificationCategory category, String title,
-                                  String type, NotificationSeverity severity, NotificationEntityRef entity,
-                                  RecipientType recipientType, Collection<String> recipientIds) {
-        NotificationEntityType entityType = entity == null ? null : entity.getType();
-        String entityId = entity == null ? null : entity.getId();
-        List<NotificationReadState> rows = new ArrayList<>(recipientIds.size());
-        for (String recipientId : recipientIds) {
-            rows.add(NotificationReadState.builder()
-                    .recipientId(recipientId)
-                    .recipientType(recipientType)
-                    .notificationId(notificationId)
-                    .status(ReadStatus.UNREAD)
-                    .category(category)
-                    .entityType(entityType)
-                    .entityId(entityId)
-                    .title(title)
-                    .type(type)
-                    .severity(severity)
-                    .build());
-        }
-        repository.bulkInsertUnordered(rows);
+    /** Stores new unread rows without suppressing write errors in the caller's transaction. */
+    public void createForAudienceInTransaction(@NotNull Notification notification,
+                                               NotificationEntityRef entity,
+                                               @NotNull RecipientType recipientType,
+                                               @NotEmpty Collection<String> recipientIds) {
+        repository.insert(unreadRows(notification, entity, recipientType, recipientIds));
+    }
+
+    private List<NotificationReadState> unreadRows(Notification notification, NotificationEntityRef entity,
+                                                    RecipientType recipientType, Collection<String> recipientIds) {
+        return recipientIds.stream()
+                .map(recipientId -> mapper.toUnreadRow(notification, entity, recipientType, recipientId))
+                .toList();
     }
 
     public boolean hasUnread(@NotBlank String recipientId, @NotNull RecipientType recipientType) {

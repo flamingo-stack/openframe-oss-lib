@@ -1,10 +1,12 @@
 package com.openframe.data.model.enums;
 
+import lombok.AllArgsConstructor;
 import lombok.Getter;
 
 import java.util.List;
 
 @Getter
+@AllArgsConstructor
 public enum MessageType {
 
     MESHCENTRAL_EVENT(IntegratedToolType.MESHCENTRAL, DataEnrichmentServiceType.INTEGRATED_TOOLS_EVENTS,
@@ -36,7 +38,9 @@ public enum MessageType {
             List.of(Destination.LOKI_EVENT_LOG, Destination.KAFKA_PINOT), EventHandlerType.COMMON_TYPE),
 
     FLEET_MDM_HOST_SOFTWARE_EVENT(IntegratedToolType.FLEET, DataEnrichmentServiceType.INTEGRATED_TOOLS_EVENTS,
-            List.of(Destination.MONGO_DEVICE_SOFTWARE), EventHandlerType.COMMON_TYPE);
+            List.of(Destination.MONGO_DEVICE_SOFTWARE), EventHandlerType.COMMON_TYPE),
+    FLEET_MDM_WINDOWS_PROFILE_STATUS_EVENT(IntegratedToolType.FLEET, DataEnrichmentServiceType.PRE_ENRICHED,
+            List.of(), EventHandlerType.COMMON_TYPE);
 
     private final IntegratedToolType integratedToolType;
 
@@ -45,11 +49,4 @@ public enum MessageType {
     private final List<Destination> destinationList;
 
     private final EventHandlerType eventHandlerType;
-
-    MessageType(IntegratedToolType integratedToolType, DataEnrichmentServiceType dataEnrichmentServiceType, List<Destination> destinationList, EventHandlerType eventHandlerType) {
-        this.integratedToolType = integratedToolType;
-        this.dataEnrichmentServiceType = dataEnrichmentServiceType;
-        this.destinationList = destinationList;
-        this.eventHandlerType = eventHandlerType;
-    }
 }
