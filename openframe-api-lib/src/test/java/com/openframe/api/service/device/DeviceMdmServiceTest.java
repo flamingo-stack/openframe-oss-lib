@@ -1,6 +1,8 @@
 package com.openframe.api.service.device;
 
 import com.openframe.api.dto.device.mdm.DeviceMdmResponse;
+import com.openframe.api.dto.device.mdm.DeviceMdmResponse.LockResponse;
+import com.openframe.api.dto.device.mdm.DeviceMdmResponse.WipeResponse;
 import com.openframe.api.dto.device.mdm.MdmActionUnavailableReason;
 import com.openframe.api.dto.device.mdm.MdmDeviceAction;
 import com.openframe.api.dto.device.mdm.MdmDeviceActionAvailability;
@@ -23,21 +25,42 @@ import org.junit.jupiter.params.provider.CsvSource;
 import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class DeviceMdmServiceTest {
 
     private static final Instant ENROLLED_AT = Instant.parse("2026-12-01T08:00:00Z");
+    private static final Instant REQUESTED_AT = Instant.parse("2026-12-02T09:00:00Z");
+    private static final Instant ANSWERED_AT = Instant.parse("2026-12-02T09:05:00Z");
 
     private final DeviceMdmService service = new DeviceMdmService();
 
     @Test
-    void mdmOf_deviceThatIsNotWindows_isNull() {
+    void hasMdm_windowsPc_isTrue() {
+        // execution / verifications
+        assertThat(service.hasMdm(windows(null))).isTrue();
+    }
+
+    @Test
+    void hasMdm_deviceThatIsNotWindows_isFalse() {
+        // setup
+        Machine mac = windows(null);
+        mac.setOsType(OsType.MAC_OS);
+
+        // execution / verifications
+        assertThat(service.hasMdm(mac)).isFalse();
+    }
+
+    @Test
+    void mdmOf_deviceThatIsNotWindows_isRefused() {
         // setup
         Machine mac = windows(enrollment(DeviceMdmEnrollmentState.MANAGED));
         mac.setOsType(OsType.MAC_OS);
 
         // execution / verifications
-        assertThat(service.mdmOf(mac)).isNull();
+        assertThatThrownBy(() -> service.mdmOf(mac))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("m-1");
     }
 
     @Test
@@ -55,6 +78,8 @@ class DeviceMdmServiceTest {
         assertThat(mdm.getPlatform()).isEqualTo(MdmPlatform.WINDOWS);
         assertThat(mdm.getEnrolledAt()).isEqualTo(ENROLLED_AT);
         assertThat(mdm.getProfiles()).isEmpty();
+        assertThat(mdm.getLock()).isNull();
+        assertThat(mdm.getWipe()).isNull();
         assertThat(mdm.getActions()).containsExactly(
                 new MdmDeviceActionAvailability(MdmDeviceAction.LOCK, true, null),
                 new MdmDeviceActionAvailability(MdmDeviceAction.WIPE, true, null));
@@ -109,7 +134,13 @@ class DeviceMdmServiceTest {
     void mdmOf_lockPending_winsOverEnrolledAndBlocksActions() {
         // setup
         Machine machine = windows(enrollment(DeviceMdmEnrollmentState.MANAGED));
-        DeviceLock lock = DeviceLock.builder().state(DeviceLockState.LOCK_PENDING).build();
+        DeviceLock lock = DeviceLock.builder()
+                .requestId("lock-1")
+                .state(DeviceLockState.LOCK_PENDING)
+                .message("Locked by IT")
+                .requestedBy("tech@example.com")
+                .requestedAt(REQUESTED_AT)
+                .build();
         machine.setLock(lock);
 
         // execution
@@ -118,7 +149,12 @@ class DeviceMdmServiceTest {
         // verifications
         assertThat(mdm.getStatus()).isEqualTo(MdmStatus.LOCK_PENDING);
         assertThat(mdm.getState()).isEqualTo(MdmEnrollmentState.MANAGED);
-        assertThat(mdm.getLock()).isSameAs(lock);
+        assertThat(mdm.getLock()).isEqualTo(LockResponse.builder()
+                .state(DeviceLockState.LOCK_PENDING)
+                .message("Locked by IT")
+                .requestedBy("tech@example.com")
+                .requestedAt(REQUESTED_AT)
+                .build());
         assertThat(mdm.getActions()).extracting(MdmDeviceActionAvailability::getUnavailableReason)
                 .containsOnly(MdmActionUnavailableReason.ACTION_PENDING);
     }
@@ -127,13 +163,14 @@ class DeviceMdmServiceTest {
     void mdmOf_locked_isLockedAndBlocksActionsAsLocked() {
         // setup
         Machine machine = windows(enrollment(DeviceMdmEnrollmentState.MANAGED));
-        machine.setLock(DeviceLock.builder().state(DeviceLockState.LOCKED).build());
+        machine.setLock(DeviceLock.builder().state(DeviceLockState.LOCKED).lockedAt(ANSWERED_AT).build());
 
         // execution
         DeviceMdmResponse mdm = service.mdmOf(machine);
 
         // verifications
         assertThat(mdm.getStatus()).isEqualTo(MdmStatus.LOCKED);
+        assertThat(mdm.getLock().getLockedAt()).isEqualTo(ANSWERED_AT);
         assertThat(mdm.getActions()).extracting(MdmDeviceActionAvailability::getUnavailableReason)
                 .containsOnly(MdmActionUnavailableReason.LOCKED);
     }
@@ -143,7 +180,12 @@ class DeviceMdmServiceTest {
         // setup
         Machine machine = windows(enrollment(DeviceMdmEnrollmentState.MANAGED));
         machine.setLock(DeviceLock.builder().state(DeviceLockState.LOCKED).build());
-        DeviceWipe wipe = DeviceWipe.builder().state(DeviceWipeState.WIPE_PENDING).build();
+        DeviceWipe wipe = DeviceWipe.builder()
+                .requestId("wipe-1")
+                .state(DeviceWipeState.WIPE_PENDING)
+                .requestedBy("tech@example.com")
+                .requestedAt(REQUESTED_AT)
+                .build();
         machine.setWipe(wipe);
 
         // execution
@@ -151,7 +193,11 @@ class DeviceMdmServiceTest {
 
         // verifications
         assertThat(mdm.getStatus()).isEqualTo(MdmStatus.WIPE_PENDING);
-        assertThat(mdm.getWipe()).isSameAs(wipe);
+        assertThat(mdm.getWipe()).isEqualTo(WipeResponse.builder()
+                .state(DeviceWipeState.WIPE_PENDING)
+                .requestedBy("tech@example.com")
+                .requestedAt(REQUESTED_AT)
+                .build());
         assertThat(mdm.getActions()).extracting(MdmDeviceActionAvailability::getUnavailableReason)
                 .containsOnly(MdmActionUnavailableReason.ACTION_PENDING);
     }
@@ -160,7 +206,7 @@ class DeviceMdmServiceTest {
     void mdmOf_wiped_isWipedWhateverFleetLastSaid() {
         // setup
         Machine machine = windows(enrollment(DeviceMdmEnrollmentState.MANAGED));
-        machine.setWipe(DeviceWipe.builder().state(DeviceWipeState.WIPED).build());
+        machine.setWipe(DeviceWipe.builder().state(DeviceWipeState.WIPED).wipedAt(ANSWERED_AT).build());
 
         // execution
         DeviceMdmResponse mdm = service.mdmOf(machine);
@@ -168,6 +214,7 @@ class DeviceMdmServiceTest {
         // verifications
         assertThat(mdm.getState()).isEqualTo(MdmEnrollmentState.WIPED);
         assertThat(mdm.getStatus()).isEqualTo(MdmStatus.WIPED);
+        assertThat(mdm.getWipe().getWipedAt()).isEqualTo(ANSWERED_AT);
         assertThat(mdm.getActions()).extracting(MdmDeviceActionAvailability::getUnavailableReason)
                 .containsOnly(MdmActionUnavailableReason.WIPED);
     }
@@ -193,13 +240,14 @@ class DeviceMdmServiceTest {
     void mdmOf_failedWipe_fallsBackToTheEnrollment() {
         // setup
         Machine machine = windows(enrollment(DeviceMdmEnrollmentState.MANAGED));
-        machine.setWipe(DeviceWipe.builder().state(DeviceWipeState.FAILED).build());
+        machine.setWipe(DeviceWipe.builder().state(DeviceWipeState.FAILED).error("Refused by the PC").build());
 
         // execution
         DeviceMdmResponse mdm = service.mdmOf(machine);
 
         // verifications
         assertThat(mdm.getStatus()).isEqualTo(MdmStatus.ENROLLED);
+        assertThat(mdm.getWipe().getError()).isEqualTo("Refused by the PC");
         assertThat(mdm.getActions()).extracting(MdmDeviceActionAvailability::isAvailable).containsOnly(true);
     }
 

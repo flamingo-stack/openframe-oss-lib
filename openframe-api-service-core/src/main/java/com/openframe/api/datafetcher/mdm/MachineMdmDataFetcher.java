@@ -17,6 +17,9 @@ public class MachineMdmDataFetcher {
     @DgsData(parentType = "Machine", field = "mdm")
     public DeviceMdmResponse mdm(DgsDataFetchingEnvironment dfe) {
         Machine machine = dfe.getSource();
+        if (!deviceMdmService.hasMdm(machine)) {
+            return null;
+        }
         return deviceMdmService.mdmOf(machine);
     }
 }

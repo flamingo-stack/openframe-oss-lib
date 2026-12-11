@@ -1,6 +1,8 @@
 package com.openframe.api.service.device;
 
 import com.openframe.api.dto.device.mdm.DeviceMdmResponse;
+import com.openframe.api.dto.device.mdm.DeviceMdmResponse.LockResponse;
+import com.openframe.api.dto.device.mdm.DeviceMdmResponse.WipeResponse;
 import com.openframe.api.dto.device.mdm.MdmActionUnavailableReason;
 import com.openframe.api.dto.device.mdm.MdmDeviceAction;
 import com.openframe.api.dto.device.mdm.MdmDeviceActionAvailability;
@@ -24,9 +26,13 @@ public class DeviceMdmService {
     // TODO(CU-17tkuw6a8d9): UNLOCK and VIEW_RECOVERY_KEY, and NOT_ENCRYPTED for LOCK, once the recovery key is served
     private static final List<MdmDeviceAction> MENU = List.of(MdmDeviceAction.LOCK, MdmDeviceAction.WIPE);
 
+    public boolean hasMdm(Machine machine) {
+        return machine.getOsType() == OsType.WINDOWS;
+    }
+
     public DeviceMdmResponse mdmOf(Machine machine) {
-        if (machine.getOsType() != OsType.WINDOWS) {
-            return null;
+        if (!hasMdm(machine)) {
+            throw new IllegalArgumentException("MDM is served only for Windows devices: " + machine.getMachineId());
         }
         DeviceMdmEnrollment enrollment = machine.getMdmEnrollment() == null
                 ? new DeviceMdmEnrollment()
@@ -37,6 +43,8 @@ public class DeviceMdmService {
         MdmStatus status = statusOf(state, lock, wipe);
         MdmActionUnavailableReason blocked = blockingReason(state, lock, wipe);
         List<MdmDeviceActionAvailability> actions = actions(blocked);
+        LockResponse lockResponse = lockResponseOf(lock);
+        WipeResponse wipeResponse = wipeResponseOf(wipe);
         return DeviceMdmResponse.builder()
                 .status(status)
                 .state(state)
@@ -44,8 +52,8 @@ public class DeviceMdmService {
                 .notSupportedReason(enrollment.getNotSupportedReason())
                 .otherMdmName(enrollment.getOtherMdmName())
                 .actions(actions)
-                .lock(lock)
-                .wipe(wipe)
+                .lock(lockResponse)
+                .wipe(wipeResponse)
                 .enrolledAt(enrollment.getEnrolledAt())
                 .unenrolledAt(enrollment.getUnenrolledAt())
                 .build();
@@ -110,6 +118,32 @@ public class DeviceMdmService {
         return MENU.stream()
                 .map(action -> new MdmDeviceActionAvailability(action, available, blocked))
                 .toList();
+    }
+
+    private static LockResponse lockResponseOf(DeviceLock lock) {
+        if (lock == null) {
+            return null;
+        }
+        return LockResponse.builder()
+                .state(lock.getState())
+                .message(lock.getMessage())
+                .requestedBy(lock.getRequestedBy())
+                .requestedAt(lock.getRequestedAt())
+                .lockedAt(lock.getLockedAt())
+                .build();
+    }
+
+    private static WipeResponse wipeResponseOf(DeviceWipe wipe) {
+        if (wipe == null) {
+            return null;
+        }
+        return WipeResponse.builder()
+                .state(wipe.getState())
+                .error(wipe.getError())
+                .requestedBy(wipe.getRequestedBy())
+                .requestedAt(wipe.getRequestedAt())
+                .wipedAt(wipe.getWipedAt())
+                .build();
     }
 
     private static boolean isWiped(DeviceWipe wipe) {
