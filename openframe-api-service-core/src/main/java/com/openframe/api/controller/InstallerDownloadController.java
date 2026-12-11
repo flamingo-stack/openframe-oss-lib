@@ -41,9 +41,9 @@ public class InstallerDownloadController {
         InstallerPlatform installerPlatform = InstallerPlatform.parse(platform)
                 .orElseThrow(() -> new BadRequestException("platform must be windows or macos"));
         String userId = principal.getId();
-        log.info("Installer download for organization {} on {} by user {}", organizationId, platform, userId);
 
         InstallerDownload download = installerDownloadService.download(organizationId, installerPlatform, userId);
+        log.info("Installer for {} downloaded for organization {} by user {}", platform, organizationId, userId);
         String fileName = download.fileName();
         String contentDisposition = ContentDisposition.attachment().filename(fileName).build().toString();
         return ResponseEntity.ok()

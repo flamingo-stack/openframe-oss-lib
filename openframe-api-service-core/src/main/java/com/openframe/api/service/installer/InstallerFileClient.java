@@ -29,12 +29,16 @@ public class InstallerFileClient {
     }
 
     InstallerFileClient(int maxFileBytes) {
+        this(maxFileBytes, READ_TIMEOUT);
+    }
+
+    InstallerFileClient(int maxFileBytes, Duration readTimeout) {
         HttpClient httpClient = HttpClient.newBuilder()
                 .connectTimeout(CONNECT_TIMEOUT)
                 .followRedirects(HttpClient.Redirect.NORMAL)
                 .build();
         JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
-        requestFactory.setReadTimeout(READ_TIMEOUT);
+        requestFactory.setReadTimeout(readTimeout);
         this.restClient = RestClient.builder().requestFactory(requestFactory).build();
         this.maxFileBytes = maxFileBytes;
     }
