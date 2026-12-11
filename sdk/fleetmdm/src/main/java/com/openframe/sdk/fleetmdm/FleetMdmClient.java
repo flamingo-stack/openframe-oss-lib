@@ -1,5 +1,6 @@
 package com.openframe.sdk.fleetmdm;
 
+import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.DeserializationFeature;
@@ -13,6 +14,7 @@ import com.openframe.sdk.fleetmdm.exception.FleetMdmNotFoundException;
 import com.openframe.sdk.fleetmdm.model.AffectedSoftware;
 import com.openframe.sdk.fleetmdm.model.FleetSoftware;
 import com.openframe.sdk.fleetmdm.model.Host;
+import com.openframe.sdk.fleetmdm.model.HostEncryptionKey;
 import com.openframe.sdk.fleetmdm.model.HostSearchRequest;
 import com.openframe.sdk.fleetmdm.model.HostSearchResponse;
 import com.openframe.sdk.fleetmdm.model.HostSoftwareResponse;
@@ -45,6 +47,8 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -71,7 +75,12 @@ public class FleetMdmClient {
     private static final String INCLUDE_MANAGED_QUERY = "?include_openframe_managed=1";
     private static final String CONFIG_URL = "/api/latest/fleet/config";
     private static final String LOCK_MESSAGE_FIELD = "message";
+    private static final String ENCRYPTION_KEY_FIELD = "encryption_key";
+    private static final String KEY_FIELD = "key";
+    private static final String KEY_UPDATED_AT_FIELD = "updated_at";
     private static final int HTTP_NOT_FOUND = 404;
+    private static final int HTTP_SUCCESS_FROM = 200;
+    private static final int HTTP_SUCCESS_UNTIL = 300;
 
     static final String TENANT_ID_HEADER = "X-Tenant-Id";
 
@@ -219,6 +228,55 @@ public class FleetMdmClient {
             checkResponse(response, action);
             return null;
         });
+    }
+
+    public HostEncryptionKey getHostEncryptionKey(long hostId) {
+        String action = "read the disk encryption key of Fleet host " + hostId;
+        return call(action, () -> {
+            HttpResponse<String> response = sendRequest(HOSTS_URL + "/" + hostId + "/encryption_key", "GET", null);
+            checkKeyResponse(response, action, hostId);
+            String body = response.body();
+            return parseEncryptionKey(body, hostId);
+        });
+    }
+
+    private static void checkKeyResponse(HttpResponse<String> response, String action, long hostId) {
+        int status = response.statusCode();
+        if (status == HTTP_NOT_FOUND) {
+            throw new FleetMdmNotFoundException("No disk encryption key for Fleet host " + hostId, "");
+        }
+        boolean succeeded = status >= HTTP_SUCCESS_FROM && status < HTTP_SUCCESS_UNTIL;
+        if (!succeeded) {
+            String answer = response.body();
+            String reason = reasonOf(answer);
+            throw new FleetMdmApiException(action + " failed with HTTP " + status, status, "", reason);
+        }
+    }
+
+    private static HostEncryptionKey parseEncryptionKey(String body, long hostId) {
+        JsonNode encryptionKey;
+        try {
+            JsonNode root = MAPPER.readTree(body);
+            encryptionKey = root.path(ENCRYPTION_KEY_FIELD);
+        } catch (JacksonException unreadable) {
+            throw new FleetMdmException("Fleet answered the disk encryption key of host " + hostId + " with unreadable JSON");
+        }
+        String key = encryptionKey.path(KEY_FIELD).asString("");
+        String updatedAt = encryptionKey.path(KEY_UPDATED_AT_FIELD).asString("");
+        if (hasNoReadableKey(key, updatedAt)) {
+            throw new FleetMdmException("Fleet answered without the disk encryption key of host " + hostId);
+        }
+        Instant storedAt;
+        try {
+            storedAt = Instant.parse(updatedAt);
+        } catch (DateTimeParseException unparsable) {
+            throw new FleetMdmException("Fleet answered the disk encryption key of host " + hostId + " with an unreadable time");
+        }
+        return new HostEncryptionKey(key, storedAt);
+    }
+
+    private static boolean hasNoReadableKey(String key, String updatedAt) {
+        return key.isBlank() || updatedAt.isBlank();
     }
 
     public void setWindowsMdmServerUrl(String windowsServerUrl) {
