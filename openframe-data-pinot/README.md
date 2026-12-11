@@ -34,7 +34,8 @@ for the pod's Workload Identity service account with that audience, fetched from
 
 - At startup the service fetches the first token, retrying for up to 15 seconds, and fails to start if no usable one
   can be had, so a wrong setup shows at deploy.
-- One background thread makes every token fetch. It replaces the token from 5 minutes before it expires, so queries
+- One background thread makes every token fetch. It looks at the clock at least once a minute, so a clock step or
+  a suspended node cannot make it miss an expiry, and replaces the token from 5 minutes before it expires, so queries
   read the cached token and never wait for the metadata server. If a refresh fails, the current token stays in use.
 - In a token's last minute the background thread checks for a new one every 2 seconds, once more at the moment
   it expires, and every 2 seconds for 10 seconds after that. One exception: after a check that failed, the next one

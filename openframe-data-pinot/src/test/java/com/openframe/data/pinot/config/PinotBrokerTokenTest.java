@@ -416,6 +416,71 @@ class PinotBrokerTokenTest {
     }
 
     @Test
+    void refreshDue_tokenWithoutExpiry_isDueOnceTheLastAttemptIsAnHourOld() {
+        metadataServer.noExpiry = true;
+        token.start(BUDGET);
+        assertThat(token.refreshDue()).isFalse();
+
+        clock.advance(PinotBrokerToken.LONGEST_REFRESH_DELAY.minusSeconds(1));
+        assertThat(token.refreshDue()).isFalse();
+
+        clock.advance(Duration.ofSeconds(1));
+        assertThat(token.refreshDue()).isTrue();
+    }
+
+    @Test
+    void refreshDue_tokenClaimingAFarExpiry_isDueOnceTheLastAttemptIsAnHourOld() {
+        metadataServer.lifetimes(Duration.ofDays(30));
+        token.start(BUDGET);
+        assertThat(token.refreshDue()).isFalse();
+
+        clock.advance(PinotBrokerToken.LONGEST_REFRESH_DELAY);
+
+        assertThat(token.refreshDue()).isTrue();
+    }
+
+    @Test
+    void close_callerAlreadyInterrupted_stillWaitsForTheRefresherAndKeepsTheInterrupt() throws Exception {
+        token.start(BUDGET);
+        metadataServer.hang();
+        Thread.ofPlatform().daemon().start(() -> token.refreshNow());
+        awaitFetches(2);
+
+        Thread.currentThread().interrupt();
+        token.close();
+
+        assertThat(Thread.interrupted()).isTrue();
+        assertThat(token.isClosed()).isTrue();
+    }
+
+    @Test
+    void refreshDue_freshToken_isNotDue() {
+        token.start(BUDGET);
+
+        assertThat(token.refreshDue()).isFalse();
+    }
+
+    @Test
+    void refreshDue_wallClockJumpedIntoTheMargin_isDueWhateverTheTimerWasSetFor() {
+        token.start(BUDGET);
+
+        // A clock step or a suspended node: the wall clock moves while the timer's wait does not shorten.
+        clock.advance(Duration.ofMinutes(56));
+
+        assertThat(token.refreshDue()).isTrue();
+    }
+
+    @Test
+    void refreshDue_tokenExpiredOrMissing_isDue() {
+        assertThat(token.refreshDue()).isTrue();
+
+        token.start(BUDGET);
+        clock.advance(HOUR);
+
+        assertThat(token.refreshDue()).isTrue();
+    }
+
+    @Test
     void nextRefreshDelay_freshToken_waitsUntilTheMarginBeforeExpiry() {
         token.start(BUDGET);
 

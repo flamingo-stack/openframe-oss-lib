@@ -40,6 +40,9 @@ final class PinotBrokerToken implements AutoCloseable {
     static final Duration FINAL_RETRY_DELAY = Duration.ofSeconds(2);
     /** Longest wait between timer attempts, whatever expiry a token claims; also the pace for a token without one. */
     static final Duration LONGEST_REFRESH_DELAY = Duration.ofHours(1);
+    private static final Duration SHORTEST_TIMER_WAIT = Duration.ofMillis(1);
+    /** Longest single wait of the timer before it looks at the wall clock again. */
+    static final Duration TIMER_RECHECK = Duration.ofMinutes(1);
     /** Least time from the end of one attempt to the start of one asked for by a query. */
     static final Duration ON_DEMAND_INTERVAL = Duration.ofSeconds(5);
 
@@ -64,9 +67,9 @@ final class PinotBrokerToken implements AutoCloseable {
 
     private volatile Token token;
     private volatile String lastFailure;
-    // Touched by the refresher thread only.
-    private boolean attempted;
-    private long lastAttemptEndNanos;
+    // Written by the refresher thread only.
+    private volatile boolean attempted;
+    private volatile long lastAttemptEndNanos;
     private Instant servedOnRequestFor;
 
     private record Token(String authorization, Instant expiresAt) {
@@ -198,11 +201,20 @@ final class PinotBrokerToken implements AutoCloseable {
     public void close() {
         refresher.shutdownNow();
         fetches.shutdownNow();
-        // Waited for, so that no refresher thread outlives its owner; it ends as soon as its fetch is interrupted.
+        // Waited for, so that neither the refresher nor a fetch outlives its owner; both end as soon as the fetch is
+        // interrupted. Waited for even when this thread is itself interrupted, as it is after an interrupted startup:
+        // the flag is put back afterwards.
+        boolean interrupted = Thread.interrupted();
+        long deadline = System.nanoTime() + CLOSE_WAIT.toNanos();
         try {
-            refresher.awaitTermination(CLOSE_WAIT.toMillis(), TimeUnit.MILLISECONDS);
+            refresher.awaitTermination(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
+            fetches.awaitTermination(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
         } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
+            interrupted = true;
+        } finally {
+            if (interrupted) {
+                Thread.currentThread().interrupt();
+            }
         }
     }
 
@@ -249,28 +261,55 @@ final class PinotBrokerToken implements AutoCloseable {
     }
 
     private void scheduleNextRefresh() {
-        long delayMillis;
+        Duration delay;
         try {
-            delayMillis = nextRefreshDelay().toMillis();
+            delay = nextRefreshDelay();
         } catch (RuntimeException e) {
             // Whatever went wrong computing it, the loop goes on.
-            delayMillis = RETRY_DELAY.toMillis();
+            delay = RETRY_DELAY;
+        }
+        // The executor waits on monotonic time while expiry is wall-clock time: after a clock step or a suspended
+        // node a long wait would end late. So no wait is longer than TIMER_RECHECK, and each one ends in a new look.
+        boolean attemptWhenItEnds = delay.compareTo(TIMER_RECHECK) <= 0;
+        // Never shorter than SHORTEST_TIMER_WAIT: a token with a fraction of a millisecond left must not make the
+        // loop spin until the clock passes its expiry.
+        Duration wait = shorter(delay, TIMER_RECHECK);
+        if (wait.compareTo(SHORTEST_TIMER_WAIT) < 0) {
+            wait = SHORTEST_TIMER_WAIT;
         }
         try {
             refresher.schedule(() -> {
                 // The loop must outlive any one run: without the next schedule the token would expire for good.
                 try {
-                    attempt(FETCH_TIMEOUT);
+                    if (attemptWhenItEnds || refreshDue()) {
+                        attempt(FETCH_TIMEOUT);
+                    }
                 } catch (Throwable t) {
                     lastFailure = t.toString();
                     log.error("Pinot broker ID token refresh run failed: {}", lastFailure);
                 } finally {
                     scheduleNextRefresh();
                 }
-            }, delayMillis, TimeUnit.MILLISECONDS);
+            }, wait.toNanos(), TimeUnit.NANOSECONDS);
         } catch (RejectedExecutionException e) {
             // closed
         }
+    }
+
+    /**
+     * Whether the token held is missing, expired, or inside the refresh margin by the wall clock, or the last attempt
+     * is {@link #LONGEST_REFRESH_DELAY} old: the pace for a token without an expiry or with one far off.
+     */
+    boolean refreshDue() {
+        Token current = token;
+        if (!usable(current)) {
+            return true;
+        }
+        if (attempted && nanoTime.getAsLong() - lastAttemptEndNanos >= LONGEST_REFRESH_DELAY.toNanos()) {
+            return true;
+        }
+        return !current.expiresAt().equals(Instant.MAX)
+                && Duration.between(clock.instant(), current.expiresAt()).compareTo(REFRESH_MARGIN) <= 0;
     }
 
     /** Whether the refresher has stopped. */
@@ -315,8 +354,11 @@ final class PinotBrokerToken implements AutoCloseable {
             Thread.currentThread().interrupt();
             return e;
         } catch (Exception e) {
-            lastFailure = e.toString();
-            log.warn("Pinot broker ID token refresh failed: {}", lastFailure);
+            // An attempt caught by close() fails for that reason alone: not a refresh failure, and not worth a warning.
+            if (!refresher.isShutdown()) {
+                lastFailure = e.toString();
+                log.warn("Pinot broker ID token refresh failed: {}", lastFailure);
+            }
             return e;
         } finally {
             attempted = true;
