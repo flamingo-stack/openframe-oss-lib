@@ -13,7 +13,7 @@ describe('AppColumnHeader crumbs', () => {
         title="ignored"
         back={{ onClick: vi.fn() }}
         crumbs={{ parents: [{ label: 'Devices', href: '/devices' }], current: 'Printer' }}
-        onClose={vi.fn()}
+        buttons={{ close: { onClick: vi.fn() } }}
       />,
     );
     expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
@@ -37,10 +37,11 @@ describe('AppColumnHeader crumbs', () => {
     render(
       <AppColumnHeader
         crumbs={{ parents: [], current: 'Devices' }}
-        layoutAction="fullscreen"
-        onLayoutAction={vi.fn()}
-        onClose={vi.fn()}
-        buttonCellClassName="max-[911px]:hidden"
+        buttons={{
+          layout: { action: 'fullscreen', onClick: vi.fn() },
+          close: { onClick: vi.fn() },
+          className: 'max-[911px]:hidden',
+        }}
       />,
     );
     expect(screen.getByRole('button', { name: 'Full screen' }).className).toContain('max-[911px]:hidden');

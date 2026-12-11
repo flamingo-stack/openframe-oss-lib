@@ -84,7 +84,12 @@ export {
 export { WORK_AREA_SHARE_CSS_VAR, workAreaShareSeedScript } from '../../utils/work-area-share';
 export type { AppLayoutWorkAreaMode, AppLayoutWorkAreaProps, WorkAreaColumnState } from './app-layout-work-area';
 export { AppColumnHeader } from './app-column-header';
-export type { AppColumnHeaderCrumbs, AppColumnHeaderLayoutAction, AppColumnHeaderProps } from './app-column-header';
+export type {
+  AppColumnHeaderButtons,
+  AppColumnHeaderCrumbs,
+  AppColumnHeaderLayoutAction,
+  AppColumnHeaderProps,
+} from './app-column-header';
 export {
   ColumnBackSlot,
   ColumnBackSlotReset,

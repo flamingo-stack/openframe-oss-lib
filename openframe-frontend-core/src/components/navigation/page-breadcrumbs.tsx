@@ -175,7 +175,7 @@ export function PageBreadcrumbs({ parents, current, currentLoading, className, m
           const { text, cut, maxWidth } = drawn(parent.label, fit?.parents[i]);
           return (
             <ParentCrumb
-              key={parent.href}
+              key={`${i}:${parent.href}`}
               parent={parent}
               text={text}
               cut={cut}

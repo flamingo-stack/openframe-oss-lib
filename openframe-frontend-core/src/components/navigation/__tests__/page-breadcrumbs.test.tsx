@@ -149,6 +149,24 @@ describe('PageBreadcrumbs', () => {
     expect(screen.getByRole('link', { current: 'page' })).toHaveTextContent('Remote shell');
   });
 
+  it('keeps two levels with one link apart (a level read later beside its section)', () => {
+    row(1000);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    render(
+      <PageBreadcrumbs
+        parents={[
+          { label: 'Scripts', href: '/scripts' },
+          { label: '', href: '/scripts', loading: true },
+        ]}
+        current="Script Execution Details"
+        measureText={measure}
+      />,
+    );
+    expect(screen.getAllByText('/')).toHaveLength(2);
+    expect(error.mock.calls.flat().join(' ')).not.toContain('same key');
+    error.mockRestore();
+  });
+
   it('draws the page as a bar while its name is read', () => {
     row(1000);
     render(<PageBreadcrumbs parents={[KB]} current="" currentLoading measureText={measure} />);

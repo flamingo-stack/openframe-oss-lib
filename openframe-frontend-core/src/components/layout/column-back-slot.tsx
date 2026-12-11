@@ -88,6 +88,18 @@ function lastOf<K extends Entry['kind']>(entries: readonly Entry[], kind: K) {
 }
 
 /**
+ * The levels of the page on screen (`page`, the last one registered). A page's levels come after its title's entry:
+ * the title is a child of the page, and a child's effects run first. Levels registered before `page` and after an
+ * earlier page, still mounted while it leaves, are that page's: its trail and its `onLeave` (a session to end) are
+ * not the next page's, which then has none. With no earlier page they are `page`'s own (its title registered again).
+ */
+function levelsOf(entries: readonly Entry[], page: Extract<Entry, { kind: 'page' }> | undefined) {
+  const levels = lastOf(entries, 'parents');
+  if (!levels || !page || levels.id > page.id) return levels;
+  return entries.some(entry => entry.kind === 'page' && entry.id < levels.id) ? undefined : levels;
+}
+
+/**
  * A work-area column whose header draws the page's Back (`AppColumnHeader`). While `enabled`, a `TitleBlock` below
  * it hands its `backButton` and its title here instead of drawing the Back above the title, so the page has one way
  * back at every width: the header's breadcrumbs (CU-17tkuw6dnq7). A page adds the levels above it with
@@ -124,9 +136,10 @@ export function ColumnBackSlot({ enabled = true, children }: { enabled?: boolean
     () => ({ registerPage, registerParents, enabled, initialEnabled }),
     [registerPage, registerParents, enabled, initialEnabled],
   );
-  // The last one registered of each: the page on screen (an earlier one is leaving).
-  const page = enabled ? lastOf(entries, 'page')?.value : undefined;
-  const levels = enabled ? lastOf(entries, 'parents')?.value : undefined;
+  // The last page registered is the one on screen (an earlier one is leaving), with its own levels.
+  const pageEntry = enabled ? lastOf(entries, 'page') : undefined;
+  const page = pageEntry?.value;
+  const levels = enabled ? levelsOf(entries, pageEntry)?.value : undefined;
   const current = useMemo<ColumnCrumbs | null>(() => {
     if (!page) return null;
     // The page's own crumb: its title, or the name it gives instead (an edit page titled with its record's name).

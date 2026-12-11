@@ -311,6 +311,80 @@ describe('ColumnBackSlot crumbs', () => {
     expect(screen.getByText('Disk check / Edit')).toBeInTheDocument();
   });
 
+  it("keeps a leaving page's levels and onLeave to it: the page on screen has none of its own", () => {
+    const leave = vi.fn();
+    function Pages() {
+      const [next, setNext] = useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setNext(true)}>
+            next
+          </button>
+          <PageWithLevels parents={[DEVICE]} onLeave={leave} />
+          {next && <TitleBlock title="Devices list" backButton={{ onClick: vi.fn() }} />}
+        </>
+      );
+    }
+    render(
+      <ColumnBackSlot>
+        <HeaderCrumbs />
+        <Pages />
+      </ColumnBackSlot>,
+    );
+    expect(screen.getByText('Printer / Remote shell')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'next' }));
+    expect(screen.getByText('Devices list', { selector: 'span' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'leave by a crumb' }));
+    expect(leave).not.toHaveBeenCalled();
+  });
+
+  it('shows the page on screen its own levels while an earlier one leaves', () => {
+    const SCRIPT: ColumnParent = { label: 'Clear temp files', href: '/scripts/details?id=7' };
+    function Pages() {
+      const [next, setNext] = useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setNext(true)}>
+            next
+          </button>
+          <PageWithLevels parents={[DEVICE]} />
+          {next && <PageWithLevels parents={[SCRIPT]} title="Run Script" />}
+        </>
+      );
+    }
+    render(
+      <ColumnBackSlot>
+        <HeaderCrumbs />
+        <Pages />
+      </ColumnBackSlot>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'next' }));
+    expect(screen.getByText('Clear temp files / Run Script')).toBeInTheDocument();
+  });
+
+  it('keeps the levels of a page alone whose title registers again after them', () => {
+    function Page() {
+      const [mount, setMount] = useState(0);
+      useColumnParents([DEVICE]);
+      return (
+        <>
+          <button type="button" onClick={() => setMount(n => n + 1)}>
+            remount the title
+          </button>
+          <TitleBlock key={mount} title="Remote shell" backButton={{ onClick: vi.fn() }} />
+        </>
+      );
+    }
+    render(
+      <ColumnBackSlot>
+        <HeaderCrumbs />
+        <Page />
+      </ColumnBackSlot>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'remount the title' }));
+    expect(screen.getByText('Printer / Remote shell')).toBeInTheDocument();
+  });
+
   it('a disabled slot hands nothing', () => {
     render(
       <ColumnBackSlot enabled={false}>
