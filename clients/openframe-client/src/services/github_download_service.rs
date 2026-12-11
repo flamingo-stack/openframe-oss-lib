@@ -62,6 +62,18 @@ mod zip_tests;
 #[path = "github_download_service_retry_tests.rs"]
 mod retry_tests;
 
+/// The bytes start with the magic of the archive format the file name declares.
+/// shortcut: a .dmg (or unknown format) is not checked, as hdiutil also takes raw images; check the UDIF "koly" trailer if one ever fails mid-install.
+fn matches_declared_format(file_name: &str, bytes: &[u8]) -> bool {
+    if file_name.ends_with(".zip") {
+        bytes.starts_with(b"PK")
+    } else if file_name.ends_with(".tar.gz") || file_name.ends_with(".tgz") {
+        bytes.starts_with(&[0x1f, 0x8b])
+    } else {
+        true
+    }
+}
+
 #[derive(Clone)]
 pub struct GithubDownloadService {
     clients: DownloadClients,
@@ -81,7 +93,15 @@ impl GithubDownloadService {
     /// Returns the binary bytes ready to be written to disk
     pub async fn download_and_extract(&self, config: &DownloadConfiguration) -> Result<Bytes> {
         let archive_bytes = self.download_archive(config).await?;
+        self.extract_binary(archive_bytes, config)
+    }
 
+    /// Extracts the agent binary from an already downloaded archive.
+    pub fn extract_binary(
+        &self,
+        archive_bytes: Bytes,
+        config: &DownloadConfiguration,
+    ) -> Result<Bytes> {
         // Extract based on file extension
         info!(
             "Archive file_name: '{}', target_file_name: '{}'",
@@ -134,6 +154,13 @@ impl GithubDownloadService {
                 "Downloaded file too small ({} bytes), minimum expected: {} bytes",
                 archive_bytes.len(),
                 MIN_BINARY_SIZE_BYTES
+            ));
+        }
+        // A web filter can answer 200 with a block page: reject it here, before an install removes the old tool
+        if !matches_declared_format(&config.file_name, &archive_bytes) {
+            return Err(anyhow!(
+                "Downloaded file is not a {} archive",
+                config.file_name
             ));
         }
 
@@ -339,16 +366,62 @@ impl GithubDownloadService {
             .ok_or_else(|| anyhow!("No download configuration found for current OS"))
     }
 
-    /// Downloads and saves tool agent. Returns executable path for folder extraction, None for single binary.
-    pub async fn download_and_save(
+    /// Checks a downloaded archive holds the file the install needs, before an install removes the old tool.
+    /// shortcut: a .dmg is checked only when hdiutil mounts it during the install; check it here if a bad DMG ever breaks a reinstall.
+    pub fn check_archive(
         &self,
+        archive_bytes: &Bytes,
+        config: &DownloadConfiguration,
+    ) -> Result<()> {
+        if !config.is_folder_extraction() {
+            return self
+                .extract_binary(archive_bytes.clone(), config)
+                .map(|_| ());
+        }
+        if !(config.file_name.ends_with(".tar.gz") || config.file_name.ends_with(".tgz")) {
+            return Ok(());
+        }
+        let normal = |path: &Path| -> Vec<std::ffi::OsString> {
+            path.components()
+                .filter_map(|c| match c {
+                    std::path::Component::Normal(part) => Some(part.to_os_string()),
+                    _ => None,
+                })
+                .collect()
+        };
+        let target = normal(Path::new(&config.target_file_name));
+        let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(Cursor::new(
+            archive_bytes.clone(),
+        )));
+        let mut found = false;
+        for entry in archive.entries().context("Failed to read tar entries")? {
+            let entry = entry.context("Failed to read tar entry")?;
+            found |= normal(&entry.path().context("Failed to get entry path")?) == target;
+        }
+        // Read to the end so the gzip checksum of the whole archive is verified
+        std::io::copy(&mut archive.into_inner(), &mut std::io::sink())
+            .context("Corrupt tar.gz archive")?;
+        if !found {
+            return Err(anyhow!(
+                "{} not found in {}",
+                config.target_file_name,
+                config.file_name
+            ));
+        }
+        Ok(())
+    }
+
+    /// Saves an already downloaded tool archive. Returns executable path for folder extraction, None for single binary.
+    pub async fn save_archive(
+        &self,
+        archive_bytes: Bytes,
         config: &DownloadConfiguration,
         tool_folder_path: &Path,
         default_agent_path: &Path,
     ) -> Result<Option<String>> {
         if config.is_folder_extraction() {
             let file_path = tool_folder_path.join(&config.target_file_name);
-            self.download_and_extract_all(config, tool_folder_path)
+            self.extract_archive(archive_bytes, config, tool_folder_path)
                 .await?;
             binary_writer::set_executable_permissions(&file_path).await?;
             if !file_path.exists() {
@@ -359,7 +432,7 @@ impl GithubDownloadService {
             }
             Ok(Some(config.target_file_name.clone()))
         } else {
-            let bytes = self.download_and_extract(config).await?;
+            let bytes = self.extract_binary(archive_bytes, config)?;
             binary_writer::write_executable(&bytes, default_agent_path).await?;
             Ok(None)
         }
@@ -409,8 +482,9 @@ impl GithubDownloadService {
     }
 
     #[cfg(not(target_os = "macos"))]
-    pub async fn download_and_extract_all(
+    pub async fn extract_archive(
         &self,
+        _archive_bytes: Bytes,
         config: &DownloadConfiguration,
         _target_dir: &Path,
     ) -> Result<()> {

@@ -1,7 +1,11 @@
 package com.openframe.data.service.rmm;
 
 import com.openframe.data.document.device.Machine;
-import com.openframe.data.repository.device.MachineRepository;
+import com.openframe.data.service.machine.MachineUpdate;
+import com.openframe.data.service.machine.MachineWriteResult;
+import com.openframe.data.service.machine.MachineWriter;
+import com.openframe.data.service.mdm.DeviceWipeRecorder;
+import org.springframework.data.mongodb.core.query.Criteria;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InOrder;
@@ -14,6 +18,8 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -26,9 +32,8 @@ class DeviceWipeRecorderTest {
     private static final String MACHINE_ID = "m-1";
     private static final String ERROR = "refused";
     private static final Instant AT = Instant.parse("2026-12-01T10:15:30Z");
-    private static final Instant REQUESTED_UNTIL = Instant.parse("2026-12-01T10:15:35Z");
 
-    @Mock private MachineRepository machineRepository;
+    @Mock private MachineWriter machineWriter;
     @Mock private DeletedMachineCleanup machineCleanup;
 
     @InjectMocks
@@ -37,23 +42,23 @@ class DeviceWipeRecorderTest {
     @Test
     void recordWiped_wipeOfTheDevice_completesItThenCleansTheDeviceUp() {
         // setup
-        Optional<Machine> machine = Optional.of(new Machine());
-        when(machineRepository.completeWipe(TENANT_ID, MACHINE_ID, AT, REQUESTED_UNTIL)).thenReturn(machine);
+        Optional<MachineWriteResult> machine = Optional.of(new MachineWriteResult(new Machine(), new Machine()));
+        when(machineWriter.update(eq(MACHINE_ID), any(Criteria.class), any(MachineUpdate.class))).thenReturn(machine);
 
         // execution
         boolean recorded = recorder.recordWiped(TENANT_ID, MACHINE_ID, AT);
 
         // verifications
         assertThat(recorded).isTrue();
-        InOrder order = inOrder(machineRepository, machineCleanup);
-        order.verify(machineRepository).completeWipe(TENANT_ID, MACHINE_ID, AT, REQUESTED_UNTIL);
+        InOrder order = inOrder(machineWriter, machineCleanup);
+        order.verify(machineWriter).update(eq(MACHINE_ID), any(Criteria.class), any(MachineUpdate.class));
         order.verify(machineCleanup).cleanUpWipedMachine(TENANT_ID, MACHINE_ID);
     }
 
     @Test
     void recordWiped_noMatchingWipe_cleansNothingUp() {
         // setup
-        when(machineRepository.completeWipe(TENANT_ID, MACHINE_ID, AT, REQUESTED_UNTIL)).thenReturn(Optional.empty());
+        when(machineWriter.update(eq(MACHINE_ID), any(Criteria.class), any(MachineUpdate.class))).thenReturn(Optional.empty());
 
         // execution
         boolean recorded = recorder.recordWiped(TENANT_ID, MACHINE_ID, AT);
@@ -66,8 +71,8 @@ class DeviceWipeRecorderTest {
     @Test
     void recordWiped_cleanupFails_propagatesForARetry() {
         // setup
-        Optional<Machine> machine = Optional.of(new Machine());
-        when(machineRepository.completeWipe(TENANT_ID, MACHINE_ID, AT, REQUESTED_UNTIL)).thenReturn(machine);
+        Optional<MachineWriteResult> machine = Optional.of(new MachineWriteResult(new Machine(), new Machine()));
+        when(machineWriter.update(eq(MACHINE_ID), any(Criteria.class), any(MachineUpdate.class))).thenReturn(machine);
         IllegalStateException failure = new IllegalStateException("Mongo is down");
         doThrow(failure).when(machineCleanup).cleanUpWipedMachine(TENANT_ID, MACHINE_ID);
 
@@ -78,8 +83,8 @@ class DeviceWipeRecorderTest {
     @Test
     void recordFailed_pendingWipe_failsItAndLeavesTheDeviceData() {
         // setup
-        Optional<Machine> machine = Optional.of(new Machine());
-        when(machineRepository.failWipe(TENANT_ID, MACHINE_ID, ERROR, REQUESTED_UNTIL)).thenReturn(machine);
+        Optional<MachineWriteResult> machine = Optional.of(new MachineWriteResult(new Machine(), new Machine()));
+        when(machineWriter.update(eq(MACHINE_ID), any(Criteria.class), any(MachineUpdate.class))).thenReturn(machine);
 
         // execution
         boolean recorded = recorder.recordFailed(TENANT_ID, MACHINE_ID, ERROR, AT);
@@ -92,7 +97,7 @@ class DeviceWipeRecorderTest {
     @Test
     void recordFailed_noMatchingWipe_reportsIt() {
         // setup
-        when(machineRepository.failWipe(TENANT_ID, MACHINE_ID, ERROR, REQUESTED_UNTIL)).thenReturn(Optional.empty());
+        when(machineWriter.update(eq(MACHINE_ID), any(Criteria.class), any(MachineUpdate.class))).thenReturn(Optional.empty());
 
         // execution
         boolean recorded = recorder.recordFailed(TENANT_ID, MACHINE_ID, ERROR, AT);

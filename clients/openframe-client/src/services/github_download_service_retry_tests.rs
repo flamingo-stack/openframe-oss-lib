@@ -1,4 +1,4 @@
-use super::GithubDownloadService;
+use super::{matches_declared_format, GithubDownloadService};
 use crate::clients::build_download_clients;
 use crate::platform::DmgExtractor;
 use crate::test_support::{download_clients, untrusted_tls_config};
@@ -127,4 +127,13 @@ async fn downloads_through_a_network_that_cuts_post_quantum_connections() {
 
     assert_eq!(bytes.as_ref(), b"body");
     assert_eq!(seen.try_iter().collect::<Vec<_>>(), [true, false]);
+}
+
+#[test]
+fn a_block_page_is_not_an_archive() {
+    let page = b"<!DOCTYPE html><html>blocked</html>";
+    assert!(!matches_declared_format("agent.zip", page));
+    assert!(!matches_declared_format("agent.tar.gz", page));
+    assert!(matches_declared_format("agent.zip", b"PK\x03\x04rest"));
+    assert!(matches_declared_format("agent.tgz", &[0x1f, 0x8b, 8]));
 }

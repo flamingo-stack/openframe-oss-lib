@@ -236,6 +236,12 @@ export interface OpenFrameMessageAttachment {
   thumbnailUrl?: string;
   /** The full image for the lightbox; the thumbnail when absent. */
   previewUrl?: string;
+  /**
+   * An image's size in pixels, when the host knows it. A message whose only picture has a size draws it at its own
+   * shape (see `OpenFrameMessageAttachments`); without one it is a square thumbnail.
+   */
+  width?: number;
+  height?: number;
 }
 
 /** Whether a media type is drawn as a picture (a thumbnail and the lightbox) rather than a file tile. */

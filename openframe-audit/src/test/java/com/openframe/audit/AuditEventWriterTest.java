@@ -22,10 +22,10 @@ import com.openframe.data.mapper.AuditEventMapper;
 import com.openframe.data.model.audit.AuditActor;
 import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.model.audit.AuditRequestInfo;
-import com.openframe.data.repository.audit.AuditEventRepository;
 import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.user.UserRepository;
 import com.openframe.data.service.AuditClock;
+import com.openframe.data.service.AuditEventProducer;
 import com.openframe.data.service.AuditTenantResolver;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -39,7 +39,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessResourceFailureException;
-import tools.jackson.databind.ObjectMapper;
 
 import java.util.List;
 import java.util.Map;
@@ -49,6 +48,7 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -73,14 +73,14 @@ class AuditEventWriterTest {
             AuditTarget.of(AuditTargetType.DEVICE, Machine.class, Machine::deviceName)
                     .withOrganizationId(Machine::getOrganizationId);
 
-    @Mock private AuditEventRepository auditEventRepository;
+    @Mock private AuditEventProducer producer;
     @Mock private UserRepository userRepository;
     @Mock private MachineRepository machineRepository;
     @Mock private AuditTargetRepository targetRepository;
     @Mock private AuditTenantResolver tenantResolver;
     @Mock private AuditEventMapper auditEventMapper;
     @Mock private AuditClock auditClock;
-    @Captor private ArgumentCaptor<List<AuditEvent>> eventsCaptor;
+    @Captor private ArgumentCaptor<AuditEvent> eventsCaptor;
     @Captor private ArgumentCaptor<AuditEntry> entryCaptor;
 
     private final Logger logger = (Logger) LoggerFactory.getLogger(AuditEventWriter.class);
@@ -115,25 +115,17 @@ class AuditEventWriterTest {
     }
 
     @Test
-    void write_insertFails_logsEveryEventAsJsonAndReturnsFalse() {
-        AuditEvent first = AuditEvent.builder().id("event-1").action("ticket.archive").build();
+    void write_firstEventNotStored_sendsTheSecondAndReturnsFalse() {
+        AuditEvent first = AuditEvent.builder().id("event-1").build();
         AuditEvent second = AuditEvent.builder().id("event-2").build();
         when(auditEventMapper.toEvent(any(), any(), any(), any(), any(), any(), any())).thenReturn(first, second);
-        when(auditEventRepository.insert(List.of(first, second)))
-                .thenThrow(new DataAccessResourceFailureException("mongo down"));
+        when(producer.send(first)).thenReturn(false);
 
         boolean stored = writer.write(
                 List.of(entry(AuditAction.TICKET_ARCHIVE), entry(AuditAction.TICKET_ARCHIVE)), JOB_CONTEXT, true);
 
         assertThat(stored).isFalse();
-        assertThat(appender.list).singleElement().satisfies(logged -> {
-            assertThat(logged.getLevel()).isEqualTo(Level.ERROR);
-            assertThat(logged.getFormattedMessage())
-                    .startsWith("Audit events not stored: [{")
-                    .contains("\"id\":\"event-1\"", "\"action\":\"ticket.archive\"", "\"id\":\"event-2\"");
-            assertThat(logged.getThrowableProxy().getClassName())
-                    .isEqualTo(DataAccessResourceFailureException.class.getName());
-        });
+        verify(producer).send(second);
     }
 
     @ParameterizedTest
@@ -344,7 +336,7 @@ class AuditEventWriterTest {
 
     @Test
     void write_deviceReadFails_storesTheEventWithoutACustomer() {
-        mapsToAnEvent();
+        when(producer.send(mapsToAnEvent())).thenReturn(true);
         when(targetRepository.load(List.of(DEVICE_TARGET), MACHINE_ID))
                 .thenThrow(new DataAccessResourceFailureException("mongo down"));
 
@@ -480,7 +472,8 @@ class AuditEventWriterTest {
 
     @Test
     void stopTrackingChildrenOf_eventStoredUnderATrackedAction_isTrue() {
-        mapsTo(AuditEvent.builder().id("event-2").parentEventId("event-1").build());
+        AuditEvent event = mapsTo(AuditEvent.builder().id("event-2").parentEventId("event-1").build());
+        when(producer.send(event)).thenReturn(true);
         writer.trackChildrenOf("event-1");
 
         writer.write(List.of(entry(AuditAction.TICKET_ARCHIVE)), JOB_CONTEXT, true);
@@ -491,7 +484,7 @@ class AuditEventWriterTest {
     @Test
     void stopTrackingChildrenOf_eventUnderATrackedActionNotStored_isFalse() {
         AuditEvent event = mapsTo(AuditEvent.builder().id("event-2").parentEventId("event-1").build());
-        when(auditEventRepository.insert(List.of(event))).thenThrow(new DataAccessResourceFailureException("mongo down"));
+        when(producer.send(event)).thenReturn(false);
         writer.trackChildrenOf("event-1");
 
         writer.write(List.of(entry(AuditAction.TICKET_ARCHIVE)), JOB_CONTEXT, true);
@@ -530,7 +523,8 @@ class AuditEventWriterTest {
 
     @Test
     void hasChildren_eventStoredUnderTheTrackedAction_isTrue() {
-        mapsTo(AuditEvent.builder().id("event-2").parentEventId("event-1").build());
+        AuditEvent event = mapsTo(AuditEvent.builder().id("event-2").parentEventId("event-1").build());
+        when(producer.send(event)).thenReturn(true);
         writer.trackChildrenOf("event-1");
 
         writer.write(List.of(entry(AuditAction.TICKET_ARCHIVE)), JOB_CONTEXT, true);
@@ -564,8 +558,8 @@ class AuditEventWriterTest {
     }
 
     private AuditEventWriter writer(AuditTargetRegistry targets) {
-        return new AuditEventWriter(auditEventRepository, userRepository, machineRepository, targetRepository,
-                tenantResolver, targets, auditEventMapper, new ObjectMapper(), auditClock);
+        return new AuditEventWriter(producer, userRepository, machineRepository, targetRepository,
+                tenantResolver, targets, auditEventMapper, auditClock);
     }
 
     private static AuditTargetRegistry targetsOf(AuditTarget<?> target) {
@@ -598,8 +592,8 @@ class AuditEventWriterTest {
     }
 
     private List<AuditEvent> savedEvents() {
-        verify(auditEventRepository).insert(eventsCaptor.capture());
-        return eventsCaptor.getValue();
+        verify(producer, atLeastOnce()).send(eventsCaptor.capture());
+        return eventsCaptor.getAllValues();
     }
 
     private static AuditContext contextOf(AuditActor actor) {

@@ -16,6 +16,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
+
 // client-service is the only service that writes delivery rows and talks to the agent over NATS
 @Slf4j
 @Component
@@ -38,6 +40,12 @@ public class LocalDeliverySink implements DeliverySink {
         } else {
             dispatchToMachine(request);
         }
+    }
+
+    // one by one: a request that fails stops the ones after it
+    @Override
+    public void acceptAll(List<DeliveryRequest<? extends DeliveryPayload>> requests) {
+        requests.forEach(this::accept);
     }
 
     // every machine, of a type that may be rolled out; anything else goes the ordinary way and fails there if it must

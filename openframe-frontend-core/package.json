@@ -49,6 +49,12 @@
       "require": "./dist/build/next-styles.cjs",
       "default": "./dist/build/next-styles.cjs"
     },
+    "./next-styles/postcss": {
+      "types": "./dist/build/next-styles-postcss.d.ts",
+      "import": "./dist/build/next-styles-postcss.cjs",
+      "require": "./dist/build/next-styles-postcss.cjs",
+      "default": "./dist/build/next-styles-postcss.cjs"
+    },
     "./route-styles": {
       "types": "./dist/build/route-styles.d.ts",
       "import": "./dist/build/route-styles-server.mjs",

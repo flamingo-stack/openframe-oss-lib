@@ -786,6 +786,36 @@ class AuditedMethodRunnerTest {
     }
 
     @Test
+    void run_readWithoutTargetOncePerHourTwiceWithOtherDetails_recordsItOnce() {
+        remembersRecordedReads();
+        runsTheWork();
+        succeeds("events");
+        noChildrenRecorded();
+        when(recorder.recordAudited(any(), any())).thenReturn(true);
+        when(recorder.context()).thenReturn(REQUEST_CONTEXT);
+
+        runner.run(AuditCall.of(AuditAction.AUDIT_LOG_VIEW, null, Map.of("search", "a"))
+                .withOncePerHourWithoutTarget(true), () -> "events");
+        runner.run(AuditCall.of(AuditAction.AUDIT_LOG_VIEW, null, Map.of("search", "b"))
+                .withOncePerHourWithoutTarget(true), () -> "events");
+
+        assertThat(recordedEntry().getDetails()).isEqualTo(Map.of("search", "a"));
+    }
+
+    @Test
+    void run_readWithoutTargetTwice_recordsBoth() {
+        remembersRecordedReads();
+        runsTheWork();
+        succeeds("events");
+        when(recorder.recordAudited(any(), any())).thenReturn(true);
+
+        runner.run(AuditCall.of(AuditAction.AUDIT_LOG_VIEW, null), () -> "events");
+        runner.run(AuditCall.of(AuditAction.AUDIT_LOG_VIEW, null), () -> "events");
+
+        verify(recorder, times(2)).recordAudited(any(), any());
+    }
+
+    @Test
     void run_auditOff_runsTheWorkWithoutRecording() {
         AuditedMethodRunner off = new AuditedMethodRunner(targets, targetRepository, outcomeResolver, recorder, writer, documentConverter, false);
 

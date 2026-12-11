@@ -4,6 +4,9 @@ import type { DateFilterResult } from '../date-picker';
 
 export type TailwindBreakpoint = 'md' | 'lg' | 'xl' | '2xl';
 
+/** A header's sort as both layouts compute it: the column is not sorted, or sorted up or down. */
+export type DataTableSortDirection = false | 'asc' | 'desc';
+
 export interface DataTableFilterOption {
   id: string;
   label: string;

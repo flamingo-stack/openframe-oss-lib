@@ -15,8 +15,11 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.InjectMocks;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.util.List;
 
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.doThrow;
@@ -25,6 +28,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
@@ -32,6 +36,7 @@ import static org.mockito.Mockito.verify;
 class LegacyDeliveryRouteTest {
 
     private static final String MACHINE_ID = "mach-42";
+    private static final String OTHER_MACHINE_ID = "mach-43";
 
     @Mock private DeliverySpecRegistry specs;
     @Mock private NatsMessagePublisher natsMessagePublisher;
@@ -136,5 +141,25 @@ class LegacyDeliveryRouteTest {
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> route.holdsForOfflineMachine(type))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void sendAll_seeds_eachPublishedOnItsMachinesSubjectInOrder() {
+        // setup
+        ScriptScheduleExecutionMessage stored = ScriptScheduleExecutionMessage.builder().executionId("exec-1").build();
+        ScriptScheduleDeliverySeed seed = ScriptScheduleDeliverySeed.skippingOffline(MACHINE_ID, stored);
+        ScriptScheduleDeliverySeed otherSeed = ScriptScheduleDeliverySeed.skippingOffline(OTHER_MACHINE_ID, stored);
+        DeliveryRequest<DeliveryPayload> request = DeliveryRequest.<DeliveryPayload>builder()
+                .type(DeliveryType.SCRIPT_SCHEDULE).targetId("exec-1").payload(stored).build();
+        doReturn(spec).when(specs).require(DeliveryType.SCRIPT_SCHEDULE);
+        doReturn(request).when(spec).request(any());
+
+        // execution
+        route.sendAll(List.of(seed, otherSeed));
+
+        // verifications
+        InOrder publishes = inOrder(natsMessagePublisher);
+        publishes.verify(natsMessagePublisher).publish("machine." + MACHINE_ID + ".script-schedule-execution", stored);
+        publishes.verify(natsMessagePublisher).publish("machine." + OTHER_MACHINE_ID + ".script-schedule-execution", stored);
     }
 }

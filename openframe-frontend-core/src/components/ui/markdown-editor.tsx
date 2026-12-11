@@ -88,7 +88,7 @@ body .w-md-editor *:not(.w-md-editor-toolbar *, .w-md-editor-preview *, .custom-
    rather than clipping the whole editor with overflow:hidden on purpose: the toolbar's
    dropdown commands render inside .w-md-editor and clipping would cut them off. */
 .w-md-editor-toolbar { background-color: var(--color-bg) !important; border-bottom: 1px solid var(--color-border-default) !important; border-radius: 6px 6px 0 0 !important; padding: 12px 16px !important; }
-.w-md-editor-toolbar ul li button { background: transparent !important; border: none !important; color: var(--color-text-primary) !important; padding: 8px 12px !important; border-radius: 6px !important; transition: all 0.2s ease !important; min-height: 36px !important; min-width: 36px !important; }
+.w-md-editor-toolbar ul li button { background: transparent !important; border: none !important; color: var(--color-text-primary) !important; padding: 8px !important; border-radius: 6px !important; transition: all 0.2s ease !important; min-height: 36px !important; min-width: 36px !important; }
 .w-md-editor-toolbar ul li button:hover { background-color: var(--color-border-default) !important; color: var(--ods-accent) !important; }
 .w-md-editor-toolbar ul li button.active, .w-md-editor-toolbar ul li button[aria-pressed="true"] { background-color: var(--ods-accent) !important; color: var(--color-text-on-accent) !important; }
 .w-md-editor-toolbar-divider { display: none !important; }
@@ -113,6 +113,20 @@ body .w-md-editor .w-md-editor-bar { width: 24px !important; height: 12px !impor
 body .w-md-editor .w-md-editor-bar svg { display: none !important; }
 body .w-md-editor .w-md-editor-bar::after { content: '' !important; display: block !important; width: 24px !important; height: 4px !important; border-top: 2px solid var(--color-border-default) !important; border-bottom: 2px solid var(--color-border-default) !important; margin-top: 2px !important; border-radius: 1px !important; }
 body .w-md-editor .w-md-editor-bar:hover::after { border-color: var(--color-text-secondary) !important; }
+/* ONE toolbar row at every width. The vendor's toolbar wraps, which on a phone took three rows of a 160px editor and
+   left a sliver to type in; a row too long for the box scrolls sideways instead. Only the editor's own toolbar: the
+   title dropdown is a toolbar too, and it is positioned against .w-md-editor, outside this scroller, so it is not cut. */
+.w-md-editor > .w-md-editor-toolbar { flex-wrap: nowrap !important; overflow-x: auto !important; overflow-y: hidden !important; scrollbar-width: thin !important; padding: 8px !important; gap: 8px !important; }
+.w-md-editor > .w-md-editor-toolbar ul { flex-shrink: 0 !important; white-space: nowrap !important; }
+/* ONE 12px inset around the text. The rules above pad every layer 16px (the area, the input, the text box and both the
+   highlighted copy and the textarea inside it), so the text sat about 32px in. The textarea lies over the highlighted
+   copy at the text box's corner, so the two keep the SAME padding, or the caret drifts off the letters. */
+body .w-md-editor-area, body .w-md-editor-input, body .w-md-editor-text { padding: 0 !important; }
+body .w-md-editor-text-pre, body .w-md-editor-text-input, body .w-md-editor-text-textarea { padding: 12px !important; }
+/* The highlighted copy sets the text box's height, and the textarea (absolute, overflow hidden) takes that height. The
+   vendor gives the copy's <code> its own 14px/18px font, so the copy was shorter than the 18px/24px text typed in the
+   textarea and the last lines were cut off (six lines showed five and a half). The copy reads the textarea's font. */
+body .w-md-editor-text-pre > code, body .w-md-editor-text-pre > code * { font: inherit !important; letter-spacing: inherit !important; }
 `;
 
 function MarkdownEditorStyles() {
@@ -303,7 +317,9 @@ export function MarkdownEditor({
   const isDraggingRef = useRef(false);
   const mouseYRef = useRef(0);
   const rafRef = useRef<number>(0);
-  const scrollParentRef = useRef<HTMLElement | Window>(window);
+  // Set when a drag starts. Never `window` here: this component renders on the server too (a comment box on a
+  // server-rendered page), where `window` does not exist and reading it fails the whole page.
+  const scrollParentRef = useRef<HTMLElement | Window | null>(null);
 
   const EDGE_ZONE = 60;
   const MAX_SCROLL_SPEED = 15;
@@ -322,7 +338,7 @@ export function MarkdownEditor({
 
   const scrollLoop = useCallback(function step() {
     if (!isDraggingRef.current) return;
-    const parent = scrollParentRef.current;
+    const parent = scrollParentRef.current ?? window;
     const isWindow = parent === window;
     const viewportBottom = isWindow ? window.innerHeight : (parent as HTMLElement).getBoundingClientRect().bottom;
     const distFromBottom = viewportBottom - mouseYRef.current;

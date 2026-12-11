@@ -14,7 +14,11 @@ use crate::platform::directories::DirectoryManager;
 use crate::services::backend_call_retry::RetryTiming;
 use crate::services::local_tls_config_provider::LocalTlsConfigProvider;
 use crate::services::nats_connection_manager::NatsConnectionManager;
+use crate::services::nats_message_publisher::NatsMessagePublisher;
+use crate::services::result_outbox_run_manager::ResultOutboxRunManager;
+use crate::services::result_store::ResultStore;
 use crate::services::shared_token_service::SharedTokenService;
+use crate::services::status_outbox::StatusOutbox;
 use crate::services::{
     AgentAuthService, AgentConfigurationService, DeactivationService, InitialConfigurationService,
     MachineIdService,
@@ -269,4 +273,84 @@ pub(crate) async fn mock_server_with_body(statuses: &[u16], body: impl AsRef<[u8
         }
     });
     MockServer { url, requests }
+}
+
+/// The durable status outbox as `lib.rs` wires it, with its flusher running; the store shows what is still pending,
+/// the notifier starts a flush pass.
+pub(crate) fn status_outbox(
+    publisher: NatsMessagePublisher,
+    directories: &DirectoryManager,
+) -> (StatusOutbox, Arc<ResultStore>, Arc<tokio::sync::Notify>) {
+    let store = Arc::new(ResultStore::open_or_degrade(
+        directories.secured_dir().join("scheduled_outbox.redb"),
+    ));
+    let flush = Arc::new(tokio::sync::Notify::new());
+    ResultOutboxRunManager::new(store.clone(), Arc::new(publisher.clone()), flush.clone()).start();
+    (
+        StatusOutbox::new(publisher, store.clone(), flush.clone()),
+        store,
+        flush,
+    )
+}
+
+/// Waits until every queued status event was delivered.
+pub(crate) async fn until_outbox_drained(store: &ResultStore) {
+    tokio::time::timeout(Duration::from_secs(20), async {
+        while store.len().await.unwrap() > 0 {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("the status outbox never drained");
+}
+
+/// Bytes that do not compress, so the archive stays above the minimum download size.
+pub(crate) fn agent_bytes() -> Vec<u8> {
+    let mut state = 0x2545_f491_u32;
+    (0..150 * 1024)
+        .map(|_| {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            state as u8
+        })
+        .collect()
+}
+
+/// A release archive in the format this OS extracts, holding `entries`.
+pub(crate) fn release_archive(entries: &[(&str, &[u8])]) -> (&'static str, Vec<u8>) {
+    #[cfg(windows)]
+    {
+        use std::io::Write;
+        let mut archive = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        for (entry, bytes) in entries {
+            archive
+                .start_file(
+                    *entry,
+                    zip::write::SimpleFileOptions::default()
+                        .compression_method(zip::CompressionMethod::Stored),
+                )
+                .unwrap();
+            archive.write_all(bytes).unwrap();
+        }
+        ("release.zip", archive.finish().unwrap().into_inner())
+    }
+    #[cfg(unix)]
+    {
+        let mut archive = tar::Builder::new(flate2::write::GzEncoder::new(
+            Vec::new(),
+            flate2::Compression::fast(),
+        ));
+        for (entry, bytes) in entries {
+            let mut header = tar::Header::new_gnu();
+            header.set_size(bytes.len() as u64);
+            header.set_mode(0o755);
+            header.set_cksum();
+            archive.append_data(&mut header, entry, *bytes).unwrap();
+        }
+        (
+            "release.tar.gz",
+            archive.into_inner().unwrap().finish().unwrap(),
+        )
+    }
 }

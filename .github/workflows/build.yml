@@ -228,7 +228,7 @@ jobs:
               dir="nats-server-$NATS_SERVER_VERSION-windows-amd64"
               curl -fsSLo "$dir.zip" "$base/$dir.zip"
               echo "98657bf4d5a9ce44168c019ba6894cda8e22e6adc8798edc05c168db7262de29  $dir.zip" | sha256sum -c -
-              unzip -q "$dir.zip"
+              pwsh -NoProfile -Command "Expand-Archive -Path '$dir.zip' -DestinationPath ."
               ;;
           esac
           echo "$RUNNER_TEMP/$dir" >> "$GITHUB_PATH"

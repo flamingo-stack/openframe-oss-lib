@@ -2,6 +2,9 @@ import { renderToString } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { DashboardInfoCard } from '../dashboard-info-card';
 
+/** Every skeleton surface in markup: the `ods-skeleton` class (not `bg-ods-skeleton`). */
+const SURFACES = /(?<![\w-])ods-skeleton(?![\w-])/g;
+
 describe('DashboardInfoCard loading', () => {
   it('keeps the real title while the figure loads', () => {
     const html = renderToString(<DashboardInfoCard loading title="Storage Used" value="" />);
@@ -22,13 +25,13 @@ describe('DashboardInfoCard loading', () => {
   it('holds the percentage only when loadingShowsPercentage is set', () => {
     const without = renderToString(<DashboardInfoCard loading title="Storage" value="" />);
     const withIt = renderToString(<DashboardInfoCard loading loadingShowsPercentage title="Storage" value="" />);
-    expect(withIt.match(/animate-pulse/g)?.length).toBe((without.match(/animate-pulse/g)?.length ?? 0) + 1);
+    expect(withIt.match(SURFACES)?.length).toBe((without.match(SURFACES)?.length ?? 0) + 1);
   });
 
   it('holds the sub-value only when loadingShowsSubValue is set', () => {
     const without = renderToString(<DashboardInfoCard loading title="Logs" value="" />);
     const withIt = renderToString(<DashboardInfoCard loading loadingShowsSubValue title="Logs" value="" />);
-    expect(withIt.match(/animate-pulse/g)?.length).toBe((without.match(/animate-pulse/g)?.length ?? 0) + 1);
+    expect(withIt.match(SURFACES)?.length).toBe((without.match(SURFACES)?.length ?? 0) + 1);
   });
 
   it('marks the card busy while loading and announces nothing of its own', () => {
@@ -40,6 +43,6 @@ describe('DashboardInfoCard loading', () => {
 
   it('draws a title bar only when there is no title', () => {
     const html = renderToString(<DashboardInfoCard loading value="" />);
-    expect(html.match(/animate-pulse/g)?.length).toBe(2);
+    expect(html.match(SURFACES)?.length).toBe(2);
   });
 });

@@ -216,6 +216,51 @@ describe('TabNavigation with urlSync', () => {
     });
   });
 
+  describe('a tab with a tooltip', () => {
+    const NOTE = 'Who did what, seen by every technician.';
+    const WITH_NOTE: TabItem[] = [...TABS, { id: 'audit', label: 'Audit log', tooltip: NOTE }];
+
+    it('shows its note on focus and is described by it', async () => {
+      setMockSearchParams(new URLSearchParams('tab=general'));
+      render(
+        <TabNavigation tabs={WITH_NOTE} urlSync>
+          {() => null}
+        </TabNavigation>,
+      );
+
+      const tab = screen.getByRole('button', { name: 'Audit log' });
+      expect(screen.queryByRole('tooltip')).toBeNull();
+      fireEvent.focus(tab);
+
+      expect((await screen.findByRole('tooltip')).textContent).toBe(NOTE);
+      expect(tab).toHaveAccessibleDescription(NOTE);
+    });
+
+    it('stays a tab: it opens on click and keeps its open mark', () => {
+      const nav = renderNav(WITH_NOTE);
+      fireEvent.click(screen.getByRole('button', { name: 'Audit log' }));
+
+      expect(nav.active).toBe('audit');
+      expect(mockReplace).toHaveBeenCalledWith('/?tab=audit', { scroll: false });
+      // The tooltip's own `data-state` would read "closed": the tab's wins, so the open tab is still marked open.
+      expect(screen.getByRole('button', { name: 'Audit log' })).toHaveAttribute('data-state', 'active');
+    });
+
+    it('gives a tab without one no tooltip', () => {
+      setMockSearchParams(new URLSearchParams('tab=software'));
+      render(
+        <TabNavigation tabs={WITH_NOTE} urlSync>
+          {() => null}
+        </TabNavigation>,
+      );
+
+      fireEvent.focus(screen.getByRole('button', { name: 'General' }));
+
+      expect(screen.queryByRole('tooltip')).toBeNull();
+      expect(screen.getByRole('button', { name: 'General' })).not.toHaveAttribute('data-state');
+    });
+  });
+
   describe('the underline', () => {
     it('is sized in real pixels rather than a scaled 1px bar', () => {
       // Regression guard. The underline used to be `w-px` stretched with

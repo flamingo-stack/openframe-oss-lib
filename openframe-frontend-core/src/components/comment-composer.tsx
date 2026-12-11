@@ -51,7 +51,7 @@ export interface CommentComposerProps {
 
 /**
  * THE comment composer: the optional title field above a markdown editor, and
- * Send beside it (stacked on mobile). A comment body is markdown everywhere.
+ * Send beside it (under it on mobile, after the `extras`). A comment body is markdown everywhere.
  *
  * One component for every comment surface — the vendor page and the design-doc
  * threads — so the two cannot drift in shape, spacing or submit behaviour. It
@@ -94,67 +94,63 @@ export function CommentComposer({
   };
 
   return (
-    <div className="flex flex-col gap-[var(--spacing-system-xsf)]">
-      <div className="flex flex-col gap-[var(--spacing-system-sf)] md:flex-row">
-        <div className="flex min-w-0 flex-1 flex-col gap-[var(--spacing-system-xsf)]">
-          {withTitle ? (
-            <div className="flex flex-col gap-[var(--spacing-system-xxs)]">
-              <Label className="text-ods-text-secondary text-badge">{titleLabel}</Label>
-              <Input
-                ref={titleRef}
-                value={title}
-                onChange={e => setTitle(e.target.value)}
-                placeholder={titlePlaceholder}
-                disabled={pending}
-                maxLength={titleMaxLength}
-              />
-            </div>
-          ) : null}
+    <div className="flex flex-col gap-[var(--spacing-system-sf)] md:flex-row">
+      <div className="flex min-w-0 flex-1 flex-col gap-[var(--spacing-system-xsf)]">
+        {withTitle ? (
           <div className="flex flex-col gap-[var(--spacing-system-xxs)]">
-            {withTitle ? <Label className="text-ods-text-secondary text-badge">{bodyLabel}</Label> : null}
-            {/* Comments are markdown: the box is the lib's markdown editor, and its preview is the comment body itself. */}
-            <MarkdownEditor
-              value={body}
-              onChange={setBody}
-              placeholder={placeholder}
+            <Label className="text-ods-text-secondary text-badge">{titleLabel}</Label>
+            <Input
+              ref={titleRef}
+              value={title}
+              onChange={e => setTitle(e.target.value)}
+              placeholder={titlePlaceholder}
               disabled={pending}
-              ariaLabel={ariaLabel ?? (withTitle ? bodyLabel : submitLabel)}
-              preview="edit"
-              height={COMMENT_EDITOR_HEIGHT}
-              minHeight={COMMENT_EDITOR_MIN_HEIGHT}
-              renderPreview={renderCommentPreview}
+              maxLength={titleMaxLength}
             />
-            {showCounter ? (
-              <p
-                aria-live="polite"
-                className={cn('text-badge', tooLong ? 'text-ods-error' : 'text-ods-text-secondary')}
-              >
-                {tooLong
-                  ? `${(used - maxLength).toLocaleString()} characters over the ${maxLength.toLocaleString()} limit`
-                  : `${used.toLocaleString()} / ${maxLength.toLocaleString()} characters`}
-              </p>
-            ) : null}
           </div>
-        </div>
-        <div className="flex items-start gap-[var(--spacing-system-xsf)]">
-          {onCancel ? (
-            <Button type="button" variant="outline" size="small-legacy" onClick={onCancel} disabled={pending}>
-              {cancelLabel}
-            </Button>
+        ) : null}
+        <div className="flex flex-col gap-[var(--spacing-system-xxs)]">
+          {withTitle ? <Label className="text-ods-text-secondary text-badge">{bodyLabel}</Label> : null}
+          {/* Comments are markdown: the box is the lib's markdown editor, and its preview is the comment body itself. */}
+          <MarkdownEditor
+            value={body}
+            onChange={setBody}
+            placeholder={placeholder}
+            disabled={pending}
+            ariaLabel={ariaLabel ?? (withTitle ? bodyLabel : submitLabel)}
+            preview="edit"
+            height={COMMENT_EDITOR_HEIGHT}
+            minHeight={COMMENT_EDITOR_MIN_HEIGHT}
+            renderPreview={renderCommentPreview}
+          />
+          {showCounter ? (
+            <p aria-live="polite" className={cn('text-badge', tooLong ? 'text-ods-error' : 'text-ods-text-secondary')}>
+              {tooLong
+                ? `${(used - maxLength).toLocaleString()} characters over the ${maxLength.toLocaleString()} limit`
+                : `${used.toLocaleString()} / ${maxLength.toLocaleString()} characters`}
+            </p>
           ) : null}
-          <Button
-            type="button"
-            variant="accent"
-            size="small-legacy"
-            onClick={submit}
-            disabled={!canSubmit}
-            loading={pending}
-          >
-            {submitLabel}
-          </Button>
         </div>
+        {/* Under the box, before Send: on a phone the column stacks, and the type is picked before sending. */}
+        {extras ? <div className="flex flex-wrap items-center gap-[var(--spacing-system-xsf)]">{extras}</div> : null}
       </div>
-      {extras ? <div className="flex flex-wrap items-center gap-[var(--spacing-system-xsf)]">{extras}</div> : null}
+      <div className="flex items-start gap-[var(--spacing-system-xsf)]">
+        {onCancel ? (
+          <Button type="button" variant="outline" size="small-legacy" onClick={onCancel} disabled={pending}>
+            {cancelLabel}
+          </Button>
+        ) : null}
+        <Button
+          type="button"
+          variant="accent"
+          size="small-legacy"
+          onClick={submit}
+          disabled={!canSubmit}
+          loading={pending}
+        >
+          {submitLabel}
+        </Button>
+      </div>
     </div>
   );
 }

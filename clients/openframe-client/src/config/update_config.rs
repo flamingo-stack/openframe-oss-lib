@@ -49,6 +49,9 @@ pub const UPDATER_TRANSCRIPTS_KEPT: usize = 5;
 pub const TEMP_LEFTOVER_MIN_AGE_SECS: u64 = 3600;
 /// How long the started staged binary may take to answer `--version`; an antivirus scan inside the process start is not counted.
 pub const STAGED_VERSION_PROBE_TIMEOUT_SECS: u64 = 30;
+/// How long PowerShell may take to start and read the updater script from stdin.
+#[cfg(windows)]
+pub const UPDATER_SCRIPT_HANDOVER_TIMEOUT_SECS: u64 = 120;
 
 // Client-before-tool update ordering
 pub const CLIENT_UPDATE_PENDING_TTL_SECS: u64 = 300;

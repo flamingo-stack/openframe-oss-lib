@@ -75,7 +75,8 @@ public class OsUpdateOnDevice implements TenantScoped, Persistable<String> {
     // Null = the update is not pending, or the device's latest install of it did not fail.
     private Instant lastInstallFailedAt;
 
-    // Null with a failed install = the device gave no code.
+    // Null with a failed install = the device gave no code. DEVICE_CLOCK_WRONG is the backend's: the device refused
+    // the install for its clock, which Windows does not know of, so lastInstallFailedAt stays Windows' own.
     private String lastInstallErrorCode;
 
     // requestId of the command the device is installing the update by. Null = status is not INSTALLING.
@@ -83,6 +84,10 @@ public class OsUpdateOnDevice implements TenantScoped, Persistable<String> {
 
     // The moment we learned the device wrote that command down. Null = status is not INSTALLING.
     private Instant installingSince;
+
+    // startBefore of the command the device is installing by: it is waited for until then and the answer timeout
+    // after. Null = status is not INSTALLING, or that command had none.
+    private Instant installStartBefore;
 
     // WARNING: a row stored before the version field has none: without this it would be inserted again.
     @Override

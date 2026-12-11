@@ -1,6 +1,9 @@
 package com.openframe.audit;
 
+import com.openframe.data.document.audit.AuditChange;
 import org.bson.Document;
+import org.bson.types.Decimal128;
+import org.bson.types.ObjectId;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.convert.converter.Converter;
 import org.springframework.data.annotation.Id;
@@ -12,7 +15,11 @@ import org.springframework.data.mongodb.core.convert.NoOpDbRefResolver;
 import org.springframework.data.mongodb.core.mapping.Field;
 import org.springframework.data.mongodb.core.mapping.MongoMappingContext;
 
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.Date;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -44,6 +51,45 @@ class AuditDocumentConverterTest {
         Folder folder = new Folder("folder-1", null, List.of(), 3L, null);
 
         assertThat(documentConverter().versionFieldOf(folder)).isEqualTo("v");
+    }
+
+    @Test
+    void jsonTextOf_objectsWithDifferentFields_writesThemAsOneJsonText() {
+        Map<String, Object> details = Map.of("removed",
+                List.of(Map.of("id", "a"), new Document("id", "b").append("quantity", 2L)));
+
+        assertThat(documentConverter().jsonTextOf(details))
+                .isEqualTo("{\"removed\": [{\"id\": \"a\"}, {\"id\": \"b\", \"quantity\": 2}]}");
+    }
+
+    @Test
+    void jsonTextOf_changeOfADate_writesBothSidesAsIsoText() {
+        AuditChange change = new AuditChange(Date.from(Instant.parse("2026-01-02T03:04:05.678Z")),
+                Date.from(Instant.parse("2026-02-03T04:05:06Z")));
+
+        assertThat(documentConverter().jsonTextOf(Map.of("dueAt", change))).isEqualTo(
+                "{\"dueAt\": {\"before\": \"2026-01-02T03:04:05.678Z\", \"after\": \"2026-02-03T04:05:06Z\"}}");
+    }
+
+    @Test
+    void jsonTextOf_changeOfADecimal_writesBothSidesAsPlainNumbers() {
+        AuditChange change = new AuditChange(new Decimal128(new BigDecimal("12.50")), new Decimal128(new BigDecimal("1E+3")));
+
+        assertThat(documentConverter().jsonTextOf(Map.of("price", change)))
+                .isEqualTo("{\"price\": {\"before\": 12.50, \"after\": 1000}}");
+    }
+
+    @Test
+    void jsonTextOf_changeOfAnObjectId_writesBothSidesAsHexText() {
+        AuditChange change = new AuditChange(new ObjectId("6b00ad1543b0fde41dc40006"), new ObjectId("6b00adc643b0fde41dc4000d"));
+
+        assertThat(documentConverter().jsonTextOf(Map.of("ownerId", change))).isEqualTo(
+                "{\"ownerId\": {\"before\": \"6b00ad1543b0fde41dc40006\", \"after\": \"6b00adc643b0fde41dc4000d\"}}");
+    }
+
+    @Test
+    void jsonTextOf_noValues_isNull() {
+        assertThat(documentConverter().jsonTextOf(null)).isNull();
     }
 
     private static AuditDocumentConverter documentConverter(Converter<?, ?>... conversions) {
