@@ -28,8 +28,8 @@ export interface DataTableColumnFilterStore {
 }
 
 /**
- * How the dropdown reads and searches the column's own options: the `meta.filter` fields that say so, as they are. None
- * set, the dropdown is the one it always was.
+ * How the dropdown reads, searches and picks the column's own options: the `meta.filter` fields that say so, as they
+ * are. None set, the dropdown is the one it always was.
  */
 export interface DataTableColumnFilterPanel {
   /** The options are read when the dropdown opens: see `meta.filter.loadOnOpen`. */
@@ -40,6 +40,8 @@ export interface DataTableColumnFilterPanel {
   onOpenChange?: (open: boolean) => void;
   /** A search field above the column's own options: see `meta.filter.search`. */
   search?: FilterSearch;
+  /** The column's own options hold one pick: see `meta.filter.single`. */
+  single?: boolean;
 }
 
 export interface DataTableColumnFilterProps {
@@ -59,7 +61,7 @@ export interface DataTableColumnFilterProps {
   align?: 'left' | 'center' | 'right';
   /** Options are still loading — see `meta.filter.pending`. */
   pending?: boolean;
-  /** Read on opening, loading, the open callback and the search field: see `DataTableColumnFilterPanel`. */
+  /** Read on opening, loading, the open callback, the search, the single pick: see `DataTableColumnFilterPanel`. */
   panel?: DataTableColumnFilterPanel;
   /**
    * The trigger's look. `grid` is the grid layout's header cell: the label stays on one line and stays grey on hover
@@ -83,7 +85,7 @@ export function DataTableColumnFilter({
   variant = 'cards',
 }: DataTableColumnFilterProps) {
   // Field by field: a host that rebuilds its `meta.filter` every render rebuilds no sections.
-  const { loadOnOpen = false, loading = false, onOpenChange, search } = panel ?? {};
+  const { loadOnOpen = false, loading = false, onOpenChange, search, single = false } = panel ?? {};
   // A filter stored under another key than the column's id is read and written through the table, under that key
   // alone; one under the column's id through the column's own API, as always.
   const key = storedAs?.id ?? column.id;
@@ -114,9 +116,9 @@ export function DataTableColumnFilter({
     const own: FilterSection = {
       id: key,
       title,
-      type: 'checkbox',
+      type: single ? 'radio' : 'checkbox',
       options,
-      allowSelectAll: true,
+      allowSelectAll: !single,
       ...(loadOnOpen && { loadOnOpen: true, loading }),
       ...(search && { search }),
     };
@@ -133,7 +135,7 @@ export function DataTableColumnFilter({
               allowSelectAll: true,
             },
       );
-  }, [key, title, options, extraSections, loadOnOpen, loading, search]);
+  }, [key, title, options, extraSections, loadOnOpen, loading, search, single]);
 
   const currentFilters = useMemo(() => {
     if (extraIds.length === 0) return { [key]: currentValue ?? EMPTY_ARRAY };
