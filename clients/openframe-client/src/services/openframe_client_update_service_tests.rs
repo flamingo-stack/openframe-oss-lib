@@ -73,7 +73,10 @@ fn fixture() -> Fixture {
     let update_handler = UpdateHandlerService::new(
         update_state.clone(),
         client_info.clone(),
-        UpdateCleanupService::for_binary(dir.path().join("openframe-client")),
+        UpdateCleanupService::for_binary(
+            dir.path().join("openframe-client"),
+            vec![dir.path().to_path_buf()],
+        ),
         last_known_good.clone(),
         InstalledAgentMessagePublisher::new(NatsMessagePublisher::new(nats)),
         config,
@@ -290,9 +293,19 @@ fn failed_with_exit_code_1() -> std::process::ExitStatus {
 #[tokio::test]
 async fn an_updater_that_exits_before_stopping_the_service_reports_its_output_to_the_backend() {
     let denied = "Access to the path 'C:\\Program Files\\OpenFrame\\update\\openframe-updater-1.ps1' is denied.";
-    for (output, expected) in [
-        (denied, format!("before stopping the service: {denied}")),
-        ("", "before stopping the service".to_string()),
+    let recorded = "Updater failed: Service not found: OpenFrameClient";
+    for (phase, output, expected) in [
+        (
+            UpdatePhase::UpdaterLaunched,
+            denied,
+            format!("before stopping the service: {denied}"),
+        ),
+        (
+            UpdatePhase::UpdaterLaunched,
+            "",
+            "before stopping the service".to_string(),
+        ),
+        (UpdatePhase::Failed, denied, recorded.to_string()),
     ] {
         let f = fixture();
         let delivery = DeliveryRef {
@@ -310,7 +323,10 @@ async fn an_updater_that_exits_before_stopping_the_service_reports_its_output_to
             .await
             .unwrap();
         let mut launched = UpdateState::new(OTHER.to_string());
-        launched.set_phase(UpdatePhase::UpdaterLaunched);
+        if phase == UpdatePhase::Failed {
+            launched.last_error = Some(recorded.to_string());
+        }
+        launched.set_phase(phase);
         f.service
             .update_state_service
             .save(&launched)

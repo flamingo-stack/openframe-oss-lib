@@ -3,10 +3,11 @@ use std::path::PathBuf;
 use std::process::Stdio;
 use tokio::io::AsyncWriteExt;
 use tokio::process::{Child, Command};
+use tokio::time::{timeout, Duration};
 use tracing::{info, warn};
 
 use super::{EarlyExit, LaunchedUpdater, UpdaterParams};
-use crate::config::update_config::BOOT_MARKER_WAIT_SECS;
+use crate::config::update_config::{BOOT_MARKER_WAIT_SECS, UPDATER_SCRIPT_HANDOVER_TIMEOUT_SECS};
 use crate::platform::update_scripts::UPDATE_SCRIPT_WINDOWS;
 use crate::platform::{get_powershell_path, run_script_from_stdin};
 
@@ -48,13 +49,22 @@ pub async fn launch_updater(params: UpdaterParams) -> Result<LaunchedUpdater> {
     );
 
     let mut script_input = child.stdin.take().expect("stdin is piped");
-    let passed = async {
-        script_input
-            .write_all(UPDATE_SCRIPT_WINDOWS.as_bytes())
-            .await?;
-        script_input.flush().await
-    }
-    .await;
+    let passed = timeout(
+        Duration::from_secs(UPDATER_SCRIPT_HANDOVER_TIMEOUT_SECS),
+        async {
+            script_input
+                .write_all(UPDATE_SCRIPT_WINDOWS.as_bytes())
+                .await?;
+            script_input.flush().await
+        },
+    )
+    .await
+    .unwrap_or_else(|_| {
+        Err(std::io::Error::new(
+            std::io::ErrorKind::TimedOut,
+            format!("PowerShell did not read the script within {UPDATER_SCRIPT_HANDOVER_TIMEOUT_SECS} s"),
+        ))
+    });
     drop(script_input);
     if let Err(e) = passed {
         if let Err(kill) = child.kill().await {
@@ -109,7 +119,14 @@ async fn watch_exit(mut child: Child, output_path: PathBuf) -> Option<EarlyExit>
             return None;
         }
     };
-    let data = tokio::fs::read(&output_path).await.unwrap_or_default();
+    let data = tokio::fs::read(&output_path).await.unwrap_or_else(|e| {
+        warn!(
+            "Failed to read the PowerShell updater output {}: {:#}",
+            output_path.display(),
+            e
+        );
+        format!("output unreadable: {e}").into_bytes()
+    });
     let tail = String::from_utf8_lossy(&data[data.len().saturating_sub(2048)..]);
     warn!(
         "PowerShell updater exited with {} while this process is still alive; output: {}",
