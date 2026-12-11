@@ -1,0 +1,115 @@
+package com.openframe.security.access;
+
+import java.util.Collections;
+import java.util.EnumMap;
+import java.util.LinkedHashSet;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * A level for every {@link Area}, as a role sets them. An area the map does not name is {@link Level#NONE}.
+ * Immutable.
+ */
+public final class AccessLevels {
+
+    private static final AccessLevels NONE = new AccessLevels(new EnumMap<>(Area.class));
+
+    private final Map<Area, Level> levels;
+
+    private AccessLevels(EnumMap<Area, Level> levels) {
+        this.levels = Collections.unmodifiableMap(levels);
+    }
+
+    /**
+     * Levels from a map, as a stored role holds them.
+     *
+     * @throws IllegalArgumentException when a level is one the area does not have (View on Unattended access)
+     */
+    public static AccessLevels of(Map<Area, Level> levels) {
+        EnumMap<Area, Level> copy = new EnumMap<>(Area.class);
+        levels.forEach((area, level) -> {
+            if (!area.allows(level)) {
+                throw new IllegalArgumentException(area + " has no " + level + " level");
+            }
+            if (level != Level.NONE) {
+                copy.put(area, level);
+            }
+        });
+        return new AccessLevels(copy);
+    }
+
+    /** Every area at {@link Level#NONE}. */
+    public static AccessLevels none() {
+        return NONE;
+    }
+
+    /** Every area at {@link Level#MANAGE}: Owner and Admin. */
+    public static AccessLevels allManage() {
+        EnumMap<Area, Level> all = new EnumMap<>(Area.class);
+        for (Area area : Area.values()) {
+            all.put(area, Level.MANAGE);
+        }
+        return new AccessLevels(all);
+    }
+
+    public Level level(Area area) {
+        return levels.getOrDefault(area, Level.NONE);
+    }
+
+    public boolean has(Area area, Level level) {
+        return level(area).covers(level);
+    }
+
+    /**
+     * A copy with one area changed.
+     */
+    public AccessLevels with(Area area, Level level) {
+        EnumMap<Area, Level> copy = new EnumMap<>(Area.class);
+        copy.putAll(levels);
+        copy.put(area, level);
+        return of(copy);
+    }
+
+    /** The areas above {@code NONE} and their levels. */
+    public Map<Area, Level> asMap() {
+        return levels;
+    }
+
+    /**
+     * The authorities these levels grant: one per area, the level the role sets. {@code MANAGE} does not add
+     * {@code VIEW} here; {@link AccessRoleHierarchy} does that wherever authorities are checked.
+     */
+    public Set<String> permissions() {
+        Set<String> permissions = new LinkedHashSet<>();
+        levels.forEach((area, level) -> permissions.add(area.permission(level)));
+        return permissions;
+    }
+
+    /**
+     * Whether every level here is at or below the same area's level in {@code other}: the grant rule "you may
+     * give a role only if every level in it is at or below yours".
+     */
+    public boolean isWithin(AccessLevels other) {
+        for (Map.Entry<Area, Level> entry : levels.entrySet()) {
+            if (!other.has(entry.getKey(), entry.getValue())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        return o instanceof AccessLevels other && levels.equals(other.levels);
+    }
+
+    @Override
+    public int hashCode() {
+        return levels.hashCode();
+    }
+
+    @Override
+    public String toString() {
+        return levels.toString();
+    }
+}
