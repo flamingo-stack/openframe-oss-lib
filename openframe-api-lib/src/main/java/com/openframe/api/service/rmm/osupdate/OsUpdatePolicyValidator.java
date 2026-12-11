@@ -18,8 +18,10 @@ import org.springframework.util.CollectionUtils;
 import java.time.DayOfWeek;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -117,6 +119,21 @@ public class OsUpdatePolicyValidator {
         }
         String message = "names devices a policy cannot take: " + describeDevices(refusedMachineIds);
         ValidationException.FieldError fieldError = new ValidationException.FieldError("machineIds", message);
+        throwIfNotValid(List.of(fieldError));
+    }
+
+    // A device to remove that the policy does not name is refused: removing it would change nothing, and the
+    // caller most likely named the wrong device.
+    public void verifyDevicesToRemove(Collection<String> removeMachineIds, Collection<String> storedMachineIds) {
+        Set<String> namedMachineIds = new HashSet<>(storedMachineIds);
+        List<String> unnamedMachineIds = removeMachineIds.stream()
+                .filter(machineId -> !namedMachineIds.contains(machineId))
+                .toList();
+        if (unnamedMachineIds.isEmpty()) {
+            return;
+        }
+        String message = "names devices the policy does not name: " + describeDevices(unnamedMachineIds);
+        ValidationException.FieldError fieldError = new ValidationException.FieldError("removeMachineIds", message);
         throwIfNotValid(List.of(fieldError));
     }
 
