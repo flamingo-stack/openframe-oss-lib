@@ -1,6 +1,6 @@
 'use client';
 
-import { type MouseEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { type MouseEvent, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import Link from '../../embed-shims/next-link';
 import { HOVER_MEDIA_QUERY } from '../../hooks/ui/use-clipped-label-tooltip';
 import { useIsomorphicLayoutEffect } from '../../hooks/ui/use-isomorphic-layout-effect';
@@ -17,7 +17,7 @@ import {
 } from '../ui/breadcrumb';
 import { FloatingTooltip } from '../ui/floating-tooltip';
 import { useLoadingScope } from '../ui/loading-scope';
-import { type CrumbFit, fitBreadcrumbs, type TextMeasurer } from './fit-breadcrumbs';
+import { type BreadcrumbFit, type CrumbFit, fitBreadcrumbs, type TextMeasurer } from './fit-breadcrumbs';
 
 /** A level above the current page: a link back to it. */
 export interface PageBreadcrumbParent {
@@ -78,6 +78,68 @@ function canvasMeasurer(element: Element): TextMeasurer {
   };
 }
 
+/** The trail's row as measured: the px the trail may take, and the px between two of its items. */
+interface TrailRow {
+  available: number;
+  gap: number;
+}
+
+/** How the trail is drawn: its ladder step, the page's fit, and one fit per parent (none for a loading one). */
+interface TrailFit {
+  step: BreadcrumbFit['step'];
+  current: CrumbFit;
+  parents: (CrumbFit | undefined)[];
+}
+
+function sameCrumb(a: CrumbFit | undefined, b: CrumbFit | undefined): boolean {
+  if (!a || !b) return a === b;
+  if (a.kind === 'clip') return b.kind === 'clip' && a.width === b.width;
+  if (a.kind === 'text') return b.kind === 'text' && a.text === b.text;
+  return b.kind === 'full';
+}
+
+function sameFit(a: TrailFit | null, b: TrailFit | null): boolean {
+  if (!a || !b) return a === b;
+  return (
+    a.step === b.step &&
+    sameCrumb(a.current, b.current) &&
+    a.parents.length === b.parents.length &&
+    a.parents.every((parent, i) => sameCrumb(parent, b.parents[i]))
+  );
+}
+
+/**
+ * The trail's row, outside React state, so that a resize which leaves every crumb as it was renders nothing: a
+ * divider drag or a window resize changes the row on every px, the drawn trail only now and then (WEBVIEW-002).
+ * `fit` hands back the fit it gave last while a new one draws the same, as `useSyncExternalStore` needs to bail out.
+ */
+function createRowStore() {
+  let row: TrailRow | null = null;
+  let last: TrailFit | null = null;
+  const listeners = new Set<() => void>();
+  return {
+    measured(next: TrailRow) {
+      if (row && row.available === next.available && row.gap === next.gap) return;
+      row = next;
+      for (const listener of listeners) listener();
+    },
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    fit(fitRow: (row: TrailRow | null) => TrailFit | null): TrailFit | null {
+      const next = fitRow(row);
+      if (!sameFit(last, next)) last = next;
+      return last;
+    },
+  };
+}
+
+/** Nothing is measured on the server, nor while the page hydrates: every crumb whole. */
+const unmeasured = (): TrailFit | null => null;
+
 /** The text a crumb draws for its fit, and whether that is less than its label. */
 function drawn(label: string, fit: CrumbFit | undefined) {
   if (!fit || fit.kind === 'full') return { text: label, cut: false, maxWidth: undefined };
@@ -101,7 +163,7 @@ const isPlainClick = (event: MouseEvent) =>
 export function PageBreadcrumbs({ parents, current, currentLoading, className, measureText }: PageBreadcrumbsProps) {
   const navRef = useRef<HTMLElement>(null);
   const listRef = useRef<HTMLOListElement>(null);
-  const [row, setRow] = useState<{ available: number; gap: number } | null>(null);
+  const [rowStore] = useState(createRowStore);
   // In an object: a function in state would be taken for an updater.
   const [canvas, setCanvas] = useState<{ measure: TextMeasurer } | null>(null);
   const canHover = useMediaQuery(HOVER_MEDIA_QUERY) === true;
@@ -112,16 +174,19 @@ export function PageBreadcrumbs({ parents, current, currentLoading, className, m
   useIsomorphicLayoutEffect(() => {
     const nav = navRef.current;
     if (!nav || typeof ResizeObserver === 'undefined') return undefined;
+    let fontRead = false;
     const observer = new ResizeObserver(() => {
       const list = listRef.current;
       const gap = list ? Number.parseFloat(getComputedStyle(list).columnGap) : Number.NaN;
-      setRow({ available: nav.clientWidth, gap: Number.isFinite(gap) ? gap : FALLBACK_GAP_PX });
-      // The list carries the trail's font.
+      rowStore.measured({ available: nav.clientWidth, gap: Number.isFinite(gap) ? gap : FALLBACK_GAP_PX });
+      // The list carries the trail's font. Once: a state update on every report would render on every px too.
+      if (fontRead) return;
+      fontRead = true;
       setCanvas(known => known ?? { measure: canvasMeasurer(list ?? nav) });
     });
     observer.observe(nav);
     return () => observer.disconnect();
-  }, []);
+  }, [rowStore]);
 
   // Widths measured in the fallback font are wrong once the real one arrives: measure again.
   useEffect(() => {
@@ -141,7 +206,7 @@ export function PageBreadcrumbs({ parents, current, currentLoading, className, m
   }, []);
 
   const measure = measureText ?? canvas?.measure;
-  const fit = useMemo(() => {
+  const fitRow = (row: TrailRow | null): TrailFit | null => {
     if (!measure || !row || row.available <= 0) return null;
     // A loading parent is a bar of its own width, outside the ladder.
     const ready = parents.filter(parent => !scoped && !parent.loading);
@@ -161,7 +226,9 @@ export function PageBreadcrumbs({ parents, current, currentLoading, className, m
     // One fit per parent, in order; a loading one has none.
     const perParent = parents.map(parent => (scoped || parent.loading ? undefined : result.parents[next++]));
     return { step: result.step, current: result.current, parents: perParent };
-  }, [measure, row, parents, current, pageLoading, scoped]);
+  };
+  // Renders again only when the drawn trail changes, not on every px the row moves.
+  const fit = useSyncExternalStore(rowStore.subscribe, () => rowStore.fit(fitRow), unmeasured);
 
   const currentDrawn = drawn(current, fit?.current);
 

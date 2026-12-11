@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import { Profiler } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HOVER_MEDIA_QUERY } from '../../../hooks/ui/use-clipped-label-tooltip';
 import { PageBreadcrumbs } from '../page-breadcrumbs';
@@ -8,21 +9,30 @@ const measure = (text: string) => Array.from(text).reduce((sum, char) => sum + (
 
 /**
  * jsdom lays nothing out: the row is `px` wide, and the ResizeObserver reports it as soon as it observes (the
- * setup's own never fires).
+ * setup's own never fires). Returns a resize: the row takes the new width and the observer reports it.
  */
-function row(px: number) {
-  Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => px });
+function row(px: number): (next: number) => void {
+  let width = px;
+  const observers: { callback: ResizeObserverCallback; observer: ResizeObserver }[] = [];
+  Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => width });
   vi.stubGlobal(
     'ResizeObserver',
     class {
       constructor(private readonly callback: ResizeObserverCallback) {}
       observe() {
+        observers.push({ callback: this.callback, observer: this });
         this.callback([], this);
       }
       unobserve() {}
       disconnect() {}
     },
   );
+  return next => {
+    width = next;
+    act(() => {
+      for (const { callback, observer } of observers) callback([], observer);
+    });
+  };
 }
 
 /** The device's pointer: one that can hover (a mouse), or none (a touch screen). */
@@ -172,6 +182,24 @@ describe('PageBreadcrumbs', () => {
     render(<PageBreadcrumbs parents={[KB]} current="" currentLoading measureText={measure} />);
     expect(screen.queryByRole('link', { current: 'page' })).toBeNull();
     expect(screen.getByRole('link', { name: 'Knowledge Base' })).toBeInTheDocument();
+  });
+
+  it('renders again on a resize only when the drawn trail changes (WEBVIEW-002)', () => {
+    const resize = row(1000);
+    const commits = vi.fn();
+    render(
+      <Profiler id="trail" onRender={commits}>
+        <PageBreadcrumbs parents={[KB, DOCS]} current={CURRENT} measureText={measure} />
+      </Profiler>,
+    );
+    expect(screen.getByRole('navigation').getAttribute('data-step')).toBe('0');
+    const settled = commits.mock.calls.length;
+    // Everything still fits: the trail draws the same at every one of these widths.
+    for (const px of [990, 900, 800, 600]) resize(px);
+    expect(commits).toHaveBeenCalledTimes(settled);
+    resize(LAST_STEP_ROW);
+    expect(commits.mock.calls.length).toBeGreaterThan(settled);
+    expect(screen.getByRole('navigation').getAttribute('data-step')).toBe('5');
   });
 
   it('draws every crumb whole until the row is measured (the server, the first render)', () => {
