@@ -107,4 +107,24 @@ public class Machine implements TenantScoped {
     public boolean isManagedWindows() {
         return DeviceStatus.CONNECTED.contains(this.getStatus()) && this.getOsType() == OsType.WINDOWS;
     }
+
+    public boolean isLockPending() {
+        return lock != null && lock.isPending();
+    }
+
+    public boolean isLocked() {
+        return lock != null && lock.isLocked();
+    }
+
+    public boolean isWipePending() {
+        return wipe != null && wipe.isPending();
+    }
+
+    public boolean isWiped() {
+        return wipe != null && wipe.isWiped();
+    }
+
+    public boolean hasPendingMdmAction() {
+        return isLockPending() || isWipePending();
+    }
 }

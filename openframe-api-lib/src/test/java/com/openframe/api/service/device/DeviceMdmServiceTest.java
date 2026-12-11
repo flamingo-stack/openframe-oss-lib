@@ -9,6 +9,7 @@ import com.openframe.api.dto.device.mdm.MdmDeviceActionAvailability;
 import com.openframe.api.dto.device.mdm.MdmEnrollmentState;
 import com.openframe.api.dto.device.mdm.MdmPlatform;
 import com.openframe.api.dto.device.mdm.MdmStatus;
+import com.openframe.api.mapper.DeviceMdmResponseMapper;
 import com.openframe.data.document.device.DeviceLock;
 import com.openframe.data.document.device.DeviceLockState;
 import com.openframe.data.document.device.DeviceMdmEnrollment;
@@ -33,7 +34,7 @@ class DeviceMdmServiceTest {
     private static final Instant REQUESTED_AT = Instant.parse("2026-12-02T09:00:00Z");
     private static final Instant ANSWERED_AT = Instant.parse("2026-12-02T09:05:00Z");
 
-    private final DeviceMdmService service = new DeviceMdmService();
+    private final DeviceMdmService service = new DeviceMdmService(new DeviceMdmResponseMapper());
 
     @Test
     void hasMdm_windowsPc_isTrue() {

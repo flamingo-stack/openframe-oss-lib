@@ -65,7 +65,4 @@ public interface ToolConnectionRepository extends MongoRepository<ToolConnection
     // tenant_machine_tool_idx index
     List<ToolConnection> findByTenantIdAndMachineIdInAndToolTypeAndStatus(
             String tenantId, Collection<String> machineIds, ToolType toolType, ConnectionStatus status);
-
-    List<ToolConnection> findByTenantIdAndAgentToolIdInAndToolTypeAndStatus(
-            String tenantId, Collection<String> agentToolIds, ToolType toolType, ConnectionStatus status);
 }

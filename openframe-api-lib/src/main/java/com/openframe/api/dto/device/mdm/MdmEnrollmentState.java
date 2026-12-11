@@ -1,10 +1,17 @@
 package com.openframe.api.dto.device.mdm;
 
+import lombok.AllArgsConstructor;
+import lombok.Getter;
+
+@Getter
+@AllArgsConstructor
 public enum MdmEnrollmentState {
-    MANAGED,
-    PENDING,
-    UNENROLLED,
-    NOT_SUPPORTED,
-    OTHER_MDM,
-    WIPED
+    MANAGED(MdmStatus.ENROLLED),
+    PENDING(MdmStatus.PENDING),
+    UNENROLLED(MdmStatus.PENDING),
+    NOT_SUPPORTED(MdmStatus.NOT_SUPPORTED),
+    OTHER_MDM(MdmStatus.OTHER_MDM),
+    WIPED(MdmStatus.WIPED);
+
+    private final MdmStatus status;
 }

@@ -18,4 +18,12 @@ public class DeviceWipe implements MdmRequest {
     private Instant requestedAt;
     private Instant wipedAt;
     private String error;
+
+    public boolean isPending() {
+        return state == DeviceWipeState.WIPE_PENDING;
+    }
+
+    public boolean isWiped() {
+        return state == DeviceWipeState.WIPED;
+    }
 }
