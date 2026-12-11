@@ -1,6 +1,6 @@
 use crate::clients::tool_api_client::ToolApiClient;
 use crate::models::download_configuration::{DownloadConfiguration, InstallationType};
-use crate::models::tool_installation_message::AssetSource;
+use crate::models::tool_installation_message::{Asset, AssetSource};
 use crate::models::ToolInstallationMessage;
 use crate::models::{Installation, InstalledTool, ToolRecordState};
 #[cfg(target_os = "windows")]
@@ -20,6 +20,7 @@ use crate::services::InstalledToolsService;
 use crate::services::ToolCommandParamsResolver;
 use crate::services::ToolUrlParamsResolver;
 use anyhow::{Context, Result};
+use bytes::Bytes;
 #[cfg(target_family = "unix")]
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -166,14 +167,25 @@ impl ToolInstallationService {
             }
         }
 
-        // Resolve the download before any destructive step
         let resolved_config = self
             .github_download_service
             .find_config_for_current_os(&tool_installation_message.download_configurations)
             .with_context(|| format!("No download config for current OS: {}", tool_agent_id))?
             .with_version_override(&version_clone, &effective_version);
 
+        // Download the tool and its assets before any destructive step, so a network failure leaves the old agent in place
+        let archive = self
+            .github_download_service
+            .download_archive(&resolved_config)
+            .await
+            .with_context(|| format!("Failed to download tool agent: {}", tool_agent_id))?;
+        let prefetched_assets = self
+            .prefetch_assets(&tool_installation_message, reinstall)
+            .await?;
+
         if let Some(installed_tool) = installed_tool {
+            // Kept on the record until it is saved Installed, so ToolInstallRetryService replays an install that fails midway
+            let pending_install = serde_json::to_value(&tool_installation_message).ok();
             if reinstall {
                 info!(
                     "Reinstalling tool {} with version {}",
@@ -182,11 +194,11 @@ impl ToolInstallationService {
 
                 if let Err(e) = self
                     .installed_tools_service
-                    .set_state(tool_agent_id, ToolRecordState::Installing)
+                    .mark_installing(tool_agent_id, pending_install.clone())
                     .await
                 {
                     warn!(
-                        "Failed to mark tool {} as installing before reinstall: {:#}",
+                        "Failed to mark tool {} as installing before reinstall, a failure midway will not be retried: {:#}",
                         tool_agent_id, e
                     );
                 }
@@ -304,15 +316,15 @@ impl ToolInstallationService {
                     "Removing existing tool directory: {}",
                     tool_folder_path.display()
                 );
-                crate::platform::remove_directory_with_retry(&tool_folder_path, 5)
-                    .await
-                    .with_context(|| {
-                        format!(
-                            "Failed to remove existing tool directory: {}",
-                            tool_folder_path.display()
-                        )
-                    })?;
-                reinstall_dir_cleared = true;
+                match crate::platform::remove_directory_with_retry(&tool_folder_path, 5).await {
+                    Ok(()) => reinstall_dir_cleared = true,
+                    // The service and binary are already gone: aborting here would leave no agent, so retry once the holders are stopped below
+                    Err(e) => warn!(
+                        "Failed to remove existing tool directory {}, retrying before install: {:#}",
+                        tool_folder_path.display(),
+                        e
+                    ),
+                }
 
                 tokio::time::sleep(tokio::time::Duration::from_secs(1)).await;
 
@@ -336,11 +348,11 @@ impl ToolInstallationService {
             } else {
                 if let Err(e) = self
                     .installed_tools_service
-                    .set_state(tool_agent_id, ToolRecordState::Installing)
+                    .mark_installing(tool_agent_id, pending_install.clone())
                     .await
                 {
                     warn!(
-                        "Failed to mark tool {} as installing before repair: {:#}",
+                        "Failed to mark tool {} as installing before repair, a failure midway will not be retried: {:#}",
                         tool_agent_id, e
                     );
                 }
@@ -420,21 +432,23 @@ impl ToolInstallationService {
             }
         }
 
-        // Reinstall with no registry record: cleanup above was skipped, so wipe the dir now (holder
-        // is stopped and the service confirmed clear) to drop stale on-disk state.
+        // Reinstall whose dir is not cleared yet (no registry record, or still locked above): wipe it
+        // now that the holder is stopped and the service confirmed clear, to drop stale on-disk state.
+        // A dir that stays locked is installed over: what could be deleted is gone, and
+        // write_executable moves a locked file aside.
         if reinstall && !reinstall_dir_cleared && tool_folder_path.exists() {
             info!(
-                "Reinstall without registry record: removing stale tool directory {}",
+                "Removing stale tool directory before reinstall: {}",
                 tool_folder_path.display()
             );
-            crate::platform::remove_directory_with_retry(&tool_folder_path, 5)
-                .await
-                .with_context(|| {
-                    format!(
-                        "Failed to remove existing tool directory: {}",
-                        tool_folder_path.display()
-                    )
-                })?;
+            if let Err(e) = crate::platform::remove_directory_with_retry(&tool_folder_path, 5).await
+            {
+                warn!(
+                    "Failed to remove tool directory {}, installing over it: {:#}",
+                    tool_folder_path.display(),
+                    e
+                );
+            }
             fs::create_dir_all(&tool_folder_path)
                 .await
                 .with_context(|| {
@@ -448,6 +462,7 @@ impl ToolInstallationService {
         // Download and install the tool
         let executable_path = self
             .install_from_download_config(
+                archive,
                 &resolved_config,
                 tool_agent_id,
                 &tool_folder_path,
@@ -472,175 +487,78 @@ impl ToolInstallationService {
         let installation =
             self.build_installation(installation_type, resolved_path, bundle_id, service_name)?;
 
-        // Download and save assets
-        if let Some(ref assets) = tool_installation_message.assets {
-            for asset in assets {
-                // Use the executable field from the asset
-                let is_executable = asset.executable;
-                let local_filename_config = asset
-                    .local_filename_configuration
-                    .iter()
-                    .find(|c| c.matches_current_os())
-                    .with_context(|| {
-                        format!(
-                            "No local filename configuration for current OS for asset: {}",
-                            asset.id
-                        )
-                    })?;
-                let asset_path = self.directory_manager.get_asset_path(
-                    tool_agent_id,
-                    &local_filename_config.filename,
-                    is_executable,
-                );
-
-                let asset_original_version = asset.original_version();
-                let asset_effective_version = asset.effective_version();
-
-                // On reinstall, always refresh server-generated config assets (e.g. the mesh .msh).
-                let refresh_config_asset =
-                    reinstall && matches!(asset.source, AssetSource::ToolApi);
-                if !self
-                    .directory_manager
-                    .tool_artifact_present(&asset_path, false)
-                    .await
-                    || refresh_config_asset
-                {
-                    if is_executable {
-                        if let Err(e) = self
-                            .tool_kill_service
-                            .stop_asset(&asset.id, tool_agent_id)
-                            .await
-                        {
-                            warn!(
-                                "Failed to stop asset process {} before write: {:#}",
-                                asset.id, e
-                            );
-                        }
-                    }
-                    let asset_bytes = match asset.source {
-                        AssetSource::ToolApi => {
-                            let path = asset.path.as_deref().with_context(|| {
-                                format!("No uri path for tool {} asset {}", tool_agent_id, asset.id)
-                            })?;
-                            info!(
-                                "Downloading tool API asset: {} with original path: {}",
-                                asset.id, path
-                            );
-
-                            // Resolve URL parameters in the path
-                            let resolved_path =
-                                self.url_params_resolver.process(path).with_context(|| {
-                                    format!(
-                                        "Failed to resolve URL parameters for asset: {}",
-                                        asset.id
-                                    )
-                                })?;
-                            info!("Resolved path: {}", resolved_path);
-
-                            let tool_id = tool_installation_message.tool_id.clone();
-                            self.tool_api_client
-                                .get_tool_asset(tool_id, resolved_path)
-                                .await
-                                .with_context(|| {
-                                    format!("Failed to download tool API asset: {}", asset.id)
-                                })?
-                        }
-                        AssetSource::Github => {
-                            let download_configs =
-                                asset.download_configurations.as_ref().with_context(|| {
-                                    format!(
-                                        "No download configurations for Github asset: {}",
-                                        asset.id
-                                    )
-                                })?;
-                            let config = self
-                                .github_download_service
-                                .find_config_for_current_os(download_configs)
-                                .with_context(|| {
-                                    format!(
-                                        "Failed to find download configuration for current OS: {}",
-                                        asset.id
-                                    )
-                                })?;
-
-                            let resolved_config = config.with_version_override(
-                                asset_original_version,
-                                asset_effective_version,
-                            );
-                            info!(
-                                "Downloading Github asset: {} from {}",
-                                asset.id, resolved_config.link
-                            );
-
-                            self.github_download_service
-                                .download_and_extract(&resolved_config)
-                                .await
-                                .with_context(|| {
-                                    format!(
-                                        "Failed to download and extract Github asset: {}",
-                                        asset.id
-                                    )
-                                })?
-                        }
-                    };
-
-                    File::create(&asset_path)
-                        .await?
-                        .write_all(&asset_bytes)
-                        .await?;
-
-                    // Set file permissions to executable only for executable assets
-                    if is_executable {
-                        self.set_executable_permissions(&asset_path)
-                            .await
-                            .with_context(|| {
-                                format!(
-                                    "Failed to set executable permissions for asset {}",
-                                    asset_path.display()
-                                )
-                            })?;
-                    }
-
-                    info!("Asset {} saved to: {}", asset.id, asset_path.display());
-                } else {
-                    info!(
-                        "Asset {} for tool {} already exists at {}, skipping download",
-                        asset.id,
-                        tool_agent_id,
-                        asset_path.display()
-                    );
-                }
-
+        // Write the assets fetched before the destructive steps
+        if prefetched_assets.is_empty() {
+            info!("No assets to download for tool: {}", tool_agent_id);
+        }
+        for (asset, asset_path, asset_bytes) in prefetched_assets {
+            let is_executable = asset.executable;
+            if let Some(asset_bytes) = asset_bytes {
                 if is_executable {
-                    let _ = crate::platform::file_acl::harden_executable(&asset_path).await;
-                }
-
-                // Publish installed asset message only for executable assets with version (always, even if already downloaded)
-                if is_executable {
-                    if let Some(ref version) = asset.version {
-                        info!(
-                            "Publishing installed asset message for: {} v{}",
-                            asset.id, version
+                    if let Err(e) = self
+                        .tool_kill_service
+                        .stop_asset(&asset.id, tool_agent_id)
+                        .await
+                    {
+                        warn!(
+                            "Failed to stop asset process {} before write: {:#}",
+                            asset.id, e
                         );
-                        let machine_id =
-                            self.config_service.get_machine_id().with_context(|| {
-                                format!("Failed to get machine_id for asset publish: {}", asset.id)
-                            })?;
-                        if let Err(e) = self
-                            .installed_agent_publisher
-                            .publish(machine_id, asset.id.clone(), version.clone())
-                            .await
-                        {
-                            warn!(
-                                "Failed to publish installed asset message for {}: {:#}",
-                                asset.id, e
-                            );
-                        }
+                    }
+                }
+                File::create(&asset_path)
+                    .await?
+                    .write_all(&asset_bytes)
+                    .await?;
+
+                // Set file permissions to executable only for executable assets
+                if is_executable {
+                    self.set_executable_permissions(&asset_path)
+                        .await
+                        .with_context(|| {
+                            format!(
+                                "Failed to set executable permissions for asset {}",
+                                asset_path.display()
+                            )
+                        })?;
+                }
+
+                info!("Asset {} saved to: {}", asset.id, asset_path.display());
+            } else {
+                info!(
+                    "Asset {} for tool {} already exists at {}, skipping download",
+                    asset.id,
+                    tool_agent_id,
+                    asset_path.display()
+                );
+            }
+
+            if is_executable {
+                let _ = crate::platform::file_acl::harden_executable(&asset_path).await;
+            }
+
+            // Publish installed asset message only for executable assets with version (always, even if already downloaded)
+            if is_executable {
+                if let Some(ref version) = asset.version {
+                    info!(
+                        "Publishing installed asset message for: {} v{}",
+                        asset.id, version
+                    );
+                    let machine_id = self.config_service.get_machine_id().with_context(|| {
+                        format!("Failed to get machine_id for asset publish: {}", asset.id)
+                    })?;
+                    if let Err(e) = self
+                        .installed_agent_publisher
+                        .publish(machine_id, asset.id.clone(), version.clone())
+                        .await
+                    {
+                        warn!(
+                            "Failed to publish installed asset message for {}: {:#}",
+                            asset.id, e
+                        );
                     }
                 }
             }
-        } else {
-            info!("No assets to download for tool: {}", tool_agent_id);
         }
 
         // TODO: there's risk that tool have been installed but data haven't been sent
@@ -771,6 +689,7 @@ impl ToolInstallationService {
             installation,
             assets: Vec::new(),
             state: ToolRecordState::Installed,
+            pending_install: None,
         };
 
         self.installed_tools_service
@@ -862,35 +781,138 @@ impl ToolInstallationService {
         Ok(())
     }
 
+    /// Each asset with its path and, when it must be written, its bytes, fetched before any destructive step.
+    /// A reinstall wipes the tool folder, so it fetches every asset (and refreshes server-generated ones like the mesh .msh).
+    async fn prefetch_assets<'a>(
+        &self,
+        tool_installation_message: &'a ToolInstallationMessage,
+        reinstall: bool,
+    ) -> Result<Vec<(&'a Asset, PathBuf, Option<Bytes>)>> {
+        let tool_agent_id = &tool_installation_message.tool_agent_id;
+        let mut prefetched = Vec::new();
+        for asset in tool_installation_message.assets.iter().flatten() {
+            let local_filename_config = asset
+                .local_filename_configuration
+                .iter()
+                .find(|c| c.matches_current_os())
+                .with_context(|| {
+                    format!(
+                        "No local filename configuration for current OS for asset: {}",
+                        asset.id
+                    )
+                })?;
+            let asset_path = self.directory_manager.get_asset_path(
+                tool_agent_id,
+                &local_filename_config.filename,
+                asset.executable,
+            );
+            if !reinstall
+                && self
+                    .directory_manager
+                    .tool_artifact_present(&asset_path, false)
+                    .await
+            {
+                prefetched.push((asset, asset_path, None));
+                continue;
+            }
+            let asset_original_version = asset.original_version();
+            let asset_effective_version = asset.effective_version();
+            let asset_bytes = match asset.source {
+                AssetSource::ToolApi => {
+                    let path = asset.path.as_deref().with_context(|| {
+                        format!("No uri path for tool {} asset {}", tool_agent_id, asset.id)
+                    })?;
+                    info!(
+                        "Downloading tool API asset: {} with original path: {}",
+                        asset.id, path
+                    );
+
+                    // Resolve URL parameters in the path
+                    let resolved_path =
+                        self.url_params_resolver.process(path).with_context(|| {
+                            format!("Failed to resolve URL parameters for asset: {}", asset.id)
+                        })?;
+                    info!("Resolved path: {}", resolved_path);
+
+                    let tool_id = tool_installation_message.tool_id.clone();
+                    self.tool_api_client
+                        .get_tool_asset(tool_id, resolved_path)
+                        .await
+                        .with_context(|| {
+                            format!("Failed to download tool API asset: {}", asset.id)
+                        })?
+                }
+                AssetSource::Github => {
+                    let download_configs =
+                        asset.download_configurations.as_ref().with_context(|| {
+                            format!("No download configurations for Github asset: {}", asset.id)
+                        })?;
+                    let config = self
+                        .github_download_service
+                        .find_config_for_current_os(download_configs)
+                        .with_context(|| {
+                            format!(
+                                "Failed to find download configuration for current OS: {}",
+                                asset.id
+                            )
+                        })?;
+
+                    let resolved_config = config
+                        .with_version_override(asset_original_version, asset_effective_version);
+                    info!(
+                        "Downloading Github asset: {} from {}",
+                        asset.id, resolved_config.link
+                    );
+
+                    self.github_download_service
+                        .download_and_extract(&resolved_config)
+                        .await
+                        .with_context(|| {
+                            format!("Failed to download and extract Github asset: {}", asset.id)
+                        })?
+                }
+            };
+            prefetched.push((asset, asset_path, Some(asset_bytes)));
+        }
+        Ok(prefetched)
+    }
+
     /// Installs a tool from a download configuration.
     /// Returns the executable path (relative for Standard, absolute for GuiApp).
     async fn install_from_download_config(
         &self,
+        archive: Bytes,
         config: &DownloadConfiguration,
         tool_agent_id: &str,
         tool_folder_path: &Path,
         default_agent_path: &Path,
     ) -> Result<Option<String>> {
         match config.installation_type {
-            InstallationType::GuiApp => self.install_gui_app(config, tool_agent_id).await,
+            InstallationType::GuiApp => self.install_gui_app(archive, config, tool_agent_id).await,
             InstallationType::Standard | InstallationType::Service => self
                 .github_download_service
-                .download_and_save(config, tool_folder_path, default_agent_path)
+                .save_archive(archive, config, tool_folder_path, default_agent_path)
                 .await
-                .with_context(|| format!("Failed to download tool agent: {}", tool_agent_id)),
+                .with_context(|| format!("Failed to save tool agent: {}", tool_agent_id)),
         }
     }
 
     #[cfg(target_os = "macos")]
     async fn install_gui_app(
         &self,
+        archive: Bytes,
         config: &DownloadConfiguration,
         tool_agent_id: &str,
     ) -> Result<Option<String>> {
         let applications_dir = PathBuf::from("/Applications");
 
         self.github_download_service
-            .download_and_save(config, &applications_dir, &applications_dir.join("dummy"))
+            .save_archive(
+                archive,
+                config,
+                &applications_dir,
+                &applications_dir.join("dummy"),
+            )
             .await
             .with_context(|| {
                 format!(
@@ -911,6 +933,7 @@ impl ToolInstallationService {
     #[cfg(not(target_os = "macos"))]
     async fn install_gui_app(
         &self,
+        archive: Bytes,
         config: &DownloadConfiguration,
         tool_agent_id: &str,
     ) -> Result<Option<String>> {
@@ -919,9 +942,9 @@ impl ToolInstallationService {
 
         let relative_path = self
             .github_download_service
-            .download_and_save(config, &tool_folder_path, &default_agent_path)
+            .save_archive(archive, config, &tool_folder_path, &default_agent_path)
             .await
-            .with_context(|| format!("Failed to download GUI app: {}", tool_agent_id))?;
+            .with_context(|| format!("Failed to save GUI app: {}", tool_agent_id))?;
 
         let abs_path = match relative_path {
             Some(rel) => tool_folder_path.join(rel),

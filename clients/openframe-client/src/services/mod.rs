@@ -45,6 +45,7 @@ pub mod tool_command_params_resolver;
 pub mod tool_connection_message_publisher;
 pub mod tool_connection_processing_manager;
 pub mod tool_connection_service;
+pub mod tool_install_retry_service;
 pub mod tool_installation_service;
 pub mod tool_kill_service;
 pub mod tool_ops;

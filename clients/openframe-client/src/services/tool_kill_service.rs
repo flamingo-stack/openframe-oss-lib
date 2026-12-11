@@ -50,12 +50,18 @@ impl ToolKillService {
             .iter()
             .flat_map(|target| [normalize(target), normalize(&resolve_symlinks(target))])
             .collect();
+        // A process working inside a tool folder holds it open, so folder targets also match by working directory
+        let folders: Vec<&PathBuf> = targets
+            .iter()
+            .filter(|t| t.is_absolute() && t.is_dir())
+            .collect();
         let own_pid = Pid::from_u32(std::process::id());
         let mut sys = System::new();
         sys.refresh_processes_specifics(
             ProcessRefreshKind::new()
                 .with_cmd(UpdateKind::Always)
-                .with_exe(UpdateKind::Always),
+                .with_exe(UpdateKind::Always)
+                .with_cwd(UpdateKind::Always),
         );
         sys.processes()
             .iter()
@@ -63,10 +69,10 @@ impl ToolKillService {
             .filter_map(|(pid, process)| {
                 let image =
                     process_image(process.exe(), process.cmd().first().map(String::as_str))?;
-                targets
-                    .iter()
-                    .any(|target| runs_from(&image, target))
-                    .then(|| (*pid, image.display().to_string()))
+                let cwd = process.cwd().map(normalize);
+                (targets.iter().any(|target| runs_from(&image, target))
+                    || cwd.is_some_and(|cwd| folders.iter().any(|f| cwd.starts_with(f))))
+                .then(|| (*pid, image.display().to_string()))
             })
             .collect()
     }

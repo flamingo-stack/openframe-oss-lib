@@ -116,9 +116,14 @@ struct Helper {
 
 impl Helper {
     fn start(exe: &Path, extra_arg: Option<&Path>) -> Self {
+        Self::start_in(exe, extra_arg, &std::env::current_dir().unwrap())
+    }
+
+    fn start_in(exe: &Path, extra_arg: Option<&Path>, cwd: &Path) -> Self {
         let mut child = Command::new(exe)
             .args(["--ignored", "--exact", HELPER])
             .args(extra_arg)
+            .current_dir(cwd)
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()
@@ -188,6 +193,31 @@ async fn stopping_a_tool_folder_spares_processes_that_only_name_it() {
     assert!(
         bystander_running,
         "a process that only names the tool folder in its arguments was stopped"
+    );
+}
+
+#[tokio::test]
+async fn stopping_a_tool_folder_stops_a_process_working_inside_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let tool_dir = dir.path().join(TOOL);
+    std::fs::create_dir_all(tool_dir.join("logs")).unwrap();
+
+    let holder = Helper::start_in(
+        &std::env::current_exe().unwrap(),
+        None,
+        &tool_dir.join("logs"),
+    );
+
+    let stopped = ToolKillService::new()
+        .stop_tool_by_path(&tool_dir.to_string_lossy())
+        .await;
+    let holder_exited = holder.exited.recv_timeout(BOUND).is_ok();
+    holder.stop();
+
+    stopped.expect("stop the processes working under the tool folder");
+    assert!(
+        holder_exited,
+        "a process whose working directory is inside the tool folder should be stopped"
     );
 }
 

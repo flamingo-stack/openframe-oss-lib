@@ -1767,6 +1767,63 @@ fn assert_not_supported(result: &DeliveryResultMessage) {
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 #[tokio::test]
+async fn a_reinstall_whose_download_fails_keeps_the_old_agent() {
+    const TOOL: &str = "it-download-fails-tool";
+    let Some((mut agent, _gate)) = Agent::start().await else {
+        return;
+    };
+    agent
+        .install_tool(installed_tool(
+            TOOL,
+            "1.0.0",
+            ToolRecordState::Installed,
+            Vec::new(),
+        ))
+        .await;
+    let binary = agent.directories.get_tool_executable_path(TOOL, None);
+    std::fs::write(&binary, b"old agent").unwrap();
+    let release = crate::test_support::mock_server(&[404]).await;
+    let config = json!({"os": std::env::consts::OS, "fileName": "agent.zip", "agentFileName": "agent", "link": format!("{}/agent.zip", release.url), "installationType": "STANDARD"});
+
+    let handler = ToolInstallationHandler::new(
+        agent.tool_installation_service(),
+        ToolOps::default(),
+        agent.tool_run_manager.client_update_pending(),
+    );
+    agent.launch_command(handler).await;
+    agent
+        .send_to(
+            ToolInstallationHandler::subject(MACHINE),
+            json!({
+                "delivery": {"type": "TOOL_INSTALLATION", "targetId": TOOL, "dispatchId": "i1", "sequence": 1},
+                "toolAgentId": TOOL,
+                "toolId": "it-download-fails-tool-server",
+                "toolType": "",
+                "version": "2.0.0",
+                "reinstall": true,
+                "downloadConfigurations": [config],
+                "runCommandArgs": [],
+            }),
+        )
+        .await;
+
+    agent.expect("i1", DeliveryResult::Acked).await;
+    agent.expect("i1", DeliveryResult::Failed).await;
+    assert_eq!(release.requests().len(), 1, "one download attempt");
+    assert_eq!(std::fs::read(&binary).unwrap(), b"old agent");
+    let recorded = InstalledToolsService::new(agent.directories.clone())
+        .unwrap()
+        .get_by_tool_agent_id(TOOL)
+        .await
+        .unwrap()
+        .expect("record kept");
+    assert_eq!(recorded.version, "1.0.0");
+    assert_eq!(recorded.state, ToolRecordState::Installed);
+    assert!(recorded.pending_install.is_none(), "nothing left to replay");
+}
+
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[tokio::test]
 async fn a_reinstall_below_the_minimum_os_is_done_not_supported_and_keeps_the_tool() {
     const TOOL: &str = "it-min-os-tool";
     let Some((mut agent, _gate)) = Agent::start().await else {
