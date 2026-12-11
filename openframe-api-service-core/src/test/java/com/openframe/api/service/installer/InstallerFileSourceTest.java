@@ -243,6 +243,21 @@ class InstallerFileSourceTest {
         verifyNoInteractions(installerFileClient);
     }
 
+    @Test
+    void file_fileIsCachedButTheTenantDomainIsNotAHostName_throwsFileUnavailable() {
+        // setup
+        when(tenantDomainService.getTenantDomain()).thenReturn(TENANT_DOMAIN, ".openframe.ai");
+        when(installerFileClient.fetch(WINDOWS_URL)).thenReturn(WINDOWS_FILE);
+        installerFileSource.file(InstallerPlatform.WINDOWS);
+
+        // execution
+        InstallerFileUnavailableException ex = assertThrows(InstallerFileUnavailableException.class,
+                () -> installerFileSource.file(InstallerPlatform.WINDOWS));
+
+        // verifications
+        assertThat(ex.getMessage()).isEqualTo(MESSAGE);
+    }
+
     private static Stream<Arguments> bodiesThatAreNotAnInstaller() {
         return Stream.of(
                 Arguments.of(InstallerPlatform.WINDOWS, WINDOWS_URL, HTML_PAGE),
