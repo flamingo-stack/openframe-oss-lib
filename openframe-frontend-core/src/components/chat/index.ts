@@ -2,6 +2,8 @@
 
 // Chat components exports
 export * from './approval-batch-message';
+export * from './chat-host-extensions';
+export * from './applied-rules-note';
 export * from './escalation-offer-message';
 export * from './ticket-escalated-message';
 export * from './ticket-event-message';

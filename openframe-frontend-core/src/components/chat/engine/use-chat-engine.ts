@@ -49,7 +49,7 @@ import type { ChatDialogSide } from '../stream/chat-dialog-store';
 import type { ChatApprovalStatus, ChunkData } from '../types';
 import type { AssistantType } from '../types/chat.types';
 import type { DialogItem, SlashCommandSummary } from '../types/component.types';
-import type { ChatMessageActions } from '../types/message.types';
+import type { ChatApprovalOptions, ChatMessageActions } from '../types/message.types';
 import type {
   ChatConnectionState,
   ChatDialogCapabilities,
@@ -570,11 +570,11 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
 
   // ─── Approvals ────────────────────────────────────────────────────────────
   // Republished from an effect: a click arrives after a commit, so the bodies close over committed values.
-  const handleApproveRef = useRef<(requestId: string) => Promise<void>>(async () => {});
+  const handleApproveRef = useRef<(requestId: string, options?: ChatApprovalOptions) => Promise<void>>(async () => {});
   const handleRejectRef = useRef<(requestId: string, reason?: string) => Promise<void>>(async () => {});
   const handleOfferRef = useRef<(offerId: string, approve: boolean) => Promise<void>>(async () => {});
   useEffect(() => {
-    handleApproveRef.current = async (id: string) => {
+    handleApproveRef.current = async (id: string, approvalOptions?: ChatApprovalOptions) => {
       const port = portsRef.current.transport;
       const approve = port.kind === 'stream' ? undefined : port.approve;
       if (!approve) return;
@@ -589,7 +589,8 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
         return took;
       });
       try {
-        await approve(requestId);
+        // A plain approve is the one-argument call it always was.
+        await (approvalOptions ? approve(requestId, approvalOptions) : approve(requestId));
       } catch (err) {
         store.mutate(key, r => {
           r.setApprovalStatus(requestId, null);
@@ -1646,7 +1647,8 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
       isStream
         ? { ...asks, approve: id => answerTurn(id, true), reject: (id, reason) => answerTurn(id, false, reason) }
         : {
-            approve: id => handleApproveRef.current(id),
+            approve: (id, approvalOptions) =>
+              approvalOptions ? handleApproveRef.current(id, approvalOptions) : handleApproveRef.current(id),
             reject: (id, reason) => handleRejectRef.current(id, reason),
             ...(canApproveEscalation
               ? { approveEscalation: (offerId: string) => handleOfferRef.current(offerId, true) }
