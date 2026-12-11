@@ -80,16 +80,18 @@ public class OsUpdateInstallDispatchService {
         return findReachableNotOnTheWay(allowed, commandsOnTheWay);
     }
 
-    public OsUpdateInstallDispatch dispatch(List<OsUpdateIdentifiersOfMachine> sendable) {
+    // requestedBy: User.id of the technician who asked for the install.
+    public OsUpdateInstallDispatch dispatch(List<OsUpdateIdentifiersOfMachine> sendable, String requestedBy) {
         Map<String, OsUpdatePolicy> osUpdatePolicyByMachineId = findOsUpdatePolicyByMachineId(sendable);
         Map<String, Instant> noStartBefore = Map.of();
-        return dispatch(sendable, osUpdatePolicyByMachineId::get, noStartBefore);
+        return dispatch(sendable, osUpdatePolicyByMachineId::get, noStartBefore, requestedBy);
     }
 
     public OsUpdateInstallDispatch dispatchOfPolicy(List<OsUpdateIdentifiersOfMachine> sendable,
                                                     OsUpdatePolicy osUpdatePolicy,
                                                     Map<String, Instant> startBeforeByMachineId) {
-        return dispatch(sendable, machineId -> osUpdatePolicy, startBeforeByMachineId);
+        String noTechnician = null;
+        return dispatch(sendable, machineId -> osUpdatePolicy, startBeforeByMachineId, noTechnician);
     }
 
     private static boolean isAllowedToTechnician(OsUpdate osUpdate, boolean driversLeftOut) {
@@ -238,11 +240,13 @@ public class OsUpdateInstallDispatchService {
     // WARNING: every command is stored before anything is sent: a device may answer before the hand-off ends.
     private OsUpdateInstallDispatch dispatch(List<OsUpdateIdentifiersOfMachine> sendable,
                                              Function<String, OsUpdatePolicy> osUpdatePolicyOfMachine,
-                                             Map<String, Instant> startBeforeByMachineId) {
+                                             Map<String, Instant> startBeforeByMachineId,
+                                             String requestedBy) {
         String requestId = UUID.randomUUID().toString();
         Instant createdAt = Instant.now();
         List<OsUpdateInstallRequestDevice> commands = sendable.stream()
-                .map(sendableOfMachine -> toCommand(sendableOfMachine, requestId, createdAt, startBeforeByMachineId))
+                .map(sendableOfMachine ->
+                        toCommand(sendableOfMachine, requestId, createdAt, startBeforeByMachineId, requestedBy))
                 .toList();
         List<OsUpdateInstallRequestDevice> storedCommands = osUpdateInstallRequestDeviceRepository.saveAll(commands);
         List<OsUpdateInstallDeliverySeed> seeds = storedCommands.stream()
@@ -259,7 +263,8 @@ public class OsUpdateInstallDispatchService {
     }
 
     private OsUpdateInstallRequestDevice toCommand(OsUpdateIdentifiersOfMachine sendableOfMachine, String requestId,
-                                                   Instant createdAt, Map<String, Instant> startBeforeByMachineId) {
+                                                   Instant createdAt, Map<String, Instant> startBeforeByMachineId,
+                                                   String requestedBy) {
         String machineId = sendableOfMachine.getMachineId();
         return OsUpdateInstallRequestDevice.builder()
                 .tenantId(tenantIdProvider.getTenantId())
@@ -269,6 +274,7 @@ public class OsUpdateInstallDispatchService {
                 .status(OsUpdateInstallRequestDeviceStatus.SENT)
                 .createdAt(createdAt)
                 .startBefore(startBeforeByMachineId.get(machineId))
+                .requestedBy(requestedBy)
                 .build();
     }
 

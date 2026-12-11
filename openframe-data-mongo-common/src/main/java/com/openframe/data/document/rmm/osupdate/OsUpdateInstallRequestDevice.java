@@ -59,4 +59,7 @@ public class OsUpdateInstallRequestDevice implements TenantScoped {
     // The last moment the device may start installing: the end of its install window less a margin. Null = install
     // now, a technician's install.
     private Instant startBefore;
+
+    // User.id of the technician who asked for the install. Null = the policy's auto-update.
+    private String requestedBy;
 }

@@ -62,6 +62,7 @@ public class OsUpdateOnDeviceService {
     private final DeviceOsUpdateHistoryService deviceOsUpdateHistoryService;
     private final DeliveryTracker deliveryTracker;
     private final DeliveryProperties deliveryProperties;
+    private final OsUpdateInstallFailureNotifier osUpdateInstallFailureNotifier;
 
     // WARNING: counted from the moment the device wrote the command down, not from the moment it was sent: a device
     // that is offline gets the command when it is back.
@@ -75,12 +76,14 @@ public class OsUpdateOnDeviceService {
             DeviceOsUpdateHistoryService deviceOsUpdateHistoryService,
             DeliveryTracker deliveryTracker,
             DeliveryProperties deliveryProperties,
+            OsUpdateInstallFailureNotifier osUpdateInstallFailureNotifier,
             @Value("${openframe.rmm.os-update.install.answer-timeout:PT3H}") Duration installAnswerTimeout) {
         this.osUpdateOnDeviceRepository = osUpdateOnDeviceRepository;
         this.osUpdateInstallRequestDeviceRepository = osUpdateInstallRequestDeviceRepository;
         this.deviceOsUpdateHistoryService = deviceOsUpdateHistoryService;
         this.deliveryTracker = deliveryTracker;
         this.deliveryProperties = deliveryProperties;
+        this.osUpdateInstallFailureNotifier = osUpdateInstallFailureNotifier;
         this.installAnswerTimeout = installAnswerTimeout;
     }
 
@@ -292,6 +295,34 @@ public class OsUpdateOnDeviceService {
         }
         clearInstall(osUpdateOnDevice);
         osUpdateOnDeviceRepository.save(osUpdateOnDevice);
+        if (outcome == OsUpdateInstallResultMessage.Outcome.FAILED) {
+            notifyFailureSafely(osUpdateOnDevice, osUpdateInstallResultMessage.getRequestId());
+        }
+    }
+
+    // WARNING: the failure is already stored: a notification that breaks must not fail the result.
+    private void notifyFailureSafely(OsUpdateOnDevice osUpdateOnDevice, String requestId) {
+        String machineId = osUpdateOnDevice.getMachineId();
+        String identifier = osUpdateOnDevice.getIdentifier();
+        try {
+            String requestedBy = osUpdateInstallRequestDeviceRepository
+                    .findByRequestIdAndMachineId(requestId, machineId)
+                    .map(OsUpdateInstallRequestDevice::getRequestedBy)
+                    .orElse(null);
+            OsUpdateInstallFailure osUpdateInstallFailure = OsUpdateInstallFailure.builder()
+                    .machineId(machineId)
+                    .platform(osUpdateOnDevice.getPlatform())
+                    .identifier(identifier)
+                    .errorCode(osUpdateOnDevice.getLastInstallErrorCode())
+                    .failedAt(osUpdateOnDevice.getLastInstallFailedAt())
+                    .requestId(requestId)
+                    .requestedBy(requestedBy)
+                    .build();
+            osUpdateInstallFailureNotifier.notifyFailure(osUpdateInstallFailure);
+        } catch (RuntimeException notifyFailed) {
+            log.warn("OS update install failure not notified requestId={} machineId={} identifier={}",
+                    requestId, machineId, identifier, notifyFailed);
+        }
     }
 
     private static void markInstalled(OsUpdateOnDevice osUpdateOnDevice, Instant installedAt) {

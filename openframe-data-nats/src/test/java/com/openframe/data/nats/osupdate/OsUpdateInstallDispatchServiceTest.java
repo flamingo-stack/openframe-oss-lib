@@ -52,6 +52,7 @@ class OsUpdateInstallDispatchServiceTest {
     private static final String TENANT_ID = "tenant-1";
     private static final String MACHINE_ID = "machine-1";
     private static final String OTHER_MACHINE_ID = "machine-2";
+    private static final String TECHNICIAN_ID = "user-1";
     private static final String POLICY_ID = "policy-1";
     private static final String IDENTIFIER_A = "update-a:1";
     private static final String IDENTIFIER_B = "update-b:1";
@@ -107,7 +108,8 @@ class OsUpdateInstallDispatchServiceTest {
         stubEveryCommandStoredAndCarried();
 
         // execution
-        OsUpdateInstallDispatch osUpdateInstallDispatch = osUpdateInstallDispatchService.dispatch(sendable);
+        OsUpdateInstallDispatch osUpdateInstallDispatch =
+                osUpdateInstallDispatchService.dispatch(sendable, TECHNICIAN_ID);
 
         // verifications
         assertThat(osUpdateInstallDispatch.getDeviceCount()).isEqualTo(2);
@@ -139,8 +141,10 @@ class OsUpdateInstallDispatchServiceTest {
         assertThat(osUpdateInstallDispatch.getDeviceCount()).isEqualTo(2);
         verify(osUpdateInstallRequestDeviceRepository).saveAll(osUpdateInstallRequestDevicesCaptor.capture());
         assertThat(osUpdateInstallRequestDevicesCaptor.getValue())
-                .extracting(OsUpdateInstallRequestDevice::getMachineId, OsUpdateInstallRequestDevice::getStartBefore)
-                .containsExactly(tuple(MACHINE_ID, START_BEFORE), tuple(OTHER_MACHINE_ID, OTHER_START_BEFORE));
+                .extracting(OsUpdateInstallRequestDevice::getMachineId, OsUpdateInstallRequestDevice::getStartBefore,
+                        OsUpdateInstallRequestDevice::getRequestedBy)
+                .containsExactly(tuple(MACHINE_ID, START_BEFORE, null),
+                        tuple(OTHER_MACHINE_ID, OTHER_START_BEFORE, null));
         verify(deliveryRouter).dispatchAll(osUpdateInstallDeliverySeedsCaptor.capture());
         assertThat(osUpdateInstallDeliverySeedsCaptor.getValue())
                 .extracting(OsUpdateInstallDeliverySeed::getMachineId, OsUpdateInstallDeliverySeed::getIdentifiers,

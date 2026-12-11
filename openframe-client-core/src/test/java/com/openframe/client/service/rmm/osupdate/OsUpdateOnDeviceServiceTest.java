@@ -53,7 +53,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.within;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -74,6 +76,7 @@ class OsUpdateOnDeviceServiceTest {
     private static final String REQUEST_ID = "request-1";
     private static final String OTHER_REQUEST_ID = "request-2";
     private static final String OTHER_MACHINE_ID = "machine-2";
+    private static final String TECHNICIAN_ID = "user-1";
     private static final Long VERSION = 3L;
     private static final Duration INSTALL_ANSWER_TIMEOUT = Duration.ofMinutes(90);
     private static final long RECONNECT_WINDOW_SECONDS = 86_400L;
@@ -99,6 +102,7 @@ class OsUpdateOnDeviceServiceTest {
     @Mock private DeviceOsUpdateHistoryService deviceOsUpdateHistoryService;
     @Mock private DeliveryTracker deliveryTracker;
     @Mock private DeliveryProperties deliveryProperties;
+    @Mock private OsUpdateInstallFailureNotifier osUpdateInstallFailureNotifier;
 
     @Captor private ArgumentCaptor<List<OsUpdateOnDevice>> osUpdateOnDevicesCaptor;
     @Captor private ArgumentCaptor<Instant> oldestWaitedCaptor;
@@ -114,7 +118,7 @@ class OsUpdateOnDeviceServiceTest {
     @BeforeEach
     void setUp() {
         service = new OsUpdateOnDeviceService(osUpdateOnDeviceRepository, osUpdateInstallRequestDeviceRepository,
-                deviceOsUpdateHistoryService, deliveryTracker, deliveryProperties,
+                deviceOsUpdateHistoryService, deliveryTracker, deliveryProperties, osUpdateInstallFailureNotifier,
                 INSTALL_ANSWER_TIMEOUT);
         machine = new Machine();
         machine.setTenantId(TENANT_ID);
@@ -1055,6 +1059,85 @@ class OsUpdateOnDeviceServiceTest {
     }
 
     @Test
+    void applyInstallResult_failedOfATechniciansCommand_technicianNotifiedAfterTheFailureIsSaved() {
+        // setup
+        OsUpdateOnDevice stored = installingRow(null, null);
+        stubStoredUpdate(stored);
+        OsUpdateInstallRequestDevice technicianCommand = sentCommandOfMachine(MACHINE_ID);
+        technicianCommand.setRequestedBy(TECHNICIAN_ID);
+        when(osUpdateInstallRequestDeviceRepository.findByRequestIdAndMachineId(REQUEST_ID, MACHINE_ID))
+                .thenReturn(Optional.of(technicianCommand));
+        OsUpdateInstallResultMessage failed =
+                installResult(OsUpdateInstallResultMessage.Outcome.FAILED, ERROR_CODE);
+        OsUpdateInstallFailure expected = OsUpdateInstallFailure.builder()
+                .machineId(MACHINE_ID)
+                .platform(OsPlatform.WINDOWS)
+                .identifier(IDENTIFIER)
+                .errorCode(ERROR_CODE)
+                .failedAt(RESULT_RECEIVED_AT)
+                .requestId(REQUEST_ID)
+                .requestedBy(TECHNICIAN_ID)
+                .build();
+
+        // execution
+        service.applyInstallResult(MACHINE_ID, failed, RESULT_RECEIVED_AT);
+
+        // verifications
+        InOrder savedThenNotified = inOrder(osUpdateOnDeviceRepository, osUpdateInstallFailureNotifier);
+        savedThenNotified.verify(osUpdateOnDeviceRepository).save(stored);
+        savedThenNotified.verify(osUpdateInstallFailureNotifier).notifyFailure(expected);
+    }
+
+    @Test
+    void applyInstallResult_failedOfAnAutoUpdate_notifiedWithoutATechnician() {
+        // setup
+        stubStoredUpdate(installingRow(null, null));
+        OsUpdateInstallRequestDevice policyCommand = sentCommandOfMachine(MACHINE_ID);
+        when(osUpdateInstallRequestDeviceRepository.findByRequestIdAndMachineId(REQUEST_ID, MACHINE_ID))
+                .thenReturn(Optional.of(policyCommand));
+        OsUpdateInstallResultMessage failed =
+                installResult(OsUpdateInstallResultMessage.Outcome.FAILED, ERROR_CODE);
+
+        // execution
+        service.applyInstallResult(MACHINE_ID, failed, RESULT_RECEIVED_AT);
+
+        // verifications
+        verify(osUpdateInstallFailureNotifier).notifyFailure(argThat(failure -> failure.getRequestedBy() == null));
+    }
+
+    @Test
+    void applyInstallResult_notificationBreaks_failureStaysSavedAndNothingThrown() {
+        // setup
+        OsUpdateOnDevice stored = installingRow(null, null);
+        stubStoredUpdate(stored);
+        doThrow(new IllegalStateException("notification down"))
+                .when(osUpdateInstallFailureNotifier).notifyFailure(any());
+        OsUpdateInstallResultMessage failed =
+                installResult(OsUpdateInstallResultMessage.Outcome.FAILED, ERROR_CODE);
+
+        // execution
+        service.applyInstallResult(MACHINE_ID, failed, RESULT_RECEIVED_AT);
+
+        // verifications
+        verify(osUpdateOnDeviceRepository).save(stored);
+        assertThat(stored.getStatus()).isEqualTo(OsUpdateOnDeviceStatus.FAILED);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = OsUpdateInstallResultMessage.Outcome.class, names = {"INSTALLED", "RESTART_PENDING"})
+    void applyInstallResult_notFailed_nobodyNotified(OsUpdateInstallResultMessage.Outcome outcome) {
+        // setup
+        stubStoredUpdate(installingRow(null, null));
+        OsUpdateInstallResultMessage answered = installResult(outcome, null);
+
+        // execution
+        service.applyInstallResult(MACHINE_ID, answered, RESULT_RECEIVED_AT);
+
+        // verifications
+        verifyNoInteractions(osUpdateInstallFailureNotifier);
+    }
+
+    @Test
     void applyInstallResult_updateWithoutARow_nothingSaved() {
         // setup
         stubStoredUpdate(null);
@@ -1231,6 +1314,7 @@ class OsUpdateOnDeviceServiceTest {
                         OsUpdateOnDevice::getLastInstallFailedAt, OsUpdateOnDevice::getInstallRequestId,
                         OsUpdateOnDevice::getInstallingSince, OsUpdateOnDevice::getInstallStartBefore)
                 .containsExactly(OsUpdateOnDeviceStatus.FAILED, CLOCK_WRONG, EARLIER_INSTALL, null, null, null);
+        verifyNoInteractions(osUpdateInstallFailureNotifier);
     }
 
     @Test
