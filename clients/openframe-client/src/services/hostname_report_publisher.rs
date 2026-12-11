@@ -1,30 +1,28 @@
 use anyhow::Result;
 use tracing::{info, warn};
 
-use crate::models::HostnameReportMessage;
+use crate::models::{HostnameReportMessage, HOSTNAME_KIND};
 use crate::services::agent_configuration_service::AgentConfigurationService;
 use crate::services::device_data_fetcher::DeviceDataFetcher;
-use crate::services::nats_message_publisher::NatsMessagePublisher;
+use crate::services::status_outbox::StatusOutbox;
 
 /// Reports the machine's current hostname once per client startup so a renamed
-/// device resyncs without reinstalling. Stateless by design: the backend owns
-/// the old-vs-new comparison, so a lost report self-heals at the next startup
-/// and plain core-NATS publish is enough.
+/// device resyncs without reinstalling. The backend owns the old-vs-new comparison.
 #[derive(Clone)]
 pub struct HostnameReportPublisher {
-    nats_publisher: NatsMessagePublisher,
+    outbox: StatusOutbox,
     config_service: AgentConfigurationService,
     device_data_fetcher: DeviceDataFetcher,
 }
 
 impl HostnameReportPublisher {
-    pub fn new(
-        nats_publisher: NatsMessagePublisher,
+    pub(crate) fn new(
+        outbox: StatusOutbox,
         config_service: AgentConfigurationService,
         device_data_fetcher: DeviceDataFetcher,
     ) -> Self {
         Self {
-            nats_publisher,
+            outbox,
             config_service,
             device_data_fetcher,
         }
@@ -47,9 +45,19 @@ impl HostnameReportPublisher {
             hostname: hostname.clone(),
         };
 
-        let subject = format!("machine.{}.hostname", machine_id);
-        self.nats_publisher.publish(&subject, &message).await?;
-        info!("Reported hostname '{}' on {}", hostname, subject);
+        let subject = format!("machine.{}.{}", machine_id, HOSTNAME_KIND);
+        self.outbox
+            .publish_keyed(
+                HOSTNAME_KIND.to_string(),
+                subject.clone(),
+                serde_json::to_vec(&message)?,
+            )
+            .await;
+        info!("Queued hostname '{}' on {}", hostname, subject);
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "hostname_report_publisher_tests.rs"]
+mod tests;

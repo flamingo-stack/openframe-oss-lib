@@ -95,6 +95,7 @@ use crate::services::remote_access_mode_service::RemoteAccessModeService;
 use crate::services::result_outbox_run_manager::ResultOutboxRunManager;
 use crate::services::result_store::ResultStore;
 use crate::services::shared_token_service::SharedTokenService;
+use crate::services::status_outbox::StatusOutbox;
 use crate::services::token_refresh_run_manager::TokenRefreshRunManager;
 use crate::services::tool_agent_update_service::ToolAgentUpdateService;
 use crate::services::tool_connection_message_publisher::ToolConnectionMessagePublisher;
@@ -389,9 +390,20 @@ impl Client {
         // Initialize NATS message publisher
         let nats_message_publisher = NatsMessagePublisher::new(nats_connection_manager.clone());
 
+        let result_store = Arc::new(ResultStore::open_or_degrade(
+            directory_manager
+                .secured_dir()
+                .join("scheduled_outbox.redb"),
+        ));
+        let flush_notify = Arc::new(tokio::sync::Notify::new());
+
         // Initialize installed agent message publisher
         let installed_agent_message_publisher =
-            InstalledAgentMessagePublisher::new(nats_message_publisher.clone());
+            InstalledAgentMessagePublisher::new(StatusOutbox::new(
+                nats_message_publisher.clone(),
+                result_store.clone(),
+                flush_notify.clone(),
+            ));
 
         // Initialize tool connection message publisher
         let tool_connection_message_publisher =
@@ -486,13 +498,6 @@ impl Client {
 
         let last_known_good_service = LastKnownGoodService::new(directory_manager.clone())
             .context("Failed to initialize last-known-good service")?;
-
-        let result_store = Arc::new(ResultStore::open_or_degrade(
-            directory_manager
-                .secured_dir()
-                .join("scheduled_outbox.redb"),
-        ));
-        let flush_notify = Arc::new(tokio::sync::Notify::new());
 
         // Initialize update handler service (boot-time and in-process failure handling)
         let update_handler_service = UpdateHandlerService::new(
@@ -659,6 +664,7 @@ impl Client {
                 ),
                 tool_run_manager.clone(),
                 tool_ops.clone(),
+                installed_agent_message_publisher.clone(),
             ),
             command_context.clone(),
         );
@@ -733,13 +739,18 @@ impl Client {
         let machine_heartbeat_run_manager =
             MachineHeartbeatRunManager::new(machine_heartbeat_publisher);
 
-        let hostname_report_publisher = HostnameReportPublisher::new(
+        let status_outbox = StatusOutbox::new(
             nats_message_publisher.clone(),
+            result_store.clone(),
+            flush_notify.clone(),
+        );
+        let hostname_report_publisher = HostnameReportPublisher::new(
+            status_outbox.clone(),
             config_service.clone(),
             device_data_fetcher.clone(),
         );
         let os_info_report_publisher =
-            OsInfoReportPublisher::new(nats_message_publisher.clone(), config_service.clone());
+            OsInfoReportPublisher::new(status_outbox, config_service.clone());
 
         let machine_timezone_run_manager = MachineTimezoneRunManager::new(
             MachineTimezonePublisher::new(nats_message_publisher.clone(), config_service.clone()),
@@ -854,11 +865,22 @@ impl Client {
         self.nats_connection_manager.connect().await?;
 
         self.nats_connection_manager.start_connection_watchdog();
+        self.result_outbox_run_manager.start();
 
         self.update_handler_service.publish_running_version().await;
         self.tool_agent_update_service
             .publish_installed_versions()
             .await;
+
+        if let Err(e) = self
+            .nats_connection_manager
+            .get_client()
+            .await?
+            .flush()
+            .await
+        {
+            warn!("Failed to wait for the NATS connection: {:#}", e);
+        }
 
         // Handle any pending update from previous run (after NATS is connected)
         if let Err(e) = self.update_handler_service.handle_pending_update().await {
@@ -939,12 +961,11 @@ impl Client {
 
         self.remote_access_message_listener.start().await?;
 
-        // Recover interrupted scheduled scripts, then start the outbox flusher,
-        // both strictly before any execution listener can accept new batches
+        // Recover interrupted scheduled scripts strictly before any execution listener can accept new batches
         if let Err(e) = self.result_store.recover(&self.feature_flags).await {
             error!("Failed to recover scheduled result outbox: {:#}", e);
         }
-        self.result_outbox_run_manager.start();
+        self.result_outbox_run_manager.wake();
 
         info!("Starting command execution listener...");
         self.command_execution_listener.start().await?;
