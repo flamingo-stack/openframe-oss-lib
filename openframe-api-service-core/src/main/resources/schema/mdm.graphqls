@@ -22,6 +22,17 @@ extend type Query {
     them: windowsDiskEncryption."""
     mdmProfiles(platform: MdmPlatform): [MdmProfile!]!
 
+    """Search active custom profiles by name and filter by customer and device status before paging."""
+    mdmProfilesConnection(
+        platform: MdmPlatform
+        search: String
+        filter: MdmProfileFilterInput
+        first: Int
+        after: String
+        last: Int
+        before: String
+    ): MdmProfileConnection!
+
     """What a new profile does when a PC refuses it, until the profile changes it."""
     mdmProfileIncidentDefaults: MdmProfileIncidentRule!
 
@@ -92,9 +103,14 @@ extend type Mutation {
     deleteMdmProfile(input: MutationDeleteInput!): MutationDeletePayload!
 }
 
+extend type Organization {
+    """Windows PCs currently enrolled in the workspace MDM and eligible for profile assignment."""
+    windowsMdmEnrolledDeviceCount: Int
+}
+
 extend type Machine {
-    """Set for every Windows PC: its state says why one is not managed. Null for any other device, which the MDM
-    column shows as Not supported."""
+    """MDM details for this device. A Windows PC confirmed to be unmanaged has state UNENROLLED.
+    Null when MDM details are unavailable, including when Windows enrollment cannot be determined."""
     mdm: DeviceMdm
 }
 
@@ -456,6 +472,26 @@ input WipeWindowsDeviceInput {
     machineId: String!
     """The device's name typed in full by the technician; the wipe is rejected when it does not match."""
     confirmation: String!
+}
+
+input MdmProfileFilterInput {
+    """Match a profile assigned to any selected customer."""
+    organizationIds: [ID!]
+    """Match any selected status across the profile's assigned devices."""
+    statuses: [MdmProfileStatus!]
+}
+
+type MdmProfileConnection {
+    edges: [MdmProfileEdge!]!
+    pageInfo: PageInfo!
+    filteredCount: Int!
+    """Customers assigned to any active profile in this workspace, for the Customers filter."""
+    organizationIds: [String!]!
+}
+
+type MdmProfileEdge {
+    node: MdmProfile!
+    cursor: String!
 }
 
 type MdmProfile {
