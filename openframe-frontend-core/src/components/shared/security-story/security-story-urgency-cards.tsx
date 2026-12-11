@@ -1,13 +1,10 @@
 'use client';
 
-import {
-  SECURITY_STORY_URGENCIES,
-  SECURITY_STORY_URGENCY_MEANINGS,
-  type SecurityStoryUrgency,
-} from '../../../types/security-story';
+import { SECURITY_STORY_URGENCIES, type SecurityStoryUrgency } from '../../../types/security-story';
 import { cn } from '../../../utils/cn';
+import { SECURITY_STORY_URGENCY_MEANINGS } from '../../../utils/security-story-copy';
 import { CONTENT_CARD_FRAME_CLASS } from '../../chat/entity-cards/content-card-frame';
-import { NAV_FOCUS_CLASS } from '../../navigation/site-nav-link';
+import { Button } from '../../ui/button';
 import { SecurityStoryUrgencyTag } from './security-story-urgency-tag';
 
 export interface SecurityStoryUrgencyCardsProps {
@@ -61,22 +58,17 @@ export function SecurityStoryUrgencyCards({
           );
         }
         return (
-          <button
+          <Button
             key={urgency}
-            type="button"
+            variant="card"
             aria-pressed={chosen}
             // An urgency that holds no story has nothing to show (unless it is the one chosen).
             disabled={count === 0 && !chosen}
             onClick={() => onSelect(chosen ? null : urgency)}
-            className={cn(
-              frame,
-              'cursor-pointer hover:border-ods-accent',
-              NAV_FOCUS_CLASS,
-              'disabled:cursor-default disabled:opacity-60 disabled:hover:border-ods-border',
-            )}
+            className={cn(frame, 'hover:border-ods-accent', 'disabled:opacity-60 disabled:hover:border-ods-border')}
           >
             {body}
-          </button>
+          </Button>
         );
       })}
     </div>

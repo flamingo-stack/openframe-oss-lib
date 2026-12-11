@@ -3,7 +3,7 @@
 /**
  * `<SecurityStoryDetailPage>`: one security story, the full page, driven only by `SecurityStory` data. It fetches its
  * own story (`${endpoint}/${slug}`, via `useSelfFetch`, like `<ReleaseDetailPage>`), or takes the server's
- * `initialData`, so every host mounts it the same way. What only the host knows comes as props: the download page,
+ * `initialData`, so every host mounts it the same way. What only the host knows comes as one prop (`host`): the download page,
  * its source tag, its price line, its disclosure and where else the Mingo prompt runs (`mcpLine`). The lib names no
  * site.
  *
@@ -38,7 +38,9 @@ import {
 
 const DEFAULT_ENDPOINT = '/api/stories';
 
-export interface SecurityStoryDetailPageProps extends SecurityStoryHostFacts {
+export interface SecurityStoryDetailPageProps {
+  /** What only the host knows (its download page, source tag, price line, disclosure, MCP and PDF addresses). */
+  host: SecurityStoryHostFacts;
   /** The story to fetch. Not needed when `initialData` is supplied. */
   slug?: string;
   /** The server's story (SSR, the desk's preview): skips the client fetch. */
@@ -59,15 +61,7 @@ export function SecurityStoryDetailPage({
   endpoint = DEFAULT_ENDPOINT,
   backButton,
   shell = true,
-  downloadUrl,
-  sourceTag,
-  marginReportHref,
-  priceLine,
-  disclosure,
-  mcpLine,
-  mcpUrl,
-  mcpSetupHref,
-  pdfUrl,
+  host,
   relatedContent,
 }: SecurityStoryDetailPageProps) {
   const renderShell = (node: ReactNode) =>
@@ -97,7 +91,7 @@ export function SecurityStoryDetailPage({
     <SecurityStoryBody
       story={story ?? EMPTY_SECURITY_STORY}
       backButton={backButton}
-      host={{ downloadUrl, sourceTag, marginReportHref, priceLine, disclosure, mcpLine, mcpUrl, mcpSetupHref, pdfUrl }}
+      host={host}
       relatedContent={relatedContent}
     />
   );

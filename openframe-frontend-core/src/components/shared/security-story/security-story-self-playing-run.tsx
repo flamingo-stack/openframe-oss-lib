@@ -4,14 +4,12 @@ import { useInView } from '../../../hooks/ui/use-in-view';
 import { useScenarioPlayer } from '../../../hooks/use-scenario-player';
 import type { SecurityStoryScript } from '../../../types/security-story';
 import { cn } from '../../../utils/cn';
-import { AppWindowFrame } from '../../ui/app-window-frame';
+import { SecurityStoryMingoFrame } from './security-story-mingo-frame';
 import { SecurityStoryMingoRunBody } from './security-story-mingo-run-body';
 import {
-  MINGO,
   MINGO_RUN_FILL_HOST_CLASS,
   MINGO_RUN_HOLD_MS,
   MINGO_RUN_STEP_MS,
-  mingoRunFrameClass,
   mingoRunLastStep,
   type SecurityStoryMingoMcp,
 } from './security-story-mingo-script';
@@ -44,9 +42,9 @@ export function SecurityStorySelfPlayingRun({
   });
   return (
     <div ref={ref} {...live.holdProps} className={cn(fill && MINGO_RUN_FILL_HOST_CLASS, className)}>
-      <AppWindowFrame agent={MINGO} title="Mingo" className={mingoRunFrameClass(fill)}>
+      <SecurityStoryMingoFrame fill={fill}>
         <SecurityStoryMingoRunBody slug={slug} script={script} step={live.step} mcp={mcp} />
-      </AppWindowFrame>
+      </SecurityStoryMingoFrame>
     </div>
   );
 }

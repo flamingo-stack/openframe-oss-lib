@@ -1,5 +1,6 @@
-import { SECURITY_STORY_URGENCIES, SECURITY_STORY_URGENCY_MEANINGS } from '../../../types/security-story';
+import { SECURITY_STORY_URGENCIES } from '../../../types/security-story';
 import { cn } from '../../../utils/cn';
+import { SECURITY_STORY_URGENCY_MEANINGS } from '../../../utils/security-story-copy';
 import { SecurityStoryUrgencyTag } from './security-story-urgency-tag';
 
 export interface SecurityStoryUrgencyKeyProps {

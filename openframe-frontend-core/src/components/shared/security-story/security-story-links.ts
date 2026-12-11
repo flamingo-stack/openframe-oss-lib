@@ -4,7 +4,8 @@
  * the page, the Fix dialog and the tests read one copy.
  */
 
-import { FIX_WITH_MINGO_LABEL, type SecurityStory, type SecurityStoryMessage } from '../../../types/security-story';
+import type { SecurityStory, SecurityStoryMessage } from '../../../types/security-story';
+import { FIX_WITH_MINGO_LABEL } from '../../../utils/security-story-copy';
 
 /** A ready-to-send message's `{link}` slot, filled with the story's own address. */
 export function fillStoryLink(body: string, storyUrl: string): string {

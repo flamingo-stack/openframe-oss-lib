@@ -2,8 +2,10 @@
 
 import Link from '../../../embed-shims/next-link';
 import { useCopyToClipboard } from '../../../hooks/use-copy-to-clipboard';
-import { INLINE_LINK_CLASS, securityStoryMcpCall, type SecurityStoryScript } from '../../../types/security-story';
+import type { SecurityStoryScript } from '../../../types/security-story';
 import { cn } from '../../../utils/cn';
+import { INLINE_LINK_CLASS } from '../../../utils/security-story-copy';
+import { securityStoryMcpCall } from '../../../utils/security-story-url';
 import { CommandBox } from '../../features/command-box';
 import type { SecurityStoryMingoMcp } from './security-story-mingo-script';
 

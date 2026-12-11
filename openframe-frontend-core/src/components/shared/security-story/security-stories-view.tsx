@@ -13,20 +13,18 @@
 
 import { useRouter, useSearchParams, usePathname } from '../../../embed-shims';
 import { useSelfFetch } from '../../../hooks/use-self-fetch';
+import { SECURITY_STORIES_PAGE_SIZE, type SecurityStoryListResponse } from '../../../types/security-story';
+import { cn } from '../../../utils/cn';
+import { pageCount, positiveInt } from '../../../utils/search-params';
+import { urgencyTotal } from '../../../utils/security-story-copy';
 import {
   SECURITY_STORY_URGENCY_PARAM,
   SECURITY_STORY_URGENCY_URL_VALUES,
-  SECURITY_STORIES_PAGE_SIZE,
   securityStoryUrgencyFromUrl,
-  urgencyTotal,
-  type SecurityStoryListResponse,
-} from '../../../types/security-story';
-import { cn } from '../../../utils/cn';
-import { pageCount, positiveInt } from '../../../utils/search-params';
+} from '../../../utils/security-story-url';
 import { ListEmptyState } from '../../list-empty-state';
 import { LoadingRegion } from '../../loading/loading-region';
 import { LoadError } from '../../ui/error-state';
-import { useLoadingScope } from '../../ui/loading-scope';
 import { UnifiedPagination } from '../../unified-pagination';
 import { SecurityStoryGrid } from './security-story-card';
 import { SecurityStoryUrgencyCards } from './security-story-urgency-cards';
@@ -70,16 +68,11 @@ export function SecurityStoriesView({
   // Every query param folded into the url, so the url IS the fetch key.
   const listParams = new URLSearchParams({ page: String(currentPage), pageSize: String(itemsPerPage) });
   if (urgency) listParams.set(URGENCY_PARAM_KEY, urgencyValue);
-  const inScope = useLoadingScope();
-  const {
-    data,
-    isLoading: fetching,
-    error,
-    reload,
-  } = useSelfFetch<SecurityStoryListResponse>(inScope ? null : `${endpoint}?${listParams.toString()}`, {
-    initialData,
-  });
-  const isLoading = inScope || fetching;
+  // In a loading scope `useSelfFetch` fetches nothing and reports loading itself.
+  const { data, isLoading, error, reload } = useSelfFetch<SecurityStoryListResponse>(
+    `${endpoint}?${listParams.toString()}`,
+    { initialData },
+  );
 
   const stories = data?.data ?? [];
   const totalPages = pageCount(data?.count ?? 0, itemsPerPage);

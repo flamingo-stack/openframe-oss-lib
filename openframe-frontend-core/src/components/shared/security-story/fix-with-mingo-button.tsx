@@ -8,7 +8,8 @@
  */
 
 import { useState } from 'react';
-import { FIX_WITH_MINGO_LABEL, type SecurityStory } from '../../../types/security-story';
+import type { SecurityStory } from '../../../types/security-story';
+import { FIX_WITH_MINGO_LABEL } from '../../../utils/security-story-copy';
 import { AgentAvatar } from '../../agent-mark';
 import { Button } from '../../ui/button';
 import { FixWithMingoDialog } from './fix-with-mingo-dialog';

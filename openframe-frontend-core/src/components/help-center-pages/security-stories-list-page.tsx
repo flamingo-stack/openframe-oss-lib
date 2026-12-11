@@ -9,8 +9,9 @@
  */
 
 import type { ReactNode } from 'react';
-import { useRouter } from '../../embed-shims/next-navigation';
+import { useChatRuntime } from '../../contexts/chat-runtime-context';
 import type { SecurityStoryListResponse } from '../../types/security-story';
+import { executeNavigationImperative } from '../chat/utils/execute-navigation';
 import { PageShell } from '../layout/article-detail-layout';
 import { SectionHeading } from '../layout/page-heading';
 import { PageLayout } from '../layout/page-layout';
@@ -44,13 +45,16 @@ export function SecurityStoriesListPage({
   subtitle = SECURITY_STORIES_LIST_SUBTITLE,
   belowContent,
 }: SecurityStoriesListPageProps) {
-  const router = useRouter();
+  const runtime = useChatRuntime();
   return (
     <PageShell>
       <PageLayout
         backButton={
           backButton
-            ? { label: backButton.label ?? 'Back', onClick: () => router.push(backButton.href ?? '/') }
+            ? {
+                label: backButton.label ?? 'Back',
+                onClick: () => executeNavigationImperative({ runtime, href: backButton.href ?? '/' }),
+              }
             : undefined
         }
       >

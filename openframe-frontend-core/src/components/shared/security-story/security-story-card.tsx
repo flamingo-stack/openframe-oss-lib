@@ -15,13 +15,10 @@
 
 import type { ReactNode } from 'react';
 import Link from '../../../embed-shims/next-link';
-import {
-  SECURITY_STORY_BASE_PATH,
-  SECURITY_STORY_DOCUMENT_TYPE,
-  SECURITY_STORY_FIX_LABEL,
-  type SecurityStorySummary,
-} from '../../../types/security-story';
+import { SECURITY_STORY_DOCUMENT_TYPE, type SecurityStorySummary } from '../../../types/security-story';
 import { cn } from '../../../utils/cn';
+import { SECURITY_STORY_FIX_LABEL } from '../../../utils/security-story-copy';
+import { SECURITY_STORY_BASE_PATH } from '../../../utils/security-story-url';
 import {
   CONTENT_CARD_FRAME_CLASS,
   CONTENT_CARD_SKELETON_FRAME_CLASS,
@@ -70,7 +67,7 @@ const SOURCES_ROW_CLASS = 'mt-auto pt-[var(--spacing-system-xsf)]';
  * A large card's key points: the story's highlights (every story carries three), two lines at most each, between the
  * fix and the sources.
  */
-const LARGE_HIGHLIGHTS = 3;
+const LARGE_HIGHLIGHTS_LIMIT = 3;
 /**
  * A text block of a FIXED number of lines (`line-clamp` + `min-h` in lines): the class and the skeleton's line count are
  * read from one number, so a card is one height whatever its story says.
@@ -96,7 +93,7 @@ const DESCRIPTION_LINES: Record<Exclude<SecurityStoryCardSize, 'digest'>, 2 | 4>
 /** The key points' rule above them, and the list: real bullets (`list-disc`, the story page's own highlights' form). */
 const HIGHLIGHTS_FRAME_CLASS = 'border-t border-ods-border pt-[var(--spacing-system-mf)]';
 /**
- * The list keeps the room of `LARGE_HIGHLIGHTS` points of `SECONDARY_LINES` lines (6 lines and 2 gaps, written as a
+ * The list keeps the room of `LARGE_HIGHLIGHTS_LIMIT` points of `SECONDARY_LINES` lines (6 lines and 2 gaps, written as a
  * literal: a class built at runtime emits no CSS), so the card is one height whatever its points say, while each point
  * takes only its own lines and the gaps between points are even.
  */
@@ -229,8 +226,8 @@ function LoadedSecurityStoryCard({
         {size === 'large' && (
           <div className={HIGHLIGHTS_FRAME_CLASS}>
             <ul className={HIGHLIGHTS_CLASS}>
-              {story.highlights.slice(0, LARGE_HIGHLIGHTS).map((h, i) => (
-                <li key={i}>
+              {story.highlights.slice(0, LARGE_HIGHLIGHTS_LIMIT).map((h, i) => (
+                <li key={i} data-loading-item>
                   <span className={HIGHLIGHT_TEXT_CLASS}>{h.text}</span>
                 </li>
               ))}
@@ -348,11 +345,12 @@ const SOURCES_FACES = 4;
  */
 function SourcesRow({
   story,
-  loading,
+  loading: loadingProp,
 }: {
   story?: Pick<SecurityStorySummary, 'sources' | 'postCount' | 'linkCount'>;
   loading?: boolean;
 }) {
+  const loading = useLoadingScope() || !!loadingProp;
   const sources = story?.sources ?? [];
   const total = story ? story.postCount + story.linkCount : 0;
   const named = sources.slice(0, 2).map(s => s.name);
@@ -403,8 +401,10 @@ function SecurityStoryCardSkeleton({
         {size === 'large' && (
           <div className={HIGHLIGHTS_FRAME_CLASS}>
             <div className={HIGHLIGHTS_CLASS}>
-              {Array.from({ length: LARGE_HIGHLIGHTS }, (_, i) => (
-                <TextLineSkeleton key={i} type="h4" lines={SECONDARY_LINES} className="w-full" />
+              {Array.from({ length: LARGE_HIGHLIGHTS_LIMIT }, (_, i) => (
+                <div key={i} data-loading-item>
+                  <TextLineSkeleton type="h4" lines={SECONDARY_LINES} className="w-full" />
+                </div>
               ))}
             </div>
           </div>

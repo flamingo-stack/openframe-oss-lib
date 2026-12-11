@@ -59,8 +59,17 @@ export function SecurityStoryEvidenceStrip({
           count: SKELETON_CARDS,
         }}
       >
+        {/* Loading, the strip draws its own loading cards as its children: its form never depends on a scope above it. */}
         {loading
-          ? []
+          ? Array.from({ length: SKELETON_CARDS }, (_, i) => (
+              <SecurityStoryEvidenceCard
+                key={i}
+                loading
+                story={skeletonStory}
+                textLines={TEXT_LINES}
+                className="h-full"
+              />
+            ))
           : items.map(row => (
               <SecurityStoryEvidenceCard
                 key={`${row.item.url}-${row.item.position}`}

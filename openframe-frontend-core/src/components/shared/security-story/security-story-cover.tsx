@@ -3,8 +3,9 @@
 import Image from '../../../embed-shims/next-image';
 import { useImageFallback } from '../../../hooks/use-image-fallback';
 import { IMAGE_SLOT } from '../../../styles/image-sizes';
-import { securityStoryIconPaths, type SecurityStorySummary } from '../../../types/security-story';
+import type { SecurityStorySummary } from '../../../types/security-story';
 import { cn } from '../../../utils/cn';
+import { securityStoryIconPaths } from '../../../utils/security-story-copy';
 import { UnifiedSkeleton } from '../../loading/unified-skeleton';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { SecurityStoryIconDrawing } from './security-story-icon-drawing';

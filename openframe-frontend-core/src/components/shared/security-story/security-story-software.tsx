@@ -1,6 +1,7 @@
 import Link from '../../../embed-shims/next-link';
-import { INLINE_LINK_CLASS, type SecurityStory } from '../../../types/security-story';
+import type { SecurityStory } from '../../../types/security-story';
 import { cn } from '../../../utils/cn';
+import { INLINE_LINK_CLASS } from '../../../utils/security-story-copy';
 import { SECURITY_STORY_ROW_CLASS } from './security-story-figures';
 import { StoryNamedLink } from './security-story-named-link';
 

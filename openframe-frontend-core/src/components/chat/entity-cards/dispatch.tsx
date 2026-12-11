@@ -36,7 +36,7 @@ import Image from '../../../embed-shims/next-image';
 import Link from '../../../embed-shims/next-link';
 import { IMAGE_FIXED_PX } from '../../../styles/image-sizes';
 import type { DesignDoc } from '../../../types/design-doc';
-import { SECURITY_STORY_URGENCY_LABELS, type SecurityStoryUrgency } from '../../../types/security-story';
+import type { SecurityStoryUrgency } from '../../../types/security-story';
 import {
   TRUST_CENTER_DOCUMENT_TYPE,
   TRUST_CENTER_TAGLINE,
@@ -53,6 +53,7 @@ import { designDocStatusDisplay, formatCompletionLabel } from '../../../utils/de
 import { formatDateUTC as formatDate } from '../../../utils/format';
 import { programMetaFormatters, programMetaLine } from '../../../utils/program-instant';
 import { PROGRAM_META_RENDERERS } from '../../../utils/program-meta-renderers';
+import { SECURITY_STORY_URGENCY_LABELS } from '../../../utils/security-story-copy';
 import { defaultTableIdForDocumentType, getSourceLabel, SOURCE_ICON_NAMES } from '../../../utils/source-icons';
 import { AgentMark } from '../../agent-mark';
 import { EntityIcon } from '../../icon-display';

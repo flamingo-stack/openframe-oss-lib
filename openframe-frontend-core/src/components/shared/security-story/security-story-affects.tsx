@@ -1,7 +1,8 @@
 'use client';
 
-import { SECURITY_STORY_AFFECTS_LABELS, type SecurityStory } from '../../../types/security-story';
+import type { SecurityStory } from '../../../types/security-story';
 import { cn } from '../../../utils/cn';
+import { SECURITY_STORY_AFFECTS_LABELS } from '../../../utils/security-story-copy';
 import { CONTENT_CARD_FRAME_CLASS } from '../../chat/entity-cards/content-card-frame';
 import { TextLineSkeleton } from '../../loading/unified-skeleton';
 import { useLoadingScope } from '../../ui/loading-scope';
@@ -19,6 +20,9 @@ const AFFECTS_CELL_CLASS = cn(
  * and removed (decided 2026-12-09): readers scan, an answer that appears only after a click misses most of them, and
  * the fix steps are never folded behind one.
  */
+/** The loading form's cells: who is affected and who is not, the two every story states. */
+const AFFECTS_SKELETON_CELLS = 2;
+
 export function StoryAffects({
   story,
 }: {
@@ -27,7 +31,7 @@ export function StoryAffects({
   if (useLoadingScope()) {
     return (
       <div className={AFFECTS_GRID_CLASS}>
-        {[0, 1].map(i => (
+        {Array.from({ length: AFFECTS_SKELETON_CELLS }, (_, i) => (
           <div key={i} className={AFFECTS_CELL_CLASS}>
             <TextLineSkeleton type="h5" className="w-24" />
             <TextLineSkeleton type="h4" lines={2} className="w-full" />

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { securityStoryUrgencyFromUrl } from '../security-story';
+import { securityStoryUrgencyFromUrl } from '../security-story-url';
 
 describe('securityStoryUrgencyFromUrl', () => {
   it('reads the URL spelling and the stored value, and nothing else', () => {

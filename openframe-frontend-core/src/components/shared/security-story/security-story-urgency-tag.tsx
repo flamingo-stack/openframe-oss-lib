@@ -1,11 +1,8 @@
 import { AlertTriangle, Clock, Eye } from 'lucide-react';
 import type { ReactNode } from 'react';
 
-import {
-  SECURITY_STORY_URGENCY_BADGE,
-  SECURITY_STORY_URGENCY_LABELS,
-  type SecurityStoryUrgency,
-} from '../../../types/security-story';
+import type { SecurityStoryUrgency } from '../../../types/security-story';
+import { SECURITY_STORY_URGENCY_BADGE, SECURITY_STORY_URGENCY_LABELS } from '../../../utils/security-story-copy';
 import { StatusBadge } from '../../ui/status-badge';
 
 /** Each urgency's sign, beside its word: the badge never relies on colour alone. */

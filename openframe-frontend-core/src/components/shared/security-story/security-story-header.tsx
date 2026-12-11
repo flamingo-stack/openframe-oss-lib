@@ -3,7 +3,8 @@
 import type { RefObject } from 'react';
 
 import Link from '../../../embed-shims/next-link';
-import { SECURITY_STORY_KIND_LABELS, type SecurityStory } from '../../../types/security-story';
+import type { SecurityStory } from '../../../types/security-story';
+import { SECURITY_STORY_KIND_LABELS } from '../../../utils/security-story-copy';
 import { TextLineSkeleton, TextLinesByBreakpointSkeleton, UnifiedSkeleton } from '../../loading/unified-skeleton';
 import { Alert, AlertDescription, AlertTitle } from '../../ui/alert';
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbSeparator } from '../../ui/breadcrumb';
@@ -93,7 +94,7 @@ export function SecurityStoryHeader({
         <div ref={metaRef} className="flex flex-wrap items-center justify-between gap-[var(--spacing-system-sf)]">
           <SecurityStoryMetaRow story={story} loading={loading} />
           {/* A utility, so a quiet link in the story's own first line (the hub's PDF rule), never a header action. */}
-          {pdfUrl && !loading && <DownloadButton href={pdfUrl} label="Download PDF" />}
+          {pdfUrl && !loading && <DownloadButton data-loading-optional href={pdfUrl} label="Download PDF" />}
         </div>
         {/* The title and the lead share one measure: the article's column. */}
         {loading ? (

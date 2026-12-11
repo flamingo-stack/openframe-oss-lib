@@ -4,19 +4,21 @@ import { useState } from 'react';
 
 import Link from '../../../embed-shims/next-link';
 import {
+  SECURITY_STORY_DISRUPTION_LEVELS,
+  type SecurityStory,
+  type SecurityStoryFixDisruption,
+} from '../../../types/security-story';
+import { cn } from '../../../utils/cn';
+import {
   SECURITY_STORY_AT_RISK_LABEL,
   SECURITY_STORY_DISRUPTION_LABEL,
   SECURITY_STORY_DISRUPTION_LEVEL_LABELS,
-  SECURITY_STORY_DISRUPTION_LEVELS,
   SECURITY_STORY_DISRUPTION_SECTION_ID,
   SECURITY_STORY_DISRUPTION_TITLE,
   SECURITY_STORY_FIX_RESTART_LABELS,
   SECURITY_STORY_IMPACT_LABELS,
   securityStoryMoneyFigure,
-  type SecurityStory,
-  type SecurityStoryFixDisruption,
-} from '../../../types/security-story';
-import { cn } from '../../../utils/cn';
+} from '../../../utils/security-story-copy';
 import { CONTENT_CARD_FRAME_CLASS, ContentCardFrame } from '../../chat/entity-cards/content-card-frame';
 import { TextLineSkeleton } from '../../loading/unified-skeleton';
 import { FilterPill } from '../../ui/filter-pill';
@@ -43,8 +45,6 @@ const DISRUPTION_TILE_CLASS = cn(
 
 /** The tile's caption: the cost of FIXING, so it never reads as what the attack disrupts. */
 const FIX_COST_CAPTION = 'Cost of fixing it';
-/** How many of the meter's blocks each level fills. */
-const DISRUPTION_METER_FILLED = { low: 1, medium: 2, high: 3 } as const;
 
 /**
  * The fix's own disruption as one more tile of the cost grid, beside money and time (the full table stays in its own
@@ -76,7 +76,7 @@ function DisruptionTile({
           <div className="flex flex-col gap-[var(--spacing-system-xxs)]">
             <div
               role="img"
-              aria-label={`${SECURITY_STORY_DISRUPTION_LEVEL_LABELS[disruption.level]} of low, medium, high`}
+              aria-label={`${SECURITY_STORY_DISRUPTION_LEVEL_LABELS[disruption.level]} of ${SECURITY_STORY_DISRUPTION_LEVELS.map(l => SECURITY_STORY_DISRUPTION_LEVEL_LABELS[l].toLowerCase()).join(', ')}`}
               className="flex gap-[var(--spacing-system-xxs)]"
             >
               {SECURITY_STORY_DISRUPTION_LEVELS.map((level, i) => (
@@ -84,7 +84,7 @@ function DisruptionTile({
                   key={level}
                   className={cn(
                     'h-3 flex-1 rounded-sm',
-                    i < DISRUPTION_METER_FILLED[disruption.level] ? 'bg-ods-accent' : 'bg-ods-border',
+                    i <= SECURITY_STORY_DISRUPTION_LEVELS.indexOf(disruption.level) ? 'bg-ods-accent' : 'bg-ods-border',
                   )}
                 />
               ))}

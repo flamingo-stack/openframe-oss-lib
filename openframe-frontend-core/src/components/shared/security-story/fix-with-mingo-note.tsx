@@ -1,5 +1,5 @@
-import { MINGO_LINE } from '../../../types/security-story';
 import { cn } from '../../../utils/cn';
+import { MINGO_LINE } from '../../../utils/security-story-copy';
 import { SECURITY_STORY_SECONDARY_CLASS } from './security-story-figures';
 
 /**

@@ -1,5 +1,5 @@
 import type { AvatarSize } from '../../../styles/component-sizes';
-import { securityStoryIconPaths } from '../../../types/security-story';
+import { securityStoryIconPaths } from '../../../utils/security-story-copy';
 import { VendorIcon } from '../../vendor-icon';
 import { SecurityStoryIcon } from './security-story-icon';
 

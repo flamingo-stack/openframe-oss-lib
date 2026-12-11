@@ -11,16 +11,16 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { useMdUp } from '../../../hooks/ui/use-media-query';
+import type { SecurityStory } from '../../../types/security-story';
 import {
   EMAIL_STEPS_LABEL,
   FIX_WITH_MINGO_INTRO,
   FIX_WITH_MINGO_LABEL,
   NOTHING_CHANGES_WITHOUT_OK,
   securityStoryBeforeYouRunSummary,
-  securityStoryFixLink,
   TRY_OPENFRAME_FREE_LABEL,
-  type SecurityStory,
-} from '../../../types/security-story';
+} from '../../../utils/security-story-copy';
+import { securityStoryFixLink } from '../../../utils/security-story-url';
 import { ContentCardFrame } from '../../chat/entity-cards/content-card-frame';
 import { Button } from '../../ui/button';
 import { ModalV2, ModalV2Content, ModalV2Header, ModalV2Title } from '../../ui/modal-v2';

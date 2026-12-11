@@ -1,4 +1,4 @@
-import { SECURITY_STORY_ICON } from '../../../types/security-story';
+import { SECURITY_STORY_ICON } from '../../../utils/security-story-copy';
 
 /** THE drawing of a story's icon paths: line art on the icon grid, in the text colour around it, sized by the caller. */
 export function SecurityStoryIconDrawing({ paths, className }: { paths: readonly string[]; className: string }) {

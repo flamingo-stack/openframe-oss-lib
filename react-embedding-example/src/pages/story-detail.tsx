@@ -14,8 +14,7 @@ export function StoryDetailRoute() {
       slug={slug}
       endpoint={EP.stories}
       backButton={{ label: 'Latest', href: '/stories' }}
-      downloadUrl={DOWNLOAD_PATH}
-      sourceTag={SOURCE_TAG}
+      host={{ downloadUrl: DOWNLOAD_PATH, sourceTag: SOURCE_TAG }}
     />
   )
 }

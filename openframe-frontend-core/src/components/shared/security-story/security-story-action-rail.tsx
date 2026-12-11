@@ -1,7 +1,8 @@
 'use client';
 
 import { PHONE_FULL_WIDTH_CLASS } from '../../../styles/component-sizes';
-import { SECURITY_STORY_FIX_LABEL, type SecurityStory } from '../../../types/security-story';
+import type { SecurityStory } from '../../../types/security-story';
+import { SECURITY_STORY_FIX_LABEL } from '../../../utils/security-story-copy';
 import { ContentCardFrame } from '../../chat/entity-cards/content-card-frame';
 import { InteractiveSkeleton, TextLineSkeleton } from '../../loading/unified-skeleton';
 import { useLoadingScope } from '../../ui/loading-scope';

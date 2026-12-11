@@ -49,7 +49,7 @@ describe('SecurityStoryCard', () => {
 
 describe('SecurityStoryDetailPage', () => {
   it('renders a seeded story without a request, sections in order', () => {
-    render(<SecurityStoryDetailPage initialData={STORY} {...HOST} />);
+    render(<SecurityStoryDetailPage initialData={STORY} host={HOST} />);
     expect(fetchMock).not.toHaveBeenCalled();
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(STORY.title);
     expect(screen.getByText(/Install Microsoft's July 2025 SharePoint update/)).toBeInTheDocument();
@@ -72,7 +72,7 @@ describe('SecurityStoryDetailPage', () => {
   });
 
   it('says who is and is not affected up front, and never folds the steps', () => {
-    render(<SecurityStoryDetailPage initialData={STORY} {...HOST} />);
+    render(<SecurityStoryDetailPage initialData={STORY} host={HOST} />);
     expect(screen.getByText('Affected')).toBeInTheDocument();
     expect(screen.getByText(STORY.whoAffected as string)).toBeInTheDocument();
     expect(screen.getByText('Not affected')).toBeInTheDocument();
@@ -84,7 +84,7 @@ describe('SecurityStoryDetailPage', () => {
   });
 
   it('says what the fix may disrupt, every row answered, and repeats it before the Mingo run', () => {
-    render(<SecurityStoryDetailPage initialData={STORY} {...HOST} />);
+    render(<SecurityStoryDetailPage initialData={STORY} host={HOST} />);
     expect(screen.getByText('Disruption: Medium')).toBeInTheDocument();
     // Once in the cost grid's Cost of fixing it tile, once in the section's table.
     expect(screen.getAllByText('Restarts the computer or server')).toHaveLength(2);
@@ -96,7 +96,7 @@ describe('SecurityStoryDetailPage', () => {
   });
 
   it('picks the money figure from the reader revenue band', () => {
-    render(<SecurityStoryDetailPage initialData={STORY} {...HOST} />);
+    render(<SecurityStoryDetailPage initialData={STORY} host={HOST} />);
     expect(screen.getByText('$142,000')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '$50M to $300M a year' }));
     expect(screen.getByText('$374,000')).toBeInTheDocument();
@@ -104,7 +104,7 @@ describe('SecurityStoryDetailPage', () => {
 
   it('draws its loading state while the story is fetched, then the story', async () => {
     fetchMock.mockResolvedValue(new Response(JSON.stringify(STORY), { status: 200 }));
-    render(<SecurityStoryDetailPage slug="sharepoint-toolshell" {...HOST} />);
+    render(<SecurityStoryDetailPage slug="sharepoint-toolshell" host={HOST} />);
     expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument();
     expect(screen.queryByText(STORY.title)).not.toBeInTheDocument();
     expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent(STORY.title);
@@ -115,7 +115,7 @@ describe('SecurityStoryDetailPage', () => {
     render(
       <SecurityStoryDetailPage
         initialData={{ ...STORY, withdrawn: true, correctionNote: 'It was wrong.' }}
-        {...HOST}
+        host={HOST}
       />,
     );
     const note = screen.getByRole('note');

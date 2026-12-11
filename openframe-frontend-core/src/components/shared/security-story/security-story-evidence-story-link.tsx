@@ -1,8 +1,9 @@
 'use client';
 
 import Link from '../../../embed-shims/next-link';
-import { SECURITY_STORY_BASE_PATH, SECURITY_STORY_DOCUMENT_TYPE } from '../../../types/security-story';
+import { SECURITY_STORY_DOCUMENT_TYPE } from '../../../types/security-story';
 import { cn } from '../../../utils/cn';
+import { SECURITY_STORY_BASE_PATH } from '../../../utils/security-story-url';
 import { useContentCardLink } from '../../chat/entity-cards/use-content-card-link';
 
 /** The story a card sits behind: linked through the host's content link rule, like every story card. */

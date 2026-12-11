@@ -13,13 +13,10 @@
 import { type CSSProperties, Fragment } from 'react';
 
 import Link from '../../../embed-shims/next-link';
-import {
-  INLINE_LINK_CLASS,
-  SECURITY_STORY_POST_ROLE_LABELS,
-  type SecurityStoryEvidence,
-} from '../../../types/security-story';
+import type { SecurityStoryEvidence } from '../../../types/security-story';
 import { cn } from '../../../utils/cn';
 import { normalizeDomain } from '../../../utils/generic-domain-utils';
+import { INLINE_LINK_CLASS, SECURITY_STORY_POST_ROLE_LABELS } from '../../../utils/security-story-copy';
 import {
   CONTENT_CARD_FRAME_CLASS,
   CONTENT_CARD_SKELETON_FRAME_CLASS,
@@ -163,7 +160,9 @@ export function SecurityStoryEvidenceCard({
           <span
             className={cn(SECURITY_STORY_SECONDARY_CLASS, 'flex shrink-0 items-center gap-[var(--spacing-system-xxs)]')}
           >
-            {item.kind === 'post' && <XLogoIcon size={16} color="var(--color-text-primary)" aria-label="On X" />}
+            {item.kind === 'post' && (
+              <XLogoIcon size={16} color="var(--color-text-primary)" role="img" aria-label="On X" />
+            )}
           </span>
         </Link>
         {item.text && (

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { securityStoryMoneyFigure, type SecurityStoryImpact } from '../../../../types/security-story';
+import type { SecurityStoryImpact } from '../../../../types/security-story';
+import { securityStoryMoneyFigure } from '../../../../utils/security-story-copy';
 import { figureShare } from '../security-story-figures';
 
 describe('figureShare', () => {

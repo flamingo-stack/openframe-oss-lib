@@ -1,31 +1,26 @@
 'use client';
 
-import { Gauge, OctagonAlert, PauseCircle } from 'lucide-react';
-import type { ReactNode } from 'react';
-
+import type { SecurityStoryDisruptionLevel, SecurityStoryFixDisruption } from '../../../types/security-story';
 import {
   SECURITY_STORY_DISRUPTION_BADGE,
+  SECURITY_STORY_DISRUPTION_FACT_LABELS,
   SECURITY_STORY_DISRUPTION_LABEL,
   SECURITY_STORY_DISRUPTION_LEVEL_LABELS,
   SECURITY_STORY_DISRUPTION_LEVEL_MEANINGS,
   securityStoryDisruptionFacts,
-  type SecurityStoryDisruptionLevel,
-  type SecurityStoryFixDisruption,
-} from '../../../types/security-story';
+} from '../../../utils/security-story-copy';
+import { NamedIcon, type IconRef } from '../../chat/utils/icon-loading';
 import { TextLineSkeleton } from '../../loading/unified-skeleton';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { StatusBadge } from '../../ui/status-badge';
 import { SECURITY_STORY_SECONDARY_CLASS } from './security-story-figures';
 
 /** Each level's sign beside its word, so the badge never relies on colour alone. */
-const LEVEL_ICON: Record<SecurityStoryDisruptionLevel, ReactNode> = {
-  low: <Gauge />,
-  medium: <PauseCircle />,
-  high: <OctagonAlert />,
+const LEVEL_ICON: Record<SecurityStoryDisruptionLevel, IconRef> = {
+  low: { lucide: 'gauge' },
+  medium: { lucide: 'circle-pause' },
+  high: { lucide: 'octagon-alert' },
 };
-
-/** The rows every story lists, in order (`securityStoryDisruptionFacts`): the loading rows are the same five. */
-const FACT_LABELS = ['Restart', 'Downtime', 'May stop working', 'Undo', 'Best time'] as const;
 
 /**
  * "What fixing it may disrupt": the level as a badge with what it means, then the five facts (restart, downtime, what
@@ -48,7 +43,7 @@ export function StoryFixDisruption({
           variant="card"
           colorScheme={SECURITY_STORY_DISRUPTION_BADGE[level]}
           text={`${SECURITY_STORY_DISRUPTION_LABEL}: ${SECURITY_STORY_DISRUPTION_LEVEL_LABELS[level]}`}
-          icon={LEVEL_ICON[level]}
+          icon={<NamedIcon icon={LEVEL_ICON[level]} />}
           loading={loading}
         />
         {loading ? (
@@ -58,7 +53,7 @@ export function StoryFixDisruption({
         )}
       </div>
       <dl className="flex flex-col">
-        {FACT_LABELS.map((label, i) => (
+        {SECURITY_STORY_DISRUPTION_FACT_LABELS.map((label, i) => (
           <div
             key={label}
             className="grid grid-cols-1 gap-[var(--spacing-system-xxs)] border-b border-ods-border py-[var(--spacing-system-sf)] last:border-b-0 content-md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] content-md:gap-[var(--spacing-system-sf)]"

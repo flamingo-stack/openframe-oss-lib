@@ -1,8 +1,9 @@
 'use client';
 
 import Link from '../../../embed-shims/next-link';
-import { QUIET_LINK_CLASS, type SecurityStory } from '../../../types/security-story';
+import type { SecurityStory } from '../../../types/security-story';
 import { cn } from '../../../utils/cn';
+import { QUIET_LINK_CLASS } from '../../../utils/security-story-copy';
 import { TextLineSkeleton } from '../../loading/unified-skeleton';
 import { useLoadingScope } from '../../ui/loading-scope';
 

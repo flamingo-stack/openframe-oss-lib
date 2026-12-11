@@ -1,6 +1,7 @@
 import { PHONE_FULL_WIDTH_CLASS } from '../../../styles/component-sizes';
-import { EMAIL_STEPS_LABEL, type SecurityStory } from '../../../types/security-story';
+import type { SecurityStory } from '../../../types/security-story';
 import { cn } from '../../../utils/cn';
+import { EMAIL_STEPS_LABEL } from '../../../utils/security-story-copy';
 import { Button } from '../../ui/button';
 import { stepsMailto } from './security-story-links';
 

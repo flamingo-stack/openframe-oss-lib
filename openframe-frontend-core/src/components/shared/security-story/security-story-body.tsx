@@ -2,14 +2,14 @@
 
 import { Fragment, type ReactNode, useRef } from 'react';
 
+import type { SecurityStory } from '../../../types/security-story';
 import {
   securityStoryBeforeYouRunSummary,
-  securityStoryMingoCommand,
   SECURITY_STORY_DISRUPTION_SECTION_ID,
   SECURITY_STORY_DISRUPTION_TITLE,
   SECURITY_STORY_SECTION_TITLES,
-  type SecurityStory,
-} from '../../../types/security-story';
+} from '../../../utils/security-story-copy';
+import { securityStoryMingoCommand } from '../../../utils/security-story-url';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { SecurityStoryActionRail } from './security-story-action-rail';
 import { StoryAffects } from './security-story-affects';
@@ -95,10 +95,12 @@ export function SecurityStoryBody({
             loading={loading}
           />
           {story.script && story.fixDisruption && (
-            <p className="text-ods-text-primary text-h6">{securityStoryBeforeYouRunSummary(story.fixDisruption)}</p>
+            <p data-loading-optional className="text-ods-text-primary text-h6">
+              {securityStoryBeforeYouRunSummary(story.fixDisruption)}
+            </p>
           )}
           {story.script && (
-            <p className={SECURITY_STORY_SECONDARY_CLASS}>
+            <p data-loading-optional className={SECURITY_STORY_SECONDARY_CLASS}>
               Nothing changes until you approve the steps that wait for your OK. The same prompt runs as{' '}
               {securityStoryMingoCommand(story.slug)} in Mingo{host.mcpLine ? `, ${host.mcpLine}` : ''}.
             </p>
