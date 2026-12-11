@@ -14,7 +14,6 @@ import com.openframe.data.service.TenantIdProvider;
 import com.openframe.data.service.mdm.DeviceMdmEnrollmentRecorder;
 import com.openframe.sdk.fleetmdm.FleetMdmClient;
 import com.openframe.sdk.fleetmdm.model.Host;
-import com.openframe.sdk.fleetmdm.model.HostMdm;
 import com.openframe.sdk.fleetmdm.model.HostSearchRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -22,6 +21,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -209,7 +209,7 @@ class FleetMdmEnrollmentSyncServiceTest {
         host.setId(id);
         host.setPlatform("windows");
         host.setOsVersion("Windows 11 Pro 23H2");
-        host.setMdm(HostMdm.builder().enrollmentStatus("On (manual)").name("Fleet").connectedToFleet(true).build());
+        ReflectionTestUtils.setField(host, "mdm", new Host.Mdm(true, "On (manual)", "Fleet"));
         return host;
     }
 

@@ -4,10 +4,10 @@ import com.openframe.data.document.device.DeviceMdmEnrollment;
 import com.openframe.data.document.device.DeviceMdmEnrollmentState;
 import com.openframe.data.document.device.MdmNotSupportedReason;
 import com.openframe.sdk.fleetmdm.model.Host;
-import com.openframe.sdk.fleetmdm.model.HostMdm;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.Instant;
 
@@ -157,11 +157,7 @@ class FleetMdmEnrollmentMapperTest {
         Host host = new Host();
         host.setPlatform("windows");
         host.setOsVersion(osVersion);
-        host.setMdm(HostMdm.builder()
-                .enrollmentStatus(enrollmentStatus)
-                .name(mdmName)
-                .connectedToFleet(connectedToFleet)
-                .build());
+        ReflectionTestUtils.setField(host, "mdm", new Host.Mdm(connectedToFleet, enrollmentStatus, mdmName));
         return host;
     }
 

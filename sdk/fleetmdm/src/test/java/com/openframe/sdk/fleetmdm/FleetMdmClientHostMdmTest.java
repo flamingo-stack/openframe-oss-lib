@@ -1,7 +1,6 @@
 package com.openframe.sdk.fleetmdm;
 
 import com.openframe.sdk.fleetmdm.model.Host;
-import com.openframe.sdk.fleetmdm.model.HostMdm;
 import com.openframe.sdk.fleetmdm.model.HostSearchRequest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -28,7 +27,7 @@ class FleetMdmClientHostMdmTest {
     @Mock private HttpResponse<String> httpResponse;
 
     @Test
-    void searchHosts_hostsWithTheirMdmBlock_readsEnrollmentNameAndFleetConnection() throws Exception {
+    void searchHosts_hostsWithTheirMdmBlock_readsFleetConnectionEnrollmentAndName() throws Exception {
         // setup
         stubResponse("""
                 {"hosts":[
@@ -47,28 +46,9 @@ class FleetMdmClientHostMdmTest {
 
         // verifications
         assertThat(sentRequest().uri()).hasToString(BASE_URL + "/api/v1/fleet/hosts?page=2&per_page=100&order_key=id");
-        HostMdm ours = hosts.get(0).getMdm();
-        assertThat(ours.isEnrolled()).isTrue();
-        assertThat(ours.isConnectedToFleet()).isTrue();
-        assertThat(ours.getName()).isEqualTo("Fleet");
-        HostMdm intune = hosts.get(1).getMdm();
-        assertThat(intune.isEnrolled()).isTrue();
-        assertThat(intune.isConnectedToFleet()).isFalse();
-        assertThat(intune.getName()).isEqualTo("Microsoft Intune");
-        HostMdm off = hosts.get(2).getMdm();
-        assertThat(off.isEnrolled()).isFalse();
-        assertThat(off.isPending()).isFalse();
-        assertThat(off.isConnectedToFleet()).isFalse();
-    }
-
-    @Test
-    void hostMdm_pendingStatus_isPendingAndNotEnrolled() {
-        // setup
-        HostMdm mdm = HostMdm.builder().enrollmentStatus("Pending").build();
-
-        // execution / verifications
-        assertThat(mdm.isPending()).isTrue();
-        assertThat(mdm.isEnrolled()).isFalse();
+        assertThat(hosts.get(0).getMdm()).isEqualTo(new Host.Mdm(true, "On (manual)", "Fleet"));
+        assertThat(hosts.get(1).getMdm()).isEqualTo(new Host.Mdm(false, "On (automatic)", "Microsoft Intune"));
+        assertThat(hosts.get(2).getMdm()).isEqualTo(new Host.Mdm(null, "Off", null));
     }
 
     private FleetMdmClient client() {

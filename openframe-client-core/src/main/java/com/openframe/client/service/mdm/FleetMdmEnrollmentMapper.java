@@ -4,12 +4,12 @@ import com.openframe.data.document.device.DeviceMdmEnrollment;
 import com.openframe.data.document.device.DeviceMdmEnrollmentState;
 import com.openframe.data.document.device.MdmNotSupportedReason;
 import com.openframe.sdk.fleetmdm.model.Host;
-import com.openframe.sdk.fleetmdm.model.HostMdm;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
 import java.util.regex.Pattern;
 
+import static org.apache.commons.lang3.StringUtils.startsWith;
 import static org.apache.commons.lang3.StringUtils.trimToNull;
 
 @Component
@@ -17,6 +17,8 @@ public class FleetMdmEnrollmentMapper {
 
     private static final Pattern WINDOWS_SERVER = Pattern.compile("\\bServer\\b");
     private static final Pattern WINDOWS_HOME = Pattern.compile("\\bHome\\b");
+    private static final String ENROLLMENT_STATUS_ON_PREFIX = "On";
+    private static final String ENROLLMENT_STATUS_PENDING = "Pending";
 
     public DeviceMdmEnrollment next(DeviceMdmEnrollment previous, Host host, Instant now) {
         DeviceMdmEnrollment known = previous == null ? new DeviceMdmEnrollment() : previous;
@@ -25,14 +27,14 @@ public class FleetMdmEnrollmentMapper {
         if (notSupported != null) {
             return notSupported(notSupported);
         }
-        HostMdm mdm = host.getMdm() == null ? new HostMdm() : host.getMdm();
+        Host.Mdm mdm = host.getMdm();
         if (isManagedByThisFleet(mdm)) {
             return managed(known, now);
         }
-        if (mdm.isEnrolled()) {
-            return otherMdm(mdm.getName());
+        if (isEnrolled(mdm)) {
+            return otherMdm(mdm.name());
         }
-        if (!mdm.isPending() && wasManaged(known)) {
+        if (!isPending(mdm) && wasManaged(known)) {
             return unenrolled(known, now);
         }
         return pending();
@@ -51,8 +53,16 @@ public class FleetMdmEnrollmentMapper {
         return null;
     }
 
-    private static boolean isManagedByThisFleet(HostMdm mdm) {
-        return mdm.isEnrolled() && mdm.isConnectedToFleet();
+    private static boolean isManagedByThisFleet(Host.Mdm mdm) {
+        return isEnrolled(mdm) && Boolean.TRUE.equals(mdm.connectedToFleet());
+    }
+
+    private static boolean isEnrolled(Host.Mdm mdm) {
+        return mdm != null && startsWith(mdm.enrollmentStatus(), ENROLLMENT_STATUS_ON_PREFIX);
+    }
+
+    private static boolean isPending(Host.Mdm mdm) {
+        return mdm != null && ENROLLMENT_STATUS_PENDING.equals(mdm.enrollmentStatus());
     }
 
     private static boolean wasManaged(DeviceMdmEnrollment known) {

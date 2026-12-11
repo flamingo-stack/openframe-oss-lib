@@ -26,9 +26,6 @@ public class DeviceMdmResponse {
     private WipeResponse wipe;
     private Instant enrolledAt;
     private Instant unenrolledAt;
-    // TODO(CU-17tkuw6av90): the PC's profiles, once profiles are stored
-    @Builder.Default
-    private List<Object> profiles = List.of();
 
     @Data
     @Builder

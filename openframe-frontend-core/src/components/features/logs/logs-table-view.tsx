@@ -35,7 +35,7 @@ import { TruncateText } from '../../ui/truncate-text';
 import { GRID_ACTION_BUTTON_CLASS, GridTextWithDetailCell } from '../feature-table-grid-cells';
 import { dataTableLayoutProps, type FeatureTableLayoutProps } from '../feature-table-layout';
 import { logSourceLabels } from './log-source-labels';
-import { LOG_COLUMN_WIDTHS } from './logs-table-columns';
+import { LOG_COLUMN_WIDTHS, type LogsTableColumnWidths } from './logs-table-columns';
 import type { LogsTableColumnId, LogsTableDateFilter, LogsTableFacets, UiLogEntry } from './types';
 
 /**
@@ -113,6 +113,8 @@ export interface LogsTableViewProps<T extends UiLogEntry = UiLogEntry> extends F
   guideButton?: LogsTableGuideButton;
   /** Columns left out (a narrow rendering). */
   hiddenColumns?: readonly LogsTableColumnId[];
+  /** Width classes that replace a column's own (a narrow rendering). Default: `LOG_COLUMN_WIDTHS`. */
+  columnWidths?: LogsTableColumnWidths;
   /**
    * How many logs one request loads (the host's page size). The loading body draws that many skeleton rows and the
    * load-more footer one more page of them. Default: the table's own defaults (`DataTable.Body` / `InfiniteFooter`).
@@ -212,6 +214,7 @@ export function LogsTableView<T extends UiLogEntry = UiLogEntry>({
   renderEmptyState,
   guideButton,
   hiddenColumns,
+  columnWidths,
   pageSize,
   layout = 'cards',
   tableMaxHeight,
@@ -243,6 +246,7 @@ export function LogsTableView<T extends UiLogEntry = UiLogEntry>({
         {renderCopyAction?.(log)}
       </div>
     );
+    const widths = { ...LOG_COLUMN_WIDTHS, ...columnWidths };
     const all: ColumnDef<T>[] = [
       {
         accessorKey: 'logId',
@@ -261,7 +265,7 @@ export function LogsTableView<T extends UiLogEntry = UiLogEntry>({
         size: 320,
         meta: {
           label: 'Log ID',
-          width: LOG_COLUMN_WIDTHS.logId,
+          width: widths.logId,
           alwaysShowHeader: true,
           dateFilter,
           // The time stays whole; the id after it is the part a narrow column cuts.
@@ -274,7 +278,8 @@ export function LogsTableView<T extends UiLogEntry = UiLogEntry>({
         header: 'Status',
         cell: ({ row }: { row: Row<T> }) => (
           <div className="shrink-0">
-            <Tag label={row.original.status.label} variant={row.original.status.variant} />
+            {/* `max-w-full`: in a column narrower than the tag (a phone's card) its label ends in "…", never cut by the row. */}
+            <Tag label={row.original.status.label} variant={row.original.status.variant} className="max-w-full" />
           </div>
         ),
         enableSorting: false,
@@ -282,7 +287,7 @@ export function LogsTableView<T extends UiLogEntry = UiLogEntry>({
         size: 160,
         meta: {
           label: 'Status',
-          width: LOG_COLUMN_WIDTHS.status,
+          width: widths.status,
           gridCell: ({ row }) => (
             <DataTable.Cell tag={<Tag label={row.original.status.label} variant={row.original.status.variant} />} />
           ),
@@ -311,7 +316,7 @@ export function LogsTableView<T extends UiLogEntry = UiLogEntry>({
         minSize: GRID_MIN_WIDTH.icon,
         meta: {
           label: 'Tool',
-          width: LOG_COLUMN_WIDTHS.tool,
+          width: widths.tool,
           hideAt: 'md',
           gridCell: ({ row }) => (
             <ToolBadge
@@ -340,7 +345,7 @@ export function LogsTableView<T extends UiLogEntry = UiLogEntry>({
         size: 280,
         meta: {
           label: 'Source',
-          width: LOG_COLUMN_WIDTHS.source,
+          width: widths.source,
           hideAt: 'md',
           gridSecondLine: true,
           gridCell: ({ row }) => <LogSourceGridCell device={row.original.device} />,
@@ -360,7 +365,7 @@ export function LogsTableView<T extends UiLogEntry = UiLogEntry>({
         size: 400,
         meta: {
           label: 'Log details',
-          width: LOG_COLUMN_WIDTHS.description,
+          width: widths.description,
           hideAt: 'lg',
           gridCell: ({ row }) => <DataTable.Cell text={row.original.description.title} />,
         },
@@ -370,7 +375,7 @@ export function LogsTableView<T extends UiLogEntry = UiLogEntry>({
         cell: ({ row }: { row: Row<T> }) => copy(row.original),
         enableSorting: false,
         size: GRID_ACTION_COLUMN_SIZE,
-        meta: { width: `${LOG_COLUMN_WIDTHS.action} ml-auto`, align: 'right', gridKind: 'action' },
+        meta: { width: `${widths.action} ml-auto`, align: 'right', gridKind: 'action' },
       },
       {
         id: 'quickView',
@@ -378,7 +383,7 @@ export function LogsTableView<T extends UiLogEntry = UiLogEntry>({
         enableSorting: false,
         size: GRID_ACTION_COLUMN_SIZE,
         meta: {
-          width: LOG_COLUMN_WIDTHS.action,
+          width: widths.action,
           align: 'right',
           gridKind: 'action',
           gridCell: ({ row }) => quickView(row.original, true),
@@ -391,7 +396,7 @@ export function LogsTableView<T extends UiLogEntry = UiLogEntry>({
         size: GRID_ACTION_COLUMN_SIZE,
         // Kept by hand, not `actionColumn()`: the cards table hides the button below `md`.
         meta: {
-          width: LOG_COLUMN_WIDTHS.action,
+          width: widths.action,
           hideAt: 'md',
           align: 'right',
           gridKind: 'action',
@@ -411,6 +416,7 @@ export function LogsTableView<T extends UiLogEntry = UiLogEntry>({
     renderCopyAction,
     onQuickView,
     hiddenColumns,
+    columnWidths,
   ]);
 
   // Mobile filter groups reuse the column filter options the desktop headers

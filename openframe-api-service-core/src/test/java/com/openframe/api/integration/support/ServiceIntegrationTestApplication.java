@@ -3,9 +3,11 @@ package com.openframe.api.integration.support;
 import com.openframe.api.mapper.GraphQLNotificationMapper;
 import com.openframe.api.service.NotificationService;
 import com.openframe.notification.service.NotificationBroadcaster;
+import com.openframe.notification.service.NotificationDocumentMapperImpl;
 import com.openframe.data.repository.notification.NotificationRepository;
 import com.openframe.data.repository.notification.impl.CustomNotificationReadStateRepositoryImpl;
 import com.openframe.data.repository.notification.impl.CustomNotificationRepositoryImpl;
+import com.openframe.notification.readstate.NotificationReadStateMapperImpl;
 import com.openframe.notification.readstate.NotificationReadStateService;
 import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
@@ -29,7 +31,9 @@ import org.springframework.data.mongodb.repository.config.EnableMongoRepositorie
 @Import({
         CustomNotificationRepositoryImpl.class,
         CustomNotificationReadStateRepositoryImpl.class,
+        NotificationDocumentMapperImpl.class,
         NotificationBroadcaster.class,
+        NotificationReadStateMapperImpl.class,
         NotificationReadStateService.class,
         NotificationService.class,
         GraphQLNotificationMapper.class

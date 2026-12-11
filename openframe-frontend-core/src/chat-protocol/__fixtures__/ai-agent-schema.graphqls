@@ -1367,11 +1367,13 @@ enum TicketCreationSource {
     FAE_FORM
     FAE_DIALOG
     ADMIN_DASHBOARD
+    MDM_PROFILE
 }
 
 enum TicketOwnerEnum {
     CLIENT
     ADMIN
+    SYSTEM
 }
 
 interface TicketOwner {
@@ -1388,6 +1390,10 @@ type AdminTicketOwner implements TicketOwner {
     type: TicketOwnerEnum!
     userId: String!
     user: User
+}
+
+type SystemTicketOwner implements TicketOwner {
+    type: TicketOwnerEnum!
 }
 
 type TicketConnection {

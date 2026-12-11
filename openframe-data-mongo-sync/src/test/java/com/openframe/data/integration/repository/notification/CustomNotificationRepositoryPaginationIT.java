@@ -369,6 +369,7 @@ class CustomNotificationRepositoryPaginationIT extends BaseMongoIntegrationTest 
 
     private void seedReadState(String recipientId, RecipientType type, String notificationId, ReadStatus status, String title) {
         NotificationReadState rs = NotificationReadState.builder()
+                .tenantId(NotificationFixtures.TENANT_ID)
                 .recipientId(recipientId)
                 .recipientType(type)
                 .notificationId(notificationId)

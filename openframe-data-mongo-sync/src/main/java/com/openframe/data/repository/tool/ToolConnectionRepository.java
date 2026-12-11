@@ -5,6 +5,7 @@ import com.openframe.data.document.tool.ToolConnection;
 import com.openframe.data.document.tool.ToolType;
 import org.springframework.data.mongodb.repository.MongoRepository;
 import org.springframework.data.mongodb.repository.Query;
+import org.springframework.data.mongodb.repository.ReadPreference;
 import org.springframework.data.mongodb.repository.Update;
 import org.springframework.stereotype.Repository;
 
@@ -43,6 +44,10 @@ public interface ToolConnectionRepository extends MongoRepository<ToolConnection
             String agentToolId, ToolType toolType);
 
     Optional<ToolConnection> findFirstByTenantIdAndToolTypeAndAgentToolIdOrderByConnectedAtDesc(
+            String tenantId, ToolType toolType, String agentToolId);
+
+    @ReadPreference("primary")
+    Optional<ToolConnection> findFirstOnPrimaryByTenantIdAndToolTypeAndAgentToolIdOrderByConnectedAtDesc(
             String tenantId, ToolType toolType, String agentToolId);
 
     Optional<ToolConnection> findByMachineIdAndToolType(String machineId, ToolType toolType);

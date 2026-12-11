@@ -22,6 +22,17 @@ extend type Query {
     them: windowsDiskEncryption."""
     mdmProfiles(platform: MdmPlatform): [MdmProfile!]!
 
+    """Search active custom profiles by name and filter by customer and device status before paging."""
+    mdmProfilesConnection(
+        platform: MdmPlatform
+        search: String
+        filter: MdmProfileFilterInput
+        first: Int
+        after: String
+        last: Int
+        before: String
+    ): MdmProfileConnection!
+
     """What a new profile does when a PC refuses it, until the profile changes it."""
     mdmProfileIncidentDefaults: MdmProfileIncidentRule!
 
@@ -90,6 +101,11 @@ extend type Mutation {
     """Takes the profile off every device it went to. Windows removes what it added; some settings keep their last
     value."""
     deleteMdmProfile(input: MutationDeleteInput!): MutationDeletePayload!
+}
+
+extend type Organization {
+    """Windows PCs currently enrolled in the workspace MDM and eligible for profile assignment."""
+    windowsMdmEnrolledDeviceCount: Int
 }
 
 extend type Machine {
@@ -456,6 +472,26 @@ input WipeWindowsDeviceInput {
     machineId: String!
     """The device's name typed in full by the technician; the wipe is rejected when it does not match."""
     confirmation: String!
+}
+
+input MdmProfileFilterInput {
+    """Match a profile assigned to any selected customer."""
+    organizationIds: [ID!]
+    """Match any selected status across the profile's assigned devices."""
+    statuses: [MdmProfileStatus!]
+}
+
+type MdmProfileConnection {
+    edges: [MdmProfileEdge!]!
+    pageInfo: PageInfo!
+    filteredCount: Int!
+    """Customers assigned to any active profile in this workspace, for the Customers filter."""
+    organizationIds: [String!]!
+}
+
+type MdmProfileEdge {
+    node: MdmProfile!
+    cursor: String!
 }
 
 type MdmProfile {

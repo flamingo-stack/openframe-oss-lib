@@ -77,7 +77,6 @@ class DeviceMdmServiceTest {
         assertThat(mdm.getStatus()).isEqualTo(MdmStatus.ENROLLED);
         assertThat(mdm.getPlatform()).isEqualTo(MdmPlatform.WINDOWS);
         assertThat(mdm.getEnrolledAt()).isEqualTo(ENROLLED_AT);
-        assertThat(mdm.getProfiles()).isEmpty();
         assertThat(mdm.getLock()).isNull();
         assertThat(mdm.getWipe()).isNull();
         assertThat(mdm.getActions()).containsExactly(

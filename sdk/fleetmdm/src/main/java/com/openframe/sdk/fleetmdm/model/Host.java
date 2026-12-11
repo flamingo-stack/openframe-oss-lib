@@ -2,17 +2,28 @@ package com.openframe.sdk.fleetmdm.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import lombok.Getter;
+import lombok.Setter;
 
 import java.util.List;
+
+import static com.fasterxml.jackson.annotation.JsonProperty.Access.WRITE_ONLY;
+import static lombok.AccessLevel.NONE;
 
 /**
  * Host model from Fleet MDM
  */
+@Getter
+@Setter
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class Host {
     private Long id;
     private String hostname;
     private String uuid;
+
+    @JsonProperty("mdm")
+    @Setter(NONE)
+    private Mdm mdm;
 
     @JsonProperty("osquery_host_id")
     private String osqueryHostId;
@@ -57,8 +68,6 @@ public class Host {
 
     @JsonProperty("scripts_enabled")
     private Boolean scriptsEnabled;
-
-    private HostMdm mdm;
 
     @JsonProperty("os_version")
     private String osVersion;
@@ -156,165 +165,6 @@ public class Host {
     @JsonProperty("display_name")
     private String displayName;
 
-    public Long getId() { return id; }
-    public void setId(Long id) { this.id = id; }
-
-    public String getHostname() { return hostname; }
-    public void setHostname(String hostname) { this.hostname = hostname; }
-
-    public String getUuid() { return uuid; }
-    public void setUuid(String uuid) { this.uuid = uuid; }
-
-    public String getOsqueryHostId() { return osqueryHostId; }
-    public void setOsqueryHostId(String osqueryHostId) { this.osqueryHostId = osqueryHostId; }
-
-    public String getPlatform() { return platform; }
-    public void setPlatform(String platform) { this.platform = platform; }
-
-    public String getOsVersion() { return osVersion; }
-    public void setOsVersion(String osVersion) { this.osVersion = osVersion; }
-
-    public String getBuild() { return build; }
-    public void setBuild(String build) { this.build = build; }
-
-    public String getCpuBrand() { return cpuBrand; }
-    public void setCpuBrand(String cpuBrand) { this.cpuBrand = cpuBrand; }
-
-    public String getHardwareVendor() { return hardwareVendor; }
-    public void setHardwareVendor(String hardwareVendor) { this.hardwareVendor = hardwareVendor; }
-
-    public String getHardwareModel() { return hardwareModel; }
-    public void setHardwareModel(String hardwareModel) { this.hardwareModel = hardwareModel; }
-
-    public List<FleetSoftware> getSoftware() { return software; }
-    public void setSoftware(List<FleetSoftware> software) { this.software = software; }
-
-    public String getHardwareSerial() { return hardwareSerial; }
-    public void setHardwareSerial(String hardwareSerial) { this.hardwareSerial = hardwareSerial; }
-
-    public String getPrimaryIp() { return primaryIp; }
-    public void setPrimaryIp(String primaryIp) { this.primaryIp = primaryIp; }
-
-    public String getPrimaryMac() { return primaryMac; }
-    public void setPrimaryMac(String primaryMac) { this.primaryMac = primaryMac; }
-
-    public Long getTeamId() { return teamId; }
-    public void setTeamId(Long teamId) { this.teamId = teamId; }
-
-    public String getTeamName() { return teamName; }
-    public void setTeamName(String teamName) { this.teamName = teamName; }
-
-    public String getSeenTime() { return seenTime; }
-    public void setSeenTime(String seenTime) { this.seenTime = seenTime; }
-
-    public String getCreatedAt() { return createdAt; }
-    public void setCreatedAt(String createdAt) { this.createdAt = createdAt; }
-
-    public String getUpdatedAt() { return updatedAt; }
-    public void setUpdatedAt(String updatedAt) { this.updatedAt = updatedAt; }
-
-    public String getSoftwareUpdatedAt() { return softwareUpdatedAt; }
-    public void setSoftwareUpdatedAt(String softwareUpdatedAt) { this.softwareUpdatedAt = softwareUpdatedAt; }
-
-    public String getDetailUpdatedAt() { return detailUpdatedAt; }
-    public void setDetailUpdatedAt(String detailUpdatedAt) { this.detailUpdatedAt = detailUpdatedAt; }
-
-    public String getLabelUpdatedAt() { return labelUpdatedAt; }
-    public void setLabelUpdatedAt(String labelUpdatedAt) { this.labelUpdatedAt = labelUpdatedAt; }
-
-    public String getPolicyUpdatedAt() { return policyUpdatedAt; }
-    public void setPolicyUpdatedAt(String policyUpdatedAt) { this.policyUpdatedAt = policyUpdatedAt; }
-
-    public String getLastEnrolledAt() { return lastEnrolledAt; }
-    public void setLastEnrolledAt(String lastEnrolledAt) { this.lastEnrolledAt = lastEnrolledAt; }
-
-    public Boolean getRefetchRequested() { return refetchRequested; }
-    public void setRefetchRequested(Boolean refetchRequested) { this.refetchRequested = refetchRequested; }
-
-    public String getOsqueryVersion() { return osqueryVersion; }
-    public void setOsqueryVersion(String osqueryVersion) { this.osqueryVersion = osqueryVersion; }
-
-    public String getOrbitVersion() { return orbitVersion; }
-    public void setOrbitVersion(String orbitVersion) { this.orbitVersion = orbitVersion; }
-
-    public String getFleetDesktopVersion() { return fleetDesktopVersion; }
-    public void setFleetDesktopVersion(String fleetDesktopVersion) { this.fleetDesktopVersion = fleetDesktopVersion; }
-
-    public Boolean getScriptsEnabled() { return scriptsEnabled; }
-    public void setScriptsEnabled(Boolean scriptsEnabled) { this.scriptsEnabled = scriptsEnabled; }
-
-    public HostMdm getMdm() { return mdm; }
-    public void setMdm(HostMdm mdm) { this.mdm = mdm; }
-
-    public String getPlatformLike() { return platformLike; }
-    public void setPlatformLike(String platformLike) { this.platformLike = platformLike; }
-
-    public String getCodeName() { return codeName; }
-    public void setCodeName(String codeName) { this.codeName = codeName; }
-
-    public Long getUptime() { return uptime; }
-    public void setUptime(Long uptime) { this.uptime = uptime; }
-
-    public Long getMemory() { return memory; }
-    public void setMemory(Long memory) { this.memory = memory; }
-
-    public String getCpuType() { return cpuType; }
-    public void setCpuType(String cpuType) { this.cpuType = cpuType; }
-
-    public String getCpuSubtype() { return cpuSubtype; }
-    public void setCpuSubtype(String cpuSubtype) { this.cpuSubtype = cpuSubtype; }
-
-    public Integer getCpuPhysicalCores() { return cpuPhysicalCores; }
-    public void setCpuPhysicalCores(Integer cpuPhysicalCores) { this.cpuPhysicalCores = cpuPhysicalCores; }
-
-    public Integer getCpuLogicalCores() { return cpuLogicalCores; }
-    public void setCpuLogicalCores(Integer cpuLogicalCores) { this.cpuLogicalCores = cpuLogicalCores; }
-
-    public String getHardwareVersion() { return hardwareVersion; }
-    public void setHardwareVersion(String hardwareVersion) { this.hardwareVersion = hardwareVersion; }
-
-    public String getComputerName() { return computerName; }
-    public void setComputerName(String computerName) { this.computerName = computerName; }
-
-    public String getPublicIp() { return publicIp; }
-    public void setPublicIp(String publicIp) { this.publicIp = publicIp; }
-
-    public Integer getDistributedInterval() { return distributedInterval; }
-    public void setDistributedInterval(Integer distributedInterval) { this.distributedInterval = distributedInterval; }
-
-    public Integer getConfigTlsRefresh() { return configTlsRefresh; }
-    public void setConfigTlsRefresh(Integer configTlsRefresh) { this.configTlsRefresh = configTlsRefresh; }
-
-    public Integer getLoggerTlsPeriod() { return loggerTlsPeriod; }
-    public void setLoggerTlsPeriod(Integer loggerTlsPeriod) { this.loggerTlsPeriod = loggerTlsPeriod; }
-
-    public Object getPackStats() { return packStats; }
-    public void setPackStats(Object packStats) { this.packStats = packStats; }
-
-    public Double getGigsDiskSpaceAvailable() { return gigsDiskSpaceAvailable; }
-    public void setGigsDiskSpaceAvailable(Double gigsDiskSpaceAvailable) { this.gigsDiskSpaceAvailable = gigsDiskSpaceAvailable; }
-
-    public Double getPercentDiskSpaceAvailable() { return percentDiskSpaceAvailable; }
-    public void setPercentDiskSpaceAvailable(Double percentDiskSpaceAvailable) { this.percentDiskSpaceAvailable = percentDiskSpaceAvailable; }
-
-    public Double getGigsTotalDiskSpace() { return gigsTotalDiskSpace; }
-    public void setGigsTotalDiskSpace(Double gigsTotalDiskSpace) { this.gigsTotalDiskSpace = gigsTotalDiskSpace; }
-
-    public String getRefetchCriticalQueriesUntil() { return refetchCriticalQueriesUntil; }
-    public void setRefetchCriticalQueriesUntil(String refetchCriticalQueriesUntil) { this.refetchCriticalQueriesUntil = refetchCriticalQueriesUntil; }
-
-    public String getLastRestartedAt() { return lastRestartedAt; }
-    public void setLastRestartedAt(String lastRestartedAt) { this.lastRestartedAt = lastRestartedAt; }
-
-    public String getStatus() { return status; }
-    public void setStatus(String status) { this.status = status; }
-
-    public String getDisplayText() { return displayText; }
-    public void setDisplayText(String displayText) { this.displayText = displayText; }
-
-    public String getDisplayName() { return displayName; }
-    public void setDisplayName(String displayName) { this.displayName = displayName; }
-
     @Override
     public String toString() {
         return "Host{" +
@@ -370,5 +220,14 @@ public class Host {
                 ", displayText='" + displayText + '\'' +
                 ", displayName='" + displayName + '\'' +
                 '}';
+    }
+
+    /** Reports how the PC is currently enrolled in device management. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record Mdm(
+            @JsonProperty(value = "connected_to_fleet", access = WRITE_ONLY) Boolean connectedToFleet,
+            @JsonProperty(value = "enrollment_status", access = WRITE_ONLY) String enrollmentStatus,
+            @JsonProperty(value = "name", access = WRITE_ONLY) String name
+    ) {
     }
 }

@@ -4,12 +4,17 @@ import com.netflix.graphql.dgs.DgsDataFetchingEnvironment;
 import com.openframe.api.datafetcher.mdm.MachineMdmDataFetcher;
 import com.openframe.api.dto.device.mdm.DeviceMdmResponse;
 import com.openframe.api.service.device.DeviceMdmService;
+import com.openframe.api.service.mdm.WindowsMdmProfileDashboardService;
+import com.openframe.api.service.mdm.WindowsMdmProfileReader.DeviceProfile;
 import com.openframe.data.document.device.Machine;
+import graphql.execution.DataFetcherResult;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.never;
@@ -20,6 +25,7 @@ import static org.mockito.Mockito.when;
 class MachineMdmDataFetcherTest {
 
     @Mock private DeviceMdmService deviceMdmService;
+    @Mock private WindowsMdmProfileDashboardService profileDashboard;
     @Mock private DgsDataFetchingEnvironment dfe;
     @InjectMocks private MachineMdmDataFetcher dataFetcher;
 
@@ -32,8 +38,12 @@ class MachineMdmDataFetcherTest {
         when(deviceMdmService.hasMdm(machine)).thenReturn(true);
         when(deviceMdmService.mdmOf(machine)).thenReturn(mdm);
 
-        // execution / verifications
-        assertThat(dataFetcher.mdm(dfe)).isSameAs(mdm);
+        // execution
+        DataFetcherResult<DeviceMdmResponse> result = dataFetcher.mdm(dfe);
+
+        // verifications
+        assertThat(result.getData()).isSameAs(mdm);
+        assertThat((Machine) result.getLocalContext()).isSameAs(machine);
     }
 
     @Test
@@ -44,10 +54,22 @@ class MachineMdmDataFetcherTest {
         when(deviceMdmService.hasMdm(machine)).thenReturn(false);
 
         // execution
-        DeviceMdmResponse mdm = dataFetcher.mdm(dfe);
+        DataFetcherResult<DeviceMdmResponse> result = dataFetcher.mdm(dfe);
 
         // verifications
-        assertThat(mdm).isNull();
+        assertThat(result).isNull();
         verify(deviceMdmService, never()).mdmOf(machine);
+    }
+
+    @Test
+    void profiles_readsTheProfilesOfTheMachineTheMdmBelongsTo() {
+        // setup
+        Machine machine = new Machine();
+        DeviceProfile profile = new DeviceProfile("profile-1", "pc-1", "Camera off", null, null, null);
+        when(dfe.getLocalContext()).thenReturn(machine);
+        when(profileDashboard.findWindowsDeviceProfiles(machine)).thenReturn(List.of(profile));
+
+        // execution / verifications
+        assertThat(dataFetcher.profiles(dfe)).containsExactly(profile);
     }
 }

@@ -32,6 +32,7 @@ import { XmarkCircleIcon } from '../icons-v2-generated/signs-and-symbols/xmark-c
 import { LoadingSuspense } from '../loading/loading-fallback';
 import { Button } from '../ui/button';
 import { LOADING_NOOP, useLoadingScope } from '../ui/loading-scope';
+import { PlusMenuFocusContext, usePickerKeyboard, usePlusMenuTrigger } from './chat-context-picker-keyboard';
 import {
   CONTEXT_BACK_BAR_CLASS,
   CONTEXT_STATE_CLASS,
@@ -70,10 +71,12 @@ export interface ChatComposerPlusMenuProps {
 
 /**
  * The composer `+` button (Figma node 31:28275 — sits INSIDE the input as a
- * start adornment). Per the Figma annotation on 31:28312 ("don't show for
- * first version — show dropdown with item types"), there is NO intermediate
- * "Upload File / Assign Item" menu: the `+` opens the single `ChatContextPicker`
- * dropdown (type list → searchable items) directly.
+ * start adornment). It opens the `ChatContextPicker` passed as `dropdown`:
+ * Upload File / Assign Item, then the type list, then searchable items.
+ *
+ * Keyboard (WAI-ARIA APG, "Menu Button"): Enter, Space or ↓ opens the menu with
+ * focus on its first row, ↑ on its last; a mouse click focuses the first row too,
+ * a tap leaves focus in the message box. Esc on the `+` closes an open menu.
  *
  * The 24×24 glyph is grey at rest, WHITE on hover of the glyph itself, and
  * accent-yellow while pressed or while the dropdown is open. `data-context-
@@ -86,6 +89,8 @@ export function ChatComposerPlusMenu({
   disabled = false,
   dropdown,
 }: ChatComposerPlusMenuProps) {
+  const { ref, focus, onPointerDown, onClick, onKeyDown } = usePlusMenuTrigger(open, onToggle);
+
   return (
     // `relative` so the dropdown anchors to the button itself (bottom-full),
     // aligning the popover to the `+` rather than the input row.
@@ -100,12 +105,15 @@ export function ChatComposerPlusMenu({
         aria-label="Add context"
         aria-expanded={open}
         title="Add context"
-        onClick={onToggle}
+        ref={ref}
+        onPointerDown={onPointerDown}
+        onClick={onClick}
+        onKeyDown={onKeyDown}
         className="shrink-0"
       >
         <PlusIcon />
       </Button>
-      {dropdown}
+      <PlusMenuFocusContext.Provider value={focus}>{dropdown}</PlusMenuFocusContext.Provider>
     </span>
   );
 }
@@ -269,6 +277,24 @@ export function ChatContextPicker({
     setView('types');
   }, []);
 
+  // Esc goes back one level, as in the ⋯ menu; on the level the menu opened on (the types, for an `@` open) it closes.
+  const goBack = () => {
+    if (view === 'items') backToTypes();
+    else if (view === 'types' && mentionQueryRef.current == null) setView('root');
+    else return false;
+    return true;
+  };
+  const openedByMention = useCallback(() => mentionQueryRef.current != null, []);
+  const { onKeyDown, enterLevel, leave } = usePickerKeyboard({
+    rootRef,
+    open,
+    view,
+    selfFocusing: view === 'items',
+    openedByMention,
+    goBack,
+    onClose,
+  });
+
   // Filter the type list by the `@`-mention query (level 1 only).
   const typeFilter = (mentionQuery ?? '').trim().toLowerCase();
   const visibleTypes = useMemo(
@@ -297,14 +323,7 @@ export function ChatContextPicker({
         'rounded-md border border-ods-border bg-ods-card text-ods-text-primary shadow-md',
         className,
       )}
-      // Keep textarea focus from being stolen on internal pointer interactions
-      // that aren't real selections (e.g. scrollbar drags).
-      onKeyDown={e => {
-        if (e.key === 'Escape') {
-          e.preventDefault();
-          onClose();
-        }
-      }}
+      onKeyDown={onKeyDown}
     >
       {view === 'root' ? (
         /* Level 0 — Upload File / Assign Item (Figma 31:28312). */
@@ -313,10 +332,14 @@ export function ChatContextPicker({
             <ContextMenuRow
               icon={<Upload02Icon size={24} />}
               label="Upload File"
-              onClick={() => config.onUploadFile?.()}
+              onClick={() => leave(() => config.onUploadFile?.())}
             />
           )}
-          <ContextMenuRow icon={<PackagePlusIcon size={24} />} label="Assign Item" onClick={() => setView('types')} />
+          <ContextMenuRow
+            icon={<PackagePlusIcon size={24} />}
+            label="Assign Item"
+            onClick={() => enterLevel(() => setView('types'))}
+          />
         </div>
       ) : view === 'types' ? (
         /* Level 1 — Back + entity-type list (Figma 31:28708). Back stays pinned;
@@ -325,7 +348,12 @@ export function ChatContextPicker({
           {/* Pinned while the popover body scrolls (the root is the scroll
               container) — the bar's `bg-ods-bg` keeps rows from showing through. */}
           <div className={CONTEXT_BACK_BAR_CLASS}>
-            <Button variant="row" type="button" onClick={() => setView('root')}>
+            <Button
+              variant="row"
+              type="button"
+              data-context-row="back"
+              onClick={() => enterLevel(() => setView('root'))}
+            >
               <Chevron02LeftIcon size={24} />
               <span className="truncate">Back</span>
             </Button>
@@ -342,7 +370,7 @@ export function ChatContextPicker({
         /* Level 2 — Back + search + HOST-rendered items (Figma 31:29102). */
         <>
           <div className={cn(CONTEXT_BACK_BAR_CLASS, 'border-b border-ods-border')}>
-            <Button variant="row" type="button" onClick={backToTypes}>
+            <Button variant="row" type="button" data-context-row="back" onClick={() => enterLevel(backToTypes)}>
               <Chevron02LeftIcon size={24} />
               <span className="truncate">Back</span>
             </Button>
@@ -352,6 +380,7 @@ export function ChatContextPicker({
             <SearchIcon className="size-4 shrink-0 text-ods-text-secondary md:size-6" />
             <input
               ref={searchRef}
+              data-context-row="search"
               value={query}
               onChange={e => setQuery(e.target.value)}
               placeholder={`Search for ${activeType.label}`}

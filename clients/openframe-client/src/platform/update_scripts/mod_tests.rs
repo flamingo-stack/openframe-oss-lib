@@ -1,4 +1,4 @@
-// Windows PowerShell 5.1 reads BOM-less script files as ANSI: a multi-byte
+// Windows PowerShell 5.1 decodes the script it reads from stdin in the console code page: a multi-byte
 // UTF-8 character can decode into a smart quote (e.g. 0x94 from an em-dash)
 // that terminates a string early and structurally breaks the script.
 #[cfg(target_os = "windows")]

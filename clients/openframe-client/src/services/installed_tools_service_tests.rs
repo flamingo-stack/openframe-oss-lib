@@ -33,3 +33,40 @@ async fn a_saved_tool_reads_back() {
     assert_eq!(tools.len(), 1);
     assert_eq!(tools[0].tool_agent_id, "fleetmdm-server");
 }
+
+#[tokio::test]
+async fn a_tool_that_becomes_installed_drops_its_pending_install() {
+    let dir = tempfile::tempdir().unwrap();
+    let service = InstalledToolsService::new(directories(&dir)).unwrap();
+    for id in ["saved", "set"] {
+        service
+            .save(InstalledTool {
+                tool_agent_id: id.into(),
+                state: ToolRecordState::Installing,
+                pending_install: Some(serde_json::json!({"toolAgentId": id})),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+    }
+
+    service
+        .save(InstalledTool {
+            tool_agent_id: "saved".into(),
+            state: ToolRecordState::Installed,
+            pending_install: Some(serde_json::json!({})),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    service
+        .set_state("set", ToolRecordState::Installed)
+        .await
+        .unwrap();
+
+    let tools = service.get_all().await.unwrap();
+    assert!(
+        tools.iter().all(|t| t.pending_install.is_none()),
+        "{tools:?}"
+    );
+}
