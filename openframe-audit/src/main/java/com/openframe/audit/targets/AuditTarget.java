@@ -17,6 +17,7 @@ public record AuditTarget<T>(AuditTargetType type,
                              Function<T, String> name,
                              Function<T, String> organizationId,
                              Function<T, String> deviceId,
+                             Function<T, String> ticketId,
                              Function<T, String> tenantId,
                              Set<String> ignoredFields,
                              Set<String> maskedFields,
@@ -29,13 +30,13 @@ public record AuditTarget<T>(AuditTargetType type,
     private static final String ELEMENT_ID_FIELD = "id";
 
     public static <T> AuditTarget<T> of(AuditTargetType type, Class<T> documentType, Function<T, String> name) {
-        return new AuditTarget<>(type, documentType, MONGO_ID_FIELD, name, _ -> null, _ -> null,
+        return new AuditTarget<>(type, documentType, MONGO_ID_FIELD, name, _ -> null, _ -> null, _ -> null,
                 AuditTarget::targetTenantIdOf, Set.of(), Set.of(), false, Map.of(), null);
     }
 
     public static <T> AuditTarget<T> embedded(AuditTargetType type, Class<T> elementType, Container<?, T> container,
                                               Function<T, String> name) {
-        return new AuditTarget<>(type, elementType, ELEMENT_ID_FIELD, name, _ -> null, _ -> null,
+        return new AuditTarget<>(type, elementType, ELEMENT_ID_FIELD, name, _ -> null, _ -> null, _ -> null,
                 AuditTarget::targetTenantIdOf, Set.of(), Set.of(), false, Map.of(), container);
     }
 

@@ -22,8 +22,8 @@ public class SmtpEmailService implements EmailService {
     private String resetLinkTemplate;
 
     @Override
-    public void sendInvitationEmail(String toEmail, String invitationId) {
-        String link = linkTemplate.replace("{id}", invitationId);
+    public void sendInvitationEmail(String toEmail, String acceptToken) {
+        String link = linkTemplate.replace("{id}", acceptToken);
         String subject = "You're invited to OpenFrame";
         String body = "Hello,\n\nYou've been invited. Please use the following link to register: " + link +
                 "\n\nIf you did not expect this email, you can ignore it.";

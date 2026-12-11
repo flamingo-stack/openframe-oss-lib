@@ -17,9 +17,12 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.EnumSet;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -107,6 +110,22 @@ class EngineDeliveryRouteTest {
         // verifications
         verify(dispatcher, times(2)).dispatch(seed);
     }
+
+    @Test
+    void sendAll_handedToTheDispatcherInOneHandOff() {
+        // setup
+        ClientUninstallDeliverySeed seed = new ClientUninstallDeliverySeed("mach-42");
+        ClientUninstallDeliverySeed otherSeed = new ClientUninstallDeliverySeed("mach-43");
+        List<ClientUninstallDeliverySeed> seeds = List.of(seed, otherSeed);
+
+        // execution
+        route.sendAll(seeds);
+
+        // verifications
+        verify(dispatcher).dispatchAll(seeds);
+        verify(dispatcher, never()).dispatch(any());
+    }
+
     @Test
     void holdsForOfflineMachine_always_theRowWaitsByItsRule() {
         // execution + verifications

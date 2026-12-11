@@ -1,7 +1,6 @@
 package com.openframe.data.repository.device;
 
 import com.openframe.data.document.device.DeviceStatus;
-import com.openframe.data.document.device.DeviceWipe;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.device.filter.DeviceFacetDimension;
 import com.openframe.data.document.device.filter.MachineQueryFilter;
@@ -13,7 +12,6 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 public interface CustomMachineRepository {
 
@@ -57,14 +55,6 @@ public interface CustomMachineRepository {
 
     // Bypasses save and MachineWriter like updateLastSeen: the marker is not part of the Pinot payload
     void markHostFactsChecked(String machineId, Instant checkedAt);
-
-    Optional<Machine> startWipe(String machineId, DeviceWipe pendingWipe, Instant stillInFlightSince);
-
-    void takeBackWipe(String machineId, String requestId, DeviceWipe previousWipe);
-
-    Optional<Machine> completeWipe(String tenantId, String machineId, Instant wipedAt, Instant requestedUntil);
-
-    Optional<Machine> failWipe(String tenantId, String machineId, String error, Instant requestedUntil);
 
     // Live machines missing a Fleet host fact, never checked or checked before checkedBefore: never checked first
     List<Machine> findDueForFleetHostFacts(String tenantId, Instant checkedBefore, int limit);

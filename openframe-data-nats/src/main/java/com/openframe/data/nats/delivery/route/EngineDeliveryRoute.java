@@ -12,6 +12,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
+import java.util.Collection;
 import java.util.Set;
 
 // the delivery engine: every type with a spec, for the environments that switched the type on and the agents the
@@ -61,6 +62,11 @@ public class EngineDeliveryRoute implements DeliveryRoute {
     @Override
     public void send(DeliverySeed seed) {
         dispatcher.dispatch(seed);
+    }
+
+    @Override
+    public void sendAll(Collection<? extends DeliverySeed> seeds) {
+        dispatcher.dispatchAll(seeds);
     }
 
     @Override

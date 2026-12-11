@@ -5,8 +5,20 @@ import { PRODUCT_SCREEN_COMPACT_HEIGHT, ProductScreen } from '../components/prod
 import type { ProductScreenKey } from '../components/product-demo/screen-keys';
 import { PRODUCT_SCREEN_READABLE_WIDTH } from '../components/ui/product-screen-frame';
 
-/** The table screens of a product page's capabilities section, one job each. */
+/** The screens of a product page's capabilities section, one job each. */
 const JOBS: readonly (CapabilityExplorerItem & { screen: ProductScreenKey })[] = [
+  {
+    id: 'devices',
+    screen: 'devices',
+    title: 'Device inventory',
+    intro: 'Every app, setting, user and serial number, live. Ask anything, get the answer in seconds.',
+  },
+  {
+    id: 'tickets-board',
+    screen: 'tickets-board',
+    title: 'Help desk',
+    intro: 'Every request, fix and approval in one help desk with full history.',
+  },
   {
     id: 'cloud-tenants',
     screen: 'cloud-tenants',
@@ -41,7 +53,8 @@ const LABELS = { list: 'Jobs', requester: 'You', responder: 'Mingo', previous: '
  * `lg` step the job list beside one panel, its screen laid out at the readable width (or the screen's own minimum)
  * and scaled to the panel's 420px row; below it a carousel of cards, each with the screen's narrow rendering in a
  * 300px frame. The wide screens draw the product's grid; the cards keep the card rows (a phone's or a tablet's width,
- * where the grid would be cut and a picture cannot scroll).
+ * where the grid would be cut and a picture cannot scroll), and the Help desk card shows its Active lane at the card's
+ * width.
  */
 function CapabilitiesSection({ initialJob }: { initialJob: ProductScreenKey }) {
   const [activeId, setActiveId] = useState<string>(initialJob);
@@ -85,6 +98,8 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+export const DeviceInventory: Story = { args: { initialJob: 'devices' } };
+export const HelpDesk: Story = { args: { initialJob: 'tickets-board' } };
 export const CloudTenants: Story = { args: { initialJob: 'cloud-tenants' } };
 export const Logs: Story = { args: { initialJob: 'logs' } };
 export const Policies: Story = { args: { initialJob: 'policies' } };

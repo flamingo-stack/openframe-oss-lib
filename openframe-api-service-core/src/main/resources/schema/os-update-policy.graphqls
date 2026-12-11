@@ -90,15 +90,18 @@ extend type Mutation {
 type OsUpdatePolicy {
     id: ID!
     name: String!
-    """Auto-update. true: new Windows updates are installed on the devices of the policy on their own; false: only
-    when a technician asks. Nothing is sent to the devices yet: the settings are stored and returned."""
+    """Auto-update. true: in the install window, every update waiting on a device of the policy for daysAfterRelease
+    days since its release is sent to the device on its own; a failed one only by Retry. false: only when a
+    technician asks. The restart rules apply either way, to every install on the devices of the policy."""
     enabled: Boolean!
     """Seconds a user who is working may put the restart off, counted from the first time they are asked.
     Null = no deadline: the device restarts when its user does."""
     restartDeadlineSeconds: Long
     """Seconds of the countdown shown before the restart at the deadline. Null while there is no deadline."""
     restartCountdownSeconds: Int
-    """The hours in which updates are installed and the device restarts. Null = any time."""
+    """The hours in which the auto-update starts installing, by the time zone of the device: an install already
+    started is not cut at the end, an update not started is sent again in the next window. A technician's install
+    ignores it. Null = any time."""
     installWindow: OsUpdateInstallWindow
     """Days an update waits after its release before it is installed."""
     daysAfterRelease: Int!

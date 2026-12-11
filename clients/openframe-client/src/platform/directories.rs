@@ -199,9 +199,8 @@ pub fn get_install_directory() -> PathBuf {
     PathBuf::from(program_files).join("OpenFrame")
 }
 
-/// Returns where the self-update stages the new binary and the updater script.
-/// On Windows it is under Program Files\OpenFrame, which our published AV exclusions
-/// cover: script-blocking tools deny PowerShell reading scripts from SystemTemp.
+/// Returns where the self-update stages the new binary.
+/// On Windows it is under Program Files\OpenFrame, which our published AV exclusions cover.
 pub fn get_update_staging_directory() -> PathBuf {
     #[cfg(target_os = "windows")]
     {

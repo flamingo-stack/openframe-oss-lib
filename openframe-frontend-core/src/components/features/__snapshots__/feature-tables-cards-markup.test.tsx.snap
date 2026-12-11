@@ -1285,7 +1285,7 @@ exports[`feature tables, card layout (the default) > 'DeviceSelector, loading' 1
                   >
                     <div
                       aria-hidden="true"
-                      class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none rounded-md h-4 w-4 shrink-0"
+                      class="ods-skeleton rounded-md h-4 w-4 shrink-0"
                     />
                     <div
                       class="flex min-w-0 flex-col"
@@ -1298,8 +1298,7 @@ exports[`feature tables, card layout (the default) > 'DeviceSelector, loading' 1
                           class="flex h-[1lh] items-center"
                         >
                           <div
-                            aria-hidden="true"
-                            class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                            class="ods-skeleton block h-[0.7lh] rounded w-full"
                           />
                         </div>
                       </div>
@@ -1311,8 +1310,7 @@ exports[`feature tables, card layout (the default) > 'DeviceSelector, loading' 1
                           class="flex h-[1lh] items-center"
                         >
                           <div
-                            aria-hidden="true"
-                            class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                            class="ods-skeleton block h-[0.7lh] rounded w-full"
                           />
                         </div>
                       </div>
@@ -1327,7 +1325,7 @@ exports[`feature tables, card layout (the default) > 'DeviceSelector, loading' 1
                   >
                     <div
                       aria-hidden="true"
-                      class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none rounded-md size-10 shrink-0 content-md:size-10"
+                      class="ods-skeleton rounded-md size-10 shrink-0 content-md:size-10"
                     />
                     <div
                       class="flex min-w-0 flex-col justify-center"
@@ -1340,8 +1338,7 @@ exports[`feature tables, card layout (the default) > 'DeviceSelector, loading' 1
                           class="flex h-[1lh] items-center"
                         >
                           <div
-                            aria-hidden="true"
-                            class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                            class="ods-skeleton block h-[0.7lh] rounded w-full"
                           />
                         </div>
                       </div>
@@ -1353,8 +1350,7 @@ exports[`feature tables, card layout (the default) > 'DeviceSelector, loading' 1
                           class="flex h-[1lh] items-center"
                         >
                           <div
-                            aria-hidden="true"
-                            class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                            class="ods-skeleton block h-[0.7lh] rounded w-full"
                           />
                         </div>
                       </div>
@@ -1369,7 +1365,7 @@ exports[`feature tables, card layout (the default) > 'DeviceSelector, loading' 1
                   >
                     <div
                       aria-hidden="true"
-                      class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none rounded-md w-4 h-4 content-md:w-6 content-md:h-6"
+                      class="ods-skeleton rounded-md w-4 h-4 content-md:w-6 content-md:h-6"
                     />
                     <div
                       aria-hidden="true"
@@ -1379,8 +1375,7 @@ exports[`feature tables, card layout (the default) > 'DeviceSelector, loading' 1
                         class="flex h-[1lh] items-center"
                       >
                         <div
-                          aria-hidden="true"
-                          class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                          class="ods-skeleton block h-[0.7lh] rounded w-full"
                         />
                       </div>
                     </div>
@@ -1391,7 +1386,7 @@ exports[`feature tables, card layout (the default) > 'DeviceSelector, loading' 1
                 >
                   <span
                     aria-hidden="true"
-                    class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none inline-flex items-center justify-center rounded-md h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 shrink-0 w-min"
+                    class="ods-skeleton inline-flex items-center justify-center rounded-md h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 shrink-0 w-min"
                   />
                 </div>
                 <div
@@ -1455,7 +1450,7 @@ exports[`feature tables, card layout (the default) > 'DeviceSelector, loading' 1
                   >
                     <div
                       aria-hidden="true"
-                      class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none rounded-md h-4 w-4 shrink-0"
+                      class="ods-skeleton rounded-md h-4 w-4 shrink-0"
                     />
                     <div
                       class="flex min-w-0 flex-col"
@@ -1468,8 +1463,7 @@ exports[`feature tables, card layout (the default) > 'DeviceSelector, loading' 1
                           class="flex h-[1lh] items-center"
                         >
                           <div
-                            aria-hidden="true"
-                            class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                            class="ods-skeleton block h-[0.7lh] rounded w-full"
                           />
                         </div>
                       </div>
@@ -1481,8 +1475,7 @@ exports[`feature tables, card layout (the default) > 'DeviceSelector, loading' 1
                           class="flex h-[1lh] items-center"
                         >
                           <div
-                            aria-hidden="true"
-                            class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                            class="ods-skeleton block h-[0.7lh] rounded w-full"
                           />
                         </div>
                       </div>
@@ -1497,7 +1490,7 @@ exports[`feature tables, card layout (the default) > 'DeviceSelector, loading' 1
                   >
                     <div
                       aria-hidden="true"
-                      class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none rounded-md size-10 shrink-0 content-md:size-10"
+                      class="ods-skeleton rounded-md size-10 shrink-0 content-md:size-10"
                     />
                     <div
                       class="flex min-w-0 flex-col justify-center"
@@ -1510,8 +1503,7 @@ exports[`feature tables, card layout (the default) > 'DeviceSelector, loading' 1
                           class="flex h-[1lh] items-center"
                         >
                           <div
-                            aria-hidden="true"
-                            class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                            class="ods-skeleton block h-[0.7lh] rounded w-full"
                           />
                         </div>
                       </div>
@@ -1523,8 +1515,7 @@ exports[`feature tables, card layout (the default) > 'DeviceSelector, loading' 1
                           class="flex h-[1lh] items-center"
                         >
                           <div
-                            aria-hidden="true"
-                            class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                            class="ods-skeleton block h-[0.7lh] rounded w-full"
                           />
                         </div>
                       </div>
@@ -1539,7 +1530,7 @@ exports[`feature tables, card layout (the default) > 'DeviceSelector, loading' 1
                   >
                     <div
                       aria-hidden="true"
-                      class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none rounded-md w-4 h-4 content-md:w-6 content-md:h-6"
+                      class="ods-skeleton rounded-md w-4 h-4 content-md:w-6 content-md:h-6"
                     />
                     <div
                       aria-hidden="true"
@@ -1549,8 +1540,7 @@ exports[`feature tables, card layout (the default) > 'DeviceSelector, loading' 1
                         class="flex h-[1lh] items-center"
                       >
                         <div
-                          aria-hidden="true"
-                          class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                          class="ods-skeleton block h-[0.7lh] rounded w-full"
                         />
                       </div>
                     </div>
@@ -1561,7 +1551,7 @@ exports[`feature tables, card layout (the default) > 'DeviceSelector, loading' 1
                 >
                   <span
                     aria-hidden="true"
-                    class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none inline-flex items-center justify-center rounded-md h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 shrink-0 w-min"
+                    class="ods-skeleton inline-flex items-center justify-center rounded-md h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 shrink-0 w-min"
                   />
                 </div>
                 <div
@@ -2069,8 +2059,7 @@ exports[`feature tables, card layout (the default) > 'KnowledgeBaseTableBody, lo
                 class="flex h-[1lh] items-center"
               >
                 <span
-                  aria-hidden="true"
-                  class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                  class="ods-skeleton block h-[0.7lh] rounded w-full"
                 />
               </span>
             </span>
@@ -2137,8 +2126,7 @@ exports[`feature tables, card layout (the default) > 'KnowledgeBaseTableBody, lo
                         class="flex h-[1lh] items-center"
                       >
                         <div
-                          aria-hidden="true"
-                          class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                          class="ods-skeleton block h-[0.7lh] rounded w-full"
                         />
                       </div>
                     </div>
@@ -2152,8 +2140,7 @@ exports[`feature tables, card layout (the default) > 'KnowledgeBaseTableBody, lo
                     class="flex h-[1lh] items-center"
                   >
                     <div
-                      aria-hidden="true"
-                      class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                      class="ods-skeleton block h-[0.7lh] rounded w-full"
                     />
                   </div>
                 </div>
@@ -2174,8 +2161,7 @@ exports[`feature tables, card layout (the default) > 'KnowledgeBaseTableBody, lo
                   class="flex h-[1lh] items-center"
                 >
                   <div
-                    aria-hidden="true"
-                    class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                    class="ods-skeleton block h-[0.7lh] rounded w-full"
                   />
                 </div>
               </div>
@@ -2187,8 +2173,7 @@ exports[`feature tables, card layout (the default) > 'KnowledgeBaseTableBody, lo
                   class="flex h-[1lh] items-center"
                 >
                   <div
-                    aria-hidden="true"
-                    class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                    class="ods-skeleton block h-[0.7lh] rounded w-full"
                   />
                 </div>
               </div>
@@ -2287,8 +2272,7 @@ exports[`feature tables, card layout (the default) > 'KnowledgeBaseTableBody, lo
                         class="flex h-[1lh] items-center"
                       >
                         <div
-                          aria-hidden="true"
-                          class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                          class="ods-skeleton block h-[0.7lh] rounded w-full"
                         />
                       </div>
                     </div>
@@ -2302,8 +2286,7 @@ exports[`feature tables, card layout (the default) > 'KnowledgeBaseTableBody, lo
                     class="flex h-[1lh] items-center"
                   >
                     <div
-                      aria-hidden="true"
-                      class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                      class="ods-skeleton block h-[0.7lh] rounded w-full"
                     />
                   </div>
                 </div>
@@ -2324,8 +2307,7 @@ exports[`feature tables, card layout (the default) > 'KnowledgeBaseTableBody, lo
                   class="flex h-[1lh] items-center"
                 >
                   <div
-                    aria-hidden="true"
-                    class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                    class="ods-skeleton block h-[0.7lh] rounded w-full"
                   />
                 </div>
               </div>
@@ -2337,8 +2319,7 @@ exports[`feature tables, card layout (the default) > 'KnowledgeBaseTableBody, lo
                   class="flex h-[1lh] items-center"
                 >
                   <div
-                    aria-hidden="true"
-                    class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                    class="ods-skeleton block h-[0.7lh] rounded w-full"
                   />
                 </div>
               </div>
@@ -3248,8 +3229,7 @@ exports[`feature tables, card layout (the default) > 'LogsTableView, loading' 1`
                 class="flex h-[1lh] items-center"
               >
                 <span
-                  aria-hidden="true"
-                  class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                  class="ods-skeleton block h-[0.7lh] rounded w-full"
                 />
               </span>
             </span>
@@ -3286,8 +3266,7 @@ exports[`feature tables, card layout (the default) > 'LogsTableView, loading' 1`
                   class="flex h-[1lh] items-center"
                 >
                   <div
-                    aria-hidden="true"
-                    class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                    class="ods-skeleton block h-[0.7lh] rounded w-full"
                   />
                 </div>
               </div>
@@ -3299,8 +3278,7 @@ exports[`feature tables, card layout (the default) > 'LogsTableView, loading' 1`
                   class="flex h-[1lh] items-center"
                 >
                   <div
-                    aria-hidden="true"
-                    class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                    class="ods-skeleton block h-[0.7lh] rounded w-full"
                   />
                 </div>
               </div>
@@ -3314,7 +3292,7 @@ exports[`feature tables, card layout (the default) > 'LogsTableView, loading' 1`
             >
               <span
                 aria-hidden="true"
-                class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none inline-flex items-center justify-center rounded-md h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 w-16 shrink-0"
+                class="ods-skeleton inline-flex items-center justify-center rounded-md h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 w-16 shrink-0"
               />
             </div>
           </div>
@@ -3327,7 +3305,7 @@ exports[`feature tables, card layout (the default) > 'LogsTableView, loading' 1`
             >
               <div
                 aria-hidden="true"
-                class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none flex size-4 shrink-0 items-center justify-center rounded-sm"
+                class="ods-skeleton flex size-4 shrink-0 items-center justify-center rounded-sm"
               />
               <div
                 aria-hidden="true"
@@ -3337,8 +3315,7 @@ exports[`feature tables, card layout (the default) > 'LogsTableView, loading' 1`
                   class="flex h-[1lh] items-center"
                 >
                   <div
-                    aria-hidden="true"
-                    class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                    class="ods-skeleton block h-[0.7lh] rounded w-full"
                   />
                 </div>
               </div>
@@ -3358,8 +3335,7 @@ exports[`feature tables, card layout (the default) > 'LogsTableView, loading' 1`
                   class="flex h-[1lh] items-center"
                 >
                   <div
-                    aria-hidden="true"
-                    class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                    class="ods-skeleton block h-[0.7lh] rounded w-full"
                   />
                 </div>
               </div>
@@ -3371,8 +3347,7 @@ exports[`feature tables, card layout (the default) > 'LogsTableView, loading' 1`
                   class="flex h-[1lh] items-center"
                 >
                   <div
-                    aria-hidden="true"
-                    class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                    class="ods-skeleton block h-[0.7lh] rounded w-full"
                   />
                 </div>
               </div>
@@ -3389,24 +3364,21 @@ exports[`feature tables, card layout (the default) > 'LogsTableView, loading' 1`
                 class="flex h-[1lh] items-center"
               >
                 <div
-                  aria-hidden="true"
-                  class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                  class="ods-skeleton block h-[0.7lh] rounded w-full"
                 />
               </div>
               <div
                 class="flex h-[1lh] items-center"
               >
                 <div
-                  aria-hidden="true"
-                  class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                  class="ods-skeleton block h-[0.7lh] rounded w-full"
                 />
               </div>
               <div
                 class="flex h-[1lh] items-center"
               >
                 <div
-                  aria-hidden="true"
-                  class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-3/5"
+                  class="ods-skeleton block h-[0.7lh] rounded w-3/5"
                 />
               </div>
             </div>
@@ -3522,8 +3494,7 @@ exports[`feature tables, card layout (the default) > 'LogsTableView, loading' 1`
                   class="flex h-[1lh] items-center"
                 >
                   <div
-                    aria-hidden="true"
-                    class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                    class="ods-skeleton block h-[0.7lh] rounded w-full"
                   />
                 </div>
               </div>
@@ -3535,8 +3506,7 @@ exports[`feature tables, card layout (the default) > 'LogsTableView, loading' 1`
                   class="flex h-[1lh] items-center"
                 >
                   <div
-                    aria-hidden="true"
-                    class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                    class="ods-skeleton block h-[0.7lh] rounded w-full"
                   />
                 </div>
               </div>
@@ -3550,7 +3520,7 @@ exports[`feature tables, card layout (the default) > 'LogsTableView, loading' 1`
             >
               <span
                 aria-hidden="true"
-                class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none inline-flex items-center justify-center rounded-md h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 w-16 shrink-0"
+                class="ods-skeleton inline-flex items-center justify-center rounded-md h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 w-16 shrink-0"
               />
             </div>
           </div>
@@ -3563,7 +3533,7 @@ exports[`feature tables, card layout (the default) > 'LogsTableView, loading' 1`
             >
               <div
                 aria-hidden="true"
-                class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none flex size-4 shrink-0 items-center justify-center rounded-sm"
+                class="ods-skeleton flex size-4 shrink-0 items-center justify-center rounded-sm"
               />
               <div
                 aria-hidden="true"
@@ -3573,8 +3543,7 @@ exports[`feature tables, card layout (the default) > 'LogsTableView, loading' 1`
                   class="flex h-[1lh] items-center"
                 >
                   <div
-                    aria-hidden="true"
-                    class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                    class="ods-skeleton block h-[0.7lh] rounded w-full"
                   />
                 </div>
               </div>
@@ -3594,8 +3563,7 @@ exports[`feature tables, card layout (the default) > 'LogsTableView, loading' 1`
                   class="flex h-[1lh] items-center"
                 >
                   <div
-                    aria-hidden="true"
-                    class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                    class="ods-skeleton block h-[0.7lh] rounded w-full"
                   />
                 </div>
               </div>
@@ -3607,8 +3575,7 @@ exports[`feature tables, card layout (the default) > 'LogsTableView, loading' 1`
                   class="flex h-[1lh] items-center"
                 >
                   <div
-                    aria-hidden="true"
-                    class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                    class="ods-skeleton block h-[0.7lh] rounded w-full"
                   />
                 </div>
               </div>
@@ -3625,24 +3592,21 @@ exports[`feature tables, card layout (the default) > 'LogsTableView, loading' 1`
                 class="flex h-[1lh] items-center"
               >
                 <div
-                  aria-hidden="true"
-                  class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                  class="ods-skeleton block h-[0.7lh] rounded w-full"
                 />
               </div>
               <div
                 class="flex h-[1lh] items-center"
               >
                 <div
-                  aria-hidden="true"
-                  class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                  class="ods-skeleton block h-[0.7lh] rounded w-full"
                 />
               </div>
               <div
                 class="flex h-[1lh] items-center"
               >
                 <div
-                  aria-hidden="true"
-                  class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-3/5"
+                  class="ods-skeleton block h-[0.7lh] rounded w-3/5"
                 />
               </div>
             </div>
@@ -4290,8 +4254,7 @@ exports[`feature tables, card layout (the default) > 'PoliciesTable, loading' 1`
                   class="flex h-[1lh] items-center"
                 >
                   <div
-                    aria-hidden="true"
-                    class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                    class="ods-skeleton block h-[0.7lh] rounded w-full"
                   />
                 </div>
               </div>
@@ -4308,8 +4271,7 @@ exports[`feature tables, card layout (the default) > 'PoliciesTable, loading' 1`
                 class="flex h-[1lh] items-center"
               >
                 <div
-                  aria-hidden="true"
-                  class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                  class="ods-skeleton block h-[0.7lh] rounded w-full"
                 />
               </div>
             </div>
@@ -4322,7 +4284,7 @@ exports[`feature tables, card layout (the default) > 'PoliciesTable, loading' 1`
             >
               <span
                 aria-hidden="true"
-                class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none inline-flex items-center justify-center rounded-md h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 w-16 shrink-0 self-start"
+                class="ods-skeleton inline-flex items-center justify-center rounded-md h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 w-16 shrink-0 self-start"
               />
             </div>
           </div>
@@ -4392,8 +4354,7 @@ exports[`feature tables, card layout (the default) > 'PoliciesTable, loading' 1`
                   class="flex h-[1lh] items-center"
                 >
                   <div
-                    aria-hidden="true"
-                    class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                    class="ods-skeleton block h-[0.7lh] rounded w-full"
                   />
                 </div>
               </div>
@@ -4410,8 +4371,7 @@ exports[`feature tables, card layout (the default) > 'PoliciesTable, loading' 1`
                 class="flex h-[1lh] items-center"
               >
                 <div
-                  aria-hidden="true"
-                  class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                  class="ods-skeleton block h-[0.7lh] rounded w-full"
                 />
               </div>
             </div>
@@ -4424,7 +4384,7 @@ exports[`feature tables, card layout (the default) > 'PoliciesTable, loading' 1`
             >
               <span
                 aria-hidden="true"
-                class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none inline-flex items-center justify-center rounded-md h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 w-16 shrink-0 self-start"
+                class="ods-skeleton inline-flex items-center justify-center rounded-md h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 w-16 shrink-0 self-start"
               />
             </div>
           </div>
@@ -4676,10 +4636,10 @@ exports[`feature tables, card layout (the default) > 'ScriptExecutionsTable, loa
               class="flex flex-col overflow-hidden justify-start text-left w-[120px]"
             >
               <div
-                class="flex"
+                class="flex min-w-0 flex-wrap items-center gap-x-[var(--spacing-system-xsf)] gap-y-[var(--spacing-system-xxs)]"
               >
-                <div
-                  class="inline-flex items-center justify-center rounded-md transition-colors duration-150 h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 bg-ods-success-secondary text-ods-success hover:bg-ods-success-secondary-hover active:bg-ods-success-secondary-active"
+                <span
+                  class="inline-flex items-center justify-center rounded-md transition-colors duration-150 h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 bg-ods-success-secondary text-ods-success hover:bg-ods-success-secondary-hover active:bg-ods-success-secondary-active max-w-full"
                 >
                   <span
                     class="min-w-0 max-w-full"
@@ -4690,7 +4650,7 @@ exports[`feature tables, card layout (the default) > 'ScriptExecutionsTable, loa
                       Completed
                     </span>
                   </span>
-                </div>
+                </span>
               </div>
             </div>
             <div
@@ -4885,10 +4845,10 @@ exports[`feature tables, card layout (the default) > 'ScriptExecutionsTable, loa
             class="flex flex-col overflow-hidden justify-start text-left w-[120px]"
           >
             <div
-              class="flex"
+              class="flex min-w-0 flex-wrap items-center gap-x-[var(--spacing-system-xsf)] gap-y-[var(--spacing-system-xxs)]"
             >
-              <div
-                class="inline-flex items-center justify-center rounded-md transition-colors duration-150 h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 bg-ods-error-secondary text-ods-error hover:bg-ods-error-secondary-hover active:bg-ods-error-secondary-active"
+              <span
+                class="inline-flex items-center justify-center rounded-md transition-colors duration-150 h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 bg-ods-error-secondary text-ods-error hover:bg-ods-error-secondary-hover active:bg-ods-error-secondary-active max-w-full"
               >
                 <span
                   class="min-w-0 max-w-full"
@@ -4899,7 +4859,13 @@ exports[`feature tables, card layout (the default) > 'ScriptExecutionsTable, loa
                     Failed
                   </span>
                 </span>
-              </div>
+              </span>
+              <span
+                class="text-ods-text-primary text-h6"
+                data-part="reason"
+              >
+                Not delivered
+              </span>
             </div>
           </div>
           <div
@@ -5171,8 +5137,7 @@ exports[`feature tables, card layout (the default) > 'ScriptExecutionsTable, loa
                   class="flex h-[1lh] items-center"
                 >
                   <div
-                    aria-hidden="true"
-                    class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                    class="ods-skeleton block h-[0.7lh] rounded w-full"
                   />
                 </div>
               </div>
@@ -5184,8 +5149,7 @@ exports[`feature tables, card layout (the default) > 'ScriptExecutionsTable, loa
                   class="flex h-[1lh] items-center"
                 >
                   <div
-                    aria-hidden="true"
-                    class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                    class="ods-skeleton block h-[0.7lh] rounded w-full"
                   />
                 </div>
               </div>
@@ -5195,11 +5159,11 @@ exports[`feature tables, card layout (the default) > 'ScriptExecutionsTable, loa
             class="flex flex-col overflow-hidden justify-start text-left w-[120px]"
           >
             <div
-              class="flex"
+              class="flex min-w-0 flex-wrap items-center gap-x-[var(--spacing-system-xsf)] gap-y-[var(--spacing-system-xxs)]"
             >
               <span
                 aria-hidden="true"
-                class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none inline-flex items-center justify-center rounded-md h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 w-16 shrink-0"
+                class="ods-skeleton inline-flex items-center justify-center rounded-md h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 w-16 shrink-0 max-w-full"
               />
             </div>
           </div>
@@ -5240,8 +5204,7 @@ exports[`feature tables, card layout (the default) > 'ScriptExecutionsTable, loa
                       class="flex h-[1lh] items-center"
                     >
                       <div
-                        aria-hidden="true"
-                        class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                        class="ods-skeleton block h-[0.7lh] rounded w-full"
                       />
                     </div>
                   </div>
@@ -5255,8 +5218,7 @@ exports[`feature tables, card layout (the default) > 'ScriptExecutionsTable, loa
                   class="flex h-[1lh] items-center"
                 >
                   <div
-                    aria-hidden="true"
-                    class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                    class="ods-skeleton block h-[0.7lh] rounded w-full"
                   />
                 </div>
               </div>
@@ -5270,7 +5232,7 @@ exports[`feature tables, card layout (the default) > 'ScriptExecutionsTable, loa
             >
               <div
                 aria-hidden="true"
-                class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none shrink-0 h-10 w-10 rounded-full"
+                class="ods-skeleton shrink-0 h-10 w-10 rounded-full"
               />
               <div
                 class="flex min-w-0 flex-1 flex-col justify-center"
@@ -5286,8 +5248,7 @@ exports[`feature tables, card layout (the default) > 'ScriptExecutionsTable, loa
                       class="flex h-[1lh] items-center"
                     >
                       <div
-                        aria-hidden="true"
-                        class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                        class="ods-skeleton block h-[0.7lh] rounded w-full"
                       />
                     </div>
                   </div>
@@ -5306,16 +5267,14 @@ exports[`feature tables, card layout (the default) > 'ScriptExecutionsTable, loa
                 class="flex h-[1lh] items-center"
               >
                 <div
-                  aria-hidden="true"
-                  class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                  class="ods-skeleton block h-[0.7lh] rounded w-full"
                 />
               </div>
               <div
                 class="flex h-[1lh] items-center"
               >
                 <div
-                  aria-hidden="true"
-                  class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-3/5"
+                  class="ods-skeleton block h-[0.7lh] rounded w-3/5"
                 />
               </div>
             </div>
@@ -5383,8 +5342,7 @@ exports[`feature tables, card layout (the default) > 'ScriptExecutionsTable, loa
                   class="flex h-[1lh] items-center"
                 >
                   <div
-                    aria-hidden="true"
-                    class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                    class="ods-skeleton block h-[0.7lh] rounded w-full"
                   />
                 </div>
               </div>
@@ -5396,8 +5354,7 @@ exports[`feature tables, card layout (the default) > 'ScriptExecutionsTable, loa
                   class="flex h-[1lh] items-center"
                 >
                   <div
-                    aria-hidden="true"
-                    class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                    class="ods-skeleton block h-[0.7lh] rounded w-full"
                   />
                 </div>
               </div>
@@ -5407,11 +5364,11 @@ exports[`feature tables, card layout (the default) > 'ScriptExecutionsTable, loa
             class="flex flex-col overflow-hidden justify-start text-left w-[120px]"
           >
             <div
-              class="flex"
+              class="flex min-w-0 flex-wrap items-center gap-x-[var(--spacing-system-xsf)] gap-y-[var(--spacing-system-xxs)]"
             >
               <span
                 aria-hidden="true"
-                class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none inline-flex items-center justify-center rounded-md h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 w-16 shrink-0"
+                class="ods-skeleton inline-flex items-center justify-center rounded-md h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 w-16 shrink-0 max-w-full"
               />
             </div>
           </div>
@@ -5452,8 +5409,7 @@ exports[`feature tables, card layout (the default) > 'ScriptExecutionsTable, loa
                       class="flex h-[1lh] items-center"
                     >
                       <div
-                        aria-hidden="true"
-                        class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                        class="ods-skeleton block h-[0.7lh] rounded w-full"
                       />
                     </div>
                   </div>
@@ -5467,8 +5423,7 @@ exports[`feature tables, card layout (the default) > 'ScriptExecutionsTable, loa
                   class="flex h-[1lh] items-center"
                 >
                   <div
-                    aria-hidden="true"
-                    class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                    class="ods-skeleton block h-[0.7lh] rounded w-full"
                   />
                 </div>
               </div>
@@ -5482,7 +5437,7 @@ exports[`feature tables, card layout (the default) > 'ScriptExecutionsTable, loa
             >
               <div
                 aria-hidden="true"
-                class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none shrink-0 h-10 w-10 rounded-full"
+                class="ods-skeleton shrink-0 h-10 w-10 rounded-full"
               />
               <div
                 class="flex min-w-0 flex-1 flex-col justify-center"
@@ -5498,8 +5453,7 @@ exports[`feature tables, card layout (the default) > 'ScriptExecutionsTable, loa
                       class="flex h-[1lh] items-center"
                     >
                       <div
-                        aria-hidden="true"
-                        class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                        class="ods-skeleton block h-[0.7lh] rounded w-full"
                       />
                     </div>
                   </div>
@@ -5518,16 +5472,14 @@ exports[`feature tables, card layout (the default) > 'ScriptExecutionsTable, loa
                 class="flex h-[1lh] items-center"
               >
                 <div
-                  aria-hidden="true"
-                  class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                  class="ods-skeleton block h-[0.7lh] rounded w-full"
                 />
               </div>
               <div
                 class="flex h-[1lh] items-center"
               >
                 <div
-                  aria-hidden="true"
-                  class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-3/5"
+                  class="ods-skeleton block h-[0.7lh] rounded w-3/5"
                 />
               </div>
             </div>
@@ -6129,8 +6081,7 @@ exports[`feature tables, card layout (the default) > 'ScriptSchedulesTable, load
                   class="flex h-[1lh] items-center"
                 >
                   <div
-                    aria-hidden="true"
-                    class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                    class="ods-skeleton block h-[0.7lh] rounded w-full"
                   />
                 </div>
               </div>
@@ -6144,7 +6095,7 @@ exports[`feature tables, card layout (the default) > 'ScriptSchedulesTable, load
             >
               <div
                 aria-hidden="true"
-                class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none rounded-md w-4 h-4 content-md:w-6 content-md:h-6"
+                class="ods-skeleton rounded-md w-4 h-4 content-md:w-6 content-md:h-6"
               />
             </div>
           </div>
@@ -6162,8 +6113,7 @@ exports[`feature tables, card layout (the default) > 'ScriptSchedulesTable, load
                   class="flex h-[1lh] items-center"
                 >
                   <div
-                    aria-hidden="true"
-                    class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                    class="ods-skeleton block h-[0.7lh] rounded w-full"
                   />
                 </div>
               </div>
@@ -6175,8 +6125,7 @@ exports[`feature tables, card layout (the default) > 'ScriptSchedulesTable, load
                   class="flex h-[1lh] items-center"
                 >
                   <div
-                    aria-hidden="true"
-                    class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                    class="ods-skeleton block h-[0.7lh] rounded w-full"
                   />
                 </div>
               </div>
@@ -6193,8 +6142,7 @@ exports[`feature tables, card layout (the default) > 'ScriptSchedulesTable, load
                 class="flex h-[1lh] items-center"
               >
                 <div
-                  aria-hidden="true"
-                  class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                  class="ods-skeleton block h-[0.7lh] rounded w-full"
                 />
               </div>
             </div>
@@ -6210,8 +6158,7 @@ exports[`feature tables, card layout (the default) > 'ScriptSchedulesTable, load
                 class="flex h-[1lh] items-center"
               >
                 <div
-                  aria-hidden="true"
-                  class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                  class="ods-skeleton block h-[0.7lh] rounded w-full"
                 />
               </div>
             </div>
@@ -6279,8 +6226,7 @@ exports[`feature tables, card layout (the default) > 'ScriptSchedulesTable, load
                   class="flex h-[1lh] items-center"
                 >
                   <div
-                    aria-hidden="true"
-                    class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                    class="ods-skeleton block h-[0.7lh] rounded w-full"
                   />
                 </div>
               </div>
@@ -6294,7 +6240,7 @@ exports[`feature tables, card layout (the default) > 'ScriptSchedulesTable, load
             >
               <div
                 aria-hidden="true"
-                class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none rounded-md w-4 h-4 content-md:w-6 content-md:h-6"
+                class="ods-skeleton rounded-md w-4 h-4 content-md:w-6 content-md:h-6"
               />
             </div>
           </div>
@@ -6312,8 +6258,7 @@ exports[`feature tables, card layout (the default) > 'ScriptSchedulesTable, load
                   class="flex h-[1lh] items-center"
                 >
                   <div
-                    aria-hidden="true"
-                    class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                    class="ods-skeleton block h-[0.7lh] rounded w-full"
                   />
                 </div>
               </div>
@@ -6325,8 +6270,7 @@ exports[`feature tables, card layout (the default) > 'ScriptSchedulesTable, load
                   class="flex h-[1lh] items-center"
                 >
                   <div
-                    aria-hidden="true"
-                    class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                    class="ods-skeleton block h-[0.7lh] rounded w-full"
                   />
                 </div>
               </div>
@@ -6343,8 +6287,7 @@ exports[`feature tables, card layout (the default) > 'ScriptSchedulesTable, load
                 class="flex h-[1lh] items-center"
               >
                 <div
-                  aria-hidden="true"
-                  class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                  class="ods-skeleton block h-[0.7lh] rounded w-full"
                 />
               </div>
             </div>
@@ -6360,8 +6303,7 @@ exports[`feature tables, card layout (the default) > 'ScriptSchedulesTable, load
                 class="flex h-[1lh] items-center"
               >
                 <div
-                  aria-hidden="true"
-                  class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                  class="ods-skeleton block h-[0.7lh] rounded w-full"
                 />
               </div>
             </div>
@@ -6949,8 +6891,7 @@ exports[`feature tables, card layout (the default) > 'ScriptsTable, loading' 1`]
                   class="flex h-[1lh] items-center"
                 >
                   <div
-                    aria-hidden="true"
-                    class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                    class="ods-skeleton block h-[0.7lh] rounded w-full"
                   />
                 </div>
               </div>
@@ -6964,7 +6905,7 @@ exports[`feature tables, card layout (the default) > 'ScriptsTable, loading' 1`]
             >
               <div
                 aria-hidden="true"
-                class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none rounded-md h-4 w-4 content-md:h-6 content-md:w-6"
+                class="ods-skeleton rounded-md h-4 w-4 content-md:h-6 content-md:w-6"
               />
               <span
                 aria-hidden="true"
@@ -6974,8 +6915,7 @@ exports[`feature tables, card layout (the default) > 'ScriptsTable, loading' 1`]
                   class="flex h-[1lh] items-center"
                 >
                   <span
-                    aria-hidden="true"
-                    class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                    class="ods-skeleton block h-[0.7lh] rounded w-full"
                   />
                 </span>
               </span>
@@ -6989,7 +6929,7 @@ exports[`feature tables, card layout (the default) > 'ScriptsTable, loading' 1`]
             >
               <div
                 aria-hidden="true"
-                class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none rounded-md w-4 h-4 content-md:w-6 content-md:h-6"
+                class="ods-skeleton rounded-md w-4 h-4 content-md:w-6 content-md:h-6"
               />
             </div>
           </div>
@@ -7001,7 +6941,7 @@ exports[`feature tables, card layout (the default) > 'ScriptsTable, loading' 1`]
             >
               <div
                 aria-hidden="true"
-                class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none shrink-0 h-8 w-8 rounded-full"
+                class="ods-skeleton shrink-0 h-8 w-8 rounded-full"
               />
               <div
                 class="min-w-0 flex-1"
@@ -7014,8 +6954,7 @@ exports[`feature tables, card layout (the default) > 'ScriptsTable, loading' 1`]
                     class="flex h-[1lh] items-center"
                   >
                     <div
-                      aria-hidden="true"
-                      class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                      class="ods-skeleton block h-[0.7lh] rounded w-full"
                     />
                   </div>
                 </div>
@@ -7085,8 +7024,7 @@ exports[`feature tables, card layout (the default) > 'ScriptsTable, loading' 1`]
                   class="flex h-[1lh] items-center"
                 >
                   <div
-                    aria-hidden="true"
-                    class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                    class="ods-skeleton block h-[0.7lh] rounded w-full"
                   />
                 </div>
               </div>
@@ -7100,7 +7038,7 @@ exports[`feature tables, card layout (the default) > 'ScriptsTable, loading' 1`]
             >
               <div
                 aria-hidden="true"
-                class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none rounded-md h-4 w-4 content-md:h-6 content-md:w-6"
+                class="ods-skeleton rounded-md h-4 w-4 content-md:h-6 content-md:w-6"
               />
               <span
                 aria-hidden="true"
@@ -7110,8 +7048,7 @@ exports[`feature tables, card layout (the default) > 'ScriptsTable, loading' 1`]
                   class="flex h-[1lh] items-center"
                 >
                   <span
-                    aria-hidden="true"
-                    class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                    class="ods-skeleton block h-[0.7lh] rounded w-full"
                   />
                 </span>
               </span>
@@ -7125,7 +7062,7 @@ exports[`feature tables, card layout (the default) > 'ScriptsTable, loading' 1`]
             >
               <div
                 aria-hidden="true"
-                class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none rounded-md w-4 h-4 content-md:w-6 content-md:h-6"
+                class="ods-skeleton rounded-md w-4 h-4 content-md:w-6 content-md:h-6"
               />
             </div>
           </div>
@@ -7137,7 +7074,7 @@ exports[`feature tables, card layout (the default) > 'ScriptsTable, loading' 1`]
             >
               <div
                 aria-hidden="true"
-                class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none shrink-0 h-8 w-8 rounded-full"
+                class="ods-skeleton shrink-0 h-8 w-8 rounded-full"
               />
               <div
                 class="min-w-0 flex-1"
@@ -7150,8 +7087,7 @@ exports[`feature tables, card layout (the default) > 'ScriptsTable, loading' 1`]
                     class="flex h-[1lh] items-center"
                   >
                     <div
-                      aria-hidden="true"
-                      class="ods-skeleton animate-pulse motion-reduce:animate-none bg-ods-skeleton [&_.ods-skeleton]:animate-none block h-[0.7lh] rounded w-full"
+                      class="ods-skeleton block h-[0.7lh] rounded w-full"
                     />
                   </div>
                 </div>

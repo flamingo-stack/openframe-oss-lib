@@ -2,7 +2,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
 
-use crate::models::{ExecutionRequest, FailureReason, RmmResult};
+use crate::models::{ExecutionRequest, FailureReason, Feature, FeatureFlags, RmmResult};
 
 #[cfg(windows)]
 use crate::models::PrivilegePolicy;
@@ -12,6 +12,7 @@ use crate::{executor::Privilege, models::PrivilegeLevel};
 #[derive(Clone, Default)]
 pub struct ExecutionService {
     running: Arc<AtomicUsize>,
+    failure_reasons: bool,
 }
 
 struct Running(Arc<AtomicUsize>);
@@ -32,8 +33,11 @@ impl Drop for Running {
 }
 
 impl ExecutionService {
-    pub fn new() -> Self {
-        Self::default()
+    pub fn new(flags: &FeatureFlags) -> Self {
+        Self {
+            running: Arc::default(),
+            failure_reasons: flags.is_enabled(Feature::ScriptFailureReason),
+        }
     }
 
     pub fn running_scripts(&self) -> RunningScripts {
@@ -97,7 +101,14 @@ impl ExecutionService {
                     "{what}"
                 );
             }
-            let error = result.agent_failure.map(|_| result.stderr.clone());
+            let (error, failure_reason) = if self.failure_reasons {
+                (
+                    result.agent_failure.map(|_| result.stderr.clone()),
+                    failure_reason,
+                )
+            } else {
+                ((result.retcode == 85).then(|| result.stderr.clone()), None)
+            };
 
             RmmResult {
                 execution_id: req.execution_id.to_string(),

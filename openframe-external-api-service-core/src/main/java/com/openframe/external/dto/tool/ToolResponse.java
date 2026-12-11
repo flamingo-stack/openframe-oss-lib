@@ -45,8 +45,6 @@ public class ToolResponse {
     @Schema(description = "Whether the tool is enabled", example = "true")
     private Boolean enabled;
     
-    @Schema(description = "Tool credentials")
-    private ToolCredentialsResponse credentials;
 
     @Schema(description = "Architecture layer the tool belongs to", example = "Integrated Tools")
     private String layer;

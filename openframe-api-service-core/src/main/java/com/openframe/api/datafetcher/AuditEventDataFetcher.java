@@ -83,7 +83,7 @@ public class AuditEventDataFetcher {
 
     @DgsQuery
     public AuditEventDetails auditEvent(@InputArgument @NotBlank String id) {
-        return auditEventQueryService.viewEvent(mapper.toEventId(id)).orElse(null);
+        return auditEventQueryService.openEvent(mapper.toEventId(id));
     }
 
     @DgsQuery
@@ -161,7 +161,9 @@ public class AuditEventDataFetcher {
         details.put("search", hasText(criteria.getSearch()) ? criteria.getSearch() : null);
         String organizationId = isOneId(criteria.getOrganizationIds()) && !criteria.isWithoutOrganization()
                 ? criteria.getOrganizationIds().getFirst() : null;
-        return AuditCall.of(AUDIT_LOG_VIEW, null, details).withOrganizationIdOf(_ -> organizationId);
+        return AuditCall.of(AUDIT_LOG_VIEW, null, details)
+                .withOrganizationIdOf(_ -> organizationId)
+                .withOncePerHourWithoutTarget(true);
     }
 
     private static boolean isOneId(List<String> ids) {

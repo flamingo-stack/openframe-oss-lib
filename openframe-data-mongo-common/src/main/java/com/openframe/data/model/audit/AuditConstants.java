@@ -13,5 +13,5 @@ public class AuditConstants {
     public static final String SESSION_CLAIM = "sid";
     public static final String SESSION_ATTRIBUTE = "openframe.audit.session";
     public static final String ACTOR_ATTRIBUTE = "openframe.audit.actor";
-    public static final Duration ONCE_WINDOW = Duration.ofMinutes(1);
+    public static final Duration ONCE_WINDOW = Duration.ofHours(1);
 }

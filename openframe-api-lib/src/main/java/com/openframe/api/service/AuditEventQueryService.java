@@ -1,5 +1,6 @@
 package com.openframe.api.service;
 
+import com.github.f4b6a3.ulid.Ulid;
 import com.openframe.api.dto.GenericQueryResult;
 import com.openframe.api.dto.audit.AuditEventCursors;
 import com.openframe.api.dto.audit.AuditEventDetails;
@@ -28,6 +29,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
+import static com.openframe.api.service.AuditEventQueryFilterFactory.SEARCHABLE_PERIOD;
+import static com.openframe.core.exception.ErrorCode.AUDIT_EVENT_ARCHIVED;
 import static com.openframe.data.document.audit.AuditAction.AUDIT_LOG_EVENT_VIEW;
 
 @Service
@@ -64,9 +67,13 @@ public class AuditEventQueryService {
         return findProjection(eventId).map(mapper::toSummary);
     }
 
+    public AuditEventDetails openEvent(String eventId) {
+        return auditedMethodRunner.run(auditCallOfView(eventId), () -> getDetails(eventId));
+    }
+
     public Optional<AuditEventDetails> viewEvent(String eventId) {
         try {
-            return Optional.of(auditedMethodRunner.run(auditCallOfView(eventId), () -> getDetails(eventId)));
+            return Optional.of(openEvent(eventId));
         } catch (NotFoundException e) {
             log.debug("Audit event {} not found", eventId);
             return Optional.empty();
@@ -76,7 +83,16 @@ public class AuditEventQueryService {
     private AuditEventDetails getDetails(String eventId) {
         return findProjection(eventId)
                 .map(mapper::toDetails)
-                .orElseThrow(() -> new NotFoundException("Audit event not found: " + eventId));
+                .orElseThrow(() -> archivedOrNotFound(eventId));
+    }
+
+    private NotFoundException archivedOrNotFound(String eventId) {
+        boolean archived = Ulid.isValid(eventId)
+                && Ulid.from(eventId).getInstant().isBefore(filterFactory.searchableFrom());
+        return archived
+                ? new NotFoundException(AUDIT_EVENT_ARCHIVED, "Audit event is older than " + SEARCHABLE_PERIOD.toDays()
+                        + " days and is in the archive: " + eventId)
+                : new NotFoundException("Audit event not found: " + eventId);
     }
 
     private Optional<AuditEventProjection> findProjection(String eventId) {

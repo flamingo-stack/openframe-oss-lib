@@ -3,7 +3,9 @@ package com.openframe.core.crypto.kms;
 import com.google.crypto.tink.Aead;
 import com.google.crypto.tink.KmsClient;
 import com.openframe.core.crypto.internal.AesGcm;
+import com.openframe.core.crypto.service.DekWrapper;
 import com.openframe.core.exception.EncryptionException;
+import com.openframe.core.exception.ErrorCode;
 
 import javax.crypto.Mac;
 import javax.crypto.SecretKey;
@@ -15,7 +17,7 @@ import java.security.GeneralSecurityException;
  * In-memory stand-in for Cloud KMS, for local runs and tests only: every key URI gets an AES key derived from a
  * fixed seed, so values survive restarts and separate instances read each other. Not secret by design.
  */
-public class FakeKmsClient implements KmsClient {
+public class FakeKmsClient implements KmsClient, DekWrapper {
 
     private static final String DEFAULT_SEED = "openframe-fake-kms";
 
@@ -64,6 +66,27 @@ public class FakeKmsClient implements KmsClient {
                 }
             }
         };
+    }
+
+    @Override
+    public Unwrapped unwrap(String keyUri, byte[] wrapped, byte[] associatedData) {
+        try {
+            Aead aead = getAead(keyUri);
+            byte[] rawKey = aead.decrypt(wrapped, associatedData);
+            return new Unwrapped(rawKey, true);
+        } catch (GeneralSecurityException e) {
+            throw new EncryptionException(ErrorCode.DECRYPTION_FAILED, "Not a ciphertext of " + keyUri, e);
+        }
+    }
+
+    @Override
+    public byte[] wrap(String keyUri, byte[] rawKey, byte[] associatedData) {
+        try {
+            Aead aead = getAead(keyUri);
+            return aead.encrypt(rawKey, associatedData);
+        } catch (GeneralSecurityException e) {
+            throw new EncryptionException(ErrorCode.ENCRYPTION_KEY_UNAVAILABLE, e.getMessage(), e);
+        }
     }
 
     private byte[] derive(String keyUri) throws GeneralSecurityException {

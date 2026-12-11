@@ -6,6 +6,9 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.springframework.data.annotation.Id;
+import org.springframework.data.annotation.Transient;
+import org.springframework.data.annotation.Version;
+import org.springframework.data.domain.Persistable;
 import org.springframework.data.mongodb.core.index.CompoundIndex;
 import org.springframework.data.mongodb.core.mapping.Document;
 
@@ -36,10 +39,17 @@ import java.time.Instant;
 @CompoundIndex(
         name = "tenant_organization_platform_identifier",
         def = "{'tenantId': 1, 'organizationId': 1, 'platform': 1, 'identifier': 1}")
-public class OsUpdateOnDevice implements TenantScoped {
+@CompoundIndex(
+        name = "tenant_status_id",
+        def = "{'tenantId': 1, 'status': 1, '_id': 1}")
+public class OsUpdateOnDevice implements TenantScoped, Persistable<String> {
 
     @Id
     private String id;
+
+    // WARNING: the device's report and the answers to an install command write the same row from different pods.
+    @Version
+    private Long version;
 
     private String tenantId;
 
@@ -65,6 +75,24 @@ public class OsUpdateOnDevice implements TenantScoped {
     // Null = the update is not pending, or the device's latest install of it did not fail.
     private Instant lastInstallFailedAt;
 
-    // Null with a failed install = the device gave no code.
+    // Null with a failed install = the device gave no code. DEVICE_CLOCK_WRONG is the backend's: the device refused
+    // the install for its clock, which Windows does not know of, so lastInstallFailedAt stays Windows' own.
     private String lastInstallErrorCode;
+
+    // requestId of the command the device is installing the update by. Null = status is not INSTALLING.
+    private String installRequestId;
+
+    // The moment we learned the device wrote that command down. Null = status is not INSTALLING.
+    private Instant installingSince;
+
+    // startBefore of the command the device is installing by: it is waited for until then and the answer timeout
+    // after. Null = status is not INSTALLING, or that command had none.
+    private Instant installStartBefore;
+
+    // WARNING: a row stored before the version field has none: without this it would be inserted again.
+    @Override
+    @Transient
+    public boolean isNew() {
+        return id == null;
+    }
 }

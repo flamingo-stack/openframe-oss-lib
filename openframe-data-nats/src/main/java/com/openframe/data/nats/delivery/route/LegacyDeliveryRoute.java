@@ -12,6 +12,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
+import java.util.Collection;
 import java.util.Map;
 import java.util.Set;
 
@@ -65,6 +66,12 @@ public class LegacyDeliveryRoute implements DeliveryRoute {
         LegacySubject legacySubject = subjectOf(seed.getType());
         String subject = legacySubject.forMachine(seed.getMachineId());
         publish(seed, subject);
+    }
+
+    // one by one: a seed that fails stops the ones after it
+    @Override
+    public void sendAll(Collection<? extends DeliverySeed> seeds) {
+        seeds.forEach(this::send);
     }
 
     @Override

@@ -21,6 +21,7 @@ import com.openframe.audit.Audited;
 import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.core.email.EmailDomainPolicy;
 import com.openframe.core.exception.BaseException;
+import com.openframe.core.util.InvitationAcceptToken;
 import com.openframe.core.validation.ValidEmail;
 import com.openframe.data.document.audit.AuditOutcome;
 import com.openframe.data.document.user.Invitation;
@@ -78,10 +79,15 @@ public class InvitationService {
             throw new IllegalStateException("User with email " + email + " already exists in tenant");
         }
 
-        Invitation saved = invitationRepository.save(invitationMapper.toEntity(request));
+        // The email is the only place the token goes: the response and the list carry the id, which accepts nothing.
+        String acceptToken = InvitationAcceptToken.generate();
+        String acceptTokenHash = InvitationAcceptToken.hash(acceptToken);
+        Invitation invitation = invitationMapper.toEntity(request);
+        invitation.setAcceptTokenHash(acceptTokenHash);
+        Invitation saved = invitationRepository.save(invitation);
 
         try {
-            emailService.sendInvitationEmail(saved.getEmail(), saved.getId());
+            emailService.sendInvitationEmail(saved.getEmail(), acceptToken);
         } catch (RuntimeException e) {
             // Nobody got a link: a kept invitation would list as pending, refuse a re-invite of the
             // address, and could not be resent until it expired.

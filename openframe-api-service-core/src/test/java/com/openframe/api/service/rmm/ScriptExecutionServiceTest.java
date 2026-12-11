@@ -61,7 +61,7 @@ class ScriptExecutionServiceTest {
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
         service = new ScriptExecutionService(scriptExecutionRepository, tenantIdProvider, new ScriptExecutionMapper(),
                 testRunPolicy);
-        lenient().when(scriptExecutionRepository.saveRunning(any(RunningExecutionRows.class)))
+        lenient().when(scriptExecutionRepository.saveQueued(any(RunningExecutionRows.class)))
                 .thenAnswer(inv -> rowsFrom(inv.getArgument(0)));
     }
 
@@ -72,7 +72,7 @@ class ScriptExecutionServiceTest {
                         .scheduleId(r.getScheduleId()).machineId(machineId).privilegeLevel(r.getPrivilegeLevel())
                         .timeoutSeconds(r.getTimeoutSeconds()).initiatedBy(r.getInitiatedBy()).source(r.getSource())
                         .packageManager(r.getPackageManager()).packageName(r.getPackageName())
-                        .softwareAction(r.getSoftwareAction()).status(ExecutionStatus.RUNNING)
+                        .softwareAction(r.getSoftwareAction()).status(ExecutionStatus.QUEUED)
                         .testRun(r.isTestRun())
                         .build())
                 .toList();
@@ -122,7 +122,7 @@ class ScriptExecutionServiceTest {
 
     private RunningExecutionRows savedRows() {
         ArgumentCaptor<RunningExecutionRows> captor = ArgumentCaptor.forClass(RunningExecutionRows.class);
-        verify(scriptExecutionRepository).saveRunning(captor.capture());
+        verify(scriptExecutionRepository).saveQueued(captor.capture());
         return captor.getValue();
     }
 
@@ -151,7 +151,7 @@ class ScriptExecutionServiceTest {
         ScriptExecutionResponse result = service.create(EXECUTION_ID, SCRIPT_ID, MACHINE_ID, PrivilegeLevel.ADMIN, TIMEOUT_SECONDS, INITIATED_BY, ExecutionSource.MANUAL);
 
         ArgumentCaptor<RunningExecutionRows> captor = ArgumentCaptor.forClass(RunningExecutionRows.class);
-        verify(scriptExecutionRepository).saveRunning(captor.capture());
+        verify(scriptExecutionRepository).saveQueued(captor.capture());
         RunningExecutionRows request = captor.getValue();
 
         assertThat(request.getTenantId()).isEqualTo(TENANT_ID);
@@ -178,7 +178,7 @@ class ScriptExecutionServiceTest {
 
         verify(tenantIdProvider).getTenantId();
         ArgumentCaptor<RunningExecutionRows> captor = ArgumentCaptor.forClass(RunningExecutionRows.class);
-        verify(scriptExecutionRepository).saveRunning(captor.capture());
+        verify(scriptExecutionRepository).saveQueued(captor.capture());
         assertThat(captor.getValue().getTenantId()).isEqualTo(TENANT_ID);
     }
 
@@ -188,7 +188,7 @@ class ScriptExecutionServiceTest {
         service.create(EXECUTION_ID, SCRIPT_ID, MACHINE_ID, PrivilegeLevel.ADMIN, TIMEOUT_SECONDS, null, ExecutionSource.MANUAL);
 
         ArgumentCaptor<RunningExecutionRows> captor = ArgumentCaptor.forClass(RunningExecutionRows.class);
-        verify(scriptExecutionRepository).saveRunning(captor.capture());
+        verify(scriptExecutionRepository).saveQueued(captor.capture());
         assertThat(captor.getValue().getInitiatedBy()).isNull();
     }
 
@@ -198,7 +198,7 @@ class ScriptExecutionServiceTest {
         service.create(EXECUTION_ID, SCRIPT_ID, MACHINE_ID, PrivilegeLevel.USER, TIMEOUT_SECONDS, INITIATED_BY, ExecutionSource.MANUAL);
 
         ArgumentCaptor<RunningExecutionRows> captor = ArgumentCaptor.forClass(RunningExecutionRows.class);
-        verify(scriptExecutionRepository).saveRunning(captor.capture());
+        verify(scriptExecutionRepository).saveQueued(captor.capture());
         assertThat(captor.getValue().getPrivilegeLevel()).isEqualTo(PrivilegeLevel.USER);
     }
 
@@ -211,7 +211,7 @@ class ScriptExecutionServiceTest {
                 PrivilegeLevel.ADMIN, TIMEOUT_SECONDS, INITIATED_BY, ExecutionSource.SCHEDULED);
 
         ArgumentCaptor<RunningExecutionRows> captor = ArgumentCaptor.forClass(RunningExecutionRows.class);
-        verify(scriptExecutionRepository).saveRunning(captor.capture());
+        verify(scriptExecutionRepository).saveQueued(captor.capture());
         RunningExecutionRows request = captor.getValue();
 
         assertThat(request.getTenantId()).isEqualTo(TENANT_ID);

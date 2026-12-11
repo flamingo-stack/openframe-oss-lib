@@ -2,6 +2,7 @@ package com.openframe.data.nats.delivery.route;
 
 import com.openframe.data.document.delivery.DeliveryType;
 import com.openframe.data.service.machine.AgentVersionService;
+import com.openframe.delivery.dispatch.DeliveryHandOffFailedException;
 import com.openframe.delivery.metrics.DeliveryMetrics;
 import com.openframe.delivery.spec.DeliveryAudience;
 import com.openframe.delivery.spec.DeliverySeed;
@@ -13,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -53,10 +55,42 @@ public class DeliveryRouter {
         Optional<DeliveryRoute> route = reachingRoute(type, agentVersion);
         route.ifPresent(reaching -> reaching.send(seed));
         if (route.isEmpty()) {
-            metrics.recordUnreachable(type, DeliveryAudience.MACHINE);
-            log.info("No delivery route reaches the machine: type={} machineId={} agentVersion={}", type, machineId, agentVersion);
+            recordUnreachable(type, machineId, agentVersion);
         }
         return route.isPresent();
+    }
+
+    // WARNING: one machine per seed, a seed for every machine is refused. Returns the seeds no route reaches (false
+    // of dispatch). A route whose hand-off failed does not stop the other routes; after all of them ran
+    // DeliveryHandOffFailedException names every machine whose command did not leave: the failed hand-offs and the
+    // seeds no route reaches. No seed: nothing read
+    public List<DeliverySeed> dispatchAll(Collection<? extends DeliverySeed> seeds) {
+        if (seeds.isEmpty()) {
+            return List.of();
+        }
+        seeds.forEach(DeliveryRouter::requireOneMachine);
+        Set<String> machineIds = seeds.stream()
+                .map(DeliverySeed::getMachineId)
+                .collect(toSet());
+        Map<String, String> agentVersionByMachine = agentVersions.findAll(machineIds);
+        Map<DeliveryRoute, List<DeliverySeed>> seedsByRoute = new LinkedHashMap<>();
+        List<DeliverySeed> unreachable = new ArrayList<>();
+        for (DeliverySeed seed : seeds) {
+            DeliveryType type = seed.getType();
+            String machineId = seed.getMachineId();
+            String agentVersion = agentVersionByMachine.getOrDefault(machineId, "");
+            Optional<DeliveryRoute> route = reachingRoute(type, agentVersion);
+            route.ifPresent(reaching -> addSeed(seedsByRoute, reaching, seed));
+            if (route.isEmpty()) {
+                recordUnreachable(type, machineId, agentVersion);
+                unreachable.add(seed);
+            }
+        }
+        List<DeliveryHandOffFailedException> handOffFailures = sendAll(seedsByRoute);
+        if (!handOffFailures.isEmpty()) {
+            throw notLeft(handOffFailures, unreachable);
+        }
+        return unreachable;
     }
 
     // whether a command dispatched now for a machine that is not online waits for it on its route: a caller that
@@ -86,6 +120,52 @@ public class DeliveryRouter {
         return routesOf(type).stream()
                 .filter(candidate -> candidate.canReach(type, agentVersion))
                 .findFirst();
+    }
+
+    private static void addSeed(Map<DeliveryRoute, List<DeliverySeed>> seedsByRoute, DeliveryRoute route,
+                                DeliverySeed seed) {
+        List<DeliverySeed> seeds = seedsByRoute.computeIfAbsent(route, ignored -> new ArrayList<>());
+        seeds.add(seed);
+    }
+
+    private static List<DeliveryHandOffFailedException> sendAll(Map<DeliveryRoute, List<DeliverySeed>> seedsByRoute) {
+        List<DeliveryHandOffFailedException> handOffFailures = new ArrayList<>();
+        for (Map.Entry<DeliveryRoute, List<DeliverySeed>> seedsOfRoute : seedsByRoute.entrySet()) {
+            DeliveryRoute route = seedsOfRoute.getKey();
+            List<DeliverySeed> seeds = seedsOfRoute.getValue();
+            try {
+                route.sendAll(seeds);
+            } catch (DeliveryHandOffFailedException handOffFailed) {
+                handOffFailures.add(handOffFailed);
+            }
+        }
+        return handOffFailures;
+    }
+
+    private static DeliveryHandOffFailedException notLeft(List<DeliveryHandOffFailedException> handOffFailures,
+                                                         List<DeliverySeed> unreachable) {
+        List<String> machineIds = new ArrayList<>();
+        handOffFailures.stream()
+                .map(DeliveryHandOffFailedException::getMachineIds)
+                .forEach(machineIds::addAll);
+        unreachable.stream()
+                .map(DeliverySeed::getMachineId)
+                .forEach(machineIds::add);
+        DeliveryHandOffFailedException firstFailure = handOffFailures.getFirst();
+        return new DeliveryHandOffFailedException(machineIds, firstFailure);
+    }
+
+    private static void requireOneMachine(DeliverySeed seed) {
+        if (seed.getAudience() == DeliveryAudience.EVERY_MACHINE) {
+            DeliveryType type = seed.getType();
+            throw new IllegalArgumentException("A seed for every machine goes out alone, not among many: " + type);
+        }
+    }
+
+    private void recordUnreachable(DeliveryType type, String machineId, String agentVersion) {
+        metrics.recordUnreachable(type, DeliveryAudience.MACHINE);
+        log.info("No delivery route reaches the machine: type={} machineId={} agentVersion={}",
+                type, machineId, agentVersion);
     }
 
     private boolean dispatchToEveryMachine(DeliverySeed seed) {
