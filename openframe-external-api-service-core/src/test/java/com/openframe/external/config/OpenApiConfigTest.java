@@ -52,8 +52,7 @@ class OpenApiConfigTest {
     void versionAndChangelogAnnounceTheTicketConversation() {
         Info info = config.openAPI().getInfo();
 
-        assertEquals("1.4.0", info.getVersion());
-        assertTrue(info.getDescription().contains("**1.4.0**"), "changelog has no 1.4.0 entry");
+        assertTrue(info.getDescription().contains("**1.4.0**"), "changelog lost its 1.4.0 entry");
         assertTrue(info.getDescription().contains("/api/v1/tickets/{id}/conversation"),
                 "changelog does not name the conversation endpoint");
     }
@@ -260,5 +259,15 @@ class OpenApiConfigTest {
 
     private static Operation operation() {
         return new Operation().responses(new ApiResponses());
+    }
+
+    @Test
+    void openApi_version_1_5_0_announcesThePsaReference() {
+        Info info = config.openAPI().getInfo();
+
+        assertEquals("1.5.0", info.getVersion());
+        assertTrue(info.getDescription().contains("**1.5.0**"), "changelog has no 1.5.0 entry");
+        assertTrue(info.getDescription().contains("/api/v1/tickets/{id}/external-ref"),
+                "changelog does not name the external-ref endpoint");
     }
 }
