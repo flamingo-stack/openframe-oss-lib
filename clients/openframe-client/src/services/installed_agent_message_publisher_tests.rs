@@ -256,3 +256,65 @@ async fn reports_sent_before_the_stream_exists_end_with_the_newest_version_once_
 
     until_stored_last(&js, &device.store, "1.7.118").await;
 }
+
+/// The publisher as `lib.rs` wires it when the result store could not open.
+async fn degraded_device_on(url: String) -> (InstalledAgentMessagePublisher, TempDir) {
+    let dir = TempDir::new().unwrap();
+    let dm = directories(&dir);
+    let config = registered_agent(&dm).await;
+    let manager = connection_manager(url.clone(), &dm, &config);
+    manager.use_client_for_tests(async_nats::connect(url).await.unwrap());
+    let store = Arc::new(ResultStore::open_or_degrade(
+        dir.path().join("missing").join("outbox.redb"),
+    ));
+    assert!(!store.enabled());
+    let outbox = StatusOutbox::new(
+        NatsMessagePublisher::new(manager),
+        store,
+        Arc::new(Notify::new()),
+    );
+    (InstalledAgentMessagePublisher::new(outbox), dir)
+}
+
+#[tokio::test]
+async fn without_a_durable_store_a_report_does_not_wait_for_its_ack() {
+    let Some(server) = NatsServer::start() else {
+        return;
+    };
+    let js = jetstream::new(async_nats::connect(server.url()).await.unwrap());
+    create_stream(&js).await;
+    let proxy = Proxy::start(&server).await;
+    let (publisher, _dir) = degraded_device_on(proxy.url.clone()).await;
+
+    proxy.swallow.store(true, Ordering::SeqCst);
+    timeout(
+        Duration::from_secs(1),
+        publisher.publish("machine".into(), "openframe-chat".into(), "1.7.118".into()),
+    )
+    .await
+    .expect("the report returns before the 5 s ack timeout")
+    .unwrap();
+}
+
+#[tokio::test]
+async fn without_a_durable_store_a_report_still_reaches_the_stream() {
+    let Some(server) = NatsServer::start() else {
+        return;
+    };
+    let js = jetstream::new(async_nats::connect(server.url()).await.unwrap());
+    create_stream(&js).await;
+    let (publisher, _dir) = degraded_device_on(server.url()).await;
+
+    publisher
+        .publish("machine".into(), "openframe-chat".into(), "1.7.118".into())
+        .await
+        .unwrap();
+
+    timeout(BOUND, async {
+        while stored_versions(&js).await != vec!["1.7.118"] {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    })
+    .await
+    .expect("the report reaches INSTALLED_AGENTS");
+}

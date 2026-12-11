@@ -65,13 +65,22 @@ impl StatusOutbox {
             self.flush.notify_one();
             return Ok(());
         }
-        timeout(
-            Duration::from_secs(FLUSH_PUBLISH_TIMEOUT_SECS),
-            self.publisher.publish_acked(&subject, &bytes),
-        )
-        .await
-        .unwrap_or_else(|_| Err(anyhow::anyhow!("publish timed out")))
-        .context("Failed to publish without a durable store")
+        let publisher = self.publisher.clone();
+        tokio::spawn(async move {
+            let published = timeout(
+                Duration::from_secs(FLUSH_PUBLISH_TIMEOUT_SECS),
+                publisher.publish_acked(&subject, &bytes),
+            )
+            .await
+            .unwrap_or_else(|_| Err(anyhow::anyhow!("publish timed out")));
+            if let Err(e) = published {
+                error!(
+                    subject,
+                    "Failed to publish without a durable store: {:#}", e
+                );
+            }
+        });
+        Ok(())
     }
 }
 
