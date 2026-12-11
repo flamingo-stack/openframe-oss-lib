@@ -94,18 +94,33 @@ export function ImageGalleryModal({
           goToNextImage();
           break;
         case 'Escape':
+          // Esc closes the gallery and nothing under it: heard first (window, capture) and stopped, so the
+          // Modal's own Esc does not close it a second time and a sheet around the opener (Mingo's chat over a
+          // page) stays open.
           event.preventDefault();
+          event.stopPropagation();
           onCloseRef.current();
           break;
       }
     };
 
     if (!isOpen) return undefined;
-    document.addEventListener('keydown', handleKeyPress);
+    window.addEventListener('keydown', handleKeyPress, { capture: true });
     return () => {
-      document.removeEventListener('keydown', handleKeyPress);
+      window.removeEventListener('keydown', handleKeyPress, { capture: true });
     };
   }, [isOpen, goToPreviousImage, goToNextImage]);
+
+  // Focus goes back to what had it when the gallery opened (the thumbnail), whichever way it closes: Close, Esc or
+  // the backdrop. The legacy Modal moves no focus, so a click on Close would otherwise leave it on the page body. An
+  // opener that took no focus (the body) or has left the page gets nothing.
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    return () => {
+      if (opener && opener !== document.body && opener.isConnected) opener.focus({ preventScroll: true });
+    };
+  }, [isOpen]);
 
   if (!isOpen || images.length === 0) return null;
 

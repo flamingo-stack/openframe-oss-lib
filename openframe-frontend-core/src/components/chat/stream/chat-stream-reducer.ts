@@ -391,9 +391,12 @@ export interface ChatStreamReducer {
 }
 
 /** Chunks allowed through once the dialog is in direct mode. Everything else is the AI assistant's and gets dropped: an
- *  allowlist, so any future assistant chunk is blocked by default. */
+ *  allowlist, so any future assistant chunk is blocked by default. A ticket event is the ticket's, not the assistant's:
+ *  a reopen by the customer's email or a resolve by a technician draws its card in a person's chat too. */
 function isDirectModeAllowed(chunk: UiChunk): boolean {
-  return chunk.type === 'data-chat-participant' || chunk.type === 'data-dialog-closed';
+  return (
+    chunk.type === 'data-chat-participant' || chunk.type === 'data-dialog-closed' || chunk.type === 'data-ticket-event'
+  );
 }
 
 /** Does this chunk write to a message's body? The old copy of an adopted turn gives way to the first one that does. */
