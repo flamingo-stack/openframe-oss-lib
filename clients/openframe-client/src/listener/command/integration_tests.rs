@@ -327,7 +327,10 @@ impl Agent {
         let update_handler = UpdateHandlerService::new(
             update_state.clone(),
             client_info.clone(),
-            UpdateCleanupService::for_binary(self.dir.path().join("openframe-client")),
+            UpdateCleanupService::for_binary(
+                self.dir.path().join("openframe-client"),
+                vec![self.dir.path().to_path_buf()],
+            ),
             last_known_good.clone(),
             self.installed_agent_publisher(),
             self.config.clone(),
