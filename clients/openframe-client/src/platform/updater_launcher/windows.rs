@@ -91,7 +91,7 @@ fn script_invocation(params: &UpdaterParams) -> String {
         ("BootMarkerWaitSecs", BOOT_MARKER_WAIT_SECS.to_string()),
     ];
     let mut invocation = format!(
-        "[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false; {}",
+        "if ($ExecutionContext.SessionState.LanguageMode -eq 'FullLanguage') {{ [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false }}; {}",
         run_script_from_stdin(&arguments)
     );
     if params.rollback_only {

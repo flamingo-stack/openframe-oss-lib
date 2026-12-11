@@ -94,7 +94,7 @@ if (Test-Path $BinaryPath) {
             break
         } catch {
             if ($attempt -lt $maxRetries) {
-                $waitSeconds = [math]::Min([math]::Pow(2, $attempt - 1), 8)
+                $waitSeconds = @(1, 2, 4, 8)[$attempt - 1]
                 Start-Sleep -Seconds $waitSeconds
             }
         }

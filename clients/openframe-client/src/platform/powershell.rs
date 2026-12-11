@@ -12,7 +12,7 @@ pub fn get_powershell_path() -> String {
 }
 
 #[cfg(windows)]
-const RUN_SCRIPT_FROM_STDIN: &str = "& ([scriptblock]::Create([Console]::In.ReadToEnd()))";
+const RUN_SCRIPT_FROM_STDIN: &str = "New-Item -Path function:Invoke-OpenFrameScript -Value ($input | Out-String) | Out-Null; Invoke-OpenFrameScript";
 
 /// `-Command` argument that runs the script PowerShell reads from stdin with named parameters, each a single-quoted literal.
 #[cfg(windows)]

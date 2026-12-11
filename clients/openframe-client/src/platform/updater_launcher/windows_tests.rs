@@ -34,6 +34,58 @@ fn params(dir: &Path) -> UpdaterParams {
 }
 
 #[tokio::test]
+async fn the_updater_script_runs_and_records_its_reason_in_constrained_language_mode() {
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path().join("O'Brien files");
+    let invocation = format!(
+        "$ExecutionContext.SessionState.LanguageMode = 'ConstrainedLanguage'; {}",
+        script_invocation(&params(&dir))
+    );
+    let mut powershell = tokio::process::Command::new(get_powershell_path())
+        .args([
+            "-ExecutionPolicy",
+            "Bypass",
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+        ])
+        .arg(invocation)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut script_input = powershell.stdin.take().unwrap();
+    script_input
+        .write_all(UPDATE_SCRIPT_WINDOWS.as_bytes())
+        .await
+        .unwrap();
+    drop(script_input);
+
+    let output = timeout(BOUND, powershell.wait_with_output())
+        .await
+        .expect("PowerShell exits")
+        .unwrap();
+
+    let printed = format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(output.status.code(), Some(1), "{printed}");
+    assert!(
+        printed.contains("Updater failed: Service not found: OpenFrameUpdaterTestNoSuchService"),
+        "{printed}"
+    );
+    assert!(!printed.contains("language mode"), "{printed}");
+    let state: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(dir.join("secured").join("update-state.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(state["phase"], "failed");
+}
+
+#[tokio::test]
 async fn a_failure_before_the_service_stops_comes_back_with_the_scripts_reason() {
     let root = tempfile::tempdir().unwrap();
     let dir = root.path().join("O'Brien files");
