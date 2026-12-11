@@ -22,6 +22,7 @@ class TicketIndexesTest {
 
     private static final String TENANT_CREATION_SOURCE = "tenant_creation_source";
     private static final String TENANT_REQUESTER_ACCOUNT = "tenant_requester_account_source";
+    private static final String TENANT_EXTERNAL_REF = "tenant_external_ref";
 
     @Test
     void tenantCreationSourceIndex_declaredOnTenantIdThenCreationSource() {
@@ -53,7 +54,8 @@ class TicketIndexesTest {
                 "organizationId",
                 "assignedTo",
                 "resolvedById",
-                TENANT_REQUESTER_ACCOUNT);
+                TENANT_REQUESTER_ACCOUNT,
+                TENANT_EXTERNAL_REF);
         assertIndex(indexes, "tenant_ticketNumber_idx", true, "tenantId:1", "ticketNumber:1");
         assertIndex(indexes, "status_kind", false, "statusKind:1");
         assertIndex(indexes, "status_id_order", false, "statusId:1", "order:1");
@@ -78,6 +80,17 @@ class TicketIndexesTest {
         // verifications
         assertThat(indexes).containsKey(TENANT_REQUESTER_ACCOUNT);
         assertIndex(indexes, TENANT_REQUESTER_ACCOUNT, false, expectedKeys);
+    }
+
+    @Test
+    void ticket_declaresExternalRefIndex_uniqueAndPartial() {
+        // execution
+        Map<String, IndexDefinitionHolder> indexes = resolvedTicketIndexes();
+
+        // verifications
+        assertIndex(indexes, TENANT_EXTERNAL_REF, true, "tenantId:1", "externalRef.system:1", "externalRef.externalId:1");
+        assertThat(indexes.get(TENANT_EXTERNAL_REF).getIndexOptions().get("partialFilterExpression"))
+                .isEqualTo(new Document("externalRef", new Document("$exists", true)));
     }
 
     private static void assertIndex(Map<String, IndexDefinitionHolder> indexes, String name, boolean unique,
