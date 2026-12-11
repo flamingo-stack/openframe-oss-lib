@@ -26,7 +26,7 @@ import { ListEmptyState } from '../../list-empty-state';
 import { LoadingRegion } from '../../loading/loading-region';
 import { LoadError } from '../../ui/error-state';
 import { UnifiedPagination } from '../../unified-pagination';
-import { SecurityStoryGrid } from './security-story-card';
+import { SecurityStoryGrid } from './security-story-grid';
 import { SecurityStoryUrgencyCards } from './security-story-urgency-cards';
 
 /** The filter shows once a reader has two stories to choose between. */

@@ -4,11 +4,11 @@
  * `<SecurityStoryCard>`: one security story in a list (the Latest list, a home section, the recap, About's example), in
  * the content card frame it owns, the whole card a link to the story (the lib's ONE content-card link,
  * `useContentCardLink`). ONE shape, little text: the meta row (the software's logo, the urgency badge, the date), the
- * title (always whole), the fix (whole on a phone, two lines from the content's md step) and where it was reported (`SourcesRow`). Fix with OpenFrame Mingo is NOT on a card: it belongs on the story page, after the
+ * title (always whole), the fix (whole on a phone, two lines from the content's md step) and where it was reported (`SecurityStorySourcesRow`). Fix with OpenFrame Mingo is NOT on a card: it belongs on the story page, after the
  * reader's check.
- *
- * `<SecurityStoryCardList>` is THE list of story cards: every surface that lists stories mounts it. Its `digest` size
- * is the email's row (the recap): the urgency, the headline, one line of what it means and one line of the fix.
+
+ * Its `digest` size is the email's row (the recap): the urgency, the headline, one line of what it means and one line
+ * of the fix. The list (`SecurityStoryCardList`) and the grid (`SecurityStoryGrid`) are in files of their own.
  *
  * `loading` (or a page's loading scope) draws each card's own skeleton: the same frame, rows and line boxes.
  */
@@ -26,10 +26,11 @@ import {
 import { useContentCardLink } from '../../chat/entity-cards/use-content-card-link';
 import { TextLineSkeleton } from '../../loading/unified-skeleton';
 import { NAV_FOCUS_CLASS } from '../../navigation/site-nav-link';
-import { AvatarStack } from '../../ui/avatar-stack';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { SecurityStoryCover } from './security-story-cover';
+import { SecurityStoryDigestLines } from './security-story-digest-lines';
 import { SecurityStoryMetaRow } from './security-story-meta-row';
+import { SecurityStorySourcesRow } from './security-story-sources-row';
 
 /** The meta row's loading form reads no field; it is handed an empty story. */
 const LOADING_META = {
@@ -120,12 +121,10 @@ const fixClass = (size: Exclude<SecurityStoryCardSize, 'digest'>) =>
 /**
  * A digest row's text: the headline in three lines on a phone and two from the content's md step, and each of its two
  * lines (what it means, the fix) in two lines on a phone and one from md, the whole text in its tooltip. Its skeleton
- * draws the same counts per step (`DigestSkeletonLines`).
+ * draws the same counts per step (`SecurityStoryDigestLines` draws its lines' own loading form).
  */
 const DIGEST_TITLE_CLASS =
   'line-clamp-3 min-h-[3lh] content-md:line-clamp-2 content-md:min-h-[2lh] text-pretty text-ods-text-primary text-h3';
-const DIGEST_LINE_CLASS =
-  'line-clamp-2 min-h-[2lh] content-md:line-clamp-1 content-md:min-h-[1lh] text-ods-text-secondary text-h4';
 
 export interface SecurityStoryCardProps {
   /** The story. Not needed while `loading`. */
@@ -197,7 +196,7 @@ function LoadedSecurityStoryCard({
           </h3>
         </CardHead>
         {size === 'digest' ? (
-          <DigestLines story={story} />
+          <SecurityStoryDigestLines story={story} />
         ) : (
           // What it means: the story's own line (a fix line nearly always opens "Ask your IT provider"); the fix where none.
           <p className={fixClass(size)}>{story.subtitle ?? story.fixLine}</p>
@@ -236,7 +235,7 @@ function LoadedSecurityStoryCard({
         )}
         {size !== 'digest' && (
           <div className={SOURCES_ROW_CLASS}>
-            <SourcesRow story={story} />
+            <SecurityStorySourcesRow story={story} />
           </div>
         )}
       </article>
@@ -296,80 +295,6 @@ function CardHead({
   );
 }
 
-/**
- * A digest row's two lines, each always drawn (empty when the story has no such line) so every row is one height: what
- * it means (the story's own line, else its fix), then the fix, labelled.
- */
-function DigestLines({ story }: { story: Pick<SecurityStorySummary, 'subtitle' | 'fixLine'> }) {
-  const line = story.subtitle ?? story.fixLine;
-  const fix = story.subtitle ? story.fixLine : null;
-  return (
-    <>
-      <p className={DIGEST_LINE_CLASS} title={line ?? undefined}>
-        {line}
-      </p>
-      <p className={DIGEST_LINE_CLASS} title={fix ?? undefined}>
-        {fix && (
-          <>
-            <span className="text-ods-text-primary">{SECURITY_STORY_FIX_LABEL}: </span>
-            {fix}
-          </>
-        )}
-      </p>
-    </>
-  );
-}
-
-/** A digest row's headline and two lines while loading: the loaded counts at each step (`DIGEST_*_CLASS`). */
-function DigestSkeletonLines() {
-  return (
-    <>
-      <TextLineSkeleton type="h3" lines={3} className="w-full content-md:hidden" />
-      <TextLineSkeleton type="h3" lines={2} className="hidden w-full content-md:block" />
-      {[0, 1].map(i => (
-        <div key={i}>
-          <TextLineSkeleton type="h4" lines={2} className="w-full content-md:hidden" />
-          <TextLineSkeleton type="h4" className="hidden w-full content-md:block" />
-        </div>
-      ))}
-    </>
-  );
-}
-
-/** How many sources a card pictures before its "+N" circle. */
-const SOURCES_FACES = 4;
-
-/**
- * Where the story was reported: the sources' pictures (the shared avatar stack: an author's X avatar, a publisher's
- * site icon) and the first two names. Every published story has a source, so the row is always drawn.
- */
-function SourcesRow({
-  story,
-  loading: loadingProp,
-}: {
-  story?: Pick<SecurityStorySummary, 'sources' | 'postCount' | 'linkCount'>;
-  loading?: boolean;
-}) {
-  const loading = useLoadingScope() || !!loadingProp;
-  const sources = story?.sources ?? [];
-  const total = story ? story.postCount + story.linkCount : 0;
-  const named = sources.slice(0, 2).map(s => s.name);
-  const more = Math.max(total - named.length, 0);
-  return (
-    <div className="flex min-w-0 items-center gap-[var(--spacing-system-xsf)]">
-      <AvatarStack people={sources} total={total} max={SOURCES_FACES} size="xs" label="Sources" loading={loading} />
-      {loading ? (
-        <TextLineSkeleton type="h6" className="w-40" />
-      ) : (
-        <span className="min-w-0 truncate text-ods-text-secondary text-h6">
-          {named.join(', ')}
-          {more > 0 ? ` and ${more} more` : ''}
-        </span>
-      )}
-    </div>
-  );
-}
-
 /** The card while its story is read: the same frame, rows and line boxes (a cover adds no height, so none is drawn). */
 function SecurityStoryCardSkeleton({
   size,
@@ -386,7 +311,11 @@ function SecurityStoryCardSkeleton({
         <CardHead size={size} cover={cover} loading>
           <SecurityStoryMetaRow story={LOADING_META} loading compact />
           {size === 'digest' ? (
-            <DigestSkeletonLines />
+            <>
+              <TextLineSkeleton type="h3" lines={3} className="w-full content-md:hidden" />
+              <TextLineSkeleton type="h3" lines={2} className="hidden w-full content-md:block" />
+              <SecurityStoryDigestLines loading />
+            </>
           ) : (
             <TextLineSkeleton type={TITLE[size].type} lines={TITLE[size].lines} className="w-full" />
           )}
@@ -411,126 +340,10 @@ function SecurityStoryCardSkeleton({
         )}
         {size !== 'digest' && (
           <div className={SOURCES_ROW_CLASS}>
-            <SourcesRow loading />
+            <SecurityStorySourcesRow loading />
           </div>
         )}
       </div>
     </div>
-  );
-}
-
-export interface SecurityStoryCardListProps {
-  /** The stories. Not needed while `loading`. */
-  stories?: SecurityStorySummary[];
-  /** Still read: `skeletonRows` cards draw their skeleton. */
-  loading?: boolean;
-  /** The cards the list draws while loading: the list's page size or limit. */
-  skeletonRows: number;
-  /** Fallback detail-href prefix when the host wires no `composeContentUrl`. Default `/stories`. */
-  basePath?: string;
-  /** The cards' size: `digest` for an email's list of the week's stories (the recap). Default `default`. */
-  size?: SecurityStoryCardSize;
-  className?: string;
-}
-
-/** THE list of story cards: one column of framed cards, the gap between them the only divider. */
-export function SecurityStoryCardList({
-  stories = [],
-  loading: loadingProp,
-  skeletonRows,
-  basePath,
-  size = 'default',
-  className,
-}: SecurityStoryCardListProps) {
-  const loading = useLoadingScope() || !!loadingProp;
-  const rows: (SecurityStorySummary | undefined)[] = loading
-    ? Array.from({ length: skeletonRows }, () => undefined)
-    : stories;
-  return (
-    <ul
-      className={cn(
-        'flex flex-col',
-        size === 'digest' ? 'gap-[var(--spacing-system-sf)]' : 'gap-[var(--spacing-system-mf)]',
-        className,
-      )}
-    >
-      {rows.map((story, i) => (
-        <li key={story?.slug ?? i} data-loading-item>
-          <SecurityStoryCard story={story} loading={loading} basePath={basePath} size={size} />
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-/** THE story grid: one large card over two rows, the rest at the default size, every row at least one card's height. */
-const STORY_GRID_CLASS =
-  'grid grid-cols-1 gap-[var(--spacing-system-mf)] content-md:grid-cols-2 content-lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)] content-lg:auto-rows-[minmax(340px,auto)]';
-/** The first story's cell: both rows on a wide screen, the whole first row on a tablet. */
-const STORY_GRID_LEAD_CLASS = 'content-md:col-span-2 content-lg:col-span-1 content-lg:row-span-2';
-
-export interface SecurityStoryGridProps {
-  stories?: SecurityStorySummary[];
-  loading?: boolean;
-  /** The cells drawn while loading (the page size, or a section's limit). */
-  skeletonCount: number;
-  /**
-   * Keep the height of this many cards when fewer are shown (a filtered page): the missing cells are drawn as
-   * invisible card boxes, so a list is one height loading, loaded and filtered, at every width.
-   */
-  reserveSlots?: number;
-  /** The lead card's cover is the page's largest paint (a list that opens the page): fetched first. Default off. */
-  priorityCover?: boolean;
-  basePath?: string;
-  className?: string;
-}
-
-/**
- * THE grid of story cards (a home page's latest stories, the full list): the first story large over two rows, the
- * others beside and under it. One height loading and loaded: while loading it draws `skeletonCount` cards' own skeletons.
- */
-export function SecurityStoryGrid({
-  stories = [],
-  loading: loadingProp,
-  skeletonCount,
-  reserveSlots = 0,
-  priorityCover = false,
-  basePath,
-  className,
-}: SecurityStoryGridProps) {
-  const loading = useLoadingScope() || !!loadingProp;
-  const cells: (SecurityStorySummary | undefined)[] = loading
-    ? Array.from({ length: skeletonCount }, () => undefined)
-    : stories;
-  const fillers = Math.max(0, reserveSlots - cells.length);
-  return (
-    <ul className={cn(STORY_GRID_CLASS, className)}>
-      {cells.map((story, i) => (
-        <li
-          key={story?.slug ?? `story-${i}`}
-          data-loading-item
-          className={cn('flex', i === 0 && STORY_GRID_LEAD_CLASS)}
-        >
-          <SecurityStoryCard
-            story={story}
-            loading={loading}
-            size={i === 0 ? 'large' : 'default'}
-            cover
-            coverPriority={priorityCover && i === 0}
-            basePath={basePath}
-            className="h-full w-full"
-          />
-        </li>
-      ))}
-      {/* Room kept for the cards a filtered page does not have: invisible, out of the reading order. */}
-      {Array.from({ length: fillers }, (_, i) => {
-        const lead = cells.length + i === 0;
-        return (
-          <li key={`slot-${i}`} aria-hidden="true" className={cn('invisible flex', lead && STORY_GRID_LEAD_CLASS)}>
-            <SecurityStoryCard loading cover size={lead ? 'large' : 'default'} className="h-full w-full" />
-          </li>
-        );
-      })}
-    </ul>
   );
 }

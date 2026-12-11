@@ -6,6 +6,7 @@ import { cn } from '../../../utils/cn';
 import { CONTENT_CARD_FRAME_CLASS } from '../../chat/entity-cards/content-card-frame';
 import { TextLineSkeleton, UnifiedSkeleton } from '../../loading/unified-skeleton';
 import { useLoadingScope } from '../../ui/loading-scope';
+import { SecurityStoryMeterBlocks } from './security-story-meter-blocks';
 
 /** A tile's meter: a row of blocks, the filled ones in the accent, with one line under it. */
 export interface SecurityStoryTileMeter {
@@ -31,6 +32,8 @@ export interface SecurityStoryImpactTileProps {
   /** The tile's foot: where the figure is from, or where to read more. */
   foot?: ReactNode;
   loading?: boolean;
+  /** Classes for the tile's frame (its place in a grid, its height). */
+  className?: string;
 }
 
 const FRAME_CLASS = cn(
@@ -40,12 +43,6 @@ const FRAME_CLASS = cn(
 /** The label: two lines, always (shorter text keeps their room, longer is cut). */
 const LABEL_CLASS = 'line-clamp-2 min-h-[calc(var(--font-line-space-h4-body)*2)] text-ods-text-secondary text-h4';
 const ONE_LINE_CLASS = 'block truncate';
-
-function MeterBlocks({ cells, filled }: { cells: number; filled: number }) {
-  return Array.from({ length: cells }, (_, i) => (
-    <span key={i} className={cn('h-3 flex-1 rounded-sm', i < filled ? 'bg-ods-accent' : 'bg-ods-border')} />
-  ));
-}
 
 /**
  * ONE tile of a story's cost grid, every tile the same lines in the same places: the caption (one line), the headline
@@ -60,10 +57,11 @@ export function SecurityStoryImpactTile({
   meter,
   foot,
   loading: loadingProp,
+  className,
 }: SecurityStoryImpactTileProps) {
   const loading = useLoadingScope() || !!loadingProp || headline == null;
   return (
-    <div className={FRAME_CLASS}>
+    <div className={cn(FRAME_CLASS, className)}>
       <span className={cn(ONE_LINE_CLASS, 'text-ods-text-secondary text-h5')}>{caption}</span>
       {loading ? (
         <>
@@ -91,7 +89,7 @@ export function SecurityStoryImpactTile({
               aria-label={meter?.label}
               className="flex gap-[var(--spacing-system-xxs)]"
             >
-              <MeterBlocks cells={meter?.cells ?? 1} filled={meter?.filled ?? 0} />
+              <SecurityStoryMeterBlocks cells={meter?.cells ?? 1} filled={meter?.filled ?? 0} />
             </div>
             <span aria-hidden className={cn(ONE_LINE_CLASS, 'text-ods-text-secondary text-h6')}>
               {meter?.caption ?? ' '}

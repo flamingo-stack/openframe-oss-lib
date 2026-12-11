@@ -6,6 +6,7 @@ import { TextLineSkeleton } from '../../loading/unified-skeleton';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { figureShare, isFigureValue } from './security-story-figures';
 import { SecurityStoryImpactTile } from './security-story-impact-tile';
+import { SecurityStoryMeterBlocks } from './security-story-meter-blocks';
 import { SecurityStoryStudyLink } from './security-story-study-link';
 
 export interface SecurityStoryFigureTileProps {
@@ -31,9 +32,7 @@ function FigureShare({ value }: { value: string }) {
   return (
     <div className="flex flex-col gap-[var(--spacing-system-xxs)]">
       <div role="img" aria-label={share.words} className="flex gap-[var(--spacing-system-xxs)]">
-        {Array.from({ length: share.cells }, (_, i) => (
-          <span key={i} className={cn('h-3 flex-1 rounded-sm', i < share.filled ? 'bg-ods-accent' : 'bg-ods-border')} />
-        ))}
+        <SecurityStoryMeterBlocks cells={share.cells} filled={share.filled} />
       </div>
       <span aria-hidden className="text-ods-text-secondary text-h6">
         {share.words}
@@ -66,6 +65,7 @@ export function SecurityStoryFigureTile({
         meter={share ? { cells: share.cells, filled: share.filled, label: share.words, caption: share.words } : null}
         foot={figure ? <SecurityStoryStudyLink figure={figure} /> : null}
         loading={loading}
+        className={className}
       />
     );
   }
