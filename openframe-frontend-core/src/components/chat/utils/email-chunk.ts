@@ -29,8 +29,9 @@ function holdsMessage(page: FetchDialogMessagesResult, id: string): boolean {
 const STORED_EMAIL_WAITS_MS = [250, 1000, 3000];
 
 /**
- * A first page that holds the given emails. The history may be read from a replica that is behind, so a page read right
- * after the live chunk can lack the email; that page would replace the thread and take the live bubble with it. Read
+ * A first page that holds the given emails, so their rows draw as the emails they are. The ai-agent publishes the live
+ * chunk before it saves the message, and the history may be read from a replica that is behind, so a page read right
+ * after the chunk can lack the email: its row would stay the live chunk's plain bubble, which has no envelope. Read
  * again while it lacks them; after the last pause the page is taken as it is, the history being the truth.
  */
 export async function readHoldingEmails(

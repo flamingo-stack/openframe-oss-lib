@@ -330,6 +330,22 @@ describe('a send', () => {
     expect(store.snapshotOf('d').phase).toBe('thinking');
   });
 
+  it('that goes out as an email draws as that email, sending', () => {
+    const { store, thread } = setup();
+    const email = {
+      direction: 'OUTBOUND' as const,
+      from: { address: 'support@acme.test' },
+      to: [{ address: 'jane@customer.test' }],
+      cc: [],
+    };
+    store.pushOptimisticSend('d', 'On my way', { email });
+    expect(thread('d')[0].parts).toEqual([
+      { type: 'text', text: 'On my way' },
+      { type: 'data-email', data: { ...email, deliveryState: 'SENDING' } },
+    ]);
+    expect(store.snapshotOf('d').phase).toBe('thinking');
+  });
+
   it("with the host's bubble: only it is drawn, the phase stays the host's, and its echo draws no second row", () => {
     const { store, thread } = setup();
     const bubble: ChatMessage = { id: 'optimistic-1', role: 'user', parts: [{ type: 'text', text: 'Hi there' }] };
