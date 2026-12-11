@@ -8,6 +8,7 @@ import com.openframe.data.document.tag.Tag;
 import com.openframe.data.document.ticket.AdminTicketOwner;
 import com.openframe.data.document.ticket.ClientTicketOwner;
 import com.openframe.data.document.ticket.Ticket;
+import com.openframe.data.document.ticket.TicketExternalRef;
 import com.openframe.data.document.ticket.TicketAttachment;
 import com.openframe.data.document.ticket.TicketNote;
 import com.openframe.data.document.ticket.TicketOwner;
@@ -42,6 +43,7 @@ public class TicketMapper extends BaseRestMapper {
                 .statusDefinition(toStatusResponse(rel.statusDefinition()))
                 .availableTransitions(rel.availableTransitions() == null ? null : toStatusResponses(rel.availableTransitions()))
                 .creationSource(ticket.getCreationSource())
+                .externalRef(toExternalRefDto(ticket.getExternalRef()))
                 .owner(toOwnerResponse(ticket.getOwner()))
                 .deviceId(ticket.getDeviceId())
                 .deviceHostname(ticket.getDeviceHostname())
@@ -64,6 +66,14 @@ public class TicketMapper extends BaseRestMapper {
                 .resolvedByName(ticket.getResolvedByName())
                 .reopenCount(ticket.getReopenCount())
                 .build();
+    }
+
+    public TicketExternalRefDto toExternalRefDto(TicketExternalRef ref) {
+        return ref == null ? null : new TicketExternalRefDto(ref.getSystem(), ref.getExternalId(), ref.getUrl());
+    }
+
+    public TicketExternalRef toExternalRef(TicketExternalRefDto dto) {
+        return dto == null ? null : new TicketExternalRef(dto.system(), dto.id(), dto.url());
     }
 
     public TicketsResponse toTicketsResponse(CountedGenericQueryResult<Ticket> result, List<TicketResponse> tickets) {

@@ -1,5 +1,6 @@
 package com.openframe.api.dto.ticket;
 
+import com.openframe.data.document.ticket.TicketExternalRef;
 import com.openframe.data.document.ticket.TicketCreationSource;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -48,4 +49,6 @@ public class CreateTicketInput {
     private List<String> assignedTicketIds;
     @Size(max = 50)
     private List<String> assignedKnowledgeArticleIds;
+    /** PSA reference; admin creates only (the External API). */
+    private TicketExternalRef externalRef;
 }

@@ -32,4 +32,6 @@ public class TicketQueryFilter {
     private TicketActivityCriteria activity;
     private Boolean escalatedByUser;
     private Boolean hasPendingApproval;
+    private String externalSystem;
+    private String externalId;
 }

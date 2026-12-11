@@ -37,6 +37,11 @@ public class TicketFilterInput {
     private Boolean hasPendingApproval;
     /** Keeps only tickets created through one of these sources; null and empty do not filter. */
     private List<TicketCreationSource> creationSources;
+    /** Together with externalId: the ticket holding this PSA reference. */
+    @Size(max = 50)
+    private String externalSystem;
+    @Size(max = 100)
+    private String externalId;
     //TODO Backward compatibility alias. Remove after FE alignment
     @Deprecated
     private List<String> labelIds;

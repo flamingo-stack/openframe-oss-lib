@@ -64,6 +64,8 @@ public class TicketRepositoryOperationsImpl extends TenantAwareRepositorySupport
     private static final String FIELD_ASSIGNED_TO = "assignedTo";
     private static final String FIELD_DEVICE_ID = "deviceId";
     private static final String FIELD_CREATION_SOURCE = "creationSource";
+    private static final String FIELD_EXTERNAL_SYSTEM = "externalRef.system";
+    private static final String FIELD_EXTERNAL_ID = "externalRef.externalId";
     private static final String FIELD_OWNER_MACHINE_ID = "owner.machineId";
     private static final String FIELD_OWNER_ORGANIZATION_ID = "owner.organizationId";
     private static final String FIELD_REQUESTER_ACCOUNT_ID = "requester.accountId";
@@ -130,6 +132,7 @@ public class TicketRepositoryOperationsImpl extends TenantAwareRepositorySupport
             addCriteriaIfNotEmpty(query, FIELD_CREATION_SOURCE, filter.getCreationSources());
             applyFlag(query, FIELD_ESCALATED_BY_USER, filter.getEscalatedByUser());
             applyFlag(query, FIELD_HAS_PENDING_APPROVAL, filter.getHasPendingApproval());
+            applyExternalRef(query, filter);
         }
 
         applyIdRestriction(query, restrictToTicketIds);
@@ -211,6 +214,13 @@ public class TicketRepositoryOperationsImpl extends TenantAwareRepositorySupport
 
     // Inactivity auto-escalations and older tickets carry no value, and the field means false then.
     // A false filter also keeps tickets that never carried the flag.
+    private void applyExternalRef(Query query, TicketQueryFilter filter) {
+        if (filter.getExternalSystem() != null && filter.getExternalId() != null) {
+            query.addCriteria(Criteria.where(FIELD_EXTERNAL_SYSTEM).is(filter.getExternalSystem())
+                    .and(FIELD_EXTERNAL_ID).is(filter.getExternalId()));
+        }
+    }
+
     private void applyFlag(Query query, String field, Boolean wanted) {
         if (wanted == null) {
             return;
