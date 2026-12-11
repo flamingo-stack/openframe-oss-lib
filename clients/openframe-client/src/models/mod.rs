@@ -39,7 +39,7 @@ pub use execution::{
     ExecutionMessage, ExecutionRequest, FailureReason, PrivilegeLevel, PrivilegePolicy, RmmResult,
     RoutedScriptMessage, ScriptEnvVar, ScriptMessage, ScriptRoute, ScriptScheduleExecutionItem,
     ScriptScheduleExecutionMessage, ScriptShell, ScriptSpec, SoftwareRoute, SoftwareScriptMessage,
-    EXECUTION_ACK_KIND,
+    EXECUTION_ACK_KIND, INSTALLED_AGENT_KIND,
 };
 
 pub use agent_configuration::AgentConfiguration;
@@ -56,7 +56,7 @@ pub use download_configuration::{DownloadConfiguration, InstallationType};
 pub use feature_flags::{
     Feature, FeatureFlag, FeatureFlags, FeatureFlagsMessage, FeatureFlagsState,
 };
-pub use hostname_report_message::HostnameReportMessage;
+pub use hostname_report_message::{HostnameReportMessage, HOSTNAME_KIND};
 pub use initial_configuration::InitialConfiguration;
 pub use installed_tool::{
     Installation, InstalledAsset, InstalledTool, ToolRecordState, CHAT_TOOL_AGENT_ID,
@@ -65,7 +65,7 @@ pub use machine_heartbeat_message::MachineHeartbeatMessage;
 pub use machine_timezone_message::MachineTimezoneMessage;
 pub use openframe_client_info::OpenFrameClientInfo;
 pub use openframe_client_update_message::OpenFrameClientUpdateMessage;
-pub use os_info_report_message::OsInfoReportMessage;
+pub use os_info_report_message::{OsInfoReportMessage, OS_INFO_KIND};
 pub use os_update_install::{
     os_update_install_result_subject, OsUpdateInstallMessage, OsUpdateInstallOutcome,
     OsUpdateInstallResultMessage, OS_UPDATE_INSTALL_KIND, OS_UPDATE_INSTALL_RESULT_KIND,

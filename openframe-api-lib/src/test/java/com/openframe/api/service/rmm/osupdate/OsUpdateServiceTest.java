@@ -37,6 +37,7 @@ import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -58,6 +59,8 @@ class OsUpdateServiceTest {
     private static final String WINDOWS_IDENTIFIER = "a1b2c3d4-0000-4444-8888-99aabbccddee:201";
     private static final String OTHER_WINDOWS_IDENTIFIER = "0d1e2f3a-5555-4666-8777-112233445566:1";
     private static final String MAC_IDENTIFIER = "Safari-18.2";
+    private static final String USER_ID = "user-1";
+    private static final Instant SKIPPED_EARLIER = Instant.parse("2026-11-22T10:30:00Z");
     private static final List<String> ORGANIZATIONS = List.of("org-1");
     private static final OsUpdateDeviceScope ORGANIZATION_DEVICES = new OsUpdateDeviceScope(ORGANIZATIONS);
     private static final OsUpdateFilter FILTER = OsUpdateFilter.builder().platform(OsPlatform.WINDOWS).build();
@@ -274,6 +277,53 @@ class OsUpdateServiceTest {
 
         // verifications
         assertThat(ex.getMessage()).isEqualTo("OS update not found: " + WINDOWS_ID);
+    }
+
+    @Test
+    void skipOsUpdate_updateOfTheTenant_savedAsSkippedByTheUserAndItsResponseReturned() {
+        // setup
+        stubSavedOsUpdateResponse();
+
+        // execution
+        OsUpdateResponse skipped = osUpdateService.skipOsUpdate(WINDOWS_ID, USER_ID);
+
+        // verifications
+        verify(osUpdateRepository).save(windowsUpdate);
+        assertThat(windowsUpdate.getSkippedAt()).isAfter(SKIPPED_EARLIER);
+        assertThat(windowsUpdate.getSkippedBy()).isEqualTo(USER_ID);
+        assertThat(skipped).isSameAs(windowsResponse);
+    }
+
+    @Test
+    void skipOsUpdate_noSuchUpdateInTheTenant_throwsOsUpdateNotFoundAndNothingSaved() {
+        // setup
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        when(osUpdateRepository.findByTenantIdAndId(TENANT_ID, WINDOWS_ID)).thenReturn(Optional.empty());
+
+        // execution
+        OsUpdateNotFoundException ex =
+                assertThrows(OsUpdateNotFoundException.class, () -> osUpdateService.skipOsUpdate(WINDOWS_ID, USER_ID));
+
+        // verifications
+        assertThat(ex.getMessage()).isEqualTo("OS update not found: " + WINDOWS_ID);
+        verify(osUpdateRepository, never()).save(windowsUpdate);
+    }
+
+    @Test
+    void unskipOsUpdate_skippedUpdate_savedWithoutTheSkipAndItsResponseReturned() {
+        // setup
+        windowsUpdate.setSkippedAt(SKIPPED_EARLIER);
+        windowsUpdate.setSkippedBy(USER_ID);
+        stubSavedOsUpdateResponse();
+
+        // execution
+        OsUpdateResponse unskipped = osUpdateService.unskipOsUpdate(WINDOWS_ID);
+
+        // verifications
+        verify(osUpdateRepository).save(windowsUpdate);
+        assertThat(windowsUpdate.getSkippedAt()).isNull();
+        assertThat(windowsUpdate.getSkippedBy()).isNull();
+        assertThat(unskipped).isSameAs(windowsResponse);
     }
 
     @Test
@@ -539,6 +589,15 @@ class OsUpdateServiceTest {
         when(osUpdateResponseMapper.toResponse(windowsUpdate, CursorCodec.encode("raw-1"))).thenReturn(windowsResponse);
         when(osUpdateResponseMapper.toResponse(otherWindowsUpdate, CursorCodec.encode("raw-2")))
                 .thenReturn(otherWindowsResponse);
+    }
+
+    private void stubSavedOsUpdateResponse() {
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        when(osUpdateRepository.findByTenantIdAndId(TENANT_ID, WINDOWS_ID)).thenReturn(Optional.of(windowsUpdate));
+        when(osUpdateRepository.save(windowsUpdate)).thenReturn(windowsUpdate);
+        when(osUpdateRepository.getDefaultSort()).thenReturn(NEWEST_SEEN_FIRST);
+        when(osUpdateRepository.encodeCursor(windowsUpdate, NEWEST_SEEN_FIRST)).thenReturn("raw-1");
+        when(osUpdateResponseMapper.toResponse(windowsUpdate, CursorCodec.encode("raw-1"))).thenReturn(windowsResponse);
     }
 
     private static OsUpdate osUpdate(String id, OsPlatform platform, String identifier) {

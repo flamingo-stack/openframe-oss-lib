@@ -16,8 +16,8 @@ use crate::services::nats_message_publisher::NatsMessagePublisher;
 use crate::services::os_updates::update::{
     InstallReport, OsUpdater, RestartAnswer, RestartError, UpdateError,
 };
-use crate::services::package_manager::status_outbox::StatusOutbox;
 use crate::services::result_store::ResultStore;
+use crate::services::status_outbox::StatusOutbox;
 use crate::utils::server_clock::{ClockReading, ServerClock};
 use results::{
     clock_wrong, conclude, every_update, parsed, settled, start_bound, start_refused, Answer, Next,

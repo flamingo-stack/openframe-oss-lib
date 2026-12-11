@@ -54,7 +54,7 @@
       "stream.kafka.consumer.type": "lowlevel",
       "stream.kafka.decoder.class.name": "org.apache.pinot.plugin.stream.kafka.KafkaJSONMessageDecoder",
       "stream.kafka.consumer.prop.auto.offset.reset": "smallest",
-      "realtime.segment.flush.threshold.time": "6h",
+      "realtime.segment.flush.threshold.time": "${pinot.tables.devices.flush-threshold-time:6h}",
       "realtime.segment.flush.threshold.rows": "100000"
     }
   },
@@ -93,6 +93,14 @@
         "bufferTimePeriod": "4h",
         "invalidRecordsThresholdCount": "1",
         "invalidRecordsThresholdPercent": "${pinot.tables.devices.compaction.invalid-records-threshold-percent:30}",
+        "validDocIdsConsensusMode": "EQUAL",
+        "validDocIdsValidationMode": "STRICT"
+      },
+      "UpsertCompactMergeTask": {
+        "schedule": "0 30 * * * ?",
+        "bufferTimePeriod": "1d",
+        "maxNumSegmentsPerTask": "50",
+        "outputSegmentMaxSize": "100M",
         "validDocIdsConsensusMode": "EQUAL",
         "validDocIdsValidationMode": "STRICT"
       }

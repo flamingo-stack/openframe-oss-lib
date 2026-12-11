@@ -11,7 +11,8 @@ extend type Query {
         after: String
     ): AuditEventConnection!
 
-    """One audit event with everything that was stored. Null when there is no such event in the last 92 days."""
+    """One audit event with everything that was stored. An id older than 92 days answers the error AUDIT_EVENT_ARCHIVED:
+    the event is in the archive; any other missing event answers NOT_FOUND."""
     auditEvent(id: ID!): AuditEventDetails
 
     """How many events each filter value would show: every list counts the events left by the other filters and the
@@ -116,9 +117,13 @@ type AuditEvent implements Node {
     an event that another one started."""
     hasFailures: Boolean!
     organizationId: String
+    """The customer's name at the time of the event, also after the customer is deleted."""
+    organizationName: String
     """The customer as it is now; null when it no longer exists."""
     organization: Organization
     deviceId: String
+    """The device's name at the time of the event, also after the device is deleted."""
+    deviceName: String
     """The device as it is now; null when it no longer exists."""
     device: Machine
     targetType: String
@@ -172,9 +177,13 @@ type AuditEventDetails implements Node {
     hasFailures: Boolean!
     tenantId: String!
     organizationId: String
+    """The customer's name at the time of the event, also after the customer is deleted."""
+    organizationName: String
     """The customer as it is now; null when it no longer exists."""
     organization: Organization
     deviceId: String
+    """The device's name at the time of the event, also after the device is deleted."""
+    deviceName: String
     """The device as it is now; null when it no longer exists."""
     device: Machine
     targetType: String

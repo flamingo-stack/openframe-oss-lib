@@ -32,7 +32,7 @@ fn agent(machine: FakeMachine) -> Agent {
     let windows_restart = WindowsRestart::default();
     let uninstall = Latch::default();
     let tool_ops = ToolOps::default();
-    let scripts = ExecutionService::new();
+    let scripts = ExecutionService::new(&crate::models::FeatureFlags::default());
     let package_upgrades = InProgress::default();
     let updater = OsUpdater::new(
         machine.clone(),

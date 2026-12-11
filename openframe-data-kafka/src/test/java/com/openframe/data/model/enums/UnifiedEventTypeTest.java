@@ -77,4 +77,22 @@ class UnifiedEventTypeTest {
         assertThat(severity).isEqualTo(expectedSeverity);
         assertThat(summary).isEqualTo(expectedSummary);
     }
+
+    @ParameterizedTest
+    @CsvSource({
+            "HOST_LOCK_REQUESTED, WARNING, Host lock requested",
+            "HOST_LOCKED, WARNING, Host locked",
+            "HOST_LOCK_FAILED, ERROR, Host lock failed",
+            "HOST_UNLOCKED, INFO, Host unlocked",
+            "HOST_UNLOCK_FAILED, ERROR, Host unlock failed"
+    })
+    void hostLockTypes_severityAndSummary(UnifiedEventType type, Severity expectedSeverity, String expectedSummary) {
+        // execution
+        Severity severity = type.getSeverity();
+        String summary = type.getSummary();
+
+        // verifications
+        assertThat(severity).isEqualTo(expectedSeverity);
+        assertThat(summary).isEqualTo(expectedSummary);
+    }
 }

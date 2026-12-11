@@ -6,6 +6,7 @@ import com.openframe.data.retry.RetryOnOptimisticLockingFailure;
 import com.openframe.data.document.auth.AuthUser;
 import com.openframe.data.document.user.UserStatus;
 import com.openframe.data.document.user.UserRole;
+import com.openframe.data.repository.apikey.ApiKeyRepository;
 import com.openframe.data.repository.auth.AuthUserRepository;
 import com.openframe.authz.service.processor.UserEmailVerifiedProcessor;
 import lombok.RequiredArgsConstructor;
@@ -38,6 +39,7 @@ import static java.util.UUID.randomUUID;
 public class UserService {
 
     private final AuthUserRepository userRepository;
+    private final ApiKeyRepository apiKeyRepository;
     private final PasswordEncoder passwordEncoder;
     private final UserEmailVerifiedProcessor userEmailVerifiedProcessor;
     private final AuthAudit authAudit;
@@ -152,9 +154,17 @@ public class UserService {
         return registerVerifiedUser(tenantId, email, firstName, lastName, password, roles, AuthAudit.INVITATION);
     }
 
+    /**
+     * Marks the user deleted and disables the API keys they created, which would otherwise keep
+     * working for the departed account (and again if it is ever reactivated).
+     */
     public void deactivateUser(AuthUser user) {
         user.setStatus(DELETED);
         userRepository.save(user);
+        long disabledKeys = apiKeyRepository.disableAllByTenantIdAndUserId(user.getTenantId(), user.getId(), Instant.now());
+        if (disabledKeys > 0) {
+            log.info("Disabled {} API key(s) of deactivated user {}", disabledKeys, user.getId());
+        }
     }
 
     public AuthUser reactivateUser(AuthUser user,

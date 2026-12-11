@@ -3,7 +3,11 @@ package com.openframe.notification.mail.service;
 import java.util.Map;
 
 public interface EmailService {
-    void sendInvitationEmail(String toEmail, String invitationId);
+    /**
+     * @param acceptToken the secret the invitation is accepted with; it fills the link template's {@code {id}}
+     *                    and must reach nobody but the invitee, so it is never logged
+     */
+    void sendInvitationEmail(String toEmail, String acceptToken);
 
     void sendPasswordResetEmail(String toEmail, String resetToken);
 

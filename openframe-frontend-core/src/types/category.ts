@@ -1,5 +1,12 @@
+import type { VendorWithMedia } from '../utils/vendor-media-stub';
 import type { RealCategory } from './categories';
 import type { Vendor } from './vendor';
+
+/**
+ * What a category card reads of each vendor: its key, its name and its logo (`VendorIcon`). A host hands over only
+ * these: a whole vendor row is serialized into the page's data (the OpenMSP home page sent 56 full rows, 1.3 MB).
+ */
+export type CategoryCartVendor = Pick<Vendor, 'id' | 'title'> & VendorWithMedia;
 
 export interface CategoryCardProps {
   category: {
@@ -29,7 +36,7 @@ export interface RealCategoryCardProps {
   };
   vendorCount?: number;
   subcategoryCount?: number;
-  vendors?: Vendor[];
+  vendors?: CategoryCartVendor[];
   isLoading?: boolean;
   /**
    * The vendors the host reads for the card's strip (its fetch limit): the vendor icons the loading card draws.

@@ -1,7 +1,17 @@
 'use client';
 
 import { useState, type ReactNode, type RefObject } from 'react';
-import { Button, Input, Label, Textarea } from './ui';
+import { cn } from '../utils/cn';
+import { COMMENT_BODY_MAX_CHARS, COMMENT_COUNTER_FROM, COMMENT_TITLE_MAX_CHARS } from '../utils/comment-limits';
+import { CommentMarkdown } from './comment-markdown';
+import { Button, Input, Label } from './ui';
+import { MarkdownEditor } from './ui/markdown-editor';
+
+/** The comment box's height: a few lines, growing by the editor's drag handle. */
+const COMMENT_EDITOR_HEIGHT = 160;
+const COMMENT_EDITOR_MIN_HEIGHT = 120;
+
+const renderCommentPreview = (source: string) => <CommentMarkdown content={source} />;
 
 export interface CommentComposerDraft {
   title: string;
@@ -28,6 +38,10 @@ export interface CommentComposerProps {
   pending?: boolean;
   /** Accessible name for the body control when there is no visible label. */
   ariaLabel?: string;
+  /** The longest body the host stores. Default `COMMENT_BODY_MAX_CHARS`, the servers' own limit. */
+  maxLength?: number;
+  /** The longest title the host stores. Default `COMMENT_TITLE_MAX_CHARS`. */
+  titleMaxLength?: number;
   /**
    * Return `false` to KEEP the draft — a failed post must never lose what the
    * person typed. Anything else clears it.
@@ -36,8 +50,8 @@ export interface CommentComposerProps {
 }
 
 /**
- * THE comment composer: one bordered box with the field(s) inside and Send
- * beside it (stacked on mobile).
+ * THE comment composer: the optional title field above a markdown editor, and
+ * Send beside it (under it on mobile, after the `extras`). A comment body is markdown everywhere.
  *
  * One component for every comment surface — the vendor page and the design-doc
  * threads — so the two cannot drift in shape, spacing or submit behaviour. It
@@ -57,13 +71,19 @@ export function CommentComposer({
   onCancel,
   pending = false,
   ariaLabel,
+  maxLength = COMMENT_BODY_MAX_CHARS,
+  titleMaxLength = COMMENT_TITLE_MAX_CHARS,
   onSubmit,
 }: CommentComposerProps) {
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   // A titled composer needs both halves — the host's API rejects a title-only
   // or body-only comment, and disabling Send says so before the round trip.
-  const canSubmit = body.trim().length > 0 && (!withTitle || title.trim().length > 0) && !pending;
+  // A body past the limit is kept (never cut: the person decides what goes) and cannot be sent; the counter says why.
+  const used = body.trim().length;
+  const tooLong = used > maxLength;
+  const showCounter = used >= maxLength * COMMENT_COUNTER_FROM;
+  const canSubmit = used > 0 && !tooLong && (!withTitle || title.trim().length > 0) && !pending;
 
   const submit = async () => {
     if (!canSubmit) return;
@@ -74,51 +94,63 @@ export function CommentComposer({
   };
 
   return (
-    <div className="flex flex-col gap-[var(--spacing-system-xsf)]">
-      <div className="flex flex-col gap-[var(--spacing-system-sf)] md:flex-row">
-        <div className="flex-1 overflow-hidden rounded-lg border border-ods-border bg-ods-bg">
-          {withTitle ? (
-            <div className="border-b border-ods-border">
-              <Label className="px-3 pb-1 pt-2 text-ods-text-secondary text-badge">{titleLabel}</Label>
-              <Input
-                ref={titleRef}
-                value={title}
-                onChange={e => setTitle(e.target.value)}
-                placeholder={titlePlaceholder}
-                disabled={pending}
-                className="rounded-none border-0 bg-transparent focus-visible:ring-0"
-              />
-            </div>
-          ) : null}
-          {withTitle ? <Label className="px-3 pb-1 pt-2 text-ods-text-secondary text-badge">{bodyLabel}</Label> : null}
-          <Textarea
+    <div className="flex flex-col gap-[var(--spacing-system-sf)] md:flex-row">
+      <div className="flex min-w-0 flex-1 flex-col gap-[var(--spacing-system-xsf)]">
+        {withTitle ? (
+          <div className="flex flex-col gap-[var(--spacing-system-xxs)]">
+            <Label className="text-ods-text-secondary text-badge">{titleLabel}</Label>
+            <Input
+              ref={titleRef}
+              value={title}
+              onChange={e => setTitle(e.target.value)}
+              placeholder={titlePlaceholder}
+              disabled={pending}
+              maxLength={titleMaxLength}
+            />
+          </div>
+        ) : null}
+        <div className="flex flex-col gap-[var(--spacing-system-xxs)]">
+          {withTitle ? <Label className="text-ods-text-secondary text-badge">{bodyLabel}</Label> : null}
+          {/* Comments are markdown: the box is the lib's markdown editor, and its preview is the comment body itself. */}
+          <MarkdownEditor
             value={body}
-            onChange={e => setBody(e.target.value)}
+            onChange={setBody}
             placeholder={placeholder}
             disabled={pending}
-            aria-label={ariaLabel ?? (withTitle ? bodyLabel : submitLabel)}
-            className="min-h-[64px] rounded-none border-0 bg-transparent focus-visible:ring-0"
+            ariaLabel={ariaLabel ?? (withTitle ? bodyLabel : submitLabel)}
+            preview="edit"
+            height={COMMENT_EDITOR_HEIGHT}
+            minHeight={COMMENT_EDITOR_MIN_HEIGHT}
+            renderPreview={renderCommentPreview}
           />
-        </div>
-        <div className="flex items-start gap-[var(--spacing-system-xsf)]">
-          {onCancel ? (
-            <Button type="button" variant="outline" size="small-legacy" onClick={onCancel} disabled={pending}>
-              {cancelLabel}
-            </Button>
+          {showCounter ? (
+            <p aria-live="polite" className={cn('text-badge', tooLong ? 'text-ods-error' : 'text-ods-text-secondary')}>
+              {tooLong
+                ? `${(used - maxLength).toLocaleString()} characters over the ${maxLength.toLocaleString()} limit`
+                : `${used.toLocaleString()} / ${maxLength.toLocaleString()} characters`}
+            </p>
           ) : null}
-          <Button
-            type="button"
-            variant="accent"
-            size="small-legacy"
-            onClick={submit}
-            disabled={!canSubmit}
-            loading={pending}
-          >
-            {submitLabel}
-          </Button>
         </div>
+        {/* Under the box, before Send: on a phone the column stacks, and the type is picked before sending. */}
+        {extras ? <div className="flex flex-wrap items-center gap-[var(--spacing-system-xsf)]">{extras}</div> : null}
       </div>
-      {extras ? <div className="flex flex-wrap items-center gap-[var(--spacing-system-xsf)]">{extras}</div> : null}
+      <div className="flex items-start gap-[var(--spacing-system-xsf)]">
+        {onCancel ? (
+          <Button type="button" variant="outline" size="small-legacy" onClick={onCancel} disabled={pending}>
+            {cancelLabel}
+          </Button>
+        ) : null}
+        <Button
+          type="button"
+          variant="accent"
+          size="small-legacy"
+          onClick={submit}
+          disabled={!canSubmit}
+          loading={pending}
+        >
+          {submitLabel}
+        </Button>
+      </div>
     </div>
   );
 }

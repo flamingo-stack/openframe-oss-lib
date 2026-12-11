@@ -41,9 +41,18 @@ export interface BoardColumnProps {
   touchMode?: boolean;
   /** A CSS length the list keeps clear at its end (`BoardProps.laneEndInset`). */
   endInset?: string;
-  /** Merged last, so the touch pager can override the fixed lane width. */
+  /**
+   * Merged last, so a board can override the fixed lane width: the touch pager's peek width, and the sole lane's
+   * {@link SOLE_LANE_CLASS}.
+   */
   className?: string;
 }
+
+/**
+ * The width of a board's only open lane: the board's. A lane's 400px is room for its neighbours, so with none it would
+ * leave blank space beside a lane narrowed to it. Each board passes it as the lane's `className`.
+ */
+export const SOLE_LANE_CLASS = 'w-full';
 
 /** Memoized: `Board` rebuilds only the two columns a drag touches, so the
  *  untouched ones keep their object identity and can skip the render entirely.

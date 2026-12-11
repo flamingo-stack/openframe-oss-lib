@@ -89,8 +89,9 @@ export interface DataTableProps<T> {
   scrollEndInset?: string;
   /**
    * Grid layout only. Puts the settings gear in the header of the last column: a menu where the viewer hides, shows
-   * and reorders the data columns (and switches auto-refresh, when the page offers it). With `storageKey` the layout,
-   * resized widths included, is kept in the browser. `{}` is settings with nothing kept.
+   * and reorders the data columns (and switches auto-refresh, or resets the layout to the design, when the page offers
+   * it). With `storageKey` the layout, resized widths included, is kept in the browser. `{}` is settings with nothing
+   * kept.
    */
   settings?: DataTableSettings;
 }

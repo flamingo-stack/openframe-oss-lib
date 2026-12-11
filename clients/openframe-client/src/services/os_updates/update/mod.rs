@@ -423,7 +423,8 @@ pub(crate) fn updater_over(machine: Arc<dyn Machine>, upgrades: InProgressView) 
         },
         AgentWork {
             busy_tools: ToolOps::default().busy_tools(),
-            running_scripts: ExecutionService::new().running_scripts(),
+            running_scripts: ExecutionService::new(&crate::models::FeatureFlags::default())
+                .running_scripts(),
             client_update: client_update.view(),
             package_upgrades: upgrades,
         },

@@ -239,6 +239,7 @@ class OsUpdateSchemaContractTest {
         expected.put("exploited", "Boolean");
         expected.put("enrichedAt", "Instant");
         expected.put("firstSeenAt", "Instant!");
+        expected.put("skippedAt", "Instant");
         expected.put("pendingDeviceCount", "Int!");
         expected.put("installedDeviceCount", "Int!");
         expected.put("failedDeviceCount", "Int!");
@@ -248,6 +249,72 @@ class OsUpdateSchemaContractTest {
 
         // verifications
         assertThat(osUpdate).containsExactlyInAnyOrderEntriesOf(expected);
+    }
+
+    @Test
+    void installAndRetryMutations_takeTheInstallInputAndReturnTheInstallRequest() {
+        // setup
+        Map<String, String> expectedArguments = Map.of("input", "OsUpdateInstallInput!");
+        Map<String, String> expectedInputFields =
+                Map.of("machineId", "String", "osUpdateId", "ID", "organizationIds", "[String!]");
+        Map<String, String> expectedRequestFields =
+                Map.of("id", "ID!", "deviceCount", "Int!", "createdAt", "Instant!");
+
+        // execution
+        FieldDefinition installOsUpdates = mutationField("installOsUpdates").orElseThrow();
+        FieldDefinition retryFailedOsUpdates = mutationField("retryFailedOsUpdates").orElseThrow();
+
+        // verifications
+        assertThat(arguments(installOsUpdates)).containsExactlyInAnyOrderEntriesOf(expectedArguments);
+        assertThat(print(installOsUpdates.getType())).isEqualTo("OsUpdateInstallRequest!");
+        assertThat(arguments(retryFailedOsUpdates)).containsExactlyInAnyOrderEntriesOf(expectedArguments);
+        assertThat(print(retryFailedOsUpdates.getType())).isEqualTo("OsUpdateInstallRequest!");
+        assertThat(inputFields("OsUpdateInstallInput")).containsExactlyInAnyOrderEntriesOf(expectedInputFields);
+        assertThat(fields("OsUpdateInstallRequest")).containsExactlyInAnyOrderEntriesOf(expectedRequestFields);
+    }
+
+    @Test
+    void skipAndUnskipMutations_takeTheIdOfTheUpdateAndReturnTheUpdate() {
+        // setup
+        Map<String, String> expectedArguments = Map.of("id", "ID!");
+
+        // execution
+        FieldDefinition skipOsUpdate = mutationField("skipOsUpdate").orElseThrow();
+        FieldDefinition unskipOsUpdate = mutationField("unskipOsUpdate").orElseThrow();
+
+        // verifications
+        assertThat(arguments(skipOsUpdate)).containsExactlyInAnyOrderEntriesOf(expectedArguments);
+        assertThat(print(skipOsUpdate.getType())).isEqualTo("OsUpdate!");
+        assertThat(arguments(unskipOsUpdate)).containsExactlyInAnyOrderEntriesOf(expectedArguments);
+        assertThat(print(unskipOsUpdate.getType())).isEqualTo("OsUpdate!");
+    }
+
+    @Test
+    void osUpdateInstallPreview_updatesTheInstallInputWouldSendWithTheOnlineAndOfflineDeviceCounts() {
+        // setup
+        Map<String, String> expectedArguments = Map.of("input", "OsUpdateInstallInput!");
+        Map<String, String> expectedPreviewFields = Map.of(
+                "updates", "[OsUpdateInstallPreviewUpdate!]!",
+                "deviceCount", "Int!",
+                "onlineDeviceCount", "Int!",
+                "offlineDeviceCount", "Int!");
+        Map<String, String> expectedPreviewUpdateFields =
+                Map.of("identifier", "String!", "osUpdate", "OsUpdate", "deviceCount", "Int!");
+
+        // execution
+        Optional<FieldDefinition> query = queryField("osUpdateInstallPreview");
+        Optional<FieldDefinition> retryQuery = queryField("osUpdateRetryFailedPreview");
+
+        // verifications
+        assertThat(query).as("Query.osUpdateInstallPreview").isPresent();
+        assertThat(arguments(query.get())).containsExactlyInAnyOrderEntriesOf(expectedArguments);
+        assertThat(print(query.get().getType())).isEqualTo("OsUpdateInstallPreview!");
+        assertThat(retryQuery).as("Query.osUpdateRetryFailedPreview").isPresent();
+        assertThat(arguments(retryQuery.get())).containsExactlyInAnyOrderEntriesOf(expectedArguments);
+        assertThat(print(retryQuery.get().getType())).isEqualTo("OsUpdateInstallPreview!");
+        assertThat(fields("OsUpdateInstallPreview")).containsExactlyInAnyOrderEntriesOf(expectedPreviewFields);
+        assertThat(fields("OsUpdateInstallPreviewUpdate"))
+                .containsExactlyInAnyOrderEntriesOf(expectedPreviewUpdateFields);
     }
 
     @Test
@@ -329,6 +396,7 @@ class OsUpdateSchemaContractTest {
         expected.put("patchState", "OsPatchState");
         expected.put("rebootPending", "OsRebootPending");
         expected.put("rebootPendingSince", "Instant");
+        expected.put("restartPrompt", "OsUpdateRestartPrompt");
         expected.put("manageability", "OsUpdateManageability");
         expected.put("osUpdateAuthorization", "OsUpdateAuthorization");
         expected.put("lastOsInstall", "LastOsInstall");
@@ -342,6 +410,23 @@ class OsUpdateSchemaContractTest {
 
         // verifications
         assertThat(osState).containsExactlyInAnyOrderEntriesOf(expected);
+    }
+
+    @Test
+    void restartPrompt_exactlyItsFields() {
+        // setup
+        Map<String, String> expected = new LinkedHashMap<>();
+        expected.put("firstAskedAt", "Instant!");
+        expected.put("deadlineAt", "Instant");
+        expected.put("postponeCount", "Int!");
+        expected.put("lastPostponedAt", "Instant");
+        expected.put("askAgainAt", "Instant");
+
+        // execution
+        Map<String, String> restartPrompt = fields("OsUpdateRestartPrompt");
+
+        // verifications
+        assertThat(restartPrompt).containsExactlyInAnyOrderEntriesOf(expected);
     }
 
     @Test

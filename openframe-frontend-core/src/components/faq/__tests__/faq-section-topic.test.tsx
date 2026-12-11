@@ -119,7 +119,7 @@ describe("a page's own FAQ block", () => {
   it('renders nothing for a topic with no FAQ: no heading, no section, no schema', async () => {
     render(onPage('/careers', <FaqSection id={PAGE_FAQ_SECTION_ID} />));
     await waitFor(() => expect(requestedFaqs()).toHaveLength(1));
-    await waitFor(() => expect(markup()).not.toContain('animate-pulse'));
+    await waitFor(() => expect(markup()).not.toMatch(/(?<![\w-])ods-skeleton(?![\w-])/));
     expect(markup()).not.toContain(FAQ_SECTION);
     expect(screen.queryByRole('heading', { name: 'Frequently Asked Questions' })).not.toBeInTheDocument();
     expect(markup()).not.toContain('application/ld+json');

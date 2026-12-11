@@ -18,8 +18,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.lenient;
@@ -27,6 +30,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -37,6 +41,8 @@ class LocalDeliverySinkTest {
     private static final String MACHINE_ID = "mach-42";
     private static final String TARGET_ID = "fleetmdm-agent";
     private static final String SUBJECT = "machine.mach-42.tool-installation";
+    private static final String OTHER_MACHINE_ID = "mach-43";
+    private static final String OTHER_SUBJECT = "machine.mach-43.tool-installation";
 
     @Mock private DeliverySpecRegistry registry;
     @Mock private DeliveryRecorder recorder;
@@ -171,5 +177,35 @@ class LocalDeliverySinkTest {
         // verifications
         verifyNoInteractions(publisher, registry);
         verify(metrics).recordDispatchRejected(LocalDeliverySink.REJECTED_OUTRANKED);
+    }
+
+    @Test
+    void acceptAll_requests_eachRecordedAndPublishedInOrder() {
+        // setup
+        DeliveryRequest<ToolInstallationMessage> otherRequest = request.toBuilder().machineId(OTHER_MACHINE_ID).build();
+        when(recorder.record(any())).thenReturn(DeliveryRecordOutcome.RECORDED);
+        doReturn(spec).when(registry).require(DeliveryType.TOOL_INSTALLATION);
+        when(spec.subject(MACHINE_ID)).thenReturn(SUBJECT);
+        when(spec.subject(OTHER_MACHINE_ID)).thenReturn(OTHER_SUBJECT);
+
+        // execution
+        sink.acceptAll(List.of(request, otherRequest));
+
+        // verifications
+        InOrder publishes = inOrder(publisher);
+        publishes.verify(publisher).publish(SUBJECT, payload);
+        publishes.verify(publisher).publish(OTHER_SUBJECT, payload);
+    }
+
+    @Test
+    void acceptAll_firstRequestFails_theOnesAfterItNotRecordedAndTheFailurePassedOn() {
+        // setup
+        DeliveryRequest<ToolInstallationMessage> otherRequest = request.toBuilder().machineId(OTHER_MACHINE_ID).build();
+        when(recorder.record(request)).thenThrow(new IllegalStateException("mongo away"));
+
+        // execution + verifications
+        assertThatThrownBy(() -> sink.acceptAll(List.of(request, otherRequest))).hasMessage("mongo away");
+        verify(recorder, never()).record(otherRequest);
+        verifyNoInteractions(publisher);
     }
 }

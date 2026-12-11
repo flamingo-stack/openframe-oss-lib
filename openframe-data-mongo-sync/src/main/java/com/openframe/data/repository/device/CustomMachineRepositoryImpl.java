@@ -3,8 +3,6 @@ package com.openframe.data.repository.device;
 import com.openframe.core.exception.InvalidCursorException;
 import com.openframe.data.config.ClientVersionThreshold;
 import com.openframe.data.document.device.DeviceStatus;
-import com.openframe.data.document.device.DeviceWipe;
-import com.openframe.data.document.device.DeviceWipeState;
 import com.openframe.data.document.device.DirectorySource;
 import com.openframe.data.document.device.DirectoryUserLink;
 import com.openframe.data.document.device.Machine;
@@ -22,7 +20,6 @@ import com.openframe.data.repository.cursor.KeysetCursor;
 import org.bson.Document;
 import org.bson.types.ObjectId;
 import org.springframework.data.domain.Sort;
-import org.springframework.data.mongodb.core.FindAndModifyOptions;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.aggregation.Aggregation;
 import org.springframework.data.mongodb.core.aggregation.AggregationOperation;
@@ -66,13 +63,6 @@ public class CustomMachineRepositoryImpl implements CustomMachineRepository {
     private static final String MACHINE_ID_FIELD = "machineId";
     private static final String LAST_SEEN_FIELD = "lastSeen";
     private static final String HOST_FACTS_CHECKED_AT_FIELD = "hostFactsCheckedAt";
-    private static final String UPDATED_AT_FIELD = "updatedAt";
-    private static final String WIPE_FIELD = "wipe";
-    private static final String WIPE_REQUEST_ID_FIELD = "wipe.requestId";
-    private static final String WIPE_STATE_FIELD = "wipe.state";
-    private static final String WIPE_REQUESTED_AT_FIELD = "wipe.requestedAt";
-    private static final String WIPE_WIPED_AT_FIELD = "wipe.wipedAt";
-    private static final String WIPE_ERROR_FIELD = "wipe.error";
     private static final String VERSION_FIELD = "version";
     private static final String STATUS_FIELD = "status";
     private static final String TELEMETRY_STATUS_FIELD = "telemetryStatus";
@@ -970,72 +960,6 @@ public class CustomMachineRepositoryImpl implements CustomMachineRepository {
         // $inc by 0 as in updateLastSeen: a background stamp never conflicts with a user edit.
         Update update = new Update().set(HOST_FACTS_CHECKED_AT_FIELD, checkedAt).inc(VERSION_FIELD, 0);
         mongoTemplate.updateFirst(query, update, Machine.class);
-    }
-
-    @Override
-    public Optional<Machine> startWipe(String machineId, DeviceWipe pendingWipe, Instant stillInFlightSince) {
-        Criteria notPending = Criteria.where(WIPE_STATE_FIELD).ne(DeviceWipeState.WIPE_PENDING);
-        Criteria noLongerInFlight = Criteria.where(WIPE_REQUESTED_AT_FIELD).lt(stillInFlightSince);
-        Criteria noRequestInFlight = new Criteria().orOperator(notPending, noLongerInFlight);
-        Criteria connectedMachine = Criteria.where(MACHINE_ID_FIELD).is(machineId)
-                .and(STATUS_FIELD).in(DeviceStatus.CONNECTED);
-        Criteria wipeable = new Criteria().andOperator(connectedMachine, noRequestInFlight);
-        Query query = new Query(wipeable);
-        Instant requestedAt = pendingWipe.getRequestedAt();
-        Update update = new Update().set(WIPE_FIELD, pendingWipe).set(UPDATED_AT_FIELD, requestedAt);
-        FindAndModifyOptions returnOld = FindAndModifyOptions.options().returnNew(false);
-        Machine before = mongoTemplate.findAndModify(query, update, returnOld, Machine.class);
-        return Optional.ofNullable(before);
-    }
-
-    @Override
-    public void takeBackWipe(String machineId, String requestId, DeviceWipe previousWipe) {
-        Criteria stillThisRequest = Criteria.where(MACHINE_ID_FIELD).is(machineId)
-                .and(WIPE_REQUEST_ID_FIELD).is(requestId)
-                .and(WIPE_STATE_FIELD).is(DeviceWipeState.WIPE_PENDING);
-        Query query = new Query(stillThisRequest);
-        Instant now = Instant.now();
-        Update update = new Update().set(WIPE_FIELD, previousWipe).set(UPDATED_AT_FIELD, now);
-        mongoTemplate.updateFirst(query, update, Machine.class);
-    }
-
-    @Override
-    public Optional<Machine> completeWipe(String tenantId, String machineId, Instant wipedAt, Instant requestedUntil) {
-        Criteria unfinished = wipeRequestedUntil(requestedUntil)
-                .and(WIPE_STATE_FIELD).in(DeviceWipeState.WIPE_PENDING, DeviceWipeState.FAILED);
-        Criteria alreadyCompleted = Criteria.where(WIPE_STATE_FIELD).is(DeviceWipeState.WIPED)
-                .and(WIPE_WIPED_AT_FIELD).is(wipedAt);
-        Criteria completable = new Criteria().orOperator(unfinished, alreadyCompleted);
-        Update update = new Update()
-                .set(WIPE_STATE_FIELD, DeviceWipeState.WIPED)
-                .set(WIPE_WIPED_AT_FIELD, wipedAt)
-                .unset(WIPE_ERROR_FIELD);
-        return finishWipe(tenantId, machineId, completable, update);
-    }
-
-    @Override
-    public Optional<Machine> failWipe(String tenantId, String machineId, String error, Instant requestedUntil) {
-        Criteria pending = wipeRequestedUntil(requestedUntil)
-                .and(WIPE_STATE_FIELD).is(DeviceWipeState.WIPE_PENDING);
-        Update update = new Update()
-                .set(WIPE_STATE_FIELD, DeviceWipeState.FAILED)
-                .set(WIPE_ERROR_FIELD, error);
-        return finishWipe(tenantId, machineId, pending, update);
-    }
-
-    private static Criteria wipeRequestedUntil(Instant requestedUntil) {
-        return Criteria.where(WIPE_REQUESTED_AT_FIELD).lte(requestedUntil);
-    }
-
-    private Optional<Machine> finishWipe(String tenantId, String machineId, Criteria wipe, Update update) {
-        Criteria machine = Criteria.where(TENANT_ID_FIELD).is(tenantId).and(MACHINE_ID_FIELD).is(machineId);
-        Criteria machineWithWipe = new Criteria().andOperator(machine, wipe);
-        Query query = new Query(machineWithWipe);
-        Instant now = Instant.now();
-        update.set(UPDATED_AT_FIELD, now);
-        FindAndModifyOptions returnNew = FindAndModifyOptions.options().returnNew(true);
-        Machine finished = mongoTemplate.findAndModify(query, update, returnNew, Machine.class);
-        return Optional.ofNullable(finished);
     }
 
     // No index serves "any fact blank": the filter runs server side over the tenant's machines, once per backfill run

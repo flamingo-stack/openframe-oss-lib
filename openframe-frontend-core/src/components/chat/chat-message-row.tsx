@@ -60,7 +60,9 @@ export interface ChatMessageRowProps {
    *  pre-rendered node (the Slack surfaces pass mrkdwn-formatted nodes).
    *  Empty/absent + no footer renders nothing under the header. */
   body: string | ReactNode;
-  /** Per-surface slot under the body: Slack reply badge / ticket attachments. */
+  /** Per-surface slot under the body: Slack reply badge / ticket attachments. Drawn in the loading form too, so a
+   *  surface that knows a row has a footer (a reply count) passes that part's own loading form and the row keeps its
+   *  height. */
   footer?: ReactNode;
   /**
    * The row while it is read (also inside a loading scope): the same boxes, the avatar a skeleton box, the name and
@@ -74,7 +76,7 @@ export interface ChatMessageRowProps {
 
 export function ChatMessageRow(props: ChatMessageRowProps) {
   const loading = useLoadingScope() || !!props.loading;
-  if (loading) return <ChatMessageRowLoading {...loadingItemProps(props)} />;
+  if (loading) return <ChatMessageRowLoading footer={props.footer} markers={loadingItemProps(props)} />;
   return <ChatMessageRowLoaded {...props} />;
 }
 
@@ -139,9 +141,15 @@ function ChatMessageRowLoaded(props: ChatMessageRowProps) {
 /**
  * The row's loading form, from the loaded row's own class constants: the same wrapper, avatar box and header, the
  * name bar at the name's line height (`inherit` inside the name's type), the time bar at `text-h6`, and the body a
- * typical run of `text-h6` lines.
+ * typical run of `text-h6` lines, then the caller's footer (its own loading form) when it gives one.
  */
-function ChatMessageRowLoading(markers: { [key: `data-${string}`]: unknown }) {
+function ChatMessageRowLoading({
+  footer,
+  markers,
+}: {
+  footer?: ReactNode;
+  markers: { [key: `data-${string}`]: unknown };
+}) {
   return (
     <div className={ROW_CLASS} {...markers}>
       <UnifiedSkeleton className={AVATAR_BOX_CLASS} />
@@ -151,6 +159,7 @@ function ChatMessageRowLoading(markers: { [key: `data-${string}`]: unknown }) {
           <TextLineSkeleton type="h6" as="span" className="w-12 flex-shrink-0 md:w-16" />
         </div>
         <TextLineSkeleton type="h6" lines={CHAT_MESSAGE_ROW_BODY_LINES} />
+        {footer}
       </div>
     </div>
   );

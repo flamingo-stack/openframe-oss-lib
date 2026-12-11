@@ -317,7 +317,8 @@ impl Bench {
         let gate = RestartGate::new(
             AgentWork {
                 busy_tools: ToolOps::default().busy_tools(),
-                running_scripts: ExecutionService::new().running_scripts(),
+                running_scripts: ExecutionService::new(&crate::models::FeatureFlags::default())
+                    .running_scripts(),
                 client_update: ClientUpdatePendingFlag::default().view(),
                 package_upgrades: package_upgrades.view(),
             },

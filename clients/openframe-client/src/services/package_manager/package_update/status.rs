@@ -10,8 +10,8 @@ use crate::models::{
     PackageUpdateStatusMessage, UpdateSource, UpdateStatus, Waiting,
 };
 use crate::services::nats_message_publisher::NatsMessagePublisher;
-use crate::services::package_manager::status_outbox::StatusOutbox;
 use crate::services::result_store::ResultStore;
+use crate::services::status_outbox::StatusOutbox;
 
 const OUTBOX_KIND: &str = "package-update-status";
 
