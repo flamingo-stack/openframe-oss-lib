@@ -20,25 +20,9 @@
  */
 
 import { QueryErrorResetBoundary } from '@tanstack/react-query';
-import {
-  createContext,
-  Fragment,
-  useCallback,
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
-import type {
-  KeyboardEvent as ReactKeyboardEvent,
-  MouseEvent as ReactMouseEvent,
-  PointerEvent as ReactPointerEvent,
-  ReactNode,
-} from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { cn } from '../../utils/cn';
-import { MENU_ROW_KEYS, menuRows } from '../../utils/menu-row-keys';
 import { Chevron02LeftIcon } from '../icons-v2-generated/arrows/chevron-02-left-icon';
 import { PackagePlusIcon } from '../icons-v2-generated/coding/package-plus-icon';
 import { SearchIcon } from '../icons-v2-generated/interface/search-icon';
@@ -48,6 +32,7 @@ import { XmarkCircleIcon } from '../icons-v2-generated/signs-and-symbols/xmark-c
 import { LoadingSuspense } from '../loading/loading-fallback';
 import { Button } from '../ui/button';
 import { LOADING_NOOP, useLoadingScope } from '../ui/loading-scope';
+import { PlusMenuFocusContext, usePickerKeyboard, usePlusMenuTrigger } from './chat-context-picker-keyboard';
 import {
   CONTEXT_BACK_BAR_CLASS,
   CONTEXT_STATE_CLASS,
@@ -67,33 +52,6 @@ const NO_SELECTED_KEYS: Set<string> = new Set();
 const SEARCH_DEBOUNCE_MS = 300;
 
 const itemKey = (item: { type: string; id: string }) => `${item.type}:${item.id}`;
-
-// ===========================================================================
-// KEYBOARD — what the `+` and its dropdown share
-// ===========================================================================
-
-/** The rows the arrow keys move between, at every level: the menu rows, the items, Back and the search. Disabled
- *  rows (the items at the selection limit) are skipped: focus cannot land on them. */
-const PICKER_ROWS = ['[role="menuitem"]', '[role="option"]', '[data-context-row]']
-  .map(kind => `${kind}:not(:disabled):not([aria-disabled="true"]):not([aria-hidden="true"])`)
-  .join(', ');
-
-/** Which row the menu focuses as it opens from the `+`; none after a tap, so the on-screen keyboard stays up. */
-type OpenFocus = 'first' | 'last' | null;
-
-type FocusRow = (which: 'first' | 'last') => void;
-
-/** How the `+` and the picker anchored to it hand focus to each other. */
-interface PlusMenuFocus {
-  /** The row the `+` asked for as it opened the menu, handed out once (the next call answers null). */
-  takeOpenFocus: () => OpenFocus;
-  /** The open picker registers how to focus its first or last row (↓ / ↑ on the `+` while the menu is open). */
-  registerFocusRow: (focusRow: FocusRow) => () => void;
-  /** Puts focus back on the `+`: where a menu closed from the keyboard leaves it. */
-  focusTrigger: () => void;
-}
-
-const PlusMenuFocusContext = createContext<PlusMenuFocus | null>(null);
 
 // ===========================================================================
 // `+` TRIGGER — opens the single context dropdown (Figma node 31:28275)
@@ -131,54 +89,7 @@ export function ChatComposerPlusMenu({
   disabled = false,
   dropdown,
 }: ChatComposerPlusMenuProps) {
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const openFocus = useRef<OpenFocus>(null);
-  const focusRow = useRef<FocusRow | null>(null);
-  const pointerType = useRef<string | null>(null);
-  const focus = useMemo<PlusMenuFocus>(
-    () => ({
-      takeOpenFocus: () => {
-        const which = openFocus.current;
-        openFocus.current = null;
-        return which;
-      },
-      registerFocusRow: registered => {
-        focusRow.current = registered;
-        return () => {
-          if (focusRow.current === registered) focusRow.current = null;
-        };
-      },
-      focusTrigger: () => triggerRef.current?.focus({ preventScroll: true }),
-    }),
-    [],
-  );
-
-  const handleClick = (event: ReactMouseEvent<HTMLButtonElement>) => {
-    // Enter and Space click with no pointer (`detail` 0); only a touch pointer is a tap.
-    const tap = event.detail !== 0 && pointerType.current === 'touch';
-    pointerType.current = null;
-    openFocus.current = open || tap ? null : 'first';
-    onToggle();
-  };
-
-  const handleKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
-    if (event.key === 'Escape') {
-      if (!open) return;
-      // Taken (`preventDefault`): the panel or sheet around the chat closes on an Esc nobody took.
-      event.preventDefault();
-      onToggle();
-      return;
-    }
-    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
-    event.preventDefault();
-    const which = event.key === 'ArrowDown' ? 'first' : 'last';
-    if (open) {
-      focusRow.current?.(which);
-      return;
-    }
-    openFocus.current = which;
-    onToggle();
-  };
+  const { ref, focus, onPointerDown, onClick, onKeyDown } = usePlusMenuTrigger(open, onToggle);
 
   return (
     // `relative` so the dropdown anchors to the button itself (bottom-full),
@@ -194,12 +105,10 @@ export function ChatComposerPlusMenu({
         aria-label="Add context"
         aria-expanded={open}
         title="Add context"
-        ref={triggerRef}
-        onPointerDown={(event: ReactPointerEvent<HTMLButtonElement>) => {
-          pointerType.current = event.pointerType;
-        }}
-        onClick={handleClick}
-        onKeyDown={handleKeyDown}
+        ref={ref}
+        onPointerDown={onPointerDown}
+        onClick={onClick}
+        onKeyDown={onKeyDown}
         className="shrink-0"
       >
         <PlusIcon />
@@ -253,11 +162,6 @@ export function ChatContextPicker({
 
   const rootRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-  const plusMenu = useContext(PlusMenuFocusContext);
-  // Whether the next level change is the user's, from inside the menu (a row, Back, Esc): focus follows it to the new
-  // level. The `@` filter drilling into the types is not, and leaves focus in the message box.
-  const focusNextLevel = useRef(false);
-  const wasOpen = useRef(false);
 
   const maxItems = config.maxItems ?? CHAT_CONTEXT_ITEMS_DEFAULT_MAX;
   const atLimit = selectedItems.length >= maxItems;
@@ -308,40 +212,6 @@ export function ChatContextPicker({
     const id = requestAnimationFrame(() => searchRef.current?.focus());
     return () => cancelAnimationFrame(id);
   }, [open, view]);
-
-  // The first row is the level's own (not its Back); the last is the level's last row.
-  const focusRow = useCallback((which: 'first' | 'last') => {
-    const rows = menuRows(rootRef.current, PICKER_ROWS);
-    const row = which === 'last' ? rows[rows.length - 1] : rows.find(r => r.dataset.contextRow !== 'back');
-    row?.focus({ preventScroll: true });
-  }, []);
-
-  // ↓ / ↑ on the `+` while this menu is open reach its rows.
-  useEffect(() => {
-    if (!open || !plusMenu) return undefined;
-    return plusMenu.registerFocusRow(focusRow);
-  }, [open, plusMenu, focusRow]);
-
-  // Where focus goes: on open, the row the `+` asked for (none when the `@` filter opened the menu: typing goes on in
-  // the message box); on a level the user entered from inside, its first row (the items level focuses its search,
-  // above). Focused straight after the commit: the rows of these levels render with it.
-  useEffect(() => {
-    if (!open) {
-      wasOpen.current = false;
-      plusMenu?.takeOpenFocus(); // an ask the menu never opened for is dropped, not kept for an `@` open
-      return;
-    }
-    let which: OpenFocus = null;
-    if (!wasOpen.current) {
-      wasOpen.current = true;
-      const asked = plusMenu?.takeOpenFocus() ?? null;
-      which = mentionQueryRef.current == null ? asked : null;
-    } else if (focusNextLevel.current && view !== 'items') {
-      which = 'first';
-    }
-    focusNextLevel.current = false;
-    if (which) focusRow(which);
-  }, [open, view, plusMenu, focusRow]);
 
   // Debounce the typed query before handing it to the host's `renderItems`
   // (which keys its hooks on it) — keeps the data layer off every keystroke.
@@ -401,48 +271,29 @@ export function ChatContextPicker({
   }, []);
 
   const backToTypes = useCallback(() => {
-    focusNextLevel.current = true;
     setActiveType(null);
     setQuery('');
     setDebouncedQuery('');
     setView('types');
   }, []);
 
-  const showLevel = useCallback((next: PickerView) => {
-    focusNextLevel.current = true;
-    setView(next);
-  }, []);
-
-  // A close from inside the menu (Esc, Upload File) puts focus back on the `+`, not on the page body. A close the
-  // host makes, or an outside click, moves no focus.
-  const closeFromInside = useCallback(() => {
-    const inside = !!rootRef.current?.contains(document.activeElement);
-    onClose();
-    if (inside) plusMenu?.focusTrigger();
-  }, [onClose, plusMenu]);
-
-  // Esc goes back one level, as in the ⋯ menu; on the level the menu opened on it closes it. It is taken
-  // (`preventDefault`): the panel or sheet around the chat closes on an Esc nobody took.
-  // ↓ / ↑ move between rows and wrap, Home / End jump to the ends (in the search field Home / End stay caret keys).
-  const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      if (view === 'items') backToTypes();
-      else if (view === 'types' && mentionQueryRef.current == null) showLevel('root');
-      else closeFromInside();
-      return;
-    }
-    const move = MENU_ROW_KEYS[event.key];
-    if (!move) return;
-    if (event.target instanceof HTMLInputElement && (event.key === 'Home' || event.key === 'End')) return;
-    const rows = menuRows(rootRef.current, PICKER_ROWS);
-    if (rows.length === 0) return;
-    event.preventDefault();
-    const current = rows.indexOf(document.activeElement as HTMLElement);
-    const backwards = event.key === 'ArrowUp' || event.key === 'End';
-    const next = current < 0 ? (backwards ? rows.length - 1 : 0) : move(current, rows.length);
-    rows[next]?.focus();
+  // Esc goes back one level, as in the ⋯ menu; on the level the menu opened on (the types, for an `@` open) it closes.
+  const goBack = () => {
+    if (view === 'items') backToTypes();
+    else if (view === 'types' && mentionQueryRef.current == null) setView('root');
+    else return false;
+    return true;
   };
+  const openedByMention = useCallback(() => mentionQueryRef.current != null, []);
+  const { onKeyDown, enterLevel, leave } = usePickerKeyboard({
+    rootRef,
+    open,
+    view,
+    selfFocusing: view === 'items',
+    openedByMention,
+    goBack,
+    onClose,
+  });
 
   // Filter the type list by the `@`-mention query (level 1 only).
   const typeFilter = (mentionQuery ?? '').trim().toLowerCase();
@@ -472,7 +323,7 @@ export function ChatContextPicker({
         'rounded-md border border-ods-border bg-ods-card text-ods-text-primary shadow-md',
         className,
       )}
-      onKeyDown={handleKeyDown}
+      onKeyDown={onKeyDown}
     >
       {view === 'root' ? (
         /* Level 0 — Upload File / Assign Item (Figma 31:28312). */
@@ -481,14 +332,14 @@ export function ChatContextPicker({
             <ContextMenuRow
               icon={<Upload02Icon size={24} />}
               label="Upload File"
-              onClick={() => {
-                const inside = !!rootRef.current?.contains(document.activeElement);
-                config.onUploadFile?.();
-                if (inside) plusMenu?.focusTrigger();
-              }}
+              onClick={() => leave(() => config.onUploadFile?.())}
             />
           )}
-          <ContextMenuRow icon={<PackagePlusIcon size={24} />} label="Assign Item" onClick={() => showLevel('types')} />
+          <ContextMenuRow
+            icon={<PackagePlusIcon size={24} />}
+            label="Assign Item"
+            onClick={() => enterLevel(() => setView('types'))}
+          />
         </div>
       ) : view === 'types' ? (
         /* Level 1 — Back + entity-type list (Figma 31:28708). Back stays pinned;
@@ -497,7 +348,12 @@ export function ChatContextPicker({
           {/* Pinned while the popover body scrolls (the root is the scroll
               container) — the bar's `bg-ods-bg` keeps rows from showing through. */}
           <div className={CONTEXT_BACK_BAR_CLASS}>
-            <Button variant="row" type="button" data-context-row="back" onClick={() => showLevel('root')}>
+            <Button
+              variant="row"
+              type="button"
+              data-context-row="back"
+              onClick={() => enterLevel(() => setView('root'))}
+            >
               <Chevron02LeftIcon size={24} />
               <span className="truncate">Back</span>
             </Button>
@@ -514,7 +370,7 @@ export function ChatContextPicker({
         /* Level 2 — Back + search + HOST-rendered items (Figma 31:29102). */
         <>
           <div className={cn(CONTEXT_BACK_BAR_CLASS, 'border-b border-ods-border')}>
-            <Button variant="row" type="button" data-context-row="back" onClick={backToTypes}>
+            <Button variant="row" type="button" data-context-row="back" onClick={() => enterLevel(backToTypes)}>
               <Chevron02LeftIcon size={24} />
               <span className="truncate">Back</span>
             </Button>
