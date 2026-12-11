@@ -266,9 +266,6 @@ impl OsUpdater {
             return Err(RestartError::Busy);
         };
         let windows_restart = &self.signals.windows_restart;
-        if windows_restart.is_pending() {
-            return Ok(RestartAnswer::AlreadyUnderway);
-        }
         let earlier = windows_restart.expected();
         windows_restart.expect(grace);
         if self.busy.busy() {
