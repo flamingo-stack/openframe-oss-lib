@@ -25,7 +25,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Instant;
-import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -132,7 +131,8 @@ class RecoveryKeyServiceTest {
     @Test
     void revealRecoveryKey_unknownDevice_throwsNotFound() {
         // setup
-        when(deviceService.findByMachineId(MACHINE_ID)).thenReturn(Optional.empty());
+        when(deviceService.getByMachineId(MACHINE_ID))
+                .thenThrow(new DeviceNotFoundException("Device not found: " + MACHINE_ID));
 
         // execution / verifications
         assertThatThrownBy(() -> service.revealRecoveryKey(MACHINE_ID)).isInstanceOf(DeviceNotFoundException.class);
@@ -144,7 +144,7 @@ class RecoveryKeyServiceTest {
         // setup
         Machine mac = windowsMachine(DeviceStatus.MANAGED);
         mac.setOsType(OsType.MAC_OS);
-        when(deviceService.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(mac));
+        when(deviceService.getByMachineId(MACHINE_ID)).thenReturn(mac);
 
         // execution / verifications
         assertThatThrownBy(() -> service.revealRecoveryKey(MACHINE_ID)).isInstanceOf(BadRequestException.class);
@@ -154,7 +154,7 @@ class RecoveryKeyServiceTest {
     @Test
     void revealRecoveryKey_deviceWithoutFleetHost_refusedWithoutCallingFleet() {
         // setup
-        when(deviceService.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(windowsMachine(DeviceStatus.MANAGED)));
+        when(deviceService.getByMachineId(MACHINE_ID)).thenReturn(windowsMachine(DeviceStatus.MANAGED));
         when(fleetHostIdResolver.resolve(MACHINE_ID)).thenThrow(new BadRequestException("The device is not connected to Fleet"));
 
         // execution / verifications
@@ -171,7 +171,7 @@ class RecoveryKeyServiceTest {
     }
 
     private void givenDeviceOnHost(Machine machine) {
-        when(deviceService.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(machine));
+        when(deviceService.getByMachineId(MACHINE_ID)).thenReturn(machine);
         when(fleetHostIdResolver.resolve(MACHINE_ID)).thenReturn(HOST_ID);
     }
 

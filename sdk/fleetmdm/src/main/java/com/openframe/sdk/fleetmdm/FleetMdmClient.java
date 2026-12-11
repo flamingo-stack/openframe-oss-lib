@@ -245,8 +245,7 @@ public class FleetMdmClient {
         if (status == HTTP_NOT_FOUND) {
             throw new FleetMdmNotFoundException("No disk encryption key for Fleet host " + hostId, "");
         }
-        boolean succeeded = status >= HTTP_SUCCESS_FROM && status < HTTP_SUCCESS_UNTIL;
-        if (!succeeded) {
+        if (!isSuccessful(response)) {
             String answer = response.body();
             String reason = reasonOf(answer);
             throw new FleetMdmApiException(action + " failed with HTTP " + status, status, "", reason);
@@ -1225,12 +1224,17 @@ public class FleetMdmClient {
     }
 
     private static void checkResponse(HttpResponse<String> response, String action) {
-        if (response.statusCode() >= 200 && response.statusCode() < 300) {
+        if (isSuccessful(response)) {
             return;
         }
         String body = response.body() == null ? "" : response.body().trim();
         throw new FleetMdmApiException(action + " failed with HTTP " + response.statusCode()
                 + (body.isEmpty() ? "" : ": " + body), response.statusCode(), body, reasonOf(body));
+    }
+
+    private static boolean isSuccessful(HttpResponse<String> response) {
+        int status = response.statusCode();
+        return status >= HTTP_SUCCESS_FROM && status < HTTP_SUCCESS_UNTIL;
     }
 
     private static String reasonOf(String body) {

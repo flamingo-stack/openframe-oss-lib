@@ -1,7 +1,6 @@
 package com.openframe.api.service.mdm;
 
 import com.openframe.api.dto.mdm.RecoveryKey;
-import com.openframe.api.exception.DeviceNotFoundException;
 import com.openframe.api.service.device.DeviceService;
 import com.openframe.api.service.rmm.fleet.FleetHostIdResolver;
 import com.openframe.api.service.rmm.fleet.FleetMdmClientProvider;
@@ -44,8 +43,7 @@ public class RecoveryKeyService {
 
     @Audited(action = DEVICE_RECOVERY_KEY_VIEW, targetId = "#machineId", everyRead = true)
     public RecoveryKey revealRecoveryKey(@NotBlank String machineId) {
-        Machine machine = deviceService.findByMachineId(machineId)
-                .orElseThrow(() -> new DeviceNotFoundException("Device not found: " + machineId));
+        Machine machine = deviceService.getByMachineId(machineId);
         if (machine.getOsType() != OsType.WINDOWS) {
             throw new BadRequestException("Only a Windows device has a BitLocker recovery key in OpenFrame");
         }

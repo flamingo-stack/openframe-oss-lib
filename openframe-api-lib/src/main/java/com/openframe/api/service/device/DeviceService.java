@@ -114,6 +114,11 @@ public class DeviceService {
         return Math.toIntExact(onlineDeviceCount);
     }
 
+    public Machine getByMachineId(@NotBlank String machineId) {
+        return findByMachineId(machineId)
+                .orElseThrow(() -> new DeviceNotFoundException("Device not found: " + machineId));
+    }
+
     public void verifyExists(String machineId) {
         if (findByMachineId(machineId).isEmpty()) {
             throw new DeviceNotFoundException("Device not found: " + machineId);

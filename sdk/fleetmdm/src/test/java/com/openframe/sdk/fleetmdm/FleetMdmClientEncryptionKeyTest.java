@@ -85,6 +85,16 @@ class FleetMdmClientEncryptionKeyTest {
     }
 
     @Test
+    void getHostEncryptionKey_multipleChoices_isNotTakenForAKey() throws Exception {
+        // setup
+        stubResponse(300, "");
+
+        // execution / verifications
+        assertThatThrownBy(() -> client().getHostEncryptionKey(42L))
+                .isInstanceOfSatisfying(FleetMdmApiException.class, e -> assertThat(e.getStatusCode()).isEqualTo(300));
+    }
+
+    @Test
     void getHostEncryptionKey_informationalAnswer_isNotTakenForAKey() throws Exception {
         // setup
         stubResponse(199, "");
