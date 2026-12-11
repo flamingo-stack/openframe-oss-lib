@@ -50,6 +50,7 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
+import static org.springframework.util.CollectionUtils.isEmpty;
 import static org.springframework.util.StringUtils.hasText;
 
 @Service
@@ -342,7 +343,7 @@ public class OsUpdateOnDeviceService {
 
     private static String nameOf(OsUpdate osUpdate) {
         List<String> kbArticleIds = osUpdate.getKbArticleIds();
-        if (kbArticleIds != null && !kbArticleIds.isEmpty()) {
+        if (!isEmpty(kbArticleIds)) {
             return "KB" + kbArticleIds.getFirst();
         }
         String displayName = osUpdate.getDisplayName();
