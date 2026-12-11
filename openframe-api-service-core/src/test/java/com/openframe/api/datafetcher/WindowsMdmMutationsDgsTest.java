@@ -6,6 +6,7 @@ import com.openframe.api.config.DgsAuthPrincipalArgumentResolver;
 import com.openframe.api.config.InstantScalarConfig;
 import com.openframe.api.datafetcher.mdm.RecoveryKeyDataFetcher;
 import com.openframe.api.datafetcher.mdm.WindowsDiskEncryptionDataFetcher;
+import com.openframe.api.dataloader.OrganizationDataLoader;
 import com.openframe.api.dto.mdm.DiskEncryptionOrganization;
 import com.openframe.api.dto.mdm.RecoveryKey;
 import com.openframe.api.dto.mdm.WindowsDiskEncryption;
@@ -13,6 +14,7 @@ import com.openframe.api.exception.GraphQLExceptionHandler;
 import com.openframe.api.service.device.RecoveryKeyService;
 import com.openframe.api.service.mdm.WindowsDiskEncryptionService;
 import com.openframe.data.document.organization.Organization;
+import com.openframe.data.repository.organization.OrganizationRepository;
 import com.openframe.graphql.relay.RelayAutoConfiguration;
 import graphql.ExecutionResult;
 import org.junit.jupiter.api.AfterEach;
@@ -32,6 +34,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verify;
@@ -56,6 +59,9 @@ class WindowsMdmMutationsDgsTest {
 
     @MockitoBean
     private WindowsDiskEncryptionService windowsDiskEncryptionService;
+
+    @MockitoBean
+    private OrganizationRepository organizationRepository;
 
     @AfterEach
     void clearPrincipal() {
@@ -122,8 +128,8 @@ class WindowsMdmMutationsDgsTest {
                 .organizationIds(List.of("org-1")).updatedBy(USER_ID).updatedAt(Instant.parse("2026-12-08T09:30:00Z"))
                 .build());
         when(windowsDiskEncryptionService.getOrganizations(List.of("org-1"))).thenReturn(List.of(
-                DiskEncryptionOrganization.builder().organizationId("org-1").organization(northwind).required(true)
-                        .build()));
+                DiskEncryptionOrganization.builder().organizationId("org-1").required(true).build()));
+        when(organizationRepository.findByOrganizationIdIn(Set.of("org-1"))).thenReturn(List.of(northwind));
 
         // execution
         Map<String, Object> encryption = queryExecutor.executeAndExtractJsonPath("""
@@ -151,7 +157,7 @@ class WindowsMdmMutationsDgsTest {
     @SpringBootConfiguration
     @ImportAutoConfiguration({GraphQlAutoConfiguration.class, DgsSpringGraphQLAutoConfiguration.class,
             RelayAutoConfiguration.class, ValidationAutoConfiguration.class})
-    @Import({RecoveryKeyDataFetcher.class, WindowsDiskEncryptionDataFetcher.class,
+    @Import({RecoveryKeyDataFetcher.class, WindowsDiskEncryptionDataFetcher.class, OrganizationDataLoader.class,
             DgsAuthPrincipalArgumentResolver.class, GraphQLExceptionHandler.class, InstantScalarConfig.class})
     static class WindowsMdmGraphQlApp {
     }

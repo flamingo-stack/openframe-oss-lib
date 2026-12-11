@@ -6,17 +6,21 @@ import com.netflix.graphql.dgs.DgsDataFetchingEnvironment;
 import com.netflix.graphql.dgs.DgsMutation;
 import com.netflix.graphql.dgs.DgsQuery;
 import com.netflix.graphql.dgs.InputArgument;
+import com.openframe.api.dataloader.OrganizationDataLoader;
 import com.openframe.api.dto.mdm.DiskEncryptionOrganization;
 import com.openframe.api.dto.mdm.UpdateWindowsDiskEncryptionInput;
 import com.openframe.api.dto.mdm.WindowsDiskEncryption;
 import com.openframe.api.service.mdm.WindowsDiskEncryptionService;
+import com.openframe.data.document.organization.Organization;
 import com.openframe.security.authentication.AuthPrincipal;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.dataloader.DataLoader;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
 
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 import static com.openframe.api.support.CurrentPrincipalSupport.requireHumanUserId;
 
@@ -44,5 +48,12 @@ public class WindowsDiskEncryptionDataFetcher {
     public List<DiskEncryptionOrganization> organizations(DgsDataFetchingEnvironment dfe) {
         WindowsDiskEncryption source = dfe.getSource();
         return windowsDiskEncryptionService.getOrganizations(source.getOrganizationIds());
+    }
+
+    @DgsData(parentType = "DiskEncryptionOrganization", field = "organization")
+    public CompletableFuture<Organization> organization(DgsDataFetchingEnvironment dfe) {
+        DiskEncryptionOrganization source = dfe.getSource();
+        DataLoader<String, Organization> loader = dfe.getDataLoader(OrganizationDataLoader.NAME);
+        return loader.load(source.getOrganizationId());
     }
 }

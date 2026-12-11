@@ -2,13 +2,16 @@ package com.openframe.api.datafetcher;
 
 import com.netflix.graphql.dgs.DgsDataFetchingEnvironment;
 import com.openframe.api.datafetcher.mdm.WindowsDiskEncryptionDataFetcher;
+import com.openframe.api.dataloader.OrganizationDataLoader;
 import com.openframe.api.dto.mdm.DiskEncryptionOrganization;
 import com.openframe.api.dto.mdm.UpdateWindowsDiskEncryptionInput;
 import com.openframe.api.dto.mdm.WindowsDiskEncryption;
 import com.openframe.api.service.mdm.WindowsDiskEncryptionService;
 import com.openframe.core.exception.UnauthorizedException;
+import com.openframe.data.document.organization.Organization;
 import com.openframe.security.authentication.ActorType;
 import com.openframe.security.authentication.AuthPrincipal;
+import org.dataloader.DataLoader;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -16,6 +19,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -30,6 +34,7 @@ class WindowsDiskEncryptionDataFetcherTest {
 
     @Mock private WindowsDiskEncryptionService windowsDiskEncryptionService;
     @Mock private DgsDataFetchingEnvironment dfe;
+    @Mock private DataLoader<String, Organization> organizationLoader;
 
     @InjectMocks
     private WindowsDiskEncryptionDataFetcher dataFetcher;
@@ -85,5 +90,20 @@ class WindowsDiskEncryptionDataFetcherTest {
 
         // verifications
         assertThat(result).isSameAs(organizations);
+    }
+
+    @Test
+    void organization_loadsTheOrganizationById() {
+        // setup
+        Organization organization = new Organization();
+        when(dfe.getSource()).thenReturn(DiskEncryptionOrganization.builder().organizationId(ORGANIZATION_ID).build());
+        when(dfe.<String, Organization>getDataLoader(OrganizationDataLoader.NAME)).thenReturn(organizationLoader);
+        when(organizationLoader.load(ORGANIZATION_ID)).thenReturn(CompletableFuture.completedFuture(organization));
+
+        // execution
+        Organization result = dataFetcher.organization(dfe).join();
+
+        // verifications
+        assertThat(result).isSameAs(organization);
     }
 }

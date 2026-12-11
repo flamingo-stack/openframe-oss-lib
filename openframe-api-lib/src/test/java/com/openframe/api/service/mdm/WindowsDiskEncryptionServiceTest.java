@@ -429,8 +429,6 @@ class WindowsDiskEncryptionServiceTest {
         assertThat(result).extracting(DiskEncryptionOrganization::getOrganizationId)
                 .containsExactly(ACME, HARBOR, NORTHWIND);
         assertThat(result).extracting(DiskEncryptionOrganization::isRequired).containsExactly(false, true, false);
-        assertThat(result).extracting(DiskEncryptionOrganization::getOrganization)
-                .containsExactly(acme, harbor, northwind);
     }
 
     @Test

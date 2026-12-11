@@ -73,7 +73,6 @@ public class WindowsDiskEncryptionService {
                 .sorted(BY_NAME)
                 .map(organization -> DiskEncryptionOrganization.builder()
                         .organizationId(organization.getOrganizationId())
-                        .organization(organization)
                         .required(required.contains(organization.getOrganizationId()))
                         .build())
                 .toList();
