@@ -6,13 +6,28 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { render } from '@testing-library/react';
+import postcss from 'postcss';
+import tailwindcss from 'tailwindcss';
 import { describe, expect, it } from 'vitest';
+import config from '../../tailwind.config';
 import { UnifiedSkeleton } from '../components/loading/unified-skeleton';
 import { NavigationSidebarGroupedSkeleton } from '../components/navigation/navigation-sidebar-grouped';
 import { TextHold } from '../components/ui/layout-hold';
-import { LIVE_PULSE_CLASS, SKELETON_SURFACE_CLASS } from '../components/ui/skeleton-surface';
+import {
+  LIVE_PULSE_CLASS,
+  SKELETON_SURFACE_CLASS,
+  SKELETON_SURFACE_UTILITIES,
+} from '../components/ui/skeleton-surface';
 
 const SRC = join(__dirname, '..');
+
+/** The CSS the preset builds for `classes`, as one flat string. */
+async function cssOf(classes: string) {
+  const result = await postcss([
+    tailwindcss({ ...config, content: [{ raw: `<div class="${classes}"></div>`, extension: 'html' }], safelist: [] }),
+  ]).process('@tailwind components; @tailwind utilities;', { from: undefined });
+  return result.css.replace(/\s+/g, ' ');
+}
 const OWNER = join('components', 'ui', 'skeleton-surface.ts');
 
 function sourceFiles(dir: string): string[] {
@@ -40,9 +55,24 @@ describe('one pulse', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('both pulses are the same animation', () => {
-    expect(SKELETON_SURFACE_CLASS).toContain('animate-pulse motion-reduce:animate-none');
+  it('both pulses are the same animation, and reduced motion stops both', async () => {
     expect(LIVE_PULSE_CLASS).toBe('animate-pulse motion-reduce:animate-none');
+    expect(SKELETON_SURFACE_UTILITIES).toContain('animate-pulse');
+    const surface = await cssOf(SKELETON_SURFACE_CLASS);
+    const live = await cssOf(LIVE_PULSE_CLASS);
+    const pulse = /animation: (pulse [^;}]*[^;} ])/;
+    expect(surface.match(pulse)?.[1]).toBe(live.match(pulse)?.[1]);
+    expect(surface).toContain('@keyframes pulse');
+    expect(surface).toMatch(/@media \(prefers-reduced-motion: reduce\) \{ \.ods-skeleton \{ animation: none;? \}/);
+  });
+
+  it('draws a surface with one class, and a utility beside it still wins', async () => {
+    expect(SKELETON_SURFACE_CLASS).toBe('ods-skeleton');
+    const css = await cssOf(`${SKELETON_SURFACE_CLASS} bg-transparent animate-none`);
+    expect(css).toMatch(/\.ods-skeleton \{[^}]*background-color: [^}]*var\(--color-bg-skeleton\)/);
+    // Components come before utilities, so the caller's utility is the later rule of the same weight.
+    expect(css.indexOf('.ods-skeleton {')).toBeLessThan(css.indexOf('.bg-transparent {'));
+    expect(css.indexOf('.ods-skeleton {')).toBeLessThan(css.indexOf('.animate-none {'));
   });
 
   it('times no skeleton surface by a transition: `duration-*` sets the pulse duration too', () => {
@@ -54,8 +84,8 @@ describe('one pulse', () => {
     for (const surface of surfaces) expect(surface.className).not.toMatch(/(?:^|\s)duration-/);
   });
 
-  it('a surface stops the pulse of every surface inside it', () => {
-    expect(SKELETON_SURFACE_CLASS).toContain('[&_.ods-skeleton]:animate-none');
+  it('a surface stops the pulse of every surface inside it', async () => {
+    expect(await cssOf(SKELETON_SURFACE_CLASS)).toContain('.ods-skeleton .ods-skeleton { animation: none');
     const { container } = render(
       <TextHold>
         words <UnifiedSkeleton as="span" className="w-8" />
@@ -63,7 +93,7 @@ describe('one pulse', () => {
     );
     const surfaces = container.querySelectorAll('.ods-skeleton');
     expect(surfaces).toHaveLength(2);
-    // The inner one is a descendant of a surface, which the outer surface's `[&_.ods-skeleton]` rule reaches.
+    // The inner one is a descendant of a surface, which `.ods-skeleton .ods-skeleton` reaches.
     expect(surfaces[1]?.parentElement?.closest('.ods-skeleton')).toBe(surfaces[0]);
   });
 

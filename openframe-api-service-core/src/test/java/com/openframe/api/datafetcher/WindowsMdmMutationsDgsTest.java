@@ -6,11 +6,13 @@ import com.openframe.api.config.DgsAuthPrincipalArgumentResolver;
 import com.openframe.api.config.InstantScalarConfig;
 import com.openframe.api.datafetcher.mdm.RecoveryKeyDataFetcher;
 import com.openframe.api.datafetcher.mdm.WindowsDiskEncryptionDataFetcher;
+import com.openframe.api.dto.mdm.DiskEncryptionOrganization;
 import com.openframe.api.dto.mdm.RecoveryKey;
 import com.openframe.api.dto.mdm.WindowsDiskEncryption;
 import com.openframe.api.exception.GraphQLExceptionHandler;
 import com.openframe.api.service.device.RecoveryKeyService;
 import com.openframe.api.service.mdm.WindowsDiskEncryptionService;
+import com.openframe.data.document.organization.Organization;
 import com.openframe.graphql.relay.RelayAutoConfiguration;
 import graphql.ExecutionResult;
 import org.junit.jupiter.api.AfterEach;
@@ -107,6 +109,37 @@ class WindowsMdmMutationsDgsTest {
         // verifications
         assertThat(saved).containsEntry("organizationIds", List.of("org-1", "org-2"));
         verify(windowsDiskEncryptionService).updateWindowsDiskEncryption(List.of("org-1", "org-2"), USER_ID);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void windowsDiskEncryption_everyOrganizationWithWhetherItMustEncryptAndWhoSaved() {
+        // setup
+        signIn("ADMIN");
+        Organization northwind = new Organization();
+        northwind.setOrganizationId("org-1");
+        when(windowsDiskEncryptionService.getWindowsDiskEncryption()).thenReturn(WindowsDiskEncryption.builder()
+                .organizationIds(List.of("org-1")).updatedBy(USER_ID).updatedAt(Instant.parse("2026-12-08T09:30:00Z"))
+                .build());
+        when(windowsDiskEncryptionService.getOrganizations(List.of("org-1"))).thenReturn(List.of(
+                DiskEncryptionOrganization.builder().organizationId("org-1").organization(northwind).required(true)
+                        .build()));
+
+        // execution
+        Map<String, Object> encryption = queryExecutor.executeAndExtractJsonPath("""
+                { windowsDiskEncryption {
+                    organizations { organizationId required devicesInMdm organization { organizationId } }
+                    updatedBy updatedAt encrypted
+                } }""", "data.windowsDiskEncryption");
+
+        // verifications
+        assertThat(encryption).containsEntry("updatedBy", USER_ID).containsEntry("updatedAt", "2026-12-08T09:30:00Z")
+                .containsEntry("encrypted", null);
+        List<Map<String, Object>> organizations = (List<Map<String, Object>>) encryption.get("organizations");
+        assertThat(organizations).singleElement().satisfies(organization -> assertThat(organization)
+                .containsEntry("organizationId", "org-1").containsEntry("required", true)
+                .containsEntry("devicesInMdm", null)
+                .containsEntry("organization", Map.of("organizationId", "org-1")));
     }
 
     private static void signIn(String role) {

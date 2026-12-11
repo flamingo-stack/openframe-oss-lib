@@ -1,5 +1,6 @@
 package com.openframe.api.service.mdm;
 
+import com.openframe.api.dto.mdm.DiskEncryptionOrganization;
 import com.openframe.api.dto.mdm.WindowsDiskEncryption;
 import com.openframe.api.service.rmm.fleet.FleetHostIdResolver;
 import com.openframe.api.service.rmm.fleet.FleetMdmClientProvider;
@@ -395,16 +396,70 @@ class WindowsDiskEncryptionServiceTest {
     }
 
     @Test
-    void getWindowsDiskEncryption_savedSettings_returnsTheRequiredOrganizations() {
+    void getWindowsDiskEncryption_savedSettings_returnsTheRequiredOrganizationsAndWhoSavedThem() {
         // setup
-        when(settingsRepository.findFirstBy()).thenReturn(Optional.of(settings(NORTHWIND, HARBOR)));
+        Instant updatedAt = Instant.parse("2026-12-08T09:30:00Z");
+        WindowsDiskEncryptionSettings saved = settings(NORTHWIND, HARBOR);
+        saved.setUpdatedAt(updatedAt);
+        saved.setUpdatedBy(USER_ID);
+        when(settingsRepository.findFirstBy()).thenReturn(Optional.of(saved));
 
         // execution
         WindowsDiskEncryption result = service.getWindowsDiskEncryption();
 
         // verifications
         assertThat(result.getOrganizationIds()).containsExactly(NORTHWIND, HARBOR);
+        assertThat(result.getUpdatedAt()).isEqualTo(updatedAt);
+        assertThat(result.getUpdatedBy()).isEqualTo(USER_ID);
         verifyNoInteractions(organizationRepository);
+    }
+
+    @Test
+    void getOrganizations_everyOrganizationByNameWithWhetherItMustEncrypt() {
+        // setup
+        Organization northwind = organization(NORTHWIND, "Northwind");
+        Organization acme = organization(ACME, "acme");
+        Organization harbor = organization(HARBOR, "Harbor");
+        when(organizationRepository.findAll()).thenReturn(List.of(northwind, acme, harbor));
+
+        // execution
+        List<DiskEncryptionOrganization> result = service.getOrganizations(List.of(HARBOR));
+
+        // verifications
+        assertThat(result).extracting(DiskEncryptionOrganization::getOrganizationId)
+                .containsExactly(ACME, HARBOR, NORTHWIND);
+        assertThat(result).extracting(DiskEncryptionOrganization::isRequired).containsExactly(false, true, false);
+        assertThat(result).extracting(DiskEncryptionOrganization::getOrganization)
+                .containsExactly(acme, harbor, northwind);
+    }
+
+    @Test
+    void getOrganizations_deletedAndArchivedOrganizations_leftOut() {
+        // setup
+        Organization deleted = organization(HARBOR, "Harbor");
+        deleted.setStatus(OrganizationStatus.DELETED);
+        Organization archived = organization(ACME, "Acme");
+        archived.setStatus(OrganizationStatus.ARCHIVED);
+        when(organizationRepository.findAll()).thenReturn(List.of(deleted, archived, organization(NORTHWIND, "Northwind")));
+
+        // execution
+        List<DiskEncryptionOrganization> result = service.getOrganizations(List.of(HARBOR, ACME));
+
+        // verifications
+        assertThat(result).extracting(DiskEncryptionOrganization::getOrganizationId).containsExactly(NORTHWIND);
+    }
+
+    @Test
+    void getOrganizations_organizationWithoutAName_last() {
+        // setup
+        when(organizationRepository.findAll())
+                .thenReturn(List.of(organization(ACME, null), organization(NORTHWIND, "Northwind")));
+
+        // execution
+        List<DiskEncryptionOrganization> result = service.getOrganizations(List.of());
+
+        // verifications
+        assertThat(result).extracting(DiskEncryptionOrganization::getOrganizationId).containsExactly(NORTHWIND, ACME);
     }
 
     @Test

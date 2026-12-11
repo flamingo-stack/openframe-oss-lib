@@ -1,5 +1,6 @@
 package com.openframe.api.service.mdm;
 
+import com.openframe.api.dto.mdm.DiskEncryptionOrganization;
 import com.openframe.api.dto.mdm.WindowsDiskEncryption;
 import com.openframe.api.service.rmm.fleet.FleetHostIdResolver;
 import com.openframe.api.service.rmm.fleet.FleetMdmClientProvider;
@@ -30,6 +31,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -48,6 +50,8 @@ public class WindowsDiskEncryptionService {
     static final int FLEET_BATCH_SIZE = 500;
     static final Duration SAVE_LEASE = Duration.ofMinutes(5);
     static final String SAVED_ELSEWHERE = "Someone else is saving the disk encryption settings. Try again in a minute.";
+    private static final Comparator<Organization> BY_NAME = Comparator.comparing(Organization::getName,
+            Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER));
 
     private final WindowsDiskEncryptionSettingsRepository settingsRepository;
     private final OrganizationRepository organizationRepository;
@@ -60,6 +64,19 @@ public class WindowsDiskEncryptionService {
         WindowsDiskEncryptionSettings settings = settingsRepository.findFirstBy()
                 .orElseGet(WindowsDiskEncryptionSettings::new);
         return view(settings);
+    }
+
+    public List<DiskEncryptionOrganization> getOrganizations(Collection<String> requiredOrganizationIds) {
+        Set<String> required = Set.copyOf(requiredOrganizationIds);
+        return organizationRepository.findAll().stream()
+                .filter(organization -> !organization.isDeleted() && !organization.isArchived())
+                .sorted(BY_NAME)
+                .map(organization -> DiskEncryptionOrganization.builder()
+                        .organizationId(organization.getOrganizationId())
+                        .organization(organization)
+                        .required(required.contains(organization.getOrganizationId()))
+                        .build())
+                .toList();
     }
 
     @Audited(action = DISK_ENCRYPTION_UPDATE, compare = false, storeIfUnchanged = true,
@@ -176,6 +193,8 @@ public class WindowsDiskEncryptionService {
         List<String> organizationIds = List.copyOf(settings.getOrganizationIds());
         return WindowsDiskEncryption.builder()
                 .organizationIds(organizationIds)
+                .updatedAt(settings.getUpdatedAt())
+                .updatedBy(settings.getUpdatedBy())
                 .build();
     }
 }
