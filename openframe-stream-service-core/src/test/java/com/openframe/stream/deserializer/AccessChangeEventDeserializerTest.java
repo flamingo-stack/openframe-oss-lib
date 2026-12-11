@@ -115,6 +115,20 @@ class AccessChangeEventDeserializerTest {
     }
 
     @Test
+    void deserialize_accountLinked_detailsCarryEvidence() {
+        // setup
+        after.put("action", "DIRECTORY_ACCOUNT_LINKED");
+        CommonDebeziumMessage message = message(after);
+
+        // execution
+        DeserializedDebeziumMessage result = deserializer.deserialize(message, MessageType.ACCESS_CHANGE_EVENT);
+
+        // verifications
+        JsonNode details = mapper.readTree(result.getDetails());
+        assertThat(details.path("evidence").asString()).isEqualTo("VERIFIED_EMAIL");
+    }
+
+    @Test
     void deserialize_accountLinkedVerifiedEmail_linkedMessageWithVerifiedAddress() {
         // setup
         CommonDebeziumMessage message = message(after);

@@ -17,7 +17,6 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
-import java.util.List;
 
 @Slf4j
 @Component
@@ -27,12 +26,6 @@ public class AccessChangeEventDeserializer implements KafkaMessageDeserializer {
     private static final DateTimeFormatter DAY_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd")
             .withZone(ZoneOffset.UTC);
     private static final String TOOL_EVENT_ID_SEPARATOR = "-";
-    private static final List<String> DETAIL_FIELDS = List.of(AccessChangeRow.FIELD_ACTOR_TYPE, "actorUserId",
-            "targetPersonId", AccessChangeRow.FIELD_SYSTEM, AccessChangeRow.FIELD_EVIDENCE,
-            AccessChangeRow.FIELD_REASON, "connectionId", "externalKey", "signInName",
-            AccessChangeRow.FIELD_CHANGED_FIELDS, "customersAdded", "customersRemoved", "otherProfileId",
-            AccessChangeRow.FIELD_OTHER_PROFILE_NAME, "reasons", "foldedProfileId",
-            AccessChangeRow.FIELD_FOLDED_NAME);
 
     private final ObjectMapper mapper;
 
@@ -120,7 +113,7 @@ public class AccessChangeEventDeserializer implements KafkaMessageDeserializer {
 
     private String details(JsonNode after) {
         ObjectNode details = mapper.createObjectNode();
-        DETAIL_FIELDS.stream()
+        AccessChangeLine.shownDetails().stream()
                 .filter(after::hasNonNull)
                 .forEach(field -> copyField(after, details, field));
         return details.toString();

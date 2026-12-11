@@ -10,6 +10,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+import static org.apache.commons.lang3.StringUtils.isBlank;
 
 @Getter
 @AllArgsConstructor
@@ -17,37 +20,64 @@ enum AccessChangeLine {
 
     PROFILE_CREATED(UnifiedEventType.IDENTITY_PROFILE_CREATED,
             change -> "Created profile for %s from %s",
-            List.of(AccessChangeRow::person, AccessChangeRow::system)),
+            List.of(AccessChangeRow::person, AccessChangeLine::systemName),
+            AccessChangeRow.ACCOUNT_DETAILS),
     DIRECTORY_ACCOUNT_LINKED(UnifiedEventType.IDENTITY_ACCOUNT_LINKED,
             AccessChangeLine::linkedTemplate,
-            List.of(AccessChangeRow::system, AccessChangeRow::person)),
+            List.of(AccessChangeLine::systemName, AccessChangeRow::person),
+            AccessChangeRow.ACCOUNT_DETAILS),
     DIRECTORY_ACCOUNT_UNLINKED(UnifiedEventType.IDENTITY_ACCOUNT_UNLINKED,
             AccessChangeLine::unlinkedTemplate,
-            List.of(AccessChangeRow::system, AccessChangeRow::person)),
+            List.of(AccessChangeLine::systemName, AccessChangeRow::person),
+            AccessChangeRow.ACCOUNT_DETAILS),
     CONTACT_ADDED(UnifiedEventType.IDENTITY_CONTACT_ADDED,
             AccessChangeLine::contactAddedTemplate,
-            List.of(AccessChangeRow::person)),
+            List.of(AccessChangeRow::person),
+            AccessChangeRow.NO_DETAILS),
     PROFILE_UPDATED(UnifiedEventType.IDENTITY_PROFILE_UPDATED,
             change -> "Updated profile of %s%s",
-            List.of(AccessChangeRow::person, AccessChangeRow::changedFieldsNote)),
+            List.of(AccessChangeRow::person, AccessChangeLine::changedFieldsNote),
+            AccessChangeRow.PROFILE_UPDATE_DETAILS),
     CONTACT_REMOVED(UnifiedEventType.IDENTITY_CONTACT_REMOVED,
             change -> "Removed contact %s",
-            List.of(AccessChangeRow::person)),
+            List.of(AccessChangeRow::person),
+            AccessChangeRow.NO_DETAILS),
     ACCOUNT_MARKED_AS_PERSON(UnifiedEventType.IDENTITY_ACCOUNT_MARKED_AS_PERSON,
             change -> "Marked %s account as a person: %s",
-            List.of(AccessChangeRow::system, AccessChangeRow::person)),
+            List.of(AccessChangeLine::systemName, AccessChangeRow::person),
+            AccessChangeRow.ACCOUNT_DETAILS),
     PROFILE_MARKED_NOT_A_PERSON(UnifiedEventType.IDENTITY_PROFILE_MARKED_NOT_A_PERSON,
             change -> "Marked %s as not a person",
-            List.of(AccessChangeRow::person)),
+            List.of(AccessChangeRow::person),
+            AccessChangeRow.NO_DETAILS),
     POSSIBLE_DUPLICATE_DISMISSED(UnifiedEventType.IDENTITY_POSSIBLE_DUPLICATE_DISMISSED,
             change -> "Marked %s and %s as not the same person",
-            List.of(AccessChangeRow::person, AccessChangeRow::otherPerson)),
+            List.of(AccessChangeRow::person, AccessChangeRow::otherPerson),
+            AccessChangeRow.DISMISSAL_DETAILS),
     PROFILES_JOINED(UnifiedEventType.IDENTITY_PROFILES_JOINED,
             change -> "Joined %s into %s",
-            List.of(AccessChangeRow::foldedPerson, AccessChangeRow::person));
+            List.of(AccessChangeRow::foldedPerson, AccessChangeRow::person),
+            AccessChangeRow.JOIN_DETAILS);
 
     private static final Map<String, AccessChangeLine> BY_ACTION = Arrays.stream(values())
             .collect(Collectors.toMap(Enum::name, Function.identity()));
+    private static final List<String> SHOWN_DETAILS = Stream.concat(
+                    AccessChangeRow.DETAILS_OF_EVERY_ACTION.stream(),
+                    Arrays.stream(values()).map(AccessChangeLine::getDetailFields).flatMap(List::stream))
+            .distinct()
+            .toList();
+    private static final Map<String, String> SYSTEM_NAMES = Map.of(
+            "MICROSOFT_365", "Microsoft 365",
+            "GOOGLE_WORKSPACE", "Google Workspace");
+    private static final String UNNAMED_SYSTEM = "a directory";
+    private static final String FIELD_SEPARATOR = ",";
+    private static final String FIELD_LABEL_SEPARATOR = ", ";
+    private static final String NO_FIELDS_NOTE = "";
+    private static final String FIELDS_NOTE = " (%s)";
+    private static final Map<String, String> FIELD_LABELS = Map.of(
+            "displayName", "name",
+            "jobTitle", "title",
+            "organizationIds", "customers");
     private static final String UNKNOWN_ACTION_MESSAGE = "Access change %s for %s";
     private static final String LINKED_VERIFIED_MESSAGE = "Linked %s account to %s (verified address)";
     private static final String LINKED_BY_SYNC_MESSAGE = "Linked %s account to %s (created by the sync)";
@@ -64,6 +94,11 @@ enum AccessChangeLine {
     private final UnifiedEventType eventType;
     private final Function<AccessChangeRow, String> template;
     private final List<Function<AccessChangeRow, String>> shownValues;
+    private final List<String> detailFields;
+
+    static List<String> shownDetails() {
+        return SHOWN_DETAILS;
+    }
 
     static UnifiedEventType eventTypeOf(String action) {
         return of(action)
@@ -92,6 +127,32 @@ enum AccessChangeLine {
     private static String unknownActionLine(String action, AccessChangeRow change) {
         String person = change.person();
         return UNKNOWN_ACTION_MESSAGE.formatted(action, person);
+    }
+
+    private static String systemName(AccessChangeRow change) {
+        String systemCode = change.systemCode();
+        if (systemCode == null) {
+            return UNNAMED_SYSTEM;
+        }
+        return SYSTEM_NAMES.getOrDefault(systemCode, systemCode);
+    }
+
+    private static String changedFieldsNote(AccessChangeRow change) {
+        String changedFields = change.changedFields();
+        if (isBlank(changedFields)) {
+            return NO_FIELDS_NOTE;
+        }
+        String[] fieldNames = changedFields.split(FIELD_SEPARATOR);
+        List<String> labels = Arrays.stream(fieldNames)
+                .map(String::trim)
+                .map(AccessChangeLine::fieldLabel)
+                .toList();
+        String namedFields = String.join(FIELD_LABEL_SEPARATOR, labels);
+        return FIELDS_NOTE.formatted(namedFields);
+    }
+
+    private static String fieldLabel(String field) {
+        return FIELD_LABELS.getOrDefault(field, field);
     }
 
     private static String linkedTemplate(AccessChangeRow change) {
