@@ -27,11 +27,19 @@ extend type Query {
 
     mdmProfile(id: ID!): MdmProfile
 
-    """The devices a profile goes to, with each device's status, failed first."""
-    mdmProfileDevices(profileId: ID!, statuses: [MdmProfileStatus!], first: Int, after: String): MdmProfileDeviceConnection!
+    """The devices a profile goes to, with each device's status, failed first. PCs taken off with
+    removeMdmProfileFromDevice are not listed: MdmProfile.excludedDevices. organizationIds takes
+    Organization.organizationId values and narrows to PCs of those organizations."""
+    mdmProfileDevices(
+        profileId: ID!
+        organizationIds: [String!]
+        statuses: [MdmProfileStatus!]
+        first: Int
+        after: String
+    ): MdmProfileDeviceConnection!
 
     """What happened to one device in MDM, newest first: enrollment, removal, encryption, recovery key views, lock,
-    unlock and wipe."""
+    unlock, wipe, and profiles taken off or brought back."""
     mdmDeviceEvents(machineId: String!, first: Int, after: String): MdmDeviceEventConnection!
 }
 
@@ -58,24 +66,37 @@ extend type Mutation {
     lockWindowsDevice(input: LockWindowsDeviceInput!): Machine!
 
     """Resets the PC to factory settings over MDM: every file, app and account is erased, the agent
-    too. Cannot be cancelled or undone. Rejected unless confirmation matches the device's name."""
+    too. Cannot be cancelled or undone. Rejected unless confirmation matches the device's name. Once the PC accepts it,
+    Machine.status turns WIPED and the device stays in the device list until it is deleted."""
     wipeWindowsDevice(input: WipeWindowsDeviceInput!): Machine!
 
     """Sets the organization's own lock screen message; null or empty goes back to OpenFrame's fixed default text. Up to 240 characters,
-    line breaks included (each counts as one); no other control characters. Locks sent from now on show it."""
+    counted as Unicode code points (an emoji counts as one, not as two UTF-16 units), line breaks included (each counts
+    as one); no other control characters. Locks sent from now on show it."""
     setOrganizationLockScreenMessage(organizationId: String!, message: String): OrganizationLockScreenMessage!
 
     """Returns the BitLocker recovery key of the PC's system drive. Every call is recorded in the audit log and in
     mdmDeviceEvents with the caller's name. The key is not kept anywhere else in OpenFrame and is never part of
-    Machine. A locked PC is unlocked with it: the person at the PC types it on the BitLocker recovery screen."""
+    Machine. A locked PC is unlocked with it: the person at the PC types it on the BitLocker recovery screen. When the
+    unlocked PC checks in, OpenFrame has BitLocker make a new recovery key; the read key stops opening the drive once
+    the new one is stored (RECOVERY_KEY_STORED). Rejected for a WIPED PC: the wipe erased the drive the key opened."""
     revealRecoveryKey(machineId: String!): RecoveryKey!
 
     """Rejected when the payload breaks the rules of CreateMdmProfileInput."""
     createMdmProfile(input: CreateMdmProfileInput!): MdmProfile!
 
-    """Changes who the profile goes to and what happens when a PC refuses it. The payload cannot change: delete the
-    profile and add a new one."""
+    """Changes the profile's name, who it goes to and what happens when a PC refuses it. The payload cannot change:
+    delete the profile and add a new one."""
     updateMdmProfile(input: UpdateMdmProfileInput!): MdmProfile!
+
+    """Takes the profile off one PC while it keeps going to the rest of its scope. Windows removes what the profile
+    added; some settings keep their last value. The PC stays out of the profile when it re-enrolls or moves to another
+    organization in scope, until addMdmProfileToDevice. Rejected when the PC is not in the profile's scope."""
+    removeMdmProfileFromDevice(profileId: ID!, machineId: String!): MdmProfile!
+
+    """Brings back a PC that removeMdmProfileFromDevice took off. The profile is sent again the next time the PC is
+    online; nothing happens when the PC has left the profile's scope since."""
+    addMdmProfileToDevice(profileId: ID!, machineId: String!): MdmProfile!
 
     """Sends the profile again to one assigned PC whose previous attempt failed."""
     retryMdmProfile(profileId: ID!, machineId: String!): MdmProfileDeviceStatus!
@@ -99,15 +120,16 @@ extend type Machine {
 }
 
 extend type DeviceFilters {
-    """MDM column filter options, by MdmStatus name. Empty until the MDM filter is available."""
+    """MDM column filter options, one per MdmStatus name that occurs, each with its count. LOCK_PENDING and
+    WIPE_PENDING are options of their own: they are not counted under LOCKED or WIPED."""
     mdmStatuses: [DeviceFilterOption!]!
     """Disk encryption column filter options, by DiskEncryptionState name. Empty until the filter is available."""
     diskEncryptionStates: [DeviceFilterOption!]!
 }
 
 extend input DeviceFilterInput {
-    """Only devices whose mdm.status is one of these; NOT_SUPPORTED also matches devices without mdm. Not available
-    yet: a non-empty list is rejected."""
+    """Only devices whose mdm.status is one of these; NOT_SUPPORTED also matches devices without mdm. LOCKED does not
+    match LOCK_PENDING, and WIPED does not match WIPE_PENDING."""
     mdmStatuses: [MdmStatus!]
     """Only devices whose mdm.diskEncryption.state is one of these. Not available yet: a non-empty list is rejected."""
     diskEncryptionStates: [DiskEncryptionState!]
@@ -138,11 +160,13 @@ enum MdmEnrollmentState {
     REMOVED
     """This PC can never enroll; notSupportedReason says why."""
     NOT_SUPPORTED
-    """Another MDM manages it (otherMdmName); OpenFrame does not enroll it."""
+    """The PC reports that another MDM manages it (otherMdmName); OpenFrame does not try to enroll it."""
     OTHER_MDM
-    """Wiped. It reset itself and will not check in again; delete it from the list when done."""
+    """Wiped. It reset itself and will not check in again. Machine.status is WIPED and the device stays in the device
+    list until it is deleted; diskEncryption keeps what the PC last reported before the wipe."""
     WIPED
-    """The PC tried to enroll and Windows refused; enrollmentError says why, e.g. another MDM already manages it."""
+    """The agent tried to enroll the PC and Windows refused; enrollmentError says why. Windows may refuse because
+    another MDM manages the PC without naming it; when the PC names it, the state is OTHER_MDM instead."""
     ENROLLMENT_FAILED
 }
 
@@ -163,10 +187,12 @@ type DeviceMdm {
     notSupportedReason: MdmNotSupportedReason
     """The other MDM's name as the PC reports it, e.g. Microsoft Intune; set when state is OTHER_MDM."""
     otherMdmName: String
-    """When and by whom removeDeviceFromMdm took the PC out."""
+    """When and by whom removeDeviceFromMdm took the PC out. removedBy is the raw User.id."""
     removedAt: Instant
     removedBy: String
-    """The PC's reason when state is ENROLLMENT_FAILED."""
+    """The user removedBy names; null once that user is gone."""
+    removedByUser: User
+    """The PC's reason when state is ENROLLMENT_FAILED, as Windows reports it: free text, not a code."""
     enrollmentError: String
     """Every action of the device menu, in menu order, each with whether it can run now and why not. Show the
     unavailable ones greyed out with their reason."""
@@ -180,7 +206,10 @@ type DeviceMdm {
     enrolledAt: Instant
     unenrolledAt: Instant
     lastCheckInAt: Instant
-    """Profiles delivered to the PC, with the PC's own status."""
+    """Profiles delivered to the PC, with the PC's own status. While the PC's organization requires disk encryption
+    the list starts with the built-in Disk encryption profile (profileId null), whose status follows
+    diskEncryption.state: ENCRYPTED is VERIFIED, VERIFYING is VERIFYING, ENCRYPTING and PENDING are PENDING, FAILED is
+    FAILED. Profiles taken off this PC with removeMdmProfileFromDevice are not listed."""
     profiles: [DeviceMdmProfile!]!
 }
 
@@ -233,9 +262,25 @@ type DeviceMdmProfile {
     status: MdmProfileStatus!
     """The device's reason when status is FAILED."""
     detail: String
+    """What the PC answered for each LocURI of the profile, in payload order. Empty until the PC reports."""
+    settings: [MdmProfileSettingResult!]!
     updatedAt: Instant
-    """The open Profile failed incident of this device and profile; null when there is none."""
+    """The open Profile failed incident of this device and profile; null when there is none. The raw
+    Insight.insightId, not the Relay Insight.id."""
     incidentId: ID
+}
+
+"""What a PC answered for one setting of a profile."""
+type MdmProfileSettingResult {
+    locUri: String!
+    """The SyncML status code the PC returned, e.g. 200 applied, 404 not found, 405 not allowed, 500 failed."""
+    code: Int
+    """VERIFIED when the PC applied it and reports the value the profile sets; FAILED when it refused it or reports
+    another value; PENDING while it has not answered."""
+    status: MdmProfileStatus!
+    """The PC's reason when status is FAILED."""
+    detail: String
+    reportedAt: Instant
 }
 
 enum MdmScope {
@@ -258,8 +303,10 @@ type WindowsDiskEncryption {
     pending: Int
     failed: Int
     updatedAt: Instant
-    """The id of the user who last saved the organizations."""
+    """The raw User.id of the user who last saved the organizations."""
     updatedBy: String
+    """The user updatedBy names; null once that user is gone."""
+    updatedByUser: User
 }
 
 type DiskEncryptionOrganization {
@@ -284,12 +331,15 @@ type MdmProfileIncidentRule {
     severity: MdmProfileSeverity!
     """Each new incident also files a ticket for the PC's organization, linked to the incident."""
     createTicket: Boolean!
-    """Null uses the workspace's Tech Required status."""
+    """The TicketStatusDefinition.id of a status of the workspace whose kind is TECH_REQUIRED or CUSTOM. Null uses the
+    workspace's Tech Required status."""
     ticketStatusId: ID
-    """Null leaves the new ticket unassigned."""
+    """The raw User.id of an active technician (admin or owner) of the workspace. Null leaves the new ticket
+    unassigned."""
     ticketAssigneeId: ID
 }
 
+"""Rejected when ticketStatusId or ticketAssigneeId breaks the rules of MdmProfileIncidentRule."""
 input MdmProfileIncidentRuleInput {
     createIncident: Boolean!
     severity: MdmProfileSeverity!
@@ -344,7 +394,11 @@ enum BitLockerProtector {
 
 type DiskEncryption {
     state: DiskEncryptionState!
-    """The PC's reason when state is FAILED, e.g. no TPM found."""
+    """Whether BitLocker protects the system drive, as the PC last reported it, in every state; NOT_REQUIRED with
+    false is a PC whose organization does not require encryption and whose drive is not encrypted. Null until the PC
+    reports."""
+    bitLockerOn: Boolean
+    """The PC's reason when state is FAILED, e.g. no TPM found, as the PC reports it: free text, not a code."""
     error: String
     """The system drive BitLocker protects, e.g. C:."""
     drive: String
@@ -359,7 +413,10 @@ type DiskEncryption {
     """The last revealRecoveryKey call: when and the technician's name."""
     recoveryKeyLastViewedAt: Instant
     recoveryKeyLastViewedBy: String
-    """The open Drive isn't encrypted incident of this PC; null when there is none."""
+    """The open incident of the built-in Disk encryption profile on this PC; null when there is none. The raw
+    Insight.insightId, not the Relay Insight.id. Its kind is PROFILE_FAILED with Insight.mdmBuiltInProfile
+    DISK_ENCRYPTION and severity HIGH; it opens when state turns FAILED and resolves itself when state turns ENCRYPTED
+    or the PC's organization stops requiring encryption."""
     incidentId: ID
     updatedAt: Instant
 }
@@ -381,7 +438,7 @@ type DiskEncryptionDeviceStatus {
     """The PC's reason when state is FAILED, e.g. no TPM found."""
     error: String
     updatedAt: Instant
-    """The open Drive isn't encrypted incident of this PC; null when there is none."""
+    """DiskEncryption.incidentId of this PC."""
     incidentId: ID
 }
 
@@ -403,7 +460,10 @@ type OrganizationLockScreenMessage {
     message: String
     """What its locked PCs show: message, or OpenFrame's fixed default text when message is null."""
     effectiveMessage: String!
+    """The raw User.id of the user who last set it; null while it was never set."""
     updatedBy: String
+    """The user updatedBy names; null once that user is gone."""
+    updatedByUser: User
     updatedAt: Instant
 }
 
@@ -422,10 +482,17 @@ type DeviceLock {
     """Shown on the BitLocker recovery screen while the PC is locked: the organization's lock screen message when the
     lock was sent."""
     message: String
+    """The raw User.id of the technician who sent the lock."""
     requestedBy: String!
+    """The user requestedBy names; null once that user is gone."""
+    requestedByUser: User
     requestedAt: Instant!
     """When the PC ran the lock; null while LOCK_PENDING and after LOCK_FAILED."""
     lockedAt: Instant
+    """When the PC refused the lock; set when state is LOCK_FAILED."""
+    failedAt: Instant
+    """The PC's reason when state is LOCK_FAILED, as the PC reports it."""
+    error: String
 }
 
 enum DeviceWipeState {
@@ -439,8 +506,12 @@ enum DeviceWipeState {
 
 type DeviceWipe {
     state: DeviceWipeState!
+    """The reason when state is FAILED; null when Fleet reports none, which is the usual case."""
     error: String
+    """The raw User.id of the technician who sent the wipe."""
     requestedBy: String!
+    """The user requestedBy names; null once that user is gone."""
+    requestedByUser: User
     requestedAt: Instant!
     """When the PC accepted the wipe."""
     wipedAt: Instant
@@ -454,7 +525,9 @@ input LockWindowsDeviceInput {
 
 input WipeWindowsDeviceInput {
     machineId: String!
-    """The device's name typed in full by the technician; the wipe is rejected when it does not match."""
+    """The device's name typed in full by the technician. It matches when, with leading and trailing spaces trimmed on
+    both sides, it equals the device's nickname, display name or hostname exactly, case included; the wipe is
+    rejected otherwise."""
     confirmation: String!
 }
 
@@ -468,17 +541,24 @@ type MdmProfile {
     locUris: [String!]!
     """Whose devices get it."""
     scope: MdmScope!
-    """Set for SELECTED_ORGANIZATIONS, empty otherwise."""
+    """Organization.organizationId values, not the Relay Organization.id. Set for SELECTED_ORGANIZATIONS, empty
+    otherwise."""
     organizationIds: [String!]!
-    """Device counts by status."""
+    """Device counts by status, without the PCs in excludedDevices."""
     verified: Int!
     verifying: Int!
     pending: Int!
     failed: Int!
+    """PCs of the scope taken off with removeMdmProfileFromDevice, sorted by name. addMdmProfileToDevice brings one
+    back; a deleted device leaves the list."""
+    excludedDevices: [Machine!]!
     """What happens when a PC refuses it."""
     incidentRule: MdmProfileIncidentRule!
     createdAt: Instant!
+    """The raw User.id of the user who added it."""
     createdBy: String!
+    """The user createdBy names; null once that user is gone."""
+    createdByUser: User
 }
 
 """The payload must be Windows SyncML with only Replace or Add items, each with a Target LocURI and Data. It may not
@@ -489,6 +569,7 @@ input CreateMdmProfileInput {
     platform: MdmPlatform!
     payload: String!
     scope: MdmScope!
+    """Organization.organizationId values; required for SELECTED_ORGANIZATIONS."""
     organizationIds: [String!]
     """Null takes mdmProfileIncidentDefaults."""
     incidentRule: MdmProfileIncidentRuleInput
@@ -496,7 +577,11 @@ input CreateMdmProfileInput {
 
 input UpdateMdmProfileInput {
     id: ID!
+    """Null keeps the saved name. Rejected when another profile of the workspace has it."""
+    name: String
     scope: MdmScope!
+    """Organization.organizationId values; required for SELECTED_ORGANIZATIONS. A PC in excludedDevices stays out
+    whatever the new scope."""
     organizationIds: [String!]
     """Null keeps the saved rule. A new rule applies to new incidents; open ones keep their severity and ticket."""
     incidentRule: MdmProfileIncidentRuleInput
@@ -507,14 +592,19 @@ type MdmProfileDeviceStatus {
     status: MdmProfileStatus!
     """The device's reason when status is FAILED."""
     detail: String
+    """What the PC answered for each LocURI of the profile, in payload order. Empty until the PC reports."""
+    settings: [MdmProfileSettingResult!]!
     updatedAt: Instant
-    """The open Profile failed incident of this device and profile; null when there is none."""
+    """The open Profile failed incident of this device and profile; null when there is none. The raw
+    Insight.insightId, not the Relay Insight.id."""
     incidentId: ID
 }
 
 type MdmProfileDeviceConnection {
     edges: [MdmProfileDeviceEdge!]!
     pageInfo: PageInfo!
+    """PCs that match the filters, across all pages."""
+    filteredCount: Int!
 }
 
 type MdmProfileDeviceEdge {
@@ -538,6 +628,10 @@ enum MdmDeviceEventType {
     WIPE_SENT
     WIPED
     WIPE_FAILED
+    """removeMdmProfileFromDevice took a profile off the PC; detail names the profile."""
+    PROFILE_REMOVED
+    """addMdmProfileToDevice brought a profile back; detail names the profile."""
+    PROFILE_ADDED
 }
 
 type MdmDeviceEvent {
