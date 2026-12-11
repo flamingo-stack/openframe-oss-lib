@@ -16,6 +16,7 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from '../ui/breadcrumb';
+import { Button } from '../ui/button';
 import { FloatingTooltip } from '../ui/floating-tooltip';
 import { useLoadingScope } from '../ui/loading-scope';
 import { type BreadcrumbFit, CRUMB_FOLDED, type CrumbFit, fitBreadcrumbs, type TextMeasurer } from './fit-breadcrumbs';
@@ -151,6 +152,14 @@ function drawn(label: string, fit: CrumbFit | undefined) {
 
 const isPlainClick = (event: MouseEvent) =>
   event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
+
+/** A level's link click: the host's for a plain click, the browser's for a modifier one (a new tab). Drawn or folded alike. */
+function hostClick(onClick: PageBreadcrumbParent['onClick']) {
+  if (!onClick) return undefined;
+  return (event: MouseEvent<HTMLAnchorElement>) => {
+    if (!event.defaultPrevented && isPlainClick(event)) onClick(event);
+  };
+}
 
 /**
  * The page header's breadcrumbs (CU-17tkuw6dnq7, Figma open-design-system `nav/dashboard-header`): the levels above
@@ -288,7 +297,12 @@ function foldedRunLength(fits: readonly (CrumbFit | undefined)[], start: number)
 
 /** Step 6's "…": the folded parents behind one button, a menu of links to them (pointer, touch and keyboard alike). */
 function FoldedCrumb({ parents }: { parents: readonly PageBreadcrumbParent[] }) {
-  const items = parents.map((parent, i) => ({ id: `${i}:${parent.href}`, label: parent.label, href: parent.href }));
+  const items = parents.map((parent, i) => ({
+    id: `${i}:${parent.href}`,
+    label: parent.label,
+    href: parent.href,
+    onLinkClick: hostClick(parent.onClick),
+  }));
   return (
     <>
       <BreadcrumbItem className="shrink-0">
@@ -297,13 +311,16 @@ function FoldedCrumb({ parents }: { parents: readonly PageBreadcrumbParent[] }) 
           variant="overlay"
           groups={[{ items }]}
           customTrigger={
-            <button
+            // The trail's own type and grey, the primary on hover, as its links (`link`, tone neutral; `wrap`: no box).
+            <Button
               type="button"
+              variant="link"
+              size="wrap"
+              data-tone="neutral"
               aria-label={`Hidden levels: ${parents.map(parent => parent.label).join(', ')}`}
-              className="cursor-pointer rounded-sm border-0 bg-transparent p-0 text-inherit transition-colors hover:text-ods-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ods-focus"
             >
               {CRUMB_FOLDED}
-            </button>
+            </Button>
           }
         />
       </BreadcrumbItem>
@@ -339,9 +356,7 @@ function ParentCrumb({
                 className="block truncate"
                 style={maxWidth === undefined ? undefined : { maxWidth }}
                 aria-label={cut ? label : undefined}
-                onClick={event => {
-                  if (onClick && !event.defaultPrevented && isPlainClick(event)) onClick(event);
-                }}
+                onClick={hostClick(onClick)}
               >
                 {text}
               </Link>

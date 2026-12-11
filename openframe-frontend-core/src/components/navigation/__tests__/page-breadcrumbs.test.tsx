@@ -236,6 +236,23 @@ describe('PageBreadcrumbs', () => {
       expect(screen.getByRole('link', { name: 'Platform' })).toHaveAttribute('href', '/knowledge-base/folders?id=2');
     });
 
+    it("hands a plain click on a folded level to the host, as a drawn one does; a modifier click is the browser's", async () => {
+      row(401);
+      const onClick = vi.fn((event: { preventDefault: () => void }) => event.preventDefault());
+      const parents = SEVEN.map((parent, i) => (i === 1 ? { ...parent, onClick } : parent));
+      render(<PageBreadcrumbs parents={parents} current={CURRENT} measureText={measure} />);
+      const openMenu = () => fireEvent.keyDown(screen.getByRole('button', { name: /Hidden levels/ }), { key: 'Enter' });
+
+      openMenu();
+      // The host's preventDefault keeps the menu's link from navigating: the host routes it.
+      expect(fireEvent.click(await screen.findByRole('link', { name: 'Engineering' }))).toBe(false);
+      expect(onClick).toHaveBeenCalledOnce();
+
+      openMenu();
+      fireEvent.click(await screen.findByRole('link', { name: 'Engineering' }), { metaKey: true });
+      expect(onClick).toHaveBeenCalledOnce();
+    });
+
     it('opens the same menu on a touch screen, which has no tooltips', async () => {
       pointer(false);
       row(401);
