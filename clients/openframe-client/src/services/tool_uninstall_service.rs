@@ -5,6 +5,7 @@ use crate::platform::file_lock::log_file_lock_info;
 use crate::platform::remove_app_bundle;
 use crate::platform::system_service;
 use crate::platform::{orbit_dir, remove_directory_with_retry, DirectoryManager};
+use crate::services::installed_agent_message_publisher::InstalledAgentMessagePublisher;
 use crate::services::tool_connection_service::ToolConnectionService;
 use crate::services::tool_ops::ToolOpGuard;
 use crate::services::tool_run_manager::ToolRunManager;
@@ -119,6 +120,7 @@ impl ToolUninstallService {
         tool_agent_id: &str,
         _op: ToolOpGuard,
         tool_run_manager: &ToolRunManager,
+        installed_agent_publisher: &InstalledAgentMessagePublisher,
     ) -> Result<()> {
         let Some(tool) = self
             .installed_tools_service
@@ -131,6 +133,18 @@ impl ToolUninstallService {
             );
             return Ok(());
         };
+
+        // An uninstall that fails midway must not let the retry service reinstall the tool
+        if let Err(e) = self
+            .installed_tools_service
+            .clear_pending_install(tool_agent_id)
+            .await
+        {
+            warn!(
+                "Failed to clear the pending install of {}: {:#}",
+                tool_agent_id, e
+            );
+        }
 
         self.uninstall_tool_and_service(&tool).await?;
 
@@ -160,6 +174,11 @@ impl ToolUninstallService {
             .delete_by_tool_agent_id(tool_agent_id)
             .await
             .context("Failed to remove the installed tool record")?;
+        for agent_type in
+            std::iter::once(&tool.tool_agent_id).chain(tool.assets.iter().map(|a| &a.id))
+        {
+            installed_agent_publisher.withdraw(agent_type).await;
+        }
         tool_run_manager.clear_running_tool(tool_agent_id).await;
         info!("Tool {} uninstalled", tool_agent_id);
         Ok(())
