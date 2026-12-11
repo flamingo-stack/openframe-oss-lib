@@ -47,7 +47,8 @@ class UnifiedEventTypeTest {
             "IDENTITY_CONTACT_REMOVED, Contact removed",
             "IDENTITY_ACCOUNT_MARKED_AS_PERSON, Account marked as a person",
             "IDENTITY_PROFILE_MARKED_NOT_A_PERSON, Profile marked not a person",
-            "IDENTITY_POSSIBLE_DUPLICATE_DISMISSED, Possible duplicate dismissed"
+            "IDENTITY_POSSIBLE_DUPLICATE_DISMISSED, Possible duplicate dismissed",
+            "IDENTITY_PROFILES_JOINED, Profiles joined"
     })
     void identityEventTypes_allInfoSeverityWithTheirSummaries(String name, String expectedSummary) {
         // setup
