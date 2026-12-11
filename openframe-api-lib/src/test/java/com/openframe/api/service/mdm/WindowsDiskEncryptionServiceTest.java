@@ -94,13 +94,13 @@ class WindowsDiskEncryptionServiceTest {
         SavedState beforeFleet = saves.get(0);
         assertThat(beforeFleet.tenantId()).isEqualTo("tenant-1");
         assertThat(beforeFleet.organizationIds()).isEmpty();
-        assertThat(beforeFleet.organizationIdsSentToFleet()).containsExactly(NORTHWIND, HARBOR);
+        assertThat(beforeFleet.hostIdsSentToFleet()).containsExactly(7L, 9L);
         assertThat(beforeFleet.savingUntil()).isCloseTo(Instant.now().plus(WindowsDiskEncryptionService.SAVE_LEASE),
                 within(1, ChronoUnit.MINUTES));
         SavedState afterFleet = saves.get(1);
         assertThat(afterFleet.savingUntil()).isNull();
         assertThat(afterFleet.organizationIds()).containsExactly(NORTHWIND, HARBOR);
-        assertThat(afterFleet.organizationIdsSentToFleet()).containsExactly(NORTHWIND, HARBOR);
+        assertThat(afterFleet.hostIdsSentToFleet()).containsExactly(7L, 9L);
         assertThat(afterFleet.updatedBy()).isEqualTo(USER_ID);
         assertThat(afterFleet.updatedAt()).isCloseTo(Instant.now(), within(1, ChronoUnit.MINUTES));
         assertThat(result.getOrganizationIds()).containsExactly(NORTHWIND, HARBOR);
@@ -110,11 +110,9 @@ class WindowsDiskEncryptionServiceTest {
     void updateWindowsDiskEncryption_organizationTakenOut_liftsItsHostsAndKeepsTheOthers() {
         // setup
         givenOrganizations(organization(NORTHWIND, "Northwind Logistics"));
-        when(settingsRepository.findFirstBy()).thenReturn(Optional.of(settings(NORTHWIND, HARBOR)));
+        when(settingsRepository.findFirstBy()).thenReturn(Optional.of(sentToFleet(settings(NORTHWIND, HARBOR), 9L, 7L)));
         givenWindowsMachines(Set.of(NORTHWIND), Map.of("m-1", NORTHWIND));
-        givenWindowsMachines(Set.of(HARBOR), Map.of("m-2", HARBOR));
         when(fleetHostIdResolver.resolveAll(List.of("m-1"))).thenReturn(Map.of("m-1", 9L));
-        when(fleetHostIdResolver.resolveAll(List.of("m-2"))).thenReturn(Map.of("m-2", 7L));
         givenFleet();
         when(fleet.requireHostDiskEncryption(List.of(9L))).thenReturn(1L);
         when(fleet.liftHostDiskEncryption(List.of(7L))).thenReturn(1L);
@@ -125,17 +123,15 @@ class WindowsDiskEncryptionServiceTest {
 
         // verifications
         verify(fleet).liftHostDiskEncryption(List.of(7L));
-        assertThat(saves.get(0).organizationIdsSentToFleet()).containsExactly(NORTHWIND, HARBOR);
+        assertThat(saves.get(0).hostIdsSentToFleet()).containsExactly(9L, 7L);
         assertThat(saves.get(1).organizationIds()).containsExactly(NORTHWIND);
-        assertThat(saves.get(1).organizationIdsSentToFleet()).containsExactly(NORTHWIND);
+        assertThat(saves.get(1).hostIdsSentToFleet()).containsExactly(9L);
     }
 
     @Test
     void updateWindowsDiskEncryption_noOrganizations_liftsEveryHostItRequired() {
         // setup
-        when(settingsRepository.findFirstBy()).thenReturn(Optional.of(settings(HARBOR)));
-        givenWindowsMachines(Set.of(HARBOR), Map.of("m-2", HARBOR));
-        when(fleetHostIdResolver.resolveAll(List.of("m-2"))).thenReturn(Map.of("m-2", 7L));
+        when(settingsRepository.findFirstBy()).thenReturn(Optional.of(sentToFleet(settings(HARBOR), 7L)));
         givenFleet();
         when(fleet.liftHostDiskEncryption(List.of(7L))).thenReturn(1L);
         givenSaveReturnsItsArgument();
@@ -145,7 +141,9 @@ class WindowsDiskEncryptionServiceTest {
 
         // verifications
         verify(fleet, never()).requireHostDiskEncryption(anyList());
+        verifyNoInteractions(machineRepository);
         assertThat(result.getOrganizationIds()).isEmpty();
+        assertThat(saves.get(1).hostIdsSentToFleet()).isEmpty();
     }
 
     @Test
@@ -237,7 +235,7 @@ class WindowsDiskEncryptionServiceTest {
     void updateWindowsDiskEncryption_fleetRefuses_keepsTheShownOrganizationsAndWhatWasSent() {
         // setup
         givenOrganizations(organization(HARBOR, "Harbor Logistics"));
-        when(settingsRepository.findFirstBy()).thenReturn(Optional.of(settings(NORTHWIND)));
+        when(settingsRepository.findFirstBy()).thenReturn(Optional.of(sentToFleet(settings(NORTHWIND), 5L)));
         givenWindowsMachines(Set.of(HARBOR), Map.of("m-1", HARBOR));
         when(fleetHostIdResolver.resolveAll(List.of("m-1"))).thenReturn(Map.of("m-1", 9L));
         givenFleet();
@@ -251,7 +249,7 @@ class WindowsDiskEncryptionServiceTest {
         assertThat(saves.get(0).savingUntil()).isNotNull();
         SavedState released = saves.get(1);
         assertThat(released.organizationIds()).containsExactly(NORTHWIND);
-        assertThat(released.organizationIdsSentToFleet()).containsExactly(NORTHWIND, HARBOR);
+        assertThat(released.hostIdsSentToFleet()).containsExactly(5L, 9L);
         assertThat(released.savingUntil()).isNull();
     }
 
@@ -288,7 +286,7 @@ class WindowsDiskEncryptionServiceTest {
         assertThatThrownBy(() -> service.updateWindowsDiskEncryption(List.of(HARBOR), USER_ID))
                 .isInstanceOf(ConflictException.class)
                 .hasMessage(WindowsDiskEncryptionService.SAVED_ELSEWHERE);
-        verifyNoInteractions(fleet);
+        verifyNoInteractions(fleet, machineRepository);
         verify(settingsRepository, never()).save(any());
     }
 
@@ -348,13 +346,12 @@ class WindowsDiskEncryptionServiceTest {
     void updateWindowsDiskEncryption_finalSaveFails_keepsWhatWasSentToFleet() {
         // setup
         givenOrganizations(organization(HARBOR, "Harbor Logistics"));
-        when(settingsRepository.findFirstBy()).thenReturn(Optional.of(settings(NORTHWIND)));
+        when(settingsRepository.findFirstBy()).thenReturn(Optional.of(sentToFleet(settings(NORTHWIND), 5L)));
         givenWindowsMachines(Set.of(HARBOR), Map.of("m-1", HARBOR));
-        givenWindowsMachines(Set.of(NORTHWIND), Map.of());
         when(fleetHostIdResolver.resolveAll(List.of("m-1"))).thenReturn(Map.of("m-1", 9L));
-        when(fleetHostIdResolver.resolveAll(List.of())).thenReturn(Map.of());
         givenFleet();
         when(fleet.requireHostDiskEncryption(List.of(9L))).thenReturn(1L);
+        when(fleet.liftHostDiskEncryption(List.of(5L))).thenReturn(1L);
         RuntimeException mongoDown = new RuntimeException("mongo down");
         when(settingsRepository.save(any(WindowsDiskEncryptionSettings.class)))
                 .thenAnswer(call -> record(call.getArgument(0)))
@@ -364,23 +361,18 @@ class WindowsDiskEncryptionServiceTest {
         assertThatThrownBy(() -> service.updateWindowsDiskEncryption(List.of(HARBOR), USER_ID)).isSameAs(mongoDown);
         assertThat(saves).singleElement().satisfies(state -> {
             assertThat(state.organizationIds()).containsExactly(NORTHWIND);
-            assertThat(state.organizationIdsSentToFleet()).containsExactly(NORTHWIND, HARBOR);
+            assertThat(state.hostIdsSentToFleet()).containsExactly(5L, 9L);
         });
     }
 
     @Test
     void updateWindowsDiskEncryption_afterAnUnfinishedSave_liftsWhatFleetMayStillRequire() {
         // setup
-        WindowsDiskEncryptionSettings unfinished = WindowsDiskEncryptionSettings.builder()
-                .organizationIds(new ArrayList<>(List.of(NORTHWIND)))
-                .organizationIdsSentToFleet(new ArrayList<>(List.of(NORTHWIND, HARBOR)))
-                .build();
+        WindowsDiskEncryptionSettings unfinished = sentToFleet(settings(NORTHWIND), 9L, 7L);
         givenOrganizations(organization(NORTHWIND, "Northwind Logistics"));
         when(settingsRepository.findFirstBy()).thenReturn(Optional.of(unfinished));
         givenWindowsMachines(Set.of(NORTHWIND), Map.of("m-1", NORTHWIND));
-        givenWindowsMachines(Set.of(HARBOR), Map.of("m-2", HARBOR));
         when(fleetHostIdResolver.resolveAll(List.of("m-1"))).thenReturn(Map.of("m-1", 9L));
-        when(fleetHostIdResolver.resolveAll(List.of("m-2"))).thenReturn(Map.of("m-2", 7L));
         givenFleet();
         when(fleet.requireHostDiskEncryption(List.of(9L))).thenReturn(1L);
         when(fleet.liftHostDiskEncryption(List.of(7L))).thenReturn(1L);
@@ -392,7 +384,47 @@ class WindowsDiskEncryptionServiceTest {
         // verifications
         verify(fleet).liftHostDiskEncryption(List.of(7L));
         assertThat(saves.get(1).organizationIds()).containsExactly(NORTHWIND);
-        assertThat(saves.get(1).organizationIdsSentToFleet()).containsExactly(NORTHWIND);
+        assertThat(saves.get(1).hostIdsSentToFleet()).containsExactly(9L);
+    }
+
+    @Test
+    void updateWindowsDiskEncryption_pcMovedToAnOrganizationThatNeedNotEncrypt_liftsItsRequirement() {
+        // setup
+        givenOrganizations(organization(NORTHWIND, "Northwind Logistics"));
+        when(settingsRepository.findFirstBy()).thenReturn(Optional.of(sentToFleet(settings(NORTHWIND), 9L, 7L)));
+        givenWindowsMachines(Set.of(NORTHWIND), Map.of("m-1", NORTHWIND));
+        when(fleetHostIdResolver.resolveAll(List.of("m-1"))).thenReturn(Map.of("m-1", 9L));
+        givenFleet();
+        when(fleet.requireHostDiskEncryption(List.of(9L))).thenReturn(1L);
+        when(fleet.liftHostDiskEncryption(List.of(7L))).thenReturn(1L);
+        givenSaveReturnsItsArgument();
+
+        // execution
+        WindowsDiskEncryption result = service.updateWindowsDiskEncryption(List.of(NORTHWIND), USER_ID);
+
+        // verifications
+        verify(fleet).liftHostDiskEncryption(List.of(7L));
+        assertThat(result.getOrganizationIds()).containsExactly(NORTHWIND);
+        assertThat(saves.get(1).hostIdsSentToFleet()).containsExactly(9L);
+    }
+
+    @Test
+    void updateWindowsDiskEncryption_hostStillRequired_isNotLifted() {
+        // setup
+        givenOrganizations(organization(NORTHWIND, "Northwind Logistics"));
+        when(settingsRepository.findFirstBy()).thenReturn(Optional.of(sentToFleet(settings(NORTHWIND), 9L, 9L)));
+        givenWindowsMachines(Set.of(NORTHWIND), Map.of("m-1", NORTHWIND));
+        when(fleetHostIdResolver.resolveAll(List.of("m-1"))).thenReturn(Map.of("m-1", 9L));
+        givenFleet();
+        when(fleet.requireHostDiskEncryption(List.of(9L))).thenReturn(1L);
+        givenSaveReturnsItsArgument();
+
+        // execution
+        service.updateWindowsDiskEncryption(List.of(NORTHWIND), USER_ID);
+
+        // verifications
+        verify(fleet, never()).liftHostDiskEncryption(anyList());
+        assertThat(saves.get(0).hostIdsSentToFleet()).containsExactly(9L);
     }
 
     @Test
@@ -505,12 +537,12 @@ class WindowsDiskEncryptionServiceTest {
 
     private WindowsDiskEncryptionSettings record(WindowsDiskEncryptionSettings settings) {
         saves.add(new SavedState(settings.getTenantId(), List.copyOf(settings.getOrganizationIds()),
-                List.copyOf(settings.getOrganizationIdsSentToFleet()), settings.getUpdatedBy(), settings.getUpdatedAt(),
+                List.copyOf(settings.getHostIdsSentToFleet()), settings.getUpdatedBy(), settings.getUpdatedAt(),
                 settings.getSavingUntil()));
         return settings;
     }
 
-    private record SavedState(String tenantId, List<String> organizationIds, List<String> organizationIdsSentToFleet,
+    private record SavedState(String tenantId, List<String> organizationIds, List<Long> hostIdsSentToFleet,
                               String updatedBy, Instant updatedAt, Instant savingUntil) {
     }
 
@@ -518,6 +550,11 @@ class WindowsDiskEncryptionServiceTest {
         return WindowsDiskEncryptionSettings.builder()
                 .organizationIds(new ArrayList<>(List.of(organizationIds)))
                 .build();
+    }
+
+    private static WindowsDiskEncryptionSettings sentToFleet(WindowsDiskEncryptionSettings settings, Long... hostIds) {
+        settings.setHostIdsSentToFleet(new ArrayList<>(List.of(hostIds)));
+        return settings;
     }
 
     private static Organization organization(String organizationId, String name) {

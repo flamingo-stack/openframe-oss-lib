@@ -15,8 +15,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * One per tenant: the organizations whose Windows PCs must encrypt. {@code organizationIdsSentToFleet} and
- * {@code savingUntil} track a save that is still being pushed to Fleet.
+ * One per tenant: the organizations whose Windows PCs must encrypt. {@code hostIdsSentToFleet} are the Fleet hosts that
+ * Fleet may still require to encrypt; {@code savingUntil} tracks a save that is still being pushed to Fleet.
  */
 @Document(collection = "windows_disk_encryption_settings")
 @Data
@@ -35,7 +35,7 @@ public class WindowsDiskEncryptionSettings implements TenantScoped {
     private List<String> organizationIds = new ArrayList<>();
 
     @Builder.Default
-    private List<String> organizationIdsSentToFleet = new ArrayList<>();
+    private List<Long> hostIdsSentToFleet = new ArrayList<>();
 
     private Instant updatedAt;
 

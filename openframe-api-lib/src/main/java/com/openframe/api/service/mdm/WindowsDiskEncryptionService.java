@@ -19,6 +19,8 @@ import com.openframe.data.service.TenantIdProvider;
 import com.openframe.sdk.fleetmdm.FleetMdmClient;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import lombok.AllArgsConstructor;
+import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;
@@ -85,41 +87,46 @@ public class WindowsDiskEncryptionService {
         Set<String> required = knownOrganizationIds(organizationIds);
         FleetMdmClient fleet = fleetMdmClientProvider.client();
         WindowsDiskEncryptionSettings settings = settingsRepository.findFirstBy().orElseGet(this::newSettings);
-        Set<String> released = possiblyRequiredInFleet(settings);
-        released.removeAll(required);
-        WindowsDiskEncryptionSettings claimed = claimForSaving(settings, required);
-        FleetHostCounts applied = applyInFleet(fleet, claimed, required, released);
-        WindowsDiskEncryptionSettings saved = storeSaved(claimed, required, updatedBy);
+        refuseWhileSavedElsewhere(settings);
+        List<Long> requiredHostIds = windowsHostIds(required);
+        List<Long> releasedHostIds = noLongerRequired(settings, requiredHostIds);
+        WindowsDiskEncryptionSettings claimed = claimForSaving(settings, requiredHostIds);
+        FleetHostCounts applied = applyInFleet(fleet, claimed, requiredHostIds, releasedHostIds);
+        WindowsDiskEncryptionSettings saved = storeSaved(claimed, required, requiredHostIds, updatedBy);
         log.info("Disk encryption required for {} organizations: Fleet applied it to {} hosts and lifted it on {}",
-                required.size(), applied.required(), applied.released());
+                required.size(), applied.getRequired(), applied.getReleased());
         return view(saved);
     }
 
-    private static Set<String> possiblyRequiredInFleet(WindowsDiskEncryptionSettings settings) {
-        Set<String> possiblyRequired = new LinkedHashSet<>(settings.getOrganizationIds());
-        possiblyRequired.addAll(settings.getOrganizationIdsSentToFleet());
-        return possiblyRequired;
-    }
-
-    private WindowsDiskEncryptionSettings claimForSaving(WindowsDiskEncryptionSettings settings, Set<String> required) {
-        Instant now = Instant.now();
+    private static void refuseWhileSavedElsewhere(WindowsDiskEncryptionSettings settings) {
         Instant savingUntil = settings.getSavingUntil();
-        boolean savingElsewhere = savingUntil != null && savingUntil.isAfter(now);
+        boolean savingElsewhere = savingUntil != null && savingUntil.isAfter(Instant.now());
         if (savingElsewhere) {
             throw new ConflictException(SAVED_ELSEWHERE);
         }
-        Set<String> sentToFleet = possiblyRequiredInFleet(settings);
-        sentToFleet.addAll(required);
-        settings.setOrganizationIdsSentToFleet(new ArrayList<>(sentToFleet));
-        settings.setSavingUntil(now.plus(SAVE_LEASE));
+    }
+
+    private static List<Long> noLongerRequired(WindowsDiskEncryptionSettings settings, List<Long> requiredHostIds) {
+        Set<Long> stillRequired = Set.copyOf(requiredHostIds);
+        return settings.getHostIdsSentToFleet().stream()
+                .filter(hostId -> !stillRequired.contains(hostId))
+                .distinct()
+                .sorted()
+                .toList();
+    }
+
+    private WindowsDiskEncryptionSettings claimForSaving(WindowsDiskEncryptionSettings settings,
+                                                         List<Long> requiredHostIds) {
+        Set<Long> sentToFleet = new LinkedHashSet<>(settings.getHostIdsSentToFleet());
+        sentToFleet.addAll(requiredHostIds);
+        settings.setHostIdsSentToFleet(new ArrayList<>(sentToFleet));
+        settings.setSavingUntil(Instant.now().plus(SAVE_LEASE));
         return saveClaimed(settings);
     }
 
     private FleetHostCounts applyInFleet(FleetMdmClient fleet, WindowsDiskEncryptionSettings claimed,
-                                         Set<String> required, Set<String> released) {
+                                         List<Long> requiredHostIds, List<Long> releasedHostIds) {
         try {
-            List<Long> requiredHostIds = windowsHostIds(required);
-            List<Long> releasedHostIds = windowsHostIds(released);
             long requiredHosts = sendToFleet(requiredHostIds, fleet::requireHostDiskEncryption);
             long releasedHosts = sendToFleet(releasedHostIds, fleet::liftHostDiskEncryption);
             return new FleetHostCounts(requiredHosts, releasedHosts);
@@ -130,9 +137,9 @@ public class WindowsDiskEncryptionService {
     }
 
     private WindowsDiskEncryptionSettings storeSaved(WindowsDiskEncryptionSettings claimed, Set<String> required,
-                                                     String updatedBy) {
+                                                     List<Long> requiredHostIds, String updatedBy) {
         claimed.setOrganizationIds(new ArrayList<>(required));
-        claimed.setOrganizationIdsSentToFleet(new ArrayList<>(required));
+        claimed.setHostIdsSentToFleet(new ArrayList<>(requiredHostIds));
         claimed.setUpdatedAt(Instant.now());
         claimed.setUpdatedBy(updatedBy);
         claimed.setSavingUntil(null);
@@ -210,6 +217,10 @@ public class WindowsDiskEncryptionService {
                 .build();
     }
 
-    private record FleetHostCounts(long required, long released) {
+    @Getter
+    @AllArgsConstructor
+    private static class FleetHostCounts {
+        private final long required;
+        private final long released;
     }
 }
