@@ -135,10 +135,6 @@ pub struct WindowsInventory {
     pub defender: Reading<Option<DefenderFacts>>,
     pub bitlocker: Reading<Option<BitLockerFacts>>,
     pub write_filter: Reading<Option<WriteFilterFacts>>,
-    /// Since `HISTORY_WINDOW` ago, as the install history.
-    pub failures: Failures,
-    /// Windows' own rating of the device, 1 to 10; `None` when it keeps none.
-    pub reliability_index: Reading<Option<f64>>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -359,18 +355,35 @@ pub struct HistoryWindow {
     pub entries: Vec<HistoryEntry>,
 }
 
-/// The installs, uninstalls and failures since a moment, for update stability.
 #[derive(Debug, Clone)]
-pub struct InstallHistory {
-    /// Newest first; Defender definitions left out.
-    pub entries: Vec<HistoryEntry>,
-    /// The read reached the moment (or the first entry); otherwise older entries are missing.
-    pub reaches_back: bool,
+pub struct StabilitySignals {
+    pub read_at: DateTime<Utc>,
+    /// Since `HISTORY_WINDOW` before the read, as the install history.
+    pub failures: Failures,
+    /// Windows' own rating of the device, 1 to 10; `None` when it keeps none.
+    pub reliability_index: Reading<Option<f64>>,
+}
+
+impl StabilitySignals {
+    /// Why the parts that could not be read could not be.
+    pub fn unread(&self) -> Vec<&ReadError> {
+        let failures = &self.failures;
+        [
+            failures.blue_screens.as_ref().err(),
+            failures.unexpected_shutdowns.as_ref().err(),
+            failures.app_crashes.as_ref().err(),
+            failures.system_since.as_ref().err(),
+            failures.application_since.as_ref().err(),
+            self.reliability_index.as_ref().err(),
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
+    }
 }
 
 /// What went wrong on the device since a moment, as the Windows event logs keep it.
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone)]
 pub struct Failures {
     pub blue_screens: Reading<Vec<DateTime<Utc>>>,
     pub unexpected_shutdowns: Reading<Vec<DateTime<Utc>>>,
@@ -407,12 +420,12 @@ pub fn split_crashes(
         .copied()
         .filter(|report| !near(report, &blue_screens))
         .collect();
-    blue_screens.extend(reported);
+    blue_screens.extend(&reported);
     blue_screens.sort();
     let shutdowns = uncoded
         .into_iter()
         .map(|(at, _)| at)
-        .filter(|at| !near(at, bugcheck_reports))
+        .filter(|at| !near(at, &reported))
         .collect();
     (blue_screens, shutdowns)
 }

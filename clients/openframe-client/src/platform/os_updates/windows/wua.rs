@@ -19,9 +19,9 @@ use windows::Win32::System::Variant::{VARIANT, VT_DATE};
 
 use super::history_walk::{row_kind, walk_history, HistoryKeep, Kind, Row};
 use super::model::{
-    ApplicableSet, HistoryEntry, HistoryOperation, HistoryResult, HistoryWindow, InstallHistory,
-    ReadError, Reading, RebootBehavior, ScanDates, UpdateCategory, UpdateService, UpdateType,
-    WindowsUpdate, HISTORY_WINDOW,
+    ApplicableSet, HistoryEntry, HistoryOperation, HistoryResult, HistoryWindow, ReadError,
+    Reading, RebootBehavior, ScanDates, UpdateCategory, UpdateService, UpdateType, WindowsUpdate,
+    HISTORY_WINDOW,
 };
 use crate::utils::in_progress::InProgress;
 
@@ -33,8 +33,6 @@ const READER_POLL: Duration = Duration::from_millis(250);
 
 /// Inventory reads: the hourly report and the install's gate.
 static READER: LazyLock<InProgress> = LazyLock::new(InProgress::default);
-/// History reads for update stability: kept apart, so they never make an inventory read fail.
-static HISTORY_READER: LazyLock<InProgress> = LazyLock::new(InProgress::default);
 
 pub(super) struct WuaReadings {
     pub(super) applicable: Reading<ApplicableSet>,
@@ -61,7 +59,7 @@ impl ReadError {
         move |error| Self {
             step,
             hresult: Some(error.code().0),
-            message: error.message().to_string(),
+            message: std::io::Error::from_raw_os_error(error.code().0).to_string(),
         }
     }
 }
@@ -94,20 +92,6 @@ pub(super) fn read() -> WuaReadings {
         "wua-inventory",
         read_in_apartment,
         WuaReadings::failed,
-    )
-}
-
-/// Every install, uninstall and failure since `since`, for update stability.
-pub fn read_history(since: DateTime<Utc>) -> Reading<InstallHistory> {
-    on_reader_thread(
-        &HISTORY_READER,
-        "wua-history",
-        move || {
-            let _apartment = ComApartment::enter()?;
-            let searcher = unsafe { searcher() }.map_err(ReadError::com("CreateUpdateSearcher"))?;
-            unsafe { history_since(&searcher, since) }.map_err(ReadError::com("QueryHistory"))
-        },
-        Err,
     )
 }
 
@@ -263,36 +247,6 @@ unsafe fn history(searcher: &IUpdateSearcher, oldest: DateTime<Utc>) -> ComResul
         |entry| Ok(keep.take(history_row(&entry)?)),
     )?;
     Ok(keep.finish(reached_first))
-}
-
-/// Back to `since`, newest first, for update stability; Defender definitions and blank entries
-/// left out.
-unsafe fn history_since(
-    searcher: &IUpdateSearcher,
-    since: DateTime<Utc>,
-) -> ComResult<InstallHistory> {
-    let mut entries = Vec::new();
-    let mut passed_since = false;
-    let reached_first = walk_history(
-        searcher.GetTotalHistoryCount()?,
-        HISTORY_SCAN_LIMIT,
-        |start, count| history_page(searcher, start, count),
-        |entry| {
-            let Row::Entry(entry) = history_row(&entry)? else {
-                return Ok(true);
-            };
-            if entry.date.is_some_and(|date| date < since) {
-                passed_since = true;
-                return Ok(false);
-            }
-            entries.push(entry);
-            Ok(true)
-        },
-    )?;
-    Ok(InstallHistory {
-        entries,
-        reaches_back: passed_since || reached_first,
-    })
 }
 
 unsafe fn history_page(

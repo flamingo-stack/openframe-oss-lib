@@ -50,7 +50,8 @@ pub struct UpdateState {
     pub last_scan_at: Option<DateTime<Utc>>,
     pub updates: UpdateSet,
     pub last_os_install: Option<LastOsInstall>,
-    pub stability: Stability,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stability: Option<Stability>,
     pub windows: WindowsDetails,
 }
 

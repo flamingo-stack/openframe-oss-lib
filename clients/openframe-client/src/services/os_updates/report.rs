@@ -6,8 +6,8 @@ use super::message::{
     UpdateState, WindowsDetails, WindowsUpdateDetails,
 };
 use crate::platform::os_updates::windows::{
-    self, Manageability, Reading, SystemFacts, UpdateId, UpdateType, WindowsInventory,
-    HISTORY_WINDOW,
+    self, Manageability, Reading, StabilitySignals, SystemFacts, UpdateId, UpdateType,
+    WindowsInventory, HISTORY_WINDOW,
 };
 
 const FRESH_SCAN: TimeDelta = TimeDelta::hours(48);
@@ -18,6 +18,7 @@ const MAX_FAILURES: usize = 500;
 pub fn report(
     inventory: &WindowsInventory,
     manageability: &Manageability,
+    stability: Option<&StabilitySignals>,
 ) -> MachineOsUpdatesMessage {
     let system = inventory.system.as_ref().ok();
     MachineOsUpdatesMessage {
@@ -31,7 +32,9 @@ pub fn report(
         os_update_authorization: OsUpdateAuthorization::NotRequired,
         manageability: manageability.clone(),
         state: match (manageability, system) {
-            (Manageability::Manageable, Some(system)) => Some(update_state(inventory, system)),
+            (Manageability::Manageable, Some(system)) => {
+                Some(update_state(inventory, system, stability))
+            }
             _ => None,
         },
     }
@@ -69,7 +72,11 @@ fn os_build(system: &SystemFacts) -> String {
     }
 }
 
-fn update_state(inventory: &WindowsInventory, system: &SystemFacts) -> UpdateState {
+fn update_state(
+    inventory: &WindowsInventory,
+    system: &SystemFacts,
+    stability: Option<&StabilitySignals>,
+) -> UpdateState {
     let last_scan_at = inventory
         .last_scan
         .as_ref()
@@ -108,7 +115,7 @@ fn update_state(inventory: &WindowsInventory, system: &SystemFacts) -> UpdateSta
             items: applicable.map(|updates| updates.into_iter().map(update_item).collect()),
         },
         last_os_install: last_os_install(inventory),
-        stability: stability(inventory),
+        stability: stability.map(self::stability),
         windows: WindowsDetails {
             edition_id: system.edition_id.clone(),
             display_version: system.display_version.clone(),
@@ -124,9 +131,9 @@ fn update_state(inventory: &WindowsInventory, system: &SystemFacts) -> UpdateSta
     }
 }
 
-fn stability(inventory: &WindowsInventory) -> Stability {
-    let failures = &inventory.failures;
-    let whole_from = inventory.read_at - HISTORY_WINDOW;
+fn stability(signals: &StabilitySignals) -> Stability {
+    let failures = &signals.failures;
+    let whole_from = signals.read_at - HISTORY_WINDOW;
     let (blue_screens, blue_screens_from) = newest(dates(&failures.blue_screens));
     let (unexpected_shutdowns, shutdowns_from) = newest(dates(&failures.unexpected_shutdowns));
     let (app_crashes, crashes_from) = newest(
@@ -138,12 +145,12 @@ fn stability(inventory: &WindowsInventory) -> Stability {
     );
     // An empty log holds nothing from before the read.
     let since = |log: &Reading<Option<DateTime<Utc>>>, kept_from: &[Option<DateTime<Utc>>]| {
-        let log_from = log.as_ref().ok()?.unwrap_or(inventory.read_at);
+        let log_from = log.as_ref().ok()?.unwrap_or(signals.read_at);
         let latest = kept_from.iter().flatten().copied().fold(log_from, Ord::max);
         Some(latest.max(whole_from).trunc_subsecs(0))
     };
     Stability {
-        windows_index: inventory.reliability_index.as_ref().ok().copied().flatten(),
+        windows_index: signals.reliability_index.as_ref().ok().copied().flatten(),
         since: since(&failures.system_since, &[blue_screens_from, shutdowns_from]),
         blue_screens,
         unexpected_shutdowns,

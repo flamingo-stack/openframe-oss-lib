@@ -2,7 +2,7 @@ use serde_json::Value;
 use tempfile::TempDir;
 
 use super::*;
-use crate::platform::os_updates::windows::fixtures::{installed, manageable, update};
+use crate::platform::os_updates::windows::fixtures::{installed, manageable, stable, update};
 use crate::platform::os_updates::windows::{Manageability, WindowsInventory};
 use crate::services::os_updates::report::report;
 use crate::test_support::{connection_manager, directories, registered_agent, NatsServer};
@@ -72,7 +72,7 @@ impl Backend {
 }
 
 fn message(inventory: &WindowsInventory) -> MachineOsUpdatesMessage {
-    report(inventory, &Manageability::Manageable)
+    report(inventory, &Manageability::Manageable, None)
 }
 
 #[tokio::test]
@@ -131,6 +131,27 @@ async fn a_report_over_the_payload_limit_goes_without_its_update_list() {
     );
     assert_eq!(stored["patchState"], "UPDATES_AVAILABLE");
     assert_eq!(stored["windows"]["history"].as_array().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn a_report_over_the_payload_limit_loses_its_stability_before_its_update_list() {
+    let Some(backend) = Backend::start().await else {
+        return;
+    };
+    backend.create_stream().await;
+    let mut inventory = manageable();
+    inventory.applicable.as_mut().unwrap().updates = vec![update()];
+    let mut stability = stable();
+    stability.failures.app_crashes = Ok(vec![(inventory.read_at, None); 500]);
+    let mut sent = report(&inventory, &Manageability::Manageable, Some(&stability));
+    let state = sent.state.as_mut().unwrap();
+    state.stability.as_mut().unwrap().app_crashes = Some(vec![inventory.read_at; 60_000]);
+
+    backend.publisher.publish(sent).await.unwrap();
+
+    let stored = backend.stored(1).await;
+    assert!(stored.get("stability").is_none());
+    assert_eq!(stored["updates"]["items"].as_array().unwrap().len(), 1);
 }
 
 #[tokio::test]

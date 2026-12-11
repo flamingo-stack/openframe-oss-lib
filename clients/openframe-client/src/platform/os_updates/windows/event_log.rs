@@ -49,8 +49,8 @@ pub fn read_failures(since: DateTime<Utc>) -> Failures {
             let (blue_screens, shutdowns) = split_crashes(losses, &reports);
             (Ok(blue_screens), Ok(shutdowns))
         }
-        (Ok(losses), Err(error)) => (Err(error), Ok(split_crashes(losses, &[]).1)),
         (Err(error), _) => (Err(error.clone()), Err(error.clone())),
+        (_, Err(error)) => (Err(error.clone()), Err(error)),
     };
     Failures {
         system_since,
@@ -155,7 +155,7 @@ fn read(
         move |error: Error| ReadError {
             step,
             hresult: Some(error.code().0),
-            message: error.message().to_string(),
+            message: std::io::Error::from_raw_os_error(error.code().0).to_string(),
         }
     };
     unsafe {

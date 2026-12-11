@@ -3,7 +3,6 @@ pub mod message;
 pub mod report;
 pub mod report_publisher;
 pub mod report_run_manager;
-pub mod stability;
 pub mod update;
 
 use std::thread;

@@ -312,6 +312,8 @@ fn one_blue_screen_counts_once_and_a_power_loss_is_an_unexpected_shutdown() {
         (at(2, 0, 0), Some(0)),
         (at(3, 0, 0), None),
         (at(4, 0, 0), Some(122)),
+        (at(6, 0, 0), Some(122)),
+        (at(6, 5, 0), None),
     ];
     let bugcheck_reports = [
         at(1, 0, 12),
@@ -320,6 +322,7 @@ fn one_blue_screen_counts_once_and_a_power_loss_is_an_unexpected_shutdown() {
         at(4, 9, 0),
         at(4, 11, 0),
         at(5, 0, 0),
+        at(6, 0, 12),
     ];
 
     let (blue_screens, shutdowns) = split_crashes(&power_losses, &bugcheck_reports);
@@ -332,9 +335,14 @@ fn one_blue_screen_counts_once_and_a_power_loss_is_an_unexpected_shutdown() {
             at(3, 49, 0),
             at(4, 0, 0),
             at(4, 11, 0),
-            at(5, 0, 0)
+            at(5, 0, 0),
+            at(6, 0, 0)
         ],
         "a 41 with a code; a dump report more than 10 minutes from one, either way"
     );
-    assert_eq!(shutdowns, [at(3, 0, 0)], "no code and no dump report");
+    assert_eq!(
+        shutdowns,
+        [at(3, 0, 0), at(6, 5, 0)],
+        "no code and no dump report that is not a coded 41's"
+    );
 }
