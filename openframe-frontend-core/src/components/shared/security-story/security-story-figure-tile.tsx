@@ -2,10 +2,10 @@
 
 import type { SecurityStoryFigure } from '../../../types/security-story';
 import { cn } from '../../../utils/cn';
-import { CONTENT_CARD_FRAME_CLASS } from '../../chat/entity-cards/content-card-frame';
 import { TextLineSkeleton } from '../../loading/unified-skeleton';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { figureShare, isFigureValue } from './security-story-figures';
+import { SecurityStoryImpactTile } from './security-story-impact-tile';
 import { SecurityStoryStudyLink } from './security-story-study-link';
 
 export interface SecurityStoryFigureTileProps {
@@ -19,9 +19,6 @@ export interface SecurityStoryFigureTileProps {
   size?: 'lead' | 'tile';
   className?: string;
 }
-
-/** A tile's frame: THE content card frame and its padding. */
-const FIGURE_TILE_FRAME_CLASS = cn(CONTENT_CARD_FRAME_CLASS, 'p-[var(--spacing-system-mf)]');
 
 /**
  * A figure's share as a row of blocks (the year's 12 months, or 10 tenths): the filled ones in the accent, the rest in
@@ -58,14 +55,22 @@ export function SecurityStoryFigureTile({
   className,
 }: SecurityStoryFigureTileProps) {
   const loading = useLoadingScope() || !!loadingProp;
+  if (size === 'tile') {
+    const share = figure ? figureShare(figure.value) : null;
+    return (
+      <SecurityStoryImpactTile
+        caption={caption ?? ''}
+        headline={loading ? undefined : figure?.value}
+        headlineIsNumber={figure ? isFigureValue(figure.value) : true}
+        label={figure?.label}
+        meter={share ? { cells: share.cells, filled: share.filled, label: share.words, caption: share.words } : null}
+        foot={figure ? <SecurityStoryStudyLink figure={figure} /> : null}
+        loading={loading}
+      />
+    );
+  }
   return (
-    <div
-      className={cn(
-        'flex flex-col gap-[var(--spacing-system-xxs)]',
-        size === 'tile' && FIGURE_TILE_FRAME_CLASS,
-        className,
-      )}
-    >
+    <div className={cn('flex flex-col gap-[var(--spacing-system-xxs)]', className)}>
       {caption && <span className="text-ods-text-secondary text-h5">{caption}</span>}
       {loading || !figure ? (
         <>
@@ -74,15 +79,11 @@ export function SecurityStoryFigureTile({
         </>
       ) : (
         <>
-          {/*
-            Every tile has the same slots (the figure, what it counts, its source), so a row's tiles line up: on a tile a
-            value that is a phrase, not a number, takes the figure's own slot and step. Elsewhere a phrase is a headline.
-          */}
           <b
             className={cn(
               'text-ods-text-primary',
-              // A number is the tile's headline, at the page's largest step; a phrase stays a sub-heading.
-              isFigureValue(figure.value) ? 'text-h1' : size === 'tile' ? 'text-h2' : 'text-h3',
+              // A number is the headline, at the page's largest step; a phrase stays a sub-heading.
+              isFigureValue(figure.value) ? 'text-h1' : 'text-h3',
             )}
           >
             {figure.value}
@@ -90,10 +91,7 @@ export function SecurityStoryFigureTile({
           {/* What the figure counts, at reading size: the sentence that makes the number mean something. */}
           <span className="text-ods-text-secondary text-h4">{figure.label}</span>
           <FigureShare value={figure.value} />
-          {/* The study sits at the tile's foot, so tiles of one row end on one line whatever their labels' length. */}
-          <span className={cn(size === 'tile' && 'mt-auto pt-[var(--spacing-system-xxs)]')}>
-            <SecurityStoryStudyLink figure={figure} />
-          </span>
+          <SecurityStoryStudyLink figure={figure} />
         </>
       )}
     </div>

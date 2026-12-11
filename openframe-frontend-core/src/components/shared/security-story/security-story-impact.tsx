@@ -8,7 +8,6 @@ import {
   type SecurityStory,
   type SecurityStoryFixDisruption,
 } from '../../../types/security-story';
-import { cn } from '../../../utils/cn';
 import {
   SECURITY_STORY_AT_RISK_LABEL,
   SECURITY_STORY_DISRUPTION_LABEL,
@@ -19,12 +18,13 @@ import {
   SECURITY_STORY_IMPACT_LABELS,
   securityStoryMoneyFigure,
 } from '../../../utils/security-story-copy';
-import { CONTENT_CARD_FRAME_CLASS, ContentCardFrame } from '../../chat/entity-cards/content-card-frame';
+import { ContentCardFrame } from '../../chat/entity-cards/content-card-frame';
 import { TextLineSkeleton } from '../../loading/unified-skeleton';
 import { FilterPill } from '../../ui/filter-pill';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { SecurityStoryFigureTile } from './security-story-figure-tile';
 import { SECURITY_STORY_SECONDARY_CLASS } from './security-story-figures';
+import { SecurityStoryImpactTile } from './security-story-impact-tile';
 
 /** The figure tiles every story's cost grid draws, in order. */
 const IMPACT_TILE_LABELS = [
@@ -38,19 +38,13 @@ const IMPACT_TILE_LABELS = [
  */
 const IMPACT_GRID_CLASS =
   'grid grid-cols-1 gap-[var(--spacing-system-mf)] content-md:grid-cols-3 content-lg:grid-flow-col content-lg:auto-cols-fr content-lg:grid-cols-none';
-const DISRUPTION_TILE_CLASS = cn(
-  CONTENT_CARD_FRAME_CLASS,
-  'flex flex-col gap-[var(--spacing-system-xxs)] p-[var(--spacing-system-mf)]',
-);
-
 /** The tile's caption: the cost of FIXING, so it never reads as what the attack disrupts. */
 const FIX_COST_CAPTION = 'Cost of fixing it';
 
 /**
- * The fix's own disruption as one more tile of the cost grid, beside money and time (the full table stays in its own
- * section, which the tile's foot links to). It says plainly that it is the cost of applying the fix, never the
- * attack's: the caption, the level as the headline with "disruption while you fix it" under it, and a meter of three
- * blocks in the time tile's own colours, the restart as its words. One line each, so it is no taller than its row.
+ * The fix's own disruption as one more tile of the cost grid, the same tile as money and time: the level as the
+ * headline, "disruption while you apply the fix", a meter of the levels with the restart under it, and a link to the
+ * full table in its own section. It is the cost of applying the fix, never the attack's.
  */
 function DisruptionTile({
   disruption,
@@ -59,49 +53,32 @@ function DisruptionTile({
   disruption?: SecurityStoryFixDisruption | null;
   loading?: boolean;
 }) {
+  const level = disruption?.level;
   return (
-    <div className={DISRUPTION_TILE_CLASS}>
-      <span className="text-ods-text-secondary text-h5">{FIX_COST_CAPTION}</span>
-      {loading || !disruption ? (
-        <>
-          <TextLineSkeleton type="h1" className="w-1/2" />
-          <TextLineSkeleton type="h4" lines={2} className="w-full" />
-        </>
-      ) : (
-        <>
-          <b className="text-ods-text-primary text-h1">{SECURITY_STORY_DISRUPTION_LEVEL_LABELS[disruption.level]}</b>
-          <span className="text-ods-text-secondary text-h4">
-            {SECURITY_STORY_DISRUPTION_LABEL.toLowerCase()} while you apply the fix
-          </span>
-          <div className="flex flex-col gap-[var(--spacing-system-xxs)]">
-            <div
-              role="img"
-              aria-label={`${SECURITY_STORY_DISRUPTION_LEVEL_LABELS[disruption.level]} of ${SECURITY_STORY_DISRUPTION_LEVELS.map(l => SECURITY_STORY_DISRUPTION_LEVEL_LABELS[l].toLowerCase()).join(', ')}`}
-              className="flex gap-[var(--spacing-system-xxs)]"
-            >
-              {SECURITY_STORY_DISRUPTION_LEVELS.map((level, i) => (
-                <span
-                  key={level}
-                  className={cn(
-                    'h-3 flex-1 rounded-sm',
-                    i <= SECURITY_STORY_DISRUPTION_LEVELS.indexOf(disruption.level) ? 'bg-ods-accent' : 'bg-ods-border',
-                  )}
-                />
-              ))}
-            </div>
-            <span className="text-ods-text-secondary text-h6">
-              {SECURITY_STORY_FIX_RESTART_LABELS[disruption.restart]}
-            </span>
-          </div>
-          <Link
-            href={`#${SECURITY_STORY_DISRUPTION_SECTION_ID}`}
-            className="mt-auto pt-[var(--spacing-system-xxs)] text-ods-text-secondary underline underline-offset-4 text-h6"
-          >
-            {SECURITY_STORY_DISRUPTION_TITLE}
-          </Link>
-        </>
-      )}
-    </div>
+    <SecurityStoryImpactTile
+      caption={FIX_COST_CAPTION}
+      headline={loading || !level ? undefined : SECURITY_STORY_DISRUPTION_LEVEL_LABELS[level]}
+      label={`${SECURITY_STORY_DISRUPTION_LABEL.toLowerCase()} while you apply the fix`}
+      meter={
+        disruption && level
+          ? {
+              cells: SECURITY_STORY_DISRUPTION_LEVELS.length,
+              filled: SECURITY_STORY_DISRUPTION_LEVELS.indexOf(level) + 1,
+              label: `${SECURITY_STORY_DISRUPTION_LEVEL_LABELS[level]} of ${SECURITY_STORY_DISRUPTION_LEVELS.map(l => SECURITY_STORY_DISRUPTION_LEVEL_LABELS[l].toLowerCase()).join(', ')}`,
+              caption: SECURITY_STORY_FIX_RESTART_LABELS[disruption.restart],
+            }
+          : null
+      }
+      foot={
+        <Link
+          href={`#${SECURITY_STORY_DISRUPTION_SECTION_ID}`}
+          className="text-ods-text-secondary underline underline-offset-4 text-h6"
+        >
+          {SECURITY_STORY_DISRUPTION_TITLE}
+        </Link>
+      }
+      loading={loading}
+    />
   );
 }
 const AT_RISK_FRAME_CLASS = 'flex flex-col gap-[var(--spacing-system-xxs)] p-[var(--spacing-system-mf)]';
