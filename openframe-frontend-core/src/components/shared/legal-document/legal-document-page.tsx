@@ -18,6 +18,7 @@
  */
 
 import type { ComponentType } from 'react';
+import { useHelpCenterTitleSize } from '../../../contexts/help-center-title-size-context';
 import Link from '../../../embed-shims/next-link';
 import { useRouter } from '../../../embed-shims/next-navigation';
 import { cn } from '../../../utils/cn';
@@ -130,6 +131,7 @@ export function LegalDocumentPage({
   backButton,
   shell = true,
 }: LegalDocumentPageProps) {
+  const titleSize = useHelpCenterTitleSize();
   const router = useRouter();
   const { data, isLoading: fetching, error } = useLegalDocs(docType, { initialData, apiEndpoint });
   // In a page's loading state the document is read: the page draws its skeleton (and fetches nothing).
@@ -170,7 +172,7 @@ export function LegalDocumentPage({
       subtitle={subtitle}
       subtitleRow={isLoading ? 'always' : undefined}
       backButton={backCfg}
-      titleSize="h1"
+      titleSize={titleSize}
       titleWrap
       loading={headingLoading}
     >

@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { HelpCenterTitleSizeProvider } from '../../../contexts/help-center-title-size-context';
 import { resetDownloadsStore } from '../../../hooks/use-downloads';
 import {
   DOWNLOADS_MOBILE_TITLE,
@@ -201,5 +202,20 @@ describe('DownloadAppsPage', () => {
     );
     expect(screen.queryByRole('img', { name: /QR code/ })).not.toBeInTheDocument();
     expect(screen.queryByText('Scan with your phone')).not.toBeInTheDocument();
+  });
+
+  it("sizes its title by the host's HelpCenterTitleSizeProvider: text-h1 without one, text-h2 under size h2", () => {
+    const { unmount } = render(<DownloadAppsPage initialData={DATA} />);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveClass('text-h1');
+    expect(screen.getByRole('heading', { level: 1 })).not.toHaveClass('text-h2');
+    unmount();
+
+    render(
+      <HelpCenterTitleSizeProvider size="h2">
+        <DownloadAppsPage initialData={DATA} />
+      </HelpCenterTitleSizeProvider>,
+    );
+    expect(screen.getByRole('heading', { level: 1 })).toHaveClass('text-h2');
+    expect(screen.getByRole('heading', { level: 1 })).not.toHaveClass('text-h1');
   });
 });

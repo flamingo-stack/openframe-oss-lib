@@ -1,7 +1,7 @@
 'use client';
 // compact-size support added for the ticket-drawer reply composer.
 
-import { useEffect, useMemo, useRef } from 'react';
+import { type ChangeEvent, useEffect, useMemo, useRef } from 'react';
 
 /**
  * Chat-attachment UI primitives.
@@ -67,6 +67,57 @@ export interface ChatAttachmentAddButtonProps {
   size?: ChatAttachmentSize;
 }
 
+export interface ChatAttachmentPickerOptions {
+  /** Current attachment count — drives the limit-reached state. */
+  attachmentsCount: number;
+  onAddFiles: (files: FileList | File[]) => void;
+  /** External disable (e.g. while a form submits). */
+  disabled?: boolean;
+}
+
+/**
+ * The file picker behind every "add attachments" control: the hidden
+ * `<input type="file">` (MIME allow-list, multiple), the concurrent-upload
+ * slot limit and the open action. A control renders `<input {...inputProps} />`
+ * anywhere and calls `openPicker` from its own button, so the icon-only `+`
+ * (`ChatAttachmentAddButton`) and a labelled button (the ticket form's
+ * "Attach files") pick files the same way.
+ */
+export function useChatAttachmentPicker({
+  attachmentsCount,
+  onAddFiles,
+  disabled = false,
+}: ChatAttachmentPickerOptions) {
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const slotsAvailable = Math.max(0, CHAT_ATTACHMENT_CONCURRENT_UPLOADS_PER_USER - attachmentsCount);
+  const canAddMore = slotsAvailable > 0 && !disabled;
+
+  const openPicker = () => {
+    if (!canAddMore) return;
+    fileInputRef.current?.click();
+  };
+
+  const inputProps = {
+    ref: fileInputRef,
+    type: 'file' as const,
+    multiple: true,
+    accept: CHAT_ATTACHMENT_MIME_TYPES.join(','),
+    className: 'hidden',
+    onChange: (e: ChangeEvent<HTMLInputElement>) => {
+      const input = e.target;
+      const files = input.files;
+      if (files && files.length > 0) {
+        onAddFiles(files);
+      }
+      // Reset so picking the same file twice in a row works
+      // (browsers don't refire change on identical selection).
+      input.value = '';
+    },
+  };
+
+  return { canAddMore, openPicker, inputProps };
+}
+
 /**
  * Settled `+` icon-only button for the bottom-controls row.
  *
@@ -90,7 +141,7 @@ export function ChatAttachmentAddButton({
   disabled = false,
   size = 'default',
 }: ChatAttachmentAddButtonProps) {
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const { canAddMore, openPicker, inputProps } = useChatAttachmentPicker({ attachmentsCount, onAddFiles, disabled });
   const compact = size === 'compact';
   // Keep the placeholder footprint in lockstep with the real button size so
   // there's zero layout shift when `attachmentsEnabled` resolves.
@@ -100,38 +151,14 @@ export function ChatAttachmentAddButton({
     return <span aria-hidden="true" className={cn('inline-block shrink-0', boxClass)} />;
   }
 
-  const slotsAvailable = Math.max(0, CHAT_ATTACHMENT_CONCURRENT_UPLOADS_PER_USER - attachmentsCount);
-  const canAddMore = slotsAvailable > 0 && !disabled;
-
-  const handlePick = () => {
-    if (!canAddMore) return;
-    fileInputRef.current?.click();
-  };
-
   return (
     <>
-      <input
-        ref={fileInputRef}
-        type="file"
-        multiple
-        accept={CHAT_ATTACHMENT_MIME_TYPES.join(',')}
-        className="hidden"
-        onChange={e => {
-          const input = e.target;
-          const files = input.files;
-          if (files && files.length > 0) {
-            onAddFiles(files);
-          }
-          // Reset so picking the same file twice in a row works
-          // (browsers don't refire change on identical selection).
-          input.value = '';
-        }}
-      />
+      <input {...inputProps} />
       <Button
         type="button"
         variant="transparent"
         size="small"
-        onClick={handlePick}
+        onClick={openPicker}
         disabled={!canAddMore}
         aria-label={canAddMore ? 'Add attachments' : 'Attachment limit reached'}
         title={canAddMore ? 'Add attachments' : `Limit reached (${CHAT_ATTACHMENT_CONCURRENT_UPLOADS_PER_USER})`}

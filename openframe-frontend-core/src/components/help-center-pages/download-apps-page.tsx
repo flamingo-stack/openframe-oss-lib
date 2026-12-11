@@ -33,6 +33,7 @@
  */
 
 import type { ComponentType, ReactNode } from 'react';
+import { useHelpCenterTitleSize } from '../../contexts/help-center-title-size-context';
 import { useRouter } from '../../embed-shims/next-navigation';
 import { useCopyToClipboard } from '../../hooks/use-copy-to-clipboard';
 import { useDownloads } from '../../hooks/use-downloads';
@@ -467,13 +468,14 @@ function DownloadAppsChrome({
   backButton,
   children,
 }: Required<Pick<DownloadAppsPageProps, 'shell' | 'title' | 'subtitle' | 'backButton'>> & { children: ReactNode }) {
+  const titleSize = useHelpCenterTitleSize();
   const router = useRouter();
   const backCfg =
     backButton === false
       ? undefined
       : { label: backButton.label ?? 'Back to home', onClick: () => router.push(backButton.href ?? '/') };
   const inner = (
-    <PageLayout title={title} subtitle={subtitle} backButton={backCfg} titleSize="h1" titleWrap>
+    <PageLayout title={title} subtitle={subtitle} backButton={backCfg} titleSize={titleSize} titleWrap>
       {children}
     </PageLayout>
   );

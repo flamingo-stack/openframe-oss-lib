@@ -8,9 +8,10 @@
  * passes only config + the SSR-resolved data.
  *
  * HERO: the title + subtitle route through the canonical (frozen) `PageLayout`
- * `TitleBlock` with `titleSize="h1"` — the unified Help Center header (the
- * `TitleBlock` element is always an `<h1>`; `titleSize` only sets its typography,
- * here `text-h1`). The page owns that `<h1>`, so `<FaqSection heading={null}>`
+ * `TitleBlock`, sized by the host's `HelpCenterTitleSizeProvider` (default
+ * `h1`, the hub's unified Help Center header; OpenFrame sets `h2`). The
+ * `TitleBlock` element is always an `<h1>`; `titleSize` only sets its
+ * typography. The page owns that `<h1>`, so `<FaqSection heading={null}>`
  * nests its category headings as `<h2>`/`<h3>` (the SEO-recommended FAQ document
  * outline).
  *
@@ -20,6 +21,7 @@
  * suggestion-fill instead.
  */
 
+import { useHelpCenterTitleSize } from '../../contexts/help-center-title-size-context';
 import { useRouter } from '../../embed-shims/next-navigation';
 import type { Faq } from '../../types/faq';
 import { PageShell, PageLayout } from '../ui';
@@ -79,6 +81,7 @@ export function FaqDocumentPage({
   skeletonNav,
   shell = true,
 }: FaqDocumentPageProps) {
+  const titleSize = useHelpCenterTitleSize();
   const router = useRouter();
 
   // Back-button config — mirrors LegalDocumentPage / DevSectionPage. Hide
@@ -93,7 +96,7 @@ export function FaqDocumentPage({
         };
 
   const inner = (
-    <PageLayout title={title} subtitle={subtitle} backButton={backCfg} titleSize="h1" titleWrap>
+    <PageLayout title={title} subtitle={subtitle} backButton={backCfg} titleSize={titleSize} titleWrap>
       <FaqSection
         initialFaqs={initialFaqs}
         heading={null}
