@@ -1,5 +1,7 @@
 use super::*;
-use crate::services::tool_run_manager::ClientUpdatePendingFlag;
+use crate::services::tool_run_manager::{
+    ClientUpdatePendingFlag, CLIENT_UPDATE_PENDING, TOOL_BUSY,
+};
 use serde_json::{json, Value};
 use tempfile::TempDir;
 

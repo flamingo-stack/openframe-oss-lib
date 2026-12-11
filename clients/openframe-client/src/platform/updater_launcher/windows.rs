@@ -1,35 +1,22 @@
 use anyhow::{Context, Result};
 use std::path::PathBuf;
-use std::process::{ExitStatus, Stdio};
+use std::process::Stdio;
+use tokio::io::AsyncWriteExt;
 use tokio::process::{Child, Command};
+use tokio::time::{timeout, Duration};
 use tracing::{info, warn};
-use uuid::Uuid;
 
-use super::{LaunchedUpdater, UpdaterParams};
-use crate::config::update_config::BOOT_MARKER_WAIT_SECS;
-use crate::platform::directories::get_update_staging_directory;
-use crate::platform::get_powershell_path;
+use super::{EarlyExit, LaunchedUpdater, UpdaterParams};
+use crate::config::update_config::{BOOT_MARKER_WAIT_SECS, UPDATER_SCRIPT_HANDOVER_TIMEOUT_SECS};
 use crate::platform::update_scripts::UPDATE_SCRIPT_WINDOWS;
+use crate::platform::{get_powershell_path, run_script_from_stdin};
+
+const EARLY_EXIT_OUTPUT_CHARS: usize = 1000;
 
 /// Launch PowerShell updater script on Windows with the already-extracted binary
 /// Uses CREATE_NO_WINDOW flag to run detached from console
 pub async fn launch_updater(params: UpdaterParams) -> Result<LaunchedUpdater> {
     info!("Launching Windows PowerShell updater");
-
-    // Next to the staged binary; a reserve rollback stages nothing, so create the dir here too
-    let staging_dir = get_update_staging_directory();
-    tokio::fs::create_dir_all(&staging_dir)
-        .await
-        .context("Failed to create update staging directory")?;
-    let script_path = staging_dir.join(format!("openframe-updater-{}.ps1", Uuid::new_v4()));
-
-    // UTF-8 BOM: without it Windows PowerShell 5.1 reads the file as ANSI, and
-    // any multi-byte character can decode into a smart quote that breaks parsing.
-    tokio::fs::write(&script_path, format!("\u{FEFF}{}", UPDATE_SCRIPT_WINDOWS))
-        .await
-        .context("Failed to write PowerShell script")?;
-
-    info!("PowerShell script saved to: {}", script_path.display());
 
     let ps_path = get_powershell_path();
     info!("Using PowerShell: {}", ps_path);
@@ -43,37 +30,16 @@ pub async fn launch_updater(params: UpdaterParams) -> Result<LaunchedUpdater> {
         .context("Failed to clone updater output handle")?;
 
     let mut command = Command::new(&ps_path);
-    command.stdin(Stdio::null()).stdout(stdout).stderr(stderr);
+    command.stdin(Stdio::piped()).stdout(stdout).stderr(stderr);
     command
         .arg("-ExecutionPolicy")
         .arg("Bypass")
         .arg("-NoProfile")
         .arg("-NonInteractive")
-        .arg("-File")
-        .arg(&script_path)
-        .arg("-NewExePath")
-        .arg(&params.binary_path)
-        .arg("-ServiceName")
-        .arg(&params.service_name)
-        .arg("-TargetExe")
-        .arg(&params.target_exe)
-        .arg("-UpdateStatePath")
-        .arg(&params.update_state_path)
-        .arg("-TargetVersion")
-        .arg(&params.target_version)
-        .arg("-BootMarkerPath")
-        .arg(&params.boot_marker_path)
-        .arg("-LkgPath")
-        .arg(&params.lkg_path)
-        .arg("-TranscriptPath")
-        .arg(&params.transcript_path)
-        .arg("-BootMarkerWaitSecs")
-        .arg(BOOT_MARKER_WAIT_SECS.to_string())
+        .arg("-Command")
+        .arg(script_invocation(&params))
         .creation_flags(0x08000000); // CREATE_NO_WINDOW
-    if params.rollback_only {
-        command.arg("-RollbackOnly");
-    }
-    let child = command
+    let mut child = command
         .spawn()
         .context("Failed to spawn PowerShell updater")?;
 
@@ -81,6 +47,31 @@ pub async fn launch_updater(params: UpdaterParams) -> Result<LaunchedUpdater> {
         "PowerShell updater launched (PID: {})",
         child.id().unwrap_or_default()
     );
+
+    let mut script_input = child.stdin.take().expect("stdin is piped");
+    let passed = timeout(
+        Duration::from_secs(UPDATER_SCRIPT_HANDOVER_TIMEOUT_SECS),
+        async {
+            script_input
+                .write_all(UPDATE_SCRIPT_WINDOWS.as_bytes())
+                .await?;
+            script_input.flush().await
+        },
+    )
+    .await
+    .unwrap_or_else(|_| {
+        Err(std::io::Error::new(
+            std::io::ErrorKind::TimedOut,
+            format!("PowerShell did not read the script within {UPDATER_SCRIPT_HANDOVER_TIMEOUT_SECS} s"),
+        ))
+    });
+    drop(script_input);
+    if let Err(e) = passed {
+        if let Err(kill) = child.kill().await {
+            warn!("Failed to stop the PowerShell updater: {:#}", kill);
+        }
+        return Err(e).context("Failed to pass the updater script to PowerShell");
+    }
 
     // No deadline: a cold PowerShell start can take longer than any fixed watch window.
     let exit_watch = tokio::spawn(watch_exit(child, output_path));
@@ -90,8 +81,37 @@ pub async fn launch_updater(params: UpdaterParams) -> Result<LaunchedUpdater> {
     })
 }
 
+/// Runs the script read from stdin with the updater's named parameters, each a single-quoted literal.
+fn script_invocation(params: &UpdaterParams) -> String {
+    let arguments = [
+        ("NewExePath", params.binary_path.display().to_string()),
+        ("ServiceName", params.service_name.clone()),
+        ("TargetExe", params.target_exe.display().to_string()),
+        ("UpdateStatePath", params.update_state_path.clone()),
+        ("TargetVersion", params.target_version.clone()),
+        (
+            "BootMarkerPath",
+            params.boot_marker_path.display().to_string(),
+        ),
+        ("LkgPath", params.lkg_path.display().to_string()),
+        (
+            "TranscriptPath",
+            params.transcript_path.display().to_string(),
+        ),
+        ("BootMarkerWaitSecs", BOOT_MARKER_WAIT_SECS.to_string()),
+    ];
+    let mut invocation = format!(
+        "if ($ExecutionContext.SessionState.LanguageMode -eq 'FullLanguage') {{ [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false }}; {}",
+        run_script_from_stdin(&arguments)
+    );
+    if params.rollback_only {
+        invocation.push_str(" -RollbackOnly");
+    }
+    invocation
+}
+
 /// Resolves only if the updater exits while this process is still alive, i.e. before it stopped the service.
-async fn watch_exit(mut child: Child, output_path: PathBuf) -> Option<ExitStatus> {
+async fn watch_exit(mut child: Child, output_path: PathBuf) -> Option<EarlyExit> {
     let status = match child.wait().await {
         Ok(status) => status,
         Err(e) => {
@@ -99,12 +119,31 @@ async fn watch_exit(mut child: Child, output_path: PathBuf) -> Option<ExitStatus
             return None;
         }
     };
-    let data = tokio::fs::read(&output_path).await.unwrap_or_default();
+    let data = tokio::fs::read(&output_path).await.unwrap_or_else(|e| {
+        warn!(
+            "Failed to read the PowerShell updater output {}: {:#}",
+            output_path.display(),
+            e
+        );
+        format!("output unreadable: {e}").into_bytes()
+    });
     let tail = String::from_utf8_lossy(&data[data.len().saturating_sub(2048)..]);
     warn!(
         "PowerShell updater exited with {} while this process is still alive; output: {}",
         status,
         tail.trim()
     );
-    Some(status)
+    let output = tail.split_whitespace().collect::<Vec<_>>().join(" ");
+    let skip = output
+        .chars()
+        .count()
+        .saturating_sub(EARLY_EXIT_OUTPUT_CHARS);
+    Some(EarlyExit {
+        status,
+        output: output.chars().skip(skip).collect(),
+    })
 }
+
+#[cfg(test)]
+#[path = "windows_tests.rs"]
+mod tests;
