@@ -1404,6 +1404,32 @@ class DeviceServiceTest {
     }
 
     @Test
+    void getByMachineId_knownDevice_returnsIt() {
+        // setup
+        Machine machine = new Machine();
+        when(machineRepository.findByMachineId("machine-1")).thenReturn(Optional.of(machine));
+
+        // execution
+        Machine found = service().getByMachineId("machine-1");
+
+        // verifications
+        assertThat(found).isSameAs(machine);
+    }
+
+    @Test
+    void getByMachineId_unknownDevice_throwsDeviceNotFound() {
+        // setup
+        when(machineRepository.findByMachineId("machine-1")).thenReturn(Optional.empty());
+
+        // execution
+        DeviceNotFoundException ex =
+                assertThrows(DeviceNotFoundException.class, () -> service().getByMachineId("machine-1"));
+
+        // verifications
+        assertThat(ex.getMessage()).isEqualTo("Device not found: machine-1");
+    }
+
+    @Test
     void verifyExists_knownDevice_passes() {
         // setup
         when(machineRepository.findByMachineId("machine-1")).thenReturn(Optional.of(new Machine()));
