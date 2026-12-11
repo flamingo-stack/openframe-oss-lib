@@ -43,7 +43,8 @@ class NotificationReadStateServiceTest {
     }
 
     private NotificationReadStateService service(List<NotificationReadEventListener> listeners) {
-        return new NotificationReadStateService(repository, mock(TenantIdProvider.class), listeners);
+        return new NotificationReadStateService(repository, mock(TenantIdProvider.class), listeners,
+                new NotificationReadStateMapperImpl());
     }
 
     @Test
@@ -68,6 +69,22 @@ class NotificationReadStateServiceTest {
                 .containsExactly(
                         tuple(ALICE, "MINGO_APPROVAL_REQUEST", NotificationSeverity.WARNING, NotificationCategory.MINGO, ReadStatus.UNREAD),
                         tuple("user-bob", "MINGO_APPROVAL_REQUEST", NotificationSeverity.WARNING, NotificationCategory.MINGO, ReadStatus.UNREAD));
+    }
+
+    @Test
+    void createForAudienceWithoutNotificationLeavesTypeAndSeverityUnset() {
+        service.createForAudience("n-1", NotificationCategory.MINGO, "Approval needed", U, List.of(ALICE));
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<NotificationReadState>> rows = ArgumentCaptor.forClass(List.class);
+        verify(repository).bulkInsertUnordered(rows.capture());
+        assertThat(rows.getValue()).singleElement().satisfies(row -> {
+            assertThat(row.getNotificationId()).isEqualTo("n-1");
+            assertThat(row.getCategory()).isEqualTo(NotificationCategory.MINGO);
+            assertThat(row.getTitle()).isEqualTo("Approval needed");
+            assertThat(row.getType()).isNull();
+            assertThat(row.getSeverity()).isNull();
+        });
     }
 
     @Test

@@ -47,6 +47,7 @@ public enum AuditTargetType {
     KB_ARTICLE("KB article"),
     KB_FOLDER("KB folder"),
     LOG("Log"),
+    MDM_PROFILE("Windows MDM profile"),
     OAUTH_CLIENT("OAuth client"),
     ORGANIZATION("Customer"),
     OS_UPDATE("OS update"),

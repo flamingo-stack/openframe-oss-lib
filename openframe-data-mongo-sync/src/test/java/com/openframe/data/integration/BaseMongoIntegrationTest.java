@@ -14,11 +14,11 @@ public abstract class BaseMongoIntegrationTest {
 
     @DynamicPropertySource
     static void mongoProperties(DynamicPropertyRegistry registry) {
-        registry.add("spring.mongodb.uri", BaseMongoIntegrationTest::resolveUri);
+        registry.add("spring.mongodb.uri", BaseMongoIntegrationTest::mongoUri);
         registry.add("spring.data.mongodb.auto-index-creation", () -> "true");
     }
 
-    private static String resolveUri() {
+    protected static synchronized String mongoUri() {
         if (EXTERNAL_URI != null) {
             return EXTERNAL_URI;
         }
