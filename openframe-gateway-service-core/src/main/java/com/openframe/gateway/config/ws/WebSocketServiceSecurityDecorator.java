@@ -1,6 +1,7 @@
 package com.openframe.gateway.config.ws;
 
 import tools.jackson.databind.ObjectMapper;
+import com.openframe.gateway.config.ws.nats.session.NatsDeliveryWebSocketDecorator;
 import com.openframe.gateway.config.ws.nats.session.NatsSubjectFilter;
 import com.openframe.gateway.metrics.GatewayTrafficMetrics;
 import com.openframe.gateway.metrics.WebSocketKind;
@@ -45,6 +46,7 @@ public class WebSocketServiceSecurityDecorator implements WebSocketService {
     private final RelayAccessWatcher relayAccessWatcher;
     private final RemoteSessionCapProperties remoteSessionCapProperties;
     private final NatsSubjectFilter natsSubjectFilter;
+    private final NatsDeliveryWebSocketDecorator natsDeliveryDecorator;
 
     private final ConcurrentMap<String, SessionInfo> sessionRegistry = new ConcurrentHashMap<>();
     private record SessionInfo(Instant createdAt, String path, String sub) {}
@@ -71,35 +73,61 @@ public class WebSocketServiceSecurityDecorator implements WebSocketService {
         SecuredWebSocket socket = new SecuredWebSocket(exchange, session, path, sub, debugPath);
 
         try {
-            Instant expiresAt = requestJwtReader.getExpiration(exchange);
-            WebSocketKind kind = isRelayPath(path) ? WebSocketKind.RELAY : WebSocketKind.CHANNEL;
-
-            gatewayTrafficMetrics.webSocketOpened(sessionId, path, sub);
-            Disposable disposable = kind == WebSocketKind.RELAY
-                    ? guardRelay(socket, expiresAt, context)
-                    : scheduleExpiryClose(socket, expiresAt);
-            processSessionClosedEvent(session, path, sub, kind, disposable);
-
-            WebSocketSession sessionToHandle = session;
-            // Command allowlist first, so the logging tap (when on) records what actually
-            // reaches the tool rather than what the browser attempted.
-            if (meshControlProperties.isEnabled() && meshControlProperties.isControlPath(path)) {
-                sessionToHandle = new MeshControlFilteringWebSocketSessionDecorator(
-                        sessionToHandle, path, tenantId(exchange), meshControlProperties, objectMapper);
-            }
-            if (natsSubjectFilter.isEnabledFor(exchange)) {
-                sessionToHandle = natsSubjectFilter.decorate(exchange, sessionToHandle, path, tenantId(exchange), context);
-            }
-            if (loggingProperties.isFramePath(path)) {
-                sessionToHandle = new LoggingWebSocketSessionDecorator(
-                        sessionToHandle, path, tenantId(exchange), loggingProperties);
-            }
-            return defaultWebSocketHandler.handle(sessionToHandle);
+            registerSessionLifecycle(socket, context);
+            return connectSecuredSession(socket, context, defaultWebSocketHandler);
         } catch (Exception e) {
-            log.warn(LOG_PREFIX + "WebSocket session setup failed, closing", sessionId, path, sub, e);
-            sessionRegistry.remove(sessionId);
-            return session.close();
+            return closeAfterSetupFailure(socket, e);
         }
+    }
+
+    private Mono<Void> connectSecuredSession(SecuredWebSocket socket, ContextView context, WebSocketHandler handler) {
+        return natsDeliveryDecorator.decorate(socket.getExchange(), decorateIncoming(socket, context))
+                .flatMap(outgoing -> handleDecoratedSession(socket, outgoing, handler));
+    }
+
+    private void registerSessionLifecycle(SecuredWebSocket socket, ContextView context) {
+        Instant expiresAt = requestJwtReader.getExpiration(socket.getExchange());
+        WebSocketKind kind = isRelayPath(socket.getPath()) ? WebSocketKind.RELAY : WebSocketKind.CHANNEL;
+        gatewayTrafficMetrics.webSocketOpened(socket.getSessionId(), socket.getPath(), socket.getSub());
+        Disposable expiry = kind == WebSocketKind.RELAY
+                ? guardRelay(socket, expiresAt, context)
+                : scheduleExpiryClose(socket, expiresAt);
+        processSessionClosedEvent(socket.getSession(), socket.getPath(), socket.getSub(), kind, expiry);
+    }
+
+    private WebSocketSession decorateIncoming(SecuredWebSocket socket, ContextView context) {
+        ServerWebExchange exchange = socket.getExchange();
+        String path = socket.getPath();
+        WebSocketSession delegate = socket.getSession();
+        if (meshControlProperties.isEnabled() && meshControlProperties.isControlPath(path)) {
+            delegate = new MeshControlFilteringWebSocketSessionDecorator(
+                    delegate, path, tenantId(exchange), meshControlProperties, objectMapper);
+        }
+        if (natsSubjectFilter.isEnabledFor(exchange)) {
+            return natsSubjectFilter.decorate(exchange, delegate, path, tenantId(exchange), context);
+        }
+        return delegate;
+    }
+
+    private Mono<Void> handleDecoratedSession(SecuredWebSocket socket, WebSocketSession decorated, WebSocketHandler handler) {
+        try {
+            return handler.handle(withFrameLogging(decorated, socket.getPath(), socket.getExchange()));
+        } catch (Exception e) {
+            return closeAfterSetupFailure(socket, e);
+        }
+    }
+
+    private Mono<Void> closeAfterSetupFailure(SecuredWebSocket socket, Exception failure) {
+        log.warn(LOG_PREFIX + "WebSocket session setup failed, closing",
+                socket.getSessionId(), socket.getPath(), socket.getSub(), failure);
+        sessionRegistry.remove(socket.getSessionId());
+        return socket.getSession().close();
+    }
+
+    private WebSocketSession withFrameLogging(WebSocketSession session, String path, ServerWebExchange exchange) {
+        return loggingProperties.isFramePath(path)
+                ? new LoggingWebSocketSessionDecorator(session, path, tenantId(exchange), loggingProperties)
+                : session;
     }
 
     private Disposable guardRelay(SecuredWebSocket socket, Instant expiresAt, ContextView context) {

@@ -1,10 +1,14 @@
 package com.openframe.gateway.config.ws;
 
+import com.openframe.gateway.config.ws.nats.NatsSubjectFilterProperties;
+import com.openframe.gateway.config.ws.nats.session.NatsDeliveryTransformer;
+import com.openframe.gateway.config.ws.nats.session.NatsDeliveryWebSocketDecorator;
 import com.openframe.gateway.config.ws.nats.session.NatsSubjectFilter;
 import com.openframe.gateway.config.ws.nats.session.NatsSubjectFilteringWebSocketSessionDecorator;
 import com.openframe.gateway.metrics.GatewayTrafficMetrics;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.server.RequestPath;
 import org.springframework.http.server.reactive.ServerHttpRequest;
@@ -23,6 +27,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -124,6 +129,20 @@ class WebSocketServiceSecurityDecoratorTest {
                 .isNotInstanceOf(NatsSubjectFilteringWebSocketSessionDecorator.class);
     }
 
+    @Test
+    void closesSecuredSession_whenDownstreamSetupThrowsSynchronously() {
+        // setup
+        WebSocketHandler handler = mock(WebSocketHandler.class);
+        when(handler.handle(any(WebSocketSession.class))).thenThrow(new IllegalStateException("Setup failed"));
+
+        // execution
+        WebSocketSession session = invokeSecuredHandler(noFrameLogging(), new MeshControlCommandProperties(),
+                mock(NatsSubjectFilter.class), NATS_REQUEST_PATH, handler);
+
+        // verifications
+        verify(session).close();
+    }
+
     private static WebSocketLoggingProperties noFrameLogging() {
         return new WebSocketLoggingProperties();
     }
@@ -147,15 +166,26 @@ class WebSocketServiceSecurityDecoratorTest {
     private WebSocketSession handleAndCaptureProxiedSession(WebSocketLoggingProperties props,
                                                             MeshControlCommandProperties meshProps,
                                                             NatsSubjectFilter natsSubjectFilter, String requestPath) {
+        WebSocketHandler proxyHandler = mock(WebSocketHandler.class);
+        ArgumentCaptor<WebSocketSession> proxiedSession = ArgumentCaptor.forClass(WebSocketSession.class);
+        when(proxyHandler.handle(proxiedSession.capture())).thenReturn(Mono.empty());
+        invokeSecuredHandler(props, meshProps, natsSubjectFilter, requestPath, proxyHandler);
+        return proxiedSession.getValue();
+    }
+
+    private WebSocketSession invokeSecuredHandler(WebSocketLoggingProperties props, MeshControlCommandProperties meshProps,
+                                                  NatsSubjectFilter natsSubjectFilter, String requestPath, WebSocketHandler proxyHandler) {
         WebSocketService defaultService = mock(WebSocketService.class);
         RequestJwtClaimsReader jwtReader = mock(RequestJwtClaimsReader.class);
         GatewayTrafficMetrics metrics = mock(GatewayTrafficMetrics.class);
+        NatsDeliveryWebSocketDecorator natsDeliveryDecorator = new NatsDeliveryWebSocketDecorator(
+                new StaticListableBeanFactory().getBeanProvider(NatsDeliveryTransformer.class), new NatsSubjectFilterProperties());
 
         // Command filtering off: these cases cover the logging tap, not the allowlist.
         WebSocketServiceSecurityDecorator decorator =
                 new WebSocketServiceSecurityDecorator(defaultService, jwtReader, metrics, props,
                         meshProps, new tools.jackson.databind.ObjectMapper(), mock(RelayAccessWatcher.class),
-                        new RemoteSessionCapProperties(), natsSubjectFilter);
+                        new RemoteSessionCapProperties(), natsSubjectFilter, natsDeliveryDecorator);
 
         ServerWebExchange exchange = exchangeWithPath(requestPath);
         when(jwtReader.getSubject(exchange)).thenReturn(Optional.of("agent_x"));
@@ -164,10 +194,7 @@ class WebSocketServiceSecurityDecoratorTest {
         WebSocketSession clientSession = mock(WebSocketSession.class);
         when(clientSession.getId()).thenReturn("session-1");
         when(clientSession.closeStatus()).thenReturn(Mono.<CloseStatus>never());
-
-        WebSocketHandler proxyHandler = mock(WebSocketHandler.class);
-        ArgumentCaptor<WebSocketSession> proxiedSession = ArgumentCaptor.forClass(WebSocketSession.class);
-        when(proxyHandler.handle(proxiedSession.capture())).thenReturn(Mono.empty());
+        when(clientSession.close()).thenReturn(Mono.empty());
 
         // Make the default WebSocketService invoke the security handler with our client session,
         // mirroring how Spring's reactive stack drives the relay.
@@ -179,7 +206,7 @@ class WebSocketServiceSecurityDecoratorTest {
 
         decorator.handleRequest(exchange, proxyHandler).block();
 
-        return proxiedSession.getValue();
+        return clientSession;
     }
 
     private static ServerWebExchange exchangeWithPath(String path) {
