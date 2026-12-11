@@ -84,6 +84,6 @@ class MessageTypeTest {
 
         // verifications
         assertThat(destinations).containsExactly(Destination.LOKI_EVENT_LOG, Destination.KAFKA_PINOT,
-                Destination.MONGO_DEVICE_WIPE);
+                Destination.MONGO_DEVICE_MDM_RESULTS);
     }
 }
