@@ -7,10 +7,13 @@
  *   2. the current page, down to 10 characters;
  *   3. the parents, down to 3 letters;
  *   4. the current page, down to 5 characters;
- *   5. the parents become their first 2 letters + "..".
+ *   5. the parents become their first 2 letters + "..";
+ *   6. (CU-17tkuw6e71m, a deep Knowledge Base folder) when the current page would still go below 5 characters, the
+ *      middle parents fold into one "…" crumb, the outermost first, until it does not; the first parent (the module)
+ *      and the page's own parent stay, at step 5's width.
  *
- * Past step 5 the current page shrinks further, under its own ellipsis. The first crumb never moves: only widths
- * change, never the order or the start.
+ * Past the last step the current page shrinks further, under its own ellipsis. The first crumb never moves: only
+ * widths change and middle parents fold, never the order or the start.
  */
 
 /** The width, in px, of a text drawn in the trail's font. */
@@ -23,13 +26,15 @@ export type CrumbFit =
   /** Its label under an ellipsis, at most `width` px wide (between two ladder floors). */
   | { kind: 'clip'; width: number }
   /** Exactly `text`: a ladder floor ("Know…", "Printer of…", "Kn.."). */
-  | { kind: 'text'; text: string };
+  | { kind: 'text'; text: string }
+  /** Step 6: folded into the trail's one "…" crumb, not drawn on its own. */
+  | { kind: 'folded' };
 
 export interface BreadcrumbFit {
   parents: CrumbFit[];
   current: CrumbFit;
   /** The ladder step the trail is on: 0 when everything fits. */
-  step: 0 | 1 | 2 | 3 | 4 | 5;
+  step: 0 | 1 | 2 | 3 | 4 | 5 | 6;
 }
 
 export interface FitBreadcrumbsInput {
@@ -49,6 +54,8 @@ export interface FitBreadcrumbsInput {
 }
 
 export const CRUMB_ELLIPSIS = '…';
+/** The crumb that stands for the parents folded at step 6, drawn in the trail's font. */
+export const CRUMB_FOLDED = '…';
 /** The suffix of a parent at the last step: its first 2 letters + "..". */
 export const CRUMB_LAST_STEP_SUFFIX = '..';
 
@@ -60,6 +67,8 @@ export const CRUMB_LADDER = {
   currentSecond: 5,
   parentsLast: 2,
 } as const;
+
+const FOLDED: CrumbFit = { kind: 'folded' };
 
 /** Px below which two widths are the same. */
 const EPSILON = 0.01;
@@ -211,9 +220,33 @@ export function fitBreadcrumbs({
 
   // 5. The parents at 2 letters + ".."; the current page at 5 characters, then under its own ellipsis.
   const room5 = budget - sum(level => level.last.width);
+  // Folding needs a middle parent: one between the first and the page's own.
+  if (room5 >= current5.width || count < 3) {
+    return {
+      parents: atFloor(level => level.last),
+      current: currentFit(Math.min(room5, current5.width), fullCurrent, current5),
+      step: 5,
+    };
+  }
+
+  // 6. The middle parents fold into one "…" crumb, the outermost first, until the current page keeps 5 characters;
+  // the first parent and the page's own parent stay at step 5's width. With every middle parent folded the current
+  // page goes on shrinking under its own ellipsis.
+  const perCrumb = measure(separator) + 2 * gap;
+  const foldedWidth = measure(CRUMB_FOLDED);
+  const roomWith = (folded: number) => {
+    // `count - folded` parents and the "…" crumb, each with its separator and gaps.
+    const crumbs = count - folded + 1;
+    const shown = levels.reduce((total, level, i) => (i >= 1 && i <= folded ? total : total + level.last.width), 0);
+    return available - reserved - crumbs * perCrumb - foldedWidth - shown;
+  };
+  let folded = 1;
+  while (folded < count - 2 && roomWith(folded) < current5.width) folded++;
   return {
-    parents: atFloor(level => level.last),
-    current: currentFit(Math.min(room5, current5.width), fullCurrent, current5),
-    step: 5,
+    parents: levels.map((level, i) =>
+      i >= 1 && i <= folded ? FOLDED : parentFit(level.last.width, level.full, null, level.last),
+    ),
+    current: currentFit(Math.min(roomWith(folded), current5.width), fullCurrent, current5),
+    step: 6,
   };
 }

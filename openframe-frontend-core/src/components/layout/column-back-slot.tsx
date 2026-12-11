@@ -2,6 +2,7 @@
 
 import {
   createContext,
+  type MouseEvent,
   type ReactNode,
   useCallback,
   useContext,
@@ -27,6 +28,18 @@ export interface ColumnParent {
   href: string;
   /** Its name is still being read: the header draws a bar in its place. */
   loading?: boolean;
+  /**
+   * A plain click on it, in place of the host's own (CU-17tkuw6e71m): where the level goes is the page's rule (the
+   * audit event's "Audit log" goes back to whichever audit list is behind). Call `event.preventDefault()` to keep
+   * the link from navigating. The latest one is called; a new function each render registers nothing again.
+   */
+  onClick?: (event: MouseEvent<HTMLAnchorElement>) => void;
+}
+
+/** The page's own first crumb, in place of its column's module (`useColumnParents` `section`). */
+export interface ColumnSection {
+  label: string;
+  href: string;
 }
 
 /**
@@ -44,6 +57,11 @@ export interface ColumnCrumbs {
   titleLoading: boolean;
   /** The levels between the module and the page, outermost first. Empty unless the page has a title. */
   parents: readonly ColumnParent[];
+  /**
+   * The first crumb, in place of the column's module (CU-17tkuw6e71m): a device Trash opened for a customer starts
+   * at "Customers". Undefined: the host's module. Like `parents`, only with a title.
+   */
+  section?: ColumnSection;
   /** Runs before a crumb takes the user off the page (a session to end). */
   onLeave?: () => void;
 }
@@ -58,6 +76,7 @@ interface ParentsValue {
   parents: readonly ColumnParent[];
   onLeave?: () => void;
   current?: string;
+  section?: ColumnSection;
 }
 
 type Entry = { id: number; kind: 'page'; value: PageValue } | { id: number; kind: 'parents'; value: ParentsValue };
@@ -152,6 +171,7 @@ export function ColumnBackSlot({ enabled = true, children }: { enabled?: boolean
       title,
       titleLoading,
       parents: hasTitle ? (levels?.parents ?? []) : [],
+      section: hasTitle ? levels?.section : undefined,
       onLeave: levels?.onLeave,
     };
   }, [page, levels]);
@@ -248,33 +268,47 @@ export function useHandColumnBack(back: ColumnBack | undefined, page?: ColumnPag
  * `current` names the page's own crumb when its title would repeat a level: an edit page titled with its record's
  * name passes the record as its level and `current: 'Edit'` ("Policies / Disk check / Edit").
  *
+ * `section` replaces the column's module as the first crumb, for a page reached from another module than its path's
+ * (a device Trash opened for a customer: "Customers / Acme / Trash"). A level's `onClick` replaces the host's click.
+ *
  * Inside an enabled `ColumnBackSlot` only; elsewhere it does nothing. Registered once per mount and updated in
  * place; a new array with the same levels each render changes nothing.
  */
 export function useColumnParents(
   parents: readonly ColumnParent[],
-  options?: { onLeave?: () => void; current?: string },
+  options?: { onLeave?: () => void; current?: string; section?: ColumnSection },
 ): void {
   const slot = useContext(SlotContext);
   const registerParents = slot?.registerParents;
   const enabled = !!slot?.enabled;
   const latestOnLeave = useRef(options?.onLeave);
+  const latestParents = useRef(parents);
   useEffect(() => {
     latestOnLeave.current = options?.onLeave;
+    latestParents.current = parents;
   });
   const hasOnLeave = options?.onLeave !== undefined;
   const current = options?.current || undefined;
-  // The levels by what they draw, so a new array each render is the same value.
-  const key = JSON.stringify(parents.map(parent => [parent.label, parent.href, !!parent.loading]));
+  const sectionLabel = options?.section?.label;
+  const sectionHref = options?.section?.href;
+  // The levels by what they draw (and whether they click their own way), so a new array each render is the same value.
+  const key = JSON.stringify(parents.map(parent => [parent.label, parent.href, !!parent.loading, !!parent.onClick]));
   const value = useMemo<ParentsValue>(
     () => ({
-      parents: (JSON.parse(key) as [string, string, boolean][]).map(([label, href, loading]) =>
-        loading ? { label, href, loading } : { label, href },
-      ),
+      parents: (JSON.parse(key) as [string, string, boolean, boolean][]).map(([label, href, loading, clicks], i) => {
+        const level: ColumnParent = loading ? { label, href, loading } : { label, href };
+        // The latest click of the level at this place: a new function each render registers nothing again.
+        if (clicks) level.onClick = event => latestParents.current[i]?.onClick?.(event);
+        return level;
+      }),
       onLeave: hasOnLeave ? () => latestOnLeave.current?.() : undefined,
       current,
+      section:
+        sectionLabel !== undefined && sectionHref !== undefined
+          ? { label: sectionLabel, href: sectionHref }
+          : undefined,
     }),
-    [key, hasOnLeave, current],
+    [key, hasOnLeave, current, sectionLabel, sectionHref],
   );
   const valueRef = useRef(value);
   useEffect(() => {

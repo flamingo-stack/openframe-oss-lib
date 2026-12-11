@@ -98,7 +98,13 @@ export {
   useColumnParents,
   useHandColumnBack,
 } from '../layout/column-back-slot';
-export type { ColumnBack, ColumnCrumbs, ColumnPageTitle, ColumnParent } from '../layout/column-back-slot';
+export type {
+  ColumnBack,
+  ColumnCrumbs,
+  ColumnPageTitle,
+  ColumnParent,
+  ColumnSection,
+} from '../layout/column-back-slot';
 // The page header's breadcrumbs and their shrinking ladder (CU-17tkuw6dnq7).
 export { PAGE_BREADCRUMB_SEPARATOR, PageBreadcrumbs } from './page-breadcrumbs';
 export type { PageBreadcrumbParent, PageBreadcrumbsProps } from './page-breadcrumbs';

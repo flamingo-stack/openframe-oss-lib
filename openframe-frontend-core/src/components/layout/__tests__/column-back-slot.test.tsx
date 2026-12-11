@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { useState } from 'react';
+import { type MouseEvent, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { ViewportBreakpoints } from '../../../hooks/ui/use-content-breakpoint';
 import {
@@ -393,5 +393,61 @@ describe('ColumnBackSlot crumbs', () => {
       </ColumnBackSlot>,
     );
     expect(screen.getByText('no crumbs')).toBeInTheDocument();
+  });
+  it("lets a page replace its column's module as the first crumb (CU-17tkuw6e71m)", () => {
+    function SectionReader() {
+      const crumbs = useColumnCrumbs();
+      return <span>{crumbs?.section ? `${crumbs.section.label} → ${crumbs.section.href}` : 'module'}</span>;
+    }
+    function TrashPage() {
+      useColumnParents([{ label: 'Acme', href: '/customers/details?id=7' }], {
+        section: { label: 'Customers', href: '/customers' },
+      });
+      return <TitleBlock title="Trash" backButton={{ onClick: vi.fn() }} />;
+    }
+    render(
+      <ColumnBackSlot>
+        <SectionReader />
+        <TrashPage />
+      </ColumnBackSlot>,
+    );
+    expect(screen.getByText('Customers → /customers')).toBeInTheDocument();
+  });
+
+  it("hands a level's own click to the header, the latest one, without registering again (CU-17tkuw6e71m)", () => {
+    const first = vi.fn();
+    const second = vi.fn();
+    function ClickReader() {
+      const crumbs = useColumnCrumbs();
+      const level = crumbs?.parents[0];
+      return (
+        <button type="button" onClick={event => level?.onClick?.(event as unknown as MouseEvent<HTMLAnchorElement>)}>
+          {level?.onClick ? 'clicks its own way' : 'host click'}
+        </button>
+      );
+    }
+    function Page() {
+      const [later, setLater] = useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setLater(true)}>
+            later
+          </button>
+          <PageWithLevels
+            parents={[{ label: 'Audit log', href: '/logs-page?tab=audit', onClick: later ? second : first }]}
+          />
+        </>
+      );
+    }
+    render(
+      <ColumnBackSlot>
+        <ClickReader />
+        <Page />
+      </ColumnBackSlot>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'later' }));
+    fireEvent.click(screen.getByRole('button', { name: 'clicks its own way' }));
+    expect(first).not.toHaveBeenCalled();
+    expect(second).toHaveBeenCalledOnce();
   });
 });

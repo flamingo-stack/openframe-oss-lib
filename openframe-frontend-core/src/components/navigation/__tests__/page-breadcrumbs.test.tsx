@@ -209,4 +209,39 @@ describe('PageBreadcrumbs', () => {
     expect(screen.getByRole('link', { name: 'Knowledge Base' })).toHaveTextContent('Knowledge Base');
     expect(screen.getByText(CURRENT).className).toContain('truncate');
   });
+  describe('a trail too deep for the last step (CU-17tkuw6e71m)', () => {
+    const SEVEN = ['Knowledge Base', 'Engineering', 'Platform', 'Runbooks', 'Printers', 'Office', 'Floor 2'].map(
+      (label, i) => ({ label, href: `/knowledge-base/folders?id=${i}` }),
+    );
+
+    it('folds the middle levels into one "…" button and keeps the rest as links', () => {
+      row(401);
+      render(<PageBreadcrumbs parents={SEVEN} current={CURRENT} measureText={measure} />);
+      expect(screen.getByRole('navigation').getAttribute('data-step')).toBe('6');
+      expect(screen.getByRole('button', { name: 'Hidden levels: Engineering, Platform' })).toHaveTextContent('…');
+      expect(screen.queryByRole('link', { name: 'Engineering' })).toBeNull();
+      expect(screen.getByRole('link', { name: 'Runbooks' })).toHaveAttribute('href', '/knowledge-base/folders?id=3');
+      // One separator per crumb: five parents, the "…" crumb.
+      expect(screen.getAllByText('/')).toHaveLength(6);
+    });
+
+    it('opens a menu of links to the folded levels by keyboard', async () => {
+      row(401);
+      render(<PageBreadcrumbs parents={SEVEN} current={CURRENT} measureText={measure} />);
+      fireEvent.keyDown(screen.getByRole('button', { name: /Hidden levels/ }), { key: 'Enter' });
+      expect(await screen.findByRole('link', { name: 'Engineering' })).toHaveAttribute(
+        'href',
+        '/knowledge-base/folders?id=1',
+      );
+      expect(screen.getByRole('link', { name: 'Platform' })).toHaveAttribute('href', '/knowledge-base/folders?id=2');
+    });
+
+    it('opens the same menu on a touch screen, which has no tooltips', async () => {
+      pointer(false);
+      row(401);
+      render(<PageBreadcrumbs parents={SEVEN} current={CURRENT} measureText={measure} />);
+      fireEvent.pointerDown(screen.getByRole('button', { name: /Hidden levels/ }), { button: 0, pointerType: 'touch' });
+      expect(await screen.findByRole('link', { name: 'Engineering' })).toBeInTheDocument();
+    });
+  });
 });
