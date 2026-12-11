@@ -338,6 +338,26 @@ impl ResultStore {
         .await
     }
 
+    /// Removes a delivered entry unless a newer payload was written under its key meanwhile.
+    pub async fn remove_delivered(&self, key: String, delivered: Vec<u8>) -> Result<()> {
+        self.with_db(move |db| {
+            let txn = db.begin_write()?;
+            {
+                let mut payload = txn.open_table(OUTBOX_PAYLOAD)?;
+                let unchanged = payload
+                    .get(key.as_str())?
+                    .is_some_and(|stored| stored.value() == delivered.as_slice());
+                if unchanged {
+                    payload.remove(key.as_str())?;
+                    txn.open_table(OUTBOX_META)?.remove(key.as_str())?;
+                }
+            }
+            txn.commit()?;
+            Ok(())
+        })
+        .await
+    }
+
     pub async fn len(&self) -> Result<usize> {
         self.with_db(|db| {
             let txn = db.begin_read()?;

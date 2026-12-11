@@ -626,15 +626,16 @@ impl ToolInstallationService {
                             self.config_service.get_machine_id().with_context(|| {
                                 format!("Failed to get machine_id for asset publish: {}", asset.id)
                             })?;
-                        self.installed_agent_publisher
+                        if let Err(e) = self
+                            .installed_agent_publisher
                             .publish(machine_id, asset.id.clone(), version.clone())
                             .await
-                            .with_context(|| {
-                                format!(
-                                    "Failed to publish installed asset message for {}",
-                                    asset.id
-                                )
-                            })?;
+                        {
+                            warn!(
+                                "Failed to publish installed asset message for {}: {:#}",
+                                asset.id, e
+                            );
+                        }
                     }
                 }
             }

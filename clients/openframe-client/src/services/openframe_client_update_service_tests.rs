@@ -8,6 +8,7 @@ use crate::services::nats_connection_manager::NatsConnectionManager;
 use crate::services::nats_message_publisher::NatsMessagePublisher;
 use crate::services::result_store::ResultStore;
 use crate::services::shared_token_service::SharedTokenService;
+use crate::services::status_outbox::StatusOutbox;
 use crate::services::update_cleanup_service::UpdateCleanupService;
 use crate::services::{
     AgentAuthService, AgentConfigurationService, DeactivationService, InitialConfigurationService,
@@ -16,6 +17,7 @@ use crate::services::{
 use crate::test_support::{directories, mock_server_with_body};
 use crate::utils::in_progress::InProgress;
 use tempfile::TempDir;
+use tokio::sync::Notify;
 
 const RUNNING: &str = env!("OPENFRAME_VERSION");
 const OTHER: &str = "9.9.9";
@@ -63,16 +65,21 @@ fn fixture() -> Fixture {
     let update_state = UpdateStateService::new(directories.clone()).unwrap();
     let client_info = OpenFrameClientInfoService::new(directories.clone()).unwrap();
     let last_known_good = LastKnownGoodService::new(directories.clone()).unwrap();
+    let store = Arc::new(ResultStore::open_or_degrade(
+        directories.secured_dir().join("scheduled_outbox.redb"),
+    ));
     let update_handler = UpdateHandlerService::new(
         update_state.clone(),
         client_info.clone(),
         UpdateCleanupService::for_binary(dir.path().join("openframe-client")),
         last_known_good.clone(),
-        InstalledAgentMessagePublisher::new(NatsMessagePublisher::new(nats)),
-        config,
-        Arc::new(ResultStore::open_or_degrade(
-            directories.secured_dir().join("scheduled_outbox.redb"),
+        InstalledAgentMessagePublisher::new(StatusOutbox::new(
+            NatsMessagePublisher::new(nats),
+            store.clone(),
+            Arc::new(Notify::new()),
         )),
+        config,
+        store,
     );
     let package_upgrades = InProgress::default();
     let service = OpenFrameClientUpdateService::new(

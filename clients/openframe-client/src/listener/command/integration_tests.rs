@@ -38,6 +38,7 @@ use crate::services::package_manager::package_update::{
 use crate::services::package_manager::{is_supported, ManagerId};
 use crate::services::result_outbox_run_manager::ResultOutboxRunManager;
 use crate::services::result_store::{LedgerState, ResultStore};
+use crate::services::status_outbox::StatusOutbox;
 use crate::services::tool_agent_update_service::ToolAgentUpdateService;
 use crate::services::tool_run_manager::ToolRunManager;
 use crate::services::update_cleanup_service::UpdateCleanupService;
@@ -311,6 +312,14 @@ impl Agent {
         .expect("the outbox never drained");
     }
 
+    fn installed_agent_publisher(&self) -> InstalledAgentMessagePublisher {
+        InstalledAgentMessagePublisher::new(StatusOutbox::new(
+            self.publisher.clone(),
+            self.store.clone(),
+            self.flush.clone(),
+        ))
+    }
+
     fn client_update_service(&self) -> OpenFrameClientUpdateService {
         let update_state = UpdateStateService::new(self.directories.clone()).unwrap();
         let client_info = OpenFrameClientInfoService::new(self.directories.clone()).unwrap();
@@ -320,7 +329,7 @@ impl Agent {
             client_info.clone(),
             UpdateCleanupService::for_binary(self.dir.path().join("openframe-client")),
             last_known_good.clone(),
-            InstalledAgentMessagePublisher::new(self.publisher.clone()),
+            self.installed_agent_publisher(),
             self.config.clone(),
             self.store.clone(),
         );
@@ -349,7 +358,7 @@ impl Agent {
             self.tool_run_manager.clone(),
             self.directories.clone(),
             self.config.clone(),
-            InstalledAgentMessagePublisher::new(self.publisher.clone()),
+            self.installed_agent_publisher(),
             ToolCommandParamsResolver::new(self.directories.clone(), initial, self.config.clone()),
         )
     }
@@ -384,7 +393,7 @@ impl Agent {
                 self.tool_ops.clone(),
             ),
             self.config.clone(),
-            InstalledAgentMessagePublisher::new(self.publisher.clone()),
+            self.installed_agent_publisher(),
             connections,
         )
     }
@@ -405,6 +414,7 @@ impl Agent {
             ),
             self.tool_run_manager.clone(),
             self.tool_ops.clone(),
+            self.installed_agent_publisher(),
         )
     }
 
@@ -1954,6 +1964,59 @@ async fn a_tool_uninstall_removes_the_folder_the_record_and_the_connection_and_a
     agent.expect("u2", DeliveryResult::Acked).await;
     let repeat = agent.expect("u2", DeliveryResult::Done).await;
     assert_eq!(repeat.error, None, "{repeat:?}");
+}
+
+#[tokio::test]
+async fn a_tool_uninstall_withdraws_the_queued_reports_of_the_tool_and_its_assets() {
+    const TOOL: &str = "it-uninstall-queued";
+    const ASSET: &str = "it-uninstall-queued-asset";
+    const OTHER: &str = "it-uninstall-other";
+    let Some((mut agent, _gate)) = Agent::start().await else {
+        return;
+    };
+    agent
+        .install_tool(installed_tool(
+            TOOL,
+            "1.0.0",
+            ToolRecordState::Installed,
+            vec![InstalledAsset {
+                id: ASSET.into(),
+                version: "1.0.0".into(),
+                executable: true,
+            }],
+        ))
+        .await;
+    let reports = agent.installed_agent_publisher();
+    for agent_type in [TOOL, ASSET, OTHER] {
+        reports
+            .publish(MACHINE.into(), agent_type.into(), "1.0.0".into())
+            .await
+            .unwrap();
+    }
+    agent.tool_run_manager.supervise(TOOL).await;
+    let handler = agent.tool_uninstall_handler();
+    agent.launch_command(handler).await;
+
+    agent
+        .send_to(
+            ToolUninstallHandler::subject(MACHINE),
+            tool_uninstall("u1", TOOL),
+        )
+        .await;
+    agent.expect("u1", DeliveryResult::Acked).await;
+    let done = agent.expect("u1", DeliveryResult::Done).await;
+    assert_eq!(done.error, None, "{done:?}");
+
+    let queued: Vec<String> = agent
+        .store
+        .pending_keys()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|(key, _)| key)
+        .filter(|key| key.starts_with("installed-agent:"))
+        .collect();
+    assert_eq!(queued, vec![format!("installed-agent:{OTHER}")]);
 }
 
 #[tokio::test]
