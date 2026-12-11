@@ -142,7 +142,7 @@ impl Machine for System {
         crate::platform::user_session::presence().map_err(|error| super::model::ReadError {
             step: "WTSQuerySessionInformationW",
             hresult: Some(error.code().0),
-            message: error.message().to_string(),
+            message: std::io::Error::from_raw_os_error(error.code().0).to_string(),
         })
     }
 

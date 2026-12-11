@@ -59,7 +59,7 @@ impl ReadError {
         move |error| Self {
             step,
             hresult: Some(error.code().0),
-            message: error.message().to_string(),
+            message: std::io::Error::from_raw_os_error(error.code().0).to_string(),
         }
     }
 }

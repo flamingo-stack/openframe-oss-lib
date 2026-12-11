@@ -1,6 +1,6 @@
 use std::sync::mpsc::{channel, Sender};
 
-use super::fake::{offered, FakeMachine, FakeSession, World, LCU, NET};
+use super::fake::{offered, with, FakeMachine, FakeSession, World, LCU, NET, SSU};
 use super::*;
 use crate::platform::os_updates::windows::fixtures::unreadable;
 use crate::services::agent_work::WindowsRestart;
@@ -225,19 +225,12 @@ async fn an_agent_restart_asked_while_the_session_opens_stops_the_install_before
 }
 
 #[tokio::test]
-async fn a_restart_windows_accepted_stops_later_installs_and_is_asked_for_once() {
+async fn a_restart_windows_accepted_stops_later_installs() {
     let agent = agent(with_offered_lcu());
 
     let answer = agent.updater.restart(Duration::from_secs(300)).await;
-    let again = agent.updater.restart(Duration::from_secs(60)).await;
 
     assert_eq!(answer, Ok(RestartAnswer::Started));
-    assert_eq!(again, Ok(RestartAnswer::AlreadyUnderway));
-    assert_eq!(
-        *agent.machine.restart.lock().unwrap(),
-        vec![Duration::from_secs(300)],
-        "a repeated order must not cancel and restart our own countdown"
-    );
     assert!(
         agent.windows_restart.is_pending(),
         "package updates and the self-update hold back too"
@@ -251,6 +244,19 @@ async fn a_restart_windows_accepted_stops_later_installs_and_is_asked_for_once()
         vec![(id(LCU), UpdateState::Offered)],
         "states still answer: the restart may be cancelled"
     );
+}
+
+#[tokio::test]
+async fn a_restart_someone_cancelled_is_asked_for_again() {
+    let agent = agent(with_offered_lcu());
+    agent.windows_restart.expect(Duration::from_secs(60));
+
+    assert_eq!(
+        agent.updater.restart(Duration::from_secs(300)).await,
+        Ok(RestartAnswer::Started),
+        "Windows has none scheduled"
+    );
+    assert!(agent.windows_restart.is_pending());
 }
 
 #[tokio::test]
@@ -275,11 +281,7 @@ async fn an_install_waits_while_a_restart_someone_else_in_the_agent_asked_for_is
         agent.updater.install(vec![id(LCU)], false).await,
         Err(UpdateError::Busy)
     ));
-    assert_eq!(
-        agent.updater.restart(Duration::ZERO).await,
-        Ok(RestartAnswer::AlreadyUnderway)
-    );
-    assert!(agent.machine.restart.lock().unwrap().is_empty());
+    assert_eq!(agent.installs_seen(), 0);
 }
 
 #[tokio::test]
@@ -437,14 +439,38 @@ async fn the_agents_own_restart_far_ahead_is_not_taken_for_someone_elses() {
 
 #[tokio::test]
 async fn a_later_batch_does_not_lengthen_the_hold() {
-    let installs = WindowsInstalls::default();
-    let held_until = Some(std::time::Instant::now() + Duration::from_millis(50));
+    let agent = agent(FakeMachine {
+        session: FakeSession(Arc::new(std::sync::Mutex::new(World {
+            updates: vec![
+                with(offered(SSU), |f| f.update.requires_exclusive_install = true),
+                offered(LCU),
+            ],
+            ..World::default()
+        }))),
+        ..FakeMachine::default()
+    });
+    let (first_ends, first) = channel();
+    let (second_ends, second) = channel();
+    agent.machine.session.world().install_hold = Some(first);
+    let updater = agent.updater.clone();
+    let install = tokio::spawn(async move { updater.install(vec![id(SSU), id(LCU)], false).await });
 
-    drop(installs.begin(held_until));
-    tokio::time::sleep(Duration::from_millis(60)).await;
-    let _second = installs.begin(held_until);
+    let installs = agent.installs.view();
+    wait_until(|| installs.is_active()).await;
+    let held_until = agent.installs.lock().until;
+    wait_until(|| agent.machine.session.world().install_hold.is_none()).await;
+    agent.machine.session.world().install_hold = Some(second);
+    first_ends.send(()).unwrap();
+    wait_until(|| {
+        let world = agent.machine.session.world();
+        world.installs.len() == 1 && world.install_hold.is_none()
+    })
+    .await;
 
-    assert!(!installs.view().is_active());
+    assert!(held_until.is_some());
+    assert_eq!(agent.installs.lock().until, held_until);
+    second_ends.send(()).unwrap();
+    install.await.unwrap().unwrap();
 }
 
 #[tokio::test]

@@ -11,7 +11,7 @@ pub(super) const HISTORY_KEEP_LIMIT: usize = 200;
 const PAST_WINDOW_LIMIT: u32 = 500;
 /// What a blank history row answers when asked for its operation (Server 2016):
 /// `WU_E_UNEXPECTED`.
-const WU_E_UNEXPECTED: i32 = 0x8024_FFFF_u32 as i32;
+const WU_E_UNEXPECTED: i32 = 0x8024_0FFF_u32 as i32;
 
 /// One history row, as far as the reader cares.
 pub(super) enum Row {
