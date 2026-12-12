@@ -37,7 +37,7 @@ class PermissionCatalogueTest {
                 }
             }
         }
-        expected.add(Permissions.OWNER);
+        expected.add(Permissions.OWNERSHIP_TRANSFER);
 
         assertThat(constants).isEqualTo(expected);
         assertThat(Area.values()).hasSize(20);
@@ -55,12 +55,36 @@ class PermissionCatalogueTest {
     @ParameterizedTest
     @EnumSource(BuiltInRole.class)
     void everyBuiltInRoleMeetsItsDependencies(BuiltInRole role) {
-        assertThat(LevelDependencies.unmet(role.templateLevels())).isEmpty();
+        assertThat(LevelDependencies.unmet(role.getTemplateLevels())).isEmpty();
+    }
+
+    @Test
+    void technicianAndReadOnlyMatchDesignDoc55AreaByArea() {
+        Map<Area, Level> technician = new java.util.EnumMap<>(Area.class);
+        for (Area area : new Area[] {Area.DEVICES, Area.REMOTE_SESSIONS, Area.UNATTENDED_ACCESS, Area.SOFTWARE,
+                Area.INCIDENTS, Area.SCRIPT_LIBRARY, Area.SCRIPT_RUNS, Area.MONITORING, Area.TICKETS,
+                Area.TIME_ENTRIES, Area.KNOWLEDGE_BASE, Area.MINGO}) {
+            technician.put(area, Level.MANAGE);
+        }
+        for (Area area : new Area[] {Area.CUSTOMERS, Area.CLOUD_TENANTS, Area.USERS_AND_ROLES, Area.API_KEYS,
+                Area.SETTINGS}) {
+            technician.put(area, Level.VIEW);
+        }
+        Map<Area, Level> readOnly = new java.util.EnumMap<>(Area.class);
+        for (Area area : Area.values()) {
+            if (area != Area.UNATTENDED_ACCESS && area != Area.TIME_APPROVAL && area != Area.API_KEYS
+                    && area != Area.BILLING) {
+                readOnly.put(area, Level.VIEW);
+            }
+        }
+
+        assertThat(BuiltInRole.TECHNICIAN.getTemplateLevels().asMap()).isEqualTo(technician);
+        assertThat(BuiltInRole.READ_ONLY.getTemplateLevels().asMap()).isEqualTo(readOnly);
     }
 
     @Test
     void builtInRolesHaveTheLevelsFromTheDesign() {
-        AccessLevels technician = BuiltInRole.TECHNICIAN.templateLevels();
+        AccessLevels technician = BuiltInRole.TECHNICIAN.getTemplateLevels();
         assertThat(technician.level(Area.SCRIPT_RUNS)).isEqualTo(Level.MANAGE);
         assertThat(technician.level(Area.UNATTENDED_ACCESS)).isEqualTo(Level.MANAGE);
         assertThat(technician.level(Area.USERS_AND_ROLES)).isEqualTo(Level.VIEW);
@@ -68,7 +92,7 @@ class PermissionCatalogueTest {
         assertThat(technician.level(Area.AUDIT_LOG)).isEqualTo(Level.NONE);
         assertThat(technician.level(Area.BILLING)).isEqualTo(Level.NONE);
 
-        AccessLevels readOnly = BuiltInRole.READ_ONLY.templateLevels();
+        AccessLevels readOnly = BuiltInRole.READ_ONLY.getTemplateLevels();
         assertThat(readOnly.level(Area.DEVICES)).isEqualTo(Level.VIEW);
         assertThat(readOnly.level(Area.AUDIT_LOG)).isEqualTo(Level.VIEW);
         assertThat(readOnly.level(Area.UNATTENDED_ACCESS)).isEqualTo(Level.NONE);
@@ -76,10 +100,10 @@ class PermissionCatalogueTest {
         assertThat(readOnly.level(Area.BILLING)).isEqualTo(Level.NONE);
         assertThat(readOnly.asMap().values()).containsOnly(Level.VIEW);
 
-        assertThat(BuiltInRole.ADMIN.templateLevels()).isEqualTo(AccessLevels.allManage());
+        assertThat(BuiltInRole.ADMIN.getTemplateLevels()).isEqualTo(AccessLevels.allManage());
         assertThat(BuiltInRole.OWNER.isLocked()).isTrue();
         assertThat(BuiltInRole.TECHNICIAN.isLocked()).isFalse();
-        assertThat(BuiltInRole.byId("read-only")).contains(BuiltInRole.READ_ONLY);
+        assertThat(BuiltInRole.byId("READ_ONLY")).contains(BuiltInRole.READ_ONLY);
         assertThat(BuiltInRole.byId("custom-1")).isEmpty();
     }
 
@@ -119,21 +143,21 @@ class PermissionCatalogueTest {
     void accessListsOnlyTheLevelTheRoleSetsPlusTypeAndOwner() {
         Access technician = Access.staff(BuiltInRole.TECHNICIAN);
         assertThat(technician.authorities()).contains("STAFF", Permissions.DEVICES_MANAGE, Permissions.SETTINGS_VIEW)
-                .doesNotContain(Permissions.DEVICES_VIEW, Permissions.BILLING_VIEW, Permissions.OWNER);
+                .doesNotContain(Permissions.DEVICES_VIEW, Permissions.BILLING_VIEW, Permissions.OWNERSHIP_TRANSFER);
 
-        assertThat(Access.staff(BuiltInRole.OWNER).authorities()).contains(Permissions.OWNER);
-        assertThat(Access.staff(BuiltInRole.ADMIN).authorities()).doesNotContain(Permissions.OWNER);
+        assertThat(Access.staff(BuiltInRole.OWNER).authorities()).contains(Permissions.OWNERSHIP_TRANSFER);
+        assertThat(Access.staff(BuiltInRole.ADMIN).authorities()).doesNotContain(Permissions.OWNERSHIP_TRANSFER);
 
-        Access mingo = new Access(PrincipalType.MINGO, "technician", technician.levels(), CustomerScope.allCustomers());
+        Access mingo = new Access(PrincipalType.MINGO, "TECHNICIAN", technician.levels(), CustomerScope.allCustomers());
         assertThat(mingo.authorities()).contains("MINGO", "STAFF");
 
-        assertThat(Access.withoutRole(PrincipalType.DEVICE).authorities()).containsExactly("DEVICE");
+        assertThat(Access.withoutRole(PrincipalType.DEVICE, CustomerScope.of(Set.of("org-a"))).authorities()).containsExactly("DEVICE");
     }
 
     @Test
     void grantRulesCompareLevelsAndCustomers() {
-        assertThat(BuiltInRole.READ_ONLY.templateLevels().isWithin(BuiltInRole.ADMIN.templateLevels())).isTrue();
-        assertThat(BuiltInRole.TECHNICIAN.templateLevels().isWithin(BuiltInRole.READ_ONLY.templateLevels())).isFalse();
+        assertThat(BuiltInRole.READ_ONLY.getTemplateLevels().isWithin(BuiltInRole.ADMIN.getTemplateLevels())).isTrue();
+        assertThat(BuiltInRole.TECHNICIAN.getTemplateLevels().isWithin(BuiltInRole.READ_ONLY.getTemplateLevels())).isFalse();
 
         CustomerScope two = CustomerScope.of(Set.of("org-a", "org-b"));
         assertThat(CustomerScope.of(Set.of("org-a")).isWithin(two)).isTrue();

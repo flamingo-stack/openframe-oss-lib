@@ -20,7 +20,8 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.access.hierarchicalroles.RoleHierarchy;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.security.core.annotation.AnnotationTemplateExpressionDefaults;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -60,9 +61,12 @@ class AccessSecurityWithGatewayAuthTest {
     private ApplicationContext context;
 
     @Test
-    void contextHoldsOneRoleHierarchyAndTheTemplateDefaults() {
+    void contextHoldsTheAccessRoleHierarchy() {
         assertThat(context.getBeansOfType(RoleHierarchy.class)).hasSize(1);
-        assertThat(context.getBeansOfType(AnnotationTemplateExpressionDefaults.class)).hasSize(1);
+        assertThat(context.getBean(RoleHierarchy.class).getReachableGrantedAuthorities(
+                AuthorityUtils.createAuthorityList(Permissions.TICKETS_MANAGE)))
+                .extracting(GrantedAuthority::getAuthority)
+                .containsExactlyInAnyOrder(Permissions.TICKETS_MANAGE, Permissions.TICKETS_VIEW);
     }
 
     @ParameterizedTest(name = "{0} on {1} -> {2}")
@@ -83,17 +87,19 @@ class AccessSecurityWithGatewayAuthTest {
     }
 
     @Test
-    void anOwnerTokenAlreadyPassesTheOwnerPermission() throws Exception {
+    void noTokenIssuedTodayPassesTheOwnershipPermission() throws Exception {
         mockMvc.perform(post("/owner-permission").header(HttpHeaders.AUTHORIZATION, bearer(OWNER)))
-                .andExpect(status().isOk());
+                .andExpect(status().isForbidden());
         mockMvc.perform(post("/owner-permission").header(HttpHeaders.AUTHORIZATION, bearer(ADMIN)))
                 .andExpect(status().isForbidden());
     }
 
     @Test
-    void accessExemptLetsAnySignedInCallerThroughAndNobodyElse() throws Exception {
+    void accessExemptAdmitsNoTokenIssuedToday() throws Exception {
         mockMvc.perform(post("/exempt").header(HttpHeaders.AUTHORIZATION, bearer(AGENT)))
-                .andExpect(status().isOk());
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/exempt").header(HttpHeaders.AUTHORIZATION, bearer(OWNER)))
+                .andExpect(status().isForbidden());
         mockMvc.perform(post("/exempt")).andExpect(status().isUnauthorized());
     }
 
@@ -187,7 +193,7 @@ class AccessSecurityWithGatewayAuthTest {
         }
 
         @PostMapping("/owner-permission")
-        @RequiresPermission(Permissions.OWNER)
+        @RequiresPermission(Permissions.OWNERSHIP_TRANSFER)
         String ownerPermission() {
             return "ok";
         }

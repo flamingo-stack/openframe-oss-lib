@@ -7,8 +7,8 @@ import java.util.Map;
 
 /**
  * Levels that need another level: a role that can run scripts on devices it cannot see is never produced
- * (design doc #55, "Dependency"). The role editor raises and lowers through these as you click; the service
- * refuses a role that breaks one.
+ * (design doc #55, "Dependency"). The role editor raises and lowers through these as you click; here only
+ * the check ({@link #unmet}) and the raise ({@link #raiseRequired}) the service needs.
  */
 public final class LevelDependencies {
 
@@ -17,15 +17,18 @@ public final class LevelDependencies {
      */
     public record Dependency(Area area, Level level, Area requiredArea, Level requiredLevel) {
 
+        /** Whether {@code levels} sets the dependent area high enough for this rule to apply. */
         boolean appliesTo(AccessLevels levels) {
             return levels.has(area, level);
         }
 
+        /** Whether {@code levels} holds the required area at the required level. */
         boolean isMetBy(AccessLevels levels) {
             return levels.has(requiredArea, requiredLevel);
         }
     }
 
+    /** Every dependency, from design doc #55 ("Dependency"). */
     public static final List<Dependency> ALL = List.of(
             new Dependency(Area.SCRIPT_RUNS, Level.MANAGE, Area.DEVICES, Level.VIEW),
             new Dependency(Area.SOFTWARE, Level.MANAGE, Area.DEVICES, Level.VIEW),

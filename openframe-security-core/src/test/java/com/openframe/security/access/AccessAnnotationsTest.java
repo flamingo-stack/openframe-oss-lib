@@ -13,6 +13,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 
 import java.util.Map;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -31,6 +32,11 @@ class AccessAnnotationsTest {
         DeviceOperations deviceOperations() {
             return new DeviceOperations();
         }
+
+        @Bean
+        TicketOperations ticketOperations() {
+            return new TicketOperations();
+        }
     }
 
     public static class DeviceOperations {
@@ -45,7 +51,7 @@ class AccessAnnotationsTest {
             return "rebooted";
         }
 
-        @RequiresPermission(Permissions.OWNER)
+        @RequiresPermission(Permissions.OWNERSHIP_TRANSFER)
         public String transferOwnership() {
             return "transferred";
         }
@@ -66,8 +72,25 @@ class AccessAnnotationsTest {
         }
     }
 
+    /** A class-level permission that one method narrows. */
+    @RequiresPermission(Permissions.TICKETS_VIEW)
+    public static class TicketOperations {
+
+        public String list() {
+            return "tickets";
+        }
+
+        @RequiresPermission(Permissions.TICKETS_MANAGE)
+        public String close() {
+            return "closed";
+        }
+    }
+
     @Autowired
     DeviceOperations operations;
+
+    @Autowired
+    TicketOperations tickets;
 
     @AfterEach
     void clear() {
@@ -93,7 +116,7 @@ class AccessAnnotationsTest {
 
     @Test
     void aRoleWithoutTheAreaIsRefused() {
-        signIn(new Access(PrincipalType.STAFF, "custom", AccessLevels.of(Map.of(Area.TICKETS, Level.MANAGE)),
+        signIn(new Access(PrincipalType.STAFF, "6753a1f0c2b4e8a9d1f0e2c3", AccessLevels.of(Map.of(Area.TICKETS, Level.MANAGE)),
                 CustomerScope.allCustomers()));
 
         assertThatThrownBy(operations::list).isInstanceOf(AuthorizationDeniedException.class);
@@ -111,7 +134,7 @@ class AccessAnnotationsTest {
 
     @Test
     void devicesAndStaffAreKeptApart() {
-        signIn(Access.withoutRole(PrincipalType.DEVICE));
+        signIn(Access.withoutRole(PrincipalType.DEVICE, CustomerScope.of(Set.of("org-a"))));
         assertThat(operations.heartbeat()).isEqualTo("ok");
         assertThatThrownBy(operations::notifications).isInstanceOf(AuthorizationDeniedException.class);
         assertThatThrownBy(operations::list).isInstanceOf(AuthorizationDeniedException.class);
@@ -123,5 +146,31 @@ class AccessAnnotationsTest {
     private static void signIn(Access access) {
         AuthPrincipal principal = AuthPrincipal.builder().id("user-1").tenantId("tenant-1").build();
         SecurityContextHolder.getContext().setAuthentication(new AccessAuthentication(principal, null, access));
+    }
+
+    @Test
+    void aMethodPermissionOverridesTheClassPermission() {
+        signIn(Access.staff(BuiltInRole.READ_ONLY));
+        assertThat(tickets.list()).isEqualTo("tickets");
+        assertThatThrownBy(tickets::close).isInstanceOf(AuthorizationDeniedException.class);
+
+        signIn(Access.staff(BuiltInRole.TECHNICIAN));
+        assertThat(tickets.close()).isEqualTo("closed");
+    }
+
+    @Test
+    void accessExemptAdmitsPeopleAndKeysButNotDevicesOrSystemJobs() {
+        signIn(Access.staff(BuiltInRole.READ_ONLY));
+        assertThat(operations.me()).isEqualTo("me");
+
+        signIn(new Access(PrincipalType.API_KEY, "READ_ONLY", BuiltInRole.READ_ONLY.getTemplateLevels(),
+                CustomerScope.of(Set.of("org-a"))));
+        assertThat(operations.me()).isEqualTo("me");
+
+        signIn(Access.withoutRole(PrincipalType.FAE, CustomerScope.of(Set.of("org-a"))));
+        assertThatThrownBy(operations::me).isInstanceOf(AuthorizationDeniedException.class);
+
+        signIn(Access.system());
+        assertThatThrownBy(operations::me).isInstanceOf(AuthorizationDeniedException.class);
     }
 }

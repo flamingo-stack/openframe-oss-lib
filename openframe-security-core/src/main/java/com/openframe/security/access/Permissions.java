@@ -4,9 +4,10 @@ package com.openframe.security.access;
  * Every permission as a compile-time constant, so annotations can name it:
  * {@code @RequiresPermission(Permissions.DEVICES_MANAGE)}.
  *
- * <p>Each constant is {@link Area#permission(Level)} spelled out; {@code PermissionsTest} fails the build when
+ * <p>Each constant is {@link Area#permission(Level)} spelled out; {@code PermissionCatalogueTest} fails the build when
  * the two drift apart. {@code _MANAGE} implies {@code _VIEW} through {@link AccessRoleHierarchy}, so an
- * operation that reads names only the View permission.
+ * operation that reads names only the View permission. Each constant is the authority for its area at that
+ * level, e.g. {@code DEVICES_MANAGE} = Manage on {@link Area#DEVICES}.
  */
 public final class Permissions {
 
@@ -53,8 +54,11 @@ public final class Permissions {
     public static final String MINGO_VIEW = "MINGO_VIEW";
     public static final String MINGO_MANAGE = "MINGO_MANAGE";
 
-    /** Held by the Owner only: transferring ownership. Admin has every area at Manage but not this. */
-    public static final String OWNER = "OWNER";
+    /**
+     * Held by the Owner only: transferring ownership. Admin has every area at Manage but not this. Named apart
+     * from the legacy {@code OWNER} role claim, so no token issued today passes it.
+     */
+    public static final String OWNERSHIP_TRANSFER = "OWNERSHIP_TRANSFER";
 
     private Permissions() {
     }

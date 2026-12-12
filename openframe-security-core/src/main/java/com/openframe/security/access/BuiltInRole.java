@@ -1,5 +1,8 @@
 package com.openframe.security.access;
 
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+
 import java.util.EnumMap;
 import java.util.Map;
 import java.util.Optional;
@@ -16,38 +19,28 @@ import static com.openframe.security.access.Level.VIEW;
  * until a tenant edits them and for any area a stored copy has never seen. A custom role copies its levels
  * from one of them, or from nothing, when it is created.
  */
+@Getter
+@RequiredArgsConstructor
 public enum BuiltInRole {
 
-    OWNER("owner", true, AccessLevels.allManage()),
-    ADMIN("admin", true, AccessLevels.allManage()),
-    TECHNICIAN("technician", false, technicianLevels()),
-    READ_ONLY("read-only", false, readOnlyLevels());
+    OWNER("OWNER", true, AccessLevels.allManage()),
+    ADMIN("ADMIN", true, AccessLevels.allManage()),
+    TECHNICIAN("TECHNICIAN", false, technicianLevels()),
+    READ_ONLY("READ_ONLY", false, readOnlyLevels());
 
+    /**
+     * The role id stored in a person's access, e.g. {@code TECHNICIAN}. Upper case, so it never collides with a
+     * custom role's id (a Mongo ObjectId, lower-case hex).
+     */
     private final String id;
-    private final boolean locked;
-    private final AccessLevels templateLevels;
-
-    BuiltInRole(String id, boolean locked, AccessLevels templateLevels) {
-        this.id = id;
-        this.locked = locked;
-        this.templateLevels = templateLevels;
-    }
-
-    /** The role id stored in a person's access, e.g. {@code technician}. */
-    public String id() {
-        return id;
-    }
 
     /** Owner and Admin: their levels cannot be edited and they are never stored in the roles collection. */
-    public boolean isLocked() {
-        return locked;
-    }
+    private final boolean locked;
 
     /** The levels in code: final for a locked role, the template for an editable one. */
-    public AccessLevels templateLevels() {
-        return templateLevels;
-    }
+    private final AccessLevels templateLevels;
 
+    /** The built-in role with this id, or empty for a custom role id or null. Case-sensitive. */
     public static Optional<BuiltInRole> byId(String id) {
         for (BuiltInRole role : values()) {
             if (role.id.equals(id)) {
@@ -58,8 +51,8 @@ public enum BuiltInRole {
     }
 
     /**
-     * Manage on the day-to-day work, View on company data and their own API keys, nothing on time approval,
-     * the audit log and billing.
+     * Manage on the day-to-day work, View on company data and API keys (the brief: View lists one's own keys),
+     * nothing on time approval, the audit log and billing.
      */
     private static AccessLevels technicianLevels() {
         Map<Area, Level> levels = new EnumMap<>(Area.class);

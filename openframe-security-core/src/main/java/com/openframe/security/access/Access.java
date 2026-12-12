@@ -1,54 +1,101 @@
 package com.openframe.security.access;
 
+import java.io.Serial;
+import java.io.Serializable;
+import java.util.EnumSet;
 import java.util.LinkedHashSet;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 /**
  * What one request may do and where, resolved per request from the person's (or key's) role and customers.
  * Services never build it; Spring Security puts it on {@link AccessAuthentication} before any code runs.
  *
+ * <p>The constructor refuses a combination that cannot happen, so a resolver bug fails loudly instead of
+ * granting more: a device, Fae or system job holds no role; a person, Mingo or a key holds one; Owner and
+ * Admin always have every area at Manage and every customer; only a person (or Mingo for them) is the Owner.
+ *
  * @param type   who the request runs as
- * @param roleId the role's id: a {@link BuiltInRole#id()} or a custom role's document id; null for a type
- *               without a role (device, Fae, system)
- * @param levels the role's levels
+ * @param roleId the role's id: a {@link BuiltInRole#getId()} or a custom role's document id; null exactly
+ *               for a type without a role (device, Fae, system)
+ * @param levels the role's levels; none for a type without a role
  * @param scope  the customers the request may touch
  */
-public record Access(PrincipalType type, String roleId, AccessLevels levels, CustomerScope scope) {
+public record Access(PrincipalType type, String roleId, AccessLevels levels, CustomerScope scope)
+        implements Serializable {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
+
+    /** The types that act without a role: their checks are the type authority alone. */
+    private static final Set<PrincipalType> ROLELESS = EnumSet.of(
+            PrincipalType.DEVICE, PrincipalType.FAE, PrincipalType.SYSTEM);
+
+    /** The types that may hold the Owner role: a person, and Mingo acting for them. Never a key. */
+    private static final Set<PrincipalType> MAY_BE_OWNER = EnumSet.of(PrincipalType.STAFF, PrincipalType.MINGO);
 
     public Access {
         Objects.requireNonNull(type, "type");
         Objects.requireNonNull(levels, "levels");
         Objects.requireNonNull(scope, "scope");
+        if (ROLELESS.contains(type)) {
+            if (roleId != null || !levels.equals(AccessLevels.none())) {
+                throw new IllegalArgumentException(type + " holds no role or levels");
+            }
+        } else if (roleId == null || roleId.isBlank()) {
+            throw new IllegalArgumentException(type + " needs a role");
+        }
+        Optional<BuiltInRole> builtIn = BuiltInRole.byId(roleId);
+        if (builtIn.isPresent() && builtIn.get().isLocked()) {
+            if (!levels.equals(builtIn.get().getTemplateLevels()) || !scope.all()) {
+                throw new IllegalArgumentException(roleId + " has every area at Manage and every customer");
+            }
+            if (builtIn.get() == BuiltInRole.OWNER && !MAY_BE_OWNER.contains(type)) {
+                throw new IllegalArgumentException(type + " cannot hold the Owner role");
+            }
+        }
     }
 
-    /** A staff member holding a built-in role, all customers. */
+    /** A person holding a built-in role, all customers. */
     public static Access staff(BuiltInRole role) {
-        return new Access(PrincipalType.STAFF, role.id(), role.templateLevels(), CustomerScope.allCustomers());
+        return new Access(PrincipalType.STAFF, role.getId(), role.getTemplateLevels(), CustomerScope.allCustomers());
     }
 
-    /** A principal with no role: a device, Fae or a system job. Its checks are the type authority alone. */
-    public static Access withoutRole(PrincipalType type) {
-        return new Access(type, null, AccessLevels.none(), CustomerScope.allCustomers());
+    /**
+     * A principal without a role, within {@code scope}: a device or Fae sees its own customer, a system job
+     * every customer.
+     *
+     * @throws IllegalArgumentException for a type that holds a role
+     */
+    public static Access withoutRole(PrincipalType type, CustomerScope scope) {
+        return new Access(type, null, AccessLevels.none(), scope);
     }
 
+    /** A background job that acts for nobody, across every customer. */
+    public static Access system() {
+        return withoutRole(PrincipalType.SYSTEM, CustomerScope.allCustomers());
+    }
+
+    /** Whether the role is the built-in Owner: the one principal that may transfer ownership. */
     public boolean isOwner() {
-        return BuiltInRole.OWNER.id().equals(roleId);
+        return BuiltInRole.OWNER.getId().equals(roleId);
     }
 
-    /** Owner or Admin: every area at Manage and every customer, whatever is stored. */
+    /** Owner or Admin: every area at Manage and every customer (the constructor guarantees both). */
     public boolean isAdmin() {
-        return isOwner() || BuiltInRole.ADMIN.id().equals(roleId);
+        return isOwner() || BuiltInRole.ADMIN.getId().equals(roleId);
     }
 
+    /** Whether the role sets {@code area} at {@code level} or above. */
     public boolean has(Area area, Level level) {
         return levels.has(area, level);
     }
 
     /**
      * The authorities this access grants: the type ({@code STAFF}, plus {@code MINGO} for Mingo), one
-     * permission per area the role sets, and {@link Permissions#OWNER} for the Owner. Manage does not list
-     * View; the role hierarchy adds it where authorities are checked.
+     * permission per area the role sets, and {@link Permissions#OWNERSHIP_TRANSFER} for the Owner. Manage does
+     * not list View; the role hierarchy adds it where authorities are checked.
      */
     public Set<String> authorities() {
         Set<String> authorities = new LinkedHashSet<>();
@@ -58,7 +105,7 @@ public record Access(PrincipalType type, String roleId, AccessLevels levels, Cus
         }
         authorities.addAll(levels.permissions());
         if (isOwner()) {
-            authorities.add(Permissions.OWNER);
+            authorities.add(Permissions.OWNERSHIP_TRANSFER);
         }
         return authorities;
     }

@@ -86,6 +86,32 @@ class AccessModelTest {
     }
 
     @Test
+    void withChangesOneAreaOfARoleAndKeepsEveryOther() {
+        AccessLevels technician = BuiltInRole.TECHNICIAN.getTemplateLevels();
+
+        AccessLevels changed = technician.with(Area.BILLING, Level.VIEW);
+
+        assertThat(changed.level(Area.BILLING)).isEqualTo(Level.VIEW);
+        for (Area area : Area.values()) {
+            if (area != Area.BILLING) {
+                assertThat(changed.level(area)).as("%s", area).isEqualTo(technician.level(area));
+            }
+        }
+        assertThat(technician.level(Area.BILLING)).isEqualTo(Level.NONE);
+    }
+
+    @Test
+    void differentLevelsHashAndPrintDifferently() {
+        AccessLevels view = AccessLevels.of(Map.of(Area.DEVICES, Level.VIEW));
+        AccessLevels manage = AccessLevels.of(Map.of(Area.DEVICES, Level.MANAGE));
+
+        assertThat(view.hashCode()).isNotEqualTo(manage.hashCode());
+        assertThat(view.toString()).contains("DEVICES", "VIEW");
+        assertThat(new AccessAuthentication(USER, null, Access.staff(BuiltInRole.ADMIN)).hashCode())
+                .isNotEqualTo(new AccessAuthentication(USER, null, Access.staff(BuiltInRole.READ_ONLY)).hashCode());
+    }
+
+    @Test
     void levelsAreEqualByContent() {
         AccessLevels a = AccessLevels.of(Map.of(Area.DEVICES, Level.VIEW));
         AccessLevels b = AccessLevels.of(Map.of(Area.DEVICES, Level.VIEW, Area.BILLING, Level.NONE));
@@ -134,8 +160,9 @@ class AccessModelTest {
         assertThat(Access.staff(BuiltInRole.ADMIN).isOwner()).isFalse();
         assertThat(Access.staff(BuiltInRole.ADMIN).isAdmin()).isTrue();
         assertThat(Access.staff(BuiltInRole.TECHNICIAN).isAdmin()).isFalse();
-        assertThat(Access.withoutRole(PrincipalType.SYSTEM).isAdmin()).isFalse();
-        assertThat(Access.withoutRole(PrincipalType.SYSTEM).roleId()).isNull();
+        assertThat(Access.system().isAdmin()).isFalse();
+        assertThat(Access.system().roleId()).isNull();
+        assertThat(Access.system().scope().all()).isTrue();
 
         Access technician = Access.staff(BuiltInRole.TECHNICIAN);
         assertThat(technician.has(Area.DEVICES, Level.VIEW)).isTrue();
@@ -147,16 +174,21 @@ class AccessModelTest {
     @EnumSource(PrincipalType.class)
     void everyTypeIsItsOwnAuthority(PrincipalType type) {
         assertThat(type.authority()).isEqualTo(type.name());
-        assertThat(Access.withoutRole(type).authorities()).contains(type.name());
+        Access access = switch (type) {
+            case DEVICE, FAE, SYSTEM -> Access.withoutRole(type, CustomerScope.of(Set.of("org-a")));
+            case STAFF, MINGO, API_KEY -> new Access(type, "READ_ONLY", BuiltInRole.READ_ONLY.getTemplateLevels(),
+                    CustomerScope.of(Set.of("org-a")));
+        };
+        assertThat(access.authorities()).contains(type.name());
     }
 
     @Test
     void accessRequiresTypeLevelsAndScope() {
-        assertThatThrownBy(() -> new Access(null, "admin", AccessLevels.none(), CustomerScope.allCustomers()))
+        assertThatThrownBy(() -> new Access(null, "ADMIN", AccessLevels.none(), CustomerScope.allCustomers()))
                 .isInstanceOf(NullPointerException.class);
-        assertThatThrownBy(() -> new Access(PrincipalType.STAFF, "admin", null, CustomerScope.allCustomers()))
+        assertThatThrownBy(() -> new Access(PrincipalType.STAFF, "ADMIN", null, CustomerScope.allCustomers()))
                 .isInstanceOf(NullPointerException.class);
-        assertThatThrownBy(() -> new Access(PrincipalType.STAFF, "admin", AccessLevels.none(), null))
+        assertThatThrownBy(() -> new Access(PrincipalType.STAFF, "ADMIN", AccessLevels.allManage(), null))
                 .isInstanceOf(NullPointerException.class);
     }
 
@@ -170,7 +202,7 @@ class AccessModelTest {
         assertThat(authentication.getName()).isEqualTo("user-1");
         assertThat(authentication.getPrincipal()).isSameAs(USER);
         assertThat(authentication.getCredentials()).isSameAs(token);
-        assertThat(authentication.getAccess().roleId()).isEqualTo("read-only");
+        assertThat(authentication.getAccess().roleId()).isEqualTo("READ_ONLY");
         assertThat(authentication.getAuthorities()).extracting(GrantedAuthority::getAuthority)
                 .containsExactlyInAnyOrderElementsOf(Access.staff(BuiltInRole.READ_ONLY).authorities());
     }
@@ -208,7 +240,7 @@ class AccessModelTest {
 
     @Test
     void raiseRequiredLeavesAValidRoleUntouched() {
-        AccessLevels technician = BuiltInRole.TECHNICIAN.templateLevels();
+        AccessLevels technician = BuiltInRole.TECHNICIAN.getTemplateLevels();
 
         assertThat(LevelDependencies.raiseRequired(technician)).isEqualTo(technician);
         assertThat(LevelDependencies.raiseRequired(AccessLevels.none())).isEqualTo(AccessLevels.none());
@@ -232,5 +264,105 @@ class AccessModelTest {
         AccessLevels levels = AccessLevels.of(Map.of(Area.SCRIPT_RUNS, Level.MANAGE, Area.DEVICES, Level.MANAGE));
 
         assertThat(LevelDependencies.raiseRequired(levels).level(Area.DEVICES)).isEqualTo(Level.MANAGE);
+    }
+
+    @Test
+    void accessRefusesARoleThatDoesNotFitTheType() {
+        CustomerScope one = CustomerScope.of(Set.of("org-a"));
+        AccessLevels all = AccessLevels.allManage();
+
+        assertThatThrownBy(() -> new Access(PrincipalType.DEVICE, "OWNER", all, CustomerScope.allCustomers()))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new Access(PrincipalType.FAE, null, BuiltInRole.READ_ONLY.getTemplateLevels(), one))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new Access(PrincipalType.STAFF, null, AccessLevels.none(), one))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new Access(PrincipalType.API_KEY, " ", AccessLevels.none(), one))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Access.withoutRole(PrincipalType.STAFF, one))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void ownerAndAdminAlwaysHaveEverythingAndOnlyAPersonIsOwner() {
+        CustomerScope one = CustomerScope.of(Set.of("org-a"));
+
+        assertThatThrownBy(() -> new Access(PrincipalType.STAFF, "ADMIN", AccessLevels.none(),
+                CustomerScope.allCustomers())).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new Access(PrincipalType.STAFF, "OWNER", AccessLevels.allManage(), one))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new Access(PrincipalType.API_KEY, "OWNER", AccessLevels.allManage(),
+                CustomerScope.allCustomers())).isInstanceOf(IllegalArgumentException.class);
+
+        Access adminKey = new Access(PrincipalType.API_KEY, "ADMIN", AccessLevels.allManage(),
+                CustomerScope.allCustomers());
+        assertThat(adminKey.isAdmin()).isTrue();
+        assertThat(adminKey.authorities()).doesNotContain(Permissions.OWNERSHIP_TRANSFER);
+        Access mingoOwner = new Access(PrincipalType.MINGO, "OWNER", AccessLevels.allManage(),
+                CustomerScope.allCustomers());
+        assertThat(mingoOwner.authorities()).contains(Permissions.OWNERSHIP_TRANSFER, "STAFF", "MINGO");
+    }
+
+    @Test
+    void aCustomRoleIdIsNeverMistakenForABuiltInOne() {
+        assertThat(BuiltInRole.byId("owner")).isEmpty();
+        assertThat(BuiltInRole.byId(null)).isEmpty();
+        Access custom = new Access(PrincipalType.STAFF, "6753a1f0c2b4e8a9d1f0e2c3", AccessLevels.none(),
+                CustomerScope.of(Set.of()));
+        assertThat(custom.isAdmin()).isFalse();
+        assertThat(custom.authorities()).containsExactly("STAFF");
+    }
+
+    @Test
+    void aMissingLevelOrAreaIsRefused() {
+        Map<Area, Level> missingLevel = new java.util.EnumMap<>(Area.class);
+        missingLevel.put(Area.DEVICES, null);
+        Map<Area, Level> missingArea = new java.util.HashMap<>();
+        missingArea.put(null, Level.VIEW);
+
+        assertThatThrownBy(() -> AccessLevels.of(missingLevel)).isInstanceOf(NullPointerException.class)
+                .hasMessageContaining("DEVICES");
+        assertThatThrownBy(() -> AccessLevels.of(missingArea)).isInstanceOf(NullPointerException.class);
+    }
+
+    @Test
+    void anAuthenticationWithoutAPrincipalIdIsRefused() {
+        AuthPrincipal noId = AuthPrincipal.builder().tenantId("tenant-1").build();
+
+        assertThatThrownBy(() -> new AccessAuthentication(noId, null, Access.staff(BuiltInRole.ADMIN)))
+                .isInstanceOf(NullPointerException.class);
+    }
+
+    @Test
+    void theAuthenticationSurvivesJavaSerializationWithoutItsCredentials() throws Exception {
+        Access access = new Access(PrincipalType.STAFF, "TECHNICIAN", BuiltInRole.TECHNICIAN.getTemplateLevels(),
+                CustomerScope.of(Set.of("org-a", "org-b")));
+        AccessAuthentication original = new AccessAuthentication(USER, "token", access);
+
+        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+        try (java.io.ObjectOutputStream out = new java.io.ObjectOutputStream(bytes)) {
+            out.writeObject(original);
+        }
+        AccessAuthentication copy;
+        try (java.io.ObjectInputStream in = new java.io.ObjectInputStream(
+                new java.io.ByteArrayInputStream(bytes.toByteArray()))) {
+            copy = (AccessAuthentication) in.readObject();
+        }
+
+        assertThat(copy.getAccess()).isEqualTo(access);
+        assertThat(copy.getPrincipal()).isEqualTo(USER);
+        assertThat(copy.getAuthorities()).isEqualTo(original.getAuthorities());
+        assertThat(copy.getCredentials()).isNull();
+    }
+
+    @Test
+    void authenticationsDifferingOnlyInCustomersAreNotEqual() {
+        AccessLevels levels = BuiltInRole.READ_ONLY.getTemplateLevels();
+        AccessAuthentication a = new AccessAuthentication(USER, null,
+                new Access(PrincipalType.STAFF, "READ_ONLY", levels, CustomerScope.of(Set.of("org-a"))));
+        AccessAuthentication b = new AccessAuthentication(USER, null,
+                new Access(PrincipalType.STAFF, "READ_ONLY", levels, CustomerScope.of(Set.of("org-b"))));
+
+        assertThat(a).isNotEqualTo(b);
     }
 }

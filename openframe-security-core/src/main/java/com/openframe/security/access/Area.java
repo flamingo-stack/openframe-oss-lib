@@ -49,18 +49,24 @@ public enum Area {
         MINGO
     }
 
+    /** The editor section this area is shown under. */
     private final Group group;
+
+    /** False for an all-or-nothing area (Unattended access, Time approval): no View level. */
     private final boolean hasView;
 
+    /** An area with all three levels. */
     Area(Group group) {
         this(group, true);
     }
 
+    /** An area that may lack a View level. */
     Area(Group group, boolean hasView) {
         this.group = group;
         this.hasView = hasView;
     }
 
+    /** The editor section this area is shown under. */
     public Group group() {
         return group;
     }
@@ -73,6 +79,7 @@ public enum Area {
         return hasView ? EnumSet.allOf(Level.class) : EnumSet.of(Level.NONE, Level.MANAGE);
     }
 
+    /** Whether a role may set {@code level} on this area. */
     public boolean allows(Level level) {
         return level == Level.NONE || level == Level.MANAGE || hasView;
     }

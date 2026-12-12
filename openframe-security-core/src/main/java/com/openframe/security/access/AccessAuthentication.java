@@ -4,6 +4,7 @@ import com.openframe.security.authentication.AuthPrincipal;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
+import java.io.Serial;
 import java.util.Objects;
 
 /**
@@ -12,16 +13,24 @@ import java.util.Objects;
  *
  * <p>Built once per request by the authentication converter from a cached lookup; services read it with
  * {@code @AuthenticationPrincipal AuthPrincipal} or through {@link #getAccess()}, never to decide a level by
- * hand.
+ * hand. Serializable, so a session-backed security context can hold it; the credentials are not kept.
  */
 public class AccessAuthentication extends AbstractAuthenticationToken {
 
+    @Serial
+    private static final long serialVersionUID = 1L;
+
+    /** The identity from the token or the API key; its id is the authentication's name. */
     private final AuthPrincipal principal;
+
+    /** The verified token (a {@code Jwt}), or null for an API key; dropped on serialization. */
     private final transient Object credentials;
+
+    /** What the request may do and where. */
     private final Access access;
 
     /**
-     * @param principal   the identity from the token or the API key
+     * @param principal   the identity from the token or the API key; must carry an id
      * @param credentials the verified token (a {@code Jwt}) or null for an API key
      * @param access      the resolved access
      */
@@ -30,6 +39,7 @@ public class AccessAuthentication extends AbstractAuthenticationToken {
                 .map(SimpleGrantedAuthority::new)
                 .toList());
         this.principal = Objects.requireNonNull(principal, "principal");
+        Objects.requireNonNull(principal.getId(), "principal id");
         this.credentials = credentials;
         this.access = access;
         setAuthenticated(true);
@@ -45,6 +55,7 @@ public class AccessAuthentication extends AbstractAuthenticationToken {
         return credentials;
     }
 
+    /** The resolved access: type, role, levels and customers. */
     public Access getAccess() {
         return access;
     }

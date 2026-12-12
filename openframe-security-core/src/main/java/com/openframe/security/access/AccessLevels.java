@@ -1,19 +1,27 @@
 package com.openframe.security.access;
 
+import java.io.Serial;
+import java.io.Serializable;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /**
  * A level for every {@link Area}, as a role sets them. An area the map does not name is {@link Level#NONE}.
- * Immutable.
+ * Immutable and serializable.
  */
-public final class AccessLevels {
+public final class AccessLevels implements Serializable {
 
+    @Serial
+    private static final long serialVersionUID = 1L;
+
+    /** The one "nothing anywhere" instance. */
     private static final AccessLevels NONE = new AccessLevels(new EnumMap<>(Area.class));
 
+    /** The areas above {@code NONE}; unmodifiable. */
     private final Map<Area, Level> levels;
 
     private AccessLevels(EnumMap<Area, Level> levels) {
@@ -24,17 +32,20 @@ public final class AccessLevels {
      * Levels from a map, as a stored role holds them.
      *
      * @throws IllegalArgumentException when a level is one the area does not have (View on Unattended access)
+     * @throws NullPointerException     when an area or a level is null, e.g. a stored role with a missing value
      */
     public static AccessLevels of(Map<Area, Level> levels) {
         EnumMap<Area, Level> copy = new EnumMap<>(Area.class);
-        levels.forEach((area, level) -> {
+        for (Map.Entry<Area, Level> entry : levels.entrySet()) {
+            Area area = Objects.requireNonNull(entry.getKey(), "area");
+            Level level = Objects.requireNonNull(entry.getValue(), () -> "level of " + area);
             if (!area.allows(level)) {
                 throw new IllegalArgumentException(area + " has no " + level + " level");
             }
             if (level != Level.NONE) {
                 copy.put(area, level);
             }
-        });
+        }
         return new AccessLevels(copy);
     }
 
@@ -52,10 +63,12 @@ public final class AccessLevels {
         return new AccessLevels(all);
     }
 
+    /** The level set on {@code area}; {@code NONE} when the role does not name it. */
     public Level level(Area area) {
         return levels.getOrDefault(area, Level.NONE);
     }
 
+    /** Whether {@code area} is at {@code level} or above. */
     public boolean has(Area area, Level level) {
         return level(area).covers(level);
     }
