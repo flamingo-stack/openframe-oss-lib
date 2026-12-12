@@ -47,7 +47,8 @@ class UnifiedEventTypeTest {
             "IDENTITY_CONTACT_REMOVED, Contact removed",
             "IDENTITY_ACCOUNT_MARKED_AS_PERSON, Account marked as a person",
             "IDENTITY_PROFILE_MARKED_NOT_A_PERSON, Profile marked not a person",
-            "IDENTITY_POSSIBLE_DUPLICATE_DISMISSED, Possible duplicate dismissed"
+            "IDENTITY_POSSIBLE_DUPLICATE_DISMISSED, Possible duplicate dismissed",
+            "IDENTITY_PROFILES_JOINED, Profiles joined"
     })
     void identityEventTypes_allInfoSeverityWithTheirSummaries(String name, String expectedSummary) {
         // setup
@@ -69,6 +70,24 @@ class UnifiedEventTypeTest {
             "HOST_WIPE_FAILED, ERROR, Host wipe failed"
     })
     void hostWipeTypes_severityAndSummary(UnifiedEventType type, Severity expectedSeverity, String expectedSummary) {
+        // execution
+        Severity severity = type.getSeverity();
+        String summary = type.getSummary();
+
+        // verifications
+        assertThat(severity).isEqualTo(expectedSeverity);
+        assertThat(summary).isEqualTo(expectedSummary);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "HOST_LOCK_REQUESTED, WARNING, Host lock requested",
+            "HOST_LOCKED, WARNING, Host locked",
+            "HOST_LOCK_FAILED, ERROR, Host lock failed",
+            "HOST_UNLOCKED, INFO, Host unlocked",
+            "HOST_UNLOCK_FAILED, ERROR, Host unlock failed"
+    })
+    void hostLockTypes_severityAndSummary(UnifiedEventType type, Severity expectedSeverity, String expectedSummary) {
         // execution
         Severity severity = type.getSeverity();
         String summary = type.getSummary();

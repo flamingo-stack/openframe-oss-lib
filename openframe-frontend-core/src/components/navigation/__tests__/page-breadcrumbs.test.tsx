@@ -1,0 +1,212 @@
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { Profiler } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { HOVER_MEDIA_QUERY } from '../../../hooks/ui/use-clipped-label-tooltip';
+import { PageBreadcrumbs } from '../page-breadcrumbs';
+
+/** 10px a character, 4px a dot (as in the ladder's own test). */
+const measure = (text: string) => Array.from(text).reduce((sum, char) => sum + (char === '.' ? 4 : 10), 0);
+
+/**
+ * jsdom lays nothing out: the row is `px` wide, and the ResizeObserver reports it as soon as it observes (the
+ * setup's own never fires). Returns a resize: the row takes the new width and the observer reports it.
+ */
+function row(px: number): (next: number) => void {
+  let width = px;
+  const observers: { callback: ResizeObserverCallback; observer: ResizeObserver }[] = [];
+  Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => width });
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(private readonly callback: ResizeObserverCallback) {}
+      observe() {
+        observers.push({ callback: this.callback, observer: this });
+        this.callback([], this);
+      }
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  return next => {
+    width = next;
+    act(() => {
+      for (const { callback, observer } of observers) callback([], observer);
+    });
+  };
+}
+
+/** The device's pointer: one that can hover (a mouse), or none (a touch screen). */
+function pointer(canHover: boolean) {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: canHover && query === HOVER_MEDIA_QUERY,
+    media: query,
+    onchange: null,
+    addEventListener() {},
+    removeEventListener() {},
+    addListener() {},
+    removeListener() {},
+    dispatchEvent: () => false,
+  }));
+}
+
+async function tooltipOnHover(text: string): Promise<HTMLElement | null> {
+  fireEvent(screen.getByText(text), new MouseEvent('mouseenter', { bubbles: true }));
+  await act(async () => {
+    await new Promise(resolve => setTimeout(resolve, 20));
+  });
+  return screen.queryByRole('tooltip');
+}
+
+beforeEach(() => pointer(true));
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  delete (HTMLElement.prototype as unknown as Record<string, unknown>).clientWidth;
+});
+
+const KB = { label: 'Knowledge Base', href: '/knowledge-base' };
+const DOCS = { label: 'Docs', href: '/knowledge-base/docs' };
+const CURRENT = 'Printer offline guide';
+/** Room for the labels at the ladder's last step: "Kn.." / "Do.." / "Print…" (+ two separators, four gaps, 1px). */
+const LAST_STEP_ROW = 139 + 2 * 10 + 4 * 8 + 1;
+
+/** The page header's breadcrumbs (CU-17tkuw6dnq7). */
+describe('PageBreadcrumbs', () => {
+  it('draws the parents as grey links and the page in the primary colour, "/" between them', () => {
+    row(1000);
+    render(
+      <PageBreadcrumbs
+        parents={[{ label: 'Devices', href: '/devices' }]}
+        current="Remote shell"
+        measureText={measure}
+      />,
+    );
+    const link = screen.getByRole('link', { name: 'Devices' });
+    expect(link.getAttribute('href')).toBe('/devices');
+    expect(link.className).toContain('hover:text-ods-text-primary');
+    const list = screen.getByRole('list');
+    expect(list.className).toContain('text-ods-text-panel-secondary');
+    expect(list.className).toContain('text-shell-body');
+    expect(list.className).toContain('gap-[var(--spacing-system-xsf)]');
+    const current = screen.getByText('Remote shell');
+    expect(current.getAttribute('aria-current')).toBe('page');
+    expect(current.className).toContain('text-ods-text-primary');
+    expect(current.className).toContain('font-medium');
+    const separator = screen.getByText('/');
+    expect(separator.getAttribute('aria-hidden')).toBe('true');
+    expect(screen.getByRole('navigation').getAttribute('data-step')).toBe('0');
+  });
+
+  it("hands a plain click to the host; a modifier click is the browser's (a new tab)", () => {
+    row(1000);
+    const onClick = vi.fn();
+    render(
+      // jsdom cannot follow a link: the page stays, after the crumb's own handler has run.
+      <div onClick={event => event.preventDefault()}>
+        <PageBreadcrumbs parents={[{ ...KB, onClick }]} current={CURRENT} measureText={measure} />
+      </div>,
+    );
+    const link = screen.getByRole('link', { name: 'Knowledge Base' });
+    fireEvent.click(link);
+    expect(onClick).toHaveBeenCalledOnce();
+    fireEvent.click(link, { metaKey: true });
+    fireEvent.click(link, { ctrlKey: true });
+    fireEvent.click(link, { shiftKey: true });
+    expect(onClick).toHaveBeenCalledOnce();
+  });
+
+  it('shrinks by the ladder: at the last step the parents are 2 letters + ".."', () => {
+    row(LAST_STEP_ROW);
+    render(<PageBreadcrumbs parents={[KB, DOCS]} current={CURRENT} measureText={measure} />);
+    expect(screen.getByRole('navigation').getAttribute('data-step')).toBe('5');
+    // Each keeps its whole name as its accessible name.
+    expect(screen.getByRole('link', { name: 'Knowledge Base' })).toHaveTextContent(/^Kn\.\.$/);
+    expect(screen.getByRole('link', { name: 'Docs' })).toHaveTextContent(/^Do\.\.$/);
+    expect(screen.getByText('Print…').getAttribute('aria-label')).toBe(CURRENT);
+  });
+
+  it('shows a shortened parent its whole name in a tooltip, and a whole one none', async () => {
+    row(LAST_STEP_ROW);
+    const { unmount } = render(<PageBreadcrumbs parents={[KB, DOCS]} current={CURRENT} measureText={measure} />);
+    expect(await tooltipOnHover('Kn..')).toHaveTextContent('Knowledge Base');
+    unmount();
+
+    row(1000);
+    render(<PageBreadcrumbs parents={[KB]} current={CURRENT} measureText={measure} />);
+    expect(await tooltipOnHover('Knowledge Base')).toBeNull();
+  });
+
+  it('offers no tooltip to a touch screen, and keeps the whole name as the accessible name', async () => {
+    pointer(false);
+    row(LAST_STEP_ROW);
+    render(<PageBreadcrumbs parents={[KB, DOCS]} current={CURRENT} measureText={measure} />);
+    expect(await tooltipOnHover('Kn..')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Knowledge Base' })).toBeInTheDocument();
+  });
+
+  it('draws a level still being read as a bar, and the rest as usual', () => {
+    row(1000);
+    render(
+      <PageBreadcrumbs
+        parents={[{ label: '', href: '/devices/1', loading: true }]}
+        current="Remote shell"
+        measureText={measure}
+      />,
+    );
+    // No link but the page itself; the level keeps its place and its separator.
+    expect(screen.getAllByRole('link')).toEqual([screen.getByRole('link', { current: 'page' })]);
+    expect(screen.getAllByText('/')).toHaveLength(1);
+    expect(screen.getByRole('link', { current: 'page' })).toHaveTextContent('Remote shell');
+  });
+
+  it('keeps two levels with one link apart (a level read later beside its section)', () => {
+    row(1000);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    render(
+      <PageBreadcrumbs
+        parents={[
+          { label: 'Scripts', href: '/scripts' },
+          { label: '', href: '/scripts', loading: true },
+        ]}
+        current="Script Execution Details"
+        measureText={measure}
+      />,
+    );
+    expect(screen.getAllByText('/')).toHaveLength(2);
+    expect(error.mock.calls.flat().join(' ')).not.toContain('same key');
+    error.mockRestore();
+  });
+
+  it('draws the page as a bar while its name is read', () => {
+    row(1000);
+    render(<PageBreadcrumbs parents={[KB]} current="" currentLoading measureText={measure} />);
+    expect(screen.queryByRole('link', { current: 'page' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Knowledge Base' })).toBeInTheDocument();
+  });
+
+  it('renders again on a resize only when the drawn trail changes (WEBVIEW-002)', () => {
+    const resize = row(1000);
+    const commits = vi.fn();
+    render(
+      <Profiler id="trail" onRender={commits}>
+        <PageBreadcrumbs parents={[KB, DOCS]} current={CURRENT} measureText={measure} />
+      </Profiler>,
+    );
+    expect(screen.getByRole('navigation').getAttribute('data-step')).toBe('0');
+    const settled = commits.mock.calls.length;
+    // Everything still fits: the trail draws the same at every one of these widths.
+    for (const px of [990, 900, 800, 600]) resize(px);
+    expect(commits).toHaveBeenCalledTimes(settled);
+    resize(LAST_STEP_ROW);
+    expect(commits.mock.calls.length).toBeGreaterThan(settled);
+    expect(screen.getByRole('navigation').getAttribute('data-step')).toBe('5');
+  });
+
+  it('draws every crumb whole until the row is measured (the server, the first render)', () => {
+    // The setup's ResizeObserver never fires.
+    render(<PageBreadcrumbs parents={[KB, DOCS]} current={CURRENT} measureText={measure} />);
+    expect(screen.getByRole('navigation').hasAttribute('data-step')).toBe(false);
+    expect(screen.getByRole('link', { name: 'Knowledge Base' })).toHaveTextContent('Knowledge Base');
+    expect(screen.getByText(CURRENT).className).toContain('truncate');
+  });
+});

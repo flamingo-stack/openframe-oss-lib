@@ -279,3 +279,29 @@ async fn with_the_flag_off_a_recovered_result_carries_no_failure_reason() {
     assert_eq!(r["exit_code"], 85);
     assert_eq!(r["error"], ERROR_NOT_STARTED);
 }
+
+#[tokio::test]
+async fn a_delivery_does_not_remove_a_newer_payload_queued_under_its_key() {
+    let (s, _d) = store();
+    let key = "installed-agent:openframe-chat".to_string();
+    s.enqueue(key.clone(), "subj".into(), b"1.7.99".to_vec())
+        .await
+        .unwrap();
+    s.enqueue(key.clone(), "subj".into(), b"1.7.118".to_vec())
+        .await
+        .unwrap();
+
+    s.remove_delivered(key.clone(), b"1.7.99".to_vec())
+        .await
+        .unwrap();
+    assert_eq!(
+        s.load_payload(key.clone()).await.unwrap(),
+        Some(b"1.7.118".to_vec())
+    );
+
+    s.remove_delivered(key.clone(), b"1.7.118".to_vec())
+        .await
+        .unwrap();
+    assert_eq!(s.load_payload(key).await.unwrap(), None);
+    assert_eq!(s.len().await.unwrap(), 0);
+}

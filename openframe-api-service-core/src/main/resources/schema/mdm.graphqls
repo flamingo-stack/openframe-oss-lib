@@ -413,6 +413,8 @@ enum DeviceLockState {
     """The PC is on the BitLocker recovery screen and starts only with the recovery key. It turns back to its MDM
     state when it checks in after someone typed the key."""
     LOCKED
+    """The PC did not run the lock; a new lock can be sent."""
+    LOCK_FAILED
 }
 
 type DeviceLock {
@@ -422,7 +424,7 @@ type DeviceLock {
     message: String
     requestedBy: String!
     requestedAt: Instant!
-    """When the PC ran the lock; null while LOCK_PENDING."""
+    """When the PC ran the lock; null while LOCK_PENDING and after LOCK_FAILED."""
     lockedAt: Instant
 }
 

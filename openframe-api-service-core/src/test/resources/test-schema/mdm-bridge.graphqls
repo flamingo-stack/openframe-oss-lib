@@ -1,0 +1,34 @@
+type Query { _testPlaceholder: Boolean }
+type Mutation { _testPlaceholder: Boolean }
+scalar Instant
+type PageInfo {
+    hasNextPage: Boolean!
+    hasPreviousPage: Boolean!
+    startCursor: String
+    endCursor: String
+}
+enum OsType {
+    WINDOWS
+    MAC_OS
+}
+type Organization { organizationId: String! }
+type Machine {
+    machineId: String!
+    osType: OsType
+}
+type DeviceFilterOption {
+    value: String!
+    label: String!
+    count: Int!
+}
+type DeviceFilters { filteredCount: Int! }
+input DeviceFilterInput { osTypes: [String!] }
+type MutationError {
+    field: [String!]
+    message: String!
+}
+type MutationDeletePayload {
+    deletedId: ID
+    userErrors: [MutationError!]!
+}
+input MutationDeleteInput { id: ID! }

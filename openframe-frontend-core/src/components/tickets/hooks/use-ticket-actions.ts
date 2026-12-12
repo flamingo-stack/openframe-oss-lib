@@ -43,6 +43,13 @@ import {
   type TicketsCacheSlot,
   TOAST_COPY,
 } from '../types';
+import {
+  failureFromAnswer,
+  failureFromThrown,
+  mapTicketActionError,
+  readTicketActionBody,
+  type TicketActionResponse,
+} from './ticket-action-errors';
 
 const TICKET_ACTION_ENDPOINT = '/api/chat/agent/ticket-action';
 
@@ -62,21 +69,6 @@ const REPLY_BANNER_CODES: ReadonlySet<TicketActionErrorCode> = new Set<TicketAct
 const MIRROR_SYNC_BACKOFF_MS = [3_000, 6_000, 12_000] as const;
 
 type ToolName = 'create_ticket' | 'update_ticket';
-
-/** Wire shape returned by the new `/api/chat/agent/ticket-action` endpoint.
- *  Flat — no decision-frame wrapping — because there's no LLM approval
- *  loop on the form path. Mirrors `ExecuteResult` from
- *  `chat-source-strategy.ts` plus `{ ok, ticket_id }` at the top so
- *  callers don't need to know about the underlying `id` field. */
-interface TicketActionResponse {
-  ok?: boolean;
-  ticket_id?: string;
-  status?: string | null;
-  mirror_synced?: boolean;
-  raw?: unknown;
-  error?: string;
-  code?: string;
-}
 
 interface SubmitTicketInput {
   subject: string;
@@ -146,19 +138,6 @@ export interface UseTicketActionsReturn {
   /** Clear the persisted reply-failure banner for a ticket (e.g. when
    *  the user dismisses it or starts a new draft). */
   clearReplyError: (ticketExternalId: string) => void;
-}
-
-/** Exported so unit tests can construct an instance to exercise the
- *  per-code branches of `mapTicketActionError`. Not part of the public
- *  surface — kept out of `tickets/index.ts`. */
-export class TicketActionFailure extends Error {
-  code: TicketActionErrorCode;
-  response?: Response;
-  constructor(code: TicketActionErrorCode, message: string, response?: Response) {
-    super(message);
-    this.code = code;
-    this.response = response;
-  }
 }
 
 export function useTicketActions(options: UseTicketActionsOptions): UseTicketActionsReturn {
@@ -251,20 +230,26 @@ export function useTicketActions(options: UseTicketActionsOptions): UseTicketAct
     return next;
   }, []);
 
+  // `unconfirmedMessage` is the caller's toast description for an answer
+  // that is not the support backend's own (TOAST_COPY.unconfirmed).
   const executeTicketAction = useCallback(
-    async (toolName: ToolName, args: Record<string, unknown>): Promise<TicketActionResponse> => {
-      const res = await embedAuthedFetch(ticketActionEndpoint, {
-        method: 'POST',
-        body: JSON.stringify({ tool_name: toolName, args }),
-      });
-      // Server returns JSON for both success and failure — no SSE on this
-      // route. Parse once, branch on `res.ok`.
-      const body = (await res.json().catch(() => ({}))) as TicketActionResponse;
-      if (!res.ok) {
-        const code = resolveErrorCode(body.code, res.status);
-        const message = body.error || `${toolName} failed (${res.status})`;
-        throw new TicketActionFailure(code, message, res);
+    async (
+      toolName: ToolName,
+      args: Record<string, unknown>,
+      unconfirmedMessage: string,
+    ): Promise<TicketActionResponse> => {
+      let res: Response;
+      try {
+        res = await embedAuthedFetch(ticketActionEndpoint, {
+          method: 'POST',
+          body: JSON.stringify({ tool_name: toolName, args }),
+        });
+      } catch (err) {
+        throw failureFromThrown(err, unconfirmedMessage);
       }
+      // No SSE on this route: parse once, branch on `res.ok`.
+      const body = await readTicketActionBody(res);
+      if (!res.ok) throw failureFromAnswer(res, body, unconfirmedMessage);
       return body;
     },
     [ticketActionEndpoint],
@@ -389,11 +374,15 @@ export function useTicketActions(options: UseTicketActionsOptions): UseTicketAct
       prependOptimistic(placeholder);
       try {
         return await enqueue(async () => {
-          const result = await executeTicketAction('create_ticket', {
-            subject: input.subject.trim(),
-            content: input.content.trim(),
-            ...(input.attachments?.length ? { attachments: input.attachments } : {}),
-          });
+          const result = await executeTicketAction(
+            'create_ticket',
+            {
+              subject: input.subject.trim(),
+              content: input.content.trim(),
+              ...(input.attachments?.length ? { attachments: input.attachments } : {}),
+            },
+            TOAST_COPY.unconfirmed.open,
+          );
           if (result.mirror_synced === false) {
             toast(TOAST_COPY.open_mirror_pending);
             watchMirrorSync(placeholderId, result.ticket_id);
@@ -444,6 +433,7 @@ export function useTicketActions(options: UseTicketActionsOptions): UseTicketAct
       serverArgs: Omit<UpdateTicketArgs, 'ticket_id'>,
       successCopy: { title: string; description?: string },
       action: string,
+      unconfirmedMessage: string,
     ): Promise<boolean> => {
       // Mutex keyed on the LOCAL mirror id (stable across the React tree
       // + matches the cache row's `id` for optimistic removal). Server
@@ -452,10 +442,14 @@ export function useTicketActions(options: UseTicketActionsOptions): UseTicketAct
       setRowBusy(ticket.id, true);
       try {
         return await enqueue(async () => {
-          await executeTicketAction('update_ticket', {
-            ...serverArgs,
-            ticket_id: ticket.external_id,
-          });
+          await executeTicketAction(
+            'update_ticket',
+            {
+              ...serverArgs,
+              ticket_id: ticket.external_id,
+            },
+            unconfirmedMessage,
+          );
           toast(successCopy);
 
           // OPTIMISTIC in-place row update on the tickets cache.
@@ -549,6 +543,7 @@ export function useTicketActions(options: UseTicketActionsOptions): UseTicketAct
         },
         TOAST_COPY.comment_success,
         'send message',
+        TOAST_COPY.unconfirmed.reply,
       );
       // Banner-state coupling: SUCCESS clears any stale failure banner
       // for this ticket; FAILURE populates the banner ONLY for the
@@ -589,12 +584,20 @@ export function useTicketActions(options: UseTicketActionsOptions): UseTicketAct
         },
         TOAST_COPY.close_success,
         'close ticket',
+        TOAST_COPY.unconfirmed.status,
       ),
     [updateTicket],
   );
 
   const reopenTicket = useCallback(
-    (ticket: TicketRef) => updateTicket(ticket, { status: 'OPEN' }, TOAST_COPY.reopen_success, 'reopen ticket'),
+    (ticket: TicketRef) =>
+      updateTicket(
+        ticket,
+        { status: 'OPEN' },
+        TOAST_COPY.reopen_success,
+        'reopen ticket',
+        TOAST_COPY.unconfirmed.status,
+      ),
     [updateTicket],
   );
 
@@ -611,106 +614,6 @@ export function useTicketActions(options: UseTicketActionsOptions): UseTicketAct
     }),
     [submitTicket, sendMessage, closeTicket, reopenTicket, isSubmittingForm, isRowBusy, replyErrorFor, clearReplyError],
   );
-}
-
-/**
- * Translate a server error envelope into user-facing copy. Exported so
- * a future chat refactor can adopt the same translation table.
- */
-export function mapTicketActionError(err: unknown): MappedTicketActionError {
-  if (err instanceof TicketActionFailure) {
-    switch (err.code) {
-      case 'PROPOSAL_NOT_CLAIMABLE':
-        return {
-          code: err.code,
-          message: 'This action was already processed.',
-          supportSystemDown: false,
-          removeRowFromCache: false,
-        };
-      case 'TICKET_NOT_FOUND':
-        return {
-          code: err.code,
-          message: 'This ticket is no longer available.',
-          supportSystemDown: false,
-          removeRowFromCache: true,
-        };
-      case 'TICKET_OWNERSHIP_DENIED':
-        return {
-          code: err.code,
-          message: 'You can only act on tickets you opened.',
-          supportSystemDown: false,
-          removeRowFromCache: false,
-        };
-      case 'HUBSPOT_DISCONNECTED':
-        return {
-          code: err.code,
-          message: 'Support system temporarily unavailable.',
-          supportSystemDown: true,
-          removeRowFromCache: false,
-        };
-      case 'RATE_LIMITED': {
-        const retryAfterRaw = err.response?.headers.get('Retry-After');
-        const retryAfterSeconds = retryAfterRaw ? parseInt(retryAfterRaw, 10) : undefined;
-        return {
-          code: err.code,
-          message: retryAfterSeconds
-            ? `Too many actions. Try again in ${retryAfterSeconds}s.`
-            : 'Too many actions. Try again shortly.',
-          supportSystemDown: false,
-          removeRowFromCache: false,
-          ...(retryAfterSeconds ? { retryAfterSeconds } : {}),
-        };
-      }
-      case 'INVALID_TOOL_ARGS':
-        return {
-          code: err.code,
-          message: 'Your input was rejected. Please review and try again.',
-          supportSystemDown: false,
-          removeRowFromCache: false,
-        };
-      case 'HUBSPOT_5XX':
-        return {
-          code: err.code,
-          message: "We couldn't reach the support system. Your reply wasn't sent — please retry in a moment.",
-          supportSystemDown: false,
-          removeRowFromCache: false,
-        };
-      case 'HUBSPOT_400_VALIDATION':
-        return {
-          code: err.code,
-          message: 'Your reply was rejected. Please rephrase or remove unsupported content and try again.',
-          supportSystemDown: false,
-          removeRowFromCache: false,
-        };
-      case 'HUBSPOT_404_THREAD':
-        return {
-          code: err.code,
-          message: 'This conversation is no longer accepting replies. Open a new ticket to continue.',
-          supportSystemDown: false,
-          removeRowFromCache: false,
-        };
-      case 'HUBSPOT_REPLY_UNKNOWN':
-        return {
-          code: err.code,
-          message: "Your reply didn't go through. Please retry.",
-          supportSystemDown: false,
-          removeRowFromCache: false,
-        };
-      default:
-        return {
-          code: 'UNKNOWN',
-          message: err.message || 'Something went wrong. Please try again.',
-          supportSystemDown: false,
-          removeRowFromCache: false,
-        };
-    }
-  }
-  return {
-    code: 'UNKNOWN',
-    message: err instanceof Error ? err.message : 'Something went wrong. Please try again.',
-    supportSystemDown: false,
-    removeRowFromCache: false,
-  };
 }
 
 /** True iff any ['tickets', …] cache slot contains a ticket whose
@@ -732,15 +635,4 @@ function cacheContainsTicket(queryClient: ReturnType<typeof useQueryClient>, exp
     }
   }
   return false;
-}
-
-/** Resolve the canonical error code from the server's body + HTTP status.
- *  Body code wins when present; status-derived code is the fallback so a
- *  bare 429/412 (no body code) still maps cleanly through the user-facing
- *  branches. */
-function resolveErrorCode(bodyCode: string | undefined, status: number): TicketActionErrorCode {
-  if (bodyCode) return bodyCode as TicketActionErrorCode;
-  if (status === 429) return 'RATE_LIMITED';
-  if (status === 412) return 'HUBSPOT_DISCONNECTED';
-  return 'UNKNOWN';
 }

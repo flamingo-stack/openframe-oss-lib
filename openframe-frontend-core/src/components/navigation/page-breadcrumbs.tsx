@@ -1,0 +1,312 @@
+'use client';
+
+import { type MouseEvent, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import Link from '../../embed-shims/next-link';
+import { HOVER_MEDIA_QUERY } from '../../hooks/ui/use-clipped-label-tooltip';
+import { useIsomorphicLayoutEffect } from '../../hooks/ui/use-isomorphic-layout-effect';
+import { useMediaQuery } from '../../hooks/ui/use-media-query';
+import { cn } from '../../utils/cn';
+import { UnifiedSkeleton } from '../loading/unified-skeleton';
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from '../ui/breadcrumb';
+import { FloatingTooltip } from '../ui/floating-tooltip';
+import { useLoadingScope } from '../ui/loading-scope';
+import { type BreadcrumbFit, type CrumbFit, fitBreadcrumbs, type TextMeasurer } from './fit-breadcrumbs';
+
+/** A level above the current page: a link back to it. */
+export interface PageBreadcrumbParent {
+  label: string;
+  href: string;
+  /** Its name is still being read: a bar in its place. */
+  loading?: boolean;
+  /**
+   * A plain click on it (the main button, no modifier key). The host decides where it goes: call
+   * `event.preventDefault()` to keep the link from navigating. A click with a modifier key (a new tab) is the
+   * browser's and does not call it.
+   */
+  onClick?: (event: MouseEvent<HTMLAnchorElement>) => void;
+}
+
+export interface PageBreadcrumbsProps {
+  /** The levels above the current page, outermost first. */
+  parents: readonly PageBreadcrumbParent[];
+  /** The current page's name. */
+  current: string;
+  /** The current page's name is still being read: a bar in its place. */
+  currentLoading?: boolean;
+  className?: string;
+  /** Measures a label in the trail's font. Default: a canvas in the trail's computed font. */
+  measureText?: TextMeasurer;
+}
+
+export const PAGE_BREADCRUMB_SEPARATOR = '/';
+/** A parent's loading bar (`BreadcrumbLink` `loading`: `w-16`). */
+const LOADING_PARENT_PX = 64;
+/** The current page's loading bar (`w-24`). */
+const LOADING_CURRENT_PX = 96;
+/** The trail's gap when the list's own cannot be read (`--spacing-system-xsf`). */
+const FALLBACK_GAP_PX = 8;
+/** Px kept free so a rounded width never pushes the last crumb out. */
+const SAFETY_PX = 1;
+
+/** Widths of text in `element`'s font, drawn on a canvas made on first use. */
+function canvasMeasurer(element: Element): TextMeasurer {
+  const style = getComputedStyle(element);
+  const font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+  const cache = new Map<string, number>();
+  let context: CanvasRenderingContext2D | null | undefined;
+  return text => {
+    const known = cache.get(text);
+    if (known !== undefined) return known;
+    if (context === undefined) {
+      context = document.createElement('canvas').getContext('2d');
+      if (context) {
+        context.font = font;
+        const spaced = context as CanvasRenderingContext2D & { letterSpacing?: string };
+        if ('letterSpacing' in spaced && style.letterSpacing !== 'normal') spaced.letterSpacing = style.letterSpacing;
+      }
+    }
+    const width = context ? context.measureText(text).width : 0;
+    cache.set(text, width);
+    return width;
+  };
+}
+
+/** The trail's row as measured: the px the trail may take, and the px between two of its items. */
+interface TrailRow {
+  available: number;
+  gap: number;
+}
+
+/** How the trail is drawn: its ladder step, the page's fit, and one fit per parent (none for a loading one). */
+interface TrailFit {
+  step: BreadcrumbFit['step'];
+  current: CrumbFit;
+  parents: (CrumbFit | undefined)[];
+}
+
+function sameCrumb(a: CrumbFit | undefined, b: CrumbFit | undefined): boolean {
+  if (!a || !b) return a === b;
+  if (a.kind === 'clip') return b.kind === 'clip' && a.width === b.width;
+  if (a.kind === 'text') return b.kind === 'text' && a.text === b.text;
+  return b.kind === 'full';
+}
+
+function sameFit(a: TrailFit | null, b: TrailFit | null): boolean {
+  if (!a || !b) return a === b;
+  return (
+    a.step === b.step &&
+    sameCrumb(a.current, b.current) &&
+    a.parents.length === b.parents.length &&
+    a.parents.every((parent, i) => sameCrumb(parent, b.parents[i]))
+  );
+}
+
+/**
+ * The trail's row, outside React state, so that a resize which leaves every crumb as it was renders nothing: a
+ * divider drag or a window resize changes the row on every px, the drawn trail only now and then (WEBVIEW-002).
+ * `fit` hands back the fit it gave last while a new one draws the same, as `useSyncExternalStore` needs to bail out.
+ */
+function createRowStore() {
+  let row: TrailRow | null = null;
+  let last: TrailFit | null = null;
+  const listeners = new Set<() => void>();
+  return {
+    measured(next: TrailRow) {
+      if (row && row.available === next.available && row.gap === next.gap) return;
+      row = next;
+      for (const listener of listeners) listener();
+    },
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    fit(fitRow: (row: TrailRow | null) => TrailFit | null): TrailFit | null {
+      const next = fitRow(row);
+      if (!sameFit(last, next)) last = next;
+      return last;
+    },
+  };
+}
+
+/** Nothing is measured on the server, nor while the page hydrates: every crumb whole. */
+const unmeasured = (): TrailFit | null => null;
+
+/** The text a crumb draws for its fit, and whether that is less than its label. */
+function drawn(label: string, fit: CrumbFit | undefined) {
+  if (!fit || fit.kind === 'full') return { text: label, cut: false, maxWidth: undefined };
+  if (fit.kind === 'text') return { text: fit.text, cut: true, maxWidth: undefined };
+  return { text: label, cut: true, maxWidth: fit.width };
+}
+
+const isPlainClick = (event: MouseEvent) =>
+  event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
+
+/**
+ * The page header's breadcrumbs (CU-17tkuw6dnq7, Figma open-design-system `nav/dashboard-header`): the levels above
+ * the page as grey links, `/` between them, the page itself in the primary colour. When the trail does not fit its
+ * row the crumbs shrink by the ladder in `fitBreadcrumbs` (the parents first, then the page, down to "Kn.."); the
+ * first crumb never moves. A parent drawn shorter than its name shows the name in a tooltip (a pointer that can
+ * hover) and keeps it as its accessible name.
+ *
+ * Until the row is measured (the server's HTML, the first render) every crumb is whole and the page's name
+ * truncates, so hydration matches.
+ */
+export function PageBreadcrumbs({ parents, current, currentLoading, className, measureText }: PageBreadcrumbsProps) {
+  const navRef = useRef<HTMLElement>(null);
+  const listRef = useRef<HTMLOListElement>(null);
+  const [rowStore] = useState(createRowStore);
+  // In an object: a function in state would be taken for an updater.
+  const [canvas, setCanvas] = useState<{ measure: TextMeasurer } | null>(null);
+  const canHover = useMediaQuery(HOVER_MEDIA_QUERY) === true;
+  // In a loading scope every crumb is a bar (`BreadcrumbLink` draws its own).
+  const scoped = useLoadingScope();
+  const pageLoading = scoped || !!currentLoading;
+
+  useIsomorphicLayoutEffect(() => {
+    const nav = navRef.current;
+    if (!nav || typeof ResizeObserver === 'undefined') return undefined;
+    let fontRead = false;
+    const observer = new ResizeObserver(() => {
+      const list = listRef.current;
+      const gap = list ? Number.parseFloat(getComputedStyle(list).columnGap) : Number.NaN;
+      rowStore.measured({ available: nav.clientWidth, gap: Number.isFinite(gap) ? gap : FALLBACK_GAP_PX });
+      // The list carries the trail's font. Once: a state update on every report would render on every px too.
+      if (fontRead) return;
+      fontRead = true;
+      setCanvas(known => known ?? { measure: canvasMeasurer(list ?? nav) });
+    });
+    observer.observe(nav);
+    return () => observer.disconnect();
+  }, [rowStore]);
+
+  // Widths measured in the fallback font are wrong once the real one arrives: measure again.
+  useEffect(() => {
+    const list = listRef.current;
+    const fonts = typeof document === 'undefined' ? undefined : document.fonts;
+    if (!list || !fonts) return undefined;
+    let alive = true;
+    const remeasure = () => {
+      if (alive) setCanvas({ measure: canvasMeasurer(list) });
+    };
+    fonts.ready.then(remeasure, () => undefined);
+    fonts.addEventListener?.('loadingdone', remeasure);
+    return () => {
+      alive = false;
+      fonts.removeEventListener?.('loadingdone', remeasure);
+    };
+  }, []);
+
+  const measure = measureText ?? canvas?.measure;
+  const fitRow = (row: TrailRow | null): TrailFit | null => {
+    if (!measure || !row || row.available <= 0) return null;
+    // A loading parent is a bar of its own width, outside the ladder.
+    const ready = parents.filter(parent => !scoped && !parent.loading);
+    const reserved =
+      (parents.length - ready.length) * (LOADING_PARENT_PX + measure(PAGE_BREADCRUMB_SEPARATOR) + 2 * row.gap) +
+      (pageLoading ? LOADING_CURRENT_PX : 0);
+    const result = fitBreadcrumbs({
+      parents: ready.map(parent => parent.label),
+      current: pageLoading ? '' : current,
+      available: row.available - SAFETY_PX,
+      gap: row.gap,
+      separator: PAGE_BREADCRUMB_SEPARATOR,
+      reserved,
+      measure,
+    });
+    let next = 0;
+    // One fit per parent, in order; a loading one has none.
+    const perParent = parents.map(parent => (scoped || parent.loading ? undefined : result.parents[next++]));
+    return { step: result.step, current: result.current, parents: perParent };
+  };
+  // Renders again only when the drawn trail changes, not on every px the row moves.
+  const fit = useSyncExternalStore(rowStore.subscribe, () => rowStore.fit(fitRow), unmeasured);
+
+  const currentDrawn = drawn(current, fit?.current);
+
+  return (
+    <Breadcrumb ref={navRef} className={cn('w-full min-w-0 overflow-hidden', className)} data-step={fit?.step}>
+      <BreadcrumbList
+        ref={listRef}
+        className="flex-nowrap gap-[var(--spacing-system-xsf)] whitespace-nowrap break-normal text-ods-text-panel-secondary text-shell-body content-md:gap-[var(--spacing-system-xsf)]"
+      >
+        {parents.map((parent, i) => {
+          const { text, cut, maxWidth } = drawn(parent.label, fit?.parents[i]);
+          return (
+            <ParentCrumb
+              key={`${i}:${parent.href}`}
+              parent={parent}
+              text={text}
+              cut={cut}
+              maxWidth={maxWidth}
+              canHover={canHover}
+            />
+          );
+        })}
+        <BreadcrumbItem className="min-w-0">
+          {pageLoading ? (
+            <UnifiedSkeleton as="span" className="inline-block h-5 w-24" />
+          ) : (
+            <BreadcrumbPage
+              className="block min-w-0 truncate font-medium"
+              style={currentDrawn.maxWidth === undefined ? undefined : { maxWidth: currentDrawn.maxWidth }}
+              aria-label={currentDrawn.cut ? current : undefined}
+            >
+              {currentDrawn.text}
+            </BreadcrumbPage>
+          )}
+        </BreadcrumbItem>
+      </BreadcrumbList>
+    </Breadcrumb>
+  );
+}
+
+function ParentCrumb({
+  parent,
+  text,
+  cut,
+  maxWidth,
+  canHover,
+}: {
+  parent: PageBreadcrumbParent;
+  text: string;
+  cut: boolean;
+  maxWidth: number | undefined;
+  canHover: boolean;
+}) {
+  const { label, href, loading, onClick } = parent;
+  return (
+    <>
+      <BreadcrumbItem className="shrink-0">
+        {loading ? (
+          <BreadcrumbLink loading />
+        ) : (
+          <FloatingTooltip as="span" content={label} disabled={!cut || !canHover} triggerClassName="flex min-w-0">
+            <BreadcrumbLink asChild>
+              <Link
+                href={href}
+                className="block truncate"
+                style={maxWidth === undefined ? undefined : { maxWidth }}
+                aria-label={cut ? label : undefined}
+                onClick={event => {
+                  if (onClick && !event.defaultPrevented && isPlainClick(event)) onClick(event);
+                }}
+              >
+                {text}
+              </Link>
+            </BreadcrumbLink>
+          </FloatingTooltip>
+        )}
+      </BreadcrumbItem>
+      <BreadcrumbSeparator className="shrink-0">{PAGE_BREADCRUMB_SEPARATOR}</BreadcrumbSeparator>
+    </>
+  );
+}

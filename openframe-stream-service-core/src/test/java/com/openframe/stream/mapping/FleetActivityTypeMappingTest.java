@@ -16,4 +16,16 @@ class FleetActivityTypeMappingTest {
     void getMessage_wipeActivity_readableMessage(String activityType, String expectedMessage) {
         assertThat(FleetActivityTypeMapping.getMessage(activityType)).contains(expectedMessage);
     }
+
+    @ParameterizedTest
+    @CsvSource({
+            "locked_host, Requested host lock",
+            "completed_lock, Locked host",
+            "failed_lock, Host lock failed",
+            "unlocked_host, Unlocked host",
+            "failed_unlock, Host unlock failed"
+    })
+    void getMessage_lockActivity_readableMessage(String activityType, String expectedMessage) {
+        assertThat(FleetActivityTypeMapping.getMessage(activityType)).contains(expectedMessage);
+    }
 }

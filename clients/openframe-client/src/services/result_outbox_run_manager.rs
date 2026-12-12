@@ -23,6 +23,10 @@ impl<P: ResultPublisher + 'static> ResultOutboxRunManager<P> {
         }
     }
 
+    pub fn wake(&self) {
+        self.notify.notify_one();
+    }
+
     pub fn start(&self) {
         if !self.store.enabled() {
             info!("Result store not durable, outbox flusher disabled");
@@ -104,7 +108,8 @@ async fn flush_pass<P: ResultPublisher>(
         };
         match outcome {
             Ok(Ok(())) => {
-                if let Err(e) = store.remove(key).await {
+                info!(key = %key, subject = %subject, "Delivered outbox entry");
+                if let Err(e) = store.remove_delivered(key, bytes).await {
                     warn!(error = %e, "Delivered result but failed to remove from outbox");
                 }
             }

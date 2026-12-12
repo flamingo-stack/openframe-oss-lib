@@ -313,5 +313,18 @@ export const TOAST_COPY = {
   reopen_success: { title: 'Ticket reopened' },
   comment_success: { title: 'Comment added' },
   attach_success: { title: 'Files attached' },
-  // Failure variants are constructed dynamically from MappedTicketActionError.
+  /** Failure toast descriptions for an answer that is not the support
+   *  backend's own: an error from in front of it (load balancer, WAF,
+   *  gateway) or a request that got no answer at all. The title stays
+   *  "Could not <action>". Open and reply never claim the request failed: a
+   *  gateway timeout can arrive after the ticket was created, and a blind
+   *  retry would duplicate it. A status change is safe to retry. Copy agreed
+   *  by the PM on CU-17tkuw6e7ex. */
+  unconfirmed: {
+    open: 'It may have gone through. Check your tickets before retrying. If it fails again, remove code or commands from the text.',
+    reply:
+      'It may have gone through. Check the conversation before retrying. If it fails again, remove code or commands from the text.',
+    status: 'Support is unreachable right now. Try again in a moment.',
+  },
+  // Other failure variants are constructed dynamically from MappedTicketActionError.
 } as const;
