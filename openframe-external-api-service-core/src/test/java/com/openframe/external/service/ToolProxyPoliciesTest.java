@@ -40,18 +40,4 @@ class ToolProxyPoliciesTest {
         assertThat(thrown).isInstanceOf(ForbiddenException.class).hasMessageContaining("meshcentral-server");
         assertThat(((BaseException) thrown).getErrorCode()).isEqualTo(ErrorCode.ENDPOINT_NOT_ALLOWED);
     }
-
-    @Test
-    void open_anyTool_admittedWithoutHeaders() {
-        // setup
-        ToolProxyPolicies policies = ToolProxyPolicies.open();
-
-        // execution
-        Map<String, String> fleet = policies.forTool(FLEET).admit(FLEET, "POST", "/api/v1/fleet/hosts/42/refetch");
-        Map<String, String> other = policies.forTool("tactical-rmm").admit("tactical-rmm", "DELETE", "/api/v1/agents/7");
-
-        // verifications
-        assertThat(fleet).isEmpty();
-        assertThat(other).isEmpty();
-    }
 }

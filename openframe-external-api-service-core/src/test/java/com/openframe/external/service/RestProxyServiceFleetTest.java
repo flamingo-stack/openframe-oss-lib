@@ -81,7 +81,7 @@ class RestProxyServiceFleetTest {
         startUpstream(200, "{\"host\":{\"id\":42}}", null);
         stubFleetTool();
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
-        RestProxyService service = service(true);
+        RestProxyService service = service();
 
         // execution
         ResponseEntity<String> response = service.proxyApiRequest(FLEET, request("GET", "/tools/fleetmdm-server/api/v1/fleet/hosts/42"), null);
@@ -100,7 +100,7 @@ class RestProxyServiceFleetTest {
         startUpstream(200, "{\"software\":[]}", null);
         stubFleetTool();
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
-        RestProxyService service = service(true);
+        RestProxyService service = service();
         MockHttpServletRequest request = request("GET", "/tools/fleetmdm-server/api/latest/fleet/hosts/42/software");
         request.setQueryString("page=1&per_page=100&vulnerable=true");
 
@@ -114,7 +114,7 @@ class RestProxyServiceFleetTest {
     @Test
     void proxy_offListFleetEndpoint_throws403WithoutToolLookupOrUpstreamCall() {
         // setup
-        RestProxyService service = service(true);
+        RestProxyService service = service();
 
         // execution
         Throwable thrown = catchThrowable(() -> service.proxyApiRequest(FLEET,
@@ -131,7 +131,7 @@ class RestProxyServiceFleetTest {
         startUpstream(200, "{\"policy\":{\"id\":7}}", null);
         stubFleetTool();
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
-        RestProxyService service = service(true, List.of("GET /api/{v}/fleet/policies", "POST /api/{v}/fleet/policies"));
+        RestProxyService service = service(List.of("GET /api/{v}/fleet/policies", "POST /api/{v}/fleet/policies"));
         String body = "{\"name\":\"disk encryption\",\"query\":\"select 1\"}";
 
         // execution
@@ -151,7 +151,7 @@ class RestProxyServiceFleetTest {
     @Test
     void proxy_writeOnPathListedOnlyForGet_throws403WithoutToolLookup() {
         // setup
-        RestProxyService service = service(true, List.of("GET /api/{v}/fleet/policies"));
+        RestProxyService service = service(List.of("GET /api/{v}/fleet/policies"));
 
         // execution
         Throwable thrown = catchThrowable(() -> service.proxyApiRequest(FLEET,
@@ -165,7 +165,7 @@ class RestProxyServiceFleetTest {
     @Test
     void proxy_dotSegmentPath_throws403WithoutToolLookup() {
         // setup
-        RestProxyService service = service(true);
+        RestProxyService service = service();
 
         // execution
         Throwable thrown = catchThrowable(() -> service.proxyApiRequest(FLEET,
@@ -179,7 +179,7 @@ class RestProxyServiceFleetTest {
     @Test
     void proxy_hostsReportWithLabel_throws403WithoutToolLookup() {
         // setup
-        RestProxyService service = service(true);
+        RestProxyService service = service();
         MockHttpServletRequest request = request("GET", "/tools/fleetmdm-server/api/v1/fleet/hosts/report");
         request.setQueryString("format=csv&label_id=1");
 
@@ -194,7 +194,7 @@ class RestProxyServiceFleetTest {
     @Test
     void proxy_toolIdEncodedInRawPath_throws403WithoutToolLookup() {
         // setup
-        RestProxyService service = service(true);
+        RestProxyService service = service();
 
         // execution
         Throwable thrown = catchThrowable(() -> service.proxyApiRequest(FLEET,
@@ -209,7 +209,7 @@ class RestProxyServiceFleetTest {
     @Test
     void proxy_fleetToolRoot_throws403() {
         // setup
-        RestProxyService service = service(true);
+        RestProxyService service = service();
 
         // execution
         Throwable thrown = catchThrowable(() -> service.proxyApiRequest(FLEET, request("GET", "/tools/fleetmdm-server"), null));
@@ -224,7 +224,7 @@ class RestProxyServiceFleetTest {
         startUpstream(200, "{\"hosts\":[]}", null);
         stubFleetTool();
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
-        RestProxyService service = service(true);
+        RestProxyService service = service();
         MockHttpServletRequest request = request("GET", "/tools/fleetmdm-server/api/v1/fleet/hosts");
         request.addHeader(TENANT_HEADER, "tenant-b");
 
@@ -240,7 +240,7 @@ class RestProxyServiceFleetTest {
         // setup
         startUpstream(200, "{\"hosts\":[]}", null);
         when(tenantIdProvider.getTenantId()).thenReturn("");
-        RestProxyService service = service(true);
+        RestProxyService service = service();
 
         // execution
         Throwable thrown = catchThrowable(() -> service.proxyApiRequest(FLEET,
@@ -257,7 +257,7 @@ class RestProxyServiceFleetTest {
         startUpstream(404, "{\"message\":\"Resource Not Found\"}", null);
         stubFleetTool();
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
-        RestProxyService service = service(true);
+        RestProxyService service = service();
 
         // execution
         ResponseEntity<String> response = service.proxyApiRequest(FLEET,
@@ -268,29 +268,12 @@ class RestProxyServiceFleetTest {
         assertThat(response.getBody()).isEqualTo("{\"message\":\"Resource Not Found\"}");
     }
 
-    @Test
-    void proxy_multiTenancyDisabled_offListPathForwardedWithoutTenantHeader() throws IOException {
-        // setup
-        startUpstream(200, "{}", null);
-        stubFleetTool();
-        RestProxyService service = service(false);
-
-        // execution
-        ResponseEntity<String> response = service.proxyApiRequest(FLEET,
-                request("POST", "/tools/fleetmdm-server/api/v1/fleet/hosts/42/refetch"), null);
-
-        // verifications
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(received.get().headers().containsKey(TENANT_HEADER)).isFalse();
-        verifyNoInteractions(tenantIdProvider);
-    }
-
     @ParameterizedTest
     @ValueSource(strings = {"meshcentral-server", "tactical-rmm", "authentik"})
-    void proxy_multiTenancyOtherTool_throws403WithoutToolLookupOrUpstreamCall(String toolId) throws IOException {
+    void proxy_otherTool_throws403WithoutToolLookupOrUpstreamCall(String toolId) throws IOException {
         // setup
         startUpstream(200, "{}", null);
-        RestProxyService service = service(true);
+        RestProxyService service = service();
 
         // execution
         Throwable thrown = catchThrowable(() -> service.proxyApiRequest(toolId,
@@ -309,7 +292,7 @@ class RestProxyServiceFleetTest {
         startUpstream(200, "{\"hosts\":[]}", "application/json; charset=utf-8");
         stubFleetTool();
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
-        RestProxyService service = service(true);
+        RestProxyService service = service();
 
         // execution
         ResponseEntity<String> response = service.proxyApiRequest(FLEET, request("GET", "/tools/fleetmdm-server/api/v1/fleet/hosts"), null);
@@ -324,7 +307,7 @@ class RestProxyServiceFleetTest {
         startUpstream(204, null, null);
         stubFleetTool();
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
-        RestProxyService service = service(true);
+        RestProxyService service = service();
 
         // execution
         ResponseEntity<String> response = service.proxyApiRequest(FLEET, request("GET", "/tools/fleetmdm-server/api/v1/fleet/hosts"), null);
@@ -333,19 +316,18 @@ class RestProxyServiceFleetTest {
         assertThat(response.getHeaders().getContentType()).isNull();
     }
 
-    private RestProxyService service(boolean multiTenancy) {
-        return service(multiTenancy, ALLOWED);
+    private RestProxyService service() {
+        return service(ALLOWED);
     }
 
-    private RestProxyService service(boolean multiTenancy, List<String> allowed) {
+    private RestProxyService service(List<String> allowed) {
         FleetProxyProperties properties = new FleetProxyProperties();
-        properties.setEnabled(multiTenancy);
         properties.setAllowedEndpoints(allowed);
         MockEnvironment environment = new MockEnvironment();
         environment.setActiveProfiles("test");
         ProxyUrlResolver resolver = new ProxyUrlResolver(environment);
         FleetProxyGuard guard = new FleetProxyGuard(properties, tenantIdProvider);
-        ToolProxyPolicies policies = multiTenancy ? ToolProxyPolicies.fleetOnly(guard) : ToolProxyPolicies.open();
+        ToolProxyPolicies policies = ToolProxyPolicies.fleetOnly(guard);
         CloseableHttpClient httpClient = new ToolProxyHttpClientConfig().toolProxyHttpClient();
         return new RestProxyService(toolRepository, resolver, new ToolUrlService(), policies, httpClient);
     }

@@ -26,6 +26,7 @@ import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -42,7 +43,7 @@ class RestProxyServiceTimeoutTest {
     @Mock
     private IntegratedToolRepository toolRepository;
 
-    private final ToolProxyPolicies toolProxyPolicies = ToolProxyPolicies.open();
+    private final ToolProxyPolicies toolProxyPolicies = new ToolProxyPolicies(Map.of(), (toolId, method, toolPath) -> Map.of());
 
     private HttpServer upstream;
 

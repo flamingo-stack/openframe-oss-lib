@@ -247,7 +247,6 @@ class FleetProxyGuardTest {
 
     private FleetProxyGuard guard(List<String> allowed) {
         FleetProxyProperties properties = new FleetProxyProperties();
-        properties.setEnabled(true);
         properties.setAllowedEndpoints(allowed);
         return new FleetProxyGuard(properties, tenantIdProvider);
     }

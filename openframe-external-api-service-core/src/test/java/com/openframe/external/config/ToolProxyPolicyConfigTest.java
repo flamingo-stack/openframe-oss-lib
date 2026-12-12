@@ -20,8 +20,8 @@ class ToolProxyPolicyConfigTest {
             .withUserConfiguration(ToolProxyPolicyConfig.class);
 
     @Test
-    void multiTenancyEnabled_otherToolsRefused() {
-        runner.withPropertyValues("openframe.fleet.multi-tenancy.enabled=true").run(context -> {
+    void toolProxyPolicies_fleetGuardedOtherToolsRefused() {
+        runner.run(context -> {
             ToolProxyPolicies policies = context.getBean(ToolProxyPolicies.class);
 
             Throwable thrown = catchThrowable(() -> policies.forTool("meshcentral-server")
@@ -29,24 +29,6 @@ class ToolProxyPolicyConfigTest {
 
             assertThat(policies.forTool("fleetmdm-server")).isInstanceOf(FleetProxyGuard.class);
             assertThat(thrown).isInstanceOf(ForbiddenException.class);
-        });
-    }
-
-    @Test
-    void multiTenancyDisabled_everyToolOpen() {
-        runner.withPropertyValues("openframe.fleet.multi-tenancy.enabled=false").run(context -> {
-            ToolProxyPolicies policies = context.getBean(ToolProxyPolicies.class);
-
-            assertThat(policies.forTool("meshcentral-server").admit("meshcentral-server", "GET", "/api/users")).isEmpty();
-        });
-    }
-
-    @Test
-    void multiTenancyUnset_everyToolOpen() {
-        runner.run(context -> {
-            ToolProxyPolicies policies = context.getBean(ToolProxyPolicies.class);
-
-            assertThat(policies.forTool("fleetmdm-server").admit("fleetmdm-server", "POST", "/api/v1/fleet/x")).isEmpty();
         });
     }
 }

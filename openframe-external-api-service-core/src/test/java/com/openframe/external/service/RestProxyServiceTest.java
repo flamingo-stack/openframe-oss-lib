@@ -77,7 +77,7 @@ class RestProxyServiceTest {
     @Mock
     private ToolUrlService toolUrlService;
 
-    private final ToolProxyPolicies toolProxyPolicies = ToolProxyPolicies.open();
+    private final ToolProxyPolicies toolProxyPolicies = new ToolProxyPolicies(Map.of(), (toolId, method, toolPath) -> Map.of());
 
     private RestProxyService service;
 
