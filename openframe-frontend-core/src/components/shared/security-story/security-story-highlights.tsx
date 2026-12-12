@@ -16,7 +16,7 @@ const STORY_HIGHLIGHTS_SKELETON_COUNT = 3;
 export function StoryHighlights({ story }: { story: Pick<SecurityStory, 'highlights'> }) {
   if (useLoadingScope()) {
     return (
-      <ul className="flex flex-col gap-[var(--spacing-system-xxs)] pl-[var(--spacing-system-mf)]">
+      <ul className="space-y-[var(--spacing-system-xxs)] pl-[var(--spacing-system-mf)]">
         {Array.from({ length: STORY_HIGHLIGHTS_SKELETON_COUNT }, (_, i) => (
           <li key={i} data-loading-item>
             <TextLineSkeleton type="h4" className="w-full" />
@@ -27,7 +27,8 @@ export function StoryHighlights({ story }: { story: Pick<SecurityStory, 'highlig
   }
   if (story.highlights.length === 0) return null;
   return (
-    <ul className="flex list-disc flex-col gap-[var(--spacing-system-xxs)] pl-[var(--spacing-system-mf)] text-ods-text-primary text-h4 marker:text-ods-text-muted">
+    // A block list (never flex): Safari draws no bullet on a flex item.
+    <ul className="list-disc space-y-[var(--spacing-system-xxs)] pl-[var(--spacing-system-mf)] text-ods-text-primary text-h4 marker:text-ods-text-muted">
       {story.highlights.map(h => (
         <li key={h.text} data-loading-item>
           {h.text}
