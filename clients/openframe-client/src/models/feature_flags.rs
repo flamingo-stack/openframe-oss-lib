@@ -14,16 +14,18 @@ pub enum Feature {
     DeliveryClientUninstall,
     DeliveryClientUpdate,
     PackageAutoUpdate,
+    Chocolatey,
     OsUpdateReport,
     ScriptFailureReason,
 }
 
 impl Feature {
-    pub const ALL: [Feature; 6] = [
+    pub const ALL: [Feature; 7] = [
         Feature::DeliveryToolInstallation,
         Feature::DeliveryClientUninstall,
         Feature::DeliveryClientUpdate,
         Feature::PackageAutoUpdate,
+        Feature::Chocolatey,
         Feature::OsUpdateReport,
         Feature::ScriptFailureReason,
     ];
@@ -34,6 +36,7 @@ impl Feature {
             Feature::DeliveryClientUninstall => "delivery-client-uninstall",
             Feature::DeliveryClientUpdate => "delivery-client-update",
             Feature::PackageAutoUpdate => "package-auto-update",
+            Feature::Chocolatey => "chocolatey",
             Feature::OsUpdateReport => "os-update-report",
             Feature::ScriptFailureReason => "script-failure-reason",
         }
@@ -45,6 +48,7 @@ impl Feature {
             | Feature::DeliveryClientUninstall
             | Feature::DeliveryClientUpdate
             | Feature::PackageAutoUpdate
+            | Feature::Chocolatey
             | Feature::ScriptFailureReason => false,
             Feature::OsUpdateReport => true,
         }
