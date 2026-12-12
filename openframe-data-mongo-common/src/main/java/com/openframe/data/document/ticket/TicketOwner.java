@@ -12,7 +12,8 @@ import org.springframework.data.mongodb.core.mapping.Field;
 @JsonSubTypes({
     @JsonSubTypes.Type(value = ClientTicketOwner.class, name = "CLIENT"),
     @JsonSubTypes.Type(value = AdminTicketOwner.class, name = "ADMIN"),
-    @JsonSubTypes.Type(value = EmailTicketOwner.class, name = "EMAIL")
+    @JsonSubTypes.Type(value = EmailTicketOwner.class, name = "EMAIL"),
+    @JsonSubTypes.Type(value = SystemTicketOwner.class, name = "SYSTEM")
 })
 public abstract class TicketOwner {
 

@@ -2747,7 +2747,7 @@ exports[`feature tables, card layout (the default) > 'LogsTableView, loaded' 1`]
               class="shrink-0"
             >
               <div
-                class="inline-flex items-center justify-center rounded-md transition-colors duration-150 h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 bg-ods-bg-surface text-ods-text-secondary hover:bg-ods-bg-surface-hover active:bg-ods-bg-surface-active"
+                class="inline-flex items-center justify-center rounded-md transition-colors duration-150 h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 bg-ods-bg-surface text-ods-text-secondary hover:bg-ods-bg-surface-hover active:bg-ods-bg-surface-active max-w-full"
               >
                 <span
                   class="min-w-0 max-w-full"
@@ -2947,7 +2947,7 @@ exports[`feature tables, card layout (the default) > 'LogsTableView, loaded' 1`]
               class="shrink-0"
             >
               <div
-                class="inline-flex items-center justify-center rounded-md transition-colors duration-150 h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 bg-ods-error-secondary text-ods-error hover:bg-ods-error-secondary-hover active:bg-ods-error-secondary-active"
+                class="inline-flex items-center justify-center rounded-md transition-colors duration-150 h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 bg-ods-error-secondary text-ods-error hover:bg-ods-error-secondary-hover active:bg-ods-error-secondary-active max-w-full"
               >
                 <span
                   class="min-w-0 max-w-full"
@@ -3292,7 +3292,7 @@ exports[`feature tables, card layout (the default) > 'LogsTableView, loading' 1`
             >
               <span
                 aria-hidden="true"
-                class="ods-skeleton inline-flex items-center justify-center rounded-md h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 w-16 shrink-0"
+                class="ods-skeleton inline-flex items-center justify-center rounded-md h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 w-16 shrink-0 max-w-full"
               />
             </div>
           </div>
@@ -3520,7 +3520,7 @@ exports[`feature tables, card layout (the default) > 'LogsTableView, loading' 1`
             >
               <span
                 aria-hidden="true"
-                class="ods-skeleton inline-flex items-center justify-center rounded-md h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 w-16 shrink-0"
+                class="ods-skeleton inline-flex items-center justify-center rounded-md h-8 gap-[var(--spacing-system-xs)] p-[var(--spacing-system-xsf)] text-h5 w-16 shrink-0 max-w-full"
               />
             </div>
           </div>

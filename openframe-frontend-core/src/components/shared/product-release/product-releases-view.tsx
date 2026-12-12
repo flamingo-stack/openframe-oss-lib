@@ -18,20 +18,14 @@
  * (full lg metadata — Type / Status / author / changelog counts); pass your own to customize.
  */
 
-import type { MouseEvent } from 'react';
-
-import { useChatRuntime } from '../../../contexts/chat-runtime-context';
 import { useRouter, useSearchParams, usePathname } from '../../../embed-shims';
 import { useSelfFetch } from '../../../hooks/use-self-fetch';
 import type { ProductRelease, ProductReleaseListResponse } from '../../../types/product-release';
 import { cn } from '../../../utils/cn';
-import { resolveContentHref } from '../../../utils/content-href';
 import { DEV_SECTION_PARAM_KEYS } from '../../../utils/dev-sections/dev-section-param-keys';
 import { pageCount, positiveInt } from '../../../utils/search-params';
 import { buildProductReleaseCardProps } from '../../chat/entity-cards/product-release-card-defaults';
-import { useEntityCardLink } from '../../chat/entity-cards/use-entity-card-link';
-import { isModifierClick } from '../../chat/utils/chat-nav-resolution';
-import { executeNavigationImperative } from '../../chat/utils/execute-navigation';
+import { useContentCardLink } from '../../chat/entity-cards/use-content-card-link';
 import { usePageDataSync } from '../../layout/page-data-sync';
 import { ListEmptyState } from '../../list-empty-state';
 import { LoadingRegion } from '../../loading/loading-region';
@@ -87,8 +81,8 @@ export interface ProductReleasesViewProps {
 }
 
 /**
- * Per-row child — owns the per-release hooks (`useChatRuntime` +
- * `useEntityCardLink`) so they run at a component top level, NOT
+ * Per-row child — owns the per-release hook (`useContentCardLink`,
+ * the shared card link) so it runs at a component top level, NOT
  * inside the parent `.map()` (Rules-of-Hooks).
  */
 function ReleaseRow({
@@ -100,31 +94,17 @@ function ReleaseRow({
   basePath: string;
   buildCardProps: (release: ProductRelease) => ProductReleaseCardExtras;
 }) {
-  const runtime = useChatRuntime();
   // Pass the HYDRATED junction (`product_release_platforms` — the release DAL
   // flattens each platform's `name` onto it), like the blog / case-study /
   // interview grids. The composer reads `name` → resolves to the CURRENT
   // platform when the release belongs to it → relative same-tab href.
-  const cta = resolveContentHref(runtime?.composeContentUrl, {
+  const anchorProps = useContentCardLink({
     type: 'product_release',
     slug: release.slug,
     basePath,
     platforms: release.product_release_platforms,
     url: release.url,
   });
-  const { target, rel } = useEntityCardLink({ href: cta.href, targetPlatform: cta.targetPlatform });
-
-  const onClick = (e: MouseEvent<HTMLAnchorElement>) => {
-    // Let the browser handle modifier / middle / new-tab clicks (shared
-    // `isModifierClick` rule). Otherwise the host's in-app `navigate`.
-    if (e.defaultPrevented || isModifierClick(e) || target === '_blank') return;
-    e.preventDefault();
-    executeNavigationImperative({
-      runtime,
-      href: cta.href,
-      targetPlatform: cta.targetPlatform,
-    });
-  };
 
   return (
     <ProductReleaseCard
@@ -133,7 +113,7 @@ function ReleaseRow({
       summary={release.summary}
       version={release.version}
       {...buildCardProps(release)}
-      anchorProps={{ href: cta.href, target, rel, onClick }}
+      anchorProps={anchorProps}
     />
   );
 }

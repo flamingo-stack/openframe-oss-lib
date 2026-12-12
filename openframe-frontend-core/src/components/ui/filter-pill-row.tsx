@@ -10,7 +10,7 @@
  */
 
 import type { ReactNode } from 'react';
-import { FilterPill } from './filter-pill';
+import { FilterPill, type FilterPillSize } from './filter-pill';
 import { FilterPillRowFrame } from './filter-pill-row-frame';
 import { useLoadingScope } from './loading-scope';
 
@@ -24,6 +24,16 @@ export interface FilterPillRowOption {
   count?: number | null;
   /** The option's icon, drawn before its label (a system's logo, a level's glyph). */
   icon?: ReactNode;
+}
+
+/** How a filter row looks, beyond its default framed row of default pills. */
+export interface FilterPillRowAppearance {
+  /** No frame of its own: the row sits on the page (a list framed card by card). */
+  bare?: boolean;
+  /** What the options mean, as a hint beside the label (a legend the row would otherwise need below the list). */
+  labelHint?: ReactNode;
+  /** `small`: 32px pills at `text-h6` (a page's own short filter, beside headings it must not outshout). */
+  size?: FilterPillSize;
 }
 
 export interface FilterPillRowProps {
@@ -50,13 +60,15 @@ export interface FilterPillRowProps {
   children?: ReactNode;
   /** The whole row is read on the client and has not arrived: the row draws its skeleton, as in a loading scope. */
   loading?: boolean;
+  /** How the row looks: no frame (`bare`), a hint beside the label (`labelHint`), smaller pills (`size`). */
+  appearance?: FilterPillRowAppearance;
 }
 
 /** The read options not here yet: `count` pills in their loading form, the one place they are drawn. */
-const LoadingPills = ({ count }: { count: number }) => (
+const LoadingPills = ({ count, size }: { count: number; size?: FilterPillSize }) => (
   <>
     {Array.from({ length: count }, (_, i) => (
-      <FilterPill key={`loading-${i}`} loading />
+      <FilterPill key={`loading-${i}`} loading size={size} />
     ))}
   </>
 );
@@ -72,7 +84,9 @@ export function FilterPillRow({
   skeletonOptionCount = 0,
   children,
   loading = false,
+  appearance = {},
 }: FilterPillRowProps) {
+  const { bare = false, labelHint, size } = appearance;
   const scope = useLoadingScope();
   // In a page's loading state the row is its skeleton: options the page states are its own words (drawn for
   // real), read ones arrive empty (boxes), and a count label is read data (a bar).
@@ -84,6 +98,7 @@ export function FilterPillRow({
         pills={skeletonOptionCount || undefined}
         extraPills={skeletonOptionCount}
         count={countLabel !== undefined}
+        appearance={appearance}
       />
     );
   }
@@ -92,6 +107,8 @@ export function FilterPillRow({
       label={label}
       selectedValue={selectedValue}
       custom={!!children}
+      bare={bare}
+      labelHint={labelHint}
       count={countLabel === undefined ? undefined : { label: countLabel, loading: countLoading }}
     >
       {children ||
@@ -101,11 +118,12 @@ export function FilterPillRow({
             label={opt.label}
             count={opt.count}
             icon={opt.icon}
+            size={size}
             selected={selectedValue === opt.value}
             onClick={() => onValueChange(opt.value)}
           />
         ))}
-      {!children && optionsLoading && <LoadingPills count={skeletonOptionCount} />}
+      {!children && optionsLoading && <LoadingPills count={skeletonOptionCount} size={size} />}
     </FilterPillRowFrame>
   );
 }
@@ -124,6 +142,7 @@ function FilterPillRowSkeleton({
   pills = FILTER_PILL_ROW_SKELETON_PILLS,
   extraPills = 0,
   count = false,
+  appearance: { bare = false, labelHint, size } = {},
 }: {
   label: string;
   /** Options the page states itself: real pills in place of the boxes (a count, read data, is its bar). */
@@ -132,21 +151,29 @@ function FilterPillRowSkeleton({
   /** Boxes after the stated options: the read options not here yet (`skeletonOptionCount`). */
   extraPills?: number;
   count?: boolean;
+  appearance?: FilterPillRowAppearance;
 }) {
   return (
-    <FilterPillRowFrame label={label} inert count={count ? { label: '', loading: true } : undefined}>
+    <FilterPillRowFrame
+      label={label}
+      inert
+      bare={bare}
+      labelHint={labelHint}
+      count={count ? { label: '', loading: true } : undefined}
+    >
       {options
         ? options.map(option => (
             <FilterPill
               key={option.value}
               label={option.label}
               icon={option.icon}
+              size={size}
               count={option.count === undefined ? undefined : null}
               selected={false}
             />
           ))
-        : Array.from({ length: pills }, (_, i) => <FilterPill key={i} box />)}
-      {options && <LoadingPills count={extraPills} />}
+        : Array.from({ length: pills }, (_, i) => <FilterPill key={i} box size={size} />)}
+      {options && <LoadingPills count={extraPills} size={size} />}
     </FilterPillRowFrame>
   );
 }
