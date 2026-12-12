@@ -42,8 +42,7 @@ class RestProxyServiceTimeoutTest {
     @Mock
     private IntegratedToolRepository toolRepository;
 
-    @Mock
-    private FleetProxyGuard fleetProxyGuard;
+    private final ToolProxyPolicies toolProxyPolicies = ToolProxyPolicies.open();
 
     private HttpServer upstream;
 
@@ -120,7 +119,7 @@ class RestProxyServiceTimeoutTest {
         environment.setActiveProfiles("test");
         ProxyUrlResolver resolver = new ProxyUrlResolver(environment);
         CloseableHttpClient httpClient = ToolProxyHttpClientConfig.create(connectTimeout, responseTimeout);
-        return new RestProxyService(toolRepository, resolver, new ToolUrlService(), fleetProxyGuard, httpClient);
+        return new RestProxyService(toolRepository, resolver, new ToolUrlService(), toolProxyPolicies, httpClient);
     }
 
     private void stubTool(String url, String port) {

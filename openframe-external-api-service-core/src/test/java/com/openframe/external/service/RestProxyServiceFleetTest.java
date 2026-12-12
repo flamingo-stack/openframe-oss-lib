@@ -22,6 +22,8 @@ import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
@@ -283,6 +285,24 @@ class RestProxyServiceFleetTest {
         verifyNoInteractions(tenantIdProvider);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"meshcentral-server", "tactical-rmm", "authentik"})
+    void proxy_multiTenancyOtherTool_throws403WithoutToolLookupOrUpstreamCall(String toolId) throws IOException {
+        // setup
+        startUpstream(200, "{}", null);
+        RestProxyService service = service(true);
+
+        // execution
+        Throwable thrown = catchThrowable(() -> service.proxyApiRequest(toolId,
+                request("GET", "/tools/" + toolId + "/api/users"), null));
+
+        // verifications
+        assertEndpointNotAllowed(thrown);
+        assertThat(thrown).hasMessageContaining(toolId);
+        assertThat(received.get()).isNull();
+        verifyNoInteractions(toolRepository, tenantIdProvider);
+    }
+
     @Test
     void proxy_upstreamContentType_passedBack() throws IOException {
         // setup
@@ -325,8 +345,9 @@ class RestProxyServiceFleetTest {
         environment.setActiveProfiles("test");
         ProxyUrlResolver resolver = new ProxyUrlResolver(environment);
         FleetProxyGuard guard = new FleetProxyGuard(properties, tenantIdProvider);
+        ToolProxyPolicies policies = multiTenancy ? ToolProxyPolicies.fleetOnly(guard) : ToolProxyPolicies.open();
         CloseableHttpClient httpClient = new ToolProxyHttpClientConfig().toolProxyHttpClient();
-        return new RestProxyService(toolRepository, resolver, new ToolUrlService(), guard, httpClient);
+        return new RestProxyService(toolRepository, resolver, new ToolUrlService(), policies, httpClient);
     }
 
     private void stubFleetTool() {
