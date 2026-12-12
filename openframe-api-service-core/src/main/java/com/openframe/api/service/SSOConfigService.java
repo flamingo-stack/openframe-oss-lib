@@ -82,6 +82,7 @@ public class SSOConfigService {
                         .msTenantId(null)
                         .autoProvisionUsers(false)
                         .enabled(false)
+                        .domainVerificationRequired(domainVerificationService.isRequired())
                         .build());
     }
 
@@ -92,6 +93,7 @@ public class SSOConfigService {
 
     private SSOConfigResponse toResponse(SSOConfig config, String clientSecret) {
         SSOConfigResponse response = ssoConfigMapper.toResponse(config, clientSecret);
+        response.setDomainVerificationRequired(domainVerificationService.isRequired());
         response.setDomainVerifications(domainVerificationService.describe(config));
         return response;
     }

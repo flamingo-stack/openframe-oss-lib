@@ -153,11 +153,12 @@ class SSODomainVerificationServiceTest {
     }
 
     @Test
-    @DisplayName("describe: null while verification is off")
-    void describe_verificationOff_null() {
+    @DisplayName("describe: empty while verification is off")
+    void describe_verificationOff_empty() {
         properties.setEnabled(false);
 
-        assertThat(service.describe(config("acme.com"))).isNull();
+        assertThat(service.describe(config("acme.com"))).isEmpty();
+        assertThat(service.isRequired()).isFalse();
     }
 
     @Test

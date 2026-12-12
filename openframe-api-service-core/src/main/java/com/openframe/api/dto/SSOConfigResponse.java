@@ -16,6 +16,8 @@ public class SSOConfigResponse {
     private String msTenantId;
     private boolean enabled;
     private List<String> allowedDomains;
-    /** Verification state of each allowed domain; null while domain verification is switched off. */
+    /** Whether a newly added domain has to be verified before it counts. */
+    private boolean domainVerificationRequired;
+    /** Verification state of each allowed domain; empty while domain verification is switched off. */
     private List<SSODomainVerificationResponse> domainVerifications;
 } 

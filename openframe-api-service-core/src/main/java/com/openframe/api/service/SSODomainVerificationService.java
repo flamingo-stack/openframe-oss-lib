@@ -14,7 +14,6 @@ import org.springframework.stereotype.Service;
 
 import java.security.SecureRandom;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
@@ -60,36 +59,46 @@ public class SSODomainVerificationService {
     public void track(SSOConfig config, List<String> previousDomains) {
         List<String> domains = orEmpty(config.getAllowedDomains());
         List<String> known = orEmpty(previousDomains);
-        List<SsoDomainVerification> entries = new ArrayList<>();
-        for (String domain : domains) {
-            Optional<SsoDomainVerification> existing = config.verificationOf(domain);
-            if (existing.isPresent()) {
-                entries.add(existing.get());
-            } else if (properties.isEnabled() && !known.contains(domain)) {
-                entries.add(pending(domain));
-            }
-        }
+        List<SsoDomainVerification> entries = domains.stream()
+                .map(domain -> entryOf(config, domain, known))
+                .flatMap(Optional::stream)
+                .toList();
         config.setDomainVerifications(entries.isEmpty() ? null : entries);
         refuseAutoProvisionWithoutVerifiedDomain(config);
     }
 
+    /**
+     * Whether a newly added domain has to be verified before it counts.
+     */
+    public boolean isRequired() {
+        return properties.isEnabled();
+    }
+
+    private Optional<SsoDomainVerification> entryOf(SSOConfig config, String domain, List<String> knownDomains) {
+        return config.verificationOf(domain)
+                .or(() -> pendingIfNew(domain, knownDomains));
+    }
+
+    private Optional<SsoDomainVerification> pendingIfNew(String domain, List<String> knownDomains) {
+        boolean isNew = properties.isEnabled() && !knownDomains.contains(domain);
+        return isNew ? Optional.of(pending(domain)) : Optional.empty();
+    }
+
     private void refuseAutoProvisionWithoutVerifiedDomain(SSOConfig config) {
-        if (!properties.isEnabled() || !config.isAutoProvisionUsers()) {
-            return;
-        }
-        if (config.effectiveDomains(true).isEmpty()) {
+        boolean needsVerifiedDomain = properties.isEnabled() && config.isAutoProvisionUsers();
+        if (needsVerifiedDomain && config.effectiveDomains(true).isEmpty()) {
             throw new ConflictException(NO_VERIFIED_DOMAIN,
                     "Verify at least one domain before turning on auto-provisioning");
         }
     }
 
     /**
-     * Where each allowed domain stands, with the TXT record to create for the pending ones. Null while
+     * Where each allowed domain stands, with the TXT record to create for the pending ones. Empty while
      * verification is off.
      */
     public List<SSODomainVerificationResponse> describe(SSOConfig config) {
         if (!properties.isEnabled()) {
-            return null;
+            return List.of();
         }
         return orEmpty(config.getAllowedDomains()).stream()
                 .map(domain -> describe(config, domain))

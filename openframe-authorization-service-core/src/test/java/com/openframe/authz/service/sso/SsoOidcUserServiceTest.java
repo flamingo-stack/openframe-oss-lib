@@ -204,6 +204,17 @@ class SsoOidcUserServiceTest {
     }
 
     @Test
+    void shouldNotProvisionFromResolveOrProvisionWhenDomainDoesNotCount() {
+        SSOPerTenantConfig app = tenantApp(true, true, List.of("acme.com"));
+        when(userService.findActiveByEmailAndTenant("a@acme.com", TENANT)).thenReturn(Optional.empty());
+        when(ssoConfigService.getSSOConfig(TENANT, "apple")).thenReturn(Optional.of(app));
+        when(ssoConfigService.effectiveAllowedDomains(app)).thenReturn(List.of());
+
+        assertThat(service.resolveOrProvision(TENANT, "apple", "a@acme.com", "A", "B")).isEmpty();
+        verify(userService, never()).registerOrReactivateFromSso(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
     void shouldProvisionAdminFromResolveOrProvisionWhenAllowed() {
         AuthUser provisioned = activeUser("user-2", TENANT, "a@acme.com");
         when(userService.findActiveByEmailAndTenant("a@acme.com", TENANT)).thenReturn(Optional.empty());
