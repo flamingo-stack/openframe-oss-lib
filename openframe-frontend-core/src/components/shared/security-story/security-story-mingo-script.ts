@@ -4,10 +4,11 @@
  */
 
 import type { SecurityStoryScript } from '../../../types/security-story';
+import { SECURITY_STORY_AGENT } from '../../../utils/security-story-copy';
 import type { IncidentFeedItem, IncidentStatus } from '../../ui/incident-feed';
 
 /** The agent the run is Mingo's: its slug in avatar management. */
-export const MINGO = 'mingo';
+export const MINGO = SECURITY_STORY_AGENT;
 /** How long a step works before the next one starts, when the run plays itself. */
 export const MINGO_RUN_STEP_MS = 1600;
 /** How long the finished run holds before it starts over, when it plays itself. */

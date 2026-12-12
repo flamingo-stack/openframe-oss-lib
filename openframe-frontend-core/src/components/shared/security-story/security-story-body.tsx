@@ -10,6 +10,7 @@ import {
   SECURITY_STORY_SECTION_TITLES,
 } from '../../../utils/security-story-copy';
 import { securityStoryMingoCommand } from '../../../utils/security-story-url';
+import { AgentNameText } from '../../agent-identity';
 import { PageSection } from '../../layout/page-section';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { P } from '../../ui/typography';
@@ -25,6 +26,7 @@ import type { SecurityStoryBackButton, SecurityStoryHostFacts } from './security
 import { StoryImpact } from './security-story-impact';
 import { StoryItDetails } from './security-story-it-details';
 import { SecurityStoryMingoRun } from './security-story-mingo-run';
+import { MINGO } from './security-story-mingo-script';
 import { StoryParagraph } from './security-story-paragraph';
 import { SecurityStoryPhoneActionBar } from './security-story-phone-action-bar';
 import { StorySoftware } from './security-story-software';
@@ -87,7 +89,13 @@ export function SecurityStoryBody({
 
       {/* Mingo running the same fix, step by step: the shared scripted run, playing while it is on screen. */}
       {(loading || story.script) && (
-        <PageSection title="Or let Mingo do it">
+        <PageSection
+          title={
+            <>
+              Or let <AgentNameText agent={MINGO} /> do it
+            </>
+          }
+        >
           <SecurityStoryMingoRun
             slug={story.slug}
             script={story.script}
@@ -100,7 +108,8 @@ export function SecurityStoryBody({
           {story.script && (
             <P data-loading-optional tone="secondary">
               Nothing changes until you approve the steps that wait for your OK. The same prompt runs as{' '}
-              {securityStoryMingoCommand(story.slug)} in Mingo{host.mcpLine ? `, ${host.mcpLine}` : ''}.
+              {securityStoryMingoCommand(story.slug)} in <AgentNameText agent={MINGO} />
+              {host.mcpLine ? `, ${host.mcpLine}` : ''}.
             </P>
           )}
         </PageSection>
