@@ -2,10 +2,14 @@
 
 import type { ReactNode } from 'react';
 import { cn } from '../../utils/cn';
-import { useAgentTint } from '../agent-identity';
+import { useAgentIdentityName, useAgentTint } from '../agent-identity';
+import { Span } from './typography';
 
 export interface AppWindowFrameProps {
-  /** Centered in the title bar; a long one wraps and the bar grows, never ends in "…". */
+  /**
+   * Centered in the title bar; a long one wraps and the bar grows, never ends in "…". Omitted on an agent's window, the
+   * title is the agent's own name, from its identity.
+   */
   title?: string;
   children: ReactNode;
   /** A bar pinned under the body (a status line, an action). */
@@ -41,6 +45,8 @@ function WindowDots({ className }: { className?: string }) {
 
 export function AppWindowFrame({ title, children, footer, agent, className, bodyClassName }: AppWindowFrameProps) {
   const tint = useAgentTint(agent);
+  const agentName = useAgentIdentityName(agent);
+  const shownTitle = title ?? agentName;
   return (
     <div
       className={cn(
@@ -57,10 +63,10 @@ export function AppWindowFrame({ title, children, footer, agent, className, body
         aria-hidden
       >
         <WindowDots />
-        {title ? (
-          <span className="pointer-events-none text-balance text-center text-ods-text-secondary text-h6 [overflow-wrap:anywhere]">
-            {title}
-          </span>
+        {shownTitle ? (
+          <Span tone="secondary" className="pointer-events-none text-balance text-center [overflow-wrap:anywhere]">
+            {shownTitle}
+          </Span>
         ) : (
           <span />
         )}

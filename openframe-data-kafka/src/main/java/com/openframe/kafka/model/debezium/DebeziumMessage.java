@@ -56,6 +56,15 @@ public class DebeziumMessage<T> {
 
             @JsonProperty("gtid")
             private String gtid;
+
+            @JsonProperty("file")
+            private String binlogFile;
+
+            @JsonProperty("pos")
+            private Long binlogPosition;
+
+            @JsonProperty("row")
+            private Integer binlogRow;
             
             @JsonProperty("schema")
             private String schema;
@@ -67,4 +76,4 @@ public class DebeziumMessage<T> {
             private String collection;
         }
     }
-} 
+}

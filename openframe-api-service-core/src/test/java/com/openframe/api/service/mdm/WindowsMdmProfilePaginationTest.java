@@ -1,0 +1,106 @@
+package com.openframe.api.service.mdm;
+
+import com.openframe.api.dto.shared.CursorCodec;
+import com.openframe.data.document.device.Machine;
+import com.openframe.data.document.device.mdm.WindowsMdmProfile;
+import com.openframe.data.document.device.mdm.WindowsProfileStatus;
+import com.openframe.data.repository.device.mdm.WindowsProfileStatusReadRepository;
+import com.openframe.data.repository.device.mdm.WindowsProfileStatusReadRepository.Row;
+import com.openframe.featureflags.WindowsMdmProfilesFlag;
+import com.openframe.security.authentication.ActorType;
+import com.openframe.security.authentication.AuthPrincipal;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+
+import static com.openframe.data.document.device.mdm.WindowsProfileStatus.FAILED;
+import static com.openframe.data.document.device.mdm.WindowsProfileStatus.PENDING;
+import static com.openframe.data.document.device.mdm.WindowsProfileStatus.VERIFIED;
+import static com.openframe.data.document.device.mdm.WindowsProfileStatus.VERIFYING;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.when;
+
+class WindowsMdmProfilePaginationTest {
+
+    private static final String TENANT = "workspace";
+    private static final String PROFILE = "profile-id";
+    private static final List<WindowsProfileStatus> OTHER_STATUSES = List.of(VERIFIED, VERIFYING, PENDING);
+    private static final AuthPrincipal TECHNICIAN = AuthPrincipal.builder().id("technician")
+            .tenantId(TENANT).actorType(ActorType.ADMIN).build();
+
+    private final WindowsMdmProfileService profiles = mock(WindowsMdmProfileService.class);
+    private final WindowsProfileStatusReadRepository statuses = mock(WindowsProfileStatusReadRepository.class);
+    private final WindowsMdmProfileReader reader = new WindowsMdmProfileReader(profiles, statuses, null, () -> TENANT,
+            new WindowsMdmProfileViewMapperImpl());
+    private final WindowsMdmProfilesFlag availability = mock(WindowsMdmProfilesFlag.class);
+    private final WindowsMdmProfileDashboardService dashboard = new WindowsMdmProfileDashboardService(profiles, reader,
+            null, null, () -> TENANT, null, availability);
+
+    @BeforeEach
+    void setUp() {
+        when(availability.isEnabled()).thenReturn(true);
+        when(profiles.get(PROFILE)).thenReturn(WindowsMdmProfile.builder().id(PROFILE).tenantId(TENANT).build());
+    }
+
+    @Test
+    void rejectsProfileOperationsBeforeReadingWhenTheFlagIsOff() {
+        when(availability.isEnabled()).thenReturn(false);
+        assertThatThrownBy(() -> dashboard.getWindowsProfilePage(
+                "WINDOWS", null, null, null, null, null, null, TECHNICIAN))
+                .hasMessage("Windows MDM profiles are disabled");
+        assertThatThrownBy(() -> dashboard.getWindowsProfileDevicePage(PROFILE, List.of(), 2, null, TECHNICIAN))
+                .hasMessage("Windows MDM profiles are disabled");
+        verifyNoMoreInteractions(statuses);
+    }
+
+    @Test
+    void leavesOptionalDeviceAndCustomerFieldsEmptyWhenTheFlagIsOff() {
+        when(availability.isEnabled()).thenReturn(false);
+
+        assertThat(dashboard.findWindowsDeviceMdmView(null, TECHNICIAN)).isNull();
+        assertThat(dashboard.loadCustomerEnrolledWindowsDeviceCount(null, TECHNICIAN, ignored -> {
+            throw new AssertionError("Enrollment counts must not load");
+        })).isCompletedWithValue(null);
+    }
+
+    @Test
+    void pageUsesTheVisibleEdgesWhenTheLookaheadCrossesStatusGroups() {
+        when(statuses.page(TENANT, PROFILE, List.of(FAILED), "previous", 3)).thenReturn(List.of(row("failed", FAILED)));
+        when(statuses.page(TENANT, PROFILE, OTHER_STATUSES, null, 2))
+                .thenReturn(List.of(row("pending", PENDING), row("lookahead", VERIFIED)));
+
+        var page = dashboard.getWindowsProfileDevicePage(PROFILE, List.of(), 2, CursorCodec.encode("0:previous"), TECHNICIAN);
+
+        assertThat(page.getEdges()).extracting(edge -> edge.getNode().status()).containsExactly(FAILED, PENDING);
+        assertThat(CursorCodec.decode(page.getPageInfo().getStartCursor().getValue())).isEqualTo("0:failed");
+        assertThat(CursorCodec.decode(page.getPageInfo().getEndCursor().getValue())).isEqualTo("1:pending");
+        assertThat(page.getPageInfo().isHasPreviousPage()).isTrue();
+        assertThat(page.getPageInfo().isHasNextPage()).isTrue();
+    }
+
+    @Test
+    void emptyPageAfterACursorHasNullBoundaryCursorsAndNoNextPage() {
+        when(statuses.page(TENANT, PROFILE, OTHER_STATUSES, "last", 3)).thenReturn(List.of());
+
+        var page = dashboard.getWindowsProfileDevicePage(PROFILE, List.of(), 2, CursorCodec.encode("1:last"), TECHNICIAN);
+
+        assertThat(page.getEdges()).isEmpty();
+        assertThat(page.getPageInfo().getStartCursor()).isNull();
+        assertThat(page.getPageInfo().getEndCursor()).isNull();
+        assertThat(page.getPageInfo().isHasPreviousPage()).isTrue();
+        assertThat(page.getPageInfo().isHasNextPage()).isFalse();
+        verify(statuses).page(TENANT, PROFILE, OTHER_STATUSES, "last", 3);
+        verifyNoMoreInteractions(statuses);
+    }
+
+    private static Row row(String machineId, WindowsProfileStatus status) {
+        Machine machine = new Machine();
+        machine.setMachineId(machineId);
+        return new Row(PROFILE, null, null, machineId, machine, status, null, null);
+    }
+}

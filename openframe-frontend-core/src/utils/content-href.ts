@@ -74,6 +74,8 @@ export interface EmbedderContentRoutes {
   onboardingGuide?: (slug: string) => string;
   /** A product release's detail page, by its slug. */
   release?: (slug: string) => string;
+  /** An OpenSec security story's detail page, by its slug (`/stories/:slug`). */
+  securityStory?: (slug: string) => string;
   /** The docs viewer's base route: a product doc (`markdown`) opens there at its tree path. */
   knowledgeBase?: string;
   /** The roadmap list, opened filtered to the item (`?search=<id>`). */
@@ -108,6 +110,7 @@ export function makeEmbedderComposeContentUrl({
   const detail: Record<string, ((slug: string) => string) | undefined> = {
     onboarding_guide: routes.onboardingGuide,
     product_release: routes.release,
+    security_advisory: routes.securityStory,
   };
   const overrides: Record<string, (id: string) => ComposedContentUrl> = {};
   if (routes.roadmap) overrides.roadmap_item = id => own(search(routes.roadmap as string, id));
