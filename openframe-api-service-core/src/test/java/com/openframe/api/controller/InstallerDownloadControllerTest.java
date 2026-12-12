@@ -1,0 +1,205 @@
+package com.openframe.api.controller;
+
+import com.openframe.api.exception.InstallerFileUnavailableException;
+import com.openframe.api.exception.InstallerNotAvailableException;
+import com.openframe.api.service.installer.InstallerDownload;
+import com.openframe.api.service.installer.InstallerDownloadService;
+import com.openframe.core.exception.BaseGlobalExceptionHandler;
+import com.openframe.core.exception.ErrorCode;
+import com.openframe.core.exception.NotFoundException;
+import com.openframe.data.document.installer.InstallerPlatform;
+import com.openframe.security.authentication.AuthPrincipal;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.core.MethodParameter;
+import org.springframework.http.HttpHeaders;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.bind.support.WebDataBinderFactory;
+import org.springframework.web.context.request.NativeWebRequest;
+import org.springframework.web.method.support.HandlerMethodArgumentResolver;
+import org.springframework.web.method.support.ModelAndViewContainer;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@ExtendWith(MockitoExtension.class)
+class InstallerDownloadControllerTest {
+
+    private static final String PATH = "/installer/download";
+    private static final String ORGANIZATION_ID = "org-1";
+    private static final String USER_ID = "admin-1";
+    private static final String FILE_NAME = "OpenFrame-Setup_acme_Zyxwvutsrqponmlkjihgfedcba987654.exe";
+    private static final byte[] FILE = {77, 90, 1, 2, 3};
+
+    @Mock
+    private InstallerDownloadService installerDownloadService;
+
+    @InjectMocks
+    private InstallerDownloadController controller;
+
+    private MockMvc mockMvc;
+
+    @BeforeEach
+    void setUp() {
+        mockMvc = MockMvcBuilders.standaloneSetup(controller)
+                .setCustomArgumentResolvers(new AdminPrincipalResolver())
+                .setControllerAdvice(new BaseGlobalExceptionHandler())
+                .build();
+    }
+
+    @Test
+    void download_windows_returnsTheFileAsAnAttachmentThatIsNotCached() throws Exception {
+        // setup
+        when(installerDownloadService.download(ORGANIZATION_ID, InstallerPlatform.WINDOWS, USER_ID))
+                .thenReturn(new InstallerDownload(FILE_NAME, FILE));
+
+        // execution
+        // verifications
+        mockMvc.perform(get(PATH).param("organizationId", ORGANIZATION_ID).param("platform", "windows"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + FILE_NAME + "\""))
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                .andExpect(header().string(HttpHeaders.CONTENT_TYPE, "application/octet-stream"))
+                .andExpect(header().longValue(HttpHeaders.CONTENT_LENGTH, 5))
+                .andExpect(content().bytes(FILE));
+    }
+
+    @Test
+    void download_macos_passesTheMacosPlatform() throws Exception {
+        // setup
+        when(installerDownloadService.download(ORGANIZATION_ID, InstallerPlatform.MACOS, USER_ID))
+                .thenReturn(new InstallerDownload("OpenFrame-Setup_acme_Zyxwvutsrqponmlkjihgfedcba987654.pkg", FILE));
+
+        // execution
+        // verifications
+        mockMvc.perform(get(PATH).param("organizationId", ORGANIZATION_ID).param("platform", "macos"))
+                .andExpect(status().isOk())
+                .andExpect(content().bytes(FILE));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"linux", "", " ", "Windows", "WINDOWS", "windows,macos"})
+    void download_platformOtherThanWindowsOrMacos_returns400AndCreatesNothing(String platform) throws Exception {
+        // setup
+
+        // execution
+        // verifications
+        mockMvc.perform(get(PATH).param("organizationId", ORGANIZATION_ID).param("platform", platform))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(installerDownloadService);
+    }
+
+    @Test
+    void download_noPlatform_returns400AndCreatesNothing() throws Exception {
+        // setup
+
+        // execution
+        // verifications
+        mockMvc.perform(get(PATH).param("organizationId", ORGANIZATION_ID))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(installerDownloadService);
+    }
+
+    @Test
+    void download_noOrganization_returns400AndCreatesNothing() throws Exception {
+        // setup
+
+        // execution
+        // verifications
+        mockMvc.perform(get(PATH).param("platform", "windows"))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(installerDownloadService);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", " "})
+    void download_blankOrganization_returns400AndCreatesNothing(String organizationId) throws Exception {
+        // setup
+
+        // execution
+        // verifications
+        mockMvc.perform(get(PATH).param("organizationId", organizationId).param("platform", "windows"))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(installerDownloadService);
+    }
+
+    @Test
+    void download_organizationUnknown_returns404() throws Exception {
+        // setup
+        when(installerDownloadService.download(ORGANIZATION_ID, InstallerPlatform.WINDOWS, USER_ID))
+                .thenThrow(new NotFoundException(ErrorCode.ORGANIZATION_NOT_FOUND, "Organization not found"));
+
+        // execution
+        // verifications
+        mockMvc.perform(get(PATH).param("organizationId", ORGANIZATION_ID).param("platform", "windows"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ORGANIZATION_NOT_FOUND"));
+    }
+
+    @Test
+    void download_companyNameNotAllowed_returns409WithItsErrorCode() throws Exception {
+        // setup
+        when(installerDownloadService.download(ORGANIZATION_ID, InstallerPlatform.WINDOWS, USER_ID))
+                .thenThrow(new InstallerNotAvailableException());
+
+        // execution
+        // verifications
+        mockMvc.perform(get(PATH).param("organizationId", ORGANIZATION_ID).param("platform", "windows"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INSTALLER_NOT_AVAILABLE"))
+                .andExpect(jsonPath("$.message").value("Installer files are not available for this account. Contact support."));
+    }
+
+    @Test
+    void download_fileUnavailable_returns502WithItsErrorCode() throws Exception {
+        // setup
+        when(installerDownloadService.download(ORGANIZATION_ID, InstallerPlatform.WINDOWS, USER_ID))
+                .thenThrow(new InstallerFileUnavailableException());
+
+        // execution
+        // verifications
+        mockMvc.perform(get(PATH).param("organizationId", ORGANIZATION_ID).param("platform", "windows"))
+                .andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.code").value("INSTALLER_FILE_UNAVAILABLE"));
+    }
+
+    @Test
+    void download_callerRule_adminsOnly() {
+        // setup
+
+        // execution
+        PreAuthorize rule = InstallerDownloadController.class.getAnnotation(PreAuthorize.class);
+
+        // verifications
+        assertThat(rule).isNotNull();
+        assertThat(rule.value()).isEqualTo("hasAuthority('ADMIN')");
+    }
+
+    private static class AdminPrincipalResolver implements HandlerMethodArgumentResolver {
+
+        @Override
+        public boolean supportsParameter(MethodParameter parameter) {
+            return AuthPrincipal.class.isAssignableFrom(parameter.getParameterType());
+        }
+
+        @Override
+        public Object resolveArgument(MethodParameter parameter, ModelAndViewContainer mavContainer,
+                                      NativeWebRequest webRequest, WebDataBinderFactory binderFactory) {
+            return AuthPrincipal.builder().id(USER_ID).build();
+        }
+    }
+}

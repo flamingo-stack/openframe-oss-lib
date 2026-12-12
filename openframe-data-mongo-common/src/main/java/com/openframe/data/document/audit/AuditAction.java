@@ -123,6 +123,8 @@ public enum AuditAction {
     DEVICE_REINSTALL("device.reinstall", "Device re-registered", CHANGE, DEVICE),
     DEVICE_ORGANIZATION_CHANGE("device.organization.change", "Device moved to another customer", CHANGE, DEVICE),
     DEVICE_REGISTER_FAIL("device.register.fail", "Device registration failed", LOGIN, DEVICE),
+    INSTALL_CODE_CREATE("install_code.create", "Installer file created", CHANGE, INSTALL_CODE),
+    REGISTRATION_TICKET_ISSUE("registration_ticket.issue", "Registration ticket issued", CHANGE, INSTALL_CODE),
     DEVICE_AUTH_FAIL("device.auth.fail", "Device authentication failed", LOGIN, DEVICE),
     DEVICE_FIRST_CONNECTION_START("device.first_connection.start", "Device connected for the first time",
             CHANGE, DEVICE),

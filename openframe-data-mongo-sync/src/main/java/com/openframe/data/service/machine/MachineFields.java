@@ -7,6 +7,7 @@ import com.openframe.data.document.device.DeviceType;
 import com.openframe.data.document.device.DeviceWipe;
 import com.openframe.data.document.device.DeviceWipeState;
 import com.openframe.data.document.device.DirectorySource;
+import com.openframe.data.document.device.EnrolledVia;
 import com.openframe.data.document.device.DirectoryUserLink;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.device.MachinePackageManagerDetails;
@@ -32,6 +33,7 @@ public final class MachineFields {
             field("fetchedLogKeyCreatedAt", Machine::setFetchedLogKeyCreatedAt);
     public static final MachineField<DeviceStatus> STATUS = field("status", Machine::setStatus);
     public static final MachineField<String> ENROLLMENT_ID = field("enrollmentId", Machine::setEnrollmentId);
+    public static final MachineField<EnrolledVia> ENROLLED_VIA = field("enrolledVia", Machine::setEnrolledVia);
     public static final MachineField<TelemetryStatus> TELEMETRY_STATUS =
             field("telemetryStatus", Machine::setTelemetryStatus);
     public static final MachineField<Instant> FIRST_CONNECTED_AT = field("firstConnectedAt", Machine::setFirstConnectedAt);

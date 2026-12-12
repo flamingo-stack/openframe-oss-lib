@@ -2,6 +2,7 @@ package com.openframe.client.service.validator;
 
 import com.openframe.client.exception.AgentRegistrationSecretValidationErrorException;
 import com.openframe.client.exception.AgentRegistrationSecretValidationException;
+import com.openframe.client.service.installer.RegistrationTicketService;
 import com.openframe.core.exception.ErrorCode;
 import com.openframe.core.crypto.service.EncryptionContext;
 import com.openframe.core.crypto.service.EncryptionService;
@@ -24,8 +25,9 @@ public class AgentRegistrationSecretValidator {
     private final AgentRegistrationSecretRepository secretRepository;
     private final EncryptionService encryptionService;
     private final TenantIdProvider tenantIdProvider;
+    private final RegistrationTicketService registrationTicketService;
 
-    public String validate(String initialKey) {
+    public RegistrationCredential validate(String initialKey) {
         if (isBlank(initialKey)) {
             throw new AgentRegistrationSecretValidationException(ErrorCode.INITIAL_KEY_EMPTY, "Initial key is empty");
         }
@@ -40,10 +42,12 @@ public class AgentRegistrationSecretValidator {
         boolean matches = MessageDigest.isEqual(
                 decryptedSecretKey.getBytes(StandardCharsets.UTF_8),
                 initialKey.getBytes(StandardCharsets.UTF_8));
-        if (!matches) {
-            throw new AgentRegistrationSecretValidationException(ErrorCode.INITIAL_KEY_INVALID, "Invalid initial key");
+        if (matches) {
+            return new RegistrationCredential.TenantKey(secret.getId());
         }
-        return secret.getId();
+        return registrationTicketService.findUsable(initialKey)
+                .orElseThrow(() -> new AgentRegistrationSecretValidationException(
+                        ErrorCode.INITIAL_KEY_INVALID, "Invalid initial key"));
     }
 
 }

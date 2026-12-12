@@ -89,6 +89,7 @@ public class Machine implements TenantScoped {
     private Instant pendingSince;    // When the device last entered PENDING: first registration or latest reinstall
     private String enrollmentId;
     private DeviceLock lock;
+    private EnrolledVia enrolledVia;
     private DeviceWipe wipe;
 
     @Version
