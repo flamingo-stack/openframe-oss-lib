@@ -384,10 +384,6 @@ type RecoveryKey {
     machineId: String!
     """48 digits in eight groups of six, as the BitLocker recovery screen asks for them."""
     key: String!
-    """The Key ID the BitLocker recovery screen shows for this key."""
-    keyProtectorId: String
-    """The drive the key opens, e.g. C:."""
-    drive: String
     storedAt: Instant!
 }
 

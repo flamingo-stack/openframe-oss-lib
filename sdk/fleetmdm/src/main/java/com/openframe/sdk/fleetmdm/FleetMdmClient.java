@@ -258,7 +258,7 @@ public class FleetMdmClient {
     public HostEncryptionKey getHostEncryptionKey(long hostId) {
         String action = "read the disk encryption key of Fleet host " + hostId;
         return call(action, () -> {
-            HttpResponse<String> response = sendRequest(HOSTS_URL + "/" + hostId + "/encryption_key", "GET", null);
+            HttpResponse<String> response = sendRequest(HOSTS_URL + "/" + hostId + "/encryption_key", HTTP_GET, null);
             checkKeyResponse(response, action, hostId);
             String body = response.body();
             return parseEncryptionKey(body, hostId);
