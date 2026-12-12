@@ -48,6 +48,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -84,6 +85,10 @@ public class FleetMdmClient {
     private static final String CONFIG_URL = "/api/latest/fleet/config";
     private static final String DISK_ENCRYPTION_HOSTS_URL = "/api/v1/fleet/disk_encryption/hosts";
     private static final String APPLIED_HOSTS_FIELD = "hosts";
+    private static final String ADDED_HOSTS_FIELD = "added";
+    private static final String LIFTED_HOSTS_FIELD = "lifted";
+    private static final String GENERATION_FIELD = "generation";
+    private static final String MAX_LIFT_FIELD = "max_lift";
     private static final int HTTP_NOT_FOUND = 404;
     private static final String LOCK_MESSAGE_FIELD = "message";
 
@@ -249,38 +254,40 @@ public class FleetMdmClient {
         });
     }
 
-    public long requireHostDiskEncryption(List<Long> hostIds) {
-        return setHostDiskEncryption(hostIds, "POST", "require disk encryption on Fleet hosts");
-    }
-
-    public long liftHostDiskEncryption(List<Long> hostIds) {
-        return setHostDiskEncryption(hostIds, "DELETE", "lift the disk encryption requirement on Fleet hosts");
-    }
-
-    private long setHostDiskEncryption(List<Long> hostIds, String method, String action) {
-        if (hostIds == null || hostIds.isEmpty()) {
-            throw new FleetMdmArgumentException("hostIds must not be empty");
+    public DiskEncryptionHosts replaceHostDiskEncryption(List<Long> hostIds, long generation, Long maxLift) {
+        if (hostIds == null) {
+            throw new FleetMdmArgumentException("hostIds must not be null");
         }
-        Map<String, List<Long>> payload = Map.of(HOST_IDS_FIELD, hostIds);
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put(HOST_IDS_FIELD, hostIds);
+        payload.put(GENERATION_FIELD, generation);
+        if (maxLift != null) {
+            payload.put(MAX_LIFT_FIELD, maxLift);
+        }
+        String action = "replace the Fleet hosts required to encrypt";
         String body = MAPPER.writeValueAsString(payload);
-        HttpResponse<String> response = call(action, () -> sendRequest(DISK_ENCRYPTION_HOSTS_URL, method, body));
+        HttpResponse<String> response = call(action, () -> sendRequest(DISK_ENCRYPTION_HOSTS_URL, HTTP_PUT, body));
         checkResponse(response, action);
-        String answer = response.body();
-        return appliedHosts(answer);
+        return diskEncryptionHosts(response.body());
     }
 
-    private static long appliedHosts(String body) {
-        JsonNode applied;
+    private static DiskEncryptionHosts diskEncryptionHosts(String body) {
+        JsonNode root;
         try {
-            JsonNode root = MAPPER.readTree(body);
-            applied = root.path(APPLIED_HOSTS_FIELD);
+            root = MAPPER.readTree(body);
         } catch (JacksonException unreadable) {
             throw new FleetMdmException("Fleet answered the disk encryption change with unreadable JSON");
         }
-        if (!applied.canConvertToLong()) {
-            throw new FleetMdmException("Fleet did not say how many hosts it applied the change to");
+        return new DiskEncryptionHosts(count(root, APPLIED_HOSTS_FIELD), count(root, ADDED_HOSTS_FIELD),
+                count(root, LIFTED_HOSTS_FIELD));
+    }
+
+    private static long count(JsonNode root, String field) {
+        JsonNode value = root.path(field);
+        if (!value.canConvertToLong()) {
+            throw new FleetMdmException("Fleet answered the disk encryption change without the \"" + field + "\" count");
         }
-        return applied.asLong();
+        return value.asLong();
     }
 
     public void setWindowsMdmServerUrl(String windowsServerUrl) {
@@ -1411,6 +1418,10 @@ public class FleetMdmClient {
     }
 
     /** A configuration profile saved on the pinned Fleet team. */
+    /** The Windows hosts required to encrypt after a replacement, how many of them are new, and how many were lifted. */
+    public record DiskEncryptionHosts(long hosts, long added, long lifted) {
+    }
+
     public record WindowsProfile(
             @JsonProperty(PROFILE_UUID_FIELD) String profileUuid,
             @JsonProperty(PROFILE_NAME_FIELD) String name,
