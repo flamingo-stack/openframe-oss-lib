@@ -119,6 +119,7 @@ export * from './data-attribution';
 // The sources `DataSyncLine` / `DataSyncIcon` take, beside them, so a page draws a source's name and mark from one import.
 export * from '../../types/data-sync';
 export * from './download-button';
+export * from './join-community-button';
 export * from './compliance-badge';
 export * from './feature-card';
 export * from './feature-list';

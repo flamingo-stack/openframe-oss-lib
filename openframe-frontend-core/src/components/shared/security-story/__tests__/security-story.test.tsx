@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AgentIdentityProvider } from '../../../agent-identity';
 import { LoadingScope } from '../../../ui/loading-scope';
 import { SecurityStoryCard } from '../security-story-card';
 import { SecurityStoryDetailPage } from '../security-story-detail-page';
@@ -27,7 +28,7 @@ describe('SecurityStoryCard', () => {
     expect(within(link).getByText('Khoa Dinh, Microsoft Threat Intelligence and 1 more')).toBeInTheDocument();
     // The card is the link: no second control, and Mingo is not on a card.
     expect(within(link).queryByRole('button')).not.toBeInTheDocument();
-    expect(within(link).queryByText('Fix with OpenFrame Mingo')).not.toBeInTheDocument();
+    expect(within(link).queryByText(/Fix with OpenFrame/)).not.toBeInTheDocument();
   });
 
   it('draws its own skeleton, with no link and no invented words, while loading', () => {
@@ -48,8 +49,13 @@ describe('SecurityStoryCard', () => {
 });
 
 describe('SecurityStoryDetailPage', () => {
-  it('renders a seeded story without a request, sections in order', () => {
-    render(<SecurityStoryDetailPage initialData={STORY} host={HOST} />);
+  it('renders a seeded story without a request, sections in order, the assistant named by its identity', () => {
+    // A host mounts the identities once at its root; the name here is the identity's, never a typed one.
+    render(
+      <AgentIdentityProvider icons={{ mingo: { name: 'mingo', agentName: 'Mingo AI' } }}>
+        <SecurityStoryDetailPage initialData={STORY} host={HOST} />
+      </AgentIdentityProvider>,
+    );
     expect(fetchMock).not.toHaveBeenCalled();
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(STORY.title);
     expect(screen.getByText(/Install Microsoft's July 2025 SharePoint update/)).toBeInTheDocument();
@@ -60,14 +66,14 @@ describe('SecurityStoryDetailPage', () => {
       'What it could cost a company like yours.',
       'What to do.',
       'What fixing it may disrupt.',
-      'Or let Mingo do it.',
+      'Or let Mingo AI do it.',
       'What people are saying.',
     ]);
     // No accordion: nothing on the page is folded.
     expect(screen.queryByRole('button', { name: 'The software with the problem' })).not.toBeInTheDocument();
     // The action rail: the steps by email and Mingo, equal secondaries.
     const rail = within(screen.getByRole('complementary', { name: 'What to do now' }));
-    expect(rail.getByRole('button', { name: 'Fix with OpenFrame Mingo' })).toBeInTheDocument();
+    expect(rail.getByRole('button', { name: 'Fix with OpenFrame Mingo AI' })).toBeInTheDocument();
     expect(rail.getByRole('link', { name: 'Email these steps to my IT person' })).toBeInTheDocument();
   });
 
