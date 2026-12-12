@@ -1417,11 +1417,10 @@ public class FleetMdmClient {
         T execute() throws Exception;
     }
 
-    /** A configuration profile saved on the pinned Fleet team. */
-    /** The Windows hosts required to encrypt after a replacement, how many of them are new, and how many were lifted. */
     public record DiskEncryptionHosts(long hosts, long added, long lifted) {
     }
 
+    /** A configuration profile saved on the pinned Fleet team. */
     public record WindowsProfile(
             @JsonProperty(PROFILE_UUID_FIELD) String profileUuid,
             @JsonProperty(PROFILE_NAME_FIELD) String name,

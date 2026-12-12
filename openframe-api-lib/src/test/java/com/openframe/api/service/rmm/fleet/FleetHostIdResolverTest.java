@@ -4,6 +4,8 @@ import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.document.tool.ToolConnection;
 import com.openframe.data.document.tool.ToolType;
 import com.openframe.data.repository.tool.ToolConnectionRepository;
+import com.openframe.data.repository.tool.model.ToolConnectionAgentIdView;
+import com.openframe.data.service.TenantIdProvider;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -23,6 +25,7 @@ import static org.mockito.Mockito.when;
 class FleetHostIdResolverTest {
 
     @Mock private ToolConnectionRepository toolConnectionRepository;
+    @Mock private TenantIdProvider tenantIdProvider;
 
     @InjectMocks
     private FleetHostIdResolver fleetHostIdResolver;
@@ -65,12 +68,11 @@ class FleetHostIdResolverTest {
     }
 
     @Test
-    void resolveAll_keepsOnlyFleetHostIds() {
+    void resolveAll_readsTheTenantsFleetConnectionsAndKeepsNumericHostIds() {
         // setup
-        when(toolConnectionRepository.findByMachineIdIn(List.of("m-1", "m-2", "m-3"))).thenReturn(List.of(
-                connection("m-1", ToolType.FLEET_MDM, "7"),
-                connection("m-2", ToolType.MESHCENTRAL, "8"),
-                connection("m-3", ToolType.FLEET_MDM, "not-a-host-id")));
+        when(tenantIdProvider.getTenantId()).thenReturn("tenant-1");
+        when(toolConnectionRepository.findByTenantIdAndMachineIdInAndToolType("tenant-1", List.of("m-1", "m-2", "m-3"),
+                ToolType.FLEET_MDM)).thenReturn(List.of(agentId("m-1", "7"), agentId("m-3", "not-a-host-id")));
 
         // execution
         Map<String, Long> hostIds = fleetHostIdResolver.resolveAll(List.of("m-1", "m-2", "m-3"));
@@ -83,7 +85,21 @@ class FleetHostIdResolverTest {
     void resolveAll_noMachines_readsNothing() {
         // execution / verifications
         assertThat(fleetHostIdResolver.resolveAll(List.of())).isEmpty();
-        verifyNoInteractions(toolConnectionRepository);
+        verifyNoInteractions(toolConnectionRepository, tenantIdProvider);
+    }
+
+    private static ToolConnectionAgentIdView agentId(String machineId, String agentToolId) {
+        return new ToolConnectionAgentIdView() {
+            @Override
+            public String getMachineId() {
+                return machineId;
+            }
+
+            @Override
+            public String getAgentToolId() {
+                return agentToolId;
+            }
+        };
     }
 
     private static ToolConnection connection(String machineId, ToolType toolType, String agentToolId) {

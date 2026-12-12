@@ -4,11 +4,12 @@ import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.document.tool.ToolConnection;
 import com.openframe.data.document.tool.ToolType;
 import com.openframe.data.repository.tool.ToolConnectionRepository;
+import com.openframe.data.repository.tool.model.ToolConnectionAgentIdView;
+import com.openframe.data.service.TenantIdProvider;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.util.Collection;
-import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -19,6 +20,7 @@ import static org.apache.commons.lang3.StringUtils.isNumeric;
 public class FleetHostIdResolver {
 
     private final ToolConnectionRepository toolConnectionRepository;
+    private final TenantIdProvider tenantIdProvider;
 
     public long resolve(String machineId) {
         String agentToolId = toolConnectionRepository.findByMachineIdAndToolType(machineId, ToolType.FLEET_MDM)
@@ -34,10 +36,10 @@ public class FleetHostIdResolver {
         if (machineIds.isEmpty()) {
             return Map.of();
         }
-        return toolConnectionRepository.findByMachineIdIn(List.copyOf(machineIds)).stream()
-                .filter(connection -> connection.getToolType() == ToolType.FLEET_MDM)
+        return toolConnectionRepository.findByTenantIdAndMachineIdInAndToolType(tenantIdProvider.getTenantId(),
+                        machineIds, ToolType.FLEET_MDM).stream()
                 .filter(connection -> isNumeric(connection.getAgentToolId()))
-                .collect(Collectors.toMap(ToolConnection::getMachineId, connection -> Long.valueOf(connection.getAgentToolId()),
-                        (first, second) -> first));
+                .collect(Collectors.toMap(ToolConnectionAgentIdView::getMachineId,
+                        connection -> Long.valueOf(connection.getAgentToolId()), (first, second) -> first));
     }
 }
