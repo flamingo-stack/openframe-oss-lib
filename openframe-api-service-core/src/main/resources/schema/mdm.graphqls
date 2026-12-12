@@ -516,7 +516,8 @@ enum DeviceWipeState {
     WIPE_PENDING
     """The PC accepted the wipe and is resetting."""
     WIPED
-    """The PC refused the wipe; error says why."""
+    """The PC refused the wipe. error holds the reason when Fleet reports one; it is usually null, so show a fallback
+    message."""
     FAILED
 }
 
