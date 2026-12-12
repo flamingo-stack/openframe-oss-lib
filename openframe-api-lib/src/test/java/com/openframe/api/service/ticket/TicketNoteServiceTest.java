@@ -25,6 +25,7 @@ import static com.openframe.data.document.audit.AuditTargetType.TICKET;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -90,7 +91,7 @@ class TicketNoteServiceTest {
     @Test
     void deleteNote_callerNotAdmin_isRefusedInsideTheAuditedRun() {
         TicketNote note = existingNote();
-        runsTheAuditedWork();
+        runsTheAuditedDelete();
 
         assertThatThrownBy(() -> service.deleteNote(agent(), NOTE_ID))
                 .isInstanceOf(ForbiddenException.class)
@@ -102,7 +103,7 @@ class TicketNoteServiceTest {
     @Test
     void deleteNote_callerNotTheAuthor_isRefusedInsideTheAuditedRun() {
         TicketNote note = existingNote();
-        runsTheAuditedWork();
+        runsTheAuditedDelete();
 
         assertThatThrownBy(() -> service.deleteNote(admin("user-2"), NOTE_ID))
                 .isInstanceOf(ForbiddenException.class)
@@ -126,8 +127,16 @@ class TicketNoteServiceTest {
                 .thenAnswer(invocation -> invocation.<AuditedWork<?, ?>>getArgument(1).run());
     }
 
+    private void runsTheAuditedDelete() {
+        doAnswer(invocation -> {
+            invocation.<Runnable>getArgument(1).run();
+            return null;
+        }).when(auditedMethodRunner).runWithoutResult(any(AuditCall.class), any());
+    }
+
     private void verifyAuditedDelete() {
-        assertThat(capturedCall())
+        verify(auditedMethodRunner).runWithoutResult(callCaptor.capture(), any());
+        assertThat(callCaptor.getValue())
                 .extracting(AuditCall::action, AuditCall::targetType, call -> call.targetIdBeforeCall().get(),
                         call -> call.detailsFromResult().apply(null), AuditCall::compare)
                 .containsExactly(TICKET_NOTE_DELETE, TICKET, TICKET_ID, Map.of("noteIds", List.of(NOTE_ID)), false);

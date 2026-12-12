@@ -210,6 +210,11 @@ public class AuditRecorder {
         return () -> runInContext(context, work::get);
     }
 
+    public Runnable wrapInCurrentContext(Runnable work) {
+        AuditContext context = context();
+        return () -> runInContext(context, work);
+    }
+
     public boolean record(AuditEntry entry) {
         return write(List.of(entry), this::context, true);
     }

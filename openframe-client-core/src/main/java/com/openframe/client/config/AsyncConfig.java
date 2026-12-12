@@ -1,5 +1,6 @@
 package com.openframe.client.config;
 
+import com.openframe.audit.AuditRecorder;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.task.AsyncTaskExecutor;
@@ -15,7 +16,9 @@ public class AsyncConfig {
     public static final String TOOL_INSTALL_EXECUTOR = "toolInstallExecutor";
 
     @Bean(TOOL_INSTALL_EXECUTOR)
-    public AsyncTaskExecutor toolInstallExecutor() {
-        return new TaskExecutorAdapter(Executors.newVirtualThreadPerTaskExecutor());
+    public AsyncTaskExecutor toolInstallExecutor(AuditRecorder auditRecorder) {
+        TaskExecutorAdapter executor = new TaskExecutorAdapter(Executors.newVirtualThreadPerTaskExecutor());
+        executor.setTaskDecorator(auditRecorder::wrapInCurrentContext);
+        return executor;
     }
 }
