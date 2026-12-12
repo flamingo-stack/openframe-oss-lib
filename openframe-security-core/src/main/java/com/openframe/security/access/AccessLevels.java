@@ -63,6 +63,15 @@ public final class AccessLevels implements Serializable {
         return new AccessLevels(all);
     }
 
+    /**
+     * Re-validates on deserialization: a stored session goes through {@link #of(Map)} like any other input, so a
+     * tampered or outdated one cannot carry a level an area does not have, or a null.
+     */
+    @Serial
+    private Object readResolve() {
+        return of(levels);
+    }
+
     /** The level set on {@code area}; {@code NONE} when the role does not name it. */
     public Level level(Area area) {
         return levels.getOrDefault(area, Level.NONE);

@@ -16,6 +16,10 @@ import java.util.Set;
  * granting more: a device, Fae or system job holds no role; a person, Mingo or a key holds one; Owner and
  * Admin always have every area at Manage and every customer; only a person (or Mingo for them) is the Owner.
  *
+ * <p>For API keys this follows the brief (design doc #55, 5.5): a key is never Owner (a key migrated from the
+ * Owner gets Admin) and an Admin key always sees every customer; the resolver refuses a stored key that breaks
+ * either as a failed authentication, not an exception.
+ *
  * @param type   who the request runs as
  * @param roleId the role's id: a {@link BuiltInRole#getId()} or a custom role's document id; null exactly
  *               for a type without a role (device, Fae, system)
@@ -94,8 +98,9 @@ public record Access(PrincipalType type, String roleId, AccessLevels levels, Cus
 
     /**
      * The authorities this access grants: the type ({@code STAFF}, plus {@code MINGO} for Mingo), one
-     * permission per area the role sets, and {@link Permissions#OWNERSHIP_TRANSFER} for the Owner. Manage does
-     * not list View; the role hierarchy adds it where authorities are checked.
+     * permission per area the role sets, and {@link Permissions#OWNERSHIP_TRANSFER} for the Owner in person:
+     * Mingo acting for the Owner never transfers ownership. Manage does not list View; the role hierarchy adds it
+     * where authorities are checked.
      */
     public Set<String> authorities() {
         Set<String> authorities = new LinkedHashSet<>();
@@ -104,7 +109,7 @@ public record Access(PrincipalType type, String roleId, AccessLevels levels, Cus
             authorities.add(PrincipalType.STAFF.authority());
         }
         authorities.addAll(levels.permissions());
-        if (isOwner()) {
+        if (isOwner() && type == PrincipalType.STAFF) {
             authorities.add(Permissions.OWNERSHIP_TRANSFER);
         }
         return authorities;

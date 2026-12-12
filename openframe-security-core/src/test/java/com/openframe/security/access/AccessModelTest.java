@@ -300,7 +300,8 @@ class AccessModelTest {
         assertThat(adminKey.authorities()).doesNotContain(Permissions.OWNERSHIP_TRANSFER);
         Access mingoOwner = new Access(PrincipalType.MINGO, "OWNER", AccessLevels.allManage(),
                 CustomerScope.allCustomers());
-        assertThat(mingoOwner.authorities()).contains(Permissions.OWNERSHIP_TRANSFER, "STAFF", "MINGO");
+        assertThat(mingoOwner.authorities()).contains("STAFF", "MINGO").doesNotContain(Permissions.OWNERSHIP_TRANSFER);
+        assertThat(mingoOwner.isOwner()).isTrue();
     }
 
     @Test
@@ -329,8 +330,12 @@ class AccessModelTest {
     void anAuthenticationWithoutAPrincipalIdIsRefused() {
         AuthPrincipal noId = AuthPrincipal.builder().tenantId("tenant-1").build();
 
+        AuthPrincipal blankId = AuthPrincipal.builder().id(" ").tenantId("tenant-1").build();
+
         assertThatThrownBy(() -> new AccessAuthentication(noId, null, Access.staff(BuiltInRole.ADMIN)))
-                .isInstanceOf(NullPointerException.class);
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new AccessAuthentication(blankId, null, Access.staff(BuiltInRole.ADMIN)))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
@@ -364,5 +369,27 @@ class AccessModelTest {
                 new Access(PrincipalType.STAFF, "READ_ONLY", levels, CustomerScope.of(Set.of("org-b"))));
 
         assertThat(a).isNotEqualTo(b);
+    }
+
+    @Test
+    void aTamperedSessionCannotDeserializeAnImpossibleLevel() throws Exception {
+        AccessLevels levels = AccessLevels.of(Map.of(Area.UNATTENDED_ACCESS, Level.MANAGE));
+        java.lang.reflect.Field field = AccessLevels.class.getDeclaredField("levels");
+        field.setAccessible(true);
+        Map<Area, Level> tampered = new java.util.EnumMap<>(Area.class);
+        tampered.put(Area.UNATTENDED_ACCESS, Level.VIEW);
+        field.set(levels, tampered);
+
+        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+        try (java.io.ObjectOutputStream out = new java.io.ObjectOutputStream(bytes)) {
+            out.writeObject(levels);
+        }
+
+        assertThatThrownBy(() -> {
+            try (java.io.ObjectInputStream in = new java.io.ObjectInputStream(
+                    new java.io.ByteArrayInputStream(bytes.toByteArray()))) {
+                in.readObject();
+            }
+        }).isInstanceOf(IllegalArgumentException.class);
     }
 }
