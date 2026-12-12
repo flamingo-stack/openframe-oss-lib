@@ -24,10 +24,11 @@ export {
 export { type SecurityStoryEvidenceStory } from './security-story-evidence-story-link';
 export {
   EMAIL_STEPS_LABEL,
-  FIX_WITH_MINGO_LABEL,
+  agentLine,
+  fixWithAgentIntro,
+  fixWithAgentLabel,
   INLINE_LINK_CLASS,
   QUIET_LINK_CLASS,
-  MINGO_LINE,
   SECURITY_STORY_URGENCY_BADGE,
   TRY_OPENFRAME_FREE_LABEL,
 } from '../../../utils/security-story-copy';

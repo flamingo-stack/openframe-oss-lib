@@ -49,19 +49,30 @@ export const INLINE_LINK_CLASS = 'text-ods-text-primary underline underline-offs
 /** The same link in a quiet line (a source, a study, a highlight's reference): secondary text, primary on hover. */
 export const QUIET_LINK_CLASS =
   'text-ods-text-secondary underline underline-offset-4 text-h6 hover:text-ods-text-primary';
-/** The label of the one action every story surface offers. */
-export const FIX_WITH_MINGO_LABEL = 'Fix with OpenFrame Mingo';
+/** The agent a story's fix runs in: its identity (name, icon) is read by this slug. */
+export const SECURITY_STORY_AGENT = 'mingo';
+/**
+ * The label of the one action every story surface offers. The assistant is named by its identity (`agentName`, read from
+ * the server: `useAgentIdentityName` in a component), never typed.
+ */
+export function fixWithAgentLabel(agentName: string): string {
+  return `Fix with OpenFrame ${agentName}`;
+}
 /** The label of the email of a story's steps, wherever it is offered (the story's rail, the Fix dialog). */
 export const EMAIL_STEPS_LABEL = 'Email these steps to my IT person';
 /** The label of the free trial, wherever a story offers it. */
 export const TRY_OPENFRAME_FREE_LABEL = 'Try OpenFrame free';
 /**
- * What Mingo is, said beside every Fix button (the reader has never heard of it). The host's price line follows it
- * (`FixWithMingoNote`).
+ * What the assistant is, said beside every Fix button (the reader has never heard of it), named by its identity. The
+ * host's price line follows it (`FixWithMingoNote`).
  */
-export const MINGO_LINE = "Mingo is OpenFrame's assistant. It checks first and changes nothing without your OK.";
-/** What OpenFrame and Mingo are, the first words of the Fix dialog (the host's price line follows it). */
-export const FIX_WITH_MINGO_INTRO = `OpenFrame is ${BRAND_NAME}'s IT app; Mingo is its assistant.`;
+export function agentLine(agentName: string): string {
+  return `${agentName} is OpenFrame's assistant. It checks first and changes nothing without your OK.`;
+}
+/** What OpenFrame and its assistant are, the first words of the Fix dialog (the host's price line follows it). */
+export function fixWithAgentIntro(agentName: string): string {
+  return `OpenFrame is ${BRAND_NAME}'s IT app; ${agentName} is its assistant.`;
+}
 /** The promise that closes the Fix dialog's intro. */
 export const NOTHING_CHANGES_WITHOUT_OK = 'Nothing changes without your OK.';
 /** How many stories the urgency counts hold together (the list's "All", the filter's threshold). */

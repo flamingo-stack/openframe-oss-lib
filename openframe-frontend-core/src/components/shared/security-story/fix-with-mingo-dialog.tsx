@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * `<FixWithMingoDialog>`: `FIX_WITH_MINGO_LABEL` for one story. Says what Mingo will do (the story's prompt and its
+ * `<FixWithMingoDialog>`: `fixWithAgentLabel` for one story. Says what the assistant (named by its identity) will do (the story's prompt and its
  * steps, marking the ones that wait for the reader's OK), the price line the HOST states (the lib types no number),
  * and opens the OpenFrame desktop app at the story's prompt (`securityStoryFixLink`). When the app does not open
  * within a moment, it offers the free trial and an email of the steps to the IT person. A reader whose IT provider
@@ -15,17 +15,19 @@ import type { SecurityStory } from '../../../types/security-story';
 import { beforeYouRunSummary } from '../../../utils/fix-disruption-copy';
 import {
   EMAIL_STEPS_LABEL,
-  FIX_WITH_MINGO_INTRO,
-  FIX_WITH_MINGO_LABEL,
+  fixWithAgentIntro,
+  fixWithAgentLabel,
   NOTHING_CHANGES_WITHOUT_OK,
   TRY_OPENFRAME_FREE_LABEL,
 } from '../../../utils/security-story-copy';
 import { securityStoryFixLink } from '../../../utils/security-story-url';
+import { useAgentIdentityName } from '../../agent-identity';
 import { ContentCardFrame } from '../../chat/entity-cards/content-card-frame';
 import { Button } from '../../ui/button';
 import { ModalV2, ModalV2Content, ModalV2Header, ModalV2Title } from '../../ui/modal-v2';
 import { P } from '../../ui/typography';
 import { providerMailto, selfCheckMailto, stepsMailto, storyTryFreeUrl } from './security-story-links';
+import { MINGO } from './security-story-mingo-script';
 import { SecurityStoryScriptSteps } from './security-story-script';
 
 /** How long the dialog waits for the app before it offers another way. */
@@ -72,6 +74,8 @@ export function FixWithMingoDialog({
   };
 
   const script = story.script;
+  // Read from the server like the assistant's avatar; the root provider has it before the dialog can open.
+  const agentName = useAgentIdentityName(MINGO) ?? '';
   const tryFree = storyTryFreeUrl(downloadUrl, story.slug, sourceTag);
   const onOpenApp = () => {
     setOpening(true);
@@ -82,15 +86,15 @@ export function FixWithMingoDialog({
   return (
     <ModalV2 isOpen={open} onClose={close} size="medium">
       <ModalV2Header>
-        <ModalV2Title>{FIX_WITH_MINGO_LABEL}</ModalV2Title>
+        <ModalV2Title>{fixWithAgentLabel(agentName)}</ModalV2Title>
       </ModalV2Header>
       <ModalV2Content className="flex flex-col gap-[var(--spacing-system-mf)] pt-[var(--spacing-system-mf)]">
         <P size="h4" tone="secondary">
-          {[FIX_WITH_MINGO_INTRO, priceLine, NOTHING_CHANGES_WITHOUT_OK].filter(Boolean).join(' ')}
+          {[fixWithAgentIntro(agentName), priceLine, NOTHING_CHANGES_WITHOUT_OK].filter(Boolean).join(' ')}
         </P>
         {script && (
           <div className="flex flex-col gap-[var(--spacing-system-xsf)]">
-            <P>What Mingo will do</P>
+            <P>What {agentName} will do</P>
             <ContentCardFrame as="div" className="p-[var(--spacing-system-sf)]">
               <SecurityStoryScriptSteps script={script} />
             </ContentCardFrame>
@@ -103,7 +107,7 @@ export function FixWithMingoDialog({
               Open OpenFrame
             </Button>
           ) : (
-            <Button href={selfCheckMailto(story)}>Send this check to my computer</Button>
+            <Button href={selfCheckMailto(story, agentName)}>Send this check to my computer</Button>
           )}
           <Button variant="outline" href={tryFree} openInNewTab>
             {TRY_OPENFRAME_FREE_LABEL}
