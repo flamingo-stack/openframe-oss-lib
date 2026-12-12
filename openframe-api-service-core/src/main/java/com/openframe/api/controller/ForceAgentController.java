@@ -19,10 +19,16 @@ import com.openframe.api.service.ForceClientUpdateService;
 import com.openframe.api.service.ForceToolAgentUpdateService;
 import com.openframe.api.service.ForceToolInstallationService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+/**
+ * Commands sent to devices (install, update, reinstall, uninstall, feature flags), per machine or tenant-wide.
+ * Admin and Owner only: a device token or any other caller is refused before a command is built.
+ */
 @RestController
 @RequestMapping("force")
+@PreAuthorize("hasAnyAuthority('ADMIN', 'OWNER')")
 @RequiredArgsConstructor
 public class ForceAgentController {
 

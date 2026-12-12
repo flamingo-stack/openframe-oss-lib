@@ -18,6 +18,7 @@ import com.openframe.data.model.audit.AuditActor;
 import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.repository.apikey.ApiKeyRepository;
 import com.openframe.data.repository.auth.SsoIdentityRepository;
+import com.openframe.data.repository.tenant.TenantRepository;
 import com.openframe.data.repository.user.UserRepository;
 import com.openframe.graphql.relay.RelayIdCodec;
 import com.openframe.notification.mail.service.EmailService;
@@ -52,6 +53,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -67,6 +69,7 @@ class UserServiceTest {
     @Mock private EmailService emailService;
     @Mock private AuditedMethodRunner auditedMethodRunner;
     @Mock private AuditRecorder auditRecorder;
+    @Mock private TenantRepository tenantRepository;
     @InjectMocks private UserService userService;
     @Captor private ArgumentCaptor<AuditCall> callCaptor;
     @Captor private ArgumentCaptor<AuditedWork<Object, RuntimeException>> contextWorkCaptor;
@@ -199,6 +202,37 @@ class UserServiceTest {
                 .returns(SUCCESS, AuditEntry::getOutcome)
                 .returns("u-1", AuditEntry::getTargetId)
                 .returns(Map.of("roles", new AuditChange(List.of("OWNER"), List.of("ADMIN"))), AuditEntry::getChanges);
+    }
+
+    @Test
+    void transferOwnership_toAnotherActiveUser_movesTheTenantOwnerId() {
+        User admin = transferableAdmin();
+        admin.setTenantId("tenant-1");
+        when(tenantRepository.updateOwnerId(eq("tenant-1"), eq("u-2"), any())).thenReturn(1L);
+
+        userService.transferOwnership("u-2", "u-1");
+
+        verify(tenantRepository).updateOwnerId(eq("tenant-1"), eq("u-2"), any());
+    }
+
+    @Test
+    void transferOwnership_tenantNotFound_stillCompletesTheTransfer() {
+        User admin = transferableAdmin();
+        admin.setTenantId("tenant-1");
+        when(tenantRepository.updateOwnerId(eq("tenant-1"), eq("u-2"), any())).thenReturn(0L);
+
+        userService.transferOwnership("u-2", "u-1");
+
+        verify(auditRecorder).record(any());
+    }
+
+    @Test
+    void transferOwnership_toThemselves_doesNotTouchTheTenant() {
+        when(userRepository.findById("u-1")).thenReturn(Optional.of(user("u-1", OWNER)));
+
+        userService.transferOwnership("u-1", "u-1");
+
+        verifyNoInteractions(tenantRepository);
     }
 
     @Test

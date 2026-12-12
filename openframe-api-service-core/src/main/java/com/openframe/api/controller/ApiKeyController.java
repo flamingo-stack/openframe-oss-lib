@@ -9,6 +9,7 @@ import com.openframe.audit.Audited;
 import com.openframe.security.authentication.AuthPrincipal;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.prepost.PreAuthorize;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -21,9 +22,14 @@ import static com.openframe.data.document.audit.AuditAction.API_KEY_DELETE;
 import static com.openframe.data.document.audit.AuditAction.API_KEY_ROTATE;
 import static com.openframe.data.document.audit.AuditAction.API_KEY_UPDATE;
 
+/**
+ * The caller's own external API keys. Admin and Owner only until roles ship: a key acts with its owner's
+ * access, so only a person who has full access today may create one.
+ */
 @Slf4j
 @RestController
 @RequestMapping("/api-keys")
+@PreAuthorize("hasAnyAuthority('ADMIN', 'OWNER')")
 @RequiredArgsConstructor
 public class ApiKeyController {
 
