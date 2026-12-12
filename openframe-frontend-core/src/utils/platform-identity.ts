@@ -45,6 +45,7 @@ const brandHub = (hub: string) => `${BRAND_NAME} ${hub}`;
 
 export const platformDisplayNames = {
   openmsp: 'OpenMSP',
+  opensec: 'OpenSec',
   openframe: 'OpenFrame',
   flamingo: BRAND_NAME,
   'marketing-hub': brandHub('Marketing Hub'),
@@ -232,6 +233,7 @@ export interface PlatformBrand {
 export const PLATFORM_BRAND: Record<PlatformName, PlatformBrand> = {
   openframe: { accentStem: 'open-yellow', secondaryStem: 'flamingo-cyan' },
   openmsp: { accentStem: 'open-yellow', secondaryStem: 'open-yellow' },
+  opensec: { accentStem: 'open-yellow', secondaryStem: 'open-yellow' },
   flamingo: { accentStem: 'flamingo-pink', secondaryStem: 'flamingo-pink' },
   tmcg: { accentStem: 'flamingo-pink', secondaryStem: 'flamingo-pink' },
   'marketing-hub': { accentStem: 'flamingo-pink', secondaryStem: 'flamingo-pink' },
@@ -298,7 +300,7 @@ export function getPlatformBrandClasses(platformName: string): {
 
 /** Platform background classes, DERIVED (was a hand-typed hex map). */
 export const platformColors: Record<PlatformName, string> = Object.fromEntries(
-  (Object.keys(PLATFORM_BRAND) as PlatformName[]).map(p => [p, getPlatformBrandClasses(p).accentBg]),
+  Object.keys(PLATFORM_BRAND).map(p => [p, getPlatformBrandClasses(p).accentBg]),
 ) as Record<PlatformName, string>;
 
 export function getPlatformColor(platformName: string) {
@@ -315,6 +317,7 @@ export function getPlatformColor(platformName: string) {
  */
 export const platformHexColors: Record<PlatformName, string> = {
   openmsp: '#ffc008',
+  opensec: '#ffc008',
   openframe: '#ffc008',
   flamingo: '#f357bb',
   universal: '#888888',

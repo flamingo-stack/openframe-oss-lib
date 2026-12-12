@@ -43,6 +43,8 @@ const statusBadgeVariants = cva(
         success: 'bg-ods-success-secondary text-ods-success',
         error: 'bg-ods-error-secondary text-ods-error',
         warning: 'bg-ods-warning-secondary text-ods-warning',
+        // The soft orange fill: an attention level that must not read as the yellow of a call to action.
+        orangeSoft: 'bg-ods-flamingo-orange-secondary text-ods-flamingo-orange',
         default: 'bg-ods-bg-surface text-ods-text-primary',
         // Border-only variants (no background) - for task type badges
         accentBorder: 'border-2 border-ods-accent bg-transparent text-ods-accent',
@@ -100,6 +102,8 @@ export interface StatusBadgeProps
   /** The text is written copy (a content-type chip, "Beta"), not read data: the badge stays real in a loading scope.
    *  `loading` still switches it. */
   staticText?: boolean;
+  /** A glyph before the text (an urgency's sign), so the badge never relies on colour alone. */
+  icon?: React.ReactNode;
 }
 
 /**
@@ -130,6 +134,7 @@ function StatusBadge({
   style,
   loading: loadingProp,
   staticText = false,
+  icon,
   ...props
 }: StatusBadgeProps) {
   const inScope = useLoadingScope();
@@ -155,6 +160,14 @@ function StatusBadge({
       title={text}
       {...props}
     >
+      {icon && (
+        <span
+          aria-hidden="true"
+          className="mr-[var(--spacing-system-xxs)] flex shrink-0 [&_svg]:h-[1em] [&_svg]:w-[1em]"
+        >
+          {icon}
+        </span>
+      )}
       <span className="min-w-0 truncate">{text}</span>
     </span>
   );
