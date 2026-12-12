@@ -8,8 +8,10 @@ import com.openframe.authz.service.user.UserService;
 import com.openframe.data.document.auth.AuthUser;
 import com.openframe.data.document.tenant.SSOPerTenantConfig;
 import com.openframe.data.document.user.UserRole;
+import com.openframe.data.document.sso.SSOConfig;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -31,6 +33,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -56,6 +59,12 @@ class SsoOidcUserServiceTest {
 
     private final OidcUser newcomer = oidcUser(Map.of("email", "New@Acme.com", "given_name", "New", "family_name", "Person"));
     private final AuthUser created = activeUser("user-new", TENANT, "new@acme.com");
+
+    @BeforeEach
+    void countEveryAllowedDomain() {
+        lenient().when(ssoConfigService.effectiveAllowedDomains(any()))
+                .thenAnswer(invocation -> invocation.<SSOConfig>getArgument(0).getAllowedDomains());
+    }
 
     @AfterEach
     void clearTenant() {

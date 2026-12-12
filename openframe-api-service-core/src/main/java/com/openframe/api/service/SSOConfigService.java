@@ -38,6 +38,7 @@ public class SSOConfigService {
     private final SSOConfigMapper ssoConfigMapper;
     private final DomainValidationService domainValidationService;
     private final EmailDomainPolicy emailDomainPolicy;
+    private final SSODomainVerificationService domainVerificationService;
 
     private static final String MICROSOFT = "microsoft";
 
@@ -86,18 +87,25 @@ public class SSOConfigService {
 
     private SSOConfigResponse toResponseWithClientSecret(SSOConfig config) {
         String clientSecret = ssoConfigMapper.decryptClientSecret(config, encryptionService);
-        return ssoConfigMapper.toResponse(config, clientSecret);
+        return toResponse(config, clientSecret);
+    }
+
+    private SSOConfigResponse toResponse(SSOConfig config, String clientSecret) {
+        SSOConfigResponse response = ssoConfigMapper.toResponse(config, clientSecret);
+        response.setDomainVerifications(domainVerificationService.describe(config));
+        return response;
     }
 
     private SSOConfigResponse saveConfig(String provider, @Valid SSOConfigRequest request) {
         validateAutoProvision(provider, request);
         SSOConfig config = ssoConfigMapper.toEntity(provider, request, encryptionService);
+        domainVerificationService.track(config, List.of());
 
         SSOConfig savedConfig = ssoConfigRepository.save(config);
         log.info("Successfully created SSO configuration for provider '{}'", provider);
 
         ssoConfigProcessor.postProcessConfigSaved(savedConfig);
-        return ssoConfigMapper.toResponse(savedConfig, request.getClientSecret());
+        return toResponse(savedConfig, request.getClientSecret());
     }
 
     public boolean isNewConfig(String provider) {
@@ -121,13 +129,15 @@ public class SSOConfigService {
         return ssoConfigRepository.findByProvider(provider)
                 .map(existingConfig -> {
                     validateAutoProvision(provider, request);
+                    List<String> previousDomains = existingConfig.getAllowedDomains();
                     ssoConfigMapper.updateEntity(existingConfig, request, encryptionService);
+                    domainVerificationService.track(existingConfig, previousDomains);
                     SSOConfig savedConfig = ssoConfigRepository.save(existingConfig);
                     log.info("Successfully updated SSO configuration for provider '{}'", provider);
 
                     ssoConfigProcessor.postProcessConfigSaved(savedConfig);
 
-                    return ssoConfigMapper.toResponse(savedConfig, request.getClientSecret());
+                    return toResponse(savedConfig, request.getClientSecret());
                 })
                 .orElseGet(() -> {
                     log.info("SSO configuration for provider '{}' not found. Creating new one.", provider);

@@ -10,6 +10,7 @@ import com.openframe.core.crypto.service.EncryptionContext;
 import com.openframe.core.crypto.service.EncryptionService;
 import com.openframe.core.email.EmailDomainPolicy;
 import com.openframe.core.exception.EncryptionException;
+import com.openframe.core.sso.SsoDomainVerificationProperties;
 import com.openframe.data.document.sso.SSOConfig;
 import com.openframe.data.repository.sso.SSOConfigRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -40,9 +41,13 @@ class SSOConfigServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new SSOConfigService(repository, encryptionService, new SSOProperties(), mock(SSOConfigProcessor.class),
-                new SSOConfigMapper(TestEncryption.tenant()), mock(DomainValidationService.class),
-                mock(EmailDomainPolicy.class));
+        DomainValidationService domainValidation = mock(DomainValidationService.class);
+        SSOConfigProcessor processor = mock(SSOConfigProcessor.class);
+        SSODomainVerificationService domainVerification = new SSODomainVerificationService(
+                new SsoDomainVerificationProperties(), mock(DomainTxtLookup.class), repository, domainValidation, processor);
+        service = new SSOConfigService(repository, encryptionService, new SSOProperties(), processor,
+                new SSOConfigMapper(TestEncryption.tenant()), domainValidation,
+                mock(EmailDomainPolicy.class), domainVerification);
     }
 
     private void givenStoredConfig(String encryptedSecret) {
