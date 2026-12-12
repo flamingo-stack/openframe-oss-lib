@@ -1,3 +1,4 @@
+use crate::clients::DownloadClients;
 use crate::config::update_config::{
     DOWNLOAD_RETRY_BUDGET_SECS, DOWNLOAD_RETRY_INITIAL_DELAY_SECS, DOWNLOAD_RETRY_MAX_DELAY_SECS,
     MIN_BINARY_SIZE_BYTES,
@@ -75,15 +76,15 @@ fn matches_declared_format(file_name: &str, bytes: &[u8]) -> bool {
 
 #[derive(Clone)]
 pub struct GithubDownloadService {
-    http_client: Client,
+    clients: DownloadClients,
     #[allow(dead_code)] // read only by macos-only dmg extraction path
     dmg_extractor: crate::platform::DmgExtractor,
 }
 
 impl GithubDownloadService {
-    pub fn new(http_client: Client, dmg_extractor: crate::platform::DmgExtractor) -> Self {
+    pub fn new(clients: DownloadClients, dmg_extractor: crate::platform::DmgExtractor) -> Self {
         Self {
-            http_client,
+            clients,
             dmg_extractor,
         }
     }
@@ -168,16 +169,19 @@ impl GithubDownloadService {
 
     /// Download with a growing pause between attempts until the retry budget runs out.
     /// No status, 5xx, 403, 408 and 429 are retried; any other status fails at once.
+    /// A failed connection switches the next attempt between the two TLS clients.
     async fn download_with_retry(&self, url: &str) -> Result<Bytes> {
         let deadline = Instant::now() + Duration::from_secs(DOWNLOAD_RETRY_BUDGET_SECS);
         let mut delay = Duration::from_secs(DOWNLOAD_RETRY_INITIAL_DELAY_SECS);
         let mut attempt = 0;
+        let mut client = &self.clients.default;
+        let mut other_client = &self.clients.tls12;
 
         loop {
             attempt += 1;
             info!("Download attempt {} for: {}", attempt, url);
 
-            let error = match tokio::time::timeout_at(deadline, self.download(url)).await {
+            let error = match tokio::time::timeout_at(deadline, self.download(client, url)).await {
                 Ok(Ok(bytes)) => {
                     info!("Download successful on attempt {}", attempt);
                     return Ok(bytes);
@@ -189,14 +193,20 @@ impl GithubDownloadService {
                 ),
             };
 
-            let status = error
-                .downcast_ref::<reqwest::Error>()
-                .and_then(|e| e.status());
+            let request_error = error.downcast_ref::<reqwest::Error>();
+            let status = request_error.and_then(|e| e.status());
             if status.is_some_and(|s| !(s.is_server_error() || s == 403 || s == 408 || s == 429)) {
                 return Err(error);
             }
             if Instant::now() + delay >= deadline {
                 return Err(error.context(format!("Download failed after {} attempts", attempt)));
+            }
+
+            if request_error.is_some_and(|e| e.is_connect()) {
+                std::mem::swap(&mut client, &mut other_client);
+                warn!(
+                    "Could not connect; the next attempt switches between default TLS and TLS 1.2"
+                );
             }
 
             warn!(
@@ -211,9 +221,8 @@ impl GithubDownloadService {
     }
 
     /// Downloads file from URL and returns bytes
-    async fn download(&self, url: &str) -> Result<Bytes> {
-        let response = self
-            .http_client
+    async fn download(&self, client: &Client, url: &str) -> Result<Bytes> {
+        let response = client
             .get(url)
             .send()
             .await

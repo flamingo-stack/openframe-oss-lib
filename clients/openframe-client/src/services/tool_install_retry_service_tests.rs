@@ -17,8 +17,8 @@ use crate::services::{
     ToolConnectionService, ToolKillService, ToolUrlParamsResolver,
 };
 use crate::test_support::{
-    agent_bytes, connection_manager, mock_server, mock_server_with_body, release_archive,
-    status_outbox, wait_until, MockServer,
+    agent_bytes, connection_manager, download_clients, mock_server, mock_server_with_body,
+    release_archive, status_outbox, wait_until, MockServer,
 };
 
 const TOOL: &str = "retry-test-tool";
@@ -63,7 +63,7 @@ async fn fixture_serving(overrides: serde_json::Value, release: MockServer) -> F
         &config,
     ));
     let installation = ToolInstallationService::new(
-        GithubDownloadService::new(reqwest::Client::new(), DmgExtractor::new()),
+        GithubDownloadService::new(download_clients(), DmgExtractor::new()),
         ToolApiClient::new(
             reqwest::Client::new(),
             "http://127.0.0.1:9".into(),

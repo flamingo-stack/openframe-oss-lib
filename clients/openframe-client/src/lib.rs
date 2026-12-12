@@ -38,7 +38,7 @@ pub use cli::run;
 #[cfg(any(unix, windows))]
 pub mod executor;
 
-use crate::clients::build_agent_http_client;
+use crate::clients::{build_agent_http_client, build_download_clients};
 use crate::clients::{AuthClient, RegistrationClient, RemoteAccessClient, ToolApiClient};
 use crate::config::update_config::{
     DOWNLOAD_CLIENT_TIMEOUT_SECS, HTTP_CLIENT_TIMEOUT_SECS, SELF_RESTART_EXIT_CODE,
@@ -278,7 +278,7 @@ impl Client {
         )
         .context("Failed to create HTTP client")?;
 
-        let download_client = build_agent_http_client(
+        let download_clients = build_download_clients(
             &machine_id,
             Duration::from_secs(DOWNLOAD_CLIENT_TIMEOUT_SECS),
             local_mode,
@@ -353,7 +353,7 @@ impl Client {
 
         // Initialize tool API client
         let tool_api_client = ToolApiClient::new(
-            download_client.clone(),
+            download_clients.default.clone(),
             http_url.clone(),
             config_service.clone(),
         );
@@ -490,7 +490,7 @@ impl Client {
 
         // Initialize GitHub download service (used by update and installation services)
         let github_download_service =
-            GithubDownloadService::new(download_client.clone(), DmgExtractor::new());
+            GithubDownloadService::new(download_clients, DmgExtractor::new());
 
         // Initialize update state and cleanup services (needed by update service)
         let update_state_service = UpdateStateService::new(directory_manager.clone())

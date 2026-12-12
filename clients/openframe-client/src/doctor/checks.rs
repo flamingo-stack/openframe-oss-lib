@@ -3,9 +3,13 @@ use std::path::Path;
 use std::time::Duration;
 
 use super::{CheckCategory, CheckResult};
+use crate::config::update_config::HTTP_CONNECT_TIMEOUT_SECS;
 use crate::installation_initial_config_service::InstallConfigParams;
 use crate::platform::permissions::PermissionUtils;
 use crate::services::MACHINE_ID_HEADER;
+
+/// Above the 10s Windows may spend on a certificate revocation lookup in the TLS handshake.
+const TLS_PROBE_TIMEOUT: Duration = Duration::from_secs(30);
 
 pub fn check_required_args(params: &InstallConfigParams) -> CheckResult {
     let mut missing = Vec::new();
@@ -224,7 +228,8 @@ pub async fn check_tls_handshake(server_url: &str, machine_id: Option<&str>) -> 
     let url = ensure_https(server_url);
 
     let client = match reqwest::Client::builder()
-        .timeout(Duration::from_secs(10))
+        .timeout(TLS_PROBE_TIMEOUT)
+        .connect_timeout(Duration::from_secs(HTTP_CONNECT_TIMEOUT_SECS))
         .build()
     {
         Ok(c) => c,
@@ -266,7 +271,8 @@ pub async fn check_websocket_upgrade(server_url: &str, machine_id: Option<&str>)
     let ws_url = format!("{}/ws/nats", base.trim_end_matches('/'));
 
     let client = match reqwest::Client::builder()
-        .timeout(Duration::from_secs(10))
+        .timeout(TLS_PROBE_TIMEOUT)
+        .connect_timeout(Duration::from_secs(HTTP_CONNECT_TIMEOUT_SECS))
         .build()
     {
         Ok(c) => c,

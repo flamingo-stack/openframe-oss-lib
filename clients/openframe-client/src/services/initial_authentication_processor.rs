@@ -40,7 +40,7 @@ impl InitialAuthenticationProcessor {
                 }
                 Err(e) => {
                     warn!(
-                        "Authentication attempt failed: {}. Retrying in 60 seconds…",
+                        "Authentication attempt failed: {:#}. Retrying in 60 seconds…",
                         e
                     );
                     // TODO: Add exponential backoff

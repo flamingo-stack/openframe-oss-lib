@@ -1,3 +1,4 @@
+use crate::services::agent_auth_service::REAUTHENTICATION_TIMEOUT;
 use crate::services::agent_configuration_service::AgentConfigurationService;
 use crate::services::deactivation_service::DeactivationService;
 use crate::services::local_tls_config_provider::LocalTlsConfigProvider;
@@ -299,23 +300,27 @@ impl NatsConnectionManager {
             "Auth URL callback triggered - performing reauthentication"
         );
 
-        match timeout(Duration::from_secs(10), auth_service.reauthenticate()).await {
+        match timeout(REAUTHENTICATION_TIMEOUT, auth_service.reauthenticate()).await {
             Ok(Ok(_)) => {
                 info!("Reauthentication successful in auth_url_callback");
                 Ok(connection_url)
             }
             Ok(Err(e)) => {
-                error!("Reauthentication failed in auth_url_callback: {}", e);
+                error!("Reauthentication failed in auth_url_callback: {:#}", e);
                 Err(async_nats::AuthError::new(format!(
-                    "Reauthentication failed: {}",
+                    "Reauthentication failed: {:#}",
                     e
                 )))
             }
             Err(_) => {
-                error!("Reauthentication timed out in auth_url_callback after 10s");
-                Err(async_nats::AuthError::new(
-                    "Reauthentication timed out after 10s".to_string(),
-                ))
+                error!(
+                    "Reauthentication timed out in auth_url_callback after {:?}",
+                    REAUTHENTICATION_TIMEOUT
+                );
+                Err(async_nats::AuthError::new(format!(
+                    "Reauthentication timed out after {:?}",
+                    REAUTHENTICATION_TIMEOUT
+                )))
             }
         }
     }

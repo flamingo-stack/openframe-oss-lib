@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use anyhow::{Context, Result};
 use tracing::info;
 
@@ -5,6 +7,9 @@ use crate::clients::AuthClient;
 use crate::models::AgentTokenResponse;
 use crate::services::agent_configuration_service::AgentConfigurationService;
 use crate::services::shared_token_service::SharedTokenService;
+
+/// Above the 10s Windows may spend on a certificate revocation lookup in each TLS handshake.
+pub(crate) const REAUTHENTICATION_TIMEOUT: Duration = Duration::from_secs(30);
 
 #[derive(Clone)]
 pub struct AgentAuthService {
