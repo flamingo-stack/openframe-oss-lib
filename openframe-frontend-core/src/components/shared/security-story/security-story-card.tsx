@@ -105,8 +105,9 @@ function largeDescriptionLines(story: Pick<SecurityStorySummary, 'forYou' | 'sub
 /** A labelled line the story does not have: its place in the column, no lines (they went to the story line). */
 const EMPTY_LINE_CLASS = 'text-h4';
 /**
- * The key points' rule above them, and the list: real bullets (`list-disc`, the story page's own highlights' form), in
- * a block list with spacing between items: Safari draws no bullet on the items of a flex list.
+ * The key points' rule above them, and the list. Each point draws its own bullet (`HIGHLIGHT_BULLET_CLASS`) beside its
+ * text: the text is clamped to two lines (a `-webkit-box`), and Safari draws no list marker for an item whose first child
+ * is such a box, so a `list-disc` list showed no bullets on any iPhone.
  */
 const HIGHLIGHTS_FRAME_CLASS = 'border-t border-ods-border pt-[var(--spacing-system-mf)]';
 /**
@@ -115,9 +116,13 @@ const HIGHLIGHTS_FRAME_CLASS = 'border-t border-ods-border pt-[var(--spacing-sys
  * takes only its own lines and the gaps between points are even.
  */
 const HIGHLIGHTS_CLASS =
-  'min-h-[calc(6lh_+_2_*_var(--spacing-system-xsf))] list-disc space-y-[var(--spacing-system-xsf)] pl-[var(--spacing-system-l)] text-ods-text-secondary text-h4 marker:text-ods-accent';
-/** A point's text: clamped inside the list item, so the item stays a `list-item` and keeps its bullet. */
-const HIGHLIGHT_TEXT_CLASS = 'line-clamp-2';
+  'min-h-[calc(6lh_+_2_*_var(--spacing-system-xsf))] space-y-[var(--spacing-system-xsf)] text-ods-text-secondary text-h4';
+/** A point: its bullet and its text side by side. */
+const HIGHLIGHT_ITEM_CLASS = 'flex gap-[var(--spacing-system-xsf)]';
+/** The bullet, in the accent, one line tall so it sits on the first line of the text. */
+const HIGHLIGHT_BULLET_CLASS = 'shrink-0 text-ods-accent';
+/** A point's text: two lines at most. */
+const HIGHLIGHT_TEXT_CLASS = 'line-clamp-2 min-w-0';
 /**
  * Every text block of a card holds a FIXED number of lines (`line-clamp` + `min-h` in lines), so a card is one height
  * whatever its story says: a list is one height loading, loaded and under every filter. The title: the section
@@ -250,7 +255,10 @@ function LoadedSecurityStoryCard({
           <div className={HIGHLIGHTS_FRAME_CLASS}>
             <ul className={HIGHLIGHTS_CLASS}>
               {story.highlights.slice(0, LARGE_HIGHLIGHTS_LIMIT).map((h, i) => (
-                <li key={i} data-loading-item>
+                <li key={i} data-loading-item className={HIGHLIGHT_ITEM_CLASS}>
+                  <span aria-hidden="true" className={HIGHLIGHT_BULLET_CLASS}>
+                    •
+                  </span>
                   <span className={HIGHLIGHT_TEXT_CLASS}>{h.text}</span>
                 </li>
               ))}
