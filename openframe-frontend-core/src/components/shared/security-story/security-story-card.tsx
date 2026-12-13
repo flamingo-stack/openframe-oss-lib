@@ -74,10 +74,11 @@ const LARGE_HIGHLIGHTS_LIMIT = 3;
  * A text block of a FIXED number of lines (`line-clamp` + `min-h` in lines): the class and the skeleton's line count are
  * read from one number, so a card is one height whatever its story says.
  */
-const LINES_CLASS: Record<2 | 3 | 4, string> = {
+const LINES_CLASS: Record<2 | 3 | 4 | 6, string> = {
   2: 'line-clamp-2 min-h-[2lh]',
   3: 'line-clamp-3 min-h-[3lh]',
   4: 'line-clamp-4 min-h-[4lh]',
+  6: 'line-clamp-6 min-h-[6lh]',
 };
 /** Every secondary line of a large card (the story's line, its labelled lines and key points): two lines of h4. */
 const SECONDARY_LINES = 2;
@@ -92,7 +93,22 @@ const DESCRIPTION_LINES: Record<Exclude<SecurityStoryCardSize, 'digest'>, 2 | 4>
   default: 4,
   large: SECONDARY_LINES,
 };
-/** The key points' rule above them, and the list: real bullets (`list-disc`, the story page's own highlights' form). */
+/**
+ * A large card's story line takes the lines of a labelled line the story does not have ("For you if", the fix), so its
+ * text uses the room rather than stopping at two lines beside an empty block; the card's height is unchanged (an empty
+ * labelled line keeps its place and reserves no lines).
+ */
+function largeDescriptionLines(story: Pick<SecurityStorySummary, 'forYou' | 'subtitle' | 'fixLine'>): 2 | 4 | 6 {
+  const spare = (story.forYou ? 0 : SECONDARY_LINES) + (story.subtitle && story.fixLine ? 0 : SECONDARY_LINES);
+  return (SECONDARY_LINES + spare) as 2 | 4 | 6;
+}
+/** A labelled line the story does not have: its place in the column, no lines (they went to the story line). */
+const EMPTY_LINE_CLASS = 'text-h4';
+/**
+ * The key points' rule above them, and the list. Each point draws its own bullet (`HIGHLIGHT_BULLET_CLASS`) beside its
+ * text: the text is clamped to two lines (a `-webkit-box`), and Safari draws no list marker for an item whose first child
+ * is such a box, so a `list-disc` list showed no bullets on any iPhone.
+ */
 const HIGHLIGHTS_FRAME_CLASS = 'border-t border-ods-border pt-[var(--spacing-system-mf)]';
 /**
  * The list keeps the room of `LARGE_HIGHLIGHTS_LIMIT` points of `SECONDARY_LINES` lines (6 lines and 2 gaps, written as a
@@ -100,9 +116,13 @@ const HIGHLIGHTS_FRAME_CLASS = 'border-t border-ods-border pt-[var(--spacing-sys
  * takes only its own lines and the gaps between points are even.
  */
 const HIGHLIGHTS_CLASS =
-  'flex min-h-[calc(6lh_+_2_*_var(--spacing-system-xsf))] list-disc flex-col gap-[var(--spacing-system-xsf)] pl-[var(--spacing-system-l)] text-ods-text-secondary text-h4 marker:text-ods-accent';
-/** A point's text: clamped inside the list item, so the item stays a `list-item` and keeps its bullet. */
-const HIGHLIGHT_TEXT_CLASS = 'line-clamp-2';
+  'min-h-[calc(6lh_+_2_*_var(--spacing-system-xsf))] space-y-[var(--spacing-system-xsf)] text-ods-text-secondary text-h4';
+/** A point: its bullet and its text side by side. */
+const HIGHLIGHT_ITEM_CLASS = 'flex gap-[var(--spacing-system-xsf)]';
+/** The bullet, in the accent, one line tall so it sits on the first line of the text. */
+const HIGHLIGHT_BULLET_CLASS = 'shrink-0 text-ods-accent';
+/** A point's text: two lines at most. */
+const HIGHLIGHT_TEXT_CLASS = 'line-clamp-2 min-w-0';
 /**
  * Every text block of a card holds a FIXED number of lines (`line-clamp` + `min-h` in lines), so a card is one height
  * whatever its story says: a list is one height loading, loaded and under every filter. The title: the section
@@ -200,11 +220,19 @@ function LoadedSecurityStoryCard({
           <SecurityStoryDigestLines story={story} />
         ) : (
           // What it means: the story's own line (a fix line nearly always opens "Ask your IT provider"); the fix where none.
-          <p className={fixClass(size)}>{story.subtitle ?? story.fixLine}</p>
+          <p
+            className={
+              size === 'large'
+                ? cn(LINES_CLASS[largeDescriptionLines(story)], 'text-ods-text-secondary text-h4')
+                : fixClass(size)
+            }
+          >
+            {story.subtitle ?? story.fixLine}
+          </p>
         )}
         {/* A large card's lines are always drawn, empty when the story has no such line, so its height never changes. */}
         {size === 'large' && (
-          <p className={FOR_YOU_CLASS}>
+          <p className={story.forYou ? FOR_YOU_CLASS : EMPTY_LINE_CLASS}>
             {story.forYou && (
               <>
                 <Span size="inherit">For you if </Span>
@@ -214,7 +242,7 @@ function LoadedSecurityStoryCard({
           </p>
         )}
         {size === 'large' && (
-          <p className={FOR_YOU_CLASS}>
+          <p className={story.subtitle && story.fixLine ? FOR_YOU_CLASS : EMPTY_LINE_CLASS}>
             {story.subtitle && story.fixLine && (
               <>
                 <Span size="inherit">{SECURITY_STORY_FIX_LABEL}: </Span>
@@ -227,7 +255,10 @@ function LoadedSecurityStoryCard({
           <div className={HIGHLIGHTS_FRAME_CLASS}>
             <ul className={HIGHLIGHTS_CLASS}>
               {story.highlights.slice(0, LARGE_HIGHLIGHTS_LIMIT).map((h, i) => (
-                <li key={i} data-loading-item>
+                <li key={i} data-loading-item className={HIGHLIGHT_ITEM_CLASS}>
+                  <span aria-hidden="true" className={HIGHLIGHT_BULLET_CLASS}>
+                    •
+                  </span>
                   <span className={HIGHLIGHT_TEXT_CLASS}>{h.text}</span>
                 </li>
               ))}
