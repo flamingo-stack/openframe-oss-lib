@@ -36,6 +36,8 @@ public class RecoveryKeyService {
     private static final Pattern DIGITS_ONLY = Pattern.compile("\\d{48}");
     private static final int DIGITS = 48;
     private static final int GROUP = 6;
+    // fleetd encrypts only the system drive.
+    private static final String SYSTEM_DRIVE = "C:";
 
     private final DeviceService deviceService;
     private final FleetHostIdResolver fleetHostIdResolver;
@@ -55,6 +57,8 @@ public class RecoveryKeyService {
         return RecoveryKey.builder()
                 .machineId(machineId)
                 .key(recoveryScreenKey)
+                .keyProtectorId(stored.keyProtectorId())
+                .drive(SYSTEM_DRIVE)
                 .storedAt(stored.storedAt())
                 .build();
     }

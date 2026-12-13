@@ -38,6 +38,7 @@ class RecoveryKeyServiceTest {
     private static final long HOST_ID = 42L;
     private static final String KEY = "123456-234567-345678-456789-567890-678901-789012-890123";
     private static final Instant STORED_AT = Instant.parse("2026-10-14T10:20:00Z");
+    private static final String KEY_ID = "{3F2A9C1D-7B44-4E1A-9D0C-2B8E61F05A77}";
 
     @Mock private DeviceService deviceService;
     @Mock private FleetHostIdResolver fleetHostIdResolver;
@@ -100,6 +101,36 @@ class RecoveryKeyServiceTest {
 
         // execution / verifications
         assertThat(service.revealRecoveryKey(MACHINE_ID).getKey()).isEqualTo(KEY);
+    }
+
+    @Test
+    void revealRecoveryKey_keyWithItsKeyId_returnsTheKeyIdAndTheSystemDrive() {
+        // setup
+        givenDeviceOnHost(windowsMachine(DeviceStatus.MANAGED));
+        givenFleetKey(KEY, KEY_ID);
+
+        // execution
+        RecoveryKey revealed = service.revealRecoveryKey(MACHINE_ID);
+
+        // verifications
+        assertThat(revealed.getKeyProtectorId()).isEqualTo(KEY_ID);
+        assertThat(revealed.getDrive()).isEqualTo("C:");
+        assertThat(revealed.getStoredAt()).isEqualTo(STORED_AT);
+    }
+
+    @Test
+    void revealRecoveryKey_keyFleetHoldsWithoutKeyId_returnsTheKeyWithoutIt() {
+        // setup
+        givenDeviceOnHost(windowsMachine(DeviceStatus.MANAGED));
+        givenFleetKey(KEY);
+
+        // execution
+        RecoveryKey revealed = service.revealRecoveryKey(MACHINE_ID);
+
+        // verifications
+        assertThat(revealed.getKey()).isEqualTo(KEY);
+        assertThat(revealed.getKeyProtectorId()).isNull();
+        assertThat(revealed.getDrive()).isEqualTo("C:");
     }
 
     @Test
@@ -176,8 +207,12 @@ class RecoveryKeyServiceTest {
     }
 
     private void givenFleetKey(String key) {
+        givenFleetKey(key, null);
+    }
+
+    private void givenFleetKey(String key, String keyProtectorId) {
         when(fleetMdmClientProvider.client()).thenReturn(fleet);
-        when(fleet.getHostEncryptionKey(HOST_ID)).thenReturn(new HostEncryptionKey(key, STORED_AT));
+        when(fleet.getHostEncryptionKey(HOST_ID)).thenReturn(new HostEncryptionKey(key, STORED_AT, keyProtectorId));
     }
 
     private static Machine windowsMachine(DeviceStatus status) {

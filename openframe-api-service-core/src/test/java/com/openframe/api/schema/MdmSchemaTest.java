@@ -358,13 +358,17 @@ class MdmSchemaTest {
     }
 
     @Test
-    void recoveryKey_carriesOnlyWhatFleetStores() {
+    void recoveryKey_carriesItsKeyIdAndDrive() {
         // setup
         GraphQLObjectType recoveryKey = schema.getObjectType("RecoveryKey");
 
-        // execution / verifications
-        assertThat(recoveryKey.getFieldDefinition("keyProtectorId")).isNull();
-        assertThat(recoveryKey.getFieldDefinition("drive")).isNull();
+        // execution
+        String keyId = GraphQLTypeUtil.simplePrint(recoveryKey.getFieldDefinition("keyProtectorId").getType());
+        String drive = GraphQLTypeUtil.simplePrint(recoveryKey.getFieldDefinition("drive").getType());
+
+        // verifications
+        assertThat(keyId).isEqualTo("String");
+        assertThat(drive).isEqualTo("String!");
     }
 
     @Test

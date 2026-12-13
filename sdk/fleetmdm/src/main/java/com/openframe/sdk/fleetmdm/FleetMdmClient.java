@@ -89,6 +89,7 @@ public class FleetMdmClient {
     private static final String ENCRYPTION_KEY_FIELD = "encryption_key";
     private static final String KEY_FIELD = "key";
     private static final String KEY_UPDATED_AT_FIELD = "updated_at";
+    private static final String KEY_PROTECTOR_ID_FIELD = "key_protector_id";
     private static final int HTTP_NOT_FOUND = 404;
     private static final int HTTP_SUCCESS_FROM = 200;
     private static final int HTTP_SUCCESS_UNTIL = 300;
@@ -296,7 +297,8 @@ public class FleetMdmClient {
         } catch (DateTimeParseException unparsable) {
             throw new FleetMdmException("Fleet answered the disk encryption key of host " + hostId + " with an unreadable time");
         }
-        return new HostEncryptionKey(key, storedAt);
+        String keyProtectorId = encryptionKey.path(KEY_PROTECTOR_ID_FIELD).asString("");
+        return new HostEncryptionKey(key, storedAt, keyProtectorId.isBlank() ? null : keyProtectorId);
     }
 
     private static boolean hasNoReadableKey(String key, String updatedAt) {

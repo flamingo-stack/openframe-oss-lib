@@ -16,5 +16,7 @@ public class RecoveryKey {
     private String machineId;
     @ToString.Exclude
     private String key;
+    private String keyProtectorId;
+    private String drive;
     private Instant storedAt;
 }

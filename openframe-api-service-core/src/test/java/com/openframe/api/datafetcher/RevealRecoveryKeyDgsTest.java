@@ -40,6 +40,7 @@ class RevealRecoveryKeyDgsTest {
 
     private static final String MACHINE_ID = "machine-1";
     private static final String KEY = "123456-234567-345678-456789-567890-678901-789012-890123";
+    private static final String KEY_ID = "{3F2A9C1D-7B44-4E1A-9D0C-2B8E61F05A77}";
 
     @Autowired
     private DgsQueryExecutor queryExecutor;
@@ -53,20 +54,22 @@ class RevealRecoveryKeyDgsTest {
     }
 
     @Test
-    void revealRecoveryKey_technician_returnsTheKeyAndWhenItWasStored() {
+    void revealRecoveryKey_technician_returnsTheKeyItsKeyIdDriveAndWhenItWasStored() {
         // setup
         signIn("ADMIN");
         Instant storedAt = Instant.parse("2026-10-14T10:20:00Z");
         when(recoveryKeyService.revealRecoveryKey(MACHINE_ID))
-                .thenReturn(RecoveryKey.builder().machineId(MACHINE_ID).key(KEY).storedAt(storedAt).build());
+                .thenReturn(RecoveryKey.builder().machineId(MACHINE_ID).key(KEY).keyProtectorId(KEY_ID).drive("C:")
+                        .storedAt(storedAt).build());
 
         // execution
         Map<String, Object> key = queryExecutor.executeAndExtractJsonPath(
-                "mutation($id: String!) { revealRecoveryKey(machineId: $id) { machineId key storedAt } }",
+                "mutation($id: String!) { revealRecoveryKey(machineId: $id) { machineId key keyProtectorId drive storedAt } }",
                 "data.revealRecoveryKey", Map.of("id", MACHINE_ID));
 
         // verifications
-        assertThat(key).containsEntry("machineId", MACHINE_ID).containsEntry("key", KEY).containsKey("storedAt");
+        assertThat(key).containsEntry("machineId", MACHINE_ID).containsEntry("key", KEY)
+                .containsEntry("keyProtectorId", KEY_ID).containsEntry("drive", "C:").containsKey("storedAt");
     }
 
     @Test

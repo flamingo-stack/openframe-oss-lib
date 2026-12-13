@@ -26,6 +26,7 @@ class FleetMdmClientEncryptionKeyTest {
 
     private static final String BASE_URL = "https://fleet.example.com";
     private static final String KEY = "123456-234567-345678-456789-567890-678901-789012-890123";
+    private static final String KEY_ID = "{3F2A9C1D-7B44-4E1A-9D0C-2B8E61F05A77}";
 
     @Mock private HttpClient httpClient;
     @Mock private HttpResponse<String> httpResponse;
@@ -44,7 +45,22 @@ class FleetMdmClientEncryptionKeyTest {
         assertThat(request.uri()).hasToString(BASE_URL + "/api/v1/fleet/hosts/42/encryption_key");
         assertThat(key.key()).isEqualTo(KEY);
         assertThat(key.storedAt()).isEqualTo(Instant.parse("2026-10-14T10:20:00Z"));
+        assertThat(key.keyProtectorId()).isNull();
         assertThat(key.toString()).doesNotContain(KEY).contains("key=<hidden>");
+    }
+
+    @Test
+    void getHostEncryptionKey_withItsKeyId_readsTheKeyId() throws Exception {
+        // setup
+        stubResponse(200, "{\"host_id\":42,\"encryption_key\":{\"key\":\"" + KEY + "\",\"updated_at\":\"2026-10-14T10:20:00Z\","
+                + "\"key_protector_id\":\"" + KEY_ID + "\"}}");
+
+        // execution
+        HostEncryptionKey key = client().getHostEncryptionKey(42L);
+
+        // verifications
+        assertThat(key.keyProtectorId()).isEqualTo(KEY_ID);
+        assertThat(key.toString()).doesNotContain(KEY).contains(KEY_ID);
     }
 
     @Test
