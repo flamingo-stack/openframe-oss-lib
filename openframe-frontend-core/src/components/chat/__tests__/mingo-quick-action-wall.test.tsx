@@ -1,7 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PageTopicsProvider } from '../../../contexts/page-topics-context';
-import { GuideWelcome } from '../guide-welcome';
 import { MingoQuickActionWall, QuickActionSet } from '../mingo-quick-action-wall';
 import { MingoWelcome } from '../mingo-welcome';
 import { quickActionAccentTint } from '../quick-action-chip';
@@ -188,19 +187,6 @@ describe('QuickActionRow All follows the accent its chips share', () => {
     ],
   ] as const)('sharedChipAccent with %s', (_name, chips, expected) => {
     expect(sharedChipAccent(chips)).toBe(expected);
-  });
-
-  // The hub and every Guide-mode chat: the chips take the action's accent, else the identity colour, else cyan.
-  it("follows Guide mode's chip accent (cyan by default, an identity colour when configured)", () => {
-    const actions = [
-      { id: 'g1', label: 'Pricing', iconName: 'shield' },
-      { id: 'g2', label: 'Setup', iconName: 'code' },
-    ];
-    const { unmount } = render(<GuideWelcome quickActions={actions} />);
-    expect(allGlyph().classList.contains('text-ods-flamingo-cyan')).toBe(true);
-    unmount();
-    render(<GuideWelcome quickActions={actions} icon={{ name: 'mingo', props: { color: '#7c3aed' } }} />);
-    expect(allGlyph().innerHTML).toContain('fill="#7c3aed"');
   });
 });
 
@@ -527,31 +513,7 @@ describe('MingoQuickActionWall', () => {
   });
 
   it('holds its place in the welcome while the host reads the actions', () => {
-    render(<MingoWelcome quickActions={[]} quickActionsLoading hasExistingChats={false} />);
+    render(<MingoWelcome quickActions={[]} quickActionsLoading />);
     expect(loadingTags()).toHaveLength(4);
-  });
-});
-
-describe('MingoWelcome "Start Guide Chat"', () => {
-  it('is the first tag of the row and switches to Guide mode', () => {
-    const onStartGuideChat = vi.fn();
-    render(<MingoWelcome quickActions={ACTIONS} onStartGuideChat={onStartGuideChat} />);
-    const tags = within(scroller()).getAllByRole('button');
-    expect(tags.map(tag => tag.textContent)).toEqual(['Start Guide Chat', 'Patching', 'Disk Scan']);
-    fireEvent.click(tags[0]);
-    expect(onStartGuideChat).toHaveBeenCalledTimes(1);
-  });
-
-  it('is not an action: the All list leaves it out', () => {
-    wideWindow();
-    render(<MingoWelcome quickActions={ACTIONS} onStartGuideChat={vi.fn()} />);
-    openAllMenu();
-    expect(screen.getAllByRole('menuitem').map(row => row.textContent)).toEqual(['Patching', 'Disk Scan']);
-  });
-
-  it('is there with no action at all', () => {
-    render(<MingoWelcome onStartGuideChat={vi.fn()} />);
-    expect(screen.getByRole('button', { name: 'Start Guide Chat' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'All quick actions' })).toBeNull();
   });
 });

@@ -33,7 +33,6 @@ import { OpenFrameDropOverlay } from './openframe-drop-overlay';
 import { PlaybookRecordSuggestions } from './playbook-record-suggestions';
 import { SlashCommandSuggestions } from './slash-command-suggestions';
 import type { ChatInputProps, ChatInputRef, MentionMeta, SlashCommandSummary } from './types';
-import { CHAT_APPEARANCE } from './types/chat.types';
 import { summarizeOpenFrameTray } from './utils/openframe-attachment-view';
 
 /** SHARED with `lib/config/slash-commands-config.ts` AND the chat-route slash
@@ -207,7 +206,6 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
     awaitingResponse = false,
     awaitingTeam,
     awaitingTeamCount,
-    appearance = CHAT_APPEARANCE.CLASSIC,
     placeholder = 'Enter your Request...',
     reserveAvatarOffset: _reserveAvatarOffset,
     disabled = false,
@@ -758,12 +756,7 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
         className,
       )}
     >
-      {awaitingResponse && appearance === CHAT_APPEARANCE.CLASSIC ? (
-        <div className="relative flex items-center justify-center gap-[var(--spacing-system-xs)] rounded-md border border-ods-border bg-ods-card px-[var(--spacing-system-s)] py-[var(--spacing-system-s)] transition-colors">
-          <ChatTypingIndicator size="sm" dotClassName="bg-ods-text-primary" />
-          <p className="text-ods-text-secondary text-h4">Waiting for Technician Response</p>
-        </div>
-      ) : awaitingResponse ? (
+      {awaitingResponse ? (
         // Hand-off bar (fae chat v2): who has the conversation now, and that a
         // reply is on its way. Same 48px height as the editor row it replaces,
         // so the thread above does not jump when the chat is handed off.

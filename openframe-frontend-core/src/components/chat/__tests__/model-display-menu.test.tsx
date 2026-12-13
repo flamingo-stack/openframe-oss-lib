@@ -71,7 +71,7 @@ describe('ModelDisplay model menu', () => {
   it('opens the menu from the model name and keeps the budget beside it', async () => {
     render(show(menu()));
     const button = screen.getByRole('button', { name: 'Chat model: Claude Opus 4.8' });
-    expect(screen.getByText('12.3K/150K context budget')).toBeInTheDocument();
+    expect(screen.getByText('12,300 / 150,000 context budget')).toBeInTheDocument();
 
     open(button);
     fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Use Default Model' }));

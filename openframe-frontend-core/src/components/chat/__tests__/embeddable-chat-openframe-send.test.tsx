@@ -106,7 +106,6 @@ function panel(state: UnifiedChatState, files: OpenFrameChatAttachments, client:
             <EmbeddableChat
               shell="none"
               defaultOpen
-              defaultActiveMode="mingo"
               showInternalTrigger={false}
               openframeAttachments={files}
               mingoWelcome={{ quickActions: [{ id: 'patching', label: 'Patching', prompt: 'What needs patching?' }] }}

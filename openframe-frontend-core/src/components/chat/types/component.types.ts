@@ -20,7 +20,7 @@ import type { AvatarStackPerson } from '../../ui/avatar-stack';
 import type { ChatRef } from '../chat-ref.types';
 import type { MspOrganizationCardProps } from '../msp-organization-card';
 import type { ChatUsagePanelData } from '../usage/chat-usage';
-import type { ApprovalBlockVariant, AssistantType, AuthorType, ChatAppearance, ConnectionStatus } from './chat.types';
+import type { ApprovalBlockVariant, AssistantType, AuthorType, ConnectionStatus } from './chat.types';
 import type { ChatContextItem } from './context-item.types';
 import type { AskOptionData, ChatMessageActions, ToolExecutionData } from './message.types';
 
@@ -151,9 +151,6 @@ export interface ChatMessageEnhancedProps extends HTMLAttributes<HTMLDivElement>
    *  (Fae desktop app) title-only card. Forwarded to
    *  the one approval card, ApprovalBatchMessage. */
   approvalVariant?: ApprovalBlockVariant;
-  /** Visual generation of the row. Omit to inherit the thread's
-   *  (`ChatMessageList.appearance`); `classic` outside a list. */
-  appearance?: ChatAppearance;
   assistantIcon?: ReactNode;
   avatar?: string | null;
   timestamp?: Date;
@@ -240,7 +237,7 @@ export interface ChatMessageEnhancedProps extends HTMLAttributes<HTMLDivElement>
   onOpenAttachment?: (attachment: OpenFrameMessageAttachment) => void;
   /** The picture of a sent OpenFrame image that has none of its own (see `OpenFrameChatAttachments`). */
   resolveAttachmentPreview?: (attachment: OpenFrameMessageAttachment) => Promise<string>;
-  /** The row is a ticket receipt (`metadata.openframeTicketFiles`): one centred chip, in both appearances. */
+  /** The row is a ticket receipt (`metadata.openframeTicketFiles`): one centred chip. */
   openframeTicketFiles?: OpenFrameTicketFilesReceipt;
 }
 
@@ -321,9 +318,6 @@ export interface ChatMessageListProps extends HTMLAttributes<HTMLDivElement> {
    *  (all `admin`) write — so who said what is information. Default false: a
    *  two-party thread (Mingo, the Fae client) is told apart by its faces. */
   nameEveryTurn?: boolean;
-  /** Visual generation of the whole thread, blocks included. Default
-   *  `classic`; the Fae client passes `v2`. See `ChatAppearance`. */
-  appearance?: ChatAppearance;
   assistantIcon?: ReactNode;
   /** What the messages' controls do. Forwarded verbatim to every message's ChatMessageEnhanced. */
   actions?: ChatMessageActions;
@@ -487,7 +481,7 @@ export interface SlashCommandsProp {
 
 /**
  * OpenFrame (Mingo, Fae) attachments in a composer: ONE opt-in prop on `ChatInput`, `ChatComposer` and
- * `EmbeddableChat`. Absent, the composer draws and behaves exactly as without the feature (the hub's Guide mode keeps
+ * `EmbeddableChat`. Absent, the composer draws and behaves exactly as without the feature (the hub's chat keeps
  * its own attachment props). Present, it adds the tray, the entry point of the profile, drop and paste, the counter and
  * the Send gate. The host owns the items: the lib hands it the files people add and the ids they remove.
  */
@@ -565,10 +559,6 @@ export interface ChatInputProps extends Omit<TextareaHTMLAttributes<HTMLTextArea
   /** Size of the whole team when `awaitingTeam` is only a sample of it: the
    *  bar shows those faces and "+N" for the rest. */
   awaitingTeamCount?: number;
-  /** `v2`: the fae chat v2 hand-off bar ("Handed off to your technical
-   *  support team" + faces). `classic` (default): "Waiting for Technician
-   *  Response". Only the awaiting state differs. */
-  appearance?: ChatAppearance;
   /** Same `fullWidth` semantics as `ChatHeaderProps.fullWidth` — drops
    *  the default `max-w-ods-content-narrow` so the input fills the
    *  parent. */

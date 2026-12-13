@@ -14,6 +14,7 @@ import {
   SearchIcon,
   UserIcon,
   UsersIcon,
+  XmarkIcon,
 } from '../icons-v2-generated';
 import { ActionsMenuDropdown, type ActionsMenuItem } from '../ui/actions-menu';
 import { Button } from '../ui/button';
@@ -52,6 +53,8 @@ export interface MingoChatRailProps extends MingoChatListProps {
   archiveActive?: boolean;
   /** Rail only — the |← control beside the logo: widen the panel to the list and the chat. */
   onExpand?: () => void;
+  /** Rail only: close the panel. Passed where the list is the whole panel, so the chat header's × is not on screen. */
+  onClose?: () => void;
 }
 
 /**
@@ -98,6 +101,7 @@ function MingoChatRailPanel({
   loadError = false,
   onRetry,
   onExpand,
+  onClose,
   className,
 }: Omit<MingoChatRailProps, 'variant'>) {
   // ONE switch: the first page loading (or the page's loading state) draws one page of the rows' own skeleton.
@@ -210,8 +214,8 @@ function MingoChatRailPanel({
       data-accent="mingo"
       aria-label="Mingo chats"
       logo={
-        <div className="flex flex-1 items-center justify-between">
-          <AgentMark agent="mingo" className="size-6 text-ods-text-primary" />
+        <div className="flex flex-1 items-center gap-[var(--spacing-system-s)]">
+          <AgentMark agent="mingo" className="mr-auto size-6 text-ods-text-primary" />
           {onExpand && (
             <Button
               variant="transparent"
@@ -221,6 +225,17 @@ function MingoChatRailPanel({
               className="size-6 p-0 text-ods-text-secondary hover:text-ods-text-primary md:size-6"
             >
               <Arrow02LeftIcon size={24} />
+            </Button>
+          )}
+          {onClose && (
+            <Button
+              variant="transparent"
+              size="icon"
+              aria-label="Close"
+              onClick={onClose}
+              className="size-6 p-0 text-ods-text-secondary hover:text-ods-text-primary md:size-6"
+            >
+              <XmarkIcon size={24} />
             </Button>
           )}
         </div>

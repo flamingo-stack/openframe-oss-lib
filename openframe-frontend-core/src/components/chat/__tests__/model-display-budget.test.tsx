@@ -11,12 +11,12 @@ import { ModelDisplay } from '../model-display';
 describe('ModelDisplay context budget', () => {
   it('shows the tokens held against the budget', () => {
     render(<ModelDisplay provider="anthropic" modelName="Claude" usedTokens={12_300} contextWindow={150_000} />);
-    expect(screen.getByText('12.3K/150K context budget')).toBeInTheDocument();
+    expect(screen.getByText('12,300 / 150,000 context budget')).toBeInTheDocument();
   });
 
   it('shows the budget before the first usage arrives', () => {
     render(<ModelDisplay provider="anthropic" modelName="Claude" contextWindow={150_000} />);
-    expect(screen.getByText('—/150K context budget')).toBeInTheDocument();
+    expect(screen.getByText('— / 150,000 context budget')).toBeInTheDocument();
   });
 
   it('has no tail while the budget is unknown', () => {

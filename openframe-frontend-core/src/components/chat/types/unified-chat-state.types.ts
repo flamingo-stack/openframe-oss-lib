@@ -4,15 +4,15 @@
  * UnifiedChatState — the return shape that BOTH transport hooks must satisfy.
  *
  * Two transport implementations live behind this contract:
- *   - SSE (Guide mode) — talks to the hub backend
- *   - NATS (Mingo mode) — talks to the OpenFrame backend
+ *   - SSE — talks to the hub backend
+ *   - NATS — talks to the OpenFrame backend
  *
- * The public `useUnifiedChat` hook picks one based on the mode's `transport` and
- * returns this shape regardless. Consumers (MingoChat shell, advanced custom
+ * The public `useUnifiedChat` hook hands the panel the host's engine, else the hub's, in
+ * this shape. Consumers (MingoChat shell, advanced custom
  * embedders) work against this contract and never see which transport is live.
  *
  * Fields that only one transport can populate are typed as nullable (per-turn
- * LLM metadata is SSE-only). In the off-mode they're null.
+ * LLM metadata is SSE-only). Where there is none they're null.
  */
 
 import type { ChatAttachment } from '../../../chat-protocol/attachment';
@@ -154,7 +154,7 @@ export type StreamingPhase = 'idle' | 'thinking' | 'streaming';
  * pipeline plus the routing decision for the main answer.
  *
  * Lives on `UnifiedChatState.currentUsageBreakdown` as `null` until the
- * server's `finish` chunk lands. Always `null` in Mingo mode — NATS
+ * server's `finish` chunk lands. Always `null` on an agent's chat — NATS
  * agent doesn't surface this telemetry.
  */
 export interface UnifiedUsageBreakdown {
@@ -240,7 +240,7 @@ export interface UnifiedSendMessageOptions {
  * consumers depend on this shape and never branch on `mode` themselves.
  *
  * Mode-specific telemetry (provider, token counts, cache-hit %) is SSE-only.
- * In Mingo mode those fields are `null` because NATS-agent doesn't surface
+ * On an agent's chat those fields are `null` because NATS-agent doesn't surface
  * per-turn LLM metadata the same way.
  */
 export interface UnifiedChatState {
@@ -297,14 +297,14 @@ export interface UnifiedChatState {
 
   /**
    * Trigger the chat's "Discuss this row" affordance — opens a focused
-   * thread scoped to a specific RAG entity. Guide-mode only; in Mingo mode
+   * thread scoped to a specific RAG entity. The hub's chat only; on an agent's chat
    * this is a no-op (the agent has no entity-id-filtered retrieval).
    */
   discussRef: (ref: ChatRef) => void;
 
   /**
    * Trigger the chat's "Display this row" affordance — same as `discussRef`
-   * but for read-only card display rather than a question. Guide-mode only:
+   * but for read-only card display rather than a question. The hub's chat only:
    * it dispatches a `/<cmd> display "<x>"` slash command, and only the SSE
    * transport has a slash-command registry.
    *
@@ -319,7 +319,7 @@ export interface UnifiedChatState {
   /**
    * Provider key recognised by `<ModelDisplay>` for icon selection.
    * Values: 'anthropic' | 'openai' | 'google' (case-insensitive).
-   * Null in Mingo mode and during the brief window before the server's
+   * Null on an agent's chat and during the brief window before the server's
    * first `message-metadata` chunk arrives.
    */
   currentProvider: string | null;
@@ -348,7 +348,7 @@ export interface UnifiedChatState {
   /**
    * Cross-call token-usage breakdown (Haiku rewriter/classifier/summarizer
    * + routed-answer telemetry). Null until the `finish` chunk's usage
-   * arrives. Always null in Mingo mode.
+   * arrives. Always null on an agent's chat.
    */
   currentUsageBreakdown: UnifiedUsageBreakdown | null;
 
@@ -503,7 +503,7 @@ export interface UnifiedChatState {
   // ─── Connection state ─────────────────────────────────────────────────────
 
   /** High-level transport connection state. Drives reconnect UI in
-   *  Mingo mode; always `'connected'` in Guide mode (SSE is request-
+   *  Mingo mode; always `'connected'` on the hub's chat (SSE is request-
    *  response and has no persistent socket to monitor). */
   connectionState: ChatConnectionState;
 }

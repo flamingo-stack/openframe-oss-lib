@@ -117,7 +117,6 @@ describe('a record picked for a command', () => {
               <EmbeddableChat
                 shell="none"
                 defaultOpen
-                modes={{}}
                 contextPicker={{
                   entityTypes: [{ type: 'DEVICE', label: 'Device', marker: 'device', icon: null }],
                   renderItems: () => null,

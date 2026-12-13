@@ -393,7 +393,7 @@ export function ChatComposer({
 
       {showFooterRow && (
         <div className="flex w-full items-center gap-2">
-          {/* Legacy (Guide-mode, no context picker) inline attachment `+`. With the
+          {/* The hub chat's (no context picker) inline attachment `+`. With the
               context picker on, uploads live in the in-input `+` menu instead. */}
           {showLegacyAttach && onAddFiles && (
             <ChatAttachmentAddButton

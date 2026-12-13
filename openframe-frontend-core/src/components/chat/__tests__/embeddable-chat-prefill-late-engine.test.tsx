@@ -123,9 +123,7 @@ function Panel({ engine, handle }: HostProps & { engine: UnifiedChatState }) {
     <ChatEngineProvider engine={engine}>
       <EmbeddableChat
         ref={handle}
-        modes={{}}
         shell="inline"
-        appearance="v2"
         closable={false}
         open
         onOpenChange={vi.fn()}

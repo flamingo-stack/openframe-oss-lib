@@ -4,9 +4,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type React from 'react';
 import { useMemo } from 'react';
 import { within, userEvent } from 'storybook/test';
-import { EmbeddableChat } from '../components/chat/embeddable-chat';
+import { EmbeddableChat, type EmbeddableChatProps } from '../components/chat/embeddable-chat';
 import { ChatEngineProvider } from '../components/chat/engine/chat-engine-context';
 import type { FetchDialogMessagesResult } from '../components/chat/engine/chat-transport';
+import { useChatEngine, type UseChatEngineConfig } from '../components/chat/engine/use-chat-engine';
 import { natsWsEngineConfig, type UseNatsChatAdapterConfig } from '../components/chat/hooks/use-nats-chat-adapter';
 import type { SlashCommandSummary } from '../components/chat/hooks/use-slash-commands';
 import type { MingoQuickAction } from '../components/chat/mingo-welcome';
@@ -53,7 +54,6 @@ const FAE_AGENT_CONFIG = {
     { id: 'fae-health', label: 'Device health', prompt: 'Which devices are unhealthy right now?', iconName: 'rocket' },
     { id: 'fae-logs', label: 'Summarize logs', prompt: 'Summarize the last 24h of error logs.', iconName: 'newspaper' },
   ],
-  suggestedQueries: [],
 };
 
 // =============================================================================
@@ -490,24 +490,26 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 // =============================================================================
-// 1. Guide-only (legacy / multi-platform-hub)
+// 1. The hub's chat (multi-platform-hub)
 // =============================================================================
 
-/**
- * Legacy / single-mode Guide consumer. No `modes` prop — the lib
- * synthesises `modes.guide` from the top-level legacy props. The
- * header has NO mode toggle since only one transport is configured.
- *
- * This is exactly how `multi-platform-hub` mounts the chat today.
- */
-export const GuideOnly: Story = {
+/** No engine around it: the panel runs the hub's own chat, from the runtime's endpoints. */
+export const HubChat: Story = {
   args: {
     defaultOpen: true,
     showInternalTrigger: false,
-    emptyStateGreeting: 'Ask me anything about the OpenFrame docs.',
-    suggestedQueries: ['How do I install the agent?', 'What integrations are supported?', 'Where do I configure SSO?'],
+    mingoWelcome: { subtitle: 'Ask me anything about the OpenFrame docs.' },
   },
 };
+
+/** A host that runs its own engine for the session (`ChatEngineProvider`), as OpenFrame does. */
+function EngineChat({ config, ...props }: EmbeddableChatProps & { config: UseChatEngineConfig }) {
+  return (
+    <ChatEngineProvider engine={useChatEngine(config)}>
+      <EmbeddableChat defaultOpen showInternalTrigger={false} {...props} />
+    </ChatEngineProvider>
+  );
+}
 
 // =============================================================================
 // 2. Mingo-only (NATS agent surface)
@@ -515,25 +517,14 @@ export const GuideOnly: Story = {
 
 /**
  * Mingo-only consumer — the unified chat surface running just the NATS
- * agent transport. Header has NO toggle (only one mode configured).
+ * agent transport.
  * No floating "Ask AI" trigger; the drawer opens uncontrolled.
  *
  * `getNatsWsUrl` returns null in the mock config so no real NATS
  * handshake is attempted — the story renders the empty Mingo panel.
  */
 export const MingoOnly: Story = {
-  render: args => (
-    <EmbeddableChat
-      {...args}
-      modes={{
-        mingo: natsWsEngineConfig(createMockMingoConfig()),
-      }}
-      defaultActiveMode="mingo"
-      defaultOpen
-      showInternalTrigger={false}
-      emptyStateGreeting="Hi — I'm the Mingo agent. What would you like me to help with?"
-    />
-  ),
+  render: args => <EngineChat {...args} config={natsWsEngineConfig(createMockMingoConfig())} />,
   args: {},
 };
 
@@ -544,46 +535,10 @@ export const MingoOnly: Story = {
  */
 export const ComposerLocked: Story = {
   render: args => (
-    <EmbeddableChat
+    <EngineChat
       {...args}
-      modes={{
-        mingo: natsWsEngineConfig(createMockMingoConfig()),
-      }}
-      defaultActiveMode="mingo"
-      defaultOpen
-      showInternalTrigger={false}
+      config={natsWsEngineConfig(createMockMingoConfig())}
       composerLock={{ placeholder: 'Mingo chat unavailable. Top up your balance.' }}
-    />
-  ),
-  args: {},
-};
-
-// =============================================================================
-// 3. Both modes (toggle visible — openframe-frontend target)
-// =============================================================================
-
-/**
- * Dual-mode consumer — Guide + Mingo configured side-by-side. The header
- * shows the segmented toggle `Mingo | Guide`. Clicking the toggle flips
- * the active adapter; each side keeps its own history so the user picks
- * up where they left off.
- *
- * This is the target shape for `openframe-frontend`. Both mocks are
- * idle (no real backend) — toggle and layout are the visible deliverable.
- */
-export const BothModes: Story = {
-  render: args => (
-    <EmbeddableChat
-      {...args}
-      modes={{
-        guide: {},
-        mingo: natsWsEngineConfig(createMockMingoConfig()),
-      }}
-      defaultActiveMode="mingo"
-      defaultOpen
-      showInternalTrigger={false}
-      emptyStateGreeting="Switch between Mingo (agent) and Guide (docs) via the header toggle."
-      suggestedQueries={['How do I onboard a new device?', 'Show me the audit log']}
     />
   ),
   args: {},
@@ -594,26 +549,14 @@ export const BothModes: Story = {
 // =============================================================================
 
 /**
- * Returning-user variation. The mock `fetchDialogs` resolves a page of dialog
- * history, so `dialogs.length > 0` and the empty state switches to its
- * returning-user form: the "New to OpenFrame?" notification is hidden and the
- * "Start Guide Chat" chip drops from the accent yellow to the muted outline
- * style. The dialog list itself renders inline via MingoChatHistory.
- *
- * Caller-provided `quickActions` chips render in the pinned chip row after
- * "Start Guide Chat" — the first is `primary` (accent), the rest `outline`.
+ * A host's engine with a page of conversations: the list beside the chat, and the host's own quick actions over the
+ * composer of a new chat.
  */
 export const ReturningUser: Story = {
   render: args => (
-    <EmbeddableChat
+    <EngineChat
       {...args}
-      modes={{
-        guide: {},
-        mingo: natsWsEngineConfig(createMockMingoConfigWithDialogs()),
-      }}
-      defaultActiveMode="mingo"
-      defaultOpen
-      showInternalTrigger={false}
+      config={natsWsEngineConfig(createMockMingoConfigWithDialogs())}
       mingoWelcome={{ quickActions: SAMPLE_QUICK_ACTIONS }}
     />
   ),
@@ -625,24 +568,10 @@ export const ReturningUser: Story = {
 // =============================================================================
 
 /**
- * Dialog-list loading state. The mock `fetchDialogs` never resolves, so the
- * adapter keeps `isDialogsLoading` true with an empty list. The Mingo empty
- * state renders its history skeleton (instead of the new/returning-user
- * greeting), matching what the panel shows on first open before the chat list
- * lands.
+ * Dialog-list loading state. The mock `fetchDialogs` never resolves: the list draws one page of its own loading rows.
  */
 export const ChatsLoading: Story = {
-  render: args => (
-    <EmbeddableChat
-      {...args}
-      modes={{
-        mingo: natsWsEngineConfig(createMockMingoConfigChatsLoading()),
-      }}
-      defaultActiveMode="mingo"
-      defaultOpen
-      showInternalTrigger={false}
-    />
-  ),
+  render: args => <EngineChat {...args} config={natsWsEngineConfig(createMockMingoConfigChatsLoading())} />,
   args: {},
 };
 
@@ -658,17 +587,7 @@ export const ChatsLoading: Story = {
  * "opening a chat" loading frame before bubbles stream in.
  */
 export const ChatLoading: Story = {
-  render: args => (
-    <EmbeddableChat
-      {...args}
-      modes={{
-        mingo: natsWsEngineConfig(createMockMingoConfigChatLoading()),
-      }}
-      defaultActiveMode="mingo"
-      defaultOpen
-      showInternalTrigger={false}
-    />
-  ),
+  render: args => <EngineChat {...args} config={natsWsEngineConfig(createMockMingoConfigChatLoading())} />,
   args: {},
   play: async () => {
     // The drawer portals to <body>, so query the document, not the canvas.
@@ -683,24 +602,10 @@ export const ChatLoading: Story = {
 // =============================================================================
 
 /**
- * Dialog-list error state. The mock `fetchDialogs` rejects, so the adapter
- * sets `dialogsError` with an empty list. EmbeddableChat reports
- * `dialogsLoadError` and the Mingo empty state shows its error message + retry
- * button instead of the greeting — what the panel shows when the chat backend
- * is unreachable. Clicking retry re-runs the (still-failing) fetch.
+ * Dialog-list error state. The mock `fetchDialogs` rejects: the list says so, with Try again (which fails again).
  */
 export const ChatsError: Story = {
-  render: args => (
-    <EmbeddableChat
-      {...args}
-      modes={{
-        mingo: natsWsEngineConfig(createMockMingoConfigChatsError()),
-      }}
-      defaultActiveMode="mingo"
-      defaultOpen
-      showInternalTrigger={false}
-    />
-  ),
+  render: args => <EngineChat {...args} config={natsWsEngineConfig(createMockMingoConfigChatsError())} />,
   args: {},
 };
 
@@ -716,17 +621,7 @@ export const ChatsError: Story = {
  * hint) rather than the dialog list or skeleton.
  */
 export const ArchiveEmpty: Story = {
-  render: args => (
-    <EmbeddableChat
-      {...args}
-      modes={{
-        mingo: natsWsEngineConfig(createMockMingoConfigArchiveEmpty()),
-      }}
-      defaultActiveMode="mingo"
-      defaultOpen
-      showInternalTrigger={false}
-    />
-  ),
+  render: args => <EngineChat {...args} config={natsWsEngineConfig(createMockMingoConfigArchiveEmpty())} />,
   args: {},
   play: async () => {
     // The drawer portals to <body>, so query the document, not the canvas.
@@ -743,42 +638,14 @@ export const ArchiveEmpty: Story = {
 // =============================================================================
 
 /**
- * Agent-mode empty state. `activeAgentSlug="fae"` makes EmbeddableChat resolve
- * `/api/ai-agents/fae` and fetch that agent's `EmptyStateConfig` (mocked by the
- * fetch shim → `FAE_AGENT_CONFIG`). The Guide-mode chip row renders the agent's
- * fetched `quickActions` — pink-tinted because the fae→pink accent is
- * auto-derived from the slug — with Fae's identity (name + mark) on the
- * greeting. No host `guideWelcome.quickActions` here, so the fetched chips are
- * the only source.
+ * `activeAgentSlug="fae"`: the new chat wears that agent's identity (name, mark, greeting) and draws its quick actions,
+ * read from `/api/ai-agents/fae` (mocked by the fetch shim → `FAE_AGENT_CONFIG`), tinted with the agent's accent.
  */
 export const AgentModeQuickActions: Story = {
   args: {
     defaultOpen: true,
     showInternalTrigger: false,
     activeAgentSlug: 'fae',
-  },
-};
-
-/**
- * The PR #1342 precedence fix. BOTH sources are configured: the host passes its
- * own `guideWelcome.quickActions` (platform defaults) AND an agent is active
- * with fetched chips. The agent's chips WIN — previously the host array always
- * won, so agent chips never rendered. You should see Fae's "Triage an alert /
- * Write a script / Device health / Summarize logs" chips, NOT the host's
- * "Host default …" chips.
- */
-export const AgentChipsWinOverHost: Story = {
-  args: {
-    defaultOpen: true,
-    showInternalTrigger: false,
-    activeAgentSlug: 'fae',
-    guideWelcome: {
-      quickActions: [
-        { id: 'host-a', label: 'Host default A', prompt: 'host prompt A' },
-        { id: 'host-b', label: 'Host default B', prompt: 'host prompt B' },
-        { id: 'host-c', label: 'Host default C', prompt: 'host prompt C' },
-      ],
-    },
   },
 };
 
@@ -921,13 +788,7 @@ export const ScriptedConversation: Story = {
           <ChatEngineProvider
             engine={{ ...createScriptedMingoState(), dialogCapabilities: { canRename: true, canArchive: true } }}
           >
-            <EmbeddableChat
-              shell="none"
-              defaultOpen
-              defaultActiveMode="mingo"
-              showInternalTrigger={false}
-              previewMode
-            />
+            <EmbeddableChat shell="none" defaultOpen showInternalTrigger={false} previewMode />
           </ChatEngineProvider>
         </div>
       </div>

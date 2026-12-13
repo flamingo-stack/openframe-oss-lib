@@ -15,9 +15,7 @@ import { ActionsMenuDropdown } from '../ui/actions-menu';
 import { CircularProgress } from '../ui/circular-progress';
 import { useLoadingScope } from '../ui/loading-scope';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../ui/tooltip';
-import { useChatAppearance } from './chat-appearance-context';
 import type { ModelDisplayProps, ModelUsageBreakdown } from './types';
-import { CHAT_APPEARANCE } from './types/chat.types';
 import { type ChatUsagePanelData, chatContextTone, contextRatio, formatTokensFull } from './usage/chat-usage';
 import { CHAT_USAGE_TONE_COLOR, ChatUsagePanel } from './usage/chat-usage-panel';
 
@@ -158,9 +156,8 @@ const ModelDisplay = React.forwardRef<HTMLDivElement, ModelDisplayProps>(
     const isLoading = useLoadingScope() || loading;
     const icon = getProviderIcon(provider);
     const name = displayName || modelName;
-    // v2 spells the counts out ("372 / 50,000 context budget"); classic keeps them short.
-    const isV2 = useChatAppearance() === CHAT_APPEARANCE.V2;
-    const formatCount = (count: number) => (isV2 ? count.toLocaleString('en-US') : formatTokenCount(count));
+    // Spelled out: "372 / 50,000 context budget".
+    const formatCount = (count: number) => count.toLocaleString('en-US');
     const [menuOpen, setMenuOpen] = React.useState(false);
     // A lock closes the open menu; lifting it does not open it again.
     if (modelMenu?.disabled && menuOpen) setMenuOpen(false);
@@ -257,7 +254,7 @@ const ModelDisplay = React.forwardRef<HTMLDivElement, ModelDisplayProps>(
     const tailText = (budget: number | null | undefined) => (
       <>
         {usedTokens != null ? formatCount(usedTokens) : '—'}
-        {isV2 ? ' / ' : '/'}
+        {' / '}
         {budget != null && budget > 0 ? formatCount(budget) : '—'} context budget
       </>
     );

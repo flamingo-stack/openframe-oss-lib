@@ -87,11 +87,9 @@ function renderChat(contextPicker: ChatContextPickerConfig | undefined) {
           <EmbeddableChat
             ref={handle}
             shell="inline"
-            appearance="v2"
             closable={false}
             open
             onOpenChange={vi.fn()}
-            defaultActiveMode="mingo"
             showInternalTrigger={false}
             contextPicker={contextPicker}
             rail="none"

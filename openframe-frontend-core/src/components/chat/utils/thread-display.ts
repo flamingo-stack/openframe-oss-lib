@@ -164,37 +164,30 @@ export function isForeignReply(message: ChatMessage): boolean {
   return message.role === 'assistant' && message.parts.some(part => part.type !== 'data-error');
 }
 
-/** What the embeddable chat (Mingo and guide) gives a row that does not say it itself. */
-export interface EmbeddedChatAuthorDefaults {
+/** Who the viewer is, for the embeddable chat's user rows that do not name their author. */
+export interface EmbeddedChatViewer {
+  name?: string;
+  avatar?: string;
   /**
-   * Guide mode only: the viewer's name and photo. Every guide user row IS the viewer (its SSE rows carry no author), so
-   * each one without a name or photo of its own takes them. Undefined outside guide mode.
+   * The hub's own chat: every user row in it IS the viewer, and takes their name and photo where it has none. Elsewhere a
+   * thread may hold other people, so only the viewer's just-sent message does: the one user row with NO author at all
+   * (the reducer's `pushOptimisticSend`), until history replaces it. Overlaying the viewer on a row that has an author
+   * stamped the viewer's photo onto everyone's bubble.
    */
-  guideName?: string;
-  guideAvatar?: string;
-  /**
-   * Outside guide mode only: the viewer's name and photo for their own just-sent message. A send draws its bubble at once
-   * with no author at all (the reducer's `pushOptimisticSend` / `beginSseSend`) and keeps none until history replaces
-   * it, while every row from the wire or from history carries an author object, even one with fields missing. So only a
-   * user row with NO author takes these. A row that has an author keeps the generic defaults, never the viewer's:
-   * other participants' bubbles carry their own identity, and overlaying the viewer's there stamped the viewer's photo
-   * onto every one of them.
-   */
-  ownName?: string;
-  ownAvatar?: string;
+  everyUserRow: boolean;
 }
 
 /**
  * The embeddable chat's row author: whatever the row says, then the role's default. The assistant is Mingo; a user row
- * takes the viewer as `EmbeddedChatAuthorDefaults` allows, else the generic 'You' and no photo.
+ * is the viewer as `EmbeddedChatViewer` allows, else the generic 'You' and no photo.
  */
-export function withEmbeddedChatAuthor(message: ChatMessage, defaults: EmbeddedChatAuthorDefaults): ChatMessage {
+export function withEmbeddedChatAuthor(message: ChatMessage, viewer: EmbeddedChatViewer): ChatMessage {
   const author = message.metadata?.author;
   const isAssistant = message.role === 'assistant';
   const isUser = message.role === 'user';
-  const isOwnSend = isUser && author === undefined;
-  const userName = defaults.guideName ?? (isOwnSend ? defaults.ownName : undefined) ?? 'You';
-  const userAvatar = defaults.guideAvatar ?? (isOwnSend ? defaults.ownAvatar : undefined) ?? null;
+  const isViewer = isUser && (viewer.everyUserRow || author === undefined);
+  const userName = (isViewer ? viewer.name : undefined) ?? 'You';
+  const userAvatar = (isViewer ? viewer.avatar : undefined) ?? null;
   return {
     ...message,
     metadata: {

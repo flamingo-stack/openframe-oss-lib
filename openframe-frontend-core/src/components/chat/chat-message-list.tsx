@@ -27,7 +27,6 @@ import { Button } from '../ui/button';
 import { previewFadeMask } from '../ui/fade-preview';
 import { useLoadingScope } from '../ui/loading-scope';
 import { OverlayOpenRegistryProvider } from '../ui/overlay-open-registry';
-import { ChatAppearanceContext } from './chat-appearance-context';
 import { ChatMessageEnhanced } from './chat-message-enhanced';
 import {
   CHAT_MESSAGE_LIST_COLUMN_CLASS,
@@ -38,7 +37,6 @@ import {
 import { CHAT_MESSAGE_LIST_SKELETON_MESSAGES, ChatMessageListSkeleton } from './chat-message-skeleton';
 import { CyclingPhrase } from './cycling-phrase';
 import type { ChatMessageListProps } from './types';
-import { CHAT_APPEARANCE } from './types/chat.types';
 import { SCROLL_ANCHOR } from './types/message.types';
 import { toolPartsWaitingOnAnotherTier } from './utils/tool-part-display';
 
@@ -206,7 +204,6 @@ const ChatMessageList = forwardRef<HTMLDivElement, ChatMessageListProps>(
       approvalVariant,
       selfAuthorType,
       nameEveryTurn,
-      appearance = CHAT_APPEARANCE.CLASSIC,
       assistantIcon,
       hasNextPage,
       isFetchingNextPage,
@@ -1014,7 +1011,6 @@ const ChatMessageList = forwardRef<HTMLDivElement, ChatMessageListProps>(
           contentClassName={contentClassName}
           fill={fill}
           messageCount={pageSize}
-          appearance={appearance}
           namedOthers={selfAuthorType === 'admin'}
         />
       );
@@ -1047,7 +1043,7 @@ const ChatMessageList = forwardRef<HTMLDivElement, ChatMessageListProps>(
       !holdsAnswerInFlight(messages);
 
     return (
-      <ChatAppearanceContext.Provider value={appearance}>
+      <>
         <OverlayOpenRegistryProvider onOpenChange={handleOverlayOpenChange}>
           <div className="flex min-h-0 flex-1 flex-col">
             {/* Positioning box for the jump-to-bottom button: it wraps ONLY the
@@ -1226,7 +1222,7 @@ const ChatMessageList = forwardRef<HTMLDivElement, ChatMessageListProps>(
             )}
           </div>
         </OverlayOpenRegistryProvider>
-      </ChatAppearanceContext.Provider>
+      </>
     );
   },
 );

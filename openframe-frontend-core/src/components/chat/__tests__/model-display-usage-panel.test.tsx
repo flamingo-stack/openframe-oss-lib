@@ -94,12 +94,12 @@ describe('ModelDisplay usage panel', () => {
 
   it('draws the counter once the budget is known, before the first usage', () => {
     render(<ModelDisplay provider="anthropic" modelName="Claude" contextWindow={150_000} usagePanel={panel} />);
-    expect(screen.getByRole('button', { name: /show usage details/i })).toHaveTextContent('—/150K context budget');
+    expect(screen.getByRole('button', { name: /show usage details/i })).toHaveTextContent('— / 150,000 context budget');
   });
 
   it('draws the counter once the usage is known, before the budget', () => {
     render(<ModelDisplay provider="anthropic" modelName="Claude" usedTokens={12_300} usagePanel={panel} />);
-    expect(screen.getByRole('button', { name: /show usage details/i })).toHaveTextContent('12.3K/— context budget');
+    expect(screen.getByRole('button', { name: /show usage details/i })).toHaveTextContent('12,300 / — context budget');
   });
 
   it("writes a compaction threshold the backend has not reported as a dash, never the design's 75% (a new chat)", async () => {

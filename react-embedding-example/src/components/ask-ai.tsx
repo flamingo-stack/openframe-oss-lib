@@ -119,8 +119,6 @@ export function AskAi() {
           and this always-mounted panel listens. */}
       <ChatRuntimeContext.Provider value={chatRuntime}>
         <EmbeddableChat
-          modes={{ guide: {} }}
-          defaultActiveMode="guide"
           showInternalTrigger={false}
           activeAgentSlug={activeAgentSlug}
         />

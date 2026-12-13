@@ -3,11 +3,8 @@
 /**
  * Client-side hook + helper for the per-platform chat empty-state config.
  *
- * The runtime sibling of `use-slash-commands`. Where the in-app (host-mode)
- * chat receives `emptyStateGreeting` / `suggestedQueries` / `enabledRagTableIds`
- * as SSR props, a cross-origin EMBEDDER has no server hop — it fetches the
- * same three values from the host's `/api/docs/empty-state` endpoint (URL
- * threaded via `useChatRuntime().endpoints.emptyStateUrl`).
+ * Who the assistant is and what it offers on this page: name, icon, greeting and quick actions, read from the host's
+ * endpoint (`useChatRuntime().endpoints.emptyStateUrl`, or an agent's `aiAgentConfigUrl`).
  *
  * The lib never depends on hub-internal route paths — the caller threads the
  * URL, exactly like `fetchSlashCommands`.
@@ -57,37 +54,23 @@ export interface EmptyStateIcon {
 /** Wire shape of `GET /api/docs/empty-state` (and the FLAT agent config from
  *  `GET /api/ai-agents/[slug]`, a superset). */
 export interface EmptyStateConfig {
-  /** Agent DISPLAY NAME — shown as the empty-state title + panel header. ONLY
-   *  the agent public config (`/api/ai-agents/:slug`) emits this; the platform
-   *  empty-state endpoint does NOT, so a non-agent Guide chat keeps its built-in
-   *  "Guide Mode Chat" / "Mingo Guide" copy. */
+  /** The assistant's display name, in the greeting. Null: Mingo's. */
   name: string | null;
-  /** Agent identity ICON — the configurable glyph shown on the empty state.
-   *  Same agent-only provenance as `name`. Null → built-in Mingo mark. */
+  /** The assistant's icon, over the greeting and beside its answers. Null: Mingo's mark. */
   icon: EmptyStateIcon | null;
   /** Admin-edited greeting (`chat_admin_personas.empty_state_greeting`).
    *  Null → caller falls back to the explicit prop / in-code default. */
   greeting: string | null;
-  /** Override-aware enabled RAG-table ids — the chip-catalog filter. */
-  enabledRagTableIds: string[];
   /** The empty-state chips WITH icons: the playbooks the page and its record are offered, or the admin-curated quick
-   *  actions of a chat that has no playbooks yet (`chipsOf`: no reader needs to know which). This is the
-   *  primary field both endpoints emit; the chat prefers it over
-   *  `suggestedQueries` so embed chips carry icons (matches the host SSR path). */
+   *  actions of a chat that has no playbooks yet (`chipsOf`: no reader needs to know which). */
   quickActions: EmptyStateQuickAction[];
-  /** Legacy string-only starter prompts (= `quickActions.map(q => q.prompt)` on
-   *  the agent endpoint; absent on the empty-state endpoint). Kept as a fallback
-   *  for older backends that emit only strings. */
-  suggestedQueries: string[];
 }
 
 const EMPTY_STATE_FALLBACK: EmptyStateConfig = {
   name: null,
   icon: null,
   greeting: null,
-  enabledRagTableIds: [],
   quickActions: [],
-  suggestedQueries: [],
 };
 
 /**
@@ -125,9 +108,7 @@ export async function fetchEmptyStateConfig(
       name: data?.name ?? null,
       icon: data?.icon ?? null,
       greeting: data?.greeting ?? null,
-      enabledRagTableIds: data?.enabledRagTableIds ?? [],
       quickActions: chipsOf(data?.playbooks ?? [], data?.quickActions ?? []),
-      suggestedQueries: data?.suggestedQueries ?? [],
     };
   } catch (err) {
     // Cancellation (unmount / dep change) MUST propagate so react-query treats

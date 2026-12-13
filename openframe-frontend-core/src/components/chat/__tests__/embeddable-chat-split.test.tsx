@@ -125,11 +125,9 @@ function renderChat(
           <EmbeddableChat
             ref={handleRef}
             shell="inline"
-            appearance="v2"
             closable={false}
             open
             onOpenChange={vi.fn()}
-            defaultActiveMode="mingo"
             showInternalTrigger={false}
 
             {...p}
