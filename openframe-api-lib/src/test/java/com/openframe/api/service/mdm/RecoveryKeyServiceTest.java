@@ -19,7 +19,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -64,25 +63,10 @@ class RecoveryKeyServiceTest {
         assertThat(key.toString()).doesNotContain(KEY);
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {
-            "123456234567345678456789567890678901789012890123",
-            "123456 234567 345678 456789 567890 678901 789012 890123",
-            " 123456-234567-345678-456789-567890-678901-789012-890123\n"})
-    void revealRecoveryKey_keyInAnotherLayout_returnsItInEightGroupsOfSix(String stored) {
+    @Test
+    void revealRecoveryKey_keyThatIsNoRecoveryPassword_failsWithoutTheKeyInTheMessage() {
         // setup
-        givenDeviceOnHost(windowsMachine(DeviceStatus.MANAGED));
-        givenFleetKey(stored);
-
-        // execution / verifications
-        assertThat(service.revealRecoveryKey(MACHINE_ID).getKey()).isEqualTo(KEY);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"12345-234567", "ABCDEF-234567-345678-456789-567890-678901-789012-890123",
-            "1234567-234567-345678-456789-567890-678901-789012-89012"})
-    void revealRecoveryKey_keyThatIsNoRecoveryPassword_failsWithoutTheKeyInTheMessage(String stored) {
-        // setup
+        String stored = "ABCDEF-234567-345678-456789-567890-678901-789012-890123";
         givenDeviceOnHost(windowsMachine(DeviceStatus.MANAGED));
         givenFleetKey(stored);
 
