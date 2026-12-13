@@ -10,7 +10,7 @@ vi.mock('../../../../utils/embed-authed-fetch', async importOriginal => ({
 import { PageRecord } from '../../../../contexts/page-record';
 import { PageTopicsProvider } from '../../../../contexts/page-topics-context';
 import { embedAuthedFetch } from '../../../../utils/embed-authed-fetch';
-import { emptyStateChipsOf, emptyStateUrlForTopic, useEmptyStateConfig } from '../use-empty-state-config';
+import { emptyStateUrlForTopic, fetchEmptyStateConfig, useEmptyStateConfig } from '../use-empty-state-config';
 
 describe('emptyStateUrlForTopic', () => {
   it('leaves the endpoint as given when the page has no topic', () => {
@@ -63,23 +63,44 @@ describe('the record the page is about', () => {
   });
 });
 
-describe('emptyStateChipsOf', () => {
+describe('the chips', () => {
   const quickActions = [{ id: 'q', label: 'Quick', prompt: 'Quick?' }];
-  it('draws the playbooks when the chat has any, each chip naming its own', () => {
-    const playbook = {
-      id: 'p',
-      ref: '/disk-cleanup',
-      title: 'Disk cleanup',
-      subtitle: 'This device',
-      prompt: 'Clean it',
-      stepCount: 3,
-    };
-    expect(emptyStateChipsOf({ playbooks: [playbook], quickActions })).toMatchObject([
-      { id: 'p', label: 'Disk cleanup', prompt: 'Clean it', playbook: '/disk-cleanup', description: 'This device' },
+  const playbook = {
+    id: 'p',
+    ref: '/disk-cleanup',
+    title: 'Disk cleanup',
+    subtitle: 'This device',
+    prompt: '/disk-cleanup record://device/d1',
+    stepCount: 3,
+  };
+  const answers = (body: object) =>
+    vi
+      .mocked(embedAuthedFetch)
+      .mockResolvedValue({ ok: true, json: () => Promise.resolve(body) } as unknown as Response);
+
+  it('are the playbooks when the chat has any, each naming its own, and the quick actions of a chat with none', async () => {
+    answers({ playbooks: [playbook], quickActions });
+    expect((await fetchEmptyStateConfig(undefined, 'https://hub.test/e')).quickActions).toMatchObject([
+      { id: 'p', label: 'Disk cleanup', playbook: '/disk-cleanup', description: 'This device' },
     ]);
+    answers({ quickActions });
+    expect((await fetchEmptyStateConfig(undefined, 'https://hub.test/e')).quickActions).toEqual(quickActions);
   });
-  it('keeps the quick actions of a chat that has none yet', () => {
-    expect(emptyStateChipsOf({ playbooks: [], quickActions })).toBe(quickActions);
+
+  it("call the page's record by the name the page gave, which is never sent", async () => {
+    vi.mocked(embedAuthedFetch).mockReset();
+    answers({ playbooks: [playbook] });
+    const client = new QueryClient();
+    render(<PageRecord uri="record://device/d1" name="ACME-LT-042" />);
+    const { result } = renderHook(() => useEmptyStateConfig('https://hub.test/e'), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    });
+    await waitFor(() =>
+      expect(result.current.config.quickActions[0]?.prompt).toBe('/disk-cleanup [ACME-LT-042](record://device/d1)'),
+    );
+    expect(String(vi.mocked(embedAuthedFetch).mock.calls[0][0])).not.toContain('ACME');
   });
 });
 

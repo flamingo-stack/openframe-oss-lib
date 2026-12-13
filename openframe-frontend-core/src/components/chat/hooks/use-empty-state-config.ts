@@ -14,10 +14,12 @@
  */
 
 import { useQuery } from '@tanstack/react-query';
+import { useMemo } from 'react';
 import type { PlaybookSummary } from '../../../chat-protocol/playbook';
 import { usePageRecord } from '../../../contexts/page-record';
 import { usePageTopic } from '../../../contexts/page-topics-context';
 import { embedAuthedFetch } from '../../../utils/embed-authed-fetch';
+import { nameCommandRecord } from '../utils/command-record';
 
 /** A structured empty-state quick-action chip — `{ id, label, prompt }` plus an
  *  optional icon (library-glyph name, uploaded URL, or icon props). Mirrors the
@@ -30,22 +32,18 @@ export interface EmptyStateQuickAction {
   iconName?: string | null;
   iconUrl?: string | null;
   iconProps?: Record<string, unknown> | null;
+  /** The playbook the chip starts, by its address (`/disk-cleanup`). Absent on a chat that has no playbooks yet. */
+  playbook?: string;
+  /** The playbook's own line, filled from the page ("This device, 2% free"). */
+  description?: string;
 }
 
-/** A playbook the empty state offers: its chip's icon beside what every list shows of it (`PlaybookSummary`). */
-export interface EmptyStatePlaybook extends PlaybookSummary {
+/** A playbook as the host sends it: its chip's icon beside what every list shows of it (`PlaybookSummary`). */
+interface EmptyStatePlaybook extends PlaybookSummary {
   id: string;
   iconName?: string | null;
   iconUrl?: string | null;
   iconProps?: Record<string, unknown> | null;
-}
-
-/** A chip of the empty state, whichever list it came from: a playbook's chip also says which one it starts. */
-export interface EmptyStateChip extends EmptyStateQuickAction {
-  /** The playbook's address (`/disk-cleanup`). Absent on a quick action of a chat that has no playbooks yet. */
-  playbook?: string;
-  /** The playbook's own line, filled from the page ("This device, 2% free"). */
-  description?: string;
 }
 
 /** An identity icon (agent mode) — library-glyph name, uploaded URL, or icon
@@ -72,7 +70,8 @@ export interface EmptyStateConfig {
   greeting: string | null;
   /** Override-aware enabled RAG-table ids — the chip-catalog filter. */
   enabledRagTableIds: string[];
-  /** Admin-curated quick actions — the empty-state chips WITH icons. This is the
+  /** The empty-state chips WITH icons: the playbooks the page and its record are offered, or the admin-curated quick
+   *  actions of a chat that has no playbooks yet (`chipsOf`: no reader needs to know which). This is the
    *  primary field both endpoints emit; the chat prefers it over
    *  `suggestedQueries` so embed chips carry icons (matches the host SSR path). */
   quickActions: EmptyStateQuickAction[];
@@ -80,8 +79,6 @@ export interface EmptyStateConfig {
    *  the agent endpoint; absent on the empty-state endpoint). Kept as a fallback
    *  for older backends that emit only strings. */
   suggestedQueries: string[];
-  /** The playbooks this page and its record are offered. When there are any they are the chips, not `quickActions`. */
-  playbooks: EmptyStatePlaybook[];
 }
 
 const EMPTY_STATE_FALLBACK: EmptyStateConfig = {
@@ -91,7 +88,6 @@ const EMPTY_STATE_FALLBACK: EmptyStateConfig = {
   enabledRagTableIds: [],
   quickActions: [],
   suggestedQueries: [],
-  playbooks: [],
 };
 
 /**
@@ -124,15 +120,14 @@ export async function fetchEmptyStateConfig(
       }
       return EMPTY_STATE_FALLBACK;
     }
-    const data = (await res.json()) as Partial<EmptyStateConfig> | null;
+    const data = (await res.json()) as (Partial<EmptyStateConfig> & { playbooks?: EmptyStatePlaybook[] }) | null;
     return {
       name: data?.name ?? null,
       icon: data?.icon ?? null,
       greeting: data?.greeting ?? null,
       enabledRagTableIds: data?.enabledRagTableIds ?? [],
-      quickActions: data?.quickActions ?? [],
+      quickActions: chipsOf(data?.playbooks ?? [], data?.quickActions ?? []),
       suggestedQueries: data?.suggestedQueries ?? [],
-      playbooks: data?.playbooks ?? [],
     };
   } catch (err) {
     // Cancellation (unmount / dep change) MUST propagate so react-query treats
@@ -159,9 +154,9 @@ export function emptyStateUrlForTopic(emptyStateUrl: string, topic?: string | nu
 }
 
 /** The chips to draw: the playbooks when the chat has any for this page, else its quick actions. */
-export function emptyStateChipsOf(config: Pick<EmptyStateConfig, 'playbooks' | 'quickActions'>): EmptyStateChip[] {
-  if (config.playbooks.length === 0) return config.quickActions;
-  return config.playbooks.map(playbook => ({
+function chipsOf(playbooks: EmptyStatePlaybook[], quickActions: EmptyStateQuickAction[]): EmptyStateQuickAction[] {
+  if (playbooks.length === 0) return quickActions;
+  return playbooks.map(playbook => ({
     id: playbook.id,
     label: playbook.title,
     prompt: playbook.prompt,
@@ -202,7 +197,7 @@ export function useEmptyStateConfig(
   const topic = usePageTopic();
   const pageRecord = usePageRecord();
   const record = options?.forPageRecord === false ? null : pageRecord;
-  const url = emptyStateUrl ? emptyStateUrlForTopic(emptyStateUrl, topic, record) : undefined;
+  const url = emptyStateUrl ? emptyStateUrlForTopic(emptyStateUrl, topic, record?.uri) : undefined;
   const query = useQuery({
     queryKey: ['chat-empty-state', url],
     queryFn: ({ signal }) => fetchEmptyStateConfig(signal, url as string),
@@ -214,8 +209,15 @@ export function useEmptyStateConfig(
     // immediately so a flaky endpoint never holds the welcome in a spinner.
     retry: false,
   });
+  // The hub writes a command about the page's record with its address; the page knows its name.
+  const config = useMemo(() => {
+    const read = query.data ?? EMPTY_STATE_FALLBACK;
+    if (!record?.name) return read;
+    const quickActions = read.quickActions.map(chip => ({ ...chip, prompt: nameCommandRecord(chip.prompt, record) }));
+    return { ...read, quickActions };
+  }, [query.data, record]);
   return {
-    config: query.data ?? EMPTY_STATE_FALLBACK,
+    config,
     loading: query.isLoading && enabled,
     // "Loaded" = settled, or not running (disabled / no URL).
     loaded: !enabled || !query.isLoading,

@@ -90,7 +90,7 @@ import { useChatAttachments } from './hooks/use-chat-attachments';
 import { useChatDialogManager } from './hooks/use-chat-dialog-manager';
 import { useChatIdentity } from './hooks/use-chat-identity';
 import { useCloseOnNavigation } from './hooks/use-close-on-navigation';
-import { emptyStateChipsOf, useEmptyStateConfig } from './hooks/use-empty-state-config';
+import { useEmptyStateConfig } from './hooks/use-empty-state-config';
 import { useOpenFrameDropZone } from './hooks/use-openframe-file-intake';
 import { searchPlaybookRecords } from './hooks/use-playbook-records';
 import {
@@ -1198,8 +1198,8 @@ function EmbeddableChatInner({
   // which made the `emptyStateChips` memo below re-run every time — i.e. do
   // nothing.
   const effectiveQuickActions = useMemo(
-    () => (emptyStateUrl ? emptyStateChipsOf(emptyStateConfig) : []),
-    [emptyStateUrl, emptyStateConfig],
+    () => (emptyStateUrl ? emptyStateConfig.quickActions : []),
+    [emptyStateUrl, emptyStateConfig.quickActions],
   );
   // Chat identity (name + icon) — surfaced on the empty state for BOTH agents
   // (`/api/ai-agents/:slug` → agent's `openframe_ai_agents` identity) AND

@@ -89,7 +89,7 @@ const TYPED_COMMAND = /^\/[a-z][a-z0-9-]*(?:\s|$)/;
  * hub's own commands and only when it is the hub's content: an OpenFrame record stays in OpenFrame.
  */
 function playbookOfTurn(text: string, request: PlaybookRequest | undefined): PlaybookRequest | undefined {
-  const page = currentPageRecord();
+  const page = currentPageRecord()?.uri;
   const type = page ? parseRecordHref(page)?.type : undefined;
   if (!page || !type || openFrameRecordKindOf(type)) return request;
   if (request) return { ...request, page };

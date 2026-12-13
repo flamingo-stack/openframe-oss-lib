@@ -58,6 +58,7 @@ import type {
   UnifiedSendMessageOptions,
   UnifiedUsageBreakdown,
 } from '../types/unified-chat-state.types';
+import { withCommandRecords } from '../utils/command-record';
 import { buildDiscussPrompt } from '../utils/discuss-ref-prompt';
 import { extractIncompleteTailState, isCompactingTail } from '../utils/extract-incomplete-message-state';
 import { refetchedFirstPageThread, rowsDrawnDuringRead } from '../utils/history-merge';
@@ -1486,7 +1487,13 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
           }
         }
         const { onSendFailed: _onSendFailed, ...publishOptions } = sendOptions;
-        const sent = await port.publish(text, { ...publishOptions, dialogId: targetDialogId });
+        // A command's record goes with it, whether it was picked, came with a chip or was pasted.
+        const contextItems = withCommandRecords(text, publishOptions.contextItems);
+        const sent = await port.publish(text, {
+          ...publishOptions,
+          ...(contextItems ? { contextItems } : {}),
+          dialogId: targetDialogId,
+        });
         return sent !== false;
       } catch (err) {
         sendOptions.onSendFailed?.(err);
