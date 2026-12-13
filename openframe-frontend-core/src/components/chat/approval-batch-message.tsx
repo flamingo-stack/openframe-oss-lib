@@ -124,9 +124,9 @@ function batchRuleScopes(calls: readonly PendingToolCallData[]): ChatApprovalRul
   return RULE_SCOPE_ORDER.filter(scope => gated.every(call => call.allowedApprovalRuleScopes?.includes(scope)));
 }
 
-function defaultRuleScopeLabel(scope: ChatApprovalRuleScope, call: PendingToolCallData): string {
+function defaultRuleScopeLabel(scope: ChatApprovalRuleScope): string {
   if (scope === 'SESSION') return 'Approve for this chat';
-  return call.approvalRuleCustomerId ? 'Always approve for this customer' : 'Always approve';
+  return 'Always approve';
 }
 
 export interface ApprovalStatusTagProps {
@@ -535,7 +535,7 @@ const ApprovalBatchMessage = forwardRef<HTMLDivElement, ApprovalBatchMessageProp
             menuAriaLabel="More ways to approve"
             items={ruleScopes.map(scope => ({
               id: scope,
-              label: (extensions.approvalRuleScopeLabel ?? defaultRuleScopeLabel)(scope, scopeCall),
+              label: extensions.approvalRuleScopeLabel?.(scope, scopeCall) ?? defaultRuleScopeLabel(scope),
               onClick: () => void handleApprove(scope),
             }))}
             variant={escalated ? 'warning' : 'accent'}

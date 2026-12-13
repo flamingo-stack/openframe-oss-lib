@@ -209,7 +209,7 @@ describe('standing approvals', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Approve' })).toBeEnabled());
 
     openApproveMenu();
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Always approve for this customer' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Always approve' }));
     expect(onApprove).toHaveBeenLastCalledWith('req-1', { ruleScope: 'ALWAYS' });
   });
 
