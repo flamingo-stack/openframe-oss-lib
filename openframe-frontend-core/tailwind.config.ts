@@ -161,6 +161,18 @@ const withAlphaSupport = (tree: ColorTree): ColorTree =>
     ]),
   );
 
+/**
+ * The yellow tokens (a platform's accent, its links, warnings) as TEXT: mixed with `--text-shade` of black, 0% in the
+ * dark theme and enough in the light one to be read on a white page (ods-colors.css). Fills keep the token as it is.
+ */
+const asText = (tree: ColorTree): ColorTree =>
+  Object.fromEntries(
+    Object.entries(tree).map(([key, value]) => [
+      key,
+      typeof value === 'string' ? `color-mix(in srgb, black var(--text-shade), ${value})` : asText(value),
+    ]),
+  );
+
 const config: Config = {
   content: ['./src/**/*.{js,ts,jsx,tsx}'],
   safelist: [
@@ -396,6 +408,25 @@ const config: Config = {
           // Adaptive platform color
           current: 'var(--ods-current)',
         }),
+      },
+      textColor: {
+        ods: withAlphaSupport(
+          asText({
+            accent: {
+              DEFAULT: 'var(--color-accent-primary)',
+              hover: 'var(--color-accent-hover)',
+              active: 'var(--color-accent-active)',
+            },
+            link: { DEFAULT: 'var(--color-link)', hover: 'var(--color-link-hover)' },
+            warning: {
+              DEFAULT: 'var(--color-warning)',
+              hover: 'var(--color-warning-hover)',
+              active: 'var(--color-warning-active)',
+            },
+            'open-yellow': { DEFAULT: 'var(--ods-open-yellow-base)', hover: 'var(--ods-open-yellow-hover)' },
+            current: 'var(--ods-current)',
+          }),
+        ),
       },
       // Aligned with the ODS responsive tokens from Figma: md tablet, lg desktop.
       screens: Object.fromEntries(CONTENT_STEPS.map(({ name, viewport }) => [name, `${viewport}px`])),
