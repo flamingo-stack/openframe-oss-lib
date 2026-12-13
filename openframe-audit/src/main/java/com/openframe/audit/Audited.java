@@ -20,6 +20,8 @@ public @interface Audited {
 
     String[] details() default {};
 
+    AuditDetail[] keyedDetails() default {};
+
     boolean compare() default true;
 
     boolean storeIfUnchanged() default false;

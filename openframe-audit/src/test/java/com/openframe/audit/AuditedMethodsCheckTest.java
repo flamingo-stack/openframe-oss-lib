@@ -254,11 +254,11 @@ class AuditedMethodsCheckTest {
 
     static Stream<Arguments> detailsWithoutKeyOrExpression() {
         return Stream.of(
-                arguments(new DetailWithoutKey(), "DetailWithoutKey.addTag: detail '#tagId' has no key or no"
+                arguments(new DetailWithoutKey(), "DetailWithoutKey.addTag: detail ' = #tagId' has no key or no"
                         + " expression, write it as key = expression"),
                 arguments(new DetailWithEmptyKey(), "DetailWithEmptyKey.addTag: detail ' = #tagId' has no key or no"
                         + " expression, write it as key = expression"),
-                arguments(new DetailWithoutExpression(), "DetailWithoutExpression.addTag: detail 'tagId =' has no key"
+                arguments(new DetailWithoutExpression(), "DetailWithoutExpression.addTag: detail 'tagId = ' has no key"
                         + " or no expression, write it as key = expression"));
     }
 

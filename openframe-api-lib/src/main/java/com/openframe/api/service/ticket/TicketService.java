@@ -19,6 +19,7 @@ import com.openframe.api.service.device.ClientOwnerScopeResolver;
 import com.openframe.api.service.ticket.spi.TicketEventListener;
 import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.audit.AuditRecorder;
+import com.openframe.audit.AuditDetail;
 import com.openframe.audit.Audited;
 import com.openframe.core.exception.ConflictException;
 import com.openframe.core.exception.ErrorCode;
@@ -73,6 +74,18 @@ import static com.openframe.data.document.audit.AuditAction.TICKET_DEVICE_UNLINK
 import static com.openframe.data.document.audit.AuditAction.TICKET_ORGANIZATION_UNLINK;
 import static com.openframe.data.document.audit.AuditAction.TICKET_UNASSIGN;
 import static com.openframe.data.document.audit.AuditAction.TICKET_UPDATE;
+import static com.openframe.data.document.audit.AuditDetailKey.ARTICLE_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.ASSIGNEE_ID;
+import static com.openframe.data.document.audit.AuditDetailKey.DEVICE_ID;
+import static com.openframe.data.document.audit.AuditDetailKey.DEVICE_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.INSIGHT_GROUP_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.INSIGHT_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.ORGANIZATION_ID;
+import static com.openframe.data.document.audit.AuditDetailKey.ORGANIZATION_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.STATUS_ID;
+import static com.openframe.data.document.audit.AuditDetailKey.TAG_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.TICKET_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.VIA;
 import static org.springframework.util.StringUtils.hasText;
 
 /**
@@ -209,14 +222,23 @@ public class TicketService {
     @Transactional
     @Audited(action = TICKET_CREATE, targetId = "#result.id", targetName = "#input.title",
             organizationId = "#input.organizationId", deviceId = "#input.deviceId",
-            details = {"statusId=#result == null ? #input.statusId : #result.statusId", "assigneeId=#input.assigneeId",
-                    "deviceId=#result == null ? #input.deviceId : null",
-                    "organizationId=#result == null ? #input.organizationId : null",
-                    "via=#principal.actorType.name() == 'AGENT' ? T(com.openframe.data.document.audit.AuditVia).FORM.value : null",
-                    "tagIds=#input.tagIds", "organizationIds=#input.assignedOrganizationIds",
-                    "deviceIds=#input.assignedDeviceIds", "ticketIds=#input.assignedTicketIds",
-                    "articleIds=#input.assignedKnowledgeArticleIds", "insightIds={#input.insightId}",
-                    "insightGroupIds={#input.insightGroupId}"})
+            keyedDetails = {
+                    @AuditDetail(key = STATUS_ID, value = "#result == null ? #input.statusId : null"),
+                    @AuditDetail(key = ASSIGNEE_ID, value = "#result == null ? #input.assigneeId : null"),
+                    @AuditDetail(key = DEVICE_ID, value = "#result == null ? #input.deviceId : null"),
+                    @AuditDetail(key = ORGANIZATION_ID, value = "#result == null ? #input.organizationId : null"),
+                    @AuditDetail(key = VIA, value = "#principal.actorType == "
+                            + "T(com.openframe.security.authentication.ActorType).AGENT "
+                            + "? T(com.openframe.data.document.audit.AuditVia).FORM.value : null"),
+                    @AuditDetail(key = TAG_IDS, value = "#result == null ? #input.tagIds : null"),
+                    @AuditDetail(key = ORGANIZATION_IDS,
+                            value = "#result == null ? #input.assignedOrganizationIds : null"),
+                    @AuditDetail(key = DEVICE_IDS, value = "#result == null ? #input.assignedDeviceIds : null"),
+                    @AuditDetail(key = TICKET_IDS, value = "#result == null ? #input.assignedTicketIds : null"),
+                    @AuditDetail(key = ARTICLE_IDS,
+                            value = "#result == null ? #input.assignedKnowledgeArticleIds : null"),
+                    @AuditDetail(key = INSIGHT_IDS, value = "#result == null ? {#input.insightId} : null"),
+                    @AuditDetail(key = INSIGHT_GROUP_IDS, value = "#result == null ? {#input.insightGroupId} : null")})
     public Ticket createTicket(AuthPrincipal principal, CreateTicketInput input) {
         log.info("Creating ticket by {} {}", principal.getActorType(), principal.getDisplayName());
 
@@ -263,7 +285,8 @@ public class TicketService {
      * (set later by the conversational layer) and status is ACTIVE because the AI handles it.
      */
     @Transactional
-    @Audited(action = TICKET_CREATE, targetId = "#result.id", details = {"via=T(com.openframe.data.document.audit.AuditVia).DIALOG.value", "statusId=#result.statusId"})
+    @Audited(action = TICKET_CREATE, targetId = "#result.id",
+            keyedDetails = @AuditDetail(key = VIA, value = "T(com.openframe.data.document.audit.AuditVia).DIALOG.value"))
     public Ticket createTicketFromDialog(AuthPrincipal principal) {
         log.info("Creating ticket from dialog for {}", principal.getDisplayName());
 
@@ -309,7 +332,8 @@ public class TicketService {
      */
     @Transactional
     @Audited(action = TICKET_CREATE, targetId = "#result.id", targetName = "#title",
-            details = {"via=T(com.openframe.data.document.audit.AuditVia).ESCALATION.value", "statusId=#result.statusId"})
+            keyedDetails = @AuditDetail(key = VIA,
+                    value = "T(com.openframe.data.document.audit.AuditVia).ESCALATION.value"))
     public Ticket createEscalationTicket(AuthPrincipal principal, String title, String description) {
         log.info("Creating escalation ticket from dialog for {}", principal.getDisplayName());
 

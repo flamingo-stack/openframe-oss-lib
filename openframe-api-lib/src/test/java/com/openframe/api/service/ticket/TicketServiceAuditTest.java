@@ -36,11 +36,18 @@ class TicketServiceAuditTest {
     @Captor private ArgumentCaptor<AuditCall> callCaptor;
 
     @Test
-    void createTicket_noStatusAsked_storesTheStatusTheTicketGot() {
-        audited().createTicket(ADMIN, CreateTicketInput.builder().title("Printer offline").build());
+    void createTicket_created_leavesTheStatusAndAssigneeToTheTicket() {
+        // setup
+        CreateTicketInput input = CreateTicketInput.builder().title("Printer offline").statusId("st-asked")
+                .assigneeId("u-1").build();
+        Ticket created = Ticket.builder().id("t-1").build();
 
-        assertThat(capturedCall().detailsFromResult().apply(Ticket.builder().id("t-1").statusId("st-got").build()))
-                .containsEntry("statusId", "st-got");
+        // execution
+        audited().createTicket(ADMIN, input);
+
+        // verifications
+        Map<String, Object> details = capturedCall().detailsFromResult().apply(created);
+        assertThat(details).containsEntry("statusId", null).containsEntry("assigneeId", null);
     }
 
     @Test

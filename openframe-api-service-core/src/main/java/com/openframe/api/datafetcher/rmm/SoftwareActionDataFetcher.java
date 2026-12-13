@@ -71,7 +71,7 @@ public class SoftwareActionDataFetcher {
     @DgsData(parentType = "SoftwareActionDevice", field = "stdout")
     @DgsData(parentType = "SoftwareActionDevice", field = "stderr")
     @Audited(action = SCRIPT_OUTPUT_VIEW, targetType = EXECUTION, targetId = "#dfe.source.executionRowId",
-            condition = "T(org.springframework.util.StringUtils).hasText(#result)",
+            condition = "#result?.isBlank() == false",
             details = {"executionIds={#dfe.source.executionId}", "machineIds={#dfe.source.machineId}"})
     public String output(DgsDataFetchingEnvironment dfe) {
         SoftwareActionDeviceResponse device = dfe.getSource();
