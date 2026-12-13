@@ -5,6 +5,7 @@ import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceCounts;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateDeviceScope;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateFilters;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateWithDeviceCountsResponse;
 import com.openframe.api.dto.shared.CursorCodec;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.SortDirection;
@@ -69,6 +70,25 @@ public class OsUpdateService {
                 normalizedPagination.getLimit() + 1);
         return cursorPageAssembler.toPage(fetchedOsUpdates, normalizedPagination,
                 osUpdate -> toResponse(osUpdate, osUpdateSort), OsUpdateResponse::getCursor);
+    }
+
+    // The page of listOsUpdates with the device counts of each update, counted in the same scope.
+    public GenericQueryResult<OsUpdateWithDeviceCountsResponse> listOsUpdatesWithDeviceCounts(
+            OsUpdateFilter osUpdateFilter, OsUpdateDeviceScope osUpdateDeviceScope, SortInput sortInput,
+            CursorPaginationCriteria pagination) {
+        GenericQueryResult<OsUpdateResponse> osUpdates =
+                listOsUpdates(osUpdateFilter, osUpdateDeviceScope, sortInput, pagination);
+        List<String> osUpdateIds = osUpdates.getItems().stream()
+                .map(OsUpdateResponse::getId)
+                .toList();
+        Map<String, OsUpdateDeviceCounts> deviceCountsByOsUpdateId = countDevices(osUpdateIds, osUpdateDeviceScope);
+        List<OsUpdateWithDeviceCountsResponse> osUpdatesWithDeviceCounts = osUpdates.getItems().stream()
+                .map(osUpdateResponse -> toWithDeviceCounts(osUpdateResponse, deviceCountsByOsUpdateId))
+                .toList();
+        return GenericQueryResult.<OsUpdateWithDeviceCountsResponse>builder()
+                .items(osUpdatesWithDeviceCounts)
+                .pageInfo(osUpdates.getPageInfo())
+                .build();
     }
 
     // The options of a field count the updates of the filter without that field, so the dropdown keeps every
@@ -243,5 +263,16 @@ public class OsUpdateService {
     private OsUpdateResponse toResponse(OsUpdate osUpdate, OsUpdateSort osUpdateSort) {
         String rawCursor = osUpdateRepository.encodeCursor(osUpdate, osUpdateSort);
         return osUpdateResponseMapper.toResponse(osUpdate, CursorCodec.encode(rawCursor));
+    }
+
+    // An update no device row counts has no counts at all: zero everywhere.
+    private static OsUpdateWithDeviceCountsResponse toWithDeviceCounts(
+            OsUpdateResponse osUpdateResponse, Map<String, OsUpdateDeviceCounts> deviceCountsByOsUpdateId) {
+        OsUpdateDeviceCounts deviceCounts =
+                deviceCountsByOsUpdateId.getOrDefault(osUpdateResponse.getId(), OsUpdateDeviceCounts.NONE);
+        return OsUpdateWithDeviceCountsResponse.builder()
+                .osUpdate(osUpdateResponse)
+                .deviceCounts(deviceCounts)
+                .build();
     }
 }

@@ -2,8 +2,9 @@
 
 import type { ReactNode } from 'react';
 import { cn } from '../../../utils/cn';
+import { ByFlamingo } from '../../ui/by-flamingo';
 import { AuthBenefitsPanel } from './auth-benefits-panel';
-import { OpenFrameWordmark, PoweredByFlamingo } from './auth-branding';
+import { OpenFrameWordmark } from './auth-branding';
 
 export interface AuthShellProps {
   /** Tab selector (Sign Up / Login) rendered above the form. */
@@ -52,7 +53,7 @@ export function AuthShell({ tabs, children, benefits, trialDays, footer, classNa
           {/* Benefits + powered-by — narrow screens only */}
           <div className="flex w-full flex-col items-center gap-[var(--spacing-system-l)] lg:hidden">
             {benefitsNode}
-            <PoweredByFlamingo />
+            <ByFlamingo lead="Powered by" size="footer" />
           </div>
 
           {/* Footer — pinned to the bottom-left of the column on desktop only */}
@@ -64,7 +65,7 @@ export function AuthShell({ tabs, children, benefits, trialDays, footer, classNa
       <div className="hidden border-l border-ods-border bg-ods-card lg:flex lg:h-full lg:w-1/2 lg:flex-col lg:items-center lg:justify-start lg:gap-[var(--spacing-system-xxl)] lg:overflow-y-auto lg:px-[var(--spacing-system-xl)] lg:py-[var(--spacing-system-xxl)]">
         <OpenFrameWordmark />
         <div className="w-full max-w-lg">{benefitsNode}</div>
-        <PoweredByFlamingo />
+        <ByFlamingo lead="Powered by" size="footer" />
       </div>
     </div>
   );

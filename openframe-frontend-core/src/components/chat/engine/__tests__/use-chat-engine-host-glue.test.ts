@@ -297,6 +297,40 @@ describe('useChatEngine: what a host asked for by hand', () => {
       expect(result.current.hasMoreMessages).toBe(true);
     });
 
+    it('keeps below the page a message the live tail drew while the page was read', async () => {
+      let answer: (page: FetchDialogMessagesResult) => void = () => {};
+      const reread = new Promise<FetchDialogMessagesResult>(resolve => {
+        answer = resolve;
+      });
+      const stamped = (p: FetchDialogMessagesResult, seq: number): FetchDialogMessagesResult => ({
+        ...p,
+        messages: (p.messages ?? []).map((m, i) => ({ ...m, lastChunkStreamSeq: seq + i })),
+      });
+      const { result, tail } = setupPages(stamped(page([3, 4, 5], 'c1'), 3), reread);
+      await waitFor(() => expect(ids(result)).toEqual(['m3', 'm4', 'm5']));
+
+      act(() => result.current.reloadHistory?.());
+      act(() => {
+        tail.current?.onEvent(
+          { type: 'DIRECT_MESSAGE', text: 'one more thing', ownerType: 'CLIENT', streamSeq: 9 },
+          'message',
+        );
+      });
+      expect(result.current.messages[result.current.messages.length - 1]?.parts).toEqual([
+        { type: 'text', text: 'one more thing' },
+      ]);
+      await act(async () => {
+        answer(stamped(page([3, 4, 5, 6], 'c1'), 3));
+        await reread;
+      });
+
+      await waitFor(() => expect(ids(result).slice(0, 4)).toEqual(['m3', 'm4', 'm5', 'm6']));
+      expect(result.current.messages).toHaveLength(5);
+      expect(result.current.messages[result.current.messages.length - 1]?.parts).toEqual([
+        { type: 'text', text: 'one more thing' },
+      ]);
+    });
+
     it("replaces the thread, cursor and all, when it does not show the page's first rows", async () => {
       const { result } = setupPages(page([3, 4, 5], 'c1'), page([7, 8, 9], 'c3'));
       await waitFor(() => expect(ids(result)).toEqual(['m3', 'm4', 'm5']));

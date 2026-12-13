@@ -9,6 +9,7 @@ import Link from '../../embed-shims/next-link';
 import { useMdUp } from '../../hooks/ui/use-media-query';
 import { useViewportCollisionPadding, withViewportPadding } from '../../hooks/ui/use-viewport-collision-padding';
 import { cn } from '../../utils/cn';
+import { MENU_ROW_KEYS, menuRows } from '../../utils/menu-row-keys';
 import { CheckFillIcon, Chevron02LeftIcon, Chevron02RightIcon } from '../icons-v2-generated';
 import { ActionsMenuHeaderContext } from './actions-menu-header-context';
 import { ActionsMenuTriggerButton } from './actions-menu-trigger';
@@ -631,10 +632,7 @@ const MenuItem: React.FC<MenuItemProps> = ({ item, onItemClick, depth = 0, subme
 };
 
 /** The rows a keyboard moves between in an open menu: every enabled `menuitem` (plain, radio, submenu trigger). */
-function menuRows(content: HTMLElement | null): HTMLElement[] {
-  if (!content) return [];
-  return [...content.querySelectorAll<HTMLElement>('[role^="menuitem"]:not([aria-disabled="true"])')];
-}
+const ACTIONS_MENU_ROWS = '[role^="menuitem"]:not([aria-disabled="true"])';
 
 function ComparisonMenuFooter({
   availableHeight = POPUP_AVAILABLE_HEIGHT,
@@ -665,7 +663,7 @@ function ComparisonMenuFooter({
       if (target === footer && event.shiftKey) {
         event.preventDefault();
         event.stopPropagation();
-        (previousModel?.isConnected ? previousModel : menuRows(menu)[0])?.focus();
+        (previousModel?.isConnected ? previousModel : menuRows(menu, ACTIONS_MENU_ROWS)[0])?.focus();
       } else if (
         !event.shiftKey &&
         target.getAttribute('role') === 'menuitemradio' &&
@@ -698,14 +696,6 @@ function ComparisonMenuFooter({
     </div>
   );
 }
-
-/** The menu-button keys (WAI-ARIA APG, "Menu Button"): ↓/↑ move between rows (wrapping), Home/End jump to the ends. */
-const MENU_ROW_KEYS: Record<string, (index: number, count: number) => number> = {
-  ArrowDown: (index, count) => (index + 1) % count,
-  ArrowUp: (index, count) => (index - 1 + count) % count,
-  Home: () => 0,
-  End: (_index, count) => count - 1,
-};
 
 const GroupSeparator: React.FC = () => <div className="h-[3px] w-full bg-ods-bg-surface" />;
 
@@ -956,7 +946,7 @@ export const ActionsMenuDropdown: React.FC<ActionsMenuDropdownProps> = ({
     }
     keyboardMoved.current = false;
     const frame = requestAnimationFrame(() => {
-      const rows = menuRows(contentRef.current);
+      const rows = menuRows(contentRef.current, ACTIONS_MENU_ROWS);
       const requested = rows.find(row => row.dataset.menuItemId === nextFocus.current);
       (requested ?? rows[0])?.focus();
       nextFocus.current = null;
@@ -1071,7 +1061,7 @@ export const ActionsMenuDropdown: React.FC<ActionsMenuDropdownProps> = ({
           }
           const move = MENU_ROW_KEYS[event.key];
           if (!move) return;
-          const rows = menuRows(contentRef.current);
+          const rows = menuRows(contentRef.current, ACTIONS_MENU_ROWS);
           if (rows.length === 0) return;
           event.preventDefault();
           const current = rows.indexOf(document.activeElement as HTMLElement);
