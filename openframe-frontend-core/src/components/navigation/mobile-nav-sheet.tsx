@@ -37,8 +37,6 @@ export interface MobileNavSheetProps {
   badges?: Record<string, number>;
   /** Rendered under the links of a menu with `showSocial`. */
   social?: React.ReactNode;
-  /** After the menus: a visitor's own setting (`ThemeToggleButton variant="row"`). */
-  preferences?: React.ReactNode;
   /** Opaque ODS background class. Default `bg-ods-bg`. */
   backgroundClassName?: string;
 }
@@ -78,7 +76,6 @@ function MobileNavSheetBody({
   extraMenus,
   badges,
   social,
-  preferences,
   backgroundClassName,
 }: MobileNavSheetProps) {
   const sheetRef = useRef<HTMLDivElement>(null);
@@ -209,7 +206,6 @@ function MobileNavSheetBody({
             );
           })}
         </nav>
-        {preferences && <div className="py-[var(--spacing-system-sf)]">{preferences}</div>}
       </div>
 
       {/* Pinned: stays visible while the body scrolls, clears the iOS home indicator. */}

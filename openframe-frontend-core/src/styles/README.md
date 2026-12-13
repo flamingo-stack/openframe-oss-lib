@@ -78,13 +78,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 
 ### 3. Add the switch
 
-`ThemeToggleButton` is the light/dark switch. `SiteHeader` and `MobileNavSheet` draw it in their `preferences` slot:
+`ThemeToggleButton` is the light/dark switch of a top bar, `ThemeToggleRow` the same switch as a row of a menu. Each goes
+in its host's `actions`:
 
 ```tsx
-import { SiteHeader, ThemeToggleButton } from "@flamingo/ui-kit/components/navigation";
+import { MobileNavSheet, SiteHeader, ThemeToggleButton, ThemeToggleRow } from "@flamingo/ui-kit/components/navigation";
 
-<SiteHeader {...header} preferences={<ThemeToggleButton />} />
-<MobileNavSheet {...sheet} preferences={<ThemeToggleButton variant="row" />} />
+<SiteHeader {...header} actions={<ThemeToggleButton />} />
+<MobileNavSheet {...sheet} actions={<ThemeToggleRow />} />
 ```
 
 The choice is kept in the browser. An app with accounts passes `onThemeChange` to keep it there too: it is called with

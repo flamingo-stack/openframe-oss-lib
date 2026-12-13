@@ -1,14 +1,22 @@
 /** The light/dark switch (`ThemeToggleButton`): the choice reaches `<html>` and is kept. */
 
 import { fireEvent, render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SiteNav } from '../../../types/navigation';
+import { renderToString } from 'react-dom/server';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { THEME_STORAGE_KEY, ThemeProvider } from '../../providers/theme-provider';
-import { MobileNavSheet } from '../mobile-nav-sheet';
-import { SiteHeader } from '../site-header';
 import { ThemeToggleButton } from '../theme-toggle-button';
+import { ThemeToggleRow } from '../theme-toggle-row';
 
 const theme = () => document.documentElement.getAttribute('data-theme');
+
+// jsdom loads no stylesheet: what the parts' two class names (`theme-switch-parts.tsx`) do on the page.
+const css = document.createElement('style');
+css.textContent = `
+  [class^='hidden '] { display: none }
+  [data-theme=light] [class$=':hidden'] { display: none }
+  [data-theme=light] [class$=':inline'] { display: inline }`;
+beforeAll(() => document.head.append(css));
+afterAll(() => css.remove());
 
 beforeEach(() => {
   localStorage.clear();
@@ -46,29 +54,35 @@ describe('ThemeToggleButton', () => {
   });
 });
 
-describe('where it is drawn', () => {
-  const nav = { brand: { name: 'OpenMSP' }, menus: [], footerColumns: [], primaryCta: 'none' } as unknown as SiteNav;
-  it('is drawn by the header as its preferences', () => {
-    render(<SiteHeader nav={nav} pathname="/" logo="Logo" preferences={<ThemeToggleButton />} />, {
-      wrapper: ThemeProvider,
-    });
-    expect(screen.getByRole('button', { name: 'Switch to light mode' })).toBeInTheDocument();
+describe('before React knows the theme (the server render)', () => {
+  it('already names the theme of the page, and a click leaves it', () => {
+    const html = renderToString(
+      <ThemeProvider>
+        <ThemeToggleButton />
+        <ThemeToggleRow />
+      </ThemeProvider>,
+    );
+    document.documentElement.setAttribute('data-theme', 'light');
+    render(<div dangerouslySetInnerHTML={{ __html: html }} />);
+    expect(screen.getAllByRole('button', { name: 'Switch to dark mode' })).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: /light/ })).toBeNull();
   });
 
-  it('is a named row of the mobile menu', () => {
-    render(
-      <MobileNavSheet
-        nav={nav}
-        isOpen
-        onClose={() => {}}
-        pathname="/"
-        logo="Logo"
-        preferences={<ThemeToggleButton variant="row" />}
-      />,
-      { wrapper: ThemeProvider },
-    );
-    fireEvent.click(screen.getByText('Switch to light mode'));
+  it('switches away from the theme the page shows, whatever React holds', () => {
+    const onThemeChange = vi.fn();
+    render(<ThemeToggleButton onThemeChange={onThemeChange} />, { wrapper: ThemeProvider });
+    document.documentElement.setAttribute('data-theme', 'light');
+    fireEvent.click(screen.getByRole('button'));
+    expect(onThemeChange).toHaveBeenCalledExactlyOnceWith('dark');
+  });
+});
+
+describe('ThemeToggleRow', () => {
+  it('shows its name and switches', () => {
+    render(<ThemeToggleRow />, { wrapper: ThemeProvider });
+    fireEvent.click(screen.getByRole('button', { name: 'Switch to light mode' }));
     expect(theme()).toBe('light');
-    expect(screen.getByText('Switch to dark mode')).toBeInTheDocument();
+    expect(screen.getByText('Switch to dark mode')).toBeVisible();
+    expect(screen.getByText('Switch to light mode')).not.toBeVisible();
   });
 });

@@ -32,8 +32,6 @@ export interface SiteHeaderProps {
   leading?: React.ReactNode;
   /** Host actions at the right (profile button, custom buttons). Shown at every width. */
   actions?: React.ReactNode;
-  /** A visitor's own setting (`ThemeToggleButton`), before Sign in. With a burger it moves to the sheet below `lg`. */
-  preferences?: React.ReactNode;
   /** The primary CTA node when `nav.primaryCta` is `'trial'` or `'waitlist'`. */
   cta?: React.ReactNode;
   /** Trailing cells (ticket alerts). Each cell owns its divider. */
@@ -89,7 +87,6 @@ export function SiteHeader({
   renderLink = defaultRenderSiteNavLink,
   leading,
   actions,
-  preferences,
   cta,
   sideActions,
   mingo,
@@ -224,7 +221,7 @@ export function SiteHeader({
     ) : nav.primaryCta === 'none' ? null : (
       (cta ?? null)
     );
-  const hasRight = !!mingo || !!preferences || !!nav.signIn || !!actions || !!primaryCta;
+  const hasRight = !!mingo || !!nav.signIn || !!actions || !!primaryCta;
 
   return (
     <div
@@ -316,7 +313,6 @@ export function SiteHeader({
                   shortcutHint={mingo.shortcutHint}
                 />
               )}
-              {preferences && <div className={cn('flex', mobile && 'hidden lg:flex')}>{preferences}</div>}
               {nav.signIn && (
                 // `data-site-signin`: a host whose page is the same for every visitor (served from a CDN) hides it
                 // before paint for a visitor with a session, so a signed-in visitor never sees it flash.

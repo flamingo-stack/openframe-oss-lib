@@ -137,7 +137,8 @@ export { TicketAlertsButton } from './ticket-alerts-button';
 export type { TicketAlertsButtonProps } from './ticket-alerts-button';
 
 export { ThemeToggleButton } from './theme-toggle-button';
-export type { ThemeToggleButtonProps } from './theme-toggle-button';
+export { ThemeToggleRow } from './theme-toggle-row';
+export type { ThemeSwitchProps } from './use-theme-switch';
 
 export { TopNavigation } from './top-navigation';
 export type { TopNavigationProps, TopNavigationCenterBreakpoint } from './top-navigation';

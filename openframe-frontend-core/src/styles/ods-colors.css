@@ -487,6 +487,17 @@
   --color-bg-active: var(--ods-system-greys-black-action);
 }
 
+/* How much black the yellow text utilities mix in (`textColor` in tailwind.config.ts): the light theme's yellow is
+ * 2:1 on its page, and 4.5:1 is the least for text. On the scope classes too, so an island follows its own theme. */
+:root,
+.theme-dark {
+  --text-shade: 0%;
+}
+:root[data-theme='light'],
+.theme-light {
+  --text-shade: 40%;
+}
+
 /* Alpha-based semantic tokens that need a light-theme tweak (the only
  * Tier-2 values not derived from a flipping primitive). */
 :root[data-theme='light'],
