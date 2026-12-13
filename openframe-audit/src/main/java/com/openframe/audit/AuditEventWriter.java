@@ -10,7 +10,7 @@ import com.openframe.data.document.audit.AuditTargetType;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.user.User;
 import com.openframe.data.mapper.AuditEventMapper;
-import com.openframe.data.mapper.AuditEventMapper.AuditEventNames;
+import com.openframe.data.mapper.AuditEventMapper.AuditEventMappingContext;
 import com.openframe.data.model.audit.AuditActor;
 import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.repository.device.MachineRepository;
@@ -193,15 +193,19 @@ public class AuditEventWriter {
                 .build();
         Instant entryOccurredAt = entryToUse.getOccurredAt();
         Instant occurredAt = entryOccurredAt == null ? auditClock.now() : entryOccurredAt;
-        AuditEventNames eventNames = AuditEventNames.builder()
+        AuditEventMappingContext mappingContext = AuditEventMappingContext.builder()
+                .requestInfo(context.requestInfo())
+                .tenantId(tenantId)
+                .parentEventId(context.parentEventId())
+                .rootEventId(context.rootEventId())
+                .occurredAt(occurredAt)
                 .actorName(names.actor())
                 .onBehalfOfName(names.onBehalfOf())
                 .approverName(names.approver())
                 .organizationName(customerOrDeviceName(entryToUse, AuditTargetType.ORGANIZATION, entryToUse.getOrganizationId()))
                 .deviceName(customerOrDeviceName(entryToUse, AuditTargetType.DEVICE, entryToUse.getDeviceId()))
                 .build();
-        return auditEventMapper.toEvent(entryToUse, actor, context.requestInfo(), tenantId,
-                context.parentEventId(), context.rootEventId(), occurredAt, eventNames);
+        return auditEventMapper.toEvent(entryToUse, actor, mappingContext);
     }
 
     private String customerOrDeviceName(AuditEntry entry, AuditTargetType type, String id) {
