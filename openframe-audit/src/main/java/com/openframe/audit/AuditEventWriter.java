@@ -10,6 +10,7 @@ import com.openframe.data.document.audit.AuditTargetType;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.user.User;
 import com.openframe.data.mapper.AuditEventMapper;
+import com.openframe.data.mapper.AuditEventMapper.AuditEventNames;
 import com.openframe.data.model.audit.AuditActor;
 import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.repository.device.MachineRepository;
@@ -22,6 +23,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -32,6 +34,9 @@ import java.util.function.Supplier;
 import static com.openframe.data.document.audit.AuditActorType.FAE;
 import static org.apache.commons.lang3.ObjectUtils.firstNonNull;
 
+/**
+ * Enriches audit entries with actor and target facts before sending them for storage.
+ */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -186,14 +191,17 @@ public class AuditEventWriter {
         AuditEntry entryToUse = withoutFieldsOfAnotherTenant(entry, tenantId).toBuilder()
                 .targetId(secretId && targetId != null ? Sha256.hex(targetId) : targetId)
                 .build();
-        AuditEvent event = auditEventMapper.toEvent(entryToUse, actor, context.requestInfo(), tenantId,
-                context.parentEventId(), context.rootEventId(), auditClock.now());
-        event.setActorName(names.actor());
-        event.setOnBehalfOfName(names.onBehalfOf());
-        event.setApproverName(names.approver());
-        event.setOrganizationName(customerOrDeviceName(entryToUse, AuditTargetType.ORGANIZATION, entryToUse.getOrganizationId()));
-        event.setDeviceName(customerOrDeviceName(entryToUse, AuditTargetType.DEVICE, entryToUse.getDeviceId()));
-        return event;
+        Instant entryOccurredAt = entryToUse.getOccurredAt();
+        Instant occurredAt = entryOccurredAt == null ? auditClock.now() : entryOccurredAt;
+        AuditEventNames eventNames = AuditEventNames.builder()
+                .actorName(names.actor())
+                .onBehalfOfName(names.onBehalfOf())
+                .approverName(names.approver())
+                .organizationName(customerOrDeviceName(entryToUse, AuditTargetType.ORGANIZATION, entryToUse.getOrganizationId()))
+                .deviceName(customerOrDeviceName(entryToUse, AuditTargetType.DEVICE, entryToUse.getDeviceId()))
+                .build();
+        return auditEventMapper.toEvent(entryToUse, actor, context.requestInfo(), tenantId,
+                context.parentEventId(), context.rootEventId(), occurredAt, eventNames);
     }
 
     private String customerOrDeviceName(AuditEntry entry, AuditTargetType type, String id) {

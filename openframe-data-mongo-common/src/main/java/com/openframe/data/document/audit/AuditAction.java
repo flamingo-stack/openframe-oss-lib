@@ -396,6 +396,8 @@ public enum AuditAction {
     INSIGHT_GROUP_RESOLVE("insight_group.resolve", "Insight group resolved", CHANGE, INSIGHT_GROUP),
     INSIGHT_GROUP_ASSIGN("insight_group.assign", "Insight group assigned", CHANGE, INSIGHT_GROUP),
     INSIGHT_GROUP_UNASSIGN("insight_group.unassign", "Insight group unassigned", CHANGE, INSIGHT_GROUP),
+    INSIGHT_GROUP_INSURANCE_REPORT_DOWNLOAD("insight_group.insurance_report.download",
+            "Cyber insurance incident report downloaded", SENSITIVE_READ, INSIGHT_GROUP),
     INSIGHT_GROUP_OPEN("insight_group.open", "Insight group opened", CHANGE, INSIGHT_GROUP),
     INSIGHT_GROUP_DEVICE_JOIN("insight_group.device.join", "Device joined an insight group", CHANGE, INSIGHT_GROUP),
     INSIGHT_GROUP_SNOOZE_EXPIRE("insight_group.snooze.expire", "Insight group snooze expired", CHANGE, INSIGHT_GROUP),
