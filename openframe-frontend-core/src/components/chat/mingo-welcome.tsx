@@ -36,6 +36,9 @@ export interface MingoQuickAction {
   /** The full prompt the action asks: in `EmbeddableChat` a click sends it. The
    *  chip `label` is short. Omitted → falls back to `label`. */
   prompt?: string;
+  /** The playbook the chip starts (its address), and the line shown with it in the list of all. */
+  playbook?: string;
+  description?: string;
 }
 
 export interface MingoWelcomeProps {

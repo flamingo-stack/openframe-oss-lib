@@ -29,6 +29,8 @@ export * from './record-link';
 export * from './record-cards';
 // The slash command "What to ask?" sends.
 export * from './what-can-you-do';
+// Playbooks: the command builder, what a request starts, the form card and the run's steps.
+export * from './playbook';
 // The `[N]` grammar: what a stream removes from a model's text.
 export * from './citation-chip';
 // One row of the docs search, as the hub writes it and the search bar reads it.

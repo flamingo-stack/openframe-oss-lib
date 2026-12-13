@@ -27,6 +27,8 @@ import type {
   TicketEventData,
 } from '../components/chat/types/message.types';
 import type { OpenFrameMessageAttachment } from './attachment-profiles';
+import type { ChatPlaybookInputsPart, ChatPlaybookStepsPart } from './playbook';
+import { parsePlaybookInputs, parsePlaybookSteps } from './playbook';
 import type { ChatProgress } from './progress';
 import { normalizeRecordUris, normalizeSourceId, parseRecordHref } from './record-link';
 import { isRecord } from './wire-narrow';
@@ -164,6 +166,8 @@ export interface ChatSuggestionPrompt {
   label: string;
   prompt?: string;
   icon?: QuickActionIconSpec;
+  /** The playbook this chip starts (its address), so the run is counted and one with inputs opens its form. */
+  playbook?: string;
 }
 
 export interface ChatSuggestionGroup {
@@ -201,7 +205,9 @@ export type ChatDataPart =
   | ChatTicketEventPart
   | ChatErrorPart
   | ChatContextCompactionPart
-  | ChatSuggestionsPart;
+  | ChatSuggestionsPart
+  | ChatPlaybookInputsPart
+  | ChatPlaybookStepsPart;
 
 /** What a tool part's row needs beside the standard's fields. A JSON object (the standard's `toolMetadata`). */
 export type ChatToolMetadata = {
@@ -708,7 +714,15 @@ type StoredPartReader<T extends ChatPart['type']> = (
   raw: Record<string, unknown>,
 ) => Extract<ChatPart, { type: T }> | null;
 
-type StoredPartType = 'text' | 'source-url' | 'source-document' | 'file' | 'data-record-cards' | 'data-suggestions';
+type StoredPartType =
+  | 'text'
+  | 'source-url'
+  | 'source-document'
+  | 'file'
+  | 'data-record-cards'
+  | 'data-suggestions'
+  | 'data-playbook-inputs'
+  | 'data-playbook-steps';
 
 /**
  * Every part a row stores, by type, with how its stored value is read back. The AI SDK's convention: a message's data
@@ -753,6 +767,14 @@ const STORED_PART_READERS: { [T in StoredPartType]: StoredPartReader<T> } = {
     const note = isRecord(raw.data) ? optionalString(raw.data.note) : undefined;
     return { type: 'data-suggestions', data: { groups, ...(note ? { note } : {}) } };
   },
+  'data-playbook-inputs': raw => {
+    const data = parsePlaybookInputs(raw.data);
+    return data ? { type: 'data-playbook-inputs', data } : null;
+  },
+  'data-playbook-steps': raw => {
+    const data = parsePlaybookSteps(raw.data);
+    return data && typeof raw.id === 'string' ? { type: 'data-playbook-steps', id: raw.id, data } : null;
+  },
 };
 
 function isStoredPartType(type: string): type is StoredPartType {
@@ -775,9 +797,11 @@ function parseSuggestionGroups(raw: unknown): ChatSuggestionGroup[] {
     for (const chip of item.prompts) {
       if (!isRecord(chip) || typeof chip.label !== 'string') continue;
       const prompt = optionalString(chip.prompt);
+      const playbook = optionalString(chip.playbook);
       prompts.push({
         label: chip.label,
         ...(prompt ? { prompt } : {}),
+        ...(playbook ? { playbook } : {}),
         ...(isRecord(chip.icon) ? { icon: chip.icon } : {}),
       });
     }

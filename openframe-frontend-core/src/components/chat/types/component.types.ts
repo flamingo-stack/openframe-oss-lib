@@ -14,6 +14,7 @@ import type {
   ChatPart,
   OpenFrameTicketFilesReceipt,
 } from '../../../chat-protocol/chat-message';
+import type { ChatPlaybookOption } from '../../../chat-protocol/playbook';
 import type { ActionsMenuGroup } from '../../ui/actions-menu';
 import type { AvatarStackPerson } from '../../ui/avatar-stack';
 import type { ChatRef } from '../chat-ref.types';
@@ -435,6 +436,12 @@ export interface SlashCommandSummary {
   /** Empty-state chip-grid sort key. Undefined = NOT a chip (utility /
    *  thematic command — autocomplete dropdown only). Lower = earlier. */
   displayOrder?: number;
+  /** The playbook's address (`/release-email`). */
+  ref?: string;
+  /** The kind of record the command takes after it, in words ("release"). A space after such a command searches them. */
+  recordType?: string;
+  /** Where that record comes from: a content source of the hub, or an OpenFrame record type (`device`). */
+  recordSource?: string;
 }
 
 /** Icon + label pair returned by the consumer's `resolveSourceIcon`. The
@@ -468,6 +475,14 @@ export interface SlashCommandsProp {
    *  When undefined, no action buttons are rendered (the row is still
    *  clickable for the default select behavior). */
   onAction?: (cmd: SlashCommandSummary, actionId: SlashCommandActionId) => void;
+  /** Find the record typed after a command that takes one. Absent: what is typed after it is only text. */
+  searchRecords?: (
+    cmd: SlashCommandSummary,
+    query: string,
+    signal?: AbortSignal,
+  ) => Promise<readonly ChatPlaybookOption[]>;
+  /** A record was picked for a command. True: the host wrote it in the message itself, as a record attached to it. */
+  onPickRecord?: (cmd: SlashCommandSummary, record: ChatPlaybookOption) => boolean;
 }
 
 /**

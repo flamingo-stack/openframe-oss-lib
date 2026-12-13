@@ -22,6 +22,9 @@ export interface GuideQuickAction {
   label: string;
   /** Prompt text sent on click. Defaults to `label`. */
   prompt?: string;
+  /** The playbook the chip starts (its address), and the line shown with it in the list of all. */
+  playbook?: string;
+  description?: string;
   /** Optional library-glyph name (resolved via the onboarding-icon registry). */
   iconName?: string | null;
   /** Optional uploaded image URL (wins over `iconName`). */

@@ -1637,7 +1637,10 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
   const asks = useMemo<ChatMessageActions>(
     () => ({
       selectAsk: label => void sendMessage(label).catch(logSendFailure),
-      pickSuggestion: prompt => void sendMessage(prompt).catch(logSendFailure),
+      pickSuggestion: (prompt, playbook) =>
+        void sendMessage(prompt, playbook ? { playbook } : undefined).catch(logSendFailure),
+      continuePlaybook: (text, playbook) =>
+        void sendMessage(text, playbook ? { playbook } : undefined).catch(logSendFailure),
     }),
     [sendMessage, logSendFailure],
   );

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { renderHook, waitFor } from '@testing-library/react';
+import { render, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -7,9 +7,10 @@ vi.mock('../../../../utils/embed-authed-fetch', async importOriginal => ({
   ...(await importOriginal<Record<string, unknown>>()),
   embedAuthedFetch: vi.fn(),
 }));
+import { PageRecord } from '../../../../contexts/page-record';
 import { PageTopicsProvider } from '../../../../contexts/page-topics-context';
 import { embedAuthedFetch } from '../../../../utils/embed-authed-fetch';
-import { emptyStateUrlForTopic, useEmptyStateConfig } from '../use-empty-state-config';
+import { emptyStateChipsOf, emptyStateUrlForTopic, useEmptyStateConfig } from '../use-empty-state-config';
 
 describe('emptyStateUrlForTopic', () => {
   it('leaves the endpoint as given when the page has no topic', () => {
@@ -33,8 +34,58 @@ describe('emptyStateUrlForTopic', () => {
   });
 });
 
+describe('the record the page is about', () => {
+  it('goes beside the topic, as the record link names it', () => {
+    expect(emptyStateUrlForTopic('/e', '/devices', 'record://device/d1')).toBe(
+      '/e?topic=%2Fdevices&record=record%3A%2F%2Fdevice%2Fd1',
+    );
+    expect(emptyStateUrlForTopic('/e', null, 'record://device/d1')).toBe('/e?record=record%3A%2F%2Fdevice%2Fd1');
+  });
+
+  it('is asked with while its page is mounted', async () => {
+    vi.mocked(embedAuthedFetch).mockReset();
+    vi.mocked(embedAuthedFetch).mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ quickActions: [], playbooks: [] }),
+    } as unknown as Response);
+    const client = new QueryClient();
+    const view = render(<PageRecord uri="record://device/d1" />);
+    renderHook(() => useEmptyStateConfig('https://hub.test/e'), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    });
+    const askedWith = () =>
+      vi.mocked(embedAuthedFetch).mock.calls.map(([url]) => new URL(String(url)).searchParams.get('record'));
+    await waitFor(() => expect(askedWith()).toEqual(['record://device/d1']));
+    view.unmount();
+    await waitFor(() => expect(askedWith()).toEqual(['record://device/d1', null]));
+  });
+});
+
+describe('emptyStateChipsOf', () => {
+  const quickActions = [{ id: 'q', label: 'Quick', prompt: 'Quick?' }];
+  it('draws the playbooks when the chat has any, each chip naming its own', () => {
+    const playbook = {
+      id: 'p',
+      ref: '/disk-cleanup',
+      title: 'Disk cleanup',
+      subtitle: 'This device',
+      prompt: 'Clean it',
+      stepCount: 3,
+    };
+    expect(emptyStateChipsOf({ playbooks: [playbook], quickActions })).toMatchObject([
+      { id: 'p', label: 'Disk cleanup', prompt: 'Clean it', playbook: '/disk-cleanup', description: 'This device' },
+    ]);
+  });
+  it('keeps the quick actions of a chat that has none yet', () => {
+    expect(emptyStateChipsOf({ playbooks: [], quickActions })).toBe(quickActions);
+  });
+});
+
 describe("useEmptyStateConfig: the page's topic", () => {
   it('reads the empty state for the topic of the page on screen', async () => {
+    vi.mocked(embedAuthedFetch).mockReset();
     vi.mocked(embedAuthedFetch).mockResolvedValue({
       ok: true,
       json: () => Promise.resolve({ quickActions: [] }),

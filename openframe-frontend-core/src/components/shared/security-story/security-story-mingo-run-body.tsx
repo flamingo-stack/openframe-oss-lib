@@ -15,8 +15,7 @@ import type { SecurityStoryMingoMcp } from './security-story-mingo-script';
  */
 export function SecurityStoryMingoRunBody(
   props:
-    | { loading: true }
-    | { loading?: false; slug: string; script: SecurityStoryScript; step: number; mcp?: SecurityStoryMingoMcp },
+    { loading: true } | { loading?: false; script: SecurityStoryScript; step: number; mcp?: SecurityStoryMingoMcp },
 ) {
   if (useLoadingScope() || props.loading) return <MingoRunBodySkeleton />;
   return <LoadedMingoRunBody {...props} />;

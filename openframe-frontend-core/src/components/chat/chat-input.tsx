@@ -14,6 +14,7 @@ import {
   type MouseEvent,
 } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import type { ChatPlaybookOption } from '../../chat-protocol/playbook';
 import { extractRecordLinks, parseRecordHref, recordHref, recordLinkMarkdown } from '../../chat-protocol/record-link';
 import { cn } from '../../utils/cn';
 import { Send01Icon, StopCircleIcon } from '../icons-v2-generated';
@@ -22,12 +23,14 @@ import { Button } from '../ui/button';
 import { Tag } from '../ui/tag';
 import { ChatInputLengthNote, showsLengthNote } from './chat-input-length-note';
 import { ChatTypingIndicator } from './chat-typing-indicator';
+import { useCommandRecords } from './hooks/use-command-records';
 import { useOpenFrameDropZone, useOpenFrameFilePicker } from './hooks/use-openframe-file-intake';
 import { OpenFrameAttachButton } from './openframe-attach-button';
 import { OpenFrameAttachmentCounter } from './openframe-attachment-counter';
 import { OpenFrameAttachmentNotes } from './openframe-attachment-notes';
 import { OpenFrameAttachmentTray } from './openframe-attachment-tray';
 import { OpenFrameDropOverlay } from './openframe-drop-overlay';
+import { PlaybookRecordSuggestions } from './playbook-record-suggestions';
 import { SlashCommandSuggestions } from './slash-command-suggestions';
 import type { ChatInputProps, ChatInputRef, MentionMeta, SlashCommandSummary } from './types';
 import { CHAT_APPEARANCE } from './types/chat.types';
@@ -497,6 +500,24 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
     [applyValue, focusEditor],
   );
 
+  // ── the record after a command ──────────────────────────────────────────────
+  const commandRecords = useCommandRecords(value, slashCommands);
+  const { command: recordCommand, records: offeredRecords, dismiss: dismissRecords } = commandRecords;
+  const [highlightedRecord, setHighlightedRecord] = useState(-1);
+  useEffect(() => {
+    setHighlightedRecord(-1);
+  }, [offeredRecords]);
+  const acceptRecord = useCallback(
+    (record: ChatPlaybookOption) => {
+      if (!recordCommand || slashCommands?.onPickRecord?.(recordCommand, record)) return;
+      const next = `/${recordCommand.id} ${record.value}`;
+      dismissRecords(next);
+      applyValue(next);
+      requestAnimationFrame(() => focusEditor());
+    },
+    [recordCommand, slashCommands, dismissRecords, applyValue, focusEditor],
+  );
+
   // ── editor events ───────────────────────────────────────────────────────────
   const syncFromDom = useCallback(() => {
     const el = editorRef.current;
@@ -564,6 +585,27 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
         }
       }
 
+      if (offeredRecords.length > 0) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          dismissRecords(valueRef.current);
+          return;
+        }
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          const last = offeredRecords.length - 1;
+          setHighlightedRecord(i => (e.key === 'ArrowDown' ? (i >= last ? 0 : i + 1) : i <= 0 ? last : i - 1));
+          return;
+        }
+        // Enter takes a row only when one is highlighted: what is typed goes out as it is otherwise.
+        const chosen = offeredRecords[e.key === 'Tab' ? Math.max(highlightedRecord, 0) : highlightedRecord];
+        if (chosen && (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey))) {
+          e.preventDefault();
+          acceptRecord(chosen);
+          return;
+        }
+      }
+
       if (mentionQuery !== null) {
         if (e.key === 'Escape') {
           e.preventDefault();
@@ -608,6 +650,10 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
       slashPrefix,
       highlightedIdx,
       acceptSuggestion,
+      offeredRecords,
+      highlightedRecord,
+      acceptRecord,
+      dismissRecords,
       handleSubmit,
       mentionQuery,
       applyValue,
@@ -744,6 +790,15 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
             resolveSourceIcon={slashCommands?.resolveSourceIcon}
             onAction={slashCommands?.onAction}
           />
+          {recordCommand && (
+            <PlaybookRecordSuggestions
+              recordType={recordCommand.recordType ?? 'record'}
+              records={offeredRecords}
+              highlightedIdx={highlightedRecord}
+              onHover={setHighlightedRecord}
+              onSelect={acceptRecord}
+            />
+          )}
           {/* Mouse-only focus proxy for the contenteditable — deliberately has
               no key handler: keyboard users tab straight into the editor. */}
           {renderBox(

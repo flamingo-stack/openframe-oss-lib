@@ -41,9 +41,12 @@ import { isIOS } from '@react-aria/utils';
 import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { type ChatMessage, writingMessageIndex } from '../../chat-protocol/chat-message';
-import { recordHref, replaceRecordLinks } from '../../chat-protocol/record-link';
+import { openFrameRecordKindOf } from '../../chat-protocol/openframe-record-types';
+import type { ChatPlaybookOption, PlaybookRequest } from '../../chat-protocol/playbook';
+import { extractRecordLinks, recordHref, replaceRecordLinks } from '../../chat-protocol/record-link';
 import { WHAT_CAN_YOU_DO_MESSAGE } from '../../chat-protocol/what-can-you-do';
 import { useRequiredChatRuntime } from '../../contexts/chat-runtime-context';
+import { usePageTopic } from '../../contexts/page-topics-context';
 import { useIsHydrated } from '../../hooks/ui/use-is-hydrated';
 import { cn } from '../../utils/cn';
 import { getSourceIconName } from '../../utils/source-icons';
@@ -87,8 +90,9 @@ import { useChatAttachments } from './hooks/use-chat-attachments';
 import { useChatDialogManager } from './hooks/use-chat-dialog-manager';
 import { useChatIdentity } from './hooks/use-chat-identity';
 import { useCloseOnNavigation } from './hooks/use-close-on-navigation';
-import { useEmptyStateConfig } from './hooks/use-empty-state-config';
+import { emptyStateChipsOf, useEmptyStateConfig } from './hooks/use-empty-state-config';
 import { useOpenFrameDropZone } from './hooks/use-openframe-file-intake';
+import { searchPlaybookRecords } from './hooks/use-playbook-records';
 import {
   fetchSlashCommands,
   useSlashCommandRegistry,
@@ -543,8 +547,8 @@ export interface EmbeddableChatProps {
    */
   composerQuickActions?: boolean;
   /** A click on a quick action in that row sends its prompt here (a host's dock: in a new chat). Omitted, it is
-   *  sent in the chat that is open. */
-  onQuickActionSend?: (prompt: string) => void;
+   *  sent in the chat that is open. `playbook`: the one the chip starts, to send beside the prompt. */
+  onQuickActionSend?: (prompt: string, playbook?: PlaybookRequest) => void;
   /**
    * The thread's column inside `threadContainer` — e.g. `mx-auto max-w-[760px]` to
    * centre it at the composer's width on a wide chat page; the header stays full
@@ -748,6 +752,10 @@ function RailSlot({
  * prop. Same-origin relative path (works for host + same-origin embeds);
  * cross-origin embedders behind a proxy override with their absolute path.
  */
+/** What a chip's send says about the playbook it starts; nothing for a plain quick action. */
+const startedByChip = (chip: { playbook?: string }): PlaybookRequest | undefined =>
+  chip.playbook ? { ref: chip.playbook, start: 'chip' } : undefined;
+
 const DEFAULT_AI_AGENT_CONFIG_URL = (slug: string): string => `/api/ai-agents/${encodeURIComponent(slug)}`;
 
 // =============================================================================
@@ -1062,9 +1070,11 @@ function EmbeddableChatInner({
   // cached across remounts. See `commandsById` / `commandsLoaded`.
 
   // Slash-command autocomplete config — passed to <ChatInput>.
+  const pageTopic = usePageTopic();
   const slashCommandsProp = useMemo(
     () => ({
-      fetchCommands: (prefix: string, signal?: AbortSignal) => fetchSlashCommands(prefix, signal, commandsUrl),
+      fetchCommands: (prefix: string, signal?: AbortSignal) =>
+        fetchSlashCommands(prefix, signal, commandsUrl, pageTopic),
       resolveSourceIcon: (sourceId: string) => {
         const iconName = getSourceIconName(sourceId);
         if (!iconName) return undefined;
@@ -1073,8 +1083,13 @@ function EmbeddableChatInner({
       onAction: (cmd: SlashCommandSummary, actionId: SlashCommandActionId) => {
         dispatchSlashCommandAction(actionId, cmd.id, chatInputRef);
       },
+      // The record typed after a command that takes one: the host's own by the host, the hub's content by the hub.
+      searchRecords: (cmd: SlashCommandSummary, query: string, signal?: AbortSignal) =>
+        cmd.recordSource
+          ? searchPlaybookRecords(runtime, { command: cmd.id, source: cmd.recordSource, query, signal })
+          : Promise.resolve([]),
     }),
-    [commandsUrl],
+    [commandsUrl, pageTopic, runtime],
   );
 
   // Header sub-line: the full display name shown under the chat title. The
@@ -1183,8 +1198,8 @@ function EmbeddableChatInner({
   // which made the `emptyStateChips` memo below re-run every time — i.e. do
   // nothing.
   const effectiveQuickActions = useMemo(
-    () => (emptyStateUrl ? emptyStateConfig.quickActions : []),
-    [emptyStateUrl, emptyStateConfig.quickActions],
+    () => (emptyStateUrl ? emptyStateChipsOf(emptyStateConfig) : []),
+    [emptyStateUrl, emptyStateConfig],
   );
   // Chat identity (name + icon) — surfaced on the empty state for BOTH agents
   // (`/api/ai-agents/:slug` → agent's `openframe_ai_agents` identity) AND
@@ -1492,6 +1507,31 @@ function EmbeddableChatInner({
     [contextMaxItems, contextItems, mentionMarkerByType, resolveContextIcon],
   );
 
+  // A record picked for a command (`/disk-cleanup` …) is attached as an `@` mention is, so the agent gets the record
+  // itself and not only its name. Guide mode and the hub's own records have nothing to attach: the composer writes them.
+  const pickCommandRecord = useCallback(
+    (cmd: SlashCommandSummary, record: ChatPlaybookOption): boolean => {
+      const link = extractRecordLinks(record.value)[0];
+      const type = link ? openFrameRecordKindOf(link.type) : undefined;
+      if (!link || !type || !contextPickerForMode || contextItems.length >= contextMaxItems) return false;
+      const item: ChatContextItem = { type, id: link.id, label: record.label };
+      const key = `${item.type}:${item.id}`;
+      chatInputRef.current?.setValue(`/${cmd.id} `);
+      chatInputRef.current?.commitMention(mentionTokenOf(key, mentionMarkerByType), {
+        label: item.label,
+        icon: resolveContextIcon(item),
+      });
+      setContextItems(prev => (prev.some(p => `${p.type}:${p.id}` === key) ? prev : [...prev, item]));
+      mentionKeysRef.current.add(key);
+      return true;
+    },
+    [contextPickerForMode, contextItems.length, contextMaxItems, mentionMarkerByType, resolveContextIcon],
+  );
+  const composerSlashCommands = useMemo(
+    () => ({ ...slashCommandsProp, onPickRecord: pickCommandRecord }),
+    [slashCommandsProp, pickCommandRecord],
+  );
+
   const removeContextItem = useCallback(
     (item: ChatContextItem) => {
       const key = `${item.type}:${item.id}`;
@@ -1575,13 +1615,13 @@ function EmbeddableChatInner({
   // cards now match. New-tab clicks never invoke `closeChat`.
   // `sendPrompt` goes through a ref: what it sends with is declared further
   // down (`sendPromptRef.current` is set next to `handleSend`).
-  const sendPromptRef = useRef<(text: string) => void>(() => {});
+  const sendPromptRef = useRef<(text: string, playbook?: PlaybookRequest) => void>(() => {});
   // "What to ask?" as of the last render, for the handle (`showWhatToAsk`).
   const whatToAskEntryRef = useRef<() => void>(() => {});
   const chatPanelHandle = useMemo<ChatPanelHandle>(
     () => ({
       closeChat: handleNavigationClose,
-      sendPrompt: (text: string) => sendPromptRef.current(text),
+      sendPrompt: (text, playbook) => sendPromptRef.current(text, playbook),
     }),
     [handleNavigationClose],
   );
@@ -1683,7 +1723,10 @@ function EmbeddableChatInner({
   const messages = hostMessages;
 
   const handleSend = useCallback(
-    (text: string, { takesTray = true }: { takesTray?: boolean } = {}): Promise<boolean> | false => {
+    (
+      text: string,
+      { takesTray = true, playbook }: { takesTray?: boolean; playbook?: PlaybookRequest } = {},
+    ): Promise<boolean> | false => {
       // Locked: the disabled editor cannot submit, but a queued Enter or a
       // stale ref call still lands here — refused at the seam, not by luck.
       // `false` keeps the draft (`ChatInputProps.onSend`): nothing went out.
@@ -1707,6 +1750,7 @@ function EmbeddableChatInner({
       const sent = sendMessage(text, {
         ...(readyAttachments.length > 0 ? { attachments: readyAttachments } : {}),
         ...(contextItems.length > 0 ? { contextItems } : {}),
+        ...(playbook ? { playbook } : {}),
         ...(sentFiles && sentFiles.length > 0
           ? {
               openframeAttachments: sentFiles,
@@ -1796,6 +1840,8 @@ function EmbeddableChatInner({
       ...chatActions,
       selectAsk: chatLoading || previewMode ? undefined : handleAskSelect,
       pickSuggestion: chatPanelHandle.sendPrompt,
+      // A playbook's form and its waiting step: like an ask card, not while a turn is in flight.
+      continuePlaybook: chatLoading || previewMode ? undefined : chatPanelHandle.sendPrompt,
     }),
     [chatActions, chatLoading, previewMode, handleAskSelect, chatPanelHandle],
   );
@@ -1814,6 +1860,8 @@ function EmbeddableChatInner({
         id: qa.id,
         label: qa.label,
         prompt: qa.prompt,
+        playbook: qa.playbook,
+        description: qa.description,
         iconName: qa.iconName,
         iconUrl: qa.iconUrl,
         iconProps: qa.iconProps,
@@ -2319,9 +2367,9 @@ function EmbeddableChatInner({
   // A suggestion chip: its prompt goes out on its own, like a quick action (whatever is staged in the composer stays
   // staged), into the chat the chip sits in - not while that chat is blocked.
   useEffect(() => {
-    sendPromptRef.current = text => {
+    sendPromptRef.current = (text, playbook) => {
       if (isChatBlocked) return;
-      void sendMessage(text).catch((err: unknown) => {
+      void sendMessage(text, playbook ? { playbook } : undefined).catch((err: unknown) => {
         console.error('[EmbeddableChat] sendPrompt failed:', err);
       });
     };
@@ -2769,7 +2817,7 @@ function EmbeddableChatInner({
             quickActions={mingoWelcome?.quickActions?.map(action => ({
               ...action,
               onClick: () => {
-                void handleSend(action.prompt ?? action.label, { takesTray: false });
+                void handleSend(action.prompt ?? action.label, { takesTray: false, playbook: startedByChip(action) });
                 action.onClick?.();
                 focusComposer();
               },
@@ -2801,7 +2849,7 @@ function EmbeddableChatInner({
             quickActions={guideQuickActions}
             // A quick action sends its prompt at once.
             onQuickAction={action => {
-              void handleSend(action.prompt ?? action.label, { takesTray: false });
+              void handleSend(action.prompt ?? action.label, { takesTray: false, playbook: startedByChip(action) });
               focusComposer();
             }}
           >
@@ -2847,9 +2895,11 @@ function EmbeddableChatInner({
   // The quick actions over a composer that stands alone (split layout, the host's `composerQuickActions`): the
   // empty state's own chips, Mingo's from the host or the Guide's read with the
   // page's topic, drawn by the one row (`MingoQuickActionWall`, which keeps the topic stamp on a page with none).
-  const sendQuickAction = (prompt: string) => {
-    if (onQuickActionSend) onQuickActionSend(prompt);
-    else void handleSend(prompt, { takesTray: false });
+  const sendQuickAction = (action: { label: string; prompt?: string; playbook?: string }) => {
+    const prompt = action.prompt ?? action.label;
+    const playbook = startedByChip(action);
+    if (onQuickActionSend) onQuickActionSend(prompt, playbook);
+    else void handleSend(prompt, { takesTray: false, playbook });
     focusComposer();
   };
   const composerQuickActions: MingoQuickAction[] =
@@ -2857,7 +2907,7 @@ function EmbeddableChatInner({
       ? (mingoWelcome?.quickActions ?? []).map(action => ({
           ...action,
           onClick: () => {
-            sendQuickAction(action.prompt ?? action.label);
+            sendQuickAction(action);
             action.onClick?.();
           },
         }))
@@ -2865,6 +2915,7 @@ function EmbeddableChatInner({
           id: action.id,
           label: action.label,
           prompt: action.prompt,
+          description: action.description,
           variant: 'outline' as const,
           icon: renderQuickActionIcon({
             name: action.iconName ?? undefined,
@@ -2872,7 +2923,7 @@ function EmbeddableChatInner({
             props: action.iconProps ?? undefined,
             accent: action.accent ?? quickActionAccent,
           }),
-          onClick: () => sendQuickAction(action.prompt ?? action.label),
+          onClick: () => sendQuickAction(action),
         }));
   const composerQuickActionsLoading =
     activeMode === 'mingo' ? !!mingoWelcome?.quickActionsLoading : !!emptyStateUrl && emptyStateLoading;
@@ -2928,7 +2979,7 @@ function EmbeddableChatInner({
           : (composerPlaceholder ?? (isV2 ? 'Enter your Request...' : 'Ask a question...'))
       }
       autoFocus={previewMode ? false : autoFocusInput}
-      slashCommands={slashCommandsProp}
+      slashCommands={composerSlashCommands}
       previewText={composerPreviewText ?? undefined}
       safeAreaBottom={safeAreaBottom}
       edgeLight={composerEdgeLight}

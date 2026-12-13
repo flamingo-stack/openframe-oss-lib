@@ -24,6 +24,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ChatAttachment } from '../../../chat-protocol/attachment';
 import type { ChatFilePart, ChatMessage, ChatToolPart } from '../../../chat-protocol/chat-message';
+import type { PlaybookRequest } from '../../../chat-protocol/playbook';
 import type { UiChunk } from '../../../chat-protocol/ui-chunks';
 import type { NatsBeforeReconnect } from '../../../nats/shared-connection';
 import { useJetStreamDialogSubscription } from '../hooks/use-jetstream-dialog-subscription';
@@ -107,6 +108,8 @@ export type ChatStreamTurn =
       files: ChatFilePart[];
       /** Narrows retrieval to one record (a card's "Discuss"). */
       commandOverride?: WireCommandOverride;
+      /** The playbook the message starts. */
+      playbook?: PlaybookRequest;
     }
   | {
       kind: 'approval';

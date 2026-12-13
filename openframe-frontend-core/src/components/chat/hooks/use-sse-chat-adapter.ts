@@ -29,10 +29,14 @@ import { useMemo } from 'react';
 import { filePartOfAttachment } from '../../../chat-protocol/attachment';
 import type { ChatMessage } from '../../../chat-protocol/chat-message';
 import { messageOfStoredRow } from '../../../chat-protocol/message-decoder';
+import { openFrameRecordKindOf } from '../../../chat-protocol/openframe-record-types';
+import type { PlaybookRequest } from '../../../chat-protocol/playbook';
+import { parseRecordHref } from '../../../chat-protocol/record-link';
 import { readServerErrorMessage } from '../../../chat-protocol/server-error';
 import { readUiChunks, type UiChunk } from '../../../chat-protocol/ui-chunks';
 import { isRecord, unwrapEnvelope } from '../../../chat-protocol/wire-narrow';
 import { useRequiredChatRuntime, type ChatRuntime } from '../../../contexts/chat-runtime-context';
+import { currentPageRecord } from '../../../contexts/page-record';
 import { embedAuthedFetch } from '../../../utils/embed-authed-fetch';
 import { defaultTableIdForDocumentType } from '../../../utils/source-icons';
 import {
@@ -76,6 +80,23 @@ function conversationIdOfChunk(chunk: UiChunk): string | null {
   return typeof id === 'string' && id !== '' ? id : null;
 }
 
+/** A typed command, the way the hub reads one. */
+const TYPED_COMMAND = /^\/[a-z][a-z0-9-]*(?:\s|$)/;
+
+/**
+ * What a message says of the playbook it starts: the chip's or the form's own request, or the command typed, with the
+ * record the page shows, so `/opensec` on a story's page is about that story. The page's record is named only to the
+ * hub's own commands and only when it is the hub's content: an OpenFrame record stays in OpenFrame.
+ */
+function playbookOfTurn(text: string, request: PlaybookRequest | undefined): PlaybookRequest | undefined {
+  const page = currentPageRecord();
+  const type = page ? parseRecordHref(page)?.type : undefined;
+  if (!page || !type || openFrameRecordKindOf(type)) return request;
+  if (request) return { ...request, page };
+  const typed = text.trim();
+  return TYPED_COMMAND.test(typed) ? { ref: typed, page } : undefined;
+}
+
 /** The hub's chat endpoint as a stream transport. */
 export function sseChatTransport(endpoints: ChatRuntime['endpoints']): ChatStreamTransport {
   return {
@@ -85,6 +106,7 @@ export function sseChatTransport(endpoints: ChatRuntime['endpoints']): ChatStrea
       attachments.map(attachment => filePartOfAttachment(attachment, endpoints.attachmentViewUrlPrefix)),
     openTurn: async (turn, signal) => {
       // `source` is NOT in the body: the chat route resolves it server-side, a tamper-proof binding.
+      const playbook = turn.kind === 'message' ? playbookOfTurn(turn.text, turn.playbook) : undefined;
       const body =
         turn.kind === 'message'
           ? {
@@ -98,6 +120,7 @@ export function sseChatTransport(endpoints: ChatRuntime['endpoints']): ChatStrea
                 },
               ],
               ...(turn.commandOverride ? { commandOverride: turn.commandOverride } : {}),
+              ...(playbook ? { playbook } : {}),
             }
           : {
               id: turn.dialogId,

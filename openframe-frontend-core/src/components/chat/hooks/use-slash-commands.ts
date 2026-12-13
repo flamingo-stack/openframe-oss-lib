@@ -48,10 +48,13 @@ export async function fetchSlashCommands(
   prefix: string,
   signal: AbortSignal | undefined,
   commandsUrl: string,
+  /** The page's topic: the commands offered on this page come first. */
+  topic?: string,
 ): Promise<SlashCommandSummary[]> {
   try {
     const url = new URL(commandsUrl, window.location.origin);
     if (prefix) url.searchParams.set('q', prefix);
+    if (topic) url.searchParams.set('topic', topic);
     // `headers: {}` opts out of the default `Content-Type: application/json`
     // — this is a bare GET with no body, so no content-type is needed.
     const res = await embedAuthedFetch(url.toString(), { signal, headers: {} });

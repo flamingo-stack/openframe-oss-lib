@@ -249,14 +249,18 @@ const ChatMessageList = forwardRef<HTMLDivElement, ChatMessageListProps>(
     // history: clicking it again would send a stale label into a conversation
     // that already moved on. So the handler reaches only messages that no user
     // message follows, which also locks every card in replayed history for
-    // free (each one is followed by the reply it produced).
+    // free (each one is followed by the reply it produced). A playbook's form
+    // and its waiting step are asked and answered the same way.
     const lastUserMessageIndex = useMemo(() => {
       for (let i = messages.length - 1; i >= 0; i--) {
         if (messages[i].role !== 'assistant') return i;
       }
       return -1;
     }, [messages]);
-    const actionsWithoutAsk = useMemo(() => (actions ? { ...actions, selectAsk: undefined } : undefined), [actions]);
+    const actionsWithoutAsk = useMemo(
+      () => (actions ? { ...actions, selectAsk: undefined, continuePlaybook: undefined } : undefined),
+      [actions],
+    );
 
     // ---- Overlay guard: don't move the ground under an open menu -------
     // A ⋯ menu inside a bubble stays anchored to its trigger. While a reply

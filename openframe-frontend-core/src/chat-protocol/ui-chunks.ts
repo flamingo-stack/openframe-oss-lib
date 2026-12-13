@@ -33,6 +33,12 @@ import {
   type ChatToolMetadata,
   type OpenFrameTicketFilesReceipt,
 } from './chat-message';
+import {
+  type ChatPlaybookInputsPart,
+  type ChatPlaybookStepsPart,
+  parsePlaybookInputs,
+  parsePlaybookSteps,
+} from './playbook';
 import type { ChatProgressStage } from './progress';
 import { CHAT_PROGRESS_STAGES } from './progress';
 import { isRecord } from './wire-narrow';
@@ -108,7 +114,9 @@ export type UiDataPartChunk =
   | DataPartChunk<ChatTicketEventPart>
   | DataPartChunk<ChatErrorPart>
   | DataPartChunk<ChatContextCompactionPart>
-  | DataPartChunk<ChatSuggestionsPart>;
+  | DataPartChunk<ChatSuggestionsPart>
+  | DataPartChunk<ChatPlaybookInputsPart>
+  | DataPartChunk<ChatPlaybookStepsPart>;
 
 export type UiChunk =
   | { type: 'start'; messageId?: string; messageMetadata?: ChatMessageMetadata }
@@ -334,6 +342,10 @@ function isDataPayload(type: string, data: Record<string, unknown>): boolean {
       return data.status === 'started' || data.status === 'completed';
     case 'data-suggestions':
       return Array.isArray(data.groups);
+    case 'data-playbook-inputs':
+      return parsePlaybookInputs(data) !== null;
+    case 'data-playbook-steps':
+      return parsePlaybookSteps(data) !== null;
     case 'data-chat-progress':
       return (
         (CHAT_PROGRESS_STAGES as readonly unknown[]).includes(data.stage) &&

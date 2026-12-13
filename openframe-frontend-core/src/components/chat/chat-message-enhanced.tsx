@@ -57,6 +57,8 @@ import { ErrorMessageDisplay } from './error-message-display';
 import { EscalationOfferMessage } from './escalation-offer-message';
 import { MessageCitationsProvider, useMessageCitations } from './message-citations';
 import { OpenFrameMessageAttachments } from './openframe-message-attachments';
+import { PlaybookInputsCard } from './playbook-inputs-card';
+import { PlaybookStepsCard } from './playbook-steps-card';
 import { MessageRecordLinkProvider } from './record-actions';
 import { SuggestionsDisplay } from './suggestions-display';
 import { SystemEventMessage } from './system-event-message';
@@ -620,6 +622,12 @@ const ChatMessageEnhanced = forwardRef<HTMLDivElement, ChatMessageEnhancedProps>
                       }
                       case 'data-suggestions':
                         return <SuggestionsDisplay key={index} data={part.data} onPick={actions?.pickSuggestion} />;
+                      case 'data-playbook-inputs':
+                        return <PlaybookInputsCard key={index} data={part.data} onStart={actions?.continuePlaybook} />;
+                      case 'data-playbook-steps':
+                        return (
+                          <PlaybookStepsCard key={part.id} data={part.data} onAnswer={actions?.continuePlaybook} />
+                        );
                       case 'dynamic-tool': {
                         // ONE approval card: a run of parts with one `batchId`, or a single gated part as a batch of one.
                         const batched = approvalBatchIdOf(part) !== undefined;

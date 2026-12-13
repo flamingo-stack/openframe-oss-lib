@@ -1,9 +1,9 @@
 'use client';
 
 /**
- * `<FixWithMingoDialog>`: `fixWithAgentLabel` for one story. Says what the assistant (named by its identity) will do (the story's prompt and its
+ * `<FixWithMingoDialog>`: `fixWithAgentLabel` for one story. Says what the assistant (named by its identity) will do (the story's Mingo playbook: its message and its
  * steps, marking the ones that wait for the reader's OK), the price line the HOST states (the lib types no number),
- * and opens the OpenFrame desktop app at the story's prompt (`securityStoryFixLink`). When the app does not open
+ * and opens the OpenFrame desktop app with the story's command written in Mingo's message box (`securityStoryFixLink`). When the app does not open
  * within a moment, it offers the free trial and an email of the steps to the IT person. A reader whose IT provider
  * runs their computers sends the provider the story's message; a reader on a phone sends the check to their computer.
  */
@@ -103,7 +103,7 @@ export function FixWithMingoDialog({
         )}
         <div className="flex flex-wrap gap-[var(--spacing-system-xsf)]">
           {desktop && script ? (
-            <Button href={securityStoryFixLink(story.slug, sourceTag)} onClick={onOpenApp}>
+            <Button href={securityStoryFixLink(script.command, sourceTag)} onClick={onOpenApp}>
               Open OpenFrame
             </Button>
           ) : (

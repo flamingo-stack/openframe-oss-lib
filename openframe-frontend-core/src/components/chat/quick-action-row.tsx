@@ -283,6 +283,7 @@ function AllQuickActions({
       return {
         id: chip.id,
         label: chip.label,
+        description: chip.description,
         // A row without an icon keeps the icon's place when its neighbours have one, so the names line up.
         icon: icon ?? (anyIcon ? <span aria-hidden /> : undefined),
         onClick: chip.onSelect,

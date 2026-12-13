@@ -14,6 +14,8 @@
  */
 
 import { useQuery } from '@tanstack/react-query';
+import type { PlaybookSummary } from '../../../chat-protocol/playbook';
+import { usePageRecord } from '../../../contexts/page-record';
 import { usePageTopic } from '../../../contexts/page-topics-context';
 import { embedAuthedFetch } from '../../../utils/embed-authed-fetch';
 
@@ -28,6 +30,22 @@ export interface EmptyStateQuickAction {
   iconName?: string | null;
   iconUrl?: string | null;
   iconProps?: Record<string, unknown> | null;
+}
+
+/** A playbook the empty state offers: its chip's icon beside what every list shows of it (`PlaybookSummary`). */
+export interface EmptyStatePlaybook extends PlaybookSummary {
+  id: string;
+  iconName?: string | null;
+  iconUrl?: string | null;
+  iconProps?: Record<string, unknown> | null;
+}
+
+/** A chip of the empty state, whichever list it came from: a playbook's chip also says which one it starts. */
+export interface EmptyStateChip extends EmptyStateQuickAction {
+  /** The playbook's address (`/disk-cleanup`). Absent on a quick action of a chat that has no playbooks yet. */
+  playbook?: string;
+  /** The playbook's own line, filled from the page ("This device, 2% free"). */
+  description?: string;
 }
 
 /** An identity icon (agent mode) — library-glyph name, uploaded URL, or icon
@@ -62,6 +80,8 @@ export interface EmptyStateConfig {
    *  the agent endpoint; absent on the empty-state endpoint). Kept as a fallback
    *  for older backends that emit only strings. */
   suggestedQueries: string[];
+  /** The playbooks this page and its record are offered. When there are any they are the chips, not `quickActions`. */
+  playbooks: EmptyStatePlaybook[];
 }
 
 const EMPTY_STATE_FALLBACK: EmptyStateConfig = {
@@ -71,6 +91,7 @@ const EMPTY_STATE_FALLBACK: EmptyStateConfig = {
   enabledRagTableIds: [],
   quickActions: [],
   suggestedQueries: [],
+  playbooks: [],
 };
 
 /**
@@ -111,6 +132,7 @@ export async function fetchEmptyStateConfig(
       enabledRagTableIds: data?.enabledRagTableIds ?? [],
       quickActions: data?.quickActions ?? [],
       suggestedQueries: data?.suggestedQueries ?? [],
+      playbooks: data?.playbooks ?? [],
     };
   } catch (err) {
     // Cancellation (unmount / dep change) MUST propagate so react-query treats
@@ -127,11 +149,28 @@ export async function fetchEmptyStateConfig(
  * The empty-state URL for the page the chat is on: the host's endpoint with the
  * page's `topic` (its path: `/pricing`, `/`), which the host uses to place
  * the quick actions (that topic's first, then the ones written for no topic,
- * never another topic's). No topic: the endpoint as given.
+ * never another topic's), and with the one `record` the page is about, whose
+ * playbooks come filled in. Neither: the endpoint as given.
  */
-export function emptyStateUrlForTopic(emptyStateUrl: string, topic?: string | null): string {
-  if (!topic) return emptyStateUrl;
-  return `${emptyStateUrl}${emptyStateUrl.includes('?') ? '&' : '?'}${new URLSearchParams({ topic }).toString()}`;
+export function emptyStateUrlForTopic(emptyStateUrl: string, topic?: string | null, record?: string | null): string {
+  const asked = new URLSearchParams({ ...(topic ? { topic } : {}), ...(record ? { record } : {}) }).toString();
+  if (!asked) return emptyStateUrl;
+  return `${emptyStateUrl}${emptyStateUrl.includes('?') ? '&' : '?'}${asked}`;
+}
+
+/** The chips to draw: the playbooks when the chat has any for this page, else its quick actions. */
+export function emptyStateChipsOf(config: Pick<EmptyStateConfig, 'playbooks' | 'quickActions'>): EmptyStateChip[] {
+  if (config.playbooks.length === 0) return config.quickActions;
+  return config.playbooks.map(playbook => ({
+    id: playbook.id,
+    label: playbook.title,
+    prompt: playbook.prompt,
+    playbook: playbook.ref,
+    iconName: playbook.iconName,
+    iconUrl: playbook.iconUrl,
+    iconProps: playbook.iconProps,
+    ...(playbook.subtitle ? { description: playbook.subtitle } : {}),
+  }));
 }
 
 /**
@@ -152,11 +191,18 @@ export function emptyStateUrlForTopic(emptyStateUrl: string, topic?: string | nu
  */
 export function useEmptyStateConfig(
   emptyStateUrl: string | undefined,
-  options?: { enabled?: boolean },
+  options?: {
+    enabled?: boolean;
+    /** False for a reader of the chat's identity (name, icon): it is the same on every record, so one record's page is
+     *  not a read of its own. Default true. */
+    forPageRecord?: boolean;
+  },
 ): { config: EmptyStateConfig; loading: boolean; loaded: boolean } {
   const enabled = (options?.enabled ?? true) && !!emptyStateUrl;
   const topic = usePageTopic();
-  const url = emptyStateUrl ? emptyStateUrlForTopic(emptyStateUrl, topic) : undefined;
+  const pageRecord = usePageRecord();
+  const record = options?.forPageRecord === false ? null : pageRecord;
+  const url = emptyStateUrl ? emptyStateUrlForTopic(emptyStateUrl, topic, record) : undefined;
   const query = useQuery({
     queryKey: ['chat-empty-state', url],
     queryFn: ({ signal }) => fetchEmptyStateConfig(signal, url as string),

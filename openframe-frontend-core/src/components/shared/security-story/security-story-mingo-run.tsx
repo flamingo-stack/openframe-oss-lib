@@ -1,8 +1,8 @@
 'use client';
 
 /**
- * THE scripted Mingo run of a story: Mingo's window (the shared app window, in Mingo's tint) with Mingo's own avatar
- * (`AgentAvatar`, the identity icon from avatar management), the story's command (`/opensec <slug>`), and its steps playing
+ * THE Mingo playbook of a story, playing: Mingo's window (the shared app window, in Mingo's tint) with Mingo's own avatar
+ * (`AgentAvatar`, the identity icon from avatar management), the story's command (`/opensec <slug>`, its row's own), and its steps playing
  * one by one on the shared incident feed: each step working, then done; a step that waits for your OK stops on its
  * approval. The home's story stage drives it (`step`); the story page lets it play itself while it is on screen.
  *
@@ -18,8 +18,7 @@ import type { SecurityStoryMingoMcp } from './security-story-mingo-script';
 import { SecurityStorySelfPlayingRun } from './security-story-self-playing-run';
 
 export interface SecurityStoryMingoRunProps {
-  /** The story's slug: the window names its command (`securityStoryMingoCommand`). */
-  slug: string;
+  /** The story's Mingo playbook: the window names its command and plays its steps. */
   script: SecurityStoryScript | null;
   /** The host drives the run (the home's stage). Omitted, it plays itself while on screen. */
   step?: number;
@@ -32,7 +31,6 @@ export interface SecurityStoryMingoRunProps {
 }
 
 export function SecurityStoryMingoRun({
-  slug,
   script,
   step,
   mcp,
@@ -50,11 +48,11 @@ export function SecurityStoryMingoRun({
   }
   if (!script) return null;
   if (step === undefined) {
-    return <SecurityStorySelfPlayingRun slug={slug} script={script} mcp={mcp} fill={fill} className={className} />;
+    return <SecurityStorySelfPlayingRun script={script} mcp={mcp} fill={fill} className={className} />;
   }
   return (
     <SecurityStoryMingoFrame fill={fill} className={className}>
-      <SecurityStoryMingoRunBody slug={slug} script={script} step={step} mcp={mcp} />
+      <SecurityStoryMingoRunBody script={script} step={step} mcp={mcp} />
     </SecurityStoryMingoFrame>
   );
 }

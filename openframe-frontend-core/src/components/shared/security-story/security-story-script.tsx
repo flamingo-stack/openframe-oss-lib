@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * A story's Mingo prompt as the page, a home and the Fix dialog show it: what it asks for and its steps, each led by the lib's step number (`StepNumber`, the marker of every
+ * A story's Mingo playbook as the page, a home and the Fix dialog show it: what it asks for and its steps, each led by the lib's step number (`StepNumber`, the marker of every
  * numbered step). A step that waits for the reader's OK says so in a plain note with a lock, never a box that reads
  * as a button.
  */

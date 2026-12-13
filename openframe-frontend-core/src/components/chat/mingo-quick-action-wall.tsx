@@ -96,6 +96,7 @@ export interface MingoQuickActionWallProps {
 const toChip = (action: MingoQuickAction): QuickActionChip => ({
   id: action.id,
   label: action.label,
+  description: action.description,
   icon: action.icon,
   variant: action.variant,
   onSelect: action.onClick,

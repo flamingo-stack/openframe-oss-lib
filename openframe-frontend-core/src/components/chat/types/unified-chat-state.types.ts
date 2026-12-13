@@ -18,6 +18,7 @@
 import type { ChatAttachment } from '../../../chat-protocol/attachment';
 import type { OpenFrameMessageAttachment } from '../../../chat-protocol/attachment-profiles';
 import type { ChatMessage } from '../../../chat-protocol/chat-message';
+import type { PlaybookRequest } from '../../../chat-protocol/playbook';
 import type { ChatRef } from '../chat-ref.types';
 import type { ChatUsagePanelData } from '../usage/chat-usage';
 import type { DialogItem } from './component.types';
@@ -216,6 +217,13 @@ export interface UnifiedSendMessageOptions {
    * files the text may be empty. Absent without the feature.
    */
   openframeAttachments?: readonly OpenFrameMessageAttachment[];
+
+  /**
+   * The playbook this message starts: its address, how it was started and the form card's answers. The message's text
+   * stays what the person sees. The hub's chat sends it beside the message; a live tail's host folds it into its own
+   * request, or leaves it out (its agent reads the command in the text).
+   */
+  playbook?: PlaybookRequest;
 
   /**
    * Told why the send failed (the transport's error) before `sendMessage` resolves `false`, so the composer can hand
