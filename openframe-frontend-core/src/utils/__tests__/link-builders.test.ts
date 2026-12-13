@@ -18,7 +18,7 @@ describe('link builders', () => {
 
   it('keeps the story fix link byte for byte', () => {
     expect(securityStoryFixLink('/opensec a-b', 'opensec')).toBe(
-      'openframe-console://mingo/playbook?name=%2Fopensec%20a-b&source=opensec',
+      'openframe-console://ai/playbook?name=%2Fopensec%20a-b&source=opensec',
     );
   });
 

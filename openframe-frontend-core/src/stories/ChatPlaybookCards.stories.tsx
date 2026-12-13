@@ -84,7 +84,7 @@ export const Steps: Story = {
           title: 'Fix: attackers can take over SharePoint servers',
           playbookId: 'p2',
           version: 1,
-          openUrl: 'openframe-console://mingo/playbook?name=%2Fopensec%20sharepoint-toolshell',
+          openUrl: 'openframe-console://ai/playbook?name=%2Fopensec%20sharepoint-toolshell',
           steps: [
             { text: 'Find every server that runs SharePoint', state: 'explained' },
             { text: 'Install the update on each one', state: 'doing' },

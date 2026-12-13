@@ -137,7 +137,7 @@ export interface SecurityStoryEvidence {
   isSummary: boolean;
 }
 
-/** Fix with OpenFrame Mingo: the story's Mingo playbook, its message and the steps it asks Mingo to take. */
+/** Fix with OpenFrame Mingo: the story's AI playbook, its message and the steps it asks Mingo to take. */
 export interface SecurityStoryScript {
   /** What a person sends to run it (`/opensec <slug>`), built by the host from the command's own row (`playbookCommand`). */
   command: string;

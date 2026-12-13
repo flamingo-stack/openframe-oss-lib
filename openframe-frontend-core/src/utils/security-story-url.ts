@@ -10,7 +10,7 @@ import {
   type SecurityStoryScript,
   type SecurityStoryUrgency,
 } from '../types/security-story';
-import { mingoPlaybookLink } from './openframe-app-link';
+import { aiPlaybookLink } from './openframe-app-link';
 
 /** An urgency in a URL (`?urgency=act-today`), as RSS, the API and the list page spell it. */
 export const SECURITY_STORY_URGENCY_URL_VALUES: Record<SecurityStoryUrgency, string> = {
@@ -34,14 +34,14 @@ export function securityStoryUrgencyHref(basePath: string, urgency: SecurityStor
  * its message box, and the source tag the HOST names (the site the reader came from). The person sends it.
  */
 export function securityStoryFixLink(command: string, source: string): string {
-  return mingoPlaybookLink(command, source);
+  return aiPlaybookLink(command, source);
 }
 
 /** Where a story's page lives when the host wires no content link rule (`composeContentUrl`). */
 export const SECURITY_STORY_BASE_PATH = '/stories';
 
 /**
- * A story's Mingo playbook as an agent reads it over MCP, the way an API product shows the call behind each action:
+ * A story's AI playbook as an agent reads it over MCP, the way an API product shows the call behind each action:
  * the JSON-RPC request (`tools/call` `retrieve_docs` for the story's record) and the playbook it returns (the command,
  * the prompt and each step, with the one that waits for the person's OK). Every value is the story's own; the host names
  * its MCP server's address.
@@ -63,6 +63,6 @@ export function securityStoryMcpCall(args: { storyId: string; script: SecuritySt
   };
   return {
     request: `// POST ${args.mcpUrl}\n${JSON.stringify(request, null, 2)}`,
-    playbook: `// The story comes back with its Mingo playbook\n${JSON.stringify(playbook, null, 2)}`,
+    playbook: `// The story comes back with its AI playbook\n${JSON.stringify(playbook, null, 2)}`,
   };
 }

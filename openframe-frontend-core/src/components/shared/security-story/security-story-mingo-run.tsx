@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * THE Mingo playbook of a story, playing: Mingo's window (the shared app window, in Mingo's tint) with Mingo's own avatar
+ * THE AI playbook of a story, playing: Mingo's window (the shared app window, in Mingo's tint) with Mingo's own avatar
  * (`AgentAvatar`, the identity icon from avatar management), the story's command (`/opensec <slug>`, its row's own), and its steps playing
  * one by one on the shared incident feed: each step working, then done; a step that waits for your OK stops on its
  * approval. The home's story stage drives it (`step`); the story page lets it play itself while it is on screen.
@@ -18,7 +18,7 @@ import type { SecurityStoryMingoMcp } from './security-story-mingo-script';
 import { SecurityStorySelfPlayingRun } from './security-story-self-playing-run';
 
 export interface SecurityStoryMingoRunProps {
-  /** The story's Mingo playbook: the window names its command and plays its steps. */
+  /** The story's AI playbook: the window names its command and plays its steps. */
   script: SecurityStoryScript | null;
   /** The host drives the run (the home's stage). Omitted, it plays itself while on screen. */
   step?: number;

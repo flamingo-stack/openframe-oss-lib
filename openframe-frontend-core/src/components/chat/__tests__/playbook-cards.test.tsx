@@ -122,7 +122,7 @@ describe('PlaybookStepsCard', () => {
       <PlaybookStepsCard
         data={run(
           [{ text: 'Find the servers', state: 'explained' }],
-          'openframe-console://mingo/playbook?name=%2Fopensec%20a',
+          'openframe-console://ai/playbook?name=%2Fopensec%20a',
         )}
       />,
     );
@@ -130,7 +130,7 @@ describe('PlaybookStepsCard', () => {
     expect(screen.queryByText('Done')).toBeNull();
     expect(screen.getByRole('link', { name: 'Open it in OpenFrame' })).toHaveAttribute(
       'href',
-      'openframe-console://mingo/playbook?name=%2Fopensec%20a',
+      'openframe-console://ai/playbook?name=%2Fopensec%20a',
     );
   });
 });
