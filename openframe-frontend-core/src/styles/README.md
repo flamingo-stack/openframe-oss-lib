@@ -76,30 +76,22 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 
 > `suppressHydrationWarning` on `<html>` is required — `next-themes` writes `data-theme` before React hydrates.
 
-### 3. Build a toggle with `useThemeToggle`
+### 3. Add the switch
 
-The kit is **headless by design** — apps own their button visuals.
+`ThemeToggleButton` is the light/dark switch. `SiteHeader` and `MobileNavSheet` draw it in their `preferences` slot:
 
 ```tsx
-"use client";
-import { useThemeToggle } from "@flamingo/ui-kit/components/features";
-import { Button } from "@flamingo/ui-kit/components/ui";
-import { Moon, Sun } from "lucide-react";
+import { SiteHeader, ThemeToggleButton } from "@flamingo/ui-kit/components/navigation";
 
-export function ThemeToggle() {
-  const { isDark, toggle, mounted } = useThemeToggle();
-  return (
-    <Button
-      variant="outline"
-      size="icon"
-      onClick={toggle}
-      aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"}
-    >
-      {mounted && (isDark ? <Sun /> : <Moon />)}
-    </Button>
-  );
-}
+<SiteHeader {...header} preferences={<ThemeToggleButton />} />
+<MobileNavSheet {...sheet} preferences={<ThemeToggleButton variant="row" />} />
 ```
+
+The choice is kept in the browser. An app with accounts passes `onThemeChange` to keep it there too: it is called with
+the theme the visitor picked, only when they pick one.
+
+For a control with another shape, use `useThemeToggle()`. A site with one theme passes `forcedTheme` to `ThemeProvider`
+and draws no switch.
 
 A live demo of all three patterns (`Showcase`, `ToggleOnly`, `SideBySide`) lives in Storybook under **Foundations / Theme** (`src/stories/Theme.stories.tsx`).
 

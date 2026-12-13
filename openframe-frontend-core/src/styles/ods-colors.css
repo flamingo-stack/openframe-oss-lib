@@ -391,7 +391,8 @@
   --color-text-subtle: rgba(250, 250, 250, 0.6);
   --color-text-disabled: var(--ods-system-greys-soft-grey);
   --color-text-on-accent: #1a1a1a;
-  --color-text-on-dark: var(--ods-system-greys-white);
+  /* On a ground that is dark in BOTH themes (a scrim over a picture), so it never flips. */
+  --color-text-on-dark: #fafafa;
   --color-text-inverted: var(--ods-system-greys-background);
   --color-text-placeholder: rgba(136, 136, 136, 0.6);
 
