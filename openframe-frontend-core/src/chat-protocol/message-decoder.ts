@@ -13,6 +13,7 @@ import type { QuickActionIconSpec } from '../components/chat/quick-action-chip';
 import { MESSAGE_TYPE } from '../components/chat/types/message.types';
 import { AUTO_CONTINUATION_DIRECTIVE_PREFIX } from '../components/chat/utils/auto-continuation-directive';
 import type { NamedIconTheme } from '../utils/named-icon';
+import { appliedRulesOf } from './applied-rules';
 import {
   parseMessageMetadata,
   parseStoredParts,
@@ -389,11 +390,19 @@ export function createMingoDecoder(options: { now?: () => string } = {}): MingoD
         break;
       }
 
-      // The rules the answer followed, by its message id: the host reads the rules themselves. Text stays open: the
-      // chunk follows the text row it is about, and more of the answer may come after it.
       case MESSAGE_TYPE.APPLIED_RULES: {
         const messageId = nonEmpty(raw.messageId);
-        if (messageId) out.push({ type: 'data-applied-rules', id: messageId, data: { messageId } });
+        if (!messageId) break;
+        const lastChunkStreamSeq = raw.lastChunkStreamSeq;
+        out.push({
+          type: 'data-applied-rules',
+          id: messageId,
+          data: {
+            messageId,
+            ...(typeof lastChunkStreamSeq === 'number' ? { lastChunkStreamSeq } : {}),
+            ...(Array.isArray(raw.appliedMingoRules) ? { rules: appliedRulesOf(raw.appliedMingoRules) } : {}),
+          },
+        });
         break;
       }
 

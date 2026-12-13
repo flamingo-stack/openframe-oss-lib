@@ -51,6 +51,53 @@ describe('the rules an answer followed', () => {
     });
   });
 
+  it('delivers authorized snapshots to the earlier answer by its persisted content sequence', () => {
+    const decoder = createMingoDecoder();
+    const [chunk] = decoder.decode({
+      type: 'APPLIED_RULES',
+      messageId: 'old',
+      lastChunkStreamSeq: 20,
+      appliedMingoRules: [RULE],
+      streamSeq: 52,
+    }).chunks;
+    if (!chunk) throw new Error('Expected applied rules chunk');
+    const messages: ChatMessage[] = [
+      {
+        id: 'stream-8',
+        role: 'assistant',
+        metadata: { streamSeq: 20 },
+        parts: [{ type: 'text', text: 'First answer' }],
+      },
+      {
+        id: 'stream-28',
+        role: 'assistant',
+        metadata: { streamSeq: 50 },
+        parts: [{ type: 'text', text: 'Second answer' }],
+      },
+    ];
+    const wire = createWireState();
+    const updated = applyChunkToMessages(messages, chunk, wire);
+    expect(updated[1]).toBe(messages[1]);
+    expect(updated[0]?.parts[1]).toEqual({
+      type: 'data-applied-rules',
+      id: 'old',
+      data: { messageId: 'old', lastChunkStreamSeq: 20, rules: [RULE] },
+    });
+    expect(applyChunkToMessages(updated, chunk, wire)).toEqual(updated);
+    expect(applyChunkToMessages(messages.slice(1), chunk, wire)).toEqual(messages.slice(1));
+  });
+
+  it('does not request snapshots again when the stream carried them', () => {
+    const load = vi.fn(async () => [RULE]);
+    render(
+      <ChatHostExtensionsProvider value={{ appliedRules: { load } }}>
+        <AppliedRulesNote messageId="m-1" rules={[RULE]} />
+      </ChatHostExtensionsProvider>,
+    );
+    expect(screen.getByRole('button', { name: /Followed 1 saved rule/ })).toBeInTheDocument();
+    expect(load).not.toHaveBeenCalled();
+  });
+
   it('rides a history row with the rules themselves, and a malformed rule is left out', () => {
     const row: HistoricalMessage = {
       id: 'TWVzc2FnZTpt',
@@ -70,6 +117,9 @@ describe('the rules an answer followed', () => {
   it('is asked of the history only when the host says the backend has it', () => {
     expect(mingoMessagesQuery()).not.toContain('appliedMingoRules');
     expect(mingoMessagesQuery({ appliedRules: true })).toContain('appliedMingoRules');
+    expect(mingoMessagesQuery()).not.toContain('allowedApprovalRuleScopes');
+    expect(mingoMessagesQuery({ approvalRuleScopes: true })).toContain('allowedApprovalRuleScopes');
+    expect(mingoMessagesQuery({ approvalRuleScopes: true })).toContain('approvalRuleCustomerId');
   });
 
   it('draws a live answer from the host, and opens a rule on a click', async () => {

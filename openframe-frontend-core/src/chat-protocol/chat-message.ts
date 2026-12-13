@@ -118,14 +118,13 @@ export interface ChatAppliedRule {
 }
 
 /**
- * The saved rules an answer followed, under the text that cited them. The live stream names the answer's message only
- * (`APPLIED_RULES`), the history carries the rules too; without them the host reads them by `messageId`
- * (`ChatHostExtensions.appliedRules`). Its `id` is the message id, so a second chunk for one answer replaces the first.
+ * Saved rule snapshots under the answer that cited them. With a legacy marker the host can read them by message ID.
+ * The saved row's last content sequence lets the live reducer apply a delayed chunk to the right answer.
  */
 export interface ChatAppliedRulesPart {
   type: 'data-applied-rules';
   id: string;
-  data: { messageId: string; rules?: ChatAppliedRule[] };
+  data: { messageId: string; lastChunkStreamSeq?: number; rules?: ChatAppliedRule[] };
 }
 
 export interface ChatAskPart {

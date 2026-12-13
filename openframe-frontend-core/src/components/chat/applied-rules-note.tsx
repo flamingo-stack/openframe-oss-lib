@@ -10,7 +10,7 @@ import { ExpandChevron } from './expand-chevron';
 export interface AppliedRulesNoteProps {
   /** The answer's message id: what the host reads a live answer's rules by. */
   messageId: string;
-  /** The rules, when the history carried them. */
+  /** The authorized snapshots from the live chunk or the history. */
   rules?: ChatAppliedRule[];
 }
 

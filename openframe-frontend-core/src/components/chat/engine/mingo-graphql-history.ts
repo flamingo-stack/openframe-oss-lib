@@ -77,13 +77,21 @@ export interface MingoGraphqlHistoryOptions {
    * backend with Mingo Memory: any other refuses the whole history. A function is asked on every page.
    */
   appliedRules?: boolean | (() => boolean);
+  /** Pending approval capabilities for compatible backends. */
+  approvalRuleScopes?: boolean | (() => boolean);
 }
 
 const asked = (option: boolean | (() => boolean)): boolean => (typeof option === 'function' ? option() : option);
 
 export function createMingoGraphqlHistory(
   post: MingoGraphqlPost,
-  { chatType, email = false, attachments = false, appliedRules = false }: MingoGraphqlHistoryOptions = {},
+  {
+    chatType,
+    email = false,
+    attachments = false,
+    appliedRules = false,
+    approvalRuleScopes = false,
+  }: MingoGraphqlHistoryOptions = {},
 ): (params: FetchDialogMessagesParams) => Promise<FetchDialogMessagesResult> {
   return async ({ dialogId, cursor, limit = 50 }) => {
     const data = await post<{ messages: MingoMessagesConnection | null }>(
@@ -91,6 +99,7 @@ export function createMingoGraphqlHistory(
         email: asked(email),
         attachments: asked(attachments),
         appliedRules: asked(appliedRules),
+        approvalRuleScopes: asked(approvalRuleScopes),
       }),
       mingoMessagesVariables({ dialogId, chatType, cursor, limit }),
     );

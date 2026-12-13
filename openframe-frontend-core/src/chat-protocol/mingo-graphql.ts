@@ -80,6 +80,8 @@ export interface MingoMessagesQueryOptions {
   attachments?: boolean;
   /** The saved rules each answer followed (`Message.appliedMingoRules`). Only for a backend with Mingo Memory. */
   appliedRules?: boolean;
+  /** Approval capabilities on saved pending calls, only on the compatible Mingo backend. */
+  approvalRuleScopes?: boolean;
 }
 
 /** The document, with the optional selections in their places (empty strings without them). */
@@ -89,6 +91,7 @@ const messagesQuery = (
   attachments: string,
   ticketFilesPart: string,
   appliedRules: string,
+  approvalRuleScopes: string,
 ) => `
   query GetDialogMessages($dialogId: ID!, $chatType: ChatType, $cursor: String, $limit: Int, $sortField: String, $sortDirection: SortDirection) {
     messages(
@@ -207,7 +210,7 @@ const messagesQuery = (
                 toolType
                 requiresApproval
                 approvalType
-                toolCallArguments
+                toolCallArguments${approvalRuleScopes}
                 policyReview {
                   decision
                   approvalLevel
@@ -273,6 +276,7 @@ export function mingoMessagesQuery({
   email = false,
   attachments = false,
   appliedRules = false,
+  approvalRuleScopes = false,
 }: MingoMessagesQueryOptions = {}): string {
   return messagesQuery(
     email ? EMAIL_OWNER_SELECTION : '',
@@ -280,6 +284,7 @@ export function mingoMessagesQuery({
     attachments ? MINGO_MESSAGE_ATTACHMENTS_SELECTION : '',
     attachments ? TICKET_FILES_PART_SELECTION : '',
     appliedRules ? MINGO_APPLIED_RULES_SELECTION : '',
+    approvalRuleScopes ? '\n                allowedApprovalRuleScopes\n                approvalRuleCustomerId' : '',
   );
 }
 
