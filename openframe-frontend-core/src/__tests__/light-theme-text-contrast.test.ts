@@ -43,6 +43,13 @@ beforeAll(async () => {
 });
 const ruleOf = (className: string) => css.split(`.${className} {`)[1]?.split('}')[0] ?? '';
 
+it('text on an always-dark ground is a shade no theme changes', () => {
+  const declared: Record<string, string[]> = {};
+  tokens.walkDecls(/^--/, decl => void (declared[decl.prop] ??= []).push(decl.value));
+  expect(declared['--color-text-on-dark']).toEqual(['var(--ods-system-greys-light)']);
+  expect(declared['--ods-system-greys-light']).toEqual([declared['--ods-system-greys-white'][0]]);
+});
+
 describe('yellow text', () => {
   it.each(['--ods-open-yellow-base', '--ods-attention-yellow-warning'])('%s is readable on a light page', name => {
     const shade = Number.parseFloat(token('light', '--text-shade')) / 100;
