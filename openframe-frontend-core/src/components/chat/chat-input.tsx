@@ -503,10 +503,13 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
   // ── the record after a command ──────────────────────────────────────────────
   const commandRecords = useCommandRecords(value, slashCommands);
   const { command: recordCommand, records: offeredRecords, dismiss: dismissRecords } = commandRecords;
-  const [highlightedRecord, setHighlightedRecord] = useState(-1);
-  useEffect(() => {
-    setHighlightedRecord(-1);
-  }, [offeredRecords]);
+  // Held with the list it was made in, so another list starts with none highlighted.
+  const [highlight, setHighlight] = useState({ records: offeredRecords, index: -1 });
+  const highlightedRecord = highlight.records === offeredRecords ? highlight.index : -1;
+  const highlightRecord = useCallback(
+    (index: number) => setHighlight({ records: offeredRecords, index }),
+    [offeredRecords],
+  );
   const acceptRecord = useCallback(
     (record: ChatPlaybookOption) => {
       if (!recordCommand || slashCommands?.onPickRecord?.(recordCommand, record)) return;
@@ -594,7 +597,8 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
           e.preventDefault();
           const last = offeredRecords.length - 1;
-          setHighlightedRecord(i => (e.key === 'ArrowDown' ? (i >= last ? 0 : i + 1) : i <= 0 ? last : i - 1));
+          const i = highlightedRecord;
+          highlightRecord(e.key === 'ArrowDown' ? (i >= last ? 0 : i + 1) : i <= 0 ? last : i - 1);
           return;
         }
         // Enter takes a row only when one is highlighted: what is typed goes out as it is otherwise.
@@ -652,6 +656,7 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
       acceptSuggestion,
       offeredRecords,
       highlightedRecord,
+      highlightRecord,
       acceptRecord,
       dismissRecords,
       handleSubmit,
@@ -795,7 +800,7 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
               recordType={recordCommand.recordType ?? 'record'}
               records={offeredRecords}
               highlightedIdx={highlightedRecord}
-              onHover={setHighlightedRecord}
+              onHover={highlightRecord}
               onSelect={acceptRecord}
             />
           )}
