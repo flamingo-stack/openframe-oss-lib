@@ -38,7 +38,8 @@ public enum AuditDetailKey {
     TOOL_TYPE("toolType"),
     TOOLS("tools"),
     TRIGGER("trigger"),
-    VIA("via");
+    VIA("via"),
+    VIEW("view");
 
     private final String key;
 }
