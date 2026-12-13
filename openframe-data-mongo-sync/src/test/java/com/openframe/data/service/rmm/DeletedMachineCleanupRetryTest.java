@@ -62,7 +62,7 @@ class DeletedMachineCleanupRetryTest {
     void markDeleted_transientTransactionErrorOnce_runsTheTransactionAgainAndReturnsItsResult() {
         // setup
         Machine machine = managedMachine();
-        LifecycleChange deleted = new LifecycleChange(machine, List.of());
+        LifecycleChange deleted = new LifecycleChange(machine, List.of(), List.of());
         when(scheduleTransaction.<LifecycleChange>run(any()))
                 .thenThrow(new TransientDataAccessResourceException("LockTimeout"))
                 .thenReturn(deleted);

@@ -1,8 +1,7 @@
 package com.openframe.api.service.ticket;
 
 import com.openframe.api.exception.ticket.TicketNotFoundException;
-import com.openframe.audit.AuditCall;
-import com.openframe.audit.AuditedMethodRunner;
+import com.openframe.api.service.ApiAudit;
 import com.openframe.audit.Audited;
 import com.openframe.core.exception.ErrorCode;
 import com.openframe.core.exception.ForbiddenException;
@@ -24,9 +23,6 @@ import java.util.stream.Collectors;
 
 import static com.openframe.api.util.AuthPrincipalUtils.validateAdminAccess;
 import static com.openframe.data.document.audit.AuditAction.TICKET_NOTE_ADD;
-import static com.openframe.data.document.audit.AuditAction.TICKET_NOTE_DELETE;
-import static com.openframe.data.document.audit.AuditAction.TICKET_NOTE_UPDATE;
-import static com.openframe.data.document.audit.AuditTargetType.TICKET;
 
 @Service
 @Slf4j
@@ -37,7 +33,7 @@ public class TicketNoteService {
 
     private final TicketNoteRepository noteRepository;
     private final TicketRepository ticketRepository;
-    private final AuditedMethodRunner auditedMethodRunner;
+    private final ApiAudit apiAudit;
 
     @Transactional
     @Audited(action = TICKET_NOTE_ADD, targetId = "#ticketId", compare = false, details = "noteIds={#result.id}")
@@ -57,30 +53,28 @@ public class TicketNoteService {
     public TicketNote updateNote(AuthPrincipal principal, @NotBlank String noteId, @NotBlank String content) {
         log.info("Updating note {} by: {}", noteId, principal.getDisplayName());
         TicketNote note = requireNote(noteId);
-        boolean changed = !content.equals(note.getContent());
-        AuditCall auditCall = AuditCall.of(TICKET_NOTE_UPDATE, note.getTicketId(), Map.of("noteIds", List.of(noteId)))
-                .withCompare(false)
-                .withStoreIf(_ -> changed);
-        return auditedMethodRunner.run(auditCall, () -> {
-            validateAdminAccess(principal);
-            requireAuthor(note, principal, "Only the author can update this note");
-            note.setContent(content);
-            return noteRepository.save(note);
-        });
+        return apiAudit.updateTicketNote(note, content, () -> update(principal, note, content));
+    }
+
+    private TicketNote update(AuthPrincipal principal, TicketNote note, String content) {
+        validateAdminAccess(principal);
+        requireAuthor(note, principal, "Only the author can update this note");
+        note.setContent(content);
+        return noteRepository.save(note);
     }
 
     @Transactional
     public void deleteNote(AuthPrincipal principal, @NotBlank String noteId) {
         log.info("Deleting note {} by: {}", noteId, principal.getDisplayName());
         TicketNote note = requireNote(noteId);
-        Map<String, Object> details = Map.of("noteIds", List.of(noteId));
-        AuditCall auditCall = AuditCall.of(TICKET_NOTE_DELETE, TICKET, note.getTicketId(), details).withCompare(false);
-        auditedMethodRunner.runWithoutResult(auditCall, () -> {
-            validateAdminAccess(principal);
-            requireAuthor(note, principal, "Only the author can delete this note");
-            noteRepository.delete(note);
-        });
+        apiAudit.deleteTicketNote(note, () -> delete(principal, note));
         log.info("Note deleted: {}", noteId);
+    }
+
+    private void delete(AuthPrincipal principal, TicketNote note) {
+        validateAdminAccess(principal);
+        requireAuthor(note, principal, "Only the author can delete this note");
+        noteRepository.delete(note);
     }
 
     private static void requireAuthor(TicketNote note, AuthPrincipal principal, String message) {

@@ -1,10 +1,8 @@
 package com.openframe.api.controller;
 
 import com.openframe.api.dto.SSOConfigRequest;
-import com.openframe.api.dto.SSOConfigResponse;
+import com.openframe.api.service.ApiServiceAudit;
 import com.openframe.api.service.SSOConfigService;
-import com.openframe.audit.AuditCall;
-import com.openframe.audit.AuditedMethodRunner;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -14,15 +12,10 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
-import java.util.Map;
+import java.util.function.BooleanSupplier;
 
-import static com.openframe.data.document.audit.AuditAction.AUTH_PASSWORD_LOGIN_TOGGLE;
-import static com.openframe.data.document.audit.AuditAction.SSO_CONFIG_DELETE;
-import static com.openframe.data.document.audit.AuditAction.SSO_CONFIG_TOGGLE;
-import static com.openframe.data.document.audit.AuditTargetType.SSO_CONFIG;
 import static com.openframe.data.document.sso.SSOConfig.OPENFRAME_PROVIDER;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.entry;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
@@ -32,92 +25,64 @@ import static org.mockito.Mockito.when;
 class SSOConfigControllerTest {
 
     @Mock private SSOConfigService ssoConfigService;
-    @Mock private AuditedMethodRunner auditedMethodRunner;
+    @Mock private ApiServiceAudit apiServiceAudit;
+    @Captor private ArgumentCaptor<BooleanSupplier> isNewCaptor;
     @InjectMocks private SSOConfigController controller;
-    @Captor private ArgumentCaptor<AuditCall> callCaptor;
 
     @Test
     void toggleEnabled_passwordSignInByItsShortName_recordedAsAPasswordSignInToggle() {
         controller.toggleEnabled("openframe", false);
 
-        verify(auditedMethodRunner).runWhenChanged(eq(AUTH_PASSWORD_LOGIN_TOGGLE), eq(SSO_CONFIG), eq(OPENFRAME_PROVIDER),
-                eq(Map.of("enabled", false)), any());
+        verify(apiServiceAudit).toggleSsoConfig(eq("openframe"), eq(true), eq(false), any());
     }
 
     @Test
     void toggleEnabled_ssoProvider_recordedAsAnSsoToggleOfThatProvider() {
         controller.toggleEnabled("google", true);
 
-        verify(auditedMethodRunner).runWhenChanged(eq(SSO_CONFIG_TOGGLE), eq(SSO_CONFIG), eq("google"),
-                eq(Map.of("enabled", true)), any());
+        verify(apiServiceAudit).toggleSsoConfig(eq("google"), eq(false), eq(true), any());
     }
 
     @Test
     void deleteConfig_passwordSignIn_recordedAsTurningPasswordSignInBackOn() {
         controller.deleteConfig(OPENFRAME_PROVIDER);
 
-        verify(auditedMethodRunner).run(callCaptor.capture(), any());
-        AuditCall call = callCaptor.getValue();
-        assertThat(call.action()).isEqualTo(AUTH_PASSWORD_LOGIN_TOGGLE);
-        assertThat(call.targetIdBeforeCall().get()).isEqualTo(OPENFRAME_PROVIDER);
-        assertThat(call.detailsFromResult().apply(true)).isEqualTo(Map.of("enabled", true));
+        verify(apiServiceAudit).deleteSsoConfig(eq(OPENFRAME_PROVIDER), eq(true), any());
     }
 
     @Test
     void deleteConfig_ssoProvider_recordedAsAnSsoDeleteNamedAfterThatProvider() {
         controller.deleteConfig("microsoft");
 
-        verify(auditedMethodRunner).run(callCaptor.capture(), any());
-        AuditCall call = callCaptor.getValue();
-        assertThat(call.action()).isEqualTo(SSO_CONFIG_DELETE);
-        assertThat(call.targetType()).isEqualTo(SSO_CONFIG);
-        assertThat(call.targetIdBeforeCall().get()).isEqualTo("microsoft");
-        assertThat(call.targetNameOf().apply(true)).isEqualTo("microsoft");
-        assertThat(call.compare()).isFalse();
-        assertThat(call.storeIf().test(false)).isFalse();
+        verify(apiServiceAudit).deleteSsoConfig(eq("microsoft"), eq(false), any());
     }
 
     @Test
     void saveConfig_newProvider_storesTheSettingsItWasSavedWith() {
-        when(auditedMethodRunner.isEnabled()).thenReturn(true);
         when(ssoConfigService.isNewConfig("microsoft")).thenReturn(true);
 
         controller.saveConfig("microsoft", request(null, " Example.com "));
 
-        assertThat(capturedCall().detailsFromResult().apply(saved())).containsOnly(
-                entry("clientId", "client-1"), entry("msTenantId", "tenant-1"), entry("autoProvisionUsers", false),
-                entry("allowedDomains", List.of("example.com")), entry("enabled", true));
+        verify(apiServiceAudit).setSsoConfig(eq("microsoft"), eq(request(null, " Example.com ")),
+                isNewCaptor.capture(), any());
+        assertThat(isNewCaptor.getValue().getAsBoolean()).isTrue();
     }
 
     @Test
     void updateConfig_existingProvider_storesNoSettings() {
-        when(auditedMethodRunner.isEnabled()).thenReturn(true);
         when(ssoConfigService.isNewConfig("microsoft")).thenReturn(false);
 
         controller.updateConfig("microsoft", request(null, " Example.com "));
 
-        assertThat(capturedCall().detailsFromResult().apply(saved())).isEmpty();
+        verify(apiServiceAudit).setSsoConfig(eq("microsoft"), any(), isNewCaptor.capture(), any());
+        assertThat(isNewCaptor.getValue().getAsBoolean()).isFalse();
     }
 
     @Test
     void saveConfig_refused_keepsTheAskedSettingsWithoutEnabled() {
         controller.saveConfig("microsoft", request(true, "gmail.com"));
 
-        assertThat(capturedCall().detailsFromResult().apply(null)).containsOnly(
-                entry("clientId", "client-1"), entry("msTenantId", "tenant-1"), entry("autoProvisionUsers", true),
-                entry("allowedDomains", List.of("gmail.com")), entry("enabled", null));
-    }
-
-    @Test
-    void saveConfig_refused_namedByTheProvider() {
-        controller.saveConfig("microsoft", request(true, "gmail.com"));
-
-        assertThat(capturedCall().targetNameOf().apply(null)).isEqualTo("microsoft");
-    }
-
-    private AuditCall capturedCall() {
-        verify(auditedMethodRunner).run(callCaptor.capture(), any());
-        return callCaptor.getValue();
+        verify(apiServiceAudit).setSsoConfig(eq("microsoft"), eq(request(true, "gmail.com")), any(), any());
     }
 
     private static SSOConfigRequest request(Boolean autoProvisionUsers, String domain) {
@@ -127,17 +92,6 @@ class SSOConfigControllerTest {
                 .msTenantId("tenant-1")
                 .autoProvisionUsers(autoProvisionUsers)
                 .allowedDomains(List.of(domain))
-                .build();
-    }
-
-    private static SSOConfigResponse saved() {
-        return SSOConfigResponse.builder()
-                .clientId("client-1")
-                .clientSecret("secret-1")
-                .msTenantId("tenant-1")
-                .autoProvisionUsers(false)
-                .allowedDomains(List.of("example.com"))
-                .enabled(true)
                 .build();
     }
 }

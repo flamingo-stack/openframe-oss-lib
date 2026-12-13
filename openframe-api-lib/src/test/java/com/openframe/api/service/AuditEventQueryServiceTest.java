@@ -3,9 +3,6 @@ package com.openframe.api.service;
 import com.openframe.api.dto.audit.AuditEventDetails;
 import com.openframe.api.mapper.AuditEventViewMapper;
 import com.github.f4b6a3.ulid.UlidCreator;
-import com.openframe.audit.AuditCall;
-import com.openframe.audit.AuditedMethodRunner;
-import com.openframe.audit.AuditedWork;
 import com.openframe.core.exception.ErrorCode;
 import com.openframe.core.exception.NotFoundException;
 import com.openframe.data.pinot.repository.PinotAuditEventRepository;
@@ -20,10 +17,12 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Instant;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -36,10 +35,9 @@ class AuditEventQueryServiceTest {
     @Mock private AuditEventQueryFilterFactory filterFactory;
     @Mock private TenantIdProvider tenantIdProvider;
     @Mock private AuditEventViewMapper mapper;
-    @Mock private AuditedMethodRunner auditedMethodRunner;
+    @Mock private ApiAudit apiAudit;
+    @Captor private ArgumentCaptor<Supplier<AuditEventDetails>> workCaptor;
     @InjectMocks private AuditEventQueryService service;
-    @Captor private ArgumentCaptor<AuditCall> callCaptor;
-    @Captor private ArgumentCaptor<AuditedWork<AuditEventDetails, RuntimeException>> workCaptor;
 
     @Test
     void viewEvent_notThere_refusesTheAuditedWorkAsNotFound() {
@@ -50,8 +48,8 @@ class AuditEventQueryServiceTest {
 
         service.viewEvent("event-1");
 
-        verify(auditedMethodRunner).run(any(AuditCall.class), workCaptor.capture());
-        assertThatThrownBy(workCaptor.getValue()::run)
+        verify(apiAudit).openAuditEvent(eq("event-1"), workCaptor.capture());
+        assertThatThrownBy(workCaptor.getValue()::get)
                 .isExactlyInstanceOf(NotFoundException.class)
                 .hasMessage("Audit event not found: event-1");
     }
@@ -63,8 +61,8 @@ class AuditEventQueryServiceTest {
 
         service.openEvent(eventId);
 
-        verify(auditedMethodRunner).run(any(AuditCall.class), workCaptor.capture());
-        assertThatThrownBy(workCaptor.getValue()::run)
+        verify(apiAudit).openAuditEvent(eq(eventId), workCaptor.capture());
+        assertThatThrownBy(workCaptor.getValue()::get)
                 .isExactlyInstanceOf(NotFoundException.class)
                 .hasMessage("Audit event is older than 92 days and is in the archive: " + eventId)
                 .extracting(e -> ((NotFoundException) e).getErrorCode())
@@ -78,23 +76,10 @@ class AuditEventQueryServiceTest {
 
         service.openEvent(eventId);
 
-        verify(auditedMethodRunner).run(any(AuditCall.class), workCaptor.capture());
-        assertThatThrownBy(workCaptor.getValue()::run)
+        verify(apiAudit).openAuditEvent(eq(eventId), workCaptor.capture());
+        assertThatThrownBy(workCaptor.getValue()::get)
                 .isExactlyInstanceOf(NotFoundException.class)
                 .hasMessage("Audit event not found: " + eventId);
-    }
-
-    @Test
-    void viewEvent_notFound_storesTheRefusalUnderNoCustomer() {
-        refusedAsNotFound();
-
-        service.viewEvent("event-1");
-
-        verify(auditedMethodRunner).run(callCaptor.capture(), any());
-        AuditCall call = callCaptor.getValue();
-        assertThat(call.organizationIdOf().apply(null)).isNull();
-        assertThat(call.deviceIdOf().apply(null)).isNull();
-        assertThat(call.detailsFromResult().apply(null)).isEmpty();
     }
 
     @Test
@@ -111,7 +96,7 @@ class AuditEventQueryServiceTest {
     }
 
     private void refusedAsNotFound() {
-        when(auditedMethodRunner.run(any(AuditCall.class), any()))
+        when(apiAudit.openAuditEvent(eq("event-1"), any()))
                 .thenThrow(new NotFoundException("Audit event not found: event-1"));
     }
 }

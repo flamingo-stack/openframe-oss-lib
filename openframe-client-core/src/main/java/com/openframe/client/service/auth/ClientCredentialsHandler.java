@@ -20,14 +20,14 @@ public class ClientCredentialsHandler {
     private final PasswordEncoder passwordEncoder;
     private final AccessTokenGenerator accessTokenGenerator;
     private final RefreshTokenGenerator refreshTokenGenerator;
-    private final AgentAuthAudit agentAuthAudit;
+    private final AgentAudit agentAudit;
     private final MachineTokenGuard machineTokenGuard;
 
     public AgentTokenResponse handle(String clientId, String clientSecret) {
         try {
             return issue(clientId, clientSecret);
         } catch (RuntimeException e) {
-            agentAuthAudit.failed(clientId, CLIENT_CREDENTIALS_GRANT_TYPE, e);
+            agentAudit.recordTokenFailure(clientId, CLIENT_CREDENTIALS_GRANT_TYPE, e);
             throw e;
         }
     }

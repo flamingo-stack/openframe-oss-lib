@@ -14,11 +14,10 @@ import com.openframe.api.dto.ticket.TicketFilterInput;
 import com.openframe.api.dto.ticket.UpdateTicketInput;
 import com.openframe.api.exception.DeviceNotFoundException;
 import com.openframe.api.exception.ticket.TicketNotFoundException;
+import com.openframe.api.service.ApiAudit;
 import com.openframe.api.service.AssignmentService;
 import com.openframe.api.service.device.ClientOwnerScopeResolver;
 import com.openframe.api.service.ticket.spi.TicketEventListener;
-import com.openframe.audit.AuditedMethodRunner;
-import com.openframe.audit.AuditRecorder;
 import com.openframe.audit.AuditDetail;
 import com.openframe.audit.Audited;
 import com.openframe.core.exception.ConflictException;
@@ -27,10 +26,6 @@ import com.openframe.core.exception.NotFoundException;
 import com.openframe.core.exception.ValidationException;
 import com.openframe.data.document.assignment.AssignmentItemType;
 import com.openframe.data.document.assignment.AssignmentTargetType;
-import com.openframe.data.document.audit.AuditChange;
-import com.openframe.data.model.audit.AuditEntry;
-import com.openframe.data.document.audit.AuditOutcome;
-import com.openframe.data.document.audit.AuditVia;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.organization.Organization;
 import com.openframe.data.document.organization.OrganizationStatus;
@@ -58,13 +53,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
 
-import java.time.Instant;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.function.Function;
 
 import static com.openframe.api.util.AuthPrincipalUtils.*;
@@ -116,8 +106,7 @@ public class TicketService {
     private final TicketResolverStamp ticketResolverStamp;
     private final ClientOwnerScopeResolver clientOwnerScopeResolver;
     private final List<TicketEventListener> listeners;
-    private final AuditedMethodRunner auditedMethodRunner;
-    private final AuditRecorder auditRecorder;
+    private final ApiAudit apiAudit;
 
     public CountedGenericQueryResult<Ticket> getTickets(AuthPrincipal principal,
                                                         TicketFilterInput filter,
@@ -409,16 +398,8 @@ public class TicketService {
         }
 
         Ticket savedTicket = ticketRepository.save(ticket);
-        if (!Objects.equals(assigneeBefore, savedTicket.getAssignedTo())) {
-            auditRecorder.record(AuditEntry.builder()
-                    .action(TICKET_ASSIGN)
-                    .outcome(AuditOutcome.SUCCESS)
-                    .targetId(ticketId)
-                    .details(Map.of("assigneeId", input.getAssigneeId()))
-                    .changes(Map.of("assignedTo", new AuditChange(assigneeBefore, savedTicket.getAssignedTo()),
-                            "assignedName", new AuditChange(assigneeNameBefore, savedTicket.getAssignedName())))
-                    .build());
-        }
+        apiAudit.recordTicketAssigneeChange(ticketId, input.getAssigneeId(), assigneeBefore, assigneeNameBefore,
+                savedTicket);
 
         ticketTagService.syncTagAssignments(savedTicket.getId(), input.getTagIds());
 
@@ -451,11 +432,13 @@ public class TicketService {
         }
 
         String adminId = principal.getId();
-        auditedMethodRunner.run(TICKET_ASSIGN, ticketId, Map.of("assigneeId", adminId, "via", AuditVia.DIRECT_MODE.getValue()), () -> {
-            populateAssignee(ticket, adminId);
-            ticketRepository.save(ticket);
-        });
+        apiAudit.autoAssignTicket(ticketId, adminId, () -> assign(ticket, adminId));
         log.info("Auto-assigned ticket {} to admin {} on direct chat start", ticketId, adminId);
+    }
+
+    private void assign(Ticket ticket, String adminId) {
+        populateAssignee(ticket, adminId);
+        ticketRepository.save(ticket);
     }
 
     @Transactional

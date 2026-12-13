@@ -11,8 +11,8 @@ import com.openframe.api.dto.shared.SortInput;
 import com.openframe.api.event.DeviceNicknameUpdatedEvent;
 import com.openframe.api.exception.DeviceNotFoundException;
 import com.openframe.api.mapper.DeviceFilterOptionMapper;
+import com.openframe.api.service.ApiAudit;
 import com.openframe.api.service.processor.DeviceStatusProcessor;
-import com.openframe.audit.AuditRecorder;
 import com.openframe.audit.Audited;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.document.device.DeviceStatus;
@@ -77,7 +77,7 @@ public class DeviceService {
 
     private final MachineRepository machineRepository;
     private final DeletedMachineCleanup deletedMachineCleanup;
-    private final AuditRecorder auditRecorder;
+    private final ApiAudit apiAudit;
     private final DeviceSoftwareConnectivitySync deviceSoftwareConnectivitySync;
     private final MachineWriter machineWriter;
     private final TagRepository tagRepository;
@@ -445,7 +445,7 @@ public class DeviceService {
                 .orElseThrow(() -> new DeviceNotFoundException("Device not found: " + machineId));
         if (machine.getStatus() == status) {
             if (status == DeviceStatus.DELETED) {
-                auditRecorder.recordAll(deletedMachineCleanup.markDeleted(machine).scheduleRemovals());
+                apiAudit.recordScheduleRemovals(deletedMachineCleanup.markDeleted(machine));
             }
             log.info("Device {} already has status {}", machineId, status);
             return;
@@ -464,7 +464,7 @@ public class DeviceService {
         String machineId = machine.getMachineId();
         if (status == DeviceStatus.DELETED) {
             LifecycleChange deleted = deletedMachineCleanup.markDeleted(machine);
-            auditRecorder.recordAll(deleted.scheduleRemovals());
+            apiAudit.recordScheduleRemovals(deleted);
             return deleted.machine();
         }
 

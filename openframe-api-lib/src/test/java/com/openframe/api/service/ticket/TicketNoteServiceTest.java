@@ -1,8 +1,6 @@
 package com.openframe.api.service.ticket;
 
-import com.openframe.audit.AuditCall;
-import com.openframe.audit.AuditedMethodRunner;
-import com.openframe.audit.AuditedWork;
+import com.openframe.api.service.ApiAudit;
 import com.openframe.core.exception.ForbiddenException;
 import com.openframe.data.document.ticket.TicketNote;
 import com.openframe.data.repository.ticket.TicketNoteRepository;
@@ -10,21 +8,16 @@ import com.openframe.security.authentication.ActorType;
 import com.openframe.security.authentication.AuthPrincipal;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
-import org.mockito.Captor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.util.List;
-import java.util.Map;
 import java.util.Optional;
+import java.util.function.Supplier;
 
-import static com.openframe.data.document.audit.AuditAction.TICKET_NOTE_DELETE;
-import static com.openframe.data.document.audit.AuditTargetType.TICKET;
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -40,9 +33,8 @@ class TicketNoteServiceTest {
     private static final String NEW_TEXT = "Customer called, waiting for logs";
 
     @Mock private TicketNoteRepository noteRepository;
-    @Mock private AuditedMethodRunner auditedMethodRunner;
+    @Mock private ApiAudit apiAudit;
     @InjectMocks private TicketNoteService service;
-    @Captor private ArgumentCaptor<AuditCall> callCaptor;
 
     @Test
     void updateNote_newContent_storesTheEvent() {
@@ -51,7 +43,7 @@ class TicketNoteServiceTest {
 
         service.updateNote(admin(AUTHOR_ID), NOTE_ID, NEW_TEXT);
 
-        assertThat(capturedCall().storeIf().test(note)).isTrue();
+        verify(apiAudit).updateTicketNote(eq(note), eq(NEW_TEXT), any());
     }
 
     @Test
@@ -61,7 +53,7 @@ class TicketNoteServiceTest {
 
         service.updateNote(admin(AUTHOR_ID), NOTE_ID, OLD_TEXT);
 
-        assertThat(capturedCall().storeIf().test(note)).isFalse();
+        verify(apiAudit).updateTicketNote(eq(note), eq(OLD_TEXT), any());
     }
 
     @Test
@@ -72,7 +64,7 @@ class TicketNoteServiceTest {
         assertThatThrownBy(() -> service.updateNote(agent(), NOTE_ID, NEW_TEXT))
                 .isInstanceOf(ForbiddenException.class)
                 .hasMessage("Operation requires ADMIN access");
-        verify(auditedMethodRunner).run(any(AuditCall.class), any());
+        verify(apiAudit).updateTicketNote(eq(note), eq(NEW_TEXT), any());
         verify(noteRepository, never()).save(note);
     }
 
@@ -84,7 +76,7 @@ class TicketNoteServiceTest {
         assertThatThrownBy(() -> service.updateNote(admin("user-2"), NOTE_ID, NEW_TEXT))
                 .isInstanceOf(ForbiddenException.class)
                 .hasMessage("Only the author can update this note");
-        verify(auditedMethodRunner).run(any(AuditCall.class), any());
+        verify(apiAudit).updateTicketNote(eq(note), eq(NEW_TEXT), any());
         verify(noteRepository, never()).save(note);
     }
 
@@ -96,7 +88,7 @@ class TicketNoteServiceTest {
         assertThatThrownBy(() -> service.deleteNote(agent(), NOTE_ID))
                 .isInstanceOf(ForbiddenException.class)
                 .hasMessage("Operation requires ADMIN access");
-        verifyAuditedDelete();
+        verify(apiAudit).deleteTicketNote(eq(note), any());
         verify(noteRepository, never()).delete(note);
     }
 
@@ -108,7 +100,7 @@ class TicketNoteServiceTest {
         assertThatThrownBy(() -> service.deleteNote(admin("user-2"), NOTE_ID))
                 .isInstanceOf(ForbiddenException.class)
                 .hasMessage("Only the author can delete this note");
-        verifyAuditedDelete();
+        verify(apiAudit).deleteTicketNote(eq(note), any());
         verify(noteRepository, never()).delete(note);
     }
 
@@ -123,28 +115,15 @@ class TicketNoteServiceTest {
     }
 
     private void runsTheAuditedWork() {
-        when(auditedMethodRunner.run(any(AuditCall.class), any()))
-                .thenAnswer(invocation -> invocation.<AuditedWork<?, ?>>getArgument(1).run());
+        when(apiAudit.updateTicketNote(any(), any(), any()))
+                .thenAnswer(invocation -> invocation.<Supplier<TicketNote>>getArgument(2).get());
     }
 
     private void runsTheAuditedDelete() {
         doAnswer(invocation -> {
             invocation.<Runnable>getArgument(1).run();
             return null;
-        }).when(auditedMethodRunner).runWithoutResult(any(AuditCall.class), any());
-    }
-
-    private void verifyAuditedDelete() {
-        verify(auditedMethodRunner).runWithoutResult(callCaptor.capture(), any());
-        assertThat(callCaptor.getValue())
-                .extracting(AuditCall::action, AuditCall::targetType, call -> call.targetIdBeforeCall().get(),
-                        call -> call.detailsFromResult().apply(null), AuditCall::compare)
-                .containsExactly(TICKET_NOTE_DELETE, TICKET, TICKET_ID, Map.of("noteIds", List.of(NOTE_ID)), false);
-    }
-
-    private AuditCall capturedCall() {
-        verify(auditedMethodRunner).run(callCaptor.capture(), any());
-        return callCaptor.getValue();
+        }).when(apiAudit).deleteTicketNote(any(), any());
     }
 
     private static AuthPrincipal admin(String id) {

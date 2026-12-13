@@ -12,16 +12,15 @@ import com.openframe.api.dto.timetracking.UpdateTimeEntryInput;
 import com.openframe.graphql.relay.InvalidRelayIdException;
 import com.openframe.graphql.relay.NodeType;
 import com.openframe.graphql.relay.RelayIdCodec;
+import com.openframe.api.service.ApiServiceAudit;
 import com.openframe.api.service.TimeEntryService;
 import com.openframe.data.document.timetracking.TimeEntry;
-import com.openframe.audit.AuditedMethodRunner;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.Answers;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
@@ -32,11 +31,15 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
 import java.util.List;
+import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class TimeEntryDataFetcherRelayIdTest {
@@ -54,7 +57,7 @@ class TimeEntryDataFetcherRelayIdTest {
     private static final String PADDED_ORGANIZATION_SENTINEL = "T3JnYW5pemF0aW9uOg==";
 
     @Mock private TimeEntryService timeEntryService;
-    @Mock(answer = Answers.CALLS_REAL_METHODS) private AuditedMethodRunner auditedMethodRunner;
+    @Mock private ApiServiceAudit apiServiceAudit;
     @Spy private RelayIdCodec relayIdCodec = new RelayIdCodec();
 
     @InjectMocks private TimeEntryDataFetcher dataFetcher;
@@ -149,6 +152,8 @@ class TimeEntryDataFetcherRelayIdTest {
                 .organizationId(CLEARED)
                 .notes(NOTES)
                 .build();
+        when(apiServiceAudit.createTimeEntry(eq(expected), any()))
+                .thenAnswer(call -> call.<Supplier<TimeEntry>>getArgument(1).get());
 
         // execution
         dataFetcher.createTimeEntry(input);
@@ -175,6 +180,8 @@ class TimeEntryDataFetcherRelayIdTest {
                 .ticketId(RAW_TICKET_ID)
                 .organizationId(CLEARED)
                 .build();
+        when(apiServiceAudit.updateTimeEntry(eq(expected), any()))
+                .thenAnswer(call -> call.<Supplier<TimeEntry>>getArgument(1).get());
 
         // execution
         dataFetcher.updateTimeEntry(input);
