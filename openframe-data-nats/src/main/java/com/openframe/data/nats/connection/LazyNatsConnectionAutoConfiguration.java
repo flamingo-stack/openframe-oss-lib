@@ -10,9 +10,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Conditional;
+import org.springframework.context.annotation.Primary;
 import org.springframework.util.StringUtils;
 
 import java.io.IOException;
@@ -27,8 +28,16 @@ import java.security.GeneralSecurityException;
 @AutoConfiguration(before = NatsAutoConfiguration.class)
 @ConditionalOnClass({Connection.class, NatsAutoConfiguration.class})
 @Conditional(OnNatsAutoConfigurationNotExcluded.class)
-@EnableConfigurationProperties(NatsProperties.class)
 public class LazyNatsConnectionAutoConfiguration {
+
+    private static final String NATS_PROPERTIES_PREFIX = "nats.spring";
+
+    @Bean
+    @Primary
+    @ConfigurationProperties(prefix = NATS_PROPERTIES_PREFIX)
+    public NatsProperties tokenLoginNatsProperties(ObjectProvider<NatsAuthTokenSupplier> authTokenSupplier) {
+        return new TokenLoginNatsProperties(authTokenSupplier);
+    }
 
     @Bean
     public Connection natsConnection(NatsProperties properties,
