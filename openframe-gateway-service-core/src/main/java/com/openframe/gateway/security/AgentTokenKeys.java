@@ -2,6 +2,7 @@ package com.openframe.gateway.security;
 
 import com.github.benmanes.caffeine.cache.AsyncCache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import com.mongodb.reactivestreams.client.MongoDatabase;
 import com.nimbusds.jose.jwk.JWK;
 import com.nimbusds.jose.jwk.RSAKey;
 import com.openframe.data.document.agent.AgentTokenKey;
@@ -13,6 +14,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.util.context.ContextView;
 
 import java.security.interfaces.RSAPublicKey;
 import java.time.Duration;
@@ -25,12 +27,13 @@ import java.util.concurrent.ConcurrentMap;
 public class AgentTokenKeys {
 
     private static final boolean KEEP_SHARED_LOAD_ON_CANCEL = true;
+    private static final String DATABASE_AND_TENANT_SEPARATOR = "/";
 
     private final ReactiveAgentTokenKeyRepository keyRepository;
     private final ReactiveMongoDatabaseFactory databaseFactory;
     private final Duration unknownKeyReloadAfter;
     private final Duration readTimeout;
-    private final ConcurrentMap<String, CompletableFuture<AgentTokenKeySet>> keySetsByTenant;
+    private final ConcurrentMap<String, CompletableFuture<AgentTokenKeySet>> keySetsByDatabaseAndTenant;
 
     public AgentTokenKeys(ReactiveAgentTokenKeyRepository keyRepository,
                           ReactiveMongoDatabaseFactory databaseFactory,
@@ -46,23 +49,31 @@ public class AgentTokenKeys {
                 .maximumSize(cacheMaxSize)
                 .expireAfterWrite(cacheTtl)
                 .buildAsync();
-        this.keySetsByTenant = cache.asMap();
+        this.keySetsByDatabaseAndTenant = cache.asMap();
     }
 
     public Flux<JWK> of(String tenantId, String keyId) {
         if (!StringUtils.hasText(keyId)) {
             return Flux.empty();
         }
-        return Mono.defer(() -> keySetFor(tenantId, keyId))
+        return Mono.defer(databaseFactory::getMongoDatabase)
+                .map(MongoDatabase::getName)
+                .flatMap(database -> keySetFor(database, tenantId, keyId))
                 .flatMapMany(keySet -> keySet.named(keyId));
     }
 
-    private Mono<AgentTokenKeySet> keySetFor(String tenantId, String keyId) {
-        CompletableFuture<AgentTokenKeySet> cached = keySetsByTenant.get(tenantId);
+    private Mono<AgentTokenKeySet> keySetFor(String database, String tenantId, String keyId) {
+        String cacheKey = database + DATABASE_AND_TENANT_SEPARATOR + tenantId;
+        return Mono.deferContextual(context -> current(cacheKey, tenantId, keyId, context));
+    }
+
+    private Mono<AgentTokenKeySet> current(String cacheKey, String tenantId, String keyId, ContextView context) {
+        CompletableFuture<AgentTokenKeySet> cached = keySetsByDatabaseAndTenant.get(cacheKey);
         if (cached != null && !answers(cached, keyId)) {
-            keySetsByTenant.remove(tenantId, cached);
+            keySetsByDatabaseAndTenant.remove(cacheKey, cached);
         }
-        CompletableFuture<AgentTokenKeySet> current = keySetsByTenant.computeIfAbsent(tenantId, this::load);
+        CompletableFuture<AgentTokenKeySet> current =
+                keySetsByDatabaseAndTenant.computeIfAbsent(cacheKey, key -> load(tenantId, context));
         return Mono.fromFuture(current, KEEP_SHARED_LOAD_ON_CANCEL);
     }
 
@@ -78,10 +89,12 @@ public class AgentTokenKeys {
         return keySet.has(keyId) || Instant.now().isBefore(reloadAllowedFrom);
     }
 
-    private CompletableFuture<AgentTokenKeySet> load(String tenantId) {
+    private CompletableFuture<AgentTokenKeySet> load(String tenantId, ContextView context) {
         return keyRepository.findByTenantIdAndActiveTrue(tenantId)
                 .collectMap(AgentTokenKey::getKeyId, AgentTokenKeys::publicKeyOf)
                 .map(AgentTokenKeys::loadedNow)
+                .timeout(readTimeout)
+                .contextWrite(context)
                 .toFuture();
     }
 

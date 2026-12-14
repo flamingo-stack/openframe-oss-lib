@@ -28,6 +28,8 @@ import static com.openframe.core.crypto.service.SecretPurpose.AGENT_TOKEN_SIGNIN
 @Service
 public class AgentTokenKeyService {
 
+    private static final String STORED_KEY_NOT_READ = "Stored agent token key %s cannot be read";
+
     private final AgentTokenKeyRepository keyRepository;
     private final EncryptionService encryptionService;
     private final TenantIdProvider tenantIdProvider;
@@ -56,8 +58,7 @@ public class AgentTokenKeyService {
     public RSAPublicKey verificationKey(String keyId) {
         String tenantId = tenantIdProvider.getTenantId();
         return keyRepository.findByTenantIdAndKeyIdAndActiveTrue(tenantId, keyId)
-                .map(AgentTokenKey::getPublicPem)
-                .map(RsaPems::publicKey)
+                .map(AgentTokenKeyService::publicKeyOf)
                 .orElseThrow(() -> new BadJwtException("Unknown signing key"));
     }
 
@@ -107,14 +108,36 @@ public class AgentTokenKeyService {
         EncryptionContext context = EncryptionContext.forTenant(tenantId, AGENT_TOKEN_SIGNING_KEY);
         String privateEncrypted = stored.getPrivateEncrypted();
         String privatePem = encryptionService.decrypt(privateEncrypted, context);
-        RSAPrivateKey privateKey = RsaPems.privateKey(privatePem);
-        String publicPem = stored.getPublicPem();
-        RSAPublicKey publicKey = RsaPems.publicKey(publicPem);
+        RSAPrivateKey privateKey = privateKeyOf(stored, privatePem);
+        RSAPublicKey publicKey = publicKeyOf(stored);
         String keyId = stored.getKeyId();
         return new RSAKey.Builder(publicKey)
                 .privateKey(privateKey)
                 .keyID(keyId)
                 .build();
+    }
+
+    private static RSAPublicKey publicKeyOf(AgentTokenKey stored) {
+        String publicPem = stored.getPublicPem();
+        try {
+            return RsaPems.publicKey(publicPem);
+        } catch (IllegalArgumentException unreadable) {
+            throw unreadableStoredKey(stored, unreadable);
+        }
+    }
+
+    private static RSAPrivateKey privateKeyOf(AgentTokenKey stored, String privatePem) {
+        try {
+            return RsaPems.privateKey(privatePem);
+        } catch (IllegalArgumentException unreadable) {
+            throw unreadableStoredKey(stored, unreadable);
+        }
+    }
+
+    private static IllegalStateException unreadableStoredKey(AgentTokenKey stored, IllegalArgumentException cause) {
+        String keyId = stored.getKeyId();
+        String message = STORED_KEY_NOT_READ.formatted(keyId);
+        return new IllegalStateException(message, cause);
     }
 
     private static RSAPublicKey publicPartOf(RSAKey key) {
