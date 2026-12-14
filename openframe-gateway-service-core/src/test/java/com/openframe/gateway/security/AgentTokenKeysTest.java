@@ -232,6 +232,29 @@ class AgentTokenKeysTest {
         assertThat(onceNoLongerActive).isEmpty();
     }
 
+    @Test
+    void of_askedAgainRightWhenTheReadFails_storeReadAgain() throws JOSEException {
+        // setup
+        AgentTokenKeys keys = new AgentTokenKeys(keyRepository, CACHE_TTL, NOT_DURING_THIS_TEST, CACHE_MAX_SIZE);
+        Sinks.Many<AgentTokenKey> failingAnswer = Sinks.many().replay().all();
+        Flux<AgentTokenKey> failing = failingAnswer.asFlux();
+        Flux<AgentTokenKey> stored = Flux.just(stored(KEY));
+        IllegalStateException storeDown = new IllegalStateException("store is down");
+        when(keyRepository.findByTenantIdAndActiveTrue(TENANT_ID))
+                .thenReturn(failing)
+                .thenReturn(stored);
+        Flux<JWK> askedAgainOnFailure = keys.of(TENANT_ID, KEY_ID)
+                .onErrorResume(failure -> keys.of(TENANT_ID, KEY_ID));
+        CompletableFuture<List<JWK>> found = askedAgainOnFailure.collectList().toFuture();
+
+        // execution
+        failingAnswer.tryEmitError(storeDown);
+
+        // verifications
+        assertThat(found).succeedsWithin(TIMEOUT).asInstanceOf(LIST).hasSize(1);
+        verify(keyRepository, times(2)).findByTenantIdAndActiveTrue(TENANT_ID);
+    }
+
     @ParameterizedTest
     @NullSource
     @ValueSource(strings = {"", " "})

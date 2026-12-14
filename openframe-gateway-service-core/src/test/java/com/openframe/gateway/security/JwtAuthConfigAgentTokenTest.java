@@ -28,6 +28,8 @@ import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.mock.web.server.MockServerWebExchange;
 import org.springframework.security.authentication.ReactiveAuthenticationManager;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.server.resource.InvalidBearerTokenException;
 import org.springframework.security.oauth2.server.resource.authentication.BearerTokenAuthenticationToken;
 import org.springframework.security.oauth2.server.resource.authentication.JwtIssuerReactiveAuthenticationManagerResolver;
@@ -60,6 +62,8 @@ class JwtAuthConfigAgentTokenTest {
     private static final String KEY_ID_B = "key-b";
     private static final String SHARED_KEY_ID = "shared-key";
     private static final String SUBJECT = "agent_machine-1";
+    private static final String AGENT_ROLE = "ROLE_AGENT";
+    private static final GrantedAuthority AGENT_AUTHORITY = new SimpleGrantedAuthority(AGENT_ROLE);
     private static final Duration TIMEOUT = Duration.ofSeconds(5);
     private static final Instant TWO_HOURS_AGO = Instant.now().minusSeconds(7200);
     private static final Instant AN_HOUR_AGO = Instant.now().minusSeconds(3600);
@@ -274,6 +278,54 @@ class JwtAuthConfigAgentTokenTest {
         // verifications
         assertThat(refusal).hasMessage("Failed to validate the token");
         verifyNoInteractions(agentTokenKeys);
+    }
+
+    @Test
+    void authenticate_tokenOfATenant_authoritiesComeFromTheConverterOfTheGateway() throws JOSEException {
+        // setup
+        ReactiveJwtAuthenticationConverter converter = new ReactiveJwtAuthenticationConverter();
+        converter.setJwtGrantedAuthoritiesConverter(jwt -> Flux.just(AGENT_AUTHORITY));
+        JWK publicKeyOfTenantA = KEY_A.toPublicJWK();
+        String token = token(TENANT_A_ISSUER, KEY_A, KEY_ID_A, AN_HOUR_AGO, IN_FIVE_MINUTES);
+        BearerTokenAuthenticationToken bearer = new BearerTokenAuthenticationToken(token);
+        when(jwtConfig.getIssuer()).thenReturn(SHARED_ISSUER);
+        when(agentTokenKeys.of(TENANT_A, KEY_ID_A)).thenReturn(Flux.just(publicKeyOfTenantA));
+        ReactiveAuthenticationManager managerOfTenantA = managers(converter).get(TENANT_A_ISSUER);
+
+        // execution
+        Authentication authentication = managerOfTenantA.authenticate(bearer).block(TIMEOUT);
+
+        // verifications
+        assertThat(authentication.getAuthorities())
+                .extracting(GrantedAuthority::getAuthority)
+                .containsExactly(AGENT_ROLE);
+    }
+
+    @Test
+    void authenticate_managerOfATenantGivenATokenThatNamesAnotherTenant_refused() throws JOSEException {
+        // setup
+        ReactiveJwtAuthenticationConverter converter = new ReactiveJwtAuthenticationConverter();
+        JWK publicKeyOfTenantA = KEY_A.toPublicJWK();
+        String token = token(TENANT_B_ISSUER, KEY_A, KEY_ID_A, AN_HOUR_AGO, IN_FIVE_MINUTES);
+        BearerTokenAuthenticationToken bearer = new BearerTokenAuthenticationToken(token);
+        when(jwtConfig.getIssuer()).thenReturn(SHARED_ISSUER);
+        when(agentTokenKeys.of(TENANT_A, KEY_ID_A)).thenReturn(Flux.just(publicKeyOfTenantA));
+        ReactiveAuthenticationManager managerOfTenantA = managers(converter).get(TENANT_A_ISSUER);
+        Mono<Authentication> authentication = managerOfTenantA.authenticate(bearer);
+
+        // execution
+        InvalidBearerTokenException refusal = assertThrows(InvalidBearerTokenException.class,
+                () -> authentication.block(TIMEOUT));
+
+        // verifications
+        assertThat(refusal).hasMessage("The iss claim is not valid");
+    }
+
+    private LoadingCache<String, ReactiveAuthenticationManager> managers(ReactiveJwtAuthenticationConverter converter) {
+        AgentTokenIssuers agentTokenIssuers = new AgentTokenIssuers(jwtConfig);
+        RevokedKeyRegistry revokedKeyRegistry = new RevokedKeyRegistry(Duration.ofHours(1));
+        return config.issuerManagersCache(
+                converter, jwtConfig, issuerUrlProvider, revokedKeyRegistry, agentTokenIssuers, agentTokenKeys);
     }
 
     private JwtIssuerReactiveAuthenticationManagerResolver resolver() {
