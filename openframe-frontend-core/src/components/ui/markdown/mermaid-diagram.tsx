@@ -366,6 +366,11 @@ const MermaidDiagramView: React.FC<MermaidDiagramProps & { untrusted: boolean }>
         mermaid.initialize({
           startOnLoad: false,
           theme: 'dark' as const,
+          // Mermaid 12 lays diagrams out with ELK and draws them in its `neo`
+          // look unless told otherwise. These two keep the dagre layout and
+          // the classic look every diagram had on mermaid 11.
+          layout: 'dagre',
+          look: 'classic' as const,
           themeVariables: {
             primaryColor: '#FFC008',
             primaryTextColor: '#FAFAFA',
@@ -392,7 +397,21 @@ const MermaidDiagramView: React.FC<MermaidDiagramProps & { untrusted: boolean }>
             activeTaskTextColor: '#1A1A1A',
             nodeTextColor: '#FAFAFA',
           },
-          flowchart: { useMaxWidth: true, rankSpacing: 50, nodeSpacing: 30, curve: 'basis' },
+          // Mermaid 12 also widens short labels to 120px and wraps text at
+          // 120px in flowchart and state nodes; mermaid 11 sized a node to its
+          // text and wrapped at 200px.
+          flowchart: {
+            useMaxWidth: true,
+            rankSpacing: 50,
+            nodeSpacing: 30,
+            curve: 'basis',
+            wrappingWidth: 200,
+            minNodeWidth: 0,
+          },
+          state: { wrappingWidth: 200, minNodeWidth: 0 },
+          // A mindmap takes its own cose-bilkent layout only while no layout is
+          // set, so the global `layout` above would draw it as a dagre tree.
+          mindmap: { layout: 'cose-bilkent' },
           sequence: { useMaxWidth: true, width: 150 },
           pie: { useMaxWidth: true, useWidth: undefined },
           fontFamily: 'DM Sans, sans-serif',
