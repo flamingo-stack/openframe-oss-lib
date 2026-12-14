@@ -27,7 +27,8 @@ export type AppColumnHeaderLayoutAction = 'fullscreen' | 'restore-split';
 /** A page column's breadcrumbs: the levels above the page, then the page. */
 export interface AppColumnHeaderCrumbs {
   parents: readonly PageBreadcrumbParent[];
-  current: string;
+  /** Omitted: the levels alone, the last one still a link (a page without a title, CU-17tkuw6e71m). */
+  current?: string;
   currentLoading?: boolean;
 }
 
