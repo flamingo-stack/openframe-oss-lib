@@ -26,12 +26,14 @@ public class AccessTokenGenerator {
     }
 
     public String generate(OAuthClient client, String grantType) {
-        throw new UnsupportedOperationException();
+        JwtClaimsSet claims = buildClaims(client, grantType);
+        return tokenSigner.sign(claims);
     }
 
     private JwtClaimsSet buildClaims(OAuthClient client, String grantType) {
+        String issuer = tokenSigner.issuer();
         return JwtClaimsSet.builder()
-                .issuer("https://auth.openframe.com")
+                .issuer(issuer)
                 .issuedAt(Instant.now())
                 .expiresAt(Instant.now().plusSeconds(expirationSeconds))
                 .subject(client.getClientId())

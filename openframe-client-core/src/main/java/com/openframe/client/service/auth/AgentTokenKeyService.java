@@ -1,15 +1,30 @@
 package com.openframe.client.service.auth;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
+import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.jwk.RSAKey;
+import com.openframe.core.crypto.service.EncryptionContext;
 import com.openframe.core.crypto.service.EncryptionService;
+import com.openframe.data.document.agent.AgentTokenKey;
 import com.openframe.data.repository.agent.AgentTokenKeyRepository;
 import com.openframe.data.service.TenantIdProvider;
+import com.openframe.security.jwt.RsaPems;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.stereotype.Service;
 
+import java.security.interfaces.RSAPrivateKey;
 import java.security.interfaces.RSAPublicKey;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.UUID;
 
+import static com.openframe.core.crypto.service.SecretPurpose.AGENT_TOKEN_SIGNING_KEY;
+
+@Slf4j
 @Service
 public class AgentTokenKeyService {
 
@@ -17,7 +32,7 @@ public class AgentTokenKeyService {
     private final EncryptionService encryptionService;
     private final TenantIdProvider tenantIdProvider;
     private final AgentTokenKeyGenerator keyGenerator;
-    private final Duration signingKeyCacheTtl;
+    private final Cache<String, RSAKey> signingKeys;
 
     public AgentTokenKeyService(AgentTokenKeyRepository keyRepository,
                                 EncryptionService encryptionService,
@@ -28,14 +43,93 @@ public class AgentTokenKeyService {
         this.encryptionService = encryptionService;
         this.tenantIdProvider = tenantIdProvider;
         this.keyGenerator = keyGenerator;
-        this.signingKeyCacheTtl = signingKeyCacheTtl;
+        this.signingKeys = Caffeine.newBuilder()
+                .expireAfterWrite(signingKeyCacheTtl)
+                .build();
     }
 
     public RSAKey signingKey() {
-        throw new UnsupportedOperationException();
+        String tenantId = tenantIdProvider.getTenantId();
+        return signingKeys.get(tenantId, this::storedOrNewKey);
     }
 
     public RSAPublicKey verificationKey(String keyId) {
-        throw new UnsupportedOperationException();
+        String tenantId = tenantIdProvider.getTenantId();
+        return keyRepository.findByTenantIdAndKeyIdAndActiveTrue(tenantId, keyId)
+                .map(AgentTokenKey::getPublicPem)
+                .map(RsaPems::publicKey)
+                .orElseThrow(() -> new BadJwtException("Unknown signing key"));
+    }
+
+    private RSAKey storedOrNewKey(String tenantId) {
+        return keyRepository.findFirstByTenantIdAndActiveTrue(tenantId)
+                .map(stored -> signingKeyOf(tenantId, stored))
+                .orElseGet(() -> newKey(tenantId));
+    }
+
+    private RSAKey newKey(String tenantId) {
+        RSAKey generated = keyGenerator.generate();
+        AgentTokenKey document = documentOf(tenantId, generated);
+        try {
+            keyRepository.save(document);
+            log.info("Agent token signing key {} created for tenant {}", generated.getKeyID(), tenantId);
+            return generated;
+        } catch (DuplicateKeyException alreadyStored) {
+            return keyRepository.findFirstByTenantIdAndActiveTrue(tenantId)
+                    .map(winner -> signingKeyOf(tenantId, winner))
+                    .orElseThrow(() -> alreadyStored);
+        }
+    }
+
+    private AgentTokenKey documentOf(String tenantId, RSAKey key) {
+        RSAPublicKey publicKey = publicPartOf(key);
+        RSAPrivateKey privateKey = privatePartOf(key);
+        String privatePem = RsaPems.pem(privateKey);
+        EncryptionContext context = EncryptionContext.forTenant(tenantId, AGENT_TOKEN_SIGNING_KEY);
+        String privateEncrypted = encryptionService.encrypt(privatePem, context);
+        String publicPem = RsaPems.pem(publicKey);
+        String id = UUID.randomUUID().toString();
+        String keyId = key.getKeyID();
+        Instant now = Instant.now();
+
+        AgentTokenKey document = new AgentTokenKey();
+        document.setId(id);
+        document.setTenantId(tenantId);
+        document.setKeyId(keyId);
+        document.setPublicPem(publicPem);
+        document.setPrivateEncrypted(privateEncrypted);
+        document.setActive(true);
+        document.setCreatedAt(now);
+        return document;
+    }
+
+    private RSAKey signingKeyOf(String tenantId, AgentTokenKey stored) {
+        EncryptionContext context = EncryptionContext.forTenant(tenantId, AGENT_TOKEN_SIGNING_KEY);
+        String privateEncrypted = stored.getPrivateEncrypted();
+        String privatePem = encryptionService.decrypt(privateEncrypted, context);
+        RSAPrivateKey privateKey = RsaPems.privateKey(privatePem);
+        String publicPem = stored.getPublicPem();
+        RSAPublicKey publicKey = RsaPems.publicKey(publicPem);
+        String keyId = stored.getKeyId();
+        return new RSAKey.Builder(publicKey)
+                .privateKey(privateKey)
+                .keyID(keyId)
+                .build();
+    }
+
+    private static RSAPublicKey publicPartOf(RSAKey key) {
+        try {
+            return key.toRSAPublicKey();
+        } catch (JOSEException e) {
+            throw new IllegalStateException("Public part of the agent token signing key not read", e);
+        }
+    }
+
+    private static RSAPrivateKey privatePartOf(RSAKey key) {
+        try {
+            return key.toRSAPrivateKey();
+        } catch (JOSEException e) {
+            throw new IllegalStateException("Private part of the agent token signing key not read", e);
+        }
     }
 }

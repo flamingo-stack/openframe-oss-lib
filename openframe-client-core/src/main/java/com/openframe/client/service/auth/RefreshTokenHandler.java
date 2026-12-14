@@ -31,7 +31,8 @@ public class RefreshTokenHandler {
     public AgentTokenResponse handle(String refreshToken) {
         Jwt jwt = null;
         try {
-            throw new UnsupportedOperationException();
+            jwt = refreshTokenDecoder.decode(refreshToken);
+            return refresh(jwt);
         } catch (RuntimeException e) {
             String clientId = jwt == null ? clientIdOfRefused(refreshToken, e) : jwt.getSubject();
             agentAuthAudit.failed(clientId, REFRESH_TOKEN_GRANT_TYPE, e);

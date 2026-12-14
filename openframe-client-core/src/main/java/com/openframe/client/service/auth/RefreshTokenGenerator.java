@@ -26,7 +26,8 @@ public class RefreshTokenGenerator {
     }
 
     public String generate(String clientId) {
-        throw new UnsupportedOperationException();
+        JwtClaimsSet claims = buildClaims(clientId);
+        return tokenSigner.sign(claims);
     }
 
     private JwtClaimsSet buildClaims(String clientId) {
@@ -39,7 +40,8 @@ public class RefreshTokenGenerator {
     }
 
     public String generateNext(String clientId, long refreshCount) {
-        throw new UnsupportedOperationException();
+        JwtClaimsSet claims = buildNextTokenClaims(clientId, refreshCount);
+        return tokenSigner.sign(claims);
     }
 
     private JwtClaimsSet buildNextTokenClaims(String clientId, long refreshCount) {
