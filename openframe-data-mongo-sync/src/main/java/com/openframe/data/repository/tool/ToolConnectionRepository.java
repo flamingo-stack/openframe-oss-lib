@@ -3,6 +3,7 @@ package com.openframe.data.repository.tool;
 import com.openframe.data.document.tool.ConnectionStatus;
 import com.openframe.data.document.tool.ToolConnection;
 import com.openframe.data.document.tool.ToolType;
+import com.openframe.data.repository.tool.model.ToolConnectionAgentIdView;
 import org.springframework.data.mongodb.repository.MongoRepository;
 import org.springframework.data.mongodb.repository.Query;
 import org.springframework.data.mongodb.repository.ReadPreference;
@@ -65,4 +66,7 @@ public interface ToolConnectionRepository extends MongoRepository<ToolConnection
     // tenant_machine_tool_idx index
     List<ToolConnection> findByTenantIdAndMachineIdInAndToolTypeAndStatus(
             String tenantId, Collection<String> machineIds, ToolType toolType, ConnectionStatus status);
+
+    List<ToolConnectionAgentIdView> findByTenantIdAndMachineIdInAndToolType(
+            String tenantId, Collection<String> machineIds, ToolType toolType);
 }
