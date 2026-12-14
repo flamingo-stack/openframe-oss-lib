@@ -11,6 +11,7 @@ import com.openframe.api.dto.device.mdm.MdmPlatform;
 import com.openframe.api.dto.device.mdm.MdmStatus;
 import com.openframe.api.mapper.DeviceMdmResponseMapper;
 import com.openframe.api.service.mdm.DeviceMdmService;
+import com.openframe.data.document.device.DeviceDiskEncryption;
 import com.openframe.data.document.device.DeviceLock;
 import com.openframe.data.document.device.DeviceLockState;
 import com.openframe.data.document.device.DeviceMdmEnrollment;
@@ -27,6 +28,15 @@ import org.junit.jupiter.params.provider.EnumSource;
 
 import java.time.Instant;
 
+import static com.openframe.api.dto.device.mdm.MdmActionUnavailableReason.ACTION_PENDING;
+import static com.openframe.api.dto.device.mdm.MdmActionUnavailableReason.LOCKED;
+import static com.openframe.api.dto.device.mdm.MdmActionUnavailableReason.NOT_ENCRYPTED;
+import static com.openframe.api.dto.device.mdm.MdmActionUnavailableReason.NOT_IN_MDM;
+import static com.openframe.api.dto.device.mdm.MdmActionUnavailableReason.WIPED;
+import static com.openframe.api.dto.device.mdm.MdmDeviceAction.LOCK;
+import static com.openframe.api.dto.device.mdm.MdmDeviceAction.UNLOCK;
+import static com.openframe.api.dto.device.mdm.MdmDeviceAction.VIEW_RECOVERY_KEY;
+import static com.openframe.api.dto.device.mdm.MdmDeviceAction.WIPE;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class DeviceMdmServiceTest {
@@ -54,13 +64,13 @@ class DeviceMdmServiceTest {
     }
 
     @Test
-    void mdmOf_managedPc_isEnrolledWithLockAndWipeAvailable() {
+    void mdmOf_managedPcWithItsRecoveryKey_isEnrolledWithLockWipeAndRecoveryKeyAvailable() {
         // setup
         DeviceMdmEnrollment managed = enrollment(DeviceMdmEnrollmentState.MANAGED);
         managed.setEnrolledAt(ENROLLED_AT);
 
         // execution
-        DeviceMdmResponse mdm = service.mdmOf(windows(managed));
+        DeviceMdmResponse mdm = service.mdmOf(encrypted(windows(managed)));
 
         // verifications
         assertThat(mdm.getState()).isEqualTo(MdmEnrollmentState.MANAGED);
@@ -70,8 +80,40 @@ class DeviceMdmServiceTest {
         assertThat(mdm.getLock()).isNull();
         assertThat(mdm.getWipe()).isNull();
         assertThat(mdm.getActions()).containsExactly(
-                new MdmDeviceActionAvailability(MdmDeviceAction.LOCK, true, null),
-                new MdmDeviceActionAvailability(MdmDeviceAction.WIPE, true, null));
+                available(LOCK),
+                notLocked(),
+                available(WIPE),
+                available(VIEW_RECOVERY_KEY));
+    }
+
+    @Test
+    void mdmOf_managedPcWithoutARecoveryKey_greysLockAndRecoveryKeyAsNotEncrypted() {
+        // execution
+        DeviceMdmResponse mdm = service.mdmOf(windows(enrollment(DeviceMdmEnrollmentState.MANAGED)));
+
+        // verifications
+        assertThat(mdm.getActions()).containsExactly(
+                unavailable(LOCK, NOT_ENCRYPTED),
+                notLocked(),
+                available(WIPE),
+                unavailable(VIEW_RECOVERY_KEY, NOT_ENCRYPTED));
+    }
+
+    @Test
+    void mdmOf_recoveryKeyNotStoredYet_greysLockAndRecoveryKeyAsNotEncrypted() {
+        // setup
+        Machine machine = windows(enrollment(DeviceMdmEnrollmentState.MANAGED));
+        machine.setDiskEncryption(DeviceDiskEncryption.builder().recoveryKeyStored(false).build());
+
+        // execution
+        DeviceMdmResponse mdm = service.mdmOf(machine);
+
+        // verifications
+        assertThat(mdm.getActions()).containsExactly(
+                unavailable(LOCK, NOT_ENCRYPTED),
+                notLocked(),
+                available(WIPE),
+                unavailable(VIEW_RECOVERY_KEY, NOT_ENCRYPTED));
     }
 
     @Test
@@ -82,8 +124,11 @@ class DeviceMdmServiceTest {
         // verifications
         assertThat(mdm.getState()).isEqualTo(MdmEnrollmentState.PENDING);
         assertThat(mdm.getStatus()).isEqualTo(MdmStatus.PENDING);
-        assertThat(mdm.getActions()).extracting(MdmDeviceActionAvailability::getUnavailableReason)
-                .containsOnly(MdmActionUnavailableReason.NOT_IN_MDM);
+        assertThat(mdm.getActions()).containsExactly(
+                unavailable(LOCK, NOT_IN_MDM),
+                notLocked(),
+                unavailable(WIPE, NOT_IN_MDM),
+                unavailable(VIEW_RECOVERY_KEY, NOT_ENCRYPTED));
     }
 
     @ParameterizedTest
@@ -93,17 +138,20 @@ class DeviceMdmServiceTest {
             "NOT_SUPPORTED, NOT_SUPPORTED, NOT_SUPPORTED",
             "OTHER_MDM, OTHER_MDM, OTHER_MDM"
     })
-    void mdmOf_pcNotManaged_showsItsStateAndBlocksEveryAction(DeviceMdmEnrollmentState stored,
-                                                              MdmEnrollmentState state, MdmStatus status) {
+    void mdmOf_pcNotManaged_showsItsStateAndBlocksLockAndWipeButNotItsRecoveryKey(DeviceMdmEnrollmentState stored,
+                                                                                 MdmEnrollmentState state,
+                                                                                 MdmStatus status) {
         // execution
-        DeviceMdmResponse mdm = service.mdmOf(windows(enrollment(stored)));
+        DeviceMdmResponse mdm = service.mdmOf(encrypted(windows(enrollment(stored))));
 
         // verifications
         assertThat(mdm.getState()).isEqualTo(state);
         assertThat(mdm.getStatus()).isEqualTo(status);
-        assertThat(mdm.getActions()).extracting(MdmDeviceActionAvailability::isAvailable).containsOnly(false);
-        assertThat(mdm.getActions()).extracting(MdmDeviceActionAvailability::getUnavailableReason)
-                .containsOnly(MdmActionUnavailableReason.NOT_IN_MDM);
+        assertThat(mdm.getActions()).containsExactly(
+                unavailable(LOCK, NOT_IN_MDM),
+                notLocked(),
+                unavailable(WIPE, NOT_IN_MDM),
+                available(VIEW_RECOVERY_KEY));
     }
 
     @Test
@@ -122,7 +170,7 @@ class DeviceMdmServiceTest {
     @Test
     void mdmOf_lockPending_winsOverEnrolledAndBlocksActions() {
         // setup
-        Machine machine = windows(enrollment(DeviceMdmEnrollmentState.MANAGED));
+        Machine machine = encrypted(windows(enrollment(DeviceMdmEnrollmentState.MANAGED)));
         DeviceLock lock = DeviceLock.builder()
                 .requestId("lock-1")
                 .state(DeviceLockState.LOCK_PENDING)
@@ -144,14 +192,17 @@ class DeviceMdmServiceTest {
                 .requestedBy("tech@example.com")
                 .requestedAt(REQUESTED_AT)
                 .build());
-        assertThat(mdm.getActions()).extracting(MdmDeviceActionAvailability::getUnavailableReason)
-                .containsOnly(MdmActionUnavailableReason.ACTION_PENDING);
+        assertThat(mdm.getActions()).containsExactly(
+                unavailable(LOCK, ACTION_PENDING),
+                notLocked(),
+                unavailable(WIPE, ACTION_PENDING),
+                available(VIEW_RECOVERY_KEY));
     }
 
     @Test
-    void mdmOf_locked_isLockedAndBlocksActionsAsLocked() {
+    void mdmOf_locked_offersUnlockAndTheRecoveryKeyAndBlocksCommandsAsLocked() {
         // setup
-        Machine machine = windows(enrollment(DeviceMdmEnrollmentState.MANAGED));
+        Machine machine = encrypted(windows(enrollment(DeviceMdmEnrollmentState.MANAGED)));
         machine.setLock(DeviceLock.builder().state(DeviceLockState.LOCKED).lockedAt(ANSWERED_AT).build());
 
         // execution
@@ -160,8 +211,24 @@ class DeviceMdmServiceTest {
         // verifications
         assertThat(mdm.getStatus()).isEqualTo(MdmStatus.LOCKED);
         assertThat(mdm.getLock().getLockedAt()).isEqualTo(ANSWERED_AT);
-        assertThat(mdm.getActions()).extracting(MdmDeviceActionAvailability::getUnavailableReason)
-                .containsOnly(MdmActionUnavailableReason.LOCKED);
+        assertThat(mdm.getActions()).containsExactly(
+                unavailable(LOCK, LOCKED),
+                available(UNLOCK),
+                unavailable(WIPE, LOCKED),
+                available(VIEW_RECOVERY_KEY));
+    }
+
+    @Test
+    void mdmOf_lockedBeforeItsEnrollmentIsSynced_stillOffersUnlock() {
+        // setup
+        Machine machine = windows(null);
+        machine.setLock(DeviceLock.builder().state(DeviceLockState.LOCKED).build());
+
+        // execution
+        DeviceMdmResponse mdm = service.mdmOf(machine);
+
+        // verifications
+        assertThat(mdm.getActions()).contains(available(UNLOCK), unavailable(LOCK, NOT_IN_MDM));
     }
 
     @Test
@@ -187,14 +254,13 @@ class DeviceMdmServiceTest {
                 .requestedBy("tech@example.com")
                 .requestedAt(REQUESTED_AT)
                 .build());
-        assertThat(mdm.getActions()).extracting(MdmDeviceActionAvailability::getUnavailableReason)
-                .containsOnly(MdmActionUnavailableReason.ACTION_PENDING);
+        assertThat(mdm.getActions()).contains(unavailable(LOCK, ACTION_PENDING), unavailable(WIPE, ACTION_PENDING));
     }
 
     @Test
     void mdmOf_wiped_isWipedWhateverFleetLastSaid() {
         // setup
-        Machine machine = windows(enrollment(DeviceMdmEnrollmentState.MANAGED));
+        Machine machine = encrypted(windows(enrollment(DeviceMdmEnrollmentState.MANAGED)));
         machine.setWipe(DeviceWipe.builder().state(DeviceWipeState.WIPED).wipedAt(ANSWERED_AT).build());
 
         // execution
@@ -204,14 +270,17 @@ class DeviceMdmServiceTest {
         assertThat(mdm.getState()).isEqualTo(MdmEnrollmentState.WIPED);
         assertThat(mdm.getStatus()).isEqualTo(MdmStatus.WIPED);
         assertThat(mdm.getWipe().getWipedAt()).isEqualTo(ANSWERED_AT);
-        assertThat(mdm.getActions()).extracting(MdmDeviceActionAvailability::getUnavailableReason)
-                .containsOnly(MdmActionUnavailableReason.WIPED);
+        assertThat(mdm.getActions()).containsExactly(
+                unavailable(LOCK, WIPED),
+                unavailable(UNLOCK, WIPED),
+                unavailable(WIPE, WIPED),
+                unavailable(VIEW_RECOVERY_KEY, WIPED));
     }
 
     @Test
     void mdmOf_wipedWhileALockIsStillRecorded_isWipedNotLocked() {
         // setup
-        Machine machine = windows(enrollment(DeviceMdmEnrollmentState.MANAGED));
+        Machine machine = encrypted(windows(enrollment(DeviceMdmEnrollmentState.MANAGED)));
         machine.setLock(DeviceLock.builder().state(DeviceLockState.LOCKED).build());
         machine.setWipe(DeviceWipe.builder().state(DeviceWipeState.WIPED).build());
 
@@ -222,13 +291,13 @@ class DeviceMdmServiceTest {
         assertThat(mdm.getStatus()).isEqualTo(MdmStatus.WIPED);
         assertThat(mdm.getState()).isEqualTo(MdmEnrollmentState.WIPED);
         assertThat(mdm.getActions()).extracting(MdmDeviceActionAvailability::getUnavailableReason)
-                .containsOnly(MdmActionUnavailableReason.WIPED);
+                .containsOnly(WIPED);
     }
 
     @Test
     void mdmOf_failedWipe_fallsBackToTheEnrollment() {
         // setup
-        Machine machine = windows(enrollment(DeviceMdmEnrollmentState.MANAGED));
+        Machine machine = encrypted(windows(enrollment(DeviceMdmEnrollmentState.MANAGED)));
         machine.setWipe(DeviceWipe.builder().state(DeviceWipeState.FAILED).error("Refused by the PC").build());
 
         // execution
@@ -237,7 +306,11 @@ class DeviceMdmServiceTest {
         // verifications
         assertThat(mdm.getStatus()).isEqualTo(MdmStatus.ENROLLED);
         assertThat(mdm.getWipe().getError()).isEqualTo("Refused by the PC");
-        assertThat(mdm.getActions()).extracting(MdmDeviceActionAvailability::isAvailable).containsOnly(true);
+        assertThat(mdm.getActions()).containsExactly(
+                available(LOCK),
+                notLocked(),
+                available(WIPE),
+                available(VIEW_RECOVERY_KEY));
     }
 
     @ParameterizedTest
@@ -260,5 +333,25 @@ class DeviceMdmServiceTest {
 
     private static DeviceMdmEnrollment enrollment(DeviceMdmEnrollmentState state) {
         return DeviceMdmEnrollment.builder().state(state).build();
+    }
+
+    private static Machine encrypted(Machine machine) {
+        machine.setDiskEncryption(DeviceDiskEncryption.builder()
+                .recoveryKeyStored(true)
+                .recoveryKeyStoredAt(ENROLLED_AT)
+                .build());
+        return machine;
+    }
+
+    private static MdmDeviceActionAvailability available(MdmDeviceAction action) {
+        return new MdmDeviceActionAvailability(action, true, null);
+    }
+
+    private static MdmDeviceActionAvailability unavailable(MdmDeviceAction action, MdmActionUnavailableReason reason) {
+        return new MdmDeviceActionAvailability(action, false, reason);
+    }
+
+    private static MdmDeviceActionAvailability notLocked() {
+        return new MdmDeviceActionAvailability(UNLOCK, false, null);
     }
 }

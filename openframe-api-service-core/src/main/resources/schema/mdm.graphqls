@@ -247,12 +247,12 @@ enum MdmStatus {
 type MdmDeviceActionAvailability {
     action: MdmDeviceAction!
     available: Boolean!
-    """Set when available is false."""
+    """Set when available is false, except UNLOCK on a PC that is not locked: the menu shows LOCK in its place."""
     unavailableReason: MdmActionUnavailableReason
 }
 
 enum MdmActionUnavailableReason {
-    """Lock needs BitLocker on the system drive and its recovery key in OpenFrame."""
+    """Lock and View recovery key need BitLocker on the system drive and its recovery key in OpenFrame."""
     NOT_ENCRYPTED
     """Commands can't reach a PC on the BitLocker recovery screen."""
     LOCKED
@@ -379,6 +379,7 @@ enum MdmDeviceAction {
     WIPE
     REMOVE_FROM_MDM
     ADD_TO_MDM
+    """Opens the recovery key (revealRecoveryKey); available while OpenFrame holds one, locked or not."""
     VIEW_RECOVERY_KEY
 }
 

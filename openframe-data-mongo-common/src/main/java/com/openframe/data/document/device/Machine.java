@@ -92,6 +92,7 @@ public class Machine implements TenantScoped {
     private DeviceWipe wipe;
     // Windows MDM enrollment as Fleet last reported it; null until the enrollment sync reads the PC
     private DeviceMdmEnrollment mdmEnrollment;
+    private DeviceDiskEncryption diskEncryption;
 
     @Version
     private Long version;
@@ -126,5 +127,9 @@ public class Machine implements TenantScoped {
 
     public boolean hasPendingMdmAction() {
         return isLockPending() || isWipePending();
+    }
+
+    public boolean hasRecoveryKeyStored() {
+        return diskEncryption != null && diskEncryption.isRecoveryKeyStored();
     }
 }

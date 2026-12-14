@@ -22,8 +22,8 @@ import java.util.List;
 @RequiredArgsConstructor
 public class DeviceMdmService {
 
-    // TODO(CU-17tkuw6a8d9): UNLOCK and VIEW_RECOVERY_KEY, and NOT_ENCRYPTED for LOCK, once the recovery key is served
-    private static final List<MdmDeviceAction> MENU = List.of(MdmDeviceAction.LOCK, MdmDeviceAction.WIPE);
+    private static final List<MdmDeviceAction> MENU = List.of(MdmDeviceAction.LOCK, MdmDeviceAction.UNLOCK,
+            MdmDeviceAction.WIPE, MdmDeviceAction.VIEW_RECOVERY_KEY);
 
     private final DeviceMdmResponseMapper deviceMdmResponseMapper;
 
@@ -83,14 +83,49 @@ public class DeviceMdmService {
     }
 
     private List<MdmDeviceActionAvailability> actionsOf(Machine machine, MdmEnrollmentState state) {
-        MdmActionUnavailableReason reason = unavailableReasonOf(machine, state);
-        boolean available = reason == null;
         return MENU.stream()
-                .map(action -> new MdmDeviceActionAvailability(action, available, reason))
+                .map(action -> availabilityOf(action, machine, state))
                 .toList();
     }
 
-    private MdmActionUnavailableReason unavailableReasonOf(Machine machine, MdmEnrollmentState state) {
+    private MdmDeviceActionAvailability availabilityOf(MdmDeviceAction action, Machine machine,
+                                                       MdmEnrollmentState state) {
+        return switch (action) {
+            case LOCK -> availability(action, lockUnavailableReason(machine, state));
+            case UNLOCK -> unlockAvailability(machine, state);
+            case WIPE -> availability(action, commandUnavailableReason(machine, state));
+            case VIEW_RECOVERY_KEY -> availability(action, recoveryKeyUnavailableReason(machine, state));
+        };
+    }
+
+    private static MdmDeviceActionAvailability availability(MdmDeviceAction action,
+                                                            MdmActionUnavailableReason reason) {
+        return new MdmDeviceActionAvailability(action, reason == null, reason);
+    }
+
+    private MdmDeviceActionAvailability unlockAvailability(Machine machine, MdmEnrollmentState state) {
+        if (state == MdmEnrollmentState.WIPED) {
+            return new MdmDeviceActionAvailability(MdmDeviceAction.UNLOCK, false, MdmActionUnavailableReason.WIPED);
+        }
+        return new MdmDeviceActionAvailability(MdmDeviceAction.UNLOCK, machine.isLocked(), null);
+    }
+
+    private MdmActionUnavailableReason lockUnavailableReason(Machine machine, MdmEnrollmentState state) {
+        MdmActionUnavailableReason commandReason = commandUnavailableReason(machine, state);
+        if (commandReason != null) {
+            return commandReason;
+        }
+        return machine.hasRecoveryKeyStored() ? null : MdmActionUnavailableReason.NOT_ENCRYPTED;
+    }
+
+    private MdmActionUnavailableReason recoveryKeyUnavailableReason(Machine machine, MdmEnrollmentState state) {
+        if (state == MdmEnrollmentState.WIPED) {
+            return MdmActionUnavailableReason.WIPED;
+        }
+        return machine.hasRecoveryKeyStored() ? null : MdmActionUnavailableReason.NOT_ENCRYPTED;
+    }
+
+    private MdmActionUnavailableReason commandUnavailableReason(Machine machine, MdmEnrollmentState state) {
         if (state == MdmEnrollmentState.WIPED) {
             return MdmActionUnavailableReason.WIPED;
         }
