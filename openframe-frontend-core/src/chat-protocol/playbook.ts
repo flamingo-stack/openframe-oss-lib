@@ -96,8 +96,11 @@ export interface ChatPlaybookInputsPart {
   data: { ref: string; title: string; fields: ChatPlaybookField[] };
 }
 
-/** Where a step is. `explained`: this chat has no tool for it, so it was described and not done. */
-export const PLAYBOOK_STEP_STATES = ['todo', 'doing', 'waiting', 'done', 'explained', 'failed'] as const;
+/**
+ * Where a step is. `explained`: this chat has no tool for it, so it was described and not done. `stopped`: the person
+ * ended the run before it, which is not a failure.
+ */
+export const PLAYBOOK_STEP_STATES = ['todo', 'doing', 'waiting', 'done', 'explained', 'stopped', 'failed'] as const;
 export type PlaybookStepState = (typeof PLAYBOOK_STEP_STATES)[number];
 
 export interface ChatPlaybookStep {

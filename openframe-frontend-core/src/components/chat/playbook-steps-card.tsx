@@ -20,6 +20,7 @@ const STEP_STATUS: Record<Exclude<PlaybookStepState, 'todo' | 'waiting'>, { tone
   doing: { tone: 'working', label: 'Working on it' },
   done: { tone: 'success', label: 'Done' },
   explained: { tone: 'muted', label: 'Explained, not done here' },
+  stopped: { tone: 'muted', label: 'Stopped' },
   failed: { tone: 'error', label: 'Failed' },
 };
 
@@ -32,13 +33,15 @@ const APPROVER: Record<NonNullable<ChatPlaybookStep['approval']>, { waiting: str
 const PLAYBOOK_GO_ON = 'Yes, go on';
 const PLAYBOOK_STOP_HERE = 'Stop here';
 
-const isBehind = (step: ChatPlaybookStep) =>
-  step.state === 'done' || step.state === 'explained' || step.state === 'failed';
+const STILL_AHEAD: readonly PlaybookStepState[] = ['todo', 'doing', 'waiting'];
+const isBehind = (step: ChatPlaybookStep) => !STILL_AHEAD.includes(step.state);
 
-/** The step the run is on: the one working or waiting, else the first still to come, else the last. */
+/** The step the run is on: the one working or waiting, else where it was stopped, else the first still to come, else the last. */
 function currentStepNumber(steps: readonly ChatPlaybookStep[]): number {
   const active = steps.findIndex(step => step.state === 'doing' || step.state === 'waiting');
   if (active !== -1) return active + 1;
+  const stopped = steps.findIndex(step => step.state === 'stopped');
+  if (stopped !== -1) return stopped + 1;
   const next = steps.findIndex(step => !isBehind(step));
   return next === -1 ? steps.length : next + 1;
 }

@@ -80,6 +80,29 @@ describe('PlaybookInputsCard', () => {
 });
 
 describe('PlaybookStepsCard', () => {
+  it('says a run the person ended was stopped, where they stopped it, and never that it failed', () => {
+    render(
+      <PlaybookStepsCard
+        data={{
+          ref: '/patch',
+          title: 'Patch',
+          playbookId: 'p',
+          version: 1,
+          steps: [
+            { text: 'Find', state: 'done' },
+            { text: 'Install', state: 'stopped', approval: 'user' },
+            { text: 'Report', state: 'stopped' },
+          ],
+        }}
+        onAnswer={vi.fn()}
+      />,
+    );
+    expect(screen.getAllByText('Stopped')).toHaveLength(2);
+    expect(screen.queryByText('Failed')).toBeNull();
+    expect(screen.getByText('Step 2 of 3')).toBeInTheDocument();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
   const run = (steps: ChatPlaybookStepsPart['data']['steps'], openUrl?: string): ChatPlaybookStepsPart['data'] => ({
     ref: '/disk-cleanup',
     title: 'Disk cleanup',
