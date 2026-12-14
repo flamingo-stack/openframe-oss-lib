@@ -362,6 +362,8 @@ pub struct StabilitySignals {
     pub failures: Failures,
     /// Windows' own rating of the device, 1 to 10; `None` when it keeps none.
     pub reliability_index: Reading<Option<f64>>,
+    /// When Windows last started.
+    pub booted_at: Reading<DateTime<Utc>>,
 }
 
 impl StabilitySignals {
@@ -375,6 +377,7 @@ impl StabilitySignals {
             failures.system_since.as_ref().err(),
             failures.application_since.as_ref().err(),
             self.reliability_index.as_ref().err(),
+            self.booted_at.as_ref().err(),
         ]
         .into_iter()
         .flatten()

@@ -1,7 +1,7 @@
 use chrono::{DateTime, SubsecRound, TimeDelta, Utc};
 
 use super::message::{
-    HistoryEntry, LastOsInstall, ListConfidence, MachineOsUpdatesMessage, OsPlatform,
+    AppCrash, HistoryEntry, LastOsInstall, ListConfidence, MachineOsUpdatesMessage, OsPlatform,
     OsProductType, OsUpdateAuthorization, PatchState, ScanState, Stability, UpdateItem, UpdateSet,
     UpdateState, WindowsDetails, WindowsUpdateDetails,
 };
@@ -134,14 +134,20 @@ fn update_state(
 fn stability(signals: &StabilitySignals) -> Stability {
     let failures = &signals.failures;
     let whole_from = signals.read_at - HISTORY_WINDOW;
-    let (blue_screens, blue_screens_from) = newest(dates(&failures.blue_screens));
-    let (unexpected_shutdowns, shutdowns_from) = newest(dates(&failures.unexpected_shutdowns));
+    let (blue_screens, blue_screens_from) = newest(dates(&failures.blue_screens), |at| at);
+    let (unexpected_shutdowns, shutdowns_from) =
+        newest(dates(&failures.unexpected_shutdowns), |at| at);
     let (app_crashes, crashes_from) = newest(
-        failures
-            .app_crashes
-            .as_ref()
-            .ok()
-            .map(|crashes| crashes.iter().map(|(at, _)| *at).collect()),
+        failures.app_crashes.as_ref().ok().map(|crashes| {
+            crashes
+                .iter()
+                .map(|(at, program)| AppCrash {
+                    at: *at,
+                    program: program.clone(),
+                })
+                .collect()
+        }),
+        |crash| &mut crash.at,
     );
     // An empty log holds nothing from before the read.
     let since = |log: &Reading<Option<DateTime<Utc>>>, kept_from: &[Option<DateTime<Utc>>]| {
@@ -156,6 +162,11 @@ fn stability(signals: &StabilitySignals) -> Stability {
         unexpected_shutdowns,
         app_crashes_since: since(&failures.application_since, &[crashes_from]),
         app_crashes,
+        last_boot_at: signals
+            .booted_at
+            .as_ref()
+            .ok()
+            .map(|booted_at| booted_at.trunc_subsecs(0)),
     }
 }
 
@@ -163,20 +174,25 @@ fn dates(reading: &Reading<Vec<DateTime<Utc>>>) -> Option<Vec<DateTime<Utc>>> {
     reading.as_ref().ok().cloned()
 }
 
-/// The newest `MAX_FAILURES` of `dates`, to the second, and the oldest kept when some were left
-/// out.
-fn newest(
-    dates: Option<Vec<DateTime<Utc>>>,
-) -> (Option<Vec<DateTime<Utc>>>, Option<DateTime<Utc>>) {
-    let Some(dates) = dates else {
+/// The newest `MAX_FAILURES` of `events`, oldest first, to the second, and the time of the oldest
+/// kept when some were left out.
+fn newest<T>(
+    events: Option<Vec<T>>,
+    at: impl Fn(&mut T) -> &mut DateTime<Utc>,
+) -> (Option<Vec<T>>, Option<DateTime<Utc>>) {
+    let Some(mut events) = events else {
         return (None, None);
     };
-    let left_out = dates.len().saturating_sub(MAX_FAILURES);
-    let kept: Vec<_> = dates[left_out..]
-        .iter()
-        .map(|at| at.trunc_subsecs(0))
-        .collect();
-    let from = kept.first().copied().filter(|_| left_out > 0);
+    let left_out = events.len().saturating_sub(MAX_FAILURES);
+    let mut kept = events.split_off(left_out);
+    for event in &mut kept {
+        let at = at(event);
+        *at = at.trunc_subsecs(0);
+    }
+    let from = kept
+        .first_mut()
+        .map(|event| *at(event))
+        .filter(|_| left_out > 0);
     (Some(kept), from)
 }
 
