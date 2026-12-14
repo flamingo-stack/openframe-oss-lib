@@ -1,6 +1,8 @@
 package com.openframe.gateway.config.ws.nats.session;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
@@ -11,18 +13,22 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class NatsDeliveryFramesTest {
 
-    @Test
-    void framesFragmentedAndCoalescedDeliveriesAndControlLines() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void feed_deliveriesAndControlLines_preservesFrameBoundaries(boolean coalesced) {
+        // setup
         NatsDeliveryFrames assembler = new NatsDeliveryFrames(4096);
         String header = "NATS/1.0\r\nNats-Sequence: 4\r\n\r\n";
         String stream = "PING\r\nMSG ordinary 4 2\r\nok\r\n"
                 + ("HMSG chat.dialog.admin-message 5 $JS.ACK.stream.consumer %d %d\r\n"
                         + "%sid\r\n+OK\r\n").formatted(header.length(), header.length() + 2, header);
-        List<NatsDeliveryFrames.Frame> frames = new ArrayList<>();
-        for (byte value : stream.getBytes(UTF_8)) {
-            frames.addAll(assembler.feed(new byte[] {value}));
-        }
+        byte[] wire = stream.getBytes(UTF_8);
+        byte[] replacement = "Révision".getBytes(UTF_8);
 
+        // execution
+        List<NatsDeliveryFrames.Frame> frames = coalesced ? assembler.feed(wire) : feedByteByByte(assembler, wire);
+
+        // verifications
         assertThat(frames).hasSize(4);
         assertThat(frames.getFirst().wireBytes()).isEqualTo("PING\r\n".getBytes(UTF_8));
         assertThat(frames.get(1).subject()).isEqualTo("ordinary");
@@ -31,7 +37,6 @@ class NatsDeliveryFramesTest {
         assertThat(frames.get(2).payload()).isEqualTo("id".getBytes(UTF_8));
         assertThat(frames.getLast().wireBytes()).isEqualTo("+OK\r\n".getBytes(UTF_8));
 
-        byte[] replacement = "Révision".getBytes(UTF_8);
         assertThat(frames.get(2).replacePayload(replacement, 4096)).isEqualTo(
                 ("HMSG chat.dialog.admin-message 5 $JS.ACK.stream.consumer %d %d\r\n"
                         + "%sRévision\r\n").formatted(header.length(), header.length() + replacement.length, header)
@@ -39,31 +44,51 @@ class NatsDeliveryFramesTest {
     }
 
     @Test
-    void preservesOrdinaryProtocolBytesAndRewritesMsgWithoutReply() {
+    void replacePayload_messageWithoutReply_rewritesLengthAndPreservesOriginalFrame() {
+        // setup
         NatsDeliveryFrames assembler = new NatsDeliveryFrames(4096);
         byte[] incoming = "MSG chat.dialog.admin-message 8 0\r\n\r\n".getBytes(UTF_8);
         NatsDeliveryFrames.Frame delivery = assembler.feed(incoming).getFirst();
+        byte[] payload = "reply".getBytes(UTF_8);
 
+        // execution
+        byte[] replaced = delivery.replacePayload(payload, 4096);
+        byte[] oversized = delivery.replacePayload(payload, 1);
+
+        // verifications
         assertThat(delivery.wireBytes()).isEqualTo(incoming);
-        assertThat(delivery.replacePayload("reply".getBytes(UTF_8), 4096))
+        assertThat(replaced)
                 .isEqualTo("MSG chat.dialog.admin-message 8 5\r\nreply\r\n".getBytes(UTF_8));
-        assertThat(delivery.replacePayload("reply".getBytes(UTF_8), 1)).isEqualTo(incoming);
+        assertThat(oversized).isEqualTo(incoming);
     }
 
     @Test
-    void fallsBackToOpaqueRelayAfterPayloadWhoseSizeCannotBeSafelyFramed() {
+    void feed_oversizedDelivery_relaysOriginalBytesWithoutTransformingLaterFrames() {
+        // setup
         NatsDeliveryFrames assembler = new NatsDeliveryFrames(8);
         byte[] invalid = "HMSG chat.dialog.admin-message 8 0 42\r\nstart".getBytes(UTF_8);
         byte[] apparentDelivery = "MSG chat.dialog.admin-message 8 2\r\nid\r\n".getBytes(UTF_8);
-
-        List<NatsDeliveryFrames.Frame> rejected = assembler.feed(invalid);
         ByteArrayOutputStream wire = new ByteArrayOutputStream();
+
+        // execution
+        List<NatsDeliveryFrames.Frame> rejected = assembler.feed(invalid);
+        List<NatsDeliveryFrames.Frame> later = assembler.feed(apparentDelivery);
         rejected.forEach(frame -> wire.writeBytes(frame.wireBytes()));
+
+        // verifications
         assertThat(rejected).allMatch(frame -> frame.subject() == null);
         assertThat(wire.toByteArray()).isEqualTo(invalid);
-        assertThat(assembler.feed(apparentDelivery)).singleElement().satisfies(frame -> {
+        assertThat(later).singleElement().satisfies(frame -> {
             assertThat(frame.subject()).isNull();
             assertThat(frame.wireBytes()).isEqualTo(apparentDelivery);
         });
+    }
+
+    private List<NatsDeliveryFrames.Frame> feedByteByByte(NatsDeliveryFrames assembler, byte[] wire) {
+        List<NatsDeliveryFrames.Frame> frames = new ArrayList<>();
+        for (byte value : wire) {
+            frames.addAll(assembler.feed(new byte[]{value}));
+        }
+        return frames;
     }
 }

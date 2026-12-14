@@ -10,12 +10,15 @@ import org.springframework.web.reactive.socket.WebSocketMessage;
 import org.springframework.web.reactive.socket.WebSocketSession;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Scheduler;
 
 import java.nio.ByteBuffer;
 import java.time.Duration;
 import java.util.Map;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
 
+import static java.util.concurrent.TimeUnit.NANOSECONDS;
 import static org.springframework.web.reactive.socket.WebSocketMessage.Type.BINARY;
 import static org.springframework.web.reactive.socket.WebSocketMessage.Type.TEXT;
 
@@ -27,13 +30,16 @@ final class NatsDeliveryWebSocketSessionDecorator implements WebSocketSession {
     private final NatsDeliveryTransformer.PayloadTransformer transformer;
     private final long maxPayloadBytes;
     private final Duration deliveryTimeout;
+    private final Scheduler deliveryTimer;
+    private volatile Long retryEnrichmentAtNanos;
 
     NatsDeliveryWebSocketSessionDecorator(WebSocketSession delegate, NatsDeliveryTransformer.PayloadTransformer transformer,
-                                          long maxPayloadBytes, Duration deliveryTimeout) {
+                                          long maxPayloadBytes, Duration deliveryTimeout, Scheduler deliveryTimer) {
         this.delegate = delegate;
         this.transformer = transformer;
         this.maxPayloadBytes = maxPayloadBytes;
         this.deliveryTimeout = deliveryTimeout;
+        this.deliveryTimer = deliveryTimer;
     }
 
     @Override
@@ -46,7 +52,8 @@ final class NatsDeliveryWebSocketSessionDecorator implements WebSocketSession {
 
     private Flux<WebSocketMessage> forward(WebSocketMessage message, NatsDeliveryFrames frames) {
         WebSocketMessage.Type type = message.getType();
-        if (type != BINARY && type != TEXT) {
+        boolean hasNatsBytes = type == BINARY || type == TEXT;
+        if (!hasNatsBytes) {
             return Flux.just(message);
         }
 
@@ -62,16 +69,29 @@ final class NatsDeliveryWebSocketSessionDecorator implements WebSocketSession {
     }
 
     private Mono<byte[]> transform(NatsDeliveryFrames.Frame frame) {
-        if (frame.subject() == null) {
+        boolean skipEnrichment = frame.subject() == null || isEnrichmentCoolingDown();
+        if (skipEnrichment) {
             return Mono.fromSupplier(frame::wireBytes);
         }
         return Mono.defer(() -> transformer.transform(frame.subject(), frame.payload()))
-                .timeout(deliveryTimeout)
+                .timeout(deliveryTimeout, deliveryTimer)
                 .map(payload -> frame.replacePayload(payload, maxPayloadBytes))
+                .onErrorResume(TimeoutException.class, error -> relayDuringCooldown(frame))
                 .doOnError(error -> log.debug("NATS delivery enrichment failed, forwarding original frame ({})",
                         error.getClass().getSimpleName()))
                 .onErrorComplete()
                 .switchIfEmpty(Mono.fromSupplier(frame::wireBytes));
+    }
+
+    private boolean isEnrichmentCoolingDown() {
+        Long retryAt = retryEnrichmentAtNanos;
+        return retryAt != null && deliveryTimer.now(NANOSECONDS) - retryAt < 0;
+    }
+
+    private Mono<byte[]> relayDuringCooldown(NatsDeliveryFrames.Frame frame) {
+        retryEnrichmentAtNanos = deliveryTimer.now(NANOSECONDS) + deliveryTimeout.toNanos();
+        log.debug("NATS delivery enrichment timed out, forwarding original frames during the cooldown");
+        return Mono.fromSupplier(frame::wireBytes);
     }
 
     @Override

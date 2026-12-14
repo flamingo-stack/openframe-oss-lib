@@ -27,6 +27,7 @@ import java.util.concurrent.ConcurrentMap;
 
 import static com.openframe.gateway.config.ws.WebSocketGatewayConfig.*;
 
+/** Applies route-specific access checks and monitors authenticated WebSocket sessions until they close. */
 @RequiredArgsConstructor
 @Slf4j
 public class WebSocketServiceSecurityDecorator implements WebSocketService {
@@ -99,7 +100,8 @@ public class WebSocketServiceSecurityDecorator implements WebSocketService {
         ServerWebExchange exchange = socket.getExchange();
         String path = socket.getPath();
         WebSocketSession delegate = socket.getSession();
-        if (meshControlProperties.isEnabled() && meshControlProperties.isControlPath(path)) {
+        boolean filtersMeshCommands = meshControlProperties.isEnabled() && meshControlProperties.isControlPath(path);
+        if (filtersMeshCommands) {
             delegate = new MeshControlFilteringWebSocketSessionDecorator(
                     delegate, path, tenantId(exchange), meshControlProperties, objectMapper);
         }

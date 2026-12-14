@@ -14,9 +14,11 @@ import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateInstallRequestDeviceRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdatePolicyRepository;
+import com.openframe.data.repository.rmm.osupdate.OsUpdateRepository;
 import com.openframe.data.service.TenantIdProvider;
 import com.openframe.delivery.config.DeliveryProperties;
 import com.openframe.delivery.track.DeliveryTracker;
+import com.openframe.notification.NotificationEmitter;
 import io.nats.client.Connection;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -65,6 +67,9 @@ class DeviceOsWiringTest {
             .withBean(TenantIdProvider.class, () -> mock(TenantIdProvider.class))
             .withBean(DeliveryTracker.class, () -> mock(DeliveryTracker.class))
             .withBean(DeliveryProperties.class, () -> mock(DeliveryProperties.class))
+            .withBean(MachineRepository.class, () -> mock(MachineRepository.class))
+            .withBean(OsUpdateRepository.class, () -> mock(OsUpdateRepository.class))
+            .withBean(NotificationEmitter.class, () -> mock(NotificationEmitter.class))
             .withUserConfiguration(OsUpdateOnDeviceService.class);
 
     private final ApplicationContextRunner autoUpdateRunner = new ApplicationContextRunner()
