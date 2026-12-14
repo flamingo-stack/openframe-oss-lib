@@ -52,11 +52,10 @@ public class AgentTokenKeys {
 
     private Mono<AgentTokenKeySet> keySetFor(String tenantId, String keyId) {
         CompletableFuture<AgentTokenKeySet> cached = keySetsByTenant.get(tenantId);
-        if (cached != null && answers(cached, keyId)) {
-            return Mono.fromFuture(cached, KEEP_SHARED_LOAD_ON_CANCEL);
+        if (cached != null && !answers(cached, keyId)) {
+            keySetsByTenant.remove(tenantId, cached);
         }
-        CompletableFuture<AgentTokenKeySet> current = keySetsByTenant.compute(tenantId,
-                (tenant, present) -> present == null || present == cached ? load(tenant) : present);
+        CompletableFuture<AgentTokenKeySet> current = keySetsByTenant.computeIfAbsent(tenantId, this::load);
         return Mono.fromFuture(current, KEEP_SHARED_LOAD_ON_CANCEL);
     }
 
