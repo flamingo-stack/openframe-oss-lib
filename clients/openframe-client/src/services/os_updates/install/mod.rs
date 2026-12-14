@@ -4,13 +4,14 @@ mod results;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
-use chrono::{DateTime, TimeDelta, Utc};
+use chrono::{DateTime, SecondsFormat, TimeDelta, Utc};
 use tokio::sync::Notify;
 use tokio::time::{sleep, Duration};
 use tracing::{error, info};
 
 use crate::models::{
-    os_update_install_result_subject, OsUpdateInstallOutcome, OsUpdateInstallResultMessage,
+    os_update_install_result_subject, os_update_restart_status_subject, OsUpdateInstallOutcome,
+    OsUpdateInstallResultMessage, OsUpdateRestartState, OsUpdateRestartStatusMessage,
 };
 use crate::services::nats_message_publisher::NatsMessagePublisher;
 use crate::services::os_updates::update::{InstallReport, OsUpdater, RestartAnswer, RestartError};
@@ -24,7 +25,7 @@ use results::{
 
 use OsUpdateInstallOutcome::NotStarted;
 
-pub use queue::{Accepted, InstallCommand, InstallQueue, Restarts};
+pub use queue::{Accepted, InstallCommand, InstallQueue, Prompt, Restarts};
 
 /// How long a command the device was too busy for waits before it is tried again.
 const RETRY: Duration = Duration::from_secs(5 * 60);
@@ -35,9 +36,14 @@ const RESTART_GRACE: Duration = Duration::from_secs(60);
 /// A Windows that still asks for a restart this soon after one is not restarted again for it.
 const STUCK_RESTART: TimeDelta = TimeDelta::hours(24);
 const OUTBOX_KIND: &str = "os-update-install-result";
+const PROMPT_OUTBOX_KIND: &str = "os-update-restart-status";
+/// A prompt nobody answered is asked again after this; the backend asks again after a day.
+const ASK_AGAIN: TimeDelta = TimeDelta::hours(25);
+/// How long a chat the agent started takes to connect and listen; the prompt is sent again then.
+const CHAT_START: Duration = Duration::from_secs(15);
 
 /// Installs the accepted commands one at a time, in the order they came, and sends one result per
-/// update through the durable outbox. Where the policy lets it, it restarts Windows
+/// update through the durable outbox. A signed-in user is asked to restart while an update waits for it. Where the policy lets it, it restarts Windows
 /// inside the command's window when an update waits for it and nobody is signed in.
 #[derive(Clone)]
 pub struct InstallWorker {
@@ -48,6 +54,10 @@ pub struct InstallWorker {
     /// The results of the next command that could not be kept for sending yet.
     unsent: Arc<Mutex<Vec<OsUpdateInstallResultMessage>>>,
     restart_grace: Duration,
+    /// Starts the chat, so that the user sees the prompt.
+    wake_chat: Arc<dyn Fn() + Send + Sync>,
+    /// How long a chat it started takes to listen.
+    chat_start: Duration,
 }
 
 #[derive(Clone)]
@@ -85,6 +95,7 @@ impl InstallWorker {
         publisher: NatsMessagePublisher,
         store: Arc<ResultStore>,
         flush: Arc<Notify>,
+        wake_chat: Arc<dyn Fn() + Send + Sync>,
     ) -> Self {
         Self {
             queue,
@@ -93,6 +104,8 @@ impl InstallWorker {
             results: Sink::Outbox(Arc::new(StatusOutbox::new(publisher, store, flush))),
             unsent: Arc::default(),
             restart_grace: RESTART_GRACE,
+            wake_chat,
+            chat_start: CHAT_START,
         }
     }
 
@@ -122,7 +135,9 @@ impl InstallWorker {
             return Then::WaitForRestart;
         }
         let command = self.queue.next();
-        if command.is_none() && self.queue.restarts().owed_until.is_none() {
+        let owed = self.queue.restarts().owed_until.is_some();
+        let prompt = self.queue.prompt();
+        if command.is_none() && !owed && prompt.is_none() {
             return if self.queue.is_unread() {
                 Then::Wait(RETRY)
             } else {
@@ -133,7 +148,19 @@ impl InstallWorker {
             return Then::Wait(CLOCK_WAIT);
         };
         let Some(command) = command else {
-            return self.owed_restart(clock).await;
+            if owed {
+                let then = self.owed_restart(clock).await;
+                if then != Then::Wait(RETRY) || prompt.is_none() {
+                    return then;
+                }
+            }
+            return match prompt {
+                Some(prompt) => {
+                    let restart_owed = self.queue.restarts().owed_until.is_some();
+                    self.ask(prompt, clock, restart_owed).await
+                }
+                None => Then::Next,
+            };
         };
         let unsent = std::mem::take(&mut *self.unsent());
         if !unsent.is_empty() {
@@ -314,6 +341,62 @@ impl InstallWorker {
         restart
     }
 
+    /// Asks the user to restart while Windows waits for it, and again after `ASK_AGAIN`. While the
+    /// agent may still restart an empty device itself, only someone signed in is asked; after that
+    /// the device is asked anyway, so that the policy's deadline starts.
+    async fn ask(&self, prompt: Prompt, clock: ClockReading, restart_owed: bool) -> Then {
+        if self.updater.restart_coming() || (restart_owed && !self.updater.someone_signed_in()) {
+            return Then::Wait(RETRY);
+        }
+        if let Some(asked_at) = prompt.asked_at {
+            let left = asked_at + ASK_AGAIN - clock.now;
+            if left > TimeDelta::zero() {
+                return Then::Wait(left.to_std().unwrap_or(RETRY));
+            }
+        }
+        match self.updater.restart_needed().await {
+            Ok(()) => {}
+            Err(RestartError::NotNeeded | RestartError::NotManageable) => {
+                info!(request_id = %prompt.request_id, "The restart prompt is no longer owed");
+                return match self.queue.set_prompt(None) {
+                    Ok(()) => Then::Next,
+                    Err(e) => {
+                        error!("Cannot write down that no restart prompt is owed: {e:#}");
+                        Then::Wait(RETRY)
+                    }
+                };
+            }
+            Err(_) => return Then::Wait(RETRY),
+        }
+        let asked = OsUpdateRestartStatusMessage {
+            event_id: uuid::Uuid::new_v4().to_string(),
+            request_id: prompt.request_id.clone(),
+            machine_id: prompt.machine_id.clone(),
+            at: clock.now.to_rfc3339_opts(SecondsFormat::Millis, true),
+            state: OsUpdateRestartState::Asked,
+            restart_now: Some(self.updater.is_workstation()),
+        };
+        info!(request_id = %asked.request_id, restart_now = ?asked.restart_now, "Asking the user to restart for the OS updates");
+        if !self.results.publish_asked(&asked).await {
+            return Then::Wait(RETRY);
+        }
+        (self.wake_chat)();
+        sleep(self.chat_start).await;
+        // The same event: a chat that showed it already skips it.
+        self.results.publish_asked(&asked).await;
+        let asked = Prompt {
+            asked_at: Some(clock.now),
+            ..prompt
+        };
+        match self.queue.set_prompt(Some(asked)) {
+            Ok(()) => Then::Next,
+            Err(e) => {
+                error!("Cannot write down that the user was asked to restart: {e:#}");
+                Then::Wait(RETRY)
+            }
+        }
+    }
+
     fn unsent(&self) -> std::sync::MutexGuard<'_, Vec<OsUpdateInstallResultMessage>> {
         self.unsent.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -342,7 +425,15 @@ impl InstallWorker {
             .iter()
             .any(|result| result.outcome == OsUpdateInstallOutcome::RestartPending);
         let owed = restart_until(command).filter(|_| awaits_restart);
-        match self.queue.finish(&command.request_id, owed) {
+        let restart_first = results
+            .iter()
+            .any(|result| result.error_code.as_deref() == Some("RESTART_FIRST"));
+        let prompt = (awaits_restart || restart_first).then(|| Prompt {
+            machine_id: command.machine_id.clone(),
+            request_id: command.request_id.clone(),
+            asked_at: None,
+        });
+        match self.queue.finish(&command.request_id, owed, prompt) {
             Ok(()) => Then::Next,
             Err(e) => {
                 error!(request_id = %command.request_id, "Cannot mark the OS update install command done; it runs again: {e:#}");
@@ -374,6 +465,29 @@ impl Sink {
             },
             #[cfg(test)]
             Sink::Memory(published) => published.lock().unwrap().take(result),
+        }
+    }
+
+    /// `false`: the prompt is not kept anywhere and has to be asked again.
+    async fn publish_asked(&self, asked: &OsUpdateRestartStatusMessage) -> bool {
+        match self {
+            Sink::Outbox(outbox) => match serde_json::to_vec(asked) {
+                Ok(bytes) => {
+                    let subject = os_update_restart_status_subject(&asked.machine_id);
+                    outbox
+                        .publish(PROMPT_OUTBOX_KIND, subject, &asked.event_id, bytes)
+                        .await
+                }
+                Err(e) => {
+                    error!("Cannot serialize an OS update restart prompt: {e:#}");
+                    true
+                }
+            },
+            #[cfg(test)]
+            Sink::Memory(published) => {
+                published.lock().unwrap().prompts.push(asked.clone());
+                true
+            }
         }
     }
 }

@@ -7,6 +7,7 @@ use super::{Begin, CommandHandler, Outcome};
 use crate::models::{
     DeliveryRef, OsUpdateRestartMessage, OsUpdateRestartMode, OS_UPDATE_RESTART_KIND,
 };
+use crate::services::os_updates::install::{InstallQueue, Prompt};
 use crate::services::os_updates::update::{OsUpdater, RestartAnswer, RestartError};
 
 /// The least warning before a restart: a user may have unsaved work, and the delivery's result
@@ -24,18 +25,20 @@ struct BusyWait {
     poll: Duration,
 }
 
-/// Restarts Windows for its installed updates, whoever is signed in: a technician or the
-/// policy's deadline asked for it.
+/// FORCE restarts Windows for its installed updates, whoever is signed in: a technician, the
+/// policy's deadline or the user's own Restart now asked for it. ASK has the user asked again.
 #[derive(Clone)]
 pub struct OsUpdateRestartHandler {
     updater: Arc<OsUpdater>,
+    queue: Arc<InstallQueue>,
     busy: BusyWait,
 }
 
 impl OsUpdateRestartHandler {
-    pub fn new(updater: Arc<OsUpdater>) -> Self {
+    pub fn new(updater: Arc<OsUpdater>, queue: Arc<InstallQueue>) -> Self {
         Self {
             updater,
+            queue,
             busy: BUSY,
         }
     }
@@ -83,7 +86,7 @@ impl CommandHandler for OsUpdateRestartHandler {
 
     async fn run(
         &self,
-        _machine_id: &str,
+        machine_id: &str,
         _delivery: &DeliveryRef,
         command: Self::Command,
         _guard: (),
@@ -95,6 +98,14 @@ impl CommandHandler for OsUpdateRestartHandler {
         }
         match command.mode {
             OsUpdateRestartMode::Force => self.restart(&command).await,
+            OsUpdateRestartMode::Ask => {
+                let prompt = Prompt {
+                    machine_id: machine_id.to_string(),
+                    request_id: command.request_id,
+                    asked_at: None,
+                };
+                self.queue.set_prompt(Some(prompt)).into()
+            }
             mode => Outcome::NotSupported(format!("restart mode {mode:?}")),
         }
     }

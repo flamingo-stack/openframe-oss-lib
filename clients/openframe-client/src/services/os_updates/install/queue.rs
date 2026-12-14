@@ -39,6 +39,18 @@ struct Saved {
     finished: Vec<String>,
     #[serde(default)]
     restarts: Restarts,
+    #[serde(default)]
+    prompt: Option<Prompt>,
+}
+
+/// A user of the device is owed the restart prompt.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Prompt {
+    pub machine_id: String,
+    /// The command it is for.
+    pub request_id: String,
+    /// `None`: not asked yet.
+    pub asked_at: Option<DateTime<Utc>>,
 }
 
 /// The device's unattended restarts, not any one command's: a Windows that never stops asking
@@ -153,7 +165,13 @@ impl InstallQueue {
 
     /// Its results are in the outbox: the command is done. `restart_until`: an update of it waits
     /// for a restart the agent may make until then.
-    pub fn finish(&self, request_id: &str, restart_until: Option<DateTime<Utc>>) -> Result<()> {
+    /// `prompt`: an update of it waits for a restart its user is to be asked for, unless one is owed.
+    pub fn finish(
+        &self,
+        request_id: &str,
+        restart_until: Option<DateTime<Utc>>,
+        prompt: Option<Prompt>,
+    ) -> Result<()> {
         self.change(&mut *self.state()?, |saved| {
             saved
                 .pending
@@ -163,7 +181,18 @@ impl InstallQueue {
             let over = saved.finished.len().saturating_sub(FINISHED_MEMORY);
             saved.finished.drain(..over);
             saved.restarts.owed_until = restart_until.or(saved.restarts.owed_until);
+            saved.prompt = saved.prompt.take().or(prompt);
         })
+    }
+
+    pub fn prompt(&self) -> Option<Prompt> {
+        self.state().ok()?.saved.prompt.clone()
+    }
+
+    pub fn set_prompt(&self, prompt: Option<Prompt>) -> Result<()> {
+        self.change(&mut *self.state()?, |saved| saved.prompt = prompt)?;
+        self.changed.notify_one();
+        Ok(())
     }
 
     pub fn restarts(&self) -> Restarts {

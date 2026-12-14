@@ -24,6 +24,7 @@ pub(super) struct Published {
     results: Vec<(String, OsUpdateInstallOutcome, Option<String>)>,
     /// How many of the next results cannot be kept.
     refused: usize,
+    pub(super) prompts: Vec<OsUpdateRestartStatusMessage>,
 }
 
 impl Published {
@@ -47,6 +48,7 @@ struct Device {
     machine: Arc<FakeMachine>,
     published: Arc<Mutex<Published>>,
     agent_restarts: Arc<Mutex<usize>>,
+    chats_started: Arc<Mutex<usize>>,
     worker: InstallWorker,
 }
 
@@ -92,6 +94,8 @@ impl Device {
         let updater = updater.on_hung(Arc::new(move || *restarts.lock().unwrap() += 1));
         let clock = ServerClock::default();
         clock.set(Utc::now(), boot_clock::now());
+        let chats_started = Arc::new(Mutex::new(0));
+        let chats = chats_started.clone();
         let worker = InstallWorker {
             queue: Arc::new(InstallQueue::load(dir.path().join("q.json"))),
             updater: Arc::new(updater),
@@ -99,12 +103,15 @@ impl Device {
             results: Sink::Memory(published.clone()),
             unsent: Arc::default(),
             restart_grace: Duration::ZERO,
+            wake_chat: Arc::new(move || *chats.lock().unwrap() += 1),
+            chat_start: Duration::ZERO,
         };
         Self {
             dir,
             machine,
             published,
             agent_restarts,
+            chats_started,
             worker,
         }
     }
@@ -348,8 +355,14 @@ async fn an_update_that_waits_for_a_restart_gets_it_inside_the_window_once_nobod
     assert_eq!(device.restarts(), 1);
 
     let device = device.again(offers(&[]));
+    assert_eq!(
+        device.step().await,
+        Then::Next,
+        "the prompt is owed no more"
+    );
     assert_eq!(device.step().await, Then::WaitForCommand);
     assert_eq!(device.restarts(), 0);
+    assert!(device.asked().is_empty());
 }
 
 #[tokio::test]
@@ -383,7 +396,7 @@ async fn no_restart_is_made_when_the_policy_leaves_it_to_the_user_past_the_windo
         &server,
     ] {
         assert_eq!(device.step().await, Then::Next);
-        while device.step().await != Then::WaitForCommand {}
+        while device.step().await == Then::Next {}
         assert_eq!(device.restarts(), 0);
     }
 }
@@ -439,7 +452,10 @@ async fn a_device_its_user_restarted_is_not_restarted_again() {
 
     let device = device.again(offers(&[]));
     assert_eq!(device.step().await, Then::Next);
-    assert_eq!(device.step().await, Then::WaitForCommand);
+    assert!(
+        matches!(device.step().await, Then::Wait(left) if left > RETRY),
+        "the user was asked: not again before a day"
+    );
     assert_eq!(device.restarts(), 0);
 }
 
@@ -554,10 +570,128 @@ async fn a_device_that_waits_for_a_restart_and_cannot_have_one_now_is_answered_a
     assert_eq!(device.results(), [not_started(LCU, "RESTART_FIRST")]);
 
     let reads = device.machine.session.world().gate_reads.len();
-    assert_eq!(device.step().await, Then::Wait(RETRY));
+    assert_eq!(device.step().await, Then::Next, "the user is asked instead");
     assert_eq!(
         device.machine.session.world().gate_reads.len(),
-        reads,
-        "who is signed in is read first"
+        reads + 1,
+        "who is signed in is read first: only the prompt reads Windows"
     );
+    assert_eq!(device.asked().len(), 2);
+}
+
+impl Device {
+    fn asked(&self) -> Vec<OsUpdateRestartStatusMessage> {
+        std::mem::take(&mut self.published.lock().unwrap().prompts)
+    }
+
+    fn chats_started(&self) -> usize {
+        *self.chats_started.lock().unwrap()
+    }
+}
+
+fn someone_at(machine: FakeMachine) -> FakeMachine {
+    FakeMachine {
+        presence: Mutex::new(vec![Ok(Presence::Active)]),
+        ..machine
+    }
+}
+
+#[tokio::test]
+async fn a_signed_in_user_is_asked_to_restart_once_and_the_chat_is_started() {
+    let device = Device::new(someone_at(world(lcu_then_restart())));
+    device.accept_under("r-1", &[LCU], in_an_hour(), None);
+
+    assert_eq!(device.step().await, Then::Next);
+    assert_eq!(device.step().await, Then::Next);
+
+    let asked = device.asked();
+    assert_eq!(asked.len(), 2, "again for a chat that was starting");
+    assert_eq!(
+        asked[0], asked[1],
+        "the same event, which the chat shows once"
+    );
+    assert_eq!(
+        (
+            asked[0].request_id.as_str(),
+            asked[0].state,
+            asked[0].restart_now
+        ),
+        ("r-1", OsUpdateRestartState::Asked, Some(true))
+    );
+    assert_eq!(device.chats_started(), 1);
+    assert!(matches!(device.step().await, Then::Wait(left) if left > RETRY));
+    assert!(device.asked().is_empty(), "not again before a day");
+    assert_eq!(device.restarts(), 0);
+}
+
+#[tokio::test]
+async fn a_server_is_asked_without_restart_now() {
+    let device = Device::new(FakeMachine {
+        server: Some(Ok(Some(true))),
+        ..someone_at(world(restart_first()))
+    });
+    device.accept("r-1", &[LCU], in_an_hour());
+
+    assert_eq!(device.step().await, Then::Next);
+    assert_eq!(device.results(), [not_started(LCU, "RESTART_FIRST")]);
+    assert_eq!(device.step().await, Then::Next);
+
+    assert_eq!(device.asked()[0].restart_now, Some(false));
+}
+
+#[tokio::test]
+async fn nobody_is_asked_while_the_agent_restarts_or_once_windows_needs_no_restart() {
+    let nobody = Device::new(world(lcu_then_restart()));
+    nobody.accept("r-1", &[LCU], in_an_hour());
+    assert_eq!(nobody.step().await, Then::Next);
+    assert_eq!(nobody.step().await, Then::Wait(RETRY));
+    assert_eq!(nobody.restarts(), 1);
+    assert!(nobody.asked().is_empty());
+
+    let restarted = nobody.again(someone_at(offers(&[])));
+    assert_eq!(restarted.step().await, Then::Next);
+    assert_eq!(restarted.step().await, Then::WaitForCommand);
+    assert!(restarted.asked().is_empty());
+    assert!(restarted.worker.queue.prompt().is_none());
+}
+
+#[tokio::test]
+async fn a_prompt_the_backend_asks_again_is_asked_at_once() {
+    let device = Device::new(someone_at(world(restart_first())));
+    let asked_an_hour_ago = Prompt {
+        machine_id: "m".into(),
+        request_id: "r-1".into(),
+        asked_at: Some(Utc::now() - TimeDelta::hours(1)),
+    };
+    device
+        .worker
+        .queue
+        .set_prompt(Some(asked_an_hour_ago))
+        .unwrap();
+    assert!(matches!(device.step().await, Then::Wait(_)));
+
+    device
+        .worker
+        .queue
+        .set_prompt(Some(Prompt {
+            machine_id: "m".into(),
+            request_id: "ask-1".into(),
+            asked_at: None,
+        }))
+        .unwrap();
+    assert_eq!(device.step().await, Then::Next);
+
+    assert_eq!(device.asked()[0].request_id, "ask-1");
+}
+
+#[tokio::test]
+async fn an_empty_device_the_agent_may_not_restart_is_asked_so_that_the_deadline_starts() {
+    let device = Device::new(world(lcu_then_restart()));
+    device.accept_under("r-1", &[LCU], in_an_hour(), None);
+
+    assert_eq!(device.step().await, Then::Next);
+    assert_eq!(device.step().await, Then::Next);
+
+    assert_eq!(device.asked().len(), 2);
+    assert_eq!(device.restarts(), 0);
 }

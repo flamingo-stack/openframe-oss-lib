@@ -70,7 +70,11 @@ pub use os_update_install::{
     os_update_install_result_subject, OsUpdateInstallMessage, OsUpdateInstallOutcome,
     OsUpdateInstallResultMessage, OS_UPDATE_INSTALL_KIND, OS_UPDATE_INSTALL_RESULT_KIND,
 };
-pub use os_update_restart::{OsUpdateRestartMessage, OsUpdateRestartMode, OS_UPDATE_RESTART_KIND};
+pub use os_update_restart::{
+    os_update_restart_status_subject, OsUpdateRestartMessage, OsUpdateRestartMode,
+    OsUpdateRestartState, OsUpdateRestartStatusMessage, OS_UPDATE_RESTART_KIND,
+    OS_UPDATE_RESTART_STATUS_KIND,
+};
 pub use os_update_scan::{OsUpdateScanMessage, OS_UPDATE_SCAN_KIND};
 pub use os_version_number::OsVersionNumber;
 pub use package_adopt::{PackageAdoptMessage, PACKAGE_ADOPT_KIND};

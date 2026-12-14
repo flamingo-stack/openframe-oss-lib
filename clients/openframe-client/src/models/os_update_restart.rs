@@ -1,6 +1,34 @@
 use serde::{Deserialize, Serialize};
 
 pub const OS_UPDATE_RESTART_KIND: &str = "os-update-restart";
+pub const OS_UPDATE_RESTART_STATUS_KIND: &str = "os-update.restart-status";
+
+pub fn os_update_restart_status_subject(machine_id: &str) -> String {
+    format!("machine.{}.{}", machine_id, OS_UPDATE_RESTART_STATUS_KIND)
+}
+
+/// The restart prompt as it stands: the agent asks, the chat answers on the same subject.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OsUpdateRestartStatusMessage {
+    pub event_id: String,
+    /// The install or restart command the prompt is for.
+    pub request_id: String,
+    pub machine_id: String,
+    pub at: String,
+    pub state: OsUpdateRestartState,
+    /// With `Asked`: whether the user may restart from the prompt; never on a server.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restart_now: Option<bool>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum OsUpdateRestartState {
+    Asked,
+    Postponed,
+    RestartNow,
+}
 
 /// The backend's command to restart Windows for its installed updates; its `DeliveryRef` rides
 /// the same envelope.

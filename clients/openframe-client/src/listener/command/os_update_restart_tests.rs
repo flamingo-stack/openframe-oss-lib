@@ -30,6 +30,9 @@ fn server(reboot_pending: RebootPending) -> FakeMachine {
 fn handler(machine: &Arc<FakeMachine>, upgrades: &InProgress) -> OsUpdateRestartHandler {
     OsUpdateRestartHandler {
         updater: Arc::new(updater_over(machine.clone(), upgrades.view())),
+        queue: Arc::new(InstallQueue::load(
+            std::env::temp_dir().join(format!("os-update-restart-{}.json", uuid::Uuid::new_v4())),
+        )),
         busy: FAST,
     }
 }
@@ -103,11 +106,7 @@ fn delivery() -> DeliveryRef {
 
 #[tokio::test]
 async fn only_the_forced_mode_restarts_the_device() {
-    for mode in [
-        OsUpdateRestartMode::Force,
-        OsUpdateRestartMode::Ask,
-        OsUpdateRestartMode::Unknown,
-    ] {
+    for mode in [OsUpdateRestartMode::Force, OsUpdateRestartMode::Unknown] {
         let machine = machine(RebootPending::Yes);
         let forced = mode == OsUpdateRestartMode::Force && cfg!(target_os = "windows");
         let command = OsUpdateRestartMessage {
@@ -122,6 +121,33 @@ async fn only_the_forced_mode_restarts_the_device() {
         assert_eq!(outcome == Outcome::Done, forced);
         assert_eq!(restarts(&machine).len(), usize::from(forced));
     }
+}
+
+#[tokio::test]
+async fn ask_owes_the_prompt_again_and_restarts_nothing() {
+    let machine = machine(RebootPending::Yes);
+    let handler = handler(&machine, &InProgress::default());
+    let command = OsUpdateRestartMessage {
+        mode: OsUpdateRestartMode::Ask,
+        ..command(None)
+    };
+
+    let outcome = handler.run("m", &delivery(), command, ()).await;
+
+    if cfg!(target_os = "windows") {
+        assert_eq!(outcome, Outcome::Done);
+        assert_eq!(
+            handler.queue.prompt(),
+            Some(Prompt {
+                machine_id: "m".into(),
+                request_id: "r-1".into(),
+                asked_at: None,
+            })
+        );
+    } else {
+        assert!(matches!(outcome, Outcome::NotSupported(_)));
+    }
+    assert!(restarts(&machine).is_empty());
 }
 
 #[tokio::test]
