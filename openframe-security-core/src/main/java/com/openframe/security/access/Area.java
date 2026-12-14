@@ -14,6 +14,7 @@ import java.util.Set;
 public enum Area {
 
     DEVICES(Group.DEVICES_AND_REMOTE),
+    /** View lists sessions and plays recordings; joining or watching a live session needs Manage (PM, #188). */
     REMOTE_SESSIONS(Group.DEVICES_AND_REMOTE),
     UNATTENDED_ACCESS(Group.DEVICES_AND_REMOTE, false),
     SOFTWARE(Group.DEVICES_AND_REMOTE),

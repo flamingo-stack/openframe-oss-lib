@@ -37,12 +37,12 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * The access beans next to today's gateway auth config, as every service that scans {@code com.openframe} will
- * have them: today's tokens and today's {@code @PreAuthorize} expressions give the same answers as before, and
+ * Today's gateway auth config alone, as api, ai-agent and external-api load it (none of them scans
+ * {@code com.openframe.security}): it brings the access role hierarchy with it, today's tokens and today's {@code @PreAuthorize} expressions give the same answers as before, and
  * the new permissions refuse every token issued today.
  */
 @WebMvcTest(controllers = AccessSecurityWithGatewayAuthTest.ExpressionsController.class)
-@ContextConfiguration(classes = {GatewayAuthSecurityConfig.class, AccessSecurityConfiguration.class,
+@ContextConfiguration(classes = {GatewayAuthSecurityConfig.class,
         AccessSecurityWithGatewayAuthTest.ExpressionsController.class})
 class AccessSecurityWithGatewayAuthTest {
 

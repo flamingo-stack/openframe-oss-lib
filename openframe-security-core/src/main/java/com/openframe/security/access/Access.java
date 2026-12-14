@@ -1,11 +1,12 @@
 package com.openframe.security.access;
 
+import org.springframework.util.StringUtils;
+
 import java.io.Serial;
 import java.io.Serializable;
 import java.util.EnumSet;
 import java.util.LinkedHashSet;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -47,17 +48,19 @@ public record Access(PrincipalType type, String roleId, AccessLevels levels, Cus
             if (roleId != null || !levels.equals(AccessLevels.none())) {
                 throw new IllegalArgumentException(type + " holds no role or levels");
             }
-        } else if (roleId == null || roleId.isBlank()) {
+        } else if (!StringUtils.hasText(roleId)) {
             throw new IllegalArgumentException(type + " needs a role");
         }
-        Optional<BuiltInRole> builtIn = BuiltInRole.byId(roleId);
-        if (builtIn.isPresent() && builtIn.get().isLocked()) {
-            if (!levels.equals(builtIn.get().getTemplateLevels()) || !scope.all()) {
-                throw new IllegalArgumentException(roleId + " has every area at Manage and every customer");
-            }
-            if (builtIn.get() == BuiltInRole.OWNER && !MAY_BE_OWNER.contains(type)) {
-                throw new IllegalArgumentException(type + " cannot hold the Owner role");
-            }
+        BuiltInRole.byId(roleId).filter(BuiltInRole::isLocked).ifPresent(role -> requireLocked(role, type, levels, scope));
+    }
+
+    /** Owner and Admin: every area at Manage, every customer, and the Owner only for a person or Mingo. */
+    private static void requireLocked(BuiltInRole role, PrincipalType type, AccessLevels levels, CustomerScope scope) {
+        if (!levels.equals(role.getTemplateLevels()) || !scope.all()) {
+            throw new IllegalArgumentException(role.getId() + " has every area at Manage and every customer");
+        }
+        if (role == BuiltInRole.OWNER && !MAY_BE_OWNER.contains(type)) {
+            throw new IllegalArgumentException(type + " cannot hold the Owner role");
         }
     }
 
@@ -81,13 +84,16 @@ public record Access(PrincipalType type, String roleId, AccessLevels levels, Cus
         return withoutRole(PrincipalType.SYSTEM, CustomerScope.allCustomers());
     }
 
-    /** Whether the role is the built-in Owner: the one principal that may transfer ownership. */
-    public boolean isOwner() {
+    /**
+     * Whether the role is the built-in Owner. Package-private on purpose: services never branch on a role name
+     * (design doc #55, decision 15); they check a permission such as {@link Permissions#OWNERSHIP_TRANSFER}.
+     */
+    boolean isOwner() {
         return BuiltInRole.OWNER.getId().equals(roleId);
     }
 
-    /** Owner or Admin: every area at Manage and every customer (the constructor guarantees both). */
-    public boolean isAdmin() {
+    /** Owner or Admin. Package-private for the same reason as {@link #isOwner()}. */
+    boolean isAdmin() {
         return isOwner() || BuiltInRole.ADMIN.getId().equals(roleId);
     }
 

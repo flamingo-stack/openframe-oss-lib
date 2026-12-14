@@ -9,6 +9,7 @@ import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.AuthorityUtils;
 
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -358,6 +359,52 @@ class AccessModelTest {
         assertThat(copy.getPrincipal()).isEqualTo(USER);
         assertThat(copy.getAuthorities()).isEqualTo(original.getAuthorities());
         assertThat(copy.getCredentials()).isNull();
+    }
+
+    @Test
+    void legacyAuthoritiesStayNextToTheCatalogueOnesDuringTheMigration() {
+        AccessAuthentication authentication = new AccessAuthentication(USER, null, Access.staff(BuiltInRole.OWNER),
+                List.of("ADMIN", "OWNER"));
+
+        assertThat(authentication.getAuthorities()).extracting(GrantedAuthority::getAuthority)
+                .contains("ADMIN", "OWNER", Permissions.DEVICES_MANAGE, Permissions.OWNERSHIP_TRANSFER, "STAFF")
+                .doesNotHaveDuplicates();
+    }
+
+    @Test
+    void withoutLegacyAuthoritiesOnlyTheCatalogueOnesAreHeld() {
+        AccessAuthentication authentication = new AccessAuthentication(USER, null, Access.staff(BuiltInRole.ADMIN));
+
+        assertThat(authentication.getAuthorities()).extracting(GrantedAuthority::getAuthority)
+                .doesNotContain("ADMIN", "OWNER", "AGENT");
+    }
+
+    @Test
+    void nullLegacyAuthoritiesAreRefused() {
+        assertThatThrownBy(() -> new AccessAuthentication(USER, null, Access.staff(BuiltInRole.ADMIN), null))
+                .isInstanceOf(NullPointerException.class)
+                .hasMessageContaining("legacyAuthorities");
+    }
+
+    @Test
+    void aDeserializedCopyKeepsItsLegacyAuthoritiesAndRebuildsTheRest() throws Exception {
+        AccessAuthentication original = new AccessAuthentication(USER, "token", Access.staff(BuiltInRole.ADMIN),
+                List.of("ADMIN"));
+
+        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+        try (java.io.ObjectOutputStream out = new java.io.ObjectOutputStream(bytes)) {
+            out.writeObject(original);
+        }
+        AccessAuthentication copy;
+        try (java.io.ObjectInputStream in = new java.io.ObjectInputStream(
+                new java.io.ByteArrayInputStream(bytes.toByteArray()))) {
+            copy = (AccessAuthentication) in.readObject();
+        }
+
+        assertThat(copy.getAuthorities()).isEqualTo(original.getAuthorities());
+        assertThat(copy.isAuthenticated()).isTrue();
+        assertThat(copy).isEqualTo(new AccessAuthentication(USER, null, Access.staff(BuiltInRole.ADMIN),
+                List.of("ADMIN")));
     }
 
     @Test
