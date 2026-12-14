@@ -1596,7 +1596,7 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
       if (isCreatingDialog) return null;
       const { history: backend } = portsRef.current;
       if (!backend.createDialog) return null;
-      const { prompt } = start;
+      const { prompt, playbook } = start;
       if (!prompt && !start.title && !start.intent) {
         openDialog(null);
         return null;
@@ -1613,7 +1613,7 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
       if (prompt) {
         const newKey = keyOfDialogRef.current(newId);
         const userRowId = store.pushOptimisticSend(newKey, prompt);
-        await publishInto(newKey, newId, prompt, { hidden: false }, userRowId);
+        await publishInto(newKey, newId, prompt, { hidden: false, ...(playbook ? { playbook } : {}) }, userRowId);
       }
       return newId;
     },

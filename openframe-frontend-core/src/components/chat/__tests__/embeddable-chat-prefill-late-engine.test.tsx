@@ -117,7 +117,7 @@ function useEngine(): UnifiedChatState {
 
 type HostProps = { handle: React.Ref<EmbeddableChatHandle> };
 
-/** The panel over the host's engine; `modes={{}}`, so the panel's Mingo mode is that engine and nothing else. */
+/** The panel over the host's engine. */
 function Panel({ engine, handle }: HostProps & { engine: UnifiedChatState }) {
   return (
     <ChatEngineProvider engine={engine}>

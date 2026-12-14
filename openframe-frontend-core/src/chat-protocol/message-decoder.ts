@@ -27,6 +27,7 @@ import {
 } from './chat-message';
 import { openFrameMessageAttachmentsOf } from './openframe-message-attachments';
 import { openFrameTicketFilesReceiptOf, openFrameTicketFilesText } from './openframe-ticket-files';
+import { PLAYBOOK_FORM_TOOL, PLAYBOOK_STEP_TOOL, parsePlaybookSteps } from './playbook';
 import { policyReviewField } from './policy-review';
 import { normalizeRecordUris, normalizeSourceId } from './record-link';
 import type { ChatStreamEntry, UiChunk } from './ui-chunks';
@@ -165,9 +166,18 @@ function toolAnswerParts(result: unknown): ChatPart[] {
   const parts = parseStoredParts([
     { type: 'text', text: nonEmpty(answer.text) },
     { type: 'data-suggestions', data: { groups: withChipIcons(answer.groups), note: answer.note } },
+    { type: 'data-playbook-inputs', data: answer.form },
   ]);
   if (parts.length > 0) return parts;
   return [{ type: 'text', text: `\`\`\`json\n${JSON.stringify(answer, null, 2)}\n\`\`\`` }];
+}
+
+/** A run's progress, from the agent's report of it; null when the report failed or says nothing this build can draw. */
+function playbookStepsChunk(data: Record<string, unknown>): UiChunk | null {
+  const run = data.success === false ? null : jsonObjectOf(data.result);
+  const runId = nonEmpty(run?.runId);
+  const steps = parsePlaybookSteps(run);
+  return runId && steps ? { type: 'data-playbook-steps', id: runId, data: steps } : null;
 }
 
 export function createMingoDecoder(options: { now?: () => string } = {}): MingoDecoder {
@@ -237,6 +247,20 @@ export function createMingoDecoder(options: { now?: () => string } = {}): MingoD
   /** A running tool grants its own gate: a tool only runs after its gate was granted. */
   function grantOfRun(toolCallId: string): UiChunk {
     return { type: 'tool-approval-response', approvalId: toolCallId, approved: true };
+  }
+
+  /** A tool's result as the turn's answer, once per call. */
+  function answerWith(toolCallId: string, result: unknown, out: UiChunk[]): void {
+    if (answeredTools.has(toolCallId)) return;
+    answeredTools.add(toolCallId);
+    for (const part of toolAnswerParts(result)) {
+      if (part.type === 'text') {
+        writeText(part.text, out);
+        closeText(out);
+      } else if (part.type === 'data-suggestions' || part.type === 'data-playbook-inputs') {
+        out.push(part);
+      }
+    }
   }
 
   function approvalChunks(data: Record<string, unknown>, isRow: boolean, out: UiChunk[]): void {
@@ -387,7 +411,7 @@ export function createMingoDecoder(options: { now?: () => string } = {}): MingoD
 
       case MESSAGE_TYPE.EXECUTING_TOOL: {
         const toolCallId = nonEmpty(raw.toolExecutionRequestId);
-        if (!toolCallId) break;
+        if (!toolCallId || raw.toolFunction === PLAYBOOK_STEP_TOOL) break;
         closeOpen(out);
         out.push(grantOfRun(toolCallId), toolInput(raw, toolCallId));
         break;
@@ -396,7 +420,19 @@ export function createMingoDecoder(options: { now?: () => string } = {}): MingoD
       case MESSAGE_TYPE.EXECUTED_TOOL: {
         const toolCallId = nonEmpty(raw.toolExecutionRequestId);
         if (!toolCallId) break;
+        if (raw.toolFunction === PLAYBOOK_STEP_TOOL) {
+          const steps = playbookStepsChunk(raw);
+          if (!steps) break;
+          closeOpen(out);
+          out.push(steps);
+          break;
+        }
         closeOpen(out);
+        // A playbook's question is the whole answer: its card says what the tool's row would.
+        if (raw.toolFunction === PLAYBOOK_FORM_TOOL && raw.resultIsAnswer === true && raw.success !== false) {
+          answerWith(toolCallId, raw.result, out);
+          break;
+        }
         out.push(grantOfRun(toolCallId));
         // A result can be all that reached this reader: its row still has to exist to take it.
         if (!seenTools.has(toolCallId)) out.push(toolInput(raw, toolCallId));
@@ -404,17 +440,7 @@ export function createMingoDecoder(options: { now?: () => string } = {}): MingoD
           out.push({ type: 'tool-output-error', toolCallId, dynamic: true, errorText: str(raw.result) ?? '' });
         } else {
           out.push({ type: 'tool-output-available', toolCallId, dynamic: true, output: raw.result ?? null });
-          if (raw.resultIsAnswer === true && !answeredTools.has(toolCallId)) {
-            answeredTools.add(toolCallId);
-            for (const part of toolAnswerParts(raw.result)) {
-              if (part.type === 'text') {
-                writeText(part.text, out);
-                closeText(out);
-              } else if (part.type === 'data-suggestions') {
-                out.push(part);
-              }
-            }
-          }
+          if (raw.resultIsAnswer === true) answerWith(toolCallId, raw.result, out);
         }
         break;
       }

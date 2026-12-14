@@ -376,6 +376,67 @@ describe('createMingoDecoder: the table', () => {
     });
   });
 
+  describe('a playbook', () => {
+    const form = {
+      ref: '/slow-device',
+      title: 'Fix a slow device',
+      fields: [{ name: '$record', question: 'Which device?', kind: 'record', source: 'device', required: true }],
+    };
+    const run = (state: string) =>
+      JSON.stringify({
+        runId: 'run-1',
+        ref: '/slow-device',
+        title: 'Fix a slow device',
+        playbookId: 'p1',
+        version: 2,
+        steps: [
+          { text: 'Look at it', state: 'done' },
+          { text: 'Restart it', state, approval: 'admin' },
+        ],
+      });
+    const report = (id: string, result: string, over: Record<string, unknown> = {}) => ({
+      type: 'EXECUTED_TOOL',
+      toolExecutionRequestId: id,
+      integratedToolType: 'OPENFRAME',
+      toolFunction: 'playbookStep',
+      result,
+      success: true,
+      ...over,
+    });
+
+    it('asks with its text and its form, and no tool row', () => {
+      const asked = {
+        type: 'EXECUTED_TOOL',
+        toolExecutionRequestId: 'ask-1',
+        toolFunction: 'get_playbook',
+        result: JSON.stringify({ text: 'Which device?', form }),
+        success: true,
+        resultIsAnswer: true,
+      };
+      expect(partsOf(decodeAll(asked, asked))).toEqual([
+        { type: 'text', text: 'Which device?', state: 'done' },
+        { type: 'data-playbook-inputs', data: form },
+      ]);
+    });
+
+    it('shows one step list, moved in place by each report, and never the tool that reports', () => {
+      const chunks = decodeAll(
+        report('run-1', run('todo')),
+        { type: 'EXECUTING_TOOL', toolExecutionRequestId: 'c2', toolFunction: 'playbookStep', parameters: {} },
+        report('c2', run('waiting')),
+        report('c3', 'No playbook is running here.', { success: false }),
+      );
+      expect(partsOf(chunks)).toMatchObject([
+        { type: 'data-playbook-steps', id: 'run-1', data: { steps: [{ state: 'done' }, { state: 'waiting' }] } },
+      ]);
+    });
+
+    it('keeps a get_playbook the model called itself as an ordinary tool row', () => {
+      const called = report('c4', '{"ref":"/slow-device"}', { toolFunction: 'get_playbook' });
+      expect(partsOf(decodeAll(called))).toMatchObject([{ type: 'dynamic-tool', state: 'output-available' }]);
+    });
+  });
+
   it('a result that reached this reader alone still has a row to land on', () => {
     const chunks = decodeAll({
       type: 'EXECUTED_TOOL',

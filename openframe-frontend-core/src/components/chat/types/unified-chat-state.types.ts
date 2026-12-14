@@ -174,6 +174,8 @@ export interface ChatNewDialogOptions {
   intent?: string;
   /** A first message sent into it once it is open. */
   prompt?: string;
+  /** The playbook that first message starts. */
+  playbook?: PlaybookRequest;
 }
 
 // ─── sendMessage options ─────────────────────────────────────────────────────

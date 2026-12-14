@@ -125,6 +125,12 @@ export interface ChatPlaybookStepsPart {
   };
 }
 
+/** The tool whose result, sent as the turn's answer, asks for what a playbook still misses (`{ text, form }`). */
+export const PLAYBOOK_FORM_TOOL = 'get_playbook';
+
+/** The tool OpenFrame's agent reports a run with. Its result is the run's progress, so it is never drawn as a tool. */
+export const PLAYBOOK_STEP_TOOL = 'playbookStep';
+
 const optionOf = (raw: unknown): ChatPlaybookOption | null =>
   isRecord(raw) && typeof raw.value === 'string' && typeof raw.label === 'string'
     ? { value: raw.value, label: raw.label }
