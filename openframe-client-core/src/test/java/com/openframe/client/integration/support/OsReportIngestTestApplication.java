@@ -17,6 +17,7 @@ import com.openframe.data.service.machine.MachineWriter;
 import com.openframe.data.service.rmm.DeletedMachineCleanup;
 import com.openframe.data.service.rmm.ScheduleMutationTransaction;
 import com.openframe.data.service.rmm.software.SoftwareProjectionTrigger;
+import com.openframe.notification.NotificationEmitter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.nats.client.Connection;
@@ -102,6 +103,11 @@ public class OsReportIngestTestApplication {
     @Bean
     public MeterRegistry meterRegistry() {
         return new SimpleMeterRegistry();
+    }
+
+    @Bean
+    public NotificationEmitter notificationEmitter() {
+        return Mockito.mock(NotificationEmitter.class);
     }
 
     @Bean

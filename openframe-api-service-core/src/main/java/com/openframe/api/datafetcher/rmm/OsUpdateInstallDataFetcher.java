@@ -8,9 +8,11 @@ import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallInput;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallPreviewResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateInstallRequestResponse;
 import com.openframe.api.service.rmm.osupdate.OsUpdateInstallService;
+import com.openframe.security.authentication.AuthPrincipal;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
 
 @DgsComponent
@@ -22,13 +24,15 @@ public class OsUpdateInstallDataFetcher {
     private final OsUpdateInstallService osUpdateInstallService;
 
     @DgsMutation
-    public OsUpdateInstallRequestResponse installOsUpdates(@InputArgument @Valid OsUpdateInstallInput input) {
-        return osUpdateInstallService.installOsUpdates(input);
+    public OsUpdateInstallRequestResponse installOsUpdates(@InputArgument @Valid OsUpdateInstallInput input,
+                                                           @AuthenticationPrincipal AuthPrincipal principal) {
+        return osUpdateInstallService.installOsUpdates(input, principal.getId());
     }
 
     @DgsMutation
-    public OsUpdateInstallRequestResponse retryFailedOsUpdates(@InputArgument @Valid OsUpdateInstallInput input) {
-        return osUpdateInstallService.retryFailedOsUpdates(input);
+    public OsUpdateInstallRequestResponse retryFailedOsUpdates(@InputArgument @Valid OsUpdateInstallInput input,
+                                                               @AuthenticationPrincipal AuthPrincipal principal) {
+        return osUpdateInstallService.retryFailedOsUpdates(input, principal.getId());
     }
 
     @DgsQuery
