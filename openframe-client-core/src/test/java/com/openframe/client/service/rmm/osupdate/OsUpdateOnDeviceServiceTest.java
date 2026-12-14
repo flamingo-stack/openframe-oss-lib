@@ -64,6 +64,7 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -92,6 +93,7 @@ class OsUpdateOnDeviceServiceTest {
     private static final Instant EARLIER_INSTALL = Instant.parse("2026-11-19T02:10:00Z");
     private static final Instant LATER_INSTALL = Instant.parse("2026-11-20T02:10:00Z");
     private static final Instant RESULT_RECEIVED_AT = Instant.parse("2026-11-20T08:20:05Z");
+    private static final Instant REPORT_RECEIVED_AT = Instant.parse("2026-11-20T09:00:00Z");
     private static final List<DeviceOsPendingUpdate> NOTHING_PENDING = List.of();
     private static final List<DeviceOsUpdateHistoryEntry> NO_HISTORY = List.of();
     private static final List<OsUpdateOnDevice> NOTHING_STORED = List.of();
@@ -111,10 +113,12 @@ class OsUpdateOnDeviceServiceTest {
     @Mock private MachineRepository machineRepository;
     @Mock private OsUpdateRepository osUpdateRepository;
     @Mock private NotificationEmitter notificationEmitter;
+    @Mock private OsUpdateInstallOutcomeService osUpdateInstallOutcomeService;
 
     @Captor private ArgumentCaptor<List<OsUpdateOnDevice>> osUpdateOnDevicesCaptor;
     @Captor private ArgumentCaptor<Instant> oldestWaitedCaptor;
     @Captor private ArgumentCaptor<NotificationRequest> notificationRequestCaptor;
+    @Captor private ArgumentCaptor<OsUpdateOnDevice> osUpdateOnDeviceCaptor;
 
     private OsUpdateOnDeviceService service;
 
@@ -128,7 +132,7 @@ class OsUpdateOnDeviceServiceTest {
     void setUp() {
         service = new OsUpdateOnDeviceService(osUpdateOnDeviceRepository, osUpdateInstallRequestDeviceRepository,
                 deviceOsUpdateHistoryService, deliveryTracker, deliveryProperties, machineRepository, osUpdateRepository,
-                notificationEmitter, INSTALL_ANSWER_TIMEOUT);
+                notificationEmitter, osUpdateInstallOutcomeService, INSTALL_ANSWER_TIMEOUT);
         machine = new Machine();
         machine.setTenantId(TENANT_ID);
         machine.setMachineId(MACHINE_ID);
@@ -1542,6 +1546,225 @@ class OsUpdateOnDeviceServiceTest {
         assertThat(installingByNewer.getStatus()).isEqualTo(OsUpdateOnDeviceStatus.INSTALLING);
     }
 
+    @Test
+    void applyInstallResult_failedAndNotFailedBefore_failedHandedOverOnceAfterTheSave() {
+        // setup
+        OsUpdateOnDevice stored = installingRow(null, null);
+        stubStoredUpdate(stored);
+        OsUpdateInstallResultMessage failed =
+                installResult(OsUpdateInstallResultMessage.Outcome.FAILED, ERROR_CODE);
+
+        // execution
+        service.applyInstallResult(MACHINE_ID, failed, RESULT_RECEIVED_AT);
+
+        // verifications
+        InOrder inOrder = inOrder(osUpdateOnDeviceRepository, osUpdateInstallOutcomeService);
+        inOrder.verify(osUpdateOnDeviceRepository).save(stored);
+        inOrder.verify(osUpdateInstallOutcomeService)
+                .handle(stored, OsUpdateInstallOutcome.Outcome.FAILED, RESULT_RECEIVED_AT);
+        verifyNoMoreInteractions(osUpdateInstallOutcomeService);
+    }
+
+    @Test
+    void applyInstallResult_retryOfAFailedUpdateFailsAgain_nothingHandedOver() {
+        // setup
+        OsUpdateOnDevice stored = installingRow(EARLIER_INSTALL, ERROR_CODE);
+        stubStoredUpdate(stored);
+        OsUpdateInstallResultMessage failed =
+                installResult(OsUpdateInstallResultMessage.Outcome.FAILED, ERROR_CODE);
+
+        // execution
+        service.applyInstallResult(MACHINE_ID, failed, RESULT_RECEIVED_AT);
+
+        // verifications
+        verify(osUpdateOnDeviceRepository).save(stored);
+        verifyNoInteractions(osUpdateInstallOutcomeService);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = OsUpdateInstallResultMessage.Outcome.class, names = {"INSTALLED", "RESTART_PENDING"})
+    void applyInstallResult_retryOfAFailedUpdateInstalls_recoveredHandedOver(
+            OsUpdateInstallResultMessage.Outcome outcome) {
+        // setup
+        OsUpdateOnDevice stored = installingRow(EARLIER_INSTALL, ERROR_CODE);
+        stubStoredUpdate(stored);
+        OsUpdateInstallResultMessage installed = installResult(outcome, null);
+
+        // execution
+        service.applyInstallResult(MACHINE_ID, installed, RESULT_RECEIVED_AT);
+
+        // verifications
+        verify(osUpdateInstallOutcomeService)
+                .handle(stored, OsUpdateInstallOutcome.Outcome.RECOVERED, RESULT_RECEIVED_AT);
+        verifyNoMoreInteractions(osUpdateInstallOutcomeService);
+    }
+
+    @Test
+    void applyInstallResult_installedAndNotFailedBefore_nothingHandedOver() {
+        // setup
+        OsUpdateOnDevice stored = installingRow(null, null);
+        stubStoredUpdate(stored);
+        OsUpdateInstallResultMessage installed =
+                installResult(OsUpdateInstallResultMessage.Outcome.INSTALLED, null);
+
+        // execution
+        service.applyInstallResult(MACHINE_ID, installed, RESULT_RECEIVED_AT);
+
+        // verifications
+        verify(osUpdateOnDeviceRepository).save(stored);
+        verifyNoInteractions(osUpdateInstallOutcomeService);
+    }
+
+    @Test
+    void applyInstallResult_clockWrongAndNotFailedBefore_failedHandedOverOnceAfterTheSave() {
+        // setup
+        when(osUpdateInstallRequestDeviceRepository.findByRequestIdAndMachineId(REQUEST_ID, MACHINE_ID))
+                .thenReturn(Optional.empty());
+        OsUpdateOnDevice notInstalled = waitingRow(IDENTIFIER, OsUpdateOnDeviceStatus.NOT_INSTALLED);
+        stubStoredUpdate(notInstalled);
+        OsUpdateInstallResultMessage clockWrong =
+                installResult(OsUpdateInstallResultMessage.Outcome.NOT_STARTED, CLOCK_WRONG);
+
+        // execution
+        service.applyInstallResult(MACHINE_ID, clockWrong, RESULT_RECEIVED_AT);
+
+        // verifications
+        InOrder inOrder = inOrder(osUpdateOnDeviceRepository, osUpdateInstallOutcomeService);
+        inOrder.verify(osUpdateOnDeviceRepository).save(notInstalled);
+        inOrder.verify(osUpdateInstallOutcomeService)
+                .handle(notInstalled, OsUpdateInstallOutcome.Outcome.FAILED, RESULT_RECEIVED_AT);
+        verifyNoMoreInteractions(osUpdateInstallOutcomeService);
+    }
+
+    @Test
+    void applyInstallResult_clockWrongOfAFailedUpdate_nothingHandedOver() {
+        // setup
+        when(osUpdateInstallRequestDeviceRepository.findByRequestIdAndMachineId(REQUEST_ID, MACHINE_ID))
+                .thenReturn(Optional.empty());
+        OsUpdateOnDevice failed = waitingRow(IDENTIFIER, OsUpdateOnDeviceStatus.FAILED);
+        failed.setLastInstallFailedAt(EARLIER_INSTALL);
+        stubStoredUpdate(failed);
+        OsUpdateInstallResultMessage clockWrong =
+                installResult(OsUpdateInstallResultMessage.Outcome.NOT_STARTED, CLOCK_WRONG);
+
+        // execution
+        service.applyInstallResult(MACHINE_ID, clockWrong, RESULT_RECEIVED_AT);
+
+        // verifications
+        verify(osUpdateOnDeviceRepository).save(failed);
+        verifyNoInteractions(osUpdateInstallOutcomeService);
+    }
+
+    @Test
+    void replaceOsUpdateOnDevices_reportShowsAFailureOfAnUpdateNotFailedBefore_failedHandedOverOnceAfterTheSave() {
+        // setup
+        OsUpdateOnDevice notInstalled = waitingRow(IDENTIFIER, OsUpdateOnDeviceStatus.NOT_INSTALLED);
+        List<OsUpdateOnDevice> storedOsUpdateOnDevices = List.of(notInstalled);
+        stubStored(storedOsUpdateOnDevices);
+        DeviceOsUpdateHistoryEntry failure = install(LATER_INSTALL, OsUpdateInstallResult.FAILED, ERROR_CODE);
+        List<DeviceOsUpdateHistoryEntry> history = List.of(failure);
+        stubRetained(history, history);
+        DeviceOsPendingUpdate pendingUpdate = pending(LATER_INSTALL);
+        List<DeviceOsPendingUpdate> pendingUpdates = List.of(pendingUpdate);
+
+        // execution
+        service.replaceOsUpdateOnDevices(machine, manageableState, pendingUpdates, history);
+
+        // verifications
+        InOrder inOrder = inOrder(osUpdateOnDeviceRepository, osUpdateInstallOutcomeService);
+        inOrder.verify(osUpdateOnDeviceRepository).saveAll(osUpdateOnDevicesCaptor.capture());
+        inOrder.verify(osUpdateInstallOutcomeService).handle(osUpdateOnDeviceCaptor.capture(),
+                eq(OsUpdateInstallOutcome.Outcome.FAILED), eq(REPORT_RECEIVED_AT));
+        verifyNoMoreInteractions(osUpdateInstallOutcomeService);
+        assertThat(osUpdateOnDeviceCaptor.getValue())
+                .isSameAs(osUpdateOnDevicesCaptor.getValue().getFirst())
+                .extracting(OsUpdateOnDevice::getStatus, OsUpdateOnDevice::getLastInstallErrorCode)
+                .containsExactly(OsUpdateOnDeviceStatus.FAILED, ERROR_CODE);
+    }
+
+    @Test
+    void replaceOsUpdateOnDevices_failedUpdateReportedWithALaterFailure_rowSavedAndNothingHandedOver() {
+        // setup
+        OsUpdateOnDevice failed =
+                row("id-1", OsUpdateOnDeviceStatus.FAILED, DISCOVERED_AT, null, EARLIER_INSTALL, ERROR_CODE);
+        List<OsUpdateOnDevice> storedOsUpdateOnDevices = List.of(failed);
+        stubStored(storedOsUpdateOnDevices);
+        DeviceOsUpdateHistoryEntry laterFailure = install(LATER_INSTALL, OsUpdateInstallResult.FAILED, "0x8024200d");
+        List<DeviceOsUpdateHistoryEntry> history = List.of(laterFailure);
+        stubRetained(history, history);
+        DeviceOsPendingUpdate pendingUpdate = pending(LATER_INSTALL);
+        List<DeviceOsPendingUpdate> pendingUpdates = List.of(pendingUpdate);
+
+        // execution
+        service.replaceOsUpdateOnDevices(machine, manageableState, pendingUpdates, history);
+
+        // verifications
+        verify(osUpdateOnDeviceRepository).saveAll(osUpdateOnDevicesCaptor.capture());
+        assertThat(osUpdateOnDevicesCaptor.getValue()).hasSize(1);
+        verifyNoInteractions(osUpdateInstallOutcomeService);
+    }
+
+    @Test
+    void replaceOsUpdateOnDevices_sameFailureReportedAgain_nothingHandedOver() {
+        // setup
+        OsUpdateOnDevice failed =
+                row("id-1", OsUpdateOnDeviceStatus.FAILED, DISCOVERED_AT, null, LATER_INSTALL, ERROR_CODE);
+        List<OsUpdateOnDevice> storedOsUpdateOnDevices = List.of(failed);
+        stubStored(storedOsUpdateOnDevices);
+        DeviceOsUpdateHistoryEntry failure = install(LATER_INSTALL, OsUpdateInstallResult.FAILED, ERROR_CODE);
+        List<DeviceOsUpdateHistoryEntry> history = List.of(failure);
+        stubRetained(history, history);
+        DeviceOsPendingUpdate pendingUpdate = pending(LATER_INSTALL);
+        List<DeviceOsPendingUpdate> pendingUpdates = List.of(pendingUpdate);
+
+        // execution
+        service.replaceOsUpdateOnDevices(machine, manageableState, pendingUpdates, history);
+
+        // verifications
+        verify(osUpdateOnDeviceRepository).saveAll(NOTHING_SAVED);
+        verifyNoInteractions(osUpdateInstallOutcomeService);
+    }
+
+    @Test
+    void replaceOsUpdateOnDevices_failedUpdateInstalledSince_recoveredHandedOver() {
+        // setup
+        OsUpdateOnDevice failed =
+                row("id-1", OsUpdateOnDeviceStatus.FAILED, DISCOVERED_AT, null, EARLIER_INSTALL, ERROR_CODE);
+        List<OsUpdateOnDevice> storedOsUpdateOnDevices = List.of(failed);
+        stubStored(storedOsUpdateOnDevices);
+        DeviceOsUpdateHistoryEntry installed = install(LATER_INSTALL, OsUpdateInstallResult.SUCCEEDED, null);
+        List<DeviceOsUpdateHistoryEntry> history = List.of(installed);
+        stubRetained(history, history);
+
+        // execution
+        service.replaceOsUpdateOnDevices(machine, manageableState, NOTHING_PENDING, history);
+
+        // verifications
+        verify(osUpdateInstallOutcomeService).handle(osUpdateOnDeviceCaptor.capture(),
+                eq(OsUpdateInstallOutcome.Outcome.RECOVERED), eq(REPORT_RECEIVED_AT));
+        verifyNoMoreInteractions(osUpdateInstallOutcomeService);
+        assertThat(osUpdateOnDeviceCaptor.getValue().getStatus()).isEqualTo(OsUpdateOnDeviceStatus.INSTALLED);
+    }
+
+    @Test
+    void replaceOsUpdateOnDevices_failedUpdateNoLongerListed_recoveredHandedOver() {
+        // setup
+        OsUpdateOnDevice failed =
+                row("id-1", OsUpdateOnDeviceStatus.FAILED, DISCOVERED_AT, null, EARLIER_INSTALL, ERROR_CODE);
+        List<OsUpdateOnDevice> storedOsUpdateOnDevices = List.of(failed);
+        stubStored(storedOsUpdateOnDevices);
+        List<DeviceOsUpdateHistoryEntry> history = List.of();
+        stubRetained(history, history);
+
+        // execution
+        service.replaceOsUpdateOnDevices(machine, manageableState, NOTHING_PENDING, history);
+
+        // verifications
+        verify(osUpdateInstallOutcomeService)
+                .handle(failed, OsUpdateInstallOutcome.Outcome.RECOVERED, REPORT_RECEIVED_AT);
+        verifyNoMoreInteractions(osUpdateInstallOutcomeService);
+    }
+
     // stored null = the update has no row.
     private void stubStoredUpdate(OsUpdateOnDevice stored) {
         Optional<OsUpdateOnDevice> storedOsUpdateOnDevice = Optional.ofNullable(stored);
@@ -1604,7 +1827,11 @@ class OsUpdateOnDeviceServiceTest {
 
     private static DeviceOsState stateOf(OsUpdateManageabilityState manageabilityState) {
         OsUpdateManageability manageability = OsUpdateManageability.builder().state(manageabilityState).build();
-        return DeviceOsState.builder().platform(OsPlatform.WINDOWS).manageability(manageability).build();
+        return DeviceOsState.builder()
+                .platform(OsPlatform.WINDOWS)
+                .manageability(manageability)
+                .receivedAt(REPORT_RECEIVED_AT)
+                .build();
     }
 
     private static DeviceOsPendingUpdate pending(Instant lastInstallFailedAt) {
