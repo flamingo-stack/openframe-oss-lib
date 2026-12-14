@@ -25,6 +25,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
 
 import static java.util.UUID.randomUUID;
 import static org.springframework.data.mongodb.core.query.Criteria.where;
@@ -58,15 +60,23 @@ public class TenantSigningKeys {
     private final TenantService tenants;
     private final Clock clock;
     private final SigningKeyTemplate template;
+    private final Executor rotations;
 
     @Autowired
     public TenantSigningKeys(MongoTemplate mongo, LocalSigningKeys local, ObjectProvider<KmsSigningClient> kms,
                              SigningProperties properties, TenantService tenants) {
-        this(mongo, local, kms.getIfAvailable(), properties, tenants, Clock.systemUTC());
+        // a KMS version takes seconds to generate: the token that finds a rotation due never waits for it
+        this(mongo, local, kms.getIfAvailable(), properties, tenants, Clock.systemUTC(),
+                Executors.newVirtualThreadPerTaskExecutor());
     }
 
     public TenantSigningKeys(MongoTemplate mongo, LocalSigningKeys local, KmsSigningClient kms,
                              SigningProperties properties, TenantService tenants, Clock clock) {
+        this(mongo, local, kms, properties, tenants, clock, Runnable::run);
+    }
+
+    public TenantSigningKeys(MongoTemplate mongo, LocalSigningKeys local, KmsSigningClient kms,
+                             SigningProperties properties, TenantService tenants, Clock clock, Executor rotations) {
         this.mongo = mongo;
         this.local = local;
         this.kms = kms;
@@ -74,17 +84,21 @@ public class TenantSigningKeys {
         this.tenants = tenants;
         this.clock = clock;
         this.template = kmsSigning(properties) ? new SigningKeyTemplate(properties.getKmsKeyTemplate()) : null;
+        this.rotations = rotations;
     }
 
     /** The key the tenant's next token is signed with; promotes a matured pending key and starts a due rotation. */
     public SigningKey signingKey(String tenantId) {
-        dropPendingOfOtherMode(tenantId);
-        TenantKey active = activeKey(tenantId);
-        TenantKey current = promoteMaturedPending(tenantId, active);
+        Optional<TenantKey> pending = findPending(tenantId).filter(this::ofCurrentMode);
+        TenantKey current = findActive(tenantId)
+                .map(active -> promoteIfMatured(tenantId, active, pending))
+                .or(() -> pending.flatMap(key -> promote(tenantId, key)))
+                .orElseGet(() -> createActive(tenantId));
         if (rollingBack(current)) {
-            current = replaceAtOnce(tenantId, current);
-        } else if (rotationDue(current)) {
-            startRotation(tenantId, current);
+            return toSigningKey(replaceAtOnce(tenantId, current));
+        }
+        if (pending.isEmpty() && rotationDue(current)) {
+            rotations.execute(() -> startRotation(tenantId, current));
         }
         return toSigningKey(current);
     }
@@ -104,7 +118,7 @@ public class TenantSigningKeys {
 
     private TenantKey activeKey(String tenantId) {
         return findActive(tenantId)
-                .or(() -> findPending(tenantId).flatMap(pending -> promote(tenantId, pending)))
+                .or(() -> findPending(tenantId).filter(this::ofCurrentMode).flatMap(key -> promote(tenantId, key)))
                 .orElseGet(() -> createActive(tenantId));
     }
 
@@ -124,18 +138,20 @@ public class TenantSigningKeys {
             log.info("Signing key for tenantId='{}' was created concurrently, using the stored one", tenantId);
             disableQuietly(key);
             return findActive(tenantId).orElseThrow(() -> e);
+        } catch (RuntimeException e) {
+            disableQuietly(key);
+            throw e;
         }
     }
 
-    private TenantKey promoteMaturedPending(String tenantId, TenantKey active) {
-        Optional<TenantKey> matured = findPending(tenantId)
-                .filter(pending -> !pending.getActivatesAt().isAfter(clock.instant()));
-        if (matured.isEmpty()) {
-            return active;
-        }
-        retireByRotation(active);
-        // revoked meanwhile: neither key may sign, a new one replaces them
-        return promote(tenantId, matured.get()).orElseGet(() -> activeKey(tenantId));
+    private TenantKey promoteIfMatured(String tenantId, TenantKey active, Optional<TenantKey> pending) {
+        return pending.filter(key -> !key.getActivatesAt().isAfter(clock.instant()))
+                .map(matured -> {
+                    retireByRotation(active);
+                    // revoked meanwhile: neither key may sign, a new one replaces them
+                    return promote(tenantId, matured).orElseGet(() -> activeKey(tenantId));
+                })
+                .orElse(active);
     }
 
     // KMS signing was switched off, maybe because KMS is down: a local key replaces the KMS key without the publish
@@ -146,11 +162,14 @@ public class TenantSigningKeys {
         return activeKey(tenantId);
     }
 
-    // a pending key of the mode just switched away from never signs; unpublished, it is disabled like a revoked one
-    private void dropPendingOfOtherMode(String tenantId) {
-        Criteria otherMode = where(TENANT_ID).is(tenantId).and(PENDING).is(true).and(KMS_KEY_VERSION);
-        otherMode = kmsSigning(properties) ? otherMode.is(null) : otherMode.ne(null);
-        mongo.updateMulti(query(otherMode), new Update().set(PENDING, false), TenantKey.class);
+    // A pending key of the mode just switched away from never signs; unpublished, it is disabled like a revoked one
+    private boolean ofCurrentMode(TenantKey pending) {
+        if (isKms(pending) == kmsSigning(properties)) {
+            return true;
+        }
+        mongo.updateFirst(query(where(ID).is(pending.getId()).and(PENDING).is(true)), new Update().set(PENDING, false),
+                TenantKey.class);
+        return false;
     }
 
     private boolean rollingBack(TenantKey active) {
@@ -184,19 +203,23 @@ public class TenantSigningKeys {
         return createdAt != null && !createdAt.plus(properties.getRotationPeriod()).isAfter(clock.instant());
     }
 
-    // Never fails the token: the current key keeps signing and the rotation is tried again after the lock
+    // Runs after the token is signed; the current key keeps signing whatever happens, retried after the lock expires
     private void startRotation(String tenantId, TenantKey active) {
-        if (findPending(tenantId).isPresent() || !lockRotation(active)) {
-            return;
-        }
+        TenantKey next = null;
         try {
-            TenantKey next = newKey(tenantId);
+            if (findPending(tenantId).isPresent() || !lockRotation(active)) {
+                return;
+            }
+            next = newKey(tenantId);
             next.setPending(true);
             next.setActivatesAt(clock.instant().plus(properties.getPublishLead()));
             mongo.insert(next);
             log.info("Rotating signing key of tenantId='{}': kid='{}' signs from {}", tenantId, next.getKeyId(),
                     next.getActivatesAt());
         } catch (RuntimeException e) {
+            if (next != null) {
+                disableQuietly(next);
+            }
             log.warn("Could not start signing key rotation for tenantId='{}', kid='{}' keeps signing", tenantId,
                     active.getKeyId(), e);
         }
@@ -220,7 +243,13 @@ public class TenantSigningKeys {
     private TenantKey newKmsKey(String tenantId) {
         disableRetiredVersions(tenantId);
         String version = kms.createVersion(template.keyName(tenantId));
-        String publicPem = kms.publicKeyPem(version);
+        String publicPem;
+        try {
+            publicPem = kms.publicKeyPem(version);
+        } catch (RuntimeException e) {
+            disableQuietly(version, tenantId);
+            throw e;
+        }
         TenantKey key = new TenantKey();
         key.setId(randomUUID().toString());
         key.setTenantId(tenantId);
@@ -246,15 +275,15 @@ public class TenantSigningKeys {
     }
 
     private boolean disableQuietly(TenantKey key) {
-        if (!isKms(key) || kms == null) {
-            return false;
-        }
+        return isKms(key) && kms != null && disableQuietly(key.getKmsKeyVersion(), key.getTenantId());
+    }
+
+    private boolean disableQuietly(String version, String tenantId) {
         try {
-            kms.disableVersion(key.getKmsKeyVersion());
+            kms.disableVersion(version);
             return true;
         } catch (RuntimeException e) {
-            log.warn("Could not disable Cloud KMS version '{}' of tenantId='{}'", key.getKmsKeyVersion(),
-                    key.getTenantId(), e);
+            log.warn("Could not disable Cloud KMS version '{}' of tenantId='{}'", version, tenantId, e);
             return false;
         }
     }
