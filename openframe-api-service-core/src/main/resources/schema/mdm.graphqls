@@ -442,10 +442,12 @@ type RecoveryKey {
     machineId: String!
     """48 digits in eight groups of six, as the BitLocker recovery screen asks for them."""
     key: String!
-    """The Key ID the BitLocker recovery screen shows for this key."""
+    """The Key ID of this key, e.g. {3F2A9C1D-7B44-4E1A-9D0C-2B8E61F05A77}. The BitLocker recovery screen shows its first
+    8 characters, so the person at the PC and the technician can tell they have the same key. Null for a key the PC sent
+    before its Fleet agent sent Key IDs, until it sends a new key."""
     keyProtectorId: String
-    """The drive the key opens, e.g. C:."""
-    drive: String
+    """The drive the key opens: C:, the only drive OpenFrame encrypts."""
+    drive: String!
     storedAt: Instant!
 }
 

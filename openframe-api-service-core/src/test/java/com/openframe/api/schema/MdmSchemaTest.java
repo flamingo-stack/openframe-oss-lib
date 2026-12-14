@@ -384,7 +384,7 @@ class MdmSchemaTest {
 
         // verifications
         assertThat(keyId).isEqualTo("String");
-        assertThat(drive).isEqualTo("String");
+        assertThat(drive).isEqualTo("String!");
     }
 
     @Test
