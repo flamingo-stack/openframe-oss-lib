@@ -8,9 +8,12 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 @Service
@@ -23,6 +26,10 @@ public class HubspotApiEmailService implements EmailService {
 
     @Value("${openframe.mail.from}")
     private String from;
+
+    // Replies go here instead of the sender address; blank keeps the template's reply-to
+    @Value("${openframe.mail.reply-to:}")
+    private String replyTo;
 
     @Value("${openframe.invitations.link-template:}")
     private String linkTemplate;
@@ -105,13 +112,13 @@ public class HubspotApiEmailService implements EmailService {
     }
 
     private void send(String emailTemplateId, String toEmail, String subject, Map<String, Object> customProperties, String debugContext) {
+        Map<String, Object> message = new HashMap<>(Map.of("to", toEmail, "from", from, "subject", subject));
+        if (StringUtils.hasText(replyTo)) {
+            message.put("replyTo", List.of(replyTo.trim()));
+        }
         Map<String, Object> payload = Map.of(
                 "emailId", emailTemplateId,
-                "message", Map.of(
-                        "to", toEmail,
-                        "from", from,
-                        "subject", subject
-                ),
+                "message", message,
                 "customProperties", customProperties
         );
 

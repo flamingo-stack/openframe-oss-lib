@@ -18,6 +18,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -33,6 +34,7 @@ class HubspotApiEmailServiceTest {
 
     private static final String TO = "ada@acme.com";
     private static final String FROM = "noreply@flamingo.run";
+    private static final String REPLY_TO = "support@flamingo.cx";
     private static final String DOWNLOAD_ID = "0b9f3c2e-5d1a-4c7e-9f60-2a8d4e1b7c35";
     private static final String ACCEPTED = "{\"status\":\"PENDING\"}";
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -124,8 +126,33 @@ class HubspotApiEmailServiceTest {
                                 "spend_limit_usd", "100"))));
     }
 
-    private void send(Consumer<HubspotApiEmailService> call) {
+    @Test
+    void send_replyToConfigured_postsSingleSendWithReplyTo() {
+        hubspotAnswers(200, ACCEPTED);
+
+        send(service -> service.sendDownloadLinkEmail(TO, DOWNLOAD_ID), "openframe.mail.reply-to=" + REPLY_TO);
+
+        assertThat(requests).containsExactly(new HubspotRequest("POST", "/marketing/v4/email/single-send",
+                "Bearer hs-token", "application/json", Map.of(
+                        "emailId", "download-link-template",
+                        "message", Map.of("to", TO, "from", FROM, "subject", "Your OpenFrame download link",
+                                "replyTo", List.of(REPLY_TO)),
+                        "customProperties", Map.of("download_id", DOWNLOAD_ID))));
+    }
+
+    @Test
+    void send_replyToBlank_postsSingleSendWithoutReplyTo() {
+        hubspotAnswers(200, ACCEPTED);
+
+        send(service -> service.sendDownloadLinkEmail(TO, DOWNLOAD_ID), "openframe.mail.reply-to= ");
+
+        assertThat(requests).containsExactly(new HubspotRequest("POST", "/marketing/v4/email/single-send",
+                "Bearer hs-token", "application/json", downloadLinkPayload()));
+    }
+
+    private void send(Consumer<HubspotApiEmailService> call, String... extraProperties) {
         new ApplicationContextRunner()
+                .withPropertyValues(extraProperties)
                 .withPropertyValues(
                         "openframe.mail.provider=hubspot-api",
                         "openframe.mail.from=" + FROM,
