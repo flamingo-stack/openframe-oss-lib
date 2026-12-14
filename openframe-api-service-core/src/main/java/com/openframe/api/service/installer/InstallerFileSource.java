@@ -8,6 +8,7 @@ import com.openframe.api.service.tenant.TenantDomainService;
 import com.openframe.data.document.installer.InstallerPlatform;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 
 import java.util.Arrays;
 import java.util.regex.Pattern;
@@ -53,7 +54,8 @@ public class InstallerFileSource {
     }
 
     private byte[] fetch(InstallerPlatform platform, String tenantHost) {
-        String url = urlOf(platform, tenantHost);
+        String urlTemplate = requireUrlTemplate();
+        String url = urlOf(urlTemplate, platform, tenantHost);
         byte[] content = fetchOrUnavailable(url, platform);
         if (!isInstallerFile(content, platform)) {
             log.error("Installer file source did not return a {} installer", platform.value());
@@ -71,8 +73,17 @@ public class InstallerFileSource {
         }
     }
 
-    private String urlOf(InstallerPlatform platform, String tenantHost) {
-        return installerFileProperties.getUrlTemplate()
+    private String requireUrlTemplate() {
+        String urlTemplate = installerFileProperties.getUrlTemplate();
+        if (!StringUtils.hasText(urlTemplate)) {
+            log.error("Installer file not served, the file address is not configured");
+            throw new InstallerFileUnavailableException();
+        }
+        return urlTemplate;
+    }
+
+    private static String urlOf(String urlTemplate, InstallerPlatform platform, String tenantHost) {
+        return urlTemplate
                 .replace(TENANT_DOMAIN_PLACEHOLDER, tenantHost)
                 .replace(PLATFORM_PLACEHOLDER, platform.value());
     }

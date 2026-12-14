@@ -68,7 +68,7 @@ public class InstallerTicketService {
     private void requireSupportedVersion(String installerVersion) {
         String minInstallerVersion = installerTicketProperties.getMinInstallerVersion();
         if (StringUtils.hasText(minInstallerVersion)
-                && SoftwareVersions.compare(installerVersion, minInstallerVersion) < 0) {
+                && SoftwareVersions.compareBySegments(installerVersion, minInstallerVersion) < 0) {
             throw new InstallerOutdatedException();
         }
     }

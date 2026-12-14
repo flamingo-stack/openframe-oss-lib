@@ -14,6 +14,7 @@ import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.Optional;
 
 import static com.openframe.core.crypto.service.SecretPurpose.AGENT_REGISTRATION_SECRET;
 import static org.apache.commons.lang3.StringUtils.isBlank;
@@ -32,22 +33,30 @@ public class AgentRegistrationSecretValidator {
             throw new AgentRegistrationSecretValidationException(ErrorCode.INITIAL_KEY_EMPTY, "Initial key is empty");
         }
 
-        AgentRegistrationSecret secret = secretRepository.findByActiveTrue()
-                .orElseThrow(() -> new AgentRegistrationSecretValidationErrorException("No active agent secret found"));
+        Optional<AgentRegistrationSecret> activeSecret = secretRepository.findByActiveTrue();
+        if (activeSecret.isEmpty()) {
+            return registrationTicketService.findUsable(initialKey)
+                    .orElseThrow(() -> new AgentRegistrationSecretValidationErrorException(
+                            "No active agent secret found"));
+        }
 
-        String tenantId = tenantIdProvider.getTenantId();
-        EncryptionContext context = EncryptionContext.forTenant(tenantId, AGENT_REGISTRATION_SECRET);
-        String storedSecretKey = secret.getSecretKey();
-        String decryptedSecretKey = encryptionService.decrypt(storedSecretKey, context);
-        boolean matches = MessageDigest.isEqual(
-                decryptedSecretKey.getBytes(StandardCharsets.UTF_8),
-                initialKey.getBytes(StandardCharsets.UTF_8));
-        if (matches) {
+        AgentRegistrationSecret secret = activeSecret.get();
+        if (isTenantKey(secret, initialKey)) {
             return new RegistrationCredential.TenantKey(secret.getId());
         }
         return registrationTicketService.findUsable(initialKey)
                 .orElseThrow(() -> new AgentRegistrationSecretValidationException(
                         ErrorCode.INITIAL_KEY_INVALID, "Invalid initial key"));
+    }
+
+    private boolean isTenantKey(AgentRegistrationSecret secret, String initialKey) {
+        String tenantId = tenantIdProvider.getTenantId();
+        EncryptionContext context = EncryptionContext.forTenant(tenantId, AGENT_REGISTRATION_SECRET);
+        String storedSecretKey = secret.getSecretKey();
+        String decryptedSecretKey = encryptionService.decrypt(storedSecretKey, context);
+        return MessageDigest.isEqual(
+                decryptedSecretKey.getBytes(StandardCharsets.UTF_8),
+                initialKey.getBytes(StandardCharsets.UTF_8));
     }
 
 }
