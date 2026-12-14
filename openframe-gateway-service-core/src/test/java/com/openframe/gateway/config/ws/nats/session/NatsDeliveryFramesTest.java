@@ -8,6 +8,7 @@ import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
 import java.util.List;
 
+import static com.openframe.gateway.config.ws.nats.session.NatsDeliveryProtocol.MAX_CONTROL_LINE_BYTES;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -41,6 +42,46 @@ class NatsDeliveryFramesTest {
                 ("HMSG chat.dialog.admin-message 5 $JS.ACK.stream.consumer %d %d\r\n"
                         + "%sRévision\r\n").formatted(header.length(), header.length() + replacement.length, header)
                         .getBytes(UTF_8));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"M", "MSG ordinary 4 2\r\no"})
+    void feed_completeCommandThenPartialDelivery_preservesBothFrames(String deliveryPrefix) {
+        // setup
+        String ping = "PING\r\n";
+        String delivery = "MSG ordinary 4 2\r\nok\r\n";
+        NatsDeliveryFrames assembler = new NatsDeliveryFrames(4096);
+
+        // execution
+        List<NatsDeliveryFrames.Frame> first = assembler.feed((ping + deliveryPrefix).getBytes(UTF_8));
+        List<NatsDeliveryFrames.Frame> second = assembler.feed(delivery.substring(deliveryPrefix.length()).getBytes(UTF_8));
+
+        // verifications
+        assertThat(first).singleElement().returns(ping.getBytes(UTF_8), NatsDeliveryFrames.Frame::wireBytes);
+        assertThat(second).singleElement()
+                .returns("ordinary", NatsDeliveryFrames.Frame::subject)
+                .returns("ok".getBytes(UTF_8), NatsDeliveryFrames.Frame::payload)
+                .returns(delivery.getBytes(UTF_8), NatsDeliveryFrames.Frame::wireBytes);
+    }
+
+    @Test
+    void feed_unterminatedControlLineReachesLimit_switchesToByteForByteRelay() {
+        // setup
+        NatsDeliveryFrames assembler = new NatsDeliveryFrames(4096);
+        String line = "x".repeat(MAX_CONTROL_LINE_BYTES);
+        String later = "MSG ordinary 4 2\r\nok\r\n";
+
+        // execution
+        List<NatsDeliveryFrames.Frame> buffered = assembler.feed(line.substring(1).getBytes(UTF_8));
+        List<NatsDeliveryFrames.Frame> atLimit = assembler.feed(line.substring(0, 1).getBytes(UTF_8));
+        List<NatsDeliveryFrames.Frame> afterLimit = assembler.feed(later.getBytes(UTF_8));
+
+        // verifications
+        assertThat(buffered).isEmpty();
+        assertThat(atLimit).singleElement().returns(line.getBytes(UTF_8), NatsDeliveryFrames.Frame::wireBytes);
+        assertThat(afterLimit).singleElement()
+                .returns(null, NatsDeliveryFrames.Frame::subject)
+                .returns(later.getBytes(UTF_8), NatsDeliveryFrames.Frame::wireBytes);
     }
 
     @Test
