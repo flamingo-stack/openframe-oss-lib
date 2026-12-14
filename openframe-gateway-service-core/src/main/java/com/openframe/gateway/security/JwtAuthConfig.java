@@ -11,6 +11,7 @@ import com.openframe.gateway.security.tenant.IssuerUrlProvider;
 import com.openframe.security.jwt.AgentTokenIssuers;
 import com.openframe.security.jwt.AgentTokenProperties;
 import com.openframe.security.jwt.JwtConfig;
+import com.openframe.security.jwt.SharedKeyUse;
 import io.netty.channel.ChannelOption;
 import io.netty.channel.unix.Errors;
 import lombok.extern.slf4j.Slf4j;
@@ -156,6 +157,19 @@ public class JwtAuthConfig {
         return agentTokenKeys.of(tenantId, keyId);
     }
 
+    private static boolean isAccepted(String issuer,
+                                      JwtConfig jwtConfig,
+                                      AgentTokenProperties agentTokenProperties,
+                                      AgentTokenIssuers agentTokenIssuers,
+                                      IssuerUrlProvider issuerUrlProvider) {
+        String sharedKeyIssuer = jwtConfig.getIssuer();
+        if (issuer.equals(sharedKeyIssuer)) {
+            SharedKeyUse sharedKey = agentTokenProperties.getSharedKey();
+            return sharedKey.isAccepted();
+        }
+        return agentTokenIssuers.isOfTenant(issuer) || issuerUrlProvider.accepts(issuer);
+    }
+
     /**
      * The client for issuer discovery and JWKS fetches.
      * <p>
@@ -245,9 +259,7 @@ public class JwtAuthConfig {
         return new JwtIssuerReactiveAuthenticationManagerResolver(issuer -> {
             // Empty makes Spring answer 401 "Invalid issuer"; checked first so an untrusted token
             // never reaches the cache or the network.
-            boolean accepted = issuer.equals(jwtConfig.getIssuer())
-                    ? agentTokenProperties.getSharedKey().isAccepted()
-                    : agentTokenIssuers.isOfTenant(issuer) || issuerUrlProvider.accepts(issuer);
+            boolean accepted = isAccepted(issuer, jwtConfig, agentTokenProperties, agentTokenIssuers, issuerUrlProvider);
             if (!accepted) {
                 return Mono.empty();
             }
