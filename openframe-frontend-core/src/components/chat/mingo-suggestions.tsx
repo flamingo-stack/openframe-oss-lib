@@ -13,7 +13,7 @@ import { LoadingItems, useLoadingScope } from '../ui/loading-scope';
 import type { MingoQuickAction } from './mingo-welcome';
 
 /** Enough to show what the chat is for; the rest stay under "All". */
-export const MINGO_SUGGESTION_COUNT = 4;
+export const MINGO_SUGGESTION_LIMIT = 4;
 
 export interface MingoSuggestionsProps {
   actions: ReadonlyArray<MingoQuickAction>;
@@ -32,7 +32,7 @@ export function MingoSuggestions({ actions, loading: loadingProp = false }: Ming
       className="grid w-full max-w-2xl grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))] gap-[var(--spacing-system-xsf)]"
     >
       {loading ? (
-        <LoadingItems count={MINGO_SUGGESTION_COUNT}>{() => <SuggestionRow loading />}</LoadingItems>
+        <LoadingItems count={MINGO_SUGGESTION_LIMIT}>{() => <SuggestionRow loading />}</LoadingItems>
       ) : (
         actions.map(action => <SuggestionRow key={action.id} action={action} />)
       )}
@@ -40,7 +40,8 @@ export function MingoSuggestions({ actions, loading: loadingProp = false }: Ming
   );
 }
 
-function SuggestionRow({ action, loading = false }: { action?: MingoQuickAction; loading?: boolean }) {
+function SuggestionRow({ action, loading: loadingProp = false }: { action?: MingoQuickAction; loading?: boolean }) {
+  const loading = useLoadingScope() || loadingProp;
   const id = useId();
   const told = action?.description ?? action?.prompt;
   const tells = told !== undefined && told !== action?.label;

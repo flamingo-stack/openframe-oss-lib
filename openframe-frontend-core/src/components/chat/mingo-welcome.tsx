@@ -7,7 +7,7 @@ import { TextLineSkeleton } from '../loading/unified-skeleton';
 import { useLoadingScope } from '../ui/loading-scope';
 import { ScrollFadeOverlay, useScrollFade } from '../ui/scroll-fade';
 import { MingoQuickActionWall } from './mingo-quick-action-wall';
-import { MINGO_SUGGESTION_COUNT, MingoSuggestions } from './mingo-suggestions';
+import { MINGO_SUGGESTION_LIMIT, MingoSuggestions } from './mingo-suggestions';
 import type { QuickActionAccent } from './quick-action-chip';
 
 /** A quick action of the chat's row. */
@@ -93,7 +93,7 @@ export function MingoWelcome({
                 <p className="text-ods-text-secondary text-h4">{subtitle ?? DEFAULT_SUBTITLE}</p>
               )}
             </div>
-            <MingoSuggestions actions={quickActions.slice(0, MINGO_SUGGESTION_COUNT)} loading={actionsLoading} />
+            <MingoSuggestions actions={quickActions.slice(0, MINGO_SUGGESTION_LIMIT)} loading={actionsLoading} />
           </div>
         </div>
         <ScrollFadeOverlay edge="top" visible={fadeTop} className="h-12" />
@@ -101,7 +101,7 @@ export function MingoWelcome({
       </div>
 
       <MingoQuickActionWall
-        quickActions={quickActions.slice(MINGO_SUGGESTION_COUNT)}
+        quickActions={quickActions.slice(MINGO_SUGGESTION_LIMIT)}
         all={quickActions}
         loading={actionsLoading}
         accent={quickActionAccent}
