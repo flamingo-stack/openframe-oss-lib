@@ -196,7 +196,18 @@ export function ApprovalFootStatus({
 
 /** What a row is called on a batch's foot: the words its card shows a person, never a command. */
 function footTitleOf(call: PendingToolCallData): string | undefined {
-  return call.toolTitle?.trim() || call.toolExplanation?.trim() || undefined;
+  return call.toolTitle?.trim() || explanationOf(call);
+}
+
+/** A record link in the model's words (`[Saved Rule](record://memoryRule/<id>)`), matched whole. */
+const RECORD_LINK_IN_TEXT = /\[([^\]\n]*)\]\(record:\/\/[^)\s]*\)/g;
+
+/**
+ * Why Mingo asks, as plain text: the card draws it as text, not markdown, so a record link it cites reads as its own
+ * words ("per Saved Rule") instead of the raw link.
+ */
+function explanationOf(call: Pick<PendingToolCallData, 'toolExplanation'>): string | undefined {
+  return call.toolExplanation?.replace(RECORD_LINK_IN_TEXT, '$1').trim() || undefined;
 }
 
 /**
@@ -481,7 +492,7 @@ const ApprovalBatchMessage = forwardRef<HTMLDivElement, ApprovalBatchMessageProp
       );
     }
 
-    const explanations = data.toolCalls.map(c => c.toolExplanation?.trim()).filter((s): s is string => !!s);
+    const explanations = data.toolCalls.map(explanationOf).filter((s): s is string => !!s);
     // Said with no row opened: the rows of an answered batch stay collapsed.
     const notices = batchFootNotices(data);
     // A click moves nothing: the foot keeps its height until the server has said how every row went.
@@ -579,9 +590,7 @@ const ApprovalBatchMessage = forwardRef<HTMLDivElement, ApprovalBatchMessageProp
     // full-text resolved pill ("Approved by {name}"). No commands, scripts,
     // expansion or execution icons — the end client must not see them.
     if (isClient) {
-      const titles = data.toolCalls
-        .map(c => c.toolExplanation?.trim() || c.toolTitle?.trim())
-        .filter((s): s is string => !!s);
+      const titles = data.toolCalls.map(c => explanationOf(c) || c.toolTitle?.trim()).filter((s): s is string => !!s);
       return (
         <div ref={ref} className={cn('mb-[var(--spacing-system-xsf)]', CHAT_BLOCK_CLASS, className)} {...props}>
           {titles.length > 0 ? (

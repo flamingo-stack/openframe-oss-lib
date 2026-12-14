@@ -74,7 +74,8 @@ export function AppliedRulesNote({ messageId, rules }: AppliedRulesNoteProps) {
                   data-tone="primary"
                   type="button"
                   onClick={() => host.onOpen?.(rule)}
-                  className="h-auto whitespace-normal text-left text-h6"
+                  // A link the width of its words, read from the start: stretched by the column, a short rule centred.
+                  className="h-auto justify-start self-start whitespace-normal text-left text-h6"
                 >
                   {rule.text}
                 </Button>

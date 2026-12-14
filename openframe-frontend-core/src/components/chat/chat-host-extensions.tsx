@@ -41,8 +41,11 @@ export interface ChatHostExtensions {
   appliedRules?: {
     /** The rules of a live answer, whose stream names its message only. Without it a live answer draws nothing. */
     load?: (messageId: string) => Promise<ChatAppliedRule[]>;
-    /** A rule's layer as the host names it ("Workspace", "Northwind"); the backend's kind when absent. */
-    scopeLabel?: (rule: ChatAppliedRule) => string;
+    /**
+     * A rule's layer as the host names it ("Workspace", "Northwind"); the backend's kind when absent. A node, so the host
+     * can draw a customer's name it has to look up.
+     */
+    scopeLabel?: (rule: ChatAppliedRule) => ReactNode;
     /** Open the rule where it is kept (a memory page). Without it a rule is text. */
     onOpen?: (rule: ChatAppliedRule) => void;
   };

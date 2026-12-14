@@ -140,6 +140,19 @@ describe('the rules an answer followed', () => {
     expect(onOpen).toHaveBeenCalledWith(RULE);
   });
 
+  it("draws the host's layer as a node, and a short rule from the start of its line", async () => {
+    render(
+      <ChatHostExtensionsProvider
+        value={{ appliedRules: { onOpen: vi.fn(), scopeLabel: () => <span data-testid="layer">Northwind</span> } }}
+      >
+        <AppliedRulesNote messageId="m-1" rules={[{ ...RULE, text: 'Short.' }]} />
+      </ChatHostExtensionsProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Followed 1 saved rule/ }));
+    expect(screen.getByTestId('layer')).toHaveTextContent('Northwind');
+    expect(screen.getByRole('button', { name: 'Short.' })).toHaveClass('self-start', 'justify-start');
+  });
+
   it('draws nothing with no rules to show', () => {
     const { container } = render(<AppliedRulesNote messageId="m-1" rules={[]} />);
     expect(container).toBeEmptyDOMElement();
@@ -211,6 +224,22 @@ describe('standing approvals', () => {
     openApproveMenu();
     fireEvent.click(screen.getByRole('menuitem', { name: 'Always approve' }));
     expect(onApprove).toHaveBeenLastCalledWith('req-1', { ruleScope: 'ALWAYS' });
+  });
+
+  it('read a record link Mingo cites in its reason as its words, not the raw link', () => {
+    render(
+      <ApprovalBatchMessage
+        data={batch([
+          call({
+            toolExplanation: 'Body starts with the line per [Saved Rule](record://memoryRule/rev-3).',
+          }),
+        ])}
+        onApprove={vi.fn()}
+        onReject={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('Body starts with the line per Saved Rule.')).toBeInTheDocument();
+    expect(screen.queryByText(/record:\/\//)).not.toBeInTheDocument();
   });
 
   it('offer only what every gated call of the batch allows', () => {
