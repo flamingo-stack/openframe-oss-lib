@@ -28,6 +28,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -242,7 +243,7 @@ public class OsUpdateStabilityService {
         recordBoot(stability, stabilityReport.getLastBootAt());
         boolean applied = isApplied(stability, stabilityReport);
         // Not applied yet: an empty window, nothing is counted.
-        Instant countedFrom = applied ? toWindowStart(stability) : countedTo;
+        Instant countedFrom = applied ? toWindowStart(stability, stabilityReport) : countedTo;
         if (applied) {
             countOnlineTime(stability, receivedAt, closed);
         }
@@ -290,9 +291,21 @@ public class OsUpdateStabilityService {
         return stability.getBootedAt() != null || stabilityReport.getLastBootAt() == null;
     }
 
-    private static Instant toWindowStart(OsUpdateStability stability) {
+    // A blue screen or an unexpected shutdown is written at the start that follows it, so one after the install is a
+    // start too: a blue-screen loop within an hour shows only its last start in lastBootAt.
+    private static Instant toWindowStart(OsUpdateStability stability, DeviceOsStabilityReport stabilityReport) {
         Instant bootedAt = stability.getBootedAt();
-        return bootedAt != null ? bootedAt : stability.getInstalledAt();
+        Instant installedAt = stability.getInstalledAt();
+        if (bootedAt == null) {
+            return installedAt;
+        }
+        return Stream.of(stabilityReport.getBlueScreens(), stabilityReport.getUnexpectedShutdowns())
+                .filter(Objects::nonNull)
+                .flatMap(List::stream)
+                .filter(failedAt -> !failedAt.isBefore(installedAt))
+                .filter(failedAt -> failedAt.isBefore(bootedAt))
+                .min(Comparator.naturalOrder())
+                .orElse(bootedAt);
     }
 
     // A report in a new hour or a new day counts one more of them: the device was on.

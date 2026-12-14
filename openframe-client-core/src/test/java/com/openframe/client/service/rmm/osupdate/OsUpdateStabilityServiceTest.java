@@ -168,7 +168,7 @@ class OsUpdateStabilityServiceTest {
         when(osUpdateStabilityRepository.findByTenantIdAndMachineIdAndInstalledAtIn(
                 eq(TENANT_ID), eq(MACHINE_ID), anyCollection())).thenReturn(List.of(stored));
         Instant bootedAt = INSTALLED_AT.plus(Duration.ofHours(2));
-        List<Instant> unexpectedShutdowns = List.of(INSTALLED_AT.plus(Duration.ofHours(1)));
+        List<Instant> unexpectedShutdowns = List.of(INSTALLED_AT.minus(Duration.ofHours(1)));
         List<Instant> blueScreens = List.of(bootedAt.plus(Duration.ofHours(1)));
         DeviceOsReport report = report(List.of(install(CUMULATIVE_IDENTIFIER, CUMULATIVE_TITLE, INSTALLED_AT)),
                 stabilityReport(blueScreens, unexpectedShutdowns, bootedAt));
@@ -186,6 +186,27 @@ class OsUpdateStabilityServiceTest {
                 .extracting(OsStabilityFailures::getDays, OsStabilityFailures::getBlueScreens,
                         OsStabilityFailures::getUnexpectedShutdowns)
                 .containsExactly(0.25, 1, 0);
+    }
+
+    @Test
+    void applyReport_blueScreenLoopBeforeTheSeenRestart_countedFromTheFirstBlueScreen() {
+        // setup
+        OsUpdateStability stored = storedStability(OsUpdateStabilityStatus.COLLECTING, 0, 0, null);
+        when(osUpdateStabilityRepository.findByTenantIdAndMachineIdAndInstalledAtIn(
+                eq(TENANT_ID), eq(MACHINE_ID), anyCollection())).thenReturn(List.of(stored));
+        Instant firstBlueScreenAt = INSTALLED_AT.plus(Duration.ofMinutes(40));
+        Instant lastBootAt = INSTALLED_AT.plus(Duration.ofMinutes(60));
+        List<Instant> blueScreens = List.of(firstBlueScreenAt, lastBootAt);
+        DeviceOsReport report = report(List.of(install(CUMULATIVE_IDENTIFIER, CUMULATIVE_TITLE, INSTALLED_AT)),
+                stabilityReport(blueScreens, List.of(), lastBootAt));
+
+        // execution
+        osUpdateStabilityService.applyReport(report, INSTALLED_AT.plus(Duration.ofHours(2)));
+
+        // verifications
+        OsUpdateStability stability = savedOne();
+        assertThat(stability.getBootedAt()).isEqualTo(lastBootAt);
+        assertThat(stability.getAfterInstall().getBlueScreens()).isEqualTo(2);
     }
 
     @Test
