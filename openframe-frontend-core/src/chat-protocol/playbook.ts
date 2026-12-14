@@ -22,12 +22,6 @@ export function playbookCommand(playbook: { name: string | null }, record?: Play
   return record ? `${command} ${record.id}`.trim() : command;
 }
 
-/** A command string in its two parts: the word (`/opensec`) and the record after it, empty when there is none. */
-export function splitPlaybookCommand(ref: string): { word: string; record: string } {
-  const at = ref.search(/\s/);
-  return at === -1 ? { word: ref, record: '' } : { word: ref.slice(0, at), record: ref.slice(at).trim() };
-}
-
 /** A playbook's name, as a pattern: its `/name` and its MCP prompt name. */
 export const PLAYBOOK_NAME_PATTERN = '[a-z][a-z0-9-]{0,63}';
 
@@ -40,17 +34,13 @@ export function readPlaybookCommand(text: string): { name: string; typed: string
   return match && { name: match[1], typed: match[2] ?? null };
 }
 
-/** The name a command string starts with, without its slash. */
-export function playbookNameOf(ref: string): string {
-  return splitPlaybookCommand(ref).word.replace(/^\//, '');
-}
-
 /** How a run started, for its figures. */
 export const PLAYBOOK_STARTS = ['chip', 'command', 'record', 'typed', 'search', 'mcp'] as const;
 export type PlaybookStart = (typeof PLAYBOOK_STARTS)[number];
 
-/** The most a request may carry about a playbook, in characters: the whole typed command, an input's name and one answer. */
-export const PLAYBOOK_WIRE_LIMITS = { ref: 8000, inputName: 40, answer: 2000 } as const;
+/** The most a request may carry about a playbook: the characters of the whole typed command, of an input's name and of
+ *  one answer, and how many answers (the most inputs a playbook has). */
+export const PLAYBOOK_WIRE_LIMITS = { ref: 8000, inputName: 40, answer: 2000, answers: 8 } as const;
 
 /** What a request says about the playbook it starts. The message's text stays what the person sees. */
 export interface PlaybookRequest {

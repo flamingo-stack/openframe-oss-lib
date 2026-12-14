@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 
-import { splitPlaybookCommand } from '../../../chat-protocol/playbook';
+import { playbookCommand, readPlaybookCommand } from '../../../chat-protocol/playbook';
 import type { SecurityStoryScript } from '../../../types/security-story';
 import { cn } from '../../../utils/cn';
 import { useAgentIdentityName } from '../../agent-identity';
@@ -32,7 +32,8 @@ export function LoadedMingoRunBody({
   mcp?: SecurityStoryMingoMcp;
 }) {
   const [showMcp, setShowMcp] = useState(false);
-  const { word, record } = splitPlaybookCommand(script.command);
+  const command = readPlaybookCommand(script.command);
+  const record = command?.typed?.trim() ?? '';
   // Mingo's name is its identity's, read from the server like its avatar; until it is read, its line's skeleton.
   const mingoName = useAgentIdentityName(MINGO);
   return (
@@ -49,7 +50,9 @@ export function LoadedMingoRunBody({
         <div className="flex min-w-0 flex-1 flex-col">
           <span className={cn(FIRST_LINE_CLASS, 'gap-[var(--spacing-system-xsf)]')}>
             {mingoName ? <Span size="h4">{mingoName}</Span> : <TextLineSkeleton type="h4" as="span" className="w-20" />}
-            <code className="text-ods-text-secondary text-code">{word}</code>
+            <code className="text-ods-text-secondary text-code">
+              {command ? playbookCommand(command) : script.command}
+            </code>
           </span>
           <code className={SLUG_CLASS} title={record}>
             {record}

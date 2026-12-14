@@ -8,8 +8,7 @@ import {
   parsePlaybookInputs,
   parsePlaybookSteps,
   playbookCommand,
-  playbookNameOf,
-  splitPlaybookCommand,
+  readPlaybookCommand,
 } from '../playbook';
 import { createUiChunkDecoder, encodeUiChunk } from '../ui-chunks';
 
@@ -34,13 +33,11 @@ describe('a playbook command', () => {
     expect(playbookCommand({ name: 'release-email' }, { id: 'v1.9.0' })).toBe('/release-email v1.9.0');
   });
 
-  it('is read back into its word and its whole record', () => {
-    expect(splitPlaybookCommand('/opensec sharepoint toolshell')).toEqual({
-      word: '/opensec',
-      record: 'sharepoint toolshell',
+  it('is read back into its name and its whole record', () => {
+    expect(readPlaybookCommand(playbookCommand({ name: 'opensec' }, { id: 'sharepoint toolshell' }))).toEqual({
+      name: 'opensec',
+      typed: 'sharepoint toolshell',
     });
-    expect(splitPlaybookCommand('/opensec')).toEqual({ word: '/opensec', record: '' });
-    expect(playbookNameOf('/release-email v1.9.0')).toBe('release-email');
   });
 });
 

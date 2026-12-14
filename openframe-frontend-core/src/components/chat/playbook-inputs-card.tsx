@@ -19,8 +19,7 @@ import {
   PLAYBOOK_WIRE_LIMITS,
   type PlaybookRequest,
   playbookCommand,
-  playbookNameOf,
-  splitPlaybookCommand,
+  readPlaybookCommand,
 } from '../../chat-protocol/playbook';
 import { cn } from '../../utils/cn';
 import { Chevron02DownIcon } from '../icons-v2-generated';
@@ -56,10 +55,10 @@ export function playbookStartOf(
   data: ChatPlaybookInputsPart['data'],
   answers: Answers,
 ): { text: string; request: PlaybookRequest } {
-  const { record: typed } = splitPlaybookCommand(data.ref);
+  const command = readPlaybookCommand(data.ref);
   const picked = answers[PLAYBOOK_RECORD_FIELD]?.[0]?.value;
-  const record = picked ?? typed;
-  const ref = playbookCommand({ name: playbookNameOf(data.ref) }, record ? { id: record } : null);
+  const record = picked ?? command?.typed?.trim();
+  const ref = playbookCommand({ name: command?.name ?? null }, record ? { id: record } : null);
   const inputs: Record<string, string> = {};
   const lines: string[] = [];
   for (const field of data.fields) {
@@ -110,7 +109,7 @@ export function PlaybookInputsCard({ data, onStart, className }: PlaybookInputsC
       {data.fields.map(field => (
         <PlaybookField
           key={field.name}
-          command={playbookNameOf(data.ref)}
+          command={readPlaybookCommand(data.ref)?.name ?? ''}
           field={field}
           value={answerOf(field)}
           disabled={locked}
