@@ -39,7 +39,6 @@ import { useOptionalTicketLive } from '../ticket-live-provider';
 import {
   type MappedTicketActionError,
   type OptimisticTicket,
-  type TicketActionErrorCode,
   type TicketCloseResult,
   type TicketsCacheSlot,
   TOAST_COPY,
@@ -48,23 +47,13 @@ import {
   closeWithNoteFailureMessage,
   failureFromAnswer,
   failureFromThrown,
+  MESSAGE_FAILURE_CODES,
   mapTicketActionError,
   readTicketActionBody,
   type TicketActionResponse,
 } from './ticket-action-errors';
 
 const TICKET_ACTION_ENDPOINT = '/api/chat/agent/ticket-action';
-
-/** Codes that populate the inline reply-failure banner above the drawer
- *  composer. Other codes (system-down, ticket-gone, rate-limit) are
- *  full-row / full-system signals covered by the toast + supportSystemDown
- *  handling — surfacing them in the inline banner too would be redundant. */
-const REPLY_BANNER_CODES: ReadonlySet<TicketActionErrorCode> = new Set<TicketActionErrorCode>([
-  'HUBSPOT_5XX',
-  'HUBSPOT_400_VALIDATION',
-  'HUBSPOT_404_THREAD',
-  'HUBSPOT_REPLY_UNKNOWN',
-]);
 
 /** 3 attempts × backoff (cumulative ~21s wall-clock). After this we
  *  drop the optimistic row and ask the user to reload. */
@@ -561,7 +550,7 @@ export function useTicketActions(options: UseTicketActionsOptions): UseTicketAct
       // the inline banner too would be redundant.
       if (ok) {
         clearReplyError(ticket.external_id);
-      } else if (failure && REPLY_BANNER_CODES.has(failure.code)) {
+      } else if (failure && MESSAGE_FAILURE_CODES.has(failure.code)) {
         setReplyError(ticket.external_id, failure);
       }
       return ok;

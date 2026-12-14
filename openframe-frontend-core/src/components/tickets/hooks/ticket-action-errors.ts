@@ -181,16 +181,19 @@ export function mapTicketActionError(err: unknown): MappedTicketActionError {
   };
 }
 
-/** Codes that say the message part of an update failed. On a reply the
- *  lib's mapped copy stands; on a close with a resolution note only support
- *  knows whether the note landed (its text says "may or may not have reached
- *  the ticket" when it can't tell), so a retry with the kept note could post
- *  it twice. */
-const NOTE_FAILURE_CODES: ReadonlySet<TicketActionErrorCode> = new Set<TicketActionErrorCode>([
+/** Codes that say the message part of an update failed. A failed reply
+ *  shows them in the inline banner above the drawer composer, with the lib's
+ *  mapped copy (other codes, such as system-down, ticket-gone or rate-limit,
+ *  are row- or system-wide and covered by the toast and supportSystemDown).
+ *  A failed close with a resolution note shows support's own text for them:
+ *  only support knows whether the note landed (it says "may or may not have
+ *  reached the ticket" when it can't tell), so a retry with the kept note
+ *  could post it twice. */
+export const MESSAGE_FAILURE_CODES: ReadonlySet<TicketActionErrorCode> = new Set<TicketActionErrorCode>([
   'HUBSPOT_5XX',
-  'HUBSPOT_REPLY_UNKNOWN',
   'HUBSPOT_400_VALIDATION',
   'HUBSPOT_404_THREAD',
+  'HUBSPOT_REPLY_UNKNOWN',
 ]);
 
 /** The toast description for a failed close that carried a resolution note:
@@ -198,7 +201,7 @@ const NOTE_FAILURE_CODES: ReadonlySet<TicketActionErrorCode> = new Set<TicketAct
  *  (CU-17tkuw6edpq). A coded answer without usable text already carries the
  *  unconfirmed copy as its message (`failureFromAnswer`). */
 export function closeWithNoteFailureMessage(err: unknown, mapped: MappedTicketActionError): string {
-  if (err instanceof TicketActionFailure && NOTE_FAILURE_CODES.has(err.code) && err.message) return err.message;
+  if (err instanceof TicketActionFailure && MESSAGE_FAILURE_CODES.has(err.code) && err.message) return err.message;
   return mapped.message;
 }
 
