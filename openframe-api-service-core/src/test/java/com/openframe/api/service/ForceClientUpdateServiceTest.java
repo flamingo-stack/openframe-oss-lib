@@ -1,7 +1,8 @@
 package com.openframe.api.service;
 
 import com.openframe.data.nats.delivery.route.DeviceCommandSender;
-import com.openframe.data.nats.delivery.route.NatsAudit;
+import com.openframe.audit.AuditRecorder;
+import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.api.dto.force.response.ForceAgentStatus;
 import com.openframe.api.dto.force.response.ForceClientUpdateResponse;
 import com.openframe.api.dto.force.response.ForceClientUpdateResponseItem;
@@ -22,9 +23,10 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
-import java.util.function.BooleanSupplier;
 import java.util.Optional;
 
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
@@ -40,7 +42,6 @@ class ForceClientUpdateServiceTest {
     @Mock private OpenFrameClientConfigurationRepository clientConfigurationRepository;
     @Mock private MachineRepository machineRepository;
     @Mock private DeliveryRouter deliveryRouter;
-    @Mock private NatsAudit natsAudit;
     @Captor private ArgumentCaptor<ClientUpdateDeliverySeed> seedCaptor;
     private ForceClientUpdateService service;
 
@@ -50,7 +51,7 @@ class ForceClientUpdateServiceTest {
     @BeforeEach
     void setUp() {
         service = new ForceClientUpdateService(clientConfigurationRepository, machineRepository,
-                new DeviceCommandSender(deliveryRouter, natsAudit));
+                new DeviceCommandSender(deliveryRouter, mock(AuditedMethodRunner.class, CALLS_REAL_METHODS), mock(AuditRecorder.class)));
         configuration = OpenFrameClientConfiguration.builder().version("1.5.40").build();
         request = new ForceClientUpdateRequest();
         request.setMachineId(List.of(MACHINE_ID));
@@ -60,7 +61,6 @@ class ForceClientUpdateServiceTest {
     @Test
     void process_routeCarriesIt_updateSentToThatMachine() {
         // setup
-        sendsThroughTheRouter();
         when(deliveryRouter.dispatch(any())).thenReturn(true);
 
         // execution
@@ -78,7 +78,6 @@ class ForceClientUpdateServiceTest {
     @Test
     void process_noRouteReachesTheMachine_reportedFailed() {
         // setup
-        sendsThroughTheRouter();
         when(deliveryRouter.dispatch(any())).thenReturn(false);
 
         // execution
@@ -91,7 +90,6 @@ class ForceClientUpdateServiceTest {
     @Test
     void processAll_oneHandOffForEveryMachineAndEveryMachineListed() {
         // setup
-        sendsThroughTheRouter();
         when(deliveryRouter.dispatch(any())).thenReturn(true);
         when(machineRepository.findAll()).thenReturn(List.of(machine(MACHINE_ID), machine(OTHER_MACHINE_ID)));
 
@@ -110,7 +108,6 @@ class ForceClientUpdateServiceTest {
     @Test
     void processAll_handOffFails_everyMachineReportedFailed() {
         // setup
-        sendsThroughTheRouter();
         when(machineRepository.findAll()).thenReturn(List.of(machine(MACHINE_ID)));
         doThrow(new IllegalStateException("kafka down")).when(deliveryRouter).dispatch(any());
 
@@ -125,10 +122,5 @@ class ForceClientUpdateServiceTest {
         Machine machine = new Machine();
         machine.setMachineId(machineId);
         return machine;
-    }
-
-    private void sendsThroughTheRouter() {
-        when(natsAudit.updateClient(any(), any(), any()))
-                .thenAnswer(call -> call.<BooleanSupplier>getArgument(2).getAsBoolean());
     }
 }

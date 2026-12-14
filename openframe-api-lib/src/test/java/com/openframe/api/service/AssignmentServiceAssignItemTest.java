@@ -1,9 +1,12 @@
 package com.openframe.api.service;
 
+import com.openframe.audit.AuditCall;
+import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.api.dto.assignment.AssignmentTarget;
 import com.openframe.data.document.assignment.AssignmentItemType;
 import com.openframe.data.document.assignment.AssignmentTargetType;
 import com.openframe.data.document.assignment.ItemAssignment;
+import com.openframe.data.document.audit.AuditTargetType;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.organization.Organization;
 import com.openframe.data.document.ticket.Ticket;
@@ -20,14 +23,13 @@ import org.springframework.dao.DuplicateKeyException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
-import java.util.function.Supplier;
 
 import static com.openframe.data.document.assignment.AssignmentTargetType.DEVICE;
 import static com.openframe.data.document.assignment.AssignmentTargetType.TICKET;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -47,13 +49,13 @@ class AssignmentServiceAssignItemTest {
     private final OrganizationRepository organizationRepository = mock(OrganizationRepository.class);
     private final MachineRepository machineRepository = mock(MachineRepository.class);
     private final TicketRepository ticketRepository = mock(TicketRepository.class);
-    private final ApiAudit apiAudit = mock(ApiAudit.class);
+    private final AuditedMethodRunner auditedMethodRunner = mock(AuditedMethodRunner.class, CALLS_REAL_METHODS);
     private final AssignmentService service = new AssignmentService(
             repository,
             organizationRepository,
             machineRepository,
             ticketRepository,
-            mock(KnowledgeBaseItemRepository.class), apiAudit);
+            mock(KnowledgeBaseItemRepository.class), auditedMethodRunner);
 
     @Test
     @DisplayName("a first assignment is inserted with the target's resolved display name")
@@ -62,7 +64,6 @@ class AssignmentServiceAssignItemTest {
         when(organization.getName()).thenReturn("Dunder Mifflin");
         when(organizationRepository.findByOrganizationId("o1")).thenReturn(Optional.of(organization));
         when(repository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
-        auditRunsTheAssignment();
 
         ItemAssignment assignment = service.assignItem("a1", ARTICLE, ORGANIZATION, "o1");
 
@@ -93,7 +94,6 @@ class AssignmentServiceAssignItemTest {
         when(repository.findByItemIdAndTargetTypeAndTargetId("a1", ORGANIZATION, "o1"))
                 .thenReturn(Optional.empty())
                 .thenReturn(Optional.of(existing));
-        auditRunsTheAssignment();
 
         ItemAssignment first = service.assignItem("a1", ARTICLE, ORGANIZATION, "o1");
         ItemAssignment second = service.assignItem("a1", ARTICLE, ORGANIZATION, "o1");
@@ -102,7 +102,7 @@ class AssignmentServiceAssignItemTest {
         assertThat(second).isSameAs(existing);
         verify(repository, times(1)).save(any());
         verify(repository, never()).delete(any());
-        verify(apiAudit).assignItem(eq(ARTICLE), eq("a1"), eq(ORGANIZATION), eq("o1"), eq("o1"), any());
+        verify(auditedMethodRunner, times(1)).run(any(AuditCall.class), any());
     }
 
     @Test
@@ -112,7 +112,6 @@ class AssignmentServiceAssignItemTest {
         when(repository.save(any())).thenThrow(raced);
         when(repository.findByItemIdAndTargetTypeAndTargetId("a1", ORGANIZATION, "o1"))
                 .thenReturn(Optional.empty());
-        auditRunsTheAssignment();
 
         assertThatThrownBy(() -> service.assignItem("a1", ARTICLE, ORGANIZATION, "o1")).isSameAs(raced);
     }
@@ -130,7 +129,6 @@ class AssignmentServiceAssignItemTest {
                 .thenReturn(Optional.empty())
                 .thenReturn(Optional.of(savedMeanwhile));
         when(repository.save(any())).thenThrow(new DuplicateKeyException("item_target_unique"));
-        auditRunsTheAssignment();
 
         ItemAssignment assignment = service.assignItem("a1", ARTICLE, ORGANIZATION, "o1");
 
@@ -160,12 +158,27 @@ class AssignmentServiceAssignItemTest {
     }
 
     @Test
+    void assignItem_linkedToACustomer_eventFiledUnderThatCustomer() {
+        givenNotAssignedYet(ORGANIZATION, "o1");
+
+        service.assignItem("a1", ARTICLE, ORGANIZATION, "o1");
+
+        assertThat(linkCall())
+                .returns(true, AuditCall::ignoresTargetOrganizationAndDevice)
+                .returns("o1", call -> call.organizationIdOf().apply(null))
+                .returns(null, call -> call.deviceIdOf().apply(null));
+    }
+
+    @Test
     void assignItem_linkedToADevice_eventFiledUnderThatDevice() {
         givenNotAssignedYet(DEVICE, "m1");
 
         service.assignItem("a1", ARTICLE, DEVICE, "m1");
 
-        verify(apiAudit).assignItem(eq(ARTICLE), eq("a1"), eq(DEVICE), eq("m1"), eq("m1"), any());
+        assertThat(linkCall())
+                .returns(true, AuditCall::ignoresTargetOrganizationAndDevice)
+                .returns(null, call -> call.organizationIdOf().apply(null))
+                .returns("m1", call -> call.deviceIdOf().apply(null));
     }
 
     @Test
@@ -174,7 +187,16 @@ class AssignmentServiceAssignItemTest {
 
         service.assignItem("a1", ARTICLE, TICKET, "t1");
 
-        verify(apiAudit).assignItem(eq(ARTICLE), eq("a1"), eq(TICKET), eq("t1"), eq("t1"), any());
+        assertThat(linkCall().ignoresTargetOrganizationAndDevice()).isFalse();
+    }
+
+    @Test
+    void assignItem_articleLinked_eventTargetsTheArticle() {
+        givenNotAssignedYet(ORGANIZATION, "o1");
+
+        service.assignItem("a1", ARTICLE, ORGANIZATION, "o1");
+
+        assertThat(linkCall().targetType()).isEqualTo(AuditTargetType.KB_ARTICLE);
     }
 
     @Test
@@ -196,14 +218,14 @@ class AssignmentServiceAssignItemTest {
         verify(repository, never()).findItemIdsByTarget(any(), any(), any());
     }
 
+    private AuditCall linkCall() {
+        ArgumentCaptor<AuditCall> call = ArgumentCaptor.forClass(AuditCall.class);
+        verify(auditedMethodRunner).run(call.capture(), any());
+        return call.getValue();
+    }
+
     private void givenNotAssignedYet(AssignmentTargetType targetType, String targetId) {
         when(repository.findByItemIdAndTargetTypeAndTargetId("a1", targetType, targetId)).thenReturn(Optional.empty());
         when(repository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
-        auditRunsTheAssignment();
-    }
-
-    private void auditRunsTheAssignment() {
-        when(apiAudit.assignItem(any(), any(), any(), any(), any(), any()))
-                .thenAnswer(call -> call.<Supplier<ItemAssignment>>getArgument(5).get());
     }
 }

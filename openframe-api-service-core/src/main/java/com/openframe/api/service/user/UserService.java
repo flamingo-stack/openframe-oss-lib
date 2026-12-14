@@ -15,13 +15,20 @@ import com.openframe.api.exception.OperationNotAllowedException;
 import com.openframe.api.exception.OwnerDeleteNotAllowedException;
 import com.openframe.api.exception.UserNotFoundException;
 import com.openframe.api.mapper.UserMapper;
-import com.openframe.api.service.ApiServiceAudit;
 import com.openframe.api.service.processor.UserProcessor;
+import com.openframe.audit.AuditCall;
+import com.openframe.audit.AuditContext;
+import com.openframe.audit.AuditRecorder;
 import com.openframe.audit.Audited;
+import com.openframe.audit.AuditedMethodRunner;
+import com.openframe.data.document.audit.AuditChange;
+import com.openframe.data.document.audit.AuditOutcome;
 import com.openframe.data.document.auth.AuthUser;
 import com.openframe.data.document.user.User;
 import com.openframe.data.document.user.UserRole;
 import com.openframe.data.document.user.UserStatus;
+import com.openframe.data.model.audit.AuditActor;
+import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.repository.apikey.ApiKeyRepository;
 import com.openframe.data.repository.auth.SsoIdentityRepository;
 import com.openframe.data.repository.user.UserListFilter;
@@ -41,10 +48,12 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static com.openframe.data.document.audit.AuditAction.USER_DELETE;
 import static com.openframe.data.document.audit.AuditAction.USER_OWNERSHIP_TRANSFER;
+import static com.openframe.data.document.audit.AuditAction.USER_OWN_ACCOUNT_DELETE;
 import static com.openframe.data.document.audit.AuditAction.USER_UPDATE;
 import static com.openframe.data.document.user.UserRole.ADMIN;
 import static com.openframe.data.document.user.UserRole.OWNER;
@@ -64,7 +73,8 @@ public class UserService {
     private final UserMapper userMapper;
     private final UserProcessor userProcessor;
     private final EmailService emailService;
-    private final ApiServiceAudit apiServiceAudit;
+    private final AuditedMethodRunner auditedMethodRunner;
+    private final AuditRecorder auditRecorder;
 
     public Optional<User> getUserByEmail(String email) {
         return userRepository.findByEmail(email);
@@ -206,7 +216,14 @@ public class UserService {
     }
 
     public void deleteOwnAccount(String id) {
-        apiServiceAudit.deleteOwnAccount(id, () -> anonymizeAndDelete(id));
+        AuditCall auditCall = AuditCall.of(USER_OWN_ACCOUNT_DELETE, id)
+                .withCompare(false)
+                .withStoreIf(Boolean.TRUE::equals)
+                .withDetailsFromResult(deleted -> Boolean.TRUE.equals(deleted)
+                        ? Map.of("status", SELF_DELETED.name()) : Map.of());
+        AuditActor actorWithoutNameAndEmail = auditRecorder.context().actor().withName(null).withEmail(null);
+        AuditContext context = auditRecorder.context(actorWithoutNameAndEmail);
+        auditRecorder.runInContext(context, () -> auditedMethodRunner.run(auditCall, () -> anonymizeAndDelete(id)));
     }
 
     private boolean anonymizeAndDelete(String id) {
@@ -290,8 +307,12 @@ public class UserService {
         requester.setRoles(new ArrayList<>(List.of(ADMIN)));
         User savedRequester = userRepository.save(requester);
         userProcessor.postProcessUserUpdated(savedRequester);
-        apiServiceAudit.recordOwnerDemoted(savedRequester.getId(), requesterRoles,
-                roleNames(savedRequester.getRoles()));
+        auditRecorder.record(AuditEntry.builder()
+                .action(USER_OWNERSHIP_TRANSFER)
+                .outcome(AuditOutcome.SUCCESS)
+                .targetId(savedRequester.getId())
+                .changes(Map.of("roles", new AuditChange(requesterRoles, roleNames(savedRequester.getRoles()))))
+                .build());
 
         // Notification failure must not fail the already-completed transfer
         try {

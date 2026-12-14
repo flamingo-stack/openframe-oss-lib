@@ -1,8 +1,9 @@
 package com.openframe.api.service.knowledgebase;
 
-import com.openframe.api.service.ApiAudit;
+import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.core.exception.ErrorCode;
 import com.openframe.core.exception.NotFoundException;
+import com.openframe.data.document.audit.AuditTargetType;
 import com.openframe.data.document.knowledgebase.KnowledgeBaseArticleStatus;
 import com.openframe.data.document.knowledgebase.KnowledgeBaseItem;
 import com.openframe.data.document.tag.Tag;
@@ -16,6 +17,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -23,6 +25,9 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import static com.openframe.api.service.knowledgebase.KnowledgeBaseService.targetTypeOf;
+import static com.openframe.data.document.audit.AuditAction.KB_ITEM_TAG_ADD;
+import static com.openframe.data.document.audit.AuditAction.KB_ITEM_TAG_REMOVE;
 import static org.springframework.util.CollectionUtils.isEmpty;
 
 @Service
@@ -36,7 +41,7 @@ public class KnowledgeBaseTagService {
     private final TagRepository tagRepository;
     private final TagAssignmentRepository tagAssignmentRepository;
     private final KnowledgeBaseItemRepository itemRepository;
-    private final ApiAudit apiAudit;
+    private final AuditedMethodRunner auditedMethodRunner;
 
     public List<Tag> getAllTags(boolean archived) {
         List<TagAssignment> assignments = tagAssignmentRepository.findByEntityType(ENTITY_TYPE);
@@ -91,17 +96,24 @@ public class KnowledgeBaseTagService {
         log.info("Adding tag {} to KB item {}", tagId, itemId);
         KnowledgeBaseItem item = itemRepository.findById(itemId).orElse(null);
         Tag tag = tagRepository.findById(tagId).orElse(null);
-        apiAudit.addKbItemTag(itemId, item, tagId, tag, () -> assignFoundTag(itemId, item, tagId, tag));
+        auditedMethodRunner.runWhenChanged(KB_ITEM_TAG_ADD, targetTypeOf(item), itemId, tagDetails(tagId, tag),
+                () -> {
+                    if (tag == null) {
+                        throw tagNotFound(tagId);
+                    }
+                    if (item == null) {
+                        throw itemNotFound(itemId);
+                    }
+                    return assignTag(itemId, tagId);
+                });
     }
 
-    private boolean assignFoundTag(String itemId, KnowledgeBaseItem item, String tagId, Tag tag) {
-        if (tag == null) {
-            throw tagNotFound(tagId);
+    private static Map<String, Object> tagDetails(String tagId, Tag tag) {
+        Map<String, Object> details = new HashMap<>(Map.of("tagIds", List.of(tagId)));
+        if (tag != null) {
+            details.put("tagKeys", List.of(tag.getKey()));
         }
-        if (item == null) {
-            throw itemNotFound(itemId);
-        }
-        return assignTag(itemId, tagId);
+        return details;
     }
 
     private static NotFoundException tagNotFound(String tagId) {
@@ -159,9 +171,10 @@ public class KnowledgeBaseTagService {
     @Transactional
     public void removeTagFromItem(String itemId, String tagId) {
         log.info("Removing tag {} from KB item {}", tagId, itemId);
-        KnowledgeBaseItem item = itemRepository.findById(itemId).orElse(null);
-        Tag tag = tagRepository.findById(tagId).orElse(null);
-        apiAudit.removeKbItemTag(itemId, item, tagId, tag, () -> unassignTag(itemId, tagId));
+        AuditTargetType targetType = targetTypeOf(itemRepository.findById(itemId).orElse(null));
+        Map<String, Object> details = tagDetails(tagId, tagRepository.findById(tagId).orElse(null));
+        auditedMethodRunner.runWhenChanged(KB_ITEM_TAG_REMOVE, targetType, itemId, details,
+                () -> unassignTag(itemId, tagId));
     }
 
     /** Makes the item's tags exactly {@code tagIds}: adds the missing ones and removes the rest. */

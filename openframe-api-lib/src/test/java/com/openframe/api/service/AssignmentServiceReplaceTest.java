@@ -1,5 +1,6 @@
 package com.openframe.api.service;
 
+import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.data.document.assignment.AssignmentItemType;
 import com.openframe.data.document.assignment.AssignmentTargetType;
 import com.openframe.data.document.assignment.ItemAssignment;
@@ -15,13 +16,12 @@ import org.springframework.dao.DuplicateKeyException;
 
 import java.util.List;
 import java.util.Optional;
-import java.util.function.Supplier;
 
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -32,13 +32,12 @@ class AssignmentServiceReplaceTest {
     private static final AssignmentTargetType ORGANIZATION = AssignmentTargetType.ORGANIZATION;
 
     private final ItemAssignmentRepository repository = mock(ItemAssignmentRepository.class);
-    private final ApiAudit apiAudit = mock(ApiAudit.class);
     private final AssignmentService service = new AssignmentService(
             repository,
             mock(OrganizationRepository.class),
             mock(MachineRepository.class),
             mock(TicketRepository.class),
-            mock(KnowledgeBaseItemRepository.class), apiAudit);
+            mock(KnowledgeBaseItemRepository.class), mock(AuditedMethodRunner.class, CALLS_REAL_METHODS));
 
     @Test
     @DisplayName("replacing assigns the missing targets, unassigns the rest and does not re-assign the kept ones")
@@ -46,8 +45,6 @@ class AssignmentServiceReplaceTest {
         when(repository.findByItemIdAndTargetType("a1", ORGANIZATION))
                 .thenReturn(List.of(assigned("o1"), assigned("o2")));
         when(repository.findByItemIdAndTargetTypeAndTargetId("a1", ORGANIZATION, "o1")).thenReturn(Optional.of(assigned("o1")));
-        auditRunsTheAssignment();
-        auditRunsTheUnassignment();
 
         service.replaceAssignments("a1", AssignmentItemType.KNOWLEDGE_ARTICLE, ORGANIZATION, List.of("o2", "o3"));
 
@@ -66,7 +63,6 @@ class AssignmentServiceReplaceTest {
     void emptyListClears() {
         when(repository.findByItemIdAndTargetType("a1", ORGANIZATION)).thenReturn(List.of(assigned("o1")));
         when(repository.findByItemIdAndTargetTypeAndTargetId("a1", ORGANIZATION, "o1")).thenReturn(Optional.of(assigned("o1")));
-        auditRunsTheUnassignment();
 
         service.replaceAssignments("a1", AssignmentItemType.KNOWLEDGE_ARTICLE, ORGANIZATION, List.of());
 
@@ -79,23 +75,10 @@ class AssignmentServiceReplaceTest {
     void targetAssignedMeanwhileIsNotAFailure() {
         when(repository.findByItemIdAndTargetType("a1", ORGANIZATION)).thenReturn(List.of());
         when(repository.save(any())).thenThrow(new DuplicateKeyException("item_target_unique"));
-        auditRunsTheAssignment();
 
         assertThatCode(() -> service.replaceAssignments(
                 "a1", AssignmentItemType.KNOWLEDGE_ARTICLE, ORGANIZATION, List.of("o1")))
                 .doesNotThrowAnyException();
-    }
-
-    private void auditRunsTheAssignment() {
-        when(apiAudit.assignItem(any(), any(), any(), any(), any(), any()))
-                .thenAnswer(call -> call.<Supplier<ItemAssignment>>getArgument(5).get());
-    }
-
-    private void auditRunsTheUnassignment() {
-        doAnswer(call -> {
-            call.<Runnable>getArgument(5).run();
-            return null;
-        }).when(apiAudit).unassignItem(any(), any(), any(), any(), any(), any());
     }
 
     private static ItemAssignment assigned(String targetId) {

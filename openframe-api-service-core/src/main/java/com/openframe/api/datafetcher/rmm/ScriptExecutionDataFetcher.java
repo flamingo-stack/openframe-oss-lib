@@ -234,7 +234,7 @@ public class ScriptExecutionDataFetcher {
     @DgsData(parentType = "ScriptExecution", field = "stdout")
     @DgsData(parentType = "ScriptExecution", field = "stderr")
     @Audited(action = SCRIPT_OUTPUT_VIEW, targetType = EXECUTION, targetId = "#dfe.source.id",
-            condition = "#result?.isBlank() == false",
+            condition = "T(org.springframework.util.StringUtils).hasText(#result)",
             details = {"executionIds={#dfe.source.executionId}", "machineIds={#dfe.source.machineId}"})
     public String output(DgsDataFetchingEnvironment dfe) {
         ScriptExecutionResponse execution = dfe.getSource();

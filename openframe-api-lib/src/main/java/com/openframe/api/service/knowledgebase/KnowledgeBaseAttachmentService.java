@@ -1,10 +1,11 @@
 package com.openframe.api.service.knowledgebase;
 
 import com.openframe.api.dto.knowledgebase.KnowledgeBaseAttachmentUpload;
-import com.openframe.api.service.ApiAudit;
-import com.openframe.api.service.ApiAudit.AttachmentResult;
+import com.openframe.audit.AuditCall;
 import com.openframe.audit.Audited;
+import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.core.exception.ValidationException;
+import com.openframe.data.document.audit.AuditAction;
 import com.openframe.data.document.knowledgebase.KnowledgeBaseItemAttachment;
 import com.openframe.data.repository.knowledgebase.KnowledgeBaseItemAttachmentRepository;
 import com.openframe.data.repository.knowledgebase.KnowledgeBaseItemRepository;
@@ -23,6 +24,8 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import static com.openframe.data.document.audit.AuditAction.KB_ATTACHMENT_ADD;
+import static com.openframe.data.document.audit.AuditAction.KB_ATTACHMENT_DELETE;
+import static com.openframe.data.document.audit.AuditAction.KB_ATTACHMENT_DOWNLOAD;
 
 /**
  * Service for Knowledge Base attachments.
@@ -44,7 +47,7 @@ public class KnowledgeBaseAttachmentService {
     private final KnowledgeBaseItemAttachmentRepository attachmentRepository;
     private final KnowledgeBaseItemRepository articleRepository;
     private final GcsPresignedUrlService gcsPresignedUrlService;
-    private final ApiAudit apiAudit;
+    private final AuditedMethodRunner auditedMethodRunner;
 
     public List<List<KnowledgeBaseItemAttachment>> getAttachmentsByArticleIds(List<String> articleIds) {
         log.debug("Batch loading attachments for {} articles", articleIds.size());
@@ -65,17 +68,34 @@ public class KnowledgeBaseAttachmentService {
     }
 
     public String generateDownloadUrl(String attachmentId, Supplier<KnowledgeBaseItemAttachment> lookup) {
-        return apiAudit.downloadKbAttachment(attachmentId, () -> downloadUrlOf(attachmentId, lookup));
+        return runAudited(KB_ATTACHMENT_DOWNLOAD, attachmentId, () -> {
+            KnowledgeBaseItemAttachment attachment = lookup.get();
+            log.info("Generating download URL for Knowledge Base attachment: {}", attachmentId);
+            String url = gcsPresignedUrlService.generateDownloadUrl(
+                    attachment.getStoragePath(),
+                    Duration.ofMinutes(presignedUrlExpirationMinutes)
+            );
+            return new AttachmentResult<>(url, attachment);
+        });
     }
 
-    private AttachmentResult<String> downloadUrlOf(String attachmentId, Supplier<KnowledgeBaseItemAttachment> lookup) {
-        KnowledgeBaseItemAttachment attachment = lookup.get();
-        log.info("Generating download URL for Knowledge Base attachment: {}", attachmentId);
-        String url = gcsPresignedUrlService.generateDownloadUrl(
-                attachment.getStoragePath(),
-                Duration.ofMinutes(presignedUrlExpirationMinutes)
-        );
-        return new AttachmentResult<>(url, attachment);
+    private record AttachmentResult<T>(T value, KnowledgeBaseItemAttachment attachment) {
+    }
+
+    private <T> T runAudited(AuditAction action, String attachmentId, Supplier<AttachmentResult<T>> work) {
+        AuditCall auditCall = AuditCall.of(action, null)
+                .withCompare(false)
+                .withTargetIdInResult(true)
+                .withTargetIdFromResult(result -> ((AttachmentResult<?>) result).attachment().getItemId())
+                .withDetailsFromResult(result -> attachmentDetails(attachmentId, (AttachmentResult<?>) result));
+        return auditedMethodRunner.run(auditCall, work::get).value();
+    }
+
+    private static Map<String, Object> attachmentDetails(String attachmentId, AttachmentResult<?> result) {
+        if (result == null) {
+            return Map.of("attachmentIds", List.of(attachmentId));
+        }
+        return Map.of("attachmentIds", List.of(attachmentId), "fileNames", List.of(result.attachment().getFileName()));
     }
 
     @Transactional
@@ -121,16 +141,14 @@ public class KnowledgeBaseAttachmentService {
 
     @Transactional
     public void deleteAttachment(String attachmentId, Supplier<KnowledgeBaseItemAttachment> lookup) {
-        apiAudit.deleteKbAttachment(attachmentId, () -> delete(attachmentId, lookup));
-    }
-
-    private AttachmentResult<String> delete(String attachmentId, Supplier<KnowledgeBaseItemAttachment> lookup) {
-        KnowledgeBaseItemAttachment attachment = lookup.get();
-        log.info("Deleting Knowledge Base attachment: {}", attachmentId);
-        gcsPresignedUrlService.deleteFile(attachment.getStoragePath());
-        attachmentRepository.delete(attachment);
-        log.info("Knowledge Base Attachment deleted: {}", attachmentId);
-        return new AttachmentResult<>(attachmentId, attachment);
+        runAudited(KB_ATTACHMENT_DELETE, attachmentId, () -> {
+            KnowledgeBaseItemAttachment attachment = lookup.get();
+            log.info("Deleting Knowledge Base attachment: {}", attachmentId);
+            gcsPresignedUrlService.deleteFile(attachment.getStoragePath());
+            attachmentRepository.delete(attachment);
+            log.info("Knowledge Base Attachment deleted: {}", attachmentId);
+            return new AttachmentResult<>(attachmentId, attachment);
+        });
     }
 
     /**

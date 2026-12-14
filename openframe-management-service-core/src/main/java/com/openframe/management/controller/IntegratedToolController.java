@@ -1,10 +1,11 @@
 package com.openframe.management.controller;
 
+import com.openframe.audit.AuditRecorder;
+import com.openframe.audit.targets.ToolCredentialParts;
 import com.openframe.data.document.tool.IntegratedTool;
 import com.openframe.data.service.TenantIdProvider;
 import com.openframe.data.service.IntegratedToolService;
 import com.openframe.management.hook.IntegratedToolPostSaveHook;
-import com.openframe.management.service.ManagementAudit;
 import com.openframe.debezium.service.DebeziumService;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
@@ -28,12 +29,12 @@ public class IntegratedToolController {
     private final DebeziumService debeziumService;
     private final TenantIdProvider tenantIdProvider;
     private final List<IntegratedToolPostSaveHook> postSaveHooks;
-    private final ManagementAudit managementAudit;
+    private final AuditRecorder auditRecorder;
 
     @GetMapping
     public Map<String, Object> getTools() {
         List<IntegratedTool> tools = toolService.getAllTools();
-        managementAudit.recordToolCredentialViews(tools);
+        auditRecorder.recordAll(ToolCredentialParts.views(tools));
         return Map.of(
             "status", "success",
             "tools", tools
@@ -43,7 +44,7 @@ public class IntegratedToolController {
     @GetMapping("/{id}")
     public Map<String, Object> getTool(@PathVariable String id) {
         Optional<IntegratedTool> tool = toolService.getTool(id);
-        tool.ifPresent(found -> managementAudit.recordToolCredentialViews(List.of(found)));
+        tool.ifPresent(found -> auditRecorder.recordAll(ToolCredentialParts.views(List.of(found))));
         return tool.map(found -> Map.of("status", "success", "tool", found))
             .orElse(Map.of("status", "error", "message", "Tool not found"));
     }

@@ -1,8 +1,11 @@
 package com.openframe.api.service.knowledgebase;
 
 import java.util.function.BooleanSupplier;
-import com.openframe.api.service.ApiAudit;
+import com.openframe.data.document.audit.AuditAction;
+import java.util.Map;
 import com.openframe.data.document.knowledgebase.KnowledgeBaseItemType;
+import com.openframe.data.document.audit.AuditTargetType;
+import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.core.exception.ErrorCode;
 import com.openframe.core.exception.NotFoundException;
 import com.openframe.data.document.knowledgebase.KnowledgeBaseItem;
@@ -14,6 +17,7 @@ import com.openframe.data.repository.tag.TagAssignmentRepository;
 import com.openframe.data.repository.tag.TagRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Answers;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.InjectMocks;
@@ -25,12 +29,13 @@ import java.util.Optional;
 
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.ArgumentMatchers.eq;
+import static com.openframe.data.document.audit.AuditAction.KB_ITEM_TAG_REMOVE;
+import static com.openframe.data.document.audit.AuditAction.KB_ITEM_TAG_ADD;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verify;
@@ -46,7 +51,7 @@ class KnowledgeBaseTagServiceTest {
     @Mock private TagRepository tagRepository;
     @Mock private TagAssignmentRepository tagAssignmentRepository;
     @Mock private KnowledgeBaseItemRepository itemRepository;
-    @Mock private ApiAudit apiAudit;
+    @Mock(answer = Answers.CALLS_REAL_METHODS) private AuditedMethodRunner auditedMethodRunner;
 
     @Captor private ArgumentCaptor<TagAssignment> assignmentCaptor;
 
@@ -59,7 +64,6 @@ class KnowledgeBaseTagServiceTest {
     @Test
     void addTagToItem_unknownTag_throwsTagNotFound() {
         // setup
-        auditRunsTheAdd();
 
         // execution
         NotFoundException exception = assertThrows(NotFoundException.class,
@@ -76,7 +80,6 @@ class KnowledgeBaseTagServiceTest {
     void addTagToItem_missingItem_rejectsWithoutAssignment() {
         // setup
         when(tagRepository.findById(TAG_ID)).thenReturn(Optional.of(TAG));
-        auditRunsTheAdd();
 
         // execution
         NotFoundException exception = assertThrows(NotFoundException.class,
@@ -89,41 +92,40 @@ class KnowledgeBaseTagServiceTest {
 
     @Test
     void addTagToItem_unknownTag_refusalAuditedWithTheTagIdOnly() {
-        KnowledgeBaseItem article = KnowledgeBaseItem.builder().id(ITEM_ID).type(KnowledgeBaseItemType.ARTICLE).build();
-        when(itemRepository.findById(ITEM_ID)).thenReturn(Optional.of(article));
+        when(itemRepository.findById(ITEM_ID)).thenReturn(Optional.of(
+                KnowledgeBaseItem.builder().id(ITEM_ID).type(KnowledgeBaseItemType.ARTICLE).build()));
         when(tagRepository.findById(UNKNOWN_TAG_ID)).thenReturn(Optional.empty());
-        auditRunsTheAdd();
 
         assertThatThrownBy(() -> service.addTagToItem(ITEM_ID, UNKNOWN_TAG_ID))
                 .isInstanceOf(NotFoundException.class)
                 .hasMessage("Tag not found: tag-unknown");
 
-        verify(apiAudit).addKbItemTag(eq(ITEM_ID), eq(article), eq(UNKNOWN_TAG_ID), isNull(), any());
+        verify(auditedMethodRunner).runWhenChanged(eq(KB_ITEM_TAG_ADD), eq(AuditTargetType.KB_ARTICLE), eq(ITEM_ID),
+                eq(Map.of("tagIds", List.of(UNKNOWN_TAG_ID))), any());
     }
 
     @Test
     void addTagToItem_missingItem_refusalAuditedWithTheTagKey() {
         when(itemRepository.findById(ITEM_ID)).thenReturn(Optional.empty());
         when(tagRepository.findById(TAG_ID)).thenReturn(Optional.of(TAG));
-        auditRunsTheAdd();
 
         assertThatThrownBy(() -> service.addTagToItem(ITEM_ID, TAG_ID))
                 .isInstanceOf(NotFoundException.class)
                 .hasMessage("Knowledge base item not found: article-1");
 
-        verify(apiAudit).addKbItemTag(eq(ITEM_ID), isNull(), eq(TAG_ID), eq(TAG), any());
+        verify(auditedMethodRunner).runWhenChanged(eq(KB_ITEM_TAG_ADD), eq(AuditTargetType.KB_ARTICLE), eq(ITEM_ID),
+                eq(Map.of("tagIds", List.of(TAG_ID), "tagKeys", List.of("env"))), any());
     }
 
     @Test
     void addTagToItem_existingTagNotYetAssigned_savesAssignment() {
         // setup
-        KnowledgeBaseItem item = KnowledgeBaseItem.builder().id(ITEM_ID).build();
         when(tagRepository.findById(TAG_ID)).thenReturn(Optional.of(TAG));
-        when(itemRepository.findById(ITEM_ID)).thenReturn(Optional.of(item));
+        when(itemRepository.findById(ITEM_ID)).thenReturn(Optional.of(KnowledgeBaseItem.builder().id(ITEM_ID).build()));
         when(tagAssignmentRepository.findByEntityIdAndTagIdAndEntityType(ITEM_ID, TAG_ID, TagEntityType.KNOWLEDGE_ARTICLE))
                 .thenReturn(Optional.empty());
 
-        reportWhetherTheAddChanged();
+        reportWhetherAnythingChanged(KB_ITEM_TAG_ADD);
 
         // execution
         service.addTagToItem(ITEM_ID, TAG_ID);
@@ -135,18 +137,20 @@ class KnowledgeBaseTagServiceTest {
                 .returns(ITEM_ID, TagAssignment::getEntityId)
                 .returns(TAG_ID, TagAssignment::getTagId)
                 .returns(TagEntityType.KNOWLEDGE_ARTICLE, TagAssignment::getEntityType);
-        verify(apiAudit).addKbItemTag(eq(ITEM_ID), eq(item), eq(TAG_ID), eq(TAG), any());
+        verify(auditedMethodRunner).runWhenChanged(eq(KB_ITEM_TAG_ADD), eq(AuditTargetType.KB_ARTICLE), eq(ITEM_ID),
+                eq(Map.of("tagIds", List.of(TAG_ID), "tagKeys", List.of("env"))), any());
     }
 
     @Test
     void addTagToItem_folder_recordedAgainstTheFolder() {
-        KnowledgeBaseItem folder = KnowledgeBaseItem.builder().id(ITEM_ID).type(KnowledgeBaseItemType.FOLDER).build();
         when(tagRepository.findById(TAG_ID)).thenReturn(Optional.of(TAG));
-        when(itemRepository.findById(ITEM_ID)).thenReturn(Optional.of(folder));
+        when(itemRepository.findById(ITEM_ID)).thenReturn(Optional.of(
+                KnowledgeBaseItem.builder().id(ITEM_ID).type(KnowledgeBaseItemType.FOLDER).build()));
 
         service.addTagToItem(ITEM_ID, TAG_ID);
 
-        verify(apiAudit).addKbItemTag(eq(ITEM_ID), eq(folder), eq(TAG_ID), eq(TAG), any());
+        verify(auditedMethodRunner).runWhenChanged(eq(KB_ITEM_TAG_ADD), eq(AuditTargetType.KB_FOLDER), eq(ITEM_ID),
+                eq(Map.of("tagIds", List.of(TAG_ID), "tagKeys", List.of("env"))), any());
     }
 
     @Test
@@ -155,7 +159,8 @@ class KnowledgeBaseTagServiceTest {
 
         service.removeTagFromItem(ITEM_ID, TAG_ID);
 
-        verify(apiAudit).removeKbItemTag(eq(ITEM_ID), isNull(), eq(TAG_ID), isNull(), any());
+        verify(auditedMethodRunner).runWhenChanged(eq(KB_ITEM_TAG_REMOVE), eq(AuditTargetType.KB_ARTICLE),
+                eq(ITEM_ID), eq(Map.of("tagIds", List.of(TAG_ID))), any());
     }
 
     @Test
@@ -171,7 +176,7 @@ class KnowledgeBaseTagServiceTest {
         when(tagAssignmentRepository.findByEntityIdAndTagIdAndEntityType(ITEM_ID, TAG_ID, TagEntityType.KNOWLEDGE_ARTICLE))
                 .thenReturn(Optional.of(existing));
 
-        reportWhetherTheAddChanged();
+        reportWhetherAnythingChanged(KB_ITEM_TAG_ADD);
 
         // execution
         service.addTagToItem(ITEM_ID, TAG_ID);
@@ -186,7 +191,7 @@ class KnowledgeBaseTagServiceTest {
         when(itemRepository.findById(ITEM_ID)).thenReturn(Optional.of(KnowledgeBaseItem.builder().id(ITEM_ID).build()));
         when(tagAssignmentRepository.findByEntityIdAndTagIdAndEntityType(ITEM_ID, TAG_ID, TagEntityType.KNOWLEDGE_ARTICLE))
                 .thenReturn(Optional.of(TagAssignment.builder().entityId(ITEM_ID).tagId(TAG_ID).build()));
-        reportWhetherTheRemoveChanged();
+        reportWhetherAnythingChanged(KB_ITEM_TAG_REMOVE);
 
         service.removeTagFromItem(ITEM_ID, TAG_ID);
 
@@ -199,7 +204,7 @@ class KnowledgeBaseTagServiceTest {
         when(itemRepository.findById(ITEM_ID)).thenReturn(Optional.of(KnowledgeBaseItem.builder().id(ITEM_ID).build()));
         when(tagAssignmentRepository.findByEntityIdAndTagIdAndEntityType(ITEM_ID, TAG_ID, TagEntityType.KNOWLEDGE_ARTICLE))
                 .thenReturn(Optional.empty());
-        reportWhetherTheRemoveChanged();
+        reportWhetherAnythingChanged(KB_ITEM_TAG_REMOVE);
 
         service.removeTagFromItem(ITEM_ID, TAG_ID);
 
@@ -245,22 +250,10 @@ class KnowledgeBaseTagServiceTest {
         verifyNoInteractions(tagRepository);
     }
 
-    private void auditRunsTheAdd() {
-        doAnswer(invocation -> invocation.<BooleanSupplier>getArgument(4).getAsBoolean())
-                .when(apiAudit).addKbItemTag(eq(ITEM_ID), any(), any(), any(), any());
-    }
-
-    private void reportWhetherTheAddChanged() {
+    private void reportWhetherAnythingChanged(AuditAction action) {
         doAnswer(invocation -> {
             changed = invocation.<BooleanSupplier>getArgument(4).getAsBoolean();
-            return null;
-        }).when(apiAudit).addKbItemTag(eq(ITEM_ID), any(), any(), any(), any());
-    }
-
-    private void reportWhetherTheRemoveChanged() {
-        doAnswer(invocation -> {
-            changed = invocation.<BooleanSupplier>getArgument(4).getAsBoolean();
-            return null;
-        }).when(apiAudit).removeKbItemTag(eq(ITEM_ID), any(), any(), any(), any());
+            return changed;
+        }).when(auditedMethodRunner).runWhenChanged(eq(action), any(), eq(ITEM_ID), any(), any());
     }
 }

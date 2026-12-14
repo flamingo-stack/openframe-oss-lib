@@ -37,7 +37,7 @@ class ClientCredentialsHandlerTest {
     @Mock private PasswordEncoder passwordEncoder;
     @Mock private AccessTokenGenerator accessTokenGenerator;
     @Mock private RefreshTokenGenerator refreshTokenGenerator;
-    @Mock private AgentAudit agentAudit;
+    @Mock private AgentAuthAudit agentAuthAudit;
     @Mock private MachineTokenGuard machineTokenGuard;
     @InjectMocks private ClientCredentialsHandler handler;
 
@@ -49,7 +49,7 @@ class ClientCredentialsHandlerTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Client not found");
 
-        verify(agentAudit).recordTokenFailure(eq("agent_mach-7"), eq("client_credentials"), isA(IllegalArgumentException.class));
+        verify(agentAuthAudit).failed(eq("agent_mach-7"), eq("client_credentials"), isA(IllegalArgumentException.class));
     }
 
     @Test
@@ -80,7 +80,7 @@ class ClientCredentialsHandlerTest {
 
         // verifications
         verifyNoInteractions(accessTokenGenerator, refreshTokenGenerator);
-        verify(agentAudit).recordTokenFailure(CLIENT_ID, CLIENT_CREDENTIALS_GRANT_TYPE, refusal);
+        verify(agentAuthAudit).failed(CLIENT_ID, CLIENT_CREDENTIALS_GRANT_TYPE, refusal);
     }
 
     @Test

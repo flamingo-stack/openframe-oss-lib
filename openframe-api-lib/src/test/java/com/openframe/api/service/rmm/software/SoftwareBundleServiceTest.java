@@ -1,5 +1,7 @@
 package com.openframe.api.service.rmm.software;
 
+import com.openframe.audit.AuditCall;
+import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.api.dto.rmm.software.CreateSoftwareScheduleInput;
 import com.openframe.api.dto.rmm.software.PackageUpdateSettingsInput;
 import com.openframe.api.dto.rmm.software.SoftwareAutoUpdateInput;
@@ -10,9 +12,6 @@ import com.openframe.api.dto.rmm.software.SoftwareResponse;
 import com.openframe.api.dto.rmm.software.SoftwareScheduleResponse;
 import com.openframe.api.dto.rmm.software.SubmitSoftwareBundleInput;
 import com.openframe.api.dto.rmm.software.TurnOnSoftwareAutoUpdateInput;
-import com.openframe.api.service.ApiAudit;
-import com.openframe.api.service.ApiAudit.AutoUpdateTurnOn;
-import com.openframe.api.service.ApiAudit.BundleSubmit;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.core.exception.ConflictException;
 import com.openframe.data.document.packagesearch.BrewPackageType;
@@ -25,7 +24,6 @@ import com.openframe.data.document.rmm.software.SoftwareAction;
 import com.openframe.data.document.rmm.software.SoftwareActionKind;
 import com.openframe.data.document.rmm.software.SoftwareActionResult;
 import com.openframe.data.document.rmm.software.SoftwareActionStatus;
-import com.openframe.data.document.rmm.software.SoftwareAutoUpdate;
 import com.openframe.data.document.rmm.software.SoftwareBundle;
 import com.openframe.data.document.rmm.software.SoftwareBundleMode;
 import com.openframe.data.document.rmm.software.SoftwareBundlePackage;
@@ -53,8 +51,12 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.function.Function;
 
+import static com.openframe.data.document.audit.AuditAction.SOFTWARE_UPDATE;
+import static com.openframe.data.document.audit.AuditAction.SOFTWARE_SCHEDULE_CREATE;
+import static com.openframe.data.document.audit.AuditAction.SOFTWARE_INSTALL;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -92,22 +94,20 @@ class SoftwareBundleServiceTest {
     @Mock private PackageManagerAvailability packageManagerAvailability;
     @Mock private SoftwareInventoryService softwareInventoryService;
     @Mock private PackageCatalogVersions packageCatalogVersions;
-    @Mock private ApiAudit apiAudit;
-    @Mock private BundleSubmit submitted;
-    @Mock private AutoUpdateTurnOn turnedOn;
 
     @Captor private ArgumentCaptor<SoftwareBundle> softwareBundleCaptor;
     @Captor private ArgumentCaptor<List<SoftwareActionResult>> softwareActionResultsCaptor;
-    @Captor private ArgumentCaptor<List<SoftwareBundlePackage>> sentPackagesCaptor;
 
+    private AuditedMethodRunner auditedMethodRunner;
     private SoftwareBundleService service;
 
     @BeforeEach
     void setUp() {
+        auditedMethodRunner = mock(AuditedMethodRunner.class, CALLS_REAL_METHODS);
         service = new SoftwareBundleService(bundleRepository, onlineDispatchRepository, softwareScheduleService,
                 softwareActionResultRepository, machinePlatformResolver, tenantIdProvider, packageManagerAvailability,
                 new SoftwarePackageSelectionResolver(softwareInventoryService), softwareInventoryService,
-                packageCatalogVersions, apiAudit);
+                packageCatalogVersions, auditedMethodRunner);
         ReflectionTestUtils.setField(service, "pendingTtl", Duration.ofHours(1));
         ReflectionTestUtils.setField(service, "scheduleReconnectWindowSeconds", RECONNECT_WINDOW);
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT);
@@ -154,12 +154,9 @@ class SoftwareBundleServiceTest {
         when(onlineDispatchRepository.findByTenantIdAndMachineIdAndBundleId(eq(TENANT), anyString(), eq(BUNDLE_ID)))
                 .thenReturn(Optional.empty());
 
-        auditRunsTheSubmit();
-        SubmitSoftwareBundleInput input = submitInput(brewPkg("slack"), brewPkg("chrome"));
+        SoftwareBundleResponse res = service.submit(submitInput(brewPkg("slack"), brewPkg("chrome")), USER);
 
-        SoftwareBundleResponse res = service.submit(input, USER);
-
-        verify(apiAudit).submitBundle(eq(input), eq(List.of("m1", "m2")), any());
+        assertThat(auditedCall().action()).isEqualTo(SOFTWARE_INSTALL);
 
         verify(onlineDispatchRepository, times(2)).save(any());
         ArgumentCaptor<SoftwareBundle> saved = ArgumentCaptor.forClass(SoftwareBundle.class);
@@ -206,15 +203,13 @@ class SoftwareBundleServiceTest {
                 SoftwareBundlePackage.builder().packageManager(PackageManagerType.BREW).packageName("x").build());
         when(bundleRepository.findByTenantIdAndId(TENANT, BUNDLE_ID)).thenReturn(Optional.of(draft));
         when(machinePlatformResolver.osTypesByMachineId(any())).thenReturn(java.util.Map.of("m-win", OsType.WINDOWS));
-        auditRunsTheSubmit();
-        SubmitSoftwareBundleInput input = submitInput(brewPkg("slack"));
 
-        assertThatThrownBy(() -> service.submit(input, USER))
+        assertThatThrownBy(() -> service.submit(submitInput(brewPkg("slack")), USER))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("m-win");
         verify(bundleRepository, never()).save(any());
         verifyNoInteractions(onlineDispatchRepository);
-        verify(apiAudit).submitBundle(eq(input), eq(List.of("m-win")), any());
+        assertThat(auditedCall().detailsFromResult().apply(null)).containsEntry("packages", List.of("slack"));
     }
 
     @Test
@@ -225,7 +220,6 @@ class SoftwareBundleServiceTest {
         when(bundleRepository.findByTenantIdAndId(TENANT, BUNDLE_ID)).thenReturn(Optional.of(draft));
         doThrow(new BadRequestException("These devices have no supported package manager: [m-intel]"))
                 .when(packageManagerAvailability).requireSoftwareManageable(List.of("m-intel"), List.of(PackageManagerType.BREW));
-        auditRunsTheSubmit();
 
         assertThatThrownBy(() -> service.submit(submitInput(brewPkg("slack")), USER))
                 .isInstanceOf(BadRequestException.class)
@@ -243,7 +237,6 @@ class SoftwareBundleServiceTest {
         SoftwarePackageInput slack = brewPkg("slack");
         SubmitSoftwareBundleInput input = submitInput(slack);
         input.setAction(SoftwareAction.ADOPT);
-        auditRunsTheSubmit();
 
         // execution
         BadRequestException refused = assertThrows(BadRequestException.class, () -> service.submit(input, USER));
@@ -264,7 +257,6 @@ class SoftwareBundleServiceTest {
         SoftwarePackageInput noType = new SoftwarePackageInput();
         noType.setPackageManager(PackageManagerType.BREW);
         noType.setPackageName("slack"); // brewPackageType missing
-        auditRunsTheSubmit();
 
         assertThatThrownBy(() -> service.submit(submitInput(noType), USER))
                 .isInstanceOf(BadRequestException.class)
@@ -282,11 +274,10 @@ class SoftwareBundleServiceTest {
                 .thenReturn(Optional.empty());
         SubmitSoftwareBundleInput input = submitInput(brewPkg("slack"));
         input.setAction(SoftwareAction.UPDATE);
-        auditRunsTheSubmit();
 
         SoftwareBundleResponse res = service.submit(input, USER);
 
-        verify(apiAudit).submitBundle(eq(input), eq(List.of("m1")), any());
+        assertThat(auditedCall().action()).isEqualTo(SOFTWARE_UPDATE);
         ArgumentCaptor<SoftwareBundle> saved = ArgumentCaptor.forClass(SoftwareBundle.class);
         verify(bundleRepository).save(saved.capture());
         assertThat(saved.getValue().getUpdateSettings()).satisfies(s -> {
@@ -307,7 +298,6 @@ class SoftwareBundleServiceTest {
         when(machinePlatformResolver.osTypesByMachineId(any())).thenReturn(java.util.Map.of("m1", OsType.MAC_OS));
         SubmitSoftwareBundleInput input = submitInput(brewPkg("slack"));
         input.setUpdateSettings(settingsInput(PackageUpdateMode.FORCE, null, 60));
-        auditRunsTheSubmit();
 
         assertThatThrownBy(() -> service.submit(input, USER))
                 .isInstanceOf(BadRequestException.class)
@@ -335,12 +325,13 @@ class SoftwareBundleServiceTest {
         autoUpdate.setEnabled(true);
         input.setUpdateSettings(settings);
         input.setAutoUpdate(autoUpdate);
-        auditRunsTheSubmit();
 
         SoftwareBundleResponse response = service.submit(input, USER);
 
-        assertThat(response.getScheduleId()).isEqualTo("s1");
-        verify(apiAudit).submitBundle(eq(input), eq(List.of("m1")), any());
+        assertThat(auditedCall())
+                .returns(SOFTWARE_SCHEDULE_CREATE, AuditCall::action)
+                .returns(true, AuditCall::targetIdInResult)
+                .returns("s1", call -> call.targetIdFromResult().apply(response));
         ArgumentCaptor<CreateSoftwareScheduleInput> created = ArgumentCaptor.forClass(CreateSoftwareScheduleInput.class);
         verify(softwareScheduleService).create(created.capture(), eq(USER));
         assertThat(created.getValue().getUpdateSettings()).isSameAs(settings);
@@ -363,7 +354,6 @@ class SoftwareBundleServiceTest {
         bySoftware.setSoftwareId("title-7");
         SubmitSoftwareBundleInput input = submitInput(bySoftware);
         input.setAction(SoftwareAction.UPDATE);
-        auditRunsTheSubmit();
 
         service.submit(input, USER);
 
@@ -384,15 +374,13 @@ class SoftwareBundleServiceTest {
                 .thenThrow(new BadRequestException("No package manager manages Adobe Acrobat"));
         SoftwarePackageInput bySoftware = new SoftwarePackageInput();
         bySoftware.setSoftwareId("title-7");
-        auditRunsTheSubmit();
-        SubmitSoftwareBundleInput input = submitInput(bySoftware);
 
-        assertThatThrownBy(() -> service.submit(input, USER))
+        assertThatThrownBy(() -> service.submit(submitInput(bySoftware), USER))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessage("No package manager manages Adobe Acrobat");
         verify(bundleRepository, never()).save(any());
         verifyNoInteractions(onlineDispatchRepository, softwareActionResultRepository, softwareScheduleService);
-        verify(apiAudit).submitBundle(eq(input), eq(List.of("m1")), any());
+        assertThat(auditedCall().detailsFromResult().apply(null)).containsEntry("packages", List.of("title-7"));
     }
 
     @Test
@@ -518,15 +506,12 @@ class SoftwareBundleServiceTest {
         chrome.setPackageName("Google.Chrome");
         chrome.setVersion("131.0");
 
-        SubmitSoftwareBundleInput input = submitInput(brewPkg("slack"), chrome);
+        SoftwareBundleResponse response = service.submit(submitInput(brewPkg("slack"), chrome), USER);
 
-        service.submit(input, USER);
-
-        verify(apiAudit).submitBundle(eq(input), eq(List.of("m-mac", "m-win")), any());
-        verify(submitted).sent(sentPackagesCaptor.capture(),
-                eq(List.of(SoftwareExecutionId.forBundle(BUNDLE_ID, PackageManagerType.BREW, "slack"))));
-        assertThat(sentPackagesCaptor.getValue()).extracting(SoftwareBundlePackage::getPackageName)
-                .containsExactly("slack");
+        assertThat(auditedCall().detailsFromResult().apply(response))
+                .containsEntry("packages", List.of("slack"))
+                .containsEntry("executionIds",
+                        List.of(SoftwareExecutionId.forBundle(BUNDLE_ID, PackageManagerType.BREW, "slack")));
     }
 
     @Test
@@ -535,24 +520,23 @@ class SoftwareBundleServiceTest {
         SubmitSoftwareBundleInput input = updateWithAutoUpdate(true);
         input.setUpdateSettings(settingsInput(PackageUpdateMode.WAIT, 86_400L, 120));
 
-        service.submit(input, USER);
+        SoftwareBundleResponse response = service.submit(input, USER);
 
-        verify(apiAudit).submitBundle(eq(input), eq(List.of("m1")), any());
-        verify(submitted).settingsChosen(PackageUpdateSettings.builder()
-                        .mode(PackageUpdateMode.WAIT).deadlineSeconds(86_400L).countdownSeconds(120).build(),
-                SoftwareAutoUpdate.builder().enabled(true).build());
+        assertThat(auditedCall().detailsFromResult().apply(response))
+                .containsEntry("updateMode", PackageUpdateMode.WAIT)
+                .containsEntry("deadlineSeconds", 86_400L)
+                .containsEntry("countdownSeconds", 120)
+                .containsEntry("autoUpdate", true)
+                .doesNotContainKey("softwareAction");
     }
 
     @Test
     void submit_nowUpdateWithAutoUpdateOff_storesNoAutoUpdate() {
         stubPendingBundle(List.of("m1"));
 
-        SubmitSoftwareBundleInput input = updateWithAutoUpdate(false);
+        SoftwareBundleResponse response = service.submit(updateWithAutoUpdate(false), USER);
 
-        service.submit(input, USER);
-
-        verify(apiAudit).submitBundle(eq(input), eq(List.of("m1")), any());
-        verify(submitted).settingsChosen(any(), eq(SoftwareAutoUpdate.builder().enabled(false).build()));
+        assertThat(auditedCall().detailsFromResult().apply(response)).extractingByKey("autoUpdate").isNull();
     }
 
     @Test
@@ -566,7 +550,12 @@ class SoftwareBundleServiceTest {
                 .isInstanceOf(ConflictException.class)
                 .hasMessage("Software schedule with name 'Nightly Slack' already exists");
 
-        verify(apiAudit).submitBundle(eq(input), eq(List.of("m1")), any());
+        AuditCall call = auditedCall();
+        assertThat(call.targetNameOf().apply(null)).isEqualTo("Nightly Slack");
+        assertThat(call.detailsFromResult().apply(null))
+                .containsEntry("softwareAction", SoftwareAction.INSTALL)
+                .containsEntry("startAt", NIGHTLY_START)
+                .containsEntry("repeat", 86_400L);
     }
 
     @Test
@@ -575,12 +564,27 @@ class SoftwareBundleServiceTest {
         when(softwareScheduleService.create(any(CreateSoftwareScheduleInput.class), eq(USER)))
                 .thenReturn(SoftwareScheduleResponse.builder().id("s1").build());
 
-        SubmitSoftwareBundleInput input = nightlySlackSchedule();
+        SoftwareBundleResponse response = service.submit(nightlySlackSchedule(), USER);
 
-        SoftwareBundleResponse response = service.submit(input, USER);
+        assertThat(auditedCall().detailsFromResult().apply(response)).doesNotContainKeys("startAt", "repeat");
+    }
 
-        assertThat(response.getScheduleId()).isEqualTo("s1");
-        verify(apiAudit).submitBundle(eq(input), eq(List.of("m1")), any());
+    @Test
+    void submit_nowOnOneDevice_targetsThatDevice() {
+        stubPendingBundle(List.of("m1"));
+
+        service.submit(submitInput(brewPkg("slack")), USER);
+
+        assertThat(auditedCall().targetIdBeforeCall().get()).isEqualTo("m1");
+    }
+
+    @Test
+    void submit_nowOnSeveralDevices_storedWithoutATargetDevice() {
+        stubPendingBundle(List.of("m1", "m2"));
+
+        service.submit(submitInput(brewPkg("slack")), USER);
+
+        assertThat(auditedCall().targetIdBeforeCall().get()).isNull();
     }
 
     @Test
@@ -595,10 +599,8 @@ class SoftwareBundleServiceTest {
         SoftwareResponse chrome = SoftwareResponse.builder().id("title-7").name("Chrome").build();
         when(softwareInventoryService.turnOnAutoUpdate("title-7", List.of("m1", "m2"), AUTO_UPDATE_SETTINGS, USER))
                 .thenReturn(new SoftwareInventoryService.AutoUpdateDevicesChanged(chrome, List.of("m1", "m2"), List.of()));
-        auditRunsTheTurnOn();
-        TurnOnSoftwareAutoUpdateInput input = turnOnInput();
 
-        SoftwareResponse result = service.turnOnAutoUpdate(input, USER);
+        SoftwareResponse result = service.turnOnAutoUpdate(turnOnInput(), USER);
 
         assertThat(result).isSameAs(chrome);
         ArgumentCaptor<SoftwareBundle> saved = ArgumentCaptor.forClass(SoftwareBundle.class);
@@ -609,8 +611,12 @@ class SoftwareBundleServiceTest {
         assertThat(completed.getUpdatedAt()).isEqualTo(completed.getCompletedAt());
         assertThat(completed.getExpireAt()).isNull();
         verifyNoInteractions(onlineDispatchRepository, softwareActionResultRepository, softwareScheduleService);
-        verify(apiAudit).turnOnAutoUpdate(eq(input), any());
-        verify(turnedOn).settingsChosen(AUTO_UPDATE_SETTINGS);
+        AuditCall call = auditedCall();
+        assertThat(call.targetNameOf().apply(result)).isEqualTo("Chrome");
+        assertThat(call.detailsFromResult().apply(result))
+                .containsEntry("updateMode", PackageUpdateMode.WAIT)
+                .containsEntry("deadlineSeconds", 3600L)
+                .containsEntry("countdownSeconds", 120);
     }
 
     @Test
@@ -619,14 +625,13 @@ class SoftwareBundleServiceTest {
         SoftwareBundle draft = pending(null, null, List.of());
         when(bundleRepository.findByTenantIdAndId(TENANT, BUNDLE_ID)).thenReturn(Optional.of(draft));
         TurnOnSoftwareAutoUpdateInput input = turnOnInput();
-        auditRunsTheTurnOn();
 
         assertThatThrownBy(() -> service.turnOnAutoUpdate(input, USER))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessage("Cannot turn on auto-update from software bundle b1: no devices assigned");
         verify(bundleRepository, never()).save(any());
         verifyNoInteractions(softwareInventoryService);
-        verify(apiAudit).turnOnAutoUpdate(eq(input), any());
+        assertThat(auditedCall().targetNameOf().apply(null)).isNull();
     }
 
     @Test
@@ -636,7 +641,6 @@ class SoftwareBundleServiceTest {
         completed.setStatus(SoftwareBundleStatus.COMPLETED);
         when(bundleRepository.findByTenantIdAndId(TENANT, BUNDLE_ID)).thenReturn(Optional.of(completed));
         TurnOnSoftwareAutoUpdateInput input = turnOnInput();
-        auditRunsTheTurnOn();
 
         assertThatThrownBy(() -> service.turnOnAutoUpdate(input, USER))
                 .isInstanceOf(BadRequestException.class)
@@ -653,7 +657,6 @@ class SoftwareBundleServiceTest {
         when(softwareInventoryService.getManagingPackage("title-7"))
                 .thenThrow(new BadRequestException("No package manager manages Adobe Acrobat"));
         TurnOnSoftwareAutoUpdateInput input = turnOnInput();
-        auditRunsTheTurnOn();
 
         assertThatThrownBy(() -> service.turnOnAutoUpdate(input, USER))
                 .isInstanceOf(BadRequestException.class)
@@ -673,7 +676,6 @@ class SoftwareBundleServiceTest {
         when(machinePlatformResolver.osTypesByMachineId(List.of("m-win", "m-mac")))
                 .thenReturn(java.util.Map.of("m-win", OsType.WINDOWS, "m-mac", OsType.MAC_OS));
         TurnOnSoftwareAutoUpdateInput input = turnOnInput();
-        auditRunsTheTurnOn();
 
         assertThatThrownBy(() -> service.turnOnAutoUpdate(input, USER))
                 .isInstanceOf(BadRequestException.class)
@@ -694,7 +696,6 @@ class SoftwareBundleServiceTest {
                 .when(packageManagerAvailability)
                 .requireSoftwareManageable(List.of("m-intel"), List.of(PackageManagerType.WINGET));
         TurnOnSoftwareAutoUpdateInput input = turnOnInput();
-        auditRunsTheTurnOn();
 
         assertThatThrownBy(() -> service.turnOnAutoUpdate(input, USER))
                 .isInstanceOf(BadRequestException.class)
@@ -719,6 +720,12 @@ class SoftwareBundleServiceTest {
         input.setDeadlineSeconds(deadlineSeconds);
         input.setCountdownSeconds(countdownSeconds);
         return input;
+    }
+
+    private AuditCall auditedCall() {
+        ArgumentCaptor<AuditCall> call = ArgumentCaptor.forClass(AuditCall.class);
+        verify(auditedMethodRunner).run(call.capture(), any());
+        return call.getValue();
     }
 
     private static SubmitSoftwareBundleInput submitInput(SoftwarePackageInput... packages) {
@@ -767,23 +774,11 @@ class SoftwareBundleServiceTest {
         SoftwareBundle draft = pending(SoftwareBundleMode.NOW, null, List.of("m1"));
         when(bundleRepository.findByTenantIdAndId(TENANT, BUNDLE_ID)).thenReturn(Optional.of(draft));
         when(machinePlatformResolver.osTypesByMachineId(List.of("m1"))).thenReturn(Map.of("m1", OsType.MAC_OS));
-        auditRunsTheSubmit();
     }
 
     private void stubPendingBundle(List<String> machineIds) {
         SoftwareBundle draft = pending(SoftwareBundleMode.NOW, null, machineIds);
         when(bundleRepository.findByTenantIdAndId(TENANT, BUNDLE_ID)).thenReturn(Optional.of(draft));
-        auditRunsTheSubmit();
-    }
-
-    private void auditRunsTheSubmit() {
-        when(apiAudit.submitBundle(any(), any(), any())).thenAnswer(call ->
-                call.<Function<BundleSubmit, SoftwareBundleResponse>>getArgument(2).apply(submitted));
-    }
-
-    private void auditRunsTheTurnOn() {
-        when(apiAudit.turnOnAutoUpdate(any(), any())).thenAnswer(call ->
-                call.<Function<AutoUpdateTurnOn, SoftwareResponse>>getArgument(1).apply(turnedOn));
     }
 
     private void stubNoSentinelYet() {

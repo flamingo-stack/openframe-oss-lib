@@ -1,5 +1,6 @@
 package com.openframe.data.service;
 
+import com.openframe.data.document.audit.AuditAction;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.tool.IntegratedTool;
 import com.openframe.data.document.toolagent.IntegratedToolAgent;
@@ -14,8 +15,11 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
+import static com.openframe.data.document.audit.AuditAction.DEVICE_TOOL_AGENT_INSTALL;
+import static com.openframe.data.document.audit.AuditAction.DEVICE_TOOL_AGENT_REINSTALL;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 
 @Service
@@ -43,8 +47,10 @@ public class ToolInstallationService {
                     toolId, machineId);
             return ToolInstallationOutcome.NOT_SUPPORTED;
         }
+        AuditAction action = reinstall ? DEVICE_TOOL_AGENT_REINSTALL : DEVICE_TOOL_AGENT_INSTALL;
         try {
-            boolean sent = deviceCommandSender.installToolAgent(machineId, toolAgent, reinstall,
+            Map<String, Object> details = Map.of("toolAgentIds", List.of(toolAgent.getKey()));
+            boolean sent = deviceCommandSender.send(action, machineId, details,
                     () -> seedOf(machineId, toolAgent, reinstall));
             if (sent) {
                 log.info("Published {} agent installation message for machine {}", toolId, machineId);

@@ -3,13 +3,13 @@ package com.openframe.api.integration.service;
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
 import com.openframe.api.service.rmm.schedule.ScheduleDeliveryRefresher;
-import com.openframe.api.service.ApiAudit;
 import com.openframe.api.service.device.DeviceService;
 import com.openframe.api.mapper.DeviceFilterOptionMapper;
 import com.openframe.api.service.processor.DeviceStatusProcessor;
 import com.openframe.api.service.rmm.schedule.ScheduleScriptDeviceService;
 import com.openframe.api.service.rmm.software.SoftwareScheduleService;
 import com.openframe.api.service.rmm.software.SoftwarePackageSelectionResolver;
+import com.openframe.audit.AuditRecorder;
 import com.openframe.data.service.rmm.ScheduleMutationTransaction;
 import com.openframe.core.exception.ConflictException;
 import com.openframe.core.exception.NotFoundException;
@@ -245,7 +245,7 @@ class ScheduleDeviceMutationIT {
                 osPendingUpdateRepository(),
                 osUpdateHistoryRepository(),
                 osUpdateOnDeviceRepository());
-        DeviceService service = new DeviceService(machines, cleanup, mock(ApiAudit.class),
+        DeviceService service = new DeviceService(machines, cleanup, mock(AuditRecorder.class),
                 mock(DeviceSoftwareConnectivitySync.class),
                 mock(MachineWriter.class), mock(TagRepository.class), mock(TagAssignmentRepository.class),
                 mock(DeviceStatusProcessor.class), mock(DeviceFilterOptionMapper.class), () -> TENANT,
@@ -447,7 +447,7 @@ class ScheduleDeviceMutationIT {
                 .when(interleavingMachines).findOnPrimaryByTenantIdAndMachineIdIn(TENANT, Set.copyOf(ids));
         SoftwareScheduleService service = new SoftwareScheduleService(schedules, assignments,
                 mock(SoftwareScheduleTargetResolver.class), () -> TENANT, mock(PackageManagerAvailability.class),
-                mock(SoftwarePackageSelectionResolver.class), interleavingMachines, transaction, mock(ApiAudit.class));
+                mock(SoftwarePackageSelectionResolver.class), interleavingMachines, transaction, mock(AuditRecorder.class));
 
         // execution
         assertThatThrownBy(() -> service.addDevices(schedule.getId(), ids, ACTOR)).isInstanceOf(ConflictException.class);

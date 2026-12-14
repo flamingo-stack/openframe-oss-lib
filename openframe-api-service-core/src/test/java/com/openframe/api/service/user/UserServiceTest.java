@@ -3,14 +3,19 @@ package com.openframe.api.service.user;
 import com.openframe.api.exception.OperationNotAllowedException;
 import com.openframe.api.exception.OwnerDeleteNotAllowedException;
 import com.openframe.api.exception.UserNotFoundException;
-import com.openframe.api.service.ApiServiceAudit;
 import com.openframe.api.service.processor.UserProcessor;
 import com.openframe.audit.AuditAspect;
 import com.openframe.audit.AuditCall;
+import com.openframe.audit.AuditContext;
 import com.openframe.audit.AuditExpressions;
+import com.openframe.audit.AuditRecorder;
 import com.openframe.audit.AuditedMethodRunner;
+import com.openframe.audit.AuditedWork;
+import com.openframe.data.document.audit.AuditChange;
 import com.openframe.data.document.user.User;
 import com.openframe.data.document.user.UserRole;
+import com.openframe.data.model.audit.AuditActor;
+import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.repository.apikey.ApiKeyRepository;
 import com.openframe.data.repository.auth.SsoIdentityRepository;
 import com.openframe.data.repository.user.UserRepository;
@@ -27,11 +32,13 @@ import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
-import java.util.function.BooleanSupplier;
 
 import static com.openframe.data.document.audit.AuditAction.USER_DELETE;
 import static com.openframe.data.document.audit.AuditAction.USER_OWNERSHIP_TRANSFER;
+import static com.openframe.data.document.audit.AuditActorType.USER;
+import static com.openframe.data.document.audit.AuditOutcome.SUCCESS;
 import static com.openframe.data.document.user.UserRole.ADMIN;
 import static com.openframe.data.document.user.UserRole.OWNER;
 import static com.openframe.data.document.user.UserStatus.ACTIVE;
@@ -50,16 +57,21 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class UserServiceTest {
 
+    private static final AuditActor CALLER =
+            new AuditActor(USER, "u-1", "Jane Doe", "jane@acme.io", List.of("ADMIN"), "tenant-1", null, null);
+
     @Mock private UserRepository userRepository;
     @Mock private SsoIdentityRepository ssoIdentityRepository;
     @Mock private ApiKeyRepository apiKeyRepository;
     @Mock private UserProcessor userProcessor;
     @Mock private EmailService emailService;
     @Mock private AuditedMethodRunner auditedMethodRunner;
-    @Mock private ApiServiceAudit apiServiceAudit;
-    @Captor private ArgumentCaptor<AuditCall> callCaptor;
-    @Captor private ArgumentCaptor<BooleanSupplier> deleteCaptor;
+    @Mock private AuditRecorder auditRecorder;
     @InjectMocks private UserService userService;
+    @Captor private ArgumentCaptor<AuditCall> callCaptor;
+    @Captor private ArgumentCaptor<AuditedWork<Object, RuntimeException>> contextWorkCaptor;
+    @Captor private ArgumentCaptor<AuditedWork<Object, RuntimeException>> workCaptor;
+    @Captor private ArgumentCaptor<AuditEntry> entryCaptor;
 
     @Test
     void deleteUser_storesTheEventOnTheDeletedUser() {
@@ -127,10 +139,13 @@ class UserServiceTest {
     @Test
     void deleteOwnAccount_activeAccount_storesOnlyTheSelfDeletedStatus() {
         ownActiveAccount();
+        AuditCall call = ownAccountDeleteCall();
 
-        boolean deleted = ownAccountDelete().getAsBoolean();
+        Object deleted = workCaptor.getValue().run();
 
-        assertThat(deleted).isTrue();
+        assertThat(call.storeIf().test(deleted)).isTrue();
+        assertThat(call.detailsFromResult().apply(deleted)).containsExactlyEntriesOf(Map.of("status", "SELF_DELETED"));
+        assertThat(call.compare()).isFalse();
     }
 
     @Test
@@ -138,20 +153,28 @@ class UserServiceTest {
         User user = user("u-1", ADMIN);
         user.setStatus(SELF_DELETED);
         when(userRepository.findById("u-1")).thenReturn(Optional.of(user));
+        AuditCall call = ownAccountDeleteCall();
 
-        boolean deleted = ownAccountDelete().getAsBoolean();
+        Object deleted = workCaptor.getValue().run();
 
-        assertThat(deleted).isFalse();
+        assertThat(call.storeIf().test(deleted)).isFalse();
     }
 
     @Test
     void deleteOwnAccount_owner_isRefusedInsideTheAuditedWork() {
         when(userRepository.findById("u-1")).thenReturn(Optional.of(user("u-1", OWNER)));
-        BooleanSupplier delete = ownAccountDelete();
+        ownAccountDeleteCall();
 
-        assertThatThrownBy(delete::getAsBoolean)
+        assertThatThrownBy(workCaptor.getValue()::run)
                 .isInstanceOf(OwnerDeleteNotAllowedException.class)
                 .hasMessage("Owner accounts can’t be deleted; transfer ownership first");
+    }
+
+    @Test
+    void deleteOwnAccount_refused_storesNoDeletedStatus() {
+        AuditCall call = ownAccountDeleteCall();
+
+        assertThat(call.detailsFromResult().apply(null)).isEmpty();
     }
 
     @Test
@@ -170,7 +193,12 @@ class UserServiceTest {
 
         userService.transferOwnership("u-2", "u-1");
 
-        verify(apiServiceAudit).recordOwnerDemoted("u-1", List.of("OWNER"), List.of("ADMIN"));
+        verify(auditRecorder).record(entryCaptor.capture());
+        assertThat(entryCaptor.getValue())
+                .returns(USER_OWNERSHIP_TRANSFER, AuditEntry::getAction)
+                .returns(SUCCESS, AuditEntry::getOutcome)
+                .returns("u-1", AuditEntry::getTargetId)
+                .returns(Map.of("roles", new AuditChange(List.of("OWNER"), List.of("ADMIN"))), AuditEntry::getChanges);
     }
 
     @Test
@@ -221,10 +249,13 @@ class UserServiceTest {
         return user;
     }
 
-    private BooleanSupplier ownAccountDelete() {
+    private AuditCall ownAccountDeleteCall() {
+        when(auditRecorder.context()).thenReturn(new AuditContext(CALLER, null, null));
         userService.deleteOwnAccount("u-1");
-        verify(apiServiceAudit).deleteOwnAccount(eq("u-1"), deleteCaptor.capture());
-        return deleteCaptor.getValue();
+        verify(auditRecorder).runInContext(any(), contextWorkCaptor.capture());
+        contextWorkCaptor.getValue().run();
+        verify(auditedMethodRunner).run(callCaptor.capture(), workCaptor.capture());
+        return callCaptor.getValue();
     }
 
     private UserService audited() {

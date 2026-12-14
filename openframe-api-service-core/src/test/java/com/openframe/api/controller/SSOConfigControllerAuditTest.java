@@ -1,7 +1,6 @@
 package com.openframe.api.controller;
 
 import com.openframe.api.dto.SSOConfigResponse;
-import com.openframe.api.service.ApiServiceAudit;
 import com.openframe.api.service.SSOConfigService;
 import com.openframe.audit.AuditAspect;
 import com.openframe.audit.AuditCall;
@@ -25,7 +24,6 @@ class SSOConfigControllerAuditTest {
 
     @Mock private SSOConfigService ssoConfigService;
     @Mock private AuditedMethodRunner auditedMethodRunner;
-    @Mock private ApiServiceAudit apiServiceAudit;
     @Captor private ArgumentCaptor<AuditCall> callCaptor;
 
     @Test
@@ -48,7 +46,7 @@ class SSOConfigControllerAuditTest {
 
     private SSOConfigController audited() {
         AspectJProxyFactory proxyFactory =
-                new AspectJProxyFactory(new SSOConfigController(ssoConfigService, apiServiceAudit));
+                new AspectJProxyFactory(new SSOConfigController(ssoConfigService, auditedMethodRunner));
         proxyFactory.addAspect(new AuditAspect(auditedMethodRunner, new AuditExpressions(new RelayIdCodec())));
         return proxyFactory.getProxy();
     }

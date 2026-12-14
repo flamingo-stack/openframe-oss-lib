@@ -17,7 +17,6 @@ import org.springframework.util.StringUtils;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 
-
 @Aspect
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
@@ -48,7 +47,7 @@ public class AuditAspect {
                 () -> expressions.evaluate(idExpression, method, arguments, null),
                 result -> expressions.evaluate(idExpression, method, arguments, result),
                 targetIdInResult,
-                result -> expressions.details(DetailExpression.allOf(audited), method, arguments, result),
+                result -> expressions.details(audited.details(), method, arguments, result),
                 null,
                 audited.compare(),
                 _ -> audited.storeIfUnchanged(),

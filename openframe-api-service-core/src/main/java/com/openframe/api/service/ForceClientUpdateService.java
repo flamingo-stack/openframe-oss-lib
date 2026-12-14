@@ -14,8 +14,11 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
+import static com.openframe.data.document.audit.AuditAction.DEVICE_CLIENT_UPDATE;
 import static org.springframework.util.CollectionUtils.isEmpty;
 
 @Service
@@ -65,7 +68,8 @@ public class ForceClientUpdateService {
     private ForceAgentStatus sendToEveryMachine() {
         try {
             OpenFrameClientConfiguration configuration = loadConfiguration();
-            boolean carried = deviceCommandSender.updateClient(null, configuration,
+            Map<String, Object> details = detailsOf(configuration);
+            boolean carried = deviceCommandSender.send(DEVICE_CLIENT_UPDATE, null, details,
                     () -> ClientUpdateDeliverySeed.forEveryMachine(configuration));
             return outcomeOf(carried);
         } catch (Exception e) {
@@ -83,7 +87,8 @@ public class ForceClientUpdateService {
     private ForceClientUpdateResponseItem processMachine(String machineId) {
         try {
             OpenFrameClientConfiguration configuration = loadConfiguration();
-            boolean carried = deviceCommandSender.updateClient(machineId, configuration,
+            Map<String, Object> details = detailsOf(configuration);
+            boolean carried = deviceCommandSender.send(DEVICE_CLIENT_UPDATE, machineId, details,
                     () -> ClientUpdateDeliverySeed.forMachine(machineId, configuration));
             ForceAgentStatus outcome = outcomeOf(carried);
             return buildResponseItem(machineId, outcome);
@@ -96,6 +101,12 @@ public class ForceClientUpdateService {
     private OpenFrameClientConfiguration loadConfiguration() {
         return clientConfigurationRepository.findFirstByOrderByCreatedAtDesc()
                 .orElseThrow(() -> new IllegalStateException("Not found client configuration"));
+    }
+
+    private static Map<String, Object> detailsOf(OpenFrameClientConfiguration configuration) {
+        Map<String, Object> details = new HashMap<>();
+        details.put("version", configuration.getVersion());
+        return details;
     }
 
     private static ForceAgentStatus outcomeOf(boolean carried) {

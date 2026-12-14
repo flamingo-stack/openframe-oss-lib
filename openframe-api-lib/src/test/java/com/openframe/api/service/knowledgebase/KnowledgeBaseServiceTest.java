@@ -2,14 +2,19 @@ package com.openframe.api.service.knowledgebase;
 
 import com.openframe.api.dto.knowledgebase.CreateArticleCommand;
 import com.openframe.api.dto.knowledgebase.FolderChildrenAction;
-import com.openframe.api.service.ApiAudit;
 import com.openframe.api.service.AssignmentService;
+import com.openframe.audit.AuditRecorder;
+import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.core.exception.ConflictException;
 import com.openframe.core.exception.ErrorCode;
 import com.openframe.core.exception.NotFoundException;
+import com.openframe.data.document.audit.AuditAction;
+import com.openframe.data.document.audit.AuditChange;
+import com.openframe.data.document.audit.AuditTargetType;
 import com.openframe.data.document.knowledgebase.KnowledgeBaseArticleStatus;
 import com.openframe.data.document.knowledgebase.KnowledgeBaseItem;
 import com.openframe.data.document.knowledgebase.KnowledgeBaseItemType;
+import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.repository.knowledgebase.KnowledgeBaseItemRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -21,16 +26,23 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Supplier;
 
+import static com.openframe.data.document.audit.AuditAction.KB_ARTICLE_ARCHIVE;
+import static com.openframe.data.document.audit.AuditAction.KB_ARTICLE_PUBLISH;
+import static com.openframe.data.document.audit.AuditAction.KB_ARTICLE_UNARCHIVE;
+import static com.openframe.data.document.audit.AuditAction.KB_FOLDER_DELETE;
+import static com.openframe.data.document.audit.AuditAction.KB_ITEM_MOVE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -49,9 +61,11 @@ class KnowledgeBaseServiceTest {
     @Mock private KnowledgeBaseItemRepository repository;
     @Mock private KnowledgeBaseTagService knowledgeBaseTagService;
     @Mock private AssignmentService assignmentService;
-    @Mock private ApiAudit apiAudit;
+    @Mock private AuditedMethodRunner auditedMethodRunner;
+    @Mock private AuditRecorder auditRecorder;
 
-    @Captor private ArgumentCaptor<List<KnowledgeBaseItem>> batch;
+    @Captor private ArgumentCaptor<AuditEntry> entries;
+    @Captor private ArgumentCaptor<List<AuditEntry>> batch;
 
     @InjectMocks private KnowledgeBaseService service;
 
@@ -75,11 +89,10 @@ class KnowledgeBaseServiceTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"FOLDER", "ARTICLE"})
-    void renameFolder_itemType_renamedUnderTheActionOfItsType(KnowledgeBaseItemType type) {
+    @CsvSource({"FOLDER, KB_FOLDER_RENAME", "ARTICLE, KB_ARTICLE_UPDATE"})
+    void renameFolder_itemType_renamedUnderTheActionOfItsType(KnowledgeBaseItemType type, AuditAction action) {
         givenSavableItem(KnowledgeBaseItem.builder().id(ITEM_ID).type(type).name("Old name").build());
-        when(apiAudit.renameKbItem(eq(ITEM_ID), eq(type), any()))
-                .thenAnswer(invocation -> invocation.<Supplier<KnowledgeBaseItem>>getArgument(2).get());
+        givenAuditedWorkRunsFor(action);
 
         KnowledgeBaseItem renamed = service.renameFolder(ITEM_ID, "New name");
 
@@ -89,7 +102,7 @@ class KnowledgeBaseServiceTest {
     @Test
     void publishArticle_archivedArticle_publishedUnderUnarchive() {
         givenSavableItem(article(ITEM_ID, "VPN setup", KnowledgeBaseArticleStatus.ARCHIVED));
-        givenStatusChangeRunsFrom(KnowledgeBaseArticleStatus.ARCHIVED);
+        givenAuditedWorkRunsFor(KB_ARTICLE_UNARCHIVE);
 
         KnowledgeBaseItem published = service.publishArticle(ITEM_ID);
 
@@ -99,7 +112,7 @@ class KnowledgeBaseServiceTest {
     @Test
     void publishArticle_folder_refusedInsideTheAuditedWork() {
         when(repository.findById(ITEM_ID)).thenReturn(Optional.of(folder(ITEM_ID, "Docs")));
-        givenStatusChangeRunsFrom(null);
+        givenAuditedWorkRunsFor(KB_ARTICLE_PUBLISH);
 
         assertThatThrownBy(() -> service.publishArticle(ITEM_ID))
                 .isInstanceOf(ConflictException.class)
@@ -108,12 +121,12 @@ class KnowledgeBaseServiceTest {
 
     @Test
     void moveToFolder_toTheRoot_auditedWithNoParent() {
-        KnowledgeBaseItem folder = folder(ITEM_ID, "Docs");
-        when(repository.findById(ITEM_ID)).thenReturn(Optional.of(folder));
+        when(repository.findById(ITEM_ID)).thenReturn(Optional.of(folder(ITEM_ID, "Docs")));
 
         service.moveToFolder(ITEM_ID, null);
 
-        verify(apiAudit).moveKbItem(eq(ITEM_ID), eq(folder), isNull(), any());
+        verify(auditedMethodRunner).run(eq(KB_ITEM_MOVE), eq(AuditTargetType.KB_FOLDER), eq(ITEM_ID),
+                eq(Collections.singletonMap("parentId", null)), any(Supplier.class));
     }
 
     @Test
@@ -126,7 +139,7 @@ class KnowledgeBaseServiceTest {
                 .isInstanceOf(ConflictException.class)
                 .hasMessage("Parent must be a folder: folder-2");
 
-        verifyNoInteractions(apiAudit);
+        verifyNoInteractions(auditRecorder);
     }
 
     @Test
@@ -135,8 +148,15 @@ class KnowledgeBaseServiceTest {
 
         service.deleteFolder(FOLDER_ID, FolderChildrenAction.MOVE, TARGET_FOLDER_ID);
 
-        verify(apiAudit).recordKbChildrenMoved(batch.capture(), eq(FOLDER_ID), eq(TARGET_FOLDER_ID));
-        assertThat(batch.getValue()).extracting(KnowledgeBaseItem::getId).containsExactly("article-1", "folder-3");
+        verify(auditRecorder).recordAllWithoutLoadingTargets(batch.capture());
+        assertThat(batch.getValue())
+                .extracting(AuditEntry::getAction, AuditEntry::getTargetId, AuditEntry::getTargetType,
+                        AuditEntry::getTargetName, AuditEntry::getChanges)
+                .containsExactly(
+                        tuple(KB_ITEM_MOVE, "article-1", AuditTargetType.KB_ARTICLE, "VPN setup",
+                                Map.of("parentId", new AuditChange(FOLDER_ID, TARGET_FOLDER_ID))),
+                        tuple(KB_ITEM_MOVE, "folder-3", AuditTargetType.KB_FOLDER, "Guides",
+                                Map.of("parentId", new AuditChange(FOLDER_ID, TARGET_FOLDER_ID))));
     }
 
     @Test
@@ -145,9 +165,17 @@ class KnowledgeBaseServiceTest {
 
         service.deleteFolder(FOLDER_ID, FolderChildrenAction.ARCHIVE, null);
 
-        verify(apiAudit).recordKbFolderDeleted(folder("folder-3", "Guides"));
-        verify(apiAudit).archiveKbArticles(batch.capture(), eq("folder-3"), any());
-        assertThat(batch.getValue()).extracting(KnowledgeBaseItem::getId).containsExactly("article-1");
+        verify(auditRecorder).record(entries.capture());
+        assertThat(entries.getValue())
+                .extracting(AuditEntry::getAction, AuditEntry::getTargetId, AuditEntry::getTargetName)
+                .containsExactly(KB_FOLDER_DELETE, "folder-3", "Guides");
+        verify(auditRecorder).recordAllWithoutLoadingTargets(batch.capture());
+        assertThat(batch.getValue())
+                .extracting(AuditEntry::getAction, AuditEntry::getTargetId, AuditEntry::getTargetName,
+                        AuditEntry::getChanges)
+                .containsExactly(tuple(KB_ARTICLE_ARCHIVE, "article-1", "VPN setup", Map.of(
+                        "status", new AuditChange(KnowledgeBaseArticleStatus.PUBLISHED, KnowledgeBaseArticleStatus.ARCHIVED),
+                        "parentId", new AuditChange("folder-3", null))));
     }
 
     @Test
@@ -156,8 +184,12 @@ class KnowledgeBaseServiceTest {
 
         service.deleteFolder(FOLDER_ID, FolderChildrenAction.ARCHIVE, null);
 
-        verify(apiAudit).archiveKbArticles(batch.capture(), eq(FOLDER_ID), any());
-        assertThat(batch.getValue()).extracting(KnowledgeBaseItem::getId).containsExactly("article-1");
+        verify(auditRecorder).recordAllWithoutLoadingTargets(batch.capture());
+        assertThat(batch.getValue())
+                .extracting(AuditEntry::getAction, AuditEntry::getTargetId, AuditEntry::getTargetType,
+                        AuditEntry::getChanges)
+                .containsExactly(tuple(KB_ITEM_MOVE, "article-1", AuditTargetType.KB_ARTICLE,
+                        Map.of("parentId", new AuditChange(FOLDER_ID, null))));
     }
 
     private void givenSavableItem(KnowledgeBaseItem item) {
@@ -165,9 +197,9 @@ class KnowledgeBaseServiceTest {
         when(repository.save(item)).thenReturn(item);
     }
 
-    private void givenStatusChangeRunsFrom(KnowledgeBaseArticleStatus before) {
-        when(apiAudit.changeKbArticleStatus(eq(ITEM_ID), eq(before), eq(KnowledgeBaseArticleStatus.PUBLISHED), any()))
-                .thenAnswer(invocation -> invocation.<Supplier<KnowledgeBaseItem>>getArgument(3).get());
+    private void givenAuditedWorkRunsFor(AuditAction action) {
+        when(auditedMethodRunner.run(eq(action), eq(ITEM_ID), any(Supplier.class)))
+                .thenAnswer(invocation -> invocation.<Supplier<?>>getArgument(2).get());
     }
 
     private void givenFolderWithChildren(KnowledgeBaseItem... children) {

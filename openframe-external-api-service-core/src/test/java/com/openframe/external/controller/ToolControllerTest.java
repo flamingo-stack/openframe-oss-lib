@@ -1,11 +1,11 @@
 package com.openframe.external.controller;
 
+import com.openframe.audit.AuditRecorder;
 import com.openframe.api.dto.shared.SortDirection;
 import com.openframe.api.dto.shared.SortInput;
 import com.openframe.api.dto.tool.ToolFilterCriteria;
 import com.openframe.api.dto.tool.ToolFilters;
 import com.openframe.api.dto.tool.ToolList;
-import com.openframe.api.service.ApiAudit;
 import com.openframe.api.service.ToolService;
 import com.openframe.data.document.apikey.APIKeyType;
 import com.openframe.data.document.tool.IntegratedTool;
@@ -59,7 +59,7 @@ class ToolControllerTest {
 
     @BeforeEach
     void setUp() {
-        mockMvc = ExternalApiMockMvc.standalone(new ToolController(toolService, new ToolMapper(), mock(ApiAudit.class)));
+        mockMvc = ExternalApiMockMvc.standalone(new ToolController(toolService, new ToolMapper(), mock(AuditRecorder.class)));
     }
 
     @Test

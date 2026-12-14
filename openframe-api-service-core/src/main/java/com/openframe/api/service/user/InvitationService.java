@@ -14,16 +14,20 @@ import com.openframe.api.dto.shared.MutationError;
 import com.openframe.api.dto.shared.PageInfo;
 import com.openframe.api.dto.user.FilterOption;
 import com.openframe.api.mapper.InvitationMapper;
-import com.openframe.api.service.ApiServiceAudit;
 import com.openframe.api.service.processor.InvitationProcessor;
+import com.openframe.audit.AuditCall;
+import com.openframe.audit.AuditRecorder;
 import com.openframe.audit.Audited;
+import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.core.email.EmailDomainPolicy;
 import com.openframe.core.exception.BaseException;
 import com.openframe.core.util.InvitationAcceptToken;
 import com.openframe.core.validation.ValidEmail;
+import com.openframe.data.document.audit.AuditOutcome;
 import com.openframe.data.document.user.Invitation;
 import com.openframe.data.document.user.InvitationStatus;
 import com.openframe.data.document.user.UserRole;
+import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.repository.user.InvitationListFilter;
 import com.openframe.data.repository.user.InvitationPageCursor;
 import com.openframe.data.repository.user.InvitationRepository;
@@ -62,7 +66,8 @@ public class InvitationService {
     private final UserService userService;
     private final InvitationProcessor invitationProcessor;
     private final EmailDomainPolicy emailDomainPolicy;
-    private final ApiServiceAudit apiServiceAudit;
+    private final AuditedMethodRunner auditedMethodRunner;
+    private final AuditRecorder auditRecorder;
 
     @Audited(action = INVITATION_CREATE, targetId = "#result.id",
             targetName = "#request.email.toLowerCase(T(java.util.Locale).ROOT)")
@@ -118,13 +123,13 @@ public class InvitationService {
             } else {
                 problem = openInvitationProblem(email);
                 if (problem != null) {
-                    apiServiceAudit.recordInvitationRefused(email, problem);
+                    recordRefusedInvitation(email, problem);
                 }
             }
             if (problem == null) {
                 CreateInvitationRequest request = CreateInvitationRequest.builder().email(email).build();
                 try {
-                    invitations.add(apiServiceAudit.inviteUser(email, () -> createInvitation(request)));
+                    invitations.add(auditedMethodRunner.run(auditCallOfInvite(email), () -> createInvitation(request)));
                 } catch (IllegalArgumentException | IllegalStateException | BaseException e) {
                     problem = e.getMessage();
                 } catch (RuntimeException e) {
@@ -137,6 +142,23 @@ public class InvitationService {
             }
         }
         return new InviteUsersResult(invitations, errors);
+    }
+
+    private static AuditCall auditCallOfInvite(String email) {
+        return AuditCall.of(INVITATION_CREATE, null)
+                .withCompare(false)
+                .withTargetIdInResult(true)
+                .withTargetIdFromResult(result -> ((InvitationResponse) result).getId())
+                .withTargetNameOf(_ -> email.toLowerCase(Locale.ROOT));
+    }
+
+    private void recordRefusedInvitation(String email, String reason) {
+        auditRecorder.record(AuditEntry.builder()
+                .action(INVITATION_CREATE)
+                .outcome(AuditOutcome.REFUSED)
+                .reason(reason)
+                .targetName(email.toLowerCase(Locale.ROOT))
+                .build());
     }
 
     /**

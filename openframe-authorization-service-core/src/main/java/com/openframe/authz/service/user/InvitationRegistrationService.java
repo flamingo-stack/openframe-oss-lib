@@ -1,5 +1,7 @@
 package com.openframe.authz.service.user;
 
+import com.openframe.audit.AuditCall;
+import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.authz.dto.InvitationRegistrationRequest;
 import com.openframe.authz.exception.OwnerCannotSwitchTenantException;
 import com.openframe.authz.exception.UserActiveInAnotherTenantException;
@@ -10,12 +12,16 @@ import com.openframe.authz.service.processor.UserDeactivationProcessor;
 import com.openframe.authz.service.sso.SSOConfigService;
 import com.openframe.authz.service.sso.SsoIdentityService;
 import com.openframe.authz.service.validation.InvitationValidator;
+import com.openframe.authz.web.ClientIp;
 import com.openframe.data.document.auth.AuthInvitation;
 import com.openframe.data.document.auth.AuthUser;
 import com.openframe.data.repository.auth.AuthInvitationRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 import static com.openframe.data.document.audit.AuditAction.INVITATION_ACCEPT;
 import static com.openframe.data.document.user.InvitationStatus.ACCEPTED;
@@ -26,6 +32,8 @@ import static java.lang.Boolean.TRUE;
 @RequiredArgsConstructor
 public class InvitationRegistrationService {
 
+    private static final String AGREE_TERMS = "agreeTerms";
+
     private final UserService userService;
     private final AuthInvitationRepository invitationRepository;
     private final RegistrationProcessor registrationProcessor;
@@ -33,6 +41,7 @@ public class InvitationRegistrationService {
     private final InvitationValidator invitationValidator;
     private final SsoIdentityService ssoIdentityService;
     private final SSOConfigService ssoConfigService;
+    private final AuditedMethodRunner auditedMethodRunner;
     private final AuthAudit authAudit;
 
     /**
@@ -50,7 +59,10 @@ public class InvitationRegistrationService {
 
     private AuthInvitation requireAcceptable(String invitationId, String providerEmail) {
         AuthInvitation invitation = load(invitationId);
-        authAudit.checkInvitation(invitation, providerEmail, () -> invitationValidator.ensureAcceptable(invitation));
+        AuditCall refusalOnly = acceptAuditCall(invitation, providerEmail, false)
+                .withCompare(false)
+                .withStoreIf(_ -> false);
+        auditedMethodRunner.runWithoutResult(refusalOnly, () -> invitationValidator.ensureAcceptable(invitation));
         return invitation;
     }
 
@@ -60,7 +72,7 @@ public class InvitationRegistrationService {
      */
     public AuthUser registerByInvitationWithPassword(InvitationRegistrationRequest request) {
         AuthInvitation invitation = load(request.getInvitationId());
-        return authAudit.acceptInvitation(invitation, null, false, () -> {
+        return auditedMethodRunner.run(acceptAuditCall(invitation, null, false), () -> {
             invitationValidator.ensureAcceptable(invitation);
             ssoConfigService.refuseUnlessOpenframeLoginEnabled(invitation.getTenantId());
             return accept(invitation, request);
@@ -69,7 +81,8 @@ public class InvitationRegistrationService {
 
     public AuthUser registerByInvitation(InvitationRegistrationRequest request) {
         AuthInvitation invitation = load(request.getInvitationId());
-        return authAudit.acceptInvitation(invitation, request.getProviderEmail(), request.isAgreeTerms(), () -> {
+        AuditCall auditCall = acceptAuditCall(invitation, request.getProviderEmail(), request.isAgreeTerms());
+        return auditedMethodRunner.run(auditCall, () -> {
             invitationValidator.ensureAcceptable(invitation);
             return accept(invitation, request);
         });
@@ -82,6 +95,19 @@ public class InvitationRegistrationService {
             authAudit.recordRefused(INVITATION_ACCEPT, null, AuthAudit.INVITATION_NOT_FOUND);
             throw e;
         }
+    }
+
+    private AuditCall acceptAuditCall(AuthInvitation invitation, String providerEmail, boolean agreeTerms) {
+        Map<String, Object> details = new LinkedHashMap<>(AuthAudit.providerEmailDetails(providerEmail, invitation.getEmail()));
+        if (agreeTerms) {
+            details.put(AGREE_TERMS, true);
+        }
+        return AuditCall.of(INVITATION_ACCEPT, invitation.getId(), details)
+                .withTenantIdOf(_ -> invitation.getTenantId())
+                .withRepeatedRefusalKey(ClientIp.current() + ":" + invitation.getId())
+                .withActorOf(joined -> joined == null
+                        ? authAudit.unprovenActor(invitation.getEmail())
+                        : authAudit.actorOf((AuthUser) joined));
     }
 
     private AuthUser accept(AuthInvitation invitation, InvitationRegistrationRequest request) {

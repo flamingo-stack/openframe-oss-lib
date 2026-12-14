@@ -1,16 +1,22 @@
 package com.openframe.client.service.validator;
 
+import com.openframe.audit.AuditRecorder;
 import com.openframe.client.exception.InvalidClientSecretException;
-import com.openframe.client.service.auth.AgentAudit;
 import com.openframe.core.exception.ErrorCode;
 import com.openframe.data.document.oauth.OAuthClient;
+import com.openframe.data.model.audit.AuditEntry;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import java.util.Map;
+
+import static com.openframe.data.document.audit.AuditAction.DEVICE_AUTH_FAIL;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -29,7 +35,7 @@ class ClientSecretValidatorTest {
     private PasswordEncoder passwordEncoder;
 
     @Mock
-    private AgentAudit agentAudit;
+    private AuditRecorder auditRecorder;
 
     @InjectMocks
     private ClientSecretValidator validator;
@@ -77,7 +83,11 @@ class ClientSecretValidatorTest {
 
         Throwable thrown = catchThrowable(() -> validator.validate(client, RAW_SECRET, "uninstall"));
 
-        verify(agentAudit).recordSecretRefused(eq(MACHINE_ID), eq("uninstall"), same((RuntimeException) thrown));
+        ArgumentCaptor<AuditEntry.AuditEntryBuilder> entry = ArgumentCaptor.forClass(AuditEntry.AuditEntryBuilder.class);
+        verify(auditRecorder).recordOnce(entry.capture(), same(thrown), eq("uninstall:mach-7"));
+        assertThat(entry.getValue().build())
+                .extracting(AuditEntry::getAction, AuditEntry::getTargetId, AuditEntry::getDetails)
+                .containsExactly(DEVICE_AUTH_FAIL, MACHINE_ID, Map.of("request", "uninstall"));
     }
 
     @Test
@@ -86,7 +96,7 @@ class ClientSecretValidatorTest {
 
         Throwable thrown = catchThrowable(() -> validator.validate(client, "", "reinstall"));
 
-        verify(agentAudit).recordSecretRefused(eq(MACHINE_ID), eq("reinstall"), same((RuntimeException) thrown));
+        verify(auditRecorder).recordOnce(any(AuditEntry.AuditEntryBuilder.class), same(thrown), eq("reinstall:mach-7"));
     }
 
     private OAuthClient clientWithSecret(String encodedSecret) {

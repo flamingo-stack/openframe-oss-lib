@@ -1,6 +1,5 @@
 package com.openframe.management.controller;
 
-import com.openframe.audit.AuditDetail;
 import com.openframe.audit.Audited;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.repository.device.MachineRepository;
@@ -16,7 +15,6 @@ import java.util.List;
 import java.util.Map;
 
 import static com.openframe.data.document.audit.AuditAction.PLATFORM_DEVICE_INDEX_SYNC;
-import static com.openframe.data.document.audit.AuditDetailKey.COUNT;
 
 @Slf4j
 @RestController
@@ -29,7 +27,7 @@ public class DevicePinotResyncController {
 
     @PostMapping("/pinot-resync")
     @Audited(action = PLATFORM_DEVICE_INDEX_SYNC, compare = false, condition = "#result.body['count'] > 0",
-            keyedDetails = @AuditDetail(key = COUNT, value = "#result.body['count']"))
+            details = "count=#result.body['count']")
     public ResponseEntity<Map<String, Object>> resyncAllDevicesToPinot() {
         log.info("Starting Pinot device resync for all machines");
         List<Machine> machines = machineRepository.findAll();

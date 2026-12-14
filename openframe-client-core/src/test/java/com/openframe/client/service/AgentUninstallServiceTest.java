@@ -1,13 +1,18 @@
 package com.openframe.client.service;
 
+import com.openframe.audit.AuditContext;
+import com.openframe.audit.AuditRecorder;
+import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.client.event.DeviceUninstalledEvent;
 import com.openframe.client.exception.InvalidClientSecretException;
-import com.openframe.client.service.auth.AgentAudit;
 import com.openframe.core.exception.ConflictException;
 import com.openframe.client.service.validator.ClientSecretValidator;
+import com.openframe.data.document.audit.AuditOutcome;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.oauth.OAuthClient;
+import com.openframe.data.model.audit.AuditActor;
+import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.oauth.OAuthClientRepository;
 import com.openframe.data.service.rmm.DeletedMachineCleanup;
@@ -15,6 +20,7 @@ import com.openframe.data.service.rmm.DeletedMachineCleanup.LifecycleChange;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Answers;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.InOrder;
@@ -26,11 +32,14 @@ import java.util.List;
 import java.util.Optional;
 
 import static com.openframe.core.exception.ErrorCode.CLIENT_SECRET_INVALID;
+import static com.openframe.data.document.audit.AuditAction.DEVICE_UNINSTALL;
+import static com.openframe.data.document.audit.AuditAction.SCRIPT_SCHEDULE_DEVICES_REMOVE;
+import static com.openframe.data.document.audit.AuditActorType.DEVICE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
@@ -53,7 +62,8 @@ class AgentUninstallServiceTest {
     @Mock private InstalledAgentService installedAgentService;
     @Mock private DeletedMachineCleanup deletedMachineCleanup;
     @Mock private ApplicationEventPublisher eventPublisher;
-    @Mock private AgentAudit agentAudit;
+    @Mock(answer = Answers.CALLS_REAL_METHODS) private AuditedMethodRunner auditedMethodRunner;
+    @Mock(answer = Answers.CALLS_REAL_METHODS) private AuditRecorder auditRecorder;
 
     @InjectMocks private AgentUninstallService service;
 
@@ -69,18 +79,9 @@ class AgentUninstallServiceTest {
         return m;
     }
 
-    private LifecycleChange activeMachineIsDeleted(List<String> scriptScheduleIds) {
+    private void activeMachineIsDeleted(List<AuditEntry> scheduleRemovals) {
         Machine machine = machineIs(DeviceStatus.ONLINE);
-        LifecycleChange change = new LifecycleChange(machine, scriptScheduleIds, List.of());
-        when(deletedMachineCleanup.markDeleted(machine)).thenReturn(change);
-        return change;
-    }
-
-    private void auditRunsTheUninstall() {
-        doAnswer(call -> {
-            call.<Runnable>getArgument(3).run();
-            return null;
-        }).when(agentAudit).uninstall(eq(MACHINE), eq(List.of(AGENT_ROLE)), eq(TENANT), any(Runnable.class));
+        when(deletedMachineCleanup.markDeleted(machine)).thenReturn(new LifecycleChange(machine, scheduleRemovals));
     }
 
     @Test
@@ -92,31 +93,49 @@ class AgentUninstallServiceTest {
         doThrow(refused).when(clientSecretValidator).validate(client, "wrong", "uninstall");
 
         assertThatThrownBy(() -> service.uninstall(MACHINE, "wrong")).isSameAs(refused);
-        verifyNoInteractions(machineRepository, deletedMachineCleanup, agentAudit);
+        verifyNoInteractions(machineRepository, deletedMachineCleanup, auditedMethodRunner);
+    }
+
+    @Test
+    void uninstall_activeMachine_runsAsTheDeviceWithItsLoginClientRoles() {
+        activeMachineIsDeleted(List.of());
+
+        service.uninstall(MACHINE, SECRET);
+
+        ArgumentCaptor<AuditContext> context = ArgumentCaptor.forClass(AuditContext.class);
+        verify(auditRecorder).runInContext(context.capture(), any(Runnable.class));
+        assertThat(context.getValue().actor())
+                .extracting(AuditActor::type, AuditActor::id, AuditActor::roles, AuditActor::tokenTenantId)
+                .containsExactly(DEVICE, MACHINE, List.of(AGENT_ROLE), TENANT);
     }
 
     @Test
     void uninstall_deviceRemovedFromSchedules_recordsTheRemovalsInsideTheAuditedUninstall() {
-        LifecycleChange change = activeMachineIsDeleted(List.of("schedule-1"));
+        List<AuditEntry> removals = List.of(AuditEntry.builder()
+                .action(SCRIPT_SCHEDULE_DEVICES_REMOVE)
+                .outcome(AuditOutcome.SUCCESS)
+                .targetId("schedule-1")
+                .build());
+        activeMachineIsDeleted(removals);
+        doNothing().when(auditedMethodRunner).run(eq(DEVICE_UNINSTALL), eq(MACHINE), any(Runnable.class));
         service.uninstall(MACHINE, SECRET);
         ArgumentCaptor<Runnable> work = ArgumentCaptor.forClass(Runnable.class);
-        verify(agentAudit).uninstall(eq(MACHINE), eq(List.of(AGENT_ROLE)), eq(TENANT), work.capture());
+        verify(auditedMethodRunner).run(eq(DEVICE_UNINSTALL), eq(MACHINE), work.capture());
 
         work.getValue().run();
 
-        verify(agentAudit).recordScheduleRemovals(change);
+        verify(auditRecorder).recordAll(removals);
     }
 
     @Test
     @DisplayName("uninstall marks the machine DELETED, cleans up schedules and publishes DeviceUninstalledEvent")
     void uninstallDeletesAndPublishes() {
         Machine machine = machineIs(DeviceStatus.PENDING_DELETION);
-        auditRunsTheUninstall();
         Machine deleted = new Machine();
         deleted.setMachineId(MACHINE);
         deleted.setTenantId(TENANT);
         deleted.setStatus(DeviceStatus.DELETED);
-        when(deletedMachineCleanup.markDeleted(machine)).thenReturn(new LifecycleChange(deleted, List.of(), List.of()));
+        when(deletedMachineCleanup.markDeleted(machine)).thenReturn(new LifecycleChange(deleted, List.of()));
 
         service.uninstall(MACHINE, SECRET);
 
@@ -134,12 +153,12 @@ class AgentUninstallServiceTest {
     @DisplayName("an already DELETED machine repeats schedule cleanup without republishing or an uninstall event")
     void alreadyDeletedRetriesScheduleCleanup() {
         Machine machine = machineIs(DeviceStatus.DELETED);
-        when(deletedMachineCleanup.markDeleted(machine)).thenReturn(new LifecycleChange(machine, List.of(), List.of()));
+        when(deletedMachineCleanup.markDeleted(machine)).thenReturn(new LifecycleChange(machine, List.of()));
 
         service.uninstall(MACHINE, SECRET);
 
         verify(deletedMachineCleanup).markDeleted(machine);
-        verifyNoInteractions(eventPublisher, agentAudit);
+        verifyNoInteractions(eventPublisher, auditedMethodRunner);
     }
 
     @Test
@@ -157,7 +176,6 @@ class AgentUninstallServiceTest {
     @DisplayName("a machine document removed between the read and the write publishes nothing")
     void machineGoneBeforeTheWrite_publishesNothing() {
         Machine machine = machineIs(DeviceStatus.ONLINE);
-        auditRunsTheUninstall();
         when(deletedMachineCleanup.markDeleted(machine)).thenThrow(new ConflictException("device changed"));
         when(machineRepository.findOnPrimaryByMachineId(MACHINE)).thenReturn(Optional.of(machine), Optional.empty());
 
@@ -169,7 +187,6 @@ class AgentUninstallServiceTest {
     @Test
     void uninstall_machineChangedByAnotherWriterAndStillThere_throwsTheConflict() {
         Machine machine = machineIs(DeviceStatus.ONLINE);
-        auditRunsTheUninstall();
         ConflictException conflict = new ConflictException("device changed");
         when(deletedMachineCleanup.markDeleted(machine)).thenThrow(conflict);
 

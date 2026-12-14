@@ -1,9 +1,12 @@
 package com.openframe.client.service;
 
+import com.openframe.audit.AuditedMethodRunner;
+import com.openframe.audit.AuditContext;
+import com.openframe.audit.AuditRecorder;
 import com.openframe.client.event.DeviceUninstalledEvent;
-import com.openframe.client.service.auth.AgentAudit;
 import com.openframe.client.service.validator.ClientSecretValidator;
 import com.openframe.core.exception.ConflictException;
+import com.openframe.data.model.audit.AuditActor;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.oauth.OAuthClient;
@@ -19,6 +22,8 @@ import org.springframework.stereotype.Service;
 import java.util.List;
 import java.util.Optional;
 
+import static com.openframe.data.document.audit.AuditAction.DEVICE_UNINSTALL;
+
 /** Deregisters an authenticated agent and revokes the device's schedule memberships. */
 @Service
 @RequiredArgsConstructor
@@ -32,7 +37,8 @@ public class AgentUninstallService {
     private final InstalledAgentService installedAgentService;
     private final DeletedMachineCleanup deletedMachineCleanup;
     private final ApplicationEventPublisher eventPublisher;
-    private final AgentAudit agentAudit;
+    private final AuditedMethodRunner auditedMethodRunner;
+    private final AuditRecorder auditRecorder;
 
     public void uninstall(String machineId, String clientSecret) {
         Optional<OAuthClient> client = oauthClientRepository.findByMachineId(machineId);
@@ -54,8 +60,10 @@ public class AgentUninstallService {
             log.info("Machine {} is already deleted, schedule cleanup repeated", machineId);
             return;
         }
-        agentAudit.uninstall(machineId, List.of(client.get().getRoles()), preUninstall.getTenantId(),
-                () -> markDeleted(preUninstall).ifPresent(this::finishUninstall));
+        AuditActor agent = AuditActor.fromAgent(machineId, List.of(client.get().getRoles()), preUninstall.getTenantId());
+        AuditContext device = auditRecorder.context(agent);
+        auditRecorder.runInContext(device, () -> auditedMethodRunner.run(DEVICE_UNINSTALL, machineId,
+                () -> markDeleted(preUninstall).ifPresent(this::finishUninstall)));
     }
 
     private Optional<LifecycleChange> markDeleted(Machine expected) {
@@ -79,7 +87,7 @@ public class AgentUninstallService {
         String machineId = machine.getMachineId();
         toolConnectionService.disconnectAll(machineId);
         installedAgentService.disconnectAll(machineId);
-        agentAudit.recordScheduleRemovals(deleted);
+        auditRecorder.recordAll(deleted.scheduleRemovals());
 
         eventPublisher.publishEvent(new DeviceUninstalledEvent(this, machine));
 

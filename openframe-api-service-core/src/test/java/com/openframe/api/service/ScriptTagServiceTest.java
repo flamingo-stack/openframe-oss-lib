@@ -1,6 +1,7 @@
 package com.openframe.api.service;
 
 import com.openframe.api.service.rmm.script.ScriptTagService;
+import com.openframe.audit.AuditRecorder;
 import com.openframe.data.document.tag.Tag;
 import com.openframe.data.document.tag.TagAssignment;
 import com.openframe.data.document.tag.TagEntityType;
@@ -42,7 +43,7 @@ class ScriptTagServiceTest {
     @org.junit.jupiter.api.BeforeEach
     void setUp() {
         service = new ScriptTagService(tagRepository, tagAssignmentRepository, scriptRepository,
-                mock(ApiAudit.class));
+                mock(AuditRecorder.class));
     }
 
     @Test

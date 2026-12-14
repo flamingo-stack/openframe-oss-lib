@@ -1,5 +1,6 @@
 package com.openframe.authz.service.user;
 
+import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.authz.security.AuthAudit;
 import com.openframe.data.retry.RetryOnOptimisticLockingFailure;
 import com.openframe.data.document.auth.AuthUser;
@@ -42,6 +43,7 @@ public class UserService {
     private final PasswordEncoder passwordEncoder;
     private final UserEmailVerifiedProcessor userEmailVerifiedProcessor;
     private final AuthAudit authAudit;
+    private final AuditedMethodRunner auditedMethodRunner;
 
     public Optional<AuthUser> findById(String userId) {
         return userRepository.findById(userId);
@@ -171,23 +173,15 @@ public class UserService {
                                    String rawPassword,
                                    List<UserRole> roles,
                                    String via) {
-        return authAudit.restoreUser(user, via, () -> {
-            restoreAccount(user, firstName, lastName, rawPassword, roles);
+        return auditedMethodRunner.run(authAudit.restoreAuditCall(user, via), () -> {
+            user.setFirstName(firstName);
+            user.setLastName(lastName);
+            user.setPasswordHash(passwordEncoder.encode(rawPassword));
+            user.setRoles(roles);
+            user.setStatus(ACTIVE);
+            revokeEarlierTokens(user);
             return userRepository.save(user);
         });
-    }
-
-    private void restoreAccount(AuthUser user,
-                                String firstName,
-                                String lastName,
-                                String rawPassword,
-                                List<UserRole> roles) {
-        user.setFirstName(firstName);
-        user.setLastName(lastName);
-        user.setPasswordHash(passwordEncoder.encode(rawPassword));
-        user.setRoles(roles);
-        user.setStatus(ACTIVE);
-        revokeEarlierTokens(user);
     }
 
     private AuthUser createUser(String tenantId,
@@ -290,8 +284,13 @@ public class UserService {
                                            String providerRegistrationId) {
         String randomPassword = randomUUID().toString();
         boolean verifiedBefore = user.isEmailVerified();
-        AuthUser restored = authAudit.restoreUser(user, providerRegistrationId, () -> {
-            restoreAccount(user, firstName, lastName, randomPassword, roles);
+        AuthUser restored = auditedMethodRunner.run(authAudit.restoreAuditCall(user, providerRegistrationId), () -> {
+            user.setFirstName(firstName);
+            user.setLastName(lastName);
+            user.setPasswordHash(passwordEncoder.encode(randomPassword));
+            user.setRoles(roles);
+            user.setStatus(ACTIVE);
+            revokeEarlierTokens(user);
             user.setEmailVerified(true);
             user.setLoginProvider(providerRegistrationId);
             return userRepository.save(user);

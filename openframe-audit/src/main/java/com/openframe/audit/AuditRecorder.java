@@ -159,16 +159,6 @@ public class AuditRecorder {
         }
     }
 
-    public void runInContext(AuditContext context, Runnable work) {
-        if (context == null) {
-            work.run();
-            return;
-        }
-        try (AuditScope _ = declare(context)) {
-            work.run();
-        }
-    }
-
     private AuditScope declare(AuditContext context) {
         AuditContext outer = DECLARED_CONTEXT.get();
         DECLARED_CONTEXT.set(context);
@@ -200,21 +190,19 @@ public class AuditRecorder {
         }
     }
 
-    public void runAsSystemJob(String key, Runnable work) {
-        SYSTEM_JOB_KEY.set(key);
-        try {
-            work.run();
-        } finally {
-            SYSTEM_JOB_KEY.remove();
-        }
-    }
-
     public boolean inSystemJob() {
         return systemJobKey() != null;
     }
 
     String systemJobKey() {
         return SYSTEM_JOB_KEY.get();
+    }
+
+    public void runInContext(AuditContext context, Runnable work) {
+        runInContext(context, () -> {
+            work.run();
+            return null;
+        });
     }
 
     public <T> Supplier<T> wrapInCurrentContext(Supplier<T> work) {

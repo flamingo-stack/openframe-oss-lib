@@ -38,6 +38,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static com.openframe.audit.AuditExpressions.BUILT_IN_VARIABLES;
+import static com.openframe.audit.AuditExpressions.DETAIL_SEPARATOR;
 import static com.openframe.audit.AuditExpressions.RESULT_VARIABLE;
 import static com.openframe.audit.AuditExpressions.ROOT_VARIABLE;
 import static com.openframe.audit.AuditExpressions.variablesOf;
@@ -158,12 +159,11 @@ public class AuditedMethodsCheck implements SmartInitializingSingleton {
         if (audited.targetType().length > 1) {
             problems.add(where + " names " + audited.targetType().length + " target types, only one is used");
         }
-        List<DetailExpression> details = DetailExpression.allOf(audited);
-        details.stream()
-                .filter(detail -> !detail.hasKeyAndExpression())
-                .forEach(detail -> problems.add(where + ": detail '" + detail.key() + " = " + detail.expression()
+        Arrays.stream(audited.details())
+                .filter(detail -> !hasKeyAndExpression(detail))
+                .forEach(detail -> problems.add(where + ": detail '" + detail
                         + "' has no key or no expression, write it as key = expression"));
-        repeatedDetailKeys(details).forEach(key ->
+        repeatedDetailKeys(audited).forEach(key ->
                 problems.add(where + ": detail key '" + key + "' appears twice, only the last one is stored"));
         String[] names = parameterNames.getParameterNames(method);
         if (names == null) {
@@ -171,8 +171,7 @@ public class AuditedMethodsCheck implements SmartInitializingSingleton {
             return problems;
         }
         Set<String> known = Set.of(names);
-        List<String> expressions = expressionsOf(audited, details);
-        Set<String> read = expressions.stream().map(AuditExpressions::variablesOf)
+        Set<String> read = expressionsOf(audited).map(AuditExpressions::variablesOf)
                 .flatMap(Set::stream)
                 .collect(Collectors.toSet());
         Stream.of(RESULT_VARIABLE, ROOT_VARIABLE)
@@ -183,7 +182,8 @@ public class AuditedMethodsCheck implements SmartInitializingSingleton {
         if (!returnsNothing) {
             problems.addAll(targetIdProblemsOf(where, audited, known));
         }
-        expressions.forEach(expression -> problems.addAll(problemsOf(where, expression, known, returnsNothing)));
+        expressionsOf(audited)
+                .forEach(expression -> problems.addAll(problemsOf(where, expression, known, returnsNothing)));
         return problems;
     }
 
@@ -227,21 +227,29 @@ public class AuditedMethodsCheck implements SmartInitializingSingleton {
         return problems;
     }
 
-    private static List<String> expressionsOf(Audited audited, List<DetailExpression> details) {
+    private static Stream<String> expressionsOf(Audited audited) {
         Stream<String> single = Stream.of(audited.targetId(), audited.condition(), audited.tenantId(),
                 audited.targetName(), audited.organizationId(), audited.deviceId());
-        Stream<String> detailExpressions = details.stream().map(DetailExpression::expression);
-        return Stream.concat(single, detailExpressions).filter(StringUtils::hasText).toList();
+        Stream<String> details = Arrays.stream(audited.details())
+                .map(detail -> detail.substring(detail.indexOf(DETAIL_SEPARATOR) + 1).trim());
+        return Stream.concat(single, details).filter(StringUtils::hasText);
     }
 
-    private static List<String> repeatedDetailKeys(List<DetailExpression> details) {
-        return details.stream()
-                .filter(DetailExpression::hasKeyAndExpression)
-                .collect(Collectors.groupingBy(DetailExpression::key, LinkedHashMap::new, Collectors.counting()))
+    private static List<String> repeatedDetailKeys(Audited audited) {
+        return Arrays.stream(audited.details())
+                .filter(AuditedMethodsCheck::hasKeyAndExpression)
+                .collect(Collectors.groupingBy(detail -> detail.substring(0, detail.indexOf(DETAIL_SEPARATOR)).trim(),
+                        LinkedHashMap::new, Collectors.counting()))
                 .entrySet().stream()
                 .filter(keyCount -> keyCount.getValue() > 1)
                 .map(Map.Entry::getKey)
                 .toList();
+    }
+
+    private static boolean hasKeyAndExpression(String detail) {
+        int separator = detail.indexOf(DETAIL_SEPARATOR);
+        return separator > 0 && StringUtils.hasText(detail.substring(0, separator))
+                && StringUtils.hasText(detail.substring(separator + 1));
     }
 
     private static boolean isOrWrapsAsyncResult(ResolvableType type, int levels) {

@@ -15,9 +15,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
 import java.lang.reflect.Method;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -33,6 +33,7 @@ public class AuditExpressions {
     static final String ROOT_VARIABLE = "root";
     static final Set<String> BUILT_IN_VARIABLES = Set.of(RESULT_VARIABLE, ROOT_VARIABLE, "this");
     private static final Pattern VARIABLE = Pattern.compile("#(\\w+)");
+    static final String DETAIL_SEPARATOR = "=";
 
     private final RelayIdCodec relayIdCodec;
     private final ExpressionParser parser = new SpelExpressionParser();
@@ -64,16 +65,18 @@ public class AuditExpressions {
         return met != null && (Boolean) met;
     }
 
-    public Map<String, Object> details(List<DetailExpression> entries, Method method, Object[] arguments, Object result) {
+    public Map<String, Object> details(String[] entries, Method method, Object[] arguments, Object result) {
         Map<String, Object> details = new LinkedHashMap<>();
         MethodBasedEvaluationContext context = context(method, arguments, result);
-        entries.stream()
-                .filter(entry -> !isFromMissingResult(entry.expression(), result))
+        Arrays.stream(entries)
+                .filter(entry -> !isFromMissingResult(entry, result))
                 .forEach(entry -> {
                     try {
-                        details.put(entry.key(), parsed(entry.expression()).getValue(context));
+                        int separator = entry.indexOf(DETAIL_SEPARATOR);
+                        String expression = entry.substring(separator + 1).trim();
+                        details.put(entry.substring(0, separator).trim(), parsed(expression).getValue(context));
                     } catch (RuntimeException e) {
-                        log.error("Audit detail '{}' of {} dropped: {}", entry.key(), method.getName(), e.toString());
+                        log.error("Audit detail '{}' of {} dropped: {}", entry, method.getName(), e.toString());
                     }
                 });
         return details;

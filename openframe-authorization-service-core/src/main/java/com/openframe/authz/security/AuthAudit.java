@@ -9,7 +9,6 @@ import com.openframe.audit.AuditOutcomeResolver;
 import com.openframe.audit.AuditRecorder;
 import com.openframe.audit.AuditScope;
 import com.openframe.authz.config.tenant.TenantContext;
-import com.openframe.authz.dto.TenantRegistrationRequest;
 import com.openframe.authz.service.auth.strategy.SsoProviderRegistry;
 import com.openframe.authz.util.SsoAuthentication;
 import com.openframe.authz.web.ClientIp;
@@ -18,8 +17,6 @@ import com.openframe.core.exception.AuthFlowException;
 import com.openframe.core.validation.ValidEmail;
 import com.openframe.data.document.audit.AuditAction;
 import com.openframe.data.document.audit.AuditChange;
-import com.openframe.data.document.auth.AppleUserToken;
-import com.openframe.data.document.auth.AuthInvitation;
 import com.openframe.data.document.auth.AuthUser;
 import com.openframe.data.document.tenant.Tenant;
 import com.openframe.data.document.user.UserRole;
@@ -53,7 +50,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
-import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 import static com.openframe.audit.AuditOutcomeResolver.UNEXPECTED_FAILURE_REASON;
@@ -64,23 +60,12 @@ import static com.openframe.data.document.audit.AuditAction.AUTH_EMAIL_VERIFICAT
 import static com.openframe.data.document.audit.AuditAction.AUTH_LOGIN;
 import static com.openframe.data.document.audit.AuditAction.AUTH_LOGIN_FAIL;
 import static com.openframe.data.document.audit.AuditAction.AUTH_LOGOUT;
-import static com.openframe.data.document.audit.AuditAction.AUTH_PASSWORD_CHANGE;
 import static com.openframe.data.document.audit.AuditAction.AUTH_PASSWORD_RESET_REQUEST;
-import static com.openframe.data.document.audit.AuditAction.INVITATION_ACCEPT;
 import static com.openframe.data.document.audit.AuditAction.SSO_IDENTITY_LINK;
 import static com.openframe.data.document.audit.AuditAction.TENANT_REGISTER;
-import static com.openframe.data.document.audit.AuditAction.USER_APPLE_TOKEN_REVOKE;
 import static com.openframe.data.document.audit.AuditAction.USER_CREATE;
 import static com.openframe.data.document.audit.AuditAction.USER_RESTORE;
 import static com.openframe.data.document.audit.AuditAction.USER_TENANT_MOVE;
-import static com.openframe.data.document.audit.AuditDetailKey.AGREE_TERMS;
-import static com.openframe.data.document.audit.AuditDetailKey.DOMAIN;
-import static com.openframe.data.document.audit.AuditDetailKey.PROVIDER;
-import static com.openframe.data.document.audit.AuditDetailKey.PROVIDER_EMAIL;
-import static com.openframe.data.document.audit.AuditDetailKey.REVOKED_SESSIONS;
-import static com.openframe.data.document.audit.AuditDetailKey.REVOKED_WITH_APPLE;
-import static com.openframe.data.document.audit.AuditDetailKey.STATUS;
-import static com.openframe.data.document.audit.AuditDetailKey.VIA;
 import static com.openframe.data.document.audit.AuditOutcome.FAILURE;
 import static com.openframe.data.document.audit.AuditOutcome.REFUSED;
 import static com.openframe.data.document.audit.AuditOutcome.SUCCESS;
@@ -102,6 +87,13 @@ public class AuthAudit {
     public static final String LINK = "link";
     public static final String TEST_ACCOUNT = "test-account";
     private static final String SSO = "sso";
+
+    // Field names inside the audit event's details
+    public static final String PROVIDER = "provider";
+    private static final String PROVIDER_EMAIL = "providerEmail";
+    private static final String VIA = "via";
+    private static final String STATUS = "status";
+    private static final String DOMAIN = "domain";
 
     // Refusal reasons
     private static final String IDENTITY_LINKED_TO_ANOTHER_USER = "IDENTITY_LINKED_TO_ANOTHER_USER";
@@ -201,24 +193,19 @@ public class AuthAudit {
         return Objects.requireNonNullElse(authorization.getAttribute(SESSION_ATTRIBUTE), authorization.getId());
     }
 
-    public void recordVia(AuditAction action, AuthUser user, String via) {
-        record(action, user, Map.of(VIA.getKey(), via));
-    }
-
-    private void record(AuditAction action, AuthUser user, Map<String, Object> details) {
+    public void record(AuditAction action, AuthUser user, Map<String, Object> details) {
         tryToRecord(action, () -> auditRecorder.record(eventOf(action, user).details(details).build(), actorOf(user)));
     }
 
-    public AuthUser restoreUser(AuthUser user, String via, Supplier<AuthUser> work) {
-        AuditCall auditCall = AuditCall.of(USER_RESTORE, user.getId(), Map.of(VIA.getKey(), via))
+    public void recordVia(AuditAction action, AuthUser user, String via) {
+        record(action, user, Map.of(VIA, via));
+    }
+
+    public AuditCall restoreAuditCall(AuthUser user, String via) {
+        return AuditCall.of(USER_RESTORE, user.getId(), Map.of(VIA, via))
                 .withRepeatedRefusalKey(ClientIp.current() + ":" + user.getId())
                 .withTenantIdOf(_ -> user.getTenantId())
                 .withActorOf(_ -> actorOf(user));
-        return auditedMethodRunner.run(auditCall, work::get);
-    }
-
-    public void recordIdentityLink(AuthUser user, String provider) {
-        record(SSO_IDENTITY_LINK, user, Map.of(PROVIDER.getKey(), provider));
     }
 
     public void recordLinkRefused(AuthUser user, String provider, BooleanSupplier linkedToAnotherUser) {
@@ -237,45 +224,14 @@ public class AuthAudit {
         AuditEntry entry = eventOf(SSO_IDENTITY_LINK, user)
                 .outcome(outcome.outcome())
                 .reason(outcome.reason())
-                .details(Map.of(PROVIDER.getKey(), provider))
+                .details(Map.of(PROVIDER, provider))
                 .build();
         auditRecorder.recordOnce(entry, provider + ":" + user.getId(), auditRecorder.context(actorOf(user)), ONCE_WINDOW);
     }
 
-    public void checkInvitation(AuthInvitation invitation, String providerEmail, Runnable check) {
-        AuditCall refusalOnly = invitationAuditCall(invitation, providerEmail, false)
-                .withCompare(false)
-                .withStoreIf(_ -> false);
-        auditedMethodRunner.runWithoutResult(refusalOnly, check);
-    }
-
-    private AuditCall invitationAuditCall(AuthInvitation invitation, String providerEmail, boolean agreeTerms) {
-        Map<String, Object> details = new LinkedHashMap<>(providerEmailDetails(providerEmail, invitation.getEmail()));
-        if (agreeTerms) {
-            details.put(AGREE_TERMS.getKey(), true);
-        }
-        return AuditCall.of(INVITATION_ACCEPT, invitation.getId(), details)
-                .withTenantIdOf(_ -> invitation.getTenantId())
-                .withRepeatedRefusalKey(ClientIp.current() + ":" + invitation.getId())
-                .withActorOf(joined -> joined == null
-                        ? unprovenActor(invitation.getEmail())
-                        : actorOf((AuthUser) joined));
-    }
-
-    private static Map<String, Object> providerEmailDetails(String providerEmail, String accountEmail) {
-        String provider = normalized(dropIfTooLong(providerEmail));
-        boolean sameAsAccount = provider == null || provider.equals(normalized(accountEmail));
-        return sameAsAccount ? Map.of() : Map.of(PROVIDER_EMAIL.getKey(), provider);
-    }
-
-    public AuthUser acceptInvitation(AuthInvitation invitation, String providerEmail, boolean agreeTerms,
-                                     Supplier<AuthUser> work) {
-        return auditedMethodRunner.run(invitationAuditCall(invitation, providerEmail, agreeTerms), work::get);
-    }
-
     public void recordTenantMove(AuthUser moved) {
         tryToRecord(USER_TENANT_MOVE, () -> {
-            Map<String, AuditChange> changes = Map.of(STATUS.getKey(),
+            Map<String, AuditChange> changes = Map.of(STATUS,
                     new AuditChange(ACTIVE.name(), moved.getStatus().name()));
             auditRecorder.record(eventOf(USER_TENANT_MOVE, moved).changes(changes).build(), actorOf(moved));
         });
@@ -296,7 +252,7 @@ public class AuthAudit {
                     .reason(UNEXPECTED_FAILURE_REASON)
                     .targetName(normalized)
                     .tenantId(tenantId)
-                    .details(Map.of(VIA.getKey(), via))
+                    .details(Map.of(VIA, via))
                     .build();
             auditRecorder.record(entry, unprovenActor(email));
         });
@@ -314,36 +270,18 @@ public class AuthAudit {
         });
     }
 
-    public Tenant runAsRegistrationJob(String slot, Supplier<Tenant> work) {
-        return auditRecorder.runAsSystemJob(slot, work::get);
+    public static Map<String, Object> providerEmailDetails(String providerEmail, String accountEmail) {
+        String provider = normalized(dropIfTooLong(providerEmail));
+        boolean sameAsAccount = provider == null || provider.equals(normalized(accountEmail));
+        return sameAsAccount ? Map.of() : Map.of(PROVIDER_EMAIL, provider);
     }
 
-    public record Registered(Tenant tenant, AuthUser owner) {
+    public static Map<String, Object> signupDetails(String tenantDomain) {
+        return Map.of(DOMAIN, tenantDomain.toLowerCase(Locale.ROOT));
     }
 
-    public Tenant registerTenant(TenantRegistrationRequest request, Supplier<Registered> work) {
-        AuditCall auditCall = AuditCall.of(TENANT_REGISTER, request.reservedTenantId())
-                .withDetailsFromResult(registered -> registered == null
-                        ? signupDetails(request.getTenantDomain())
-                        : signupDetails(((Registered) registered).tenant()))
-                .withCompare(false)
-                .withTargetIdInResult(true)
-                .withTargetIdFromResult(registered -> ((Registered) registered).tenant().getId())
-                .withTargetNameOf(_ -> request.getTenantName())
-                .withRepeatedRefusalKey(ClientIp.current())
-                .withTenantIdOf(registered -> registered == null ? null : ((Registered) registered).tenant().getId())
-                .withActorOf(registered -> registered == null
-                        ? unprovenActor(request.getEmail())
-                        : actorOf(((Registered) registered).owner()));
-        return auditedMethodRunner.run(auditCall, work::get).tenant();
-    }
-
-    private static Map<String, Object> signupDetails(String tenantDomain) {
-        return Map.of(DOMAIN.getKey(), tenantDomain.toLowerCase(Locale.ROOT));
-    }
-
-    private static Map<String, Object> signupDetails(Tenant registered) {
-        return Map.of(DOMAIN.getKey(), registered.getDomain());
+    public static Map<String, Object> signupDetails(Tenant registered) {
+        return Map.of(DOMAIN, registered.getDomain());
     }
 
     public Signup signup(String tenantName, String tenantDomain) {
@@ -353,10 +291,6 @@ public class AuthAudit {
     public void recordByUnprovenEmail(AuditAction action, AuthUser user, String typedEmail) {
         tryToRecord(action, () -> auditRecorder.record(eventOf(action, user).build(),
                 unprovenActor(typedEmail)));
-    }
-
-    public void recordVerificationMailSent(AuthUser owner) {
-        record(AUTH_EMAIL_VERIFICATION_REQUEST, owner, Map.of());
     }
 
     public void recordVerificationMailFailed(AuthUser owner, Exception failure) {
@@ -380,39 +314,6 @@ public class AuthAudit {
         tryToRecord(AUTH_PASSWORD_RESET_REQUEST, () -> auditRecorder.record(
                 eventOf(AUTH_PASSWORD_RESET_REQUEST, user).outcome(REFUSED).reason(PASSWORD_LOGIN_DISABLED.name()).build(),
                 unprovenActor(typedEmail)));
-    }
-
-    public void changePassword(AuthUser user, Supplier<Integer> work) {
-        AuditCall auditCall = AuditCall.of(AUTH_PASSWORD_CHANGE, user.getId())
-                .withRepeatedRefusalKey(ClientIp.current() + ":" + user.getId())
-                .withTenantIdOf(_ -> user.getTenantId())
-                .withActorOf(_ -> actorOf(user))
-                .withDetailsFromResult(revoked -> revoked == null
-                        ? Map.of()
-                        : Map.of(REVOKED_SESSIONS.getKey(), revoked));
-        auditedMethodRunner.run(auditCall, work::get);
-    }
-
-    public void recordAppleTokenRevoked(AppleUserToken token, boolean revokedWithApple) {
-        auditRecorder.record(appleTokenRevocationOf(token)
-                .outcome(SUCCESS)
-                .details(Map.of(REVOKED_WITH_APPLE.getKey(), revokedWithApple))
-                .build());
-        auditRecorder.failureResolved(USER_APPLE_TOKEN_REVOKE, token.getUserId());
-    }
-
-    private static AuditEntry.AuditEntryBuilder appleTokenRevocationOf(AppleUserToken token) {
-        return AuditEntry.builder()
-                .action(USER_APPLE_TOKEN_REVOKE)
-                .targetId(token.getUserId())
-                .tenantId(token.getTenantId());
-    }
-
-    public void recordAppleTokenRevokeFailed(AppleUserToken token) {
-        auditRecorder.recordUnresolvedFailure(appleTokenRevocationOf(token)
-                .outcome(FAILURE)
-                .reason(UNEXPECTED_FAILURE_REASON)
-                .build(), token.getUserId());
     }
 
     public AuditActor actorOf(AuthUser user) {
@@ -623,7 +524,7 @@ public class AuthAudit {
         }
 
         private void recordSuccess(AuthUser user) {
-            Map<String, Object> details = new LinkedHashMap<>(Map.of(PROVIDER.getKey(), provider));
+            Map<String, Object> details = new LinkedHashMap<>(Map.of(PROVIDER, provider));
             details.putAll(providerEmailDetails(email, user.getEmail()));
             AuditEntry entry = eventOf(AUTH_LOGIN, user)
                     .id(eventId)
@@ -659,7 +560,7 @@ public class AuthAudit {
                     .reason(outcome.reason())
                     .targetId(target == null ? null : target.getId())
                     .tenantId(tenantId)
-                    .details(Map.of(PROVIDER.getKey(), provider))
+                    .details(Map.of(PROVIDER, provider))
                     .build();
             String key = String.join(":", provider, String.valueOf(repeatedBy), String.valueOf(outcome.reason()));
             auditRecorder.recordOnce(entry, key, contextOf(unprovenActor(email)), Duration.ofMinutes(1));

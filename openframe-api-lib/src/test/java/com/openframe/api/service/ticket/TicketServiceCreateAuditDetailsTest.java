@@ -3,7 +3,6 @@ package com.openframe.api.service.ticket;
 import com.openframe.api.dto.ticket.CreateTicketInput;
 import com.openframe.audit.AuditExpressions;
 import com.openframe.audit.Audited;
-import com.openframe.audit.DetailExpression;
 import com.openframe.data.document.ticket.Ticket;
 import com.openframe.graphql.relay.RelayIdCodec;
 import com.openframe.security.authentication.ActorType;
@@ -26,57 +25,45 @@ class TicketServiceCreateAuditDetailsTest {
     private final AuditExpressions expressions = new AuditExpressions(new RelayIdCodec());
 
     private Method createTicket;
-    private List<DetailExpression> details;
+    private String[] details;
     private AuthPrincipal admin;
 
     @BeforeEach
     void setUp() throws NoSuchMethodException {
         createTicket = TicketService.class.getMethod("createTicket", AuthPrincipal.class, CreateTicketInput.class);
         Audited audited = createTicket.getAnnotation(Audited.class);
-        details = DetailExpression.allOf(audited);
+        details = audited.details();
         admin = AuthPrincipal.builder().id("admin-1").actorType(ActorType.ADMIN).build();
     }
 
     @Test
-    void createTicket_refusedWhileFiledFromAnInsightGroup_auditsTheAskedGroup() {
+    void createTicket_filedFromAnInsightGroup_auditsTheGroup() {
         // setup
         CreateTicketInput input = CreateTicketInput.builder().title("Firewall off").insightGroupId(INSIGHT_GROUP_ID).build();
 
         // execution
-        Map<String, Object> recorded = detailsOf(input, null);
+        Map<String, Object> recorded = detailsOf(input);
 
         // verifications
         assertThat(recorded).containsEntry("insightGroupIds", List.of(INSIGHT_GROUP_ID));
     }
 
     @Test
-    void createTicket_refusedWhileFiledFromAnInsight_auditsTheAskedInsightOnly() {
+    void createTicket_filedFromAnInsight_auditsTheInsightOnly() {
         // setup
         CreateTicketInput input = CreateTicketInput.builder().title("Disk almost full").insightId(INSIGHT_ID).build();
 
         // execution
-        Map<String, Object> recorded = detailsOf(input, null);
+        Map<String, Object> recorded = detailsOf(input);
 
         // verifications
         assertThat(recorded).containsEntry("insightIds", List.of(INSIGHT_ID));
         assertThat((List<?>) recorded.get("insightGroupIds")).containsOnlyNulls();
     }
 
-    @Test
-    void createTicket_createdFromAnInsightGroup_leavesTheGroupToItsLinkEvent() {
-        // setup
-        CreateTicketInput input = CreateTicketInput.builder().title("Firewall off").insightGroupId(INSIGHT_GROUP_ID).build();
-        Ticket created = Ticket.builder().id("ticket-1").build();
-
-        // execution
-        Map<String, Object> recorded = detailsOf(input, created);
-
-        // verifications
-        assertThat(recorded).containsEntry("insightGroupIds", null);
-    }
-
-    private Map<String, Object> detailsOf(CreateTicketInput input, Ticket created) {
+    private Map<String, Object> detailsOf(CreateTicketInput input) {
         Object[] arguments = {admin, input};
+        Ticket created = Ticket.builder().id("ticket-1").build();
         return expressions.details(details, createTicket, arguments, created);
     }
 }

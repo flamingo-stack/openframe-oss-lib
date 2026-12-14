@@ -1,5 +1,6 @@
 package com.openframe.management.controller;
 
+import com.openframe.audit.AuditRecorder;
 import com.openframe.data.document.apikey.APIKeyType;
 import com.openframe.data.document.tool.IntegratedTool;
 import com.openframe.data.document.tool.ToolApiKey;
@@ -7,7 +8,6 @@ import com.openframe.data.document.tool.ToolCredentials;
 import com.openframe.data.service.IntegratedToolService;
 import com.openframe.data.service.TenantIdProvider;
 import com.openframe.debezium.service.DebeziumService;
-import com.openframe.management.service.ManagementAudit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -48,7 +48,7 @@ class IntegratedToolControllerUnitTest {
     @BeforeEach
     void setUp() {
         controller = new IntegratedToolController(toolService, debeziumService, tenantIdProvider, List.of(),
-                mock(ManagementAudit.class));
+                mock(AuditRecorder.class));
         when(tenantIdProvider.getTenantId()).thenReturn("tenant-1");
         lenient().when(toolService.saveTool(any())).thenAnswer(inv -> inv.getArgument(0));
     }

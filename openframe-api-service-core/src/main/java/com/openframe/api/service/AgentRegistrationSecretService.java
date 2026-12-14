@@ -2,9 +2,10 @@ package com.openframe.api.service;
 
 import com.openframe.api.dto.AgentRegistrationSecretResponse;
 import com.openframe.api.exception.AgentRegistrationSecretNotFoundException;
-import com.openframe.api.service.ApiServiceAudit.SecretRotation;
 import com.openframe.api.service.processor.AgentRegistrationSecretProcessor;
+import com.openframe.audit.AuditCall;
 import com.openframe.audit.Audited;
+import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.core.exception.ErrorCode;
 import com.openframe.core.service.SecretKeyGenerator;
 import com.openframe.core.crypto.service.EncryptionContext;
@@ -17,8 +18,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
+import static com.openframe.data.document.audit.AuditAction.AGENT_REGISTRATION_SECRET_ROTATE;
 import static com.openframe.data.document.audit.AuditAction.AGENT_REGISTRATION_SECRET_VIEW;
 
 import static com.openframe.core.crypto.service.SecretPurpose.AGENT_REGISTRATION_SECRET;
@@ -33,7 +37,7 @@ public class AgentRegistrationSecretService {
     private final SecretKeyGenerator secretGenerator;
     private final AgentRegistrationSecretProcessor secretProcessor;
     private final TenantIdProvider tenantIdProvider;
-    private final ApiServiceAudit apiServiceAudit;
+    private final AuditedMethodRunner auditedMethodRunner;
 
     @Audited(action = AGENT_REGISTRATION_SECRET_VIEW, details = "secretIds={#result.id}")
     public AgentRegistrationSecretResponse getActiveSecret() {
@@ -51,11 +55,13 @@ public class AgentRegistrationSecretService {
     }
 
     public AgentRegistrationSecretResponse generateNewSecret() {
-        return apiServiceAudit.rotateRegistrationSecret(this::rotate);
+        Map<String, Object> details = new HashMap<>();
+        AuditCall auditCall = AuditCall.of(AGENT_REGISTRATION_SECRET_ROTATE, null, details).withCompare(false);
+        return auditedMethodRunner.run(auditCall, () -> rotate(details));
     }
 
-    private AgentRegistrationSecretResponse rotate(SecretRotation rotation) {
-        rotation.deactivated(deactivateExisting());
+    private AgentRegistrationSecretResponse rotate(Map<String, Object> auditDetails) {
+        auditDetails.put("deactivatedSecretIds", List.of(deactivateExisting()));
         String newSecretKey = secretGenerator.generate();
 
         AgentRegistrationSecret newSecret = new AgentRegistrationSecret();
@@ -66,7 +72,7 @@ public class AgentRegistrationSecretService {
         newSecret.setActive(true);
 
         AgentRegistrationSecret savedKey = secretRepository.save(newSecret);
-        rotation.saved(savedKey.getId());
+        auditDetails.put("secretIds", List.of(savedKey.getId()));
         log.info("Generated new agent registration secret with ID: {}", savedKey.getId());
 
         secretProcessor.postProcessSecretGenerated(savedKey, newSecretKey);

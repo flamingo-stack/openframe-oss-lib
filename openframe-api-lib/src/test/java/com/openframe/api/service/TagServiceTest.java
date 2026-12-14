@@ -1,7 +1,9 @@
 package com.openframe.api.service;
 
+import org.mockito.Answers;
 import com.openframe.audit.AuditAspect;
 import com.openframe.audit.AuditExpressions;
+import com.openframe.audit.AuditRecorder;
 import com.openframe.data.repository.knowledgebase.KnowledgeBaseItemRepository;
 import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.api.dto.device.MachineTag;
@@ -9,10 +11,12 @@ import com.openframe.api.service.TagService.DeletedTag;
 import com.openframe.audit.AuditCall;
 import com.openframe.graphql.relay.RelayIdCodec;
 import com.openframe.core.exception.ConflictException;
+import com.openframe.data.document.audit.AuditTargetType;
 import com.openframe.data.document.knowledgebase.KnowledgeBaseItem;
 import com.openframe.data.document.tag.Tag;
 import com.openframe.data.document.tag.TagAssignment;
 import com.openframe.data.document.tag.TagEntityType;
+import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.repository.tag.TagAssignmentRepository;
 import com.openframe.data.repository.tag.TagRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,18 +34,20 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.function.Function;
-import java.util.function.Supplier;
 import java.util.stream.Stream;
 
+import static com.openframe.data.document.audit.AuditAction.KB_ITEM_TAG_REMOVE;
+import static com.openframe.data.document.audit.AuditAction.SCRIPT_TAG_REMOVE;
 import static com.openframe.data.document.audit.AuditAction.TAG_DELETE;
+import static com.openframe.data.document.audit.AuditAction.TICKET_TAG_REMOVE;
+import static com.openframe.data.document.audit.AuditOutcome.SUCCESS;
 import static com.openframe.data.document.knowledgebase.KnowledgeBaseItemType.FOLDER;
 import static com.openframe.data.document.tag.TagEntityType.DEVICE;
 import static com.openframe.data.document.tag.TagEntityType.KNOWLEDGE_ARTICLE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -53,12 +59,16 @@ import static org.mockito.Mockito.when;
 @MockitoSettings(strictness = Strictness.LENIENT)
 class TagServiceTest {
 
+    private static final Map<String, Object> REMOVED_TAG_DETAILS =
+            Map.of("tagIds", List.of("tag-9"), "tagKeys", List.of("urgent"));
+
     @Mock private TagRepository tagRepository;
     @Mock private TagAssignmentRepository tagAssignmentRepository;
-    @Mock private ApiAudit apiAudit;
+    @Mock(answer = Answers.CALLS_REAL_METHODS) private AuditedMethodRunner auditedMethodRunner;
+    @Mock private AuditRecorder auditRecorder;
     @Mock private KnowledgeBaseItemRepository knowledgeBaseItemRepository;
     @Captor private ArgumentCaptor<AuditCall> callCaptor;
-    @Captor private ArgumentCaptor<Function<List<String>, List<KnowledgeBaseItem>>> itemsByIdCaptor;
+    @Captor private ArgumentCaptor<List<AuditEntry>> removalsCaptor;
 
     private TagService tagService;
 
@@ -70,7 +80,8 @@ class TagServiceTest {
 
     @BeforeEach
     void setUp() {
-        tagService = new TagService(tagRepository, tagAssignmentRepository, apiAudit, knowledgeBaseItemRepository);
+        tagService = new TagService(tagRepository, tagAssignmentRepository, auditedMethodRunner, auditRecorder,
+                knowledgeBaseItemRepository);
     }
 
     @Test
@@ -81,14 +92,13 @@ class TagServiceTest {
 
         assertThat(result).isSameAs(newTag);
         verify(tagRepository, never()).save(any());
-        verifyNoInteractions(apiAudit);
+        verifyNoInteractions(auditedMethodRunner);
     }
 
     @Test
     void createTagRejectsCaseVariantDuplicate() {
         when(tagRepository.findByKeyAndEntityType("NEWTAG", KNOWLEDGE_ARTICLE)).thenReturn(null);
         when(tagRepository.existsByKeyIgnoreCaseAndEntityType("NEWTAG", KNOWLEDGE_ARTICLE)).thenReturn(true);
-        auditRunsTheCreate();
 
         assertThatThrownBy(() -> tagService.createTag("NEWTAG", KNOWLEDGE_ARTICLE, null, null))
                 .isInstanceOf(ConflictException.class)
@@ -101,7 +111,6 @@ class TagServiceTest {
         when(tagRepository.findByKeyAndEntityType("Printers", KNOWLEDGE_ARTICLE)).thenReturn(null);
         when(tagRepository.existsByKeyIgnoreCaseAndEntityType("Printers", KNOWLEDGE_ARTICLE)).thenReturn(false);
         when(tagRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
-        auditRunsTheCreate();
 
         Tag result = tagService.createTag("Printers", KNOWLEDGE_ARTICLE, "desc", "#FF8800");
 
@@ -128,7 +137,6 @@ class TagServiceTest {
         when(tagRepository.findById("tag-2")).thenReturn(Optional.of(other));
         when(tagRepository.existsByKeyIgnoreCaseAndEntityTypeAndIdNot("NEWTAG", KNOWLEDGE_ARTICLE, "tag-2"))
                 .thenReturn(true);
-        auditRunsTheUpdate();
 
         assertThatThrownBy(() -> tagService.updateTag("tag-2", "NEWTAG", null, null))
                 .isInstanceOf(ConflictException.class)
@@ -142,7 +150,6 @@ class TagServiceTest {
         when(tagRepository.existsByKeyIgnoreCaseAndEntityTypeAndIdNot("NEWTAG", KNOWLEDGE_ARTICLE, "tag-1"))
                 .thenReturn(false);
         when(tagRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
-        auditRunsTheUpdate();
 
         Tag result = tagService.updateTag("tag-1", "NEWTAG", null, null);
 
@@ -154,13 +161,12 @@ class TagServiceTest {
     void createTag_caseVariantExists_refusalNamedByTheAskedKey() {
         when(tagRepository.findByKeyAndEntityType("Printers", KNOWLEDGE_ARTICLE)).thenReturn(null);
         when(tagRepository.existsByKeyIgnoreCaseAndEntityType("Printers", KNOWLEDGE_ARTICLE)).thenReturn(true);
-        auditRunsTheCreate();
 
         assertThatThrownBy(() -> tagService.createTag("Printers", KNOWLEDGE_ARTICLE, "Office printers", "#FF8800"))
                 .isInstanceOf(ConflictException.class)
                 .hasMessage("Tag with key 'Printers' already exists");
 
-        verify(apiAudit).createTag(eq("Printers"), eq(KNOWLEDGE_ARTICLE), eq("Office printers"), eq("#FF8800"), any());
+        assertThat(capturedCall().targetNameOf().apply(null)).isEqualTo("Printers");
     }
 
     @Test
@@ -168,34 +174,39 @@ class TagServiceTest {
         when(tagRepository.findById("tag-1")).thenReturn(Optional.of(newTag));
         when(tagRepository.existsByKeyIgnoreCaseAndEntityTypeAndIdNot("Printers", KNOWLEDGE_ARTICLE, "tag-1"))
                 .thenReturn(true);
-        auditRunsTheUpdate();
 
         assertThatThrownBy(() -> tagService.updateTag("tag-1", "Printers", "Office printers", "#FF8800"))
                 .isInstanceOf(ConflictException.class)
                 .hasMessage("Tag with key 'Printers' already exists");
 
-        verify(apiAudit).updateTag(eq("tag-1"), eq("Printers"), eq("Office printers"), eq("#FF8800"), any(), any());
+        assertThat(capturedCall().detailsFromResult().apply(null)).containsExactlyInAnyOrderEntriesOf(Map.of(
+                "entityType", KNOWLEDGE_ARTICLE, "key", "Printers", "description", "Office printers",
+                "color", "#FF8800"));
     }
 
     @Test
     void updateTag_saved_detailsHoldOnlyTheEntityType() {
         when(tagRepository.findById("tag-1")).thenReturn(Optional.of(newTag));
         when(tagRepository.save(newTag)).thenReturn(newTag);
-        auditRunsTheUpdate();
 
         Tag updated = tagService.updateTag("tag-1", null, "Office printers", "#FF8800");
 
-        assertThat(updated).isSameAs(newTag);
-        verify(apiAudit).updateTag(eq("tag-1"), eq(null), eq("Office printers"), eq("#FF8800"), any(), any());
+        assertThat(capturedCall().detailsFromResult().apply(updated))
+                .containsExactlyInAnyOrderEntriesOf(Map.of("entityType", KNOWLEDGE_ARTICLE));
     }
 
     @Test
     void deleteTag_ticketHeldTheTagTwice_oneRemovalEventPerTicket() {
-        Tag tag = givenTagOn(TagEntityType.TICKET, "ticket-1", "ticket-1", "ticket-2");
+        givenTagOn(TagEntityType.TICKET, "ticket-1", "ticket-1", "ticket-2");
 
         tagService.deleteTag("tag-9");
 
-        verify(apiAudit).recordTagRemovals(eq(tag), eq(List.of("ticket-1", "ticket-2")), any());
+        assertThat(recordedRemovals())
+                .extracting(AuditEntry::getAction, AuditEntry::getOutcome, AuditEntry::getTargetType,
+                        AuditEntry::getTargetId, AuditEntry::getDetails)
+                .containsExactly(
+                        tuple(TICKET_TAG_REMOVE, SUCCESS, AuditTargetType.TICKET, "ticket-1", REMOVED_TAG_DETAILS),
+                        tuple(TICKET_TAG_REMOVE, SUCCESS, AuditTargetType.TICKET, "ticket-2", REMOVED_TAG_DETAILS));
     }
 
     @Test
@@ -224,15 +235,41 @@ class TagServiceTest {
     }
 
     @Test
+    void deleteTag_scriptTag_scriptRemovalEvents() {
+        givenTagOn(TagEntityType.SCRIPT, "script-1");
+
+        tagService.deleteTag("tag-9");
+
+        assertThat(recordedRemovals())
+                .extracting(AuditEntry::getAction, AuditEntry::getTargetType, AuditEntry::getTargetId)
+                .containsExactly(tuple(SCRIPT_TAG_REMOVE, AuditTargetType.SCRIPT, "script-1"));
+    }
+
+    @Test
     void deleteTag_knowledgeBaseItemGone_removalEventOnlyForTheRemainingItem() {
-        Tag tag = givenTagOn(KNOWLEDGE_ARTICLE, "folder-1", "folder-gone");
+        givenTagOn(KNOWLEDGE_ARTICLE, "folder-1", "folder-gone");
         KnowledgeBaseItem folder = KnowledgeBaseItem.builder().id("folder-1").type(FOLDER).build();
         when(knowledgeBaseItemRepository.findAllById(List.of("folder-1", "folder-gone"))).thenReturn(List.of(folder));
 
         tagService.deleteTag("tag-9");
 
-        verify(apiAudit).recordTagRemovals(eq(tag), eq(List.of("folder-1", "folder-gone")), itemsByIdCaptor.capture());
-        assertThat(itemsByIdCaptor.getValue().apply(List.of("folder-1", "folder-gone"))).containsExactly(folder);
+        assertThat(recordedRemovals())
+                .extracting(AuditEntry::getAction, AuditEntry::getTargetType, AuditEntry::getTargetId)
+                .containsExactly(tuple(KB_ITEM_TAG_REMOVE, AuditTargetType.KB_FOLDER, "folder-1"));
+    }
+
+    @Test
+    void deleteTag_deviceTag_noChildEvents() {
+        givenTagOn(DEVICE, "m-1");
+
+        tagService.deleteTag("tag-9");
+
+        verify(auditRecorder).recordAll(List.of());
+    }
+
+    private AuditCall capturedCall() {
+        verify(auditedMethodRunner).run(callCaptor.capture(), any());
+        return callCaptor.getValue();
     }
 
     private AuditCall deleteCall() {
@@ -245,23 +282,17 @@ class TagServiceTest {
         return callCaptor.getValue();
     }
 
-    private Tag givenTagOn(TagEntityType entityType, String... entityIds) {
+    private void givenTagOn(TagEntityType entityType, String... entityIds) {
         Tag tag = Tag.builder().id("tag-9").key("urgent").entityType(entityType).build();
         when(tagRepository.findById("tag-9")).thenReturn(Optional.of(tag));
         when(tagAssignmentRepository.findByTagId("tag-9")).thenReturn(Stream.of(entityIds)
                 .map(entityId -> TagAssignment.builder().entityId(entityId).build())
                 .toList());
-        return tag;
     }
 
-    private void auditRunsTheCreate() {
-        when(apiAudit.createTag(any(), any(), any(), any(), any()))
-                .thenAnswer(call -> call.<Supplier<Tag>>getArgument(4).get());
-    }
-
-    private void auditRunsTheUpdate() {
-        when(apiAudit.updateTag(any(), any(), any(), any(), any(), any()))
-                .thenAnswer(call -> call.<Function<Tag, Tag>>getArgument(5).apply(call.<Supplier<Tag>>getArgument(4).get()));
+    private List<AuditEntry> recordedRemovals() {
+        verify(auditRecorder).recordAll(removalsCaptor.capture());
+        return removalsCaptor.getValue();
     }
 
     private static final Instant TAG_CREATED_AT = Instant.parse("2026-01-10T08:00:00Z");

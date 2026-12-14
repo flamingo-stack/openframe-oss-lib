@@ -1,10 +1,12 @@
 package com.openframe.client.service.agentregistration;
 
+import com.openframe.audit.AuditRecorder;
 import com.openframe.client.dto.agent.AgentRegistrationTagInput;
-import com.openframe.client.service.auth.AgentAudit;
+import com.openframe.data.document.audit.AuditChange;
 import com.openframe.data.document.tag.Tag;
 import com.openframe.data.document.tag.TagAssignment;
 import com.openframe.data.document.tag.TagEntityType;
+import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.repository.tag.TagAssignmentRepository;
 import com.openframe.data.repository.tag.TagRepository;
 import org.junit.jupiter.api.Test;
@@ -18,7 +20,11 @@ import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DuplicateKeyException;
 
 import java.util.List;
+import java.util.Map;
 
+import static com.openframe.data.document.audit.AuditAction.TAG_CREATE;
+import static com.openframe.data.document.audit.AuditAction.TAG_UPDATE;
+import static com.openframe.data.document.audit.AuditOutcome.SUCCESS;
 import static com.openframe.data.document.tag.TagEntityType.DEVICE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -34,9 +40,10 @@ class RegistrationTagAssignmentServiceTest {
 
     @Mock private TagRepository tagRepository;
     @Mock private TagAssignmentRepository tagAssignmentRepository;
-    @Mock private AgentAudit agentAudit;
+    @Mock private AuditRecorder auditRecorder;
     @InjectMocks private RegistrationTagAssignmentService service;
     @Captor private ArgumentCaptor<TagAssignment> assignmentCaptor;
+    @Captor private ArgumentCaptor<AuditEntry> entryCaptor;
 
     @Test
     void assignTags_tagTheTenantHas_putOnTheDeviceWithTheAskedValues() {
@@ -108,13 +115,18 @@ class RegistrationTagAssignmentServiceTest {
 
     @Test
     void assignTags_tagTheTenantLacks_createdAsADeviceTagAndRecorded() {
-        Tag created = Tag.builder().id("tag-env").key("env").entityType(DEVICE).values(List.of("prod")).build();
         when(tagRepository.findByKeyAndEntityType("env", DEVICE)).thenReturn(null);
-        when(tagRepository.save(any(Tag.class))).thenReturn(created);
+        when(tagRepository.save(any(Tag.class))).thenReturn(Tag.builder()
+                .id("tag-env").key("env").entityType(DEVICE).values(List.of("prod")).build());
 
         service.assignTags(MACHINE_ID, List.of(tag("env", "prod")));
 
-        verify(agentAudit).recordTagCreated(created, "env");
+        verify(auditRecorder).record(entryCaptor.capture());
+        assertThat(entryCaptor.getValue())
+                .extracting(AuditEntry::getAction, AuditEntry::getOutcome, AuditEntry::getTargetId,
+                        AuditEntry::getTargetName, AuditEntry::getDetails)
+                .containsExactly(TAG_CREATE, SUCCESS, "tag-env", "env",
+                        Map.of("entityType", DEVICE, "key", "env", "values", List.of("prod")));
     }
 
     @Test
@@ -149,16 +161,23 @@ class RegistrationTagAssignmentServiceTest {
 
         assertThat(stored.getValues()).containsExactlyInAnyOrder("prod", "staging");
         verify(tagRepository).save(stored);
-        verify(agentAudit).recordTagValuesAdded(stored, List.of("prod"));
+        verify(auditRecorder).record(entryCaptor.capture());
+        assertThat(entryCaptor.getValue())
+                .extracting(AuditEntry::getAction, AuditEntry::getTargetId, AuditEntry::getTargetName,
+                        AuditEntry::getDetails, AuditEntry::getChanges)
+                .containsExactly(TAG_UPDATE, "tag-env", "env", Map.of("entityType", DEVICE),
+                        Map.of("values", new AuditChange(List.of("prod"), stored.getValues())));
     }
 
     @Test
     void assignTags_storedTagWithoutValuesGetsOne_updateRecordedWithNoValuesBefore() {
-        Tag stored = storedTag("env", "tag-env", null);
+        storedTag("env", "tag-env", null);
 
         service.assignTags(MACHINE_ID, List.of(tag("env", "prod")));
 
-        verify(agentAudit).recordTagValuesAdded(stored, List.of());
+        verify(auditRecorder).record(entryCaptor.capture());
+        assertThat(entryCaptor.getValue().getChanges())
+                .containsExactlyEntriesOf(Map.of("values", new AuditChange(List.of(), List.of("prod"))));
     }
 
     @Test
@@ -168,7 +187,7 @@ class RegistrationTagAssignmentServiceTest {
         service.assignTags(MACHINE_ID, List.of(tag("env", "prod")));
 
         verify(tagRepository, never()).save(stored);
-        verifyNoInteractions(agentAudit);
+        verifyNoInteractions(auditRecorder);
     }
 
     private Tag storedTag(String key, String id, List<String> values) {

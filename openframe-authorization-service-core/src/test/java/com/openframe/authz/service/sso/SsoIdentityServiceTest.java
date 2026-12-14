@@ -23,6 +23,7 @@ import java.util.Optional;
 import java.util.function.BooleanSupplier;
 
 import static com.openframe.authz.support.SsoTestFixtures.activeUser;
+import static com.openframe.data.document.audit.AuditAction.SSO_IDENTITY_LINK;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -154,7 +155,7 @@ class SsoIdentityServiceTest {
 
         service.link("google", Map.of("sub", "g-1"), user);
 
-        verify(authAudit).recordIdentityLink(user, "google");
+        verify(authAudit).record(SSO_IDENTITY_LINK, user, Map.of("provider", "google"));
     }
 
     @Test

@@ -11,6 +11,8 @@ import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.PageInfo;
 import com.openframe.api.dto.shared.SortDirection;
 import com.openframe.api.mapper.AuditEventViewMapper;
+import com.openframe.audit.AuditCall;
+import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.core.exception.NotFoundException;
 import com.openframe.data.pinot.model.AuditEventProjection;
 import com.openframe.data.pinot.model.AuditEventQueryFilter;
@@ -29,6 +31,7 @@ import java.util.Set;
 
 import static com.openframe.api.service.AuditEventQueryFilterFactory.SEARCHABLE_PERIOD;
 import static com.openframe.core.exception.ErrorCode.AUDIT_EVENT_ARCHIVED;
+import static com.openframe.data.document.audit.AuditAction.AUDIT_LOG_EVENT_VIEW;
 
 @Service
 @Slf4j
@@ -40,7 +43,7 @@ public class AuditEventQueryService {
     private final AuditEventQueryFilterFactory filterFactory;
     private final TenantIdProvider tenantIdProvider;
     private final AuditEventViewMapper mapper;
-    private final ApiAudit apiAudit;
+    private final AuditedMethodRunner auditedMethodRunner;
 
     public GenericQueryResult<AuditEventSummary> findEvents(AuditEventFilterCriteria criteria, SortDirection direction,
                                                             CursorPaginationCriteria paginationCriteria) {
@@ -65,7 +68,7 @@ public class AuditEventQueryService {
     }
 
     public AuditEventDetails openEvent(String eventId) {
-        return apiAudit.openAuditEvent(eventId, () -> getDetails(eventId));
+        return auditedMethodRunner.run(auditCallOfView(eventId), () -> getDetails(eventId));
     }
 
     public Optional<AuditEventDetails> viewEvent(String eventId) {
@@ -94,6 +97,14 @@ public class AuditEventQueryService {
 
     private Optional<AuditEventProjection> findProjection(String eventId) {
         return auditEventRepository.findEvent(tenantIdProvider.getTenantId(), eventId, filterFactory.searchableFrom());
+    }
+
+    private static AuditCall auditCallOfView(String eventId) {
+        return AuditCall.of(AUDIT_LOG_EVENT_VIEW, eventId)
+                .withOrganizationIdOf(result -> result instanceof AuditEventDetails event ? event.getOrganizationId() : null)
+                .withDeviceIdOf(result -> result instanceof AuditEventDetails event ? event.getDeviceId() : null)
+                .withDetailsFromResult(result -> result instanceof AuditEventDetails event
+                        ? Map.of("action", event.getAction()) : Map.of());
     }
 
     public Map<String, Integer> countChildren(List<String> eventIds) {
