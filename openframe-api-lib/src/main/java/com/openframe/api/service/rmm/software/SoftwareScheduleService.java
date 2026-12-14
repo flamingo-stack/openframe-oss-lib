@@ -4,14 +4,13 @@ import com.openframe.api.dto.rmm.software.CreateSoftwareScheduleInput;
 import com.openframe.api.dto.rmm.software.SoftwareSchedulePackageInput;
 import com.openframe.api.dto.rmm.software.SoftwareScheduleResponse;
 import com.openframe.api.dto.rmm.software.UpdateSoftwareScheduleInput;
+import com.openframe.api.service.ApiAudit;
 import com.openframe.api.service.rmm.schedule.ScheduleDeviceChange;
 import com.openframe.api.service.rmm.schedule.ScheduleGrid;
-import com.openframe.audit.AuditRecorder;
 import com.openframe.audit.Audited;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.core.exception.ConflictException;
 import com.openframe.core.exception.NotFoundException;
-import com.openframe.data.document.audit.AuditOutcome;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.packagesearch.PackageManagerType;
@@ -23,7 +22,6 @@ import com.openframe.data.document.rmm.schedule.SoftwareSchedule;
 import com.openframe.data.document.rmm.schedule.SoftwareScheduleMachineAssigned;
 import com.openframe.data.document.rmm.schedule.SoftwareSchedulePackage;
 import com.openframe.data.document.rmm.script.ScriptStatus;
-import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.rmm.SoftwareScheduleMachineAssignedRepository;
 import com.openframe.data.repository.rmm.SoftwareScheduleRepository;
@@ -40,7 +38,6 @@ import org.springframework.stereotype.Service;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -70,7 +67,7 @@ public class SoftwareScheduleService {
     private final SoftwarePackageSelectionResolver softwarePackageSelectionResolver;
     private final MachineRepository machineRepository;
     private final ScheduleMutationTransaction scheduleTransaction;
-    private final AuditRecorder auditRecorder;
+    private final ApiAudit apiAudit;
 
     public SoftwareScheduleResponse create(CreateSoftwareScheduleInput input, String createdBy) {
         String tenantId = tenantIdProvider.getTenantId();
@@ -149,7 +146,8 @@ public class SoftwareScheduleService {
         if (input.getMachineIds() != null) {
             List<String> before = assignedMachineIds(tenantId, saved.getId());
             replaceDevices(tenantId, saved.getId(), input.getMachineIds(), updatedBy);
-            recordDeviceChange(saved.getId(), ScheduleDeviceChange.between(before, input.getMachineIds(), false));
+            ScheduleDeviceChange change = ScheduleDeviceChange.between(before, input.getMachineIds(), false);
+            apiAudit.recordSoftwareScheduleDevicesChanged(saved.getId(), change);
         }
         return toResponse(saved);
     }
@@ -286,18 +284,6 @@ public class SoftwareScheduleService {
 
     public int deviceCount(String scheduleId) {
         return getMachineIds(scheduleId).size();
-    }
-
-    private void recordDeviceChange(String scheduleId, ScheduleDeviceChange change) {
-        if (change.isEmpty()) {
-            return;
-        }
-        auditRecorder.record(AuditEntry.builder()
-                .action(SOFTWARE_SCHEDULE_DEVICES_SET)
-                .outcome(AuditOutcome.SUCCESS)
-                .targetId(scheduleId)
-                .details(Map.of("added", change.added(), "removed", change.removed()))
-                .build());
     }
 
     private List<String> assignedMachineIds(String tenantId, String scheduleId) {

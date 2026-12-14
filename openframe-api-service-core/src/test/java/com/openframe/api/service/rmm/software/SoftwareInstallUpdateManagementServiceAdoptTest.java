@@ -2,8 +2,9 @@ package com.openframe.api.service.rmm.software;
 
 import com.openframe.api.dto.rmm.software.AdoptSoftwareInput;
 import com.openframe.api.dto.rmm.software.SoftwareResponse;
+import com.openframe.api.service.ApiAudit;
+import com.openframe.api.service.ApiAudit.SoftwareAdopt;
 import com.openframe.api.service.device.DeviceService;
-import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.document.packagesearch.BrewPackageType;
 import com.openframe.data.document.packagesearch.PackageManagerType;
@@ -26,7 +27,6 @@ import com.openframe.data.service.rmm.software.PackageManagerAvailability;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.Answers;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.InjectMocks;
@@ -36,6 +36,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -43,6 +44,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -74,7 +76,7 @@ class SoftwareInstallUpdateManagementServiceAdoptTest {
     @Mock private PackageUpdateDispatchService packageUpdateDispatchService;
     @Mock private SoftwareActionResultRepository softwareActionResultRepository;
     @Mock private TenantIdProvider tenantIdProvider;
-    @Mock(answer = Answers.CALLS_REAL_METHODS) private AuditedMethodRunner auditedMethodRunner;
+    @Mock private ApiAudit apiAudit;
 
     @Captor private ArgumentCaptor<RunningExecutionRows> rowsCaptor;
     @Captor private ArgumentCaptor<SoftwareActionResult> actionResultCaptor;
@@ -99,6 +101,7 @@ class SoftwareInstallUpdateManagementServiceAdoptTest {
     @Test
     void adopt_titleWithABrewCask_oneAdoptRequestForTheDevicesWithTheCask() {
         // setup
+        runsTheAdoption();
         stubCaskAdoptableOnMacs();
         stubAdoptDispatch(BrewPackageType.CASK, BUNDLE_ID);
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT);
@@ -122,6 +125,7 @@ class SoftwareInstallUpdateManagementServiceAdoptTest {
     @Test
     void adopt_titleWithABrewCask_historyRowsCarryTheBrewAdoptIdOfNoScript() {
         // setup
+        runsTheAdoption();
         stubCaskAdoptableOnMacs();
         stubAdoptDispatch(BrewPackageType.CASK, BUNDLE_ID);
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT);
@@ -140,6 +144,7 @@ class SoftwareInstallUpdateManagementServiceAdoptTest {
     @Test
     void adopt_orderSent_softwareActionsRowOfKindAdoptUnderTheHistoryExecution() {
         // setup
+        runsTheAdoption();
         stubCaskAdoptableOnMacs();
         stubAdoptDispatch(BrewPackageType.CASK, BUNDLE_ID);
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT);
@@ -164,6 +169,7 @@ class SoftwareInstallUpdateManagementServiceAdoptTest {
     @Test
     void adopt_titleWithAChocoPackage_chocoRequestWithTheChocoAdoptIdForHistory() {
         // setup
+        runsTheAdoption();
         List<String> machineIds = List.of(WINDOWS);
         Map<String, OsType> osTypes = Map.of(WINDOWS, OsType.WINDOWS);
         SoftwareBundlePackage chocoPackage = SoftwareBundlePackage.builder()
@@ -196,6 +202,7 @@ class SoftwareInstallUpdateManagementServiceAdoptTest {
     @Test
     void adopt_deviceOfAnotherOsAmongTheGiven_leftOutAndTheRestOrdered() {
         // setup
+        runsTheAdoption();
         List<String> machineIds = List.of(MAC, WINDOWS);
         List<String> macOnly = List.of(MAC);
         Map<String, OsType> osTypes = Map.of(MAC, OsType.MAC_OS, WINDOWS, OsType.WINDOWS);
@@ -221,6 +228,7 @@ class SoftwareInstallUpdateManagementServiceAdoptTest {
     @Test
     void adopt_managerNotAdoptableOnADevice_leftOutAndTheRestOrdered() {
         // setup
+        runsTheAdoption();
         List<String> macOnly = List.of(MAC);
         when(softwareInventoryService.getAdoptableSoftware(SOFTWARE_ID)).thenReturn(caskTitle);
         when(machinePlatformResolver.osTypesByMachineId(MACS)).thenReturn(MAC_OS_TYPES);
@@ -243,6 +251,7 @@ class SoftwareInstallUpdateManagementServiceAdoptTest {
     @Test
     void adopt_sameDeviceGivenTwice_orderedOnce() {
         // setup
+        runsTheAdoption();
         List<String> macOnly = List.of(MAC);
         Map<String, OsType> osTypes = Map.of(MAC, OsType.MAC_OS);
         AdoptSoftwareInput input = input(List.of(MAC, MAC));
@@ -267,6 +276,7 @@ class SoftwareInstallUpdateManagementServiceAdoptTest {
     @Test
     void adopt_calledTwice_eachCallIsAnExecutionOfItsOwn() {
         // setup
+        runsTheAdoption();
         List<String> macOnly = List.of(MAC);
         Map<String, OsType> osTypes = Map.of(MAC, OsType.MAC_OS);
         AdoptSoftwareInput input = input(macOnly);
@@ -296,6 +306,7 @@ class SoftwareInstallUpdateManagementServiceAdoptTest {
     @Test
     void adopt_titleWithoutAnAdoptionPackage_refusedAndNothingSent() {
         // setup
+        runsTheAdoption();
         BadRequestException noPackage = new BadRequestException("No package to adopt Postman into");
         when(softwareInventoryService.getAdoptableSoftware(SOFTWARE_ID)).thenThrow(noPackage);
 
@@ -310,6 +321,7 @@ class SoftwareInstallUpdateManagementServiceAdoptTest {
     @Test
     void adopt_adoptionPackageOfWinget_refusedAndNothingSent() {
         // setup
+        runsTheAdoption();
         SoftwareBundlePackage wingetPackage = SoftwareBundlePackage.builder()
                 .packageManager(PackageManagerType.WINGET)
                 .packageName("Google.Chrome")
@@ -328,6 +340,7 @@ class SoftwareInstallUpdateManagementServiceAdoptTest {
     @Test
     void adopt_noDeviceTheManagerCanAdoptOn_refusedAndNothingSent() {
         // setup
+        runsTheAdoption();
         Map<String, OsType> noOsTypes = Map.of();
         List<String> noMachines = List.of();
         when(softwareInventoryService.getAdoptableSoftware(SOFTWARE_ID)).thenReturn(caskTitle);
@@ -347,6 +360,7 @@ class SoftwareInstallUpdateManagementServiceAdoptTest {
     @Test
     void adopt_orderDoesNotReachADevice_thatDeviceLeftOutAndTheRestOrdered() {
         // setup
+        runsTheAdoption();
         when(softwareInventoryService.getAdoptableSoftware(SOFTWARE_ID)).thenReturn(caskTitle);
         when(machinePlatformResolver.osTypesByMachineId(MACS)).thenReturn(MAC_OS_TYPES);
         when(machinePlatformResolver.compatible(MACS, MAC_OS_TYPES, MAC_OS)).thenReturn(MACS);
@@ -369,6 +383,7 @@ class SoftwareInstallUpdateManagementServiceAdoptTest {
     @Test
     void adopt_deviceWhoseCopyIsOnlyInTheUsersApplicationsFolder_leftOutAndTheRestOrdered() {
         // setup
+        runsTheAdoption();
         List<String> otherMacOnly = List.of(OTHER_MAC);
         when(softwareInventoryService.getAdoptableSoftware(SOFTWARE_ID)).thenReturn(caskTitle);
         when(machinePlatformResolver.osTypesByMachineId(MACS)).thenReturn(MAC_OS_TYPES);
@@ -392,6 +407,7 @@ class SoftwareInstallUpdateManagementServiceAdoptTest {
     @Test
     void adopt_deviceWhereBrewAlreadyInstalledTheCask_leftOutSilentlyAndTheRestOrdered() {
         // setup
+        runsTheAdoption();
         List<String> macOnly = List.of(MAC);
         when(softwareInventoryService.getAdoptableSoftware(SOFTWARE_ID)).thenReturn(caskTitle);
         when(machinePlatformResolver.osTypesByMachineId(MACS)).thenReturn(MAC_OS_TYPES);
@@ -414,6 +430,7 @@ class SoftwareInstallUpdateManagementServiceAdoptTest {
     @Test
     void adopt_everyCopyOnlyInTheUsersApplicationsFolder_refusedAndNothingSent() {
         // setup
+        runsTheAdoption();
         List<String> noMachines = List.of();
         when(softwareInventoryService.getAdoptableSoftware(SOFTWARE_ID)).thenReturn(caskTitle);
         when(machinePlatformResolver.osTypesByMachineId(MACS)).thenReturn(MAC_OS_TYPES);
@@ -432,6 +449,7 @@ class SoftwareInstallUpdateManagementServiceAdoptTest {
     @Test
     void adopt_orderReachesNoDevice_refusedAndNothingSent() {
         // setup
+        runsTheAdoption();
         when(softwareInventoryService.getAdoptableSoftware(SOFTWARE_ID)).thenReturn(caskTitle);
         when(machinePlatformResolver.osTypesByMachineId(MACS)).thenReturn(MAC_OS_TYPES);
         when(machinePlatformResolver.compatible(MACS, MAC_OS_TYPES, MAC_OS)).thenReturn(MACS);
@@ -451,6 +469,7 @@ class SoftwareInstallUpdateManagementServiceAdoptTest {
     @Test
     void adopt_titleWithABundleIdentifier_orderCarriesIt() {
         // setup
+        runsTheAdoption();
         stubCaskAdoptableOnMacs();
         stubAdoptDispatch(BrewPackageType.CASK, BUNDLE_ID);
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT);
@@ -465,6 +484,7 @@ class SoftwareInstallUpdateManagementServiceAdoptTest {
     @Test
     void adopt_deviceNotManaged_refusedAndNothingSent() {
         // setup
+        runsTheAdoption();
         BadRequestException notManaged = new BadRequestException("Machine is not in a dispatchable state: mac-2");
         stubCaskAdoptableOnMacs();
         doThrow(notManaged).when(deviceService).verifyDispatchable(MACS);
@@ -475,6 +495,11 @@ class SoftwareInstallUpdateManagementServiceAdoptTest {
         // verifications
         assertThat(refused.getMessage()).isEqualTo("Machine is not in a dispatchable state: mac-2");
         verifyNoInteractions(packageUpdateDispatchService, softwareActionResultRepository);
+    }
+
+    private void runsTheAdoption() {
+        when(apiAudit.adoptSoftware(any(), any(), any())).thenAnswer(call -> call
+                .<Function<SoftwareAdopt, List<String>>>getArgument(2).apply(mock(SoftwareAdopt.class)));
     }
 
     private void stubCaskAdoptableOnMacs() {

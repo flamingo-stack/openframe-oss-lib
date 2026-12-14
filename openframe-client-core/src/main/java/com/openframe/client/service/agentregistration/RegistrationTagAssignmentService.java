@@ -1,15 +1,11 @@
 package com.openframe.client.service.agentregistration;
 
-import com.openframe.audit.AuditRecorder;
 import com.openframe.client.dto.agent.AgentRegistrationTagInput;
-import com.openframe.data.document.audit.AuditAction;
-import com.openframe.data.document.audit.AuditChange;
-import com.openframe.data.document.audit.AuditOutcome;
+import com.openframe.client.service.auth.AgentAudit;
 import com.openframe.data.document.tag.Tag;
 import com.openframe.data.document.tag.TagAssignment;
 import com.openframe.data.document.tag.TagEntityType;
 import com.openframe.data.document.tag.TagValidation;
-import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.repository.tag.TagAssignmentRepository;
 import com.openframe.data.repository.tag.TagRepository;
 import lombok.RequiredArgsConstructor;
@@ -20,14 +16,9 @@ import org.springframework.util.CollectionUtils;
 
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
-
-import static com.openframe.data.document.audit.AuditAction.TAG_CREATE;
-import static com.openframe.data.document.audit.AuditAction.TAG_UPDATE;
 
 /**
  * Handles tag creation and assignment during agent registration.
@@ -46,7 +37,7 @@ public class RegistrationTagAssignmentService {
 
     private final TagRepository tagRepository;
     private final TagAssignmentRepository tagAssignmentRepository;
-    private final AuditRecorder auditRecorder;
+    private final AgentAudit agentAudit;
 
     /**
      * Creates tags (if they don't exist) and assigns them to the newly registered device.
@@ -111,10 +102,7 @@ public class RegistrationTagAssignmentService {
                     existing.setValues(new ArrayList<>(merged));
                     tagRepository.save(existing);
                     log.info("Appended values {} to existing tag '{}' during registration", values, key);
-                    auditRecorder.record(tagEventOf(TAG_UPDATE, existing)
-                            .details(Map.of("entityType", TagEntityType.DEVICE))
-                            .changes(Map.of("values", new AuditChange(valuesBefore, existing.getValues())))
-                            .build());
+                    agentAudit.recordTagValuesAdded(existing, valuesBefore);
                 }
             }
             return existing;
@@ -129,19 +117,7 @@ public class RegistrationTagAssignmentService {
 
         Tag saved = tagRepository.save(tag);
         log.info("Created tag '{}' (id={}) with DEVICE entity type during registration", key, saved.getId());
-        Map<String, Object> details = new HashMap<>();
-        details.put("entityType", TagEntityType.DEVICE);
-        details.put("key", key);
-        details.put("values", saved.getValues());
-        auditRecorder.record(tagEventOf(TAG_CREATE, saved).details(details).build());
+        agentAudit.recordTagCreated(saved, key);
         return saved;
-    }
-
-    private static AuditEntry.AuditEntryBuilder tagEventOf(AuditAction action, Tag tag) {
-        return AuditEntry.builder()
-                .action(action)
-                .outcome(AuditOutcome.SUCCESS)
-                .targetId(tag.getId())
-                .targetName(tag.getKey());
     }
 }

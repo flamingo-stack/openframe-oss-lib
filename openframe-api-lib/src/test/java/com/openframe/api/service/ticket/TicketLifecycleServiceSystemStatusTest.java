@@ -1,8 +1,7 @@
 package com.openframe.api.service.ticket;
 
+import com.openframe.api.service.ApiAudit;
 import com.openframe.api.service.ticket.spi.TicketEventListener;
-import com.openframe.audit.AuditRecorder;
-import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.core.exception.InternalException;
 import com.openframe.data.document.ticket.Ticket;
 import com.openframe.data.document.ticket.TicketStatusDefinition;
@@ -55,7 +54,7 @@ class TicketLifecycleServiceSystemStatusTest {
     void setUp() {
         service = new TicketLifecycleService(ticketRepository, statusRepository, transitionPolicy,
                 tenantIdProvider, ticketTagService, ticketIdsForFilter, ticketResolverStamp,
-                historyService, List.of(listener), mock(AuditedMethodRunner.class), mock(AuditRecorder.class));
+                historyService, List.of(listener), mock(ApiAudit.class));
         ticket = new Ticket();
         techRequired = definition(TECH_REQUIRED_ID, TicketStatusKind.TECH_REQUIRED);
     }

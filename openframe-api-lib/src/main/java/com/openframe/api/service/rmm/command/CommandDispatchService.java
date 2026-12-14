@@ -4,11 +4,10 @@ import com.openframe.api.dto.command.BatchRunCommandInput;
 import com.openframe.api.dto.command.CancelExecutionInput;
 import com.openframe.api.dto.command.RunCommandInput;
 import com.openframe.api.dto.rmm.DispatchResponse;
+import com.openframe.api.service.ApiAudit;
 import com.openframe.api.service.device.DeviceService;
 import com.openframe.api.service.rmm.TestRunPolicy;
-import com.openframe.audit.AuditCall;
 import com.openframe.audit.Audited;
-import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.data.document.rmm.command.CommandExecution;
 import com.openframe.data.document.rmm.script.ScriptExecution;
 import com.openframe.data.nats.rmm.model.CancelMessage;
@@ -22,11 +21,9 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 import static com.openframe.data.document.audit.AuditAction.COMMAND_RUN;
-import static com.openframe.data.document.audit.AuditAction.EXECUTION_CANCEL;
 
 @Slf4j
 @Service
@@ -40,7 +37,7 @@ public class CommandDispatchService {
     private final TestRunPolicy testRunPolicy;
     private final ScriptExecutionRepository scriptExecutionRepository;
     private final CommandExecutionRepository commandExecutionRepository;
-    private final AuditedMethodRunner auditedMethodRunner;
+    private final ApiAudit apiAudit;
 
     @Audited(action = COMMAND_RUN, targetId = "#input.machineId", compare = false,
             details = {"machineIds={#input.machineId}", "command=#input.command", "shell=#input.shell",
@@ -118,13 +115,8 @@ public class CommandDispatchService {
     public DispatchResponse cancelExecution(CancelExecutionInput input) {
         String machineId = input.getMachineId();
         String executionId = input.getExecutionId();
-        AuditCall auditCall = AuditCall.of(EXECUTION_CANCEL, null,
-                        Map.of("executionIds", List.of(executionId), "machineIds", List.of(machineId)))
-                .withTargetIdBeforeCall(() -> executionRowId(machineId, executionId))
-                .withCompare(false)
-                .withTargetNameOf(_ -> executionId)
-                .withDeviceIdOf(_ -> machineId);
-        return auditedMethodRunner.run(auditCall, () -> publishCancel(input));
+        return apiAudit.cancelExecution(machineId, executionId, () -> executionRowId(machineId, executionId),
+                () -> publishCancel(input));
     }
 
     private String executionRowId(String machineId, String executionId) {

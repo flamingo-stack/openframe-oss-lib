@@ -1,8 +1,7 @@
 package com.openframe.api.service.knowledgebase;
 
-import com.openframe.audit.AuditCall;
-import com.openframe.audit.AuditedMethodRunner;
-import com.openframe.audit.AuditedWork;
+import com.openframe.api.service.ApiAudit;
+import com.openframe.api.service.ApiAudit.AttachmentResult;
 import com.openframe.data.document.knowledgebase.KnowledgeBaseItemAttachment;
 import com.openframe.data.repository.knowledgebase.KnowledgeBaseItemAttachmentRepository;
 import com.openframe.data.service.GcsPresignedUrlService;
@@ -14,13 +13,12 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.util.List;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.entry;
-import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -29,47 +27,30 @@ class KnowledgeBaseAttachmentServiceAuditTest {
 
     @Mock private KnowledgeBaseItemAttachmentRepository attachmentRepository;
     @Mock private GcsPresignedUrlService gcsPresignedUrlService;
-    @Mock private AuditedMethodRunner auditedMethodRunner;
+    @Mock private ApiAudit apiAudit;
+    @Captor private ArgumentCaptor<Supplier<AttachmentResult<String>>> workCaptor;
     @InjectMocks private KnowledgeBaseAttachmentService service;
-    @Captor private ArgumentCaptor<AuditCall> callCaptor;
-
-    private Object workResult;
 
     @Test
     void generateDownloadUrl_attachmentFound_eventTargetsItsArticleAndNamesTheFile() {
-        runTheWork();
+        KnowledgeBaseItemAttachment attachment = attachment();
 
-        service.generateDownloadUrl("x1", KnowledgeBaseAttachmentServiceAuditTest::attachment);
+        service.generateDownloadUrl("x1", () -> attachment);
 
-        AuditCall call = auditCall();
-        assertThat(call.targetIdFromResult().apply(workResult)).isEqualTo("article-1");
-        assertThat(call.detailsFromResult().apply(workResult)).containsOnly(
-                entry("attachmentIds", List.of("x1")),
-                entry("fileNames", List.of("manual.pdf")));
+        verify(apiAudit).downloadKbAttachment(eq("x1"), workCaptor.capture());
+        assertThat(workCaptor.getValue().get().attachment()).isSameAs(attachment);
     }
 
     @Test
     void deleteAttachment_attachmentNotFound_failedEventKeepsTheAskedId() {
-        runTheWork();
         when(attachmentRepository.findById("x1")).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.deleteAttachment("x1", () -> service.getAttachment("x1")))
+        service.deleteAttachment("x1", () -> service.getAttachment("x1"));
+
+        verify(apiAudit).deleteKbAttachment(eq("x1"), workCaptor.capture());
+        assertThatThrownBy(workCaptor.getValue()::get)
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Attachment not found: x1");
-
-        assertThat(auditCall().detailsFromResult().apply(null)).containsOnly(entry("attachmentIds", List.of("x1")));
-    }
-
-    private void runTheWork() {
-        when(auditedMethodRunner.run(any(AuditCall.class), any())).thenAnswer(invocation -> {
-            workResult = invocation.<AuditedWork<?, ?>>getArgument(1).run();
-            return workResult;
-        });
-    }
-
-    private AuditCall auditCall() {
-        verify(auditedMethodRunner).run(callCaptor.capture(), any());
-        return callCaptor.getValue();
     }
 
     private static KnowledgeBaseItemAttachment attachment() {

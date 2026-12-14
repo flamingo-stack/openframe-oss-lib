@@ -50,7 +50,7 @@ class RefreshTokenHandlerTest {
     @Mock private OAuthClientRepository clientRepository;
     @Mock private AccessTokenGenerator accessTokenGenerator;
     @Mock private RefreshTokenGenerator refreshTokenGenerator;
-    @Mock private AgentAuthAudit agentAuthAudit;
+    @Mock private AgentAudit agentAudit;
     @Mock private MachineTokenGuard machineTokenGuard;
     @InjectMocks private RefreshTokenHandler handler;
 
@@ -62,7 +62,7 @@ class RefreshTokenHandlerTest {
 
         assertThatThrownBy(() -> handler.handle(TOKEN_OF_MACH_7)).isSameAs(failure);
 
-        verify(agentAuthAudit).failed("agent_mach-7", "refresh_token", failure);
+        verify(agentAudit).recordTokenFailure("agent_mach-7", "refresh_token", failure);
     }
 
     @Test
@@ -72,7 +72,7 @@ class RefreshTokenHandlerTest {
 
         assertThatThrownBy(() -> handler.handle(TOKEN_OF_MACH_7)).isSameAs(failure);
 
-        verify(agentAuthAudit).failed(null, "refresh_token", failure);
+        verify(agentAudit).recordTokenFailure(null, "refresh_token", failure);
     }
 
     @Test
@@ -82,7 +82,7 @@ class RefreshTokenHandlerTest {
 
         assertThatThrownBy(() -> handler.handle("garbage")).isSameAs(failure);
 
-        verify(agentAuthAudit).failed(isNull(), eq("refresh_token"), same(failure));
+        verify(agentAudit).recordTokenFailure(isNull(), eq("refresh_token"), same(failure));
     }
 
     @Test
@@ -99,7 +99,7 @@ class RefreshTokenHandlerTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Refresh token has expired");
 
-        verify(agentAuthAudit).failed(eq("agent_mach-7"), eq("refresh_token"), isA(IllegalArgumentException.class));
+        verify(agentAudit).recordTokenFailure(eq("agent_mach-7"), eq("refresh_token"), isA(IllegalArgumentException.class));
     }
 
     @Test
@@ -131,7 +131,7 @@ class RefreshTokenHandlerTest {
         // verifications
         verifyNoInteractions(accessTokenGenerator);
         verify(refreshTokenGenerator, never()).generateNext(CLIENT_ID, REFRESH_COUNT);
-        verify(agentAuthAudit).failed(CLIENT_ID, REFRESH_TOKEN_GRANT_TYPE, refusal);
+        verify(agentAudit).recordTokenFailure(CLIENT_ID, REFRESH_TOKEN_GRANT_TYPE, refusal);
     }
 
     @Test
