@@ -6,7 +6,7 @@
  * draws ({@link useRecordItems}); here each list hands its items to the field instead of drawing rows.
  */
 
-import { Suspense, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { openFrameRecordKindOf } from '../../chat-protocol/openframe-record-types';
 import type { ChatPlaybookOption } from '../../chat-protocol/playbook';
 import { useDebounce } from '../../hooks/ui/use-debounce';
@@ -14,13 +14,14 @@ import { CheckIcon } from '../icons-v2-generated/signs-and-symbols/check-icon';
 import { Autocomplete, type AutocompleteOption } from '../ui/autocomplete';
 import { LOADING_NOOP } from '../ui/loading-scope';
 import { TruncateText } from '../ui/truncate-text';
+import { ContextItems } from './chat-context-picker';
 import { ContextErrorBoundary, ContextItemsFieldContext, type ContextItemsPage } from './context-items-list';
 import { type RecordItemsOf, RecordPickerHostContext, useRecordItems } from './record-picker';
 
 const SEARCH_DEBOUNCE_MS = 300;
 /** Records read per search, as the dashboard's own customer and device fields read them. */
 const FIELD_PAGE_SIZE = 50;
-const NONE_SELECTED: ReadonlySet<string> = new Set();
+const NONE_SELECTED: Set<string> = new Set();
 
 interface Answer extends ContextItemsPage {
   /** The words it answers. */
@@ -109,16 +110,20 @@ export function RecordField({ label, value, many = false, disabled, onChange, ..
       {!disabled && (
         <ContextItemsFieldContext.Provider value={take}>
           <ContextErrorBoundary resetKey={query} fallback={<ListFailed onFailed={fail} />}>
-            <Suspense fallback={null}>
-              {renderItems({
-                type,
-                query,
-                selectedKeys: NONE_SELECTED as Set<string>,
-                onToggle: LOADING_NOOP,
-                atLimit: false,
-                pageSize: FIELD_PAGE_SIZE,
-              })}
-            </Suspense>
+            {/* Read here, drawn by the field: nothing of the list itself is shown. */}
+            <div hidden>
+              <ContextItems
+                renderItems={renderItems}
+                args={{
+                  type,
+                  query,
+                  selectedKeys: NONE_SELECTED,
+                  onToggle: LOADING_NOOP,
+                  atLimit: false,
+                  pageSize: FIELD_PAGE_SIZE,
+                }}
+              />
+            </div>
           </ContextErrorBoundary>
         </ContextItemsFieldContext.Provider>
       )}

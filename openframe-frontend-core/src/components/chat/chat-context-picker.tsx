@@ -473,7 +473,7 @@ export function ChatContextPicker({
 type ContextItemsArgs = Parameters<ChatContextPickerConfig['renderItems']>[0];
 
 /** The host-rendered items of a type, with their own boundary: in its scope the reader draws the list's skeleton rows. */
-function ContextItems(props: { renderItems: ChatContextPickerConfig['renderItems']; args: ContextItemsArgs }) {
+export function ContextItems(props: { renderItems: ChatContextPickerConfig['renderItems']; args: ContextItemsArgs }) {
   return (
     <LoadingSuspense label="Loading items">
       <ContextItemsReader {...props} />
