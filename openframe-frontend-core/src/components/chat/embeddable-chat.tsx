@@ -84,7 +84,6 @@ import { MingoQuickActionWall } from './mingo-quick-action-wall';
 import { type MingoQuickAction, MingoWelcome, type MingoWelcomeProps } from './mingo-welcome';
 import { NavLinkAnchorViaRuntime } from './nav-link-anchor-via-runtime';
 import { OpenFrameDropOverlay } from './openframe-drop-overlay';
-import { PlaybookApprovalBar } from './playbook-approval-bar';
 import {
   type QuickActionAccent,
   accentFromIdentityIcon,
@@ -2412,18 +2411,6 @@ function EmbeddableChatInner({
     </div>
   ) : null;
 
-  // The step a playbook waits on, where the person answers: never scrolled away with the card that shows it.
-  const approvalBar = isViewingArchived ? null : (
-    <PlaybookApprovalBar
-      messages={messages}
-      actions={messageActions}
-      className={cn(
-        'pb-[var(--spacing-system-xs)]',
-        composerInset === 'wide' ? 'px-0 content-md:px-[var(--spacing-system-m)]' : 'px-[var(--spacing-system-m)]',
-      )}
-    />
-  );
-
   const attachmentStrip = (
     <ChatAttachmentChipStrip attachments={stagedAttachments} onRemove={removeAttachment} disabled={chatLoading} />
   );
@@ -2556,7 +2543,6 @@ function EmbeddableChatInner({
               <>
                 {threadArea}
                 {aboveComposerNode}
-                {approvalBar}
                 {attachmentStrip}
                 {composerNode}
               </>
@@ -2640,7 +2626,6 @@ function EmbeddableChatInner({
         {threadContainer ? createPortal(threadRegion, threadContainer) : null}
         {composerQuickActionsNode}
         {aboveComposerNode}
-        {approvalBar}
         {attachmentStrip}
         {composerNode}
       </div>

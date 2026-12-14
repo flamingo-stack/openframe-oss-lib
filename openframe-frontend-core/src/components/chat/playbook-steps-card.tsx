@@ -4,8 +4,7 @@
  * A playbook run's progress (`data-playbook-steps`): its steps in order, each with where it is, and "2 of 5" for the
  * whole. The model reports a step and the server replaces this one part, so the card moves in place.
  *
- * A step that waits for an OK stops the run and says so here; the two answers are over the composer
- * (`PlaybookApprovalBar`), where a long answer cannot scroll them away. A step this chat has no tool for is EXPLAINED,
+ * A step that waits for an answer says so; an action that needs an OK asks with its own approval card. A step this chat has no tool for is EXPLAINED,
  * never shown as done, and the card offers the same command in OpenFrame.
  */
 
@@ -21,18 +20,13 @@ import { StatusLine, type StatusLineTone } from '../ui/status-line';
 import { CHAT_BLOCK_CLASS } from './chat-block-frame';
 
 /** What each state says, in words (never colour alone), and its tone. */
-const STEP_STATUS: Record<Exclude<PlaybookStepState, 'todo' | 'waiting'>, { tone: StatusLineTone; label: string }> = {
+const STEP_STATUS: Record<Exclude<PlaybookStepState, 'todo'>, { tone: StatusLineTone; label: string }> = {
   doing: { tone: 'working', label: 'Working on it' },
+  waiting: { tone: 'waiting', label: 'Waits for an answer' },
   done: { tone: 'success', label: 'Done' },
   explained: { tone: 'muted', label: 'Explained, not done here' },
   stopped: { tone: 'muted', label: 'Stopped' },
   failed: { tone: 'error', label: 'Failed' },
-};
-
-/** Who a waiting step waits for, and who a later one will. */
-const APPROVER: Record<NonNullable<ChatPlaybookStep['approval']>, { waiting: string; later: string }> = {
-  admin: { waiting: "Waits for the IT admin's OK", later: "Needs the IT admin's OK" },
-  user: { waiting: 'Waits for your OK', later: 'Needs your OK' },
 };
 
 const isBehind = (step: ChatPlaybookStep) => PLAYBOOK_SETTLED_STATES.includes(step.state);
@@ -80,11 +74,9 @@ export function PlaybookStepsCard({ data, className }: PlaybookStepsCardProps) {
 }
 
 function PlaybookStepRow({ number, step }: { number: number; step: ChatPlaybookStep }) {
-  const approver = APPROVER[step.approval ?? 'user'];
-  const waits = step.state === 'waiting';
   return (
     <li
-      aria-current={step.state === 'doing' || waits ? 'step' : undefined}
+      aria-current={step.state === 'doing' || step.state === 'waiting' ? 'step' : undefined}
       className="flex min-w-0 items-start gap-[var(--spacing-system-xsf)]"
     >
       <span aria-hidden="true" className="shrink-0 tabular-nums text-ods-text-secondary text-h6">
@@ -99,13 +91,7 @@ function PlaybookStepRow({ number, step }: { number: number; step: ChatPlaybookS
         >
           {step.text}
         </span>
-        {step.state === 'todo' ? (
-          step.approval && <span className="text-ods-text-secondary text-h6">{approver.later}</span>
-        ) : step.state === 'waiting' ? (
-          <StatusLine tone="waiting" label={approver.waiting} />
-        ) : (
-          <StatusLine {...STEP_STATUS[step.state]} />
-        )}
+        {step.state !== 'todo' && <StatusLine {...STEP_STATUS[step.state]} />}
       </div>
     </li>
   );

@@ -139,7 +139,6 @@ export async function readChatWire(): Promise<ChatWire | null> {
 export interface PlaybookWire {
   limits: Record<string, number>;
   starts: string[];
-  approvers: string[];
   answerOrigins: string[];
   stepStates: string[];
   settledStates: string[];

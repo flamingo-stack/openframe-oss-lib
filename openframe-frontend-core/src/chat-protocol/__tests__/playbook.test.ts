@@ -22,7 +22,7 @@ const STEPS: ChatPlaybookStepsPart = {
     version: 3,
     steps: [
       { text: 'Check the disk', state: 'doing' },
-      { text: 'Delete old files', state: 'todo', approval: 'user', tool: 'MESHCENTRAL' },
+      { text: 'Delete old files', state: 'todo', tool: 'MESHCENTRAL' },
     ],
   },
 };

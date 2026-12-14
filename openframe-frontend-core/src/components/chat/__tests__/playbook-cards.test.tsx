@@ -102,7 +102,7 @@ describe('PlaybookStepsCard', () => {
           version: 1,
           steps: [
             { text: 'Find', state: 'done' },
-            { text: 'Install', state: 'stopped', approval: 'user' },
+            { text: 'Install', state: 'stopped' },
             { text: 'Report', state: 'stopped' },
           ],
         }}
@@ -123,18 +123,18 @@ describe('PlaybookStepsCard', () => {
     openUrl,
   });
 
-  it('says that a step waits and for whom; the answers are over the composer', () => {
-    const waiting = (approval: 'admin' | 'user') =>
-      run([
-        { text: 'Check', state: 'done' },
-        { text: 'Clean', state: 'waiting', approval },
-      ]);
-    const { rerender } = render(<PlaybookStepsCard data={waiting('user')} />);
+  it('says that a step waits for an answer, and offers no OK of its own', () => {
+    render(
+      <PlaybookStepsCard
+        data={run([
+          { text: 'Check', state: 'done' },
+          { text: 'Clean', state: 'waiting' },
+        ])}
+      />,
+    );
     expect(screen.getByRole('status')).toHaveTextContent('Step 2 of 2');
-    expect(screen.getByText('Waits for your OK')).toBeInTheDocument();
+    expect(screen.getByText('Waits for an answer')).toBeInTheDocument();
     expect(screen.queryByRole('button')).toBeNull();
-    rerender(<PlaybookStepsCard data={waiting('admin')} />);
-    expect(screen.getByText("Waits for the IT admin's OK")).toBeInTheDocument();
   });
 
   it('never shows an explained step as done, and offers OpenFrame', () => {

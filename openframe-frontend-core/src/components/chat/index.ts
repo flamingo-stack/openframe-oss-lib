@@ -13,7 +13,6 @@ export * from './thinking-display';
 export * from './ask-display';
 export * from './suggestions-display';
 export * from './playbook-inputs-card';
-export * from './playbook-approval-bar';
 export * from './playbook-steps-card';
 export * from './error-message-display';
 export * from './chat-container';

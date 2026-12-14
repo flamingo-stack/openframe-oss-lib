@@ -111,7 +111,8 @@ export interface ChatPlaybookInputsPart {
 }
 
 /**
- * Where a step is. `explained`: this chat has no tool for it, so it was described and not done. `stopped`: the person
+ * Where a step is. `waiting`: the assistant asked the person something and goes on with the answer. Who may allow an
+ * action is never a step's to say: the approval card of the action itself asks, by the host's own rules. `explained`: this chat has no tool for it, so it was described and not done. `stopped`: the person
  * ended the run before it, which is not a failure.
  */
 export const PLAYBOOK_STEP_STATES = ['todo', 'doing', 'waiting', 'done', 'explained', 'stopped', 'failed'] as const;
@@ -120,15 +121,9 @@ export type PlaybookStepState = (typeof PLAYBOOK_STEP_STATES)[number];
 /** The states a step ends in: a run with no other left is over. */
 export const PLAYBOOK_SETTLED_STATES: readonly PlaybookStepState[] = ['done', 'explained', 'stopped', 'failed'];
 
-/** Who may be asked before a step runs: the IT admin, or the person in the chat. */
-export const PLAYBOOK_APPROVERS = ['admin', 'user'] as const;
-export type PlaybookApprover = (typeof PLAYBOOK_APPROVERS)[number];
-
 export interface ChatPlaybookStep {
   text: string;
   state: PlaybookStepState;
-  /** Who says yes before it runs. */
-  approval?: PlaybookApprover;
   /** The product tool it runs with, as the product spells it. */
   tool?: string;
 }
@@ -198,12 +193,10 @@ export function parsePlaybookInputs(raw: unknown): ChatPlaybookInputsPart['data'
 
 function stepOf(raw: unknown): ChatPlaybookStep | null {
   if (!isRecord(raw) || typeof raw.text !== 'string') return null;
-  const approval = PLAYBOOK_APPROVERS.find(candidate => candidate === raw.approval);
   const tool = textOf(raw.tool);
   return {
     text: raw.text,
     state: PLAYBOOK_STEP_STATES.find(candidate => candidate === raw.state) ?? 'todo',
-    ...(approval ? { approval } : {}),
     ...(tool ? { tool } : {}),
   };
 }

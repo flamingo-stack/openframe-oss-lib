@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest';
 import { readPlaybookWire } from '../__fixtures__/hub-contracts';
 import {
   PLAYBOOK_ANSWER_ORIGINS,
-  PLAYBOOK_APPROVERS,
   PLAYBOOK_FORM_TOOL,
   PLAYBOOK_RECORD_FIELD,
   PLAYBOOK_SETTLED_STATES,
@@ -23,7 +22,6 @@ describe.skipIf(!WIRE)('the served playbook wire', () => {
     expect(WIRE).toMatchObject({
       limits: PLAYBOOK_WIRE_LIMITS,
       starts: PLAYBOOK_STARTS,
-      approvers: PLAYBOOK_APPROVERS,
       answerOrigins: PLAYBOOK_ANSWER_ORIGINS,
       stepStates: PLAYBOOK_STEP_STATES,
       settledStates: PLAYBOOK_SETTLED_STATES,
