@@ -18,6 +18,7 @@ import com.openframe.security.access.Permissions;
 import com.openframe.security.access.PrincipalType;
 import org.junit.jupiter.api.Test;
 
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -195,6 +196,25 @@ class AccessMapperTest {
                 .isInstanceOf(AccessRefusedException.class);
         assertThatThrownBy(() -> AccessMapper.forApiKey(key(null), removed, roles))
                 .isInstanceOf(AccessRefusedException.class);
+    }
+
+    @Test
+    void anExpiredKeyIsRefused() {
+        ApiKey expired = key(null);
+        expired.setExpiresAt(Instant.now().minusSeconds(1));
+
+        assertThatThrownBy(() -> AccessMapper.forApiKey(expired, user(null, UserRole.ADMIN), roles))
+                .isInstanceOf(AccessRefusedException.class)
+                .hasMessageContaining("expired");
+    }
+
+    @Test
+    void aKeyThatExpiresLaterIsAccepted() {
+        ApiKey later = key(null);
+        later.setExpiresAt(Instant.now().plusSeconds(3600));
+
+        assertThat(AccessMapper.forApiKey(later, user(null, UserRole.ADMIN), roles).type())
+                .isEqualTo(PrincipalType.API_KEY);
     }
 
     private static User user(AccessAssignment access, UserRole... legacy) {

@@ -4,12 +4,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.data.redis.connection.DefaultMessage;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.data.redis.RedisConnectionFailureException;
 
 import java.nio.charset.StandardCharsets;
 
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
@@ -19,63 +20,80 @@ import static org.mockito.Mockito.verifyNoInteractions;
 class AccessCacheInvalidationTest {
 
     @Mock private AccessResolver resolver;
+    @Mock private AccessChangePublisher publisher;
     @Mock private StringRedisTemplate redis;
 
     @Test
     void userChanged_evictsHereAndTellsTheOtherPods() {
-        new AccessCacheInvalidation(resolver, redis).userChanged("tenant-a", "u-1");
+        new AccessCacheInvalidation(resolver, publisher).userChanged("tenant-a", "u-1");
 
         verify(resolver).evictUser("tenant-a", "u-1");
-        verify(redis).convertAndSend(AccessCacheInvalidation.CHANNEL, "user:tenant-a:u-1");
+        verify(publisher).publish("user:tenant-a:u-1");
     }
 
     @Test
     void tenantChanged_evictsHereAndTellsTheOtherPods() {
-        new AccessCacheInvalidation(resolver, redis).tenantChanged("tenant-a");
+        new AccessCacheInvalidation(resolver, publisher).tenantChanged("tenant-a");
 
         verify(resolver).evictTenant("tenant-a");
-        verify(redis).convertAndSend(AccessCacheInvalidation.CHANNEL, "tenant:tenant-a");
+        verify(publisher).publish("tenant:tenant-a");
     }
 
     @Test
     void withoutRedisOnlyThisPodIsEvicted() {
-        new AccessCacheInvalidation(resolver, null).userChanged("tenant-a", "u-1");
+        new AccessCacheInvalidation(resolver, AccessChangePublisher.LOCAL_ONLY).userChanged("tenant-a", "u-1");
 
         verify(resolver).evictUser("tenant-a", "u-1");
+    }
+
+    @Test
+    void onRemoteChange_evictsWhatTheMessageNames() {
+        AccessCacheInvalidation invalidation = new AccessCacheInvalidation(resolver, publisher);
+
+        invalidation.onRemoteChange("user:tenant-a:u-1");
+        invalidation.onRemoteChange("tenant:tenant-b");
+
+        verify(resolver).evictUser("tenant-a", "u-1");
+        verify(resolver).evictTenant("tenant-b");
+        verifyNoInteractions(publisher);
+    }
+
+    @Test
+    void onRemoteChange_ignoresWhatItDoesNotUnderstand() {
+        AccessCacheInvalidation invalidation = new AccessCacheInvalidation(resolver, publisher);
+
+        invalidation.onRemoteChange("role:x");
+        invalidation.onRemoteChange("user:only-two");
+        invalidation.onRemoteChange("tenant:a:b");
+
+        verifyNoInteractions(resolver);
+    }
+
+    @Test
+    void theRedisPublisherSendsOnTheChannel() {
+        new RedisAccessChangePublisher(redis).publish("tenant:tenant-a");
+
+        verify(redis).convertAndSend(RedisAccessChangePublisher.CHANNEL, "tenant:tenant-a");
     }
 
     @Test
     void aFailedPublishIsNotAnError() {
         doThrow(new RedisConnectionFailureException("down")).when(redis).convertAndSend(anyString(), anyString());
 
-        new AccessCacheInvalidation(resolver, redis).tenantChanged("tenant-a");
-
-        verify(resolver).evictTenant("tenant-a");
+        assertThatCode(() -> new RedisAccessChangePublisher(redis).publish("tenant:tenant-a")).doesNotThrowAnyException();
     }
 
     @Test
-    void onMessage_evictsWhatTheMessageNames() {
-        AccessCacheInvalidation invalidation = new AccessCacheInvalidation(resolver, redis);
+    void theRedisListenerHandsTheMessageOn() {
+        AccessCacheInvalidation invalidation = new AccessCacheInvalidation(resolver, publisher);
 
-        invalidation.onMessage(message("user:tenant-a:u-1"), null);
-        invalidation.onMessage(message("tenant:tenant-b"), null);
+        new RedisAccessChangeListener(invalidation).onMessage(message("user:tenant-a:u-1"), null);
 
         verify(resolver).evictUser("tenant-a", "u-1");
-        verify(resolver).evictTenant("tenant-b");
-    }
-
-    @Test
-    void onMessage_ignoresWhatItDoesNotUnderstand() {
-        AccessCacheInvalidation invalidation = new AccessCacheInvalidation(resolver, redis);
-
-        invalidation.onMessage(message("role:x"), null);
-        invalidation.onMessage(message("user:only-two"), null);
-
-        verifyNoInteractions(resolver);
     }
 
     private static DefaultMessage message(String body) {
-        return new DefaultMessage(AccessCacheInvalidation.CHANNEL.getBytes(StandardCharsets.UTF_8),
+        return new DefaultMessage(RedisAccessChangePublisher.CHANNEL.getBytes(StandardCharsets.UTF_8),
                 body.getBytes(StandardCharsets.UTF_8));
     }
 }

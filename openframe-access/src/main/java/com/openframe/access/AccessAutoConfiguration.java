@@ -28,25 +28,32 @@ public class AccessAutoConfiguration {
         return new AccessResolver(users, apiKeys, roles);
     }
 
-    /** Cache invalidation across pods, where Spring Data Redis is on the classpath. */
+    /** Always present; it tells the other pods only where Redis is switched on. */
+    @Bean
+    AccessCacheInvalidation accessCacheInvalidation(AccessResolver resolver,
+                                                    ObjectProvider<AccessChangePublisher> publisher) {
+        return new AccessCacheInvalidation(resolver, publisher.getIfAvailable(() -> AccessChangePublisher.LOCAL_ONLY));
+    }
+
+    /** Cache invalidation across pods, where Spring Data Redis is on the classpath and Redis is switched on. */
     @Configuration(proxyBeanMethods = false)
     @ConditionalOnClass(StringRedisTemplate.class)
+    @ConditionalOnProperty(name = "spring.redis.enabled", havingValue = "true")
     static class RedisInvalidation {
 
         @Bean
-        AccessCacheInvalidation accessCacheInvalidation(AccessResolver resolver,
-                                                        ObjectProvider<StringRedisTemplate> redis) {
-            return new AccessCacheInvalidation(resolver, redis.getIfAvailable());
+        AccessChangePublisher redisAccessChangePublisher(StringRedisTemplate redis) {
+            return new RedisAccessChangePublisher(redis);
         }
 
-        /** Listens on the invalidation channel where Redis is switched on. */
+        /** Listens on the invalidation channel. */
         @Bean
-        @ConditionalOnProperty(name = "spring.redis.enabled", havingValue = "true")
         RedisMessageListenerContainer accessInvalidationListenerContainer(RedisConnectionFactory connectionFactory,
                                                                          AccessCacheInvalidation invalidation) {
             RedisMessageListenerContainer container = new RedisMessageListenerContainer();
             container.setConnectionFactory(connectionFactory);
-            container.addMessageListener(invalidation, new ChannelTopic(AccessCacheInvalidation.CHANNEL));
+            container.addMessageListener(new RedisAccessChangeListener(invalidation),
+                    new ChannelTopic(RedisAccessChangePublisher.CHANNEL));
             return container;
         }
     }

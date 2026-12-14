@@ -52,11 +52,11 @@ public class AccessMapper {
      * An API key: its own role and customers, or its owner's when it has none, never Owner (a key of the Owner
      * gets Admin) and never wider than its owner.
      *
-     * @throws AccessRefusedException for a disabled key, an inactive owner, or a key wider than its owner
+     * @throws AccessRefusedException for a disabled or expired key, an inactive owner, or a key wider than its owner
      */
     public static Access.WithRole forApiKey(ApiKey key, User owner, RoleLookup roles) {
-        if (!key.isEnabled()) {
-            throw new AccessRefusedException("API key is disabled: " + key.getKeyId());
+        if (!key.isActive()) {
+            throw new AccessRefusedException("API key is disabled or expired: " + key.getKeyId());
         }
         Access.WithRole ownerAccess = forUser(PrincipalType.STAFF, owner, roles);
         AccessAssignment assignment = key.getAccess();
@@ -104,24 +104,30 @@ public class AccessMapper {
         }
         Map<Area, Level> levels = new EnumMap<>(Area.class);
         levels.putAll(base.asMap());
-        for (Map.Entry<String, String> entry : stored.entrySet()) {
-            Optional<Area> area = enumOf(Area.class, entry.getKey());
-            Optional<Level> level = enumOf(Level.class, entry.getValue());
-            if (area.isEmpty() || level.isEmpty() || !area.get().canSet(level.get())) {
-                log.debug("Skipping stored level {}={} unknown to this lib", entry.getKey(), entry.getValue());
-                continue;
-            }
-            levels.put(area.get(), level.get());
-        }
+        stored.forEach((areaName, levelName) -> knownLevel(areaName, levelName).ifPresentOrElse(
+                known -> levels.put(known.getKey(), known.getValue()),
+                () -> log.debug("Skipping stored level {}={} unknown to this lib", areaName, levelName)));
         return AccessLevels.of(levels);
+    }
+
+    /** The area and level a stored pair names, when this lib knows both and the area has that level. */
+    private static Optional<Map.Entry<Area, Level>> knownLevel(String areaName, String levelName) {
+        return enumOf(Area.class, areaName).flatMap(area -> enumOf(Level.class, levelName)
+                .filter(area::canSet)
+                .map(level -> Map.entry(area, level)));
     }
 
     /** All customers for none stored or {@code ALL}, otherwise the listed organizations. */
     public static CustomerScope scopeOf(ScopeAssignment scope) {
-        if (scope == null || scope.getType() == null || scope.getType() == ScopeType.ALL) {
+        if (isAllCustomers(scope)) {
             return CustomerScope.allCustomers();
         }
         return CustomerScope.of(new HashSet<>(scope.getOrganizationIds()));
+    }
+
+    /** Nothing stored, no type, or {@code ALL}: every customer. */
+    private static boolean isAllCustomers(ScopeAssignment scope) {
+        return scope == null || scope.getType() == null || scope.getType() == ScopeType.ALL;
     }
 
     private static Access.WithRole legacy(PrincipalType type, User user) {
