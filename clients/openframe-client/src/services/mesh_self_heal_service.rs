@@ -8,8 +8,8 @@ use futures::FutureExt;
 use tokio::time::sleep;
 use tracing::{debug, error, info, warn};
 
-use crate::models::ToolRecordState;
-use crate::platform::DirectoryManager;
+use crate::models::{Installation, InstalledTool, ToolRecordState};
+use crate::platform::{system_service, DirectoryManager};
 use crate::services::deactivation_service::DeactivationService;
 use crate::services::tool_kill_service::ToolKillService;
 use crate::services::tool_ops::ToolOps;
@@ -46,6 +46,8 @@ const ACTION_COOLDOWN: Duration = Duration::from_secs(60 * 60);
 const MAX_COOLDOWN_BACKOFF_SHIFT: u32 = 3;
 /// After this many heals without a healthy marker, stop healing on the marker's absence alone: either the agent needs a reinstall or the marker itself has changed, and a rename must not turn into a fleet-wide restart loop.
 const MAX_DISCONNECT_HEALS: u32 = 5;
+/// How often the install itself is checked (binary present, service running); a process scan, so not every poll.
+const INSTALL_CHECK_INTERVAL: Duration = Duration::from_secs(5 * 60);
 /// Timeout for the /generate-msh fetch so an unresponsive server can't block the heal loop.
 const HTTP_TIMEOUT: Duration = Duration::from_secs(30);
 /// How far back to look for markers when seeding health state at startup.
@@ -144,6 +146,7 @@ impl MeshSelfHealService {
         let mut watching_since = Instant::now();
         let mut failed_heals: u32 = 0;
         let mut was_suspended = false;
+        let mut last_install_check = Instant::now();
 
         loop {
             let sleep_started = Instant::now();
@@ -195,8 +198,8 @@ impl MeshSelfHealService {
                 }
             }
 
-            // Agent is being replaced by an update — drop stale history so we don't restart it post-update.
-            if self.tool_ops.is_busy(MESH_TOOL_ID) {
+            // Agent is being replaced by an update or a queued reinstall — drop stale history so we don't restart it afterwards.
+            if self.tool_ops.is_busy(MESH_TOOL_ID) || self.reinstall_queued().await {
                 stuck_since = None;
                 last_activity = Instant::now();
                 last_healthy = None;
@@ -210,13 +213,30 @@ impl MeshSelfHealService {
                 }
             }
 
+            let mut service_stopped = false;
+            if last_install_check.elapsed() >= INSTALL_CHECK_INTERVAL {
+                last_install_check = Instant::now();
+                match self.install_fault().await {
+                    Some(InstallFault::ExecutableMissing(path)) => {
+                        last_action = Some(Instant::now());
+                        self.queue_reinstall(&format!("executable missing at {}", path.display()))
+                            .await;
+                        continue;
+                    }
+                    Some(InstallFault::ServiceStopped) => service_stopped = true,
+                    None => {}
+                }
+            }
+
             let stuck = stuck_since.is_some_and(|t| t.elapsed() >= STUCK_DURATION);
             let silent = last_activity.elapsed() >= SILENCE_DURATION;
             let disconnected = failed_heals < MAX_DISCONNECT_HEALS
                 && is_disconnected(last_healthy.map(|t| t.elapsed()), watching_since.elapsed());
             let msh_missing_serverid = self.current_msh_missing_serverid().await;
 
-            let reason = if msh_missing_serverid {
+            let reason = if service_stopped {
+                Some("the agent service is not running".to_string())
+            } else if msh_missing_serverid {
                 Some("current .msh is missing or has no ServerID (agent cannot authenticate the server)".to_string())
             } else if stuck {
                 Some(format!(
@@ -260,7 +280,7 @@ impl MeshSelfHealService {
         }
     }
 
-    /// Single heal path for every unhealthy branch: refresh the .msh, then restart so the agent re-imports it.
+    /// Single heal path for every unhealthy branch: refresh the .msh, then restart so the agent re-imports it; an agent that cannot be started is reinstalled.
     async fn heal(&self, reason: &str) {
         warn!("meshcentral-agent unhealthy: {reason} — refreshing .msh and restarting the agent");
         match self.try_refresh_msh().await {
@@ -268,23 +288,109 @@ impl MeshSelfHealService {
             Ok(false) => debug!("mesh self-heal: .msh already current"),
             Err(e) => error!("mesh self-heal: .msh refresh failed (restarting anyway): {e:#}"),
         }
-        self.restart_agent().await;
+        // Before the restart: a disabled macOS job "starts" without error and never runs
+        self.enable_disabled_service().await;
+        let Err(e) = self.restart_agent().await else {
+            return;
+        };
+        error!("mesh self-heal: agent restart failed: {e:#}");
+        self.queue_reinstall(&format!(
+            "{reason}, and the agent could not be started: {e:#}"
+        ))
+        .await;
     }
 
     /// Restart through the shared guarded flow; a missing registry entry degrades to a process kill so the OS supervisor can relaunch.
-    async fn restart_agent(&self) {
-        match self.tool_restart.restart_guarded(MESH_TOOL_ID).await {
-            Ok(RestartOutcome::Restarted) => info!("mesh self-heal: agent restarted"),
-            Ok(RestartOutcome::Busy) => info!(
+    async fn restart_agent(&self) -> Result<()> {
+        match self.tool_restart.restart_guarded(MESH_TOOL_ID).await? {
+            RestartOutcome::Restarted => info!("mesh self-heal: agent restarted"),
+            RestartOutcome::Busy => info!(
                 "mesh self-heal: meshcentral-agent busy with another operation — skipping restart"
             ),
-            Ok(RestartOutcome::NotInstalled) => {
+            RestartOutcome::NotInstalled => {
                 warn!("mesh self-heal: meshcentral-agent not in registry — falling back to a process kill");
                 if let Err(e) = self.tool_kill.stop_tool(MESH_TOOL_ID).await {
                     error!("mesh self-heal: fallback kill failed: {e:#}");
                 }
             }
-            Err(e) => error!("mesh self-heal: agent restart failed: {e:#}"),
+        }
+        Ok(())
+    }
+
+    /// A broken install a restart cannot fix (binary gone) or that no log line reports (service stopped).
+    async fn install_fault(&self) -> Option<InstallFault> {
+        let tool = self.mesh_record(ToolRecordState::Installed).await?;
+        let path = self
+            .directory_manager
+            .get_tool_executable_path(MESH_TOOL_ID, tool.installation.executable_path());
+        if !self
+            .directory_manager
+            .tool_artifact_present(&path, tool.installation.is_gui_app())
+            .await
+        {
+            return Some(InstallFault::ExecutableMissing(path));
+        }
+        if matches!(tool.installation, Installation::Service { .. })
+            && !self.tool_kill.is_installed_tool_running(&tool).await
+        {
+            return Some(InstallFault::ServiceStopped);
+        }
+        None
+    }
+
+    /// A service an admin or a tool set to Disabled can never start; only self-heal turns it back on.
+    async fn enable_disabled_service(&self) {
+        let Some(tool) = self.mesh_record(ToolRecordState::Installed).await else {
+            return;
+        };
+        let Installation::Service { service_name, .. } = &tool.installation else {
+            return;
+        };
+        match system_service::enable_if_disabled(service_name).await {
+            Ok(true) => warn!("mesh self-heal: service {service_name} was disabled — set it back to automatic start"),
+            Ok(false) => {}
+            Err(e) => error!("mesh self-heal: cannot enable service {service_name}: {e:#}"),
+        }
+    }
+
+    async fn reinstall_queued(&self) -> bool {
+        self.mesh_record(ToolRecordState::Installing)
+            .await
+            .is_some()
+    }
+
+    /// The Mesh record when it is in `state`; a read error counts as no record.
+    async fn mesh_record(&self, state: ToolRecordState) -> Option<InstalledTool> {
+        let tool = self
+            .installed_tools
+            .get_by_tool_agent_id(MESH_TOOL_ID)
+            .await;
+        tool.ok().flatten().filter(|t| t.state == state)
+    }
+
+    /// Hands a reinstall to ToolInstallRetryService: the record goes Installing with its kept install message set to reinstall.
+    async fn queue_reinstall(&self, fault: &str) {
+        let Ok(_lock) = self.tool_ops.try_lock(MESH_TOOL_ID) else {
+            info!("mesh self-heal: meshcentral-agent busy — reinstall not queued ({fault})");
+            return;
+        };
+        let Some(tool) = self.mesh_record(ToolRecordState::Installed).await else {
+            return;
+        };
+        let Some(serde_json::Value::Object(mut install)) = tool.pending_install else {
+            error!("mesh self-heal: {fault}, but no install message is saved — the agent needs a reinstall from the server");
+            return;
+        };
+        install.insert("reinstall".to_string(), serde_json::Value::Bool(true));
+        match self
+            .installed_tools
+            .mark_installing(MESH_TOOL_ID, Some(serde_json::Value::Object(install)))
+            .await
+        {
+            Ok(_) => warn!("mesh self-heal: {fault} — reinstall queued"),
+            Err(e) => {
+                error!("mesh self-heal: {fault}, and the reinstall could not be queued: {e:#}")
+            }
         }
     }
 
@@ -362,13 +468,8 @@ impl MeshSelfHealService {
 
     /// Unhealthy when the tool is fully installed but its .msh is absent, unreadable, or lacks a ServerID.
     async fn current_msh_missing_serverid(&self) -> bool {
-        match self
-            .installed_tools
-            .get_by_tool_agent_id(MESH_TOOL_ID)
-            .await
-        {
-            Ok(Some(t)) if t.state == ToolRecordState::Installed => {}
-            _ => return false,
+        if self.mesh_record(ToolRecordState::Installed).await.is_none() {
+            return false;
         }
         let msh_path = match self.find_existing_msh().await {
             Ok(Some(p)) => p,
@@ -422,6 +523,11 @@ impl MeshSelfHealService {
         }
         Ok(None)
     }
+}
+
+enum InstallFault {
+    ExecutableMissing(PathBuf),
+    ServiceStopped,
 }
 
 fn panic_message(payload: &(dyn std::any::Any + Send)) -> &str {

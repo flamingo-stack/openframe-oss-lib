@@ -414,6 +414,7 @@ impl ToolAgentUpdateService {
 
                 installed_tool.version = new_version.to_string();
                 installed_tool.installation = new_installation;
+                refresh_install(&mut installed_tool.pending_install, message);
                 self.installed_tools_service
                     .save(installed_tool.clone())
                     .await
@@ -448,6 +449,7 @@ impl ToolAgentUpdateService {
         }
 
         installed_tool.version = new_version.to_string();
+        refresh_install(&mut installed_tool.pending_install, message);
         self.installed_tools_service
             .save(installed_tool.clone())
             .await
@@ -705,3 +707,21 @@ impl ToolAgentUpdateService {
         }
     }
 }
+
+/// Moves the kept install message to the updated version, so a self-heal reinstall does not roll the tool back.
+fn refresh_install(
+    pending_install: &mut Option<serde_json::Value>,
+    message: &ToolAgentUpdateMessage,
+) {
+    let Some(serde_json::Value::Object(install)) = pending_install.as_mut() else {
+        return;
+    };
+    install.insert("version".to_string(), message.version.as_str().into());
+    if let Ok(configs) = serde_json::to_value(&message.download_configurations) {
+        install.insert("downloadConfigurations".to_string(), configs);
+    }
+}
+
+#[cfg(test)]
+#[path = "tool_agent_update_service_tests.rs"]
+mod tests;

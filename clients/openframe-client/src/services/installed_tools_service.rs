@@ -24,10 +24,9 @@ impl InstalledToolsService {
         })
     }
 
-    /// A record saved Installed has nothing left to replay.
     pub async fn save(&self, mut tool: InstalledTool) -> Result<()> {
         if tool.state == ToolRecordState::Installed {
-            tool.pending_install = None;
+            settle_install(&mut tool);
         }
         let _guard = self.writer.lock().await;
         let mut tools = self.get_all().await?;
@@ -47,7 +46,7 @@ impl InstalledToolsService {
     pub async fn set_state(&self, tool_agent_id: &str, state: ToolRecordState) -> Result<bool> {
         self.modify(tool_agent_id, |tool| {
             if state == ToolRecordState::Installed {
-                tool.pending_install = None;
+                settle_install(tool);
             }
             tool.state = state;
         })
@@ -117,6 +116,13 @@ impl InstalledToolsService {
 
         atomic_write(&self.file_path, json)
             .with_context(|| format!("Failed to write tools file: {:?}", self.file_path))
+    }
+}
+
+/// An Installed record keeps its install message, but never as a reinstall: a later replay must repair, not wipe.
+fn settle_install(tool: &mut InstalledTool) {
+    if let Some(serde_json::Value::Object(message)) = tool.pending_install.as_mut() {
+        message.insert("reinstall".to_string(), serde_json::Value::Bool(false));
     }
 }
 

@@ -128,3 +128,139 @@ async fn tail_seed_reports_last_marker() {
     .unwrap();
     assert_eq!(last_marker_in_tail(&path).await, Some(false));
 }
+
+mod broken_install {
+    use super::*;
+    use crate::models::InstalledTool;
+    use crate::services::tool_run_manager::ToolRunManager;
+    use crate::services::ToolCommandParamsResolver;
+
+    fn service(dir: &tempfile::TempDir) -> MeshSelfHealService {
+        let directories = crate::test_support::directories(dir);
+        let installed = InstalledToolsService::new(directories.clone()).unwrap();
+        let initial = InitialConfigurationService::new(directories.clone()).unwrap();
+        let config = AgentConfigurationService::new(directories.clone()).unwrap();
+        let tool_ops = ToolOps::default();
+        let run_manager = ToolRunManager::new(
+            installed.clone(),
+            ToolCommandParamsResolver::new(directories.clone(), initial.clone(), config.clone()),
+            ToolKillService::new(),
+            tool_ops.clone(),
+        );
+        MeshSelfHealService::new(
+            directories.clone(),
+            installed.clone(),
+            ToolKillService::new(),
+            ToolRestartService::new(
+                installed,
+                ToolKillService::new(),
+                run_manager,
+                tool_ops.clone(),
+            ),
+            initial,
+            config,
+            tool_ops,
+            DeactivationService::new(&directories),
+            reqwest::Client::new(),
+        )
+    }
+
+    async fn save_installed(service: &MeshSelfHealService, message: Option<serde_json::Value>) {
+        service
+            .installed_tools
+            .save(InstalledTool {
+                tool_agent_id: MESH_TOOL_ID.into(),
+                state: ToolRecordState::Installed,
+                pending_install: message,
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+    }
+
+    async fn record(service: &MeshSelfHealService) -> InstalledTool {
+        service
+            .installed_tools
+            .get_by_tool_agent_id(MESH_TOOL_ID)
+            .await
+            .unwrap()
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_missing_agent_executable_queues_a_reinstall_from_the_kept_message() {
+        let dir = tempfile::tempdir().unwrap();
+        let service = service(&dir);
+        save_installed(
+            &service,
+            Some(serde_json::json!({"toolAgentId": MESH_TOOL_ID})),
+        )
+        .await;
+
+        let Some(InstallFault::ExecutableMissing(path)) = service.install_fault().await else {
+            panic!("a missing executable must be reported");
+        };
+        service.queue_reinstall(&path.display().to_string()).await;
+
+        let tool = record(&service).await;
+        assert_eq!(tool.state, ToolRecordState::Installing);
+        assert_eq!(tool.pending_install.unwrap()["reinstall"], true);
+        assert!(service.reinstall_queued().await);
+    }
+
+    #[tokio::test]
+    async fn without_a_kept_message_nothing_is_queued() {
+        let dir = tempfile::tempdir().unwrap();
+        let service = service(&dir);
+        save_installed(&service, None).await;
+
+        service.queue_reinstall("executable missing").await;
+
+        assert_eq!(record(&service).await.state, ToolRecordState::Installed);
+        assert!(!service.reinstall_queued().await);
+    }
+
+    #[tokio::test]
+    async fn a_busy_agent_is_not_queued_for_a_reinstall() {
+        let dir = tempfile::tempdir().unwrap();
+        let service = service(&dir);
+        save_installed(
+            &service,
+            Some(serde_json::json!({"toolAgentId": MESH_TOOL_ID})),
+        )
+        .await;
+        let _update = service.tool_ops.try_lock(MESH_TOOL_ID).unwrap();
+
+        service.queue_reinstall("executable missing").await;
+
+        assert_eq!(record(&service).await.state, ToolRecordState::Installed);
+    }
+
+    #[cfg(target_os = "windows")]
+    #[tokio::test]
+    async fn an_agent_whose_service_cannot_start_is_queued_for_a_reinstall() {
+        let dir = tempfile::tempdir().unwrap();
+        let service = service(&dir);
+        service
+            .installed_tools
+            .save(InstalledTool {
+                tool_agent_id: MESH_TOOL_ID.into(),
+                installation: Installation::Service {
+                    service_name: format!("OpenFrameTestMissing{}", std::process::id()),
+                    // Not the default agent path, which a real Mesh on the machine would match
+                    executable_path: Some(dir.path().join("agent.exe").display().to_string()),
+                },
+                state: ToolRecordState::Installed,
+                pending_install: Some(serde_json::json!({"toolAgentId": MESH_TOOL_ID})),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+
+        service.heal("the agent service is not running").await;
+
+        let tool = record(&service).await;
+        assert_eq!(tool.state, ToolRecordState::Installing);
+        assert_eq!(tool.pending_install.unwrap()["reinstall"], true);
+    }
+}

@@ -464,6 +464,91 @@ pub async fn service_clear_for_install(service_name: &str) -> bool {
     }
 }
 
+/// Sets a disabled service back to automatic start (Windows start type, macOS launchd override); true when it was disabled. No-op on Linux.
+pub async fn enable_if_disabled(service_name: &str) -> Result<bool> {
+    #[cfg(target_os = "windows")]
+    {
+        use windows_service::service::{ServiceAccess, ServiceStartType};
+        let name = service_name.to_string();
+        let config = scm_call_timed(
+            service_name,
+            "config query",
+            SCM_QUERY_TIMEOUT_SECS,
+            move || open_service_windows(&name, ServiceAccess::QUERY_CONFIG)?.query_config(),
+        )
+        .await?
+        .map_err(|e| {
+            anyhow::anyhow!(
+                "Failed to query config of service {}: {}",
+                service_name,
+                scm_error_detail(&e)
+            )
+        })?;
+        if config.start_type != ServiceStartType::Disabled {
+            return Ok(false);
+        }
+        let output = tokio::time::timeout(
+            Duration::from_secs(SCM_QUERY_TIMEOUT_SECS),
+            tokio::process::Command::new("sc.exe")
+                .args(["config", service_name, "start=", "auto"])
+                .kill_on_drop(true)
+                .output(),
+        )
+        .await
+        .context("sc.exe config timed out")?
+        .context("Failed to run sc.exe")?;
+        if !output.status.success() {
+            anyhow::bail!(
+                "sc.exe config {} start= auto failed: {}",
+                service_name,
+                String::from_utf8_lossy(&output.stdout).trim()
+            );
+        }
+        Ok(true)
+    }
+    #[cfg(target_os = "macos")]
+    {
+        // A disabled job loads "successfully" but never runs
+        let output = Command::new("launchctl")
+            .args(["print-disabled", "system"])
+            .output()
+            .await
+            .context("Failed to run launchctl print-disabled")?;
+        if !launchd_job_disabled(&String::from_utf8_lossy(&output.stdout), service_name) {
+            return Ok(false);
+        }
+        let target = format!("system/{service_name}");
+        let output = Command::new("launchctl")
+            .args(["enable", &target])
+            .output()
+            .await
+            .context("Failed to run launchctl enable")?;
+        if !output.status.success() {
+            anyhow::bail!(
+                "launchctl enable {target} failed: {}",
+                String::from_utf8_lossy(&output.stderr).trim()
+            );
+        }
+        Ok(true)
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        let _ = service_name;
+        Ok(false)
+    }
+}
+
+/// `launchctl print-disabled` lists overrides as `"label" => disabled` (older macOS: `=> true`).
+#[cfg(target_os = "macos")]
+fn launchd_job_disabled(print_disabled: &str, label: &str) -> bool {
+    let key = format!("\"{label}\" =>");
+    print_disabled.lines().any(|line| {
+        line.trim()
+            .strip_prefix(&key)
+            .is_some_and(|v| matches!(v.trim(), "disabled" | "true"))
+    })
+}
+
 pub async fn remove_service(service_name: &str) -> Result<()> {
     #[cfg(target_os = "windows")]
     {
