@@ -1,6 +1,8 @@
 package com.openframe.api.schema;
 
-import com.openframe.api.service.mdm.WindowsDeviceMdmReader;
+import com.openframe.api.dto.device.mdm.DeviceMdmResponse;
+import com.openframe.api.dto.device.mdm.MdmEnrollmentState;
+import com.openframe.api.dto.device.mdm.MdmPlatform;
 import com.openframe.api.service.mdm.WindowsMdmProfileReader.Profile;
 import com.openframe.api.service.mdm.WindowsMdmProfileViewMapperImpl;
 import com.openframe.data.document.device.mdm.MdmProfileIncidentRule;
@@ -96,8 +98,11 @@ class MdmSchemaTest {
         RuntimeWiring wiring = RuntimeWiring.newRuntimeWiring()
                 .scalar(passThroughScalar("Instant"))
                 .type("Query", query -> query
-                        .dataFetcher("machine", environment -> Map.of("mdm",
-                                new WindowsDeviceMdmReader.View("UNENROLLED", null, List.of())))
+                        .dataFetcher("machine", environment -> Map.of("mdm", DeviceMdmResponse.builder()
+                                .state(MdmEnrollmentState.UNENROLLED)
+                                .platform(MdmPlatform.WINDOWS)
+                                .actions(List.of())
+                                .build()))
                         .dataFetcher("mdmProfileIncidentDefaults", environment ->
                                 new MdmProfileIncidentRule(true, MdmProfileSeverity.HIGH, true, null, null))
                         .dataFetcher("mdmProfile", environment -> profileWithSavedXml()))
@@ -193,6 +198,21 @@ class MdmSchemaTest {
         // verifications
         assertThat(query.getType()).isInstanceOf(GraphQLNonNull.class);
         assertThat(type).isInstanceOf(GraphQLList.class);
+    }
+
+    @Test
+    void mdmPlatforms_windowsStatusWithoutPushCertificateExpiry() {
+        // setup
+        GraphQLFieldDefinition query = schema.getQueryType().getFieldDefinition("mdmPlatforms");
+        GraphQLObjectType status = schema.getObjectType("MdmPlatformStatus");
+
+        // execution
+        String type = GraphQLTypeUtil.simplePrint(query.getType());
+        List<String> fields = status.getFieldDefinitions().stream().map(GraphQLFieldDefinition::getName).toList();
+
+        // verifications
+        assertThat(type).isEqualTo("[MdmPlatformStatus!]!");
+        assertThat(fields).containsExactlyInAnyOrder("platform", "connected", "enrolledDevices");
     }
 
     @Test
@@ -369,7 +389,7 @@ class MdmSchemaTest {
 
         // verifications
         assertThat(keyId).isEqualTo("String");
-        assertThat(drive).isEqualTo("String");
+        assertThat(drive).isEqualTo("String!");
     }
 
     @Test

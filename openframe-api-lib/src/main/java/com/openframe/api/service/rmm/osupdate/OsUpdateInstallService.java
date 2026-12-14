@@ -52,12 +52,15 @@ public class OsUpdateInstallService {
     private final OsUpdateResponseMapper osUpdateResponseMapper;
     private final TenantIdProvider tenantIdProvider;
 
-    public OsUpdateInstallRequestResponse installOsUpdates(OsUpdateInstallInput osUpdateInstallInput) {
-        return send(osUpdateInstallInput, INSTALLABLE_STATUSES);
+    // requestedBy: User.id of the technician who asked for the install.
+    public OsUpdateInstallRequestResponse installOsUpdates(OsUpdateInstallInput osUpdateInstallInput,
+                                                           String requestedBy) {
+        return send(osUpdateInstallInput, INSTALLABLE_STATUSES, requestedBy);
     }
 
-    public OsUpdateInstallRequestResponse retryFailedOsUpdates(OsUpdateInstallInput osUpdateInstallInput) {
-        return send(osUpdateInstallInput, FAILED_STATUSES);
+    public OsUpdateInstallRequestResponse retryFailedOsUpdates(OsUpdateInstallInput osUpdateInstallInput,
+                                                               String requestedBy) {
+        return send(osUpdateInstallInput, FAILED_STATUSES, requestedBy);
     }
 
     // What installOsUpdates would send now: the update on the most devices first.
@@ -120,7 +123,7 @@ public class OsUpdateInstallService {
     }
 
     private OsUpdateInstallRequestResponse send(OsUpdateInstallInput osUpdateInstallInput,
-                                                Set<OsUpdateOnDeviceStatus> statuses) {
+                                                Set<OsUpdateOnDeviceStatus> statuses, String requestedBy) {
         String machineId = osUpdateInstallInput.getMachineId();
         String osUpdateId = osUpdateInstallInput.getOsUpdateId();
         if (machineId != null) {
@@ -131,7 +134,8 @@ public class OsUpdateInstallService {
             throw new BadRequestException("No OS updates to install");
         }
 
-        OsUpdateInstallDispatch osUpdateInstallDispatch = osUpdateInstallDispatchService.dispatch(sendable);
+        OsUpdateInstallDispatch osUpdateInstallDispatch =
+                osUpdateInstallDispatchService.dispatch(sendable, requestedBy);
         String requestId = osUpdateInstallDispatch.getRequestId();
         int deviceCount = osUpdateInstallDispatch.getDeviceCount();
         if (deviceCount == 0) {
