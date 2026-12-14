@@ -7,7 +7,8 @@ import lombok.NoArgsConstructor;
 
 import java.time.Instant;
 
-// The failures from the install to `to`. A null count = its log could not be read.
+// The failures from the restart that applied the update (else the install) to `to`. A null count = its log could
+// not be read.
 @Data
 @Builder
 @NoArgsConstructor

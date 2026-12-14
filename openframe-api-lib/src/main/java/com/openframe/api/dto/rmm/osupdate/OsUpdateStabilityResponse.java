@@ -10,7 +10,7 @@ import lombok.NoArgsConstructor;
 import java.time.Instant;
 import java.util.List;
 
-// How stable one device was after one install of OS updates.
+// How stable one device was after one install of one OS update.
 @Data
 @Builder
 @NoArgsConstructor
@@ -18,8 +18,9 @@ import java.util.List;
 public class OsUpdateStabilityResponse {
 
     private Instant installedAt;
-    private List<String> identifiers;
-    private List<String> titles;
+    private List<String> installedTogether;
+    // Null = no restart yet, or the device cannot tell.
+    private Instant bootedAt;
     private OsUpdateStabilityStatus status;
     // Null = COLLECTING or NOT_RATED.
     private Double score;
@@ -40,5 +41,6 @@ public class OsUpdateStabilityResponse {
         private Double expected;
         private Integer firstDay;
         private double penalty;
+        private List<String> programs;
     }
 }

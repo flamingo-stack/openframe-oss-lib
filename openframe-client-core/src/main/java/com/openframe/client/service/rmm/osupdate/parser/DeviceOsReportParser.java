@@ -1,6 +1,7 @@
 package com.openframe.client.service.rmm.osupdate.parser;
 
 import com.openframe.client.exception.MalformedDeviceOsReportException;
+import com.openframe.client.service.rmm.osupdate.DeviceOsAppCrash;
 import com.openframe.client.service.rmm.osupdate.DeviceOsReport;
 import com.openframe.client.service.rmm.osupdate.DeviceOsStabilityReport;
 import com.openframe.data.document.device.Machine;
@@ -16,6 +17,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 
@@ -63,17 +65,20 @@ public class DeviceOsReportParser {
                 .blueScreens(sortedOrNull(stability.getBlueScreens()))
                 .unexpectedShutdowns(sortedOrNull(stability.getUnexpectedShutdowns()))
                 .appCrashesSince(stability.getAppCrashesSince())
-                .appCrashes(sortedOrNull(crashTimes(stability.getAppCrashes())))
+                .appCrashes(toAppCrashes(stability.getAppCrashes()))
+                .lastBootAt(stability.getLastBootAt())
                 .build();
     }
 
-    private static List<Instant> crashTimes(List<MachineOsUpdatesMessage.AppCrash> appCrashes) {
+    private static List<DeviceOsAppCrash> toAppCrashes(List<MachineOsUpdatesMessage.AppCrash> appCrashes) {
         if (appCrashes == null) {
             return null;
         }
         return appCrashes.stream()
                 .filter(Objects::nonNull)
-                .map(MachineOsUpdatesMessage.AppCrash::getAt)
+                .filter(appCrash -> appCrash.getAt() != null)
+                .map(appCrash -> new DeviceOsAppCrash(appCrash.getAt(), appCrash.getProgram()))
+                .sorted(Comparator.comparing(DeviceOsAppCrash::getAt))
                 .toList();
     }
 

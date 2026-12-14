@@ -123,6 +123,8 @@ public class MachineOsUpdatesMessage {
         // From when appCrashes is whole.
         private Instant appCrashesSince;
         private List<AppCrash> appCrashes;
+        // The last start of Windows. Null = the agent could not read it, or is older than this field.
+        private Instant lastBootAt;
     }
 
     @Data

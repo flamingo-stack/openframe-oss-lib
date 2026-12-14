@@ -13,17 +13,17 @@ import org.springframework.data.mongodb.core.mapping.Document;
 import java.time.Instant;
 import java.util.List;
 
-// How stable one device was after one install of OS updates: its failures after the install against its usual level.
+// How stable one device was after one install of one OS update: its failures after the install against its usual level.
 @Data
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
 @Document(collection = "os_update_stabilities")
 @CompoundIndex(
-        name = "tenant_machine_installed",
-        def = "{'tenantId': 1, 'machineId': 1, 'installedAt': 1}",
+        name = "tenant_machine_identifier_installed",
+        def = "{'tenantId': 1, 'machineId': 1, 'identifier': 1, 'installedAt': 1}",
         unique = true)
-@CompoundIndex(name = "tenant_identifiers", def = "{'tenantId': 1, 'identifiers': 1}")
+@CompoundIndex(name = "tenant_identifier", def = "{'tenantId': 1, 'identifier': 1}")
 @CompoundIndex(name = "tenant_os_version", def = "{'tenantId': 1, 'osVersion': 1}")
 public class OsUpdateStability implements TenantScoped {
 
@@ -42,22 +42,26 @@ public class OsUpdateStability implements TenantScoped {
     // Of the device at the install.
     private String osVersion;
 
-    // The updates installed together: Windows applies them with one restart, so they are rated together.
-    private List<String> identifiers;
+    private String identifier;
 
-    private List<String> titles;
+    private String title;
 
-    // The first update of the install.
+    // The other updates installed in the same go: Windows applied them with the same restart.
+    private List<String> installedTogether;
+
     private Instant installedAt;
 
-    // The install is rated until then: afterInstallDays after it, or the next install when that comes first.
+    // The restart that applied the update, set once. Null = no restart yet, or the device cannot tell.
+    private Instant bootedAt;
+
+    // The update is rated until then: afterInstallDays after the install, or the next install when that comes first.
     private Instant closesAt;
 
     private OsStabilityBaseline baseline;
 
     private OsStabilityFailures afterInstall;
 
-    // Hours and days after the install in which the device sent a report: the time it was on.
+    // Hours and days after the window opened in which the device sent a report: the time it was on.
     private int onlineHours;
 
     private int onlineDays;

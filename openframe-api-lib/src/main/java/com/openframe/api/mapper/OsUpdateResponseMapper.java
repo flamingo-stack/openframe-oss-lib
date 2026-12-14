@@ -146,8 +146,8 @@ public class OsUpdateResponseMapper {
                 .toList();
         return OsUpdateStabilityResponse.builder()
                 .installedAt(stability.getInstalledAt())
-                .identifiers(stability.getIdentifiers())
-                .titles(stability.getTitles())
+                .installedTogether(stability.getInstalledTogether())
+                .bootedAt(stability.getBootedAt())
                 .status(stability.getStatus())
                 .score(stability.getScore())
                 .reasons(reasons)
@@ -165,6 +165,7 @@ public class OsUpdateResponseMapper {
                 .expected(reason.getExpected())
                 .firstDay(reason.getFirstDay())
                 .penalty(reason.getPenalty())
+                .programs(reason.getPrograms())
                 .build();
     }
 

@@ -4,6 +4,7 @@ import com.openframe.data.config.OsUpdateStabilityProperties;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.DeviceOsUpdateHistoryEntry;
 import com.openframe.data.document.rmm.osupdate.OsStabilityBaseline;
+import com.openframe.data.document.rmm.osupdate.OsStabilityFailures;
 import com.openframe.data.document.rmm.osupdate.OsUpdateInstallResult;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOperation;
 import com.openframe.data.document.rmm.osupdate.OsUpdateStability;
@@ -65,35 +66,168 @@ class OsUpdateStabilityServiceTest {
     }
 
     @Test
-    void applyReport_fiveMinutesAfterAnInstallOfTwoUpdates_oneStabilityCollectingWithoutScore() {
+    void applyReport_fiveMinutesAfterTwoUpdatesInstalledTogether_oneCollectingStabilityEachNamingTheOther() {
         // setup
+        Instant dotnetInstalledAt = INSTALLED_AT.plus(Duration.ofMinutes(3));
         List<DeviceOsUpdateHistoryEntry> history = List.of(
                 install(CUMULATIVE_IDENTIFIER, CUMULATIVE_TITLE, INSTALLED_AT),
-                install(DOTNET_IDENTIFIER, DOTNET_TITLE, INSTALLED_AT.plus(Duration.ofMinutes(3))));
+                install(DOTNET_IDENTIFIER, DOTNET_TITLE, dotnetInstalledAt));
         DeviceOsReport report = report(history, stabilityReport(List.of(), List.of()));
 
         // execution
         osUpdateStabilityService.applyReport(report, INSTALLED_AT.plus(Duration.ofMinutes(5)));
 
         // verifications
-        OsUpdateStability stability = savedOne();
-        assertThat(stability)
+        List<OsUpdateStability> saved = saved();
+        assertThat(saved)
                 .extracting(OsUpdateStability::getTenantId, OsUpdateStability::getMachineId,
                         OsUpdateStability::getOrganizationId, OsUpdateStability::getOsVersion,
-                        OsUpdateStability::getIdentifiers, OsUpdateStability::getInstalledAt,
+                        OsUpdateStability::getIdentifier, OsUpdateStability::getTitle,
+                        OsUpdateStability::getInstalledTogether, OsUpdateStability::getInstalledAt,
                         OsUpdateStability::getStatus, OsUpdateStability::getScore, OsUpdateStability::getOnlineHours,
                         OsUpdateStability::getClosesAt)
-                .containsExactly(TENANT_ID, MACHINE_ID, ORGANIZATION_ID, OS_VERSION,
-                        List.of(CUMULATIVE_IDENTIFIER, DOTNET_IDENTIFIER), INSTALLED_AT,
-                        OsUpdateStabilityStatus.COLLECTING, null, 1, INSTALLED_AT.plus(Duration.ofDays(14)));
-        assertThat(stability.getBaseline())
+                .containsExactly(
+                        tuple(TENANT_ID, MACHINE_ID, ORGANIZATION_ID, OS_VERSION, CUMULATIVE_IDENTIFIER,
+                                CUMULATIVE_TITLE, List.of(DOTNET_IDENTIFIER), INSTALLED_AT,
+                                OsUpdateStabilityStatus.COLLECTING, null, 1, INSTALLED_AT.plus(Duration.ofDays(14))),
+                        tuple(TENANT_ID, MACHINE_ID, ORGANIZATION_ID, OS_VERSION, DOTNET_IDENTIFIER,
+                                DOTNET_TITLE, List.of(CUMULATIVE_IDENTIFIER), dotnetInstalledAt,
+                                OsUpdateStabilityStatus.COLLECTING, null, 1, INSTALLED_AT.plus(Duration.ofDays(14))));
+        assertThat(saved.getFirst().getBaseline())
                 .extracting(OsStabilityBaseline::getSystemDays, OsStabilityBaseline::getBlueScreensPerDay,
                         OsStabilityBaseline::isFromPeers)
                 .containsExactly(30.0, 0.0, false);
     }
 
     @Test
-    void applyReport_blueScreenHalfAnHourAfterTheInstall_preliminaryAtOnceWithFour() {
+    void applyReport_secondUpdateOfTheBatchSeenInALaterReport_bothRatedAndNamingEachOther() {
+        // setup
+        Instant dotnetInstalledAt = INSTALLED_AT.plus(Duration.ofHours(2));
+        OsUpdateStability stored = storedStability(OsUpdateStabilityStatus.COLLECTING, 1, 1,
+                INSTALLED_AT.plus(Duration.ofMinutes(30)));
+        when(osUpdateStabilityRepository.findByTenantIdAndMachineIdAndInstalledAtIn(
+                eq(TENANT_ID), eq(MACHINE_ID), anyCollection())).thenReturn(List.of(stored));
+        List<DeviceOsUpdateHistoryEntry> history = List.of(
+                install(CUMULATIVE_IDENTIFIER, CUMULATIVE_TITLE, INSTALLED_AT),
+                install(DOTNET_IDENTIFIER, DOTNET_TITLE, dotnetInstalledAt));
+        Instant bootedAt = dotnetInstalledAt.plus(Duration.ofMinutes(10));
+        List<Instant> blueScreens = List.of(bootedAt.plus(Duration.ofMinutes(20)));
+        DeviceOsReport report = report(history, stabilityReport(blueScreens, List.of(), bootedAt));
+
+        // execution
+        osUpdateStabilityService.applyReport(report, bootedAt.plus(Duration.ofHours(1)));
+
+        // verifications
+        assertThat(saved())
+                .extracting(OsUpdateStability::getIdentifier, OsUpdateStability::getInstalledTogether,
+                        OsUpdateStability::getBootedAt, OsUpdateStability::getClosesAt,
+                        OsUpdateStability::getStatus, OsUpdateStability::getScore)
+                .containsExactly(
+                        tuple(CUMULATIVE_IDENTIFIER, List.of(DOTNET_IDENTIFIER), bootedAt,
+                                INSTALLED_AT.plus(Duration.ofDays(14)), OsUpdateStabilityStatus.PRELIMINARY, 4.0),
+                        tuple(DOTNET_IDENTIFIER, List.of(CUMULATIVE_IDENTIFIER), bootedAt,
+                                INSTALLED_AT.plus(Duration.ofDays(14)), OsUpdateStabilityStatus.PRELIMINARY, 4.0));
+    }
+
+    @Test
+    void applyReport_installedButNotRestartedYet_collectingWithNothingCounted() {
+        // setup
+        List<DeviceOsAppCrash> appCrashes = new ArrayList<>();
+        for (int minutes = 1; minutes <= 10; minutes++) {
+            appCrashes.add(new DeviceOsAppCrash(INSTALLED_AT.plus(Duration.ofMinutes(minutes)), "explorer.exe"));
+        }
+        DeviceOsStabilityReport stabilityReport = DeviceOsStabilityReport.builder()
+                .since(LOGS_SINCE)
+                .blueScreens(List.of())
+                .unexpectedShutdowns(List.of())
+                .appCrashesSince(LOGS_SINCE)
+                .appCrashes(appCrashes)
+                .lastBootAt(INSTALLED_AT.minus(Duration.ofDays(1)))
+                .build();
+        DeviceOsReport report = report(List.of(install(CUMULATIVE_IDENTIFIER, CUMULATIVE_TITLE, INSTALLED_AT)),
+                stabilityReport);
+
+        // execution
+        osUpdateStabilityService.applyReport(report, INSTALLED_AT.plus(Duration.ofHours(3)));
+
+        // verifications
+        OsUpdateStability stability = savedOne();
+        assertThat(stability)
+                .extracting(OsUpdateStability::getStatus, OsUpdateStability::getBootedAt,
+                        OsUpdateStability::getOnlineHours, OsUpdateStability::getReasons)
+                .containsExactly(OsUpdateStabilityStatus.COLLECTING, null, 0, List.of());
+        assertThat(stability.getAfterInstall())
+                .extracting(OsStabilityFailures::getDays, OsStabilityFailures::getAppCrashes)
+                .containsExactly(0.0, 0);
+    }
+
+    @Test
+    void applyReport_restartAfterTheInstall_failuresCountedFromTheRestart() {
+        // setup
+        OsUpdateStability stored = storedStability(OsUpdateStabilityStatus.COLLECTING, 0, 0, null);
+        when(osUpdateStabilityRepository.findByTenantIdAndMachineIdAndInstalledAtIn(
+                eq(TENANT_ID), eq(MACHINE_ID), anyCollection())).thenReturn(List.of(stored));
+        Instant bootedAt = INSTALLED_AT.plus(Duration.ofHours(2));
+        List<Instant> unexpectedShutdowns = List.of(INSTALLED_AT.plus(Duration.ofHours(1)));
+        List<Instant> blueScreens = List.of(bootedAt.plus(Duration.ofHours(1)));
+        DeviceOsReport report = report(List.of(install(CUMULATIVE_IDENTIFIER, CUMULATIVE_TITLE, INSTALLED_AT)),
+                stabilityReport(blueScreens, unexpectedShutdowns, bootedAt));
+
+        // execution
+        osUpdateStabilityService.applyReport(report, bootedAt.plus(Duration.ofHours(6)));
+
+        // verifications
+        OsUpdateStability stability = savedOne();
+        assertThat(stability)
+                .extracting(OsUpdateStability::getBootedAt, OsUpdateStability::getStatus,
+                        OsUpdateStability::getScore, OsUpdateStability::getOnlineHours)
+                .containsExactly(bootedAt, OsUpdateStabilityStatus.PRELIMINARY, 4.0, 1);
+        assertThat(stability.getAfterInstall())
+                .extracting(OsStabilityFailures::getDays, OsStabilityFailures::getBlueScreens,
+                        OsStabilityFailures::getUnexpectedShutdowns)
+                .containsExactly(0.25, 1, 0);
+    }
+
+    @Test
+    void applyReport_laterRestart_bootedAtKept() {
+        // setup
+        Instant bootedAt = INSTALLED_AT.plus(Duration.ofHours(2));
+        OsUpdateStability stored = storedStability(OsUpdateStabilityStatus.PRELIMINARY, 30, 2,
+                INSTALLED_AT.plus(Duration.ofDays(2)));
+        stored.setBootedAt(bootedAt);
+        when(osUpdateStabilityRepository.findByTenantIdAndMachineIdAndInstalledAtIn(
+                eq(TENANT_ID), eq(MACHINE_ID), anyCollection())).thenReturn(List.of(stored));
+        DeviceOsReport report = report(List.of(install(CUMULATIVE_IDENTIFIER, CUMULATIVE_TITLE, INSTALLED_AT)),
+                stabilityReport(List.of(), List.of(), INSTALLED_AT.plus(Duration.ofDays(2))));
+
+        // execution
+        osUpdateStabilityService.applyReport(report, INSTALLED_AT.plus(Duration.ofDays(3)));
+
+        // verifications
+        assertThat(savedOne().getBootedAt()).isEqualTo(bootedAt);
+    }
+
+    @Test
+    void applyReport_windowClosedWithoutARestart_notRated() {
+        // setup
+        OsUpdateStability stored = storedStability(OsUpdateStabilityStatus.COLLECTING, 0, 0, null);
+        when(osUpdateStabilityRepository.findByTenantIdAndMachineIdAndStatusIn(
+                eq(TENANT_ID), eq(MACHINE_ID), anyCollection())).thenReturn(List.of(stored));
+        DeviceOsReport report = report(List.of(),
+                stabilityReport(List.of(), List.of(), INSTALLED_AT.minus(Duration.ofDays(1))));
+
+        // execution
+        osUpdateStabilityService.applyReport(report, INSTALLED_AT.plus(Duration.ofDays(15)));
+
+        // verifications
+        assertThat(savedOne())
+                .extracting(OsUpdateStability::getStatus, OsUpdateStability::getBootedAt,
+                        OsUpdateStability::getScore)
+                .containsExactly(OsUpdateStabilityStatus.NOT_RATED, null, null);
+    }
+
+    @Test
+    void applyReport_noLastBootAndBlueScreenHalfAnHourAfterTheInstall_countedFromTheInstallWithFour() {
         // setup
         List<Instant> blueScreens = List.of(INSTALLED_AT.plus(Duration.ofMinutes(30)));
         DeviceOsReport report = report(List.of(install(CUMULATIVE_IDENTIFIER, CUMULATIVE_TITLE, INSTALLED_AT)),
@@ -104,8 +238,9 @@ class OsUpdateStabilityServiceTest {
 
         // verifications
         OsUpdateStability stability = savedOne();
-        assertThat(stability.getStatus()).isEqualTo(OsUpdateStabilityStatus.PRELIMINARY);
-        assertThat(stability.getScore()).isEqualTo(4.0);
+        assertThat(stability)
+                .extracting(OsUpdateStability::getStatus, OsUpdateStability::getScore, OsUpdateStability::getBootedAt)
+                .containsExactly(OsUpdateStabilityStatus.PRELIMINARY, 4.0, null);
         assertThat(stability.getReasons())
                 .extracting(OsUpdateStabilityReason::getType, OsUpdateStabilityReason::getAfterInstall,
                         OsUpdateStabilityReason::getExpected, OsUpdateStabilityReason::getFirstDay,
@@ -246,9 +381,9 @@ class OsUpdateStabilityServiceTest {
                 INSTALLED_AT.plus(Duration.ofDays(2)));
         when(osUpdateStabilityRepository.findByTenantIdAndMachineIdAndInstalledAtIn(
                 eq(TENANT_ID), eq(MACHINE_ID), anyCollection())).thenReturn(List.of(stored));
-        List<Instant> appCrashes = new ArrayList<>();
+        List<DeviceOsAppCrash> appCrashes = new ArrayList<>();
         for (int minutes = 1; minutes <= 15; minutes++) {
-            appCrashes.add(INSTALLED_AT.plus(Duration.ofMinutes(minutes)));
+            appCrashes.add(new DeviceOsAppCrash(INSTALLED_AT.plus(Duration.ofMinutes(minutes)), "outlook.exe"));
         }
         DeviceOsStabilityReport stabilityReport = DeviceOsStabilityReport.builder()
                 .since(LOGS_SINCE)
@@ -273,6 +408,41 @@ class OsUpdateStabilityServiceTest {
     }
 
     @Test
+    void applyReport_appCrashesOfSeveralPrograms_theThreeThatCrashedMostAfterTheInstall() {
+        // setup
+        OsUpdateStability stored = storedStability(OsUpdateStabilityStatus.PRELIMINARY, 30, 2,
+                INSTALLED_AT.plus(Duration.ofDays(2)));
+        when(osUpdateStabilityRepository.findByTenantIdAndMachineIdAndInstalledAtIn(
+                eq(TENANT_ID), eq(MACHINE_ID), anyCollection())).thenReturn(List.of(stored));
+        List<DeviceOsAppCrash> appCrashes = new ArrayList<>();
+        addCrashes(appCrashes, "acrobat.exe", INSTALLED_AT.minus(Duration.ofDays(1)), 5);
+        addCrashes(appCrashes, "explorer.exe", INSTALLED_AT, 3);
+        addCrashes(appCrashes, "teams.exe", INSTALLED_AT, 2);
+        addCrashes(appCrashes, "outlook.exe", INSTALLED_AT, 2);
+        addCrashes(appCrashes, "zoom.exe", INSTALLED_AT, 1);
+        addCrashes(appCrashes, null, INSTALLED_AT, 4);
+        DeviceOsStabilityReport stabilityReport = DeviceOsStabilityReport.builder()
+                .since(LOGS_SINCE)
+                .blueScreens(List.of())
+                .unexpectedShutdowns(List.of())
+                .appCrashesSince(LOGS_SINCE)
+                .appCrashes(appCrashes)
+                .build();
+        DeviceOsReport report = report(List.of(install(CUMULATIVE_IDENTIFIER, CUMULATIVE_TITLE, INSTALLED_AT)),
+                stabilityReport);
+
+        // execution
+        osUpdateStabilityService.applyReport(report, INSTALLED_AT.plus(Duration.ofDays(2).plusHours(1)));
+
+        // verifications
+        assertThat(savedOne().getReasons())
+                .extracting(OsUpdateStabilityReason::getType, OsUpdateStabilityReason::getAfterInstall,
+                        OsUpdateStabilityReason::getPrograms)
+                .containsExactly(tuple(OsUpdateStabilityReasonType.APP_CRASHES, 12,
+                        List.of("explorer.exe", "outlook.exe", "teams.exe")));
+    }
+
+    @Test
     void applyReport_fewAppCrashesAndUnreadSystemLog_nothingLowersTheScore() {
         // setup
         OsUpdateStability stored = storedStability(OsUpdateStabilityStatus.PRELIMINARY, 30, 2,
@@ -281,7 +451,8 @@ class OsUpdateStabilityServiceTest {
                 eq(TENANT_ID), eq(MACHINE_ID), anyCollection())).thenReturn(List.of(stored));
         DeviceOsStabilityReport stabilityReport = DeviceOsStabilityReport.builder()
                 .appCrashesSince(LOGS_SINCE)
-                .appCrashes(List.of(INSTALLED_AT.plusSeconds(60), INSTALLED_AT.plusSeconds(120)))
+                .appCrashes(List.of(new DeviceOsAppCrash(INSTALLED_AT.plusSeconds(60), "outlook.exe"),
+                        new DeviceOsAppCrash(INSTALLED_AT.plusSeconds(120), "outlook.exe")))
                 .build();
         DeviceOsReport report = report(List.of(install(CUMULATIVE_IDENTIFIER, CUMULATIVE_TITLE, INSTALLED_AT)),
                 stabilityReport);
@@ -378,6 +549,11 @@ class OsUpdateStabilityServiceTest {
 
     private static DeviceOsStabilityReport stabilityReport(List<Instant> blueScreens,
                                                            List<Instant> unexpectedShutdowns) {
+        return stabilityReport(blueScreens, unexpectedShutdowns, null);
+    }
+
+    private static DeviceOsStabilityReport stabilityReport(List<Instant> blueScreens, List<Instant> unexpectedShutdowns,
+                                                           Instant lastBootAt) {
         return DeviceOsStabilityReport.builder()
                 .windowsIndex(8.1)
                 .since(LOGS_SINCE)
@@ -385,7 +561,16 @@ class OsUpdateStabilityServiceTest {
                 .unexpectedShutdowns(unexpectedShutdowns)
                 .appCrashesSince(LOGS_SINCE)
                 .appCrashes(List.of())
+                .lastBootAt(lastBootAt)
                 .build();
+    }
+
+    // One crash a minute from a minute after `from`.
+    private static void addCrashes(List<DeviceOsAppCrash> appCrashes, String program, Instant from, int count) {
+        for (int minutes = 1; minutes <= count; minutes++) {
+            Instant at = from.plus(Duration.ofMinutes(minutes));
+            appCrashes.add(new DeviceOsAppCrash(at, program));
+        }
     }
 
     private static DeviceOsUpdateHistoryEntry install(String identifier, String title, Instant installedAt) {
@@ -425,7 +610,8 @@ class OsUpdateStabilityServiceTest {
         return OsUpdateStability.builder()
                 .tenantId(TENANT_ID)
                 .machineId(MACHINE_ID)
-                .identifiers(List.of(CUMULATIVE_IDENTIFIER))
+                .identifier(CUMULATIVE_IDENTIFIER)
+                .installedTogether(List.of())
                 .installedAt(INSTALLED_AT)
                 .baseline(baseline)
                 .status(status)

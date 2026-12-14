@@ -24,15 +24,17 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-// The stability of each install of OS updates on a device: its failures after the install against the device's usual
-// level before it, refreshed from every report until the install is rated for good.
+// The stability of each OS update installed on a device: its failures after the restart that applied it against the
+// device's usual level before the install, refreshed from every report until the update is rated for good.
 @Slf4j
 @Service
 @ConditionalOnProperty(name = "openframe.rmm.os-update.enabled", havingValue = "true")
@@ -46,6 +48,7 @@ public class OsUpdateStabilityService {
     private static final List<String> MAINTENANCE_KBS = List.of("4052623", "890830");
     private static final double TOP_SCORE = 10;
     private static final double LOWEST_SCORE = 1;
+    private static final int TOP_PROGRAMS = 3;
     private static final OsStabilityBaseline NO_FAILURES = OsStabilityBaseline.builder()
             .blueScreensPerDay(0.0)
             .unexpectedShutdownsPerDay(0.0)
@@ -62,42 +65,48 @@ public class OsUpdateStabilityService {
         if (deviceOsReport.getStabilityReport() == null) {
             return;
         }
-        List<InstallSession> installSessions = findInstallSessions(deviceOsReport.getHistoryEntries());
-        Map<Instant, OsUpdateStability> stabilityByInstalledAt =
-                findStabilities(deviceOsReport.getDeviceOsState(), installSessions);
-        List<OsUpdateStability> openStabilities = stabilityByInstalledAt.values().stream()
+        List<InstallBatch> installBatches = findInstallBatches(deviceOsReport.getHistoryEntries());
+        Map<InstallKey, OsUpdateStability> stabilityByInstall =
+                findStabilities(deviceOsReport.getDeviceOsState(), installBatches);
+        List<OsUpdateStability> openStabilities = stabilityByInstall.values().stream()
                 .filter(stability -> OPEN_STATUSES.contains(stability.getStatus()))
                 .toList();
-        List<OsUpdateStability> newStabilities = installSessions.stream()
-                .filter(installSession -> !stabilityByInstalledAt.containsKey(installSession.getInstalledAt()))
-                .filter(installSession -> isWithinAfterInstallDays(installSession, receivedAt))
-                .map(installSession -> open(installSession, deviceOsReport))
+        List<OsUpdateStability> newStabilities = installBatches.stream()
+                .flatMap(installBatch -> installBatch.getOsInstalls().stream())
+                .filter(osInstall -> !stabilityByInstall.containsKey(InstallKey.of(osInstall)))
+                .filter(osInstall -> isWithinAfterInstallDays(osInstall, receivedAt))
+                .map(osInstall -> open(osInstall, deviceOsReport))
                 .toList();
         List<OsUpdateStability> refreshedStabilities = Stream.concat(openStabilities.stream(), newStabilities.stream())
                 .toList();
-        refreshedStabilities.forEach(stability -> refresh(stability, deviceOsReport, installSessions, receivedAt));
+        refreshedStabilities.forEach(stability -> refresh(stability, deviceOsReport, installBatches, receivedAt));
         osUpdateStabilityRepository.saveAll(refreshedStabilities);
     }
 
 
-    // The successful installs of OS updates, oldest first, the ones close to each other as one install.
-    private List<InstallSession> findInstallSessions(List<DeviceOsUpdateHistoryEntry> historyEntries) {
+    // The successful installs of OS updates, oldest first, in batches: each install follows the one before it by at
+    // most sameInstallGap.
+    private List<InstallBatch> findInstallBatches(List<DeviceOsUpdateHistoryEntry> historyEntries) {
         List<DeviceOsUpdateHistoryEntry> osInstalls = historyEntries.stream()
                 .filter(OsUpdateStabilityService::isOsInstall)
                 .sorted(Comparator.comparing(DeviceOsUpdateHistoryEntry::getInstalledAt))
                 .toList();
-        List<List<DeviceOsUpdateHistoryEntry>> sessions = new ArrayList<>();
+        Set<InstallKey> seenInstalls = new HashSet<>();
+        List<List<DeviceOsUpdateHistoryEntry>> batches = new ArrayList<>();
         Instant previousInstalledAt = null;
         for (DeviceOsUpdateHistoryEntry osInstall : osInstalls) {
-            Instant installedAt = osInstall.getInstalledAt();
-            if (previousInstalledAt == null || isNextInstall(previousInstalledAt, installedAt)) {
-                sessions.add(new ArrayList<>());
+            if (!seenInstalls.add(InstallKey.of(osInstall))) {
+                continue;
             }
-            sessions.getLast().add(osInstall);
+            Instant installedAt = osInstall.getInstalledAt();
+            if (previousInstalledAt == null || isNextBatch(previousInstalledAt, installedAt)) {
+                batches.add(new ArrayList<>());
+            }
+            batches.getLast().add(osInstall);
             previousInstalledAt = installedAt;
         }
-        return sessions.stream()
-                .map(InstallSession::of)
+        return batches.stream()
+                .map(InstallBatch::new)
                 .toList();
     }
 
@@ -111,46 +120,49 @@ public class OsUpdateStabilityService {
                 && MAINTENANCE_KBS.stream().noneMatch(title::contains);
     }
 
-    private boolean isNextInstall(Instant previousInstalledAt, Instant installedAt) {
+    private boolean isNextBatch(Instant previousInstalledAt, Instant installedAt) {
         Duration gap = Duration.between(previousInstalledAt, installedAt);
         return gap.compareTo(osUpdateStabilityProperties.getSameInstallGap()) > 0;
     }
 
-    private boolean isWithinAfterInstallDays(InstallSession installSession, Instant receivedAt) {
+    private boolean isWithinAfterInstallDays(DeviceOsUpdateHistoryEntry osInstall, Instant receivedAt) {
         Instant oldestRated = receivedAt.minus(afterInstallDuration());
-        return installSession.getInstalledAt().isAfter(oldestRated);
+        return osInstall.getInstalledAt().isAfter(oldestRated);
     }
 
     // The stored ones of the report's installs, and the open ones whose install the report no longer names.
-    private Map<Instant, OsUpdateStability> findStabilities(DeviceOsState deviceOsState,
-                                                           List<InstallSession> installSessions) {
+    private Map<InstallKey, OsUpdateStability> findStabilities(DeviceOsState deviceOsState,
+                                                              List<InstallBatch> installBatches) {
         String tenantId = deviceOsState.getTenantId();
         String machineId = deviceOsState.getMachineId();
-        List<Instant> installedAts = installSessions.stream()
-                .map(InstallSession::getInstalledAt)
+        List<Instant> installedAts = installBatches.stream()
+                .flatMap(installBatch -> installBatch.getOsInstalls().stream())
+                .map(osInstall -> toMillis(osInstall.getInstalledAt()))
+                .distinct()
                 .toList();
-        Map<Instant, OsUpdateStability> stabilityByInstalledAt = new LinkedHashMap<>();
+        Map<InstallKey, OsUpdateStability> stabilityByInstall = new LinkedHashMap<>();
         osUpdateStabilityRepository.findByTenantIdAndMachineIdAndInstalledAtIn(tenantId, machineId, installedAts)
-                .forEach(stability -> stabilityByInstalledAt.put(stability.getInstalledAt(), stability));
+                .forEach(stability -> stabilityByInstall.put(InstallKey.of(stability), stability));
         osUpdateStabilityRepository.findByTenantIdAndMachineIdAndStatusIn(tenantId, machineId, OPEN_STATUSES)
-                .forEach(stability -> stabilityByInstalledAt.putIfAbsent(stability.getInstalledAt(), stability));
-        return stabilityByInstalledAt;
+                .forEach(stability -> stabilityByInstall.putIfAbsent(InstallKey.of(stability), stability));
+        return stabilityByInstall;
     }
 
 
-    private OsUpdateStability open(InstallSession installSession, DeviceOsReport deviceOsReport) {
+    private OsUpdateStability open(DeviceOsUpdateHistoryEntry osInstall, DeviceOsReport deviceOsReport) {
         DeviceOsState deviceOsState = deviceOsReport.getDeviceOsState();
         DeviceOsStabilityReport stabilityReport = deviceOsReport.getStabilityReport();
-        Instant installedAt = installSession.getInstalledAt();
-        log.info("OS update stability opened machineId={} installedAt={} identifiers={}",
-                deviceOsState.getMachineId(), installedAt, installSession.getIdentifiers());
+        Instant installedAt = toMillis(osInstall.getInstalledAt());
+        log.info("OS update stability opened machineId={} identifier={} installedAt={}",
+                deviceOsState.getMachineId(), osInstall.getIdentifier(), installedAt);
         return OsUpdateStability.builder()
                 .tenantId(deviceOsState.getTenantId())
                 .machineId(deviceOsState.getMachineId())
                 .organizationId(deviceOsState.getOrganizationId())
                 .osVersion(deviceOsState.getOsVersion())
-                .identifiers(installSession.getIdentifiers())
-                .titles(installSession.getTitles())
+                .identifier(osInstall.getIdentifier())
+                .title(osInstall.getTitle())
+                .installedTogether(List.of())
                 .installedAt(installedAt)
                 .baseline(toBaseline(deviceOsState, stabilityReport, installedAt))
                 .windowsIndexBefore(stabilityReport.getWindowsIndex())
@@ -186,7 +198,7 @@ public class OsUpdateStabilityService {
                         ? ownRate(stabilityReport.getUnexpectedShutdowns(), since, from, installedAt)
                         : peerBaseline.getUnexpectedShutdownsPerDay())
                 .appCrashesPerDay(ownApplicationLog
-                        ? ownRate(stabilityReport.getAppCrashes(), appCrashesSince, from, installedAt)
+                        ? ownRate(crashTimes(stabilityReport), appCrashesSince, from, installedAt)
                         : peerBaseline.getAppCrashesPerDay())
                 .fromPeers(!ownSystemLog || !ownApplicationLog)
                 .build();
@@ -216,30 +228,71 @@ public class OsUpdateStabilityService {
 
 
     private void refresh(OsUpdateStability stability, DeviceOsReport deviceOsReport,
-                         List<InstallSession> installSessions, Instant receivedAt) {
+                         List<InstallBatch> installBatches, Instant receivedAt) {
         DeviceOsStabilityReport stabilityReport = deviceOsReport.getStabilityReport();
-        Instant installedAt = stability.getInstalledAt();
-        Instant closesAt = toClosesAt(installedAt, installSessions);
+        Optional<InstallBatch> installBatch = findInstallBatch(stability, installBatches);
+        installBatch.ifPresent(batch -> stability.setInstalledTogether(batch.findOthers(stability.getIdentifier())));
+        Instant batchStart = installBatch
+                .map(InstallBatch::getFirstInstalledAt)
+                .orElse(stability.getInstalledAt());
+        Instant closesAt = toClosesAt(stability.getInstalledAt(), batchStart, installBatches);
         boolean closed = !receivedAt.isBefore(closesAt);
         Instant countedTo = closed ? closesAt : receivedAt;
         stability.setClosesAt(closesAt);
-        countOnlineTime(stability, receivedAt, closed);
-        stability.setAfterInstall(countAfterInstall(stabilityReport, installedAt, countedTo));
+        recordBoot(stability, stabilityReport.getLastBootAt());
+        boolean applied = isApplied(stability, stabilityReport);
+        // Not applied yet: an empty window, nothing is counted.
+        Instant countedFrom = applied ? toWindowStart(stability) : countedTo;
+        if (applied) {
+            countOnlineTime(stability, receivedAt, closed);
+        }
+        stability.setAfterInstall(countAfterInstall(stabilityReport, countedFrom, countedTo));
         stability.setWindowsIndexAfter(stabilityReport.getWindowsIndex());
         boolean rolledBack = isRolledBack(stability, deviceOsReport.getHistoryEntries());
-        stability.setStatus(toStatus(stability, rolledBack, closed));
-        rate(stability, rolledBack);
+        stability.setStatus(toStatus(stability, applied, rolledBack, closed));
+        List<String> topPrograms = findTopPrograms(stabilityReport.getAppCrashes(), countedFrom, countedTo);
+        rate(stability, rolledBack, topPrograms);
     }
 
-    // afterInstallDays after the install, or the next install when it comes first: its failures are its own.
-    private Instant toClosesAt(Instant installedAt, List<InstallSession> installSessions) {
-        Instant afterInstallEnd = installedAt.plus(afterInstallDuration());
-        return installSessions.stream()
-                .map(InstallSession::getInstalledAt)
+    private static Optional<InstallBatch> findInstallBatch(OsUpdateStability stability,
+                                                           List<InstallBatch> installBatches) {
+        InstallKey installKey = InstallKey.of(stability);
+        return installBatches.stream()
+                .filter(installBatch -> installBatch.contains(installKey))
+                .findFirst();
+    }
+
+    // afterInstallDays after the first install of the batch, or the next batch when it comes first: its failures are
+    // its own. The updates of one batch so share one window.
+    private Instant toClosesAt(Instant installedAt, Instant batchStart, List<InstallBatch> installBatches) {
+        Instant afterInstallEnd = batchStart.plus(afterInstallDuration());
+        return installBatches.stream()
+                .map(InstallBatch::getFirstInstalledAt)
                 .filter(nextInstalledAt -> nextInstalledAt.isAfter(installedAt))
                 .filter(nextInstalledAt -> nextInstalledAt.isBefore(afterInstallEnd))
                 .findFirst()
                 .orElse(afterInstallEnd);
+    }
+
+    // The first start of Windows seen after the install applied the update; a later one changes nothing.
+    private static void recordBoot(OsUpdateStability stability, Instant lastBootAt) {
+        boolean applyingBoot = stability.getBootedAt() == null
+                && lastBootAt != null
+                && !lastBootAt.isBefore(stability.getInstalledAt())
+                && lastBootAt.isBefore(stability.getClosesAt());
+        if (applyingBoot) {
+            stability.setBootedAt(lastBootAt);
+        }
+    }
+
+    // A device that cannot tell its last start counts from the install.
+    private static boolean isApplied(OsUpdateStability stability, DeviceOsStabilityReport stabilityReport) {
+        return stability.getBootedAt() != null || stabilityReport.getLastBootAt() == null;
+    }
+
+    private static Instant toWindowStart(OsUpdateStability stability) {
+        Instant bootedAt = stability.getBootedAt();
+        return bootedAt != null ? bootedAt : stability.getInstalledAt();
     }
 
     // A report in a new hour or a new day counts one more of them: the device was on.
@@ -262,33 +315,66 @@ public class OsUpdateStabilityService {
     }
 
     // Recounted from each report: the report holds the whole 90 days every time.
-    private OsStabilityFailures countAfterInstall(DeviceOsStabilityReport stabilityReport, Instant installedAt,
+    private OsStabilityFailures countAfterInstall(DeviceOsStabilityReport stabilityReport, Instant countedFrom,
                                                   Instant countedTo) {
         OsStabilityFailureWindowCounter counter = osStabilityFailureWindowCounter;
         List<Instant> blueScreens = stabilityReport.getBlueScreens();
         List<Instant> unexpectedShutdowns = stabilityReport.getUnexpectedShutdowns();
+        List<Instant> appCrashes = crashTimes(stabilityReport);
         return OsStabilityFailures.builder()
                 .to(countedTo)
-                .days(counter.days(installedAt, countedTo))
-                .blueScreens(counter.count(blueScreens, installedAt, countedTo))
-                .unexpectedShutdowns(counter.count(unexpectedShutdowns, installedAt, countedTo))
-                .appCrashes(counter.count(stabilityReport.getAppCrashes(), installedAt, countedTo))
-                .firstDayBlueScreens(counter.countFirstDay(blueScreens, installedAt, countedTo))
-                .firstDayUnexpectedShutdowns(counter.countFirstDay(unexpectedShutdowns, installedAt, countedTo))
+                .days(counter.days(countedFrom, countedTo))
+                .blueScreens(counter.count(blueScreens, countedFrom, countedTo))
+                .unexpectedShutdowns(counter.count(unexpectedShutdowns, countedFrom, countedTo))
+                .appCrashes(counter.count(appCrashes, countedFrom, countedTo))
+                .firstDayBlueScreens(counter.countFirstDay(blueScreens, countedFrom, countedTo))
+                .firstDayUnexpectedShutdowns(counter.countFirstDay(unexpectedShutdowns, countedFrom, countedTo))
                 .build();
     }
 
-    // An update of the install was uninstalled after it.
+    // A null list stays null: the Application log could not be read.
+    private static List<Instant> crashTimes(DeviceOsStabilityReport stabilityReport) {
+        List<DeviceOsAppCrash> appCrashes = stabilityReport.getAppCrashes();
+        if (appCrashes == null) {
+            return null;
+        }
+        return appCrashes.stream()
+                .map(DeviceOsAppCrash::getAt)
+                .toList();
+    }
+
+    // The programs that crashed most in [countedFrom, countedTo), most crashes first, then by name.
+    private List<String> findTopPrograms(List<DeviceOsAppCrash> appCrashes, Instant countedFrom, Instant countedTo) {
+        if (appCrashes == null) {
+            return List.of();
+        }
+        OsStabilityFailureWindowCounter counter = osStabilityFailureWindowCounter;
+        Map<String, Long> crashesByProgram = appCrashes.stream()
+                .filter(appCrash -> appCrash.getProgram() != null)
+                .filter(appCrash -> counter.isInWindow(appCrash.getAt(), countedFrom, countedTo))
+                .collect(Collectors.groupingBy(DeviceOsAppCrash::getProgram, Collectors.counting()));
+        Comparator<Map.Entry<String, Long>> mostCrashesFirst = Map.Entry.<String, Long>comparingByValue().reversed()
+                .thenComparing(Map.Entry.comparingByKey());
+        return crashesByProgram.entrySet().stream()
+                .sorted(mostCrashesFirst)
+                .limit(TOP_PROGRAMS)
+                .map(Map.Entry::getKey)
+                .toList();
+    }
+
+    // The update was uninstalled after this install of it.
     private static boolean isRolledBack(OsUpdateStability stability, List<DeviceOsUpdateHistoryEntry> historyEntries) {
         return historyEntries.stream()
                 .filter(historyEntry -> historyEntry.getOperation() == OsUpdateOperation.UNINSTALL)
-                .filter(historyEntry -> stability.getIdentifiers().contains(historyEntry.getIdentifier()))
+                .filter(historyEntry -> stability.getIdentifier().equals(historyEntry.getIdentifier()))
                 .anyMatch(historyEntry -> historyEntry.getInstalledAt().isAfter(stability.getInstalledAt()));
     }
 
 
-    private OsUpdateStabilityStatus toStatus(OsUpdateStability stability, boolean rolledBack, boolean closed) {
-        if (isCollecting(stability, rolledBack)) {
+    // Not applied yet = installed, but Windows has not restarted since: nothing to rate.
+    private OsUpdateStabilityStatus toStatus(OsUpdateStability stability, boolean applied, boolean rolledBack,
+                                             boolean closed) {
+        if (!applied || isCollecting(stability, rolledBack)) {
             return closed ? OsUpdateStabilityStatus.NOT_RATED : OsUpdateStabilityStatus.COLLECTING;
         }
         boolean longEnough = stability.getOnlineDays() >= osUpdateStabilityProperties.getFinalOnlineDays();
@@ -310,9 +396,9 @@ public class OsUpdateStabilityService {
     }
 
 
-    private void rate(OsUpdateStability stability, boolean rolledBack) {
+    private void rate(OsUpdateStability stability, boolean rolledBack, List<String> topPrograms) {
         List<OsUpdateStabilityReason> reasons = new ArrayList<>(
-                findFailureReasons(stability.getBaseline(), stability.getAfterInstall()));
+                findFailureReasons(stability.getBaseline(), stability.getAfterInstall(), topPrograms));
         OsUpdateStabilityStatus status = stability.getStatus();
         if (status == OsUpdateStabilityStatus.COLLECTING || status == OsUpdateStabilityStatus.NOT_RATED) {
             stability.setScore(null);
@@ -333,11 +419,12 @@ public class OsUpdateStabilityService {
     }
 
     private List<OsUpdateStabilityReason> findFailureReasons(OsStabilityBaseline baseline,
-                                                             OsStabilityFailures afterInstall) {
+                                                             OsStabilityFailures afterInstall,
+                                                             List<String> topPrograms) {
         return Stream.of(
                         blueScreenReason(baseline, afterInstall),
                         unexpectedShutdownReason(baseline, afterInstall),
-                        appCrashReason(baseline, afterInstall))
+                        appCrashReason(baseline, afterInstall, topPrograms))
                 .flatMap(Optional::stream)
                 .toList();
     }
@@ -370,12 +457,13 @@ public class OsUpdateStabilityService {
         double firstDayExcess = Math.min(firstDay, excess);
         double firstDayExtra = firstDayExcess * (osUpdateStabilityProperties.getFirstDayFactor() - 1);
         double penalty = penaltyPerFailure * (excess + firstDayExtra);
-        return toReason(type, afterInstall, expected, firstDay, penalty);
+        return toReason(type, afterInstall, expected, firstDay, penalty, List.of());
     }
 
     // Crashes 2 times as often cost 1, 4 times as often 2: a crash-looping program is one problem, not hundreds.
     private Optional<OsUpdateStabilityReason> appCrashReason(OsStabilityBaseline baseline,
-                                                             OsStabilityFailures afterInstall) {
+                                                             OsStabilityFailures afterInstall,
+                                                             List<String> topPrograms) {
         Double perDay = baseline.getAppCrashesPerDay();
         Integer appCrashes = afterInstall.getAppCrashes();
         if (perDay == null || appCrashes == null || appCrashes < osUpdateStabilityProperties.getAppCrashMinCount()) {
@@ -384,11 +472,12 @@ public class OsUpdateStabilityService {
         double expected = perDay * afterInstall.getDays();
         double timesMore = (appCrashes + 1) / (expected + 1);
         double penalty = Math.clamp(log2(timesMore), 0, osUpdateStabilityProperties.getAppCrashPenaltyMax());
-        return toReason(OsUpdateStabilityReasonType.APP_CRASHES, appCrashes, expected, null, penalty);
+        return toReason(OsUpdateStabilityReasonType.APP_CRASHES, appCrashes, expected, null, penalty, topPrograms);
     }
 
     private static Optional<OsUpdateStabilityReason> toReason(OsUpdateStabilityReasonType type, int afterInstall,
-                                                              double expected, Integer firstDay, double penalty) {
+                                                              double expected, Integer firstDay, double penalty,
+                                                              List<String> programs) {
         if (penalty <= 0) {
             return Optional.empty();
         }
@@ -398,6 +487,7 @@ public class OsUpdateStabilityService {
                 .expected(roundToTenth(expected))
                 .firstDay(firstDay)
                 .penalty(roundToTenth(penalty))
+                .programs(programs)
                 .build();
         return Optional.of(reason);
     }
@@ -406,6 +496,7 @@ public class OsUpdateStabilityService {
         return OsUpdateStabilityReason.builder()
                 .type(OsUpdateStabilityReasonType.ROLLED_BACK)
                 .penalty(roundToTenth(penalty))
+                .programs(List.of())
                 .build();
     }
 
@@ -421,25 +512,48 @@ public class OsUpdateStabilityService {
         return Math.round(value * 10) / 10.0;
     }
 
-    // Updates installed together. installedAt: of the first, to the millisecond as Mongo keeps it.
+    // As Mongo keeps it.
+    private static Instant toMillis(Instant instant) {
+        return instant.truncatedTo(ChronoUnit.MILLIS);
+    }
+
     @Value
-    private static class InstallSession {
+    private static class InstallKey {
 
+        String identifier;
         Instant installedAt;
-        List<String> identifiers;
-        List<String> titles;
 
-        static InstallSession of(List<DeviceOsUpdateHistoryEntry> osInstalls) {
-            Instant installedAt = osInstalls.getFirst().getInstalledAt().truncatedTo(ChronoUnit.MILLIS);
-            List<String> identifiers = osInstalls.stream()
+        static InstallKey of(DeviceOsUpdateHistoryEntry osInstall) {
+            Instant installedAt = toMillis(osInstall.getInstalledAt());
+            return new InstallKey(osInstall.getIdentifier(), installedAt);
+        }
+
+        static InstallKey of(OsUpdateStability stability) {
+            return new InstallKey(stability.getIdentifier(), stability.getInstalledAt());
+        }
+    }
+
+    // Installs that follow each other closely enough to be applied by one restart.
+    @Value
+    private static class InstallBatch {
+
+        List<DeviceOsUpdateHistoryEntry> osInstalls;
+
+        Instant getFirstInstalledAt() {
+            return toMillis(osInstalls.getFirst().getInstalledAt());
+        }
+
+        boolean contains(InstallKey installKey) {
+            return osInstalls.stream()
+                    .anyMatch(osInstall -> InstallKey.of(osInstall).equals(installKey));
+        }
+
+        List<String> findOthers(String identifier) {
+            return osInstalls.stream()
                     .map(DeviceOsUpdateHistoryEntry::getIdentifier)
+                    .filter(otherIdentifier -> !otherIdentifier.equals(identifier))
                     .distinct()
                     .toList();
-            List<String> titles = osInstalls.stream()
-                    .map(DeviceOsUpdateHistoryEntry::getTitle)
-                    .distinct()
-                    .toList();
-            return new InstallSession(installedAt, identifiers, titles);
         }
     }
 }

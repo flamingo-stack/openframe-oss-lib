@@ -19,9 +19,13 @@ public class OsStabilityFailureWindowCounter {
             return null;
         }
         long inWindow = failures.stream()
-                .filter(failure -> !failure.isBefore(from) && failure.isBefore(to))
+                .filter(failure -> isInWindow(failure, from, to))
                 .count();
         return Math.toIntExact(inWindow);
+    }
+
+    public boolean isInWindow(Instant moment, Instant from, Instant to) {
+        return !moment.isBefore(from) && moment.isBefore(to);
     }
 
     // The failures within a day of `from`.

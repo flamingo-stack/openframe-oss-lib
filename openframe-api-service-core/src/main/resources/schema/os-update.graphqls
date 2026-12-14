@@ -238,36 +238,59 @@ type OsUpdate {
 type OsUpdateTenantStability {
     """Devices with a score."""
     ratedDeviceCount: Int!
-    """Devices that installed it too recently to be scored."""
+    """Devices not scored yet whose window is still open."""
     collectingDeviceCount: Int!
     """Null = no device is rated."""
     medianScore: Float
     """Rated devices scored below 7 (openframe.rmm.os-update.stability.worse-than-score)."""
     worseDeviceCount: Int!
-    """Blue screens on these devices after the install."""
-    blueScreens: Int!
-    """The blue screens the same devices usually have in the same time."""
-    expectedBlueScreens: Float!
-    """10% or more of the rated devices, and at least 2, got worse; or 3 or more blue screens, too many to be chance
-    against `expectedBlueScreens`."""
+    """Devices with a blue screen after the install."""
+    blueScreenDeviceCount: Int!
+    """How many of these devices would have one in the same time at their usual level."""
+    expectedBlueScreenDeviceCount: Float!
+    """10% or more of the rated devices, and at least 2, got worse; or at least 2 devices had a blue screen, too many
+    to be chance against `expectedBlueScreenDeviceCount`. Each device counts once, by its latest install."""
     problem: Boolean!
+    """Null when `problem` is false. Each update of `installedTogether` with a share of 0.5 or more is checked apart:
+    THIS_UPDATE when this update's devices without it are a problem too, no problem when they are not but its
+    devices without this update are, and INSTALLED_TOGETHER when too few devices tell them apart."""
+    problemCause: OsUpdateProblemCause
+    """Up to 5 updates most often installed in the same go as this one."""
+    installedTogether: [OsUpdateInstalledTogether!]!
 }
 
-"""How stable one device was after installing an update: its failures after the install against its usual level
-before it. Updates installed together (one restart) are rated together."""
+enum OsUpdateProblemCause {
+    THIS_UPDATE
+    """It cannot be told apart from an update usually installed together with it."""
+    INSTALLED_TOGETHER
+}
+
+type OsUpdateInstalledTogether {
+    identifier: String!
+    """Null = no device names it."""
+    title: String
+    """Of this update's devices, the share that installed it in the same go, 0 to 1."""
+    share: Float!
+}
+
+"""How stable one device was after installing an update: its failures after the restart that applied it against its
+usual level before the install."""
 type OsUpdateStability {
     installedAt: Instant!
-    """Every update of the install."""
-    identifiers: [String!]!
-    titles: [String!]!
+    """The other updates installed in the same go: Windows applied them with the same restart, so their failures are
+    the same."""
+    installedTogether: [String!]!
+    """When the device restarted after the install, which applied it. Null = not restarted yet, or the device cannot
+    tell."""
+    bootedAt: Instant
     status: OsUpdateStabilityStatus!
     """1 (broke the device) to 10 (stable). Null = COLLECTING or NOT_RATED."""
     score: Float
     """What lowered the score. Empty = nothing."""
     reasons: [OsUpdateStabilityReason!]!
-    """Hours after the install in which the device sent a report: the time it was on."""
+    """Hours after the restart in which the device sent a report: the time it was on."""
     onlineHours: Int!
-    """When the install stops being rated: 14 days after it, or the next install."""
+    """When the install stops being rated: 14 days after it (the first of its go), or the next install."""
     closesAt: Instant
     """Windows' own rating of the device (1 to 10) at the install and now. Null = Windows keeps none (servers)."""
     windowsIndexBefore: Float
@@ -275,7 +298,7 @@ type OsUpdateStability {
 }
 
 enum OsUpdateStabilityStatus {
-    """Too little time on the device since the install: no score yet."""
+    """Not restarted since the install yet, or too little time on the device since: no score yet."""
     COLLECTING
     """Scored; the score may still change."""
     PRELIMINARY
@@ -295,13 +318,15 @@ type OsUpdateStabilityReason {
     firstDay: Int
     """Points taken off the score of 10."""
     penalty: Float!
+    """With APP_CRASHES: the programs that crashed most after the install, up to 3. Empty with the other types."""
+    programs: [String!]!
 }
 
 enum OsUpdateStabilityReasonType {
     BLUE_SCREEN
     UNEXPECTED_SHUTDOWN
     APP_CRASHES
-    """An update of the install was uninstalled after it."""
+    """The update was uninstalled after the install."""
     ROLLED_BACK
 }
 

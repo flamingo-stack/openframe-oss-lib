@@ -2,6 +2,7 @@ package com.openframe.client.service.rmm.osupdate.parser;
 
 import com.openframe.client.metrics.DeviceOsReportMetrics;
 import com.openframe.client.exception.MalformedDeviceOsReportException;
+import com.openframe.client.service.rmm.osupdate.DeviceOsAppCrash;
 import com.openframe.client.service.rmm.osupdate.DeviceOsReport;
 import com.openframe.client.service.rmm.osupdate.DeviceOsStabilityReport;
 import com.openframe.data.document.device.Machine;
@@ -333,7 +334,7 @@ class DeviceOsReportParserTest {
     }
 
     @Test
-    void parse_appCrashesWithPrograms_crashTimesOldestFirst() {
+    void parse_appCrashesWithProgramsAndLastBoot_crashesOldestFirstWithTheirPrograms() {
         // setup
         byte[] payload = """
                 {
@@ -342,19 +343,25 @@ class DeviceOsReportParserTest {
                     "appCrashesSince": "2026-09-01T00:00:00Z",
                     "appCrashes": [
                       { "at": "2026-11-23T10:00:00Z", "program": null },
+                      null,
+                      { "at": null, "program": "outlook.exe" },
                       { "at": "2026-11-22T10:00:00Z", "program": "explorer.exe" }
                     ],
                     "lastBootAt": "2026-11-24T08:00:00Z"
                   }
                 }
                 """.getBytes(StandardCharsets.UTF_8);
-        List<Instant> expected = List.of(Instant.parse("2026-11-22T10:00:00Z"), Instant.parse("2026-11-23T10:00:00Z"));
+        List<DeviceOsAppCrash> expected = List.of(
+                new DeviceOsAppCrash(Instant.parse("2026-11-22T10:00:00Z"), "explorer.exe"),
+                new DeviceOsAppCrash(Instant.parse("2026-11-23T10:00:00Z"), null));
 
         // execution
         DeviceOsReport report = parser.parse(machine, payload, RECEIVED_AT);
 
         // verifications
-        assertThat(report.getStabilityReport().getAppCrashes()).isEqualTo(expected);
+        DeviceOsStabilityReport stabilityReport = report.getStabilityReport();
+        assertThat(stabilityReport.getAppCrashes()).isEqualTo(expected);
+        assertThat(stabilityReport.getLastBootAt()).isEqualTo(Instant.parse("2026-11-24T08:00:00Z"));
     }
 
     @Test

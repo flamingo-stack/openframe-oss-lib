@@ -31,6 +31,13 @@ public class OsUpdateStabilityProperties {
     private int baselineDays = 30;
     // A device with fewer days of its own logs before the install is compared with the devices of its OS version.
     private int minBaselineDays = 7;
-    // Updates installed within it of each other are one install: Windows applies them with one restart.
+    // Updates installed within it of each other are installed together: Windows applies them with one restart.
     private Duration sameInstallGap = Duration.ofHours(6);
+    // An update is a problem when this share of its rated devices got worse, and at least problemMinDevices...
+    private double problemWorseShare = 0.1;
+    private int problemMinDevices = 2;
+    // ...or when at least problemMinDevices had a blue screen after it, less likely than this at their usual level.
+    private double problemSignificance = 0.05;
+    // Another update installed together with this one on this share of its devices may be the cause instead.
+    private double usuallyInstalledTogetherShare = 0.5;
 }

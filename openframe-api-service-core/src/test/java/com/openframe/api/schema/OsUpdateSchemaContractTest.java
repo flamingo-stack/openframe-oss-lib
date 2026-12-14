@@ -1,5 +1,6 @@
 package com.openframe.api.schema;
 
+import com.openframe.api.dto.rmm.osupdate.OsUpdateProblemCause;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateSeverityFilter;
 import com.openframe.data.document.rmm.osupdate.MacosUpdatePresence;
 import com.openframe.data.document.rmm.osupdate.OsPatchState;
@@ -731,13 +732,19 @@ class OsUpdateSchemaContractTest {
                 "collectingDeviceCount", "Int!",
                 "medianScore", "Float",
                 "worseDeviceCount", "Int!",
-                "blueScreens", "Int!",
-                "expectedBlueScreens", "Float!",
-                "problem", "Boolean!");
+                "blueScreenDeviceCount", "Int!",
+                "expectedBlueScreenDeviceCount", "Float!",
+                "problem", "Boolean!",
+                "problemCause", "OsUpdateProblemCause",
+                "installedTogether", "[OsUpdateInstalledTogether!]!");
+        Map<String, String> expectedInstalledTogether = Map.of(
+                "identifier", "String!",
+                "title", "String",
+                "share", "Float!");
         Map<String, String> expectedStability = Map.ofEntries(
                 Map.entry("installedAt", "Instant!"),
-                Map.entry("identifiers", "[String!]!"),
-                Map.entry("titles", "[String!]!"),
+                Map.entry("installedTogether", "[String!]!"),
+                Map.entry("bootedAt", "Instant"),
                 Map.entry("status", "OsUpdateStabilityStatus!"),
                 Map.entry("score", "Float"),
                 Map.entry("reasons", "[OsUpdateStabilityReason!]!"),
@@ -750,15 +757,18 @@ class OsUpdateSchemaContractTest {
                 "afterInstall", "Int",
                 "expected", "Float",
                 "firstDay", "Int",
-                "penalty", "Float!");
+                "penalty", "Float!",
+                "programs", "[String!]!");
 
         // execution
         Map<String, String> tenantStability = fields("OsUpdateTenantStability");
+        Map<String, String> installedTogether = fields("OsUpdateInstalledTogether");
         Map<String, String> stability = fields("OsUpdateStability");
         Map<String, String> reason = fields("OsUpdateStabilityReason");
 
         // verifications
         assertThat(tenantStability).containsExactlyInAnyOrderEntriesOf(expectedTenantStability);
+        assertThat(installedTogether).containsExactlyInAnyOrderEntriesOf(expectedInstalledTogether);
         assertThat(stability).containsExactlyInAnyOrderEntriesOf(expectedStability);
         assertThat(reason).containsExactlyInAnyOrderEntriesOf(expectedReason);
     }
@@ -804,6 +814,7 @@ class OsUpdateSchemaContractTest {
                 Arguments.of("OsUpdateInstallResult", OsUpdateInstallResult.class),
                 Arguments.of("OsUpdateStabilityStatus", OsUpdateStabilityStatus.class),
                 Arguments.of("OsUpdateStabilityReasonType", OsUpdateStabilityReasonType.class),
+                Arguments.of("OsUpdateProblemCause", OsUpdateProblemCause.class),
                 Arguments.of("OsUpdateType", OsUpdateType.class),
                 Arguments.of("OsUpdateClassification", OsUpdateClassification.class),
                 Arguments.of("OsUpdateOnDeviceStatus", OsUpdateOnDeviceStatus.class),

@@ -23,5 +23,8 @@ public class DeviceOsStabilityReport {
     // From when appCrashes is whole. Null = the Application log could not be read.
     Instant appCrashesSince;
 
-    List<Instant> appCrashes;
+    List<DeviceOsAppCrash> appCrashes;
+
+    // The last start of Windows. Null = the device cannot tell.
+    Instant lastBootAt;
 }
