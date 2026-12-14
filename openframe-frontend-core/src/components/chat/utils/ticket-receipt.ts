@@ -42,10 +42,9 @@ export function ticketHasReceipt(ticket: Pick<ChatTicketReceipt, 'creationSource
 
 /** The receipt's text. */
 export function ticketReceiptText(ticket: Omit<ChatTicketReceipt, 'id'>): string {
-  const lead =
-    isTechnicianCreated(ticket.creationSource)
-      ? `${ticket.creatorName || 'Your technician'} created a ticket for an issue affecting your device. We'll keep you updated here.`
-      : 'Your request has been received. We will contact you shortly.';
+  const lead = isTechnicianCreated(ticket.creationSource)
+    ? `${ticket.creatorName || 'Your technician'} created a ticket for an issue affecting your device. We'll keep you updated here.`
+    : 'Your request has been received. We will contact you shortly.';
   return [lead, '', `**${ticket.title || 'Untitled'}**  `, ticket.description || '(No description provided)'].join(
     '\n',
   );
