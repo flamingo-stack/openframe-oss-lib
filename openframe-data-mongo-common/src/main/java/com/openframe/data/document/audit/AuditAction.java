@@ -132,6 +132,7 @@ public enum AuditAction {
     DEVICE_UNINSTALL("device.uninstall", "Device uninstalled", CHANGE, DEVICE),
     DEVICE_WIPE("device.wipe", "Device wiped", CHANGE, DEVICE),
     DEVICE_RECOVERY_KEY_VIEW("device.recovery_key.view", "Recovery key viewed", SENSITIVE_READ, DEVICE),
+    DISK_ENCRYPTION_UPDATE("disk_encryption.update", "Disk encryption customers changed", CHANGE, TENANT),
     DEVICE_LOCK("device.lock", "Device lock requested", CHANGE, DEVICE),
     WINDOWS_MDM_PROFILE_CREATE("mdm.profile.create", "Windows MDM profile created", CHANGE, MDM_PROFILE),
     WINDOWS_MDM_PROFILE_UPDATE("mdm.profile.update", "Windows MDM profile edited", CHANGE, MDM_PROFILE),
