@@ -269,7 +269,7 @@ class AuditedMethodRunnerTest {
 
         String eventId = recordedEntry().getId();
         assertThat(Ulid.isValid(eventId)).isTrue();
-        assertThat(declaredContext()).isEqualTo(REQUEST_CONTEXT.under(eventId));
+        assertThat(declaredContext()).isEqualTo(REQUEST_CONTEXT.withParent(eventId));
     }
 
     @Test
@@ -695,6 +695,22 @@ class AuditedMethodRunnerTest {
     }
 
     @Test
+    void run_sameSensitiveReadTwiceThatRecordsEveryRead_recordsBoth() {
+        remembersRecordedReads();
+        ticketIdKnown();
+        runsTheWork();
+        succeeds("signed-url");
+        when(recorder.recordAudited(any(), any())).thenReturn(true);
+        AuditCall everyRead = AuditCall.of(AuditAction.TICKET_ATTACHMENT_DOWNLOAD, TICKET_ID).withRecordsEveryRead(true);
+
+        runner.run(everyRead, () -> "signed-url");
+        runner.run(everyRead, () -> "signed-url");
+
+        verify(recorder, times(2)).recordAudited(any(), any());
+        verify(recorder, never()).markReadRecorded(any());
+    }
+
+    @Test
     void run_sameSensitiveReadByAnotherActor_recordsBoth() {
         remembersRecordedReads();
         ticketIdKnown();
@@ -889,7 +905,7 @@ class AuditedMethodRunnerTest {
                 parentChanges -> assertThat(parentChanges).isNotEmpty(),
                 childChanges -> assertThat(childChanges).isNull());
         assertThat(contextCaptor.getAllValues())
-                .containsExactly(REQUEST_CONTEXT, REQUEST_CONTEXT.under(eventId));
+                .containsExactly(REQUEST_CONTEXT, REQUEST_CONTEXT.withParent(eventId));
     }
 
     @Test

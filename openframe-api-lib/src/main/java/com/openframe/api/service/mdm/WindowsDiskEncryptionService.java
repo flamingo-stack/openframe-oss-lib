@@ -53,10 +53,8 @@ public class WindowsDiskEncryptionService {
         return view(settings, organizationIds);
     }
 
-    @Audited(action = DISK_ENCRYPTION_UPDATE, compare = false, storeIfUnchanged = true,
-            details = "organizationIds=#organizationIds")
-    public WindowsDiskEncryption updateWindowsDiskEncryption(@NotNull List<String> organizationIds,
-                                                             @NotBlank String updatedBy) {
+    @Audited(action = DISK_ENCRYPTION_UPDATE, compare = false, storeIfUnchanged = true, details = "organizationIds=#organizationIds")
+    public WindowsDiskEncryption updateWindowsDiskEncryption(@NotNull List<String> organizationIds, @NotBlank String updatedBy) {
         refuseBlank(organizationIds);
         WindowsDiskEncryptionSettings settings = settingsRepository.findFirstBy().orElseGet(this::newSettings);
         Set<String> required = diskEncryptionOrganizations.required(organizationIds, settings.getOrganizationIds());
@@ -70,8 +68,7 @@ public class WindowsDiskEncryptionService {
         return view(saved, saved.getOrganizationIds());
     }
 
-    private WindowsDiskEncryptionSettings store(WindowsDiskEncryptionSettings settings, Set<String> required,
-                                                String updatedBy) {
+    private WindowsDiskEncryptionSettings store(WindowsDiskEncryptionSettings settings, Set<String> required, String updatedBy) {
         settings.setOrganizationIds(new ArrayList<>(required));
         settings.setGeneration(settings.getGeneration() + 1);
         settings.setUpdatedAt(Instant.now());

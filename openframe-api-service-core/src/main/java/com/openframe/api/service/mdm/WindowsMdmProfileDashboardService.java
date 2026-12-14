@@ -8,6 +8,7 @@ import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.MutationDeleteInput;
 import com.openframe.api.dto.shared.MutationDeletePayload;
 import com.openframe.api.dto.shared.PageInfo;
+import com.openframe.api.service.mdm.WindowsMdmProfileReader.DeviceProfile;
 import com.openframe.api.service.mdm.WindowsMdmProfileReader.DeviceState;
 import com.openframe.api.service.mdm.WindowsMdmProfileReader.Profile;
 import com.openframe.api.service.mdm.WindowsMdmProfileReader.ProfileListRow;
@@ -59,7 +60,6 @@ public class WindowsMdmProfileDashboardService {
 
     private final WindowsMdmProfileService profiles;
     private final WindowsMdmProfileReader reader;
-    private final WindowsDeviceMdmReader deviceMdm;
     private final RelayIdCodec ids;
     private final TenantIdProvider tenants;
     private final WindowsMdmProfileInputMapper mapper;
@@ -156,15 +156,12 @@ public class WindowsMdmProfileDashboardService {
         return profiles.updateDefaults(mapper.toIncidentRule(input, ids), Boolean.TRUE.equals(applyToExisting));
     }
 
-    public WindowsDeviceMdmReader.View findWindowsDeviceMdmView(Machine machine, AuthPrincipal principal) {
-        if (!availability.isEnabled()) {
-            return null;
+    public List<DeviceProfile> findWindowsDeviceProfiles(Machine machine, AuthPrincipal principal) {
+        if (!availability.isEnabled() || machine.getOsType() != OsType.WINDOWS) {
+            return List.of();
         }
         requireCurrentTenantUserId(principal);
-        if (machine == null || machine.getOsType() != OsType.WINDOWS) {
-            return null;
-        }
-        return deviceMdm.read(machine);
+        return reader.deviceProfiles(machine);
     }
 
     public String encodeIncidentTicketStatusId(MdmProfileIncidentRule rule) {
