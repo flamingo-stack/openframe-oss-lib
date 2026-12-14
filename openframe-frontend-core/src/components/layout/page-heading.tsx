@@ -114,6 +114,11 @@ export function HeadingLines({ children }: HeadingLinesProps) {
 
 /** A sentence mark inside a title: `.`, `:`, `?` or `!` that ends a sentence (followed by a space or the end). */
 const SENTENCE_MARK = /([.:?!]+)(?=\s|$)/g;
+
+/** Whether a text title already ends in its own sentence mark (then a heading adds no closing mark of its own). */
+export function endsInSentenceMark(title: ReactNode): boolean {
+  return typeof title === 'string' && /[.?!]$/.test(title.trim());
+}
 const ONLY_MARKS = /^\s*[.:?!]+\s*$/;
 
 /**
@@ -215,7 +220,10 @@ export interface SectionHeadingProps {
   eyebrow?: ReactNode;
   /** The heading text; a node when part of it is highlighted. Every sentence mark in it is drawn in the accent colour. */
   title: ReactNode;
-  /** The accent mark that closes the heading (`.`, `:`, `?`). `null` for none. Default `.`. */
+  /**
+   * The accent mark that closes the heading (`.`, `:`, `?`). `null` for none. Default `.`. A text title that already
+   * ends in its own mark (`?`, `!`, `.`) keeps it and gets no second one.
+   */
   punctuation?: string | null;
   /** The supporting copy under the heading. */
   intro?: ReactNode;
@@ -312,6 +320,7 @@ export function SectionHeading({
   }
   const accentClassName = headingAccentClass(platform, tone);
   const layout = SECTION_HEADING_LAYOUT[level];
+  const closingMark = endsInSentenceMark(title) ? null : punctuation;
   // A hero's `<h1>` is THE page title element (`PageTitle`, a plain box inside a loading state); a section's is `<h2>`.
   const Tag = presentational ? 'div' : level === 'page' ? PageTitle : 'h2';
   const eyebrowNode = eyebrow ? (
@@ -322,7 +331,7 @@ export function SectionHeading({
   const headingText = (
     <>
       {accentSentenceMarks(title, platform, tone)}
-      {punctuation ? <span className={accentClassName}>{punctuation}</span> : null}
+      {closingMark ? <span className={accentClassName}>{closingMark}</span> : null}
     </>
   );
   const stack = (
