@@ -122,7 +122,16 @@ public class MachineOsUpdatesMessage {
         private List<Instant> unexpectedShutdowns;
         // From when appCrashes is whole.
         private Instant appCrashesSince;
-        private List<Instant> appCrashes;
+        private List<AppCrash> appCrashes;
+    }
+
+    @Data
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class AppCrash {
+
+        private Instant at;
+        // The program Windows names in the crash event. Null = it names none.
+        private String program;
     }
 
     @Data

@@ -63,8 +63,18 @@ public class DeviceOsReportParser {
                 .blueScreens(sortedOrNull(stability.getBlueScreens()))
                 .unexpectedShutdowns(sortedOrNull(stability.getUnexpectedShutdowns()))
                 .appCrashesSince(stability.getAppCrashesSince())
-                .appCrashes(sortedOrNull(stability.getAppCrashes()))
+                .appCrashes(sortedOrNull(crashTimes(stability.getAppCrashes())))
                 .build();
+    }
+
+    private static List<Instant> crashTimes(List<MachineOsUpdatesMessage.AppCrash> appCrashes) {
+        if (appCrashes == null) {
+            return null;
+        }
+        return appCrashes.stream()
+                .filter(Objects::nonNull)
+                .map(MachineOsUpdatesMessage.AppCrash::getAt)
+                .toList();
     }
 
     // A null list stays null: the device could not read it, which is not the same as no failure.

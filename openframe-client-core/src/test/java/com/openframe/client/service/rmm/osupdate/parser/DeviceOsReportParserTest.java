@@ -333,6 +333,31 @@ class DeviceOsReportParserTest {
     }
 
     @Test
+    void parse_appCrashesWithPrograms_crashTimesOldestFirst() {
+        // setup
+        byte[] payload = """
+                {
+                  "platform": "WINDOWS",
+                  "stability": {
+                    "appCrashesSince": "2026-09-01T00:00:00Z",
+                    "appCrashes": [
+                      { "at": "2026-11-23T10:00:00Z", "program": null },
+                      { "at": "2026-11-22T10:00:00Z", "program": "explorer.exe" }
+                    ],
+                    "lastBootAt": "2026-11-24T08:00:00Z"
+                  }
+                }
+                """.getBytes(StandardCharsets.UTF_8);
+        List<Instant> expected = List.of(Instant.parse("2026-11-22T10:00:00Z"), Instant.parse("2026-11-23T10:00:00Z"));
+
+        // execution
+        DeviceOsReport report = parser.parse(machine, payload, RECEIVED_AT);
+
+        // verifications
+        assertThat(report.getStabilityReport().getAppCrashes()).isEqualTo(expected);
+    }
+
+    @Test
     void parse_noStabilityBlock_noStabilityReport() {
         // setup
         byte[] payload = fixture("windows-managed-by-wsus");
