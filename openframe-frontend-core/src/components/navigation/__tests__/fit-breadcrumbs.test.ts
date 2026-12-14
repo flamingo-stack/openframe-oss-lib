@@ -139,6 +139,73 @@ describe('fitBreadcrumbs', () => {
     expect(fit.parents).toEqual([]);
     expect(clipWidth(fit.current)).toBeCloseTo(150, 1);
   });
+  describe('6. folds the middle parents into one "…" when the page would go below 5 characters (CU-17tkuw6e71m)', () => {
+    const SEVEN = ['Knowledge Base', 'Engineering', 'Platform', 'Runbooks', 'Printers', 'Office', 'Floor 2'];
+    const folded: CrumbFit = { kind: 'folded' };
+
+    it('folds the outermost middle parents first, only as many as it takes', () => {
+      // At step 5: seven "Xx.." (28px) + seven separators and 14 gaps (182px) + "Print…" (60px) = 438px.
+      const fit = fitBreadcrumbs({
+        parents: SEVEN,
+        current: 'Printer offline guide',
+        available: 400,
+        gap: GAP,
+        separator: '/',
+        measure,
+      });
+      expect(fit.step).toBe(6);
+      expect(fit.parents).toEqual([
+        text('Kn..'),
+        folded,
+        folded,
+        text('Ru..'),
+        text('Pr..'),
+        text('Of..'),
+        text('Fl..'),
+      ]);
+      expect(fit.current).toEqual(text('Print…'));
+    });
+
+    it("keeps the first parent and the page's own, then shrinks the page under its ellipsis", () => {
+      const fit = fitBreadcrumbs({
+        parents: SEVEN,
+        current: 'Printer offline guide',
+        available: 150,
+        gap: GAP,
+        separator: '/',
+        measure,
+      });
+      expect(fit.step).toBe(6);
+      expect(fit.parents[0]).toEqual(text('Kn..'));
+      expect(fit.parents.slice(1, 6)).toEqual([folded, folded, folded, folded, folded]);
+      expect(fit.parents[6]).toEqual(text('Fl..'));
+      expect(fit.current.kind).toBe('clip');
+    });
+
+    it('stays at step 5 while the page keeps its 5 characters, and with no middle parent to fold', () => {
+      const six = ['Knowledge Base', 'Engineering', 'Platform', 'Runbooks', 'Printers', 'Office'];
+      expect(
+        fitBreadcrumbs({
+          parents: six,
+          current: 'Printer offline guide',
+          available: 400,
+          gap: GAP,
+          separator: '/',
+          measure,
+        }).step,
+      ).toBe(5);
+      const two = fitBreadcrumbs({
+        parents: ['Knowledge Base', 'Docs'],
+        current: 'Printer offline guide',
+        available: 0,
+        gap: GAP,
+        separator: '/',
+        measure,
+      });
+      expect(two.step).toBe(5);
+      expect(two.parents.every(parent => parent.kind !== 'folded')).toBe(true);
+    });
+  });
 });
 
 function inputs(budget: number) {

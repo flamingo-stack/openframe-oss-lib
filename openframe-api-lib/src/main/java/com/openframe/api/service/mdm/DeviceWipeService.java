@@ -1,4 +1,4 @@
-package com.openframe.api.service.device;
+package com.openframe.api.service.mdm;
 
 import com.openframe.audit.Audited;
 import com.openframe.core.exception.BadRequestException;

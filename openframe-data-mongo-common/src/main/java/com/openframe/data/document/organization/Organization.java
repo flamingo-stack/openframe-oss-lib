@@ -127,4 +127,8 @@ public class Organization implements TenantScoped {
     public boolean isArchived() {
         return status == OrganizationStatus.ARCHIVED;
     }
+
+    public boolean isActive() {
+        return !isDeleted() && !isArchived();
+    }
 }
