@@ -12,7 +12,6 @@ import com.openframe.api.config.JsonScalarConfig;
 import com.openframe.api.config.LongScalarConfig;
 import com.openframe.api.datafetcher.WindowsMdmProfileDataFetcher;
 import com.openframe.api.integration.BaseMongoIntegrationTest;
-import com.openframe.api.service.mdm.WindowsDeviceMdmReader;
 import com.openframe.api.service.mdm.WindowsMdmProfileDashboardService;
 import com.openframe.api.service.mdm.WindowsMdmProfileInputMapperImpl;
 import com.openframe.api.service.mdm.WindowsMdmProfileReader;
@@ -79,7 +78,7 @@ import static org.junit.jupiter.api.parallel.ExecutionMode.CONCURRENT;
 @SpringBootTest(classes = WindowsMdmProfileConnectionDgsIT.ProfilesGraphQlApp.class,
         webEnvironment = SpringBootTest.WebEnvironment.NONE,
         properties = "openframe.fe-feature-flag.windows-mdm-profiles=true")
-@MockitoBean(types = {MachineRepository.class, WindowsDeviceMdmReader.class, WindowsProfileTargetResolver.class,
+@MockitoBean(types = {MachineRepository.class, WindowsProfileTargetResolver.class,
         FleetMdmClientProvider.class, WindowsProfilePayloadValidator.class, WindowsProfileTicketRuleValidator.class,
         WindowsMdmProfileReservationMapper.class})
 class WindowsMdmProfileConnectionDgsIT extends BaseMongoIntegrationTest {

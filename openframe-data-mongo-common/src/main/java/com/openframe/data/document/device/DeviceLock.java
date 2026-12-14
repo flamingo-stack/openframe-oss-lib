@@ -18,4 +18,12 @@ public class DeviceLock implements MdmRequest {
     private String requestedBy;
     private Instant requestedAt;
     private Instant lockedAt;
+
+    public boolean isPending() {
+        return state == DeviceLockState.LOCK_PENDING;
+    }
+
+    public boolean isLocked() {
+        return state == DeviceLockState.LOCKED;
+    }
 }
