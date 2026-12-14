@@ -49,8 +49,16 @@ pub struct Prompt {
     pub machine_id: String,
     /// The command it is for.
     pub request_id: String,
-    /// `None`: not asked yet.
-    pub asked_at: Option<DateTime<Utc>>,
+    /// The ASKED the backend gets for it; one per prompt, so that a chat shows it once.
+    #[serde(default)]
+    pub event_id: Option<String>,
+    /// The backend has the ASKED: the policy's deadline runs.
+    #[serde(default)]
+    pub sent: bool,
+    /// When it was shown while someone worked at the device. Asking again is the backend's ASK,
+    /// after the user's Later; the agent shows it again only long after.
+    #[serde(default)]
+    pub seen_at: Option<DateTime<Utc>>,
 }
 
 /// The device's unattended restarts, not any one command's: a Windows that never stops asking
@@ -165,7 +173,8 @@ impl InstallQueue {
 
     /// Its results are in the outbox: the command is done. `restart_until`: an update of it waits
     /// for a restart the agent may make until then.
-    /// `prompt`: an update of it waits for a restart its user is to be asked for, unless one is owed.
+    /// `prompt`: an update of it waits for a restart its user is to be asked for, in place of any
+    /// prompt owed before.
     pub fn finish(
         &self,
         request_id: &str,
@@ -181,12 +190,23 @@ impl InstallQueue {
             let over = saved.finished.len().saturating_sub(FINISHED_MEMORY);
             saved.finished.drain(..over);
             saved.restarts.owed_until = restart_until.or(saved.restarts.owed_until);
-            saved.prompt = saved.prompt.take().or(prompt);
+            saved.prompt = prompt.or(saved.prompt.take());
         })
     }
 
     pub fn prompt(&self) -> Option<Prompt> {
         self.state().ok()?.saved.prompt.clone()
+    }
+
+    /// Writes `next` only while `current` is the prompt on disk: an ASK command that came meanwhile
+    /// stays. `Ok(false)` then. Wakes nobody: the worker's own writes.
+    pub fn replace_prompt(&self, current: &Prompt, next: Option<Prompt>) -> Result<bool> {
+        let mut state = self.state()?;
+        if state.saved.prompt.as_ref() != Some(current) {
+            return Ok(false);
+        }
+        self.change(&mut state, |saved| saved.prompt = next)?;
+        Ok(true)
     }
 
     pub fn set_prompt(&self, prompt: Option<Prompt>) -> Result<()> {

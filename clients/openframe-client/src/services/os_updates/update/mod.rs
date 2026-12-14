@@ -380,9 +380,9 @@ impl OsUpdater {
         self.signals.windows_restart.is_pending()
     }
 
-    /// Signed in, locked or disconnected; a device the agent cannot read counts as one with someone.
-    pub fn someone_signed_in(&self) -> bool {
-        self.nobody_signed_in().is_err()
+    /// Someone works at the device now: not locked, not disconnected, and read.
+    pub fn someone_at_work(&self) -> bool {
+        matches!(self.machine.presence(), Ok(Presence::Active))
     }
 
     /// A device the agent cannot tell is not a server counts as one.

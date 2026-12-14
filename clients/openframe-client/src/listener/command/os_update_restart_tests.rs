@@ -6,6 +6,10 @@ use crate::services::os_updates::update::fake::{FakeMachine, FakeSession, World}
 use crate::services::os_updates::update::updater_over;
 use crate::utils::in_progress::InProgress;
 
+/// Removed when the test run ends.
+static QUEUES: std::sync::LazyLock<tempfile::TempDir> =
+    std::sync::LazyLock::new(|| tempfile::tempdir().unwrap());
+
 const FAST: BusyWait = BusyWait {
     limit: Duration::from_millis(400),
     poll: Duration::from_millis(20),
@@ -31,7 +35,7 @@ fn handler(machine: &Arc<FakeMachine>, upgrades: &InProgress) -> OsUpdateRestart
     OsUpdateRestartHandler {
         updater: Arc::new(updater_over(machine.clone(), upgrades.view())),
         queue: Arc::new(InstallQueue::load(
-            std::env::temp_dir().join(format!("os-update-restart-{}.json", uuid::Uuid::new_v4())),
+            QUEUES.path().join(format!("{}.json", uuid::Uuid::new_v4())),
         )),
         busy: FAST,
     }
@@ -141,7 +145,9 @@ async fn ask_owes_the_prompt_again_and_restarts_nothing() {
             Some(Prompt {
                 machine_id: "m".into(),
                 request_id: "r-1".into(),
-                asked_at: None,
+                event_id: None,
+                sent: false,
+                seen_at: None,
             })
         );
     } else {

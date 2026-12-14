@@ -2911,7 +2911,9 @@ async fn the_restart_prompt_goes_round_the_agent_the_chat_and_the_backend() {
         .set_prompt(Some(Prompt {
             machine_id: MACHINE.into(),
             request_id: "r-1".into(),
-            asked_at: None,
+            event_id: None,
+            sent: false,
+            seen_at: None,
         }))
         .unwrap();
     let asked = next(&mut statuses).await;
@@ -2919,18 +2921,14 @@ async fn the_restart_prompt_goes_round_the_agent_the_chat_and_the_backend() {
         (asked.state, asked.restart_now, asked.request_id.as_str()),
         (OsUpdateRestartState::Asked, Some(true), "r-1")
     );
-    assert_eq!(
-        next(&mut statuses).await,
-        asked,
-        "the same event again for a chat that was starting"
-    );
-    assert_eq!(chats.load(Ordering::SeqCst), 1);
+    assert_eq!(chats.load(Ordering::SeqCst), 1, "started before the ASKED");
 
     // The chat: Later. The backend answers it a day later with ASK; the agent asks again at once.
     answer(OsUpdateRestartState::Postponed).await;
     assert_eq!(
         next(&mut statuses).await.state,
-        OsUpdateRestartState::Postponed
+        OsUpdateRestartState::Postponed,
+        "no copy of the ASKED after the answer"
     );
     agent
         .send_to(

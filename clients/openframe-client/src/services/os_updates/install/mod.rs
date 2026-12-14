@@ -7,7 +7,7 @@ use std::time::Instant;
 use chrono::{DateTime, SecondsFormat, TimeDelta, Utc};
 use tokio::sync::Notify;
 use tokio::time::{sleep, Duration};
-use tracing::{error, info};
+use tracing::{error, info, warn};
 
 use crate::models::{
     os_update_install_result_subject, os_update_restart_status_subject, OsUpdateInstallOutcome,
@@ -37,8 +37,11 @@ const RESTART_GRACE: Duration = Duration::from_secs(60);
 const STUCK_RESTART: TimeDelta = TimeDelta::hours(24);
 const OUTBOX_KIND: &str = "os-update-install-result";
 const PROMPT_OUTBOX_KIND: &str = "os-update-restart-status";
-/// A prompt nobody answered is asked again after this; the backend asks again after a day.
-const ASK_AGAIN: TimeDelta = TimeDelta::hours(25);
+/// How often a prompt that waits looks whether Windows still waits for its restart.
+const SHOWN_CHECK: Duration = Duration::from_secs(60 * 60);
+/// A prompt shown this long ago with no answer the agent heard of, still owed, is asked again:
+/// the chat may not have shown it, and only a Later brings the backend's ASK.
+const SHOW_AGAIN: TimeDelta = TimeDelta::days(3);
 /// How long a chat the agent started takes to connect and listen; the prompt is sent again then.
 const CHAT_START: Duration = Duration::from_secs(15);
 
@@ -53,6 +56,8 @@ pub struct InstallWorker {
     results: Sink,
     /// The results of the next command that could not be kept for sending yet.
     unsent: Arc<Mutex<Vec<OsUpdateInstallResultMessage>>>,
+    /// When Windows was last asked whether a waiting prompt still holds.
+    prompt_checked: Arc<Mutex<Option<Instant>>>,
     restart_grace: Duration,
     /// Starts the chat, so that the user sees the prompt.
     wake_chat: Arc<dyn Fn() + Send + Sync>,
@@ -62,7 +67,7 @@ pub struct InstallWorker {
 
 #[derive(Clone)]
 enum Sink {
-    Outbox(Arc<StatusOutbox>),
+    Outbox(Arc<StatusOutbox>, Arc<NatsMessagePublisher>),
     #[cfg(test)]
     Memory(Arc<std::sync::Mutex<tests::Published>>),
 }
@@ -101,8 +106,12 @@ impl InstallWorker {
             queue,
             updater,
             clock,
-            results: Sink::Outbox(Arc::new(StatusOutbox::new(publisher, store, flush))),
+            results: Sink::Outbox(
+                Arc::new(StatusOutbox::new(publisher.clone(), store, flush)),
+                Arc::new(publisher),
+            ),
             unsent: Arc::default(),
+            prompt_checked: Arc::default(),
             restart_grace: RESTART_GRACE,
             wake_chat,
             chat_start: CHAT_START,
@@ -154,12 +163,15 @@ impl InstallWorker {
                     return then;
                 }
             }
-            return match prompt {
-                Some(prompt) => {
-                    let restart_owed = self.queue.restarts().owed_until.is_some();
-                    self.ask(prompt, clock, restart_owed).await
+            let Some(prompt) = prompt else {
+                return Then::Next;
+            };
+            // The owed restart is tried every RETRY, whatever the prompt waits for.
+            return match self.ask(prompt, clock).await {
+                Then::Wait(wait) if self.queue.restarts().owed_until.is_some() => {
+                    Then::Wait(wait.min(RETRY))
                 }
-                None => Then::Next,
+                then => then,
             };
         };
         let unsent = std::mem::take(&mut *self.unsent());
@@ -341,58 +353,114 @@ impl InstallWorker {
         restart
     }
 
-    /// Asks the user to restart while Windows waits for it, and again after `ASK_AGAIN`. While the
-    /// agent may still restart an empty device itself, only someone signed in is asked; after that
-    /// the device is asked anyway, so that the policy's deadline starts.
-    async fn ask(&self, prompt: Prompt, clock: ClockReading, restart_owed: bool) -> Then {
-        if self.updater.restart_coming() || (restart_owed && !self.updater.someone_signed_in()) {
+    /// The ASKED is sent once, at once, so that the policy's deadline runs; the chat shows it once
+    /// someone works at the device. Asking again is the backend's: an ASK command owes a new prompt.
+    /// One shown long ago and still owed, with no answer that brought an ASK, is asked again.
+    async fn ask(&self, prompt: Prompt, clock: ClockReading) -> Then {
+        if self.updater.restart_coming() {
             return Then::Wait(RETRY);
         }
-        if let Some(asked_at) = prompt.asked_at {
-            let left = asked_at + ASK_AGAIN - clock.now;
-            if left > TimeDelta::zero() {
-                return Then::Wait(left.to_std().unwrap_or(RETRY));
+        let stale = prompt
+            .seen_at
+            .is_some_and(|seen_at| clock.now - seen_at >= SHOW_AGAIN);
+        let to_show = (prompt.seen_at.is_none() || stale) && self.updater.someone_at_work();
+        if prompt.sent && !to_show {
+            if self.check_due() {
+                if let Some(then) = self.prompt_over(&prompt).await {
+                    return then;
+                }
             }
+            return Then::Wait(RETRY);
         }
-        match self.updater.restart_needed().await {
-            Ok(()) => {}
-            Err(RestartError::NotNeeded | RestartError::NotManageable) => {
-                info!(request_id = %prompt.request_id, "The restart prompt is no longer owed");
-                return match self.queue.set_prompt(None) {
-                    Ok(()) => Then::Next,
-                    Err(e) => {
-                        error!("Cannot write down that no restart prompt is owed: {e:#}");
-                        Then::Wait(RETRY)
-                    }
-                };
+        if let Some(then) = self.prompt_over(&prompt).await {
+            return then;
+        }
+        let mut current = prompt;
+        // Written first: an ASKED sent again after a lost write is the same event.
+        let next = match (&current.event_id, stale) {
+            (Some(_), false) => current.clone(),
+            _ => Prompt {
+                event_id: Some(uuid::Uuid::new_v4().to_string()),
+                sent: false,
+                seen_at: None,
+                ..current.clone()
+            },
+        };
+        if next != current {
+            match self.replace_prompt(&current, Some(next.clone())) {
+                Ok(()) => current = next,
+                Err(then) => return then,
             }
-            Err(_) => return Then::Wait(RETRY),
         }
         let asked = OsUpdateRestartStatusMessage {
-            event_id: uuid::Uuid::new_v4().to_string(),
-            request_id: prompt.request_id.clone(),
-            machine_id: prompt.machine_id.clone(),
+            event_id: current.event_id.clone().unwrap_or_default(),
+            request_id: current.request_id.clone(),
+            machine_id: current.machine_id.clone(),
             at: clock.now.to_rfc3339_opts(SecondsFormat::Millis, true),
             state: OsUpdateRestartState::Asked,
             restart_now: Some(self.updater.is_workstation()),
         };
-        info!(request_id = %asked.request_id, restart_now = ?asked.restart_now, "Asking the user to restart for the OS updates");
-        if !self.results.publish_asked(&asked).await {
-            return Then::Wait(RETRY);
+        let mut next = current.clone();
+        // The chat starts first: one message then, which the stream keeps once. A copy after the
+        // user's Later would take the backend's ASK away.
+        if to_show {
+            info!(request_id = %asked.request_id, "Showing the restart prompt to the user at the device");
+            (self.wake_chat)();
+            sleep(self.chat_start).await;
+            next.seen_at = Some(clock.now);
         }
-        (self.wake_chat)();
-        sleep(self.chat_start).await;
-        // The same event: a chat that showed it already skips it.
-        self.results.publish_asked(&asked).await;
-        let asked = Prompt {
-            asked_at: Some(clock.now),
-            ..prompt
-        };
-        match self.queue.set_prompt(Some(asked)) {
+        if !current.sent {
+            info!(request_id = %asked.request_id, restart_now = ?asked.restart_now, "Asking the user to restart for the OS updates");
+            if !self.results.publish_asked(&asked).await {
+                return Then::Wait(RETRY);
+            }
+            next.sent = true;
+        } else {
+            self.results.show_asked(&asked).await;
+        }
+        match self.replace_prompt(&current, Some(next)) {
             Ok(()) => Then::Next,
+            Err(then) => then,
+        }
+    }
+
+    /// Whether Windows is asked again about a prompt that waits: about once a `SHOWN_CHECK`.
+    fn check_due(&self) -> bool {
+        let mut checked = self
+            .prompt_checked
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if checked.is_some_and(|at| at.elapsed() < SHOWN_CHECK) {
+            return false;
+        }
+        *checked = Some(Instant::now());
+        true
+    }
+
+    /// `Some`: the prompt is over (no restart is needed any more, or the device is not ours) or
+    /// Windows cannot say now.
+    async fn prompt_over(&self, prompt: &Prompt) -> Option<Then> {
+        match self.updater.restart_needed().await {
+            Ok(()) => None,
+            Err(RestartError::NotNeeded | RestartError::NotManageable) => {
+                info!(request_id = %prompt.request_id, "The restart prompt is no longer owed");
+                Some(match self.replace_prompt(prompt, None) {
+                    Ok(()) => Then::Next,
+                    Err(then) => then,
+                })
+            }
+            Err(_) => Some(Then::Wait(RETRY)),
+        }
+    }
+
+    /// `Err(Next)`: another prompt came meanwhile and is asked next.
+    fn replace_prompt(&self, current: &Prompt, next: Option<Prompt>) -> Result<(), Then> {
+        match self.queue.replace_prompt(current, next) {
+            Ok(true) => Ok(()),
+            Ok(false) => Err(Then::Next),
             Err(e) => {
-                error!("Cannot write down that the user was asked to restart: {e:#}");
-                Then::Wait(RETRY)
+                error!("Cannot write down the restart prompt: {e:#}");
+                Err(Then::Wait(RETRY))
             }
         }
     }
@@ -431,7 +499,9 @@ impl InstallWorker {
         let prompt = (awaits_restart || restart_first).then(|| Prompt {
             machine_id: command.machine_id.clone(),
             request_id: command.request_id.clone(),
-            asked_at: None,
+            event_id: None,
+            sent: false,
+            seen_at: None,
         });
         match self.queue.finish(&command.request_id, owed, prompt) {
             Ok(()) => Then::Next,
@@ -452,7 +522,7 @@ impl Sink {
     /// `false`: the result is not kept anywhere and has to be sent again.
     async fn publish(&self, machine_id: &str, result: &OsUpdateInstallResultMessage) -> bool {
         match self {
-            Sink::Outbox(outbox) => match serde_json::to_vec(result) {
+            Sink::Outbox(outbox, _) => match serde_json::to_vec(result) {
                 Ok(bytes) => {
                     let event_id = format!("{}:{}", result.request_id, result.identifier);
                     let subject = os_update_install_result_subject(machine_id);
@@ -471,7 +541,7 @@ impl Sink {
     /// `false`: the prompt is not kept anywhere and has to be asked again.
     async fn publish_asked(&self, asked: &OsUpdateRestartStatusMessage) -> bool {
         match self {
-            Sink::Outbox(outbox) => match serde_json::to_vec(asked) {
+            Sink::Outbox(outbox, _) => match serde_json::to_vec(asked) {
                 Ok(bytes) => {
                     let subject = os_update_restart_status_subject(&asked.machine_id);
                     outbox
@@ -484,10 +554,22 @@ impl Sink {
                 }
             },
             #[cfg(test)]
-            Sink::Memory(published) => {
-                published.lock().unwrap().prompts.push(asked.clone());
-                true
+            Sink::Memory(published) => published.lock().unwrap().take_asked(asked),
+        }
+    }
+
+    /// A prompt sent while nobody worked, now for a chat. Lost when nobody listens; the stream keeps
+    /// it too, and the backend reads it as the same ASKED once more, before any answer to it.
+    async fn show_asked(&self, asked: &OsUpdateRestartStatusMessage) {
+        match self {
+            Sink::Outbox(_, publisher) => {
+                let subject = os_update_restart_status_subject(&asked.machine_id);
+                if let Err(e) = publisher.publish(&subject, asked).await {
+                    warn!("Cannot show the OS update restart prompt: {e:#}");
+                }
             }
+            #[cfg(test)]
+            Sink::Memory(published) => published.lock().unwrap().shown.push(asked.clone()),
         }
     }
 }

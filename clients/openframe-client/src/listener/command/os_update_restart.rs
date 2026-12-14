@@ -102,7 +102,9 @@ impl CommandHandler for OsUpdateRestartHandler {
                 let prompt = Prompt {
                     machine_id: machine_id.to_string(),
                     request_id: command.request_id,
-                    asked_at: None,
+                    event_id: None,
+                    sent: false,
+                    seen_at: None,
                 };
                 self.queue.set_prompt(Some(prompt)).into()
             }
