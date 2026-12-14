@@ -43,19 +43,7 @@ class ValidatorsTest {
     }
 
     @Test
-    void shouldNotOpenInvitationWithoutTokenByItsId() {
-        String idHash = InvitationAcceptToken.hash("inv-1");
-        when(invitationRepository.findByAcceptTokenHash(idHash)).thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> invitationValidator.loadAndEnsureAcceptable("inv-1"))
-                .isInstanceOf(IllegalArgumentException.class).hasMessage("Invitation not found");
-        verify(invitationRepository, never()).findById("inv-1");
-    }
-
-    @Test
-    void shouldNotOpenInvitationWithTokenByItsId() {
-        AuthInvitation invitation = invitation(InvitationStatus.PENDING, null);
-        invitation.setAcceptTokenHash(InvitationAcceptToken.hash("token-from-email"));
+    void shouldNotOpenInvitationByItsId() {
         String idHash = InvitationAcceptToken.hash("inv-1");
         when(invitationRepository.findByAcceptTokenHash(idHash)).thenReturn(Optional.empty());
 
