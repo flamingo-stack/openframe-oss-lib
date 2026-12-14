@@ -80,6 +80,8 @@ export interface ContextItemsRenderArgs {
   onToggle: (item: ChatContextItem) => void;
   /** True when the selection cap is reached (non-selected rows are disabled). */
   atLimit: boolean;
+  /** How many items the list reads at once; absent for the picker's own page. A form's field reads more. */
+  pageSize?: number;
 }
 
 /**

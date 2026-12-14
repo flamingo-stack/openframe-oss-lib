@@ -139,8 +139,6 @@ export interface ChatContextPickerProps {
   only?: ChatContextEntityType;
   /** With `only`: what its search starts with. */
   initialQuery?: string;
-  /** Drawn in the flow under its field instead of floating over the composer. */
-  inline?: boolean;
   /**
    * Query seeded from the `@`-mention trigger. Filters the entity-type list
    * while the picker sits on level 1; consumed when a type is opened.
@@ -164,7 +162,6 @@ export function ChatContextPicker({
   mentionQuery,
   only,
   initialQuery = '',
-  inline = false,
   className,
 }: ChatContextPickerProps) {
   const [view, setView] = useState<PickerView>(only ? 'items' : 'root');
@@ -254,9 +251,9 @@ export function ChatContextPicker({
   // masked here rather than written back into state from the layout effect
   // (which is also why the next open starts from the `max-h-[70vh]` fallback
   // instead of briefly re-using the slice measured for the previous position).
-  const availMaxH = open && !inline ? measuredMaxH : undefined;
+  const availMaxH = open ? measuredMaxH : undefined;
   useLayoutEffect(() => {
-    if (!open || inline) return undefined;
+    if (!open) return undefined;
     const measure = () => {
       const el = rootRef.current;
       if (!el) return;
@@ -282,7 +279,7 @@ export function ChatContextPicker({
       clearTimeout(settle);
       window.removeEventListener('resize', measure);
     };
-  }, [open, view, inline]);
+  }, [open, view]);
 
   const openType = useCallback((type: ChatContextEntityType) => {
     setActiveType(type);
@@ -350,9 +347,7 @@ export function ChatContextPicker({
         'rounded-md border border-ods-border bg-ods-card text-ods-text-primary',
         // Anchored to the `+` button (its `relative` parent): left edge aligns
         // to the button, `bottom-full` floats it just above with a 4px gap.
-        inline
-          ? 'w-full overflow-y-hidden'
-          : 'absolute bottom-full left-0 z-50 mb-1 max-h-[70vh] w-[320px] max-w-[90vw] overflow-y-auto overscroll-contain shadow-md',
+        'absolute bottom-full left-0 z-50 mb-1 max-h-[70vh] w-[320px] max-w-[90vw] overflow-y-auto overscroll-contain shadow-md',
         className,
       )}
       onKeyDown={onKeyDown}

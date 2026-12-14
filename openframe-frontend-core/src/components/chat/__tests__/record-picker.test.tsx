@@ -1,6 +1,6 @@
 /**
- * The record a playbook asks for is picked in the composer's own `@` list, after its command and in its form: the
- * host lists OpenFrame's records, the hub its own content.
+ * The record a playbook asks for is picked in the composer's own `@` list after its command, and in the field every
+ * OpenFrame form uses in its form. Both read the same lists: the host's for OpenFrame's records, the hub's for its own.
  */
 
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -146,38 +146,98 @@ describe("a record in a playbook's form", () => {
       { name: 'devices', question: 'Which device?', kind: 'record' as const, source: 'device', many, required: true },
     ],
   });
-  const open = () => fireEvent.click(screen.getByRole('button', { name: /Which device\?/ }));
+  const field = () => screen.getByPlaceholderText(/Choose|Add More/);
+  const row = (name: string) => screen.findByText(name);
+  const open = () => fireEvent.click(field());
 
-  it("opens the host's list under the field, and one pick closes it", async () => {
+  it("lists the host's records in the form's own field, and sends the one picked", async () => {
     const onStart = vi.fn();
+    const { config, searched } = hostPicker();
     render(
-      <Hosts picker={hostPicker().config}>
+      <Hosts picker={config}>
         <PlaybookInputsCard data={form(false)} onStart={onStart} />
       </Hosts>,
     );
+    expect(screen.getByText('Which device?')).toBeInTheDocument();
     open();
-    fireEvent.click(await screen.findByRole('option', { name: 'ACME-LT-042' }));
-    expect(screen.queryByRole('option')).toBeNull();
-    expect(screen.getByRole('button', { name: /Which device\?/ })).toHaveTextContent('ACME-LT-042');
+    fireEvent.click(await row('ACME-LT-042'));
+    expect(field()).toHaveValue('ACME-LT-042');
+    expect(screen.queryByText('ACME-LT-043')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Start' }));
     expect(onStart.mock.calls[0][1].inputs).toEqual({ devices: '[ACME-LT-042](record://device/d1)' });
+    expect(searched).toHaveBeenCalledWith('DEVICE', '');
   });
 
-  it('keeps the list open for several, and a second click takes one out', async () => {
+  it('searches the host for what is typed, once it stops', async () => {
+    const { config, searched } = hostPicker();
     render(
-      <Hosts picker={hostPicker().config}>
-        <PlaybookInputsCard data={form(true)} onStart={vi.fn()} />
+      <Hosts picker={config}>
+        <PlaybookInputsCard data={form(false)} onStart={vi.fn()} />
       </Hosts>,
     );
     open();
-    fireEvent.click(await screen.findByRole('option', { name: 'ACME-LT-042' }));
-    fireEvent.click(screen.getByRole('option', { name: 'ACME-LT-043' }));
-    const field = screen.getByRole('button', { name: /Which device\?/ });
-    expect(field).toHaveTextContent('ACME-LT-042, ACME-LT-043');
-    expect(screen.getByRole('option', { name: 'ACME-LT-042' })).toHaveAttribute('aria-selected', 'true');
-    fireEvent.click(screen.getByRole('option', { name: 'ACME-LT-042' }));
-    expect(field).toHaveTextContent('ACME-LT-043');
-    expect(field).not.toHaveTextContent('ACME-LT-042');
+    fireEvent.change(field(), { target: { value: 'ac' } });
+    fireEvent.change(field(), { target: { value: 'acme' } });
+    await waitFor(() => expect(searched).toHaveBeenCalledWith('DEVICE', 'acme'));
+    expect(searched).not.toHaveBeenCalledWith('DEVICE', 'ac');
+  });
+
+  it('takes several, each shown on its own', async () => {
+    const onStart = vi.fn();
+    render(
+      <Hosts picker={hostPicker().config}>
+        <PlaybookInputsCard data={form(true)} onStart={onStart} />
+      </Hosts>,
+    );
+    open();
+    fireEvent.click(await row('ACME-LT-042'));
+    fireEvent.click(await row('ACME-LT-043'));
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    expect(onStart.mock.calls[0][1].inputs).toEqual({
+      devices: '[ACME-LT-042](record://device/d1), [ACME-LT-043](record://device/d2)',
+    });
+  });
+
+  it("lists the hub's own records the same way", async () => {
+    vi.mocked(embedAuthedFetch).mockImplementation(() =>
+      Promise.resolve(new Response(JSON.stringify({ records: RELEASES }), { status: 200 })),
+    );
+    const data = {
+      ref: '/release-email',
+      title: 'Release email',
+      fields: [
+        {
+          name: 'record',
+          question: 'Which release?',
+          kind: 'record' as const,
+          source: 'product-releases',
+          required: true,
+        },
+      ],
+    };
+    render(
+      <Hosts>
+        <PlaybookInputsCard data={data} onStart={vi.fn()} />
+      </Hosts>,
+    );
+    open();
+    fireEvent.click(await row('Version 1.8'));
+    expect(field()).toHaveValue('Version 1.8');
+  });
+
+  it('says when the list could not be read', async () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const Broken = (): never => {
+      throw new Error('down');
+    };
+    const renderItems = () => <Broken />;
+    render(
+      <Hosts picker={{ entityTypes: [], renderItems }}>
+        <PlaybookInputsCard data={form(false)} onStart={vi.fn()} />
+      </Hosts>,
+    );
+    expect(await screen.findByText(/could not be read/)).toBeInTheDocument();
+    quiet.mockRestore();
   });
 
   it('asks for the name where this chat cannot list the records', () => {

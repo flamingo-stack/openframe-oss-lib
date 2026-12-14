@@ -11,7 +11,7 @@
  * 16px→24px responsive icon, h4 label, border-b, hover surface.
  */
 
-import { Component, type ReactNode, type UIEvent, useCallback } from 'react';
+import { Component, createContext, type ReactNode, type UIEvent, useCallback, useContext, useEffect } from 'react';
 import { cn } from '../../utils/cn';
 import { CheckFillIcon } from '../icons-v2-generated/signs-and-symbols/check-fill-icon';
 import { LoadingRegion } from '../loading/loading-region';
@@ -117,6 +117,15 @@ function ContextItemsSkeleton({ count }: { count: number }) {
   return <LoadingItems count={count}>{() => <ContextMenuRow loading label="" data-loading-item />}</LoadingItems>;
 }
 
+/** The items a list read, given to a form's field that draws them itself (`RecordField`). */
+export interface ContextItemsPage {
+  items: readonly ChatContextItem[];
+  iconOf?: (item: ChatContextItem) => ReactNode;
+}
+
+/** Where a list hands its items instead of drawing rows: the field around it. Null in a picker. */
+export const ContextItemsFieldContext = createContext<((page: ContextItemsPage) => void) | null>(null);
+
 // ===========================================================================
 // LIST — host-fed items + scroll-driven load-more. (Initial load / errors are
 // handled by the picker's <Suspense> / error boundary around renderItems.)
@@ -138,6 +147,8 @@ export interface ContextItemsListProps {
   /** The host's page size: the rows the loading list and each next page draw. Default
    *  {@link CONTEXT_ITEMS_PAGE_SIZE}. */
   pageSize?: number;
+  /** The item's picture (a customer's logo), drawn where a form's field lists the items. Picker rows are words. */
+  iconOf?: (item: ChatContextItem) => ReactNode;
   emptyLabel?: string;
   className?: string;
 }
@@ -151,6 +162,7 @@ export function ContextItemsList({
   onLoadMore,
   loadingMore = false,
   pageSize = CONTEXT_ITEMS_PAGE_SIZE,
+  iconOf,
   emptyLabel = 'No results',
   className,
 }: ContextItemsListProps) {
@@ -164,6 +176,12 @@ export function ContextItemsList({
     },
     [hasMore, loadingMore, onLoadMore],
   );
+
+  const handToField = useContext(ContextItemsFieldContext);
+  useEffect(() => {
+    if (!loading) handToField?.({ items, iconOf });
+  }, [handToField, loading, items, iconOf]);
+  if (handToField) return null;
 
   if (loading) {
     return (

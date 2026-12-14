@@ -1,0 +1,130 @@
+'use client';
+
+/**
+ * A record asked for in a playbook's form, in the field every OpenFrame form picks a customer or a device with
+ * ({@link Autocomplete}): searched as it is typed, one or several. The records come from the same lists the `@` picker
+ * draws ({@link useRecordItems}); here each list hands its items to the field instead of drawing rows.
+ */
+
+import { Suspense, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { openFrameRecordKindOf } from '../../chat-protocol/openframe-record-types';
+import type { ChatPlaybookOption } from '../../chat-protocol/playbook';
+import { useDebounce } from '../../hooks/ui/use-debounce';
+import { Autocomplete, type AutocompleteOption } from '../ui/autocomplete';
+import { LOADING_NOOP } from '../ui/loading-scope';
+import { ContextErrorBoundary, ContextItemsFieldContext, type ContextItemsPage } from './context-items-list';
+import { type RecordItemsOf, RecordPickerHostContext, useRecordItems } from './record-picker';
+
+const SEARCH_DEBOUNCE_MS = 300;
+/** Records read per search, as the dashboard's own customer and device fields read them. */
+const FIELD_PAGE_SIZE = 50;
+const NONE_SELECTED: ReadonlySet<string> = new Set();
+
+interface Answer extends ContextItemsPage {
+  /** The words it answers. */
+  query: string;
+  failed?: boolean;
+}
+
+const optionOf = ({ value, label }: ChatPlaybookOption) => ({ value, label });
+
+const sameItems = (a: ContextItemsPage['items'], b: ContextItemsPage['items']) =>
+  a.length === b.length &&
+  a.every((item, i) => item.id === b[i].id && item.label === b[i].label && item.description === b[i].description);
+
+export interface RecordFieldProps extends RecordItemsOf {
+  label: string;
+  value: readonly ChatPlaybookOption[];
+  /** Several may be picked. */
+  many?: boolean;
+  disabled?: boolean;
+  onChange: (next: readonly ChatPlaybookOption[]) => void;
+}
+
+export function RecordField({ label, value, many = false, disabled, onChange, ...asked }: RecordFieldProps) {
+  const host = useContext(RecordPickerHostContext);
+  const { type, renderItems, pickedOf } = useRecordItems(asked);
+  const [typed, setTyped] = useState('');
+  const query = useDebounce(typed.trim(), SEARCH_DEBOUNCE_MS);
+  const [answer, setAnswer] = useState<Answer | null>(null);
+
+  const take = useCallback(
+    (page: ContextItemsPage) =>
+      setAnswer(held =>
+        held && !held.failed && held.query === query && sameItems(held.items, page.items) ? held : { ...page, query },
+      ),
+    [query],
+  );
+  const fail = useCallback(() => setAnswer({ query, items: [], failed: true }), [query]);
+
+  const options = useMemo<AutocompleteOption[]>(
+    () =>
+      (answer?.items ?? []).map(item => ({
+        ...optionOf(pickedOf(item)),
+        description: item.description,
+        icon: answer?.iconOf?.(item),
+      })),
+    [answer, pickedOf],
+  );
+  const picked = useMemo(() => value.map(optionOf), [value]);
+  const changed = (next: readonly string[]) =>
+    onChange(
+      next.flatMap(wanted => {
+        const found = [...value, ...options].find(option => option.value === wanted);
+        return found ? [optionOf(found)] : [];
+      }),
+    );
+
+  const field = {
+    label,
+    options,
+    selectedOptions: picked,
+    onSearchChange: setTyped,
+    placeholder: 'Choose',
+    loading: !disabled && (typed.trim() !== query || answer?.query !== query),
+    error: answer?.failed ? 'The list could not be read. Type again to retry.' : undefined,
+    noOptionsText: 'Nothing found',
+    disabled,
+  };
+  return (
+    <>
+      {many ? (
+        <Autocomplete
+          {...field}
+          multiple
+          value={value.map(option => option.value)}
+          onChange={changed}
+          maxItems={openFrameRecordKindOf(asked.source) ? host?.maxItems : undefined}
+        />
+      ) : (
+        <Autocomplete
+          {...field}
+          value={value[0]?.value ?? null}
+          onChange={next => changed(next === null ? [] : [next])}
+        />
+      )}
+      {!disabled && (
+        <ContextItemsFieldContext.Provider value={take}>
+          <ContextErrorBoundary resetKey={query} fallback={<ListFailed onFailed={fail} />}>
+            <Suspense fallback={null}>
+              {renderItems({
+                type,
+                query,
+                selectedKeys: NONE_SELECTED as Set<string>,
+                onToggle: LOADING_NOOP,
+                atLimit: false,
+                pageSize: FIELD_PAGE_SIZE,
+              })}
+            </Suspense>
+          </ContextErrorBoundary>
+        </ContextItemsFieldContext.Provider>
+      )}
+    </>
+  );
+}
+
+/** Tells the field its list failed. */
+function ListFailed({ onFailed }: { onFailed: () => void }) {
+  useEffect(onFailed, [onFailed]);
+  return null;
+}
