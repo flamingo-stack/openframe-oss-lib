@@ -79,7 +79,7 @@ export function ContextMenuRow({
   const content = (
     <>
       {icon != null && <span className={CONTEXT_ICON_CLASS}>{icon}</span>}
-      <span className={CONTEXT_LABEL_CLASS}>
+      <span className={CONTEXT_LABEL_CLASS} title={typeof label === 'string' ? label : undefined}>
         {loading ? <TextLineSkeleton type="inherit" as="span" className="w-1/2" /> : label}
       </span>
       {!loading && trailing}

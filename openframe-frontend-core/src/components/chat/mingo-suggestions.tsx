@@ -66,7 +66,8 @@ function SuggestionRow({ action, loading: loadingProp = false }: { action?: Ming
           </span>
         )
       )}
-      <span className="flex min-w-0 flex-1 flex-col">
+      {/* Two lines high whatever there is to tell, so every row, and its loading form, is the same height. */}
+      <span className="flex min-h-[calc(var(--font-line-space-h4-body)+var(--font-line-space-h6-caption))] min-w-0 flex-1 flex-col justify-center">
         {loading ? (
           <TextLineSkeleton as="span" type="h4" className="w-2/5" />
         ) : (
@@ -77,10 +78,11 @@ function SuggestionRow({ action, loading: loadingProp = false }: { action?: Ming
         {loading ? (
           <TextLineSkeleton as="span" type="h6" className="w-4/5" />
         ) : (
-          <span id={`${id}-told`} className="truncate text-ods-text-secondary text-h6" title={told}>
-            {/* Its line is kept when there is nothing to tell, so every row is the same height. */}
-            {tells ? told : '\u00a0'}
-          </span>
+          tells && (
+            <span id={`${id}-told`} className="truncate text-ods-text-secondary text-h6" title={told}>
+              {told}
+            </span>
+          )
         )}
       </span>
     </Button>
