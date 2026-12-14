@@ -10,8 +10,10 @@ import { Suspense, useCallback, useContext, useEffect, useMemo, useState } from 
 import { openFrameRecordKindOf } from '../../chat-protocol/openframe-record-types';
 import type { ChatPlaybookOption } from '../../chat-protocol/playbook';
 import { useDebounce } from '../../hooks/ui/use-debounce';
+import { CheckIcon } from '../icons-v2-generated/signs-and-symbols/check-icon';
 import { Autocomplete, type AutocompleteOption } from '../ui/autocomplete';
 import { LOADING_NOOP } from '../ui/loading-scope';
+import { TruncateText } from '../ui/truncate-text';
 import { ContextErrorBoundary, ContextItemsFieldContext, type ContextItemsPage } from './context-items-list';
 import { type RecordItemsOf, RecordPickerHostContext, useRecordItems } from './record-picker';
 
@@ -84,6 +86,7 @@ export function RecordField({ label, value, many = false, disabled, onChange, ..
     loading: !disabled && (typed.trim() !== query || answer?.query !== query),
     error: answer?.failed ? 'The list could not be read. Type again to retry.' : undefined,
     noOptionsText: 'Nothing found',
+    renderOption: answer?.iconOf ? pictureRow : undefined,
     disabled,
   };
   return (
@@ -120,6 +123,19 @@ export function RecordField({ label, value, many = false, disabled, onChange, ..
         </ContextItemsFieldContext.Provider>
       )}
     </>
+  );
+}
+
+/** A record with a picture, as the dashboard's customer and assignee fields draw one. */
+function pictureRow({ label, icon }: AutocompleteOption, isSelected: boolean) {
+  return (
+    <div className="flex w-full min-w-0 items-center justify-between gap-[var(--spacing-system-xs)]">
+      <div className="flex min-w-0 items-center gap-[var(--spacing-system-xs)]">
+        {icon}
+        <TruncateText className="text-inherit">{label}</TruncateText>
+      </div>
+      {isSelected && <CheckIcon className="text-ods-accent" size={20} />}
+    </div>
   );
 }
 
