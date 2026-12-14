@@ -8,6 +8,7 @@ import com.openframe.api.service.AssignmentService;
 import com.openframe.api.service.device.ClientOwnerScopeResolver;
 import com.openframe.audit.AuditRecorder;
 import com.openframe.audit.AuditedMethodRunner;
+import com.openframe.core.exception.ForbiddenException;
 import com.openframe.data.document.ticket.Ticket;
 import com.openframe.data.document.ticket.TicketExternalRef;
 import com.openframe.data.document.ticket.filter.TicketQueryFilter;
@@ -206,6 +207,70 @@ class TicketServiceExternalRefTest {
     }
 
     @Test
+    void setExternalRef_sameRefNewUrlSameTicket_updatesWithoutConflict() {
+        // setup
+        Ticket ticket = Ticket.builder().id(TICKET_ID).externalRef(new TicketExternalRef("halo", "48213", null)).build();
+        givenTicket(ticket);
+        when(ticketRepository.findByExternalRefSystemAndExternalRefExternalId("halo", "48213"))
+                .thenReturn(Optional.of(ticket));
+
+        // execution
+        Ticket result = service.setExternalRef(admin, TICKET_ID, REF);
+
+        // verifications
+        assertThat(result.getExternalRef()).isEqualTo(REF);
+        assertThat(savedTicket().getExternalRef().getUrl()).isEqualTo("https://psa.example/t/48213");
+    }
+
+    // A duplicate on another unique index (e.g. the ticket number) must not turn into an external-ref conflict.
+    @Test
+    void setExternalRef_duplicateKeyWithoutRefHolder_rethrowsOriginal() {
+        // setup
+        givenTicket(Ticket.builder().id(TICKET_ID).build());
+        DuplicateKeyException duplicate = new DuplicateKeyException("tenant_ticket_number");
+        when(ticketRepository.save(any(Ticket.class))).thenThrow(duplicate);
+
+        // execution + verifications
+        assertThatThrownBy(() -> service.setExternalRef(admin, TICKET_ID, REF)).isSameAs(duplicate);
+    }
+
+    @Test
+    void setExternalRef_byNonAdmin_forbidden() {
+        // setup
+        givenTicket(Ticket.builder().id(TICKET_ID).build());
+
+        // execution + verifications
+        assertThatThrownBy(() -> service.setExternalRef(agent(), TICKET_ID, REF))
+                .isInstanceOf(ForbiddenException.class);
+        verify(ticketRepository, never()).save(any());
+    }
+
+    @Test
+    void clearExternalRef_noRef_returnsTicketWithoutSave() {
+        // setup
+        Ticket ticket = Ticket.builder().id(TICKET_ID).build();
+        givenTicket(ticket);
+
+        // execution
+        Ticket result = service.clearExternalRef(admin, TICKET_ID);
+
+        // verifications
+        assertThat(result).isSameAs(ticket);
+        verify(ticketRepository, never()).save(any());
+    }
+
+    @Test
+    void clearExternalRef_byNonAdmin_forbidden() {
+        // setup
+        givenTicket(Ticket.builder().id(TICKET_ID).externalRef(REF).build());
+
+        // execution + verifications
+        assertThatThrownBy(() -> service.clearExternalRef(agent(), TICKET_ID))
+                .isInstanceOf(ForbiddenException.class);
+        verify(ticketRepository, never()).save(any());
+    }
+
+    @Test
     void getTickets_externalRefFilter_passedToTheQuery() {
         // setup
         Query query = new Query();
@@ -222,6 +287,10 @@ class TicketServiceExternalRefTest {
         verify(ticketRepository).buildTicketQuery(filter.capture(), any(), any(), any());
         assertThat(filter.getValue().getExternalSystem()).isEqualTo("halo");
         assertThat(filter.getValue().getExternalId()).isEqualTo("48213");
+    }
+
+    private static AuthPrincipal agent() {
+        return AuthPrincipal.builder().id("machine-1").actorType(ActorType.AGENT).build();
     }
 
     private void givenTicket(Ticket ticket) {
