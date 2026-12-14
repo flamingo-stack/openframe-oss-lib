@@ -4,6 +4,7 @@ use tempfile::TempDir;
 use super::*;
 use crate::platform::os_updates::windows::fixtures::{installed, manageable, stable, update};
 use crate::platform::os_updates::windows::{Manageability, WindowsInventory};
+use crate::services::os_updates::message::AppCrash;
 use crate::services::os_updates::report::report;
 use crate::test_support::{connection_manager, directories, registered_agent, NatsServer};
 
@@ -145,7 +146,13 @@ async fn a_report_over_the_payload_limit_loses_its_stability_before_its_update_l
     stability.failures.app_crashes = Ok(vec![(inventory.read_at, None); 500]);
     let mut sent = report(&inventory, &Manageability::Manageable, Some(&stability));
     let state = sent.state.as_mut().unwrap();
-    state.stability.as_mut().unwrap().app_crashes = Some(vec![inventory.read_at; 60_000]);
+    state.stability.as_mut().unwrap().app_crashes = Some(vec![
+        AppCrash {
+            at: inventory.read_at,
+            program: None,
+        };
+        60_000
+    ]);
 
     backend.publisher.publish(sent).await.unwrap();
 

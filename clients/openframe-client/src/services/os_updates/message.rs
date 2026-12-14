@@ -68,7 +68,17 @@ pub struct Stability {
     pub unexpected_shutdowns: Option<Vec<DateTime<Utc>>>,
     /// From when the app crashes are all here.
     pub app_crashes_since: Option<DateTime<Utc>>,
-    pub app_crashes: Option<Vec<DateTime<Utc>>>,
+    pub app_crashes: Option<Vec<AppCrash>>,
+    /// When Windows last started.
+    pub last_boot_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppCrash {
+    pub at: DateTime<Utc>,
+    /// The program that crashed, as Windows names it; `None` when the event does not.
+    pub program: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

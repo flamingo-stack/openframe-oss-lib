@@ -61,7 +61,10 @@ fn a_manageable_device_reports_the_whole_wire_shape() {
     inventory.history.as_mut().unwrap().entries = vec![installed()];
     let mut stability = stable();
     stability.failures.blue_screens = Ok(vec![at("2026-11-21T08:30:15.987Z")]);
-    stability.failures.app_crashes = Ok(vec![(at("2026-11-22T10:00:00Z"), Some("app.exe".into()))]);
+    stability.failures.app_crashes = Ok(vec![
+        (at("2026-11-22T10:00:00Z"), Some("app.exe".into())),
+        (at("2026-11-23T10:00:00.500Z"), None),
+    ]);
     stability.failures.application_since = Ok(Some(at("2026-11-01T00:00:00Z")));
 
     let message = report(&inventory, &Manageability::Manageable, Some(&stability));
@@ -122,7 +125,11 @@ fn a_manageable_device_reports_the_whole_wire_shape() {
                 "blueScreens": ["2026-11-21T08:30:15Z"],
                 "unexpectedShutdowns": [],
                 "appCrashesSince": "2026-11-01T00:00:00Z",
-                "appCrashes": ["2026-11-22T10:00:00Z"]
+                "appCrashes": [
+                    { "at": "2026-11-22T10:00:00Z", "program": "app.exe" },
+                    { "at": "2026-11-23T10:00:00Z", "program": null }
+                ],
+                "lastBootAt": "2026-11-24T08:00:00Z"
             },
             "windows": {
                 "editionId": "Professional",
@@ -643,6 +650,7 @@ fn what_could_not_be_read_of_the_failures_is_not_called_none() {
     let rated = rated(|signals| {
         signals.failures.blue_screens = unreadable();
         signals.failures.app_crashes = unreadable();
+        signals.booted_at = unreadable();
         signals.failures.application_since = unreadable();
         signals.reliability_index = unreadable();
     });
@@ -652,6 +660,7 @@ fn what_could_not_be_read_of_the_failures_is_not_called_none() {
     assert_eq!(rated["unexpectedShutdowns"], json!([]));
     assert_eq!(rated["appCrashes"], Value::Null);
     assert_eq!(rated["appCrashesSince"], Value::Null);
+    assert_eq!(rated["lastBootAt"], Value::Null);
     assert_eq!(rated["windowsIndex"], Value::Null);
 }
 
@@ -675,7 +684,7 @@ fn a_list_cut_to_its_newest_says_from_when_it_is_whole() {
     let screens = rated(|signals| signals.failures.blue_screens = Ok(minutes().collect()));
 
     let kept = crashes.app_crashes.unwrap();
-    assert_eq!((kept.len(), kept.first().copied()), (500, cut));
+    assert_eq!((kept.len(), kept.first().map(|crash| crash.at)), (500, cut));
     assert_eq!((crashes.app_crashes_since, crashes.since), (cut, whole));
     assert_eq!(screens.blue_screens.unwrap().len(), 500);
     assert_eq!((screens.app_crashes_since, screens.since), (whole, cut));

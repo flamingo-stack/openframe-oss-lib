@@ -33,6 +33,7 @@ pub fn read_stability() -> StabilitySignals {
         read_at,
         failures: event_log::read_failures(read_at - HISTORY_WINDOW),
         reliability_index: cim::reliability_index(),
+        booted_at: cim::last_boot(),
     }
 }
 
