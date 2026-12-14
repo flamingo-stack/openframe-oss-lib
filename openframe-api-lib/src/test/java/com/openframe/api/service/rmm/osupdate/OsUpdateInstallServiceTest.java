@@ -68,6 +68,7 @@ class OsUpdateInstallServiceTest {
 
     private static final String TENANT_ID = "tenant-1";
     private static final String MACHINE_ID = "machine-1";
+    private static final String TECHNICIAN_ID = "user-1";
     private static final String OTHER_MACHINE_ID = "machine-2";
     private static final String OS_UPDATE_ID = "6aff19c07ce86a3f0386ff82";
     private static final String ORGANIZATION_ID = "org-1";
@@ -151,7 +152,7 @@ class OsUpdateInstallServiceTest {
 
         // execution
         OsUpdateInstallRequestResponse response =
-                osUpdateInstallService.installOsUpdates(everyDeviceAndUpdate);
+                osUpdateInstallService.installOsUpdates(everyDeviceAndUpdate, TECHNICIAN_ID);
 
         // verifications
         assertThat(response.getId()).isNotBlank();
@@ -170,7 +171,7 @@ class OsUpdateInstallServiceTest {
 
         // execution
         OsUpdateInstallRequestResponse response =
-                osUpdateInstallService.installOsUpdates(everyDeviceAndUpdate);
+                osUpdateInstallService.installOsUpdates(everyDeviceAndUpdate, TECHNICIAN_ID);
 
         // verifications
         String requestId = response.getId();
@@ -179,12 +180,13 @@ class OsUpdateInstallServiceTest {
         assertThat(osUpdateInstallRequestDevicesCaptor.getValue())
                 .extracting(OsUpdateInstallRequestDevice::getTenantId, OsUpdateInstallRequestDevice::getRequestId,
                         OsUpdateInstallRequestDevice::getMachineId, OsUpdateInstallRequestDevice::getIdentifiers,
-                        OsUpdateInstallRequestDevice::getStatus, OsUpdateInstallRequestDevice::getCreatedAt)
+                        OsUpdateInstallRequestDevice::getStatus, OsUpdateInstallRequestDevice::getCreatedAt,
+                        OsUpdateInstallRequestDevice::getRequestedBy)
                 .containsExactly(
                         tuple(TENANT_ID, requestId, MACHINE_ID, identifiersOfTheMachine,
-                                OsUpdateInstallRequestDeviceStatus.SENT, createdAt),
+                                OsUpdateInstallRequestDeviceStatus.SENT, createdAt, TECHNICIAN_ID),
                         tuple(TENANT_ID, requestId, OTHER_MACHINE_ID, identifiersOfTheOtherMachine,
-                                OsUpdateInstallRequestDeviceStatus.SENT, createdAt));
+                                OsUpdateInstallRequestDeviceStatus.SENT, createdAt, TECHNICIAN_ID));
     }
 
     @Test
@@ -198,7 +200,7 @@ class OsUpdateInstallServiceTest {
 
         // execution
         OsUpdateInstallRequestResponse response =
-                osUpdateInstallService.installOsUpdates(everyDeviceAndUpdate);
+                osUpdateInstallService.installOsUpdates(everyDeviceAndUpdate, TECHNICIAN_ID);
 
         // verifications
         String requestId = response.getId();
@@ -229,7 +231,7 @@ class OsUpdateInstallServiceTest {
         stubEveryCommandStoredAndCarried();
 
         // execution
-        osUpdateInstallService.retryFailedOsUpdates(everyDeviceAndUpdate);
+        osUpdateInstallService.retryFailedOsUpdates(everyDeviceAndUpdate, TECHNICIAN_ID);
 
         // verifications
         verify(osUpdateInstallRequestDeviceRepository).saveAll(osUpdateInstallRequestDevicesCaptor.capture());
@@ -253,7 +255,8 @@ class OsUpdateInstallServiceTest {
         stubEveryCommandStoredAndCarried();
 
         // execution
-        OsUpdateInstallRequestResponse response = osUpdateInstallService.installOsUpdates(everyUpdateOfTheMachine);
+        OsUpdateInstallRequestResponse response =
+                osUpdateInstallService.installOsUpdates(everyUpdateOfTheMachine, TECHNICIAN_ID);
 
         // verifications
         verify(deviceService).verifyDispatchable(MACHINE_ID);
@@ -271,7 +274,7 @@ class OsUpdateInstallServiceTest {
 
         // execution
         BadRequestException ex = assertThrows(BadRequestException.class, () ->
-                osUpdateInstallService.installOsUpdates(everyUpdateOfTheMachine));
+                osUpdateInstallService.installOsUpdates(everyUpdateOfTheMachine, TECHNICIAN_ID));
 
         // verifications
         assertThat(ex.getMessage()).isEqualTo(NOT_DISPATCHABLE);
@@ -296,7 +299,7 @@ class OsUpdateInstallServiceTest {
         stubEveryCommandStoredAndCarried();
 
         // execution
-        osUpdateInstallService.installOsUpdates(oneUpdateOnEveryDevice);
+        osUpdateInstallService.installOsUpdates(oneUpdateOnEveryDevice, TECHNICIAN_ID);
 
         // verifications
         verify(osUpdateInstallRequestDeviceRepository).saveAll(osUpdateInstallRequestDevicesCaptor.capture());
@@ -324,7 +327,7 @@ class OsUpdateInstallServiceTest {
         stubEveryCommandStoredAndCarried();
 
         // execution
-        osUpdateInstallService.installOsUpdates(oneUpdateOnTheMachine);
+        osUpdateInstallService.installOsUpdates(oneUpdateOnTheMachine, TECHNICIAN_ID);
 
         // verifications
         verify(osUpdateInstallRequestDeviceRepository).saveAll(osUpdateInstallRequestDevicesCaptor.capture());
@@ -345,7 +348,7 @@ class OsUpdateInstallServiceTest {
         stubEveryCommandStoredAndCarried();
 
         // execution
-        osUpdateInstallService.installOsUpdates(everyDeviceAndUpdate);
+        osUpdateInstallService.installOsUpdates(everyDeviceAndUpdate, TECHNICIAN_ID);
 
         // verifications
         verify(osUpdateInstallRequestDeviceRepository).saveAll(osUpdateInstallRequestDevicesCaptor.capture());
@@ -366,7 +369,7 @@ class OsUpdateInstallServiceTest {
         stubEveryCommandStoredAndCarried();
 
         // execution
-        osUpdateInstallService.installOsUpdates(everyDeviceAndUpdate);
+        osUpdateInstallService.installOsUpdates(everyDeviceAndUpdate, TECHNICIAN_ID);
 
         // verifications
         verify(osUpdateInstallRequestDeviceRepository).saveAll(osUpdateInstallRequestDevicesCaptor.capture());
@@ -386,7 +389,7 @@ class OsUpdateInstallServiceTest {
         stubEveryCommandStoredAndCarried();
 
         // execution
-        osUpdateInstallService.installOsUpdates(everyDeviceAndUpdate);
+        osUpdateInstallService.installOsUpdates(everyDeviceAndUpdate, TECHNICIAN_ID);
 
         // verifications
         verify(osUpdateInstallRequestDeviceRepository).saveAll(osUpdateInstallRequestDevicesCaptor.capture());
@@ -409,7 +412,8 @@ class OsUpdateInstallServiceTest {
         stubEveryCommandStoredAndCarried();
 
         // execution
-        OsUpdateInstallRequestResponse response = osUpdateInstallService.installOsUpdates(everyDeviceAndUpdate);
+        OsUpdateInstallRequestResponse response =
+                osUpdateInstallService.installOsUpdates(everyDeviceAndUpdate, TECHNICIAN_ID);
 
         // verifications
         verify(osUpdateInstallRequestDeviceRepository).saveAll(osUpdateInstallRequestDevicesCaptor.capture());
@@ -438,7 +442,7 @@ class OsUpdateInstallServiceTest {
         stubEveryCommandStoredAndCarried();
 
         // execution
-        osUpdateInstallService.installOsUpdates(everyDeviceAndUpdate);
+        osUpdateInstallService.installOsUpdates(everyDeviceAndUpdate, TECHNICIAN_ID);
 
         // verifications
         verify(osUpdateInstallRequestDeviceRepository).saveAll(osUpdateInstallRequestDevicesCaptor.capture());
@@ -461,7 +465,8 @@ class OsUpdateInstallServiceTest {
         stubEveryCommandStoredAndCarried();
 
         // execution
-        OsUpdateInstallRequestResponse response = osUpdateInstallService.installOsUpdates(everyDeviceAndUpdate);
+        OsUpdateInstallRequestResponse response =
+                osUpdateInstallService.installOsUpdates(everyDeviceAndUpdate, TECHNICIAN_ID);
 
         // verifications
         verify(deliveryRouter).dispatchAll(osUpdateInstallDeliverySeedsCaptor.capture());
@@ -482,7 +487,7 @@ class OsUpdateInstallServiceTest {
 
         // execution
         BadRequestException ex = assertThrows(BadRequestException.class,
-                () -> osUpdateInstallService.installOsUpdates(everyDeviceAndUpdate));
+                () -> osUpdateInstallService.installOsUpdates(everyDeviceAndUpdate, TECHNICIAN_ID));
 
         // verifications
         assertThat(ex.getMessage()).isEqualTo(NOTHING_TO_INSTALL);
@@ -500,7 +505,7 @@ class OsUpdateInstallServiceTest {
 
         // execution
         OsUpdateInstallRequestResponse response =
-                osUpdateInstallService.installOsUpdates(everyDeviceAndUpdate);
+                osUpdateInstallService.installOsUpdates(everyDeviceAndUpdate, TECHNICIAN_ID);
 
         // verifications
         verify(osUpdateInstallRequestDeviceRepository, times(2)).saveAll(osUpdateInstallRequestDevicesCaptor.capture());
@@ -528,7 +533,7 @@ class OsUpdateInstallServiceTest {
 
         // execution
         DeliveryHandOffFailedException thrown = assertThrows(DeliveryHandOffFailedException.class,
-                () -> osUpdateInstallService.installOsUpdates(everyDeviceAndUpdate));
+                () -> osUpdateInstallService.installOsUpdates(everyDeviceAndUpdate, TECHNICIAN_ID));
 
         // verifications
         verify(osUpdateInstallRequestDeviceRepository, times(2)).saveAll(osUpdateInstallRequestDevicesCaptor.capture());
@@ -554,7 +559,7 @@ class OsUpdateInstallServiceTest {
 
         // execution
         IllegalStateException thrown = assertThrows(IllegalStateException.class,
-                () -> osUpdateInstallService.installOsUpdates(everyDeviceAndUpdate));
+                () -> osUpdateInstallService.installOsUpdates(everyDeviceAndUpdate, TECHNICIAN_ID));
 
         // verifications
         verify(osUpdateInstallRequestDeviceRepository, times(2)).saveAll(osUpdateInstallRequestDevicesCaptor.capture());
@@ -576,7 +581,7 @@ class OsUpdateInstallServiceTest {
 
         // execution
         BadRequestException ex = assertThrows(BadRequestException.class,
-                () -> osUpdateInstallService.installOsUpdates(everyDeviceAndUpdate));
+                () -> osUpdateInstallService.installOsUpdates(everyDeviceAndUpdate, TECHNICIAN_ID));
 
         // verifications
         assertThat(ex.getMessage()).isEqualTo(NOTHING_TO_INSTALL);
@@ -604,7 +609,7 @@ class OsUpdateInstallServiceTest {
         stubEveryCommandStoredAndCarried();
 
         // execution
-        osUpdateInstallService.installOsUpdates(everyUpdateOfTheOrganizations);
+        osUpdateInstallService.installOsUpdates(everyUpdateOfTheOrganizations, TECHNICIAN_ID);
 
         // verifications
         verify(osUpdateOnDeviceRepository, never()).findIdentifiersByMachineInStatuses(WAITING_STATUS_NAMES, TENANT_ID);
@@ -625,7 +630,7 @@ class OsUpdateInstallServiceTest {
 
         // execution
         OsUpdateInstallRequestResponse response = osUpdateInstallService.installOsUpdates(
-                everyUpdateOfNoNamedOrganization);
+                everyUpdateOfNoNamedOrganization, TECHNICIAN_ID);
 
         // verifications
         assertThat(response.getDeviceCount()).isEqualTo(2);
@@ -654,7 +659,7 @@ class OsUpdateInstallServiceTest {
         stubEveryCommandStoredAndCarried();
 
         // execution
-        osUpdateInstallService.installOsUpdates(oneUpdateInTheOrganizations);
+        osUpdateInstallService.installOsUpdates(oneUpdateInTheOrganizations, TECHNICIAN_ID);
 
         // verifications
         verify(osUpdateInstallRequestDeviceRepository).saveAll(osUpdateInstallRequestDevicesCaptor.capture());
@@ -677,7 +682,7 @@ class OsUpdateInstallServiceTest {
 
         // execution
         BadRequestException ex = assertThrows(BadRequestException.class, () -> osUpdateInstallService.installOsUpdates(
-                everyUpdateOfTheMachineInTheOrganizations));
+                everyUpdateOfTheMachineInTheOrganizations, TECHNICIAN_ID));
 
         // verifications
         assertThat(ex.getMessage()).isEqualTo(NOTHING_TO_INSTALL);
@@ -696,7 +701,7 @@ class OsUpdateInstallServiceTest {
         stubEveryCommandStoredAndCarried();
 
         // execution
-        osUpdateInstallService.installOsUpdates(everyDeviceAndUpdate);
+        osUpdateInstallService.installOsUpdates(everyDeviceAndUpdate, TECHNICIAN_ID);
 
         // verifications
         verify(osUpdateInstallRequestDeviceRepository).saveAll(osUpdateInstallRequestDevicesCaptor.capture());
@@ -724,7 +729,8 @@ class OsUpdateInstallServiceTest {
         stubEveryCommandStoredAndCarried();
 
         // execution
-        OsUpdateInstallRequestResponse response = osUpdateInstallService.installOsUpdates(everyDeviceAndUpdate);
+        OsUpdateInstallRequestResponse response =
+                osUpdateInstallService.installOsUpdates(everyDeviceAndUpdate, TECHNICIAN_ID);
 
         // verifications
         verify(osUpdateInstallRequestDeviceRepository).saveAll(osUpdateInstallRequestDevicesCaptor.capture());
@@ -747,7 +753,7 @@ class OsUpdateInstallServiceTest {
 
         // execution
         BadRequestException ex = assertThrows(BadRequestException.class,
-                () -> osUpdateInstallService.installOsUpdates(everyDeviceAndUpdate));
+                () -> osUpdateInstallService.installOsUpdates(everyDeviceAndUpdate, TECHNICIAN_ID));
 
         // verifications
         assertThat(ex.getMessage()).isEqualTo(NOTHING_TO_INSTALL);
@@ -769,7 +775,7 @@ class OsUpdateInstallServiceTest {
         stubEveryCommandStoredAndCarried();
 
         // execution
-        osUpdateInstallService.installOsUpdates(everyDeviceAndUpdate);
+        osUpdateInstallService.installOsUpdates(everyDeviceAndUpdate, TECHNICIAN_ID);
 
         // verifications
         verify(osUpdateInstallRequestDeviceRepository).saveAll(osUpdateInstallRequestDevicesCaptor.capture());
@@ -786,7 +792,7 @@ class OsUpdateInstallServiceTest {
         Instant earliestSentAfter = Instant.now().minusSeconds(RECONNECT_WINDOW_SECONDS);
 
         // execution
-        osUpdateInstallService.installOsUpdates(everyDeviceAndUpdate);
+        osUpdateInstallService.installOsUpdates(everyDeviceAndUpdate, TECHNICIAN_ID);
 
         // verifications
         Instant latestSentAfter = Instant.now().minusSeconds(RECONNECT_WINDOW_SECONDS);
@@ -817,7 +823,7 @@ class OsUpdateInstallServiceTest {
         stubEveryCommandStoredAndCarried();
 
         // execution
-        osUpdateInstallService.installOsUpdates(oneUpdateOnEveryDevice);
+        osUpdateInstallService.installOsUpdates(oneUpdateOnEveryDevice, TECHNICIAN_ID);
 
         // verifications
         verify(osUpdateInstallRequestDeviceRepository).saveAll(osUpdateInstallRequestDevicesCaptor.capture());
@@ -845,7 +851,7 @@ class OsUpdateInstallServiceTest {
         stubEveryCommandStoredAndCarried();
 
         // execution
-        osUpdateInstallService.installOsUpdates(everyUpdateOfTheMachine);
+        osUpdateInstallService.installOsUpdates(everyUpdateOfTheMachine, TECHNICIAN_ID);
 
         // verifications
         verify(osUpdateInstallRequestDeviceRepository).saveAll(osUpdateInstallRequestDevicesCaptor.capture());
@@ -868,7 +874,7 @@ class OsUpdateInstallServiceTest {
         Instant earliestSentAfter = Instant.now().minusSeconds(RECONNECT_WINDOW_SECONDS);
 
         // execution
-        osUpdateInstallService.installOsUpdates(everyUpdateOfTheMachine);
+        osUpdateInstallService.installOsUpdates(everyUpdateOfTheMachine, TECHNICIAN_ID);
 
         // verifications
         Instant latestSentAfter = Instant.now().minusSeconds(RECONNECT_WINDOW_SECONDS);
@@ -895,7 +901,7 @@ class OsUpdateInstallServiceTest {
         stubEveryCommandStoredAndCarried();
 
         // execution
-        osUpdateInstallService.retryFailedOsUpdates(everyDeviceAndUpdate);
+        osUpdateInstallService.retryFailedOsUpdates(everyDeviceAndUpdate, TECHNICIAN_ID);
 
         // verifications
         verify(osUpdateInstallRequestDeviceRepository).saveAll(osUpdateInstallRequestDevicesCaptor.capture());
