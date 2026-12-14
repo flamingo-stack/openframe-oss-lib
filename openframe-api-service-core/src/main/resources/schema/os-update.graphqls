@@ -229,6 +229,80 @@ type OsUpdate {
     """The devices of `osUpdateDevices` in status FAILED; they are counted in `pendingDeviceCount` too. Windows
     only."""
     failedDeviceCount: Int!
+    """How stable the devices of the tenant were after installing the update. Windows only."""
+    stability: OsUpdateTenantStability!
+}
+
+"""The stability of one update across the devices that installed it, from their own ratings
+(`DeviceOsUpdate.stability`)."""
+type OsUpdateTenantStability {
+    """Devices with a score."""
+    ratedDeviceCount: Int!
+    """Devices that installed it too recently to be scored."""
+    collectingDeviceCount: Int!
+    """Null = no device is rated."""
+    medianScore: Float
+    """Rated devices scored below 7 (openframe.rmm.os-update.stability.worse-than-score)."""
+    worseDeviceCount: Int!
+    """Blue screens on these devices after the install."""
+    blueScreens: Int!
+    """The blue screens the same devices usually have in the same time."""
+    expectedBlueScreens: Float!
+    """10% or more of the rated devices, and at least 2, got worse; or 3 or more blue screens, too many to be chance
+    against `expectedBlueScreens`."""
+    problem: Boolean!
+}
+
+"""How stable one device was after installing an update: its failures after the install against its usual level
+before it. Updates installed together (one restart) are rated together."""
+type OsUpdateStability {
+    installedAt: Instant!
+    """Every update of the install."""
+    identifiers: [String!]!
+    titles: [String!]!
+    status: OsUpdateStabilityStatus!
+    """1 (broke the device) to 10 (stable). Null = COLLECTING or NOT_RATED."""
+    score: Float
+    """What lowered the score. Empty = nothing."""
+    reasons: [OsUpdateStabilityReason!]!
+    """Hours after the install in which the device sent a report: the time it was on."""
+    onlineHours: Int!
+    """When the install stops being rated: 14 days after it, or the next install."""
+    closesAt: Instant
+    """Windows' own rating of the device (1 to 10) at the install and now. Null = Windows keeps none (servers)."""
+    windowsIndexBefore: Float
+    windowsIndexAfter: Float
+}
+
+enum OsUpdateStabilityStatus {
+    """Too little time on the device since the install: no score yet."""
+    COLLECTING
+    """Scored; the score may still change."""
+    PRELIMINARY
+    """Scored for good."""
+    FINAL
+    """The install stopped being rated before there was enough time to score it."""
+    NOT_RATED
+}
+
+type OsUpdateStabilityReason {
+    type: OsUpdateStabilityReasonType!
+    """Failures after the install. Null with ROLLED_BACK."""
+    afterInstall: Int
+    """The failures the device usually has in the same time. Null with ROLLED_BACK."""
+    expected: Float
+    """Of `afterInstall`, within a day of the install. Null with APP_CRASHES and ROLLED_BACK."""
+    firstDay: Int
+    """Points taken off the score of 10."""
+    penalty: Float!
+}
+
+enum OsUpdateStabilityReasonType {
+    BLUE_SCREEN
+    UNEXPECTED_SHUTDOWN
+    APP_CRASHES
+    """An update of the install was uninstalled after it."""
+    ROLLED_BACK
 }
 
 """Set once, when the update is first stored. The rule is a first draft and Windows only: every macOS update is
@@ -261,6 +335,8 @@ type DeviceOsUpdate {
     """FAILED only: the code the device gave for that install. Null = it gave none. DEVICE_CLOCK_WRONG = the device
     refused to install because its clock is wrong: the auto-update no longer sends it, Retry does."""
     lastInstallErrorCode: String
+    """The device's rating of its latest install of the update. Null = the device has none."""
+    stability: OsUpdateStability
 }
 
 enum OsUpdateOnDeviceStatus {

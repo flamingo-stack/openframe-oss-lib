@@ -125,6 +125,7 @@ public class OsUpdateResponseMapper {
         String displayName = osUpdateResponse == null ? null : osUpdateResponse.getDisplayName();
         String title = isBlank(displayName) ? historyTitle : displayName;
         return DeviceOsUpdateResponse.builder()
+                .machineId(osUpdateOnDevice.getMachineId())
                 .identifier(osUpdateOnDevice.getIdentifier())
                 .osUpdate(osUpdateResponse)
                 .title(title)

@@ -2,6 +2,7 @@ package com.openframe.client.service.rmm.osupdate.parser;
 
 import com.openframe.client.exception.MalformedDeviceOsReportException;
 import com.openframe.client.service.rmm.osupdate.DeviceOsReport;
+import com.openframe.client.service.rmm.osupdate.DeviceOsStabilityReport;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.rmm.osupdate.DeviceOsPendingUpdate;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
@@ -16,6 +17,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 
 @Component
 @RequiredArgsConstructor
@@ -47,7 +49,33 @@ public class DeviceOsReportParser {
                 .osUpdates(osUpdates)
                 .pendingUpdates(pendingUpdates)
                 .historyEntries(historyEntries)
+                .stabilityReport(parseStability(message.getStability()))
                 .build();
+    }
+
+    private static DeviceOsStabilityReport parseStability(MachineOsUpdatesMessage.Stability stability) {
+        if (stability == null) {
+            return null;
+        }
+        return DeviceOsStabilityReport.builder()
+                .windowsIndex(stability.getWindowsIndex())
+                .since(stability.getSince())
+                .blueScreens(sortedOrNull(stability.getBlueScreens()))
+                .unexpectedShutdowns(sortedOrNull(stability.getUnexpectedShutdowns()))
+                .appCrashesSince(stability.getAppCrashesSince())
+                .appCrashes(sortedOrNull(stability.getAppCrashes()))
+                .build();
+    }
+
+    // A null list stays null: the device could not read it, which is not the same as no failure.
+    private static List<Instant> sortedOrNull(List<Instant> moments) {
+        if (moments == null) {
+            return null;
+        }
+        return moments.stream()
+                .filter(Objects::nonNull)
+                .sorted()
+                .toList();
     }
 
     private MachineOsUpdatesMessage readMessage(byte[] payload) {

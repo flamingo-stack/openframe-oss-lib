@@ -222,6 +222,7 @@ class OsUpdateResponseMapperTest {
                 .displayName("Name of the update")
                 .build();
         DeviceOsUpdateResponse expected = DeviceOsUpdateResponse.builder()
+                .machineId(MACHINE_ID)
                 .identifier(IDENTIFIER)
                 .osUpdate(osUpdateResponse)
                 .title("Name of the update")
@@ -275,6 +276,7 @@ class OsUpdateResponseMapperTest {
                 .installedAt(PUBLISHED_AT)
                 .build();
         DeviceOsUpdateResponse expected = DeviceOsUpdateResponse.builder()
+                .machineId(MACHINE_ID)
                 .identifier(IDENTIFIER)
                 .osUpdate(null)
                 .title("Title of the history")

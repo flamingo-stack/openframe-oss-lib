@@ -11,6 +11,8 @@ import com.openframe.data.document.rmm.osupdate.OsUpdateClassification;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOnDeviceStatus;
 import com.openframe.data.document.rmm.osupdate.OsUpdateIncidentSeverity;
 import com.openframe.data.document.rmm.osupdate.OsUpdateInstallResult;
+import com.openframe.data.document.rmm.osupdate.OsUpdateStabilityReasonType;
+import com.openframe.data.document.rmm.osupdate.OsUpdateStabilityStatus;
 import com.openframe.data.document.rmm.osupdate.OsUpdateListConfidence;
 import com.openframe.data.document.rmm.osupdate.OsUpdateManageabilityState;
 import com.openframe.data.document.rmm.osupdate.OsUpdateOperation;
@@ -96,7 +98,8 @@ class OsUpdateSchemaContractTest {
                 "pendingSince", "Instant",
                 "installedAt", "Instant",
                 "lastInstallFailedAt", "Instant",
-                "lastInstallErrorCode", "String"));
+                "lastInstallErrorCode", "String",
+                "stability", "OsUpdateStability"));
     }
 
     @Test
@@ -243,6 +246,7 @@ class OsUpdateSchemaContractTest {
         expected.put("pendingDeviceCount", "Int!");
         expected.put("installedDeviceCount", "Int!");
         expected.put("failedDeviceCount", "Int!");
+        expected.put("stability", "OsUpdateTenantStability!");
 
         // execution
         Map<String, String> osUpdate = fields("OsUpdate");
@@ -720,6 +724,46 @@ class OsUpdateSchemaContractTest {
     }
 
     @Test
+    void stabilityTypes_exactlyTheFieldsTheTablesShow() {
+        // setup
+        Map<String, String> expectedTenantStability = Map.of(
+                "ratedDeviceCount", "Int!",
+                "collectingDeviceCount", "Int!",
+                "medianScore", "Float",
+                "worseDeviceCount", "Int!",
+                "blueScreens", "Int!",
+                "expectedBlueScreens", "Float!",
+                "problem", "Boolean!");
+        Map<String, String> expectedStability = Map.ofEntries(
+                Map.entry("installedAt", "Instant!"),
+                Map.entry("identifiers", "[String!]!"),
+                Map.entry("titles", "[String!]!"),
+                Map.entry("status", "OsUpdateStabilityStatus!"),
+                Map.entry("score", "Float"),
+                Map.entry("reasons", "[OsUpdateStabilityReason!]!"),
+                Map.entry("onlineHours", "Int!"),
+                Map.entry("closesAt", "Instant"),
+                Map.entry("windowsIndexBefore", "Float"),
+                Map.entry("windowsIndexAfter", "Float"));
+        Map<String, String> expectedReason = Map.of(
+                "type", "OsUpdateStabilityReasonType!",
+                "afterInstall", "Int",
+                "expected", "Float",
+                "firstDay", "Int",
+                "penalty", "Float!");
+
+        // execution
+        Map<String, String> tenantStability = fields("OsUpdateTenantStability");
+        Map<String, String> stability = fields("OsUpdateStability");
+        Map<String, String> reason = fields("OsUpdateStabilityReason");
+
+        // verifications
+        assertThat(tenantStability).containsExactlyInAnyOrderEntriesOf(expectedTenantStability);
+        assertThat(stability).containsExactlyInAnyOrderEntriesOf(expectedStability);
+        assertThat(reason).containsExactlyInAnyOrderEntriesOf(expectedReason);
+    }
+
+    @Test
     void deviceFilterInput_nothingOfOsUpdatePolicies() {
         // execution
         Map<String, String> deviceFilterFields = inputFields("DeviceFilterInput");
@@ -758,6 +802,8 @@ class OsUpdateSchemaContractTest {
                 Arguments.of("MacosUpdatePresence", MacosUpdatePresence.class),
                 Arguments.of("OsUpdateOperation", OsUpdateOperation.class),
                 Arguments.of("OsUpdateInstallResult", OsUpdateInstallResult.class),
+                Arguments.of("OsUpdateStabilityStatus", OsUpdateStabilityStatus.class),
+                Arguments.of("OsUpdateStabilityReasonType", OsUpdateStabilityReasonType.class),
                 Arguments.of("OsUpdateType", OsUpdateType.class),
                 Arguments.of("OsUpdateClassification", OsUpdateClassification.class),
                 Arguments.of("OsUpdateOnDeviceStatus", OsUpdateOnDeviceStatus.class),

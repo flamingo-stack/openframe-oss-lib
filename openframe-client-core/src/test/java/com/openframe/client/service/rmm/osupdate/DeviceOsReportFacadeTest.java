@@ -50,6 +50,7 @@ class DeviceOsReportFacadeTest {
     @Mock private OsUpdateOnDeviceService osUpdateOnDeviceService;
     @Mock private DeviceOsUpdateHistoryService deviceOsUpdateHistoryService;
     @Mock private DeviceOsUpdateHistoryLogService deviceOsUpdateHistoryLogService;
+    @Mock private OsUpdateStabilityService osUpdateStabilityService;
     @Mock private DeviceOsReportMetrics deviceOsReportMetrics;
 
     @InjectMocks private DeviceOsReportFacade facade;
@@ -100,6 +101,38 @@ class DeviceOsReportFacadeTest {
                 machine, deviceOsState, storedPendingUpdates, historyEntries);
         inOrder.verify(deviceOsUpdateHistoryService).saveMissing(machine, historyEntries);
         inOrder.verify(deviceOsUpdateHistoryLogService).logNewEntries(newHistoryEntries);
+    }
+
+    @Test
+    void applyReport_readableReport_stabilityRefreshedAfterTheHistoryIsSaved() {
+        // setup
+        DeviceOsReport deviceOsReport = stubParsedReport(true);
+        when(deviceOsStateService.saveIfNotOlder(deviceOsState)).thenReturn(true);
+        when(deviceOsUpdateHistoryService.saveMissing(machine, historyEntries)).thenReturn(newHistoryEntries);
+        InOrder inOrder = inOrder(deviceOsUpdateHistoryService, osUpdateStabilityService);
+
+        // execution
+        facade.applyReport(MACHINE_ID, PAYLOAD, RECEIVED_AT);
+
+        // verifications
+        inOrder.verify(deviceOsUpdateHistoryService).saveMissing(machine, historyEntries);
+        inOrder.verify(osUpdateStabilityService).applyReport(deviceOsReport, RECEIVED_AT);
+    }
+
+    @Test
+    void applyReport_stabilityRefreshBreaks_reportStillApplied() {
+        // setup
+        DeviceOsReport deviceOsReport = stubParsedReport(true);
+        when(deviceOsStateService.saveIfNotOlder(deviceOsState)).thenReturn(true);
+        when(deviceOsUpdateHistoryService.saveMissing(machine, historyEntries)).thenReturn(newHistoryEntries);
+        doThrow(new IllegalStateException("mongo down"))
+                .when(osUpdateStabilityService).applyReport(deviceOsReport, RECEIVED_AT);
+
+        // execution
+        DeviceOsReportOutcome outcome = facade.applyReport(MACHINE_ID, PAYLOAD, RECEIVED_AT);
+
+        // verifications
+        assertThat(outcome).isEqualTo(DeviceOsReportOutcome.APPLIED);
     }
 
     @Test
