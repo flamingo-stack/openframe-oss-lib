@@ -2,7 +2,7 @@
 
 import { ChevronDown } from 'lucide-react';
 import type React from 'react';
-import { TEXT_LINES_HEIGHT } from '../../styles/component-sizes';
+import { PHONE_FULL_WIDTH_CLASS, TEXT_LINES_HEIGHT } from '../../styles/component-sizes';
 import { cn } from '../../utils/cn';
 import { Copy02Icon } from '../icons-v2-generated/documents/copy-02-icon';
 import { TextLineSkeleton } from '../loading/unified-skeleton';
@@ -113,7 +113,6 @@ const COMMAND_BOX_COPY_ROW_CLASS = 'flex items-start gap-4';
  */
 const COMMAND_BOX_COPY_SLOT_CLASS = cn(TEXT_LINES_HEIGHT[1], 'flex shrink-0 items-center text-code');
 const COMMAND_BOX_ACTIONS_CLASS = 'mt-4 flex flex-col gap-3 content-md:flex-row content-md:justify-end';
-const COMMAND_BOX_ACTION_CLASS = 'w-full content-md:w-auto';
 /** The fixed-height command area: N rows of the `text-code` line height token. Read by the box and its skeleton. */
 const fixedCommandHeight = (visibleLines: number) => `calc(${visibleLines} * var(--font-line-space-h6-caption))`;
 /** The fixed-height area's toggle wording, read by the box and by its skeleton. */
@@ -207,7 +206,7 @@ export function CommandBox({
                 onClick={secondaryAction.onClick}
                 disabled={secondaryAction.disabled}
                 loading={secondaryAction.loading}
-                className={COMMAND_BOX_ACTION_CLASS}
+                className={PHONE_FULL_WIDTH_CLASS}
               >
                 {secondaryAction.label}
               </Button>
@@ -219,7 +218,7 @@ export function CommandBox({
                 onClick={primaryAction.onClick}
                 disabled={primaryAction.disabled}
                 loading={primaryAction.loading}
-                className={COMMAND_BOX_ACTION_CLASS}
+                className={PHONE_FULL_WIDTH_CLASS}
               >
                 {primaryAction.label}
               </Button>
@@ -306,7 +305,7 @@ function CommandBoxSkeleton({
               <Button
                 variant={secondaryActionVariant || 'outline'}
                 leftIcon={secondaryActionIcon}
-                className={COMMAND_BOX_ACTION_CLASS}
+                className={PHONE_FULL_WIDTH_CLASS}
                 tabIndex={-1}
               >
                 {secondaryActionLabel}
@@ -316,7 +315,7 @@ function CommandBoxSkeleton({
               <Button
                 variant={primaryActionVariant || 'accent'}
                 leftIcon={primaryActionIcon}
-                className={COMMAND_BOX_ACTION_CLASS}
+                className={PHONE_FULL_WIDTH_CLASS}
                 tabIndex={-1}
               >
                 {primaryActionLabel}

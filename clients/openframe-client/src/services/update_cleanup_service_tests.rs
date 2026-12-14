@@ -24,7 +24,10 @@ fn remove_pre_swap_copy_only_touches_prev() {
         touch(dir.path(), name);
     }
 
-    let svc = UpdateCleanupService::for_binary(dir.path().join("openframe-client.exe"));
+    let svc = UpdateCleanupService::for_binary(
+        dir.path().join("openframe-client.exe"),
+        vec![dir.path().to_path_buf()],
+    );
     svc.remove_pre_swap_copy();
     svc.remove_pre_swap_copy();
 
@@ -45,7 +48,10 @@ fn old_backups_are_removed_by_the_routine_cleanup() {
         touch(dir.path(), name);
     }
 
-    let svc = UpdateCleanupService::for_binary(dir.path().join("openframe-client"));
+    let svc = UpdateCleanupService::for_binary(
+        dir.path().join("openframe-client"),
+        vec![dir.path().to_path_buf()],
+    );
     assert_eq!(svc.cleanup_all_old_backups().unwrap(), 1);
 
     assert_eq!(

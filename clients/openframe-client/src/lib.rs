@@ -100,6 +100,7 @@ use crate::services::token_refresh_run_manager::TokenRefreshRunManager;
 use crate::services::tool_agent_update_service::ToolAgentUpdateService;
 use crate::services::tool_connection_message_publisher::ToolConnectionMessagePublisher;
 use crate::services::tool_connection_service::ToolConnectionService;
+use crate::services::tool_install_retry_service::ToolInstallRetryService;
 use crate::services::tool_installation_service::ToolInstallationService;
 use crate::services::tool_restart_service::ToolRestartService;
 use crate::services::InstalledToolsService;
@@ -209,6 +210,7 @@ pub struct Client {
     tool_run_manager: ToolRunManager,
     token_refresh_run_manager: TokenRefreshRunManager,
     mesh_self_heal_service: MeshSelfHealService,
+    tool_install_retry_service: ToolInstallRetryService,
     tool_connection_processing_manager: ToolConnectionProcessingManager,
     machine_heartbeat_run_manager: MachineHeartbeatRunManager,
     package_manager_report_run_manager: PackageManagerReportRunManager,
@@ -637,6 +639,13 @@ impl Client {
             FeatureFlagsHandler::new(feature_flags_service),
             command_context.clone(),
         );
+        let tool_install_retry_service = ToolInstallRetryService::new(
+            tool_installation_service.clone(),
+            installed_tools_service.clone(),
+            tool_ops.clone(),
+            tool_run_manager.client_update_pending(),
+            deactivation_service.clone(),
+        );
         let tool_installation_listener = CommandListener::new(
             ToolInstallationHandler::new(
                 tool_installation_service,
@@ -782,6 +791,7 @@ impl Client {
             tool_run_manager,
             token_refresh_run_manager,
             mesh_self_heal_service,
+            tool_install_retry_service,
             tool_connection_processing_manager,
             machine_heartbeat_run_manager,
             package_manager_report_run_manager,
@@ -998,6 +1008,9 @@ impl Client {
 
         // Start mesh self-heal watcher (re-fetch .msh + bounce agent if held on a stale MeshID).
         self.mesh_self_heal_service.run().await?;
+
+        // Replay installs that failed midway and left a tool without its agent
+        self.tool_install_retry_service.start();
 
         // Start tool connection processing manager
         self.tool_connection_processing_manager.run().await?;

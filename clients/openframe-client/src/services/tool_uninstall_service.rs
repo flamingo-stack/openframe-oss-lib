@@ -134,6 +134,18 @@ impl ToolUninstallService {
             return Ok(());
         };
 
+        // An uninstall that fails midway must not let the retry service reinstall the tool
+        if let Err(e) = self
+            .installed_tools_service
+            .clear_pending_install(tool_agent_id)
+            .await
+        {
+            warn!(
+                "Failed to clear the pending install of {}: {:#}",
+                tool_agent_id, e
+            );
+        }
+
         self.uninstall_tool_and_service(&tool).await?;
 
         let tool_folder = self.directory_manager.get_tool_folder(tool_agent_id);

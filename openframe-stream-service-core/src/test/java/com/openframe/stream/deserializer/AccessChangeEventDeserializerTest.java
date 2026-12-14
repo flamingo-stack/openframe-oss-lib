@@ -115,6 +115,20 @@ class AccessChangeEventDeserializerTest {
     }
 
     @Test
+    void deserialize_accountLinked_detailsCarryEvidence() {
+        // setup
+        after.put("action", "DIRECTORY_ACCOUNT_LINKED");
+        CommonDebeziumMessage message = message(after);
+
+        // execution
+        DeserializedDebeziumMessage result = deserializer.deserialize(message, MessageType.ACCESS_CHANGE_EVENT);
+
+        // verifications
+        JsonNode details = mapper.readTree(result.getDetails());
+        assertThat(details.path("evidence").asString()).isEqualTo("VERIFIED_EMAIL");
+    }
+
+    @Test
     void deserialize_accountLinkedVerifiedEmail_linkedMessageWithVerifiedAddress() {
         // setup
         CommonDebeziumMessage message = message(after);
@@ -461,6 +475,29 @@ class AccessChangeEventDeserializerTest {
         assertThat(details.path("otherProfileName").asString()).isEqualTo("Patel Rhea");
         assertThat(details.path("reasons").asString()).isEqualTo("NAME_MATCH,PHONE_MATCH");
         assertThat(details.path("actorUserId").asString()).isEqualTo(ACTOR_USER_ID);
+    }
+
+    @Test
+    void deserialize_profilesJoined_typeLineAndDetailsCarried() {
+        // setup
+        ObjectNode joined = technicianChange("PROFILES_JOINED")
+                .put("foldedProfileId", "profile-2")
+                .put("foldedName", "Bob Patel")
+                .put("reasons", "SURNAME,PHONE");
+        CommonDebeziumMessage message = message(joined);
+
+        // execution
+        DeserializedDebeziumMessage result = deserializer.deserialize(message, MessageType.ACCESS_CHANGE_EVENT);
+
+        // verifications
+        JsonNode details = mapper.readTree(result.getDetails());
+        assertThat(result)
+                .returns("Joined Bob Patel into Rhea Patel", DeserializedDebeziumMessage::getMessage)
+                .returns(false, DeserializedDebeziumMessage::getSkipProcessing);
+        assertThat(result.getUnifiedEventType()).hasToString("IDENTITY_PROFILES_JOINED");
+        assertThat(details.path("foldedProfileId").asString()).isEqualTo("profile-2");
+        assertThat(details.path("foldedName").asString()).isEqualTo("Bob Patel");
+        assertThat(details.path("reasons").asString()).isEqualTo("SURNAME,PHONE");
     }
 
     @Test

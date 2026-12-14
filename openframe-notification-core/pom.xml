@@ -26,6 +26,10 @@
         </dependency>
         <dependency>
             <groupId>com.openframe.oss</groupId>
+            <artifactId>openframe-event-publishing</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.openframe.oss</groupId>
             <artifactId>openframe-data-nats</artifactId>
             <!--
               The NATS Spring Cloud Stream binder must not leak to consumers of this module: with SCS on
@@ -40,6 +44,11 @@
                     <artifactId>nats-spring-cloud-stream-binder</artifactId>
                 </exclusion>
             </exclusions>
+        </dependency>
+
+        <dependency>
+            <groupId>org.mapstruct</groupId>
+            <artifactId>mapstruct</artifactId>
         </dependency>
 
         <dependency>

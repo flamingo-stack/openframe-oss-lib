@@ -249,7 +249,7 @@ export function ImageUploader({
 
             {loading && (
               <div className="absolute inset-0 flex items-center justify-center rounded-md bg-ods-overlay">
-                <Loader2 className="size-8 animate-spin text-ods-text-on-dark" />
+                <Loader2 className="size-8 animate-spin text-ods-text-primary" />
               </div>
             )}
           </>

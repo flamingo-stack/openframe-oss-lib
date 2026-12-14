@@ -42,6 +42,9 @@ export {
   type HistoryPrependResult,
 } from './history-merge';
 
+// An email's live chunk has no envelope: its stored id, and the history read that holds it.
+export { emailMessageIdOf, readHoldingEmails } from './email-chunk';
+
 // Conversation-list wire client (`ChatRuntime.endpoints.chatConversationsUrl`)
 export {
   createChatConversationsApi,
