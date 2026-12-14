@@ -45,6 +45,8 @@ class AgentTokenKeyServiceTest {
     private static final String UNKNOWN_KEY_ID = "key-9";
     private static final String ENCRYPTED = "encrypted-private-key";
     private static final String OTHER_ENCRYPTED = "encrypted-private-key-2";
+    private static final String NOT_A_KEY = "not a key";
+    private static final String UNREADABLE_STORED_KEY = "Stored agent token key key-1 cannot be read";
     private static final EncryptionContext CONTEXT = EncryptionContext.forTenant(TENANT_ID, AGENT_TOKEN_SIGNING_KEY);
     private static final RSAKey KEY = newKey(KEY_ID);
     private static final RSAKey OTHER_KEY = newKey(OTHER_KEY_ID);
@@ -215,6 +217,53 @@ class AgentTokenKeyServiceTest {
         assertThat(failure).isSameAs(keyServiceDown);
         assertThat(signingKey.getKeyID()).isEqualTo(KEY_ID);
         verify(encryptionService, times(2)).decrypt(ENCRYPTED, CONTEXT);
+    }
+
+    @Test
+    void signingKey_storedPublicHalfIsNotAKey_failsAsAFaultOfTheStoredKey() throws JOSEException {
+        // setup
+        AgentTokenKey stored = stored(KEY, ENCRYPTED);
+        stored.setPublicPem(NOT_A_KEY);
+        String privatePem = RsaPems.pem(KEY.toRSAPrivateKey());
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        when(keyRepository.findFirstByTenantIdAndActiveTrue(TENANT_ID)).thenReturn(Optional.of(stored));
+        when(encryptionService.decrypt(ENCRYPTED, CONTEXT)).thenReturn(privatePem);
+
+        // execution
+        IllegalStateException fault = assertThrows(IllegalStateException.class, () -> service.signingKey());
+
+        // verifications
+        assertThat(fault).hasMessage(UNREADABLE_STORED_KEY).hasCauseInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void signingKey_decryptedPrivateHalfIsNotAKey_failsAsAFaultOfTheStoredKey() throws JOSEException {
+        // setup
+        AgentTokenKey stored = stored(KEY, ENCRYPTED);
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        when(keyRepository.findFirstByTenantIdAndActiveTrue(TENANT_ID)).thenReturn(Optional.of(stored));
+        when(encryptionService.decrypt(ENCRYPTED, CONTEXT)).thenReturn(NOT_A_KEY);
+
+        // execution
+        IllegalStateException fault = assertThrows(IllegalStateException.class, () -> service.signingKey());
+
+        // verifications
+        assertThat(fault).hasMessage(UNREADABLE_STORED_KEY).hasCauseInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void verificationKey_storedPublicHalfIsNotAKey_failsAsAFaultOfTheStoredKey() throws JOSEException {
+        // setup
+        AgentTokenKey stored = stored(KEY, ENCRYPTED);
+        stored.setPublicPem(NOT_A_KEY);
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        when(keyRepository.findByTenantIdAndKeyIdAndActiveTrue(TENANT_ID, KEY_ID)).thenReturn(Optional.of(stored));
+
+        // execution
+        IllegalStateException fault = assertThrows(IllegalStateException.class, () -> service.verificationKey(KEY_ID));
+
+        // verifications
+        assertThat(fault).hasMessage(UNREADABLE_STORED_KEY).hasCauseInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
