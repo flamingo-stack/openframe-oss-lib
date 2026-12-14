@@ -45,6 +45,7 @@ pub(crate) fn stable() -> StabilitySignals {
             application_since: Ok(Some(at("2025-11-24T12:00:00Z"))),
         },
         reliability_index: Ok(Some(9.5)),
+        booted_at: Ok(at("2026-11-24T08:00:00.750Z")),
     }
 }
 

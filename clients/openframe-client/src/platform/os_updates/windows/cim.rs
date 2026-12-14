@@ -4,6 +4,7 @@ use std::process::{Command, Stdio};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use chrono::{DateTime, Utc};
 use serde::de::DeserializeOwned;
 
 use super::model::{BitLockerFacts, ReadError, Reading, WriteFilterFacts};
@@ -42,6 +43,12 @@ const RELIABILITY_SCRIPT: &str = concat!(
     "ConvertTo-Json -Compress -InputObject ([double]$m.SystemStabilityIndex)",
 );
 
+const LAST_BOOT_SCRIPT: &str = concat!(
+    "$ErrorActionPreference = 'Stop'; ",
+    "$b = (Get-CimInstance -ClassName Win32_OperatingSystem).LastBootUpTime; ",
+    "ConvertTo-Json -Compress -InputObject $b.ToUniversalTime().ToString('o')",
+);
+
 pub(super) fn bitlocker() -> Reading<Option<BitLockerFacts>> {
     run("BitLocker", BITLOCKER_SCRIPT, TIMEOUT)
 }
@@ -53,6 +60,11 @@ pub(super) fn write_filter() -> Reading<WriteFilterFacts> {
 /// Windows keeps it on workstations; a server has it only when a policy turns it on.
 pub(super) fn reliability_index() -> Reading<Option<f64>> {
     run("reliability index", RELIABILITY_SCRIPT, TIMEOUT)
+}
+
+/// The same at every read until Windows starts again.
+pub(super) fn last_boot() -> Reading<DateTime<Utc>> {
+    run("last boot", LAST_BOOT_SCRIPT, TIMEOUT)
 }
 
 fn run<T: DeserializeOwned>(step: &'static str, script: &str, limit: Duration) -> Reading<T> {
