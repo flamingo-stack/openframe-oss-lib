@@ -4,6 +4,7 @@ import com.openframe.api.dto.device.DeviceFilterCriteria;
 import com.openframe.api.dto.device.DeviceFilters;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyAllAssignableDevicesCriteria;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyDeviceCounts;
+import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyDeviceChange;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyInput;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdatePolicyTurnOnPreviewResponse;
@@ -12,6 +13,7 @@ import com.openframe.api.exception.OsUpdatePolicyNotFoundException;
 import com.openframe.api.mapper.OsUpdatePolicyResponseMapper;
 import com.openframe.api.mapper.OsUpdatePolicyTurnOnResponseMapper;
 import com.openframe.api.service.device.DeviceService;
+import com.openframe.core.exception.ValidationException;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.rmm.osupdate.OsUpdateInstallWindow;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
@@ -328,6 +330,56 @@ class OsUpdatePolicyServiceTest {
                 .otherOsUpdatePolicies(List.of(laptopsPolicy))
                 .build();
         verify(osUpdatePolicyValidator).validate(expectedValidationContext);
+    }
+
+    @Test
+    void updatePolicy_deviceChange_storedDevicesWithTheAddedOnesAndWithoutTheRemovedOnes() {
+        // setup
+        storedDeviceOsStates.set(2, deviceOsStateOfAPolicy("machine-3", "policy-kiosks"));
+        OsUpdatePolicyDeviceChange osUpdatePolicyDeviceChange = OsUpdatePolicyDeviceChange.builder()
+                .addMachineIds(List.of("machine-5", "machine-1"))
+                .removeMachineIds(List.of("machine-3"))
+                .build();
+
+        // execution
+        OsUpdatePolicyResponse updated = osUpdatePolicyService.updatePolicy("policy-kiosks", osUpdatePolicyInput,
+                osUpdatePolicyDeviceChange, null);
+
+        // verifications
+        verify(osUpdatePolicyValidator).verifyDevicesToRemove(List.of("machine-3"), List.of("machine-1", "machine-3"));
+        verify(osUpdatePolicyDeviceAssigner).replaceDevices("policy-kiosks", List.of("machine-1", "machine-5"),
+                List.of("machine-1", "machine-3"));
+        assertThat(updated.getMachineIds()).containsExactly("machine-1", "machine-5");
+    }
+
+    @Test
+    void updatePolicy_emptyDeviceChange_theDevicesItNamesKeptAndTheInputDevicesNotRead() {
+        // setup
+        OsUpdatePolicyDeviceChange osUpdatePolicyDeviceChange = OsUpdatePolicyDeviceChange.builder().build();
+
+        // execution
+        osUpdatePolicyService.updatePolicy("policy-kiosks", osUpdatePolicyInput, osUpdatePolicyDeviceChange, null);
+
+        // verifications
+        verify(osUpdatePolicyDeviceAssigner)
+                .replaceDevices("policy-kiosks", List.of("machine-1"), List.of("machine-1"));
+    }
+
+    @Test
+    void updatePolicy_removedDeviceRefused_nothingSaved() {
+        // setup
+        OsUpdatePolicyDeviceChange osUpdatePolicyDeviceChange = OsUpdatePolicyDeviceChange.builder()
+                .removeMachineIds(List.of("machine-9"))
+                .build();
+        ValidationException refused = new ValidationException("not named", List.of());
+        doThrow(refused).when(osUpdatePolicyValidator)
+                .verifyDevicesToRemove(List.of("machine-9"), List.of("machine-1"));
+
+        // execution, verifications
+        assertThatThrownBy(() -> osUpdatePolicyService.updatePolicy("policy-kiosks", osUpdatePolicyInput,
+                osUpdatePolicyDeviceChange, null)).isSameAs(refused);
+        verify(osUpdatePolicyRepository, never()).save(any());
+        verifyNoInteractions(osUpdatePolicyDeviceAssigner);
     }
 
     @Test
