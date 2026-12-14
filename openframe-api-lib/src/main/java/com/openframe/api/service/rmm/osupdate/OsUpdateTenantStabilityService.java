@@ -22,11 +22,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
-// WARNING: client-core has an OsUpdateStabilityService bean too; the name keeps both in one context.
-@Service("apiOsUpdateStabilityService")
+@Service
 @ConditionalOnProperty(name = "openframe.rmm.os-update.enabled", havingValue = "true")
 @RequiredArgsConstructor
-public class OsUpdateStabilityService {
+public class OsUpdateTenantStabilityService {
 
     // A problem: this share of the rated devices got worse, and at least that many devices...
     private static final double PROBLEM_WORSE_SHARE = 0.1;
@@ -140,7 +139,7 @@ public class OsUpdateStabilityService {
     // The blue screens the same devices usually have in the same time after the install.
     private static double countExpectedBlueScreens(List<OsUpdateStability> stabilities) {
         return stabilities.stream()
-                .mapToDouble(OsUpdateStabilityService::expectedBlueScreens)
+                .mapToDouble(OsUpdateTenantStabilityService::expectedBlueScreens)
                 .sum();
     }
 

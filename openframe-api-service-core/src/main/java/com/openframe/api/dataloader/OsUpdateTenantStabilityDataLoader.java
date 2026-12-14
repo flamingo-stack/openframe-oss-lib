@@ -2,7 +2,7 @@ package com.openframe.api.dataloader;
 
 import com.netflix.graphql.dgs.DgsDataLoader;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateTenantStability;
-import com.openframe.api.service.rmm.osupdate.OsUpdateStabilityService;
+import com.openframe.api.service.rmm.osupdate.OsUpdateTenantStabilityService;
 import lombok.RequiredArgsConstructor;
 import org.dataloader.BatchLoader;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -18,12 +18,12 @@ import java.util.concurrent.CompletionStage;
 @RequiredArgsConstructor
 public class OsUpdateTenantStabilityDataLoader implements BatchLoader<String, OsUpdateTenantStability> {
 
-    private final OsUpdateStabilityService osUpdateStabilityService;
+    private final OsUpdateTenantStabilityService osUpdateTenantStabilityService;
 
     @Override
     public CompletionStage<List<OsUpdateTenantStability>> load(List<String> identifiers) {
         Map<String, OsUpdateTenantStability> tenantStabilityByIdentifier =
-                osUpdateStabilityService.findTenantStabilities(identifiers);
+                osUpdateTenantStabilityService.findTenantStabilities(identifiers);
         List<OsUpdateTenantStability> orderedTenantStabilities = identifiers.stream()
                 .map(identifier -> tenantStabilityByIdentifier.getOrDefault(identifier, OsUpdateTenantStability.NONE))
                 .toList();

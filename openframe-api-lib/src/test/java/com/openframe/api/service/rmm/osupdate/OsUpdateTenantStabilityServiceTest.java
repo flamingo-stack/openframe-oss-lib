@@ -38,11 +38,11 @@ class OsUpdateStabilityServiceTest {
     @Mock private OsUpdateStabilityRepository osUpdateStabilityRepository;
     @Mock private TenantIdProvider tenantIdProvider;
 
-    private OsUpdateStabilityService osUpdateStabilityService;
+    private OsUpdateTenantStabilityService osUpdateTenantStabilityService;
 
     @BeforeEach
     void setUp() {
-        osUpdateStabilityService = new OsUpdateStabilityService(osUpdateStabilityRepository,
+        osUpdateTenantStabilityService = new OsUpdateTenantStabilityService(osUpdateStabilityRepository,
                 new OsUpdateStabilityProperties(), new OsUpdateResponseMapper(), tenantIdProvider);
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
     }
@@ -61,7 +61,7 @@ class OsUpdateStabilityServiceTest {
                 .thenReturn(stabilities);
 
         // execution
-        Map<String, OsUpdateTenantStability> found = osUpdateStabilityService.findTenantStabilities(identifiers);
+        Map<String, OsUpdateTenantStability> found = osUpdateTenantStabilityService.findTenantStabilities(identifiers);
 
         // verifications
         OsUpdateTenantStability expected = OsUpdateTenantStability.builder()
@@ -90,7 +90,7 @@ class OsUpdateStabilityServiceTest {
 
         // execution
         OsUpdateTenantStability found =
-                osUpdateStabilityService.findTenantStabilities(List.of(CUMULATIVE)).get(CUMULATIVE);
+                osUpdateTenantStabilityService.findTenantStabilities(List.of(CUMULATIVE)).get(CUMULATIVE);
 
         // verifications
         assertThat(found.getWorseDeviceCount()).isEqualTo(1);
@@ -108,7 +108,7 @@ class OsUpdateStabilityServiceTest {
 
         // execution
         OsUpdateTenantStability found =
-                osUpdateStabilityService.findTenantStabilities(List.of(CUMULATIVE)).get(CUMULATIVE);
+                osUpdateTenantStabilityService.findTenantStabilities(List.of(CUMULATIVE)).get(CUMULATIVE);
 
         // verifications
         assertThat(found.getBlueScreens()).isEqualTo(3);
@@ -126,7 +126,7 @@ class OsUpdateStabilityServiceTest {
 
         // execution
         OsUpdateTenantStability found =
-                osUpdateStabilityService.findTenantStabilities(List.of(CUMULATIVE)).get(CUMULATIVE);
+                osUpdateTenantStabilityService.findTenantStabilities(List.of(CUMULATIVE)).get(CUMULATIVE);
 
         // verifications
         assertThat(found.getExpectedBlueScreens()).isEqualTo(3.0);
@@ -157,7 +157,7 @@ class OsUpdateStabilityServiceTest {
 
         // execution
         Map<String, OsUpdateStabilityResponse> found =
-                osUpdateStabilityService.findDeviceStabilities(MACHINE_ID, identifiers);
+                osUpdateTenantStabilityService.findDeviceStabilities(MACHINE_ID, identifiers);
 
         // verifications
         assertThat(found).isEqualTo(Map.of(CUMULATIVE, expected));
