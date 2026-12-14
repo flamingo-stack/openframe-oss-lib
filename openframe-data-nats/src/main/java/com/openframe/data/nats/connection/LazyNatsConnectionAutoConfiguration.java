@@ -11,6 +11,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Primary;
@@ -28,6 +29,7 @@ import java.security.GeneralSecurityException;
 @AutoConfiguration(before = NatsAutoConfiguration.class)
 @ConditionalOnClass({Connection.class, NatsAutoConfiguration.class})
 @Conditional(OnNatsAutoConfigurationNotExcluded.class)
+@EnableConfigurationProperties
 public class LazyNatsConnectionAutoConfiguration {
 
     private static final String NATS_PROPERTIES_PREFIX = "nats.spring";
@@ -35,7 +37,7 @@ public class LazyNatsConnectionAutoConfiguration {
     @Bean
     @Primary
     @ConfigurationProperties(prefix = NATS_PROPERTIES_PREFIX)
-    public NatsProperties tokenLoginNatsProperties(ObjectProvider<NatsAuthTokenSupplier> authTokenSupplier) {
+    public TokenLoginNatsProperties tokenLoginNatsProperties(ObjectProvider<NatsAuthTokenSupplier> authTokenSupplier) {
         return new TokenLoginNatsProperties(authTokenSupplier);
     }
 
