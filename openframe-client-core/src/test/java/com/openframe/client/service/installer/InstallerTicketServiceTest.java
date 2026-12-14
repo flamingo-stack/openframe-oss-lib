@@ -22,6 +22,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
@@ -224,6 +225,23 @@ class InstallerTicketServiceTest {
     void issue_versionAtOrAboveTheMinimum_ticketIssued(String installerVersion) {
         // setup
         properties.setMinInstallerVersion("0.2.0");
+        InstallerTicketRequest current = new InstallerTicketRequest(CODE, installerVersion, "windows");
+        stubValidCode();
+        stubTicketStored();
+
+        // execution
+        InstallerTicketResponse response = service.issue(current, CLIENT_IP);
+
+        // verifications
+        assertThat(response.ticket()).isEqualTo(TICKET);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"1.0, 1.0.0", "1, 1.0.0", "0.2, 0.2.0", "0.2.0, 0.2.0.0"})
+    void issue_versionEqualToTheMinimumWithFewerSegments_ticketIssued(String installerVersion,
+                                                                      String minInstallerVersion) {
+        // setup
+        properties.setMinInstallerVersion(minInstallerVersion);
         InstallerTicketRequest current = new InstallerTicketRequest(CODE, installerVersion, "windows");
         stubValidCode();
         stubTicketStored();

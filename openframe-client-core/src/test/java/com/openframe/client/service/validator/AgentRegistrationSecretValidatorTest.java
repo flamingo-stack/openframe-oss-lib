@@ -179,6 +179,34 @@ class AgentRegistrationSecretValidatorTest {
         verify(registrationTicketService).findUsable(TICKET);
     }
 
+    @Test
+    void validate_noActiveTenantKeyAndUsableTicket_returnsItsTicketCredential() {
+        // setup
+        when(secretRepository.findByActiveTrue()).thenReturn(Optional.empty());
+        when(registrationTicketService.findUsable(TICKET)).thenReturn(Optional.of(TICKET_CREDENTIAL));
+
+        // execution
+        RegistrationCredential credential = validator.validate(TICKET);
+
+        // verifications
+        assertThat(credential).isEqualTo(TICKET_CREDENTIAL);
+    }
+
+    @Test
+    void validate_noActiveTenantKeyAndNoUsableTicket_throwsNoActiveSecret() {
+        // setup
+        when(secretRepository.findByActiveTrue()).thenReturn(Optional.empty());
+        when(registrationTicketService.findUsable(TICKET)).thenReturn(Optional.empty());
+
+        // execution
+        AgentRegistrationSecretValidationErrorException ex = assertThrows(
+                AgentRegistrationSecretValidationErrorException.class, () -> validator.validate(TICKET));
+
+        // verifications
+        assertThat(ex.getMessage()).isEqualTo("No active agent secret found");
+        verify(registrationTicketService).findUsable(TICKET);
+    }
+
     @ParameterizedTest
     @NullSource
     @ValueSource(strings = {"", "   "})

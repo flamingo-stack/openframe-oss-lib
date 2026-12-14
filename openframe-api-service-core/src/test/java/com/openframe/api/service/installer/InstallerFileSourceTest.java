@@ -216,6 +216,23 @@ class InstallerFileSourceTest {
 
     @ParameterizedTest
     @NullSource
+    @ValueSource(strings = {"", " "})
+    void file_fileAddressIsNotConfigured_throwsFileUnavailableWithoutFetching(String urlTemplate) {
+        // setup
+        properties.setUrlTemplate(urlTemplate);
+        when(tenantDomainService.getTenantDomain()).thenReturn(TENANT_DOMAIN);
+
+        // execution
+        InstallerFileUnavailableException ex = assertThrows(InstallerFileUnavailableException.class,
+                () -> installerFileSource.file(InstallerPlatform.WINDOWS));
+
+        // verifications
+        assertThat(ex.getMessage()).isEqualTo(MESSAGE);
+        verifyNoInteractions(installerFileClient);
+    }
+
+    @ParameterizedTest
+    @NullSource
     @ValueSource(strings = {
             "",
             " ",
