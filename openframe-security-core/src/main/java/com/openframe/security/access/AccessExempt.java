@@ -9,9 +9,7 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * Open to any person (Mingo included) or API key whatever their role, on purpose; never to a device, Fae or a
- * legacy token. The reason is required so a reviewer sees why, and the
- * architecture test accepts this in place of a permission: {@code @AccessExempt(reason = "own profile")}.
+ * Open to any person or API key whatever their role, never to a device or Fae; the reason says why.
  */
 @Target({ElementType.METHOD, ElementType.TYPE})
 @Retention(RetentionPolicy.RUNTIME)

@@ -9,8 +9,7 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * Any signed-in staff member (Mingo for a person included), whatever their role: for operations every role
- * needs, such as reading one's own notifications.
+ * Any signed-in staff member (Mingo for a person included), whatever their role.
  */
 @Target({ElementType.METHOD, ElementType.TYPE})
 @Retention(RetentionPolicy.RUNTIME)

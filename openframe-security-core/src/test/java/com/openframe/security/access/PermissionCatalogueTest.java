@@ -147,7 +147,7 @@ class PermissionCatalogueTest {
         assertThat(Access.staff(BuiltInRole.OWNER).authorities()).contains(Permissions.OWNERSHIP_TRANSFER);
         assertThat(Access.staff(BuiltInRole.ADMIN).authorities()).doesNotContain(Permissions.OWNERSHIP_TRANSFER);
 
-        Access mingo = new Access(PrincipalType.MINGO, "TECHNICIAN", technician.levels(), CustomerScope.allCustomers());
+        Access mingo = new Access.WithRole(PrincipalType.MINGO, "TECHNICIAN", technician.levels(), CustomerScope.allCustomers());
         assertThat(mingo.authorities()).contains("MINGO", "STAFF");
 
         assertThat(Access.withoutRole(PrincipalType.DEVICE, CustomerScope.of(Set.of("org-a"))).authorities()).containsExactly("DEVICE");

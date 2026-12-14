@@ -116,7 +116,7 @@ class AccessAnnotationsTest {
 
     @Test
     void aRoleWithoutTheAreaIsRefused() {
-        signIn(new Access(PrincipalType.STAFF, "6753a1f0c2b4e8a9d1f0e2c3", AccessLevels.of(Map.of(Area.TICKETS, Level.MANAGE)),
+        signIn(new Access.WithRole(PrincipalType.STAFF, "6753a1f0c2b4e8a9d1f0e2c3", AccessLevels.of(Map.of(Area.TICKETS, Level.MANAGE)),
                 CustomerScope.allCustomers()));
 
         assertThatThrownBy(operations::list).isInstanceOf(AuthorizationDeniedException.class);
@@ -163,7 +163,7 @@ class AccessAnnotationsTest {
         signIn(Access.staff(BuiltInRole.READ_ONLY));
         assertThat(operations.me()).isEqualTo("me");
 
-        signIn(new Access(PrincipalType.API_KEY, "READ_ONLY", BuiltInRole.READ_ONLY.getTemplateLevels(),
+        signIn(new Access.WithRole(PrincipalType.API_KEY, "READ_ONLY", BuiltInRole.READ_ONLY.getTemplateLevels(),
                 CustomerScope.of(Set.of("org-a"))));
         assertThat(operations.me()).isEqualTo("me");
 

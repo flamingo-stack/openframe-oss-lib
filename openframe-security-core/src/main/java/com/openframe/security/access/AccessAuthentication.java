@@ -1,6 +1,9 @@
 package com.openframe.security.access;
 
 import com.openframe.security.authentication.AuthPrincipal;
+import lombok.AccessLevel;
+import lombok.EqualsAndHashCode;
+import lombok.Getter;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.util.StringUtils;
@@ -13,36 +16,32 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * The authenticated request: who it is ({@link AuthPrincipal}, as today) and what it may do ({@link Access}).
- * Its authorities come from {@link Access#authorities()}, so every check is a standard {@code hasAuthority}.
- * During the migration it also carries the token's legacy authorities ({@code ADMIN}, {@code OWNER},
- * {@code AGENT}), so the checks written against them keep answering as before until they move to the catalogue.
- *
- * <p>Built once per request by the authentication converter from a cached lookup; services read it with
- * {@code @AuthenticationPrincipal AuthPrincipal} or through {@link #getAccess()}, never to decide a level by
- * hand. Serializable, so a session-backed security context can hold it; the credentials are not kept, so a
- * deserialized copy has null credentials and is not {@code equals} to the original. A deserialized copy is
- * rebuilt through the constructor, so its authorities always match its access. Do not persist it across lib
- * releases: a new area changes what Owner and Admin hold, and an old copy of them is refused.
+ * The authenticated request: who it is ({@link AuthPrincipal}) and what it may do ({@link Access}), with the
+ * token's legacy authorities kept during the migration. Never persist it across lib releases.
  */
+@Getter
+@EqualsAndHashCode(callSuper = true, onlyExplicitlyIncluded = true)
 public class AccessAuthentication extends AbstractAuthenticationToken {
 
     @Serial
     private static final long serialVersionUID = 1L;
 
     /** The identity from the token or the API key; its id is the authentication's name. */
+    @EqualsAndHashCode.Include
     private final AuthPrincipal principal;
 
     /** The verified token (a {@code Jwt}), or null for an API key; dropped on serialization. */
     private final transient Object credentials;
 
     /** What the request may do and where. */
+    @EqualsAndHashCode.Include
     private final Access access;
 
     /** The only authorities the legacy {@code roles} claim may contribute; anything else is a resolver bug. */
     private static final Set<String> LEGACY = Set.of("ADMIN", "OWNER", "AGENT");
 
     /** The token's legacy authorities kept during the migration; empty for a principal without them. */
+    @Getter(AccessLevel.NONE)
     private final Set<String> legacyAuthorities;
 
     /**
@@ -98,33 +97,7 @@ public class AccessAuthentication extends AbstractAuthenticationToken {
     }
 
     @Override
-    public AuthPrincipal getPrincipal() {
-        return principal;
-    }
-
-    @Override
-    public Object getCredentials() {
-        return credentials;
-    }
-
-    /** The resolved access: type, role, levels and customers. */
-    public Access getAccess() {
-        return access;
-    }
-
-    @Override
     public String getName() {
         return principal.getId();
-    }
-
-    @Override
-    public boolean equals(Object o) {
-        return o instanceof AccessAuthentication other && super.equals(o)
-                && principal.equals(other.principal) && access.equals(other.access);
-    }
-
-    @Override
-    public int hashCode() {
-        return Objects.hash(super.hashCode(), principal, access);
     }
 }

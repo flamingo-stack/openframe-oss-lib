@@ -9,12 +9,8 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * The permission an operation needs: {@code @RequiresPermission(Permissions.DEVICES_MANAGE)}. On a class it
- * covers every method that declares nothing closer. Manage covers View through the role hierarchy, so a read
- * names the View permission.
- *
- * <p>Which customers the operation touches is not part of this check: lists are filtered by the person's
- * scope in the query.
+ * The permission an operation needs, on a method or a class: {@code @RequiresPermission(Permissions.DEVICES_MANAGE)}.
+ * Customers are not part of it: lists are filtered by scope in the query.
  */
 @Target({ElementType.METHOD, ElementType.TYPE})
 @Retention(RetentionPolicy.RUNTIME)

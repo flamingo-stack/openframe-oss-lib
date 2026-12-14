@@ -12,12 +12,8 @@ import static com.openframe.security.access.Level.MANAGE;
 import static com.openframe.security.access.Level.VIEW;
 
 /**
- * The four roles every tenant has (design doc #55, "Built-in roles").
- *
- * <p>Owner and Admin are locked and never stored: every area at Manage, and the Owner alone also holds
- * {@link Permissions#OWNERSHIP_TRANSFER}. Technician and Read-only are editable: these levels are their templates, used
- * until a tenant edits them and for any area a stored copy has never seen. A custom role copies its levels
- * from one of them, or from nothing, when it is created.
+ * The four roles every tenant has: Owner and Admin locked at every area Manage, Technician and Read-only
+ * editable templates (design doc #55).
  */
 @Getter
 @RequiredArgsConstructor

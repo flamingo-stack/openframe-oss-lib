@@ -1,8 +1,7 @@
 package com.openframe.security.access;
 
 /**
- * How much a role may do on one {@link Area}. Ordered: {@code NONE < VIEW < MANAGE}, so a level
- * covers every level below it.
+ * How much a role may do on one {@link Area}: {@code NONE < VIEW < MANAGE}.
  */
 public enum Level {
 

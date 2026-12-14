@@ -10,8 +10,7 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * A level for every {@link Area}, as a role sets them. An area the map does not name is {@link Level#NONE}.
- * Immutable and serializable.
+ * A level for every {@link Area}, as a role sets them; an area not named is {@link Level#NONE}. Immutable.
  */
 public final class AccessLevels implements Serializable {
 

@@ -1,17 +1,16 @@
 package com.openframe.security.access;
 
+import lombok.AllArgsConstructor;
+import lombok.Getter;
+
 import java.util.EnumSet;
 import java.util.Set;
 
 /**
- * The parts of the product a role sets a {@link Level} on. The list follows the product's navigation
- * (design doc #55, "Areas"). Dashboard and Logs have no area: they show what the person's other levels and
- * customers allow.
- *
- * <p>Each area's authorities are {@code <NAME>_VIEW} and {@code <NAME>_MANAGE}, listed as constants in
- * {@link Permissions}. Unattended access has no View level. Time approval was dropped from the catalogue (PM,
- * design doc #55, comment #204): 19 areas.
+ * The parts of the product a role sets a {@link Level} on (design doc #55): 19 areas, each with
+ * {@code <NAME>_VIEW} and {@code <NAME>_MANAGE}, except Unattended access, which has no View.
  */
+@AllArgsConstructor
 public enum Area {
 
     DEVICES(Group.DEVICES_AND_REMOTE),
@@ -51,6 +50,7 @@ public enum Area {
     }
 
     /** The editor section this area is shown under. */
+    @Getter
     private final Group group;
 
     /** False for an all-or-nothing area (Unattended access): no View level. */
@@ -61,16 +61,6 @@ public enum Area {
         this(group, true);
     }
 
-    /** An area that may lack a View level. */
-    Area(Group group, boolean hasView) {
-        this.group = group;
-        this.hasView = hasView;
-    }
-
-    /** The editor section this area is shown under. */
-    public Group group() {
-        return group;
-    }
 
     /**
      * The levels a role may set on this area: {@code NONE} and {@code MANAGE} always, {@code VIEW} unless the

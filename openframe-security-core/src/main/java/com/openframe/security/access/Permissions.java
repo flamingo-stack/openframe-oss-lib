@@ -1,13 +1,8 @@
 package com.openframe.security.access;
 
 /**
- * Every permission as a compile-time constant, so annotations can name it:
- * {@code @RequiresPermission(Permissions.DEVICES_MANAGE)}.
- *
- * <p>Each constant is {@link Area#permission(Level)} spelled out; {@code PermissionCatalogueTest} fails the build when
- * the two drift apart. {@code _MANAGE} implies {@code _VIEW} through {@link AccessRoleHierarchy}, so an
- * operation that reads names only the View permission. Each constant is the authority for its area at that
- * level, e.g. {@code DEVICES_MANAGE} = Manage on {@link Area#DEVICES}.
+ * Every permission as a constant for annotations, e.g. {@code @RequiresPermission(Permissions.DEVICES_MANAGE)};
+ * {@code PermissionCatalogueTest} keeps them equal to {@link Area#permission(Level)}.
  */
 public final class Permissions {
 

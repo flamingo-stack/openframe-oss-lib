@@ -5,11 +5,10 @@ import java.io.Serializable;
 import java.util.Set;
 
 /**
- * The customers a person, key or Mingo call may touch: all of them, or a named list (empty = none yet).
- * Customers are organizations, named by organization id. Immutable.
+ * The customers a request may touch: all of them, or a named list of organization ids (empty = none yet).
  *
- * @param all             every customer, including ones added later; Owner and Admin always
- * @param organizationIds the named customers when {@code all} is false; empty when {@code all} is true
+ * @param all             every customer, including ones added later
+ * @param organizationIds the named customers when {@code all} is false
  */
 public record CustomerScope(boolean all, Set<String> organizationIds) implements Serializable {
 

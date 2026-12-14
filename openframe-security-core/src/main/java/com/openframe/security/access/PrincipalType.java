@@ -1,9 +1,8 @@
 package com.openframe.security.access;
 
 /**
- * Who a request runs as. Each type is also an authority, so {@code @StaffOnly} and {@code @DeviceOnly} are
- * plain {@code hasAuthority} checks. A token that is none of these is refused, instead of today's "anything
- * that is not a device is an Admin".
+ * Who a request runs as; each type is also an authority, so {@code @StaffOnly} and {@code @DeviceOnly} are
+ * plain {@code hasAuthority} checks.
  */
 public enum PrincipalType {
 

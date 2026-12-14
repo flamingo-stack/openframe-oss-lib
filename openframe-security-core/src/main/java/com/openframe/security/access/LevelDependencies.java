@@ -1,16 +1,18 @@
 package com.openframe.security.access;
 
+import lombok.experimental.UtilityClass;
+
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 
 /**
- * Levels that need another level: a role that can run scripts on devices it cannot see is never produced
- * (design doc #55, "Dependency"). The role editor raises and lowers through these as you click; here only
- * the check ({@link #unmet}) and the raise ({@link #raiseRequired}) the service needs.
+ * Levels that need another level, e.g. running scripts needs seeing devices (design doc #55): the check and
+ * the raise the role service needs.
  */
-public final class LevelDependencies {
+@UtilityClass
+public class LevelDependencies {
 
     /**
      * {@code area} at {@code level} or above needs {@code requiredArea} at {@code requiredLevel} or above.
@@ -37,8 +39,6 @@ public final class LevelDependencies {
             new Dependency(Area.UNATTENDED_ACCESS, Level.MANAGE, Area.REMOTE_SESSIONS, Level.MANAGE),
             new Dependency(Area.CLOUD_TENANTS, Level.MANAGE, Area.CUSTOMERS, Level.VIEW));
 
-    private LevelDependencies() {
-    }
 
     /**
      * The dependencies {@code levels} breaks; empty for a valid role.
