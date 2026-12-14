@@ -27,6 +27,8 @@ import java.util.Map;
 @AllArgsConstructor
 @Document(collection = "roles")
 @CompoundIndex(name = "tenant_name", def = "{'tenantId': 1, 'name': 1}", unique = true)
+@CompoundIndex(name = "tenant_overrides", def = "{'tenantId': 1, 'overrides': 1}", unique = true,
+        partialFilter = "{'overrides': {'$type': 'string'}}")
 public class Role implements TenantScoped {
 
     @Id
@@ -39,8 +41,14 @@ public class Role implements TenantScoped {
 
     private String description;
 
-    /** The built-in role this one was created from or overrides ({@code TECHNICIAN}, {@code READ_ONLY}); null for one built from nothing. */
+    /** The built-in role this one was copied from ({@code TECHNICIAN}, {@code READ_ONLY}); null for one built from nothing. */
     private String template;
+
+    /**
+     * The built-in role this document overrides for the tenant ({@code TECHNICIAN} or {@code READ_ONLY}, once
+     * edited); null for a custom role. At most one override per built-in per tenant.
+     */
+    private String overrides;
 
     /** Area name to level name ({@code DEVICES -> MANAGE}); an area not listed is None. */
     @Builder.Default

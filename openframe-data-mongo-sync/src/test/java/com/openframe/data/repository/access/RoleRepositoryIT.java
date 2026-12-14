@@ -86,6 +86,25 @@ class RoleRepositoryIT extends BaseMongoIntegrationTest {
     }
 
     @Test
+    void aTenantHasAtMostOneEditedCopyOfEachBuiltInRole() {
+        Role technician = role(TENANT, "Technician", Map.of("BILLING", "VIEW"));
+        technician.setOverrides("TECHNICIAN");
+        repository.save(technician);
+        Role otherTenant = role(OTHER_TENANT, "Technician", Map.of());
+        otherTenant.setOverrides("TECHNICIAN");
+        repository.save(otherTenant);
+        repository.save(role(TENANT, "Custom one", Map.of()));
+        repository.save(role(TENANT, "Custom two", Map.of()));
+        Role duplicate = role(TENANT, "Technician copy", Map.of());
+        duplicate.setOverrides("TECHNICIAN");
+
+        assertThat(repository.findByTenantIdAndOverrides(TENANT, "TECHNICIAN")).get()
+                .extracting(Role::getLevels).isEqualTo(Map.of("BILLING", "VIEW"));
+        assertThat(repository.findByTenantIdAndOverrides(TENANT, "READ_ONLY")).isEmpty();
+        assertThatThrownBy(() -> repository.save(duplicate)).isInstanceOf(DuplicateKeyException.class);
+    }
+
+    @Test
     void anAreaTheLibDoesNotKnowStillLoads() {
         Role saved = repository.save(role(TENANT, "Future", Map.of("DEVICES", "VIEW", "SOMETHING_NEW", "MANAGE")));
 

@@ -17,6 +17,9 @@ public interface RoleRepository extends MongoRepository<Role, String> {
     /** The role with this id in this tenant. */
     Optional<Role> findByTenantIdAndId(String tenantId, String id);
 
+    /** The tenant's edited copy of a built-in role ({@code TECHNICIAN}, {@code READ_ONLY}), if it has one. */
+    Optional<Role> findByTenantIdAndOverrides(String tenantId, String builtInRoleId);
+
     /** The tenant's stored roles, for the roles page. */
     List<Role> findByTenantIdOrderByNameAsc(String tenantId);
 
