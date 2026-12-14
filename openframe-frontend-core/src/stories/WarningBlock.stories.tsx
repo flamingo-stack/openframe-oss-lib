@@ -1,7 +1,14 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite';
 import { OSTypeIcon } from '../components/features/os-type-badge';
-import { OPENFRAME_DOCTOR_COMMANDS, PathsDisplay } from '../components/features/paths-display';
+import { PathsDisplay } from '../components/features/paths-display';
 import { WarningBlock } from '../components/features/warning-block';
+
+/**
+ * Sample command for the doctor block. The app builds the real one from the
+ * tenant's client download step; example.com keeps this one neutral.
+ */
+const SAMPLE_DOCTOR_COMMAND =
+  "Set-Location ~; Invoke-WebRequest -Uri 'https://example.com/openframe-client.exe' -OutFile 'openframe-client.exe'; .\\openframe-client.exe doctor";
 
 const meta = {
   title: 'Features/WarningBlock',
@@ -83,7 +90,7 @@ export const DoctorMode: Story = {
           Run the doctor command to diagnose installation issues and repair the agent. It works even if the agent
           didn&apos;t install correctly.
         </p>
-        <PathsDisplay paths={[OPENFRAME_DOCTOR_COMMANDS.windows]} onCopyPath={copyPath} />
+        <PathsDisplay paths={[SAMPLE_DOCTOR_COMMAND]} onCopyPath={copyPath} />
       </>
     ),
   },
@@ -152,7 +159,7 @@ export const NewDeviceBlocks: Story = {
           Run the doctor command to diagnose installation issues and repair the agent. It works even if the agent
           didn&apos;t install correctly.
         </p>
-        <PathsDisplay paths={[OPENFRAME_DOCTOR_COMMANDS.windows]} onCopyPath={copyPath} />
+        <PathsDisplay paths={[SAMPLE_DOCTOR_COMMAND]} onCopyPath={copyPath} />
       </WarningBlock>
     </div>
   ),

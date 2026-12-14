@@ -70,6 +70,7 @@ class DeviceOsWiringTest {
             .withBean(MachineRepository.class, () -> mock(MachineRepository.class))
             .withBean(OsUpdateRepository.class, () -> mock(OsUpdateRepository.class))
             .withBean(NotificationEmitter.class, () -> mock(NotificationEmitter.class))
+            .withBean(OsUpdateInstallOutcomeService.class, () -> mock(OsUpdateInstallOutcomeService.class))
             .withUserConfiguration(OsUpdateOnDeviceService.class);
 
     private final ApplicationContextRunner autoUpdateRunner = new ApplicationContextRunner()
