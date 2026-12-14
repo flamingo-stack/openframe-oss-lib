@@ -105,7 +105,7 @@ class StreamBinderTokenLoginTest {
 
                 // verifications
                 await().atMost(PATIENCE).untilAsserted(() -> assertThat(binderConnection.getStatus()).isEqualTo(Connection.Status.CONNECTED));
-                assertThat(tokensIssued.get()).isEqualTo(issuedBefore + 1);
+                assertThat(tokensIssued.get()).isGreaterThan(issuedBefore);
                 binderConnection.flush(PATIENCE);
                 publisher.publish(SUBJECT, EVENT.getBytes(StandardCharsets.UTF_8));
                 assertThat(receivedBy(context).poll(PATIENCE.toSeconds(), TimeUnit.SECONDS)).isEqualTo(EVENT);

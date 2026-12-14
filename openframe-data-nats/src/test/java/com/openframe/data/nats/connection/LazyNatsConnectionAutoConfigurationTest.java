@@ -139,6 +139,22 @@ class LazyNatsConnectionAutoConfigurationTest {
     }
 
     @Test
+    void natsProperties_noOtherAutoConfigurationLoaded_stillBoundFromTheConfiguration() {
+        // setup
+        ApplicationContextRunner onlyThisAutoConfiguration = new ApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(LazyNatsConnectionAutoConfiguration.class));
+
+        // execution
+        onlyThisAutoConfiguration.withPropertyValues("nats.spring.username=service")
+                .run(context -> {
+                    NatsProperties properties = context.getBean(NatsProperties.class);
+
+                    // verifications
+                    assertThat(properties.getUsername()).isEqualTo("service");
+                });
+    }
+
+    @Test
     void start_serverRequiresTokenAndSupplierBeanSet_connects() {
         // setup
         try (GenericContainer<?> nats = tokenProtectedNats()) {
