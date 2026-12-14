@@ -1,6 +1,7 @@
 package com.openframe.management.service;
 
 import com.openframe.data.document.mdm.WindowsDiskEncryptionSettings;
+import com.openframe.data.document.mdm.WindowsDiskEncryptionSettings.AppliedResync;
 import com.openframe.data.document.tool.IntegratedTool;
 import com.openframe.data.document.tool.ToolApiKey;
 import com.openframe.data.document.tool.ToolCredentials;
@@ -295,8 +296,10 @@ class WindowsDiskEncryptionResyncServiceTest {
     }
 
     private WindowsDiskEncryptionSettings record(WindowsDiskEncryptionSettings settings) {
-        saves.add(new SavedState(settings.getGeneration(), settings.getAppliedHostIdsDigest(),
-                settings.getAppliedGeneration(), settings.getAppliedAt()));
+        AppliedResync applied = settings.getAppliedResync();
+        saves.add(applied == null
+                ? new SavedState(settings.getGeneration(), null, 0L, null)
+                : new SavedState(settings.getGeneration(), applied.hostIdsDigest(), applied.generation(), applied.at()));
         return settings;
     }
 
@@ -313,9 +316,8 @@ class WindowsDiskEncryptionResyncServiceTest {
 
     private static WindowsDiskEncryptionSettings applied(WindowsDiskEncryptionSettings settings, List<Long> hostIds,
                                                         long appliedGeneration, Instant appliedAt) {
-        settings.setAppliedHostIdsDigest(WindowsDiskEncryptionResyncService.digestOf(hostIds));
-        settings.setAppliedGeneration(appliedGeneration);
-        settings.setAppliedAt(appliedAt);
+        settings.setAppliedResync(new AppliedResync(WindowsDiskEncryptionResyncService.digestOf(hostIds),
+                appliedGeneration, appliedAt));
         return settings;
     }
 
