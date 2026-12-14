@@ -560,7 +560,7 @@ export function textOfParts(parts: readonly ChatPart[]): string {
 }
 
 /** What two text parts read with between them: a paragraph break, unless one of them brings its own newline. */
-function breakBetween(before: string, after: string): string {
+export function breakBetween(before: string, after: string): string {
   return before.endsWith('\n') || after.startsWith('\n') ? '' : '\n\n';
 }
 
