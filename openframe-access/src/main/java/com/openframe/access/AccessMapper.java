@@ -107,7 +107,7 @@ public class AccessMapper {
         for (Map.Entry<String, String> entry : stored.entrySet()) {
             Optional<Area> area = enumOf(Area.class, entry.getKey());
             Optional<Level> level = enumOf(Level.class, entry.getValue());
-            if (area.isEmpty() || level.isEmpty() || !area.get().allows(level.get())) {
+            if (area.isEmpty() || level.isEmpty() || !area.get().canSet(level.get())) {
                 log.debug("Skipping stored level {}={} unknown to this lib", entry.getKey(), entry.getValue());
                 continue;
             }
