@@ -11,6 +11,8 @@ import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import com.openframe.gateway.security.revocation.RevokedKeyRegistry;
 import com.openframe.gateway.security.tenant.IssuerUrlProvider;
+import com.openframe.security.jwt.AgentTokenIssuers;
+import com.openframe.security.jwt.AgentTokenProperties;
 import com.openframe.security.jwt.JwtConfig;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -92,6 +94,8 @@ class JwtAuthConfigTest {
         when(issuerUrlProvider.accepts(anyString()))
                 .thenAnswer(inv -> inv.<String>getArgument(0).startsWith(issuerBase + "/"));
 
+        AgentTokenIssuers agentTokenIssuers = new AgentTokenIssuers(jwtConfig);
+
         JwtAuthConfig config = new JwtAuthConfig();
         ReflectionTestUtils.setField(config, "expireAfter", Duration.ofMinutes(30));
         ReflectionTestUtils.setField(config, "refreshAfter", Duration.ofMinutes(10));
@@ -104,9 +108,10 @@ class JwtAuthConfigTest {
 
         LoadingCache<String, ReactiveAuthenticationManager> cache =
                 config.issuerManagersCache(new ReactiveJwtAuthenticationConverter(), jwtConfig, issuerUrlProvider,
-                        new RevokedKeyRegistry(Duration.ofHours(1)));
+                        new RevokedKeyRegistry(Duration.ofHours(1)), agentTokenIssuers, mock(AgentTokenKeys.class));
         TokenRevocationChecker revocationOff = new TokenRevocationChecker(null, null, null, false, Duration.ofSeconds(10), 100L);
-        resolver = config.jwtIssuerAuthenticationManagerResolver(cache, jwtConfig, issuerUrlProvider, revocationOff);
+        resolver = config.jwtIssuerAuthenticationManagerResolver(cache, jwtConfig, issuerUrlProvider, revocationOff,
+                agentTokenIssuers, new AgentTokenProperties());
     }
 
     @AfterEach

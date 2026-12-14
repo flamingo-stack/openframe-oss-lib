@@ -4,7 +4,6 @@ import com.openframe.client.dto.AgentTokenResponse;
 import com.openframe.data.document.oauth.OAuthClient;
 import com.openframe.data.repository.oauth.OAuthClientRepository;
 import com.nimbusds.jwt.JWTParser;
-import com.openframe.security.jwt.JwtService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -22,7 +21,7 @@ import static org.springframework.security.oauth2.core.OAuth2TokenIntrospectionC
 @Slf4j
 public class RefreshTokenHandler {
 
-    private final JwtService jwtService;
+    private final AgentRefreshTokenDecoder refreshTokenDecoder;
     private final OAuthClientRepository clientRepository;
     private final AccessTokenGenerator accessTokenGenerator;
     private final RefreshTokenGenerator refreshTokenGenerator;
@@ -32,8 +31,7 @@ public class RefreshTokenHandler {
     public AgentTokenResponse handle(String refreshToken) {
         Jwt jwt = null;
         try {
-            jwt = jwtService.decodeToken(refreshToken);
-            return refresh(jwt);
+            throw new UnsupportedOperationException();
         } catch (RuntimeException e) {
             String clientId = jwt == null ? clientIdOfRefused(refreshToken, e) : jwt.getSubject();
             agentAuthAudit.failed(clientId, REFRESH_TOKEN_GRANT_TYPE, e);

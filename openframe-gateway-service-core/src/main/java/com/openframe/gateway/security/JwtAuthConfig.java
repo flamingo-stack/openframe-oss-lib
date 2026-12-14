@@ -6,6 +6,8 @@ import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.LoadingCache;
 import com.openframe.gateway.security.tenant.IssuerUrlProvider;
+import com.openframe.security.jwt.AgentTokenIssuers;
+import com.openframe.security.jwt.AgentTokenProperties;
 import com.openframe.security.jwt.JwtConfig;
 import io.netty.channel.ChannelOption;
 import io.netty.channel.unix.Errors;
@@ -92,7 +94,9 @@ public class JwtAuthConfig {
             ReactiveJwtAuthenticationConverter converter,
             JwtConfig jwtConfig,
             IssuerUrlProvider issuerUrlProvider,
-            RevokedKeyRegistry revokedKeyRegistry) {
+            RevokedKeyRegistry revokedKeyRegistry,
+            AgentTokenIssuers agentTokenIssuers,
+            AgentTokenKeys agentTokenKeys) {
 
         WebClient discoveryClient = discoveryWebClient();
 
@@ -203,7 +207,9 @@ public class JwtAuthConfig {
             LoadingCache<String, ReactiveAuthenticationManager> issuerManagersCache,
             JwtConfig jwtConfig,
             IssuerUrlProvider issuerUrlProvider,
-            TokenRevocationChecker tokenRevocationChecker) {
+            TokenRevocationChecker tokenRevocationChecker,
+            AgentTokenIssuers agentTokenIssuers,
+            AgentTokenProperties agentTokenProperties) {
 
         Cache<String, Boolean> unreachableIssuers = Caffeine.newBuilder()
                 .maximumSize(maximumSize)

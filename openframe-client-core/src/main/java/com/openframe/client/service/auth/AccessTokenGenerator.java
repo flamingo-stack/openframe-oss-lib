@@ -1,7 +1,6 @@
 package com.openframe.client.service.auth;
 
 import com.openframe.data.document.oauth.OAuthClient;
-import com.openframe.security.jwt.JwtService;
 import lombok.Getter;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
@@ -14,21 +13,20 @@ public class AccessTokenGenerator {
 
     private static final String TOKEN_TYPE = "Bearer";
 
-    private final JwtService jwtService;
+    private final AgentTokenSigner tokenSigner;
     @Getter
     private final int expirationSeconds;
 
     public AccessTokenGenerator(
-            JwtService jwtService,
+            AgentTokenSigner tokenSigner,
             @Value("${security.oauth2.token.access.expiration-seconds}") int expirationSeconds
     ) {
-        this.jwtService = jwtService;
+        this.tokenSigner = tokenSigner;
         this.expirationSeconds = expirationSeconds;
     }
 
     public String generate(OAuthClient client, String grantType) {
-        JwtClaimsSet claims = buildClaims(client, grantType);
-        return jwtService.generateToken(claims);
+        throw new UnsupportedOperationException();
     }
 
     private JwtClaimsSet buildClaims(OAuthClient client, String grantType) {

@@ -1,6 +1,5 @@
 package com.openframe.client.service.auth;
 
-import com.openframe.security.jwt.JwtService;
 import lombok.Getter;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
@@ -11,24 +10,23 @@ import java.time.Instant;
 @Component
 public class RefreshTokenGenerator {
 
-    private final JwtService jwtService;
+    private final AgentTokenSigner tokenSigner;
     private int expirationSeconds;
     @Getter
     private long maxRefreshCount;
 
     public RefreshTokenGenerator(
-            JwtService jwtService,
+            AgentTokenSigner tokenSigner,
             @Value("${security.oauth2.token.refresh.expiration-seconds}") int expirationSeconds,
             @Value("${security.oauth2.token.refresh.max-refresh-count}") int maxRefreshCount
     ) {
-        this.jwtService = jwtService;
+        this.tokenSigner = tokenSigner;
         this.expirationSeconds = expirationSeconds;
         this.maxRefreshCount = maxRefreshCount;
     }
 
     public String generate(String clientId) {
-        JwtClaimsSet claims = buildClaims(clientId);
-        return jwtService.generateToken(claims);
+        throw new UnsupportedOperationException();
     }
 
     private JwtClaimsSet buildClaims(String clientId) {
@@ -41,8 +39,7 @@ public class RefreshTokenGenerator {
     }
 
     public String generateNext(String clientId, long refreshCount) {
-        JwtClaimsSet claims = buildNextTokenClaims(clientId, refreshCount);
-        return jwtService.generateToken(claims);
+        throw new UnsupportedOperationException();
     }
 
     private JwtClaimsSet buildNextTokenClaims(String clientId, long refreshCount) {
