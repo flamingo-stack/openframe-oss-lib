@@ -37,9 +37,11 @@ const ACTIONS = [
     run: (a: UseTicketActionsReturn) => a.sendMessage(ticket, 'Any update?', []),
   },
   {
-    name: 'close',
+    // The hub posts the note as a message before it changes the status, so a close with a note may have
+    // gone through as far as the note: it gets the reply's copy, not the status change's.
+    name: 'close with a note',
     title: 'Could not close ticket',
-    copy: TOAST_COPY.unconfirmed.status,
+    copy: TOAST_COPY.unconfirmed.reply,
     run: (a: UseTicketActionsReturn) => a.closeTicket(ticket, 'Solved'),
   },
   {
@@ -47,6 +49,12 @@ const ACTIONS = [
     title: 'Could not reopen ticket',
     copy: TOAST_COPY.unconfirmed.status,
     run: (a: UseTicketActionsReturn) => a.reopenTicket(ticket),
+  },
+  {
+    name: 'close without a note',
+    title: 'Could not close ticket',
+    copy: TOAST_COPY.unconfirmed.status,
+    run: (a: UseTicketActionsReturn) => a.closeTicket(ticket),
   },
 ] as const;
 
@@ -112,7 +120,7 @@ function renderActions() {
       ),
     },
   );
-  return { result, toast, removeTicketFromCache, onSupportSystemDown };
+  return { result, toast, removeTicketFromCache, onSupportSystemDown, client };
 }
 
 async function perform(run: (a: UseTicketActionsReturn) => Promise<boolean>) {
@@ -220,5 +228,136 @@ describe('close: a known code', () => {
       variant: 'destructive',
     });
     expect(removeTicketFromCache).toHaveBeenCalledWith(ticket.id);
+  });
+});
+
+/** The hub's answer when it posted the close's note and then failed to change the status. */
+const NOTE_POSTED_ANSWER = {
+  error:
+    'Your message was sent, but the rest of this update may not have gone through. Check the ticket before asking again, so the message is not sent twice.',
+  code: 'HUBSPOT_UPDATE_AFTER_REPLY_FAILED',
+};
+
+describe('close with a note: the note on a failure', () => {
+  async function closeWithNote() {
+    const onResolutionPosted = vi.fn();
+    const rendered = renderActions();
+    const invalidate = vi.spyOn(rendered.client, 'invalidateQueries');
+    let ok: boolean | undefined;
+    await act(async () => {
+      ok = await rendered.result.current.closeTicket(ticket, 'Solved', { onResolutionPosted });
+    });
+    const engagementsRefreshed = invalidate.mock.calls.some(
+      ([filters]) => filters?.queryKey?.[0] === 'ticket-engagements',
+    );
+    return { ...rendered, ok, onResolutionPosted, engagementsRefreshed };
+  }
+
+  it('HUBSPOT_UPDATE_AFTER_REPLY_FAILED says the note went out, drops it from the dialog and refreshes the conversation', async () => {
+    fetchMock.mockResolvedValue(Response.json(NOTE_POSTED_ANSWER, { status: 502 }));
+
+    const { ok, toast, onResolutionPosted, engagementsRefreshed } = await closeWithNote();
+
+    expect(ok).toBe(false);
+    expect(onResolutionPosted).toHaveBeenCalledTimes(1);
+    expect(toast).toHaveBeenCalledWith({
+      title: 'Could not close ticket',
+      description: NOTE_POSTED_ANSWER.error,
+      variant: 'destructive',
+    });
+    expect(engagementsRefreshed).toBe(true);
+  });
+
+  it.each(NOT_THE_BACKENDS)('$name keeps the note and refreshes the conversation', async ({ answer }) => {
+    answer();
+
+    const { ok, onResolutionPosted, engagementsRefreshed } = await closeWithNote();
+
+    expect(ok).toBe(false);
+    expect(onResolutionPosted).not.toHaveBeenCalled();
+    expect(engagementsRefreshed).toBe(true);
+  });
+
+  it('a successful close does not call onResolutionPosted: the caller clears the note itself', async () => {
+    fetchMock.mockResolvedValue(Response.json({ ok: true, ticket_id: ticket.external_id, status: 'CLOSED' }));
+
+    const { ok, onResolutionPosted } = await closeWithNote();
+
+    expect(ok).toBe(true);
+    expect(onResolutionPosted).not.toHaveBeenCalled();
+  });
+});
+
+describe('close without a note', () => {
+  it('does not refresh the conversation on a failure: nothing could have been posted', async () => {
+    fetchMock.mockResolvedValue(new Response('<html>502</html>', { status: 502 }));
+    const rendered = renderActions();
+    const invalidate = vi.spyOn(rendered.client, 'invalidateQueries');
+
+    await act(async () => {
+      await rendered.result.current.closeTicket(ticket);
+    });
+
+    expect(invalidate).not.toHaveBeenCalled();
+  });
+});
+
+/** The hub posts a close's note as a reply first, so a close with a note can fail with a reply code. The lib's
+ *  copy for those codes is written for a reply ("Your reply wasn't sent"); the hub's own text speaks of the
+ *  message, and may say it could have landed. */
+const REPLY_CODE_ANSWERS = [
+  {
+    code: 'HUBSPOT_5XX',
+    status: 503,
+    error: 'Your message may or may not have reached the ticket. Check the ticket before sending it again.',
+  },
+  { code: 'HUBSPOT_REPLY_UNKNOWN', status: 503, error: 'Your message was not sent. Please try again in a moment.' },
+  {
+    code: 'HUBSPOT_400_VALIDATION',
+    status: 422,
+    error: 'HubSpot refused this message, so it was not sent. Rephrase it or remove the attachments, and try again.',
+  },
+  {
+    code: 'HUBSPOT_404_THREAD',
+    status: 410,
+    error:
+      'This conversation is no longer accepting replies, so your message was not sent. Open a new ticket to continue.',
+  },
+] as const;
+
+describe('close with a note: a reply code', () => {
+  it.each(REPLY_CODE_ANSWERS)(
+    '$code shows support’s own text, keeps the note and refreshes the conversation',
+    async ({ code, status, error }) => {
+      fetchMock.mockResolvedValue(Response.json({ error, code }, { status }));
+      const onResolutionPosted = vi.fn();
+      const rendered = renderActions();
+      const invalidate = vi.spyOn(rendered.client, 'invalidateQueries');
+
+      await act(async () => {
+        await rendered.result.current.closeTicket(ticket, 'Solved', { onResolutionPosted });
+      });
+
+      expect(rendered.toast).toHaveBeenCalledWith({
+        title: 'Could not close ticket',
+        description: error,
+        variant: 'destructive',
+      });
+      expect(onResolutionPosted).not.toHaveBeenCalled();
+      expect(invalidate.mock.calls.some(([filters]) => filters?.queryKey?.[0] === 'ticket-engagements')).toBe(true);
+    },
+  );
+
+  it('a reply keeps the lib’s own copy for the same code', async () => {
+    const [answer] = REPLY_CODE_ANSWERS;
+    fetchMock.mockResolvedValue(Response.json({ error: answer.error, code: answer.code }, { status: answer.status }));
+
+    const { toast } = await perform(a => a.sendMessage(ticket, 'Any update?', []));
+
+    expect(toast).toHaveBeenCalledWith({
+      title: 'Could not send message',
+      description: "We couldn't reach the support system. Your reply wasn't sent — please retry in a moment.",
+      variant: 'destructive',
+    });
   });
 });

@@ -145,6 +145,16 @@ export function mapTicketActionError(err: unknown): MappedTicketActionError {
           supportSystemDown: false,
           removeRowFromCache: false,
         };
+      case 'HUBSPOT_UPDATE_AFTER_REPLY_FAILED':
+        // The backend's text says the note went out and not to ask again blindly; keep it.
+        return {
+          code: err.code,
+          message:
+            err.message ||
+            'Your message was sent, but the rest of this update may not have gone through. Check the ticket before asking again, so the message is not sent twice.',
+          supportSystemDown: false,
+          removeRowFromCache: false,
+        };
       case 'HUBSPOT_REPLY_UNKNOWN':
         return {
           code: err.code,
@@ -167,6 +177,27 @@ export function mapTicketActionError(err: unknown): MappedTicketActionError {
     supportSystemDown: false,
     removeRowFromCache: false,
   };
+}
+
+/** The codes a failed reply answers with. The lib's copy for them is written
+ *  for a reply ("Your reply wasn't sent"). */
+const REPLY_FAILURE_CODES: ReadonlySet<TicketActionErrorCode> = new Set<TicketActionErrorCode>([
+  'HUBSPOT_5XX',
+  'HUBSPOT_REPLY_UNKNOWN',
+  'HUBSPOT_400_VALIDATION',
+  'HUBSPOT_404_THREAD',
+]);
+
+/** A close with a resolution note: the backend posts the note as a reply
+ *  before it changes the status, so the close can fail with a reply code.
+ *  The backend's own text for those codes speaks of the message and says
+ *  whether it may have landed, so it is shown instead of the reply copy. */
+export function mapCloseWithNoteError(err: unknown): MappedTicketActionError {
+  const mapped = mapTicketActionError(err);
+  if (err instanceof TicketActionFailure && REPLY_FAILURE_CODES.has(err.code) && err.message) {
+    return { ...mapped, message: err.message };
+  }
+  return mapped;
 }
 
 /** Resolve the canonical error code from the server's body + HTTP status.

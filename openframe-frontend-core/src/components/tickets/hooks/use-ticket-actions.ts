@@ -37,6 +37,7 @@ import { embedAuthedFetch } from '../../../utils/embed-authed-fetch';
 import { randomId } from '../../../utils/random-id';
 import { useOptionalTicketLive } from '../ticket-live-provider';
 import {
+  type CloseTicketOptions,
   type MappedTicketActionError,
   type OptimisticTicket,
   type TicketActionErrorCode,
@@ -46,6 +47,7 @@ import {
 import {
   failureFromAnswer,
   failureFromThrown,
+  mapCloseWithNoteError,
   mapTicketActionError,
   readTicketActionBody,
   type TicketActionResponse,
@@ -124,7 +126,9 @@ export interface UseTicketActionsReturn {
    *  delivered as ONE HubSpot Note engagement (one bubble in the
    *  timeline). Server creates a merged note when both are present. */
   sendMessage: (ticket: TicketRef, text: string, attachments: ChatAttachment[]) => Promise<boolean>;
-  closeTicket: (ticket: TicketRef, resolution?: string) => Promise<boolean>;
+  /** A close with a resolution note: the backend posts the note before it changes the status, so a
+   *  failure may already have posted it. `options.onResolutionPosted` is called when it did. */
+  closeTicket: (ticket: TicketRef, resolution?: string, options?: CloseTicketOptions) => Promise<boolean>;
   reopenTicket: (ticket: TicketRef) => Promise<boolean>;
   /** `true` while the form-level submit is in flight. */
   isSubmittingForm: boolean;
@@ -323,8 +327,12 @@ export function useTicketActions(options: UseTicketActionsOptions): UseTicketAct
   // prevent a stale failure from leaking into the next attempt.
   const lastUpdateErrorRef = useRef<MappedTicketActionError | null>(null);
   const surfaceError = useCallback(
-    (err: unknown, action: string): MappedTicketActionError => {
-      const mapped = mapTicketActionError(err);
+    (
+      err: unknown,
+      action: string,
+      mapError: (err: unknown) => MappedTicketActionError = mapTicketActionError,
+    ): MappedTicketActionError => {
+      const mapped = mapError(err);
       lastUpdateErrorRef.current = mapped;
       if (mapped.supportSystemDown) onSupportSystemDown();
       toast({
@@ -434,6 +442,7 @@ export function useTicketActions(options: UseTicketActionsOptions): UseTicketAct
       successCopy: { title: string; description?: string },
       action: string,
       unconfirmedMessage: string,
+      mapError?: (err: unknown) => MappedTicketActionError,
     ): Promise<boolean> => {
       // Mutex keyed on the LOCAL mirror id (stable across the React tree
       // + matches the cache row's `id` for optimistic removal). Server
@@ -507,7 +516,7 @@ export function useTicketActions(options: UseTicketActionsOptions): UseTicketAct
           return true;
         });
       } catch (err) {
-        const mapped = surfaceError(err, action);
+        const mapped = surfaceError(err, action, mapError);
         if (mapped.removeRowFromCache) {
           removeTicketFromCache(ticket.id);
         }
@@ -575,18 +584,42 @@ export function useTicketActions(options: UseTicketActionsOptions): UseTicketAct
   );
 
   const closeTicket = useCallback(
-    (ticket: TicketRef, resolution?: string) =>
-      updateTicket(
+    async (ticket: TicketRef, resolution?: string, closeOptions?: CloseTicketOptions) => {
+      const note = resolution?.trim();
+      if (!note) {
+        return updateTicket(
+          ticket,
+          { status: 'CLOSED' },
+          TOAST_COPY.close_success,
+          'close ticket',
+          TOAST_COPY.unconfirmed.status,
+        );
+      }
+      // The backend posts the note as a message first and changes the status
+      // second, so a failed close may have posted it: an unconfirmed answer
+      // gets the reply's copy, a reply code the backend's own text, and the
+      // conversation is refetched so a note that landed shows before the
+      // person retries.
+      lastUpdateErrorRef.current = null;
+      const ok = await updateTicket(
         ticket,
-        {
-          status: 'CLOSED',
-          ...(resolution?.trim() ? { resolution: resolution.trim() } : {}),
-        },
+        { status: 'CLOSED', resolution: note },
         TOAST_COPY.close_success,
         'close ticket',
-        TOAST_COPY.unconfirmed.status,
-      ),
-    [updateTicket],
+        TOAST_COPY.unconfirmed.reply,
+        mapCloseWithNoteError,
+      );
+      // Read through a cast for the same reason as in `sendMessage`: the
+      // declarations build keeps the `= null` narrowing across the await.
+      const mapped = lastUpdateErrorRef.current as MappedTicketActionError | null;
+      lastUpdateErrorRef.current = null;
+      if (!ok && mapped) {
+        if (mapped.code === 'HUBSPOT_UPDATE_AFTER_REPLY_FAILED') closeOptions?.onResolutionPosted?.();
+        await queryClient.invalidateQueries({ queryKey: ['ticket-engagements'] });
+      }
+      return ok;
+    },
+    [updateTicket, queryClient],
   );
 
   const reopenTicket = useCallback(

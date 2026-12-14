@@ -185,7 +185,17 @@ export type TicketActionErrorCode =
   | 'HUBSPOT_400_VALIDATION'
   | 'HUBSPOT_404_THREAD'
   | 'HUBSPOT_REPLY_UNKNOWN'
+  /** A close posted its resolution note, then the status change failed: a retry would post the note again. */
+  | 'HUBSPOT_UPDATE_AFTER_REPLY_FAILED'
   | 'UNKNOWN';
+
+/** What a close tells its caller besides success. */
+export interface CloseTicketOptions {
+  /** Called when the close failed after the support backend had already posted the resolution note
+   *  (`HUBSPOT_UPDATE_AFTER_REPLY_FAILED`): the caller drops the note, so a retry does not post it twice.
+   *  Any other failed close keeps the note for the retry. */
+  onResolutionPosted?: () => void;
+}
 
 export interface MappedTicketActionError {
   code: TicketActionErrorCode;
@@ -318,8 +328,10 @@ export const TOAST_COPY = {
    *  gateway) or a request that got no answer at all. The title stays
    *  "Could not <action>". Open and reply never claim the request failed: a
    *  gateway timeout can arrive after the ticket was created, and a blind
-   *  retry would duplicate it. A status change is safe to retry. Copy agreed
-   *  by the PM on CU-17tkuw6e7ex. */
+   *  retry would duplicate it. A status change is safe to retry, but a close
+   *  with a resolution note is not: the backend posts the note before it
+   *  changes the status, so that close gets the reply copy. Copy agreed by the
+   *  PM on CU-17tkuw6e7ex. */
   unconfirmed: {
     open: 'It may have gone through. Check your tickets before retrying. If it fails again, remove code or commands from the text.',
     reply:
