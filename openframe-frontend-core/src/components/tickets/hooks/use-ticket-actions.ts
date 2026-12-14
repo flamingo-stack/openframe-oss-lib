@@ -55,6 +55,9 @@ import {
 
 const TICKET_ACTION_ENDPOINT = '/api/chat/agent/ticket-action';
 
+/** Every ticket's conversation (`useTicketEngagements` keys each one under it). */
+const ENGAGEMENTS_QUERY_KEY = ['ticket-engagements'] as const;
+
 /** 3 attempts × backoff (cumulative ~21s wall-clock). After this we
  *  drop the optimistic row and ask the user to reload. */
 const MIRROR_SYNC_BACKOFF_MS = [3_000, 6_000, 12_000] as const;
@@ -506,7 +509,7 @@ export function useTicketActions(options: UseTicketActionsOptions): UseTicketAct
           // attachment / status-change-note must land in the timeline.
           // Scoped to the engagements query only; doesn't touch the
           // list cache.
-          await queryClient.invalidateQueries({ queryKey: ['ticket-engagements'] });
+          await queryClient.invalidateQueries({ queryKey: ENGAGEMENTS_QUERY_KEY });
           return true;
         });
       } catch (err) {
@@ -573,7 +576,7 @@ export function useTicketActions(options: UseTicketActionsOptions): UseTicketAct
         update: (serverArgs, unconfirmedMessage, mapError) =>
           updateTicket(ticket, serverArgs, TOAST_COPY.close_success, 'close ticket', unconfirmedMessage, mapError),
         takeError: takeUpdateError,
-        refreshConversation: () => queryClient.invalidateQueries({ queryKey: ['ticket-engagements'] }),
+        refreshConversation: () => queryClient.invalidateQueries({ queryKey: ENGAGEMENTS_QUERY_KEY }),
       }),
     [updateTicket, queryClient, takeUpdateError],
   );
