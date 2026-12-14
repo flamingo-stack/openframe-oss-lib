@@ -310,11 +310,16 @@ export function useTicketActions(options: UseTicketActionsOptions): UseTicketAct
     [queryClient, removeOptimistic, toast],
   );
 
-  // Last `surfaceError` mapping — sendMessage reads this immediately
-  // after the catch returns so it can decide whether to populate the
-  // inline reply banner. Cleared on every read by the consumer to
-  // prevent a stale failure from leaking into the next attempt.
+  // Last `surfaceError` mapping: sendMessage and closeTicket read it right
+  // after their update returns (the reply banner, the close's next step).
+  // Read through `takeUpdateError`, which clears it, so a stale failure
+  // never leaks into the next attempt.
   const lastUpdateErrorRef = useRef<MappedTicketActionError | null>(null);
+  const takeUpdateError = useCallback(() => {
+    const mapped = lastUpdateErrorRef.current;
+    lastUpdateErrorRef.current = null;
+    return mapped;
+  }, []);
   const surfaceError = useCallback(
     (
       err: unknown,
@@ -527,12 +532,9 @@ export function useTicketActions(options: UseTicketActionsOptions): UseTicketAct
       const hasText = trimmed.length > 0;
       const hasFiles = attachments.length > 0;
       if (!hasText && !hasFiles) return false;
-      // Clear any stale mapped error from a prior non-sendMessage action
-      // (closeTicket / reopenTicket) so the post-call read only picks up
-      // an error THIS sendMessage produced. Without this clear, a prior
-      // close-failure's mapped error could leak into the banner via the
-      // post-call `lastUpdateErrorRef.current` read.
-      lastUpdateErrorRef.current = null;
+      // Drop a stale failure from an earlier action (close, reopen), so the
+      // read below only sees this send's.
+      takeUpdateError();
       const ok = await updateTicket(
         ticket,
         {
@@ -553,23 +555,14 @@ export function useTicketActions(options: UseTicketActionsOptions): UseTicketAct
       if (ok) {
         clearReplyError(ticket.external_id);
       } else {
-        // Line 466's `.current = null` narrows the property to literal
-        // `null`. `tsc -p tsconfig.declarations.json` (declarations
-        // build, distinct from the `tsc --noEmit` pre-step) doesn't
-        // widen that narrowing across the `await updateTicket(...)`,
-        // so the read here is typed `never`. The runtime type IS
-        // `MappedTicketActionError | null` per the useRef declaration;
-        // the assertion just tells TS to honor it instead of the stale
-        // narrowing.
-        const mapped = lastUpdateErrorRef.current as MappedTicketActionError | null;
+        const mapped = takeUpdateError();
         if (mapped && REPLY_FAILURE_CODES.has(mapped.code)) {
           setReplyError(ticket.external_id, mapped);
         }
-        lastUpdateErrorRef.current = null;
       }
       return ok;
     },
-    [updateTicket, clearReplyError, setReplyError],
+    [updateTicket, clearReplyError, setReplyError, takeUpdateError],
   );
 
   const closeTicket = useCallback(
@@ -579,14 +572,10 @@ export function useTicketActions(options: UseTicketActionsOptions): UseTicketAct
         options: closeOptions,
         update: (serverArgs, unconfirmedMessage, mapError) =>
           updateTicket(ticket, serverArgs, TOAST_COPY.close_success, 'close ticket', unconfirmedMessage, mapError),
-        takeError: () => {
-          const mapped = lastUpdateErrorRef.current;
-          lastUpdateErrorRef.current = null;
-          return mapped;
-        },
+        takeError: takeUpdateError,
         refreshConversation: () => queryClient.invalidateQueries({ queryKey: ['ticket-engagements'] }),
       }),
-    [updateTicket, queryClient],
+    [updateTicket, queryClient, takeUpdateError],
   );
 
   const reopenTicket = useCallback(
