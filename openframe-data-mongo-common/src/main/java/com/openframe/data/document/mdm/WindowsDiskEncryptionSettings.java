@@ -40,6 +40,12 @@ public class WindowsDiskEncryptionSettings implements TenantScoped {
 
     private long generation;
 
+    private String appliedHostIdsDigest;
+
+    private long appliedGeneration;
+
+    private Instant appliedAt;
+
     @Version
     private Long version;
 }

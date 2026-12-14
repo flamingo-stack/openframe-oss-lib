@@ -2,8 +2,6 @@ package com.openframe.management.service;
 
 import com.openframe.data.document.tenant.Tenant;
 import com.openframe.data.document.tool.IntegratedTool;
-import com.openframe.data.document.tool.ToolApiKey;
-import com.openframe.data.document.tool.ToolCredentials;
 import com.openframe.data.repository.tenant.TenantRepository;
 import com.openframe.data.service.TenantIdProvider;
 import com.openframe.sdk.fleetmdm.FleetMdmClient;
@@ -13,7 +11,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import java.util.Locale;
-import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 
 @Slf4j
@@ -28,7 +25,7 @@ public class FleetWindowsMdmAddressService {
     private final AtomicReference<String> written = new AtomicReference<>();
 
     public void syncIfNeeded(IntegratedTool tool) {
-        String apiToken = apiTokenOf(tool).orElse(null);
+        String apiToken = FleetApiKeyResolver.apiTokenOf(tool).orElse(null);
         if (apiToken == null) {
             log.debug("Fleet API token not set up yet; Fleet's Windows MDM address waits for it");
             return;
@@ -64,12 +61,5 @@ public class FleetWindowsMdmAddressService {
 
     FleetMdmClient newClient(String apiUrl, String apiToken, String tenantId) {
         return new FleetMdmClient(apiUrl, apiToken, tenantId);
-    }
-
-    private static Optional<String> apiTokenOf(IntegratedTool tool) {
-        return Optional.ofNullable(tool.getCredentials())
-                .map(ToolCredentials::getApiKey)
-                .map(ToolApiKey::getKey)
-                .filter(StringUtils::hasText);
     }
 }

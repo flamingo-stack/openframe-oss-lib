@@ -1,6 +1,7 @@
 package com.openframe.management.service;
 
 import com.openframe.data.document.tool.IntegratedTool;
+import com.openframe.data.document.tool.ToolApiKey;
 import com.openframe.data.document.tool.ToolCredentials;
 import com.openframe.data.document.tool.ToolUrl;
 import com.openframe.data.document.tool.ToolUrlType;
@@ -19,6 +20,9 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
+
+import java.util.Optional;
 
 @Component
 @Slf4j
@@ -63,6 +67,13 @@ public class FleetApiKeyResolver {
             return url + ":" + port;
         }
         return url;
+    }
+
+    static Optional<String> apiTokenOf(IntegratedTool tool) {
+        return Optional.ofNullable(tool.getCredentials())
+                .map(ToolCredentials::getApiKey)
+                .map(ToolApiKey::getKey)
+                .filter(StringUtils::hasText);
     }
 
     private String setupOrLogin(FleetMdmSetupClient client, ToolCredentials credentials, String fleetUrl) {
