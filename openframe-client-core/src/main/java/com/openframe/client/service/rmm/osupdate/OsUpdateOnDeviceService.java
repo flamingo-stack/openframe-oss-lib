@@ -146,6 +146,11 @@ public class OsUpdateOnDeviceService {
             boolean failedBefore = storedOsUpdateOnDevice != null && isFailed(storedOsUpdateOnDevice);
             handleOutcome(failedBefore, osUpdateOnDevice, receivedAt);
         }
+        // A failed update the device no longer lists was replaced or withdrawn: its failure is over.
+        noLongerListed.stream()
+                .filter(OsUpdateOnDeviceService::isFailed)
+                .forEach(osUpdateOnDevice -> osUpdateInstallOutcomeService.handle(osUpdateOnDevice,
+                        OsUpdateInstallOutcome.Outcome.RECOVERED, receivedAt));
     }
 
     // Returns the number of install commands that stopped being SENT, each by what became of its delivery.

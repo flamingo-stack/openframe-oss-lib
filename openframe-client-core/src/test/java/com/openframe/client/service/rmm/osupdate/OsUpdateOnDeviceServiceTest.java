@@ -1634,6 +1634,25 @@ class OsUpdateOnDeviceServiceTest {
         assertThat(osUpdateOnDeviceCaptor.getValue().getStatus()).isEqualTo(OsUpdateOnDeviceStatus.INSTALLED);
     }
 
+    @Test
+    void replaceOsUpdateOnDevices_failedUpdateNoLongerListed_recoveredHandedOver() {
+        // setup
+        OsUpdateOnDevice failed =
+                row("id-1", OsUpdateOnDeviceStatus.FAILED, DISCOVERED_AT, null, EARLIER_INSTALL, ERROR_CODE);
+        List<OsUpdateOnDevice> storedOsUpdateOnDevices = List.of(failed);
+        stubStored(storedOsUpdateOnDevices);
+        List<DeviceOsUpdateHistoryEntry> history = List.of();
+        stubRetained(history, history);
+
+        // execution
+        service.replaceOsUpdateOnDevices(machine, manageableState, NOTHING_PENDING, history);
+
+        // verifications
+        verify(osUpdateInstallOutcomeService)
+                .handle(failed, OsUpdateInstallOutcome.Outcome.RECOVERED, REPORT_RECEIVED_AT);
+        verifyNoMoreInteractions(osUpdateInstallOutcomeService);
+    }
+
     // stored null = the update has no row.
     private void stubStoredUpdate(OsUpdateOnDevice stored) {
         Optional<OsUpdateOnDevice> storedOsUpdateOnDevice = Optional.ofNullable(stored);
