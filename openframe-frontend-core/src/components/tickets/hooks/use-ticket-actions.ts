@@ -40,31 +40,20 @@ import {
   type CloseTicketOptions,
   type MappedTicketActionError,
   type OptimisticTicket,
-  type TicketActionErrorCode,
   type TicketsCacheSlot,
   TOAST_COPY,
 } from '../types';
+import { closeTicketWithNote } from './close-ticket';
 import {
   failureFromAnswer,
   failureFromThrown,
-  mapCloseWithNoteError,
   mapTicketActionError,
   readTicketActionBody,
+  REPLY_FAILURE_CODES,
   type TicketActionResponse,
 } from './ticket-action-errors';
 
 const TICKET_ACTION_ENDPOINT = '/api/chat/agent/ticket-action';
-
-/** Codes that populate the inline reply-failure banner above the drawer
- *  composer. Other codes (system-down, ticket-gone, rate-limit) are
- *  full-row / full-system signals covered by the toast + supportSystemDown
- *  handling — surfacing them in the inline banner too would be redundant. */
-const REPLY_BANNER_CODES: ReadonlySet<TicketActionErrorCode> = new Set<TicketActionErrorCode>([
-  'HUBSPOT_5XX',
-  'HUBSPOT_400_VALIDATION',
-  'HUBSPOT_404_THREAD',
-  'HUBSPOT_REPLY_UNKNOWN',
-]);
 
 /** 3 attempts × backoff (cumulative ~21s wall-clock). After this we
  *  drop the optimistic row and ask the user to reload. */
@@ -573,7 +562,7 @@ export function useTicketActions(options: UseTicketActionsOptions): UseTicketAct
         // the assertion just tells TS to honor it instead of the stale
         // narrowing.
         const mapped = lastUpdateErrorRef.current as MappedTicketActionError | null;
-        if (mapped && REPLY_BANNER_CODES.has(mapped.code)) {
+        if (mapped && REPLY_FAILURE_CODES.has(mapped.code)) {
           setReplyError(ticket.external_id, mapped);
         }
         lastUpdateErrorRef.current = null;
@@ -584,41 +573,19 @@ export function useTicketActions(options: UseTicketActionsOptions): UseTicketAct
   );
 
   const closeTicket = useCallback(
-    async (ticket: TicketRef, resolution?: string, closeOptions?: CloseTicketOptions) => {
-      const note = resolution?.trim();
-      if (!note) {
-        return updateTicket(
-          ticket,
-          { status: 'CLOSED' },
-          TOAST_COPY.close_success,
-          'close ticket',
-          TOAST_COPY.unconfirmed.status,
-        );
-      }
-      // The backend posts the note as a message first and changes the status
-      // second, so a failed close may have posted it: an unconfirmed answer
-      // gets the reply's copy, a reply code the backend's own text, and the
-      // conversation is refetched so a note that landed shows before the
-      // person retries.
-      lastUpdateErrorRef.current = null;
-      const ok = await updateTicket(
-        ticket,
-        { status: 'CLOSED', resolution: note },
-        TOAST_COPY.close_success,
-        'close ticket',
-        TOAST_COPY.unconfirmed.reply,
-        mapCloseWithNoteError,
-      );
-      // Read through a cast for the same reason as in `sendMessage`: the
-      // declarations build keeps the `= null` narrowing across the await.
-      const mapped = lastUpdateErrorRef.current as MappedTicketActionError | null;
-      lastUpdateErrorRef.current = null;
-      if (!ok && mapped) {
-        if (mapped.code === 'HUBSPOT_UPDATE_AFTER_REPLY_FAILED') closeOptions?.onResolutionPosted?.();
-        await queryClient.invalidateQueries({ queryKey: ['ticket-engagements'] });
-      }
-      return ok;
-    },
+    (ticket: TicketRef, resolution?: string, closeOptions?: CloseTicketOptions) =>
+      closeTicketWithNote({
+        resolution,
+        options: closeOptions,
+        update: (serverArgs, unconfirmedMessage, mapError) =>
+          updateTicket(ticket, serverArgs, TOAST_COPY.close_success, 'close ticket', unconfirmedMessage, mapError),
+        takeError: () => {
+          const mapped = lastUpdateErrorRef.current;
+          lastUpdateErrorRef.current = null;
+          return mapped;
+        },
+        refreshConversation: () => queryClient.invalidateQueries({ queryKey: ['ticket-engagements'] }),
+      }),
     [updateTicket, queryClient],
   );
 

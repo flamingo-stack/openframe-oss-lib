@@ -179,9 +179,12 @@ export function mapTicketActionError(err: unknown): MappedTicketActionError {
   };
 }
 
-/** The codes a failed reply answers with. The lib's copy for them is written
- *  for a reply ("Your reply wasn't sent"). */
-const REPLY_FAILURE_CODES: ReadonlySet<TicketActionErrorCode> = new Set<TicketActionErrorCode>([
+/** The codes a failed reply answers with: the only list of them. A failed
+ *  reply shows them in the inline banner above the drawer's composer (other
+ *  codes, such as system-down, ticket-gone or rate-limit, are full-row or
+ *  full-system signals the toast already covers), and a close with a note
+ *  answered by one shows the backend's own text (`mapCloseWithNoteError`). */
+export const REPLY_FAILURE_CODES: ReadonlySet<TicketActionErrorCode> = new Set<TicketActionErrorCode>([
   'HUBSPOT_5XX',
   'HUBSPOT_REPLY_UNKNOWN',
   'HUBSPOT_400_VALIDATION',
