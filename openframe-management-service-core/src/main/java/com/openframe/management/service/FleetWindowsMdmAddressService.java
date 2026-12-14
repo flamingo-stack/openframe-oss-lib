@@ -25,31 +25,31 @@ public class FleetWindowsMdmAddressService {
     private final AtomicReference<String> written = new AtomicReference<>();
 
     public void syncIfNeeded(IntegratedTool tool) {
-        String apiToken = FleetApiKeyResolver.apiTokenOf(tool).orElse(null);
-        if (apiToken == null) {
-            log.debug("Fleet API token not set up yet; Fleet's Windows MDM address waits for it");
-            return;
-        }
+        FleetApiKeyResolver.apiTokenOf(tool).ifPresentOrElse(
+                apiToken -> syncForTenant(tool, apiToken),
+                () -> log.debug("Fleet API token not set up yet; Fleet's Windows MDM address waits for it"));
+    }
+
+    private void syncForTenant(IntegratedTool tool, String apiToken) {
         if (!tenantIdProvider.isTenantRegistered()) {
             log.debug("Tenant not registered yet; Fleet's Windows MDM address waits for it");
             return;
         }
         String tenantId = tenantIdProvider.getTenantId();
-        String address = tenantRepository.findById(tenantId)
+        tenantRepository.findById(tenantId)
                 .map(Tenant::getDomain)
                 .filter(StringUtils::hasText)
                 .map(FleetWindowsMdmAddressService::addressOf)
-                .orElse(null);
-        if (address == null) {
-            log.warn("Tenant {} has no domain yet; Fleet's Windows MDM address is not set", tenantId);
-            return;
-        }
+                .ifPresentOrElse(
+                        address -> write(tool, apiToken, tenantId, address),
+                        () -> log.warn("Tenant {} has no domain yet; Fleet's Windows MDM address is not set", tenantId));
+    }
+
+    private void write(IntegratedTool tool, String apiToken, String tenantId, String address) {
         if (address.equals(written.get())) {
             return;
         }
-
-        String apiUrl = FleetApiKeyResolver.apiUrlOf(tool);
-        FleetMdmClient client = newClient(apiUrl, apiToken, tenantId);
+        FleetMdmClient client = newClient(FleetApiKeyResolver.apiUrlOf(tool), apiToken, tenantId);
         client.setWindowsMdmServerUrl(address);
         written.set(address);
         log.info("Fleet Windows MDM address set to {}", address);

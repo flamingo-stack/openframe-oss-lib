@@ -281,6 +281,16 @@ class WindowsDiskEncryptionResyncServiceTest {
     }
 
     @Test
+    void newClient_buildsARealFleetClient() {
+        // setup
+        WindowsDiskEncryptionResyncService real = new WindowsDiskEncryptionResyncService(settingsRepository,
+                windowsDiskEncryptionHosts, tenantIdProvider, MAX_LIFT, FULL_RESYNC_AFTER);
+
+        // execution / verifications
+        assertThat(real.newClient(FLEET_API_URL, "token-1", TENANT_ID)).isNotNull().isNotSameAs(fleet);
+    }
+
+    @Test
     void digestOf_differentSets_differentDigests() {
         // execution / verifications
         assertThat(WindowsDiskEncryptionResyncService.digestOf(List.of(7L, 9L)))
@@ -299,7 +309,7 @@ class WindowsDiskEncryptionResyncServiceTest {
         AppliedResync applied = settings.getAppliedResync();
         saves.add(applied == null
                 ? new SavedState(settings.getGeneration(), null, 0L, null)
-                : new SavedState(settings.getGeneration(), applied.hostIdsDigest(), applied.generation(), applied.at()));
+                : new SavedState(settings.getGeneration(), applied.getHostIdsDigest(), applied.getGeneration(), applied.getAt()));
         return settings;
     }
 

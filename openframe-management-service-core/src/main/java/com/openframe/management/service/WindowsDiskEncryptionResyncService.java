@@ -65,12 +65,15 @@ public class WindowsDiskEncryptionResyncService {
         if (isApplied(settings, digest)) {
             return;
         }
-        nextGeneration(settings).ifPresent(claimed -> {
-            FleetMdmClient fleet = newClient(FleetApiKeyResolver.apiUrlOf(tool), apiToken, tenantIdProvider.getTenantId());
-            if (replace(fleet, claimed, hostIds)) {
-                markApplied(claimed, digest);
-            }
-        });
+        nextGeneration(settings).ifPresent(claimed -> applyInFleet(tool, apiToken, claimed, hostIds, digest));
+    }
+
+    private void applyInFleet(IntegratedTool tool, String apiToken, WindowsDiskEncryptionSettings claimed,
+                              List<Long> hostIds, String digest) {
+        FleetMdmClient fleet = newClient(FleetApiKeyResolver.apiUrlOf(tool), apiToken, tenantIdProvider.getTenantId());
+        if (replace(fleet, claimed, hostIds)) {
+            markApplied(claimed, digest);
+        }
     }
 
     FleetMdmClient newClient(String apiUrl, String apiToken, String tenantId) {
@@ -80,9 +83,9 @@ public class WindowsDiskEncryptionResyncService {
     private boolean isApplied(WindowsDiskEncryptionSettings settings, String digest) {
         AppliedResync applied = settings.getAppliedResync();
         return applied != null
-                && digest.equals(applied.hostIdsDigest())
-                && applied.generation() == settings.getGeneration()
-                && applied.at().plus(fullResyncAfter).isAfter(Instant.now());
+                && digest.equals(applied.getHostIdsDigest())
+                && applied.getGeneration() == settings.getGeneration()
+                && applied.getAt().plus(fullResyncAfter).isAfter(Instant.now());
     }
 
     private Optional<WindowsDiskEncryptionSettings> nextGeneration(WindowsDiskEncryptionSettings settings) {

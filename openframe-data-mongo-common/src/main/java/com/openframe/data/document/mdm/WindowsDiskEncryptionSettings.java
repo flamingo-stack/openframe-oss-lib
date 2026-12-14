@@ -46,6 +46,15 @@ public class WindowsDiskEncryptionSettings implements TenantScoped {
     @Version
     private Long version;
 
-    public record AppliedResync(String hostIdsDigest, long generation, Instant at) {
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class AppliedResync {
+
+        private String hostIdsDigest;
+
+        private long generation;
+
+        private Instant at;
     }
 }
