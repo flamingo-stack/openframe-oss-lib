@@ -67,6 +67,32 @@ class MachineTest {
         assertThat(machine.hasPendingMdmAction()).isEqualTo(state == DeviceWipeState.WIPE_PENDING);
     }
 
+    @Test
+    void hasRecoveryKeyStored_noDiskEncryptionReported_isFalse() {
+        // execution / verifications
+        assertThat(new Machine().hasRecoveryKeyStored()).isFalse();
+    }
+
+    @Test
+    void hasRecoveryKeyStored_keyStored_isTrue() {
+        // setup
+        Machine machine = new Machine();
+        machine.setDiskEncryption(DeviceDiskEncryption.builder().recoveryKeyStored(true).build());
+
+        // execution / verifications
+        assertThat(machine.hasRecoveryKeyStored()).isTrue();
+    }
+
+    @Test
+    void hasRecoveryKeyStored_encryptionReportedWithoutAKey_isFalse() {
+        // setup
+        Machine machine = new Machine();
+        machine.setDiskEncryption(DeviceDiskEncryption.builder().recoveryKeyStored(false).build());
+
+        // execution / verifications
+        assertThat(machine.hasRecoveryKeyStored()).isFalse();
+    }
+
     private static Machine machine(String nickname, String displayName, String hostname) {
         Machine machine = new Machine();
         machine.setNickname(nickname);

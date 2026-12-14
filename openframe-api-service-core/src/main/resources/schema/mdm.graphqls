@@ -247,7 +247,8 @@ enum MdmStatus {
 type MdmDeviceActionAvailability {
     action: MdmDeviceAction!
     available: Boolean!
-    """Set when available is false, except UNLOCK on a PC that is not locked: the menu shows LOCK in its place."""
+    """Set when available is false, except UNLOCK on a PC that is neither locked nor wiped: the menu shows LOCK in its
+    place."""
     unavailableReason: MdmActionUnavailableReason
 }
 
@@ -379,7 +380,8 @@ enum MdmDeviceAction {
     WIPE
     REMOVE_FROM_MDM
     ADD_TO_MDM
-    """Opens the recovery key (revealRecoveryKey); available while OpenFrame holds one, locked or not."""
+    """Opens the recovery key (revealRecoveryKey); available while OpenFrame holds one, locked or not, and never on a
+    wiped PC."""
     VIEW_RECOVERY_KEY
 }
 

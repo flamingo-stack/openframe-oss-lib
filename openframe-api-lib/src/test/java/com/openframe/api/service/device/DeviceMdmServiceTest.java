@@ -88,8 +88,11 @@ class DeviceMdmServiceTest {
 
     @Test
     void mdmOf_managedPcWithoutARecoveryKey_greysLockAndRecoveryKeyAsNotEncrypted() {
+        // setup
+        Machine machine = windows(enrollment(DeviceMdmEnrollmentState.MANAGED));
+
         // execution
-        DeviceMdmResponse mdm = service.mdmOf(windows(enrollment(DeviceMdmEnrollmentState.MANAGED)));
+        DeviceMdmResponse mdm = service.mdmOf(machine);
 
         // verifications
         assertThat(mdm.getActions()).containsExactly(
@@ -323,7 +326,7 @@ class DeviceMdmServiceTest {
         assertThat(mdm.getState().name()).isEqualTo(stored.name());
     }
 
-    private static Machine windows(DeviceMdmEnrollment enrollment) {
+    private Machine windows(DeviceMdmEnrollment enrollment) {
         Machine machine = new Machine();
         machine.setMachineId("m-1");
         machine.setOsType(OsType.WINDOWS);
@@ -331,11 +334,11 @@ class DeviceMdmServiceTest {
         return machine;
     }
 
-    private static DeviceMdmEnrollment enrollment(DeviceMdmEnrollmentState state) {
+    private DeviceMdmEnrollment enrollment(DeviceMdmEnrollmentState state) {
         return DeviceMdmEnrollment.builder().state(state).build();
     }
 
-    private static Machine encrypted(Machine machine) {
+    private Machine encrypted(Machine machine) {
         machine.setDiskEncryption(DeviceDiskEncryption.builder()
                 .recoveryKeyStored(true)
                 .recoveryKeyStoredAt(ENROLLED_AT)
@@ -343,15 +346,15 @@ class DeviceMdmServiceTest {
         return machine;
     }
 
-    private static MdmDeviceActionAvailability available(MdmDeviceAction action) {
+    private MdmDeviceActionAvailability available(MdmDeviceAction action) {
         return new MdmDeviceActionAvailability(action, true, null);
     }
 
-    private static MdmDeviceActionAvailability unavailable(MdmDeviceAction action, MdmActionUnavailableReason reason) {
+    private MdmDeviceActionAvailability unavailable(MdmDeviceAction action, MdmActionUnavailableReason reason) {
         return new MdmDeviceActionAvailability(action, false, reason);
     }
 
-    private static MdmDeviceActionAvailability notLocked() {
+    private MdmDeviceActionAvailability notLocked() {
         return new MdmDeviceActionAvailability(UNLOCK, false, null);
     }
 }

@@ -20,9 +20,9 @@ class DeviceMdmMenu {
     }
 
     private MdmDeviceActionAvailability lock() {
-        MdmActionUnavailableReason blocker = commandBlocker();
-        if (blocker != null) {
-            return unavailable(MdmDeviceAction.LOCK, blocker);
+        MdmDeviceActionAvailability command = command(MdmDeviceAction.LOCK);
+        if (!command.isAvailable()) {
+            return command;
         }
         return needsRecoveryKey(MdmDeviceAction.LOCK);
     }
@@ -35,11 +35,7 @@ class DeviceMdmMenu {
     }
 
     private MdmDeviceActionAvailability wipe() {
-        MdmActionUnavailableReason blocker = commandBlocker();
-        if (blocker != null) {
-            return unavailable(MdmDeviceAction.WIPE, blocker);
-        }
-        return available(MdmDeviceAction.WIPE);
+        return command(MdmDeviceAction.WIPE);
     }
 
     private MdmDeviceActionAvailability viewRecoveryKey() {
@@ -49,27 +45,27 @@ class DeviceMdmMenu {
         return needsRecoveryKey(MdmDeviceAction.VIEW_RECOVERY_KEY);
     }
 
+    private MdmDeviceActionAvailability command(MdmDeviceAction action) {
+        if (isWiped()) {
+            return unavailable(action, MdmActionUnavailableReason.WIPED);
+        }
+        if (state != MdmEnrollmentState.MANAGED) {
+            return unavailable(action, MdmActionUnavailableReason.NOT_IN_MDM);
+        }
+        if (machine.hasPendingMdmAction()) {
+            return unavailable(action, MdmActionUnavailableReason.ACTION_PENDING);
+        }
+        if (machine.isLocked()) {
+            return unavailable(action, MdmActionUnavailableReason.LOCKED);
+        }
+        return available(action);
+    }
+
     private MdmDeviceActionAvailability needsRecoveryKey(MdmDeviceAction action) {
         if (machine.hasRecoveryKeyStored()) {
             return available(action);
         }
         return unavailable(action, MdmActionUnavailableReason.NOT_ENCRYPTED);
-    }
-
-    private MdmActionUnavailableReason commandBlocker() {
-        if (isWiped()) {
-            return MdmActionUnavailableReason.WIPED;
-        }
-        if (state != MdmEnrollmentState.MANAGED) {
-            return MdmActionUnavailableReason.NOT_IN_MDM;
-        }
-        if (machine.hasPendingMdmAction()) {
-            return MdmActionUnavailableReason.ACTION_PENDING;
-        }
-        if (machine.isLocked()) {
-            return MdmActionUnavailableReason.LOCKED;
-        }
-        return null;
     }
 
     private boolean isWiped() {
