@@ -456,7 +456,7 @@ function UnifiedUI({ state, handlers, config, iframeRef }: UnifiedUIProps) {
         {/* Touch Badge - Only for MOBILE_TOUCH mode */}
         {showTouchBadge && (
           <div className="absolute bottom-4 left-4 z-10">
-            <Badge variant="secondary" className="bg-ods-overlay text-ods-text-on-dark backdrop-blur-sm">
+            <Badge variant="secondary" className="bg-ods-overlay text-ods-text-primary backdrop-blur-sm">
               Tap twice to click
             </Badge>
           </div>
