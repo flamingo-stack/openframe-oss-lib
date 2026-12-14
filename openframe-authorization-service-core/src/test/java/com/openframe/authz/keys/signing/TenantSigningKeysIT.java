@@ -22,6 +22,8 @@ import com.openframe.core.exception.EncryptionException;
 import com.openframe.data.document.tenant.TenantKey;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.concurrent.Executor;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
@@ -51,6 +53,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 import static org.springframework.data.mongodb.core.query.Criteria.where;
@@ -479,6 +485,69 @@ class TenantSigningKeysIT {
                         .with(SignatureAlgorithm.RS256).build(),
                 JwtClaimsSet.builder()
                         .subject("user-1").issuedAt(now).expiresAt(now.plus(Duration.ofDays(1))).build());
+    }
+
+    // --- review of PR 3416: no leaked KMS version, no write per token, rotation off the request thread
+
+    @Test
+    void aVersionWhosePublicKeyCannotBeReadIsDisabledAndTheCurrentKeyKeepsSigning() {
+        TenantKey localKey = storedLocal("acme", true, T0.minus(Duration.ofDays(1)));
+        kms.failPublicKey = true;
+
+        String kid = kmsOn().signingKey("acme").kid();
+
+        assertThat(kid).isEqualTo(localKey.getKeyId());
+        assertThat(kms.created).hasSize(1);
+        assertThat(kms.disabled).containsExactlyElementsOf(kms.created);
+        assertThat(mongo.count(new Query(where("pending").is(true)), TenantKey.class)).isZero();
+    }
+
+    @Test
+    void aVersionWhosePendingKeyCannotBeStoredIsDisabled() {
+        TenantKey localKey = storedLocal("acme", true, T0.minus(Duration.ofDays(1)));
+        MongoTemplate failing = spy(mongo);
+        doThrow(new IllegalStateException("mongo down")).when(failing).insert(argThat((TenantKey key) -> key.isPending()));
+        SigningProperties props = props();
+        props.getKms().setEnabled(true);
+        props.setKmsKeyTemplate(TEMPLATE);
+
+        String kid = new TenantSigningKeys(failing, local, kms, props, tenants, clock).signingKey("acme").kid();
+
+        assertThat(kid).isEqualTo(localKey.getKeyId());
+        assertThat(kms.created).hasSize(1);
+        assertThat(kms.disabled).containsExactlyElementsOf(kms.created);
+    }
+
+    @Test
+    void signingWithTheCurrentKeyWritesNothing() {
+        storedLocal("acme", true, T0.minus(Duration.ofDays(1)));
+        MongoTemplate watched = spy(mongo);
+
+        new TenantSigningKeys(watched, local, null, props(), tenants, clock).signingKey("acme");
+
+        verify(watched, never()).updateMulti(any(Query.class), any(Update.class), eq(TenantKey.class));
+        verify(watched, never()).updateFirst(any(Query.class), any(Update.class), eq(TenantKey.class));
+        verify(watched, never()).insert(any(TenantKey.class));
+    }
+
+    @Test
+    void aDueRotationStartsAfterTheTokenIsSignedWithTheCurrentKey() {
+        TenantKey localKey = storedLocal("acme", true, T0.minus(Duration.ofDays(1)));
+        List<Runnable> queued = new ArrayList<>();
+        Executor later = queued::add;
+        SigningProperties props = props();
+        props.getKms().setEnabled(true);
+        props.setKmsKeyTemplate(TEMPLATE);
+        TenantSigningKeys keys = new TenantSigningKeys(mongo, local, kms, props, tenants, clock, later);
+
+        String kid = keys.signingKey("acme").kid();
+
+        assertThat(kid).isEqualTo(localKey.getKeyId());
+        assertThat(kms.created).isEmpty();
+        assertThat(queued).hasSize(1);
+        queued.getFirst().run();
+        assertThat(kms.created).hasSize(1);
+        assertThat(mongo.count(new Query(where("pending").is(true)), TenantKey.class)).isOne();
     }
 
     // --- helpers

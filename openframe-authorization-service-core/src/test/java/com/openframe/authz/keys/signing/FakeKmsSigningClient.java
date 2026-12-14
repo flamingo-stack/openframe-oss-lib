@@ -27,6 +27,7 @@ class FakeKmsSigningClient implements KmsSigningClient {
     volatile boolean failCreate;
     volatile boolean failSign;
     volatile boolean failDisable;
+    volatile boolean failPublicKey;
 
     @Override
     public String createVersion(String keyName) {
@@ -42,6 +43,9 @@ class FakeKmsSigningClient implements KmsSigningClient {
 
     @Override
     public String publicKeyPem(String versionName) {
+        if (failPublicKey) {
+            throw new IllegalStateException("KMS unavailable");
+        }
         return PemUtil.toPublicPem(publicKey(versionName));
     }
 
