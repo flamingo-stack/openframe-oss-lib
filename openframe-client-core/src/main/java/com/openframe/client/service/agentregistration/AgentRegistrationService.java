@@ -319,7 +319,7 @@ public class AgentRegistrationService {
         if (!assignedTags.isEmpty()) {
             auditDetails.put("tags", assignedTags);
         }
-        agentRegistrationToolInstallationService.process(machineId, auditRecorder.context());
+        agentRegistrationToolInstallationService.process(machineId);
         agentRegistrationClientFeatureFlagsService.process(machineId);
         agentRegistrationClientUpdateService.process(machineId);
         agentRegistrationProcessor.postProcessAgentRegistration(machine, request);
