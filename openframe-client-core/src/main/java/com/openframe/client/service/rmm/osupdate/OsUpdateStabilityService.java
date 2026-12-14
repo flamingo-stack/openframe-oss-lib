@@ -65,21 +65,17 @@ public class OsUpdateStabilityService {
         List<InstallSession> installSessions = findInstallSessions(deviceOsReport.getHistoryEntries());
         Map<Instant, OsUpdateStability> stabilityByInstalledAt =
                 findStabilities(deviceOsReport.getDeviceOsState(), installSessions);
-        List<OsUpdateStability> refreshedStabilities = new ArrayList<>();
-        stabilityByInstalledAt.values().stream()
+        List<OsUpdateStability> openStabilities = stabilityByInstalledAt.values().stream()
                 .filter(stability -> OPEN_STATUSES.contains(stability.getStatus()))
-                .forEach(stability -> {
-                    refresh(stability, deviceOsReport, installSessions, receivedAt);
-                    refreshedStabilities.add(stability);
-                });
-        installSessions.stream()
+                .toList();
+        List<OsUpdateStability> newStabilities = installSessions.stream()
                 .filter(installSession -> !stabilityByInstalledAt.containsKey(installSession.getInstalledAt()))
                 .filter(installSession -> isWithinAfterInstallDays(installSession, receivedAt))
-                .forEach(installSession -> {
-                    OsUpdateStability stability = open(installSession, deviceOsReport);
-                    refresh(stability, deviceOsReport, installSessions, receivedAt);
-                    refreshedStabilities.add(stability);
-                });
+                .map(installSession -> open(installSession, deviceOsReport))
+                .toList();
+        List<OsUpdateStability> refreshedStabilities = Stream.concat(openStabilities.stream(), newStabilities.stream())
+                .toList();
+        refreshedStabilities.forEach(stability -> refresh(stability, deviceOsReport, installSessions, receivedAt));
         osUpdateStabilityRepository.saveAll(refreshedStabilities);
     }
 

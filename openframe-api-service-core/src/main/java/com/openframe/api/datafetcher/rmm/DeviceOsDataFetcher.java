@@ -13,13 +13,13 @@ import com.openframe.api.dto.rmm.osupdate.DeviceOsPendingUpdateResponse;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsStateResponse;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateHistoryEntryResponse;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateStabilityResponse;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.mapper.DeviceOsGraphQLMapper;
 import com.openframe.api.service.rmm.osupdate.DeviceOsPendingUpdateService;
 import com.openframe.api.service.rmm.osupdate.DeviceOsStateService;
 import com.openframe.api.service.rmm.osupdate.DeviceOsUpdateHistoryService;
 import com.openframe.api.service.rmm.osupdate.OsUpdateOnDeviceService;
-import com.openframe.data.document.rmm.osupdate.OsUpdateStability;
 import lombok.RequiredArgsConstructor;
 import org.dataloader.DataLoader;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -69,13 +69,13 @@ public class DeviceOsDataFetcher {
     }
 
     @DgsData(parentType = "DeviceOsUpdate", field = "stability")
-    public CompletableFuture<OsUpdateStability> stability(DgsDataFetchingEnvironment dfe) {
+    public CompletableFuture<OsUpdateStabilityResponse> stability(DgsDataFetchingEnvironment dfe) {
         DeviceOsUpdateResponse deviceOsUpdate = dfe.getSource();
         DeviceOsUpdateStabilityKey key = DeviceOsUpdateStabilityKey.builder()
                 .machineId(deviceOsUpdate.getMachineId())
                 .identifier(deviceOsUpdate.getIdentifier())
                 .build();
-        DataLoader<DeviceOsUpdateStabilityKey, OsUpdateStability> deviceStabilityDataLoader =
+        DataLoader<DeviceOsUpdateStabilityKey, OsUpdateStabilityResponse> deviceStabilityDataLoader =
                 dfe.getDataLoader(DEVICE_STABILITY_DATA_LOADER);
         return deviceStabilityDataLoader.load(key);
     }

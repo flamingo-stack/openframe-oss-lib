@@ -1,6 +1,8 @@
 package com.openframe.api.service.rmm.osupdate;
 
+import com.openframe.api.dto.rmm.osupdate.OsUpdateStabilityResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateTenantStability;
+import com.openframe.api.mapper.OsUpdateResponseMapper;
 import com.openframe.data.config.OsUpdateStabilityProperties;
 import com.openframe.data.document.rmm.osupdate.OsStabilityBaseline;
 import com.openframe.data.document.rmm.osupdate.OsStabilityFailures;
@@ -18,6 +20,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 // WARNING: client-core has an OsUpdateStabilityService bean too; the name keeps both in one context.
 @Service("apiOsUpdateStabilityService")
@@ -34,6 +37,7 @@ public class OsUpdateStabilityService {
 
     private final OsUpdateStabilityRepository osUpdateStabilityRepository;
     private final OsUpdateStabilityProperties osUpdateStabilityProperties;
+    private final OsUpdateResponseMapper osUpdateResponseMapper;
     private final TenantIdProvider tenantIdProvider;
 
     // The stability of each update across the devices that installed it. An update no device rated has NONE.
@@ -48,15 +52,23 @@ public class OsUpdateStabilityService {
     }
 
     // The stability of each update on one device: of its latest install of it. No entry = never rated there.
-    public Map<String, OsUpdateStability> findDeviceStabilities(String machineId, Collection<String> identifiers) {
+    public Map<String, OsUpdateStabilityResponse> findDeviceStabilities(String machineId,
+                                                                        Collection<String> identifiers) {
         String tenantId = tenantIdProvider.getTenantId();
-        List<OsUpdateStability> stabilities =
-                osUpdateStabilityRepository.findByTenantIdAndMachineIdAndIdentifiersIn(tenantId, machineId, identifiers);
-        Map<String, OsUpdateStability> stabilityByIdentifier = new HashMap<>();
-        identifiers.forEach(identifier -> stabilitiesOf(stabilities, identifier).stream()
-                .max(Comparator.comparing(OsUpdateStability::getInstalledAt))
-                .ifPresent(latest -> stabilityByIdentifier.put(identifier, latest)));
+        List<OsUpdateStability> stabilities = osUpdateStabilityRepository
+                .findByTenantIdAndMachineIdAndIdentifiersIn(tenantId, machineId, identifiers);
+        Map<String, OsUpdateStabilityResponse> stabilityByIdentifier = new HashMap<>();
+        for (String identifier : identifiers) {
+            findLatest(stabilities, identifier)
+                    .map(osUpdateResponseMapper::toStabilityResponse)
+                    .ifPresent(latest -> stabilityByIdentifier.put(identifier, latest));
+        }
         return stabilityByIdentifier;
+    }
+
+    private static Optional<OsUpdateStability> findLatest(List<OsUpdateStability> stabilities, String identifier) {
+        return stabilitiesOf(stabilities, identifier).stream()
+                .max(Comparator.comparing(OsUpdateStability::getInstalledAt));
     }
 
     private static List<OsUpdateStability> stabilitiesOf(List<OsUpdateStability> stabilities, String identifier) {

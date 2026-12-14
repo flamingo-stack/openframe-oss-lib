@@ -9,6 +9,7 @@ import com.openframe.api.dto.rmm.osupdate.DeviceOsPendingUpdateResponse;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsStateResponse;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateHistoryEntryResponse;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateResponse;
+import com.openframe.api.dto.rmm.osupdate.OsUpdateStabilityResponse;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.exception.DeviceNotFoundException;
 import com.openframe.api.mapper.DeviceOsGraphQLMapper;
@@ -16,7 +17,6 @@ import com.openframe.api.service.rmm.osupdate.DeviceOsPendingUpdateService;
 import com.openframe.api.service.rmm.osupdate.DeviceOsStateService;
 import com.openframe.api.service.rmm.osupdate.DeviceOsUpdateHistoryService;
 import com.openframe.api.service.rmm.osupdate.OsUpdateOnDeviceService;
-import com.openframe.data.document.rmm.osupdate.OsUpdateStability;
 import org.dataloader.DataLoader;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -46,7 +46,7 @@ class DeviceOsDataFetcherTest {
     @Mock private OsUpdateOnDeviceService osUpdateOnDeviceService;
     @Mock private DeviceOsGraphQLMapper deviceOsGraphQLMapper;
     @Mock private DgsDataFetchingEnvironment dfe;
-    @Mock private DataLoader<DeviceOsUpdateStabilityKey, OsUpdateStability> deviceStabilityDataLoader;
+    @Mock private DataLoader<DeviceOsUpdateStabilityKey, OsUpdateStabilityResponse> deviceStabilityDataLoader;
 
     @InjectMocks private DeviceOsDataFetcher dataFetcher;
 
@@ -216,13 +216,13 @@ class DeviceOsDataFetcherTest {
                 DeviceOsUpdateResponse.builder().machineId("machine-1").identifier("kb-1").build();
         DeviceOsUpdateStabilityKey key =
                 DeviceOsUpdateStabilityKey.builder().machineId("machine-1").identifier("kb-1").build();
-        OsUpdateStability stability = OsUpdateStability.builder().score(9.5).build();
+        OsUpdateStabilityResponse stability = OsUpdateStabilityResponse.builder().score(9.5).build();
         doReturn(deviceOsUpdate).when(dfe).getSource();
         doReturn(deviceStabilityDataLoader).when(dfe).getDataLoader("deviceOsUpdateStabilityDataLoader");
         when(deviceStabilityDataLoader.load(key)).thenReturn(CompletableFuture.completedFuture(stability));
 
         // execution
-        CompletableFuture<OsUpdateStability> found = dataFetcher.stability(dfe);
+        CompletableFuture<OsUpdateStabilityResponse> found = dataFetcher.stability(dfe);
 
         // verifications
         assertThat(found).isCompletedWithValue(stability);

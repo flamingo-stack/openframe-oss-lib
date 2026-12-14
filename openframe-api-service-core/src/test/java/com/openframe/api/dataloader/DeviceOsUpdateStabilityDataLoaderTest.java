@@ -1,7 +1,7 @@
 package com.openframe.api.dataloader;
 
+import com.openframe.api.dto.rmm.osupdate.OsUpdateStabilityResponse;
 import com.openframe.api.service.rmm.osupdate.OsUpdateStabilityService;
-import com.openframe.data.document.rmm.osupdate.OsUpdateStability;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -26,15 +26,15 @@ class DeviceOsUpdateStabilityDataLoaderTest {
     @Test
     void load_updatesOfTwoDevices_oneReadPerDeviceAndNullForAnUpdateNeverRated() {
         // setup
-        OsUpdateStability firstOnOne = OsUpdateStability.builder().score(9.0).build();
-        OsUpdateStability firstOnTwo = OsUpdateStability.builder().score(3.0).build();
+        OsUpdateStabilityResponse firstOnOne = OsUpdateStabilityResponse.builder().score(9.0).build();
+        OsUpdateStabilityResponse firstOnTwo = OsUpdateStabilityResponse.builder().score(3.0).build();
         when(osUpdateStabilityService.findDeviceStabilities("machine-1", List.of("kb-1", "kb-2")))
                 .thenReturn(Map.of("kb-1", firstOnOne));
         when(osUpdateStabilityService.findDeviceStabilities("machine-2", List.of("kb-1")))
                 .thenReturn(Map.of("kb-1", firstOnTwo));
 
         // execution
-        CompletionStage<List<OsUpdateStability>> loaded = dataLoader.load(List.of(
+        CompletionStage<List<OsUpdateStabilityResponse>> loaded = dataLoader.load(List.of(
                 key("machine-1", "kb-1"), key("machine-2", "kb-1"), key("machine-1", "kb-2")));
 
         // verifications

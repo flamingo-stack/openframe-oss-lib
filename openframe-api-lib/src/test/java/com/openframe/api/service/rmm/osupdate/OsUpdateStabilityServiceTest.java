@@ -1,10 +1,14 @@
 package com.openframe.api.service.rmm.osupdate;
 
+import com.openframe.api.dto.rmm.osupdate.OsUpdateStabilityResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateTenantStability;
+import com.openframe.api.mapper.OsUpdateResponseMapper;
 import com.openframe.data.config.OsUpdateStabilityProperties;
 import com.openframe.data.document.rmm.osupdate.OsStabilityBaseline;
 import com.openframe.data.document.rmm.osupdate.OsStabilityFailures;
 import com.openframe.data.document.rmm.osupdate.OsUpdateStability;
+import com.openframe.data.document.rmm.osupdate.OsUpdateStabilityReason;
+import com.openframe.data.document.rmm.osupdate.OsUpdateStabilityReasonType;
 import com.openframe.data.document.rmm.osupdate.OsUpdateStabilityStatus;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateStabilityRepository;
 import com.openframe.data.service.TenantIdProvider;
@@ -39,7 +43,7 @@ class OsUpdateStabilityServiceTest {
     @BeforeEach
     void setUp() {
         osUpdateStabilityService = new OsUpdateStabilityService(osUpdateStabilityRepository,
-                new OsUpdateStabilityProperties(), tenantIdProvider);
+                new OsUpdateStabilityProperties(), new OsUpdateResponseMapper(), tenantIdProvider);
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
     }
 
@@ -133,18 +137,30 @@ class OsUpdateStabilityServiceTest {
     void findDeviceStabilities_twoInstallsOfTheUpdate_theLatestOneAndNothingForAnUpdateNeverRated() {
         // setup
         OsUpdateStability earlier = OsUpdateStability.builder()
-                .identifiers(List.of(CUMULATIVE)).installedAt(INSTALLED_AT).build();
+                .identifiers(List.of(CUMULATIVE)).installedAt(INSTALLED_AT).reasons(List.of()).build();
         OsUpdateStability latest = OsUpdateStability.builder()
-                .identifiers(List.of(CUMULATIVE)).installedAt(INSTALLED_AT.plusSeconds(86_400)).build();
+                .identifiers(List.of(CUMULATIVE)).installedAt(INSTALLED_AT.plusSeconds(86_400))
+                .status(OsUpdateStabilityStatus.FINAL).score(3.0).onlineHours(40)
+                .reasons(List.of(OsUpdateStabilityReason.builder().type(OsUpdateStabilityReasonType.BLUE_SCREEN)
+                        .afterInstall(2).expected(0.1).firstDay(1).penalty(7.0).build()))
+                .build();
+        OsUpdateStabilityResponse expected = OsUpdateStabilityResponse.builder()
+                .identifiers(List.of(CUMULATIVE)).installedAt(INSTALLED_AT.plusSeconds(86_400))
+                .status(OsUpdateStabilityStatus.FINAL).score(3.0).onlineHours(40)
+                .reasons(List.of(OsUpdateStabilityResponse.Reason.builder()
+                        .type(OsUpdateStabilityReasonType.BLUE_SCREEN)
+                        .afterInstall(2).expected(0.1).firstDay(1).penalty(7.0).build()))
+                .build();
         List<String> identifiers = List.of(CUMULATIVE, DOTNET);
         when(osUpdateStabilityRepository.findByTenantIdAndMachineIdAndIdentifiersIn(TENANT_ID, MACHINE_ID, identifiers))
                 .thenReturn(List.of(latest, earlier));
 
         // execution
-        Map<String, OsUpdateStability> found = osUpdateStabilityService.findDeviceStabilities(MACHINE_ID, identifiers);
+        Map<String, OsUpdateStabilityResponse> found =
+                osUpdateStabilityService.findDeviceStabilities(MACHINE_ID, identifiers);
 
         // verifications
-        assertThat(found).isEqualTo(Map.of(CUMULATIVE, latest));
+        assertThat(found).isEqualTo(Map.of(CUMULATIVE, expected));
     }
 
     // afterInstall.days = 1, so blueScreensPerDay is the expected count.
