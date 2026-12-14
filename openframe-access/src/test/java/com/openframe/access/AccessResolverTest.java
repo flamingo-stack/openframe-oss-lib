@@ -1,5 +1,6 @@
 package com.openframe.access;
 
+import com.openframe.data.document.access.Role;
 import com.openframe.data.document.apikey.ApiKey;
 import com.openframe.data.document.user.User;
 import com.openframe.data.document.user.UserRole;
@@ -144,11 +145,24 @@ class AccessResolverTest {
 
     @Test
     void storedRolesAreReadByTenant() {
-        resolver.byId(TENANT, "r-1");
-        resolver.overrideOf(TENANT, "TECHNICIAN");
+        Role custom = Role.builder().id("r-1").tenantId(TENANT).build();
+        Role technician = Role.builder().id("r-2").tenantId(TENANT).overrides("TECHNICIAN").build();
+        when(roles.findByTenantIdAndId(TENANT, "r-1")).thenReturn(Optional.of(custom));
+        when(roles.findByTenantIdAndOverrides(TENANT, "TECHNICIAN")).thenReturn(Optional.of(technician));
 
-        verify(roles).findByTenantIdAndId(TENANT, "r-1");
-        verify(roles).findByTenantIdAndOverrides(TENANT, "TECHNICIAN");
+        assertThat(resolver.byId(TENANT, "r-1")).contains(custom);
+        assertThat(resolver.overrideOf(TENANT, "TECHNICIAN")).contains(technician);
+    }
+
+    @Test
+    void resolveApiKey_aKeyOfAnotherTenantIsRefusedEvenWithAnActiveOwnerThere() {
+        when(apiKeys.findById("k-1")).thenReturn(Optional.of(key("k-1", "tenant-b", "u-1")));
+        org.mockito.Mockito.lenient().when(users.findById("u-1"))
+                .thenReturn(Optional.of(user("u-1", TENANT, UserRole.ADMIN)));
+
+        assertThatThrownBy(() -> resolver.resolveApiKey(TENANT, "k-1"))
+                .isInstanceOf(AccessRefusedException.class)
+                .hasMessageContaining("API key not found");
     }
 
     private static User user(String id, String tenantId, UserRole role) {
