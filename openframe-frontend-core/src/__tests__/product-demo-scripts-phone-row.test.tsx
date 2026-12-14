@@ -100,6 +100,32 @@ describe('a Scripts card row on a phone', () => {
     expect(tag).toHaveClass('max-w-full');
   });
 
+  it("stacks a failed run's reason under its tag below the sm step, so the column is not tag and reason side by side", () => {
+    // QA, 2026-12-14: #3402 put the reason beside the tag in one wrapping line. A content-sized column then claimed
+    // the tag, the gap and "Timed out" side by side (about 107px), wrapped the reason under the tag anyway, and left
+    // "SAM-T14" its 72px floor ("SAM…"). jsdom answers no `:has()`, so this checks the classes and the cell they reach.
+    render(<ScriptsScreen compact />);
+    const reason = screen.getByText('Timed out');
+    const status = [...document.querySelectorAll('.flex')].find(
+      element => element.children.length === 2 && element.lastElementChild?.contains(reason),
+    )?.lastElementChild;
+
+    expect(status).toBeDefined();
+    // The selector's target: the cell that holds the reason as its own child.
+    expect(reason).toHaveAttribute('data-part', 'reason');
+    expect(reason.parentElement?.tagName).toBe('DIV');
+    expect(status).toContainElement(reason.parentElement);
+    expect(status).toHaveClass(
+      '[&_div:has(>[data-part=reason])]:flex-col',
+      '[&_div:has(>[data-part=reason])]:items-start',
+    );
+    // From the sm step the 120px column holds the product's layout again: the reason beside the tag when it fits.
+    expect(status).toHaveClass(
+      'sm:[&_div:has(>[data-part=reason])]:flex-row',
+      'sm:[&_div:has(>[data-part=reason])]:items-center',
+    );
+  });
+
   it('keeps the customer under the device on all four runs', () => {
     render(<ScriptsScreen compact />);
     const runs = FIXTURE.executions.slice(0, 4);

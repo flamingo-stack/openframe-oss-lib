@@ -18,8 +18,10 @@ import com.openframe.notification.readstate.NotificationReadStateService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mapstruct.factory.Mappers;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatcher;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
@@ -68,6 +70,17 @@ class NotificationBroadcasterTest {
             arg.setId("notif-id-1");
             return arg;
         });
+    }
+
+    @Test
+    void transactionalBroadcastRejectsMissingTransactionBeforeWriting() {
+        NotificationCommand cmd = command("Incident resolved", NotificationCategory.INSIGHTS)
+                .audience(Audience.users("admin-1"))
+                .build();
+
+        assertThatThrownBy(() -> broadcaster.broadcastInTransaction(cmd))
+                .isInstanceOf(IllegalStateException.class);
+        verifyNoInteractions(notificationRepository, readStateService, natsPublisher, channelDispatcher);
     }
 
     @Test
@@ -447,7 +460,8 @@ class NotificationBroadcasterTest {
     private NotificationBroadcaster newBroadcaster(Optional<NotificationNatsPublisher> publisher, boolean notificationsEnabled) {
         NotificationBroadcaster bc = new NotificationBroadcaster(
                 notificationRepository, readStateService, publisher, channelDispatcher,
-                audienceResolver, settingsRepository);
+                audienceResolver, settingsRepository,
+                Mappers.getMapper(NotificationDocumentMapper.class), mock(ApplicationEventPublisher.class));
         ReflectionTestUtils.setField(bc, "notificationsEnabled", notificationsEnabled);
         return bc;
     }

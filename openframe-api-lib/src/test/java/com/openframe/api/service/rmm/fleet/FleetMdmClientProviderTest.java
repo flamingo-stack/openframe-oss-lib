@@ -62,6 +62,16 @@ class FleetMdmClientProviderTest {
     }
 
     @Test
+    void client_changedTenantDoesNotReuseAnotherTenantPin() {
+        when(integratedToolRepository.findByKey(FLEET_KEY)).thenReturn(Optional.of(fleetTool("token-1")));
+        when(tenantIdProvider.getTenantId()).thenReturn("tenant-1", "tenant-2");
+
+        FleetMdmClient first = provider.client();
+
+        assertThat(provider.client()).isNotSameAs(first);
+    }
+
+    @Test
     void client_fleetNotConfigured_fails() {
         // setup
         when(integratedToolRepository.findByKey(FLEET_KEY)).thenReturn(Optional.empty());

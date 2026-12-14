@@ -8,6 +8,7 @@ import {
   logSourceLabels,
   LogsPageView,
   type LogsTableColumnId,
+  type LogsTableColumnWidths,
   LogsTableView,
 } from '../../features/logs';
 import { AppLayoutDrawerContainerContext } from '../../navigation/app-layout-context';
@@ -36,6 +37,19 @@ const ACTION_COLUMNS: LogsTableColumnId[] = ['copy', 'quickView', 'open'];
  * the drawer.
  */
 const BESIDE_DRAWER_HIDDEN: LogsTableColumnId[] = [...ACTION_COLUMNS, 'tool', 'source'];
+/**
+ * On a phone's card (a 132-179px row at a 320-375px window) the product's 200px Log ID and 120px status columns both
+ * shrink, and the status column lost the most: WARNING was cut to "WARN". Below a 640px window the status column is
+ * its tag's own width (WARNING's is 70px) and Log ID takes the rest (46px beside it at 320), its date and id ending in
+ * "…"; its 40px floor still shows the date's start ("10/6…"), and leaves WARNING whole down to a 126px row. Below
+ * that floor the tag gives way, its label ending in "…". From 640px the cards are wide enough for the product's widths,
+ * so a tablet's card is as it was. The step is the window's (`sm:`), not the frame's, as on the Scripts card: the frame
+ * is a content area, and `content-sm:` would read a tablet's ~580px card and change it too.
+ */
+const PHONE_CARD_WIDTHS: LogsTableColumnWidths = {
+  logId: 'min-w-[2.5rem] flex-1 sm:flex-initial sm:w-[200px]',
+  status: 'min-w-0 sm:w-[120px]',
+};
 const logHref = () => '#';
 const copyAction = () => <LogCopyIconButton />;
 
@@ -72,6 +86,7 @@ export default function LogsScreen({ compact = false }: ProductScreenViewProps) 
             renderCopyAction={copyAction}
             onQuickView={noop}
             hiddenColumns={compact ? ACTION_COLUMNS : BESIDE_DRAWER_HIDDEN}
+            columnWidths={compact ? PHONE_CARD_WIDTHS : undefined}
             layout={compact ? 'cards' : 'grid'}
           />
         </LogsPageView>

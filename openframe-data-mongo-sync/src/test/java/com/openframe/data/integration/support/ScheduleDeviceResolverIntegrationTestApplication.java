@@ -6,6 +6,7 @@ import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.rmm.CustomScriptRepositoryImpl;
 import com.openframe.data.repository.rmm.CustomScriptScheduleRepositoryImpl;
 import com.openframe.data.repository.rmm.ScriptRepository;
+import com.openframe.data.service.rmm.ScheduleCriteriaDeviceResolver;
 import com.openframe.data.service.rmm.ScheduleDeviceTargetResolver;
 import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
@@ -29,6 +30,7 @@ import org.springframework.data.mongodb.repository.config.EnableMongoRepositorie
         CustomMachineRepositoryImpl.class,
         CustomScriptRepositoryImpl.class,
         CustomScriptScheduleRepositoryImpl.class,
+        ScheduleCriteriaDeviceResolver.class,
         ScheduleDeviceTargetResolver.class
 })
 public class ScheduleDeviceResolverIntegrationTestApplication {
