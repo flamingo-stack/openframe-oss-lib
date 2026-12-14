@@ -10,7 +10,6 @@ import com.openframe.data.repository.apikey.ApiKeyRepository;
 import com.openframe.data.repository.user.UserRepository;
 import com.openframe.security.access.Access;
 import com.openframe.security.access.PrincipalType;
-import lombok.extern.slf4j.Slf4j;
 
 import java.time.Duration;
 import java.util.Objects;
@@ -22,7 +21,6 @@ import java.util.function.Supplier;
  * {@link AccessCacheInvalidation} evicts earlier across pods when access changes; the expiry is the backstop.
  * A datastore error refuses the request with {@link AccessLookupException}, never lets it through.
  */
-@Slf4j
 public class AccessResolver implements RoleLookup {
 
     /** How long a resolved access is reused without a change event. */
@@ -66,10 +64,13 @@ public class AccessResolver implements RoleLookup {
      */
     public Access.WithRole resolveApiKey(String tenantId, String keyId) {
         CacheKey key = new CacheKey(PrincipalType.API_KEY, tenantId, keyId);
-        return cache.get(key, k -> lookup(() -> {
-            ApiKey apiKey = apiKey(tenantId, keyId);
-            return AccessMapper.forApiKey(apiKey, user(tenantId, apiKey.getUserId()), this);
-        }));
+        return cache.get(key, k -> lookup(() -> keyAccess(tenantId, keyId)));
+    }
+
+    /** The key, its owner and the key's access, read from the store. */
+    private Access.WithRole keyAccess(String tenantId, String keyId) {
+        ApiKey apiKey = apiKey(tenantId, keyId);
+        return AccessMapper.forApiKey(apiKey, user(tenantId, apiKey.getUserId()), this);
     }
 
     /** Drops what is cached for a person, and the tenant's keys, since one of them may be the person's. */
@@ -105,14 +106,13 @@ public class AccessResolver implements RoleLookup {
                 .orElseThrow(() -> new AccessRefusedException("API key not found: " + keyId));
     }
 
-    /** Runs a lookup; a refusal passes through, anything else is an outage. */
+    /** Runs a lookup; a refusal passes through, anything else is an outage, reported where it is handled. */
     private static Access.WithRole lookup(Supplier<Access.WithRole> resolve) {
         try {
             return resolve.get();
         } catch (AccessRefusedException refused) {
             throw refused;
         } catch (RuntimeException failure) {
-            log.error("Access lookup failed", failure);
             throw new AccessLookupException("Access lookup failed", failure);
         }
     }

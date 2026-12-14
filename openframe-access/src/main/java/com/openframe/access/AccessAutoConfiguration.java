@@ -6,8 +6,10 @@ import com.openframe.data.repository.user.UserRepository;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.listener.ChannelTopic;
@@ -26,20 +28,26 @@ public class AccessAutoConfiguration {
         return new AccessResolver(users, apiKeys, roles);
     }
 
-    @Bean
-    AccessCacheInvalidation accessCacheInvalidation(AccessResolver resolver,
-                                                    ObjectProvider<StringRedisTemplate> redis) {
-        return new AccessCacheInvalidation(resolver, redis.getIfAvailable());
-    }
+    /** Cache invalidation across pods, where Spring Data Redis is on the classpath. */
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass(StringRedisTemplate.class)
+    static class RedisInvalidation {
 
-    /** Listens on the invalidation channel where Redis is switched on. */
-    @Bean
-    @ConditionalOnProperty(name = "spring.redis.enabled", havingValue = "true")
-    RedisMessageListenerContainer accessInvalidationListenerContainer(RedisConnectionFactory connectionFactory,
-                                                                     AccessCacheInvalidation invalidation) {
-        RedisMessageListenerContainer container = new RedisMessageListenerContainer();
-        container.setConnectionFactory(connectionFactory);
-        container.addMessageListener(invalidation, new ChannelTopic(AccessCacheInvalidation.CHANNEL));
-        return container;
+        @Bean
+        AccessCacheInvalidation accessCacheInvalidation(AccessResolver resolver,
+                                                        ObjectProvider<StringRedisTemplate> redis) {
+            return new AccessCacheInvalidation(resolver, redis.getIfAvailable());
+        }
+
+        /** Listens on the invalidation channel where Redis is switched on. */
+        @Bean
+        @ConditionalOnProperty(name = "spring.redis.enabled", havingValue = "true")
+        RedisMessageListenerContainer accessInvalidationListenerContainer(RedisConnectionFactory connectionFactory,
+                                                                         AccessCacheInvalidation invalidation) {
+            RedisMessageListenerContainer container = new RedisMessageListenerContainer();
+            container.setConnectionFactory(connectionFactory);
+            container.addMessageListener(invalidation, new ChannelTopic(AccessCacheInvalidation.CHANNEL));
+            return container;
+        }
     }
 }

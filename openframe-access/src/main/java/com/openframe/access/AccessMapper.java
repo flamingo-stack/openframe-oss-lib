@@ -74,16 +74,24 @@ public class AccessMapper {
      * code default for an area it has never seen.
      */
     public static AccessLevels levelsOf(String tenantId, String roleId, RoleLookup roles) {
-        Optional<BuiltInRole> builtIn = BuiltInRole.byId(roleId);
-        if (builtIn.isPresent()) {
-            AccessLevels template = builtIn.get().getTemplateLevels();
-            if (builtIn.get().isLocked()) {
-                return template;
-            }
-            return roles.overrideOf(tenantId, roleId)
-                    .map(stored -> parse(stored.getLevels(), template))
-                    .orElse(template);
+        return BuiltInRole.byId(roleId)
+                .map(builtIn -> builtInLevels(tenantId, builtIn, roles))
+                .orElseGet(() -> customLevels(tenantId, roleId, roles));
+    }
+
+    /** A locked role's code levels, or an editable one's template with the tenant's edits laid over it. */
+    private static AccessLevels builtInLevels(String tenantId, BuiltInRole builtIn, RoleLookup roles) {
+        AccessLevels template = builtIn.getTemplateLevels();
+        if (builtIn.isLocked()) {
+            return template;
         }
+        return roles.overrideOf(tenantId, builtIn.getId())
+                .map(stored -> parse(stored.getLevels(), template))
+                .orElse(template);
+    }
+
+    /** A custom role's stored levels; a role that doesn't exist is refused. */
+    private static AccessLevels customLevels(String tenantId, String roleId, RoleLookup roles) {
         Role custom = roles.byId(tenantId, roleId)
                 .orElseThrow(() -> new AccessRefusedException("role does not exist: " + roleId));
         return parse(custom.getLevels(), AccessLevels.none());

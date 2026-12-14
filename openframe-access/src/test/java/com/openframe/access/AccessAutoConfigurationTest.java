@@ -45,7 +45,7 @@ class AccessAutoConfigurationTest {
         AccessCacheInvalidation invalidation = new AccessCacheInvalidation(mock(AccessResolver.class), null);
 
         RedisMessageListenerContainer container =
-                new AccessAutoConfiguration().accessInvalidationListenerContainer(factory, invalidation);
+                new AccessAutoConfiguration.RedisInvalidation().accessInvalidationListenerContainer(factory, invalidation);
 
         assertThat(container.getConnectionFactory()).isSameAs(factory);
         assertThat(container.isRunning()).isFalse();
