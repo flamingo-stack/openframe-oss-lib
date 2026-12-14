@@ -1,6 +1,7 @@
 package com.openframe.sdk.fleetmdm;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.DeserializationFeature;
@@ -47,6 +48,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -81,8 +83,14 @@ public class FleetMdmClient {
     private static final String VULNERABILITY_DETAIL_URL = "/api/latest/fleet/vulnerabilities/";
     private static final String INCLUDE_MANAGED_QUERY = "?include_openframe_managed=1";
     private static final String CONFIG_URL = "/api/latest/fleet/config";
-    private static final String LOCK_MESSAGE_FIELD = "message";
+    private static final String DISK_ENCRYPTION_HOSTS_URL = "/api/v1/fleet/disk_encryption/hosts";
+    private static final String APPLIED_HOSTS_FIELD = "hosts";
+    private static final String ADDED_HOSTS_FIELD = "added";
+    private static final String LIFTED_HOSTS_FIELD = "lifted";
+    private static final String GENERATION_FIELD = "generation";
+    private static final String MAX_LIFT_FIELD = "max_lift";
     private static final int HTTP_NOT_FOUND = 404;
+    private static final String LOCK_MESSAGE_FIELD = "message";
 
     private static final String WINDOWS_PROFILES_URL = "/api/v1/fleet/openframe/windows_profiles";
     private static final String WINDOWS_PROFILE_ENROLLED_HOST_COUNT_URL = WINDOWS_PROFILES_URL + "/enrolled_host_count";
@@ -244,6 +252,54 @@ public class FleetMdmClient {
             checkResponse(response, action);
             return null;
         });
+    }
+
+    public DiskEncryptionHosts replaceHostDiskEncryption(List<Long> hostIds, long generation) {
+        Map<String, Object> payload = replacement(hostIds, generation);
+        return sendReplacement(payload);
+    }
+
+    public DiskEncryptionHosts replaceHostDiskEncryption(List<Long> hostIds, long generation, long maxLift) {
+        Map<String, Object> payload = replacement(hostIds, generation);
+        payload.put(MAX_LIFT_FIELD, maxLift);
+        return sendReplacement(payload);
+    }
+
+    private static Map<String, Object> replacement(List<Long> hostIds, long generation) {
+        if (hostIds == null) {
+            throw new FleetMdmArgumentException("hostIds must not be null");
+        }
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put(HOST_IDS_FIELD, hostIds);
+        payload.put(GENERATION_FIELD, generation);
+        return payload;
+    }
+
+    private DiskEncryptionHosts sendReplacement(Map<String, Object> payload) {
+        String action = "replace the Fleet hosts required to encrypt";
+        String body = MAPPER.writeValueAsString(payload);
+        HttpResponse<String> response = call(action, () -> sendRequest(DISK_ENCRYPTION_HOSTS_URL, HTTP_PUT, body));
+        checkResponse(response, action);
+        return diskEncryptionHosts(response.body());
+    }
+
+    private static DiskEncryptionHosts diskEncryptionHosts(String body) {
+        JsonNode root;
+        try {
+            root = MAPPER.readTree(body);
+        } catch (JacksonException unreadable) {
+            throw new FleetMdmException("Fleet answered the disk encryption change with unreadable JSON");
+        }
+        return new DiskEncryptionHosts(count(root, APPLIED_HOSTS_FIELD), count(root, ADDED_HOSTS_FIELD),
+                count(root, LIFTED_HOSTS_FIELD));
+    }
+
+    private static long count(JsonNode root, String field) {
+        JsonNode value = root.path(field);
+        if (!value.canConvertToLong()) {
+            throw new FleetMdmException("Fleet answered the disk encryption change without the \"" + field + "\" count");
+        }
+        return value.asLong();
     }
 
     public void setWindowsMdmServerUrl(String windowsServerUrl) {
@@ -1371,6 +1427,9 @@ public class FleetMdmClient {
     @FunctionalInterface
     private interface FleetCall<T> {
         T execute() throws Exception;
+    }
+
+    public record DiskEncryptionHosts(long hosts, long added, long lifted) {
     }
 
     /** A configuration profile saved on the pinned Fleet team. */
