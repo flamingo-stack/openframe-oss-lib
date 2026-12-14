@@ -9,6 +9,7 @@ import {
 } from '../hooks/use-agent-identities';
 import { identityTint } from '../utils/identity-tint';
 import { HEX_PATTERN } from '../utils/ods-color-utils';
+import { TextLineSkeleton } from './loading/unified-skeleton';
 
 /**
  * The colour an agent's GLYPH is drawn in when its identity names none: the
@@ -111,6 +112,14 @@ export function useAgentIdentityIcon(slug: string | null | undefined): AgentIden
 }
 
 /**
+ * The name the identity of the agent with this slug holds ("Mingo AI"): THE way a component names an agent, never a
+ * name typed beside it. Undefined until the identities are read (draw the name's skeleton) or when none is known.
+ */
+export function useAgentIdentityName(slug: string | null | undefined): string | undefined {
+  return useAgentIdentityIcon(slug)?.agentName ?? undefined;
+}
+
+/**
  * Each agent identity's accent, as a lookup by slug: the hex colour its
  * identity stores, or undefined when it names none (the caller then draws the platform's
  * accent). THE way anything is drawn in an agent's colour: never a colour
@@ -136,4 +145,13 @@ export function useAgentAccents(): (slug: string | null | undefined) => string |
  */
 export function useAgentTint(slug: string | null | undefined): CSSProperties | undefined {
   return identityTint(useAgentAccents()(slug));
+}
+
+/**
+ * An agent's name in running text: the name its identity holds (`useAgentIdentityName`), or its line's skeleton until
+ * the identities are read. THE way a sentence names an agent, so a renamed identity renames every sentence.
+ */
+export function AgentNameText({ agent }: { agent: string }) {
+  const name = useAgentIdentityName(agent);
+  return name ? <>{name}</> : <TextLineSkeleton type="h6" as="span" className="inline-block w-12 align-middle" />;
 }

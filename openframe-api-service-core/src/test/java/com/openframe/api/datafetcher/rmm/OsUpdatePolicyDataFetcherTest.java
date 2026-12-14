@@ -194,7 +194,7 @@ class OsUpdatePolicyDataFetcherTest {
         // setup
         OsUpdatePolicyDataFetcher dataFetcher = dataFetcherWithTheDeviceMapper();
         OsUpdatePolicyInput osUpdatePolicyInput = OsUpdatePolicyInput.builder().name("Servers").build();
-        DeviceFilterInput deviceFilterInput = DeviceFilterInput.builder().mdmStatuses(List.of("MANAGED")).build();
+        DeviceFilterInput deviceFilterInput = DeviceFilterInput.builder().mdmStatuses(List.of("LOCKED")).build();
         OsUpdatePolicyAllAssignableDevicesInput allAssignableDevices =
                 OsUpdatePolicyAllAssignableDevicesInput.builder().filter(deviceFilterInput).build();
 
