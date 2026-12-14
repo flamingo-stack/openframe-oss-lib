@@ -22,7 +22,8 @@ the semantic layer (`--color-*`) exists so theming and renames don't break.
   such as Mingo's does not tint, unlike `bg-ods-bg`)
 - **Text:** `text-ods-text-primary`, `-secondary`, `-tertiary`, `-muted`, `-on-accent`
 - **Borders:** `border-ods-border` (+ `-hover`, `-active`, `-focus`)
-- **Accent:** `bg-ods-accent`, `text-ods-accent` (+ `-hover`, `-active`)
+- **Accent:** `bg-ods-accent`, `text-ods-accent` (+ `-hover`, `-active`). As text, the accent, link, warning and yellow
+  classes are darkened in the light theme so they can be read; write text with the class, never `color: var(--color-accent-primary)`
 - **Status:** `text-ods-error` / `bg-ods-error`, plus `-success`, `-warning`, `-info` — **NOT** `var(--ods-attention-*)`
 - **Brand:** `bg-ods-flamingo-pink`, `bg-ods-flamingo-cyan`, `text-ods-open-yellow`
 - **Adaptive:** `text-ods-current` / `bg-ods-current` (platform-aware brand color)

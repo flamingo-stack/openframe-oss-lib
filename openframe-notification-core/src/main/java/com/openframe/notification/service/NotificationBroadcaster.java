@@ -10,24 +10,31 @@ import com.openframe.data.document.notification.RecipientType;
 import com.openframe.data.nats.publisher.NotificationNatsPublisher;
 import com.openframe.notification.spec.AudienceResolver;
 import com.openframe.notification.spec.NotificationEntityRef;
-import com.openframe.notification.spec.NotificationType;
 import com.openframe.notification.spec.Recipients;
 import com.openframe.data.repository.notification.NotificationRepository;
 import com.openframe.data.repository.notification.NotificationSettingsRepository;
 import com.openframe.notification.readstate.NotificationReadStateService;
+import com.openframe.publishing.transaction.MongoTransactionRunner;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.annotation.Import;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.event.TransactionalEventListener;
 
-import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiFunction;
 
 import static com.openframe.data.document.notification.NotificationSettingsPolicy.isEnabledFor;
+import static java.util.stream.Collectors.toSet;
+import static org.springframework.transaction.event.TransactionPhase.AFTER_COMMIT;
 
+/** Stores inbox notifications and sends them to their eligible recipients. */
 @Service
+@Import(NotificationTransactionEventListenerFactory.class)
 @RequiredArgsConstructor
 @Slf4j
 public class NotificationBroadcaster {
@@ -38,64 +45,107 @@ public class NotificationBroadcaster {
     private final NotificationChannelDispatcher channelDispatcher;
     private final AudienceResolver audienceResolver;
     private final NotificationSettingsRepository settingsRepository;
+    private final NotificationDocumentMapper documentMapper;
+    private final ApplicationEventPublisher events;
 
     @Value("${openframe.features.notifications.enabled:false}")
     private boolean notificationsEnabled;
 
     public Notification broadcast(NotificationCommand command) {
+        return resolveRecipients(command, this::withoutOptedOutSafely)
+                .map(recipients -> storeAndDispatch(command, recipients))
+                .orElse(null);
+    }
+
+    /** Persists inbox data with its originating write and dispatches to clients only after commit. */
+    public void broadcastInTransaction(NotificationCommand command) {
+        MongoTransactionRunner.requireActiveTransaction();
+        resolveRecipients(command, this::withoutOptedOut)
+                .ifPresent(recipients -> storeAndPublish(command, recipients));
+    }
+
+    private Optional<Recipients> resolveRecipients(NotificationCommand command,
+            BiFunction<Set<String>, NotificationCommand, Set<String>> filterSettings) {
         if (!notificationsEnabled) {
             log.debug("Notifications feature disabled — broadcast skipped (no persistence, no NATS publish)");
-            return null;
+            return Optional.empty();
         }
 
-        NotificationCategory category = command.getCategory();
-        Recipients recipients = audienceResolver.resolve(command.getAudience());
-        Set<String> adminAudience = recipients.getUsers();
-        Set<String> admins = withoutOptedOut(adminAudience, command);
-        Set<String> machines = recipients.getMachines();
+        Recipients audience = audienceResolver.resolve(command.getAudience());
+        Set<String> admins = filterSettings.apply(audience.getUsers(), command);
+        Set<String> machines = audience.getMachines();
         if (admins.isEmpty() && machines.isEmpty()) {
             log.info("No recipients left after settings filtering — nothing persisted for '{}'", command.getTitle());
-            return null;
+            return Optional.empty();
         }
+        return Optional.of(Recipients.of(admins, machines));
+    }
 
-        NotificationType commandType = command.getType();
-        String typeName = commandType.name();
-        Notification notification = Notification.builder()
-                .severity(command.getSeverity())
-                .category(category)
-                .title(command.getTitle())
-                .description(command.getDescription())
-                .type(typeName)
-                .attributes(command.getAttributes())
-                .applePushCategory(command.getApplePushCategory())
-                .correlationId(command.getCorrelationId())
-                .build();
-        Notification saved = notificationRepository.save(notification);
+    private Notification store(NotificationCommand command, Recipients recipients) {
+        Notification saved = notificationRepository.save(documentMapper.toDocument(command));
         log.debug("Persisted notification {} (admins={}, machines={})",
-                saved.getId(), admins.size(), machines.size());
+                saved.getId(), recipients.getUsers().size(), recipients.getMachines().size());
+        return saved;
+    }
 
-        String title = command.getTitle();
+    private Notification storeAndDispatch(NotificationCommand command, Recipients recipients) {
+        Notification saved = store(command, recipients);
         try {
-            NotificationEntityRef entity = command.getEntity();
-            if (!admins.isEmpty()) {
-                readStateService.createForAudience(saved, entity, RecipientType.USER, admins);
-            }
-            if (!machines.isEmpty()) {
-                readStateService.createForAudience(saved, entity, RecipientType.MACHINE, machines);
-            }
-        } catch (RuntimeException ex) {
-            log.error("createForAudience failed for notification {} (admins={}, machines={}); "
-                            + "deleting orphaned notification doc to keep storage consistent — caller must retry",
-                    saved.getId(), admins.size(), machines.size(), ex);
-            try {
-                notificationRepository.deleteById(saved.getId());
-            } catch (RuntimeException cleanupEx) {
-                log.error("orphan cleanup of notification {} ALSO failed — manual intervention required",
-                        saved.getId(), cleanupEx);
-            }
-            throw ex;
+            storeRecipientStates(command.getEntity(), saved, recipients);
+        } catch (Exception failure) {
+            deleteOrphanNotification(saved.getId(), failure);
+            throw failure;
         }
+        dispatch(saved, recipients);
+        return saved;
+    }
 
+    private void deleteOrphanNotification(String notificationId, Exception failure) {
+        log.error("Deleting notification {} after its recipient write failed, with reason: {}",
+                notificationId, failure.getMessage(), failure);
+        try {
+            notificationRepository.deleteById(notificationId);
+        } catch (Exception cleanupFailure) {
+            log.error("Could not delete orphan notification {}, with reason: {}",
+                    notificationId, cleanupFailure.getMessage(), cleanupFailure);
+        }
+    }
+
+    private void storeAndPublish(NotificationCommand command, Recipients recipients) {
+        Notification saved = store(command, recipients);
+        NotificationEntityRef entity = command.getEntity();
+        if (!recipients.getUsers().isEmpty()) {
+            readStateService.createForAudienceInTransaction(saved, entity, RecipientType.USER, recipients.getUsers());
+        }
+        if (!recipients.getMachines().isEmpty()) {
+            readStateService.createForAudienceInTransaction(saved, entity, RecipientType.MACHINE, recipients.getMachines());
+        }
+        events.publishEvent(new NotificationStored(saved, recipients));
+    }
+
+    @TransactionalEventListener(phase = AFTER_COMMIT)
+    void dispatchCommitted(NotificationStored event) {
+        try {
+            dispatch(event.notification(), event.recipients());
+        } catch (Exception failure) {
+            log.warn("Committed notification {} dispatch failed, with reason: {}",
+                    event.notification().getId(), failure.getMessage(), failure);
+        }
+    }
+
+    private void storeRecipientStates(NotificationEntityRef entity, Notification saved, Recipients recipients) {
+        if (!recipients.getUsers().isEmpty()) {
+            readStateService.createForAudience(saved, entity, RecipientType.USER, recipients.getUsers());
+        }
+        if (!recipients.getMachines().isEmpty()) {
+            readStateService.createForAudience(saved, entity, RecipientType.MACHINE, recipients.getMachines());
+        }
+    }
+
+    private void dispatch(Notification saved, Recipients recipients) {
+        NotificationCategory category = saved.getCategory();
+        Set<String> admins = recipients.getUsers();
+        Set<String> machines = recipients.getMachines();
         natsPublisher.ifPresentOrElse(publisher -> {
             for (String userId : admins) {
                 publishSafely(() -> publisher.publishToUser(userId, saved, category), saved.getId(), "user", userId);
@@ -108,32 +158,31 @@ public class NotificationBroadcaster {
         if (!admins.isEmpty()) {
             channelDispatcher.dispatch(admins, saved, category);
         }
-
-        return saved;
     }
 
-    /** Settings bite at the audience: an opted-out admin gets no row/card/NATS/push and nothing arrives retroactively. Absent settings deliver; a failed lookup drops every admin — like every other Mongo failure in broadcast, it must not deliver against unknown preferences. */
+    private Set<String> withoutOptedOutSafely(Set<String> admins, NotificationCommand command) {
+        try {
+            return withoutOptedOut(admins, command);
+        } catch (Exception failure) {
+            log.error("Settings lookup failed for {} admins, with reason: {}", admins.size(), failure.getMessage(), failure);
+            return Set.of();
+        }
+    }
+
     private Set<String> withoutOptedOut(Set<String> admins, NotificationCommand command) {
         if (admins.isEmpty()) {
             return admins;
         }
-        try {
-            NotificationSettingGroup group = command.getSettingsGroup();
-            List<NotificationSettings> rows = settingsRepository.findByUserIdIn(admins);
-            if (rows.isEmpty()) {
-                return admins;
-            }
-            Set<String> kept = new HashSet<>(admins);
-            for (NotificationSettings row : rows) {
-                if (!isEnabledFor(row, group)) {
-                    kept.remove(row.getUserId());
-                }
-            }
-            return kept;
-        } catch (RuntimeException ex) {
-            log.error("Notification settings resolution failed — dropping all {} admin(s) from this dispatch", admins.size(), ex);
-            return Set.of();
+        NotificationSettingGroup group = command.getSettingsGroup();
+        List<NotificationSettings> rows = settingsRepository.findByUserIdIn(admins);
+        if (rows.isEmpty()) {
+            return admins;
         }
+        Set<String> optedOut = rows.stream()
+                .filter(row -> !isEnabledFor(row, group))
+                .map(NotificationSettings::getUserId)
+                .collect(toSet());
+        return admins.stream().filter(adminId -> !optedOut.contains(adminId)).collect(toSet());
     }
 
     /**
@@ -185,5 +234,9 @@ public class NotificationBroadcaster {
             log.warn("NATS publish to {}={} for notification {} failed; recipient will catch up via GraphQL: {}",
                     recipientKind, recipientId, notificationId, ex.getMessage());
         }
+    }
+
+    /** Carries the stored notification and its resolved recipients to the commit listener. */
+    private record NotificationStored(Notification notification, Recipients recipients) {
     }
 }
