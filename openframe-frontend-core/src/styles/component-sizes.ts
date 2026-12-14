@@ -103,3 +103,6 @@ export const CONTROL_SIZE = {
   /** A textarea's least height: four rows of its `text-h4` (one row of it is the vertical padding). */
   textarea: 'min-h-[96px]',
 } as const;
+
+/** A page's action: the screen's width on a phone (an easy tap), its own width from the content's md step. */
+export const PHONE_FULL_WIDTH_CLASS = 'w-full content-md:w-auto';

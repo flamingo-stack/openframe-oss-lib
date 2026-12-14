@@ -21,6 +21,8 @@ export interface AgentIdentityIcon {
    * step it is on) reads it through `useAgentAccents`; unset, that is the platform's accent.
    */
   accent?: string | null;
+  /** The agent's own name, as its identity holds it ("Mingo AI"), travelling with its icon like the accent. */
+  agentName?: string | null;
 }
 
 /** Each agent's identity icon, keyed by the agent's slug. */
@@ -108,10 +110,13 @@ async function fetchAgentIdentities(endpoint: string, signal: AbortSignal): Prom
   const response = await orTransient(contentFetch(endpoint, { signal }));
   if (!response.ok) throw new AgentIdentitiesReadError(refusalOf(response, sent), response.status);
   const body = (await orTransient(response.json())) as {
-    agents?: Array<{ slug?: string; icon?: AgentIdentityIcon | null }>;
+    agents?: Array<{ slug?: string; name?: string | null; icon?: AgentIdentityIcon | null }>;
   } | null;
   const icons: Record<string, AgentIdentityIcon> = {};
-  for (const agent of body?.agents ?? []) if (agent.slug && agent.icon) icons[agent.slug] = agent.icon;
+  for (const agent of body?.agents ?? []) {
+    if (agent.slug && agent.icon)
+      icons[agent.slug] = agent.name ? { ...agent.icon, agentName: agent.name } : agent.icon;
+  }
   return icons;
 }
 

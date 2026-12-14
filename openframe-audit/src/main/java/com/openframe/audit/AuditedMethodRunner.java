@@ -85,7 +85,11 @@ public class AuditedMethodRunner {
 
     public void run(AuditAction action, AuditTargetType targetType, String targetId, Map<String, Object> details,
                     Runnable work) {
-        run(AuditCall.of(action, targetType, targetId, details), () -> {
+        runWithoutResult(AuditCall.of(action, targetType, targetId, details), work);
+    }
+
+    public void runWithoutResult(AuditCall auditCall, Runnable work) {
+        run(auditCall, () -> {
             work.run();
             return null;
         });
@@ -110,7 +114,7 @@ public class AuditedMethodRunner {
         List<AuditTarget<?>> rereadCandidates = before == null ? candidates : List.of(before.target());
         AuditContext context = tryGet("context", auditCall, recorder::context);
         String eventId = UlidCreator.getUlid().toString();
-        AuditContext declared = context == null ? null : context.under(eventId);
+        AuditContext declared = context == null ? null : context.withParent(eventId);
         writer.trackChildrenOf(eventId);
         String systemJobKey = recorder.systemJobKey();
         R result;
