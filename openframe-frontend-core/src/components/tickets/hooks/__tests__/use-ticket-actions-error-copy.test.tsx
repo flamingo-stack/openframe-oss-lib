@@ -37,10 +37,18 @@ const ACTIONS = [
     run: (a: UseTicketActionsReturn) => a.sendMessage(ticket, 'Any update?', []),
   },
   {
-    name: 'close',
+    // The note is posted before the status changes, so a refused close with
+    // one may have posted it: the reply copy (CU-17tkuw6edpq).
+    name: 'close with a note',
+    title: 'Could not close ticket',
+    copy: TOAST_COPY.unconfirmed.reply,
+    run: (a: UseTicketActionsReturn) => a.closeTicket(ticket, 'Solved').then(r => r.closed),
+  },
+  {
+    name: 'close without a note',
     title: 'Could not close ticket',
     copy: TOAST_COPY.unconfirmed.status,
-    run: (a: UseTicketActionsReturn) => a.closeTicket(ticket, 'Solved'),
+    run: (a: UseTicketActionsReturn) => a.closeTicket(ticket).then(r => r.closed),
   },
   {
     name: 'reopen',
@@ -112,7 +120,7 @@ function renderActions() {
       ),
     },
   );
-  return { result, toast, removeTicketFromCache, onSupportSystemDown };
+  return { result, toast, removeTicketFromCache, onSupportSystemDown, client };
 }
 
 async function perform(run: (a: UseTicketActionsReturn) => Promise<boolean>) {
@@ -152,7 +160,7 @@ describe('the reply banner', () => {
   });
 });
 
-describe.each([ACTIONS[0], ACTIONS[2]])('$name: the backend’s own answers keep their messages', action => {
+describe.each([ACTIONS[0], ACTIONS[2], ACTIONS[3]])('$name: the backend’s own answers keep their messages', action => {
   it('a non-JSON 429 is still a rate limit', async () => {
     fetchMock.mockResolvedValue(new Response('Too Many Requests', { status: 429 }));
 
@@ -212,7 +220,7 @@ describe('close: a known code', () => {
       Response.json({ error: 'Ticket 52119670862 not found', code: 'TICKET_NOT_FOUND' }, { status: 404 }),
     );
 
-    const { toast, removeTicketFromCache } = await perform(a => a.closeTicket(ticket));
+    const { toast, removeTicketFromCache } = await perform(a => a.closeTicket(ticket).then(r => r.closed));
 
     expect(toast).toHaveBeenCalledWith({
       title: 'Could not close ticket',

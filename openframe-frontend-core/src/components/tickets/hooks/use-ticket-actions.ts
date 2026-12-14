@@ -40,10 +40,12 @@ import {
   type MappedTicketActionError,
   type OptimisticTicket,
   type TicketActionErrorCode,
+  type TicketCloseResult,
   type TicketsCacheSlot,
   TOAST_COPY,
 } from '../types';
 import {
+  closeWithNoteFailureMessage,
   failureFromAnswer,
   failureFromThrown,
   mapTicketActionError,
@@ -69,6 +71,14 @@ const REPLY_BANNER_CODES: ReadonlySet<TicketActionErrorCode> = new Set<TicketAct
 const MIRROR_SYNC_BACKOFF_MS = [3_000, 6_000, 12_000] as const;
 
 type ToolName = 'create_ticket' | 'update_ticket';
+
+/** What one `update_ticket` call ended in. `failure` is THIS call's mapped
+ *  error (null on success, or when the row mutex dropped the call), so a
+ *  caller never reads another action's failure. */
+interface UpdateOutcome {
+  ok: boolean;
+  failure: MappedTicketActionError | null;
+}
 
 interface SubmitTicketInput {
   subject: string;
@@ -124,7 +134,9 @@ export interface UseTicketActionsReturn {
    *  delivered as ONE HubSpot Note engagement (one bubble in the
    *  timeline). Server creates a merged note when both are present. */
   sendMessage: (ticket: TicketRef, text: string, attachments: ChatAttachment[]) => Promise<boolean>;
-  closeTicket: (ticket: TicketRef, resolution?: string) => Promise<boolean>;
+  /** Resolves what the close did (`TicketCloseResult`): the dialog keeps the
+   *  resolution note for a retry unless it is known to be posted. */
+  closeTicket: (ticket: TicketRef, resolution?: string) => Promise<TicketCloseResult>;
   reopenTicket: (ticket: TicketRef) => Promise<boolean>;
   /** `true` while the form-level submit is in flight. */
   isSubmittingForm: boolean;
@@ -317,19 +329,19 @@ export function useTicketActions(options: UseTicketActionsOptions): UseTicketAct
     [queryClient, removeOptimistic, toast],
   );
 
-  // Last `surfaceError` mapping — sendMessage reads this immediately
-  // after the catch returns so it can decide whether to populate the
-  // inline reply banner. Cleared on every read by the consumer to
-  // prevent a stale failure from leaking into the next attempt.
-  const lastUpdateErrorRef = useRef<MappedTicketActionError | null>(null);
+  // `describe` picks the toast description when the action needs other
+  // copy than the mapped one (a close with a resolution note).
   const surfaceError = useCallback(
-    (err: unknown, action: string): MappedTicketActionError => {
+    (
+      err: unknown,
+      action: string,
+      describe?: (err: unknown, mapped: MappedTicketActionError) => string,
+    ): MappedTicketActionError => {
       const mapped = mapTicketActionError(err);
-      lastUpdateErrorRef.current = mapped;
       if (mapped.supportSystemDown) onSupportSystemDown();
       toast({
         title: `Could not ${action}`,
-        description: mapped.message,
+        description: describe ? describe(err, mapped) : mapped.message,
         variant: 'destructive',
       });
       return mapped;
@@ -434,11 +446,12 @@ export function useTicketActions(options: UseTicketActionsOptions): UseTicketAct
       successCopy: { title: string; description?: string },
       action: string,
       unconfirmedMessage: string,
-    ): Promise<boolean> => {
+      describeFailure?: (err: unknown, mapped: MappedTicketActionError) => string,
+    ): Promise<UpdateOutcome> => {
       // Mutex keyed on the LOCAL mirror id (stable across the React tree
       // + matches the cache row's `id` for optimistic removal). Server
       // arg uses `external_id` — HubSpot's only-numeric ticket id.
-      if (busyRowsRef.current.has(ticket.id)) return false;
+      if (busyRowsRef.current.has(ticket.id)) return { ok: false, failure: null };
       setRowBusy(ticket.id, true);
       try {
         return await enqueue(async () => {
@@ -504,14 +517,14 @@ export function useTicketActions(options: UseTicketActionsOptions): UseTicketAct
           // Scoped to the engagements query only; doesn't touch the
           // list cache.
           await queryClient.invalidateQueries({ queryKey: ['ticket-engagements'] });
-          return true;
+          return { ok: true, failure: null };
         });
       } catch (err) {
-        const mapped = surfaceError(err, action);
+        const mapped = surfaceError(err, action, describeFailure);
         if (mapped.removeRowFromCache) {
           removeTicketFromCache(ticket.id);
         }
-        return false;
+        return { ok: false, failure: mapped };
       } finally {
         setRowBusy(ticket.id, false);
       }
@@ -529,13 +542,7 @@ export function useTicketActions(options: UseTicketActionsOptions): UseTicketAct
       const hasText = trimmed.length > 0;
       const hasFiles = attachments.length > 0;
       if (!hasText && !hasFiles) return false;
-      // Clear any stale mapped error from a prior non-sendMessage action
-      // (closeTicket / reopenTicket) so the post-call read only picks up
-      // an error THIS sendMessage produced. Without this clear, a prior
-      // close-failure's mapped error could leak into the banner via the
-      // post-call `lastUpdateErrorRef.current` read.
-      lastUpdateErrorRef.current = null;
-      const ok = await updateTicket(
+      const { ok, failure } = await updateTicket(
         ticket,
         {
           ...(hasText ? { content_addendum: trimmed } : {}),
@@ -554,50 +561,48 @@ export function useTicketActions(options: UseTicketActionsOptions): UseTicketAct
       // the inline banner too would be redundant.
       if (ok) {
         clearReplyError(ticket.external_id);
-      } else {
-        // Line 466's `.current = null` narrows the property to literal
-        // `null`. `tsc -p tsconfig.declarations.json` (declarations
-        // build, distinct from the `tsc --noEmit` pre-step) doesn't
-        // widen that narrowing across the `await updateTicket(...)`,
-        // so the read here is typed `never`. The runtime type IS
-        // `MappedTicketActionError | null` per the useRef declaration;
-        // the assertion just tells TS to honor it instead of the stale
-        // narrowing.
-        const mapped = lastUpdateErrorRef.current as MappedTicketActionError | null;
-        if (mapped && REPLY_BANNER_CODES.has(mapped.code)) {
-          setReplyError(ticket.external_id, mapped);
-        }
-        lastUpdateErrorRef.current = null;
+      } else if (failure && REPLY_BANNER_CODES.has(failure.code)) {
+        setReplyError(ticket.external_id, failure);
       }
       return ok;
     },
     [updateTicket, clearReplyError, setReplyError],
   );
 
+  // A close with a resolution note is not only a status change: support
+  // posts the note first, then changes the status (CU-17tkuw6edpq). So a
+  // failed close with a note gets the reply copy when support didn't answer,
+  // support's own text when the note part failed, and a conversation refresh
+  // so whatever landed shows before the person retries.
   const closeTicket = useCallback(
-    (ticket: TicketRef, resolution?: string) =>
-      updateTicket(
+    async (ticket: TicketRef, resolution?: string): Promise<TicketCloseResult> => {
+      const note = resolution?.trim() || undefined;
+      const { ok, failure } = await updateTicket(
         ticket,
-        {
-          status: 'CLOSED',
-          ...(resolution?.trim() ? { resolution: resolution.trim() } : {}),
-        },
+        { status: 'CLOSED', ...(note ? { resolution: note } : {}) },
         TOAST_COPY.close_success,
         'close ticket',
-        TOAST_COPY.unconfirmed.status,
-      ),
-    [updateTicket],
+        note ? TOAST_COPY.unconfirmed.reply : TOAST_COPY.unconfirmed.status,
+        note ? closeWithNoteFailureMessage : undefined,
+      );
+      if (ok) return { closed: true, noteSent: note !== undefined };
+      if (note && failure) await queryClient.invalidateQueries({ queryKey: ['ticket-engagements'] });
+      return { closed: false, noteSent: failure?.code === 'HUBSPOT_UPDATE_AFTER_REPLY_FAILED' && note !== undefined };
+    },
+    [updateTicket, queryClient],
   );
 
   const reopenTicket = useCallback(
-    (ticket: TicketRef) =>
-      updateTicket(
-        ticket,
-        { status: 'OPEN' },
-        TOAST_COPY.reopen_success,
-        'reopen ticket',
-        TOAST_COPY.unconfirmed.status,
-      ),
+    async (ticket: TicketRef) =>
+      (
+        await updateTicket(
+          ticket,
+          { status: 'OPEN' },
+          TOAST_COPY.reopen_success,
+          'reopen ticket',
+          TOAST_COPY.unconfirmed.status,
+        )
+      ).ok,
     [updateTicket],
   );
 
