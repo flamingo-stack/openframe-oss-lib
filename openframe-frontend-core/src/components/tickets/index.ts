@@ -31,6 +31,7 @@ export {
   type AnyTicket,
   type TicketActionErrorCode,
   type MappedTicketActionError,
+  type TicketCloseResult,
   type TicketStreamEvent,
   type TicketStreamEventType,
   type TicketMessageStreamData,
