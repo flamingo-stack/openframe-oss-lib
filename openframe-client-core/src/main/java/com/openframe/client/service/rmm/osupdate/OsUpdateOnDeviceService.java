@@ -54,6 +54,9 @@ public class OsUpdateOnDeviceService {
     private static final Set<OsUpdateInstallResult> SUCCEEDED_RESULTS =
             EnumSet.of(OsUpdateInstallResult.SUCCEEDED, OsUpdateInstallResult.SUCCEEDED_WITH_ERRORS);
 
+    private static final Set<OsUpdateOnDeviceStatus> INSTALLED_STATUSES =
+            EnumSet.of(OsUpdateOnDeviceStatus.RESTART_PENDING, OsUpdateOnDeviceStatus.INSTALLED);
+
     private static final int PAGE_SIZE = 500;
     private static final Limit PAGE_LIMIT = Limit.of(PAGE_SIZE);
 
@@ -62,6 +65,7 @@ public class OsUpdateOnDeviceService {
     private final DeviceOsUpdateHistoryService deviceOsUpdateHistoryService;
     private final DeliveryTracker deliveryTracker;
     private final DeliveryProperties deliveryProperties;
+    private final OsUpdateInstallOutcomeService osUpdateInstallOutcomeService;
 
     // WARNING: counted from the moment the device wrote the command down, not from the moment it was sent: a device
     // that is offline gets the command when it is back.
@@ -75,12 +79,14 @@ public class OsUpdateOnDeviceService {
             DeviceOsUpdateHistoryService deviceOsUpdateHistoryService,
             DeliveryTracker deliveryTracker,
             DeliveryProperties deliveryProperties,
+            OsUpdateInstallOutcomeService osUpdateInstallOutcomeService,
             @Value("${openframe.rmm.os-update.install.answer-timeout:PT3H}") Duration installAnswerTimeout) {
         this.osUpdateOnDeviceRepository = osUpdateOnDeviceRepository;
         this.osUpdateInstallRequestDeviceRepository = osUpdateInstallRequestDeviceRepository;
         this.deviceOsUpdateHistoryService = deviceOsUpdateHistoryService;
         this.deliveryTracker = deliveryTracker;
         this.deliveryProperties = deliveryProperties;
+        this.osUpdateInstallOutcomeService = osUpdateInstallOutcomeService;
         this.installAnswerTimeout = installAnswerTimeout;
     }
 
@@ -134,6 +140,12 @@ public class OsUpdateOnDeviceService {
 
         osUpdateOnDeviceRepository.deleteAll(noLongerListed);
         osUpdateOnDeviceRepository.saveAll(newOrChanged);
+        Instant receivedAt = deviceOsState.getReceivedAt();
+        for (OsUpdateOnDevice osUpdateOnDevice : newOrChanged) {
+            OsUpdateOnDevice storedOsUpdateOnDevice = storedByIdentifier.get(osUpdateOnDevice.getIdentifier());
+            boolean failedBefore = storedOsUpdateOnDevice != null && isFailed(storedOsUpdateOnDevice);
+            handleOutcome(failedBefore, osUpdateOnDevice, receivedAt);
+        }
     }
 
     // Returns the number of install commands that stopped being SENT, each by what became of its delivery.
@@ -180,7 +192,7 @@ public class OsUpdateOnDeviceService {
                                    Instant receivedAt) {
         OsUpdateInstallResultMessage.Outcome outcome = osUpdateInstallResultMessage.getOutcome();
         if (outcome == OsUpdateInstallResultMessage.Outcome.NOT_STARTED) {
-            closeNotStarted(machineId, osUpdateInstallResultMessage);
+            closeNotStarted(machineId, osUpdateInstallResultMessage, receivedAt);
             return;
         }
         String requestId = osUpdateInstallResultMessage.getRequestId();
@@ -205,7 +217,8 @@ public class OsUpdateOnDeviceService {
     // install and the auto-update sends it in the next window.
     // WARNING: a run of closeSentInstallCommands that read the command before this write still marks the update
     // INSTALLING: it waits for the answer timeout.
-    private void closeNotStarted(String machineId, OsUpdateInstallResultMessage osUpdateInstallResultMessage) {
+    private void closeNotStarted(String machineId, OsUpdateInstallResultMessage osUpdateInstallResultMessage,
+                                 Instant receivedAt) {
         String requestId = osUpdateInstallResultMessage.getRequestId();
         String identifier = osUpdateInstallResultMessage.getIdentifier();
         String reason = osUpdateInstallResultMessage.getErrorCode();
@@ -217,7 +230,7 @@ public class OsUpdateOnDeviceService {
         if (OsUpdateInstallResultMessage.DEVICE_CLOCK_WRONG.equals(reason)) {
             storedOsUpdateOnDevice
                     .filter(osUpdateOnDevice -> isWaitingFor(osUpdateOnDevice, requestId))
-                    .ifPresent(this::saveClockWrong);
+                    .ifPresent(osUpdateOnDevice -> saveClockWrong(osUpdateOnDevice, receivedAt));
         } else {
             storedOsUpdateOnDevice
                     .filter(osUpdateOnDevice -> isInstallingBy(osUpdateOnDevice, requestId))
@@ -249,11 +262,13 @@ public class OsUpdateOnDeviceService {
         return notMarkedYet || isInstallingBy(osUpdateOnDevice, requestId);
     }
 
-    private void saveClockWrong(OsUpdateOnDevice osUpdateOnDevice) {
+    private void saveClockWrong(OsUpdateOnDevice osUpdateOnDevice, Instant receivedAt) {
+        boolean failedBefore = isFailed(osUpdateOnDevice);
         osUpdateOnDevice.setStatus(OsUpdateOnDeviceStatus.FAILED);
         osUpdateOnDevice.setLastInstallErrorCode(OsUpdateInstallResultMessage.DEVICE_CLOCK_WRONG);
         clearInstall(osUpdateOnDevice);
         osUpdateOnDeviceRepository.save(osUpdateOnDevice);
+        handleOutcome(failedBefore, osUpdateOnDevice, receivedAt);
     }
 
     private static boolean isClockWrong(OsUpdateOnDevice osUpdateOnDevice) {
@@ -273,7 +288,7 @@ public class OsUpdateOnDeviceService {
     }
 
     private static void setStatusBeforeInstall(OsUpdateOnDevice osUpdateOnDevice) {
-        boolean failedBefore = osUpdateOnDevice.getLastInstallFailedAt() != null || isClockWrong(osUpdateOnDevice);
+        boolean failedBefore = hasFailedInstall(osUpdateOnDevice);
         OsUpdateOnDeviceStatus statusBeforeInstall = failedBefore
                 ? OsUpdateOnDeviceStatus.FAILED
                 : OsUpdateOnDeviceStatus.NOT_INSTALLED;
@@ -284,6 +299,7 @@ public class OsUpdateOnDeviceService {
     // WARNING: a write lost to a report of the device or to the cron is thrown, not tried again.
     private void saveInstallResult(OsUpdateOnDevice osUpdateOnDevice,
                                    OsUpdateInstallResultMessage osUpdateInstallResultMessage, Instant receivedAt) {
+        boolean failedBefore = isFailed(osUpdateOnDevice);
         OsUpdateInstallResultMessage.Outcome outcome = osUpdateInstallResultMessage.getOutcome();
         switch (outcome) {
             case INSTALLED -> markInstalled(osUpdateOnDevice, receivedAt);
@@ -292,6 +308,31 @@ public class OsUpdateOnDeviceService {
         }
         clearInstall(osUpdateOnDevice);
         osUpdateOnDeviceRepository.save(osUpdateOnDevice);
+        handleOutcome(failedBefore, osUpdateOnDevice, receivedAt);
+    }
+
+    // failedBefore: isFailed of the update before the change, osUpdateOnDevice: the update as saved with it.
+    private void handleOutcome(boolean failedBefore, OsUpdateOnDevice osUpdateOnDevice, Instant at) {
+        boolean failed = isFailed(osUpdateOnDevice);
+        boolean installed = INSTALLED_STATUSES.contains(osUpdateOnDevice.getStatus());
+        if (!failedBefore && failed) {
+            osUpdateInstallOutcomeService.handle(osUpdateOnDevice, OsUpdateInstallOutcome.Outcome.FAILED, at);
+        } else if (failedBefore && installed) {
+            osUpdateInstallOutcomeService.handle(osUpdateOnDevice, OsUpdateInstallOutcome.Outcome.RECOVERED, at);
+        }
+    }
+
+    // WARNING: an update retried after a failure stays failed while INSTALLING: else a retry that fails again would
+    // be told as a new failure and one that installs would not be told as recovered.
+    private static boolean isFailed(OsUpdateOnDevice osUpdateOnDevice) {
+        OsUpdateOnDeviceStatus status = osUpdateOnDevice.getStatus();
+        boolean installingAfterFailure =
+                status == OsUpdateOnDeviceStatus.INSTALLING && hasFailedInstall(osUpdateOnDevice);
+        return status == OsUpdateOnDeviceStatus.FAILED || installingAfterFailure;
+    }
+
+    private static boolean hasFailedInstall(OsUpdateOnDevice osUpdateOnDevice) {
+        return osUpdateOnDevice.getLastInstallFailedAt() != null || isClockWrong(osUpdateOnDevice);
     }
 
     private static void markInstalled(OsUpdateOnDevice osUpdateOnDevice, Instant installedAt) {
