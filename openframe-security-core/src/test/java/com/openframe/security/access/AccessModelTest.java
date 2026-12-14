@@ -53,7 +53,7 @@ class AccessModelTest {
     void areasAreGroupedAsTheNavigation() {
         assertThat(Area.UNATTENDED_ACCESS.group()).isEqualTo(Area.Group.DEVICES_AND_REMOTE);
         assertThat(Area.MONITORING.group()).isEqualTo(Area.Group.AUTOMATION);
-        assertThat(Area.TIME_APPROVAL.group()).isEqualTo(Area.Group.SERVICE_DESK);
+        assertThat(Area.TIME_ENTRIES.group()).isEqualTo(Area.Group.SERVICE_DESK);
         assertThat(Area.AUDIT_LOG.group()).isEqualTo(Area.Group.COMPANY);
         assertThat(Area.MINGO.group()).isEqualTo(Area.Group.MINGO);
     }
@@ -80,7 +80,7 @@ class AccessModelTest {
         assertThat(raised.level(Area.DEVICES)).isEqualTo(Level.MANAGE);
         assertThat(removed.asMap()).isEmpty();
         assertThat(original.level(Area.DEVICES)).isEqualTo(Level.VIEW);
-        assertThatThrownBy(() -> original.with(Area.TIME_APPROVAL, Level.VIEW))
+        assertThatThrownBy(() -> original.with(Area.UNATTENDED_ACCESS, Level.VIEW))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> original.asMap().put(Area.BILLING, Level.MANAGE))
                 .isInstanceOf(UnsupportedOperationException.class);
@@ -257,7 +257,7 @@ class AccessModelTest {
                     .as("%s", dependency).isTrue();
             assertThat(LevelDependencies.unmet(raised)).as("%s", dependency).isEmpty();
         }
-        assertThat(LevelDependencies.ALL).hasSize(7);
+        assertThat(LevelDependencies.ALL).hasSize(6);
     }
 
     @Test

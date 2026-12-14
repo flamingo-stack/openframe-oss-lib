@@ -35,7 +35,6 @@ public final class LevelDependencies {
             new Dependency(Area.MONITORING, Level.MANAGE, Area.DEVICES, Level.VIEW),
             new Dependency(Area.REMOTE_SESSIONS, Level.VIEW, Area.DEVICES, Level.VIEW),
             new Dependency(Area.UNATTENDED_ACCESS, Level.MANAGE, Area.REMOTE_SESSIONS, Level.MANAGE),
-            new Dependency(Area.TIME_APPROVAL, Level.MANAGE, Area.TIME_ENTRIES, Level.VIEW),
             new Dependency(Area.CLOUD_TENANTS, Level.MANAGE, Area.CUSTOMERS, Level.VIEW));
 
     private LevelDependencies() {

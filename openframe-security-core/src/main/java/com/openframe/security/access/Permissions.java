@@ -32,7 +32,6 @@ public final class Permissions {
     public static final String TICKETS_MANAGE = "TICKETS_MANAGE";
     public static final String TIME_ENTRIES_VIEW = "TIME_ENTRIES_VIEW";
     public static final String TIME_ENTRIES_MANAGE = "TIME_ENTRIES_MANAGE";
-    public static final String TIME_APPROVAL_MANAGE = "TIME_APPROVAL_MANAGE";
     public static final String KNOWLEDGE_BASE_VIEW = "KNOWLEDGE_BASE_VIEW";
     public static final String KNOWLEDGE_BASE_MANAGE = "KNOWLEDGE_BASE_MANAGE";
 

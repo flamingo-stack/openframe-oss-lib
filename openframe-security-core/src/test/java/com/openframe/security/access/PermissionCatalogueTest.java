@@ -40,13 +40,13 @@ class PermissionCatalogueTest {
         expected.add(Permissions.OWNERSHIP_TRANSFER);
 
         assertThat(constants).isEqualTo(expected);
-        assertThat(Area.values()).hasSize(20);
+        assertThat(Area.values()).hasSize(19);
     }
 
     @Test
-    void unattendedAccessAndTimeApprovalHaveNoViewLevel() {
+    void unattendedAccessHasNoViewLevel() {
         assertThat(Area.UNATTENDED_ACCESS.allows(Level.VIEW)).isFalse();
-        assertThat(Area.TIME_APPROVAL.allows(Level.VIEW)).isFalse();
+        assertThat(Area.values()).hasSize(19);
         assertThatThrownBy(() -> AccessLevels.of(Map.of(Area.UNATTENDED_ACCESS, Level.VIEW)))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> Area.DEVICES.permission(Level.NONE)).isInstanceOf(IllegalArgumentException.class);
@@ -72,7 +72,7 @@ class PermissionCatalogueTest {
         }
         Map<Area, Level> readOnly = new java.util.EnumMap<>(Area.class);
         for (Area area : Area.values()) {
-            if (area != Area.UNATTENDED_ACCESS && area != Area.TIME_APPROVAL && area != Area.API_KEYS
+            if (area != Area.UNATTENDED_ACCESS && area != Area.API_KEYS
                     && area != Area.BILLING) {
                 readOnly.put(area, Level.VIEW);
             }
@@ -88,7 +88,6 @@ class PermissionCatalogueTest {
         assertThat(technician.level(Area.SCRIPT_RUNS)).isEqualTo(Level.MANAGE);
         assertThat(technician.level(Area.UNATTENDED_ACCESS)).isEqualTo(Level.MANAGE);
         assertThat(technician.level(Area.USERS_AND_ROLES)).isEqualTo(Level.VIEW);
-        assertThat(technician.level(Area.TIME_APPROVAL)).isEqualTo(Level.NONE);
         assertThat(technician.level(Area.AUDIT_LOG)).isEqualTo(Level.NONE);
         assertThat(technician.level(Area.BILLING)).isEqualTo(Level.NONE);
 

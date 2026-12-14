@@ -45,13 +45,18 @@ public record Access(PrincipalType type, String roleId, AccessLevels levels, Cus
         Objects.requireNonNull(levels, "levels");
         Objects.requireNonNull(scope, "scope");
         if (ROLELESS.contains(type)) {
-            if (roleId != null || !levels.equals(AccessLevels.none())) {
+            if (holdsRoleOrLevels(roleId, levels)) {
                 throw new IllegalArgumentException(type + " holds no role or levels");
             }
         } else if (!StringUtils.hasText(roleId)) {
             throw new IllegalArgumentException(type + " needs a role");
         }
         BuiltInRole.byId(roleId).filter(BuiltInRole::isLocked).ifPresent(role -> requireLocked(role, type, levels, scope));
+    }
+
+    /** Whether a role id or any level is set: never for a device, Fae or system job. */
+    private static boolean holdsRoleOrLevels(String roleId, AccessLevels levels) {
+        return roleId != null || !levels.equals(AccessLevels.none());
     }
 
     /** Owner and Admin: every area at Manage, every customer, and the Owner only for a person or Mingo. */

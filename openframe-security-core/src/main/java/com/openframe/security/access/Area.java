@@ -9,7 +9,8 @@ import java.util.Set;
  * customers allow.
  *
  * <p>Each area's authorities are {@code <NAME>_VIEW} and {@code <NAME>_MANAGE}, listed as constants in
- * {@link Permissions}. Unattended access and Time approval have no View level.
+ * {@link Permissions}. Unattended access has no View level. Time approval was dropped from the catalogue (PM,
+ * design doc #55, comment #204): 19 areas.
  */
 public enum Area {
 
@@ -26,7 +27,6 @@ public enum Area {
 
     TICKETS(Group.SERVICE_DESK),
     TIME_ENTRIES(Group.SERVICE_DESK),
-    TIME_APPROVAL(Group.SERVICE_DESK, false),
     KNOWLEDGE_BASE(Group.SERVICE_DESK),
 
     CUSTOMERS(Group.COMPANY),
@@ -53,7 +53,7 @@ public enum Area {
     /** The editor section this area is shown under. */
     private final Group group;
 
-    /** False for an all-or-nothing area (Unattended access, Time approval): no View level. */
+    /** False for an all-or-nothing area (Unattended access): no View level. */
     private final boolean hasView;
 
     /** An area with all three levels. */

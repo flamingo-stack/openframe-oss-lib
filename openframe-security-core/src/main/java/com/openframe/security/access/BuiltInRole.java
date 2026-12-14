@@ -52,7 +52,7 @@ public enum BuiltInRole {
 
     /**
      * Manage on the day-to-day work, View on company data and API keys (the brief: View lists one's own keys),
-     * nothing on time approval, the audit log and billing.
+     * nothing on the audit log and billing.
      */
     private static AccessLevels technicianLevels() {
         Map<Area, Level> levels = new EnumMap<>(Area.class);
@@ -67,8 +67,7 @@ public enum BuiltInRole {
     }
 
     /**
-     * View everywhere, the audit log included; nothing on unattended access, time approval, API keys and
-     * billing.
+     * View everywhere, the audit log included; nothing on unattended access, API keys and billing.
      */
     private static AccessLevels readOnlyLevels() {
         Map<Area, Level> levels = new EnumMap<>(Area.class);
