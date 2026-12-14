@@ -7,6 +7,7 @@ import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.device.TelemetryStatus;
 import com.openframe.data.document.rmm.script.OsType;
 import com.openframe.data.repository.device.model.MachineIdView;
+import com.openframe.data.repository.device.model.MachineOrganizationView;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -63,6 +64,10 @@ public interface MachineRepository extends MongoRepository<Machine, String>, Cus
 
     @ReadPreference("primary")
     Optional<Machine> findOnPrimaryByTenantIdAndMachineId(String tenantId, String machineId);
+
+    @ReadPreference("primary")
+    List<MachineOrganizationView> findByTenantIdAndOrganizationIdInAndOsTypeAndStatusIn(
+            String tenantId, Collection<String> organizationIds, OsType osType, Collection<DeviceStatus> statuses);
 
     List<Machine> findByMachineIdInAndStatus(Collection<String> machineIds, DeviceStatus status);
 

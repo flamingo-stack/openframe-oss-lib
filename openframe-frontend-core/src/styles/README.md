@@ -76,30 +76,23 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 
 > `suppressHydrationWarning` on `<html>` is required — `next-themes` writes `data-theme` before React hydrates.
 
-### 3. Build a toggle with `useThemeToggle`
+### 3. Add the switch
 
-The kit is **headless by design** — apps own their button visuals.
+`ThemeToggleButton` is the light/dark switch of a top bar, `ThemeToggleRow` the same switch as a row of a menu. Each goes
+in its host's `actions`:
 
 ```tsx
-"use client";
-import { useThemeToggle } from "@flamingo/ui-kit/components/features";
-import { Button } from "@flamingo/ui-kit/components/ui";
-import { Moon, Sun } from "lucide-react";
+import { MobileNavSheet, SiteHeader, ThemeToggleButton, ThemeToggleRow } from "@flamingo/ui-kit/components/navigation";
 
-export function ThemeToggle() {
-  const { isDark, toggle, mounted } = useThemeToggle();
-  return (
-    <Button
-      variant="outline"
-      size="icon"
-      onClick={toggle}
-      aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"}
-    >
-      {mounted && (isDark ? <Sun /> : <Moon />)}
-    </Button>
-  );
-}
+<SiteHeader {...header} actions={<ThemeToggleButton />} />
+<MobileNavSheet {...sheet} actions={<ThemeToggleRow />} />
 ```
+
+The choice is kept in the browser. An app with accounts passes `onThemeChange` to keep it there too: it is called with
+the theme the visitor picked, only when they pick one.
+
+For a control with another shape, use `useThemeToggle()`. A site with one theme passes `forcedTheme` to `ThemeProvider`
+and draws no switch.
 
 A live demo of all three patterns (`Showcase`, `ToggleOnly`, `SideBySide`) lives in Storybook under **Foundations / Theme** (`src/stories/Theme.stories.tsx`).
 
@@ -161,6 +154,7 @@ Platforms set **brand accent + link colors only** (and a couple of intentional b
 | ----------------- | ---------------------------- | ------------------------------------ |
 | `openframe`       | Yellow `--ods-open-yellow-base`     | Cyan links                    |
 | `openmsp`         | Yellow `--ods-open-yellow-base`     |                               |
+| `opensec`         | OpenMSP's block (`PLATFORM_BRAND_OF`) | Wears OpenMSP's colours           |
 | `flamingo`        | Pink `--ods-flamingo-pink-base`     | Dark scrim by-design          |
 | `tmcg`            | Pink `--ods-flamingo-pink-base`     | Cards share page background; dark scrim |
 | `marketing-hub`   | Pink `--ods-flamingo-pink-base`     |                               |
