@@ -14,7 +14,9 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.index.IndexOperations;
 import org.springframework.data.mongodb.core.index.IndexResolver;
+import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -71,6 +73,18 @@ class TicketExternalRefIndexIT extends BaseMongoIntegrationTest {
         save("tenant-1", null);
 
         assertThat(mongoTemplate.count(new Query(), Ticket.class))
+                .isEqualTo(2);
+    }
+
+    @Test
+    void uniqueIndex_explicitNullRef_notIndexed() {
+        save("tenant-1", null);
+        save("tenant-1", null);
+
+        mongoTemplate.updateMulti(new Query(Criteria.where("tenantId").is("tenant-1")),
+                new Update().set("externalRef", null), Ticket.class);
+
+        assertThat(mongoTemplate.count(new Query(Criteria.where("externalRef").is(null)), Ticket.class))
                 .isEqualTo(2);
     }
 

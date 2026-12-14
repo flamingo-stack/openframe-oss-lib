@@ -90,7 +90,7 @@ class TicketIndexesTest {
         // verifications
         assertIndex(indexes, TENANT_EXTERNAL_REF, true, "tenantId:1", "externalRef.system:1", "externalRef.externalId:1");
         assertThat(indexes.get(TENANT_EXTERNAL_REF).getIndexOptions().get("partialFilterExpression"))
-                .isEqualTo(new Document("externalRef", new Document("$exists", true)));
+                .isEqualTo(new Document("externalRef", new Document("$type", "object")));
     }
 
     private static void assertIndex(Map<String, IndexDefinitionHolder> indexes, String name, boolean unique,
