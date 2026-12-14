@@ -7,11 +7,9 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { readPlaybookCommand } from '../../../chat-protocol/playbook';
 import { extractRecordLinks } from '../../../chat-protocol/record-link';
 import type { SlashCommandSummary, SlashCommandsProp } from '../types/component.types';
-
-/** A command, a space, then the record. The whole text after the command is the record. */
-const COMMAND_WITH_RECORD = /^\/([a-z][a-z0-9-]*)\s([\s\S]*)$/;
 
 export interface RecordCommand {
   command: SlashCommandSummary;
@@ -24,15 +22,16 @@ export function useRecordCommand(
   slashCommands: SlashCommandsProp | undefined,
 ): { open: RecordCommand | null; dismiss: () => void } {
   const fetchCommands = slashCommands?.fetchCommands;
-  const match = useMemo(() => draft.match(COMMAND_WITH_RECORD), [draft]);
-  const name = match?.[1] ?? null;
-  const typed = match?.[2].trim() ?? '';
+  const written = useMemo(() => readPlaybookCommand(draft), [draft]);
+  // A space after the name is what asks for the record.
+  const name = written?.typed == null ? null : written.name;
+  const typed = written?.typed?.trim() ?? '';
   const [command, setCommand] = useState<SlashCommandSummary | null>(null);
   /** Closed for this command: what is typed stays text until another command is written. */
   const [dismissed, setDismissed] = useState<string | null>(null);
   if (name === null && dismissed !== null) setDismissed(null);
-  /** Each command looked up once: its row, or null for a name the chat does not have. */
-  const rowsRef = useRef(new Map<string, SlashCommandSummary | null>());
+  /** The commands found so far. One not found is looked up again: the list answers a failed read the same way. */
+  const rowsRef = useRef(new Map<string, SlashCommandSummary>());
 
   useEffect(() => {
     if (name === null || !fetchCommands) return undefined;
@@ -41,7 +40,8 @@ export function useRecordCommand(
       const known = rowsRef.current;
       if (!known.has(name)) {
         const rows = await fetchCommands(name, ctrl.signal);
-        known.set(name, rows.find(row => row.id === name) ?? null);
+        const found = rows.find(row => row.id === name);
+        if (found) known.set(name, found);
       }
       if (!ctrl.signal.aborted) setCommand(known.get(name) ?? null);
     };

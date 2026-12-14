@@ -9,7 +9,12 @@
  * never shown as done, and the card offers the same command in OpenFrame.
  */
 
-import type { ChatPlaybookStep, ChatPlaybookStepsPart, PlaybookStepState } from '../../chat-protocol/playbook';
+import {
+  type ChatPlaybookStep,
+  type ChatPlaybookStepsPart,
+  PLAYBOOK_SETTLED_STATES,
+  type PlaybookStepState,
+} from '../../chat-protocol/playbook';
 import { cn } from '../../utils/cn';
 import { Button } from '../ui/button';
 import { StatusLine, type StatusLineTone } from '../ui/status-line';
@@ -30,8 +35,7 @@ const APPROVER: Record<NonNullable<ChatPlaybookStep['approval']>, { waiting: str
   user: { waiting: 'Waits for your OK', later: 'Needs your OK' },
 };
 
-const STILL_AHEAD: readonly PlaybookStepState[] = ['todo', 'doing', 'waiting'];
-const isBehind = (step: ChatPlaybookStep) => !STILL_AHEAD.includes(step.state);
+const isBehind = (step: ChatPlaybookStep) => PLAYBOOK_SETTLED_STATES.includes(step.state);
 
 /** The step the run is on: the one working or waiting, else where it was stopped, else the first still to come, else the last. */
 function currentStepNumber(steps: readonly ChatPlaybookStep[]): number {

@@ -317,10 +317,11 @@ export function ChatContextPicker({
     onClose: close,
   });
   const takeFirstItem = () => {
-    if (query.trim() !== debouncedQuery) return; // its list is still on its way
+    // Its list is still on its way: the rows shown answer other words.
+    if (query.trim() !== debouncedQuery || rootRef.current?.querySelector('[aria-busy="true"]')) return;
     const first = rootRef.current?.querySelector<HTMLElement>('[role="option"]:not(:disabled)');
     if (first) first.click();
-    else if (!rootRef.current?.querySelector('[aria-busy="true"]')) close();
+    else close();
   };
 
   // Filter the type list by the `@`-mention query (level 1 only).

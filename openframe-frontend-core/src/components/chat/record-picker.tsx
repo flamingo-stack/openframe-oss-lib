@@ -145,14 +145,17 @@ function HubRecordItems({
   const { options, loading } = usePlaybookRecords({ command, source, query, ...(input ? { input } : {}) });
   const listed = query === '' && offered && offered.length > 0 ? offered : options;
   return (
-    <LoadingScope bare active={loading && listed.length === 0}>
-      <ContextItemsList
-        items={listed.map(option => ({ type, id: option.value, label: option.label }))}
-        selectedKeys={selectedKeys}
-        onToggle={onToggle}
-        atLimit={atLimit}
-        emptyLabel="Nothing found"
-      />
-    </LoadingScope>
+    // Busy while the rows still answer the words before: Enter in the search takes none of them.
+    <div aria-busy={(loading && listed === options) || undefined} className="contents">
+      <LoadingScope bare active={loading && listed.length === 0}>
+        <ContextItemsList
+          items={listed.map(option => ({ type, id: option.value, label: option.label }))}
+          selectedKeys={selectedKeys}
+          onToggle={onToggle}
+          atLimit={atLimit}
+          emptyLabel="Nothing found"
+        />
+      </LoadingScope>
+    </div>
   );
 }

@@ -617,13 +617,6 @@ function RailSlot({ active, className, children }: { active: boolean; className?
   );
 }
 
-/**
- * Built-in default route for an OpenFrame AI agent's display config — the
- * lowest-precedence fallback so "agent mode" works with ZERO endpoint wiring.
- * Overridden by `runtime.endpoints.aiAgentConfigUrl` or the `aiAgentConfigUrl`
- * prop. Same-origin relative path (works for host + same-origin embeds);
- * cross-origin embedders behind a proxy override with their absolute path.
- */
 /** The assistant's mark: an OpenFrame agent's identity mark (`agentSlug`), else the icon set on this chat, else Mingo's. */
 function AssistantMark({ agentSlug, icon, px }: { agentSlug?: string; icon: EmptyStateIcon | null; px: 24 | 48 }) {
   if (!agentSlug && (icon?.name || icon?.url)) return <EntityIcon icon={icon} size={px} />;
@@ -634,6 +627,13 @@ function AssistantMark({ agentSlug, icon, px }: { agentSlug?: string; icon: Empt
 const startedByChip = (chip: { playbook?: string }): PlaybookRequest | undefined =>
   chip.playbook ? { ref: chip.playbook, start: 'chip' } : undefined;
 
+/**
+ * Built-in default route for an OpenFrame AI agent's display config — the
+ * lowest-precedence fallback so "agent mode" works with ZERO endpoint wiring.
+ * Overridden by `runtime.endpoints.aiAgentConfigUrl` or the `aiAgentConfigUrl`
+ * prop. Same-origin relative path (works for host + same-origin embeds);
+ * cross-origin embedders behind a proxy override with their absolute path.
+ */
 const DEFAULT_AI_AGENT_CONFIG_URL = (slug: string): string => `/api/ai-agents/${encodeURIComponent(slug)}`;
 
 // =============================================================================

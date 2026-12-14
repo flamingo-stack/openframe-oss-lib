@@ -28,6 +28,18 @@ export function splitPlaybookCommand(ref: string): { word: string; record: strin
   return at === -1 ? { word: ref, record: '' } : { word: ref.slice(0, at), record: ref.slice(at).trim() };
 }
 
+/** A playbook's name, as a pattern: its `/name` and its MCP prompt name. */
+export const PLAYBOOK_NAME_PATTERN = '[a-z][a-z0-9-]{0,63}';
+
+const COMMAND = new RegExp(`^/(${PLAYBOOK_NAME_PATTERN})(?:\\s([\\s\\S]*))?$`);
+
+/** A typed command in its two parts: the name, and the text after it as it was typed; null for any other text. `typed`
+ *  is null until a space follows the name. */
+export function readPlaybookCommand(text: string): { name: string; typed: string | null } | null {
+  const match = COMMAND.exec(text);
+  return match && { name: match[1], typed: match[2] ?? null };
+}
+
 /** The name a command string starts with, without its slash. */
 export function playbookNameOf(ref: string): string {
   return splitPlaybookCommand(ref).word.replace(/^\//, '');
@@ -36,6 +48,9 @@ export function playbookNameOf(ref: string): string {
 /** How a run started, for its figures. */
 export const PLAYBOOK_STARTS = ['chip', 'command', 'record', 'typed', 'search', 'mcp'] as const;
 export type PlaybookStart = (typeof PLAYBOOK_STARTS)[number];
+
+/** The most a request may carry about a playbook, in characters: the whole typed command, an input's name and one answer. */
+export const PLAYBOOK_WIRE_LIMITS = { ref: 8000, inputName: 40, answer: 2000 } as const;
 
 /** What a request says about the playbook it starts. The message's text stays what the person sees. */
 export interface PlaybookRequest {
@@ -73,6 +88,9 @@ export interface ChatPlaybookOption {
 /** The name the form card gives the command's own record. Not an input name a playbook can have. */
 export const PLAYBOOK_RECORD_FIELD = '$record';
 
+/** Where a known answer came from: what was asked with, or what the playbook uses when nothing is given. */
+export const PLAYBOOK_ANSWER_ORIGINS = ['command', 'default'] as const;
+
 export interface ChatPlaybookField {
   /** The input's name, or `PLAYBOOK_RECORD_FIELD` for the record after the command. */
   name: string;
@@ -84,16 +102,22 @@ export interface ChatPlaybookField {
   source?: string;
   many?: boolean;
   required: boolean;
-  /** Already known, with where it came from ("from this page"). It can still be changed. */
+  /** Already known, with where it came from ("from the command"). It can still be changed. */
   value?: ChatPlaybookOption;
-  from?: 'page' | 'command' | 'default';
+  from?: (typeof PLAYBOOK_ANSWER_ORIGINS)[number];
 }
 
 /** The form card: everything the command and the page did not fill, asked once. Start sends the same command. */
 export interface ChatPlaybookInputsPart {
   type: 'data-playbook-inputs';
   id?: string;
-  data: { ref: string; title: string; fields: ChatPlaybookField[] };
+  data: {
+    ref: string;
+    title: string;
+    fields: ChatPlaybookField[];
+    /** How the run was asked for, when the form had to ask first: Start says the same. */
+    start?: PlaybookStart;
+  };
 }
 
 /**
@@ -103,11 +127,18 @@ export interface ChatPlaybookInputsPart {
 export const PLAYBOOK_STEP_STATES = ['todo', 'doing', 'waiting', 'done', 'explained', 'stopped', 'failed'] as const;
 export type PlaybookStepState = (typeof PLAYBOOK_STEP_STATES)[number];
 
+/** The states a step ends in: a run with no other left is over. */
+export const PLAYBOOK_SETTLED_STATES: readonly PlaybookStepState[] = ['done', 'explained', 'stopped', 'failed'];
+
+/** Who may be asked before a step runs: the IT admin, or the person in the chat. */
+export const PLAYBOOK_APPROVERS = ['admin', 'user'] as const;
+export type PlaybookApprover = (typeof PLAYBOOK_APPROVERS)[number];
+
 export interface ChatPlaybookStep {
   text: string;
   state: PlaybookStepState;
   /** Who says yes before it runs. */
-  approval?: 'admin' | 'user';
+  approval?: PlaybookApprover;
   /** The product tool it runs with, as the product spells it. */
   tool?: string;
 }
@@ -144,8 +175,6 @@ export const parsePlaybookOptions = (raw: unknown): ChatPlaybookOption[] =>
 const textOf = (raw: unknown): string | undefined => (typeof raw === 'string' && raw.length > 0 ? raw : undefined);
 
 const FIELD_KINDS: readonly ChatPlaybookField['kind'][] = ['text', 'choice', 'record'];
-const FIELD_ORIGINS: readonly NonNullable<ChatPlaybookField['from']>[] = ['page', 'command', 'default'];
-const APPROVERS: readonly NonNullable<ChatPlaybookStep['approval']>[] = ['admin', 'user'];
 
 function fieldOf(raw: unknown): ChatPlaybookField | null {
   if (!isRecord(raw) || typeof raw.name !== 'string' || typeof raw.question !== 'string') return null;
@@ -154,7 +183,7 @@ function fieldOf(raw: unknown): ChatPlaybookField | null {
   const options = parsePlaybookOptions(raw.options);
   const value = optionOf(raw.value);
   const source = textOf(raw.source);
-  const from = FIELD_ORIGINS.find(candidate => candidate === raw.from);
+  const from = PLAYBOOK_ANSWER_ORIGINS.find(candidate => candidate === raw.from);
   return {
     name: raw.name,
     question: raw.question,
@@ -173,12 +202,13 @@ export function parsePlaybookInputs(raw: unknown): ChatPlaybookInputsPart['data'
   if (!isRecord(raw) || typeof raw.ref !== 'string' || typeof raw.title !== 'string' || !Array.isArray(raw.fields))
     return null;
   const fields = raw.fields.map(fieldOf).filter((field): field is ChatPlaybookField => field !== null);
-  return fields.length > 0 ? { ref: raw.ref, title: raw.title, fields } : null;
+  const start = PLAYBOOK_STARTS.find(candidate => candidate === raw.start);
+  return fields.length > 0 ? { ref: raw.ref, title: raw.title, fields, ...(start ? { start } : {}) } : null;
 }
 
 function stepOf(raw: unknown): ChatPlaybookStep | null {
   if (!isRecord(raw) || typeof raw.text !== 'string') return null;
-  const approval = APPROVERS.find(candidate => candidate === raw.approval);
+  const approval = PLAYBOOK_APPROVERS.find(candidate => candidate === raw.approval);
   const tool = textOf(raw.tool);
   return {
     text: raw.text,

@@ -100,6 +100,17 @@ describe('the record after a command', () => {
     expect(screen.queryByRole('option')).toBeNull();
   });
 
+  it('takes no row of the words before: Enter waits for the list it asked for', async () => {
+    const { ref } = composer(command({ recordType: 'release', recordSource: 'product-releases' }), '/release-email ');
+    const field = await search();
+    await screen.findByRole('option', { name: 'Version 1.9' });
+    vi.mocked(embedAuthedFetch).mockImplementation(() => new Promise(() => {}));
+    fireEvent.change(field, { target: { value: 'v1.8' } });
+    await act(() => new Promise(resolve => setTimeout(resolve, 600)));
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(ref.current?.getValue()).toBe('/release-email ');
+  });
+
   it("lists OpenFrame's records with the host's own list, and asks the hub for none", async () => {
     vi.mocked(embedAuthedFetch).mockClear();
     const { config, searched } = hostPicker();

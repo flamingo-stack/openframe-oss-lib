@@ -418,25 +418,6 @@ describe('QuickActionRow All sheet (a phone)', () => {
   });
 });
 
-describe('QuickActionRow leading tags', () => {
-  const guide = { id: 'guide', label: 'Start Guide Chat', onSelect: vi.fn() };
-
-  it('draws them first, and leaves them out of the All list', () => {
-    wideWindow();
-    render(<QuickActionRow chips={chipsOf(2)} leading={[guide]} />);
-    expect(within(scroller()).getAllByRole('button')[0]).toHaveTextContent('Start Guide Chat');
-    openAllMenu();
-    expect(screen.queryByRole('menuitem', { name: 'Start Guide Chat' })).toBeNull();
-    expect(screen.getAllByRole('menuitem')).toHaveLength(2);
-  });
-
-  it('shows them with no action at all, without All', () => {
-    render(<QuickActionRow chips={[]} leading={[guide]} />);
-    expect(screen.getByRole('button', { name: 'Start Guide Chat' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'All quick actions' })).toBeNull();
-  });
-});
-
 describe('QuickActionSet page topic', () => {
   it("prints the page's topic when the host turns the stamp on, loaded and loading alike", () => {
     const { rerender } = render(

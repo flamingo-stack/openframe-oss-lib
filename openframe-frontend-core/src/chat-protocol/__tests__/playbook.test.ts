@@ -85,7 +85,7 @@ describe('the run parts', () => {
             source: 'product-releases',
             required: true,
             value: { value: 'v1.9.0', label: 'Version 1.9' },
-            from: 'page',
+            from: 'command',
           },
         ],
       },

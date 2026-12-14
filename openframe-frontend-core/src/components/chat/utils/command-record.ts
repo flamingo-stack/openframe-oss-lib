@@ -3,22 +3,26 @@
  * chat alike: named from the page that shows it, and attached to the message that sends the command.
  */
 import { openFrameRecordKindOf } from '../../../chat-protocol/openframe-record-types';
+import { readPlaybookCommand } from '../../../chat-protocol/playbook';
 import { extractRecordLinks, parseRecordHref, recordLinkMarkdown } from '../../../chat-protocol/record-link';
 import type { StatedPageRecord } from '../../../contexts/page-record';
 import type { ChatContextItem } from '../types/context-item.types';
 
 /** A command and the record address right after it, as the hub writes one for an OpenFrame page (it knows no name). */
-const COMMAND_WITH_ADDRESS = /^(\/[a-z][a-z0-9-]*)\s+(record:\/\/\S+)\s*$/;
-const COMMAND = /^\/[a-z][a-z0-9-]*(?:\s|$)/;
+function commandWithAddress(text: string): { command: string; address: string } | null {
+  const read = readPlaybookCommand(text);
+  const address = read?.typed?.trim() ?? '';
+  return read && /^record:\/\/\S+$/.test(address) ? { command: `/${read.name}`, address } : null;
+}
 
 /** A command about the record on screen, as a person reads it: by the name its page gave. Other text is unchanged. */
 export function nameCommandRecord(text: string, page: StatedPageRecord | null): string {
   if (!page?.name) return text;
-  const [, command, address] = COMMAND_WITH_ADDRESS.exec(text) ?? [];
-  const record = parseRecordHref(address);
+  const named = commandWithAddress(text);
+  const record = parseRecordHref(named?.address);
   const shown = parseRecordHref(page.uri);
-  if (!record || record.type !== shown?.type || record.id !== shown.id) return text;
-  return `${command} ${recordLinkMarkdown(record, page.name)}`;
+  if (!named || !record || record.type !== shown?.type || record.id !== shown.id) return text;
+  return `${named.command} ${recordLinkMarkdown(record, page.name)}`;
 }
 
 /**
@@ -30,8 +34,8 @@ export function withCommandRecords(
   attached: ChatContextItem[] | undefined,
 ): ChatContextItem[] | undefined {
   const command = text.trim();
-  if (!COMMAND.test(command)) return attached;
-  const address = parseRecordHref(COMMAND_WITH_ADDRESS.exec(command)?.[2]);
+  if (!readPlaybookCommand(command)) return attached;
+  const address = parseRecordHref(commandWithAddress(command)?.address);
   const items = [...(attached ?? [])];
   for (const { type, id, label } of address ? [{ ...address, label: address.id }] : extractRecordLinks(command)) {
     const kind = openFrameRecordKindOf(type);

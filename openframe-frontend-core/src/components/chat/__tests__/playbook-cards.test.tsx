@@ -15,7 +15,7 @@ const FORM: ChatPlaybookInputsPart['data'] = {
       kind: 'record',
       required: true,
       value: { value: 'v1.9.0', label: 'Version 1.9' },
-      from: 'page',
+      from: 'command',
     },
     {
       name: 'audience',
@@ -35,7 +35,7 @@ describe('PlaybookInputsCard', () => {
   it('starts only once every required answer is there, and sends the command with the record and the answers', () => {
     const onStart = vi.fn();
     render(<PlaybookInputsCard data={FORM} onStart={onStart} />);
-    expect(screen.getByText('From this page')).toBeInTheDocument();
+    expect(screen.getByText('From the command')).toBeInTheDocument();
     const start = screen.getByRole('button', { name: 'Start' });
     expect(start).toBeDisabled();
 
@@ -55,6 +55,18 @@ describe('PlaybookInputsCard', () => {
     expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Staff' }));
     expect(screen.getByRole('button', { name: 'Staff' })).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('says a filled-in answer was cleared, and starts the way it was asked for', () => {
+    const note = { name: 'note', question: 'Note?', kind: 'text' as const, required: false };
+    const data = {
+      ref: '/x',
+      title: 'T',
+      start: 'chip' as const,
+      fields: [{ ...note, value: { value: 'a', label: 'a' } }],
+    };
+    expect(playbookStartOf(data, { note: [] }).request).toEqual({ ref: '/x', start: 'chip', inputs: { note: '' } });
+    expect(playbookStartOf({ ...data, fields: [note] }, { note: [] }).request).toEqual({ ref: '/x', start: 'chip' });
   });
 
   it('keeps the record typed after the command, and joins several picks', () => {

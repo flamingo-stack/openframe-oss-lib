@@ -132,8 +132,7 @@ function createMockMingoConfig(): UseNatsChatAdapterConfig {
 }
 
 // Sample dialog history (Figma node 7532:223950) — supplied via `fetchDialogs`
-// so EmbeddableChat reports `dialogs.length > 0` and renders MingoWelcome's
-// returning-user variation (outline "Start Guide Chat" chip, no promo).
+// for the conversation list.
 const SAMPLE_DIALOGS: ReadonlyArray<DialogItem> = [
   { id: 'd1', title: 'PowerShell script for bulk user creation', unreadMessagesCount: 1 },
   { id: 'd2', title: 'Setting up automated backup verification', unreadMessagesCount: 1 },
@@ -145,9 +144,7 @@ const SAMPLE_DIALOGS: ReadonlyArray<DialogItem> = [
   { id: 'd8', title: 'SQL Server maintenance plan troubleshooting' },
 ];
 
-// Caller-provided Mingo quick-action chips — rendered after the built-in
-// "Start Guide Chat" chip in the welcome/returning-user view. `onClick` just
-// logs; the story demonstrates the chip row layout, not the action behaviour.
+// The host's own quick actions on a new chat. `onClick` only logs.
 const SAMPLE_QUICK_ACTIONS: ReadonlyArray<MingoQuickAction> = [
   {
     id: 'weekly-log-summary',

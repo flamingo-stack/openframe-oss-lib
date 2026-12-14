@@ -37,9 +37,6 @@ export interface QuickActionRowProps {
   chips: ReadonlyArray<QuickActionChip>;
   /** Every action, for the "All" list, where the row draws only some of them. Default: the row's own. */
   all?: ReadonlyArray<QuickActionChip>;
-  /** Tags pinned before the actions that are NOT actions (a mode switch such as "Start Guide Chat"): drawn first in
-   *  the row, never listed under All, and shown also while there is no action. */
-  leading?: ReadonlyArray<QuickActionChip>;
   /** Default theme for chips without their own (the agent's accent). */
   theme?: QuickActionThemeSpec;
   /** The tint of the row's own glyph, the "All" tag's (OpenFrame: `'grey'`, as its chips' icons). Omitted, All takes
@@ -65,7 +62,7 @@ export interface QuickActionRowProps {
  */
 export function QuickActionRow(props: QuickActionRowProps) {
   const loading = useLoadingScope() || !!props.loading;
-  if (!loading && props.chips.length === 0 && !props.leading?.length) return null;
+  if (!loading && props.chips.length === 0) return null;
   return <QuickActionRowBody {...props} />;
 }
 
@@ -77,7 +74,6 @@ export function QuickActionRow(props: QuickActionRowProps) {
 function QuickActionRowBody({
   chips,
   all = chips,
-  leading = [],
   theme,
   accent,
   loading: loadingProp = false,
@@ -117,9 +113,6 @@ function QuickActionRowBody({
           )}
           style={loading ? undefined : scrollFadeMask('horizontal', fadeLeft, fadeRight)}
         >
-          {leading.map(chip => (
-            <QuickActionChipFromData key={chip.id} chip={chip} defaultTheme={theme} size="compact" />
-          ))}
           {loading ? (
             <LoadingItems count={QUICK_ACTION_ROW_SKELETON_COUNT}>
               {i => (

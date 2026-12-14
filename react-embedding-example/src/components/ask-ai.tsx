@@ -50,13 +50,13 @@ const AGENT_CHOICES: ReadonlyArray<{ slug: string | undefined; label: string }> 
 ]
 
 export function AskAi() {
-  // `undefined` → default Guide mode; a slug → OpenFrame agent mode.
+  // `undefined` → the hub's own chat; a slug → an OpenFrame AI agent's.
   const [activeAgentSlug, setActiveAgentSlug] = useState<string | undefined>(undefined)
 
   // An "ask" surface asked for the chat (`openEmbedChat`). This embed answers
-  // every such request in the Guide chat, so it leaves agent mode first and
+  // every such request in the hub's chat, so it leaves the agent's first and
   // opens its panel only once that switch has rendered (the effect below):
-  // the panel must read the Guide chat's config, never the agent's it just left.
+  // the panel must read the hub chat's config, never the agent's it just left.
   const [pendingOpen, setPendingOpen] = useState<AssistantOpenRequest | null>(null)
   useEffect(() => {
     const onOpen = (event: Event) => {
@@ -83,7 +83,7 @@ export function AskAi() {
 
   return (
     <>
-      {/* Demo-only chooser: flip the SAME chat between Guide mode and an
+      {/* Demo-only chooser: flip the SAME chat between the hub's own and an
           OpenFrame AI agent. A real embedder might hardcode one agent slug.
           Bottom-RIGHT — opposite corner from the floating walkthrough-video
           widget (bottom-left), so neither covers the other.

@@ -30,7 +30,7 @@ import { filePartOfAttachment } from '../../../chat-protocol/attachment';
 import type { ChatMessage } from '../../../chat-protocol/chat-message';
 import { messageOfStoredRow } from '../../../chat-protocol/message-decoder';
 import { openFrameRecordKindOf } from '../../../chat-protocol/openframe-record-types';
-import type { PlaybookRequest } from '../../../chat-protocol/playbook';
+import { type PlaybookRequest, readPlaybookCommand } from '../../../chat-protocol/playbook';
 import { parseRecordHref } from '../../../chat-protocol/record-link';
 import { readServerErrorMessage } from '../../../chat-protocol/server-error';
 import { readUiChunks, type UiChunk } from '../../../chat-protocol/ui-chunks';
@@ -80,9 +80,6 @@ function conversationIdOfChunk(chunk: UiChunk): string | null {
   return typeof id === 'string' && id !== '' ? id : null;
 }
 
-/** A typed command, the way the hub reads one. */
-const TYPED_COMMAND = /^\/[a-z][a-z0-9-]*(?:\s|$)/;
-
 /**
  * What a message says of the playbook it starts: the chip's or the form's own request, or the command typed, with the
  * record the page shows, so `/opensec` on a story's page is about that story. The page's record is named only to the
@@ -94,7 +91,7 @@ function playbookOfTurn(text: string, request: PlaybookRequest | undefined): Pla
   if (!page || !type || openFrameRecordKindOf(type)) return request;
   if (request) return { ...request, page };
   const typed = text.trim();
-  return TYPED_COMMAND.test(typed) ? { ref: typed, page } : undefined;
+  return readPlaybookCommand(typed) ? { ref: typed, page } : undefined;
 }
 
 /** The hub's chat endpoint as a stream transport. */

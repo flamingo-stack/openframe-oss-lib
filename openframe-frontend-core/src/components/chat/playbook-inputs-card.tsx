@@ -16,6 +16,7 @@ import {
   type ChatPlaybookInputsPart,
   type ChatPlaybookOption,
   PLAYBOOK_RECORD_FIELD,
+  PLAYBOOK_WIRE_LIMITS,
   type PlaybookRequest,
   playbookCommand,
   playbookNameOf,
@@ -35,7 +36,6 @@ import type { PickedRecord } from './types/context-item.types';
 const PICKS_SEPARATOR = ', ';
 
 const FIELD_ORIGIN_NOTE: Record<NonNullable<ChatPlaybookField['from']>, string> = {
-  page: 'From this page',
   command: 'From the command',
   default: 'Suggested',
 };
@@ -64,7 +64,10 @@ export function playbookStartOf(
   const lines: string[] = [];
   for (const field of data.fields) {
     const chosen = answers[field.name] ?? [];
-    if (field.name === PLAYBOOK_RECORD_FIELD || chosen.length === 0) continue;
+    if (field.name === PLAYBOOK_RECORD_FIELD) continue;
+    // One that came filled in and was cleared is said to be empty: left out, its default would be used again.
+    if (chosen.length === 0 && field.value) inputs[field.name] = '';
+    if (chosen.length === 0) continue;
     inputs[field.name] = chosen.map(option => option.value).join(PICKS_SEPARATOR);
     lines.push(`${field.question} ${chosen.map(option => option.label).join(PICKS_SEPARATOR)}`);
   }
@@ -72,7 +75,7 @@ export function playbookStartOf(
     text: [ref, ...lines].join('\n'),
     request: {
       ref,
-      start: record ? 'record' : 'command',
+      start: data.start ?? (record ? 'record' : 'command'),
       ...(Object.keys(inputs).length > 0 ? { inputs } : {}),
     },
   };
@@ -141,6 +144,7 @@ function TextControl({ field, value, disabled, onChange }: PlaybookFieldProps) {
     <Input
       label={questionOf(field)}
       defaultValue={value[0]?.label ?? ''}
+      maxLength={PLAYBOOK_WIRE_LIMITS.answer}
       disabled={disabled}
       onChange={event => onChange(textAnswer(event.target.value))}
     />
