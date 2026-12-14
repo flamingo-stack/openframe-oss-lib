@@ -2,6 +2,7 @@ package com.openframe.client.service.rmm.osupdate.notification;
 
 import com.openframe.data.document.notification.NotificationCategory;
 import com.openframe.data.document.notification.NotificationEntityType;
+import com.openframe.data.document.notification.NotificationSettingGroup;
 import com.openframe.data.document.notification.NotificationSeverity;
 import com.openframe.data.document.user.User;
 import com.openframe.data.document.user.UserRole;
@@ -47,6 +48,15 @@ class OsUpdateInstallFailedSpecTest {
         assertThat(seed.type()).isEqualTo(OsUpdateNotificationType.OS_UPDATE_INSTALL_FAILED);
         assertThat(spec.getType()).isEqualTo(OsUpdateNotificationType.OS_UPDATE_INSTALL_FAILED);
         assertThat(seedClass).isEqualTo(OsUpdateInstallFailedSpec.Seed.class);
+    }
+
+    @Test
+    void getSettingsGroup_spec_mutedByItsOwnCheckbox() {
+        // execution
+        Optional<NotificationSettingGroup> settingsGroup = spec.getSettingsGroup();
+
+        // verifications
+        assertThat(settingsGroup).contains(NotificationSettingGroup.OS_UPDATE_INSTALL_FAILED);
     }
 
     @Test

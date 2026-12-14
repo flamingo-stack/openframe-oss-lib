@@ -78,7 +78,7 @@ public class OsUpdateInstallFailedSpec implements NotificationTypeSpec<OsUpdateI
 
     @Override
     public Optional<NotificationSettingGroup> getSettingsGroup() {
-        return Optional.empty();
+        return Optional.of(NotificationSettingGroup.OS_UPDATE_INSTALL_FAILED);
     }
 
     @Override
