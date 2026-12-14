@@ -126,7 +126,7 @@ describe('QuickActionRow accent', () => {
     const { unmount } = render(<MingoQuickActionWall quickActions={ACTIONS} accent="grey" />);
     expect(allGlyph().classList.contains('text-ods-text-panel-secondary')).toBe(true);
     unmount();
-    render(<MingoWelcome quickActions={ACTIONS} quickActionAccent="grey" />);
+    render(<MingoWelcome quickActions={chipsOf(5)} quickActionAccent="grey" />);
     expect(allGlyph().classList.contains('text-ods-text-panel-secondary')).toBe(true);
   });
 });
@@ -263,6 +263,13 @@ describe('QuickActionRow mouse wheel', () => {
 });
 
 describe('QuickActionRow All menu', () => {
+  it('lists the actions a host shows elsewhere too', () => {
+    wideWindow();
+    render(<QuickActionRow chips={chipsOf(5).slice(4)} all={chipsOf(5)} />);
+    openAllMenu();
+    expect(screen.getAllByRole('menuitem')).toHaveLength(5);
+  });
+
   it('lists every action in the row order, the ones the row shows too', () => {
     wideWindow();
     render(<QuickActionRow chips={chipsOf(5)} />);

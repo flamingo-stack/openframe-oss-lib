@@ -7,6 +7,7 @@ import { TextLineSkeleton } from '../loading/unified-skeleton';
 import { useLoadingScope } from '../ui/loading-scope';
 import { ScrollFadeOverlay, useScrollFade } from '../ui/scroll-fade';
 import { MingoQuickActionWall } from './mingo-quick-action-wall';
+import { MINGO_SUGGESTION_COUNT, MingoSuggestions } from './mingo-suggestions';
 import type { QuickActionAccent } from './quick-action-chip';
 
 /** A quick action of the chat's row. */
@@ -35,7 +36,8 @@ export interface MingoWelcomeProps {
   mark?: ReactNode;
   /** The assistant is still read: the heading and the sub-line draw as bars unless the host gives them. */
   loading?: boolean;
-  /** The quick actions: the tags of the row, and the rows of its "All" list. */
+  /** The quick actions, the page's own first: the first few are the suggestions, the others the tags of the row over the
+   *  composer, whose "All" lists every one. */
   quickActions?: ReadonlyArray<MingoQuickAction>;
   /** The quick actions are still read: the row draws its tags' loading form, so nothing moves when they land. */
   quickActionsLoading?: boolean;
@@ -49,8 +51,9 @@ const DEFAULT_TITLE = "Hey, I'm Mingo";
 const DEFAULT_SUBTITLE = 'Ready to help with your technical tasks. What can I do for you?';
 
 /**
- * A new chat, on every host (Figma node `113:69208`): the assistant's mark and greeting centred over the composer, and
- * its quick actions in one row above it. The greeting scrolls on its own in a short panel; the row stays put.
+ * A new chat, on every host: the assistant's mark and greeting centred over the composer (Figma node `113:69208`),
+ * what to start with on this page under it ({@link MingoSuggestions}), and the other quick actions in one row above the
+ * composer. The greeting and the suggestions scroll on their own in a short panel; the row stays put.
  */
 export function MingoWelcome({
   title,
@@ -64,6 +67,7 @@ export function MingoWelcome({
 }: MingoWelcomeProps) {
   const inScope = useLoadingScope();
   const loading = inScope || loadingProp;
+  const actionsLoading = (inScope || quickActionsLoading) && quickActions.length === 0;
   const { scrollRef, fadeTop, fadeBottom, update: updateScrollFade } = useScrollFade<HTMLDivElement>();
 
   return (
@@ -89,6 +93,7 @@ export function MingoWelcome({
                 <p className="text-ods-text-secondary text-h4">{subtitle ?? DEFAULT_SUBTITLE}</p>
               )}
             </div>
+            <MingoSuggestions actions={quickActions.slice(0, MINGO_SUGGESTION_COUNT)} loading={actionsLoading} />
           </div>
         </div>
         <ScrollFadeOverlay edge="top" visible={fadeTop} className="h-12" />
@@ -96,9 +101,11 @@ export function MingoWelcome({
       </div>
 
       <MingoQuickActionWall
-        quickActions={quickActions}
-        loading={(inScope || quickActionsLoading) && quickActions.length === 0}
+        quickActions={quickActions.slice(MINGO_SUGGESTION_COUNT)}
+        all={quickActions}
+        loading={actionsLoading}
         accent={quickActionAccent}
+        reserve
       />
     </div>
   );

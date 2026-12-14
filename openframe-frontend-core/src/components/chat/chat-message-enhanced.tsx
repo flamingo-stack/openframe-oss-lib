@@ -600,7 +600,7 @@ const ChatMessageEnhanced = forwardRef<HTMLDivElement, ChatMessageEnhancedProps>
                     case 'data-playbook-inputs':
                       return <PlaybookInputsCard key={index} data={part.data} onStart={actions?.continuePlaybook} />;
                     case 'data-playbook-steps':
-                      return <PlaybookStepsCard key={part.id} data={part.data} onAnswer={actions?.continuePlaybook} />;
+                      return <PlaybookStepsCard key={part.id} data={part.data} />;
                     case 'dynamic-tool': {
                       // ONE approval card: a run of parts with one `batchId`, or a single gated part as a batch of one.
                       const batched = approvalBatchIdOf(part) !== undefined;

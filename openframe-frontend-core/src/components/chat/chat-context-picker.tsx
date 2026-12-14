@@ -130,8 +130,17 @@ export interface ChatContextPickerProps {
   selectedItems: ChatContextItem[];
   /** Toggle an item in/out of the selection. */
   onToggleItem: (item: ChatContextItem) => void;
-  /** Close the popover (Escape, outside-click, header X). */
-  onClose: () => void;
+  /** Close the popover (Escape, outside-click, header X), with what was typed in an items search. */
+  onClose: (query: string) => void;
+  /**
+   * Open straight on the items of this type, with no way back to the types: the record a playbook asks for
+   * (`RecordPicker`). Enter in its search takes the first item, or closes with the words when none matches.
+   */
+  only?: ChatContextEntityType;
+  /** With `only`: what its search starts with. */
+  initialQuery?: string;
+  /** Drawn in the flow under its field instead of floating over the composer. */
+  inline?: boolean;
   /**
    * Query seeded from the `@`-mention trigger. Filters the entity-type list
    * while the picker sits on level 1; consumed when a type is opened.
@@ -153,12 +162,16 @@ export function ChatContextPicker({
   onToggleItem,
   onClose,
   mentionQuery,
+  only,
+  initialQuery = '',
+  inline = false,
   className,
 }: ChatContextPickerProps) {
-  const [view, setView] = useState<PickerView>('root');
-  const [activeType, setActiveType] = useState<ChatContextEntityType | null>(null);
-  const [query, setQuery] = useState(''); // immediate search-field value
-  const [debouncedQuery, setDebouncedQuery] = useState(''); // handed to renderItems
+  const [view, setView] = useState<PickerView>(only ? 'items' : 'root');
+  const [chosenType, setActiveType] = useState<ChatContextEntityType | null>(null);
+  const activeType = only ?? chosenType;
+  const [query, setQuery] = useState(initialQuery); // immediate search-field value
+  const [debouncedQuery, setDebouncedQuery] = useState(initialQuery); // handed to renderItems
 
   const rootRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -178,12 +191,14 @@ export function ChatContextPicker({
 
   // Reset on open AND close (close pre-resets so the next open's first paint is
   // the initial view, not the stale level — avoids a flash).
+  const opensOnItems = only !== undefined;
   useEffect(() => {
+    if (opensOnItems) return;
     setView(open && mentionQueryRef.current != null ? 'types' : 'root');
     setActiveType(null);
     setQuery('');
     setDebouncedQuery('');
-  }, [open]);
+  }, [open, opensOnItems]);
 
   // If `@` starts filtering while still on the root menu, drill into the types.
   // Done while rendering, not from an effect: the keystroke that started the
@@ -193,6 +208,12 @@ export function ChatContextPicker({
   // React schedules takes the early exit.
   if (open && mentionQuery != null && view === 'root') setView('types');
 
+  const queryRef = useRef(query);
+  useEffect(() => {
+    queryRef.current = query;
+  });
+  const close = useCallback(() => onClose(queryRef.current.trim()), [onClose]);
+
   // Outside-click + Escape close. Registered only while open.
   useEffect(() => {
     if (!open) return undefined;
@@ -200,11 +221,11 @@ export function ChatContextPicker({
       const target = e.target as Element | null;
       // Ignore clicks on the `+` trigger — it owns the open/close toggle.
       if (rootRef.current?.contains(target) || target?.closest?.('[data-context-trigger]')) return;
-      onClose();
+      close();
     };
     document.addEventListener('mousedown', onDocDown);
     return () => document.removeEventListener('mousedown', onDocDown);
-  }, [open, onClose]);
+  }, [open, close]);
 
   // Focus the search field when entering the items view.
   useEffect(() => {
@@ -233,9 +254,9 @@ export function ChatContextPicker({
   // masked here rather than written back into state from the layout effect
   // (which is also why the next open starts from the `max-h-[70vh]` fallback
   // instead of briefly re-using the slice measured for the previous position).
-  const availMaxH = open ? measuredMaxH : undefined;
+  const availMaxH = open && !inline ? measuredMaxH : undefined;
   useLayoutEffect(() => {
-    if (!open) return undefined;
+    if (!open || inline) return undefined;
     const measure = () => {
       const el = rootRef.current;
       if (!el) return;
@@ -261,7 +282,7 @@ export function ChatContextPicker({
       clearTimeout(settle);
       window.removeEventListener('resize', measure);
     };
-  }, [open, view]);
+  }, [open, view, inline]);
 
   const openType = useCallback((type: ChatContextEntityType) => {
     setActiveType(type);
@@ -279,6 +300,7 @@ export function ChatContextPicker({
 
   // Esc goes back one level, as in the ⋯ menu; on the level the menu opened on (the types, for an `@` open) it closes.
   const goBack = () => {
+    if (only) return false;
     if (view === 'items') backToTypes();
     else if (view === 'types' && mentionQueryRef.current == null) setView('root');
     else return false;
@@ -292,8 +314,14 @@ export function ChatContextPicker({
     selfFocusing: view === 'items',
     openedByMention,
     goBack,
-    onClose,
+    onClose: close,
   });
+  const takeFirstItem = () => {
+    if (query.trim() !== debouncedQuery) return; // its list is still on its way
+    const first = rootRef.current?.querySelector<HTMLElement>('[role="option"]:not(:disabled)');
+    if (first) first.click();
+    else if (!rootRef.current?.querySelector('[aria-busy="true"]')) close();
+  };
 
   // Filter the type list by the `@`-mention query (level 1 only).
   const typeFilter = (mentionQuery ?? '').trim().toLowerCase();
@@ -309,18 +337,21 @@ export function ChatContextPicker({
     <div
       ref={rootRef}
       role="dialog"
-      aria-label="Add context"
+      aria-label={only ? `Choose: ${only.label}` : 'Add context'}
       // `maxHeight` is measured to the real gap above the `+` button (see effect),
       // so the popover always fits the available slice; `max-h-[70vh]` is the
       // pre-measurement fallback. The popover itself scrolls (`overflow-y-auto`)
       // when its content can't fit that height — no fragile flex-1 chains.
       style={{ maxHeight: availMaxH }}
       className={cn(
+        'flex flex-col overflow-x-hidden',
+        // Mirror `DropdownMenuContent` chrome (border / card bg).
+        'rounded-md border border-ods-border bg-ods-card text-ods-text-primary',
         // Anchored to the `+` button (its `relative` parent): left edge aligns
         // to the button, `bottom-full` floats it just above with a 4px gap.
-        'absolute bottom-full left-0 z-50 mb-1 flex max-h-[70vh] w-[320px] max-w-[90vw] flex-col overflow-y-auto overflow-x-hidden overscroll-contain',
-        // Mirror `DropdownMenuContent` chrome (border / card bg / shadow-md).
-        'rounded-md border border-ods-border bg-ods-card text-ods-text-primary shadow-md',
+        inline
+          ? 'w-full overflow-y-hidden'
+          : 'absolute bottom-full left-0 z-50 mb-1 max-h-[70vh] w-[320px] max-w-[90vw] overflow-y-auto overscroll-contain shadow-md',
         className,
       )}
       onKeyDown={onKeyDown}
@@ -369,12 +400,14 @@ export function ChatContextPicker({
       ) : activeType ? (
         /* Level 2 — Back + search + HOST-rendered items (Figma 31:29102). */
         <>
-          <div className={cn(CONTEXT_BACK_BAR_CLASS, 'border-b border-ods-border')}>
-            <Button variant="row" type="button" data-context-row="back" onClick={() => enterLevel(backToTypes)}>
-              <Chevron02LeftIcon size={24} />
-              <span className="truncate">Back</span>
-            </Button>
-          </div>
+          {!only && (
+            <div className={cn(CONTEXT_BACK_BAR_CLASS, 'border-b border-ods-border')}>
+              <Button variant="row" type="button" data-context-row="back" onClick={() => enterLevel(backToTypes)}>
+                <Chevron02LeftIcon size={24} />
+                <span className="truncate">Back</span>
+              </Button>
+            </div>
+          )}
 
           <div className="flex shrink-0 items-center gap-2 border-b border-ods-border bg-ods-card p-3">
             <SearchIcon className="size-4 shrink-0 text-ods-text-secondary md:size-6" />
@@ -383,6 +416,11 @@ export function ChatContextPicker({
               data-context-row="search"
               value={query}
               onChange={e => setQuery(e.target.value)}
+              onKeyDown={event => {
+                if (!only || event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+                event.preventDefault();
+                takeFirstItem();
+              }}
               placeholder={`Search for ${activeType.label}`}
               className="min-w-0 flex-1 bg-transparent font-medium leading-6 text-ods-text-primary outline-none text-h4 placeholder:text-ods-text-secondary"
             />

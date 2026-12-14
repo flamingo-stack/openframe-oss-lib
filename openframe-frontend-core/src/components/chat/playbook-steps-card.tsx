@@ -4,9 +4,9 @@
  * A playbook run's progress (`data-playbook-steps`): its steps in order, each with where it is, and "2 of 5" for the
  * whole. The model reports a step and the server replaces this one part, so the card moves in place.
  *
- * A step that waits for an OK stops the run: the person answers with one of two buttons, which send plain words like any
- * message. The answer is offered only until the person says something (`ChatMessageList` withholds `onAnswer`). A step
- * this chat has no tool for is EXPLAINED, never shown as done, and the card offers the same command in OpenFrame.
+ * A step that waits for an OK stops the run and says so here; the two answers are over the composer
+ * (`PlaybookApprovalBar`), where a long answer cannot scroll them away. A step this chat has no tool for is EXPLAINED,
+ * never shown as done, and the card offers the same command in OpenFrame.
  */
 
 import type { ChatPlaybookStep, ChatPlaybookStepsPart, PlaybookStepState } from '../../chat-protocol/playbook';
@@ -30,9 +30,6 @@ const APPROVER: Record<NonNullable<ChatPlaybookStep['approval']>, { waiting: str
   user: { waiting: 'Waits for your OK', later: 'Needs your OK' },
 };
 
-const PLAYBOOK_GO_ON = 'Yes, go on';
-const PLAYBOOK_STOP_HERE = 'Stop here';
-
 const STILL_AHEAD: readonly PlaybookStepState[] = ['todo', 'doing', 'waiting'];
 const isBehind = (step: ChatPlaybookStep) => !STILL_AHEAD.includes(step.state);
 
@@ -48,12 +45,10 @@ function currentStepNumber(steps: readonly ChatPlaybookStep[]): number {
 
 export interface PlaybookStepsCardProps {
   data: ChatPlaybookStepsPart['data'];
-  /** Sends the person's answer to a waiting step. Absent once something was said after the card. */
-  onAnswer?: (text: string) => void;
   className?: string;
 }
 
-export function PlaybookStepsCard({ data, onAnswer, className }: PlaybookStepsCardProps) {
+export function PlaybookStepsCard({ data, className }: PlaybookStepsCardProps) {
   const { title, steps, openUrl } = data;
   return (
     <section aria-label={title} className={cn(CHAT_BLOCK_CLASS, className)}>
@@ -66,7 +61,7 @@ export function PlaybookStepsCard({ data, onAnswer, className }: PlaybookStepsCa
       </div>
       <ol className="flex flex-col gap-[var(--spacing-system-xsf)]">
         {steps.map((step, index) => (
-          <PlaybookStepRow key={`${index}-${step.text}`} number={index + 1} step={step} onAnswer={onAnswer} />
+          <PlaybookStepRow key={`${index}-${step.text}`} number={index + 1} step={step} />
         ))}
       </ol>
       {openUrl && (
@@ -80,19 +75,9 @@ export function PlaybookStepsCard({ data, onAnswer, className }: PlaybookStepsCa
   );
 }
 
-function PlaybookStepRow({
-  number,
-  step,
-  onAnswer,
-}: {
-  number: number;
-  step: ChatPlaybookStep;
-  onAnswer?: (text: string) => void;
-}) {
+function PlaybookStepRow({ number, step }: { number: number; step: ChatPlaybookStep }) {
   const approver = APPROVER[step.approval ?? 'user'];
   const waits = step.state === 'waiting';
-  // The admin answers where they are asked; here the person is told who it waits for.
-  const asksHere = waits && step.approval !== 'admin' && onAnswer;
   return (
     <li
       aria-current={step.state === 'doing' || waits ? 'step' : undefined}
@@ -116,20 +101,6 @@ function PlaybookStepRow({
           <StatusLine tone="waiting" label={approver.waiting} />
         ) : (
           <StatusLine {...STEP_STATUS[step.state]} />
-        )}
-        {asksHere && (
-          <div className="flex flex-wrap gap-[var(--spacing-system-xsf)]">
-            <Button size="small" onClick={() => onAnswer(`${PLAYBOOK_GO_ON} with step ${number}.`)}>
-              {PLAYBOOK_GO_ON}
-            </Button>
-            <Button
-              size="small"
-              variant="outline"
-              onClick={() => onAnswer(`${PLAYBOOK_STOP_HERE}, before step ${number}.`)}
-            >
-              {PLAYBOOK_STOP_HERE}
-            </Button>
-          </div>
         )}
       </div>
     </li>

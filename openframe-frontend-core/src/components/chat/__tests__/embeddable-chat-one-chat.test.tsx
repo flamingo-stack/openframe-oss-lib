@@ -95,9 +95,9 @@ describe('the quick actions', () => {
 
   it("are the page's buttons first, then the assistant's", async () => {
     show(agentEngine, { pageQuickActions: [{ id: 'form', label: 'Create a profile' }] });
-    await screen.findByRole('button', { name: 'Free up disk space' });
-    const labels = screen.getAllByRole('button').map(button => button.textContent);
-    expect(labels.indexOf('Create a profile')).toBeLessThan(labels.indexOf('Free up disk space'));
+    const assistants = await screen.findByRole('button', { name: 'Free up disk space' });
+    const pages = screen.getByRole('button', { name: 'Create a profile' });
+    expect(pages.compareDocumentPosition(assistants)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
   it("are the host's own set when it has one", async () => {

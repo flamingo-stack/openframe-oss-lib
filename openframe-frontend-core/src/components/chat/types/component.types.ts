@@ -14,14 +14,13 @@ import type {
   ChatPart,
   OpenFrameTicketFilesReceipt,
 } from '../../../chat-protocol/chat-message';
-import type { ChatPlaybookOption } from '../../../chat-protocol/playbook';
 import type { ActionsMenuGroup } from '../../ui/actions-menu';
 import type { AvatarStackPerson } from '../../ui/avatar-stack';
 import type { ChatRef } from '../chat-ref.types';
 import type { MspOrganizationCardProps } from '../msp-organization-card';
 import type { ChatUsagePanelData } from '../usage/chat-usage';
 import type { ApprovalBlockVariant, AssistantType, AuthorType, ConnectionStatus } from './chat.types';
-import type { ChatContextItem } from './context-item.types';
+import type { ChatContextItem, PickedRecord } from './context-item.types';
 import type { AskOptionData, ChatMessageActions, ToolExecutionData } from './message.types';
 
 /**
@@ -469,14 +468,8 @@ export interface SlashCommandsProp {
    *  When undefined, no action buttons are rendered (the row is still
    *  clickable for the default select behavior). */
   onAction?: (cmd: SlashCommandSummary, actionId: SlashCommandActionId) => void;
-  /** Find the record typed after a command that takes one. Absent: what is typed after it is only text. */
-  searchRecords?: (
-    cmd: SlashCommandSummary,
-    query: string,
-    signal?: AbortSignal,
-  ) => Promise<readonly ChatPlaybookOption[]>;
   /** A record was picked for a command. True: the host wrote it in the message itself, as a record attached to it. */
-  onPickRecord?: (cmd: SlashCommandSummary, record: ChatPlaybookOption) => boolean;
+  onPickRecord?: (cmd: SlashCommandSummary, record: PickedRecord) => boolean;
 }
 
 /**

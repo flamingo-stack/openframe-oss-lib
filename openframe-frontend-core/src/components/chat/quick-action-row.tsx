@@ -35,6 +35,8 @@ const ALL_MENU_CLASS =
 export interface QuickActionRowProps {
   /** The actions, in the order to show them (the host puts the page topic's own first). */
   chips: ReadonlyArray<QuickActionChip>;
+  /** Every action, for the "All" list, where the row draws only some of them. Default: the row's own. */
+  all?: ReadonlyArray<QuickActionChip>;
   /** Tags pinned before the actions that are NOT actions (a mode switch such as "Start Guide Chat"): drawn first in
    *  the row, never listed under All, and shown also while there is no action. */
   leading?: ReadonlyArray<QuickActionChip>;
@@ -74,6 +76,7 @@ export function QuickActionRow(props: QuickActionRowProps) {
  */
 function QuickActionRowBody({
   chips,
+  all = chips,
   leading = [],
   theme,
   accent,
@@ -145,7 +148,7 @@ function QuickActionRowBody({
         </div>
       </div>
       {!loading && chips.length > 0 && (
-        <AllQuickActions chips={chips} theme={theme} accent={accent ?? sharedChipAccent(chips, theme)} title={label} />
+        <AllQuickActions chips={all} theme={theme} accent={accent ?? sharedChipAccent(all, theme)} title={label} />
       )}
     </div>
   );

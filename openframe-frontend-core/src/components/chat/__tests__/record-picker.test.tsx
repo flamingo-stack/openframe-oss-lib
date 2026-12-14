@@ -1,0 +1,180 @@
+/**
+ * The record a playbook asks for is picked in the composer's own `@` list, after its command and in its form: the
+ * host lists OpenFrame's records, the hub its own content.
+ */
+
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { createRef, type ReactNode } from 'react';
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('../../../utils/embed-authed-fetch', async importOriginal => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  embedAuthedFetch: vi.fn(),
+}));
+
+import { ChatRuntimeContext, type ChatRuntime } from '../../../contexts/chat-runtime-context';
+import { embedAuthedFetch } from '../../../utils/embed-authed-fetch';
+import { ChatInput } from '../chat-input';
+import { ContextItemsList } from '../context-items-list';
+import { PlaybookInputsCard } from '../playbook-inputs-card';
+import { RecordPickerHostContext } from '../record-picker';
+import type { ChatInputRef, SlashCommandSummary } from '../types/component.types';
+import type { ChatContextPickerConfig, ContextItemsRenderArgs } from '../types/context-item.types';
+
+const RELEASES = [
+  { value: 'v1.9.0', label: 'Version 1.9' },
+  { value: 'v1.8.0', label: 'Version 1.8' },
+];
+
+const runtime = { endpoints: { commandsUrl: 'https://hub.test/api/docs/commands' } } as ChatRuntime;
+
+/** The host's `@` picker, with two devices whatever is searched. */
+function hostPicker() {
+  const searched = vi.fn();
+  const renderItems = ({ type, query, ...args }: ContextItemsRenderArgs) => {
+    searched(type, query);
+    return (
+      <ContextItemsList
+        {...args}
+        items={[
+          { type, id: 'd1', label: 'ACME-LT-042' },
+          { type, id: 'd2', label: 'ACME-LT-043' },
+        ]}
+      />
+    );
+  };
+  const config: ChatContextPickerConfig = {
+    entityTypes: [{ type: 'DEVICE', label: 'Device', marker: 'device' }],
+    renderItems,
+  };
+  return { config, searched };
+}
+
+function Hosts({ picker, children }: { picker?: ChatContextPickerConfig; children: ReactNode }) {
+  return (
+    <ChatRuntimeContext.Provider value={runtime}>
+      <RecordPickerHostContext.Provider value={picker ?? null}>{children}</RecordPickerHostContext.Provider>
+    </ChatRuntimeContext.Provider>
+  );
+}
+
+const command = (over: Partial<SlashCommandSummary>): SlashCommandSummary => ({
+  id: 'release-email',
+  label: 'Release email',
+  description: 'Write the email',
+  actions: [],
+  ...over,
+});
+
+function composer(row: SlashCommandSummary, draft: string, picker?: ChatContextPickerConfig) {
+  vi.mocked(embedAuthedFetch).mockImplementation(() =>
+    Promise.resolve(new Response(JSON.stringify({ records: RELEASES }), { status: 200 })),
+  );
+  const onSend = vi.fn();
+  const ref = createRef<ChatInputRef>();
+  const slashCommands = { fetchCommands: () => Promise.resolve([row]) };
+  render(
+    <Hosts picker={picker}>
+      <ChatInput ref={ref} onSend={onSend} slashCommands={slashCommands} />
+    </Hosts>,
+  );
+  act(() => ref.current?.setValue(draft));
+  return { ref, onSend };
+}
+
+const search = () => screen.findByPlaceholderText(/search/i);
+
+describe('the record after a command', () => {
+  it("lists the hub's records, and Enter in the search takes the first", async () => {
+    const { ref, onSend } = composer(
+      command({ recordType: 'release', recordSource: 'product-releases' }),
+      '/release-email 1.9',
+    );
+    const field = await search();
+    expect(field).toHaveValue('1.9');
+    expect(await screen.findByRole('option', { name: 'Version 1.9' })).toBeInTheDocument();
+    expect(String(vi.mocked(embedAuthedFetch).mock.calls[0][0])).toContain('/api/docs/commands/records');
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(ref.current?.getValue()).toBe('/release-email v1.9.0');
+    expect(onSend).not.toHaveBeenCalled();
+    expect(screen.queryByRole('option')).toBeNull();
+  });
+
+  it("lists OpenFrame's records with the host's own list, and asks the hub for none", async () => {
+    vi.mocked(embedAuthedFetch).mockClear();
+    const { config, searched } = hostPicker();
+    const { ref } = composer(command({ id: 'disk-cleanup', recordSource: 'device' }), '/disk-cleanup acme', config);
+    fireEvent.click(await screen.findByRole('option', { name: 'ACME-LT-043' }));
+    expect(searched).toHaveBeenCalledWith('DEVICE', 'acme');
+    expect(ref.current?.getValue()).toBe('/disk-cleanup [ACME-LT-043](record://device/d2)');
+    expect(embedAuthedFetch).not.toHaveBeenCalled();
+  });
+
+  it('closes on Esc and keeps what was typed as plain words', async () => {
+    const { ref } = composer(command({ recordSource: 'product-releases' }), '/release-email v2');
+    const field = await search();
+    fireEvent.change(field, { target: { value: 'v2 beta' } });
+    fireEvent.keyDown(field, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByPlaceholderText(/search/i)).toBeNull());
+    expect(ref.current?.getValue()).toBe('/release-email v2 beta');
+  });
+
+  it('opens nothing for a command that takes no record, or whose records this chat cannot list', async () => {
+    composer(command({}), '/release-email v2');
+    composer(command({ id: 'disk-cleanup', recordSource: 'device' }), '/disk-cleanup acme');
+    await act(() => new Promise(resolve => setTimeout(resolve, 50)));
+    expect(screen.queryByPlaceholderText(/search/i)).toBeNull();
+  });
+});
+
+describe("a record in a playbook's form", () => {
+  const form = (many: boolean) => ({
+    ref: '/disk-cleanup',
+    title: 'Disk cleanup',
+    fields: [
+      { name: 'devices', question: 'Which device?', kind: 'record' as const, source: 'device', many, required: true },
+    ],
+  });
+  const open = () => fireEvent.click(screen.getByRole('button', { name: /Which device\?/ }));
+
+  it("opens the host's list under the field, and one pick closes it", async () => {
+    const onStart = vi.fn();
+    render(
+      <Hosts picker={hostPicker().config}>
+        <PlaybookInputsCard data={form(false)} onStart={onStart} />
+      </Hosts>,
+    );
+    open();
+    fireEvent.click(await screen.findByRole('option', { name: 'ACME-LT-042' }));
+    expect(screen.queryByRole('option')).toBeNull();
+    expect(screen.getByRole('button', { name: /Which device\?/ })).toHaveTextContent('ACME-LT-042');
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    expect(onStart.mock.calls[0][1].inputs).toEqual({ devices: '[ACME-LT-042](record://device/d1)' });
+  });
+
+  it('keeps the list open for several, and a second click takes one out', async () => {
+    render(
+      <Hosts picker={hostPicker().config}>
+        <PlaybookInputsCard data={form(true)} onStart={vi.fn()} />
+      </Hosts>,
+    );
+    open();
+    fireEvent.click(await screen.findByRole('option', { name: 'ACME-LT-042' }));
+    fireEvent.click(screen.getByRole('option', { name: 'ACME-LT-043' }));
+    const field = screen.getByRole('button', { name: /Which device\?/ });
+    expect(field).toHaveTextContent('ACME-LT-042, ACME-LT-043');
+    expect(screen.getByRole('option', { name: 'ACME-LT-042' })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(screen.getByRole('option', { name: 'ACME-LT-042' }));
+    expect(field).toHaveTextContent('ACME-LT-043');
+    expect(field).not.toHaveTextContent('ACME-LT-042');
+  });
+
+  it('asks for the name where this chat cannot list the records', () => {
+    render(
+      <Hosts>
+        <PlaybookInputsCard data={form(false)} onStart={vi.fn()} />
+      </Hosts>,
+    );
+    expect(screen.getByRole('textbox')).toBeInTheDocument();
+  });
+});

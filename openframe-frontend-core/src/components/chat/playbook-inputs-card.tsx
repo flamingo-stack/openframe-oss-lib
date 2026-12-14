@@ -22,13 +22,14 @@ import {
   splitPlaybookCommand,
 } from '../../chat-protocol/playbook';
 import { cn } from '../../utils/cn';
-import { Autocomplete } from '../ui/autocomplete';
+import { Chevron02DownIcon } from '../icons-v2-generated';
 import { Button } from '../ui/button';
 import { FilterPill } from '../ui/filter-pill';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { CHAT_BLOCK_CLASS } from './chat-block-frame';
-import { usePlaybookRecords } from './hooks/use-playbook-records';
+import { RecordPicker, useCanPickRecords } from './record-picker';
+import type { PickedRecord } from './types/context-item.types';
 
 /** Several picks of one field, as the one line a message and a request carry. */
 const PICKS_SEPARATOR = ', ';
@@ -172,47 +173,60 @@ function ChoiceControl({ field, value, disabled, onChange }: PlaybookFieldProps)
   );
 }
 
-/** A record: the ones the server already offers, and any other found while the person types. */
+/** A record: the composer's own record list, opened under the field. Where none can be listed, its name is typed. */
 function RecordControl({ command, field, value, disabled, onChange }: PlaybookFieldProps) {
-  const [query, setQuery] = useState('');
-  const { options, loading } = usePlaybookRecords(
-    field.source && !disabled
-      ? {
-          command,
-          source: field.source,
-          query: query.trim(),
-          ...(field.name === PLAYBOOK_RECORD_FIELD ? {} : { input: field.name }),
-        }
-      : null,
-  );
-  // Before a word is typed, what the server offered with the form comes first: they are what the person meant.
-  const listed = query.trim() === '' && field.options ? field.options : options;
-  const known = [...listed, ...value];
-  const shared = {
-    label: questionOf(field),
-    options: listed,
-    selectedOptions: [...value],
-    onSearchChange: setQuery,
-    loading,
-    disabled,
-    placeholder: 'Type to search',
-    noOptionsText: 'Nothing found',
-  };
-  const pick = (chosen: string | null) => {
-    const option = known.find(candidate => candidate.value === chosen);
-    onChange(option ? [option] : []);
-  };
-  if (field.many) {
-    return (
-      <Autocomplete
-        {...shared}
-        multiple
-        value={value.map(option => option.value)}
-        onChange={chosen => onChange(chosen.flatMap(id => known.find(option => option.value === id) ?? []))}
-      />
-    );
+  const labelId = useId();
+  const valueId = useId();
+  const [open, setOpen] = useState(false);
+  const canPick = useCanPickRecords(field.source);
+  if (!field.source || !canPick) {
+    return <TextControl command={command} field={field} value={value} disabled={disabled} onChange={onChange} />;
   }
-  return <Autocomplete {...shared} value={value[0]?.value ?? null} onChange={pick} />;
+  const pick = ({ value: picked, label }: PickedRecord) => {
+    const option = { value: picked, label };
+    if (!field.many) {
+      onChange([option]);
+      setOpen(false);
+    } else if (value.some(existing => existing.value === picked)) {
+      onChange(value.filter(existing => existing.value !== picked));
+    } else onChange([...value, option]);
+  };
+  return (
+    <div className="flex min-w-0 flex-col gap-[var(--spacing-system-xxs)]">
+      <Label id={labelId}>{questionOf(field)}</Label>
+      <Button
+        variant="field"
+        type="button"
+        aria-labelledby={`${labelId} ${valueId}`}
+        aria-expanded={open}
+        disabled={disabled}
+        // A click on the field closes its own list: the list does not take it for a click outside.
+        data-context-trigger
+        onClick={() => setOpen(current => !current)}
+      >
+        <span
+          id={valueId}
+          className={cn('min-w-0 flex-1 truncate', value.length === 0 && !disabled && 'text-ods-text-secondary')}
+        >
+          {value.length > 0 ? value.map(option => option.label).join(PICKS_SEPARATOR) : 'Choose'}
+        </span>
+        <Chevron02DownIcon size={20} className={cn('text-ods-text-secondary', open && 'rotate-180')} />
+      </Button>
+      {open && (
+        <RecordPicker
+          inline
+          command={command}
+          source={field.source}
+          input={field.name === PLAYBOOK_RECORD_FIELD ? undefined : field.name}
+          offered={field.options}
+          selected={value}
+          many={field.many}
+          onPick={pick}
+          onClose={() => setOpen(false)}
+        />
+      )}
+    </div>
+  );
 }
 
 /** How each kind of question is answered. */

@@ -94,7 +94,6 @@ describe('PlaybookStepsCard', () => {
             { text: 'Report', state: 'stopped' },
           ],
         }}
-        onAnswer={vi.fn()}
       />,
     );
     expect(screen.getAllByText('Stopped')).toHaveLength(2);
@@ -112,32 +111,18 @@ describe('PlaybookStepsCard', () => {
     openUrl,
   });
 
-  it('stops on a waiting step and sends the answer in plain words', () => {
-    const onAnswer = vi.fn();
-    render(
-      <PlaybookStepsCard
-        data={run([
-          { text: 'Check', state: 'done' },
-          { text: 'Clean', state: 'waiting', approval: 'user' },
-        ])}
-        onAnswer={onAnswer}
-      />,
-    );
+  it('says that a step waits and for whom; the answers are over the composer', () => {
+    const waiting = (approval: 'admin' | 'user') =>
+      run([
+        { text: 'Check', state: 'done' },
+        { text: 'Clean', state: 'waiting', approval },
+      ]);
+    const { rerender } = render(<PlaybookStepsCard data={waiting('user')} />);
     expect(screen.getByRole('status')).toHaveTextContent('Step 2 of 2');
     expect(screen.getByText('Waits for your OK')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Yes, go on' }));
-    expect(onAnswer).toHaveBeenLastCalledWith('Yes, go on with step 2.');
-    fireEvent.click(screen.getByRole('button', { name: 'Stop here' }));
-    expect(onAnswer).toHaveBeenLastCalledWith('Stop here, before step 2.');
-  });
-
-  it('does not answer for the admin, nor once the person has said something', () => {
-    const waiting = (approval: 'admin' | 'user') => run([{ text: 'Clean', state: 'waiting', approval }]);
-    const { rerender } = render(<PlaybookStepsCard data={waiting('admin')} onAnswer={vi.fn()} />);
+    expect(screen.queryByRole('button')).toBeNull();
+    rerender(<PlaybookStepsCard data={waiting('admin')} />);
     expect(screen.getByText("Waits for the IT admin's OK")).toBeInTheDocument();
-    expect(screen.queryByRole('button')).toBeNull();
-    rerender(<PlaybookStepsCard data={waiting('user')} />);
-    expect(screen.queryByRole('button')).toBeNull();
   });
 
   it('never shows an explained step as done, and offers OpenFrame', () => {

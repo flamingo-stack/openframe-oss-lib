@@ -17,6 +17,7 @@
  */
 
 import type { ReactNode } from 'react';
+import type { ChatPlaybookOption } from '../../../chat-protocol/playbook';
 
 /**
  * A selectable entity TYPE shown in the first-level picker list
@@ -54,6 +55,11 @@ export interface ChatContextItem {
   label: string;
   /** Optional secondary line in the list row (email, path, status, …). */
   description?: string;
+}
+
+/** A record picked for a playbook: what goes after its command or in its form, and the host's own item when it is one. */
+export interface PickedRecord extends ChatPlaybookOption {
+  item?: ChatContextItem;
 }
 
 /**

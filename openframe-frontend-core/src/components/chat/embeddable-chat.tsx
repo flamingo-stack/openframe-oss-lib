@@ -41,9 +41,8 @@ import { isIOS } from '@react-aria/utils';
 import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { type ChatMessage, writingMessageIndex } from '../../chat-protocol/chat-message';
-import { openFrameRecordKindOf } from '../../chat-protocol/openframe-record-types';
-import type { ChatPlaybookOption, PlaybookRequest } from '../../chat-protocol/playbook';
-import { extractRecordLinks, recordHref, replaceRecordLinks } from '../../chat-protocol/record-link';
+import type { PlaybookRequest } from '../../chat-protocol/playbook';
+import { recordHref, replaceRecordLinks } from '../../chat-protocol/record-link';
 import { WHAT_CAN_YOU_DO_MESSAGE } from '../../chat-protocol/what-can-you-do';
 import { useRequiredChatRuntime } from '../../contexts/chat-runtime-context';
 import { usePageTopic } from '../../contexts/page-topics-context';
@@ -74,7 +73,6 @@ import { useChatIdentity } from './hooks/use-chat-identity';
 import { useCloseOnNavigation } from './hooks/use-close-on-navigation';
 import { type EmptyStateIcon, useEmptyStateConfig } from './hooks/use-empty-state-config';
 import { useOpenFrameDropZone } from './hooks/use-openframe-file-intake';
-import { searchPlaybookRecords } from './hooks/use-playbook-records';
 import { fetchSlashCommands, useWhatToAskCommand, whatToAskLabelOf } from './hooks/use-slash-commands';
 import { useUnifiedChat } from './hooks/use-unified-chat';
 import { MingoArchiveList } from './mingo-archive-list';
@@ -86,6 +84,7 @@ import { MingoQuickActionWall } from './mingo-quick-action-wall';
 import { type MingoQuickAction, MingoWelcome, type MingoWelcomeProps } from './mingo-welcome';
 import { NavLinkAnchorViaRuntime } from './nav-link-anchor-via-runtime';
 import { OpenFrameDropOverlay } from './openframe-drop-overlay';
+import { PlaybookApprovalBar } from './playbook-approval-bar';
 import {
   type QuickActionAccent,
   accentFromIdentityIcon,
@@ -93,6 +92,7 @@ import {
   renderQuickActionIcon,
 } from './quick-action-chip';
 import { RecordActionsProvider } from './record-actions';
+import { RecordPickerHostContext } from './record-picker';
 import type {
   SlashCommandSummary,
   ChatInputRef,
@@ -101,7 +101,7 @@ import type {
   OpenFrameChatAttachments,
   SlashCommandActionId,
 } from './types/component.types';
-import type { ChatContextItem, ChatContextPickerConfig } from './types/context-item.types';
+import type { ChatContextItem, ChatContextPickerConfig, PickedRecord } from './types/context-item.types';
 import type { ChatDialogCapabilities, UnifiedSendMessageOptions } from './types/unified-chat-state.types';
 import { ASK_AI_OPEN_EVENT, ASK_AI_OPEN_WITH_REF_EVENT, chatListensForAskAiOpens } from './utils/ask-ai-events';
 import { chatDayLabel } from './utils/chat-day-label';
@@ -946,13 +946,8 @@ function EmbeddableChatInner({
       onAction: (cmd: SlashCommandSummary, actionId: SlashCommandActionId) => {
         dispatchSlashCommandAction(actionId, cmd.id, chatInputRef);
       },
-      // The record typed after a command that takes one: the host's own by the host, the hub's content by the hub.
-      searchRecords: (cmd: SlashCommandSummary, query: string, signal?: AbortSignal) =>
-        cmd.recordSource
-          ? searchPlaybookRecords(runtime, { command: cmd.id, source: cmd.recordSource, query, signal })
-          : Promise.resolve([]),
     }),
-    [commandsUrl, pageTopic, runtime],
+    [commandsUrl, pageTopic],
   );
 
   // Header sub-line: the full display name shown under the chat title. The
@@ -1236,11 +1231,8 @@ function EmbeddableChatInner({
   // A record picked for a command (`/disk-cleanup` …) is attached as an `@` mention is, so the agent gets the record
   // itself and not only its name. The hub's chat and its own records have nothing to attach: the composer writes them.
   const pickCommandRecord = useCallback(
-    (cmd: SlashCommandSummary, record: ChatPlaybookOption): boolean => {
-      const link = extractRecordLinks(record.value)[0];
-      const type = link ? openFrameRecordKindOf(link.type) : undefined;
-      if (!link || !type || !contextPicker || contextItems.length >= contextMaxItems) return false;
-      const item: ChatContextItem = { type, id: link.id, label: record.label };
+    (cmd: SlashCommandSummary, { item }: PickedRecord): boolean => {
+      if (!item || !contextPicker || contextItems.length >= contextMaxItems) return false;
       const key = `${item.type}:${item.id}`;
       chatInputRef.current?.setValue(`/${cmd.id} `);
       chatInputRef.current?.commitMention(mentionTokenOf(key, mentionMarkerByType), {
@@ -2420,6 +2412,18 @@ function EmbeddableChatInner({
     </div>
   ) : null;
 
+  // The step a playbook waits on, where the person answers: never scrolled away with the card that shows it.
+  const approvalBar = isViewingArchived ? null : (
+    <PlaybookApprovalBar
+      messages={messages}
+      actions={messageActions}
+      className={cn(
+        'pb-[var(--spacing-system-xs)]',
+        composerInset === 'wide' ? 'px-0 content-md:px-[var(--spacing-system-m)]' : 'px-[var(--spacing-system-m)]',
+      )}
+    />
+  );
+
   const attachmentStrip = (
     <ChatAttachmentChipStrip attachments={stagedAttachments} onRemove={removeAttachment} disabled={chatLoading} />
   );
@@ -2552,6 +2556,7 @@ function EmbeddableChatInner({
               <>
                 {threadArea}
                 {aboveComposerNode}
+                {approvalBar}
                 {attachmentStrip}
                 {composerNode}
               </>
@@ -2635,6 +2640,7 @@ function EmbeddableChatInner({
         {threadContainer ? createPortal(threadRegion, threadContainer) : null}
         {composerQuickActionsNode}
         {aboveComposerNode}
+        {approvalBar}
         {attachmentStrip}
         {composerNode}
       </div>
@@ -2711,7 +2717,7 @@ function EmbeddableChatInner({
           </div>
         </div>
       )}
-      {panel}
+      <RecordPickerHostContext.Provider value={contextPicker ?? null}>{panel}</RecordPickerHostContext.Provider>
     </>
   );
 }

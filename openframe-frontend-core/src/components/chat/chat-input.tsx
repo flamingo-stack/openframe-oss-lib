@@ -14,7 +14,6 @@ import {
   type MouseEvent,
 } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import type { ChatPlaybookOption } from '../../chat-protocol/playbook';
 import { extractRecordLinks, parseRecordHref, recordHref, recordLinkMarkdown } from '../../chat-protocol/record-link';
 import { cn } from '../../utils/cn';
 import { Send01Icon, StopCircleIcon } from '../icons-v2-generated';
@@ -23,16 +22,17 @@ import { Button } from '../ui/button';
 import { Tag } from '../ui/tag';
 import { ChatInputLengthNote, showsLengthNote } from './chat-input-length-note';
 import { ChatTypingIndicator } from './chat-typing-indicator';
-import { useCommandRecords } from './hooks/use-command-records';
 import { useOpenFrameDropZone, useOpenFrameFilePicker } from './hooks/use-openframe-file-intake';
+import { useRecordCommand } from './hooks/use-record-command';
 import { OpenFrameAttachButton } from './openframe-attach-button';
 import { OpenFrameAttachmentCounter } from './openframe-attachment-counter';
 import { OpenFrameAttachmentNotes } from './openframe-attachment-notes';
 import { OpenFrameAttachmentTray } from './openframe-attachment-tray';
 import { OpenFrameDropOverlay } from './openframe-drop-overlay';
-import { PlaybookRecordSuggestions } from './playbook-record-suggestions';
+import { RecordPicker, useCanPickRecords } from './record-picker';
 import { SlashCommandSuggestions } from './slash-command-suggestions';
 import type { ChatInputProps, ChatInputRef, MentionMeta, SlashCommandSummary } from './types';
+import type { PickedRecord } from './types/context-item.types';
 import { summarizeOpenFrameTray } from './utils/openframe-attachment-view';
 
 /** SHARED with `lib/config/slash-commands-config.ts` AND the chat-route slash
@@ -499,25 +499,23 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
   );
 
   // ── the record after a command ──────────────────────────────────────────────
-  const commandRecords = useCommandRecords(value, slashCommands);
-  const { command: recordCommand, records: offeredRecords, dismiss: dismissRecords } = commandRecords;
-  // Held with the list it was made in, so another list starts with none highlighted.
-  const [highlight, setHighlight] = useState({ records: offeredRecords, index: -1 });
-  const highlightedRecord = highlight.records === offeredRecords ? highlight.index : -1;
-  const highlightRecord = useCallback(
-    (index: number) => setHighlight({ records: offeredRecords, index }),
-    [offeredRecords],
-  );
-  const acceptRecord = useCallback(
-    (record: ChatPlaybookOption) => {
-      if (!recordCommand || slashCommands?.onPickRecord?.(recordCommand, record)) return;
-      const next = `/${recordCommand.id} ${record.value}`;
-      dismissRecords(next);
-      applyValue(next);
-      requestAnimationFrame(() => focusEditor());
-    },
-    [recordCommand, slashCommands, dismissRecords, applyValue, focusEditor],
-  );
+  const { open: recordCommand, dismiss: dismissRecordPicker } = useRecordCommand(value, slashCommands);
+  const canPickRecord = useCanPickRecords(recordCommand?.command.recordSource);
+  const pickRecord = (record: PickedRecord) => {
+    if (!recordCommand) return;
+    dismissRecordPicker();
+    if (!slashCommands?.onPickRecord?.(recordCommand.command, record)) {
+      applyValue(`/${recordCommand.command.id} ${record.value}`);
+    }
+    requestAnimationFrame(() => focusEditor());
+  };
+  // Closed without a pick: the words searched for stay after the command, and go out as they are.
+  const closeRecordPicker = (query: string) => {
+    if (!recordCommand) return;
+    dismissRecordPicker();
+    if (query !== recordCommand.typed) applyValue(`/${recordCommand.command.id} ${query}`);
+    requestAnimationFrame(() => focusEditor());
+  };
 
   // ── editor events ───────────────────────────────────────────────────────────
   const syncFromDom = useCallback(() => {
@@ -586,28 +584,6 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
         }
       }
 
-      if (offeredRecords.length > 0) {
-        if (e.key === 'Escape') {
-          e.preventDefault();
-          dismissRecords(valueRef.current);
-          return;
-        }
-        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-          e.preventDefault();
-          const last = offeredRecords.length - 1;
-          const i = highlightedRecord;
-          highlightRecord(e.key === 'ArrowDown' ? (i >= last ? 0 : i + 1) : i <= 0 ? last : i - 1);
-          return;
-        }
-        // Enter takes a row only when one is highlighted: what is typed goes out as it is otherwise.
-        const chosen = offeredRecords[e.key === 'Tab' ? Math.max(highlightedRecord, 0) : highlightedRecord];
-        if (chosen && (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey))) {
-          e.preventDefault();
-          acceptRecord(chosen);
-          return;
-        }
-      }
-
       if (mentionQuery !== null) {
         if (e.key === 'Escape') {
           e.preventDefault();
@@ -652,11 +628,6 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
       slashPrefix,
       highlightedIdx,
       acceptSuggestion,
-      offeredRecords,
-      highlightedRecord,
-      highlightRecord,
-      acceptRecord,
-      dismissRecords,
       handleSubmit,
       mentionQuery,
       applyValue,
@@ -788,13 +759,16 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
             resolveSourceIcon={slashCommands?.resolveSourceIcon}
             onAction={slashCommands?.onAction}
           />
-          {recordCommand && (
-            <PlaybookRecordSuggestions
-              recordType={recordCommand.recordType ?? 'record'}
-              records={offeredRecords}
-              highlightedIdx={highlightedRecord}
-              onHover={highlightRecord}
-              onSelect={acceptRecord}
+          {recordCommand?.command.recordSource && canPickRecord && (
+            <RecordPicker
+              key={recordCommand.command.id}
+              command={recordCommand.command.id}
+              source={recordCommand.command.recordSource}
+              noun={recordCommand.command.recordType}
+              initialQuery={recordCommand.typed}
+              onPick={pickRecord}
+              onClose={closeRecordPicker}
+              className="right-0 mb-2 w-auto max-w-none"
             />
           )}
           {/* Mouse-only focus proxy for the contenteditable — deliberately has

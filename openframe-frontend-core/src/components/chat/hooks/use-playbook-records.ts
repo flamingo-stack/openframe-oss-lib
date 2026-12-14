@@ -1,16 +1,12 @@
 'use client';
 
 /**
- * The records a playbook's command or form can name, found while the person types (at most eight).
- *
- * ONE rule for where they are searched: an OpenFrame record (`device`, `ticket`) by the host itself
- * (`ChatRuntime.searchOpenFrameRecords`), with the person's own access, so its name never goes to the hub; anything else
- * is the hub's content, searched by the hub (`<commandsUrl>/records`). A search that fails offers nothing: what was
- * typed can still be sent, and the server says whether it names a record.
+ * The hub's own records a playbook's command or form can name (`<commandsUrl>/records`), found while the person types
+ * (at most eight). An OpenFrame record is never searched here: the host lists it (`RecordPicker`). A search that fails
+ * offers nothing: what was typed can still be sent, and the hub says whether it names a record.
  */
 
 import { useCallback, useEffect, useState } from 'react';
-import { openFrameRecordKindOf } from '../../../chat-protocol/openframe-record-types';
 import { type ChatPlaybookOption, parsePlaybookOptions } from '../../../chat-protocol/playbook';
 import { isRecord, unwrapEnvelope } from '../../../chat-protocol/wire-narrow';
 import { type ChatRuntime, useChatRuntime } from '../../../contexts/chat-runtime-context';
@@ -21,7 +17,7 @@ const SEARCH_DEBOUNCE_MS = 200;
 export interface PlaybookRecordSearch {
   /** The command's name, without its slash. */
   command: string;
-  /** Where the record comes from: a hub source id, or an OpenFrame record type. */
+  /** The hub source the record comes from. */
   source: string;
   /** An input of the playbook that picks a record of its own; absent for the record after the command. */
   input?: string;
@@ -41,15 +37,11 @@ async function searchHubRecords(commandsUrl: string, search: PlaybookRecordSearc
   return isRecord(body) ? parsePlaybookOptions(body.records) : [];
 }
 
-export async function searchPlaybookRecords(
+async function searchPlaybookRecords(
   runtime: ChatRuntime | null,
   search: PlaybookRecordSearch,
 ): Promise<ChatPlaybookOption[]> {
-  const kind = openFrameRecordKindOf(search.source);
   try {
-    if (kind) {
-      return (await runtime?.searchOpenFrameRecords?.({ kind, query: search.query, signal: search.signal })) ?? [];
-    }
     return runtime ? await searchHubRecords(runtime.endpoints.commandsUrl, search) : [];
   } catch (err) {
     if ((err as Error)?.name === 'AbortError') throw err;
@@ -60,13 +52,13 @@ export async function searchPlaybookRecords(
 
 const NO_OPTIONS: ChatPlaybookOption[] = [];
 
-/** The records for one field, for what is typed in it. `search` null: the field searches nothing (its options are given). */
-export function usePlaybookRecords(search: Omit<PlaybookRecordSearch, 'signal'> | null): {
+/** The records for one list, for what is typed in its search. */
+export function usePlaybookRecords(search: Omit<PlaybookRecordSearch, 'signal'>): {
   options: ChatPlaybookOption[];
   loading: boolean;
 } {
   const runtime = useChatRuntime();
-  const key = search ? JSON.stringify([search.command, search.source, search.input ?? null, search.query]) : null;
+  const key = JSON.stringify([search.command, search.source, search.input ?? null, search.query]);
   const [answered, setAnswered] = useState<{ key: string; options: ChatPlaybookOption[] } | null>(null);
   const run = useCallback(
     (wanted: string, signal: AbortSignal) => {
@@ -77,7 +69,6 @@ export function usePlaybookRecords(search: Omit<PlaybookRecordSearch, 'signal'> 
   );
 
   useEffect(() => {
-    if (key === null) return undefined;
     const ctrl = new AbortController();
     const handle = setTimeout(() => {
       run(key, ctrl.signal).then(
@@ -96,7 +87,7 @@ export function usePlaybookRecords(search: Omit<PlaybookRecordSearch, 'signal'> 
 
   return {
     // The last answer stays listed while the next one is read, so the list never blinks empty between keystrokes.
-    options: key === null ? NO_OPTIONS : (answered?.options ?? NO_OPTIONS),
-    loading: key !== null && answered?.key !== key,
+    options: answered?.options ?? NO_OPTIONS,
+    loading: answered?.key !== key,
   };
 }

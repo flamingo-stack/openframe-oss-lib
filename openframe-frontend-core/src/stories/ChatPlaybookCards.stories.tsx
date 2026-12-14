@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite';
+import { PlaybookApprovalBar } from '../components/chat/playbook-approval-bar';
 import { PlaybookInputsCard } from '../components/chat/playbook-inputs-card';
 import { PlaybookStepsCard } from '../components/chat/playbook-steps-card';
 
@@ -76,7 +77,6 @@ export const Steps: Story = {
             { text: 'Restart the device', state: 'todo', approval: 'admin' },
           ],
         }}
-        onAnswer={noop}
       />
       <PlaybookStepsCard
         data={{
@@ -93,5 +93,40 @@ export const Steps: Story = {
         }}
       />
     </>
+  ),
+};
+
+/** The question a waiting step asks, over the composer. */
+export const WaitsForYourOk: Story = {
+  render: () => (
+    <PlaybookApprovalBar
+      messages={[
+        {
+          id: 'a',
+          role: 'assistant',
+          parts: [
+            {
+              type: 'data-playbook-steps',
+              id: 's',
+              data: {
+                ref: '/opensec drupal',
+                title: 'Fix: attackers can take over Drupal sites',
+                playbookId: 'p1',
+                version: 1,
+                steps: [
+                  { text: 'Find every site that runs Drupal', state: 'done' },
+                  {
+                    text: 'Update each one to the fixed version, one site at a time, and say which could not be updated',
+                    state: 'waiting',
+                    approval: 'user',
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      ]}
+      actions={{ continuePlaybook: noop }}
+    />
   ),
 };

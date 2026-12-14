@@ -38,8 +38,6 @@
 
 import { createContext, useContext } from 'react';
 
-import type { OpenFrameRecordKind } from '../chat-protocol/openframe-record-types';
-import type { ChatPlaybookOption } from '../chat-protocol/playbook';
 import type { ComposeContentUrl } from '../utils/content-href';
 
 /**
@@ -242,18 +240,6 @@ export interface ChatRuntime {
    *  data-room) arrives with its tree path as the `slug` and no `externalUrl`:
    *  the composer decides where that type's viewer is, like any other type. */
   composeContentUrl?: ComposeContentUrl;
-  /**
-   * Find one of the host's OWN records for a playbook's command or form (`/disk-cleanup ` then a device): what was typed
-   * so far (empty for the first ones) in, at most eight out. Called only for an OpenFrame record type
-   * (`openFrameRecordKindOf`), with the person's own access: the hub is never asked to find one and never told its
-   * name. `value` is what goes after the command, best the record's own link (`recordLinkMarkdown`). Omitted: such a
-   * field takes the text as typed. The hub's own content is searched through `commandsUrl`.
-   */
-  searchOpenFrameRecords?: (search: {
-    kind: OpenFrameRecordKind;
-    query: string;
-    signal?: AbortSignal;
-  }) => Promise<ChatPlaybookOption[]>;
   /** Chat source / platform identifier — OPTIONAL. The hub sets it from
    *  `currentPlatform()`; EMBEDDERS leave it unset and stay platform-agnostic.
    *

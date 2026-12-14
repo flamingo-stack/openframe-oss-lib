@@ -10,6 +10,8 @@ import { QuickActionRow } from './quick-action-row';
 export interface QuickActionSetProps {
   /** The actions, in the order to show them (the host puts the page topic's own first). */
   chips: ReadonlyArray<QuickActionChip>;
+  /** See `QuickActionRowProps.all`. */
+  all?: ReadonlyArray<QuickActionChip>;
   /** Tags pinned before the actions that are not actions (see `QuickActionRowProps.leading`). */
   leading?: ReadonlyArray<QuickActionChip>;
   /** Default theme for chips without their own (the agent's accent). */
@@ -41,6 +43,7 @@ export interface QuickActionSetProps {
  */
 export function QuickActionSet({
   chips,
+  all,
   leading,
   theme,
   accent,
@@ -60,7 +63,15 @@ export function QuickActionSet({
         <QuickActionRow chips={[]} loading label={label} />
       </div>
     ) : (
-      <QuickActionRow chips={chips} leading={leading} theme={theme} accent={accent} loading={loading} label={label} />
+      <QuickActionRow
+        chips={chips}
+        all={all}
+        leading={leading}
+        theme={theme}
+        accent={accent}
+        loading={loading}
+        label={label}
+      />
     );
   if (!showTopic) return <div className={cn('shrink-0', className)}>{row}</div>;
   return (
@@ -76,6 +87,8 @@ export function QuickActionSet({
 
 export interface MingoQuickActionWallProps {
   quickActions: ReadonlyArray<MingoQuickAction>;
+  /** Every action, where the row shows only some of them (the new chat tells the first ones over it). */
+  all?: ReadonlyArray<MingoQuickAction>;
   /** Tags pinned before the actions that are not actions: Mingo's welcome puts "Start Guide Chat" here. Shown also
    *  with no action at all. */
   leading?: ReadonlyArray<MingoQuickAction>;
@@ -111,6 +124,7 @@ const toChip = (action: MingoQuickAction): QuickActionChip => ({
  */
 export function MingoQuickActionWall({
   quickActions,
+  all,
   leading = [],
   loading = false,
   accent,
@@ -125,6 +139,7 @@ export function MingoQuickActionWall({
   return (
     <QuickActionSet
       chips={quickActions.map(toChip)}
+      all={all?.map(toChip)}
       leading={leading.map(toChip)}
       loading={loading}
       accent={accent}
