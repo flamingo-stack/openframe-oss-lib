@@ -10,6 +10,7 @@ import com.openframe.api.dataloader.OrganizationDataLoader;
 import com.openframe.api.dto.mdm.DiskEncryptionOrganization;
 import com.openframe.api.dto.mdm.UpdateWindowsDiskEncryptionInput;
 import com.openframe.api.dto.mdm.WindowsDiskEncryption;
+import com.openframe.api.service.mdm.DiskEncryptionOrganizations;
 import com.openframe.api.service.mdm.WindowsDiskEncryptionService;
 import com.openframe.data.document.organization.Organization;
 import com.openframe.security.authentication.AuthPrincipal;
@@ -30,6 +31,7 @@ import static com.openframe.api.support.CurrentPrincipalSupport.requireHumanUser
 public class WindowsDiskEncryptionDataFetcher {
 
     private final WindowsDiskEncryptionService windowsDiskEncryptionService;
+    private final DiskEncryptionOrganizations diskEncryptionOrganizations;
 
     @DgsQuery
     public WindowsDiskEncryption windowsDiskEncryption() {
@@ -47,7 +49,7 @@ public class WindowsDiskEncryptionDataFetcher {
     @DgsData(parentType = "WindowsDiskEncryption", field = "organizations")
     public List<DiskEncryptionOrganization> organizations(DgsDataFetchingEnvironment dfe) {
         WindowsDiskEncryption source = dfe.getSource();
-        return windowsDiskEncryptionService.getOrganizations(source.getOrganizationIds());
+        return diskEncryptionOrganizations.list(source.getOrganizationIds());
     }
 
     @DgsData(parentType = "DiskEncryptionOrganization", field = "organization")

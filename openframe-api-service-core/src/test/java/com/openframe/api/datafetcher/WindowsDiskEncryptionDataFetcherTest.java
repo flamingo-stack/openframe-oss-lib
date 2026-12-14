@@ -6,6 +6,7 @@ import com.openframe.api.dataloader.OrganizationDataLoader;
 import com.openframe.api.dto.mdm.DiskEncryptionOrganization;
 import com.openframe.api.dto.mdm.UpdateWindowsDiskEncryptionInput;
 import com.openframe.api.dto.mdm.WindowsDiskEncryption;
+import com.openframe.api.service.mdm.DiskEncryptionOrganizations;
 import com.openframe.api.service.mdm.WindowsDiskEncryptionService;
 import com.openframe.core.exception.UnauthorizedException;
 import com.openframe.data.document.organization.Organization;
@@ -33,6 +34,7 @@ class WindowsDiskEncryptionDataFetcherTest {
     private static final String ORGANIZATION_ID = "org-northwind";
 
     @Mock private WindowsDiskEncryptionService windowsDiskEncryptionService;
+    @Mock private DiskEncryptionOrganizations diskEncryptionOrganizations;
     @Mock private DgsDataFetchingEnvironment dfe;
     @Mock private DataLoader<String, Organization> organizationLoader;
 
@@ -83,7 +85,7 @@ class WindowsDiskEncryptionDataFetcherTest {
         List<DiskEncryptionOrganization> organizations = List.of(DiskEncryptionOrganization.builder()
                 .organizationId(ORGANIZATION_ID).required(true).build());
         when(dfe.getSource()).thenReturn(WindowsDiskEncryption.builder().organizationIds(organizationIds).build());
-        when(windowsDiskEncryptionService.getOrganizations(organizationIds)).thenReturn(organizations);
+        when(diskEncryptionOrganizations.list(organizationIds)).thenReturn(organizations);
 
         // execution
         List<DiskEncryptionOrganization> result = dataFetcher.organizations(dfe);

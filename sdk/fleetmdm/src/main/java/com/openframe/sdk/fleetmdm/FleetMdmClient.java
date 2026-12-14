@@ -254,16 +254,28 @@ public class FleetMdmClient {
         });
     }
 
-    public DiskEncryptionHosts replaceHostDiskEncryption(List<Long> hostIds, long generation, Long maxLift) {
+    public DiskEncryptionHosts replaceHostDiskEncryption(List<Long> hostIds, long generation) {
+        Map<String, Object> payload = replacement(hostIds, generation);
+        return sendReplacement(payload);
+    }
+
+    public DiskEncryptionHosts replaceHostDiskEncryption(List<Long> hostIds, long generation, long maxLift) {
+        Map<String, Object> payload = replacement(hostIds, generation);
+        payload.put(MAX_LIFT_FIELD, maxLift);
+        return sendReplacement(payload);
+    }
+
+    private static Map<String, Object> replacement(List<Long> hostIds, long generation) {
         if (hostIds == null) {
             throw new FleetMdmArgumentException("hostIds must not be null");
         }
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put(HOST_IDS_FIELD, hostIds);
         payload.put(GENERATION_FIELD, generation);
-        if (maxLift != null) {
-            payload.put(MAX_LIFT_FIELD, maxLift);
-        }
+        return payload;
+    }
+
+    private DiskEncryptionHosts sendReplacement(Map<String, Object> payload) {
         String action = "replace the Fleet hosts required to encrypt";
         String body = MAPPER.writeValueAsString(payload);
         HttpResponse<String> response = call(action, () -> sendRequest(DISK_ENCRYPTION_HOSTS_URL, HTTP_PUT, body));

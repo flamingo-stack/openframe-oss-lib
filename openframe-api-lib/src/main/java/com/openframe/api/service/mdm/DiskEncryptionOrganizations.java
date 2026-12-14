@@ -1,0 +1,85 @@
+package com.openframe.api.service.mdm;
+
+import com.openframe.api.dto.mdm.DiskEncryptionOrganization;
+import com.openframe.core.exception.BadRequestException;
+import com.openframe.data.document.organization.Organization;
+import com.openframe.data.repository.organization.OrganizationRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+@Component
+@RequiredArgsConstructor
+public class DiskEncryptionOrganizations {
+
+    private static final Comparator<Organization> BY_NAME = Comparator.comparing(Organization::getName,
+            Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER));
+
+    private final OrganizationRepository organizationRepository;
+
+    public List<DiskEncryptionOrganization> list(Collection<String> requiredOrganizationIds) {
+        Set<String> required = Set.copyOf(requiredOrganizationIds);
+        return organizationRepository.findAll().stream()
+                .filter(DiskEncryptionOrganizations::isActive)
+                .sorted(BY_NAME)
+                .map(organization -> DiskEncryptionOrganization.builder()
+                        .organizationId(organization.getOrganizationId())
+                        .required(required.contains(organization.getOrganizationId()))
+                        .build())
+                .toList();
+    }
+
+    public Set<String> required(List<String> requestedIds, List<String> savedIds) {
+        Set<String> requested = new LinkedHashSet<>(requestedIds);
+        Set<String> saved = new LinkedHashSet<>(savedIds);
+        Set<String> lookedUp = new LinkedHashSet<>(requested);
+        lookedUp.addAll(saved);
+        if (lookedUp.isEmpty()) {
+            return requested;
+        }
+        Map<String, Organization> organizations = organizationsById(lookedUp);
+        List<String> refused = requested.stream()
+                .filter(id -> !saved.contains(id) && !isActive(organizations.get(id)))
+                .toList();
+        if (!refused.isEmpty()) {
+            throw new BadRequestException("Not an active organization of the workspace: " + String.join(", ", refused));
+        }
+        Set<String> required = new LinkedHashSet<>();
+        requested.stream().filter(id -> isNotDeleted(organizations.get(id))).forEach(required::add);
+        saved.stream().filter(id -> isArchived(organizations.get(id))).forEach(required::add);
+        return required;
+    }
+
+    public List<String> notDeleted(List<String> organizationIds) {
+        if (organizationIds.isEmpty()) {
+            return List.of();
+        }
+        Map<String, Organization> organizations = organizationsById(new LinkedHashSet<>(organizationIds));
+        return organizationIds.stream().filter(id -> isNotDeleted(organizations.get(id))).toList();
+    }
+
+    private Map<String, Organization> organizationsById(Set<String> organizationIds) {
+        return organizationRepository.findByOrganizationIdIn(organizationIds).stream()
+                .collect(Collectors.toMap(Organization::getOrganizationId, organization -> organization,
+                        (first, second) -> first));
+    }
+
+    private static boolean isActive(Organization organization) {
+        return isNotDeleted(organization) && !organization.isArchived();
+    }
+
+    private static boolean isNotDeleted(Organization organization) {
+        return organization != null && !organization.isDeleted();
+    }
+
+    private static boolean isArchived(Organization organization) {
+        return organization != null && organization.isArchived();
+    }
+}

@@ -40,7 +40,7 @@ class FleetMdmClientDiskEncryptionTest {
         stubResponse(200, "{\"hosts\":2,\"added\":1,\"lifted\":3}");
 
         // execution
-        FleetMdmClient.DiskEncryptionHosts replaced = client().replaceHostDiskEncryption(List.of(7L, 9L), 4L, null);
+        FleetMdmClient.DiskEncryptionHosts replaced = client().replaceHostDiskEncryption(List.of(7L, 9L), 4L);
 
         // verifications
         HttpRequest request = sentRequest();
@@ -56,9 +56,10 @@ class FleetMdmClientDiskEncryptionTest {
         stubResponse(200, "{\"hosts\":0,\"added\":0,\"lifted\":2}");
 
         // execution
-        client().replaceHostDiskEncryption(List.of(), 5L, 10L);
+        FleetMdmClient.DiskEncryptionHosts replaced = client().replaceHostDiskEncryption(List.of(), 5L, 10L);
 
         // verifications
+        assertThat(replaced).isEqualTo(new FleetMdmClient.DiskEncryptionHosts(0L, 0L, 2L));
         assertThat(bodyOf(sentRequest())).isEqualTo("{\"host_ids\":[],\"generation\":5,\"max_lift\":10}");
     }
 
@@ -68,7 +69,7 @@ class FleetMdmClientDiskEncryptionTest {
         stubResponse(200, "{\"hosts\":2,\"added\":1}");
 
         // execution / verifications
-        assertThatThrownBy(() -> client().replaceHostDiskEncryption(List.of(7L), 1L, null))
+        assertThatThrownBy(() -> client().replaceHostDiskEncryption(List.of(7L), 1L))
                 .isInstanceOf(FleetMdmException.class)
                 .hasMessageContaining("\"lifted\"");
     }
@@ -79,7 +80,7 @@ class FleetMdmClientDiskEncryptionTest {
         stubResponse(200, "not json");
 
         // execution / verifications
-        assertThatThrownBy(() -> client().replaceHostDiskEncryption(List.of(7L), 1L, null))
+        assertThatThrownBy(() -> client().replaceHostDiskEncryption(List.of(7L), 1L))
                 .isInstanceOf(FleetMdmException.class)
                 .hasMessageContaining("unreadable JSON");
     }
@@ -90,7 +91,7 @@ class FleetMdmClientDiskEncryptionTest {
         stubResponse(409, "{\"message\":\"Windows disk encryption generation is stale\"}");
 
         // execution / verifications
-        assertThatThrownBy(() -> client().replaceHostDiskEncryption(List.of(7L), 1L, null))
+        assertThatThrownBy(() -> client().replaceHostDiskEncryption(List.of(7L), 1L))
                 .isInstanceOfSatisfying(FleetMdmApiException.class,
                         failure -> assertThat(failure.getStatusCode()).isEqualTo(409));
     }
@@ -98,7 +99,15 @@ class FleetMdmClientDiskEncryptionTest {
     @Test
     void replaceHostDiskEncryption_nullHosts_isRejectedWithoutACall() {
         // execution / verifications
-        assertThatThrownBy(() -> client().replaceHostDiskEncryption(null, 1L, null))
+        assertThatThrownBy(() -> client().replaceHostDiskEncryption(null, 1L))
+                .isInstanceOf(FleetMdmArgumentException.class);
+        verifyNoInteractions(httpClient);
+    }
+
+    @Test
+    void replaceHostDiskEncryption_nullHostsWithALiftLimit_isRejectedWithoutACall() {
+        // execution / verifications
+        assertThatThrownBy(() -> client().replaceHostDiskEncryption(null, 1L, 10L))
                 .isInstanceOf(FleetMdmArgumentException.class);
         verifyNoInteractions(httpClient);
     }

@@ -9,6 +9,7 @@ import com.openframe.api.dataloader.OrganizationDataLoader;
 import com.openframe.api.dto.mdm.DiskEncryptionOrganization;
 import com.openframe.api.dto.mdm.WindowsDiskEncryption;
 import com.openframe.api.exception.GraphQLExceptionHandler;
+import com.openframe.api.service.mdm.DiskEncryptionOrganizations;
 import com.openframe.api.service.mdm.WindowsDiskEncryptionService;
 import com.openframe.data.document.organization.Organization;
 import com.openframe.data.repository.organization.OrganizationRepository;
@@ -52,6 +53,9 @@ class WindowsMdmMutationsDgsTest {
     private WindowsDiskEncryptionService windowsDiskEncryptionService;
 
     @MockitoBean
+    private DiskEncryptionOrganizations diskEncryptionOrganizations;
+
+    @MockitoBean
     private OrganizationRepository organizationRepository;
 
     @AfterEach
@@ -87,7 +91,7 @@ class WindowsMdmMutationsDgsTest {
         when(windowsDiskEncryptionService.getWindowsDiskEncryption()).thenReturn(WindowsDiskEncryption.builder()
                 .organizationIds(List.of("org-1")).updatedBy(USER_ID).updatedAt(Instant.parse("2026-12-08T09:30:00Z"))
                 .build());
-        when(windowsDiskEncryptionService.getOrganizations(List.of("org-1"))).thenReturn(List.of(
+        when(diskEncryptionOrganizations.list(List.of("org-1"))).thenReturn(List.of(
                 DiskEncryptionOrganization.builder().organizationId("org-1").required(true).build()));
         when(organizationRepository.findByOrganizationIdIn(Set.of("org-1"))).thenReturn(List.of(northwind));
 
