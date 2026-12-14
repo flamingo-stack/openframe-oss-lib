@@ -215,15 +215,19 @@ public class TicketRepositoryOperationsImpl extends TenantAwareRepositorySupport
     }
 
 
-    // Inactivity auto-escalations and older tickets carry no value, and the field means false then.
-    // A false filter also keeps tickets that never carried the flag.
     private void applyExternalRef(Query query, TicketQueryFilter filter) {
-        if (filter.getExternalSystem() != null && filter.getExternalId() != null) {
+        if (hasExternalRef(filter)) {
             query.addCriteria(Criteria.where(FIELD_EXTERNAL_SYSTEM).is(filter.getExternalSystem())
                     .and(FIELD_EXTERNAL_ID).is(filter.getExternalId()));
         }
     }
 
+    private static boolean hasExternalRef(TicketQueryFilter filter) {
+        return filter.getExternalSystem() != null && filter.getExternalId() != null;
+    }
+
+    // Inactivity auto-escalations and older tickets carry no value, and the field means false then.
+    // A false filter also keeps tickets that never carried the flag.
     private void applyFlag(Query query, String field, Boolean wanted) {
         if (wanted == null) {
             return;

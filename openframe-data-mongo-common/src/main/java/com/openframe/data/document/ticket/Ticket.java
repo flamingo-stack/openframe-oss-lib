@@ -42,7 +42,7 @@ import java.time.Instant;
         // One ticket per outside reference; tickets without one are not indexed.
         @CompoundIndex(name = "tenant_external_ref",
                 def = "{'tenantId': 1, 'externalRef.system': 1, 'externalRef.externalId': 1}",
-                unique = true, partialFilter = "{'externalRef': {$exists: true}}")
+                unique = true, partialFilter = "{'externalRef': {$type: 'object'}}")
 })
 public class Ticket implements TenantScoped {
     @Id

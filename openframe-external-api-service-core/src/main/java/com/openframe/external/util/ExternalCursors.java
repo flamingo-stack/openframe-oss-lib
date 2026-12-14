@@ -43,7 +43,7 @@ public final class ExternalCursors {
             return null;
         }
         int separator = raw.indexOf(POSITION_SEPARATOR);
-        if (separator <= 0 || separator == raw.length() - 1) {
+        if (!hasBothParts(raw, separator)) {
             throw new BadRequestException("Invalid cursor: " + cursor);
         }
         try {
@@ -51,6 +51,10 @@ public final class ExternalCursors {
         } catch (DateTimeParseException e) {
             throw new BadRequestException("Invalid cursor: " + cursor);
         }
+    }
+
+    private static boolean hasBothParts(String raw, int separator) {
+        return separator > 0 && separator < raw.length() - 1;
     }
 
     /** Ticket cursors are raw ticket ids (ObjectId hex); anything else is a 400. */

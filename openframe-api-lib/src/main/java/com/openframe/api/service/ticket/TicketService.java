@@ -579,11 +579,12 @@ public class TicketService {
         if (externalRef == null) {
             return;
         }
-        ticketRepository.findByExternalRefSystemAndExternalRefExternalId(externalRef.getSystem(), externalRef.getExternalId())
-                .filter(holder -> !holder.getId().equals(ticketId))
-                .ifPresent(holder -> {
-                    throw new TicketExternalRefConflictException(holder.getId());
-                });
+        Optional<Ticket> holder = ticketRepository
+                .findByExternalRefSystemAndExternalRefExternalId(externalRef.getSystem(), externalRef.getExternalId())
+                .filter(found -> !found.getId().equals(ticketId));
+        if (holder.isPresent()) {
+            throw new TicketExternalRefConflictException(holder.get().getId());
+        }
     }
 
     // The lookup above cannot stop two concurrent requests; the unique index does, and the loser gets the same 409.
