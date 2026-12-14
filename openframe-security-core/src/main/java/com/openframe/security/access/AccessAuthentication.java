@@ -39,6 +39,9 @@ public class AccessAuthentication extends AbstractAuthenticationToken {
     /** What the request may do and where. */
     private final Access access;
 
+    /** The only authorities the legacy {@code roles} claim may contribute; anything else is a resolver bug. */
+    private static final Set<String> LEGACY = Set.of("ADMIN", "OWNER", "AGENT");
+
     /** The token's legacy authorities kept during the migration; empty for a principal without them. */
     private final Set<String> legacyAuthorities;
 
@@ -57,6 +60,8 @@ public class AccessAuthentication extends AbstractAuthenticationToken {
      * @param access            the resolved access
      * @param legacyAuthorities the token's legacy authorities ({@code ADMIN}, {@code OWNER}, {@code AGENT}),
      *                          kept alongside the catalogue ones until every check uses the catalogue
+     * @throws IllegalArgumentException for a legacy authority outside {@code ADMIN}, {@code OWNER}, {@code AGENT},
+     *                                  so the {@code roles} claim can never grant a catalogue permission
      */
     public AccessAuthentication(AuthPrincipal principal, Object credentials, Access access,
                                 Collection<String> legacyAuthorities) {
@@ -76,6 +81,11 @@ public class AccessAuthentication extends AbstractAuthenticationToken {
 
     /** The catalogue authorities of {@code access}, then the legacy ones not already among them. */
     private static Set<String> authoritiesOf(Access access, Collection<String> legacyAuthorities) {
+        for (String legacy : legacyAuthorities) {
+            if (!LEGACY.contains(legacy)) {
+                throw new IllegalArgumentException("not a legacy authority: " + legacy);
+            }
+        }
         Set<String> authorities = new LinkedHashSet<>(access.authorities());
         authorities.addAll(legacyAuthorities);
         return authorities;

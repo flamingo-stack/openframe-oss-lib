@@ -15,15 +15,15 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.web.SecurityFilterChain;
 
-@Configuration
-@ConditionalOnClass(HttpSecurity.class)
-@EnableWebSecurity
-@EnableMethodSecurity
 /**
  * Servlet security for services behind the gateway: the gateway-verified JWT, method security, and the access
  * role hierarchy ({@link AccessSecurityConfiguration}), imported here because api, ai-agent and external-api do
  * not scan {@code com.openframe.security}.
  */
+@Configuration
+@ConditionalOnClass(HttpSecurity.class)
+@EnableWebSecurity
+@EnableMethodSecurity
 @Import({AccessDeniedExceptionHandler.class, AccessSecurityConfiguration.class})
 public class GatewayAuthSecurityConfig {
 

@@ -380,6 +380,20 @@ class AccessModelTest {
     }
 
     @Test
+    void onlyAdminOwnerAndAgentPassAsLegacyAuthorities() {
+        Access admin = Access.staff(BuiltInRole.ADMIN);
+
+        assertThatThrownBy(() -> new AccessAuthentication(USER, null, admin, List.of("ADMIN", Permissions.DEVICES_MANAGE)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining(Permissions.DEVICES_MANAGE);
+        assertThatThrownBy(() -> new AccessAuthentication(USER, null, admin, List.of(Permissions.OWNERSHIP_TRANSFER)))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(new AccessAuthentication(USER, null, admin, List.of("ADMIN", "OWNER", "AGENT")).getAuthorities())
+                .extracting(GrantedAuthority::getAuthority)
+                .contains("ADMIN", "OWNER", "AGENT");
+    }
+
+    @Test
     void nullLegacyAuthoritiesAreRefused() {
         assertThatThrownBy(() -> new AccessAuthentication(USER, null, Access.staff(BuiltInRole.ADMIN), null))
                 .isInstanceOf(NullPointerException.class)
