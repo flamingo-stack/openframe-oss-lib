@@ -768,7 +768,7 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
               initialQuery={recordCommand.typed}
               onPick={pickRecord}
               onClose={closeRecordPicker}
-              className="right-0 mb-2 w-auto max-w-none"
+              className="right-0 mb-[var(--spacing-system-xsf)] w-auto max-w-none"
             />
           )}
           {/* Mouse-only focus proxy for the contenteditable — deliberately has
