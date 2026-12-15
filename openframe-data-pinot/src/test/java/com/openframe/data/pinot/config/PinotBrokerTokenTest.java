@@ -107,7 +107,7 @@ class PinotBrokerTokenTest {
     }
 
     @Test
-    void start_interruptedBetweenAttempts_stopsAndReportsTheEarlierAnswerAsTheCause() throws Exception {
+    void start_interruptedAfterAFailedAttempt_stopsAndReportsTheEarlierAnswerAsTheCause() throws Exception {
         metadataServer.failuresLeft.set(Integer.MAX_VALUE);
         java.util.concurrent.atomic.AtomicReference<Throwable> thrown = new java.util.concurrent.atomic.AtomicReference<>();
         Thread starter = Thread.ofPlatform().start(() -> {
@@ -117,7 +117,8 @@ class PinotBrokerTokenTest {
                 thrown.set(t);
             }
         });
-        awaitFetches(1);
+        // The second attempt starts only after the first has ended, so there is an earlier answer wherever the interrupt lands.
+        awaitFetches(2);
 
         starter.interrupt();
         starter.join(5_000);
@@ -503,9 +504,7 @@ class PinotBrokerTokenTest {
         metadataServer.lifetimes(Duration.ofMillis(300));
         token.start(BUDGET);
 
-        awaitFetches(2);
-
-        assertThat(token.authorization()).isEqualTo("Bearer token-2");
+        awaitAuthorization("Bearer token-2");
         assertThat(metadataServer.fetches).hasValue(2);
     }
 
@@ -515,9 +514,8 @@ class PinotBrokerTokenTest {
         token.start(BUDGET);
         metadataServer.failuresLeft.set(1);
 
-        awaitFetches(3);
-
-        assertThat(token.authorization()).isEqualTo("Bearer token-2");
+        awaitAuthorization("Bearer token-2");
+        assertThat(metadataServer.fetches).hasValue(3);
     }
 
     private String awaitAuthorization() throws InterruptedException {
@@ -532,6 +530,15 @@ class PinotBrokerTokenTest {
                 Thread.sleep(10);
             }
         }
+    }
+
+    // Not the fetch count: it goes up when a fetch starts, and the token is stored after it ends.
+    private void awaitAuthorization(String expected) throws InterruptedException {
+        long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+        while (!expected.equals(token.authorization()) && System.nanoTime() < deadline) {
+            Thread.sleep(10);
+        }
+        assertThat(token.authorization()).isEqualTo(expected);
     }
 
     private void awaitFetches(int expected) throws InterruptedException {

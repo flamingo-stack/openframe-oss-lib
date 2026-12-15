@@ -4,6 +4,7 @@ import com.google.auth.oauth2.ComputeEngineCredentials;
 import com.google.auth.oauth2.IdTokenCredentials;
 import com.google.auth.oauth2.IdTokenProvider;
 import com.google.auth.oauth2.OAuth2Credentials;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.pinot.client.Connection;
 import org.apache.pinot.client.ConnectionFactory;
 import org.apache.pinot.client.JsonAsyncHttpPinotClientTransportFactory;
@@ -22,6 +23,7 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 
 /** Shares the broker connection, and the token it sends when an audience is set, across Pinot readers. */
+@Slf4j
 @ConditionalOnProperty(name = "pinot.broker.url")
 @EnableConfigurationProperties(PinotProperties.class)
 public class PinotBrokerConfiguration implements DisposableBean {
@@ -52,6 +54,7 @@ public class PinotBrokerConfiguration implements DisposableBean {
         // Unset: no Authorization header, the connection is built as before.
         String brokerAuthAudience = pinotProperties.getBroker().getAuth().getAudience();
         if (!StringUtils.hasText(brokerAuthAudience)) {
+            log.info("Pinot broker authentication is off: pinot.broker.auth.audience is not set, queries carry no token");
             builtBrokerConnection = brokerConnection(brokerUrl, null);
             return builtBrokerConnection;
         }
@@ -68,6 +71,7 @@ public class PinotBrokerConfiguration implements DisposableBean {
             token.close();
             throw e;
         }
+        log.info("Pinot broker authentication is on: queries carry a token for audience {}", audience);
         return builtBrokerConnection;
     }
 

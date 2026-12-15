@@ -44,7 +44,14 @@ for the pod's Workload Identity service account with that audience, fetched from
   for a refresh; the queries after it use the new token. The first such request after an expiry is served at once,
   later ones no sooner than 5 seconds after the previous attempt ended.
 
-When the setting is unset, no header is sent and the connection is built as before.
+When the setting is unset or blank, no header is sent and the connection is built as before. One INFO line at startup says
+whether authentication is on, and for which audience.
+
+The service must run one version of `google-auth-library-oauth2-http` and `google-auth-library-credentials`: when they
+differ, the first use of Google credentials fails with `NoClassDefFoundError: com/google/auth/CredentialTypeForMetrics`.
+This module brings both at the same version, but Cloud Storage and KMS clients ask for others, so import
+`com.google.auth:google-auth-library-bom` in the service's own POM, at the version of this repository's root POM. Versions
+before 1.48.0 can also print the token when `com.google.api.client` logs at DEBUG.
 
 ## Key Components
 
