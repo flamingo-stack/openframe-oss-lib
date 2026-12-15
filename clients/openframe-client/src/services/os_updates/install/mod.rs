@@ -55,6 +55,8 @@ pub struct InstallWorker {
     results: Sink,
     /// The results of the next command that could not be kept for sending yet.
     unsent: Arc<Mutex<Option<Unsent>>>,
+    /// The backend refuses the agent, as for a deleted device: Windows is left alone then.
+    suspended: Arc<dyn Fn() -> bool + Send + Sync>,
     restart_grace: Duration,
 }
 
@@ -106,6 +108,7 @@ impl InstallWorker {
         publisher: NatsMessagePublisher,
         store: Arc<ResultStore>,
         flush: Arc<Notify>,
+        suspended: Arc<dyn Fn() -> bool + Send + Sync>,
     ) -> Self {
         Self {
             queue,
@@ -113,6 +116,7 @@ impl InstallWorker {
             clock,
             results: Sink::Outbox(Arc::new(StatusOutbox::new(publisher, store, flush))),
             unsent: Arc::default(),
+            suspended,
             restart_grace: RESTART_GRACE,
         }
     }
@@ -138,6 +142,9 @@ impl InstallWorker {
     }
 
     async fn step(&self) -> Then {
+        if (self.suspended)() {
+            return Then::Wait(RETRY);
+        }
         match self.updater.hang() {
             Some(Hang::AgentRestarts) => return Then::WaitForRestart,
             Some(Hang::Stays) => {

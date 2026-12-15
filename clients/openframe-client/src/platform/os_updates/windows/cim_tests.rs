@@ -108,18 +108,21 @@ fn the_newest_index_is_read_whatever_the_decimal_separator() {
              function Get-CimInstance {{ {rows} }}; {RELIABILITY_SCRIPT}"
         )
     };
-    let row = |day: u32, index: &str| {
+    let row = |hours_ago: u32, index: &str| {
         format!(
-            "[pscustomobject]@{{ TimeGenerated = [datetime]'2026-12-{day:02}'; \
+            "[pscustomobject]@{{ TimeGenerated = (Get-Date).AddHours(-{hours_ago}); \
              SystemStabilityIndex = {index} }}; "
         )
     };
-    let rows = row(8, "2.5") + &row(10, "4.5") + &row(9, "3.5");
+    let rows = row(9, "2.5") + &row(1, "4.5") + &row(5, "3.5");
 
     let newest: Option<f64> = run("test", &metrics(&rows), BOUND).unwrap();
     let none: Option<f64> = run("test", &metrics(""), BOUND).unwrap();
 
+    let stale: Option<f64> = run("test", &metrics(&row(60, "2.5")), BOUND).unwrap();
+
     assert_eq!(newest, Some(4.5));
+    assert_eq!(stale, None, "Windows stopped rating");
     assert_eq!(none, None);
 }
 

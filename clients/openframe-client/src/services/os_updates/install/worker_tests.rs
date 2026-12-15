@@ -1,3 +1,4 @@
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Sender};
 use std::sync::Mutex;
 
@@ -126,6 +127,7 @@ impl Device {
             clock,
             results: Sink::Memory(published.clone()),
             unsent: Arc::default(),
+            suspended: Arc::new(|| false),
             restart_grace: Duration::ZERO,
         };
         Self {
@@ -878,6 +880,27 @@ async fn an_order_that_comes_during_an_install_does_not_restart_for_it() {
     assert_eq!(device.worker.queue.forced(), None);
     device.step().await;
     assert_eq!(device.restarts(), 0);
+}
+
+#[tokio::test]
+async fn an_agent_the_backend_refuses_neither_installs_nor_restarts() {
+    let mut device = Device::new(world(restart_first()));
+    device.accept("r-1", &[LCU], in_an_hour());
+    device.worker.queue.force(forced(Utc::now())).unwrap();
+    let refused = Arc::new(AtomicBool::new(true));
+    let suspended = refused.clone();
+    device.worker.suspended = Arc::new(move || suspended.load(Ordering::Relaxed));
+
+    assert_eq!(device.step().await, Then::Wait(RETRY));
+    assert_eq!((device.installs(), device.restarts()), (0, 0));
+
+    refused.store(false, Ordering::Relaxed);
+    device.step().await;
+    assert_eq!(
+        device.restarts(),
+        1,
+        "it goes on once the backend takes it back"
+    );
 }
 
 #[tokio::test]

@@ -41,6 +41,7 @@ const WRITE_FILTER_SCRIPT: &str = concat!(
 const RELIABILITY_SCRIPT: &str = concat!(
     "$ErrorActionPreference = 'Stop'; ",
     "$m = Get-CimInstance -ClassName Win32_ReliabilityStabilityMetrics ",
+    "| Where-Object { $_.TimeGenerated -gt (Get-Date).AddHours(-48) } ",
     "| Sort-Object TimeGenerated -Descending | Select-Object -First 1; ",
     "if (-not $m) { 'null'; exit 0 }; ",
     "ConvertTo-Json -Compress -InputObject ([double]$m.SystemStabilityIndex)",
@@ -60,7 +61,8 @@ pub(super) fn write_filter() -> Reading<WriteFilterFacts> {
     run("UWF_Filter", WRITE_FILTER_SCRIPT, TIMEOUT)
 }
 
-/// Windows keeps it on workstations; a server has it only when a policy turns it on.
+/// Windows keeps it on workstations; a server has it only when a policy turns it on. `None` too when
+/// Windows stopped rating: the last one says nothing of now.
 pub(super) fn reliability_index() -> Reading<Option<f64>> {
     run("reliability index", RELIABILITY_SCRIPT, STABILITY_TIMEOUT)
 }

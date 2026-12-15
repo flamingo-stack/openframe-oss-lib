@@ -668,6 +668,7 @@ impl Client {
             PackageUpdate { listener, manager }
         });
         let agent_restart_gate = restart_gate.clone();
+        let install_deactivation = deactivation_service.clone();
         let os_update_install = os_patching_enabled.then(|| {
             let queue = Arc::new(InstallQueue::load(
                 directory_manager
@@ -715,6 +716,7 @@ impl Client {
                     nats_message_publisher.clone(),
                     result_store.clone(),
                     flush_notify.clone(),
+                    Arc::new(move || install_deactivation.is_suspended()),
                 ),
             }
         });

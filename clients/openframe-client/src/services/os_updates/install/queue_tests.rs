@@ -110,6 +110,18 @@ fn a_start_and_the_restarts_are_remembered_across_a_restart() {
 }
 
 #[test]
+fn the_window_of_the_newest_command_bounds_an_owed_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let queue = InstallQueue::load(dir.path().join("q.json"));
+    let at = |secs| DateTime::from_timestamp(secs, 0);
+
+    for until in [500, 300, 700] {
+        queue.finish("r", at(until)).unwrap();
+        assert_eq!(queue.restarts().owed_until, at(until));
+    }
+}
+
+#[test]
 fn a_file_that_cannot_be_read_is_not_written_over() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("q.json");
