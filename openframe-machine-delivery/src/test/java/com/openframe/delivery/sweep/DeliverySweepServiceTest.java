@@ -44,6 +44,7 @@ import static com.openframe.delivery.config.DeliveryTestPolicies.BACKOFF_MULTIPL
 import static com.openframe.delivery.config.DeliveryTestPolicies.BATCH_SIZE;
 import static com.openframe.delivery.config.DeliveryTestPolicies.MAX_ATTEMPTS;
 import static com.openframe.delivery.config.DeliveryTestPolicies.MAX_RETRY_INTERVAL;
+import static com.openframe.delivery.config.DeliveryTestPolicies.OFFLINE_RECHECK_MAX;
 import static com.openframe.delivery.config.DeliveryTestPolicies.RECONNECT_WINDOW;
 import static com.openframe.delivery.config.DeliveryTestPolicies.SWEEP_INTERVAL_MILLIS;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -168,7 +169,7 @@ class DeliverySweepServiceTest {
 
         // verifications
         verify(repository, never()).markRepublished(eq(delivery.getId()), eq(DeliveryStatus.UNACKED), eq(dispatchedAt), eq(NO_ATTEMPTS), any(Instant.class));
-        verify(repository).postpone(eq(delivery.getId()), eq(DeliveryStatus.UNACKED), eq(dispatchedAt), dueAtCaptor.capture());
+        verify(repository).postpone(eq(delivery.getId()), eq(DeliveryStatus.UNACKED), eq(dispatchedAt), eq(delivery.getDueAt()), dueAtCaptor.capture());
         assertThat(dueAtCaptor.getValue())
                 .isAfterOrEqualTo(before.plusSeconds(MAX_RETRY_INTERVAL))
                 .isBefore(before.plusSeconds(MAX_RETRY_INTERVAL + CLOCK_SLACK_SECONDS));
@@ -302,7 +303,7 @@ class DeliverySweepServiceTest {
         service.retryPending();
 
         // verifications
-        verify(repository).postpone(eq(delivery.getId()), eq(DeliveryStatus.UNACKED), eq(before), dueAtCaptor.capture());
+        verify(repository).postpone(eq(delivery.getId()), eq(DeliveryStatus.UNACKED), eq(before), eq(delivery.getDueAt()), dueAtCaptor.capture());
         Instant nextSweep = before.plusMillis(SWEEP_INTERVAL_MILLIS);
         assertThat(dueAtCaptor.getValue())
                 .isAfterOrEqualTo(nextSweep)
@@ -323,7 +324,7 @@ class DeliverySweepServiceTest {
         service.retryPending();
 
         // verifications
-        verify(repository).postpone(eq(delivery.getId()), eq(DeliveryStatus.UNACKED), eq(tenMinutesAgo), dueAtCaptor.capture());
+        verify(repository).postpone(eq(delivery.getId()), eq(DeliveryStatus.UNACKED), eq(tenMinutesAgo), eq(delivery.getDueAt()), dueAtCaptor.capture());
         Instant inTenMinutes = before.plusSeconds(TEN_MINUTES_SECONDS);
         assertThat(dueAtCaptor.getValue())
                 .isAfterOrEqualTo(inTenMinutes)
@@ -343,8 +344,8 @@ class DeliverySweepServiceTest {
         service.retryPending();
 
         // verifications
-        verify(repository).postpone(eq(delivery.getId()), eq(DeliveryStatus.UNACKED), eq(threeHoursAgo), dueAtCaptor.capture());
-        Instant inAnHour = before.plus(DeliverySweepService.MAX_OFFLINE_RECHECK);
+        verify(repository).postpone(eq(delivery.getId()), eq(DeliveryStatus.UNACKED), eq(threeHoursAgo), eq(delivery.getDueAt()), dueAtCaptor.capture());
+        Instant inAnHour = before.plusSeconds(OFFLINE_RECHECK_MAX);
         assertThat(dueAtCaptor.getValue())
                 .isAfterOrEqualTo(inAnHour)
                 .isBefore(inAnHour.plusSeconds(CLOCK_SLACK_SECONDS));
@@ -362,7 +363,22 @@ class DeliverySweepServiceTest {
         service.retryPending();
 
         // verifications
-        verify(repository).postpone(delivery.getId(), DeliveryStatus.UNACKED, recently, recently.plusSeconds(RECONNECT_WINDOW));
+        verify(repository).postpone(delivery.getId(), DeliveryStatus.UNACKED, recently, delivery.getDueAt(), recently.plusSeconds(RECONNECT_WINDOW));
+    }
+
+    @Test
+    void retryPending_offlineRowWokenWhileParking_parkGuardedByTheDueAtRead() {
+        // setup
+        stubDue(delivery);
+        stubMachineNotOnline();
+        when(repository.postpone(eq(delivery.getId()), eq(DeliveryStatus.UNACKED), eq(dispatchedAt), eq(delivery.getDueAt()), any(Instant.class))).thenReturn(false);
+
+        // execution
+        service.retryPending();
+
+        // verifications
+        verify(repository).postpone(eq(delivery.getId()), eq(DeliveryStatus.UNACKED), eq(dispatchedAt), eq(delivery.getDueAt()), any(Instant.class));
+        verifyNoInteractions(closer, metrics);
     }
 
     @Test
@@ -378,7 +394,7 @@ class DeliverySweepServiceTest {
 
         // verifications
         verify(closer).fail(eq(delivery), eq(DeliveryFailure.OFFLINE), eq(DeliveryStatus.UNACKED), any(Instant.class));
-        verify(repository, never()).postpone(eq(delivery.getId()), eq(DeliveryStatus.UNACKED), eq(twoDaysAgo), any(Instant.class));
+        verify(repository, never()).postpone(eq(delivery.getId()), eq(DeliveryStatus.UNACKED), eq(twoDaysAgo), eq(delivery.getDueAt()), any(Instant.class));
     }
 
     @Test
@@ -437,7 +453,7 @@ class DeliverySweepServiceTest {
 
         // verifications
         verify(closer, never()).cancel(eq(delivery), eq(DeliveryStatus.UNACKED), any(String.class), any(Instant.class));
-        verify(repository).postpone(eq(delivery.getId()), eq(DeliveryStatus.UNACKED), eq(dispatchedAt), any(Instant.class));
+        verify(repository).postpone(eq(delivery.getId()), eq(DeliveryStatus.UNACKED), eq(dispatchedAt), eq(delivery.getDueAt()), any(Instant.class));
     }
 
     @Test
@@ -550,7 +566,7 @@ class DeliverySweepServiceTest {
         // verifications
         verify(metrics).recordPublishFailed(DeliveryType.TOOL_INSTALLATION);
         verify(metrics, never()).recordRerunPublished(any());
-        verify(repository, never()).postpone(any(), any(), any(Instant.class), any());
+        verify(repository, never()).postpone(any(), any(), any(Instant.class), any(Instant.class), any());
         verifyNoInteractions(closer);
     }
 
@@ -646,7 +662,7 @@ class DeliverySweepServiceTest {
 
         // verifications
         verify(closer).cancel(eq(delivery), eq(DeliveryStatus.UNACKED), any(String.class), any(Instant.class));
-        verify(repository, never()).postpone(eq(delivery.getId()), eq(DeliveryStatus.UNACKED), eq(dispatchedAt), any(Instant.class));
+        verify(repository, never()).postpone(eq(delivery.getId()), eq(DeliveryStatus.UNACKED), eq(dispatchedAt), eq(delivery.getDueAt()), any(Instant.class));
     }
 
     @Test
@@ -662,7 +678,7 @@ class DeliverySweepServiceTest {
         service.retryPending();
 
         // verifications
-        verify(repository).postpone(eq(delivery.getId()), eq(DeliveryStatus.UNACKED), eq(dispatchedAt), any(Instant.class));
+        verify(repository).postpone(eq(delivery.getId()), eq(DeliveryStatus.UNACKED), eq(dispatchedAt), eq(delivery.getDueAt()), any(Instant.class));
         verifyNoInteractions(closer);
     }
 

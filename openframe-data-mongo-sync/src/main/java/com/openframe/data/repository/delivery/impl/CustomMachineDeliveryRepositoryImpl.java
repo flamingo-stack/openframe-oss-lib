@@ -133,10 +133,20 @@ public class CustomMachineDeliveryRepositoryImpl extends TenantAwareRepositorySu
         return updateOne(sameAttempt, update);
     }
 
+    // only while the row still waits for the moment the caller read: a wake that landed since keeps the row due
     @Override
-    public boolean postpone(String id, Set<DeliveryStatus> from, Instant dispatchedAt, Instant dueAt) {
+    public boolean postpone(String id, Set<DeliveryStatus> from, Instant dispatchedAt, Instant dueAtRead, Instant dueAt) {
+        Criteria unmoved = sameDispatch(id, from, dispatchedAt).and(FIELD_DUE_AT).is(dueAtRead);
         Update update = new Update().set(FIELD_DUE_AT, dueAt);
-        return updateOne(sameDispatch(id, from, dispatchedAt), update);
+        return updateOne(unmoved, update);
+    }
+
+    // the wake: a park since the read is overridden (it has the same attempt), a re-publish since the read is not
+    @Override
+    public boolean markDue(String id, Set<DeliveryStatus> from, Instant dispatchedAt, int attempts, Instant dueAt) {
+        Criteria sameAttempt = sameDispatch(id, from, dispatchedAt).and(FIELD_ATTEMPTS).is(attempts);
+        Update update = new Update().set(FIELD_DUE_AT, dueAt);
+        return updateOne(sameAttempt, update);
     }
 
     @Override

@@ -33,6 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -99,6 +100,20 @@ class MachineStatusServiceTest {
         verify(eventPublisher).publishEvent(cameOnlineCaptor.capture());
         assertThat(cameOnlineCaptor.getValue().getMachine().getTelemetryStatus()).isEqualTo(TelemetryStatus.ONLINE);
         verify(deliveryTracker).wake(MACHINE_ID);
+    }
+
+    @Test
+    void updateToOnline_wakeFails_cameOnlineStillPublished() {
+        // setup
+        stubMachine(DeviceStatus.MANAGED, TelemetryStatus.OFFLINE);
+        stubWriter();
+        doThrow(new IllegalStateException("mongo down")).when(deliveryTracker).wake(MACHINE_ID);
+
+        // execution
+        service.updateToOnline(MACHINE_ID, LATER);
+
+        // verifications
+        verify(eventPublisher).publishEvent(any(DeviceCameOnlineEvent.class));
     }
 
     @Test

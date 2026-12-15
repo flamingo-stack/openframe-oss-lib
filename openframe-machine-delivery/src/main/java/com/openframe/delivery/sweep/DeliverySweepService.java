@@ -42,8 +42,6 @@ import static java.util.stream.Collectors.toSet;
 @ConditionalOnProperty(name = "openframe.delivery.sweep.enabled", havingValue = "true")
 public class DeliverySweepService {
 
-    static final Duration MAX_OFFLINE_RECHECK = Duration.ofHours(1);
-
     private final MachineDeliveryRepository repository;
     private final DeliveryPayloadStore payloads;
     private final MachineOnlineStatus machineOnlineStatus;
@@ -129,19 +127,21 @@ public class DeliverySweepService {
         Instant dueAt = earliest(windowEnd, recheckAt);
         String id = delivery.getId();
         Instant dispatchedAt = delivery.getDispatchedAt();
-        repository.postpone(id, DeliveryStatus.UNACKED, dispatchedAt, dueAt);
+        Instant dueAtRead = delivery.getDueAt();
+        repository.postpone(id, DeliveryStatus.UNACKED, dispatchedAt, dueAtRead, dueAt);
         log.debug("Delivery waits for the machine to come online: id={} dueAt={} windowEnd={}", id, dueAt, windowEnd);
     }
 
     // the machine coming online wakes the row (DeliveryTracker.wake); this re-check only catches a wake that was
-    // missed, so it grows with the time the row has waited: a machine gone for days is asked about once an hour
+    // missed, so it grows with the time the row has waited, up to sweep.offline-recheck-max-seconds
     private Instant offlineRecheckAt(MachineDelivery delivery, Instant now) {
         Instant dispatchedAt = delivery.getDispatchedAt();
         long waitedMillis = Duration.between(dispatchedAt, now).toMillis();
         Sweep sweep = properties.getSweep();
         long intervalMillis = sweep.getInterval();
         long atLeastInterval = Math.max(waitedMillis, intervalMillis);
-        long capMillis = MAX_OFFLINE_RECHECK.toMillis();
+        long capSeconds = sweep.getOfflineRecheckMaxSeconds();
+        long capMillis = Duration.ofSeconds(capSeconds).toMillis();
         long recheckMillis = Math.min(atLeastInterval, capMillis);
         return now.plusMillis(recheckMillis);
     }
@@ -255,7 +255,8 @@ public class DeliverySweepService {
             Instant dueAt = recheckAt(delivery, now);
             String id = delivery.getId();
             Instant dispatchedAt = delivery.getDispatchedAt();
-            repository.postpone(id, DeliveryStatus.UNACKED, dispatchedAt, dueAt);
+            Instant dueAtRead = delivery.getDueAt();
+            repository.postpone(id, DeliveryStatus.UNACKED, dispatchedAt, dueAtRead, dueAt);
         } catch (Exception e) {
             log.error("Delivery sweep could not postpone row: id={}", delivery.getId(), e);
         }

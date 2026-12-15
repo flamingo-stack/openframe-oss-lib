@@ -53,7 +53,8 @@ public class DeliveryWatchdogService {
             Instant dueAt = now.plusSeconds(delaySeconds);
             String id = delivery.getId();
             Instant dispatchedAt = delivery.getDispatchedAt();
-            repository.postpone(id, DeliveryStatus.AWAITING_RESULT, dispatchedAt, dueAt);
+            Instant dueAtRead = delivery.getDueAt();
+            repository.postpone(id, DeliveryStatus.AWAITING_RESULT, dispatchedAt, dueAtRead, dueAt);
         } catch (Exception e) {
             log.error("Delivery watchdog could not postpone row: id={}", delivery.getId(), e);
         }

@@ -43,6 +43,31 @@ class DeliveryPropertiesBindingTest {
     }
 
     @Test
+    void bind_offlineRecheckMaxAbsent_anHour() {
+        // setup
+        Map<String, String> config = fullDefaults();
+
+        // execution
+        DeliveryProperties properties = bind(config);
+
+        // verifications
+        assertThat(properties.getSweep().getOfflineRecheckMaxSeconds()).isEqualTo(3600L);
+    }
+
+    @Test
+    void bind_offlineRecheckMaxSet_bound() {
+        // setup
+        Map<String, String> config = fullDefaults();
+        config.put(PREFIX + ".sweep.offline-recheck-max-seconds", "900");
+
+        // execution
+        DeliveryProperties properties = bind(config);
+
+        // verifications
+        assertThat(properties.getSweep().getOfflineRecheckMaxSeconds()).isEqualTo(900L);
+    }
+
+    @Test
     void bind_perTypeFastSweep_thatTypeOnTheFastPass() {
         // setup
         Map<String, String> config = fullDefaults();

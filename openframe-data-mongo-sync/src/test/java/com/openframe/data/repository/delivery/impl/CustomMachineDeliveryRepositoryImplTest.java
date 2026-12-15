@@ -210,6 +210,50 @@ class CustomMachineDeliveryRepositoryImplTest {
     }
 
     @Test
+    void postpone_pendingRowAsRead_matchedOnTheDueAtReadAndMoved() {
+        // setup
+        Instant dueAtRead = now.minusSeconds(1);
+        UpdateResult oneRow = UpdateResult.acknowledged(1, 1L, null);
+        when(mongoTemplate.updateFirst(queryCaptor.capture(), updateCaptor.capture(), eq(MachineDelivery.class))).thenReturn(oneRow);
+
+        // execution
+        boolean postponed = repository.postpone(ID, DeliveryStatus.UNACKED, now, dueAtRead, now);
+
+        // verifications
+        assertThat(postponed).isTrue();
+        assertThat(queryCaptor.getValue().getQueryObject().toString())
+                .contains(ID)
+                .contains("PENDING")
+                .contains("dispatchedAt")
+                .contains("dueAt=" + dueAtRead);
+        assertThat(updateCaptor.getValue().getUpdateObject().toString())
+                .contains("dueAt=" + now)
+                .doesNotContain("$inc");
+    }
+
+    @Test
+    void markDue_pendingRowAsRead_matchedOnTheAttemptReadAndMoved() {
+        // setup
+        UpdateResult oneRow = UpdateResult.acknowledged(1, 1L, null);
+        when(mongoTemplate.updateFirst(queryCaptor.capture(), updateCaptor.capture(), eq(MachineDelivery.class))).thenReturn(oneRow);
+
+        // execution
+        boolean moved = repository.markDue(ID, DeliveryStatus.UNACKED, now, ATTEMPTS, now);
+
+        // verifications
+        assertThat(moved).isTrue();
+        assertThat(queryCaptor.getValue().getQueryObject().toString())
+                .contains(ID)
+                .contains("PENDING")
+                .contains("dispatchedAt")
+                .contains("attempts=" + ATTEMPTS)
+                .doesNotContain("dueAt");
+        assertThat(updateCaptor.getValue().getUpdateObject().toString())
+                .contains("dueAt=" + now)
+                .doesNotContain("$inc");
+    }
+
+    @Test
     void postponeAfterError_pendingRow_errorCountedAndDueMoved() {
         // setup
         UpdateResult oneRow = UpdateResult.acknowledged(1, 1L, null);

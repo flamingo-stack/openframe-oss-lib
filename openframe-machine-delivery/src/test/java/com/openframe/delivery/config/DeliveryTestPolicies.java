@@ -14,6 +14,7 @@ public final class DeliveryTestPolicies {
     public static final double JITTER = 0.0;
     public static final int BATCH_SIZE = 500;
     public static final long SWEEP_INTERVAL_MILLIS = 30_000L;
+    public static final long OFFLINE_RECHECK_MAX = 3_600L;
     public static final long RECONNECT_WINDOW = 86_400L;
     public static final long RESULT_TIMEOUT = 600L;
     public static final long TTL = 604_800L;
@@ -41,6 +42,7 @@ public final class DeliveryTestPolicies {
         Sweep sweep = new Sweep();
         sweep.setInterval(SWEEP_INTERVAL_MILLIS);
         sweep.setBatchSize(BATCH_SIZE);
+        sweep.setOfflineRecheckMaxSeconds(OFFLINE_RECHECK_MAX);
         DeliveryProperties properties = new DeliveryProperties();
         properties.setDefaults(defaults);
         properties.setSweep(sweep);

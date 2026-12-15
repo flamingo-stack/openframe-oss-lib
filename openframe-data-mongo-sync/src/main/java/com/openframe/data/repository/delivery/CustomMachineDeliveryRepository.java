@@ -24,7 +24,9 @@ public interface CustomMachineDeliveryRepository {
 
     boolean markRepublished(String id, Set<DeliveryStatus> from, Instant dispatchedAt, int attempts, Instant dueAt);
 
-    boolean postpone(String id, Set<DeliveryStatus> from, Instant dispatchedAt, Instant dueAt);
+    boolean postpone(String id, Set<DeliveryStatus> from, Instant dispatchedAt, Instant dueAtRead, Instant dueAt);
+
+    boolean markDue(String id, Set<DeliveryStatus> from, Instant dispatchedAt, int attempts, Instant dueAt);
 
     boolean postponeAfterError(String id, Set<DeliveryStatus> from, Instant dispatchedAt, Instant dueAt);
 

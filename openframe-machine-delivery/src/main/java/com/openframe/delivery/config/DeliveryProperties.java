@@ -83,6 +83,11 @@ public class DeliveryProperties {
         @NotNull
         @Positive
         private Integer batchSize;
+
+        // the longest a missed wake delays the re-check of a row that waits for its machine
+        @NotNull
+        @Positive
+        private Long offlineRecheckMaxSeconds = 3600L;
     }
 
     @Getter

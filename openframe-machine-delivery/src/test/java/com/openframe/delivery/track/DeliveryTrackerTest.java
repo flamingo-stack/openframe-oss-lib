@@ -29,6 +29,7 @@ import static com.openframe.delivery.config.DeliveryTestPolicies.RESULT_TIMEOUT;
 import static com.openframe.delivery.config.DeliveryTestPolicies.TTL;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -53,6 +54,7 @@ class DeliveryTrackerTest {
     private static final long SPEC_RESULT_TIMEOUT = 1800L;
     private static final long CONFIGURED_RESULT_TIMEOUT = 900L;
     private static final long ONE_DAY_SECONDS = 86_400L;
+    private static final int ONE_ATTEMPT = 1;
     private static final Instant DISPATCHED_AT = Instant.parse("2026-01-01T00:00:00Z");
     private static final DeliveryRef REF = new DeliveryRef(DeliveryType.TOOL_INSTALLATION, TARGET_ID, DISPATCH_ID);
 
@@ -311,11 +313,12 @@ class DeliveryTrackerTest {
     }
 
     @Test
-    void wake_rowWaitingForTheMachine_dueNow() {
+    void wake_rowWaitingForTheMachine_dueNowUnderTheAttemptRead() {
         // setup
         Instant before = Instant.now();
         MachineDelivery waiting = row();
         waiting.setDispatchedAt(DISPATCHED_AT);
+        waiting.setAttempts(ONE_ATTEMPT);
         waiting.setDueAt(before.plusSeconds(ONE_DAY_SECONDS));
         when(repository.findByMachineIdAndStatus(MACHINE_ID, DeliveryStatus.PENDING)).thenReturn(List.of(waiting));
 
@@ -323,7 +326,7 @@ class DeliveryTrackerTest {
         tracker.wake(MACHINE_ID);
 
         // verifications
-        verify(repository).postpone(eq(DELIVERY_ID), eq(DeliveryStatus.UNACKED), eq(DISPATCHED_AT), atCaptor.capture());
+        verify(repository).markDue(eq(DELIVERY_ID), eq(DeliveryStatus.UNACKED), eq(DISPATCHED_AT), eq(ONE_ATTEMPT), atCaptor.capture());
         Instant after = Instant.now();
         assertThat(atCaptor.getValue())
                 .isAfterOrEqualTo(before)
@@ -331,10 +334,11 @@ class DeliveryTrackerTest {
     }
 
     @Test
-    void wake_rowAlreadyDue_leftAsItIs() {
+    void wake_rowAlreadyDue_stampedTooSoAParkUnderwayMissesIt() {
         // setup
         Instant before = Instant.now();
         MachineDelivery due = row();
+        due.setDispatchedAt(DISPATCHED_AT);
         due.setDueAt(before.minusSeconds(1));
         when(repository.findByMachineIdAndStatus(MACHINE_ID, DeliveryStatus.PENDING)).thenReturn(List.of(due));
 
@@ -342,7 +346,8 @@ class DeliveryTrackerTest {
         tracker.wake(MACHINE_ID);
 
         // verifications
-        verify(repository, never()).postpone(anyString(), anySet(), any(Instant.class), any(Instant.class));
+        verify(repository).markDue(eq(DELIVERY_ID), eq(DeliveryStatus.UNACKED), eq(DISPATCHED_AT), eq(0), atCaptor.capture());
+        assertThat(atCaptor.getValue()).isAfterOrEqualTo(before);
     }
 
     @Test
@@ -354,7 +359,7 @@ class DeliveryTrackerTest {
         tracker.wake(MACHINE_ID);
 
         // verifications
-        verify(repository, never()).postpone(anyString(), anySet(), any(Instant.class), any(Instant.class));
+        verify(repository, never()).markDue(anyString(), anySet(), any(Instant.class), anyInt(), any(Instant.class));
     }
 
     private static MachineDelivery row() {

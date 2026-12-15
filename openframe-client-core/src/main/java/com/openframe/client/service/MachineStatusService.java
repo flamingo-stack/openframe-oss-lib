@@ -170,8 +170,17 @@ public class MachineStatusService {
     private void announceCameOnline(Machine updated) {
         String machineId = updated.getMachineId();
         log.info("Device came online (offline->online): machineId={}", machineId);
-        deliveryTracker.wake(machineId);
+        wakeDeliveries(machineId);
         eventPublisher.publishEvent(new DeviceCameOnlineEvent(this, updated));
+    }
+
+    // best effort: the connectivity is written, so the event is not retried, and the sweep re-checks the rows anyway
+    private void wakeDeliveries(String machineId) {
+        try {
+            deliveryTracker.wake(machineId);
+        } catch (RuntimeException e) {
+            log.error("Delivery rows of machineId={} not woken, the sweep re-checks them", machineId, e);
+        }
     }
 
     private static MachineUpdate connectivityUpdate(Machine machine, TelemetryStatus telemetry, Instant eventTimestamp) {

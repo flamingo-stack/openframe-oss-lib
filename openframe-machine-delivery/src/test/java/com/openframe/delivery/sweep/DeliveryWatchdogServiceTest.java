@@ -75,7 +75,7 @@ class DeliveryWatchdogServiceTest {
         service.reapAcked();
 
         // verifications
-        verify(repository).postpone(eq(FIRST_ID), eq(DeliveryStatus.AWAITING_RESULT), eq(dispatchedAt), any(Instant.class));
+        verify(repository).postpone(eq(FIRST_ID), eq(DeliveryStatus.AWAITING_RESULT), eq(dispatchedAt), eq(silentDelivery.getDueAt()), any(Instant.class));
         verify(closer).fail(eq(otherSilentDelivery), eq(DeliveryFailure.TIMEOUT), eq(DeliveryStatus.AWAITING_RESULT), any(Instant.class));
         verify(metrics).recordRowError();
     }
