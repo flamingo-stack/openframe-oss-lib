@@ -566,7 +566,7 @@ class TicketRepositoryOperationsFilterTest {
         assertThat(incidentQuery).containsKey(TYPE);
     }
 
-    private static Collection<?> typesIn(Document query) {
+    private static Collection<Object> typesIn(Document query) {
         return query.get(TYPE, Document.class).get("$in", Collection.class);
     }
 }
