@@ -80,6 +80,8 @@ enum Sink {
 struct Unsent {
     results: Vec<OsUpdateInstallResultMessage>,
     kept: usize,
+    /// They follow an install, not only what Windows says of an earlier one.
+    installed: bool,
 }
 
 /// What the worker does after a step.
@@ -207,7 +209,14 @@ impl InstallWorker {
         let answer = self.install(&command, clock.now).await;
         let clock = self.clock.read().unwrap_or(clock);
         match conclude(&command, answer, clock) {
-            Next::Publish(results) => self.finish(&command, results).await,
+            Next::Publish(results) => {
+                let unsent = Unsent {
+                    results,
+                    kept: 0,
+                    installed: true,
+                };
+                self.send(&command, unsent).await
+            }
             Next::Settle(outcome, reason) => self.settle(&command, outcome, reason, clock).await,
             Next::RetryLater => {
                 info!(request_id = %command.request_id, "OS updates cannot be installed now, trying again later");
@@ -241,6 +250,7 @@ impl InstallWorker {
                 "WINDOWS_UPDATE_HUNG",
             ),
             kept: 0,
+            installed: false,
         });
         Some(self.send(&command, unsent).await)
     }
@@ -536,13 +546,22 @@ impl InstallWorker {
         command: &InstallCommand,
         results: Vec<OsUpdateInstallResultMessage>,
     ) -> Then {
-        self.send(command, Unsent { results, kept: 0 }).await
+        let unsent = Unsent {
+            results,
+            kept: 0,
+            installed: false,
+        };
+        self.send(command, unsent).await
     }
 
     /// Sends the results and marks the command done; one that cannot be kept for sending leaves
     /// itself and the ones after it to be sent again.
     async fn send(&self, command: &InstallCommand, unsent: Unsent) -> Then {
-        let Unsent { results, kept } = unsent;
+        let Unsent {
+            results,
+            kept,
+            installed,
+        } = unsent;
         for (index, result) in results.iter().enumerate().skip(kept) {
             info!(
                 request_id = %result.request_id,
@@ -555,6 +574,7 @@ impl InstallWorker {
                 *self.unsent() = Some(Unsent {
                     results,
                     kept: index,
+                    installed,
                 });
                 return Then::Wait(RETRY);
             }
@@ -573,9 +593,9 @@ impl InstallWorker {
             sent: false,
             seen_at: None,
         };
-        let asks = if awaits_restart {
+        let asks = if awaits_restart && installed {
             Some(Asks::Anew(prompt))
-        } else if restart_first {
+        } else if awaits_restart || restart_first {
             Some(Asks::Still(prompt))
         } else {
             None
@@ -586,7 +606,11 @@ impl InstallWorker {
                 error!(request_id = %command.request_id, "Cannot mark the OS update install command done, trying again later: {e:#}");
                 // Every result is in the outbox: only the mark is left.
                 let kept = results.len();
-                *self.unsent() = Some(Unsent { results, kept });
+                *self.unsent() = Some(Unsent {
+                    results,
+                    kept,
+                    installed,
+                });
                 Then::Wait(RETRY)
             }
         }

@@ -1266,3 +1266,26 @@ async fn a_command_that_cannot_be_marked_done_is_neither_installed_nor_answered_
     assert_eq!(device.installs(), 0);
     assert!(device.worker.queue.next().is_none());
 }
+
+#[tokio::test]
+async fn an_update_found_waiting_for_the_restart_already_asked_for_does_not_ask_again() {
+    let mut waiting = restart_first();
+    waiting.updates = vec![with(offered(LCU), |found| {
+        found.update.reboot_required = true
+    })];
+    let device = Device::new(someone_at(world(waiting)));
+    let shown = Prompt {
+        event_id: Some("e-0".into()),
+        sent: true,
+        seen_at: Some(Utc::now()),
+        ..owed("r-0")
+    };
+    device.worker.queue.set_prompt(Some(shown.clone())).unwrap();
+    device.accept_under("r-1", &[LCU], in_an_hour(), None);
+    device.worker.queue.mark_started("r-1").unwrap();
+
+    assert_eq!(device.step().await, Then::Next);
+
+    assert_eq!(device.results(), [(LCU.into(), RestartPending, None)]);
+    assert_eq!(device.worker.queue.prompt(), Some(shown));
+}
