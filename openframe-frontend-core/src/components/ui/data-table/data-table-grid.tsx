@@ -7,6 +7,7 @@ import {
   useContext,
   useSyncExternalStore,
   type CSSProperties,
+  type FocusEvent,
   type UIEvent,
   type WheelEvent,
 } from 'react';
@@ -280,6 +281,18 @@ export const GRID_ROOT_CLASS = '[--dt-pin-l:0px] lg:content-md:[--dt-pin-l:var(-
  * the 2.5rem edge shade beside it (`GridGradient`'s `w-10`), so the control's focus ring is not shaded either.
  */
 export const GRID_SCROLLER_CLASS = 'scroll-pl-[calc(var(--dt-pin-l)+2.5rem)] scroll-pr-[calc(var(--dt-pin-r)+2.5rem)]';
+
+/**
+ * `onFocus` of every grid scroller, with `GRID_SCROLLER_CLASS`: a control the keyboard focuses is brought fully into
+ * view, clear of the pins. The browser's own focus scroll already does so in WebKit, but Chromium leaves a control
+ * alone while any part of it shows, so a wide one (a filter trigger) can stay half under the gear. `nearest` does
+ * nothing for a control already in view. A mouse's focus (not `:focus-visible`) never moves the table under the pointer.
+ */
+export function scrollFocusedIntoView(event: FocusEvent<HTMLElement>) {
+  const target = event.target;
+  if (target === event.currentTarget || !target.matches(':focus-visible')) return;
+  target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
 
 /** One grid row, header or body: as wide as its columns, never narrower than the viewport. */
 export const GRID_ROW_CLASS = 'flex w-max min-w-full';

@@ -20,6 +20,7 @@ import {
   GridGradient,
   gridCellClass,
   gridCellStyle,
+  scrollFocusedIntoView,
   useGridScroll,
   useGridScrollElements,
   type GridColumn,
@@ -142,6 +143,7 @@ export function DataTableGridHeader({
           className={cn('overflow-hidden', GRID_SCROLLER_CLASS)}
           onWheel={onHeaderWheel}
           onScroll={onHeaderScroll}
+          onFocus={scrollFocusedIntoView}
         >
           {row}
         </div>

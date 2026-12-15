@@ -23,6 +23,7 @@ import {
   GRID_PIN_RIGHT_VAR,
   GRID_ROOT_CLASS,
   GRID_SCROLLER_CLASS,
+  scrollFocusedIntoView,
   GridGradient,
   GridScrollProvider,
   buildGridLayout,
@@ -298,6 +299,7 @@ function DataTableGridRoot({
             className={cn('max-h-[var(--data-table-max-height)] overflow-auto', GRID_SCROLLER_CLASS)}
             style={{ '--data-table-max-height': maxHeightValue } as CSSProperties}
             onScroll={onViewportScroll}
+            onFocus={scrollFocusedIntoView}
           >
             {parts.filter(child => !isMeta(child))}
             {scrollEndInset && <div aria-hidden style={{ height: scrollEndInset }} />}

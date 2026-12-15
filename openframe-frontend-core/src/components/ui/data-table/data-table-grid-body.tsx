@@ -16,6 +16,7 @@ import {
   GridGradient,
   GRID_ROW_HEIGHT,
   GRID_SCROLLER_CLASS,
+  scrollFocusedIntoView,
   useGridScroll,
   useGridScrollElements,
   type GridLayout,
@@ -213,6 +214,7 @@ export function DataTableGridBody<T = unknown>({
         data-grid-scroller
         className={cn('overflow-x-auto', GRID_SCROLLER_CLASS)}
         onScroll={onViewportScroll}
+        onFocus={scrollFocusedIntoView}
       >
         {/* One stable child: the controller watches its size for rows arriving and leaving. */}
         <div>{content}</div>

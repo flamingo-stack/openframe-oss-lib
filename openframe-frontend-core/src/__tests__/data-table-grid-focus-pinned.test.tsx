@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DataTable, type ColumnDef } from '../components/ui/data-table';
 import { GRID_SCROLLER_CLASS } from '../components/ui/data-table/data-table-grid';
@@ -105,6 +105,43 @@ describe('grid table: a keyboard resize keeps its handle in view', () => {
     const handle = screen.getByRole('separator', { name: 'Resize Amount column' });
     fireEvent.keyDown(handle, { key: 'Enter' });
     await new Promise(resolve => setTimeout(resolve, 50));
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+});
+
+describe('grid table: a control the keyboard focuses comes fully into view', () => {
+  const originalScroll = Element.prototype.scrollIntoView;
+  const originalMatches = Element.prototype.matches;
+  let scrollIntoView: ReturnType<typeof vi.fn>;
+  let focusVisible = true;
+
+  beforeEach(() => {
+    scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView as unknown as typeof Element.prototype.scrollIntoView;
+    // jsdom has no input modality: the test says whether a focus is the keyboard's (`:focus-visible`).
+    const matches = function (this: Element, selector: string) {
+      return selector === ':focus-visible' ? focusVisible : originalMatches.call(this, selector);
+    };
+    Element.prototype.matches = matches as typeof Element.prototype.matches;
+  });
+  afterEach(() => {
+    Element.prototype.scrollIntoView = originalScroll;
+    Element.prototype.matches = originalMatches;
+  });
+
+  it.each([undefined, 300])('scrolls a header control to the nearest edge (maxHeight %s)', maxHeight => {
+    focusVisible = true;
+    render(<Table maxHeight={maxHeight} />);
+    const sort = screen.getByRole('button', { name: /^Amount, sort/ });
+    act(() => sort.focus());
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
+    expect(scrollIntoView.mock.contexts[scrollIntoView.mock.contexts.length - 1]).toBe(sort);
+  });
+
+  it('leaves the table where it is for a mouse focus', () => {
+    focusVisible = false;
+    render(<Table />);
+    act(() => screen.getByRole('button', { name: /^Amount, sort/ }).focus());
     expect(scrollIntoView).not.toHaveBeenCalled();
   });
 });
