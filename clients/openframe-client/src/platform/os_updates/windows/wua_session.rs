@@ -77,6 +77,10 @@ impl Session for WuaSession {
     }
 
     fn lift_pause(&mut self) -> std::io::Result<bool> {
+        // Without it Windows would install what is resumed on its own schedule.
+        if !super::auto_update::taken_over()? {
+            super::auto_update::take_over()?;
+        }
         super::pause::lift_pause()
     }
 

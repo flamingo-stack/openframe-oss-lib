@@ -784,3 +784,32 @@ async fn an_update_whose_result_was_kept_first_still_has_its_restart_owed() {
 
     assert_eq!(device.worker.queue.restarts().owed_until, until);
 }
+
+#[tokio::test]
+async fn a_command_that_cannot_be_marked_done_is_neither_installed_nor_answered_twice() {
+    let device = Device::new(offers(&[LCU]));
+    device.accept("r-1", &[LCU], in_an_hour());
+    let command = device.worker.queue.next().unwrap();
+    let path = device.dir.path().join("q.json");
+    let saved = std::fs::read(&path).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    // A file cannot take the place of a directory.
+    std::fs::create_dir(&path).unwrap();
+    let result = OsUpdateInstallResultMessage {
+        request_id: "r-1".into(),
+        identifier: LCU.into(),
+        outcome: Installed,
+        error_code: None,
+    };
+
+    let then = device.worker.finish(&command, vec![result]).await;
+    assert_eq!(then, Then::Wait(RETRY));
+    assert_eq!(device.results().len(), 1);
+
+    std::fs::remove_dir(&path).unwrap();
+    std::fs::write(&path, saved).unwrap();
+    assert_eq!(device.step().await, Then::Next);
+    assert!(device.results().is_empty());
+    assert_eq!(device.installs(), 0);
+    assert!(device.worker.queue.next().is_none());
+}

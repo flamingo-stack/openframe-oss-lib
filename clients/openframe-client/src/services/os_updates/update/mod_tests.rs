@@ -790,3 +790,42 @@ async fn a_hang_the_agent_does_not_restart_for_ends_when_windows_answers() {
     agent.turn_free().await;
     assert_eq!(agent.updater.hang(), None);
 }
+
+#[tokio::test]
+async fn a_hang_that_stays_has_the_agent_restart_once_it_may_again() {
+    let (machine, release) = held(with_offered_lcu());
+    let mut agent = agent(machine);
+    let allowed = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let may = allowed.clone();
+    let updater = Arc::get_mut(&mut agent.updater).unwrap();
+    updater.limits.states = Duration::from_millis(20);
+    updater.on_hung = Arc::new(move || may.load(std::sync::atomic::Ordering::SeqCst));
+
+    let _ = agent.updater.states(vec![id(LCU)]).await;
+    assert_eq!(agent.updater.hang(), Some(Hang::Stays));
+
+    allowed.store(true, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(agent.updater.hang(), Some(Hang::AgentRestarts));
+    release.send(()).unwrap();
+}
+
+#[tokio::test]
+async fn a_step_that_runs_after_a_hang_is_not_taken_for_it() {
+    let (machine, release) = held(with_offered_lcu());
+    let mut agent = agent(machine);
+    Arc::get_mut(&mut agent.updater).unwrap().limits.states = Duration::from_millis(20);
+    let _ = agent.updater.states(vec![id(LCU)]).await;
+    release.send(()).unwrap();
+    agent.turn_free().await;
+
+    let (next_ends, next) = channel();
+    agent.machine.session.world().install_hold = Some(next);
+    let updater = agent.updater.clone();
+    let install = tokio::spawn(async move { updater.install(vec![id(LCU)], false, None).await });
+    let installs = agent.installs.view();
+    wait_until(move || installs.is_active()).await;
+
+    assert_eq!(agent.updater.hang(), None);
+    next_ends.send(()).unwrap();
+    install.await.unwrap().unwrap();
+}

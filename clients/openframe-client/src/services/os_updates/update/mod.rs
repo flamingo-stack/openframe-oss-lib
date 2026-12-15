@@ -6,7 +6,7 @@ use std::sync::{Arc, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use tokio::sync::{oneshot, Mutex};
+use tokio::sync::{oneshot, Mutex, OwnedMutexGuard};
 use tokio::time::timeout;
 use tracing::{error, info, warn};
 
@@ -254,12 +254,30 @@ impl OsUpdater {
     }
 
     pub fn hang(&self) -> Option<Hang> {
-        let mut hang = self.hang.lock().unwrap_or_else(PoisonError::into_inner);
-        if *hang == Some(Hang::Stays) && self.turn.try_lock().is_ok() {
+        let hang = *self.lock_hang();
+        if hang != Some(Hang::Stays) || self.take_turn().is_some() {
+            return *self.lock_hang();
+        }
+        // No step gets its turn to run past a limit again, so the restart is asked for here.
+        if (self.on_hung)() {
+            *self.lock_hang() = Some(Hang::AgentRestarts);
+        }
+        *self.lock_hang()
+    }
+
+    fn lock_hang(&self) -> std::sync::MutexGuard<'_, Option<Hang>> {
+        self.hang.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// `None` while a step runs. A turn that is free again says the step that hung has ended.
+    fn take_turn(&self) -> Option<OwnedMutexGuard<()>> {
+        let turn = self.turn.clone().try_lock_owned().ok()?;
+        let mut hang = self.lock_hang();
+        if *hang == Some(Hang::Stays) {
             info!("Windows answered after all: OS updates go on");
             *hang = None;
         }
-        *hang
+        Some(turn)
     }
 
     #[cfg(test)]
@@ -313,7 +331,7 @@ impl OsUpdater {
     /// off. In the hour before it, installs, package updates and the self-update hold back.
     pub async fn restart(&self, grace: Duration) -> Result<RestartAnswer, RestartError> {
         let grace = grace.min(MAX_RESTART_GRACE);
-        let Ok(_turn) = self.turn.clone().try_lock_owned() else {
+        let Some(_turn) = self.take_turn() else {
             return Err(RestartError::Busy);
         };
         let windows_restart = &self.signals.windows_restart;
@@ -412,7 +430,7 @@ impl OsUpdater {
         limit: Duration,
         step: impl FnOnce(&mut dyn UpdateSession) -> Result<T, UpdateError> + Send + 'static,
     ) -> Result<T, UpdateError> {
-        let Ok(turn) = self.turn.clone().try_lock_owned() else {
+        let Some(turn) = self.take_turn() else {
             return Err(UpdateError::Busy);
         };
         let machine = self.machine.clone();
@@ -434,7 +452,10 @@ impl OsUpdater {
             Err(_) => {
                 error!("Windows has not answered the {name} of OS updates within {limit:?}");
                 let restarts = (self.on_hung)();
-                let mut hang = self.hang.lock().unwrap_or_else(PoisonError::into_inner);
+                if !restarts {
+                    error!("The agent restarted for a hung Windows lately and does not again yet");
+                }
+                let mut hang = self.lock_hang();
                 if *hang != Some(Hang::AgentRestarts) {
                     *hang = Some(if restarts {
                         Hang::AgentRestarts

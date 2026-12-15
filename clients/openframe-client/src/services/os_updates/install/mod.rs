@@ -419,7 +419,10 @@ impl InstallWorker {
         match self.queue.finish(&command.request_id, owed) {
             Ok(()) => Then::Next,
             Err(e) => {
-                error!(request_id = %command.request_id, "Cannot mark the OS update install command done; it runs again: {e:#}");
+                error!(request_id = %command.request_id, "Cannot mark the OS update install command done, trying again later: {e:#}");
+                // Every result is in the outbox: only the mark is left.
+                let kept = results.len();
+                *self.unsent() = Some(Unsent { results, kept });
                 Then::Wait(RETRY)
             }
         }
@@ -435,8 +438,6 @@ pub fn on_hung(
         let restarts = queue.take_hang_restart(Utc::now());
         if restarts {
             restart_agent();
-        } else {
-            error!("Windows Update hangs again: the agent does not restart for it");
         }
         restarts
     })
