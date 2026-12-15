@@ -255,7 +255,7 @@ export const DATA_CONTAINERS = [
   'FileManagerTable',
 ];
 /** The attributes that hand a data container the read's loading state. */
-const CONTAINER_LOADING_ATTR = /^(?:loading|isLoading)$/;
+const CONTAINER_LOADING_ATTR = /^(?:loading|isLoading|loadingCells)$/;
 /** The pagers that must reserve their room (PAGER_RESERVE). */
 const PAGERS = new Set(['UnifiedPagination']);
 /** The wrappers whose loading scope covers what they hold. */
@@ -2548,7 +2548,13 @@ function analyzeFile(project, path, active, rel, page, boundaries = {}, containe
     if (props.some(a => ts.isJsxAttribute(a) && CONTAINER_LOADING_ATTR.test(a.name.getText()))) return;
     const fn = componentOf(opening);
     if (!fn || !componentReads(fn)) return;
-    if (underScopeWrapper(opening, fn) || inLoadingContext(opening, model) || inLoadedForm(opening)) return;
+    if (
+      underScopeWrapper(opening, fn) ||
+      inLoadingContext(opening, model) ||
+      inLoadedForm(opening) ||
+      readAnswered(fn, opening)
+    )
+      return;
     report(
       'LOADING_PROP',
       opening,
@@ -2565,6 +2571,44 @@ function analyzeFile(project, path, active, rel, page, boundaries = {}, containe
       return undefined;
     });
     return reads || ownReadFlag(fn.body ?? fn, fn);
+  }
+
+  /**
+   * Whether, inside `fn` and before `node`, the read has answered: a suspending read (it returns only with the data),
+   * or an early `if (…) return` on a loading flag or on the loading scope. A scope read that is only kept in a local
+   * (`const loading = useLoadingScope() || isLoading`) has answered nothing.
+   */
+  function readAnswered(fn, node) {
+    if (!fn?.body || !ts.isBlock(fn.body)) return false;
+    const pos = node.getStart();
+    const callsScope = expr => {
+      let hit = false;
+      walk(expr, n => {
+        if (hit || isFunctionLike(n)) return false;
+        if (ts.isCallExpression(n) && model.project.scopeHooks.has(dottedName(n.expression).split('.').pop()))
+          hit = true;
+        return undefined;
+      });
+      return hit;
+    };
+    let answered = false;
+    walk(fn.body, n => {
+      if (answered || n.getStart() >= pos) return false;
+      if (n !== fn && isFunctionLike(n)) return false;
+      if (ts.isCallExpression(n)) {
+        const callee = dottedName(n.expression).split('.').pop();
+        if (SUSPENDING_READ.test(callee) || model.project.suspendingHooks.has(callee)) answered = true;
+      }
+      if (
+        ts.isIfStatement(n) &&
+        n.getEnd() <= pos &&
+        (isLoadingFlag(n.expression, model) || callsScope(n.expression)) &&
+        containsReturn(n.thenStatement)
+      )
+        answered = true;
+      return undefined;
+    });
+    return answered;
   }
 
   /** Whether a loading scope opened inside the same component covers `node`. */

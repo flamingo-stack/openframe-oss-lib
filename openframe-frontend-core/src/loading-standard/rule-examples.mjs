@@ -386,6 +386,15 @@ function DevicesTableReader({ search }: { search: string }) {
   return <LoadingScope bare active={!data}><DataTable.Body rows={data ?? []} /></LoadingScope>;
 }
 export function Static() { return <AdminContentCardGrid items={ITEMS} />; }
+export function Suspending() {
+  const { rows } = useLazyLoadQuery(rowsQuery, {});
+  return <DataTable.Body rows={rows} />;
+}
+export function Cells() {
+  const loading = useLoadingScope();
+  const data = useFragment(rowsFragment, ref);
+  return <DataTable.Body rows={data.rows} loadingCells={loading} />;
+}
 `,
     },
   },
