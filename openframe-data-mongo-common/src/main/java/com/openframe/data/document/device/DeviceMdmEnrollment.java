@@ -18,4 +18,8 @@ public class DeviceMdmEnrollment {
     // When OpenFrame first saw the PC managed by its Fleet, and when it saw it leave
     private Instant enrolledAt;
     private Instant unenrolledAt;
+
+    public boolean isManaged() {
+        return state == DeviceMdmEnrollmentState.MANAGED;
+    }
 }
