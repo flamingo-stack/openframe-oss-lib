@@ -288,6 +288,18 @@ impl InstallWorker {
         None
     }
 
+    /// Windows waited for no restart when the install began, so an order that came before or during it
+    /// is over; the restart the install needs has a prompt and a deadline of its own.
+    fn drop_order_before_install(&self) {
+        let Some(forced) = self.queue.forced() else {
+            return;
+        };
+        info!(request_id = %forced.request_id, "The forced restart was for no update of this install: it is dropped");
+        if let Err(e) = self.queue.drop_forced(&forced) {
+            error!("Cannot write down that the forced restart is over: {e:#}");
+        }
+    }
+
     /// Windows hangs and a restart of the agent did not help: no restart is owed any more and the
     /// next command is answered. `None`: there is no command.
     async fn give_up(&self) -> Option<Then> {
@@ -334,6 +346,9 @@ impl InstallWorker {
             .updater
             .install(ids.clone(), false, Some(start_before))
             .await;
+        if installed.is_ok() {
+            self.drop_order_before_install();
+        }
         let states = match &installed {
             Ok(_) => self.updater.states(ids).await.ok(),
             Err(_) => None,

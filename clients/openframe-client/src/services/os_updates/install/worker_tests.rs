@@ -1354,6 +1354,29 @@ async fn an_install_does_not_pass_its_restart_to_an_order_already_over() {
 }
 
 #[tokio::test]
+async fn an_order_that_comes_during_an_install_does_not_restart_for_it() {
+    let device = Device::new(world(lcu_then_restart()));
+    let (release, hold) = channel();
+    device.machine.session.world().install_hold = Some(hold);
+    device.accept_under("r-2", &[LCU], in_an_hour(), None);
+
+    let order = async {
+        while device.machine.session.world().install_hold.is_some() {
+            sleep(Duration::from_millis(5)).await;
+        }
+        device.worker.queue.force(forced(Utc::now())).unwrap();
+        release.send(()).unwrap();
+    };
+    let (then, ()) = tokio::join!(device.step(), order);
+
+    assert_eq!(then, Then::Next);
+    assert_eq!(device.results(), [(LCU.into(), RestartPending, None)]);
+    assert_eq!(device.worker.queue.forced(), None);
+    device.step().await;
+    assert_eq!(device.restarts(), 0);
+}
+
+#[tokio::test]
 async fn a_forced_restart_wakes_the_worker() {
     let device = Device::new(offers(&[]));
     device.worker.queue.force(forced(Utc::now())).unwrap();
