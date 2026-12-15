@@ -12,13 +12,17 @@ import com.openframe.data.document.tenant.TenantServiceClient;
 import com.openframe.data.repository.oauth.RegisteredClientMongoRepository;
 import com.openframe.data.repository.tenant.TenantServiceClientRepository;
 import org.bson.Document;
-import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.repository.support.MongoRepositoryFactory;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.mongodb.MongoDBContainer;
 import org.testcontainers.utility.DockerImageName;
 
@@ -31,12 +35,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** The internal service client a tenant gets before its first Cloud KMS signing key (CU-86afmtvhg review, finding 1). */
+@Testcontainers
+@Tag("integration")
+@EnabledIfSystemProperty(named = "integration.tests", matches = "true")
 class TenantServiceClientsIT {
 
-    private static final MongoDBContainer MONGO = new MongoDBContainer(DockerImageName.parse("mongo:7"));
-    private static final MongoTemplate mongo;
-    private static final TenantServiceClientRepository serviceClientRepository;
-    private static final RegisteredClientMongoRepository registeredClientRepository;
+    @Container
+    static final MongoDBContainer MONGO = new MongoDBContainer(DockerImageName.parse("mongo:7"));
+    private static MongoTemplate mongo;
+    private static TenantServiceClientRepository serviceClientRepository;
+    private static RegisteredClientMongoRepository registeredClientRepository;
 
     private final EncryptionService encryption =
             EncryptionService.withKms(new FakeKmsClient(), "fake-kms://tenant-{tenantId}", true, null, null);
@@ -44,18 +52,14 @@ class TenantServiceClientsIT {
     private final TenantServiceClients clients =
             new TenantServiceClients(serviceClientRepository, registeredClientRepository, encryption, passwordEncoder);
 
-    static {
-        MONGO.start();
+    @BeforeAll
+    static void connect() {
         mongo = new MongoTemplate(MongoClients.create(MONGO.getConnectionString()), "service_clients_it");
         MongoRepositoryFactory factory = new MongoRepositoryFactory(mongo);
         serviceClientRepository = factory.getRepository(TenantServiceClientRepository.class);
         registeredClientRepository = factory.getRepository(RegisteredClientMongoRepository.class);
     }
 
-    @AfterAll
-    static void stop() {
-        MONGO.stop();
-    }
 
     @BeforeEach
     void setUp() {

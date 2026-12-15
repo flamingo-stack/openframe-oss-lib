@@ -94,15 +94,9 @@ public class TenantSigningKeys {
     /** The key the tenant's next token is signed with; promotes a matured pending key and starts a due rotation. */
     public SigningKey signingKey(String tenantId) {
         Optional<TenantKey> pending = findPending(tenantId).filter(this::ofCurrentMode);
-        Optional<TenantKey> active = findActive(tenantId);
-        TenantKey current;
-        if (active.isEmpty()) {
-            current = pending.flatMap(key -> promote(tenantId, key)).orElseGet(() -> createActive(tenantId));
-        } else if (pending.filter(this::matured).isPresent()) {
-            current = takeOver(tenantId, active.get(), pending.get());
-        } else {
-            current = active.get();
-        }
+        TenantKey current = findActive(tenantId)
+                .map(active -> pending.filter(this::matured).map(next -> takeOver(tenantId, active, next)).orElse(active))
+                .orElseGet(() -> pending.flatMap(key -> promote(tenantId, key)).orElseGet(() -> createActive(tenantId)));
         if (rollingBack(current)) {
             return toSigningKey(replaceAtOnce(tenantId, current));
         }

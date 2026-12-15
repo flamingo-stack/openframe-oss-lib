@@ -83,6 +83,7 @@ import static com.openframe.authz.config.tenant.TenantContext.getTenantId;
 public class AuthorizationServerConfig {
 
     // internal-api tells service tokens from user tokens by this claim (saas-lib InternalAuthClaims)
+    static final String TENANT_ID_CLAIM = "tenant_id";
     static final String SERVICE_TOKEN_USE_CLAIM = "token_use";
     static final String SERVICE_TOKEN_USE = "internal-service";
 
@@ -229,7 +230,7 @@ public class AuthorizationServerConfig {
                 }
 
                 context.getClaims().claims(claims -> {
-                    claims.put("tenant_id", tenantId);
+                    claims.put(TENANT_ID_CLAIM, tenantId);
                     claims.put("userId", user.getId());
 
                     claims.put("roles", UserRole.effective(user.getRoles()).stream()
@@ -255,7 +256,7 @@ public class AuthorizationServerConfig {
             throw new OAuth2AuthenticationException(OAuth2ErrorCodes.UNAUTHORIZED_CLIENT);
         }
         context.getClaims().claims(claims -> {
-            claims.put("tenant_id", tenantId);
+            claims.put(TENANT_ID_CLAIM, tenantId);
             claims.put(SERVICE_TOKEN_USE_CLAIM, SERVICE_TOKEN_USE);
         });
     }

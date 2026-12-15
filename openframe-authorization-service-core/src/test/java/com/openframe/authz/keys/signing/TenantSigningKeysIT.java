@@ -31,9 +31,11 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import org.bson.Document;
-import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Query;
@@ -45,6 +47,8 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.mongodb.MongoDBContainer;
 import org.testcontainers.utility.DockerImageName;
 
@@ -67,9 +71,13 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * Signing keys of a tenant against a real Mongo (conditional updates and the unique active index matter here)
  * and an in-memory KMS. Criteria 3-9 and the rotation of 12 of CU-86afmtvhg.
  */
+@Testcontainers
+@Tag("integration")
+@EnabledIfSystemProperty(named = "integration.tests", matches = "true")
 class TenantSigningKeysIT {
 
-    private static final MongoDBContainer MONGO = new MongoDBContainer(DockerImageName.parse("mongo:7"));
+    @Container
+    static final MongoDBContainer MONGO = new MongoDBContainer(DockerImageName.parse("mongo:7"));
     private static final String TEMPLATE = "projects/p/locations/l/keyRings/signing/cryptoKeys/{tenantId}";
     private static final Instant T0 = Instant.parse("2026-12-04T10:00:00Z");
 
@@ -84,15 +92,11 @@ class TenantSigningKeysIT {
     private final RsaAuthenticationKeyPairGenerator generator = new RsaAuthenticationKeyPairGenerator(generatorProps());
     private final LocalSigningKeys local = new LocalSigningKeys(encryption, generator);
 
-    static {
-        MONGO.start();
+    @BeforeAll
+    static void connect() {
         mongo = new MongoTemplate(MongoClients.create(MONGO.getConnectionString()), "signing_it");
     }
 
-    @AfterAll
-    static void stop() {
-        MONGO.stop();
-    }
 
     @BeforeEach
     void setUp() {

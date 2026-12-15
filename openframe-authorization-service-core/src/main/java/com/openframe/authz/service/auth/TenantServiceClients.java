@@ -57,11 +57,13 @@ public class TenantServiceClients {
     }
 
     private TenantServiceClient create(String tenantId) {
-        TenantServiceClient client = new TenantServiceClient();
-        client.setId(randomUUID().toString());
-        client.setTenantId(tenantId);
-        client.setClientId(clientId(tenantId));
-        client.setSecretEncrypted(encryptionService.encrypt(newSecret(), context(tenantId)));
+        String secretEncrypted = encryptionService.encrypt(newSecret(), context(tenantId));
+        TenantServiceClient client = TenantServiceClient.builder()
+                .id(randomUUID().toString())
+                .tenantId(tenantId)
+                .clientId(clientId(tenantId))
+                .secretEncrypted(secretEncrypted)
+                .build();
         try {
             TenantServiceClient created = serviceClients.insert(client);
             log.info("Created the internal service client of tenantId='{}'", tenantId);
