@@ -134,7 +134,17 @@ fn has_pending(directories: &DirectoryManager) -> bool {
     .unwrap()
     .unwrap()
     .iter()
-    .any(|t| t.tool_agent_id == TOOL && t.pending_install.is_some())
+    .any(|t| {
+        t.tool_agent_id == TOOL
+            && t.state == ToolRecordState::Installing
+            && t.pending_install.is_some()
+    })
+}
+
+fn kept_as_repair(directories: &DirectoryManager) -> bool {
+    record(directories)
+        .pending_install
+        .is_some_and(|m| m["reinstall"] == false)
 }
 
 #[tokio::test]
@@ -205,7 +215,7 @@ async fn a_replay_that_succeeds_leaves_the_tool_installed() {
 
     wait_until(|| record(&f.directories).state == ToolRecordState::Installed).await;
 
-    assert!(!has_pending(&f.directories));
+    assert!(kept_as_repair(&f.directories), "kept for a later reinstall");
     assert_eq!(
         std::fs::read(f.directories.get_tool_executable_path(TOOL, None)).unwrap(),
         agent_bytes()
@@ -251,6 +261,7 @@ async fn a_tool_that_runs_is_marked_installed_without_a_replay() {
     let _ = running.wait();
 
     assert!(!has_pending(&f.directories));
+    assert!(kept_as_repair(&f.directories));
     assert!(f.release.requests().is_empty());
 }
 
@@ -272,4 +283,41 @@ async fn no_install_is_replayed_while_the_client_is_suspended() {
 
     assert!(f.release.requests().is_empty());
     assert!(has_pending(&f.directories));
+}
+
+#[tokio::test]
+async fn a_repeated_install_of_a_healthy_tool_keeps_its_message_for_a_later_repair() {
+    let f = fixture(json!({})).await;
+    let mut saved = record(&f.directories);
+    let message = saved.pending_install.take().unwrap();
+    let executable = f.directories.get_tool_executable_path(TOOL, None);
+    std::fs::create_dir_all(executable.parent().unwrap()).unwrap();
+    std::fs::write(&executable, agent_bytes()).unwrap();
+    f.service
+        .installed_tools
+        .save(InstalledTool {
+            state: ToolRecordState::Installed,
+            ..saved
+        })
+        .await
+        .unwrap();
+    let mut repeat: ToolInstallationMessage = serde_json::from_value(message).unwrap();
+    repeat.reinstall = false;
+    let op = f
+        .service
+        .client_update
+        .reserve_tool(&f.service.tool_ops, TOOL)
+        .unwrap();
+
+    f.service
+        .installation
+        .install_reserved(repeat, op)
+        .await
+        .unwrap();
+
+    assert!(kept_as_repair(&f.directories));
+    assert!(
+        f.release.requests().is_empty(),
+        "a healthy tool is not downloaded again"
+    );
 }

@@ -77,7 +77,7 @@ export function HelpCenterCreateForm(props: HelpCenterCreateFormProps) {
   const scoped = useLoadingScope();
   if (props.loading || scoped) {
     return (
-      <AnnouncedLoadingScope label="Loading the form" active className="contents">
+      <AnnouncedLoadingScope label="Loading the form" className="contents">
         <HelpCenterCreateFormBody sessionName="" sessionEmail="" />
       </AnnouncedLoadingScope>
     );

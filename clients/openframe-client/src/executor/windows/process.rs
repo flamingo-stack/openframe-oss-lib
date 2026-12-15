@@ -1,7 +1,6 @@
 use std::path::Path;
 use std::process::Stdio;
 
-use tokio::process::Command;
 use tokio::time::{timeout, Duration};
 
 use super::job::JobHandle;
@@ -9,8 +8,8 @@ use super::Interpreter;
 use crate::executor::env::apply_env_vars;
 use crate::executor::output::{clean_string, join_reads, read_capped};
 use crate::executor::{AgentFailure, ExecResult, ScriptParams};
+use crate::platform::process_command::tokio_command;
 
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const READ_GRACE: Duration = Duration::from_secs(5);
 
 pub(super) async fn run_normal(
@@ -18,13 +17,12 @@ pub(super) async fn run_normal(
     tmp_file: &Path,
     params: &ScriptParams<'_>,
 ) -> ExecResult {
-    let mut cmd = Command::new(&interpreter.exe);
+    let mut cmd = tokio_command(&interpreter.exe);
     for &flag in interpreter.flags {
         cmd.arg(flag);
     }
     cmd.arg(tmp_file);
     cmd.args(params.args);
-    cmd.creation_flags(CREATE_NO_WINDOW);
     apply_env_vars(&mut cmd, params.env_vars);
     cmd.stdout(Stdio::piped());
     cmd.stderr(Stdio::piped());
