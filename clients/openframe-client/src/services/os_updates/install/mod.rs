@@ -67,8 +67,6 @@ pub struct InstallWorker {
     results: Sink,
     /// The results of the next command that could not be kept for sending yet.
     unsent: Arc<Mutex<Option<Unsent>>>,
-    /// The backend refuses the agent, as for a deleted device: Windows is left alone then.
-    suspended: Arc<dyn Fn() -> bool + Send + Sync>,
     /// When Windows was last asked whether a waiting prompt still holds.
     prompt_checked: Arc<Mutex<Option<Instant>>>,
     /// Windows has said since the agent started whether the prompt it left is still owed.
@@ -123,7 +121,6 @@ enum Restart {
 }
 
 impl InstallWorker {
-    #[allow(clippy::too_many_arguments)]
     pub fn new(
         queue: Arc<InstallQueue>,
         updater: Arc<OsUpdater>,
@@ -131,7 +128,6 @@ impl InstallWorker {
         publisher: NatsMessagePublisher,
         store: Arc<ResultStore>,
         flush: Arc<Notify>,
-        suspended: Arc<dyn Fn() -> bool + Send + Sync>,
         wake_chat: Arc<dyn Fn() + Send + Sync>,
     ) -> Self {
         Self {
@@ -143,7 +139,6 @@ impl InstallWorker {
                 Arc::new(publisher),
             ),
             unsent: Arc::default(),
-            suspended,
             prompt_checked: Arc::default(),
             prompt_confirmed: Arc::default(),
             restart_grace: RESTART_GRACE,
@@ -173,7 +168,7 @@ impl InstallWorker {
     }
 
     async fn step(&self) -> Then {
-        if (self.suspended)() {
+        if self.updater.suspended() {
             return Then::Wait(RETRY);
         }
         match self.updater.hang() {

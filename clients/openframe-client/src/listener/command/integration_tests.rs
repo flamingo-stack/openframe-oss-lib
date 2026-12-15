@@ -2861,7 +2861,6 @@ async fn the_restart_prompt_goes_round_the_agent_the_chat_and_the_backend() {
         agent.publisher.clone(),
         agent.store.clone(),
         agent.flush.clone(),
-        Arc::new(|| false),
         Arc::new(move || {
             woken.fetch_add(1, Ordering::SeqCst);
         }),
@@ -3012,7 +3011,6 @@ async fn an_os_update_install_command_is_done_and_sends_one_result_per_update() 
         agent.publisher.clone(),
         agent.store.clone(),
         agent.flush.clone(),
-        Arc::new(|| false),
         Arc::new(|| {}),
     )
     .start();

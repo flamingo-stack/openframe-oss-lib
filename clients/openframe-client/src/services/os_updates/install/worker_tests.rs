@@ -158,7 +158,6 @@ impl Device {
             clock,
             results: Sink::Memory(published.clone()),
             unsent: Arc::default(),
-            suspended: Arc::new(|| false),
             prompt_checked: Arc::default(),
             prompt_confirmed: Arc::default(),
             restart_grace: Duration::ZERO,
@@ -1385,7 +1384,9 @@ async fn an_agent_the_backend_refuses_neither_installs_nor_restarts() {
     device.worker.queue.force(forced(Utc::now())).unwrap();
     let refused = Arc::new(AtomicBool::new(true));
     let suspended = refused.clone();
-    device.worker.suspended = Arc::new(move || suspended.load(Ordering::Relaxed));
+    let updater = updater_over(device.machine.clone(), InProgress::default().view())
+        .held_while(move || suspended.load(Ordering::Relaxed));
+    device.worker.updater = Arc::new(updater);
 
     assert_eq!(device.step().await, Then::Wait(RETRY));
     assert_eq!((device.installs(), device.restarts()), (0, 0));
