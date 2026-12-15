@@ -1,5 +1,6 @@
 package com.openframe.management.scheduler;
 
+import com.openframe.data.document.tool.IntegratedToolId;
 import com.openframe.data.repository.tool.IntegratedToolRepository;
 import com.openframe.management.service.WindowsDiskEncryptionResyncService;
 import lombok.RequiredArgsConstructor;
@@ -15,8 +16,6 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(name = "openframe.fleet-mdm.disk-encryption-resync.enabled", havingValue = "true")
 public class WindowsDiskEncryptionResyncScheduler {
 
-    private static final String FLEETMDM_SERVER = "fleetmdm-server";
-
     private final IntegratedToolRepository toolRepository;
     private final WindowsDiskEncryptionResyncService resyncService;
 
@@ -25,7 +24,8 @@ public class WindowsDiskEncryptionResyncScheduler {
             lockAtMostFor = "${openframe.fleet-mdm.disk-encryption-resync.lock-at-most-for}")
     public void resync() {
         try {
-            toolRepository.findByKey(FLEETMDM_SERVER).ifPresent(resyncService::resyncIfNeeded);
+            toolRepository.findByKey(IntegratedToolId.FLEET_SERVER_ID.getValue())
+                    .ifPresent(resyncService::resyncIfNeeded);
         } catch (Exception e) {
             log.error("Windows disk encryption resync failed, will retry on next tick: {}", e.getMessage(), e);
         }
