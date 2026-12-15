@@ -273,6 +273,14 @@ const GRID_LEFT_PIN_CLASS = 'lg:content-md:sticky lg:content-md:z-[1]';
  */
 export const GRID_ROOT_CLASS = '[--dt-pin-l:0px] lg:content-md:[--dt-pin-l:var(--dt-pin-l-wide)]';
 
+/**
+ * On every horizontal scroller of the grid (the header's and the body's viewports in page mode, the one viewport in
+ * fixed mode): focus never stops under a pinned column (WCAG 2.2, 2.4.11). The browser scrolls a focused control
+ * clear of the scroll padding, which is each pinned block's width (`--dt-pin-l`, `--dt-pin-r`, set on the root) plus
+ * the 2.5rem edge shade beside it (`GridGradient`'s `w-10`), so the control's focus ring is not shaded either.
+ */
+export const GRID_SCROLLER_CLASS = 'scroll-pl-[calc(var(--dt-pin-l)+2.5rem)] scroll-pr-[calc(var(--dt-pin-r)+2.5rem)]';
+
 /** One grid row, header or body: as wide as its columns, never narrower than the viewport. */
 export const GRID_ROW_CLASS = 'flex w-max min-w-full';
 

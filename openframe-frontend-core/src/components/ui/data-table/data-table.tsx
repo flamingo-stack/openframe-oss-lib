@@ -22,6 +22,7 @@ import {
   GRID_PIN_LEFT_VAR,
   GRID_PIN_RIGHT_VAR,
   GRID_ROOT_CLASS,
+  GRID_SCROLLER_CLASS,
   GridGradient,
   GridScrollProvider,
   buildGridLayout,
@@ -293,7 +294,8 @@ function DataTableGridRoot({
         <div className="relative overflow-hidden rounded-md border border-ods-border bg-ods-card">
           <div
             ref={setViewport}
-            className="max-h-[var(--data-table-max-height)] overflow-auto"
+            data-grid-scroller
+            className={cn('max-h-[var(--data-table-max-height)] overflow-auto', GRID_SCROLLER_CLASS)}
             style={{ '--data-table-max-height': maxHeightValue } as CSSProperties}
             onScroll={onViewportScroll}
           >

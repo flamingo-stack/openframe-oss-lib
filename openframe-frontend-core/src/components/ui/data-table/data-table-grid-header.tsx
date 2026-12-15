@@ -16,6 +16,7 @@ import {
   GRID_PIN_LEFT_VAR,
   GRID_PIN_RIGHT_VAR,
   GRID_ROW_CLASS,
+  GRID_SCROLLER_CLASS,
   GridGradient,
   gridCellClass,
   gridCellStyle,
@@ -135,7 +136,13 @@ export function DataTableGridHeader({
       )}
     >
       <div className="relative overflow-hidden rounded-t-md border border-b-0 border-ods-border">
-        <div ref={headerViewportRef} className="overflow-hidden" onWheel={onHeaderWheel} onScroll={onHeaderScroll}>
+        <div
+          ref={headerViewportRef}
+          data-grid-scroller
+          className={cn('overflow-hidden', GRID_SCROLLER_CLASS)}
+          onWheel={onHeaderWheel}
+          onScroll={onHeaderScroll}
+        >
           {row}
         </div>
         <GridGradient edge="left" offset={GRID_PIN_LEFT_VAR} />
