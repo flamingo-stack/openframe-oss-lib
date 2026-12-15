@@ -289,6 +289,63 @@ class TicketServiceExternalRefTest {
         assertThat(filter.getValue().getExternalId()).isEqualTo("48213");
     }
 
+    @Test
+    void create_refWithSpacesAndCapitals_storedNormalized() {
+        // execution
+        service.createTicket(admin, CreateTicketInput.builder().title("Printer")
+                .externalRef(new TicketExternalRef(" Halo ", " 48213 ", " https://psa.example/t/48213 ")).build());
+
+        // verifications
+        assertThat(savedTicket().getExternalRef()).isEqualTo(REF);
+        verify(ticketRepository).findByExternalRefSystemAndExternalRefExternalId("halo", "48213");
+    }
+
+    @Test
+    void setExternalRef_refWithSpacesAndCapitals_sameAsStoredRef_noop() {
+        // setup
+        Ticket ticket = Ticket.builder().id(TICKET_ID).externalRef(REF).build();
+        givenTicket(ticket);
+
+        // execution
+        Ticket result = service.setExternalRef(admin, TICKET_ID,
+                new TicketExternalRef("HALO", "48213 ", "https://psa.example/t/48213"));
+
+        // verifications
+        assertThat(result).isSameAs(ticket);
+        verify(ticketRepository, never()).save(any());
+    }
+
+    @Test
+    void setExternalRef_refWithSpacesAndCapitals_heldByOther_conflict() {
+        // setup
+        givenTicket(Ticket.builder().id(TICKET_ID).build());
+        givenRefHeldBy(OTHER_ID);
+
+        // execution + verifications
+        assertThatThrownBy(() -> service.setExternalRef(admin, TICKET_ID, new TicketExternalRef("Halo", " 48213", null)))
+                .isInstanceOfSatisfying(TicketExternalRefConflictException.class,
+                        conflict -> assertThat(conflict.getTicketId()).isEqualTo(OTHER_ID));
+    }
+
+    @Test
+    void getTickets_externalRefFilterWithSpacesAndCapitals_normalized() {
+        // setup
+        Query query = new Query();
+        when(ticketRepository.buildTicketQuery(any(), any(), any(), any())).thenReturn(query);
+        when(ticketRepository.findTicketsWithCursor(eq(query), any(), anyBoolean(), anyInt(), any(), any()))
+                .thenReturn(List.of());
+
+        // execution
+        service.getTickets(admin, TicketFilterInput.builder().externalSystem(" HALO").externalId("48213 ").build(),
+                null, null, null);
+
+        // verifications
+        ArgumentCaptor<TicketQueryFilter> filter = ArgumentCaptor.forClass(TicketQueryFilter.class);
+        verify(ticketRepository).buildTicketQuery(filter.capture(), any(), any(), any());
+        assertThat(filter.getValue().getExternalSystem()).isEqualTo("halo");
+        assertThat(filter.getValue().getExternalId()).isEqualTo("48213");
+    }
+
     private static AuthPrincipal agent() {
         return AuthPrincipal.builder().id("machine-1").actorType(ActorType.AGENT).build();
     }
