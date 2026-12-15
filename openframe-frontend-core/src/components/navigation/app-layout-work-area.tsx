@@ -44,9 +44,11 @@ export const WORK_AREA_MIN_COLUMN_WIDTH = 360;
  * page column then paints above the chrome beside it, the divider's handle and the
  * sidebars around the row. The page column is a stacking context (`isolate`), so a
  * z-index inside it never reaches past the column, and without the raise the
- * handle and the right sidebar paint over the overlay. The raise lasts exactly as
- * long as the marked element is in the page: take the attribute off, or unmount
- * the element, and the column stacks as before.
+ * handle and the right sidebar paint over the overlay. `AppLayout` also stops its
+ * boxes around the column clipping for that long: WebKit draws a fixed element
+ * clipped by them. The raise lasts exactly as long as the marked element is in
+ * the page: take the attribute off, or unmount the element, and the column stacks
+ * (and clips) as before.
  */
 export const WORK_AREA_RAISE_ATTRIBUTE = 'data-work-area-raise';
 /** Where the divider starts until the user moves it: the middle. */
