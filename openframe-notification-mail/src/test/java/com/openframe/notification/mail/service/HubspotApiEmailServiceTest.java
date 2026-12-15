@@ -13,6 +13,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.core.env.MapPropertySource;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -141,6 +142,20 @@ class HubspotApiEmailServiceTest {
     }
 
     @Test
+    void send_replyToWithSurroundingSpaces_postsTrimmedReplyTo() {
+        hubspotAnswers(200, ACCEPTED);
+
+        // A raw property source, so the padding reaches the service untrimmed
+        runner().withInitializer(context -> context.getEnvironment().getPropertySources().addFirst(
+                        new MapPropertySource("raw", Map.of("openframe.mail.reply-to", "\t" + REPLY_TO + " \t"))))
+                .run(context -> context.getBean(HubspotApiEmailService.class).sendDownloadLinkEmail(TO, DOWNLOAD_ID));
+
+        assertThat(requests).singleElement()
+                .extracting(request -> ((Map<?, ?>) request.payload().get("message")).get("replyTo"))
+                .isEqualTo(List.of(REPLY_TO));
+    }
+
+    @Test
     void send_replyToBlank_postsSingleSendWithoutReplyTo() {
         hubspotAnswers(200, ACCEPTED);
 
@@ -151,16 +166,19 @@ class HubspotApiEmailServiceTest {
     }
 
     private void send(Consumer<HubspotApiEmailService> call, String... extraProperties) {
-        new ApplicationContextRunner()
-                .withPropertyValues(extraProperties)
+        runner().withPropertyValues(extraProperties)
+                .run(context -> call.accept(context.getBean(HubspotApiEmailService.class)));
+    }
+
+    private ApplicationContextRunner runner() {
+        return new ApplicationContextRunner()
                 .withPropertyValues(
                         "openframe.mail.provider=hubspot-api",
                         "openframe.mail.from=" + FROM,
                         "openframe.mail.hubspot.access-token=hs-token",
                         "openframe.mail.hubspot.base-url=http://127.0.0.1:" + hubspot.getAddress().getPort(),
                         "openframe.mail.hubspot.download-link-email-id=download-link-template")
-                .withUserConfiguration(HubspotApiEmailService.class)
-                .run(context -> call.accept(context.getBean(HubspotApiEmailService.class)));
+                .withUserConfiguration(HubspotApiEmailService.class);
     }
 
     private void hubspotAnswers(int status, String body) {

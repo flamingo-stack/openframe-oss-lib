@@ -27,7 +27,8 @@ public class HubspotApiEmailService implements EmailService {
     @Value("${openframe.mail.from}")
     private String from;
 
-    // Replies go here instead of the sender address; blank keeps the template's reply-to
+    // Replies go here instead of the sender address; blank keeps the template's reply-to.
+    // HubSpot provider only: SmtpEmailService does not read it.
     @Value("${openframe.mail.reply-to:}")
     private String replyTo;
 
