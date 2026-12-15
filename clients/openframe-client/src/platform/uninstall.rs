@@ -3,6 +3,7 @@ use std::path::Path;
 use tracing::{info, warn};
 
 use crate::platform::DirectoryManager;
+#[cfg(target_os = "macos")]
 use crate::service_adapter::{CrossPlatformServiceManager, ServiceConfig};
 use crate::services::tool_connection_service::ToolConnectionService;
 use crate::services::{
@@ -11,8 +12,11 @@ use crate::services::{
     UpdateCleanupService,
 };
 
+#[cfg(target_os = "macos")]
 const SERVICE_NAME: &str = "client";
+#[cfg(target_os = "macos")]
 const DISPLAY_NAME: &str = "OpenFrame Client Service";
+#[cfg(target_os = "macos")]
 const DESCRIPTION: &str = "OpenFrame client service for remote management and monitoring";
 
 /// CLI subcommand the detached process runs to remove the client.
@@ -420,19 +424,10 @@ pub async fn uninstall_windows(
     info!("");
 
     info!("Step 1: Stopping and uninstalling Windows service...");
-    let exec_path = std::env::current_exe().context("Failed to get current executable path")?;
-    let config = ServiceConfig {
-        name: SERVICE_NAME.to_string(),
-        display_name: DISPLAY_NAME.to_string(),
-        description: DESCRIPTION.to_string(),
-        exec_path,
-        ..ServiceConfig::default()
-    };
-    let service = CrossPlatformServiceManager::with_config(config);
-
-    match service.uninstall() {
-        Ok(_) => info!("Service uninstalled successfully"),
-        Err(e) => warn!("Service uninstall warning: {} (may not be installed)", e),
+    // The SCM API, not service-manager's sc.exe: this console-less helper can't start sc.exe on a full desktop heap.
+    match crate::platform::system_service::remove_service(crate::service::FULL_SERVICE_NAME).await {
+        Ok(()) => info!("Service uninstalled successfully"),
+        Err(e) => warn!("Service uninstall warning: {e:#} (may not be installed)"),
     }
 
     // After the service stop so a heartbeat can't resurrect the deleted machine record.
