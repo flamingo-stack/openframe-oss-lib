@@ -793,7 +793,7 @@ fn a_reading_that_failed_is_named() {
     let mut inventory = manageable();
     assert!(inventory.unread().is_empty());
 
-    inventory.bitlocker = Err(ReadError {
+    inventory.bitlocker = Err(crate::platform::os_updates::windows::ReadError {
         step: "BitLocker",
         hresult: None,
         message: "timed out after 30s".into(),
