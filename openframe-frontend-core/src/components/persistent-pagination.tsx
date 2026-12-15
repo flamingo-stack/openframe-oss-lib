@@ -216,6 +216,7 @@ export function PersistentPaginationWrapper({
           currentPage={displayCurrentPage}
           totalPages={displayTotalPages}
           onPageChange={hasResults ? onPageChange : () => {}} // Provide empty function instead of undefined
+          reserveSpace
         />
       </div>
 

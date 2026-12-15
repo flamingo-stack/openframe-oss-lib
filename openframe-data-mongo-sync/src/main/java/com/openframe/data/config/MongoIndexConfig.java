@@ -106,6 +106,8 @@ public class MongoIndexConfig implements SmartLifecycle {
             .ensureIndex(new Index().on("type", Sort.Direction.ASC)
                                   .on("metadata.tags", Sort.Direction.ASC));
 
+        createAgentTokenKeyIndexes();
+
         ensureTtlIndex(DeviceOsUpdateHistoryEntry.class, "device_os_update_history_ttl", "installedAt", DeviceOsUpdateHistoryEntry.RETENTION);
         // WARNING: only installed rows expire: a row still pending keeps its install time while the device waits
         // for a restart.
@@ -195,6 +197,23 @@ public class MongoIndexConfig implements SmartLifecycle {
     private void ensureTtlIndex(Class<?> documentClass, String indexName, String field, Duration retention) {
         Index ttlIndex = new Index().on(field, Sort.Direction.ASC).expire(retention).named(indexName);
         ensureTtlIndex(documentClass, ttlIndex, indexName, retention);
+    }
+
+    private void createAgentTokenKeyIndexes() {
+        Criteria active = Criteria.where("active").is(true);
+        PartialIndexFilter activeOnly = PartialIndexFilter.of(active);
+        Index oneActiveKeyPerTenant = new Index().on("tenantId", Sort.Direction.ASC)
+                .on("active", Sort.Direction.ASC)
+                .unique()
+                .partial(activeOnly)
+                .named("agent_token_keys_tenant_active_unique");
+        Index keyIdUniquePerTenant = new Index().on("tenantId", Sort.Direction.ASC)
+                .on("keyId", Sort.Direction.ASC)
+                .unique()
+                .named("agent_token_keys_tenant_key_unique");
+        IndexOperations indexes = mongoTemplate.indexOps("agent_token_keys");
+        indexes.createIndex(oneActiveKeyPerTenant);
+        indexes.createIndex(keyIdUniquePerTenant);
     }
 
     private void ensureTtlIndex(Class<?> documentClass, Index ttlIndex, String indexName, Duration retention) {

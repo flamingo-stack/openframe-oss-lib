@@ -7,6 +7,7 @@ import {
   useContext,
   useSyncExternalStore,
   type CSSProperties,
+  type FocusEvent,
   type UIEvent,
   type WheelEvent,
 } from 'react';
@@ -269,9 +270,33 @@ const GRID_LEFT_PIN_CLASS = 'lg:content-md:sticky lg:content-md:z-[1]';
 
 /**
  * On the grid's root: the left gradient starts at the pinned-left block's edge where that block is pinned (the rule
- * of `GRID_LEFT_PIN_CLASS`), and at the viewport's own edge where it is not.
+ * of `GRID_LEFT_PIN_CLASS`), and at the viewport's own edge where it is not. `--dt-edge-shade` is the horizontal edge
+ * shade's width, stated once: `GridGradient` is that wide and `GRID_SCROLLER_CLASS` keeps focus clear of it.
  */
-export const GRID_ROOT_CLASS = '[--dt-pin-l:0px] lg:content-md:[--dt-pin-l:var(--dt-pin-l-wide)]';
+export const GRID_ROOT_CLASS =
+  '[--dt-pin-l:0px] lg:content-md:[--dt-pin-l:var(--dt-pin-l-wide)] [--dt-edge-shade:2.5rem]';
+
+/**
+ * On every horizontal scroller of the grid (the header's and the body's viewports in page mode, the one viewport in
+ * fixed mode): focus never stops under a pinned column (WCAG 2.2, 2.4.11). The browser scrolls a focused control
+ * clear of the scroll padding, which is each pinned block's width (`--dt-pin-l`, `--dt-pin-r`) plus the edge shade
+ * beside it (`--dt-edge-shade`), all set on the root, so the control's focus ring is not shaded either.
+ */
+export const GRID_SCROLLER_CLASS =
+  'scroll-pl-[calc(var(--dt-pin-l)+var(--dt-edge-shade))] scroll-pr-[calc(var(--dt-pin-r)+var(--dt-edge-shade))]';
+
+/**
+ * `onFocus` of every grid scroller, with `GRID_SCROLLER_CLASS`: a control the keyboard focuses is brought fully into
+ * view, clear of the pins. The browser's own focus scroll already does so in WebKit, but Chromium leaves a control
+ * alone while any part of it shows, so a wide one (a filter trigger) can stay half under the gear. `nearest` does
+ * nothing for a control already in view. A mouse's focus (not `:focus-visible`) never moves the table under the pointer.
+ */
+export function scrollFocusedIntoView(event: FocusEvent<HTMLElement>) {
+  const target = event.target;
+  if (target === event.currentTarget || !target.matches(':focus-visible')) return;
+  // Optional: an environment without layout (jsdom, in the hosts' tests too) has no `scrollIntoView`.
+  target.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+}
 
 /** One grid row, header or body: as wide as its columns, never narrower than the viewport. */
 export const GRID_ROW_CLASS = 'flex w-max min-w-full';
@@ -613,7 +638,7 @@ export function GridGradient({
         'pointer-events-none absolute transition-opacity duration-150',
         // A horizontal one lies under the sub-rows, which do not scroll sideways; a vertical one over them, as over
         // the rows (the layers: `GRID_SUB_ROW_CLASS`).
-        horizontal ? 'inset-y-0 z-[2] w-10' : 'inset-x-0 z-[4] h-10',
+        horizontal ? 'inset-y-0 z-[2] w-[var(--dt-edge-shade)]' : 'inset-x-0 z-[4] h-10',
         edge === 'bottom' && 'bottom-0',
         visible ? 'opacity-100' : 'opacity-0',
       )}
