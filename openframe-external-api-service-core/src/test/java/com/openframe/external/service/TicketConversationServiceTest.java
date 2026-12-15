@@ -5,6 +5,8 @@ import com.openframe.api.dto.ticket.conversation.ConversationAuthorRole;
 import com.openframe.api.dto.ticket.conversation.ConversationChannel;
 import com.openframe.api.dto.ticket.conversation.ConversationEntry;
 import com.openframe.api.dto.ticket.conversation.ConversationEntryType;
+import com.openframe.api.dto.ticket.conversation.ConversationPosition;
+import com.openframe.api.dto.ticket.conversation.ConversationSlice;
 import com.openframe.api.exception.ticket.TicketNotFoundException;
 import com.openframe.api.service.ticket.spi.TicketConversationSource;
 import com.openframe.core.exception.BadRequestException;
@@ -14,6 +16,7 @@ import com.openframe.data.document.user.User;
 import com.openframe.data.repository.ticket.TicketNoteRepository;
 import com.openframe.data.repository.user.UserRepository;
 import com.openframe.external.dto.ticket.TicketConversationResponse;
+import com.openframe.external.util.ExternalCursors;
 import com.openframe.security.authentication.AuthPrincipal;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -22,6 +25,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.data.domain.Limit;
+import org.springframework.data.domain.Sort;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -34,6 +39,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -53,19 +60,30 @@ class TicketConversationServiceTest {
 
     private final AuthPrincipal principal = AuthPrincipal.builder().id("owner-1").build();
     private final List<ConversationEntry> messages = new ArrayList<>();
-    private final TicketConversationSource source = (ticketId, after, limit) -> messages.stream()
-            .filter(entry -> TICKET_ID.equals(ticketId))
-            .sorted(Comparator.comparing(ConversationEntry::position))
-            .filter(entry -> after == null || entry.position().compareTo(after) > 0)
-            .limit(limit)
-            .toList();
+    private final List<TicketNote> notes = new ArrayList<>();
+    // Set to make the source stop reading there, as a long run of skipped messages does.
+    private ConversationPosition sourceStopsAt;
+    private final TicketConversationSource source = (ticketId, after, limit) -> {
+        boolean stops = sourceStopsAt != null && (after == null || after.compareTo(sourceStopsAt) < 0);
+        List<ConversationEntry> entries = messages.stream()
+                .filter(entry -> TICKET_ID.equals(ticketId))
+                .sorted(Comparator.comparing(ConversationEntry::position))
+                .filter(entry -> after == null || entry.position().compareTo(after) > 0)
+                .filter(entry -> !stops || entry.position().compareTo(sourceStopsAt) <= 0)
+                .limit(limit)
+                .toList();
+        return stops ? new ConversationSlice(entries, sourceStopsAt) : ConversationSlice.complete(entries);
+    };
 
     private TicketConversationService service;
 
     @BeforeEach
     void setUp() {
         when(ticketReadService.requireTicket(same(principal), eq(TICKET_ID))).thenReturn(Ticket.builder().id(TICKET_ID).build());
-        when(ticketNoteRepository.findByTicketId(TICKET_ID)).thenReturn(List.of());
+        when(ticketNoteRepository.findByTicketId(eq(TICKET_ID), any(Sort.class), any(Limit.class)))
+                .thenAnswer(call -> notesAfter(null, call.getArgument(2)));
+        when(ticketNoteRepository.findByTicketIdAfter(eq(TICKET_ID), any(Instant.class), any(String.class), any(Sort.class), any(Limit.class)))
+                .thenAnswer(call -> notesAfter(new ConversationPosition(call.getArgument(1), call.getArgument(2)), call.getArgument(4)));
         when(userRepository.findAllById(any())).thenReturn(List.of());
         service = new TicketConversationService(ticketReadService, ticketNoteRepository, userRepository, Optional.of(source));
     }
@@ -238,8 +256,16 @@ class TicketConversationServiceTest {
                 .isInstanceOf(TicketNotFoundException.class);
     }
 
-    private void givenNotes(TicketNote... notes) {
-        when(ticketNoteRepository.findByTicketId(TICKET_ID)).thenReturn(List.of(notes));
+    private void givenNotes(TicketNote... given) {
+        notes.addAll(List.of(given));
+    }
+
+    private List<TicketNote> notesAfter(ConversationPosition after, Limit limit) {
+        return notes.stream()
+                .sorted(Comparator.comparing(TicketNote::getCreatedAt).thenComparing(TicketNote::getId))
+                .filter(note -> after == null || new ConversationPosition(note.getCreatedAt(), note.getId()).compareTo(after) > 0)
+                .limit(limit.max())
+                .toList();
     }
 
     private static ConversationEntry message(String id, Instant createdAt) {
@@ -351,5 +377,64 @@ class TicketConversationServiceTest {
         // verifications
         assertThat(page.items()).hasSize(2);
         assertThat(page.pageInfo().isHasNextPage()).isFalse();
+    }
+
+    @Test
+    void getConversation_sourceStoppedReading_pageEndsWhereItStoppedAndWalkGoesOn() {
+        // setup
+        messages.add(message("m1", T1));
+        messages.add(message("m4", T4));
+        givenNotes(note("n3", T3));
+        sourceStopsAt = new ConversationPosition(T2, "x");
+
+        // execution
+        TicketConversationResponse first = service.getConversation(principal, TICKET_ID, null, 10);
+        TicketConversationResponse next = service.getConversation(principal, TICKET_ID, first.pageInfo().getEndCursor(), 10);
+
+        // verifications
+        assertThat(first.items()).extracting(ConversationEntry::id).containsExactly("m1");
+        assertThat(first.pageInfo().isHasNextPage()).isTrue();
+        assertThat(first.pageInfo().getEndCursor()).isEqualTo(ExternalCursors.encodeConversation(sourceStopsAt));
+        assertThat(next.items()).extracting(ConversationEntry::id).containsExactly("n3", "m4");
+        assertThat(next.pageInfo().isHasNextPage()).isFalse();
+    }
+
+    @Test
+    void getConversation_sourceStoppedWithNothingFound_emptyPageWithNextCursor() {
+        // setup
+        messages.add(message("m4", T4));
+        sourceStopsAt = new ConversationPosition(T2, "x");
+
+        // execution
+        TicketConversationResponse page = service.getConversation(principal, TICKET_ID, null, 10);
+
+        // verifications
+        assertThat(page.items()).isEmpty();
+        assertThat(page.pageInfo().isHasNextPage()).isTrue();
+        assertThat(page.pageInfo().getStartCursor()).isNull();
+        assertThat(page.pageInfo().getEndCursor()).isEqualTo(ExternalCursors.encodeConversation(sourceStopsAt));
+    }
+
+    @Test
+    void getConversation_afterACursor_notesReadFromItWithOneExtra() {
+        // setup
+        String cursor = ExternalCursors.encodeConversation(new ConversationPosition(T2, "m2"));
+
+        // execution
+        service.getConversation(principal, TICKET_ID, cursor, 5);
+
+        // verifications
+        verify(ticketNoteRepository).findByTicketIdAfter(eq(TICKET_ID), eq(T2), eq("m2"), any(Sort.class), eq(Limit.of(6)));
+        verify(ticketNoteRepository, never()).findByTicketId(TICKET_ID);
+    }
+
+    @Test
+    void getConversation_firstPage_notesReadWithOneExtra() {
+        // execution
+        service.getConversation(principal, TICKET_ID, null, 5);
+
+        // verifications
+        verify(ticketNoteRepository).findByTicketId(eq(TICKET_ID), any(Sort.class), eq(Limit.of(6)));
+        verify(ticketNoteRepository, never()).findByTicketId(TICKET_ID);
     }
 }
