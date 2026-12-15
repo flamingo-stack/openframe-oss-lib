@@ -1,9 +1,14 @@
 package com.openframe.api.mapper;
 
+import com.openframe.api.dto.device.mdm.DeviceMdmResponse.DiskEncryptionResponse;
 import com.openframe.api.dto.device.mdm.DeviceMdmResponse.LockResponse;
 import com.openframe.api.dto.device.mdm.DeviceMdmResponse.WipeResponse;
+import com.openframe.api.dto.mdm.DiskEncryptionDeviceStatus;
+import com.openframe.data.document.device.DeviceDiskEncryption;
 import com.openframe.data.document.device.DeviceLock;
 import com.openframe.data.document.device.DeviceWipe;
+import com.openframe.data.document.device.Machine;
+import com.openframe.data.service.mdm.DiskEncryptionStates;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -32,6 +37,30 @@ public class DeviceMdmResponseMapper {
                 .requestedBy(wipe.getRequestedBy())
                 .requestedAt(wipe.getRequestedAt())
                 .wipedAt(wipe.getWipedAt())
+                .build();
+    }
+
+    public DiskEncryptionResponse toDiskEncryptionResponse(Machine machine) {
+        DeviceDiskEncryption encryption = machine.getDiskEncryption() == null
+                ? new DeviceDiskEncryption()
+                : machine.getDiskEncryption();
+        return DiskEncryptionResponse.builder()
+                .state(DiskEncryptionStates.of(machine))
+                .bitLockerOn(encryption.getBitLockerOn())
+                .error(DiskEncryptionStates.errorOf(machine))
+                .keyProtectorId(encryption.getKeyProtectorId())
+                .recoveryKeyStored(encryption.isRecoveryKeyStored())
+                .recoveryKeyStoredAt(encryption.getRecoveryKeyStoredAt())
+                .updatedAt(DiskEncryptionStates.updatedAt(machine))
+                .build();
+    }
+
+    public DiskEncryptionDeviceStatus toDiskEncryptionDeviceStatus(Machine machine) {
+        return DiskEncryptionDeviceStatus.builder()
+                .machine(machine)
+                .state(DiskEncryptionStates.of(machine))
+                .error(DiskEncryptionStates.errorOf(machine))
+                .updatedAt(DiskEncryptionStates.updatedAt(machine))
                 .build();
     }
 }

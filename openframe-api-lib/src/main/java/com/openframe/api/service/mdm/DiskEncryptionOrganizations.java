@@ -2,8 +2,12 @@ package com.openframe.api.service.mdm;
 
 import com.openframe.api.dto.mdm.DiskEncryptionOrganization;
 import com.openframe.core.exception.BadRequestException;
+import com.openframe.data.document.device.DiskEncryptionState;
 import com.openframe.data.document.organization.Organization;
+import com.openframe.data.repository.device.mdm.DiskEncryptionDeviceRepository;
 import com.openframe.data.repository.organization.OrganizationRepository;
+import com.openframe.data.service.TenantIdProvider;
+import com.openframe.data.service.mdm.DiskEncryptionStates;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -25,16 +29,26 @@ public class DiskEncryptionOrganizations {
     private static final Comparator<Organization> BY_NAME = Comparator.comparing(Organization::getName,
             Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER));
 
+    private static final int NONE = 0;
+
     private final OrganizationRepository organizationRepository;
+    private final DiskEncryptionDeviceRepository deviceRepository;
+    private final TenantIdProvider tenantIdProvider;
 
     public List<DiskEncryptionOrganization> list(Collection<String> requiredOrganizationIds) {
         Set<String> required = Set.copyOf(requiredOrganizationIds);
+        String tenantId = tenantIdProvider.getTenantId();
+        Map<String, Integer> inMdm = deviceRepository.countByOrganization(tenantId, DiskEncryptionStates.IN_MDM);
+        Map<String, Integer> encrypted = deviceRepository.countByOrganization(tenantId,
+                Set.of(DiskEncryptionState.ENCRYPTED));
         return organizationRepository.findAll().stream()
                 .filter(Organization::isActive)
                 .sorted(BY_NAME)
                 .map(organization -> DiskEncryptionOrganization.builder()
                         .organizationId(organization.getOrganizationId())
                         .required(required.contains(organization.getOrganizationId()))
+                        .devicesInMdm(inMdm.getOrDefault(organization.getOrganizationId(), NONE))
+                        .encryptedDevices(encrypted.getOrDefault(organization.getOrganizationId(), NONE))
                         .build())
                 .toList();
     }

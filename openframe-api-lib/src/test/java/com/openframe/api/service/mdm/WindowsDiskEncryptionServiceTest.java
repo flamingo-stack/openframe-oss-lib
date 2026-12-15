@@ -5,9 +5,11 @@ import com.openframe.api.service.rmm.fleet.FleetMdmClientProvider;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.core.exception.ConflictException;
 import com.openframe.core.exception.InternalException;
+import com.openframe.data.document.device.DiskEncryptionState;
 import com.openframe.data.document.mdm.WindowsDiskEncryptionSettings;
 import com.openframe.data.document.organization.Organization;
 import com.openframe.data.document.organization.OrganizationStatus;
+import com.openframe.data.repository.device.mdm.DiskEncryptionDeviceRepository;
 import com.openframe.data.repository.mdm.WindowsDiskEncryptionSettingsRepository;
 import com.openframe.data.repository.organization.OrganizationRepository;
 import com.openframe.data.service.TenantIdProvider;
@@ -30,6 +32,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -60,6 +63,8 @@ class WindowsDiskEncryptionServiceTest {
     @Mock private FleetMdmClientProvider fleetMdmClientProvider;
     @Mock private FleetMdmClient fleet;
     @Mock private TenantIdProvider tenantIdProvider;
+    @Mock private DiskEncryptionDeviceRepository deviceRepository;
+    @Mock private WindowsDiskEncryptionDevices windowsDiskEncryptionDevices;
 
     private final List<SavedState> saves = new ArrayList<>();
 
@@ -68,8 +73,8 @@ class WindowsDiskEncryptionServiceTest {
     @BeforeEach
     void setUp() {
         service = new WindowsDiskEncryptionService(settingsRepository,
-                new DiskEncryptionOrganizations(organizationRepository), windowsDiskEncryptionHosts,
-                fleetMdmClientProvider, tenantIdProvider);
+                new DiskEncryptionOrganizations(organizationRepository, deviceRepository, tenantIdProvider),
+                windowsDiskEncryptionHosts, fleetMdmClientProvider, tenantIdProvider, windowsDiskEncryptionDevices);
     }
 
     @Test
@@ -332,6 +337,26 @@ class WindowsDiskEncryptionServiceTest {
         assertThat(result.getOrganizationIds()).containsExactly(NORTHWIND, HARBOR);
         assertThat(result.getUpdatedAt()).isEqualTo(updatedAt);
         assertThat(result.getUpdatedBy()).isEqualTo(USER_ID);
+    }
+
+    @Test
+    void getWindowsDiskEncryption_countsThePcsOfTheRequiredOrganizationsByState() {
+        // setup
+        when(settingsRepository.findFirstBy()).thenReturn(Optional.of(settings(NORTHWIND, HARBOR)));
+        givenOrganizations(organization(NORTHWIND, "Northwind Logistics"), organization(HARBOR, "Harbor Logistics"));
+        when(windowsDiskEncryptionDevices.countByState(List.of(NORTHWIND, HARBOR))).thenReturn(Map.of(
+                DiskEncryptionState.ENCRYPTED, 4, DiskEncryptionState.ENCRYPTING, 3, DiskEncryptionState.VERIFYING, 2,
+                DiskEncryptionState.PENDING, 1, DiskEncryptionState.FAILED, 5));
+
+        // execution
+        WindowsDiskEncryption result = service.getWindowsDiskEncryption();
+
+        // verifications
+        assertThat(result.getEncrypted()).isEqualTo(4);
+        assertThat(result.getEncrypting()).isEqualTo(3);
+        assertThat(result.getVerifying()).isEqualTo(2);
+        assertThat(result.getPending()).isEqualTo(1);
+        assertThat(result.getFailed()).isEqualTo(5);
     }
 
     @Test

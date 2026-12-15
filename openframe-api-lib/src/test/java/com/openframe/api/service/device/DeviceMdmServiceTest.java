@@ -1,6 +1,7 @@
 package com.openframe.api.service.device;
 
 import com.openframe.api.dto.device.mdm.DeviceMdmResponse;
+import com.openframe.api.dto.device.mdm.DeviceMdmResponse.DiskEncryptionResponse;
 import com.openframe.api.dto.device.mdm.DeviceMdmResponse.LockResponse;
 import com.openframe.api.dto.device.mdm.DeviceMdmResponse.WipeResponse;
 import com.openframe.api.dto.device.mdm.MdmDeviceActionAvailability;
@@ -9,13 +10,16 @@ import com.openframe.api.dto.device.mdm.MdmPlatform;
 import com.openframe.api.dto.device.mdm.MdmStatus;
 import com.openframe.api.mapper.DeviceMdmResponseMapper;
 import com.openframe.api.service.mdm.DeviceMdmService;
+import com.openframe.data.document.device.BitLockerConversionStatus;
 import com.openframe.data.document.device.DeviceDiskEncryption;
 import com.openframe.data.document.device.DeviceLock;
 import com.openframe.data.document.device.DeviceLockState;
 import com.openframe.data.document.device.DeviceMdmEnrollment;
 import com.openframe.data.document.device.DeviceMdmEnrollmentState;
+import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.DeviceWipe;
 import com.openframe.data.document.device.DeviceWipeState;
+import com.openframe.data.document.device.DiskEncryptionState;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.device.MdmNotSupportedReason;
 import com.openframe.data.document.rmm.script.OsType;
@@ -322,6 +326,47 @@ class DeviceMdmServiceTest {
 
         // verifications
         assertThat(mdm.getState().name()).isEqualTo(stored.name());
+    }
+
+    @Test
+    void mdmOf_managedPcFailingToEncrypt_diskEncryptionFailedWithThePcsReason() {
+        // setup
+        Machine machine = windows(enrollment(DeviceMdmEnrollmentState.MANAGED));
+        machine.setStatus(DeviceStatus.ONLINE);
+        machine.getMdmEnrollment().setFleetUpdatedAt(ANSWERED_AT);
+        machine.setDiskEncryption(DeviceDiskEncryption.builder()
+                .required(true)
+                .bitLockerOn(false)
+                .conversionStatus(BitLockerConversionStatus.FULLY_DECRYPTED)
+                .error("TPM not found")
+                .keyProtectorId("{0D1A2B3C-0000-4000-8000-000000000001}")
+                .requirementUpdatedAt(REQUESTED_AT)
+                .build());
+
+        // execution
+        DiskEncryptionResponse diskEncryption = service.mdmOf(machine).getDiskEncryption();
+
+        // verifications
+        assertThat(diskEncryption.getState()).isEqualTo(DiskEncryptionState.FAILED);
+        assertThat(diskEncryption.getError()).isEqualTo("TPM not found");
+        assertThat(diskEncryption.getBitLockerOn()).isFalse();
+        assertThat(diskEncryption.getKeyProtectorId()).isEqualTo("{0D1A2B3C-0000-4000-8000-000000000001}");
+        assertThat(diskEncryption.isRecoveryKeyStored()).isFalse();
+        assertThat(diskEncryption.getProtectors()).isEmpty();
+        assertThat(diskEncryption.getIncidentId()).isNull();
+        assertThat(diskEncryption.getUpdatedAt()).isEqualTo(ANSWERED_AT);
+    }
+
+    @Test
+    void mdmOf_pcNotInMdmWithAStoredKey_diskEncryptionNotManagedAndKeyStillShown() {
+        // execution
+        DiskEncryptionResponse diskEncryption = service.mdmOf(encrypted(windows(null))).getDiskEncryption();
+
+        // verifications
+        assertThat(diskEncryption.getState()).isEqualTo(DiskEncryptionState.NOT_MANAGED);
+        assertThat(diskEncryption.isRecoveryKeyStored()).isTrue();
+        assertThat(diskEncryption.getRecoveryKeyStoredAt()).isEqualTo(ENROLLED_AT);
+        assertThat(diskEncryption.getError()).isNull();
     }
 
     private Machine windows(DeviceMdmEnrollment enrollment) {

@@ -12,4 +12,6 @@ import lombok.NoArgsConstructor;
 public class DiskEncryptionOrganization {
     private String organizationId;
     private boolean required;
+    private Integer devicesInMdm;
+    private Integer encryptedDevices;
 }

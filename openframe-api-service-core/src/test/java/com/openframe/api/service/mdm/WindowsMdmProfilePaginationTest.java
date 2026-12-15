@@ -3,6 +3,10 @@ package com.openframe.api.service.mdm;
 import com.openframe.api.dto.shared.CursorCodec;
 import com.openframe.api.service.mdm.WindowsMdmProfileReader.DeviceProfile;
 import com.openframe.core.exception.UnauthorizedException;
+import com.openframe.data.document.device.DeviceDiskEncryption;
+import com.openframe.data.document.device.DeviceMdmEnrollment;
+import com.openframe.data.document.device.DeviceMdmEnrollmentState;
+import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.device.mdm.WindowsMdmProfile;
 import com.openframe.data.document.device.mdm.WindowsProfileStatus;
@@ -81,6 +85,35 @@ class WindowsMdmProfilePaginationTest {
         List<DeviceProfile> found = dashboard.findWindowsDeviceProfiles(pc(OsType.WINDOWS), TECHNICIAN);
 
         assertThat(found).containsExactly(new DeviceProfile(PROFILE, "pc-1", "Camera off", FAILED, "Refused", updatedAt));
+    }
+
+    @Test
+    void listsTheBuiltInDiskEncryptionProfileFirstWhileThePcMustEncrypt() {
+        Instant updatedAt = Instant.parse("2026-12-11T10:00:00Z");
+        Machine pc = pc(OsType.WINDOWS);
+        pc.setStatus(DeviceStatus.ONLINE);
+        pc.setMdmEnrollment(DeviceMdmEnrollment.builder().state(DeviceMdmEnrollmentState.MANAGED).build());
+        pc.setDiskEncryption(DeviceDiskEncryption.builder().required(true).error("TPM not found")
+                .requirementUpdatedAt(updatedAt).build());
+        when(statuses.deviceRows(TENANT, "pc-1", "customer-1")).thenReturn(List.of(
+                new Row("fleet-uuid", PROFILE, "Camera off", "pc-1", null, VERIFIED, null, updatedAt)));
+
+        List<DeviceProfile> found = dashboard.findWindowsDeviceProfiles(pc, TECHNICIAN);
+
+        assertThat(found).containsExactly(
+                new DeviceProfile(null, "pc-1", "Disk encryption", FAILED, "TPM not found", updatedAt),
+                new DeviceProfile(PROFILE, "pc-1", "Camera off", VERIFIED, null, updatedAt));
+    }
+
+    @Test
+    void leavesTheBuiltInDiskEncryptionProfileOutWhenThePcNeedNotEncrypt() {
+        Machine pc = pc(OsType.WINDOWS);
+        pc.setStatus(DeviceStatus.ONLINE);
+        pc.setMdmEnrollment(DeviceMdmEnrollment.builder().state(DeviceMdmEnrollmentState.MANAGED).build());
+        pc.setDiskEncryption(DeviceDiskEncryption.builder().required(false).build());
+        when(statuses.deviceRows(TENANT, "pc-1", "customer-1")).thenReturn(List.of());
+
+        assertThat(dashboard.findWindowsDeviceProfiles(pc, TECHNICIAN)).isEmpty();
     }
 
     @Test

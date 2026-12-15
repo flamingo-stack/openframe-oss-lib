@@ -7,11 +7,18 @@ import com.netflix.graphql.dgs.DgsMutation;
 import com.netflix.graphql.dgs.DgsQuery;
 import com.netflix.graphql.dgs.InputArgument;
 import com.openframe.api.dataloader.OrganizationDataLoader;
+import com.openframe.api.dto.GenericEdge;
+import com.openframe.api.dto.mdm.DiskEncryptionDeviceConnection;
+import com.openframe.api.dto.mdm.DiskEncryptionDevicePage;
+import com.openframe.api.dto.mdm.DiskEncryptionDeviceStatus;
 import com.openframe.api.dto.mdm.DiskEncryptionOrganization;
 import com.openframe.api.dto.mdm.UpdateWindowsDiskEncryptionInput;
 import com.openframe.api.dto.mdm.WindowsDiskEncryption;
+import com.openframe.api.dto.shared.PageInfo;
 import com.openframe.api.service.mdm.DiskEncryptionOrganizations;
+import com.openframe.api.service.mdm.WindowsDiskEncryptionDevices;
 import com.openframe.api.service.mdm.WindowsDiskEncryptionService;
+import com.openframe.data.document.device.DiskEncryptionState;
 import com.openframe.data.document.organization.Organization;
 import com.openframe.security.authentication.AuthPrincipal;
 import jakarta.validation.Valid;
@@ -32,10 +39,35 @@ public class WindowsDiskEncryptionDataFetcher {
 
     private final WindowsDiskEncryptionService windowsDiskEncryptionService;
     private final DiskEncryptionOrganizations diskEncryptionOrganizations;
+    private final WindowsDiskEncryptionDevices windowsDiskEncryptionDevices;
 
     @DgsQuery
     public WindowsDiskEncryption windowsDiskEncryption() {
         return windowsDiskEncryptionService.getWindowsDiskEncryption();
+    }
+
+    @DgsQuery
+    public DiskEncryptionDeviceConnection windowsDiskEncryptionDevices(@InputArgument List<String> organizationIds,
+                                                                       @InputArgument List<DiskEncryptionState> states,
+                                                                       @InputArgument Integer first,
+                                                                       @InputArgument String after,
+                                                                       @AuthenticationPrincipal AuthPrincipal principal) {
+        requireHumanUserId(principal);
+        DiskEncryptionDevicePage page = windowsDiskEncryptionDevices.page(organizationIds, states, first, after);
+        List<GenericEdge<DiskEncryptionDeviceStatus>> edges = page.getEntries().stream()
+                .map(entry -> new GenericEdge<>(entry.getDevice(), entry.getCursor()))
+                .toList();
+        PageInfo.PageInfoBuilder pageInfo = PageInfo.builder()
+                .hasNextPage(page.isHasNextPage())
+                .hasPreviousPage(page.isHasPreviousPage());
+        if (!edges.isEmpty()) {
+            pageInfo.startCursor(edges.getFirst().getCursor()).endCursor(edges.getLast().getCursor());
+        }
+        return DiskEncryptionDeviceConnection.builder()
+                .edges(edges)
+                .pageInfo(pageInfo.build())
+                .filteredCount(page.getFilteredCount())
+                .build();
     }
 
     @DgsMutation
